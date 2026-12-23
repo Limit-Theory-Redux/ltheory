@@ -352,8 +352,9 @@ end
 ---@param align? string
 ---@param s number
 local function drawText(str, x, y, size, fontName, rgb, alpha, align, s)
-    local px = math.max(11, math.floor(size * s + 0.5))
-    local boxW, boxH = 180 * s, size * 1.6 * s
+    local px = E.screenFontSize(size, s)
+    local boxW = 180 * s
+    local boxH = math.max(size * 1.6 * s, math.ceil(px * 1.35))
     local left = x
     if align == "right" then
         left = x - boxW
@@ -536,8 +537,13 @@ function RadialFlightHud.render()
     end
     local shPct = maxSh > 0 and string.format("%d%%", math.floor(shFrac * 100 + 0.5)) or "—"
     local sideX = arcR + 18
-    drawText("SHIELD", cx - sideX * s, cy - 8 * s, 10, LABEL_FONT, COL_LABEL, 0.72, "right", s)
-    drawText(shPct, cx - sideX * s, cy + 7 * s, 14, VALUE_FONT, COL_SHIELD, maxSh > 0 and 0.95 or 0.45, "right", s)
+    local sideLabelPx = E.screenFontSize(E.MIN_DESIGN_PX, s)
+    local sideValuePx = E.screenFontSize(14, s)
+    local sideSep = math.max(15 * s, math.ceil((sideLabelPx + sideValuePx) * 0.5) + 2)
+    local sideLabelOff = sideSep * (8 / 15)
+    local sideValueOff = sideSep * (7 / 15)
+    drawText("SHIELD", cx - sideX * s, cy - sideLabelOff, E.MIN_DESIGN_PX, LABEL_FONT, COL_LABEL, 0.72, "right", s)
+    drawText(shPct, cx - sideX * s, cy + sideValueOff, 14, VALUE_FONT, COL_SHIELD, maxSh > 0 and 0.95 or 0.45, "right", s)
 
     -- 3. Right Arc: HULL (fills bottom -> top)
     local huTop = 90 - sideSpan * 0.5
@@ -605,8 +611,8 @@ function RadialFlightHud.render()
         end
     end
     local huPct = string.format("%d%%", math.floor(huFrac * 100 + 0.5))
-    drawText("HULL", cx + sideX * s, cy - 8 * s, 10, LABEL_FONT, COL_LABEL, 0.72, "left", s)
-    drawText(huPct, cx + sideX * s, cy + 7 * s, 14, VALUE_FONT, huCol, 0.95, "left", s)
+    drawText("HULL", cx + sideX * s, cy - sideLabelOff, E.MIN_DESIGN_PX, LABEL_FONT, COL_LABEL, 0.72, "left", s)
+    drawText(huPct, cx + sideX * s, cy + sideValueOff, 14, VALUE_FONT, huCol, 0.95, "left", s)
 
     local spRight = 180 - speedSpan * 0.5
     local spLeft  = 180 + speedSpan * 0.5
@@ -677,8 +683,9 @@ function RadialFlightHud.render()
                 COL_CLOAK, cloak.active and 0.95 or 0.65, cloak.active and "arc" or "tick", s)
         end
         drawText(cloak.active and "CLOAKED" or "CLOAK", cx, cy - (cloakR + 14) * s,
-            10, LABEL_FONT, COL_CLOAK, cloak.active and 0.95 or 0.65, "center", s)
-        radialTopY = math.min(radialTopY, cy - (cloakR + 14 + 10) * s)
+            E.MIN_DESIGN_PX, LABEL_FONT, COL_CLOAK, cloak.active and 0.95 or 0.65, "center", s)
+        local cloakBoxH = math.max(E.MIN_DESIGN_PX * 1.6 * s, math.ceil(E.screenFontSize(E.MIN_DESIGN_PX, s) * 1.35))
+        radialTopY = math.min(radialTopY, cy - (cloakR + 14) * s - math.max(10 * s, cloakBoxH * 0.5))
     end
 
     -- 4c. Top-Center Alert Banner: prominent red interdiction warning near the
@@ -688,17 +695,23 @@ function RadialFlightHud.render()
     if interdict then
         local alertPulse = 0.72 + 0.28 * math.sin((Engine:getTime() or 0) * 8.0)
         local bw = math.floor(230 * s)
-        local bh = math.floor(44 * s)
         local padX = math.floor(10 * s)
+        local padY = math.floor(5 * s)
+        local spacing = math.floor(2 * s)
         local borderW = math.max(1, math.floor(2 * s))
+        local titlePx = E.screenFontSize(15, s)
+        local whoPx = E.screenFontSize(12, s)
+        local titleFont = Cache.Font(LABEL_FONT, titlePx)
+        local whoFont = Cache.Font(VALUE_FONT, whoPx)
+        local minBh = math.ceil(titlePx * 1.25) + math.ceil(whoPx * 1.25) + 2 * padY + spacing + 2 * borderW
+        local bh = math.max(math.floor(44 * s), minBh)
         local bx = math.floor(cx - bw * 0.5)
-        local by = math.floor(cy - (arcR + 74) * s)
+        local bannerBottom = cy - (arcR + 30) * s
         if cloak and showCloak then
-            local bannerBottom = math.min(cy - (arcR + 30) * s, radialTopY - 8 * s)
-            by = math.floor(bannerBottom - bh)
+            bannerBottom = math.min(bannerBottom, radialTopY - 8 * s)
         end
+        local by = math.floor(bannerBottom - bh)
         local innerW = math.max(0, bw - 2 * padX - 2 * borderW)
-        local whoFont = Cache.Font(VALUE_FONT, math.max(11, math.floor(12 * s)))
         local whoText = E.truncate(tostring(interdict.who or "Hostile"), whoFont, innerW)
         Gui:beginStackContainer()
         Gui:setPosition(bx, by)
@@ -707,13 +720,12 @@ function RadialFlightHud.render()
         Gui:setBackgroundColor(E.alpha(C.error, 0.28 * alertPulse))
         Gui:setBorderWidth(borderW)
         Gui:setBorderColor(E.alpha(C.error, 0.95 * alertPulse))
-        Gui:setPadding(padX, math.floor(5 * s))
+        Gui:setPadding(padX, padY)
         Gui:beginVerticalContainer()
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-        Gui:setSpacing(math.floor(2 * s))
-        Gui:text("Warp Interdicted", Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))),
-            C.error)
+        Gui:setSpacing(spacing)
+        Gui:text("Warp Interdicted", titleFont, C.error)
         Gui:text(whoText, whoFont, E.alpha(C.textBright, 0.96))
         Gui:endContainer()
         Gui:endContainer()

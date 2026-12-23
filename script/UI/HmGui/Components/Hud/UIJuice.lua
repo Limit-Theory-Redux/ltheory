@@ -301,7 +301,21 @@ end
 ---@param winW number
 ---@param winH number
 function UIJuice.renderGains(dt, s, winW, winH)
-    local cardH, gap, right = math.floor(58 * s + 0.5), math.floor(8 * s + 0.5), math.floor(28 * s + 0.5)
+    local notePx = math.max(11, math.floor(12 * s + 0.5))
+    local figurePx = math.max(14, math.floor(21 * s + 0.5))
+    local labelPx = math.max(11, math.floor(13 * s + 0.5))
+    local noteFont = require("Render.Cache").Font("RobotoMedium", notePx) --[[@as Font]]
+    local figureFont = require("Render.Cache").Font("RobotoMedium", figurePx) --[[@as Font]]
+    local labelFont = require("Render.Cache").Font("Roboto", labelPx) --[[@as Font]]
+    local stripe = math.max(2, math.floor(3 * s + 0.5))
+    local pad = math.floor(16 * s + 0.5)
+    local padY = math.floor(9 * s + 0.5)
+    local rowSpacing = math.floor(1 * s + 0.5)
+    local borderW = 1
+    local minCardH = math.ceil(notePx * 1.25) + math.ceil(math.max(figurePx, labelPx) * 1.25)
+        + 2 * padY + rowSpacing + 2 * borderW
+    local cardH = math.max(math.floor(58 * s + 0.5), minCardH)
+    local gap, right = math.floor(8 * s + 0.5), math.floor(28 * s + 0.5)
     local defaultBottom = math.floor(winH * 0.78)
     local reservedTop = HudLanes.bottomRightTop()
     local bottom = reservedTop
@@ -312,11 +326,6 @@ function UIJuice.renderGains(dt, s, winW, winH)
         and math.floor(ceilingBottom + HudLanes.toWindowPx(10, s) + 0.5)
         or math.floor(HudLanes.toWindowPx(16, s) + 0.5)
     bottom = math.max(cardH + math.floor(HudLanes.toWindowPx(16, s) + 0.5), bottom)
-    local noteFont = require("Render.Cache").Font("RobotoMedium", math.max(11, math.floor(12 * s + 0.5))) --[[@as Font]]
-    local figureFont = require("Render.Cache").Font("RobotoMedium", math.max(14, math.floor(21 * s + 0.5))) --[[@as Font]]
-    local labelFont = require("Render.Cache").Font("Roboto", math.max(11, math.floor(13 * s + 0.5))) --[[@as Font]]
-    local stripe = math.max(2, math.floor(3 * s + 0.5))
-    local pad = math.floor(16 * s + 0.5)
 
     -- Age them; the gone leave
     for i = #gains, 1, -1 do
@@ -369,7 +378,7 @@ function UIJuice.renderGains(dt, s, winW, winH)
             end
             Gui:setBackgroundColor(Color(0.025 + c[1] * 0.06 * lit, 0.035 + c[2] * 0.06 * lit, 0.05 + c[3] * 0.06 * lit,
                 0.92 * alpha))
-            Gui:setBorderWidth(1)
+            Gui:setBorderWidth(borderW)
             Gui:setBorderColor(E.rgb(c, (0.22 + 0.5 * lit) * alpha))
 
             -- A soft wash of its colour from the stripe in
@@ -388,8 +397,8 @@ function UIJuice.renderGains(dt, s, winW, winH)
             Gui:endContainer()
             Gui:beginVerticalContainer()
             Gui:setFixedHeight(cardH)
-            Gui:setPadding(pad, math.floor(9 * s + 0.5))
-            Gui:setSpacing(math.floor(1 * s + 0.5))
+            Gui:setPadding(pad, padY)
+            Gui:setSpacing(rowSpacing)
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:text(g.note, noteFont, E.rgb(c, 0.85 * alpha))
             Gui:beginHorizontalContainer()
@@ -449,8 +458,10 @@ function UIJuice.renderBanners(dt, s, winW)
     local alpha = math.max(0, math.min(1, fadeIn * fadeOut))
     local c = b.color
 
-    local kickFont = require("Render.Cache").Font("RobotoMedium", math.max(11, math.floor(12 * s + 0.5))) --[[@as Font]]
-    local detFont = require("Render.Cache").Font("Roboto", math.max(12, math.floor(13 * s + 0.5))) --[[@as Font]]
+    local kickPx = math.max(11, math.floor(12 * s + 0.5))
+    local detPx = math.max(12, math.floor(13 * s + 0.5))
+    local kickFont = require("Render.Cache").Font("RobotoMedium", kickPx) --[[@as Font]]
+    local detFont = require("Render.Cache").Font("Roboto", detPx) --[[@as Font]]
     local maxTextW = 560 * s
     local kickText = (b.count or 1) > 1 and string.format("%s  ×%d", b.kicker, b.count) or b.kicker
     local kw = kickFont:getSize(kickText).z
@@ -458,7 +469,14 @@ function UIJuice.renderBanners(dt, s, winW)
     local dw = 0
     for _, line in ipairs(lines) do dw = math.max(dw, detFont:getSize(line).z) end
     local innerW = math.max(220 * s, math.min(maxTextW + 32 * s, math.max(kw, dw) + 32 * s))
-    local barH = (32 + 17 * #lines) * s
+    local padX = math.floor(14 * s + 0.5)
+    local padY = math.floor(6 * s + 0.5)
+    local lineSpacing = math.floor(2 * s + 0.5)
+    local minBarH = math.ceil(kickPx * 1.25) + 2 * padY
+    if #lines > 0 then
+        minBarH = minBarH + #lines * math.ceil(detPx * 1.25) + #lines * lineSpacing
+    end
+    local barH = math.max(math.ceil((32 + 17 * #lines) * s), minBarH)
     local x = math.floor((winW - innerW) * 0.5 + 0.5)
     local defaultTop = HudLanes.toWindowPx(144, s)
     local reservedBottom = HudLanes.topCenterBottom()
@@ -493,9 +511,9 @@ function UIJuice.renderBanners(dt, s, winW)
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(innerW - math.max(3, math.floor(3 * s + 0.5)))
     Gui:setFixedHeight(barH)
-    Gui:setPadding(math.floor(14 * s + 0.5), math.floor(6 * s + 0.5))
+    Gui:setPadding(padX, padY)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setSpacing(math.floor(2 * s + 0.5))
+    Gui:setSpacing(lineSpacing)
     Gui:text(kickText, kickFont, E.rgb(c, 0.95 * alpha))
     for _, line in ipairs(lines) do
         Gui:text(line, detFont, E.alpha(E.color.text, 0.92 * alpha))
