@@ -52,9 +52,7 @@ local GRASS_STEP_M = { 14, 35 }
 local SKIRT = 3
 -- The coarsest grid a patch casts its shadow with (every `SHADOW_COARSEST`th vertex of its own).
 local SHADOW_COARSEST = 16
--- The geometry's relief per unit of the far body's (`PlanetHeight.scale`): mountains at a lifelike height
--- (include/planet_height's kPlanetTerrainRelief; the light is turned as the far body's from high up).
-local RELIEF_SHARE = 0.25
+
 --- A terrain planet's ground as geometry: a quadtree over the six faces of its cube (CDLOD). Each frame
 --- the patches round the eye are chosen by distance, finer the nearer, each drawn as the shared grid mesh
 --- moved to the ground its tile of the terrain atlas holds (vertex/terrain), shaded by the planet's own
@@ -80,7 +78,7 @@ local PlanetTerrain = Class("PlanetTerrain", function(self, look, material)
     self.look = look
     self.material = material
     -- Planet radii of height per unit of `h` (include/planet_height): the geometry's relief.
-    self.relief = PlanetHeight.scale(look) * RELIEF_SHARE
+    self.relief = PlanetHeight.terrainScale(look)
     self.floorH = (look.ocean or 0) > 0 and 0.5 or -1
     -- The lowest ground (radii above the sphere): the sea's floor where there is one, else the deepest.
     self.lowest = (look.ocean or 0) > 0 and 0 or -0.5 * self.relief
@@ -112,7 +110,7 @@ PlanetTerrain.TILE, PlanetTerrain.N, PlanetTerrain.BORDER = TILE, N, BORDER
 ---@param look PlanetLookValues
 ---@return number
 function PlanetTerrain.reliefOf(look)
-    return PlanetHeight.scale(look) * RELIEF_SHARE
+    return PlanetHeight.terrainScale(look)
 end
 
 -- The faces (as `PlanetHeight.FACES`, TexGen.Cube's look and up) with their right, as plain numbers.
