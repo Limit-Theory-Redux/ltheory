@@ -56,7 +56,8 @@ void main() {
   float along = vertex_normal.x;
   float side = vertex_normal.y;
   vec4 t = texelFetch(scatterAtlas, ivec2(tileOrigin) + tuft, 0);
-  float tint = floor(t.w) / 99.0;
+  float seen = floor(t.w / 100.0);
+  float tint = (floor(t.w) - 100.0 * seen) / 99.0;
   float tall = fract(t.w);
 
   mat3 toWorld = mat3(mWorld);
@@ -102,7 +103,7 @@ void main() {
   // The ground's up (world) for the light through and round the blade.
   vertNormal = normalize(mat3(mWorldIT) * up);
   uv = vec2(along, tint + 0.25 * (h1.y - 0.5));
-  vertPos = vec3(h0.x, h1.z, distM);
+  vertPos = vec3(seen / 31.0, h1.z, distM);
   gl_Position = mProj * (mView * vec4(pos, 1.0));
   VS_END
 }

@@ -14,8 +14,9 @@ uniform sampler3D groundVolume; // gen/ground_noise (include/planet_ground)
 // hash. Each texel:
 //   xyz  the tuft's foot relative to the patch's centre on the sphere (planet frame), in units of the grid's
 //        step over the cube's face (`patchRect.z`);
-//   w    its tint's whole part (0..100: green to yellow, as the ground's plants are tinted) plus its height
-//        (metres, under 1): 0 where the ground is not plants (include/planet_ground's layers).
+//   w    its height (metres, under 1) plus its tint (0..99: green to yellow, as the ground's plants are tinted) plus
+//        100 times the sky's share its ground sees (0..31, gen/terrain_sky): 0 where the ground is not plants
+//        (include/planet_ground's layers).
 // The foot lies on the patch's own ground (the terrain atlas's tile, between its vertices), so the grass
 // stands on the mesh drawn.
 
@@ -43,6 +44,11 @@ uniform sampler2D terrainAtlas;
 uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a cell
 
 const int kBorder = 2;
+
+// The sky's share (0..31) the ground sees at vertex `ij` of the patch: its morph's low 5 bits.
+float skyAt(ivec2 ij) {
+  return float(floatBitsToUint(texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).y) & 31u);
+}
 
 // The ground's altitude (planet radii) at vertex `ij` of the patch.
 float altitudeAt(ivec2 ij) {
@@ -100,5 +106,7 @@ void main() {
   float height = l.plants * (0.18 + 0.32 * smoothstep(-0.3, 0.6, patchy)) * (0.7 + 0.6 * jitter.z);
   height *= smoothstep(0.25, 0.6, l.plants);
   float tint = floor(saturate(0.5 + 0.5 * m1) * 99.0);
-  outColor = vec4(foot / spacing, height > 0.0 ? tint + min(height, 0.99) : 0.0);
+  float seen = floor(mix(mix(skyAt(i0), skyAt(i0 + ivec2(1, 0)), f.x),
+                         mix(skyAt(i0 + ivec2(0, 1)), skyAt(i0 + ivec2(1, 1)), f.x), f.y) + 0.5);
+  outColor = vec4(foot / spacing, height > 0.0 ? 100.0 * seen + tint + min(height, 0.99) : 0.0);
 }

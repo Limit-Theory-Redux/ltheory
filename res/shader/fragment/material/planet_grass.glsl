@@ -6,7 +6,8 @@
      are, darker toward the root (the tuft shades itself), paler at the tip.
    - Light: a blade lit on both faces, some of it toward the ground's up (a tuft is many blades), and the
      light through it when the star is behind it.
-   - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's up.
+   - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's up; `vertPos` x
+     the share of the sky its ground sees.
 ----------------------------------------------------------------------------- */
 
 #include fragment
@@ -56,11 +57,11 @@ void main() {
   // Through the blade, toward the eye, when the star is behind it.
   float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator;
   vec3 color = albedo * sun * beamT * shadow * (lit + through * vec3(0.9, 1.1, 0.5));
-  // The sky's light, as the ground's.
+  // The sky's light, as the ground's: over the share of the sky the ground sees.
   if (air > 0.0) {
     vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y)
                 + beamT * max(upL, 0.0) * over.x * misted.y;
-    color += albedo * sun * skyLit * (0.5 + 0.5 * along);
+    color += albedo * sun * skyLit * (0.5 + 0.5 * along) * vertPos.x;
   }
   vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;

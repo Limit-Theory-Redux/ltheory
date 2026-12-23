@@ -7,6 +7,7 @@ local PlanetMaterials = {}
 local Cache     = require("Render.Cache")
 local Pipelines = require("Render.Pipelines")
 local CloudNoise = require("Shared.Rendering.CloudNoise")
+local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
 
 -- A ring's seed as the float its shaders read the bits of (`floatBitsToUint`). The seed may be a 64-bit integer
 -- cdata (`RNG:get64`): converted to a Lua number first, never stored into a float field as it is. LuaJIT's ARM64
@@ -73,8 +74,8 @@ end
 
 -- The sky's light on a world's ground by its star's height (gen/planet_sky_light): its texels, the sines of the
 -- star's elevation its material keeps it at (`skyLight0` to `skyLight4`, include/planet_material), and the airs
--- whose light is made or on its way (by their look's sky, haze, thickness and height): { key, ticket, knots,
--- waiting: materials to give it to once it comes }.
+-- whose light is made or on its way (by their look's sky, haze, thickness and height, and the land under them):
+-- { key, ticket, knots, waiting: materials to give it to once it comes }.
 local SKY_LIGHT_TEXELS = 64
 local SKY_LIGHT_MU = { 0, 0.05, 0.15, 0.4, 1 }
 local skyLights = {}
@@ -141,15 +142,20 @@ local function weatherOften(look)
 end
 
 ---Gives a planet's material the light its sky casts on its level ground, by its star's height (gen/planet_sky_light):
----made once for each air and read back a few frames later, so a material made in the meantime waits for it (its
----shader estimates it until then: include/planet_material's `planetSkyShare`).
+---made once for each air over each land, at the land's mean height (its material's `surface`), and read back a few
+---frames later, so a material made in the meantime waits for it (its shader estimates it until then:
+---include/planet_material's `planetSkyShare`).
 ---None for a world without air.
 ---@param matPlanet Material a `PlanetSurface` instance
 ---@param look PlanetLookValues
 local function skyLight(matPlanet, look)
     local sky, air, haze, top = look.sky or Vec3f(1, 1, 1), look.air or 0, look.haze or 0, look.atmoScale or 1.1
     if air <= 0 then return end
-    local key = string.format("%.5g %.5g %.5g %.5g %.5g %.5g", sky.x, sky.y, sky.z, air, haze, top)
+    -- Only a world with ground stands above its sea's level: bands and decks are drawn on their sphere.
+    local surface = matPlanet.textures.surface
+    local relief = surface and look.style == 0 and PlanetHeight.terrainScale(look) or 0
+    local key = string.format("%.5g %.5g %.5g %.5g %.5g %.5g %.5g %.9g", sky.x, sky.y, sky.z, air, haze, top, relief,
+        relief > 0 and look.seed or 0)
     local made = skyLights[key]
     if made then
         if made.knots then
@@ -163,12 +169,16 @@ local function skyLight(matPlanet, look)
     local shader = Cache.Shader('fullscreen_ndc', 'gen/planet_sky_light')
     local desc = RenderPassDesc.Create("Planet.skyLight")
     desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
+    local ground = surface or emptyClimate()
     local pass = Renderer:beginPass(desc)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
+    pass:setInput(0, ground:view(), Samplers.LinearMipClamp)
     local p = pass:alloc(shader:blockType('Params'))
     p.sky.x, p.sky.y, p.sky.z = sky.x, sky.y, sky.z
     p.haze, p.air, p.atmoScale, p.width = haze, air, top, SKY_LIGHT_TEXELS
+    p.relief, p.ocean = relief, look.ocean or 0
     pass:drawFullscreen()
+    pass:clearInput(0)
     pass:finish()
     made = {
         key = key, tex = tex, ticket = Renderer:readAsync(tex:view(), 0, 0, SKY_LIGHT_TEXELS, 1, TexFormat.RGBA32F),

@@ -4,6 +4,8 @@
 #include planet_height
 #include planet_climate
 #include planet_ground
+#include planet_detail
+#include lava_field
 #include terrain_grid
 
 // The loose rocks of one size range on one patch of a planet's terrain (`TerrainRocks`): a tile of the rock
@@ -42,11 +44,13 @@ layout(std140) uniform Params {
   float dunes;
   float lowlands;
   float earthRadii;
+  float lava;      // how much of a lava world's crust is molten
 };
 
 #group 3
 uniform sampler2D terrainAtlas;
 uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a cell
+uniform samplerCube surface;  // its surface's map (gen/planet), whose heights a lava world's lava lies by
 
 const int kBorder = 2;      // the terrain atlas's
 const int kRockBorder = 1;  // the rock atlas's
@@ -58,7 +62,8 @@ float altitudeAt(ivec2 ij) {
 }
 
 // The share of the ground under rocks (`k`) at `pp`, of height `h`, rising `steep` over its run: many on the
-// scree below cliffs and in blocky country, few on open plains, none on sheer walls, under sand or on a beach.
+// scree below cliffs and in blocky country, few on open plains, fewer still on a beach, hardly any under sand, none
+// on sheer walls or on molten lava.
 float rockShare(PlanetPoint pp, vec3 dir, float h, float steep, PlanetSurface s) {
   uint salt = uint(seed * 65535.0) + 2100u;
   float broad = groundNoiseValue(pp, 700.0, relief.y, 0.0, salt);
@@ -73,6 +78,14 @@ float rockShare(PlanetPoint pp, vec3 dir, float h, float steep, PlanetSurface s)
   k *= 1.0 - smoothstep(0.55, 0.8, steep);
   k *= 1.0 - 0.98 * planetErg(dir, h, planetSeedOffset(s.seed), s);
   if (ocean > 0.0) k *= mix(0.25, 1.0, smoothstep(0.5005, 0.503, h));
+  if (lava > 0.0) {
+    // The lava as the ground close up shows it (include/planet_surface), its ragged edge too; the crust just beside
+    // it is too young to have broken up.
+    float sd = lavaField(dir, lavaSeedOffset(s.seed), textureLod(surface, dir, 0.0).x, lava);
+    if (volcanoes > 0.0) sd = min(sd, volcanoField(dir, s.seed, volcanoes).y);
+    sd += 0.25 * rockDetail(dir, 160.0, 0.0, 11u).x;
+    k *= smoothstep(0.0, 60.0, sd * relief.y);
+  }
   return k;
 }
 
