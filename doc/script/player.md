@@ -221,7 +221,9 @@ refineries, ore works and power plants.
   account.
 - **Selling** (`PlayerShipSales`: `saleOf`, `blocker`, `sell`): a shipyard buys any ship of the fleet
   that is docked there, but not the one the player flies. It pays what the ship would cost new at
-  that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), less the
+  that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), though no
+  more than `MOST_FACTOR` times what each costs at the goods' start prices (a market's price stays
+  where an order put it, the player's own too, also when it is taken back), less the
   share of its hull's price its hull is damaged by, less its wear: a share of the rest (`WEAR`, to
   tune), more than a yard's hull price moves when its last hull is sold, so a ship bought and sold
   back at once loses credits. The yard pays from its own account, booked under `ships`, and buys

@@ -27,8 +27,9 @@ it, glides in, stays with the station while docked, and glides out again.
   `evict` at a station whose ports are all held sends one such ship on its way and takes its port
   (at once for a virtual ship, which leaves at once; on a later request for one that glides out).
   The economy's rule is a ship whose captain has no job, which only waits there for work: traders
-  and the player evict, a ship that comes to wait does not. A ship the player ordered to dock at the
-  station they are docked at themself keeps its port (`AgentCommands:keepsPort`).
+  and the player evict, a ship that comes to wait does not. The ship the player has picked on the
+  Shipyard's Sell tab keeps its port while they are docked there, ordered in to be sold
+  (`AgentCommands:keepsPort`); any other ship ordered in gives way.
 - **Priority.** A request with `preempt` at a station whose ports are all held takes the port of
   the ship farthest off among those still on their way to it (`bumpApproaching`): that ship's docking
   ends, and it asks again later. The player's requests preempt.

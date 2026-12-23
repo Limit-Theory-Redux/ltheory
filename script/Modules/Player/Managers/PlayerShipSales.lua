@@ -1,5 +1,6 @@
 local Registry = require("Core.ECS.Registry")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local StartPrices = require("Shared.Economy.StartPrices")
 local Economy = require("Modules.Economy.Components")
 local Docking = require("Modules.Docking.Components")
 local Fitting = require("Modules.Fitting.Components")
@@ -16,8 +17,9 @@ local ShipRemoval = require("Modules.Spawning.Managers.ShipRemoval")
 -- Design: doc/script/player.md
 
 ---The player's ships sold back to a shipyard: any ship of their fleet (not the one they fly) docked at
----the yard. The yard pays what the ship would cost new there, its hull and its parts (`ShipPrices`),
----less the damage to its hull and less its wear (`WEAR`). The ship leaves the scene and the fleet; its
+---the yard. The yard pays what the ship would cost new there, its hull and its parts (`ShipPrices`), up
+---to a little over their usual worth (`MOST_FACTOR`), less the damage to its hull and less its wear
+---(`WEAR`). The ship leaves the scene and the fleet; its
 ---hull goes into the yard's stock, its cargo into the hold of the ship the player flies, and its crew
 ---stays on the player's books to man the next ship they buy.
 ---@class PlayerShipSales
@@ -27,6 +29,15 @@ local PlayerShipSales = {}
 -- hull price moves when a sale takes its last hull off the market (`applyMarketModifiers`), so a ship
 -- bought and sold back at once always loses credits.
 PlayerShipSales.WEAR = 0.15
+
+-- The most a yard pays for a hull or a part, as a share of its price at the goods' start prices: to tune. A
+-- market's price stays where an order put it, also when the order is taken back, so without a limit the
+-- player could drive up what their ship sells for with a bid of their own. Less the wear it is under what a
+-- new ship costs at a market no order has moved.
+PlayerShipSales.MOST_FACTOR = 1.1
+
+-- The id of the ship picked to be sold (`pick`).
+local picked = nil
 
 ---@return table Spawner (`SpawnerSystem`)
 local function spawner()
@@ -80,6 +91,19 @@ function PlayerShipSales.isCalledTo(station, ship)
     return agent ~= nil and agent.command == "dock" and agent.commandTargetId == station.id
 end
 
+---Picks the ship the player is about to sell (nil: none): the Shipyard's Sell tab does. Ordered in to dock
+---where the player is, it keeps its port from ships that come to trade (`AgentCommands:keepsPort`).
+---@param ship Entity|nil
+function PlayerShipSales.pick(ship)
+    picked = ship and ship.id or nil
+end
+
+---@param ship Entity
+---@return boolean
+function PlayerShipSales.isPicked(ship)
+    return ship.id == picked
+end
+
 ---Whether `station` buys the player's ships: a shipyard does.
 ---@param station Entity|nil
 ---@return boolean
@@ -89,9 +113,9 @@ end
 
 ---@class ShipSale
 ---@field row PlayerFleetRow
----@field hull ShipOfferPart Its hull, at the yard's asking price for a new one
+---@field hull ShipOfferPart Its hull, at the yard's asking price for a new one (`MOST_FACTOR` at most)
 ---@field damage integer What the damage to its hull takes off
----@field parts ShipOfferPart[] The guns, laser and modules it carries, at the station's market
+---@field parts ShipOfferPart[] The guns, laser and modules it carries, at the station's market (likewise)
 ---@field modules integer What its parts cost together
 ---@field wear integer What its wear takes off (`WEAR`)
 ---@field price integer What the yard pays
@@ -105,7 +129,9 @@ function PlayerShipSales.saleOf(station, row)
     local player, entry = PlayerManager:getPlayer(), entryOf(row.ship)
     if not player or not entry or not PlayerFleet:owns(row.ship) then return nil end
     if not PlayerShipSales.buysAt(station) then return nil end
-    local hullPrice = math.floor(PlayerShipyard.hullAt(station, entry.kind))
+    local most = PlayerShipSales.MOST_FACTOR
+    local hullPrice = math.floor(math.min(PlayerShipyard.hullAt(station, entry.kind),
+        StartPrices:of(PlayerShipyard.hullItemOf(entry.kind).id) * most))
     local share = row.maxHealth and row.maxHealth > 0 and math.max(0, math.min(1, row.health / row.maxHealth)) or 1
     local sale = {
         row = row, hull = PlayerShipyard.hullPart(entry.kind, hullPrice),
@@ -114,7 +140,7 @@ function PlayerShipSales.saleOf(station, row)
     local slots = row.ship:get(Fitting.Slots)
     if slots then
         local carried = row.armed and gunsOf(entry, player) or {}
-        sale.parts = ShipPrices.partsOf(ShipKinds[entry.kind], slots, carried, station)
+        sale.parts = ShipPrices.partsOf(ShipKinds[entry.kind], slots, carried, station, most)
     end
     sale.modules = ShipPrices.total(sale.parts)
     local worth = hullPrice - sale.damage + sale.modules

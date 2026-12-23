@@ -324,6 +324,7 @@ function ShipyardSell.draw(ctx, clock)
     local sales = Cache.get("shipyard.sales:" .. station.id, salesAt, station)
     -- A sale read before a click may name a ship sold since.
     local sale = pickedOf(station, sales)
+    PlayerShipSales.pick(sale and sale.row.ship)
     fundsLine(ctx)
     if not sale or not Registry:hasEntity(sale.row.ship) then
         Style.wrapped("You have no ships to sell: the one you fly isn't for sale. Ships you buy here can be sold "

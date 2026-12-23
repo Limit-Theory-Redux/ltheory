@@ -354,13 +354,15 @@ function AgentCommands:catchUp(ship, agent, leader)
     agent.activity = "catching up with " .. nameOf(leader)
 end
 
----Whether a docked ship on an order keeps its port from ships that come to trade: one ordered to dock
----at the station the player is docked at, who is there to deal with it. At any other it gives way.
+---Whether a docked ship on an order keeps its port from ships that come to trade: the one the player has
+---picked to sell (`PlayerShipSales.pick`), ordered to dock at the station they are docked at. Any other
+---gives way, so a fleet ordered in can't shut out the station's trade.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 ---@return boolean
 function AgentCommands:keepsPort(ship, agent)
     if agent.command ~= "dock" then return false end
+    if not require("Modules.Player.Managers.PlayerShipSales").isPicked(ship) then return false end
     local Docking = require("Modules.Docking.Components").Docking
     local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
     if not flown or DockingSystem:phaseOf(flown) ~= Enums.DockingPhase.Docked then return false end
