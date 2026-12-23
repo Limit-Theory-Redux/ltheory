@@ -89,6 +89,10 @@ vec2 spotGroups(vec3 P, float count, float size, uint salt, float foot) {
     if (dot(d, d) > 64.0 * R * R || dot(P, m) < 0.0) continue;
     vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), m)), north = cross(m, east);
     vec2 q = mat2(0.97, 0.24, -0.24, 0.97) * (vec2(dot(d, east), dot(d, north)) / R);
+    // Their outlines torn, no two alike
+    vec3 torn = vec3(q * 0.9, float(i) * 3.7);
+    q += 0.34 * vec2(gradNoise(torn, salt + 35u), gradNoise(torn + 7.0, salt + 35u))
+       + 0.16 * vec2(gradNoise(torn * 3.1, salt + 36u), gradNoise(torn * 3.1 + 7.0, salt + 36u));
     active_ = max(active_, exp(-0.06 * dot(q, q)));
     for (int k = 0; k < kSpotsInGroup; ++k) {
       vec3 g = cellHash(vec3(float(i), float(k), 9.0), salt);

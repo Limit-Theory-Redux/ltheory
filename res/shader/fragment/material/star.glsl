@@ -47,6 +47,10 @@ layout(std140) uniform MaterialParams {
 // past the tone curve's white, so it burns white and blooms.
 const float kStar = 2.6;
 
+// It is shown as a telescope's filter shows it, or its surface would be a plain white disc: its light's
+// differences over it raised to this power, its colour to that.
+const float kDeep = 1.9, kTint = 1.5;
+
 // The share of a pixel at `depth` the space haze leaves seen (`light/composite`): a star always lies where
 // the haze is at its thickest, or past half the far plane, where it only softens the backdrop.
 float hazeSeen(float depth) {
@@ -106,6 +110,7 @@ void main() {
   T *= limbTemp(mu, limb);
 
   vec3 light = lightAt(kelvin * T, kelvin, color) * gain;
+  if (style < 0.5) light = pow(color, vec3(kTint)) * pow(light / max(color, vec3(1e-3)), vec3(kDeep));
   if (style > 0.5 && style < 1.5) {
     // Sodium and potassium in its air take the yellow and green out of its light
     light *= vec3(1.0, 0.62, 1.0);

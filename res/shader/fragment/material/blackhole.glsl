@@ -2,6 +2,7 @@
 #include math
 #include noise
 #include planet_detail
+#include space_fog
 #include star_surface
 #include draw_block
 
@@ -34,7 +35,7 @@ layout(std140) uniform MaterialParams {
 
 const int kSteps = 220;
 const float kInner = 3.0;     // the last orbit gas keeps, horizon radii
-const float kLight = 3.6;     // the disc's brightest gas, as a star's surface is drawn
+const float kLight = 1.7;     // the disc's brightest gas, as a star's surface is drawn
 const float kLife = 26.0;     // turns the gas winds up over before it is laid down anew (radians, inner edge)
 const float kShift = 0.12;    // how much of the light's shift from the gas's motion shows
 
@@ -143,7 +144,10 @@ void main() {
     // Faded out toward the shell's edge, where the sky drawn behind takes over.
     vec3 near = ro - rd * dot(ro, rd);
     skyW = smoothstep(0.004, 0.05, bend) * (1.0 - smoothstep(0.35, 0.8, length(near) / halo));
-    sky = textureLod(envMap, out_, 0.0).rgb;
+    // ... under the haze that lies over the backdrop everywhere
+    vec3 clear = linear(textureLod(envMap, out_, 0.0).rgb);
+    float haze = spaceSkyHaze;
+    sky = mix(clear, spaceBackdropHaze(out_), haze);
   }
   float behind = through * skyW;
   float a = max(1.0 - through + behind, 0.5 * min(max3(light.r, light.g, light.b), 1.0));

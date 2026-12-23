@@ -84,8 +84,9 @@ return {
         prominences = range(0.2, 0.4), spikes = fixed(1.0), streak = range(0.9, 1.0),
         oblate = range(0, 0.12),
     }),
-    [T.RedGiant] = star({ 3300, 5000 }, { 10, 30 }, { 0.8, 3 }, {
-        granules = range(0.5, 0.7), spots = range(0, 0.2), activity = range(0.1, 0.3), limb = range(0.75, 0.9),
+    -- A swollen star's few huge cells (as on R Doradus and pi1 Gruis), which leave no room for spots
+    [T.RedGiant] = star({ 3300, 4700 }, { 10, 30 }, { 0.8, 3 }, {
+        granules = range(0.8, 0.9), spots = fixed(0), activity = range(0.1, 0.3), limb = range(0.75, 0.9),
         prominences = range(0.1, 0.3), spikes = fixed(0.4), streak = range(0.5, 0.7),
         envelope = range(0.1, 0.3),
     }),
@@ -96,7 +97,7 @@ return {
     }),
     -- Smaller than real red supergiants (hundreds of solar radii), so its planets' orbits lie outside it.
     [T.Supergiant] = star({ 3400, 4200 }, { 25, 38 }, { 10, 25 }, {
-        granules = range(0.9, 1.0), spots = range(0, 0.15), activity = range(0.2, 0.4), limb = range(0.8, 0.9),
+        granules = range(0.9, 1.0), spots = fixed(0), activity = range(0.2, 0.4), limb = range(0.8, 0.9),
         prominences = range(0.2, 0.4), spikes = fixed(0.5), streak = range(0.6, 0.8),
         envelope = range(0.8, 1.0),
     }),
@@ -149,7 +150,7 @@ return {
     },
     -- Its radius its horizon's; its temperature its disc's inner edge's (its light's colour).
     [T.BlackHole] = {
-        temperature = range(7000, 16000), radius = range(0.06, 0.1), mass = range(5, 30),
+        temperature = range(4500, 9500), radius = range(0.06, 0.1), mass = range(5, 30),
         luminosity = range(0.05, 1.5),
         look = {
             style = fixed(2), bands = fixed(0), granules = fixed(0), spots = fixed(0), limb = fixed(0),

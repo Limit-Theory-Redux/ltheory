@@ -18,7 +18,7 @@ colour for its disc, the light it casts, the maps and the UI.
 | A | white | 7500 to 10000 | 1.4 to 2.5 |
 | B | blue-white, bright | 10000 to 30000 | 1.8 to 6.6 |
 | O | blue, the hottest and rarest | 30000 to 45000 | 6.6 to 12 |
-| Red giant | an old star swollen, huge convection cells | 3300 to 5000 | 10 to 30 |
+| Red giant | an old star swollen, huge convection cells | 3300 to 4700 | 10 to 30 |
 | Blue giant | a young massive star | 12000 to 30000 | 6 to 20 |
 | Supergiant | a red supergiant near its end | 3400 to 4200 | 25 to 38 |
 | White dwarf | a dead star's tiny hot core | 8000 to 40000 | 0.008 to 0.02 |
@@ -27,7 +27,7 @@ colour for its disc, the light it casts, the maps and the UI.
 | Wolf-Rayet | a massive star blowing off its outer layers into a nebula | 40000 to 120000 | 1 to 4 |
 | Pulsar | a spinning neutron star that flashes, in the remnant of what it was | 300000 to 1000000 | 0.004 to 0.006 |
 | Magnetar | a neutron star with a vast magnetic field: flares, a ring of dust | 500000 to 1500000 | 0.004 to 0.006 |
-| Black hole | no light of its own: a lensed sky and a hot accretion disc | (its disc's) 7000 to 16000 | 0.06 to 0.1 |
+| Black hole | no light of its own: a lensed sky and a hot accretion disc | (its disc's) 4500 to 9500 | 0.06 to 0.1 |
 
 The last five are the special types. A neutron star's and a black hole's radii are far larger
 than real (a neutron star is ~10 km), so they show at all; their luminosity is their own rule.

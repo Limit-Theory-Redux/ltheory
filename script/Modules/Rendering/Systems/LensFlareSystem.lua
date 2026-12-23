@@ -212,6 +212,8 @@ function LensFlareSystem:drawStar(star, occluders)
     if not camTransform then return end
 
     local look = gen:getLook()
+    -- No light comes from a black hole's middle, where the flare would sit
+    if look.style == 2 then return end
     local lumCmp = star:get(Celestial.Luminosity)
     local luminosity = lumCmp and lumCmp:getLuminosity() or 1
     local pos = transform:getPos()
