@@ -6,6 +6,7 @@ local PlanetHeight  = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
+local TerrainRocks  = require("Modules.CelestialObjects.TerrainRocks")
 
 -- The grid's quads a side, the tile's border (texels the vertex stage reads past the edge), a tile's side.
 local N = 64
@@ -98,6 +99,7 @@ local PlanetTerrain = Class("PlanetTerrain", function(self, look, material)
     self.cpu = { update = 0, generate = 0, draw = 0, shadow = 0, shadowDraws = 0, shadowQuads = 0 }
     -- The finest patches near the eye that want their grass made (`generate`), nearest first.
     self.grassQueue = { n = 0 }
+    self.rocks = TerrainRocks(look)
     -- The patches' split distances, scaled down while the atlas is short of slots.
     self.lodScale = 1
 end)
@@ -513,6 +515,7 @@ function PlanetTerrain:walk(rb, resY)
     table.sort(drawn, byNear)
     self.stats.drawn, self.stats.wanted, self.stats.used = drawn.n, wanted, used
     self:wantGrass(r, maxLevel)
+    self.rocks:update(self)
     -- Fewer, coarser patches while the tiles in use and wanted crowd the atlas, finer again once they
     -- leave room.
     local need = used + wanted
@@ -524,9 +527,10 @@ function PlanetTerrain:walk(rb, resY)
     return all
 end
 
----Its material's climate map once it has one (`PlanetMaterials.climate`), else false: what its grass grows by.
+---Its material's climate map once it has one (`PlanetMaterials.climate`), else false: what its grass grows by, and
+---the snow lies by on its rocks.
 ---@return TexCube|false
-function PlanetTerrain:grassClimate()
+function PlanetTerrain:groundClimate()
     local mat = self.material
     local climate = mat and mat.textures.climate
     local mp = climate and mat:params()
@@ -545,7 +549,7 @@ function PlanetTerrain:wantGrass(r, maxLevel)
     if (self.look.plants or 0) <= 0 then return end
     local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
     local drawn = self.drawn
-    local climate = self:grassClimate()
+    local climate = self:groundClimate()
     for k = 1, drawn.n do
         local d = drawn[k]
         if d.level == maxLevel and d.near * radiusM < GRASS_FAR_M then
@@ -580,7 +584,7 @@ function PlanetTerrain:makeGrass()
     pass:setInput(0, groundNoise():view(), Samplers.LinearMipRepeat)
     pass:setInput(1, atlas:view(), Samplers.Point)
     -- Its climate, as its material has it (`PlanetMaterials.climate`), else none yet.
-    local climate = self:grassClimate()
+    local climate = self:groundClimate()
     local mp = self.material and self.material:params()
     pass:setInput(2, (climate or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
     local made = 0
@@ -612,6 +616,11 @@ function PlanetTerrain:makeGrass()
     pass:finish()
     q.n = 0
     self.stats.grass = made
+end
+
+---Places the rocks the patches drawn near the eye still lack (`TerrainRocks`), after this frame's tiles are made.
+function PlanetTerrain:makeRocks()
+    if atlas then self.rocks:make(self, atlas) end
 end
 
 ---Asks for patch `ix`, `iy` of level `level` on face `face` (1..6) to have its tile made (by `generate`),
@@ -666,7 +675,12 @@ function PlanetTerrain:tileRange(key)
     return tile.lo, tile.hi
 end
 
-PlanetTerrain.keyOf = keyOf
+PlanetTerrain.keyOf, PlanetTerrain.split, PlanetTerrain.slotOrigin = keyOf, split, slotOrigin
+
+---The unit direction at `x`, `y` (-1..1) over face `face` (1..6).
+function PlanetTerrain.faceDir(face, x, y)
+    return faceDir(FACES[face], x, y)
+end
 
 
 ---Makes up to `GEN_PER_FRAME` of the wanted tiles (coarse ones first, then near ones), outside any pass.
@@ -910,6 +924,13 @@ local function fillPatch(b, d, f)
     b.drawUser[20], b.drawUser[21] = f.relief, f.radiusM
     b.drawUser[27] = f.floorAlt
 end
+PlanetTerrain.fillPatch = fillPatch
+
+---The atlas every terrain's tiles lie in, nil before any is made (tests).
+---@return Tex2D|nil
+function PlanetTerrain.atlas()
+    return atlas
+end
 
 local noShadow, shadowFrameTex
 ---The star's shadow map the terrain reads (the last frame's: RenderCoreSystem:starShadows), and its frame
@@ -950,6 +971,7 @@ end
 function PlanetTerrain:prepareDraw()
     self.shadowMap = shadowInputs()
     groundNoise()
+    TerrainRocks.atlas()
 end
 
 function PlanetTerrain:draw(rb, cloudTime)
@@ -994,21 +1016,32 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:setPipeline(Pipelines.get(shader, PlanetTerrain.pipelineState()))
     pass:setMaterial(self.material.handle)
     pass:setInput(0, atlas:view(), Samplers.Point)
-    pass:setInput(1, (self.shadowMap or noShadow):view(), Samplers.Point)
-    pass:setInput(2, shadowFrameTex:view(), Samplers.Point)
+    self:bindShadow(pass, 1)
     pass:setInput(3, groundNoise():view(), Samplers.LinearMipRepeat)
+    pass:setInput(4, TerrainRocks.atlas():view(), Samplers.Point)
     for k = 1, drawn.n do
         local b = pass:alloc(DrawBlock)
         fillPatch(b, drawn[k], f)
+        b.drawUser[1], b.drawUser[2], b.drawUser[3] = self.rocks:under(self, drawn[k], f.radiusM)
         ffi.copy(b.mWorldIT, it, 64)
         pass:drawMesh(mesh)
     end
     pass:clearInput(0)
     pass:clearInput(3)
+    pass:clearInput(4)
     self:drawGrass(pass, f, it)
     pass:clearInput(1)
     pass:clearInput(2)
+    self.rocks:draw(pass, self, atlas, f, it)
     self.cpu.draw = self.cpu.draw + started:getDifference(TimeStamp.Now()) * 1000
+end
+
+---Binds the star's shadow (include/planet_sun_shadow's two textures) as the open pass's inputs from `first`.
+---@param pass RenderPass
+---@param first integer
+function PlanetTerrain:bindShadow(pass, first)
+    pass:setInput(first, (self.shadowMap or noShadow):view(), Samplers.Point)
+    pass:setInput(first + 1, shadowFrameTex:view(), Samplers.Point)
 end
 
 ---Draws the grass of the patches drawn this frame that have it (`makeGrass`), into the open pass, its

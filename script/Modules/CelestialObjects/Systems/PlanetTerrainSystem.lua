@@ -137,6 +137,7 @@ function PlanetTerrainSystem:onPreRender()
                     body.terrain.cpu.generate = body.terrain.cpu.generate
                         + started:getDifference(TimeStamp.Now()) * 1000
                     body.terrain:makeGrass()
+                    body.terrain:makeRocks()
                     body.terrain:prepareDraw()
                     show(body, ready)
                 else
