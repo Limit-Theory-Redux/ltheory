@@ -2,6 +2,7 @@
 #include math
 #include noise
 #include draw_block
+#include scene_depth
 
 // An engine's exhaust plume as a glowing volume (upstream #720): drawn on a box round it
 // (vertex/wvp, the box -1..1 in its own axes: x, y across the plume in half widths, z along it
@@ -126,10 +127,13 @@ void main() {
   vec3 lo = min(a, b), hi = max(a, b);
   float s0 = max(max(lo.x, lo.y), lo.z);
   float s1 = min(min(hi.x, hi.y), hi.z);
-  // Drawn with CullFace.Front (back faces only), so the ray always enters at
-  // max(s0, 0.0) and exits at the back face `s1` — even when the camera is
-  // inside the bounding box or the near plane clips the front face.
+  // Drawn with CullFace.Front and depthTest = false: the ray enters at
+  // max(s0, 0.0) and exits at the back face `s1` or the opaque scene depth
+  // (`sceneDepth` / `zBufferL`), whichever comes first.
+  float fragDist = max(length(pos - eye), 1e-6);
+  float maxS = readSceneDepthWorld() / fragDist;
   s0 = max(s0, 0.0);
+  s1 = min(s1, maxS);
   if (s1 <= s0) discard;
 
   // Midpoint quadrature stays locked to the volume. Screen-space jitter
@@ -158,5 +162,4 @@ void main() {
   // is behind it hides. Added alone, a planet's ring showed through the jet.
   float cover = 1.0 - exp(-COVER * max(max(c.r, c.g), c.b));
   outColor = vec4(c, cover);
-  FRAGMENT_CORRECT_DEPTH;
 }

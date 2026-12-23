@@ -1,6 +1,7 @@
 #include fragment
 #include math
 #include draw_block
+#include scene_depth
 
 // A wormhole drawn as a black hole (the D of the title's wordmark): a black
 // shadow, a thin photon ring, and a thin swirling accretion disk whose far
@@ -97,7 +98,11 @@ void main() {
   float d2 = dot(miss, miss);
   if (d2 > bound * bound) discard;
   float tNear = max(0.0, along - sqrt(bound * bound - d2));
-  vec3 p = (rd * tNear - toCentre) / rs;   // in horizon radii, from the centre
+  float invRs = 1.0 / max(rs, 1e-6);
+  float maxDist = readSceneDepthWorld() * invRs;
+  float traveled = tNear * invRs;
+  if (traveled >= maxDist) discard;
+  vec3 p = (rd * tNear - toCentre) * invRs; // in horizon radii, from the centre
 
   vec3 n = normalize(diskNormal);
   vec3 u = normalize(ortho(n));
@@ -115,6 +120,7 @@ void main() {
   float side = dot(p, n);
 
   for (int i = 0; i < STEPS; i++) {
+    if (traveled >= maxDist) break;
     float r = length(p);
     if (r < 1.0) { captured = true; break; }
     if (r > BOUND + 0.5 && dot(p, dir) > 0.0) break;
@@ -122,6 +128,9 @@ void main() {
 
     // Smaller steps near the hole, where the path bends most
     float dt = clamp(0.09 * r, 0.03, 0.9);
+    float rem = maxDist - traveled;
+    bool hitScene = (dt >= rem);
+    if (hitScene) dt = rem;
     vec3 acc = -1.5 * h2 * p / pow(r, 5.0);
     vec3 np = p + dir * dt + 0.5 * acc * dt * dt;
     dir = normalize(dir + acc * dt);
@@ -130,7 +139,7 @@ void main() {
     float ringOff = (r - PHOTON) / 0.09;
     glow += dt * exp(-ringOff * ringOff);
 
-    // Crossing the disk plane between p and np
+    // Crossing the disk plane between p and np (within maxDist)
     float nside = dot(np, n);
     if (side * nside < 0.0) {
       float k = side / (side - nside);
@@ -140,6 +149,8 @@ void main() {
     }
     side = nside;
     p = np;
+    traveled += dt;
+    if (hitScene) break;
   }
 
   float flicker = 0.85 + 0.15 * sin(time * 7.3 + seed) * (1.0 - strength);
@@ -152,5 +163,4 @@ void main() {
   float a = captured ? 1.0 : clamp(1.0 - trans + max(max(emit.r, emit.g), emit.b) * 0.5, 0.0, 1.0);
   if (a < 0.002) discard;
   outColor = vec4(emit / max(a, 0.002), a);
-  FRAGMENT_CORRECT_DEPTH;
 }

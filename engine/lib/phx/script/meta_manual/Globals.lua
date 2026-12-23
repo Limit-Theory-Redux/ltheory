@@ -64,6 +64,7 @@ Core = {}
 ---@field Pipelines Pipelines
 ---@field PolyMesh fun(): PolyMesh
 ---@field Preload Preload
+---@field SceneDepth SceneDepth
 ---@field ScreenCap fun()
 ---@field ShaderHotReload ShaderHotReload
 Render = {}

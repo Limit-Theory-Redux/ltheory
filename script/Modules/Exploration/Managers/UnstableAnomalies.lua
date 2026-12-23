@@ -7,6 +7,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local RenderingComponents = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
+local SceneDepth = require("Render.SceneDepth")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local SignalTracker = require("Modules.Sensors.SignalTracker")
 local ShipVoice = require("Shared.Audio.ShipVoice")
@@ -224,12 +225,15 @@ end
 local holeShader
 ---@type ShaderBlockType<DrawBlockData>
 local HoleDrawBlock
+---@type PipelineState
+local HOLE_PIPELINE
 local HOLE_SIZE = 1.6   -- the disk's outer radius (game units); the shadow is about a ninth of it
 
 local function ensureHoleShader()
     if not holeShader then
         holeShader = Cache.Shader("billboard/explosion_draw", "effect/blackhole_draw")
         HoleDrawBlock = holeShader:blockType("DrawBlock")
+        HOLE_PIPELINE = { blend = BlendMode.Alpha, cull = CullFace.None, depthTest = false, depthWrite = false }
     end
 end
 
@@ -263,7 +267,8 @@ local function makeHoleRenderer(anom)
             local cam = CameraManager:getActiveCameraEntity()
             local ct = cam and cam:get(PhysicsComponents.Transform)
             if ct then camUp = ct:getRot():getUp() end
-            pass:setPipeline(Pipelines.get(holeShader, Pipelines.Alpha))
+            pass:setPipeline(Pipelines.get(holeShader, HOLE_PIPELINE))
+            SceneDepth.bind(pass, 0)
             local d = pass:alloc(HoleDrawBlock)
             local m = d.mWorld
             m[0], m[5], m[10], m[15] = 1, 1, 1, 1

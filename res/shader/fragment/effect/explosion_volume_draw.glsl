@@ -2,6 +2,7 @@
 #include math
 #include noise
 #include draw_block
+#include scene_depth
 
 // Multi-stage volumetric ship-death explosion:
 //   1. Blinding white-blue/gold reactor ignition core flash (bloom-catching HDR)
@@ -146,7 +147,7 @@ float fireDensity(vec3 lp, float R, float u, float t, float ph, float sd,
 }
 
 // Analytical 3D tilted expanding plasma shockwave ring (single ray-plane hit).
-vec3 evalShockwaveRing(vec3 roLocal, vec3 rd, float u, float ph, float sd) {
+vec3 evalShockwaveRing(vec3 roLocal, vec3 rd, float u, float ph, float sd, float maxTLocal) {
   float ringEnv = smoothstep(0.0, 0.04, u) * (1.0 - smoothstep(0.36, 0.78, u));
   if (ringEnv <= 0.001) {
     return vec3(0.0);
@@ -159,7 +160,7 @@ vec3 evalShockwaveRing(vec3 roLocal, vec3 rd, float u, float ph, float sd) {
     return vec3(0.0);
   }
   float tHit = -dot(roLocal, n) / denom;
-  if (tHit <= 0.0) {
+  if (tHit <= 0.0 || tHit >= maxTLocal) {
     return vec3(0.0);
   }
 
@@ -215,7 +216,7 @@ const int CHUNKS = 7;
 const int SPARKS = 26;
 
 float fragmentGlow(vec3 roLocal, vec3 rd, vec3 pTail, vec3 pHead, float width,
-                   float pix, out float vSeg, out float headD2) {
+                   float pix, float maxTLocal, out float vSeg, out float headD2, out float headS) {
   vec3 seg = pHead - pTail;
   float c = max(dot(seg, seg), 1e-6);
   vec3 w0 = roLocal - pTail;
@@ -225,16 +226,20 @@ float fragmentGlow(vec3 roLocal, vec3 rd, vec3 pTail, vec3 pHead, float width,
   float denom = max(c - b * b, 1e-6);
   vSeg = clamp((e - b * d) / denom, 0.0, 1.0);
   float sRay = max(0.0, b * vSeg - d);
+  headS = max(0.0, dot(pHead - roLocal, rd));
+  vec3 hd = roLocal + rd * headS - pHead;
+  headD2 = dot(hd, hd);
+  if (sRay >= maxTLocal) {
+    return 0.0;
+  }
   vec3 diff = (roLocal + rd * sRay) - (pTail + seg * vSeg);
   float d2 = dot(diff, diff);
-  vec3 hd = roLocal + rd * max(0.0, dot(pHead - roLocal, rd)) - pHead;
-  headD2 = dot(hd, hd);
   // Never thinner than a pixel at that distance; keep the energy the same
   float wPix = max(width, pix * max(sRay, 1e-3));
   return exp(-d2 / (wPix * wPix)) * (width / wPix);
 }
 
-vec3 evalDebrisStreaks(vec3 roLocal, vec3 rd, float u, float sd, float tAge, float pix) {
+vec3 evalDebrisStreaks(vec3 roLocal, vec3 rd, float u, float sd, float tAge, float pix, float maxTLocal) {
   float debEnv = smoothstep(0.005, 0.04, u) * (1.0 - smoothstep(0.55, 0.98, u));
   if (debEnv <= 0.001) {
     return vec3(0.0);
@@ -251,14 +256,16 @@ vec3 evalDebrisStreaks(vec3 roLocal, vec3 rd, float u, float sd, float tAge, flo
     float trail = (0.10 + 0.22 * speed) * (1.0 - 0.6 * u) * smoothstep(0.0, 0.08, u);
     vec3 pHead = dir * dist;
     vec3 pTail = dir * max(0.0, dist - trail);
-    float vSeg, headD2;
-    float wake = fragmentGlow(roLocal, rd, pTail, pHead, 0.010 + 0.010 * hj.y, pix, vSeg, headD2);
+    float vSeg, headD2, headS;
+    float wake = fragmentGlow(roLocal, rd, pTail, pHead, 0.010 + 0.010 * hj.y, pix, maxTLocal, vSeg, headD2, headS);
     // Tumbling: a hot face turning toward and away from the eye
     float tumble = 0.55 + 0.45 * sin(tAge * (7.0 + 9.0 * hj.z) + fi * 2.3);
     float cool = smoothstep(0.05, 0.75 * (0.7 + 0.3 * hj.y), u);
     vec3 hot = mix(vec3(1.0, 0.86, 0.55), vec3(0.85, 0.22, 0.04), cool);
     float headW = max(0.022 + 0.02 * hj.x, pix * 1.5 * length(pHead - roLocal));
-    float head = exp(-headD2 / (headW * headW)) * ((0.022 + 0.02 * hj.x) / headW);
+    float head = (headS < maxTLocal)
+      ? exp(-headD2 / (headW * headW)) * ((0.022 + 0.02 * hj.x) / headW)
+      : 0.0;
     float fade = 1.0 - smoothstep(0.6 * (0.7 + 0.3 * hj.z), 0.98, u);
     total += (hot * head * (1.6 * tumble) + vec3(0.55, 0.12, 0.03) * wake * pow(vSeg, 2.5) * 0.7) * fade;
   }
@@ -276,8 +283,8 @@ vec3 evalDebrisStreaks(vec3 roLocal, vec3 rd, float u, float sd, float tAge, flo
     float trail = (0.06 + 0.5 * speed * exp(-3.0 * u)) * smoothstep(0.0, 0.05, u);
     vec3 pHead = dir * dist;
     vec3 pTail = dir * max(0.0, dist - trail);
-    float vSeg, headD2;
-    float g = fragmentGlow(roLocal, rd, pTail, pHead, 0.0035 + 0.003 * hj.z, pix, vSeg, headD2);
+    float vSeg, headD2, headS;
+    float g = fragmentGlow(roLocal, rd, pTail, pHead, 0.0035 + 0.003 * hj.z, pix, maxTLocal, vSeg, headD2, headS);
     vec3 col = mix(vec3(1.0, 0.93, 0.75), vec3(1.0, 0.45, 0.08), smoothstep(0.0, 0.5, k));
     col = mix(col, vec3(0.6, 0.08, 0.01), smoothstep(0.5, 1.0, k));
     float fade = 1.0 - smoothstep(0.55, 1.0, k);
@@ -306,10 +313,18 @@ void main() {
     discard;
   }
   h = sqrt(h);
+  float sceneDWorld = readSceneDepthWorld();
+  float tSphereFar = -b + h;
   float tNear = max(0.0, -b - h);
-  float tFar = -b + h;
+  float tFar = min(tSphereFar, sceneDWorld);
+  if (tFar <= tNear) {
+    discard;
+  }
 
-  float span = tFar - tNear;
+  // Step size follows the full sphere chord so clamping `tFar` against an
+  // enclosed vessel stops the march early instead of compressing all steps
+  // into a thin foreground sliver.
+  float span = tSphereFar - tNear;
   // Fewer steps for a small one on screen; each step's opacity stands for
   // the MAX_STEPS steps it replaces, so it looks the same
   int steps = stepCount > 0.5 ? clamp(int(stepCount + 0.5), 8, MAX_STEPS) : MAX_STEPS;
@@ -390,12 +405,16 @@ void main() {
 
   // Add analytical 3D shockwave ring + flying glowing hull debris streaks
   vec3 roLocal = oc / size;
-  vec3 shockCol = evalShockwaveRing(roLocal, rd, u, ph, sd);
-  vec3 debrisCol = evalDebrisStreaks(roLocal, rd, u, sd, age, pix);
+  float maxTLocal = sceneDWorld / max(size, 1e-6);
+  vec3 shockCol = evalShockwaveRing(roLocal, rd, u, ph, sd, maxTLocal);
+  vec3 debrisCol = evalDebrisStreaks(roLocal, rd, u, sd, age, pix, maxTLocal);
 
   // Brief blinding center flash corona (non-spherical star-like core pulse)
+  float tCorona = max(0.0, -dot(roLocal, rd));
   float dRayCenter = length(cross(roLocal, rd));
-  float corona = exp(-dRayCenter * dRayCenter * 18.0) * exp(-age * 9.5) * env;
+  float corona = (tCorona < maxTLocal)
+    ? exp(-dRayCenter * dRayCenter * 18.0) * exp(-age * 9.5) * env
+    : 0.0;
   vec3 flashCore = vec3(0.85, 0.93, 1.0) * corona * 2.2;
 
   vec3 combined = accum + shockCol * (0.45 + 0.55 * trans) + debrisCol + flashCore;
@@ -408,5 +427,4 @@ void main() {
   outc *= 1.0 / (1.0 + peak / PEAK);
 
   outColor = vec4(outc, 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

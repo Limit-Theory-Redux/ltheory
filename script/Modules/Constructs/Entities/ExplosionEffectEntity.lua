@@ -4,6 +4,7 @@ local Physics       = require("Modules.Physics.Components")
 local Rendering     = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines     = require("Render.Pipelines")
+local SceneDepth    = require("Render.SceneDepth")
 
 local ExplosionEffectComponent =
     require("Modules.Constructs.Components.ExplosionEffectComponent")
@@ -20,12 +21,15 @@ local explosionShader
 local MIN_STEPS, MAX_STEPS = 14, 42
 ---@type ShaderBlockType<DrawBlockData>|nil
 local DrawBlock
+---@type PipelineState|nil
+local EXPLOSION_PIPELINE
 
 local function ensureAssets()
     if not explosionMesh then
         explosionMesh = Primitive.Billboard(-1, -1, 1, 1)
         explosionShader = Cache.Shader("billboard/explosion_draw", "effect/explosion_volume_draw")
         DrawBlock = explosionShader:blockType("DrawBlock")
+        EXPLOSION_PIPELINE = { blend = BlendMode.Additive, cull = CullFace.None, depthTest = false, depthWrite = false }
     end
 end
 
@@ -76,7 +80,9 @@ local function render(entity, blendMode)
     ---@cast explosionShader -nil
     ---@cast DrawBlock -nil
     ---@cast explosionMesh -nil
-    pass:setPipeline(Pipelines.get(explosionShader, Pipelines.Additive))
+    ---@cast EXPLOSION_PIPELINE -nil
+    pass:setPipeline(Pipelines.get(explosionShader, EXPLOSION_PIPELINE))
+    SceneDepth.bind(pass, 0)
     local d = pass:alloc(DrawBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
