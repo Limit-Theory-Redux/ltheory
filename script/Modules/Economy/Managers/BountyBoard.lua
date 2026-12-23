@@ -1114,8 +1114,13 @@ function BountyBoard:voidGone(game)
                 k.systemName = systemName(game, dest)
                 k.spot = nil
                 k.expiresAt = (k.expiresAt or 0) + (c.chaseBonus or 0)
-                local health = r.entity:isValid() and r.entity:get(CoreComponents.Health)
-                if health and health:getMaxHealth() > 0 then k.hull = health:getCurrentHealth() / health:getMaxHealth() end
+                local lastHull = r.lastHullFraction
+                if lastHull ~= nil then
+                    k.hull = lastHull
+                else
+                    local health = r.entity:isValid() and r.entity:get(CoreComponents.Health)
+                    if health and health:getMaxHealth() > 0 then k.hull = health:getCurrentHealth() / health:getMaxHealth() end
+                end
                 k.record = nil
                 followed[#followed + 1] = k
             else

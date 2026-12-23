@@ -115,6 +115,7 @@ local SIZE_CLASS_LOUDNESS = { small = 0.3, medium = 0.5, large = 0.7, capital = 
 ---@field fleeing boolean|nil
 ---@field escaped boolean|nil it ran through a gate
 ---@field leftVia JumpGatePlacement|nil the gate it left through
+---@field lastHullFraction number|nil hull fraction snapshotted before entity teardown
 ---@field bountyTier integer|nil
 ---@field convoy NpcConvoyRun|nil
 ---@field importRun NpcImportRun|nil
@@ -1157,6 +1158,12 @@ function NpcSystem:remove(record, why)
     teardownShip(record)
     if self.game.player and self.game.player:getOrbitTarget() == record.entity then
         self.game.player:setOrbitTarget(nil)
+    end
+    if record.entity and record.entity:isValid() then
+        local health = record.entity:get(CoreComponents.Health)
+        if health and health:getMaxHealth() > 0 then
+            record.lastHullFraction = health:getCurrentHealth() / health:getMaxHealth()
+        end
     end
     self.game.constructManager:destroy(record.handle)
     fsm:to(NpcLifecycleState.Removed, why or "remove")

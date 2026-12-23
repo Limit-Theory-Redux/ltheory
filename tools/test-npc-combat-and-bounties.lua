@@ -313,7 +313,71 @@ do
     check(restoredTop ~= nil and restoredTop.callsign == "Grim Viper" and restoredTop.tier == 4,
         "BountyBoard:restore recovers nemesis roster")
 
-    if spawnedTarget then
+    -- Fleeing bounty target preserves damaged hull across gate jump teardown
+    local neighbours = BountyBoard.neighbours(galaxy, 1)
+    local destId = neighbours[1]
+    check(destId ~= nil, "system 1 has a neighbouring system for gate-chase test")
+    if destId then
+        local chaseOffer = BountyBoard:post(game --[[@as Meridian]], 2, "Iron Jackal", nil, 1)
+        check(chaseOffer ~= nil, "posted offer for gate-chase hull preservation test")
+        if chaseOffer then
+            local chaseOk = BountyBoard:accept(chaseOffer, game --[[@as Meridian]])
+            local fleeRec = chaseOffer.record
+            check(chaseOk and fleeRec ~= nil, "accepted gate-chase bounty and spawned target")
+            if fleeRec then
+                rawset(game, "labeledEntities", {})
+                rawset(game, "constructManager", {
+                    ---@param _ ConstructManager
+                    ---@param handle { entity?: Entity }|nil
+                    destroy = function(_, handle)
+                        if handle and handle.entity and handle.entity:isValid() then
+                            Registry:destroyEntity(handle.entity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
+                        end
+                    end,
+                })
+                local chaseNpcs = NpcSystem(game --[[@as Meridian]])
+                chaseNpcs.records[#chaseNpcs.records + 1] = fleeRec
+                chaseNpcs.byEntity[fleeRec.entity] = fleeRec
+
+                local targetHealth = assert(fleeRec.entity:get(CoreComponents.Health))
+                targetHealth:setCurrentHealth(targetHealth:getMaxHealth() * 0.35)
+                fleeRec.leftVia = {
+                    entity = fleeRec.entity,
+                    poi = "Jump Gate",
+                    destination = galaxy.systems[destId],
+                    position = Position(10, 0, 0),
+                    axis = Vec3f(1, 0, 0),
+                    radius = 1,
+                }
+
+                chaseNpcs:remove(fleeRec, "left through a gate")
+                check(not fleeRec.entity:isValid() and fleeRec.removed == true,
+                    "NpcSystem:remove destroys target entity and marks record removed")
+                check(fleeRec.lastHullFraction ~= nil and math.abs(fleeRec.lastHullFraction - 0.35) < 1e-6,
+                    "NpcSystem:remove snapshots lastHullFraction before entity teardown")
+
+                local _, _, followed = BountyBoard:voidGone(game --[[@as Meridian]])
+                check(#followed == 1 and followed[1].systemId == destId,
+                    "BountyBoard:voidGone follows fleeing target to destination system")
+                check(#followed == 1 and math.abs((followed[1].hull or 1) - 0.35) < 1e-6,
+                    "BountyBoard:voidGone preserves damaged hull from lastHullFraction")
+
+                rawset(game, "currentSystemId", destId)
+                BountyBoard:enterSystem(game --[[@as Meridian]])
+                local respawned = chaseOffer.record
+                local respawnHealth = respawned and respawned.entity:get(CoreComponents.Health)
+                check(respawnHealth ~= nil and math.abs((respawnHealth:getCurrentHealth() / respawnHealth:getMaxHealth()) - 0.35) < 1e-6,
+                    "BountyBoard:enterSystem respawns target with prior damaged hull")
+                if respawned and respawned.entity:isValid() then
+                    Registry:destroyEntity(respawned.entity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
+                end
+                rawset(game, "currentSystemId", 1)
+                chaseNpcs:clear()
+            end
+        end
+    end
+
+    if spawnedTarget and spawnedTarget.entity:isValid() then
         Registry:destroyEntity(spawnedTarget.entity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
     end
 end
@@ -329,7 +393,15 @@ do
     local game = env.makeMockGame({ playerShip = playerShip, seed = 505 })
     local destroyedEvents = 0
     rawset(game, "labeledEntities", {})
-    rawset(game, "constructManager", { destroy = function() end })
+    rawset(game, "constructManager", {
+        ---@param _ ConstructManager
+        ---@param handle { entity?: Entity }|nil
+        destroy = function(_, handle)
+            if handle and handle.entity and handle.entity:isValid() then
+                Registry:destroyEntity(handle.entity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
+            end
+        end,
+    })
     rawset(game, "onNpcDestroyed", function() destroyedEvents = destroyedEvents + 1 end)
 
     local npcs = NpcSystem(game --[[@as Meridian]])
@@ -370,11 +442,14 @@ do
         "expired wreck record is removed from NpcSystem and byEntity index")
 
     -- Transition 2: fleeing pilot leaves via gate -> escaped & removed
+    assert(npcShip2:get(CoreComponents.Health)):setCurrentHealth(70)
     rec2.fleeing = true
     rec2.pilot.leaving = true
     npcs:update(0.1)
     check(rec2.escaped == true and rec2.removed == true,
         "fleeing NPC with pilot.leaving transitions to escaped and removed")
+    check(not rec2.entity:isValid() and rec2.lastHullFraction ~= nil and math.abs(rec2.lastHullFraction - 0.35) < 1e-6,
+        "fleeing NPC snapshots lastHullFraction before entity destruction")
     check(#npcs.records == 0, "all departed/destroyed records cleaned from NpcSystem.records")
 
     npcs:clear()
