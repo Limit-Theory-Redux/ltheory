@@ -1,17 +1,19 @@
 #ifndef include_nebula
 #define include_nebula
 
-/* -- The local nebulae, at a point ------------------------------------------------------
-   The gas and dust of NebulaCloudSystem's clouds and the light they send toward
-   the eye, for the passes that hold them: light/fog_fill (per froxel) and
-   light/fog_detail (per pixel, for the detail the froxels can't hold).
+/* -- Blobs of gas and dust, at a point --------------------------------------------------
+   Soft ellipsoids of gas or of dust (RenderCoreSystem:setNebulaBlobs) and the light
+   they send toward the eye, for the passes that hold them: light/fog_fill (per
+   froxel) and light/fog_detail (per pixel, for the detail the froxels can't hold).
 
    The gas glows by itself where the star's light ionizes it: dim where shielded,
    steeply brighter along the rims facing the star (a short probe toward the
    star through the gas's own forms lights the near side of each filament), and
    with its density squared, in a deep and a hot colour per cloud. It gathers
    into ridged filaments and sheets, ragged at the cloud's edge; soft dust lanes
-   run through it, scattering a little of the star's light.
+   run through it, scattering a little of the star's light. A blob of dust
+   (blobColor.w 1) glows nowhere: it sends on its grains' share of the star's light
+   (a quarter of it against a white surface facing the star, as include/dust_cloud).
 
    The includer declares, before including it: the blob arrays (blobPos,
    blobRadii, blobColor, blobGlow, blobCount), blobScatter, blobAmbient,
@@ -149,11 +151,11 @@ float nebulaEnvelope(vec3 p) {
 
 // The blobs at camera-relative p: `env` how much cloud (their profiles, cut by the
 // carving blobs), `tSun` how much of the star's light reaches this deep into them,
-// and their colours. False outside them all.
-bool nebulaBlobs(vec3 p, out float env, out float tSun, out vec3 deep, out vec3 hot) {
+// and their colours (`deep`'s w how much of it is dust). False outside them all.
+bool nebulaBlobs(vec3 p, out float env, out float tSun, out vec4 deep, out vec3 hot) {
   env = 0.0;
   tSun = 1.0;
-  deep = vec3(0.0);
+  deep = vec4(0.0);
   hot = vec3(0.0);
   float tau = 0.0;
   for (int i = 0; i < 16; i++) {
@@ -163,7 +165,7 @@ bool nebulaBlobs(vec3 p, out float env, out float tSun, out vec3 deep, out vec3 
     float e = w * blobProfile(i, p);
     if (e <= 1e-4) continue;
     env += e;
-    deep += e * blobColor[i].rgb;
+    deep += e * blobColor[i];
     hot += e * blobGlow[i].rgb;
     // each blob's dust toward the star (its mean profile is a half)
     tau += w * 0.5 * blobExit(i, p, lightDir);
@@ -187,7 +189,7 @@ bool nebulaBlobs(vec3 p, out float env, out float tSun, out vec3 deep, out vec3 
 // one view of it sees (light/fog_fill, light/global `cloudLight`).
 vec3 nebulaIsoLight = vec3(0.0);
 
-void nebulaShade(vec3 V, vec3 here, float probe, float tSun, float vis, vec3 deep, vec3 hot,
+void nebulaShade(vec3 V, vec3 here, float probe, float tSun, float vis, vec4 deep, vec3 hot,
                  out vec3 light, out float sigma) {
   float gas = here.x, dust = here.y;
   // The gas's own forms shade it too: the near side of a filament is lit, its lee is not.
@@ -198,21 +200,27 @@ void nebulaShade(vec3 V, vec3 here, float probe, float tSun, float vis, vec3 dee
   // is densest (it glows with its density squared, per unit of it).
   float ion = 0.25 + 1.4 * lit * lit;
   float heat = clamp(smoothstep(0.15, 0.7, lit) * (0.3 + 1.2 * here.z), 0.0, 1.0);
-  vec3 hue = mix(deep, hot, heat);
+  vec3 hue = mix(deep.rgb, hot, heat);
   hue = mix(vec3(dot(hue, vec3(0.2126, 0.7152, 0.0722))), hue, 0.75);
-  vec3 glow = hue * (nebulaLook.x * ion * min(gas, 2.5));
+  vec3 glow = hue * (nebulaLook.x * ion * min(gas, 2.5) * (1.0 - deep.w));
   // The dust scatters a little of the star's light, forward, and the nebula's
   float c = dot(V, lightDir);
   const float g = 0.4;
   float phase = 0.7 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.3;
   vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
-  vec3 dustTint = mix(vec3(dot(deep, vec3(0.3333))), deep, 0.3) * 0.6;
-  vec3 dustLight = (sunLight * (blobScatter * phase * lit) + spaceFogColor(V) * blobAmbient) * dustTint;
+  vec3 dustTint = mix(vec3(dot(deep.rgb, vec3(0.3333))), deep.rgb, 0.3) * 0.6;
+  vec3 laneLight = (sunLight * (blobScatter * phase * lit) + spaceFogColor(V) * blobAmbient) * dustTint;
 
-  light = spaceFogDensity * (gas * glow + dust * dustLight);
+  // A blob of dust: its grains' share of the star's light, spread over the sphere
+  vec3 grains = deep.w * deep.rgb;
+  vec3 sky = spaceFogColor(V);
+  vec3 even = grains * (0.25 * lit * sunLight + sky);
+  glow += grains * (0.25 * lit * min((1.0 - 0.36) / pow(1.36 - 1.2 * c, 1.5), 6.0) * sunLight + sky);
+
+  light = spaceFogDensity * (gas * glow + dust * laneLight);
   vec3 dustIso = (sunLight * (blobScatter * lit) + spaceFogColor(V) * blobAmbient) * dustTint;
-  nebulaIsoLight = spaceFogDensity * (gas * glow + dust * dustIso);
-  sigma = spaceFogDensity * (gas * nebulaLook.y + dust * nebulaLook.z);
+  nebulaIsoLight = spaceFogDensity * (gas * mix(glow, even, deep.w) + dust * dustIso);
+  sigma = spaceFogDensity * (gas * mix(nebulaLook.y, 1.0, deep.w) + dust * nebulaLook.z);
 }
 
 // The nebulae at camera-relative p, seen along V: `light` they send toward the
@@ -224,7 +232,8 @@ void nebulaMedia(vec3 p, vec3 V, float footprint, float vis, out vec3 light, out
   sigma = 0.0;
   nebulaIsoLight = vec3(0.0);
   float env, tSun;
-  vec3 deep, hot;
+  vec4 deep;
+  vec3 hot;
   if (!nebulaBlobs(p, env, tSun, deep, hot)) return;
   vec3 here = nebulaGas(p, env, footprint);
   float probe = nebulaGas(p + lightDir * nebulaDetail.w * 0.6, env, footprint).x;
