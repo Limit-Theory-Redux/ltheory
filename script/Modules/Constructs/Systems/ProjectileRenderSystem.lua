@@ -56,6 +56,10 @@ local STREAK_SECONDS = {
 local FLAME_LENGTH, FLAME_WIDTH = 7, 1.7
 -- Least sizes on screen, as a share of the distance (about 3 px and 1 px at 1080p).
 local MIN_HEAD_ANGLE, MIN_TAIL_ANGLE = 0.0035, 0.0010
+-- A shot's glow is as wide as its visual says from this far off (game units, 600 m) on. Nearer the eye it is
+-- narrower by the square root of the distance, down to this share: passing by it is a slim streak still, not a
+-- wall of light over the ship it leaves.
+local FULL_SIZE_FROM, LEAST_SHARE = 0.06, 0.15
 -- Beyond this (game units, 100 km) nothing is drawn.
 local MAX_DISTANCE = 10
 -- Smoke trails: a point every this many game units of flight, kept this many seconds, at most this
@@ -201,6 +205,15 @@ local function streakLength(component, style, head, speed)
     return math.min(length, ProjectileSystem:flown(component) or length)
 end
 
+---The share of its width a shot shows, by how near the eye comes to its streak: the head at (x, y, z)
+---against the eye, `length` long down the unit direction (bx, by, bz).
+local function shareSeen(x, y, z, bx, by, bz, length)
+    local t = math.min(math.max(-(x * bx + y * by + z * bz), 0), length)
+    x, y, z = x + bx * t, y + by * t, z + bz * t
+    local near = math.sqrt(x * x + y * y + z * z)
+    return math.min(math.max(math.sqrt(near / FULL_SIZE_FROM), LEAST_SHARE), 1)
+end
+
 ---The shots in flight; a guided one's place is kept for its smoke.
 function ProjectileRenderSystem:addShots(eye, now)
     local shots = ProjectileSystem:allShots()
@@ -218,9 +231,6 @@ function ProjectileRenderSystem:addShots(eye, now)
             local fade = component.fade or 1
             local color = visual.bodyColor
             local head = (visual.headSize or 0.03) * SIZE_SCALE
-            local width = math.max((visual.tailWidth or visual.headSize or 0.02) * SIZE_SCALE,
-                distance * MIN_TAIL_ANGLE)
-            if style == Style.Missile or style == Style.Torpedo then width = math.max(width, head * FLAME_WIDTH) end
             local v = component.velocity
             local vx, vy, vz = v.x, v.y, v.z
             local speed = math.sqrt(vx * vx + vy * vy + vz * vz)
@@ -232,6 +242,11 @@ function ProjectileRenderSystem:addShots(eye, now)
             else
                 vx, vy, vz = 0, 0, 1
             end
+            local share = shareSeen(dx, dy, dz, vx, vy, vz, length)
+            head = head * share
+            local width = math.max((visual.tailWidth or visual.headSize or 0.02) * SIZE_SCALE * share,
+                distance * MIN_TAIL_ANGLE)
+            if style == Style.Missile or style == Style.Torpedo then width = math.max(width, head * FLAME_WIDTH) end
             addGlow(style, dx, dy, dz, vx, vy, vz, length, math.max(head, distance * MIN_HEAD_ANGLE), width,
                 component.seed or 0, fade, color.r, color.g, color.b)
         end
