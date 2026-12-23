@@ -47,9 +47,6 @@ MissileContactTest.autostartSeed = 7
 -- off), and seconds the shots fly before the other checks (time, not frames: on a busy machine a few slow
 -- frames fly the shots to their end).
 local SETTLE_FRAMES, WARN_S, FLY_S = 120, 0.33, 1.5
--- The longest step the shots take: in one slow frame they would fly for seconds, past what the HUD's feed,
--- a frame behind them, still tells.
-local MAX_STEP_S = 1 / 30
 
 local function metres(m)
     return ScaleConfig:toGameUnits(m, "starSystem")
@@ -179,19 +176,20 @@ end
 ---The HUD while two missiles close in on the player's ship: the feed counts them and times the nearer
 ---one, leaving out the one at another ship, the one flying away and the one out of fuel; its event and
 ---`locked_on`.
----@param dt number The last frame's time: the feed may be a frame behind the shots
-function MissileContactTest:checkWarning(dt)
+function MissileContactTest:checkWarning()
+    self:check(HudFeeds:since("missile") < 0.1, "the missile event happens while it homes")
+    self:check(HudRules.state(HudFeeds).values.locked_on == true, "locked_on holds")
+    -- The feed is the last frame's, and a slow frame flies the shots on a good way: timed at the same moment.
+    HudFeeds:update(self.player, 0)
     local feed = HudFeeds.missiles
     local rb = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
     local near, far = timeToHit(self.homing, rb), timeToHit(self.homingFar, rb)
     self:check(feed ~= nil and feed.count == 2,
         "the missiles feed counts the two closing in on the player, not the other three (%s)", feed and feed.count)
-    self:check(feed ~= nil and math.abs(feed.impact - near) < 0.05 * near + dt and near < far,
+    self:check(feed ~= nil and math.abs(feed.impact - near) < 0.05 * near and near < far,
         "it times the nearer one (%s s; the nearer %.2f s, the farther %.2f s)", feed and feed.impact, near, far)
     self:check(not ProjectileSystem:steers(self.spent) and ProjectileSystem:steers(self.away),
         "the missile out of fuel no longer steers; the one flying away still does")
-    self:check(HudFeeds:since("missile") < 0.1, "the missile event happens while it homes")
-    self:check(HudRules.state(HudFeeds).values.locked_on == true, "locked_on holds")
 end
 
 function MissileContactTest:afterFlight()
@@ -233,13 +231,13 @@ function MissileContactTest:onInput(data)
     end
     if self.frames <= SETTLE_FRAMES then return end
     -- The stand-in batteries' shots after each batch step, as WeaponCombatSystem does for a ship's.
-    local dt = math.min(data:deltaTime(), MAX_STEP_S)
+    local dt = data:deltaTime()
     ProjectileSystem:update(self.batteryA, dt)
     ProjectileSystem:update(self.batteryB, dt)
     self.flown = (self.flown or 0) + dt
     if self.flown >= WARN_S and not self.warned then
         self.warned = true
-        self:checkWarning(dt)
+        self:checkWarning()
     end
     if self.flown < FLY_S then return end
     if not self.landed then
