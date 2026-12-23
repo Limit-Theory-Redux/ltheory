@@ -50,7 +50,8 @@ void main() {
   vec3 starP = normalize(transpose(mat3(mWorldIT)) * L);
   float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
   vec2 over = cloudsOver(nP, starP, upL, radiusM, groundM);
-  Weather w = weatherAt(nP, groundM, upL);
+  Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  if (air > 0.0) w = weatherAt(nP, groundM, upL);
   vec2 misted = mistLight(w.mist, upL);
   shadow *= over.x * misted.x;
   float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
@@ -67,10 +68,9 @@ void main() {
   color += albedo * skyLight * 0.4;
 
   // The haze its weather puts before it, as over the ground.
-  float metre = radiusM / drawScale.x;
-  color = throughHaze(color, w, -dot(pos - eye, up) * metre, length(pos - eye) * metre,
-                      transpose(mat3(mWorldIT)) * (eye - mWorld[3].xyz), starP, kExposure * (ubo_starLight.xyz / 1.5),
-                      beamT, dryColor, dot(V, L));
+  color = throughHaze(color, w, normalize(transpose(mat3(mWorldIT)) * V), length(pos - eye) / drawScale.x * radiusM,
+                      transpose(mat3(mWorldIT)) * (eye - mWorld[3].xyz), radiusM, starP,
+                      kExposure * (ubo_starLight.xyz / 1.5), beamT, dryColor);
 
   FRAGMENT_CORRECT_DEPTH;
 

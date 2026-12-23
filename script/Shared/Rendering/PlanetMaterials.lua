@@ -215,7 +215,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     local often = weatherOften(look)
     p.weatherOften = often
     p.weatherTurn = Vec4f(1, 0, 1, 0)
-    matPlanet:setTexture("cloudNoise", CloudNoise.volume())
+    matPlanet:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
     skyLight(matPlanet, look)
     if not matPlanet.textures.climate then
         matPlanet:setTexture("climate", emptyClimate())
@@ -237,9 +237,10 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
         a.weatherOften = often
         a.weatherTurn = Vec4f(1, 0, 1, 0)
         a.hasClimate, a.season, a.radiusM, a.reliefM = 0, p.season, 0, 0
-        matAtmo:setTexture("surface", matPlanet.textures.surface)
-        matAtmo:setTexture("climate", matPlanet.textures.climate)
-        matAtmo:setTexture("cloudNoise", CloudNoise.volume())
+        -- (Their mips are made already.)
+        matAtmo:setTexture("surface", matPlanet.textures.surface, nil, false)
+        matAtmo:setTexture("climate", matPlanet.textures.climate, nil, false)
+        matAtmo:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
         matAtmo:commit()
         airOf[matPlanet], sizeOf[matPlanet] = matAtmo, nil
     end
@@ -264,18 +265,23 @@ function PlanetMaterials.climate(matPlanet, climate, relief)
     end
 end
 
---- A terrain world's size, for its weather close up (include/planet_weather): without it its sky shows none.
+--- A terrain world's size and its ground under the eye, for its weather close up (include/planet_weather): without
+--- them its sky shows none.
 ---@param matPlanet Material the planet's `PlanetSurface` instance
 ---@param radiusM number its radius (metres)
 ---@param reliefM number metres of height per unit of its surface map's
-function PlanetMaterials.weather(matPlanet, radiusM, reliefM)
+---@param groundM number the height of its ground under the eye (metres over its sea)
+function PlanetMaterials.weather(matPlanet, radiusM, reliefM, groundM)
     local matAtmo = airOf[matPlanet]
     local size = sizeOf[matPlanet]
-    if not matAtmo or size and size[1] == radiusM and size[2] == reliefM then return end
-    sizeOf[matPlanet] = { radiusM, reliefM }
+    if not matAtmo then return end
+    if size and size[1] == radiusM and size[2] == reliefM and math.abs(size[3] - groundM) < 0.05 then return end
+    sizeOf[matPlanet] = { radiusM, reliefM, groundM }
     local a = matAtmo:params()
-    a.radiusM, a.reliefM = radiusM, reliefM
+    a.radiusM, a.reliefM, a.eyeGroundM = radiusM, reliefM, groundM
     matAtmo:commit()
+    matPlanet:params().eyeGroundM = groundM
+    matPlanet:commit()
 end
 
 --- Where a world's weather stands at `time`: how far its layers have turned (include/planet_weather). The turns are

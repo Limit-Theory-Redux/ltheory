@@ -13,6 +13,8 @@
 //   part 0:  x the rain (mm an hour), y the share of it that is snow, z the dust, w the mist
 //   part 1:  x the clouds' cover, y the air's temperature (K), z the share of the star's light the clouds let
 //            through, w the year's rain (mm)
+//   part 2:  x what the thickest mist lets through of the ground looked down on at 30 degrees, from 500 m up (the
+//            texture's left) to 10 km
 
 #group 2
 layout(std140) uniform Params {
@@ -29,7 +31,11 @@ void main() {
   float r = sqrt(max(1.0 - y * y, 0.0));
   vec3 n = vec3(r * cos(a), y, r * sin(a));
   Weather w = weatherAt(n, 0.0, mu);
-  if (part < 0.5) {
+  if (part > 1.5) {
+    float up = mix(500.0, 10000.0, at.x);
+    w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+    outColor = vec4(weatherHaze(w, up, -0.5, 2.0 * up, vec3(1.0), vec3(1.0), vec3(1.0), 0.0).a);
+  } else if (part < 0.5) {
     outColor = vec4(w.rain, w.snow, w.dust, w.mist);
   } else {
     PlanetClimate c = weatherClimate(n, 0.0);

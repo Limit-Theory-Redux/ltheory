@@ -4,7 +4,9 @@
 -- - it falls as snow where it is freezing and nowhere warm;
 -- - a world without seas has no rain, one without dust in its rules no storms, a dry one with it some;
 -- - mist thins as the star climbs;
--- - clouds shade the ground under them and nowhere else, and a world without clouds has neither shade nor rain;
+-- - thick clouds shade the ground under them, and a world without clouds has neither shade nor rain;
+-- - a giant's clouds drift by the same clock as a terrain world's;
+-- - mist seen from over it hides the ground as much from two kilometres as from ten;
 -- - the weather holds from one second to the next and has moved on after days, on a clock that has run for years
 --   too, and its clouds are drawn out no more by then than they were at first.
 local Application     = require('States.Application')
@@ -13,6 +15,8 @@ local Pipelines       = require('Render.Pipelines')
 local Materials       = require('Shared.Registries.Materials')
 local PlanetLook      = require('Modules.CelestialObjects.PlanetLook')
 local PlanetMaterials = require('Shared.Rendering.PlanetMaterials')
+local PlanetTerrainSystem = require('Modules.CelestialObjects.Systems.PlanetTerrainSystem')
+local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 
 ---@class PlanetWeatherTest: Application
 local PlanetWeatherTest = Subclass('PlanetWeatherTest', Application)
@@ -62,25 +66,32 @@ local function materialOf(look)
     return material
 end
 
+---One part of what gen/planet_weather_probe gives of `material`'s world, its star at the sine `mu` of its elevation.
+---@return Bytes its texels (RGBA32F, row by row)
+local function probe(material, part, mu)
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/planet_weather_probe')
+    local tex = Tex2D.Create(WIDTH, HEIGHT, TexFormat.RGBA32F)
+    local desc = RenderPassDesc.Create("Test.weather")
+    desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
+    local pass = Renderer:beginPass(desc)
+    pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
+    pass:setMaterial(material.handle)
+    local p = pass:alloc(shader:blockType('Params'))
+    p.size.x, p.size.y = WIDTH, HEIGHT
+    p.mu, p.part, p.radiusM = mu, part, EARTH_M
+    pass:drawFullscreen()
+    pass:finish()
+    local bytes = Renderer:readSync(tex:view(), 0, 0, WIDTH, HEIGHT, TexFormat.RGBA32F)
+    bytes:rewind()
+    return bytes
+end
+
 ---The weather of `material`'s world at `time`, its star at the sine `mu` of its elevation: a list of places.
 local function weather(material, time, mu)
     PlanetMaterials.weatherTime(material, time)
-    local shader = Cache.Shader('fullscreen_ndc', 'gen/planet_weather_probe')
     local places = {}
     for part = 0, 1 do
-        local tex = Tex2D.Create(WIDTH, HEIGHT, TexFormat.RGBA32F)
-        local desc = RenderPassDesc.Create("Test.weather")
-        desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
-        local pass = Renderer:beginPass(desc)
-        pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
-        pass:setMaterial(material.handle)
-        local p = pass:alloc(shader:blockType('Params'))
-        p.size.x, p.size.y = WIDTH, HEIGHT
-        p.mu, p.part, p.radiusM = mu, part, EARTH_M
-        pass:drawFullscreen()
-        pass:finish()
-        local bytes = Renderer:readSync(tex:view(), 0, 0, WIDTH, HEIGHT, TexFormat.RGBA32F)
-        bytes:rewind()
+        local bytes = probe(material, part, mu)
         for k = 1, WIDTH * HEIGHT do
             local a, b, c, d = bytes:readF32(), bytes:readF32(), bytes:readF32(), bytes:readF32()
             if part == 0 then
@@ -186,6 +197,28 @@ function PlanetWeatherTest:run()
     local storms = share(desert, function(w) return w.dust > 0.1 end)
     self:check(share(desert, function(w) return w.rain > 0 end) == 0, "a world without seas has no rain")
     self:check(storms > 0.005 and storms < 0.25, "dust storms blow over %.3f of a dry one", storms)
+
+    local through, least, most = probe(wet, 2, 0.7), 1, 0
+    for _ = 1, WIDTH do
+        local passed = through:readF32()
+        for _ = 1, 3 do through:readF32() end
+        least, most = math.min(least, passed), math.max(most, passed)
+    end
+    self:check(least > 0.3 and most < 0.8 and most - least < 0.01,
+        "the thickest mist lets through %.3f to %.3f of the ground, from 500 m to 10 km over it", least, most)
+
+    local giant = materialOf(world({ style = PlanetLook.Styles.Bands, bands = 8, ocean = 0, clouds = 0.1 }))
+    local planet = { isValid = function() return true end }
+    PlanetTerrainSystem:drift(planet, { air = 1, clouds = 0.1 }, giant)
+    local now = MarketplaceSystem.now
+    MarketplaceSystem.now = function() return 7 * DAY end
+    PlanetTerrainSystem:onPreRender(nil)
+    MarketplaceSystem.now = now
+    planet.isValid = function() return false end
+    local a, b = giant:params().weatherTurn, wet:params().weatherTurn
+    weather(wet, 7 * DAY, 0.7)
+    self:check(a.y ~= 0 and a.x == b.x and a.y == b.y and a.z == b.z and a.w == b.w,
+        "a giant's clouds drift as a terrain world's (turned by %.3f and %.3f)", a.y, a.w)
 end
 
 function PlanetWeatherTest:onInput(data)
@@ -194,7 +227,7 @@ function PlanetWeatherTest:onInput(data)
     if self.frame ~= 3 then return end
     self:run()
     Log.Info("PlanetWeatherTest: %d checks passed, %d failed", self.passed, self.failed)
-    self:quit()
+    self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 
 return PlanetWeatherTest

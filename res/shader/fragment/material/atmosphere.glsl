@@ -29,6 +29,7 @@ layout(std140) uniform MaterialParams {
   float radiusM;    // its radius (metres), 0 without weather close up
   float reliefM;    // metres of height per unit of its surface map's
   vec4 weatherTurn;
+  float eyeGroundM; // the terrain's height under the eye (metres over its sea)
 };
 uniform samplerCube surface;
 uniform samplerCube climate;
@@ -69,8 +70,7 @@ vec4 weatherOver(vec4 c, vec3 V, vec3 ro) {
   }
   vec3 beamEye, skyEye;
   hazeLights(eyeP, Lp, kSkyExposure * (ubo_starLight.xyz / 1.5), beamT, beamEye, skyEye);
-  vec4 airborne = weatherHaze(w, max(eyeAltM - groundM, 0.0), dot(rd, up), 1e6, beamEye, skyEye, dustColor,
-                              dot(rd, Lp));
+  vec4 airborne = weatherHaze(w, eyeAboveM(eyeP, radiusM), dot(rd, up), 1e6, beamEye, skyEye, dustColor, dot(rd, Lp));
   light = light * airborne.a + airborne.rgb;
   trans *= airborne.a;
   return vec4(mix(c.rgb, light, near), mix(c.a, 1.0 - trans, near));
