@@ -7,7 +7,8 @@ HUD. They follow the docked layouts' frame:
   docking), the screens by section (Ship; Occupation with Contracts, the jobs the player does; Market
   with Finances, the money moving) and the Undock button.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
-  change over the latest trades, and short messages (an order placed, filled, expired or cancelled).
+  change over the latest trades (as many as fit beside the rest), and short messages (an order
+  placed, filled, expired or cancelled).
   A message shows for 9 seconds, waits while the mouse is on it and closes with its cross; **News**
   opens the feed of the session's messages, the newest first, with how long ago each came (the button
   counts the unread ones).
@@ -139,7 +140,8 @@ operation's log.
   popup that says what it needs: Order anyway gives it (its captain waits for work it can do), and an
   unarmed ship can't escort.
 - **Contracts**: the contracts the player's ship may take (`PlayerContracts:open`), best paying first,
-  with who posted each and how it pays the player. Above them, **Hire an escort** for the ship the
+  with who posted each and how it pays the player, as many as fit under the panels above them (the
+  wheel scrolls the rest). Above them, the contract taken, and **Hire an escort** for the ship the
   player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
   it (anyone, or the player's own ships); while it is open, how long is left, what it holds and has
   paid out, and Cancel (what it holds comes back).
@@ -148,7 +150,8 @@ operation's log.
   as the HUD shows it (`LoadoutStage.design`), with its hull size icon, name, hull, profile and which
   of the kind's designs it is; the standing orders it has the equipment for, lit; its hold, hull and
   crew as bars against the other ships offered, with a tick at the player's own ship's; its hull and
-  parts with their prices; and its price, a bar of the hull's share against the parts', Buy, and
+  parts with their prices (they scroll when the card has no room for them all); and its price, a bar
+  of the hull's share against the parts', Buy, and
   what it is for or why it can't be bought. Buy asks once (Confirm, Cancel), and the ship bought is
   selected on the Fleets screen. Over the cards: the hulls in stock, with a way to a Build ship
   project when there are none, and the player's credits.
@@ -177,12 +180,15 @@ operation's log.
   here (`PlayerMining:fit`). Read only otherwise: modules and weapons can't be changed yet.
 - **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`): the factions as realms, each
   sub-faction under its liege with its loyalty, each with its kind, stations, ships, what it governs
-  here and its levy, its stance toward the player (or the player's faction) and its wars. **Your
-  faction**: the charter (its fee, the governor here and its levy, a button) or, once chartered, the
-  liege, loyalty, the levy of earnings and the levy paid, the standing toward the liege, and what
-  declaring independence would bring (war or a cold split, a button). And the relations of the
-  station owner's faction, -1 to 1. Each faction's colonies here and their people, and a
-  **Colonies** panel (`ColonyInfo`): each colony's planet, size, people, owner, port and needs.
+  here and its levy, its stance toward the player (or the player's faction), the player's standing
+  and legal status with its realm ([law.md](law.md)) and its wars. **Your faction**: the charter
+  (its fee, the governor here and its levy, a button) or, once chartered, the liege, loyalty, the
+  levy of earnings and the levy paid, the standing toward the liege, and what declaring independence
+  would bring (war or a cold split, a button). And the relations of the station owner's faction, -1
+  to 1. Each faction's colonies here and their people, and a **Colonies** panel (`ColonyInfo`): each
+  colony's planet, size, people, owner, port and needs. The factions, the colonies (three at a time)
+  and the relations show as many as fit, and the wheel scrolls the rest; a long faction name is cut
+  at its column's edge.
 - **Finances** has two views. **Overview** (`PlayerFinancesSystem`): four tiles (credits with the
   change this session, the goods in the hold at this station's bids, what the open orders hold, and
   the net worth, their sum, with its change over 7 days); the net worth over the last 30 days (or
@@ -246,7 +252,7 @@ them up.
 | `ShipyardCard.lua` | A ship the Shipyard offers, as a card. |
 | `GlobalMarket.lua`, `GlobalMarketCharts.lua` | The Global market screen, and its charts: prices by station over time, the best trade's route and the price map. |
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
-| `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
+| `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, lists that scroll, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
 
 The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and draws the
 screens while docked; it hides the flight HUD meanwhile. World labels and the aim marker, which draw
@@ -256,11 +262,15 @@ The screens are raw HmGui, drawn every frame (immediate mode), since their lists
 market. Sizes are design pixels of a 1920 x 1080 screen; the frame scales them to fit the window.
 The UI Scale setting can shrink them (more room), but not enlarge them, since the screens fill that
 area. A screen whose content needs more room than it has, as HmGui measured it the frame before,
-shrinks until it fits, so nothing runs off the window. A list or popup that should cover the screen
-rather than push it aside goes on a layer of its own (`Gui:beginLayerBelow`, `Gui:beginLayerAtPos`),
-as the pickers' lists do. A clickable piece begins its container, asks `Style.hover()` whether the
-mouse was over it in the last frame, and acts when `Style.pressed()` says the left button went down
-this frame; `Style.button` does both.
+shrinks until it fits, so nothing runs off the window; the whole frame shrinks with it, so a screen
+should fit, and `DockedScreen.fits()` says whether the last frame did (the DockedScreens testbed
+checks every screen). A list that can run longer than the screen has room for goes between
+`Style.beginList` and `Style.endList`: it takes the height the rest of the screen leaves and asks for
+none, shows the rows that fit, and the wheel (or the arrows in its foot) scrolls the rest. A list
+or popup that should cover the screen rather than push it aside goes on a layer of its own
+(`Gui:beginLayerBelow`, `Gui:beginLayerAtPos`), as the pickers' lists do. A clickable piece begins
+its container, asks `Style.hover()` whether the mouse was over it in the last frame, and acts when
+`Style.pressed()` says the left button went down this frame; `Style.button` does both.
 
 Drawing reads, it doesn't change state. A read that walks the economy (stations and their bids,
 every agent, every project, the market's rows, the intel lists) goes through
@@ -277,11 +287,14 @@ function in `SECTIONS` (`DockedScreen.lua`). `ctx` carries the station, its name
 at once, and `width`, the content area's width in design pixels (to size a column that takes what the
 fixed ones leave, and cut its text off there rather than widen the screen). `width` is taken at the
 scale the layout asks for, before any shrink to fit, so a column sized from it doesn't grow as the
-frame shrinks; leave it a few pixels' slack. `DockedScreen.show(name)` opens a built screen by its
+frame shrinks. `DockedScreen.show(name)` opens a built screen by its
 rail name.
 
 What a screen needs is the sum of its widgets' minimums: a widget's fixed size if it has one, else
 its content's. A bare `Gui:rect()` (or shape) with no fixed size asks for 20 pixels a side, which
 adds up across a row of bars or spacers; `Style.rect`, `Style.fill` and `Style.gap` ask for nothing
 along a side that stretches. Fixed widths in a row, with their borders, must add up to no more than
-the row has, or the screen shrinks to fit them.
+the row has, or the screen shrinks to fit them; a border sits outside a fixed size and takes at least
+one screen pixel, so below full scale it takes more than its width (`Style.borderSize`). A column
+that takes what the fixed ones leave can ask for none the same way (`Gui:setFixedWidth(0)` and
+stretch), so a long name is cut at its edge; `Style.cutText` is such a text.

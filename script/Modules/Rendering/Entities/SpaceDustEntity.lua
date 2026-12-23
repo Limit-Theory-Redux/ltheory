@@ -36,7 +36,8 @@ local StreakStrips = require("Shared.Helpers.StreakStrips")
 ---@field offsetX number how far the dust has moved in the world (game units)
 ---@field offsetY number
 ---@field offsetZ number
----@field mesh Mesh
+---@field mesh Mesh its streaks for the bubble to bend
+---@field straightMesh Mesh the same specks without a bubble: a twelfth of the triangles
 
 ---@class SpaceDustBubble
 ---@field x number the ship on screen, NDC (-1..1, y up)
@@ -44,16 +45,14 @@ local StreakStrips = require("Shared.Helpers.StreakStrips")
 ---@field radius number fraction of the screen height
 ---@field strength number 0..1 (0 = no bubble)
 ---@field curl number radians the bubble turns the dust around the ship, at its centre
----@field shiftX number NDC the whole dust moves on screen (third person: so the
----streaks converge on the ship instead of where it's heading)
----@field shiftY number
 
 ---@class SpaceDustState
 ---@field travelTint number 0..1: how far the specks have taken the travel drive's colours, set every frame
 ---@field layers SpaceDustLayer[]
 ---@field bubble SpaceDustBubble
 
-local SEGMENTS = 12 -- pieces per streak (fewer let bent streaks cut into the bubble)
+local SEGMENTS = 12 -- pieces per streak the bubble bends (fewer let bent streaks cut into it)
+local STRAIGHT_SEGMENTS = 1 -- and per streak while there is no bubble
 
 local dustShader
 local DrawBlock
@@ -86,6 +85,8 @@ local function render(state, blendMode)
     local pass = Renderer:currentPass()
     pass:setPipeline(Pipelines.get(dustShader, Pipelines.Additive))
 
+    local bent = bubble.strength > 0 and bubble.radius > 0
+    local segments = bent and SEGMENTS or STRAIGHT_SEGMENTS
     for _, layer in ipairs(state.layers) do
         if layer.opacity > 0.001 then
             local d = pass:alloc(DrawBlock)
@@ -97,11 +98,11 @@ local function render(state, blendMode)
                 frac((eye.x - layer.offsetX) / cell), frac((eye.y - layer.offsetY) / cell),
                 frac((eye.z - layer.offsetZ) / cell), cell
             user[4], user[5], user[6], user[7] = layer.streakX, layer.streakY, layer.streakZ, layer.opacity
-            user[8], user[9], user[10] = layer.widthPx, layer.brightness, SEGMENTS
+            user[8], user[9], user[10] = layer.widthPx, layer.brightness, segments
             user[12], user[13], user[14] = layer.color.r, layer.color.g, layer.color.b
             user[16], user[17], user[18], user[19] = bubble.x, bubble.y, bubble.radius, bubble.strength
-            user[20], user[21], user[22], user[23] = bubble.curl, bubble.shiftX, bubble.shiftY, state.travelTint
-            pass:drawMesh(layer.mesh)
+            user[20], user[23] = bubble.curl, state.travelTint
+            pass:drawMesh(bent and layer.mesh or layer.straightMesh)
         end
     end
 end
@@ -114,7 +115,7 @@ return function(seed, layers)
     local state = {
         travelTint = 0, -- 0..1: how far the dust has taken the travel drive's colours
         layers = {},
-        bubble = { x = 0, y = 0, radius = 0, strength = 0, curl = 0, shiftX = 0, shiftY = 0 },
+        bubble = { x = 0, y = 0, radius = 0, strength = 0, curl = 0 },
     }
     for i, cfg in ipairs(layers) do
         state.layers[i] = {
@@ -127,6 +128,7 @@ return function(seed, layers)
             streakX = 0, streakY = 0, streakZ = 0,
             offsetX = 0, offsetY = 0, offsetZ = 0,
             mesh = StreakStrips.build(cfg.count, SEGMENTS, seed + i * 7919),
+            straightMesh = StreakStrips.build(cfg.count, STRAIGHT_SEGMENTS, seed + i * 7919),
         }
     end
 

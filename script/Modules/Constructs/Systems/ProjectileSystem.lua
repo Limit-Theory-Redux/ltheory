@@ -230,8 +230,8 @@ function ProjectileSystem:launch(battery, record)
 end
 
 ---The contact a guided shot is while it flies: an entity on its slot (`FieldBody`) on its launcher's
----team, in the munition size class, with a little health (`Config.weapons.munition`, or the guidance's
----own `hitPoints` and `contactRadius`, in metres).
+---team (`FactionManager:shotTeam`), in the munition size class, with a little health
+---(`Config.weapons.munition`, or the guidance's own `hitPoints` and `contactRadius`, in metres).
 ---@param field ShotField
 ---@param slot integer
 ---@param shot Shot
@@ -244,8 +244,8 @@ function ProjectileSystem:munitionContact(field, slot, shot, guidance)
     local launcher = shot.sourceShip or shot.source
     local targetable = launcher and launcher:isValid() and launcher:get(Components.Constructs.Targetable)
     local entity = Registry:createEntity()
-    Registry:add(entity, Components.Constructs.Targetable(targetable and targetable:getTeam() or "neutral",
-        munition.sizeClass))
+    local team = require("Modules.Factions.Managers.FactionManager"):shotTeam(targetable and targetable:getTeam())
+    Registry:add(entity, Components.Constructs.Targetable(team, munition.sizeClass))
     Registry:add(entity, Components.Core.Health(guidance.hitPoints or munition.hitPoints))
     Registry:add(entity, PhysicsComponents.FieldBody(field, slot, field:getGeneration(slot), radius))
     return entity
@@ -399,7 +399,7 @@ local function strike(self, field, i, record, entity)
         if absorbed > 0 then Shields:absorbed(entity.id) end
     end
     local remaining = (totalDamage - absorbed / shieldMultiplier) * (component.hullMultiplier or 1)
-    if remaining > 0 then self:applyDamage(component, impactHealth, remaining) end
+    self:applyDamage(component, impactHealth, remaining, absorbed)
     -- Impact effect: shield shimmer or hull strike, from the projectile visual's impact def.
     local battery = record.battery
     self:spawnImpactEffect(battery, component.visual, hitPosition, defense and absorbed > 0, entity.id, totalDamage)
@@ -587,21 +587,22 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
 end
 
 
+---Apply damage to health. `amount` overrides the projectile's own damage
+---(used when a shield absorbed part of the hit). The hit is reported (`DamageEvents`) with what the
+---shield absorbed: a shot a shield stopped is a hit too, as a beam's is.
 ---@param projectile Shot
 ---@param health HealthComponent
+---@param amount number|nil
+---@param absorbed number|nil
 ---@return boolean
----Apply damage to health. `amount` overrides the projectile's own damage
----(used when a shield absorbed part of the hit).
-function ProjectileSystem:applyDamage(projectile, health, amount)
+function ProjectileSystem:applyDamage(projectile, health, amount, absorbed)
     if not projectile or not health or health:isDestroyed() then
         return false
     end
-    local damage = amount or projectile:getDamage()
-    if damage <= 0 then
-        return true
-    end
-    health:setCurrentHealth(health:getCurrentHealth() - damage)
-    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), projectile:getSource(), damage)
+    local damage = math.max(amount or projectile:getDamage(), 0)
+    if damage > 0 then health:setCurrentHealth(health:getCurrentHealth() - damage) end
+    -- Nothing done is no hit (`report` leaves it out).
+    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), projectile:getSource(), damage + (absorbed or 0))
     return true
 end
 

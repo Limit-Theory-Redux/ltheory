@@ -293,6 +293,8 @@ function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh
     -- Ground that is terrain becomes geometry close up (a lumpy body keeps its own shape).
     if look.style == PlanetLook.Styles.Terrain and not hull then
         PlanetTerrainSystem:attach(entity, look, matSurface, meshes)
+    else
+        PlanetTerrainSystem:drift(entity, look, matSurface)
     end
 
     local rbCmp = entity:get(PhysicsComponents.RigidBody)

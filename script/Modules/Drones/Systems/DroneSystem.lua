@@ -122,13 +122,25 @@ function DroneSystem:nearCamera(pos)
     return dx * dx + dy * dy + dz * dz <= range * range
 end
 
----The hostiles within `range` (game units) of `from`, nearest first, at most `max`.
+---The weapons team of a carrier's drones: its own; the independent player's ship's fly as their fleet's
+---ships do (no one but their hunters may target that ship, and its drones are fair game).
+---@param carrier Entity
+---@return string|nil
+local function teamOfDrones(carrier)
+    local targetable = carrier:get(ConstructComponents.Targetable)
+    local team = targetable and targetable:getTeam() or FactionManager:teamOf(carrier)
+    return team == FactionManager.PLAYER_TEAM and FactionManager.PLAYER_FLEET_TEAM or team
+end
+
+---The hostiles within `range` (game units) of `from`, nearest first, at most `max`: the team's enemies
+---and those the carrier defends itself against.
+---@param carrier Entity
 ---@param team string|nil The carrier's weapons team
 ---@return integer[] ids
-local function hostilesNear(from, range, team, max)
+local function hostilesNear(carrier, from, range, team, max)
     local found = ContactIndex:within(from, range, function(row)
         return row.enabled and row.source == "body" and not row.destroyed
-            and FactionManager:teamsHostile(team, row.team)
+            and (FactionManager:teamsEngage(team, row.team) or FactionManager:defends(carrier, row.entity))
     end, max)
     local ids = {}
     for i = 1, #found do ids[i] = found[i].id end
@@ -159,10 +171,9 @@ function DroneSystem:updateBay(carrier, bay)
     if now < bay.nextThinkAt then return end
     -- Staggered: carriers think in different frames.
     bay.nextThinkAt = now + self.bayThinkS * (0.9 + 0.2 * ((carrier.id * 2654435761) % 1000) / 1000)
-    local targetable = carrier:get(ConstructComponents.Targetable)
-    local team = targetable and targetable:getTeam() or FactionManager:teamOf(carrier)
+    local team = teamOfDrones(carrier)
     local pos = bodyOf(carrier):getPos()
-    bay.targets = hostilesNear(pos, bay.rangeM * M, team, 3)
+    bay.targets = hostilesNear(carrier, pos, bay.rangeM * M, team, 3)
     if #bay.targets > 0 then
         bay.quietSince = nil
         if bay.aboard > 0 and now >= bay.nextLaunchAt and self.constructs and self.weaponCombat then
@@ -233,12 +244,13 @@ function DroneSystem:launch(carrier, bay)
         bay.nextLaunchAt = self.now + 10
         return false
     end
-    local targetable = carrier:get(ConstructComponents.Targetable)
-    local team = targetable and targetable:getTeam() or FactionManager:teamOf(carrier)
+    local team = teamOfDrones(carrier)
     local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
     self.serial = self.serial + 1
     local name = string.format("%s Drone %d", kind.name, self.serial)
     local battery = self.weaponCombat:addBattery(WeaponBattery(construction, { name = name, aiActive = true, team = team }))
+    -- Its guns take its carrier's attackers for its own.
+    battery.defendsWith = carrier.id
     local drone = construction.shipHandle.root
     drone:get(NameComponent):setName(name)
     if not drone:get(ConstructComponents.TravelDrive) then drone:add(ConstructComponents.TravelDrive()) end

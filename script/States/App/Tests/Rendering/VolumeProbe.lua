@@ -1,5 +1,5 @@
 -- The volumetric effects' look and cost at fixed views: starts the Galaxy scenario and, in first
--- person, puts the player's ship before the nearest nebula cloud and the nearest ion storm, each
+-- person, puts the player's ship before the nearest dust cloud and the nearest ion storm, each
 -- from outside and from inside, and away from the nebula at the backdrop (`sky`); then, from the
 -- chase camera, it engages the ship's travel drive (`gas`: the drive's gas round it). Each view is measured at the fog's quality, at it with the detail
 -- pass (light/fog_detail) at a quarter of the screen's resolution, and without the detail pass: it
@@ -71,7 +71,7 @@ function VolumeProbe:face(centre, radius, away, yaw)
     rb:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
----The views: the nearest nebula cloud and the nearest ion storm, each from outside and from
+---The views: the nearest dust cloud and the nearest ion storm, each from outside and from
 ---inside, as { name, centre, radius, away }.
 function VolumeProbe:views()
     local views = {}
@@ -143,7 +143,7 @@ function VolumeProbe:onPreSim(data)
     if not self.list then
         self.list, self.index, self.held = self:steps(), 1, 0
         self.player:setMode(Enums.CameraMode.FirstPerson)
-        if #self.list == 0 then Log.Warn("VolumeProbe: no nebula cloud or storm") end
+        if #self.list == 0 then Log.Warn("VolumeProbe: no dust cloud or storm") end
     end
     local step = self.list[self.index]
     if not step then

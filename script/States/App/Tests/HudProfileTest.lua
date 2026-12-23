@@ -33,7 +33,8 @@ local HudProfileTest = Subclass("HudProfileTest", Application)
 local ELEMENTS = HudProfile.ELEMENTS
 -- Limited's first mode, Roaming
 local LIMITED = {
-    ["speed-tape"] = "popup", ["ship-panel"] = "popup", ["travel-info"] = "popup", ["zone-line"] = "popup",
+    ["speed-tape"] = "popup", ["ship-panel"] = "popup", ["travel-drive"] = "popup", ["travel-info"] = "popup",
+    ["zone-line"] = "popup",
     ["camera-label"] = "always", ["aim-reticle"] = "always", capacitor = "popup", ["heat-warning"] = "popup",
     ["missile-warning"] = "always", ["fleet-strip"] = "popup", ["weapon-groups"] = "popup",
     radar = "popup",

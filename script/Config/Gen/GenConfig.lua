@@ -25,8 +25,6 @@ Config.gen = {
     nPirateNPCs                      = 0,
     randomizePirateNPCs              = false,
 
-    nDustFlecks                      = 256,
-    nDustClouds                      = 8,
     nStars                           = function(rng) return 30000 * (1.0 + 0.5 * rng:getExp()) end,
     nebulaBrightnessScale            = 4.0,
     -- The backdrop nebula's hues (HSL hue, 0..1): a system takes one, a little varied. Muted

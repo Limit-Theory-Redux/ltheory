@@ -560,8 +560,9 @@ end
 ---Ends the job, whatever is left of it (a mining run ends with it); the agent looks for the next.
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:endJob(agent)
-    local ship = Entity(agent:getEntityId())
-    if Registry:hasEntity(ship) then
+    -- The agent is its captain's: the run and the ore feed are the ship's.
+    local ship = PeopleManager:postOf(Entity(agent:getEntityId()))
+    if ship then
         MiningSystem:finish(ship)
         OnboardRefining.closeFeed(ship)
     end

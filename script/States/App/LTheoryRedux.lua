@@ -720,6 +720,7 @@ function LimitTheoryRedux:finishStartGame()
     DiscoveryRenderSystem:listen()
     GateEntrySystem:start(self)
     require('Modules.Player.Managers.FarAssets'):setGame(self)
+    require('Modules.Factions.Systems.HunterSystem'):setGame(self)
     self:setupScenario()
     self:collectSceneSystems()
 
@@ -1111,6 +1112,9 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.WarFrontSystem'):clear()
     -- The system's offences and its own ledger (the history's keeps the lasting rows)
     require('Modules.Factions.Systems.LawSystem'):clear()
+    require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
+    -- The system's hunts and the wings in it (the history's hunts go on, `HunterSystem:leave`)
+    require('Modules.Factions.Systems.HunterSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
     if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
     -- Beams, projectiles and effect lights, before the ships they came from
