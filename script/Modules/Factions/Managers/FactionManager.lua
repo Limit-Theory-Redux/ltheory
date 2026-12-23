@@ -34,6 +34,9 @@ local SUFFIXED = { [Enums.FactionType.Corporation] = true, [Enums.FactionType.Tr
 ---
 ---**Hunts** (`setHunts`, by `LawSystem`): an owner a realm wants is its ships' enemy, whatever the
 ---factions' relations: an owner-level override of `teamsHostile`, one table lookup per team pair.
+---
+---**Defences** (`setDefences`, by `SelfDefenceSystem`): a ship under fire, and those that stand by it,
+---take the attacker as an enemy, ship by ship (`defends`), and no one else of their factions does.
 ---@class FactionManager
 ---@overload fun(self: FactionManager): FactionManager class internal
 ---@overload fun(): FactionManager class external
@@ -49,6 +52,8 @@ FactionManager.PLAYER_FLEET_TEAM = "player-fleet"
 FactionManager.PLAYER_SHOT_TEAM = "player-shot"
 ---@type table<string, table<integer, boolean>> An offender's team -> the ids of the factions hunting it
 FactionManager.hunts = {}
+---@type table<integer, table<integer, boolean>> A ship defending itself -> the ids of its attackers
+FactionManager.defences = {}
 
 ---@return Entity[] factions Every faction there is
 function FactionManager:all()
@@ -308,6 +313,34 @@ end
 ---@param hunts table<string, table<integer, boolean>>
 function FactionManager:setHunts(hunts)
     FactionManager.hunts = hunts
+end
+
+---Whether a ship is defending itself (or a ship it stands by) against another. A drone does what its
+---carrier does.
+---@param ship Entity
+---@param other Entity
+---@return boolean
+function FactionManager:defends(ship, other)
+    if next(self.defences) == nil then return false end
+    local foes = self.defences[ship.id]
+    if not foes then
+        local drone = ship:get(require("Modules.Drones.Components").Drone)
+        foes = drone and self.defences[drone.carrierId]
+    end
+    return foes ~= nil and foes[other.id] == true
+end
+
+---The ids of a ship's attackers it defends itself against, or nil.
+---@param shipId integer
+---@return table<integer, boolean>|nil
+function FactionManager:attackersOf(shipId)
+    return self.defences[shipId]
+end
+
+---Sets who defends themselves against whom (`SelfDefenceSystem`, when a fight begins or ends).
+---@param defences table<integer, table<integer, boolean>>
+function FactionManager:setDefences(defences)
+    FactionManager.defences = defences
 end
 
 ---Whether a faction's ships fight an entity (`CombatAgentSystem`, `DormantShipSystem`): its side is the
