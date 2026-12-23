@@ -174,9 +174,13 @@ local steps = {}
 
 local function add(step) steps[#steps + 1] = step end
 
----Waits for the view to settle.
+---Waits for the view to settle, a flight (timed in seconds) to its end.
 local function settle()
-    add(function(_, n) return n >= SETTLE_FRAMES end)
+    local since = 0
+    add(function(self, n)
+        if self:map().camera:flying() then since = n end
+        return n - since >= SETTLE_FRAMES
+    end)
 end
 
 ---Ten steps of the wheel in, five out, and time to settle, with how far `where(map)` strays from the
@@ -366,7 +370,7 @@ add(function(self, n)
     elseif n == 70 then
         self:check(map.hovered == nil and map.selected == nil, "nothing is selected or under the cursor")
         tapped[Button.KeyboardF] = true
-    elseif n > 70 + SETTLE_FRAMES then
+    elseif n > 70 + SETTLE_FRAMES and not map.camera:flying() then
         local ship = map:playerEntry()
         local x, y = at(map, ship)
         local off = apart(x, y, map.camera.w / 2, map.camera.h / 2)
