@@ -106,17 +106,13 @@ local function render(_, blendMode)
             m[12], m[13], m[14], m[15] = cx, cy, cz, 1
             -- A bubble round the eye or close to it lights less of itself, and a hit's patch is dimmed by
             -- how much of the screen it covers, as a burst is (`ImpactGlare`): the eye's distance from
-            -- the centre in the bubble's own radii (1 on its shell), and the patch's size and distance
-            -- on the near side.
+            -- the centre in the bubble's own radii (1 on its shell), and the size and distance on the
+            -- near side of the patch a ship's gun lights. A heavier hit spreads its greater energy over a
+            -- patch as much larger, so it is as bright and gives more light in all.
             local ex = (cx * r.x + cy * r.y + cz * r.z) / hx
             local ey = (cx * u.x + cy * u.y + cz * u.z) / hy
             local ez = (cx * f.x + cy * f.y + cz * f.z) / hz
-            -- (as wide as the hardest hit's that still glows)
-            local hardest = 1
-            for _, hit in ipairs(hits) do
-                if now - hit.at < HIT_S then hardest = math.max(hardest, hit.dir:length()) end
-            end
-            local patch = math.min(PATCH_M * METRE, math.max(hx, hy, hz) * PATCH_SHARE) * hardest
+            local patch = math.min(PATCH_M * METRE, math.max(hx, hy, hz) * PATCH_SHARE)
             local near = math.max(math.sqrt(cx * cx + cy * cy + cz * cz) - math.min(hx, hy, hz), patch)
             local user = d.drawUser
             local dim = ImpactGlare.bubbleDim(math.sqrt(ex * ex + ey * ey + ez * ez))
