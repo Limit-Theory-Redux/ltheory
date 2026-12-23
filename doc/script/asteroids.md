@@ -154,6 +154,12 @@ belts and debris however they are turned and scaled. The function itself takes n
 **Slanted ground.** A stone is drawn where the line of sight meets it (`asStones`, `view`), not where it
 stands on the ground, so stones stand up and hide what lies behind them on ground seen at a slant. They have
 no outline against the sky and cast no shadow: the boulders of the mesh do.
+On ground seen almost along it, a stone can lean no farther and would be drawn out flat: stones sink into the
+ground there, and blocks fade.
+
+Rock takes the star's light as rough, dusty ground does (`roughDiffuse`, include/pbr.glsl): grains shade one
+another, so a slope lit from the far side is about half as bright as smooth paint would be, and does not gleam.
+
 Stones stand on the rock's own slope or on the stone under them, not on that of a crack or a small crater, and one
 near the eye stands no taller than about half the way to it. A block is the ground itself: it is not lifted.
 The direction to the eye comes from the transform (`vertView`), not from screen derivatives, whose rounding
