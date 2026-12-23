@@ -3,8 +3,8 @@
 ---- A burst (`ImpactEffectEntity`) dims once it covers more than `COVER_SHARE` of the screen: past
 ---  that size its light on screen (its area times its brightness) stays what it is at that size, so a
 ---  hit next to the camera is no brighter on screen in all than one a little farther off.
----- Hits on the ship the camera follows (`CameraManager:getFollowed`) burst smaller and dimmer and
----  light less of the hull round them; the HUD and the camera's shake carry the hit.
+---- Hits on the ship the camera follows (`CameraManager:getFollowed`) give far less light, over more of
+---  its hull, which fills much of the picture; their bursts, a little smaller and brighter, show the hit.
 ---- A shield bubble (`ShieldSystem`) lights less of itself the nearer the eye is to it.
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 
@@ -14,9 +14,10 @@ local ImpactGlare = {}
 local COVER_SHARE = 0.08
 -- A hit on the ship the camera follows: its burst's brightness and size, and its light's intensity
 -- and reach. Its light sits metres from the hull, and falls off as one over the distance: this little of
--- it, the plates next to the hit take about what a star gives them, and those across the ship a glint.
-ImpactGlare.OWN_BURST, ImpactGlare.OWN_SIZE = 0.3, 0.6
-ImpactGlare.OWN_LIGHT, ImpactGlare.OWN_REACH = 5e-6, 0.4
+-- it, the plates near the hit are lit as by a star close by (`light/point.glsl` limits them), and those
+-- across the ship take a glint.
+ImpactGlare.OWN_BURST, ImpactGlare.OWN_SIZE = 2, 0.8
+ImpactGlare.OWN_LIGHT, ImpactGlare.OWN_REACH = 1e-4, 1.5
 -- A shield bubble at full brightness while the eye is this far out (its distance from the bubble's
 -- centre, in the bubble's own radii along the way to the eye), dimming toward `BUBBLE_NEAR` at its
 -- shell and inside.
