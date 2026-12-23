@@ -15,6 +15,7 @@
 //            through, w the year's rain (mm)
 //   part 2:  x what the thickest mist lets through of the ground looked down on at 30 degrees, from 500 m up (the
 //            texture's left) to 10 km
+//   part 3:  x what it lets through of the sky from 2300 m up, from the horizon (the texture's left) to level
 
 #group 2
 layout(std140) uniform Params {
@@ -34,7 +35,13 @@ void main() {
   if (part > 1.5) {
     float up = mix(500.0, 10000.0, at.x);
     w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 1.0);
-    outColor = vec4(weatherHaze(w, up, -0.5, 2.0 * up, vec3(1.0), vec3(1.0), vec3(1.0), 0.0).a);
+    vec3 depth = hazeTo(w, up, 0.0, 2.0 * up);
+    if (part > 2.5) {
+      // The dip of the horizon from 2300 m up, and as far over it as the texture is wide.
+      float rise = -sqrt(2.0 * 2300.0 / radiusM) * (1.0 - at.x);
+      depth = hazeSky(w, 2300.0, rise, 2300.0 - 0.5 * rise * rise * radiusM, radiusM);
+    }
+    outColor = vec4(weatherHaze(depth, vec3(1.0), vec3(1.0), vec3(1.0), 0.0).a);
   } else if (part < 0.5) {
     outColor = vec4(w.rain, w.snow, w.dust, w.mist);
   } else {

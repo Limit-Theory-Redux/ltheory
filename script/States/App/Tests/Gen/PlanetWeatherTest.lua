@@ -6,7 +6,8 @@
 -- - mist thins as the star climbs;
 -- - thick clouds shade the ground under them, and a world without clouds has neither shade nor rain;
 -- - a giant's clouds drift by the same clock as a terrain world's;
--- - mist seen from over it hides the ground as much from two kilometres as from ten;
+-- - mist seen from over it hides the ground as much from two kilometres as from ten, and the sky only along the
+--   horizon;
 -- - the weather holds from one second to the next and has moved on after days, on a clock that has run for years
 --   too, and its clouds are drawn out no more by then than they were at first.
 local Application     = require('States.Application')
@@ -207,6 +208,16 @@ function PlanetWeatherTest:run()
     end
     self:check(least > 0.3 and most < 0.8 and most - least < 0.01,
         "the thickest mist lets through %.3f to %.3f of the ground, from 500 m to 10 km over it", least, most)
+    -- Its sky from 2300 m up: the mist stands along the horizon and leaves the sky over it clear.
+    local sky, edge, clear = probe(wet, 3, 0.7), 1, 1
+    for i = 1, WIDTH do
+        local passed = sky:readF32()
+        for _ = 1, 3 do sky:readF32() end
+        if i == 1 then edge = passed end
+        if i > WIDTH / 3 then clear = math.min(clear, passed) end
+    end
+    self:check(edge < 0.2 and clear > 0.95, "mist from over it lets through %.3f of the sky at the horizon, and %.3f "
+        .. "or more past a third of the way up to level", edge, clear)
 
     local giant = materialOf(world({ style = PlanetLook.Styles.Bands, bands = 8, ocean = 0, clouds = 0.1 }))
     local planet = { isValid = function() return true end }

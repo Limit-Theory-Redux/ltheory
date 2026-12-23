@@ -405,8 +405,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - Rain, dust and mist are haze over the ground in closed form: rain's extinction 0.12 R^0.81 a kilometre at R mm
     an hour, dust to a few hundred metres' sight, mist lying 70 m deep. The eye's height over the ground is measured
     from the terrain's own heights under it (`PlanetWeather.groundUnderEye`), the same for the ground, the sky, the
-    grass and the rocks, so all lie equally deep in it. Mist also spreads
-    a low star's light: less comes straight from the star, and part of it from all round, into the shadows too.
+    grass and the rocks, so all lie equally deep in it. The haze near the eye lies on the ground under it, so a
+    valley's mist leaves its hills clear; past 5 to 40 km it lies on the land's own broad height. Rays into the sky
+    pass over the planet's curve, so mist seen from over it ends along the horizon. Mist also spreads a low star's
+    light: less comes straight from the star, and part of it from all round, into the shadows too.
   - `PlanetWeather` draws the drops: one mesh of quads in a 24 m box round the eye (half of them within 4 m),
     placed in its vertex shader, which reads the weather itself. Streaks are as long as the drop moves against the
     eye in a 25th of a second. Nothing of it touches a ship.

@@ -345,25 +345,61 @@ void hazeLights(vec3 eyeP, vec3 toStar, vec3 star, vec3 beamT, out vec3 beam, ou
   beam *= 1.0 - 0.8 * over;
 }
 
-// A haze's depth along `distM` from `aboveM` over the ground, rising `rise` a metre, thinning over `heightM`: from its
-// densities at either end. A far end lies under the plane of the ground here, the more so the farther (the planet's
-// curve): it is taken a few of its heights under it at most.
-float hazeDepth(float perM, float heightM, float aboveM, float rise, float distM) {
-  float from = aboveM / heightM, climb = rise * distM / heightM;
-  if (abs(climb) < 1e-3) return perM * exp(-from) * distM;
-  return perM * distM * (exp(-from) - exp(-max(from + climb, -4.0))) / climb;
-}
-
-// What the weather puts between the eye and a point `distM` off: rgb the light it scatters toward the eye, w what
-// it lets through. `aboveM` the eye over its ground, `rise` its ray's climb a metre; `beam` and `skyLit` the
-// star's and the sky's light there, `dust` the ground's dust's colour, `u` the cosine from the star.
-vec4 weatherHaze(Weather w, float aboveM, float rise, float distM, vec3 beam, vec3 skyLit, vec3 dust, float u) {
-  if (w.rain + w.dust + w.mist <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
+// The weather's hazes per metre on the ground: x rain or snow, y dust, z mist.
+vec3 hazePerM(Weather w) {
   // Rain's extinction by its rate (0.12 R^0.81 a kilometre); snow's, for the same water, several times it.
   float rain = w.rain > 0.0 ? 1.2e-4 * pow(w.rain, 0.81) * mix(1.0, 7.0, w.snow) : 0.0;
-  float a = hazeDepth(rain, 1800.0, aboveM, rise, distM);
-  float b = hazeDepth(3.5e-3 * w.dust, 900.0, aboveM, rise, distM);
-  float c = hazeDepth(kMistPerM * w.mist, kMistDeepM, aboveM, rise, distM);
+  return vec3(rain, 3.5e-3 * w.dust, kMistPerM * w.mist);
+}
+
+// The heights they thin over (metres).
+const vec3 kHazeDeepM = vec3(1800.0, 900.0, kMistDeepM);
+
+// The height (metres) of the ground a haze lies on at a place `distM` off whose broad ground lies `groundM` high: near
+// the eye the ground under it, so a valley's mist leaves its hills clear; far off the land's own there, so high land
+// has its mist too.
+float hazeGroundM(float groundM, float distM) {
+  return mix(eyeGroundM, groundM, smoothstep(5e3, 4e4, distM));
+}
+
+// The height over sea level (metres) of a place `distM` off along a ray that climbs `rise` a metre at the eye, `eyeM`
+// high itself on a planet `radiusM` in radius: the planet curves away under it.
+float heightAlongM(float eyeM, float rise, float distM, float radiusM) {
+  float r = radiusM + eyeM;
+  float q = distM * (2.0 * r * rise + distM);
+  return eyeM + q / (sqrt(max(r * r + q, 0.0)) + r);
+}
+
+// The hazes' depths over the `distM` to a place `endM` over its haze's ground, the eye `aboveM` over its own: from
+// their densities at either end. A place below that ground is taken a few of a haze's heights under it at most.
+vec3 hazeTo(Weather w, float aboveM, float endM, float distM) {
+  vec3 from = aboveM / kHazeDeepM;
+  vec3 to = max(endM / kHazeDeepM, vec3(-4.0));
+  vec3 climb = to - from;
+  climb = max(abs(climb), vec3(1e-3)) * (2.0 * step(vec3(0.0), climb) - 1.0);
+  return hazePerM(w) * distM * exp(-from) * (1.0 - exp(-climb)) / climb;
+}
+
+// The hazes' depths from `aboveM` over their ground out of the air, along a ray that climbs `rise` (0 or more) a metre:
+// level with the ground the planet's curve ends them.
+vec3 hazeOut(vec3 perM, float aboveM, float rise, float radiusM) {
+  return perM * exp(-max(aboveM / kHazeDeepM, vec3(-4.0))) * 2.0 * kHazeDeepM
+       / (rise + sqrt(rise * rise + 8.0 * kHazeDeepM / (PI * radiusM)));
+}
+
+// The same for any ray into the sky, by the weather `w` where it comes nearest the ground, `lowM` over the haze's
+// ground there: down to that place and out again.
+vec3 hazeSky(Weather w, float aboveM, float rise, float lowM, float radiusM) {
+  vec3 perM = hazePerM(w);
+  if (rise >= 0.0) return hazeOut(perM, aboveM, rise, radiusM);
+  return max(2.0 * hazeOut(perM, lowM, 0.0, radiusM) - hazeOut(perM, aboveM, -rise, radiusM), vec3(0.0));
+}
+
+// What hazes of the depths `depth` (`hazeTo`, `hazeSky`) put before what lies behind them: rgb the light they scatter
+// toward the eye, w what they let through. `beam` and `skyLit` the star's and the sky's light there, `dust` the
+// ground's dust's colour, `u` the cosine from the star.
+vec4 weatherHaze(vec3 depth, vec3 beam, vec3 skyLit, vec3 dust, float u) {
+  float a = depth.x, b = depth.y, c = depth.z;
   float all = a + b + c;
   if (all <= 1e-5) return vec4(0.0, 0.0, 0.0, 1.0);
   float forward = 1.0 + 2.0 * pow(saturate(u), 8.0);
@@ -387,14 +423,16 @@ float eyeAboveM(vec3 eyeP, float radiusM) {
 }
 
 // The light `color` of a thing on the ground (a rock, a blade of grass) through the haze of the weather `w` before
-// it: it lies `distM` off along `rd` (planet frame); the rest as in `eyeAboveM`, `hazeLights` and `weatherHaze`.
+// it: it lies `distM` off along `rd` (planet frame), near the eye; the rest as in `eyeAboveM`, `hazeLights` and
+// `weatherHaze`.
 vec3 throughHaze(vec3 color, Weather w, vec3 rd, float distM, vec3 eyeP, float radiusM, vec3 toStar, vec3 star,
                  vec3 beamT, vec3 dust) {
   if (w.rain + w.dust + w.mist <= 0.0) return color;
   vec3 beam, skyLit;
   hazeLights(eyeP, toStar, star, beamT, beam, skyLit);
-  vec4 before = weatherHaze(w, eyeAboveM(eyeP, radiusM), dot(rd, normalize(eyeP)), distM, beam, skyLit, dust,
-                            dot(rd, toStar));
+  float eyeM = (length(eyeP) - 1.0) * radiusM;
+  float endM = heightAlongM(eyeM, dot(rd, normalize(eyeP)), distM, radiusM) - eyeGroundM;
+  vec4 before = weatherHaze(hazeTo(w, eyeAboveM(eyeP, radiusM), endM, distM), beam, skyLit, dust, dot(rd, toStar));
   return before.rgb + color * before.a;
 }
 
