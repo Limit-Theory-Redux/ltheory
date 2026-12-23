@@ -56,7 +56,9 @@ return function(MapView)
             local f = cam.focus
             f[1], f[2], f[3] = self:toMap(posOf(e))
         end
-        self.follow, self.followAt = e, nil
+        -- From where it is now: a ring goes along with its planet tens of units a frame.
+        local x, y, z = self:toMap(posOf(e))
+        self.follow, self.followAt = e, { id = e.entity.id, x, y, z }
     end
 
     ---Stops going along with anything; the view stays where it is.

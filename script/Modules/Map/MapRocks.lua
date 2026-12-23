@@ -70,6 +70,8 @@ return function(MapView)
         end
         self.rockFields = fields
         self.rockFieldIds = self.rockFieldIds or {}
+        -- How much of each field's single rocks shows, by the field's id: its band gives way to them.
+        self.rocksShown = self.rocksShown or {}
     end
 
     -- A number of a field's own for its rocks' stand-in ids, the same all the while the map lives.
@@ -146,12 +148,14 @@ return function(MapView)
         local found = self.rocks or newFound()
         self.rocks = found
         found.count, found.looked = 0, 0
+        for id in pairs(self.rocksShown) do self.rocksShown[id] = 0 end
         if alpha <= 0.4 or not self.rockFields then return end
         local budget, sorts = LOOKED, SORTS_PER_FRAME
         for _, field in ipairs(self.rockFields) do
             if budget <= 0 then break end
-            local looked, sorted = self:findRocksOf(field, found, budget, sorts)
+            local looked, sorted, shown = self:findRocksOf(field, found, budget, sorts)
             budget, sorts = budget - looked, sorts - sorted
+            self.rocksShown[field.id] = shown
         end
         found.looked = LOOKED - budget
     end
@@ -161,10 +165,10 @@ return function(MapView)
     ---@param found table
     ---@param budget integer The most to look at
     ---@param sorts integer The most buckets to put in order
-    ---@return integer looked, integer sorted
+    ---@return integer looked, integer sorted, number shown How much of its rocks shows (0..1)
     function MapView:findRocksOf(field, found, budget, sorts)
         local data = Registry:hasEntity(field) and field:get(CelestialComponents.AsteroidBeltData)
-        if not data or data:getCount() == 0 then return 0, 0 end
+        if not data or data:getCount() == 0 then return 0, 0, 0 end
         local rocks, index = data:getAsteroidData(), data:angularIndex()
         local cam, k, o = self.camera, self.sysScale, self.originPos
         local cx, cy, cz = self:systemCenter()
@@ -185,11 +189,11 @@ return function(MapView)
         local rho = math.sqrt(x * x + v * v)
         if rho <= reach or rho - reach > index.maxR or rho + reach < index.minR
             or math.abs(h) - reach > index.maxH then
-            return 0, 0
+            return 0, 0, 0
         end
         local arc = math.asin(reach / rho)
         local shown = 1 - smoothstep(ARC_ALL, ARC_NONE, arc)
-        if shown <= 0 then return 0, 0 end
+        if shown <= 0 then return 0, 0, 0 end
 
         -- As many of each bucket's largest as the budget lets every bucket in view have.
         local width = 2 * math.pi / index.count
@@ -261,7 +265,7 @@ return function(MapView)
             end
         end
         found.count = n
-        return looked, sorted
+        return looked, sorted, shown
     end
 
     ---The rock under a pixel, of those drawn, nearer to it than `bestD` (squared pixels).

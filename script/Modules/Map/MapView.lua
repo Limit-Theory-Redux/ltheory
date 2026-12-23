@@ -56,7 +56,7 @@ local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 
 -- Smallest size of each kind, pixels.
 local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2, field = 9,
-    asteroid = 1.7, wreck = 3.4, cargo = 2.8 }
+    asteroid = 2.2, wreck = 3.4, cargo = 2.8 }
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
