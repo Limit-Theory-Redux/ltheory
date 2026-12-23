@@ -372,10 +372,14 @@ local function drawDues(ctx)
         Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         local what = due.factor == 1 and "owed" or string.format("bounty, paid off at ×%.1f", due.factor)
-        Style.text(string.format("%s · %s", due.name, what), 12,
+        Style.cutText(string.format("%s · %s", due.name, what), 12,
             (due.status == "wanted" or due.status == "hunted") and C.DownInk or C.Warn, F.Regular)
-        Style.fill()
-        if Style.button(string.format("SETTLE %s CR", Style.thousands(due.credits)), 180, 28, Style.Button.Plain, 12) then
+        Style.gap(12, 1)
+        local settle = string.format("SETTLE %s CR", Style.thousands(due.credits))
+        local clicked = Style.button(settle, 180, 28, Style.Button.Plain, 12)
+        -- The button's border sits outside its width: without room for it the panel's edge cuts it off.
+        Style.gap(2 * Style.borderSize(1), 1)
+        if clicked then
             local paid, why = LawSystem:settle(due.realm, ctx.station)
             ctx.notify(paid and string.format("Settled %s cr with %s", Style.thousands(paid), due.name)
                 or ("Can't settle: " .. tostring(why)))
