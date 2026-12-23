@@ -1,13 +1,12 @@
 local PhysicalEntity = require("Modules.PhysicalEntity")
 local CelestialObjects = require("Modules.CelestialObjects.Components")
 
----A local nebula or dust cloud (NebulaCloudComponent); its Transform holds its centre.
+---A local dust cloud (NebulaCloudComponent); its Transform holds its middle.
 ---@param seed integer
----@param blobs NebulaBlob[]
----@param density number
+---@param shape DustCloudShape
 ---@return Entity
-return function(seed, blobs, density)
+return function(seed, shape)
     return PhysicalEntity("NebulaCloudEntity", seed,
-        CelestialObjects.NebulaCloud(blobs, density)
+        CelestialObjects.NebulaCloud(shape)
     )
 end

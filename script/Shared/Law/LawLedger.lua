@@ -317,6 +317,18 @@ function LawLedger.witnessed(watch, offence, witnesses, dueAt)
     watch.pending[#watch.pending + 1] = { offence = offence, witnesses = witnesses, dueAt = dueAt }
 end
 
+---Forgets an offender's offences in a realm that are still to be reported.
+---@param watch table
+---@param owner string
+---@param realm integer|string
+function LawLedger.drop(watch, owner, realm)
+    local keep = {}
+    for _, entry in ipairs(watch.pending) do
+        if entry.offence.owner ~= owner or entry.offence.realm ~= realm then keep[#keep + 1] = entry end
+    end
+    watch.pending = keep
+end
+
 ---The offences reported by `now`: those with a witness still alive (`alive(id)`). The others are
 ---dropped, as no one is left to tell. Also forgets old hits.
 ---@param watch table
