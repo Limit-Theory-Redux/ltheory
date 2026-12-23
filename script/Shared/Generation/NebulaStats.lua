@@ -16,7 +16,7 @@ local FullscreenState = {
 ---@param dst Tex2D|nil
 ---@return Tex2D
 local function computeNebulaStats(gas, sampler, lod, dst)
-    local target = dst or Tex2D.Create(1, 1, TexFormat.RGBA16F)
+    local target = dst or Tex2D.Create(1, 1, TexFormat.RG32F)
     local shader = Cache.Shader('fullscreen_ndc', 'gen/nebula_stats')
     local Params = shader:blockType('Params')
     local desc = RenderPassDesc.Create('Nebula.Stats')
