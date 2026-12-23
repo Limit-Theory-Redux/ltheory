@@ -78,6 +78,8 @@ return {
         spread = 0.06,
     },
     grammars = require("Config.Gen.Rulesets.Stations.StationGrammars"),
+    -- The stations built as one body (`StationBodies`), by kind and family.
+    bodies = require("Config.Gen.Rulesets.Stations.StationBodies"),
     -- The bulk: how far out from the spire it reaches, in the spire's lengths (an outpost's, short, more),
     -- and how many columns stand round it.
     bulk = {

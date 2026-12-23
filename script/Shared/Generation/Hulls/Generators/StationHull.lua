@@ -29,6 +29,7 @@ local HullParts = require("Shared.Generation.Hulls.HullParts")
 local StationKit = require("Shared.Generation.Hulls.StationKit")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local HullGrammar = require("Shared.Generation.Hulls.StationParts")
+local StationBodies = require("Shared.Generation.Hulls.StationBodies")
 
 local pick, section, tube, girthOf = HullForms.pick, HullForms.section, HullForms.tube, HullForms.girthOf
 
@@ -37,6 +38,8 @@ local pick, section, tube, girthOf = HullForms.pick, HullForms.section, HullForm
 ---@overload fun(): StationHull class external
 local StationHull = Class("StationHull", function(self)
     self.id = "station"
+    -- Plain data and meshes, nothing of the main thread's: a worker can make it (`HullJobs.generate`).
+    self.onWorker = true
 end)
 
 -- A hangar's mouth and depth, in metres: a ship up to the largest a port takes (not a berth's,
@@ -48,6 +51,24 @@ local MOUTH_M = { w = 90, h = 60, d = 130 }
 ---`radiusM` the radius it is spawned at, for its hangars' size in metres (1 km without it)
 ---@return table {mesh, sockets, ports, generator}
 function StationHull:generate(seed, params)
+    -- Built as one body (`oneBody`), of the family its seed draws, or of the one `LTHEORY_STATION_BODY` names;
+    -- `0`, or a grammar asked for, grows it instead (`grown`).
+    local body = os.getenv("LTHEORY_STATION_BODY")
+    if body == "0" or os.getenv("LTHEORY_STATION_GRAMMAR") then return self:grown(seed, params) end
+    local form = os.getenv("LTHEORY_STATION_FORM")
+    if form then
+        local copy = {}
+        for k, v in pairs(params or {}) do copy[k] = v end
+        copy.form, params = form, copy
+    end
+    return self:oneBody(seed, params or {}, body)
+end
+
+---A station grown from a grammar (`grow`) or round a spire of decks.
+---@param seed integer
+---@param params table `generate`'s
+---@return table {mesh, sockets, ports, generator}
+function StationHull:grown(seed, params)
     params = params or {}
     local grammar = require("Config.Gen.Rulesets").Stations.Standard
     -- A test may grow every station from one grammar (`LTHEORY_STATION_GRAMMAR=<name>`), or none (`0`).
@@ -445,6 +466,47 @@ function StationHull:grow(seed, params, grammar)
     -- `flat`: grown flat across its axis (a flight deck), so it is laid in its system's plane.
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), ports = builder:getPorts(),
         parts = builder:getParts(), generator = generator, flat = grammar.flat or nil }
+end
+
+-- The radius on screen, in pixels, below which a station's shape alone is drawn: its panes and seams (some 10 m of
+-- a kilometre's radius) are under a pixel there.
+local LOD_PX = { 80 }
+
+---A station built as one body (`StationBodies`), lying in its system's plane.
+---@param seed integer
+---@param params table
+---@param family string|nil A family's name; the station's own without one
+function StationHull:oneBody(seed, params, family)
+    local builder = HullBuilder()
+    builder.mountForm = params.form
+    local radiusM = params.radiusM and (params.radiusM[1] + params.radiusM[2]) / 2 or 1000
+    local mouth = { MOUTH_M.w / 2, MOUTH_M.h / 2, MOUTH_M.d / 2 }
+    local docks
+    local metre = StationBodies:metreOf(seed, params, radiusM, mouth, family)
+    family, docks = StationBodies:build(builder, seed, params, metre, mouth, family)
+    builder.weld, builder.mountAxis = true, { 0, 0, 1 }
+    local mesh, sockets = builder:finish(params.radius, true, 32, { x = 0 })
+    -- It collides as its shape alone, and is drawn as it from afar: there its surfaces' detail would only
+    -- shimmer.
+    local shape = HullBuilder()
+    StationBodies:build(shape, seed, params, metre, mouth, family, docks)
+    shape.weld = true
+    local at = builder.finishedTransform
+    local coarse = shape:finish(params.radius, true, 32, { x = at.cx, y = at.cy, z = at.cz, s = at.s })
+    local collision, parts, coarseParts = Mesh.Create(), builder:getParts(), shape:getParts()
+    collision:addMesh(coarse)
+    for i, part in ipairs(coarseParts) do
+        local still = Mesh.Create()
+        still:addMesh(part.mesh)
+        still:translate(part.pivot.x, part.pivot.y, part.pivot.z)
+        collision:addMesh(still)
+        parts[i].lods = { part.mesh }
+    end
+    local generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.15, family = family }, sockets)
+    generator.aoReach = 0.025
+    return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), ports = builder:getPorts(),
+        parts = parts, generator = generator, flat = true, family = family,
+        lods = { coarse }, lodPx = LOD_PX, collision = collision }
 end
 
 return StationHull()

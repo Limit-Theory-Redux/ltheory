@@ -25,6 +25,7 @@ return {
     -- What an asteroid base is built of, by its type (`Modules/Constructs/Managers/Generators/AsteroidBaseGenerator`).
     Bases = {
         Standard = require("Config.Gen.Rulesets.Bases.StandardBases"),
+        Modules = require("Config.Gen.Rulesets.Bases.BaseModules"),
     },
     -- What a realm's law holds, by its kind of state (`Shared/Law/LawLedger`).
     Law = {

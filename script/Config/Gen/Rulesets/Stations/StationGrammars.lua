@@ -20,7 +20,7 @@ return {
     -- them, hangars to fly into and landing rings at their tips by turns, a mast up and a tower hung
     -- below.
     Deck = {
-        part = "deck", flat = true, radius = range(0.19, 0.23), thickness = range(0.045, 0.055), ribs = 12,
+        part = "deck", flat = true, radius = range(0.19, 0.23), thickness = range(0.045, 0.055),
         tower = range(0.2, 0.28),
         sites = {
             { site = "crown", rule = { part = "pylon", length = range(0.24, 0.34), width = range(0.014, 0.018),

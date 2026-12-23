@@ -10,7 +10,8 @@ local Docking = require("Modules.Docking.Components")
 local Economy = require("Modules.Economy.Components")
 
 --- StationMotionSystem — a station's moving parts (`StationPart`: its habitat rings) turn about the
---- station's own axes, at the rate that pulls their gravity at the rim. Closed form from the sim clock
+--- station's own axes, at the rate that pulls their gravity at the rim; its works (radars, dishes, cranes)
+--- turn steadily, swing to and fro or run on rails. Closed form from the sim clock
 --- (`SimClock`: still while paused, faster with the time scale), so
 --- a part is where it should be however long it went unplaced. Near the camera each part is placed
 --- every step; farther than `SEEN_M` (a few pixels at most) only when its station moved, and it keeps
@@ -22,7 +23,8 @@ local Economy = require("Modules.Economy.Components")
 --- A big ship's parts (its cranes, boom and drill) move only while it works (`when`): a crane swings
 --- while the ship is docked, from where it was built and back there when the ship leaves; a drill turns
 --- while it mines and stays where it stopped. A part is drawn as its owner is: hidden with it, and
---- left out while its owner draws a coarse level of its hull (`RenderComponent:setLods`).
+--- left out while its owner draws the coarsest level of its hull (`RenderComponent:setLods`), but for one
+--- with levels of its own (a station's wheel), which its owner's levels don't hold.
 ---@class StationMotionSystem
 local StationMotionSystem = {}
 
@@ -139,11 +141,13 @@ function StationMotionSystem:update()
         local parent = stationRb and stationRb:getRigidBody()
         local own = entity:get(Physics.RigidBody)
         local rb = own and own:getRigidBody()
-        -- Drawn as its owner is: hidden with it, left out while it draws a coarse level
+        -- Drawn as its owner is: hidden with it, left out while it draws its coarsest level
         local ownerRender = parent and station:get(Rendering.Render)
         local render = ownerRender and entity:get(Rendering.Render)
         if render then
-            local shown = ownerRender:isVisible() and (ownerRender.lodAt or 0) == 0
+            local levels = ownerRender.lods
+            local shown = ownerRender:isVisible()
+                and (render.lods ~= nil or not levels or (ownerRender.lodAt or 0) < #levels)
             if render:isVisible() ~= shown then render:setVisible(shown) end
         end
         if parent and rb then
@@ -168,8 +172,6 @@ function StationMotionSystem:update()
                 or (still and not last[5]) then
                 local rot = parent:getRot()
                 local at = rot:mulV(Vec3f(part.pivot.x * s, part.pivot.y * s, part.pivot.z * s))
-                rb:setPos(Position(p.x + at.x, p.y + at.y, p.z + at.z))
-                rb:setScale(s)
                 local rate = StationMotionSystem.rateOf(part, s)
                 local angle
                 if part.when then
@@ -178,10 +180,19 @@ function StationMotionSystem:update()
                     angle = lostAt and (run and run.rest or part.phase)
                         or StationMotionSystem.workingAngleOf(entity, part, rate, t, station)
                 elseif part.swing then
-                    angle = part.swing * math.sin(part.sign * rate * t + part.phase)
+                    angle = part.swing * math.sin(angleOf(part, rate, t, lostAt))
+                elseif part.slide then
+                    -- It lingers at the ends of its run
+                    local along = math.sin(angleOf(part, rate, t, lostAt))
+                    along = part.slide * s * along * (1.5 - 0.5 * along * along)
+                    local run = rot:mulV(Vec3f(part.axis.x * along, part.axis.y * along, part.axis.z * along))
+                    at = Vec3f(at.x + run.x, at.y + run.y, at.z + run.z)
+                    angle = 0
                 else
                     angle = angleOf(part, rate, t, lostAt)
                 end
+                rb:setPos(Position(p.x + at.x, p.y + at.y, p.z + at.z))
+                rb:setScale(s)
                 rb:setRot(rot:mul(Quat.FromAxisAngle(part.axis, angle)))
                 if last then
                     last[1], last[2], last[3], last[4], last[5] = p.x, p.y, p.z, s, still or false
