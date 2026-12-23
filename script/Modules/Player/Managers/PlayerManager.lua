@@ -50,6 +50,11 @@ function PlayerManager:setShip(ship, holdCapacity)
     end
     local ownership = ship:get(Economy.Ownership)
     if ownership then ownership:setOwner(self.player.id) else ship:add(Economy.Ownership(self.player.id)) end
+    -- A target by its team (`FactionManager:teamOf`): the ship the independent player flies is one only
+    -- to those hunting them; the one they left flies with their fleet.
+    local FactionManager = require("Modules.Factions.Managers.FactionManager")
+    FactionManager:enlist(ship)
+    if old and old ~= ship and Registry:hasEntity(old) then FactionManager:enlist(old) end
     local inventory = ship:get(Economy.Inventory) or ship:add(Economy.Inventory())
     inventory:setCapacity(holdCapacity or Config.game.player.holdCapacity)
 end

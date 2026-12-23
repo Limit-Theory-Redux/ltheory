@@ -113,6 +113,16 @@ local function enemyEntryOf(model, id)
     return entry
 end
 
+---A history faction's live faction here: the one in the scene, or one made to visit, with the history's
+---relations to the factions here (`HunterSystem` sends its hunters as it).
+---@param id integer The history's faction id
+---@return SpawnedFaction|nil
+function WarFrontSystem:entryOf(id)
+    local model = historyModel()
+    if not model or not model.factions[id] then return nil end
+    return enemyEntryOf(model, id)
+end
+
 ---Finds the system's war fronts (`game.gates`, the history's owners and wars) and puts the
 ---defenders on a war footing. Called once the system's factions and gates are in the scene.
 ---@param game LimitTheoryRedux

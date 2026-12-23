@@ -252,7 +252,7 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range)
             local score = math.sqrt(d2) * (1 + crowding * (engagers[other.id] or 0)) * lean
             if prefers and prefers[row.sizeClass] then score = score * 0.25 end
             if (score < bestScore or (score == bestScore and best and other.id < best.id))
-                and FactionManager:isHostile(own, FactionManager:factionOf(other)) then
+                and FactionManager:engages(own, other) then
                 best, bestScore = other, score
             end
         end
@@ -280,6 +280,11 @@ function CombatAgentSystem:decide(ship, agent, now)
     if forced then
         target = forced
     elseif not targetPos or distance(wardPos or pos, targetPos) > range * 1.5 then
+        target = nil
+    end
+    -- Any other target no longer an enemy (a peace made, a bounty paid) is let go; a raider's prey
+    -- stays prey.
+    if target and not forced and agent.task ~= Task.Raid and not FactionManager:engages(own, target) then
         target = nil
     end
 
