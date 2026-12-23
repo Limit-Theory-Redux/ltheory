@@ -13,10 +13,10 @@ local ImpactGlare = {}
 -- A burst's half size on screen, as a share of the screen's half height, past which it dims.
 local COVER_SHARE = 0.08
 -- A hit on the ship the camera follows: its burst's brightness and size, and its light's intensity
--- and reach. Its light sits on the hull, so the hull next to it, falling off as one over the distance,
--- took nearly all of it and showed white over much of the screen; it keeps a glint.
+-- and reach. Its light sits metres from the hull, and falls off as one over the distance: this little of
+-- it, the plates next to the hit take about what a star gives them, and those across the ship a glint.
 ImpactGlare.OWN_BURST, ImpactGlare.OWN_SIZE = 0.3, 0.6
-ImpactGlare.OWN_LIGHT, ImpactGlare.OWN_REACH = 0.015, 0.4
+ImpactGlare.OWN_LIGHT, ImpactGlare.OWN_REACH = 5e-6, 0.4
 -- A shield bubble at full brightness while the eye is this far out (its distance from the bubble's
 -- centre, in the bubble's own radii along the way to the eye), dimming toward `BUBBLE_NEAR` at its
 -- shell and inside.

@@ -80,8 +80,11 @@ deterministic identity in `ProceduralCatalog`.
   camera follows bursts smaller and dimmer and lights little of the hull
   (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.
 - **Shields**: `ShieldSystem` lights the shield bubble round the hull where it
-  is hit, with a spreading ring and a hexagonal lattice that flares as the ring
-  passes (`effect/shield_draw.glsl`). The nearer the eye is to a bubble, the
+  is hit (`effect/shield_draw.glsl`): a wave runs out from the hit through a hexagonal lattice,
+  cell by cell, wider for a harder hit, and loads the panels round it (large groups of cells)
+  faintly. The hit that breaks it lights the whole bubble, whose panels then fail one after
+  another from there to its far side. Where neither a hit nor the rim gives any
+  light, a pixel stops before the lattice. The nearer the eye is to a bubble, the
   less of it lights (`ImpactGlare.bubbleDim`). `ImpactGlareTest` holds the
   player's ship under a hail of hits and checks that the picture stays near
   its brightness without them.

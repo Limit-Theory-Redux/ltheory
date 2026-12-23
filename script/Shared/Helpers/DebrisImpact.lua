@@ -36,7 +36,7 @@ function DebrisImpact.strike(ship, damage, pos, spark)
     end
     if absorbed > 0 then
         ShieldSystem:absorbed(ship.id)
-        ShieldSystem:hit(ship.id, pos)
+        ShieldSystem:hit(ship.id, pos, damage)
     end
     local rest = damage - absorbed
     if health and rest > 0 and not health:isDestroyed() then

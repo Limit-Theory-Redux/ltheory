@@ -13,6 +13,9 @@ uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
 
 const float kMinDistance = 0.0001;
+// The light a surface takes at most, whatever its distance: next to a fire it is lit by a ball of a
+// size, not by a point, so it never gets brighter than the fire. It eases there from `EASE_FROM` on.
+const float MOST_LIGHT = 0.2, EASE_FROM = 0.08;  // before `kPointLightMult`
 const float kPointLightMult = 16.0;
 
 void main () {
@@ -37,15 +40,19 @@ void main () {
     ? saturate(1.0 - distanceToLight / lightRadius)
     : 1.0;
 
+  vec3 arriving = lightColor * Lmag;
+  float level = max3(arriving.r, arriving.g, arriving.b), over = level - EASE_FROM;
+  if (over > 0.0) arriving *= (EASE_FROM + over / (1.0 + over / (MOST_LIGHT - EASE_FROM))) / level;
+
   vec3 light = vec3(0.0);
   if (mat == Material_Metal) {
-    light += lightColor * Lmag * cookTorrance(L * Lmag, p, N, rough, 1.0)
+    light += arriving * cookTorrance(L * Lmag, p, N, rough, 1.0)
       * radiusAttenuation * radiusAttenuation;
   }
   else if (mat != Material_NoShade) {
     // Diffuse, ice, and future shaded environment materials all receive the
     // same bounded point-light irradiance. Only explicit NoShade is excluded.
-    light += lightColor * Lmag * saturate(dot(N, L * Lmag))
+    light += arriving * saturate(dot(N, L * Lmag))
       * radiusAttenuation * radiusAttenuation;
   }
 
