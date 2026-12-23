@@ -41,7 +41,8 @@ end
 ---@field total number|nil A haul's fee for those units
 ---@field playable boolean Whether the player can do it now (haul, bounty)
 
----The open contracts the player's ship may take (`ProjectMethods.mayTake`), best paying first.
+---The open contracts the player's ship may take (`ProjectMethods.mayTake`, which asks that the issuer's realm
+---stands well enough with the player, `Reputation:mayServe`), best paying first.
 ---@return PlayerContractRow[]
 function PlayerContracts:open()
     local ship = PlayerManager:getShip()

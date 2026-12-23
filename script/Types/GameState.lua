@@ -51,6 +51,7 @@ GameState.render = {
     bloom               = Config.render.postFx.bloom.enable,
     smoothing           = Config.render.postFx.fxaa.enable,
     filmGrain           = Config.render.postFx.film.enable,
+    localExposure       = Config.render.postFx.autoExposure.localExposure.enable,
     textureQuality      = Config.render.general.textureQuality,
     effectQuality       = Config.render.general.effectQuality,
     volumeQuality       = Config.render.general.volumeQuality,
