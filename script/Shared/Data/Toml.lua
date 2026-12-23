@@ -17,7 +17,11 @@
 ---
 --- Defining a key twice is an error, as TOML says, so a copy-pasted entry
 --- that forgot to change a field is caught rather than silently winning.
----@alias TomlTable table<string, TomlValue>
+--- A class, not an alias: aliases that name each other in a circle are resolved
+--- in whatever order the language server gets to them, and now and then its
+--- fields came out undefined.
+---@class (exact) TomlTable
+---@field [string] TomlValue
 ---@alias TomlArray TomlValue[]
 ---@alias TomlContainer TomlTable|TomlArray
 ---@alias TomlValue number|string|boolean|TomlTable|TomlArray
