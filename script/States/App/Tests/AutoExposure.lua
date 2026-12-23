@@ -192,9 +192,8 @@ function AutoExposure:eventLoop()
         ok = ok and c[2]
     end
     Log.Info('[AutoExposure] RESULT key=%.3f white=%.3f dark=%.3f bright=%.3f space=%.3f'
-        .. ' compensated=%.3f settle_bright=%.3f settle_dark=%.3f', r.key.ev, r.white.ev, r.dark.ev, r.bright.ev, r.space.ev,
-        r.compensated.ev,
-        r.bright.settle or -1, r.neutral.settle or -1)
+        .. ' compensated=%.3f settle_bright=%.3f settle_dark=%.3f', r.key.ev, r.white.ev, r.dark.ev,
+        r.bright.ev, r.space.ev, r.compensated.ev, r.bright.settle or -1, r.neutral.settle or -1)
     Log.Info('[AutoExposure] %s', ok and 'PASS' or 'FAIL')
     self:quit()
 end
