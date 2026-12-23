@@ -1057,7 +1057,7 @@ function PlayerForces:workUnits(list, now)
                             unit.delivered = (unit.delivered or 0) + added
                             if added > 0 then
                                 PlayerForces.recordLedger(unit, now, "deposit",
-                                    string.format("Mined %d %s -> storage", added, ore.displayName),
+                                    string.format("Mined %d %s into storage", added, ore.displayName),
                                     0, added, added * unitPrice)
                             end
                             local overflow = units - added
@@ -1104,7 +1104,7 @@ function PlayerForces:workUnits(list, now)
                             unit.delivered = (unit.delivered or 0) + added
                             if added > 0 then
                                 PlayerForces.recordLedger(unit, now, "deposit",
-                                    string.format("Shuttled %d %s -> storage", added, item.displayName),
+                                    string.format("Shuttled %d %s into storage", added, item.displayName),
                                     0, added, added * unitPrice)
                             end
                             local overflow = units - added
@@ -1152,7 +1152,7 @@ function PlayerForces:workUnits(list, now)
                             unit.delivered = (unit.delivered or 0) + added
                             if added > 0 then
                                 PlayerForces.recordLedger(unit, now, "deposit",
-                                    string.format("Harvested %d %s -> storage", added, item.displayName),
+                                    string.format("Harvested %d %s into storage", added, item.displayName),
                                     0, added, added * unitPrice)
                             end
                             local overflow = units - added

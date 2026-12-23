@@ -170,7 +170,7 @@ function DataResearch.decode(game, stationKey, program)
     if program.revealLead == "anomaly" then
         local anom = require("Modules.Exploration.Managers.UnstableAnomalies"):revealOne(game)
         if anom then
-            rewards[#rewards + 1] = "Anomaly coords -> " .. anom.destName
+            rewards[#rewards + 1] = "Anomaly coords: " .. anom.destName
         end
     elseif program.revealLead == "salvage" then
         local SalvageSites = require("Modules.Exploration.Managers.SalvageSites")
@@ -186,7 +186,7 @@ function DataResearch.decode(game, stationKey, program)
     ProfessionTracks:addXp("explorer", program.xp, game)
     require("Modules.NPC.Influence").intel()
     if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.75) end
-    local msg = string.format("Decoded %s -> %s", def.displayName,
+    local msg = string.format("Decoded %s: %s", def.displayName,
         #rewards > 0 and table.concat(rewards, "  ·  ") or "data logged")
     return true, msg
 end

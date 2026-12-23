@@ -145,7 +145,7 @@ function DeliverCargo:onUpdate(npc, ctx, _dt)
             unit.delivered = (unit.delivered or 0) + added
             if added > 0 then
                 PlayerForces.recordLedger(unit, now, "deposit",
-                    string.format("Deposited %d %s -> storage", added, itemName),
+                    string.format("Deposited %d %s into storage", added, itemName),
                     0, added, added * unitPrice)
             end
             local overflow = units - added
@@ -282,7 +282,7 @@ function DepositSupply:onUpdate(npc, ctx, _dt)
         unit.delivered = (unit.delivered or 0) + added
         if added > 0 then
             PlayerForces.recordLedger(unit, now, "deposit",
-                string.format("Stocked %d %s -> storage", added, cargo.item or "goods"),
+                string.format("Stocked %d %s into storage", added, cargo.item or "goods"),
                 0, added, added * unitPrice)
         end
         local overflow = units - added

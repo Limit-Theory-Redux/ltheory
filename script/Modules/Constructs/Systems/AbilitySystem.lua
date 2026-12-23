@@ -627,7 +627,7 @@ HANDLERS.onboardRefine = function(ship, fitting, game)
         return false, "no refinable ore in cargo hold"
     end
     emitAbilityFeedback(ship, game,
-        string.format("Orbital Foundry refined %d batch%s -> %d %s (%d%% mobile yield)",
+        string.format("Orbital Foundry refined %d batch%s into %d %s (%d%% mobile yield)",
             refinedBatches, refinedBatches == 1 and "" or "es",
             totalProduced, lastName or "materials", math.floor(yieldMult * 100 + 0.5)),
         { 0.95, 0.80, 0.40 })

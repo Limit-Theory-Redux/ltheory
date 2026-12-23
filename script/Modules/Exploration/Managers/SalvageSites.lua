@@ -1067,7 +1067,7 @@ function SalvageSites:grantDrops(game, pos, drops, bpc, prefix)
         local msg = string.format("%s: %s", prefix, table.concat(gotNames, ", "))
         if game.logMessage then game:logMessage(msg, col) else game:notify(msg, col) end
     elseif game and #overflow > 0 then
-        game:notify(prefix .. ": hold full - salvage ejected in canister.", { 1.0, 0.7, 0.3 })
+        game:notify(prefix .. ": hold full — salvage ejected in canister.", { 1.0, 0.7, 0.3 })
         ShipVoice.play("cargo_full")
     end
 end
