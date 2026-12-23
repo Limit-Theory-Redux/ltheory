@@ -329,12 +329,17 @@ function StationTabs.fitting(_station, W, H)
         -- Saved Fittings strip (per-hull named presets)
         local TextEntry = require("UI.HmGui.Components.TextEntry")
         local presets = PlayerFleet:presetsFor(flying.hullId)
-        local presetsH = #presets > 0 and 86 or 48
+        local presetInnerW = midW - 32
+        local presetRowH = 34
+        local presetsPerRow = math.max(1, math.min(3, math.floor((presetInnerW - 20 + 8) / (210 + 8))))
+        local presetTotalRows = math.ceil(#presets / presetsPerRow)
+        local presetVisRows = math.min(presetTotalRows, 2)
+        local presetsH = #presets > 0 and (52 + presetVisRows * presetRowH) or 48
         topH = topH + (48 + 16) + (presetsH + 16)
         st.presetName = st.presetName or ""
         StationFrame.panel(midW, presetsH, { pad = 16, padY = 8, spacing = 6 })
         Gui:beginHorizontalContainer()
-        Gui:setFixedWidth(px(midW - 32))
+        Gui:setFixedWidth(px(presetInnerW))
         Gui:setSpacing(px(8))
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         txt("SAVED FITS", F.BODY_SEMI, StationFrame.type.label, C.DIM)
@@ -367,30 +372,52 @@ function StationTabs.fitting(_station, W, H)
         end
         Gui:endContainer()
         if #presets > 0 then
-            Gui:beginHorizontalContainer()
-            Gui:setFixedWidth(px(midW - 32))
-            Gui:setSpacing(px(6))
-            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            for idx = 1, math.min(#presets, 6) do
-                local p = presets[idx]
-                if button(clip(p.name, 16), { height = 28, size = StationFrame.type.caption, pad = 10 }) then
-                    local ok, fitted, missing = PlayerFleet:loadPreset(ship, hangar, p)
-                    if ok then
-                        refresh()
-                        if #missing > 0 then
-                            notify(string.format("Loaded '%s' (%d fitted, missing: %s)",
-                                p.name, fitted, table.concat(missing, ", ")), false)
-                        else
-                            notify(string.format("Loaded '%s' (%d parts fitted)", p.name, fitted), true)
+            local hasPresetBar = presetTotalRows > presetVisRows
+            local presetListW = presetInnerW - (hasPresetBar and 20 or 0)
+            local presetCellW = math.floor((presetListW - (presetsPerRow - 1) * 8) / presetsPerRow)
+            local delW, delGap = 26, 4
+            local loadW = math.max(80, presetCellW - delW - delGap)
+            local firstRow, lastRow = StationFrame.list("fitPresets", presetTotalRows, presetVisRows,
+                presetRowH, tostring(flying.hullId or ""))
+            ---@type string|nil
+            local deletePresetName = nil
+            for row = firstRow, lastRow do
+                local startIdx = (row - 1) * presetsPerRow + 1
+                local endIdx = math.min(#presets, startIdx + presetsPerRow - 1)
+                Gui:beginHorizontalContainer()
+                Gui:setFixedSize(px(presetListW), px(presetRowH))
+                Gui:setSpacing(px(8))
+                Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                for idx = startIdx, endIdx do
+                    local p = presets[idx]
+                    Gui:beginHorizontalContainer()
+                    Gui:setFixedSize(px(presetCellW), px(28))
+                    Gui:setSpacing(px(delGap))
+                    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                    if button(clip(p.name, 16), { width = loadW, height = 28, size = StationFrame.type.caption, pad = 8 }) then
+                        local ok, fitted, missing = PlayerFleet:loadPreset(ship, hangar, p)
+                        if ok then
+                            refresh()
+                            if #missing > 0 then
+                                notify(string.format("Loaded '%s' (%d fitted, missing: %s)",
+                                    p.name, fitted, table.concat(missing, ", ")), false)
+                            else
+                                notify(string.format("Loaded '%s' (%d parts fitted)", p.name, fitted), true)
+                            end
                         end
                     end
+                    if button("×", { height = 28, width = delW, size = StationFrame.type.caption }) then
+                        deletePresetName = p.name
+                    end
+                    Gui:endContainer()
                 end
-                if button("×", { height = 28, width = 26, size = StationFrame.type.caption }) then
-                    PlayerFleet:deletePreset(flying.hullId, p.name)
-                    notify("Deleted preset '" .. p.name .. "'", true)
-                end
+                Gui:endContainer()
             end
-            Gui:endContainer()
+            StationFrame.endList()
+            if deletePresetName then
+                PlayerFleet:deletePreset(flying.hullId, deletePresetName)
+                notify("Deleted preset '" .. deletePresetName .. "'", true)
+            end
         end
         StationFrame.endPanel()
     end

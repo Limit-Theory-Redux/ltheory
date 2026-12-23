@@ -30,11 +30,15 @@ function StationTabs.hangar(_station, W, H)
         StationFrame.empty(W, "No ships here", "Build a hull in Industry or buy one on the Market; it waits here.",
             "ship")
     else
-        local fitRows = math.max(1, math.floor((H - 140 + 12) / (S.SHIP_CARD_H + 12)))
-        local drawn = S.drawShipCards(cards, W - 48, PER_ROW, fitRows)
-        if drawn < #cards then
-            txt(string.format("+%d more", #cards - drawn), F.BODY, 12, C.DIM)
-        end
+        local rowStride = S.SHIP_CARD_H + 12
+        local totalRows = math.ceil(#cards / PER_ROW)
+        local fitRows = math.max(1, math.floor((H - 180) / rowStride))
+        local hasBar = totalRows > fitRows
+        local firstRow, lastRow = StationFrame.list("hangar", totalRows, fitRows, rowStride, key)
+        local cardsW = W - 48 - (hasBar and 20 or 0)
+        S.drawShipCards(cards, cardsW, PER_ROW, lastRow - firstRow + 1, firstRow)
+        StationFrame.endList()
+        StationFrame.more(#cards, math.min(#cards, lastRow * PER_ROW), 0)
     end
     Gui:beginStackContainer()
     Gui:setFixedHeight(px(4))

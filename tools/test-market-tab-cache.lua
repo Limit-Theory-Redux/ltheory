@@ -237,7 +237,11 @@ HeadlessEnv.setPreload("UI.HmGui.Views.Gameplay.StationFrame", function()
                 subNote = subNote,
             }
         end,
-        list = function() return 1 end,
+        ---@param _id string
+        ---@param total integer|nil
+        ---@param visible integer|nil
+        ---@return integer first, integer last
+        list = function(_id, total, visible) return 1, math.min(total or 0, visible or 0) end,
         endList = noop,
         more = noop,
         navSlot = function() return false, false end,

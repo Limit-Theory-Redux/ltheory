@@ -398,6 +398,8 @@ local nav = { cursor = {}, delta = 0, page = 0, enter = false, tab = 0, cycle = 
 -- Scrolling lists: each list's first row shown
 ---@type table<string, integer>
 local scrolls = {}
+---@type table<string, string>
+local scrollResetKeys = {}
 -- The lists begun and not yet ended (innermost last), for `endList` (and
 -- for `row`, which counts its rows)
 ---@class (exact) StationOpenList
@@ -1389,13 +1391,19 @@ local BAR_W, BAR_HIT = 4, 16 -- the scroll bar's width, and how wide a strip tak
 ---@param total integer
 ---@param visible integer
 ---@param rowHeight number
+---@param resetKey? string
 ---@return integer first, integer last
-function StationFrame.list(id, total, visible, rowHeight)
+function StationFrame.list(id, total, visible, rowHeight, resetKey)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     local height = px(visible * rowHeight)
     Gui:setFixedHeight(height)
     local over = Gui:isMouseOver(FocusType.Scroll)
+    if resetKey ~= nil and scrollResetKeys[id] ~= resetKey then
+        scrollResetKeys[id] = resetKey
+        scrolls[id] = 1
+        nav.cursor[id] = 1
+    end
     local state = { first = scrolls[id] or 1 }
     local maxFirst = math.max(1, total - visible + 1)
     if over then

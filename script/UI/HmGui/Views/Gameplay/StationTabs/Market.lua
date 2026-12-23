@@ -962,8 +962,12 @@ function StationTabs.market(station, W, H)
         if #mine == 0 then
             txt("None standing. Place one below.", F.BODY, 13, C.DIM)
         else
+            local mineRowH = 32
+            local maxFit = math.max(1, math.floor((viewH - 24) / mineRowH))
+            local fit = #mine > maxFit and math.max(1, math.floor((viewH - 54) / mineRowH)) or maxFit
+            local barPad = #mine > fit and 20 or 0
             local sideW, unitsW, priceW, actW = 44, 66, 76, 80
-            local itemW = math.max(80, tradeW - sideW - unitsW - priceW - actW - 4 * 10)
+            local itemW = math.max(80, tradeW - barPad - sideW - unitsW - priceW - actW - 4 * 10)
             Gui:beginHorizontalContainer()
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setSpacing(px(10))
@@ -973,14 +977,14 @@ function StationTabs.market(station, W, H)
             cell(priceW, "cr", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
             cell(actW, "", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
             Gui:endContainer()
-            local fit = math.max(1, math.floor((viewH - 22) / 34))
-            for i, order in ipairs(mine) do
-                if i > fit then
-                    txt(string.format("... and %d more", #mine - fit), F.BODY, 12, C.DIM)
-                    break
-                end
+            local mFirst, mLast = StationFrame.list("market_mine", #mine, fit, mineRowH, key)
+            ---@type MarketOrder|nil
+            local cancelOrder = nil
+            for i = mFirst, mLast do
+                local order = mine[i]
                 local def = Items:getDefinition(order.itemId)
                 Gui:beginHorizontalContainer()
+                Gui:setFixedHeight(px(mineRowH))
                 Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
                 Gui:setSpacing(px(10))
                 cell(sideW, order.side == "buy" and "Buy" or "Sell", F.BODY_SEMI, 13, order.side == "buy" and C.ACCENT or C.SUB)
@@ -988,51 +992,63 @@ function StationTabs.market(station, W, H)
                 cell(unitsW, grouped(order.units), F.MONO, 13, C.SUB, RIGHT)
                 cell(priceW, PlayerWallet.formatNumber(order.price), F.MONO, 13, C.TEXT, RIGHT)
                 if button("Cancel", { width = actW, height = 28, size = 12, pad = 8 }) and key then
-                    MarketSystem:cancel(station, key, order)
-                    notify("Order canceled; the broker keeps the fee.")
+                    cancelOrder = order
                 end
                 Gui:endContainer()
+            end
+            StationFrame.endList()
+            StationFrame.more(#mine, mLast, 0)
+            if cancelOrder and key then
+                MarketSystem:cancel(station, key, cancelOrder)
+                notify("Order canceled; the broker keeps the fee.")
             end
         end
     else
         -- Sellers and buyers side by side; clicking one trades against it at its price
         local colW = math.floor((tradeW - 24) / 2)
         local unitsW, priceW = 58, 66
-        local ownerW = math.max(60, colW - unitsW - priceW - 12)
         local fit = math.max(1, math.floor((viewH - 24) / 26))
+        local bookResetKey = tostring(key or "") .. ":" .. tostring(item.id)
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(24))
         for _, side in ipairs(TRADE_SIDES) do
             -- OrderBookComponent:insert already keeps asks ascending and bids descending.
             local orders = book:orders(side, item.id)
+            local hasBar = #orders > fit
+            local rowW = colW - (hasBar and 16 or 0)
+            local ownerW = math.max(52, rowW - unitsW - priceW - 12)
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(px(colW))
             Gui:beginHorizontalContainer()
-            Gui:setFixedSize(px(colW), px(22))
+            Gui:setFixedSize(px(rowW), px(22))
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setSpacing(px(6))
             cell(ownerW, side == "sell" and "SELLERS" or "BUYERS", F.BODY_SEMI, StationFrame.type.label, C.DIM)
             cell(unitsW, "UNITS", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
             cell(priceW, "cr", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
             Gui:endContainer()
-            if #orders == 0 then txt("None.", F.BODY, 13, C.DIM) end
-            local limit = #orders < fit and #orders or fit
-            for i = 1, limit do
-                local o = orders[i]
-                Gui:beginHorizontalContainer()
-                Gui:setFixedSize(px(colW), px(26))
-                Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                Gui:setSpacing(px(6))
-                local hover = Gui:isMouseOver(FocusType.Mouse)
-                if hover then Gui:setBackgroundColor(C.HOVER) end
-                cell(ownerW, clip(ownerName(o), 16), F.BODY, 13, o.owner == "player" and C.ACCENT or C.SUB)
-                cell(unitsW, grouped(o.units), F.MONO, 13, C.SUB, RIGHT)
-                cell(priceW, PlayerWallet.formatNumber(o.price), F.MONO, 13, C.TEXT, RIGHT)
-                Gui:endContainer()
-                if hover and Input:mouse():isPressed(MouseControl.Left) then
-                    st.side = side == "sell" and "buy" or "sell"
-                    st.price = o.price
+            if #orders == 0 then
+                txt("None.", F.BODY, 13, C.DIM)
+            else
+                local bFirst, bLast = StationFrame.list("market_book_" .. side, #orders, fit, 26, bookResetKey)
+                for i = bFirst, bLast do
+                    local o = orders[i]
+                    Gui:beginHorizontalContainer()
+                    Gui:setFixedSize(px(rowW), px(26))
+                    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                    Gui:setSpacing(px(6))
+                    local hover = Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
+                    if hover then Gui:setBackgroundColor(C.HOVER) end
+                    cell(ownerW, clip(ownerName(o), 16), F.BODY, 13, o.owner == "player" and C.ACCENT or C.SUB)
+                    cell(unitsW, grouped(o.units), F.MONO, 13, C.SUB, RIGHT)
+                    cell(priceW, PlayerWallet.formatNumber(o.price), F.MONO, 13, C.TEXT, RIGHT)
+                    Gui:endContainer()
+                    if hover and Input:mouse():isPressed(MouseControl.Left) then
+                        st.side = side == "sell" and "buy" or "sell"
+                        st.price = o.price
+                    end
                 end
+                StationFrame.endList()
             end
             Gui:endContainer()
         end

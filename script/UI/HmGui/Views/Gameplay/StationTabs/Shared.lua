@@ -423,13 +423,15 @@ function Shared.shipCardsHeight(rows)
 end
 
 --- Draw ship cards `perRow` to a row in `width` (design px), at most
---- `maxRows` rows (default all). Returns how many were drawn.
+--- `maxRows` rows (default all), starting from `firstRow` (default 1).
+--- Returns how many cards were drawn.
 ---@param cards StationShipCard[]
 ---@param width number
 ---@param perRow integer
 ---@param maxRows integer|nil
+---@param firstRow integer|nil
 ---@return integer drawn
-function Shared.drawShipCards(cards, width, perRow, maxRows)
+function Shared.drawShipCards(cards, width, perRow, maxRows, firstRow)
     local F = StationFrame.F
     local txt, clip, button = StationFrame.txt, StationFrame.clip, StationFrame.button
     local cardW = math.floor((width - (perRow - 1) * 12) / perRow)
@@ -437,11 +439,13 @@ function Shared.drawShipCards(cards, width, perRow, maxRows)
     local textW = math.max(80, cardW - 32 - 110)
     local nameChars = math.floor(textW / 9)
     local lineChars = math.floor(textW / 6)
+    local startIdx = (math.max(1, firstRow or 1) - 1) * perRow + 1
     local last = #cards
-    if maxRows then last = math.min(last, maxRows * perRow) end
+    if maxRows then last = math.min(last, startIdx + maxRows * perRow - 1) end
+    if startIdx > last then return 0 end
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(12))
-    for i = 1, last, perRow do
+    for i = startIdx, last, perRow do
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(12))
         for j = i, math.min(i + perRow - 1, last) do
@@ -471,7 +475,7 @@ function Shared.drawShipCards(cards, width, perRow, maxRows)
         Gui:endContainer()
     end
     Gui:endContainer()
-    return last
+    return last - startIdx + 1
 end
 
 --- Render a standard full-area station tab panel with a title bar and optional body.
