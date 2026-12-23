@@ -198,6 +198,12 @@ void asStone(inout AsTop top, vec3 n, vec3 lean, vec3 h, vec3 flat_, float r, fl
 void asStones(inout AsGround g, inout vec3 p, vec3 view, float away, float cell, float level, float many, float tone,
               mat3 joints, float joined, float px, float seen, uint salt) {
   vec3 n = g.stand;
+  // On ground seen almost along it, stones can lean no farther and would lie there drawn out flat: they sink
+  // into it instead, and blocks fade
+  float low = 1.0 - smoothstep(0.06, mix(0.22, 0.3, joined), dot(view, n));
+  if (low >= 1.0) return;
+  if (joined > 0.0) seen *= 1.0 - low;
+  else level += 0.45 * low;
   vec3 q = p / cell;
   q += mix(0.022, 0.018, joined) * asBend(q, 7.0);  // chipped edges
   // How far the line of sight leans over from the normal, per height: at most so far that the stones it

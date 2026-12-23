@@ -252,7 +252,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float awa
       a += k * mix(w.x, 0.6 - 2.0 * abs(w.x), hard);
     }
     float near = 1.0 - smoothstep(0.006, 0.012, foot);
-    float bump = near * mix(0.05, 0.085, hard);
+    float bump = near * mix(0.035, 0.065, hard);
     g.n = normalize(g.n - bump * asAlong(slope, g.n));
     grit = saturate(0.5 + 0.22 * near * a);
   }
