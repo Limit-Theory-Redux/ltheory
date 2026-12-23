@@ -423,6 +423,7 @@ function RenderCoreSystem:initializeBuffers()
     -- or every reallocation keeps its set alive.
     for _, spec in pairs(self.passes or {}) do spec.descs = {} end
     for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
+    self.streaks = nil -- made again at the new size (`streakLevels`)
 
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
@@ -2485,7 +2486,7 @@ end
 ---to the frame before the tone curve.
 function RenderCoreSystem:streak()
     local settings = self.postSettings.streak
-    if not settings.enable or settings.strength <= 0 then return end
+    if not settings.enable or settings.strength <= 0 or not self.postSettings.bloom.enable then return end
     local levels = self:streakLevels()
     local down, up = levels.down, levels.up
     local exposure = self.postSettings.tonemap.exposure * (self.starExposure or 1)
@@ -2494,7 +2495,8 @@ function RenderCoreSystem:streak()
 
     self:streakPass('streak_pre', down[1], function(p)
         p.size.x, p.size.y = self.resX, self.resY
-        p.exposure, p.threshold, p.most = exposure, settings.threshold, settings.most
+        -- (never the UI, up to white before the exposure: a raised brightness would streak its text)
+        p.exposure, p.threshold, p.most = exposure, math.max(settings.threshold, 1.5 * exposure), settings.most
     end, frame)
     for i = 2, #down do
         self:streakPass('streak_down', down[i], function(p) p.texel = 1 / down[i - 1]:getSize().x end,

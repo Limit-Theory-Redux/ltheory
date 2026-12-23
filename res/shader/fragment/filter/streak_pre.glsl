@@ -37,18 +37,23 @@ void main() {
   }
   float alone = 1.0 - smoothstep(0.25, 0.75, share / 16.0);
 
-  // Only from the middle of a tall light, so its streak is a line and not a bar: how far off the middle of
-  // the light above and below it this pixel lies
-  float sum = l, lean = 0.0;
-  for (int i = 1; i <= 5; ++i) {
-    float h = 0.006 * float(i);
-    float above = max(exposed(uv + vec2(0.0, h)) - 0.5 * threshold, 0.0);
-    float below = max(exposed(uv - vec2(0.0, h)) - 0.5 * threshold, 0.0);
-    sum += above + below;
-    lean += h * (above - below);
+  // Only from the middle of a tall light, so its streak is a line and not a bar: how far the light it lies in
+  // reaches above and below it (shares of the frame's height), and how far off its middle that puts it. What
+  // is left of a tall one's band gives no more in all than a line would, and a very tall one (a beam seen
+  // upright) nothing: its streak is a faint haze.
+  vec2 reach = vec2(0.0), on = vec2(1.0);
+  float h = 0.004, last = 0.0;
+  for (int i = 0; i < 10; ++i) {
+    vec2 there = vec2(exposed(uv + vec2(0.0, h)), exposed(uv - vec2(0.0, h)));
+    on *= smoothstep(vec2(0.4 * threshold), vec2(0.7 * threshold), there);
+    reach += on * (h - last);
+    if (on.x + on.y < 0.01) break;
+    last = h;
+    h *= 1.5;
   }
-  lean /= sum * 0.0032;
-  alone *= exp(-lean * lean);
+  float tall = reach.x + reach.y;
+  float lean = (reach.x - reach.y) / (0.0045 + 0.12 * tall);
+  alone *= exp(-lean * lean) * min(1.0, 0.02 / max(tall, 1e-4)) * (1.0 - smoothstep(0.10, 0.22, tall));
 
   float light = l - threshold;
   light = most * light / (light + most);

@@ -170,12 +170,13 @@ wherever the split tone is on: in the Limit Theory look.
 
 ### Streaks
 
-`streak` (`RenderCoreSystem:streak`, `filter/streak_*`): the line an anamorphic lens draws through a small, very
+`streak` (`RenderCoreSystem:streak`, `filter/streak_*`; off with the bloom): the line an anamorphic lens draws through a small, very
 bright light, added after the bloom and before the tone curve. It is taken from the picture, so any light bright enough
 gets one: an engine, a hit, a flash of lightning.
 - `streak_pre` keeps, at a quarter of the frame's size, what is brighter than `threshold` once exposed. A pixel whose
   surroundings are as bright (two rings of eight looks) gives none: a lit hull, a planet or a fireball doesn't streak.
-  A tall light gives its streak from its middle, so it is a line and not a bar;
+  A tall light gives its streak from its middle, so it is a line and not a bar. The threshold rises with the brightness
+  setting, so the UI never streaks;
 - `streak_down` halves the width level by level until the light is spread over the whole frame, `streak_up` adds the levels
   up again, so a streak falls off as one over the distance;
 - `streak` adds them, `coating`'s share of them in the lens coating's colour, never brighter than `limit`.
