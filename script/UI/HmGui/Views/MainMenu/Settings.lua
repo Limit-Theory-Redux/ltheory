@@ -104,7 +104,7 @@ end
 local function checkRow(labelRight, y, label, toolTip, get, set)
     return {
         UIComponent.MenuLabel { x = labelRight, y = y, h = 40, align = "right", text = label },
-        UIComponent.MenuCheckbox { x = labelRight + 30, y = y, toolTip = toolTip, get = get, set = set },
+        UIComponent.MenuCheckbox { x = labelRight + 18, y = y, toolTip = toolTip, get = get, set = set },
     }
 end
 
@@ -116,8 +116,13 @@ end
 ---@param dropdownArgs { x?: number, y?: number, w?: number, selections: string[]|(fun(): string[]), getIndex: (fun(): integer|nil), setIndex: (fun(index: integer)), enabled?: (fun(): boolean)|nil, toolTip?: string|(fun(): string)|nil }
 ---@return MenuWidget[]
 local function dropdownRow(labelRight, y, width, label, dropdownArgs)
+    local enabledFn = dropdownArgs.enabled
+    ---@type (fun(): Color)|nil
+    local labelColor = enabledFn and function()
+        return enabledFn() and MenuStyle.color.label or MenuStyle.color.disabled
+    end or nil
     return {
-        UIComponent.MenuLabel { x = labelRight, y = y, h = 40, align = "right", text = label },
+        UIComponent.MenuLabel { x = labelRight, y = y, h = 40, align = "right", color = labelColor, text = label },
         UIComponent.MenuDropdown {
             x = labelRight + 18,
             y = y,
@@ -152,7 +157,7 @@ end
 local function resetButton(group)
     return UIComponent.MenuButton {
         x = 56, y = 950, w = 272, h = 42, size = 25,
-        title = "Reset to default",
+        title = "Reset to defaults",
         toolTip = "Puts the settings on this tab back to their defaults.",
         callback = function() UserSettings.reset(group) end
     }
@@ -205,7 +210,7 @@ local interfaceTab = flatten {
         function() return GameState.ui.showIndicatorNames end,
         function(v) GameState.ui.showIndicatorNames = v end),
     checkRow(378, 278, "Send Crash Reports",
-        "After a crash, the next launch sends the crash report to the developers.\nIt holds the error, the game's log and your system type, not your name or files.",
+        "Sends a crash report on the next launch after a crash.\nIncludes the error, game log, and system type — never personal files.",
         function() return GameState.privacy.sendCrashReports end,
         function(v) GameState.privacy.sendCrashReports = v end),
     UIComponent.MenuSlider {
@@ -227,7 +232,7 @@ local interfaceTab = flatten {
 
 -- HUD: a table of the HUD's elements, each with when it shows. Popup: while
 -- it has news, and the popup time after.
-local HUD_COLUMNS = { element = 101, shows = 760, showsW = 420, right = 1254 }
+local HUD_COLUMNS = { element = 101, shows = 760 }
 
 ---A HUD element's row: its name, what it is (dim, under it), and its control.
 ---@param y number
@@ -247,26 +252,16 @@ local function hudRow(y, name, about, control)
 end
 
 local hudTab = flatten {
-    UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = 80, size = 34, text = "HUD", color = MenuStyle.color.text },
-    UIComponent.MenuRaw {
-        x = HUD_COLUMNS.element, y = 140, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
-        ---@param ctx MenuContext
-        fn = function(ctx)
-            Gui:rect()
-            Gui:setFixedSize(HUD_COLUMNS.right - HUD_COLUMNS.element, MenuStyle.line(1, ctx.s))
-            Gui:setBackgroundColor(MenuStyle.color.rule)
-        end
-    },
-    hudRow(176, "Popup Time", "How long HUD popups stay visible after an alert.", UIComponent.MenuSlider {
-        x = HUD_COLUMNS.shows, y = 146, label = "",
+    hudRow(104, "Popup Time", "How long HUD popups stay visible after an alert.", UIComponent.MenuSlider {
+        x = HUD_COLUMNS.shows, y = 74, label = "",
         toolTip = "How long HUD popups stay visible after an alert.",
         min = 1, max = 15, increment = 1,
         format = function(v) return string.format("%d s", math.floor(v + 0.5)) end,
         get = function() return GameState.ui.hudPopupTime end,
         set = function(v) GameState.ui.hudPopupTime = v end
     }),
-    hudRow(276, "Fade When Idle", "Dims after a few quiet seconds, then hides; combat, a hit,\na target or a key brings it back.", UIComponent.MenuCheckbox {
-        x = HUD_COLUMNS.shows + HUD_COLUMNS.showsW / 2 - 20, y = 276,
+    hudRow(204, "Fade When Idle", "Dims after a few quiet seconds, then hides; combat, a hit,\na target or a key brings it back.", UIComponent.MenuCheckbox {
+        x = HUD_COLUMNS.shows, y = 204,
         toolTip = "The HUD dims after 4 s with nothing happening and hides after 10 s.",
         get = function() return GameState.ui.hudFade end,
         set = function(v) GameState.ui.hudFade = v end
@@ -371,7 +366,7 @@ local graphicsTab = flatten {
         set = function(v) GameState.render.renderScale = UserSettings.clampRenderScale(v) end
     },
     dropdownRow(972, 98, 260, "Texture Quality", {
-        toolTip = "How detailed planets and moons are: their surfaces, their air and their weather.\nOn Low the clouds stay still. Shows from the next new game.",
+        toolTip = "Detail level for planet and moon surfaces, atmospheres, and weather.\nOn Low, clouds stay still. Applies to the next new game.",
         selections = names(UserSettings.textureQualities),
         getIndex = function() return GameState.render.textureQuality end,
         setIndex = function(index)
@@ -387,7 +382,7 @@ local graphicsTab = flatten {
         setIndex = function(step) GameState.render.superSampleRate = superSampleRates[step] end
     }),
     -- Speed effects (SpeedFeelSystem reads these every frame)
-    UIComponent.MenuLabel { x = 972, y = 236, h = 40, align = "right", size = 25, text = "SPEED EFFECTS" },
+    UIComponent.MenuLabel { x = 700, y = 242, h = 30, size = 22, color = MenuStyle.color.dim, text = "SPEED EFFECTS" },
     speedRow(290, "Field of View", "speedFov",
         "The view widens as you speed up, with a short push when boost\nstarts and when warp speed engages."),
     speedRow(344, "Camera Shake", "speedShake",
@@ -457,26 +452,33 @@ local audioTab = flatten {
             ShipVoice.refreshVolume()
         end
     },
-    checkRow(272, 546, "Sound Enabled",
-        "Turns all game audio off and on.",
-        function() return GameState.audio.soundEnabled end,
-        function(v)
+    UIComponent.MenuLabel { x = 110, y = 546, h = 40, text = "Sound Enabled" },
+    UIComponent.MenuCheckbox {
+        x = 315, y = 546,
+        toolTip = "Turns all game audio off and on.",
+        get = function() return GameState.audio.soundEnabled end,
+        set = function(v)
             GameState.audio.soundEnabled = v
             MusicPlayer:setGlobalVolume()
             ShipVoice.refreshVolume()
-        end),
+        end
+    },
     resetButton("audio"),
 }
 
 -- KEYBINDING: the bindings as a table, sharing KeybindingsTable with the
 -- in-game Controls screen (Input/ControlsHelp.lua). Read-only for now:
 -- rebinding needs bindings that can be changed and saved, which they can't yet.
-local KEY_TABLE_W, KEY_TABLE_H = 1110, 830
-local KEY_SCROLL_H = 770
+local KEY_TABLE_W, KEY_TABLE_H = 1110, 790
+local KEY_SCROLL_H = 730
 
 local keybindingTab = {
+    UIComponent.MenuLabel {
+        x = 101, y = 76, w = KEY_TABLE_W, h = 30, size = 20, font = "regular", color = MenuStyle.color.dim,
+        text = "Keybindings are view-only. Custom rebinding is not yet available."
+    },
     UIComponent.MenuRaw {
-        x = 101, y = 80, w = KEY_TABLE_W, h = KEY_TABLE_H,
+        x = 101, y = 120, w = KEY_TABLE_W, h = KEY_TABLE_H,
         ---@param ctx MenuContext
         fn = function(ctx)
             Gui:beginVerticalContainer()
@@ -515,6 +517,11 @@ local function switchToMainScreen()
     UIRouter:getCurrentPage():setView("Main")
 end
 
+---@return boolean
+local function hasUnsavedChanges()
+    return savedSettings ~= nil and UserSettings.differsFrom(savedSettings)
+end
+
 local function save()
     InitFiles:writeUserInits()
     savedSettings = UserSettings.snapshot()
@@ -524,8 +531,7 @@ end
 ---@return string
 local function saveButtonTitle()
     if savedAt then
-        if savedAt:getElapsed() >= SAVE_CONFIRM_SECONDS
-            or (savedSettings and UserSettings.differsFrom(savedSettings)) then
+        if savedAt:getElapsed() >= SAVE_CONFIRM_SECONDS or hasUnsavedChanges() then
             savedAt = nil
         else
             return "Saved"
@@ -537,7 +543,7 @@ end
 ---Back: straight to the main menu, or first ask about unsaved changes.
 local function back()
     MenuDropdown.closeAll()
-    if savedSettings and UserSettings.differsFrom(savedSettings) then
+    if hasUnsavedChanges() then
         confirmBack = true
     else
         switchToMainScreen()
@@ -572,10 +578,10 @@ local confirmModal = UIComponent.MenuOverlay {
             contents = {
                 UIComponent.MenuClose { x = CONFIRM_W - 48, y = 6, callback = function() confirmBack = false end },
                 UIComponent.MenuLabel { x = 0, y = 22, w = CONFIRM_W, h = 48, size = 34, align = "center", text = "UNSAVED CHANGES", color = MenuStyle.color.text },
-                UIComponent.MenuLabel { x = 0, y = 118, w = CONFIRM_W, h = 34, size = 25, align = "center", text = "Some settings changed since you last saved." },
+                UIComponent.MenuLabel { x = 0, y = 118, w = CONFIRM_W, h = 34, size = 25, align = "center", text = "You have unsaved settings." },
                 UIComponent.MenuLabel {
                     x = 0, y = 152, w = CONFIRM_W, h = 30, size = 20, font = "regular", align = "center", color = MenuStyle.color.dim,
-                    text = "Save them, or undo them and go back."
+                    text = "Save them, or discard your changes and go back."
                 },
                 UIComponent.MenuButton {
                     x = 70, y = 214, w = 210, h = 46, size = 24, title = "Save", style = "go",
@@ -585,8 +591,8 @@ local confirmModal = UIComponent.MenuOverlay {
                     end
                 },
                 UIComponent.MenuButton {
-                    x = 320, y = 214, w = 210, h = 46, size = 24, title = "Undo changes",
-                    toolTip = "Puts every setting back to how it was\nwhen you opened Settings or last saved.",
+                    x = 320, y = 214, w = 210, h = 46, size = 24, title = "Discard changes",
+                    toolTip = "Reverts all settings to how they were\nwhen you opened Settings or last saved.",
                     callback = function()
                         if savedSettings then UserSettings.restore(savedSettings) end
                         switchToMainScreen()
@@ -609,9 +615,17 @@ SettingsView:addContent(UIComponent.MenuScreen {
             contents = {
                 UIComponent.MenuLabel { x = 0, y = 140, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54, align = "center", text = "SETTINGS", color = MenuStyle.color.text },
                 UIComponent.MenuNav { y = 288, items = navItems, align = "left", itemHeight = 55, size = 28, selected = function() return settingsCategory end },
+                UIComponent.MenuLabel {
+                    x = 0, y = 968, w = MenuStyle.SIDEBAR_WIDTH, h = 28,
+                    size = 18, font = "regular", align = "center", color = MenuStyle.color.dim,
+                    text = "Unsaved changes",
+                    visible = hasUnsavedChanges,
+                },
                 UIComponent.MenuButton { x = 30, y = 1006, w = 112, h = 36, title = "Back", callback = back },
                 UIComponent.MenuButton {
                     x = 191, y = 1006, w = 112, h = 36, title = saveButtonTitle,
+                    enabled = hasUnsavedChanges,
+                    style = function() return hasUnsavedChanges() and "go" or nil end,
                     toolTip = "Saves the settings.",
                     callback = save
                 },
