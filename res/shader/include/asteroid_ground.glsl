@@ -253,9 +253,11 @@ void asStones(inout AsGround g, inout vec3 p, vec3 view, float away, float cell,
   float on = smoothstep(0.0, 0.03 + px / cell, top.at - level) * seen;
   g.gap *= 1.0 - seen * 0.6 * foot * (1.0 - on);
   if (on > 0.0) {
-    // No face steeper than the light can still graze
+    // No face steeper than the light can still graze, and none far off the ground's where that is seen at a
+    // slant: a stone's side is a thin line there, and would be a black one
     float up = dot(top.face, n);
-    vec3 face = normalize(top.face + n * max(0.25 - up, 0.0));
+    float least = mix(0.8, 0.25, smoothstep(0.2, 0.65, dot(view, n)));
+    vec3 face = normalize(top.face + n * max(least - up, 0.0));
     g.n = normalize(mix(g.n, face, on));
     g.stone = mix(g.stone, 1.0 - joined, on);
     g.shift = mix(g.shift, top.slip * joined * 0.2 * cell, on);

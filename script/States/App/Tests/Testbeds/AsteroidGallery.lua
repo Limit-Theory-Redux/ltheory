@@ -378,10 +378,11 @@ function AsteroidGalleryTestbed:onInit()
 
     -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape,
     -- and two soft neutral bounces (low right, and from below) at a third of the fill, so no
-    -- face turned from all of them goes black (LTHEORY_ASTEROID_FILL=<fill,rim> their
+    -- face turned from all of them goes black. All well under the star's light: where a strong lamp
+    -- adds to it, dusty rock burns out and looks wet (LTHEORY_ASTEROID_FILL=<fill,rim> their
     -- intensities, the bounces following the fill; 0 turns them off)
     local span = SPACING * math.max(COLUMNS, #self.rows)
-    local fill, rim = 2.5, 3.0
+    local fill, rim = 0.6, 0.7
     local f = os.getenv("LTHEORY_ASTEROID_FILL")
     if f then fill, rim = f:match("([%d%.]+)%D+([%d%.]+)"); fill, rim = tonumber(fill), tonumber(rim) end
     for _, light in ipairs({
