@@ -97,7 +97,7 @@ void main() {
     vec3 beamT = sunThroughAir(toWorld * (eyeP * drawScale.x), starDir, drawScale.x, drawScale.x * atmoScale, sky,
                                haze, air);
     vec3 star = kExposure * (ubo_starLight.xyz / 1.5) * beamT;
-    float over = cloudCover(w.field, w.amount);
+    float over = cloudCover(cloudPlace(up), w.amount);
     vec3 skyHere = kExposure * (ubo_starLight.xyz / 1.5) * planetSkyShare(mu, beamT);
     vec3 light = cloudedSky(skyHere, star * max(mu, 0.0), over) + 0.25 * star * (1.0 - 0.9 * over);
     vertNormal = falls ? light * (snow ? 1.25 : 1.4) : light * (plants > 0.0 ? dryColor : colorHigh) * 1.6;

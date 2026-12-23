@@ -315,7 +315,7 @@ function ClimateMap.landFace(look, heights, face, n, radius, land, elevation)
         for i = 0, n - 1 do
             local k = (face - 1) * n * n + j * n + i + 1
             if not heights then
-                land[k], elevation[k] = 1 - (look.ocean or 0), 0
+                land[k], elevation[k] = 1 - require("Modules.CelestialObjects.PlanetLook").water(look), 0
             else
                 local count, high = 0, 0
                 for b = 0, SAMPLES - 1 do
