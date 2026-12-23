@@ -6,6 +6,10 @@
 -- - the fight ends once the player is far away, and, near them, `calmS` after the player's last hit;
 -- - an independent fires back past the tolerance, a marauder at the first hit; a shot the player's
 --   shield takes whole is told as a hit;
+-- - the player may fire back at a fighter whose hits passed the tolerance: it is no crime and starts no
+--   second fight, the player's guns take no target by themselves, and the fighter fires back in turn, a
+--   crime still, until `calmS` after the player's last hit;
+-- - a miner made to run keeps what its run took, and its captain doesn't shun the rock;
 -- - an unarmed hauler runs from the player and calls the patrol near it, which fires at the player; its
 --   order to run ends with the fight.
 -- Logs each failed check and ends with a failure exit code.
@@ -21,7 +25,10 @@ local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local LawSystem = require('Modules.Factions.Systems.LawSystem')
 local SelfDefence = require('Modules.Factions.Systems.SelfDefenceSystem')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
+local Economy = require('Modules.Economy.Components')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
+local Nav = require('Modules.Navigation')
+local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
 local DamageEvents = require('Shared.Helpers.DamageEvents')
 local EntityPosition = require('Shared.Helpers.EntityPosition')
@@ -292,6 +299,69 @@ end
 function steps.pirate(self)
     if not self:awaitFire("the marauder fires back at the first hit", self.pirate) then return end
     self:clearShips(self.pirate)
+    self.stray = self:spawn("Fighter", self.entry.leader, off(self.at, 1500), Enums.CombatTask.Patrol)
+    self:go("strayed")
+end
+
+function steps.strayed(self)
+    if self:elapsed() < 2 then return end
+    local player, stray = self.playerShip, self.stray
+    local _, law = LawSystem:realmOf(player)
+    for _ = 1, law.toleranceHits + 1 do DamageEvents:report(player.id, stray, 5) end
+    self:check(#SelfDefence.list == 1 and not LawSystem:isCrime(player, stray) and LawSystem:isCrime(stray, player),
+        "after %d hits by a fighter the player's fire at it is no crime, the fighter's is", law.toleranceHits + 1)
+    self:check(FactionManager:attackersOf(player.id) == nil, "the player's guns take no target by themselves")
+    self:check(FactionManager:attackersOf(stray.id) == nil, "the fighter has none either")
+    self:hit(stray, self.tolerance + 1)
+    local targets = FactionManager:attackersOf(stray.id)
+    self:check(#SelfDefence.list == 1 and targets ~= nil and targets[player.id] == true,
+        "the player fires back: no second fight, and the fighter takes the player's ship as its target")
+    self:check(not LawSystem:isCrime(player, stray) and LawSystem:isCrime(stray, player),
+        "whose fire is a crime is as before")
+    -- Only hits from its own guns from here on.
+    self:go("strayFires")
+end
+
+function steps.strayFires(self)
+    if not self:awaitFire("the fighter fires at the player in turn", self.stray) then return end
+    local fight = SelfDefence.list[1]
+    fight.answeredAt = fight.answeredAt - SelfDefence.calmS
+    self:go("strayStops")
+end
+
+function steps.strayStops(self)
+    if self:elapsed() < 3 then return end
+    self:check(FactionManager:attackersOf(self.stray.id) == nil and targetOf(self.stray) == nil,
+        "and lets go %d s after the player's last hit", SelfDefence.calmS)
+    self:clearShips(self.stray)
+    self:go("miner")
+end
+
+function steps.miner(self)
+    -- The first run here that has taken ore.
+    for commander, agent in Registry:iterEntities(Economy.EconomyAgent) do
+        local ship = agent.job and not agent.command and PeopleManager:postOf(commander)
+        local mining = ship and ship:get(Economy.Mining)
+        if mining and not mining:isDone() and mining.taken > 0 then
+            self.miner, self.minerAgent, self.rock, self.taken = ship, agent, agent.job.source, mining.taken
+            self.minerFight = { victim = ship.id, attacker = self.playerShip.id }
+            SelfDefence:run(self.minerFight, MarketplaceSystem:now())
+            self:check(mining:isDone() and mining.taken == self.taken and self.minerFight.flight ~= nil,
+                "a miner leaves its rock and runs, its %d t still its run's", self.taken)
+            return self:go("minerRan")
+        end
+    end
+    if self:elapsed() > STEP_S - 5 then
+        self:check(false, "a miner has taken ore")
+        self:finish()
+    end
+end
+
+function steps.minerRan(self)
+    if self.miner:get(Economy.Mining) and self:elapsed() < 20 then return end
+    self:check(self.miner:get(Economy.Mining) == nil and not (self.minerAgent.badRocks or {})[self.rock],
+        "its captain goes on with the ore and doesn't shun the rock")
+    Nav.cancelAndRelease(self.minerFight.flight)
     self.hauler = self:spawn("Hauler", self.entry.leader, off(self.at, 1500))
     self.patrol = self:spawn("Fighter", self.entry.leader, off(self.at, 6000), Enums.CombatTask.Patrol)
     self:go("haulerReady")

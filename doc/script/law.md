@@ -59,7 +59,7 @@ stations. Marauders, and space nobody governs, enforce nothing.
   - If every witness is dead by then, nothing is written: killing the witnesses works.
   - An offence nobody saw is never written.
 - **Self-defence** is none: a ship under fire, and those that stand by it, may fire at the attacker
-  (factions.md). They do so past the same tolerance.
+  (factions.md), the player's own ship included. They do so past the same tolerance.
 - **Cost**: a hit between enemies, most hits of a battle, costs two table lookups (is the pair watched)
   and the walk up to both factions, and makes nothing. A crime's hits cost a lookup of the realm and
   its law, and count in a table the pair keeps. One query per offence. Nothing per ship per frame.
@@ -199,8 +199,9 @@ A bounty is money on an offender's head, paid to those who destroy the ship it f
 - **Owner-keyed bounties.** `SecurityProjectSystem` opens a Destroy project for each offender a realm
   here wants (`LawSystem:wantedHere`): the player, a pirate captain, a raiding faction. Its target is
   the ship the offender flies here: the player's own ship, else the ship whose offence made it wanted,
-  as long as that lives. The realm's leader funds it with the bounty, as far as its credits go, and tops
-  it up as the bounty grows. It has no time limit and moves to the offender's new ship when the offender
+  as long as that lives. The realm's leader funds it with the bounty and tops it up as the bounty grows,
+  but never sets more aside than stays in the account, which also buys the realm's ships. What is set
+  aside stays when the bounty decays, so an old bounty can pay more than is still on the head. It has no time limit and moves to the offender's new ship when the offender
   changes ships; a target just destroyed stays until its bounty is paid. It ends, the escrow going back, when the
   bounty is paid off, decays or is given up, or when the offender is no longer here. The job board
   shows it like any bounty, so captains and the player take it; the player isn't shown the one on

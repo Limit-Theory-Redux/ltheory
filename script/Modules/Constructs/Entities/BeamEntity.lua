@@ -120,7 +120,7 @@ return function(seed, meshes, config)
         "BeamEntity requires a beam effect definition")
     local visual = config.visual or effect.visual or {}
 
-    return Entity.CreateKind(
+    local entity = Entity.CreateKind(
         "BeamEntity",
         Core.Seed(seed or 0),
         Physics.Transform(),
@@ -145,4 +145,6 @@ return function(seed, meshes, config)
             config.swayBasis
         )
     )
+    entity:get(Rendering.PointLight):setLimited(true)
+    return entity
 end

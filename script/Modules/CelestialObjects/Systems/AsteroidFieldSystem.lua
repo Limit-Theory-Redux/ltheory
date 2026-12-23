@@ -401,7 +401,8 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             local spin = entity:add(AsteroidSpinSystem.spinFor(a.rotSeed, a.scale, true))
             local rotation = spin:rotationAt(AsteroidSpinSystem.clock())
             local variant = set:pick(a.rotSeed, a.scale, a.ore)
-            local material = set:material(variant, a.ore, a.richness)
+            local _, stream = AsteroidSpinSystem.baseRotation(a.rotSeed)
+            local material = set:material(variant, a.ore, a.richness, AsteroidSpinSystem.ownOf(stream))
             local spots = variant.veins and variant.veins.spots
             -- Its meshes by level of detail; the one drawn follows its size on screen
             -- (updateLods), starting coarse

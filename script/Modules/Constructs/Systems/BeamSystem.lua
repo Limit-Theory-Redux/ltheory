@@ -473,8 +473,9 @@ function BeamSystem:updateFreeBeam(state, beam, index, dt, duration, destroyedTa
         if beam.reportIn <= 0 or targetHealth:isDestroyed() then
             require("Shared.Helpers.DamageEvents"):report(targetHealth:getEntityId(), component:getSource(),
                 beam.unreported)
+            self:spawnImpactEffect(state, component.effect, hitPosition, defense and absorbed > 0, target.id,
+                beam.unreported)
             beam.unreported, beam.reportIn = 0, tick
-            self:spawnImpactEffect(state, component.effect, hitPosition, defense and absorbed > 0, target.id)
         end
         if targetHealth:isDestroyed() and not destroyedTargets[target] then
             destroyedTargets[target] = true
@@ -501,15 +502,14 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         return
     end
     -- A shield hit lights the target's shield bubble.
-    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position) end
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return
     end
     -- A target lights a few impacts at once, the more lit the dimmer (`ImpactLightBudget`).
-    local intensity = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.intensity,
-        preset.duration, Engine:getTime())
-    if not intensity then
+    local share = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.duration, Engine:getTime())
+    if not share then
         return
     end
     local ImpactEffectEntity =
@@ -518,7 +518,8 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
     local entity = ImpactEffectEntity(self.impactSerial, {
         position = Position(position.x, position.y, position.z),
         color = preset.color,
-        intensity = intensity,
+        intensity = preset.intensity,
+        dim = share,
         radius = preset.radius,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,

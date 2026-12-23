@@ -39,6 +39,8 @@ layout(std140) uniform DebrisParams {
   vec4 surfA;         // the variant's surface (AsteroidProcMesh.writeSurface)
   vec4 surfB;
   vec4 surfC;
+  vec4 surfD;
+  vec4 surfE;
   vec4 moteA;         // x streak x, y streak y, z streak z, w width (px at 1080 lines)
   vec4 moteB;         // xyz dust colour, w brightness
   vec4 moteC;         // x phase g, y ambient, z segments, w opacity

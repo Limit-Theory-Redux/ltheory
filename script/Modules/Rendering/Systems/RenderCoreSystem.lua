@@ -1617,6 +1617,7 @@ function RenderCoreSystem:deferredLighting()
                 p.positionRadius.w = radius
                 p.colorIntensity.x, p.colorIntensity.y, p.colorIntensity.z = light.color.x, light.color.y, light.color.z
                 p.colorIntensity.w = light.intensity or 1.0
+                p.flags.x = light.limited or 0
                 pass:drawFullscreen()
             end
         end

@@ -3,7 +3,7 @@
 
 /* -- The ground's noise volume, one slice ------------------------------------------
    include/planet_ground's gradient noise (`gradNoiseDAt`), baked once into a tiling volume
-   (`PlanetTerrain`): `size`^3 texels over `cells` lattice cells a side, its corners wrapped at the
+   (Modules/CelestialObjects/GroundNoise): `size`^3 texels over `cells` lattice cells a side, its corners wrapped at the
    volume's edge so it repeats without a seam. A texel holds the noise at its centre:
    x the value, yzw its gradient (per cell), as `gradNoiseDAt` gives them.
 ----------------------------------------------------------------------------- */
