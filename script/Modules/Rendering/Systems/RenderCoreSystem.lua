@@ -641,7 +641,7 @@ function RenderCoreSystem:render(data)
 
     -- Auto exposure: the scene metered, the exposure adapted (ExposureManager), before the UI
     Profiler.Begin('Render.Exposure')
-    local exposure = ExposureManager:update(self.buffers[Enums.BufferName.buffer0]:mipView(0),
+    local exposure, localExposure = ExposureManager:update(self.buffers[Enums.BufferName.buffer0]:mipView(0),
         self.buffers[Enums.BufferName.zBufferL]:mipView(0), self.ssResX, self.ssResY, dt)
     Profiler.End() -- Render.Exposure
 
@@ -656,7 +656,9 @@ function RenderCoreSystem:render(data)
         pass:setInputs(
             self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.LinearClamp, -- srcBottom
             self.buffers[Enums.BufferName.buffer1]:mipView(0), Samplers.LinearClamp, -- srcTop
-            exposure, Samplers.Point)
+            exposure, Samplers.Point,
+            localExposure, Samplers.Point,
+            self.buffers[Enums.BufferName.zBufferL]:mipView(0), Samplers.Point)
         ExposureManager:fillComposite(allocParams(pass, shader, 'ui/composite'))
         pass:drawFullscreen()
 
