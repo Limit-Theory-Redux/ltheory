@@ -35,7 +35,7 @@ Weapons, shields, explosions, exhausts, travel effects, dust and storms
 | [jump](effects/jump) | 2 | 2026-12-23 | 2026-12-23 | ~[`5a6650018`](https://github.com/Limit-Theory-Redux/ltheory/commit/5a6650018) | 3 | [#1125](https://github.com/Limit-Theory-Redux/ltheory/issues/1125) |
 | [shields-glare](effects/shields-glare) | 1 | 2026-12-23 | 2026-12-23 | ~[`b9e35a1a0`](https://github.com/Limit-Theory-Redux/ltheory/commit/b9e35a1a0) | 2 | [#1124](https://github.com/Limit-Theory-Redux/ltheory/issues/1124) |
 | [shields-lights](effects/shields-lights) | 1 | 2026-12-23 | 2026-12-23 | ~[`b32cc4941`](https://github.com/Limit-Theory-Redux/ltheory/commit/b32cc4941) | 4 | [#1124](https://github.com/Limit-Theory-Redux/ltheory/issues/1124) |
-| [shields](effects/shields) | 2 | 2026-12-23 | 2026-12-23 | ~[`5c5676f30`](https://github.com/Limit-Theory-Redux/ltheory/commit/5c5676f30) | 4 | [#1124](https://github.com/Limit-Theory-Redux/ltheory/issues/1124) |
+| [shields](effects/shields) | 3 | 2026-12-23 | 2026-12-23 | [`b774e2560`](https://github.com/Limit-Theory-Redux/ltheory/commit/b774e2560) | 2 to 4 | [#1124](https://github.com/Limit-Theory-Redux/ltheory/issues/1124) |
 | [space-dust](effects/space-dust) | 1 | 2026-12-23 | 2026-12-23 | ~[`06f2a3d68`](https://github.com/Limit-Theory-Redux/ltheory/commit/06f2a3d68) | 3 | [#1122](https://github.com/Limit-Theory-Redux/ltheory/issues/1122) |
 
 ## rendering
