@@ -84,10 +84,10 @@ In order: each step builds on the one before.
 8. **The Vesperate, remnant and rifts.** Gates burn a fuel made from remnant, remnant is mined
    from rifts in deep space, only a navigator can take a ship between stars without a gate, and
    things come out of the rifts. One pull request per step, each leaving the game playable:
-   - [ ] **Remnant goods.** Raw, Refined, Hallowed and Cut Remnant, Stillwater, Wolframite,
-         Gatefire and Void Embers, with recipes, prices and a little raw remnant in wrecks.
    - [ ] **Resources.** The other new ores, gases and refined goods, each with a source and at
-         least one use.
+         least one use, and Stillwater on icy moons. Goods with no use before gates, navigators
+         or rifts exist (Gatefire, Void Embers, Hallowed Remnant, Quieting Draught, Heliophos, what
+         rifts leave behind) come with those.
    - [ ] **Guns.** 16 new guns, each a variant of one of the eight weapon classes, with no
          special effects except on a few large and capital ones.
    - [ ] **Modules that change numbers** or reuse an ability the game has.
@@ -98,7 +98,8 @@ In order: each step builds on the one before.
          in secure systems, rich in contested and lawless ones. Built on `UnstableAnomalies`.
    - [ ] **Rift Harrow.** Raking remnant, the rift waking, and closing it with the harrow in
          reverse. Raw remnant crumbles in gravity wells.
-   - [ ] **Remnant economy.** NPC rift miners and remnant haulers, on screen and off.
+   - [ ] **Remnant economy.** NPC rift miners and remnant haulers, on screen and off. Then drop
+         remnant from `Config.game.production.noStationLines`.
    - [ ] **Gatefire.** Gates hold and burn fuel: Bright, Guttering, Ember, Dark, with the
          Vesperate's reserve keeping about a quarter of freight moving. Only once
          `economy-sim` shows a steady remnant supply.

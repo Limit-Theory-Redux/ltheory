@@ -70,16 +70,19 @@ end
 
 --- Whether a recipe takes a moon mineral (Config.game.moons.minerals): only
 --- a Bakunawa's lance brings those in, so a station runs such a line only
---- when a lunar operation supplies it (`station.lunarMineral`).
+--- when a lunar operation supplies it (`station.lunarMineral`). No station
+--- line runs on a planet's minerals or on Config.game.production.noStationLines.
 ---@param recipe ProductionDefinition
 ---@return boolean
-local function needsMoonMineral(recipe)
+local function needsScarceInput(recipe)
     for _, entry in ipairs(recipe.inputs) do
         for _, name in ipairs(Config.game.moons.minerals) do
             if entry.item.displayName == name then return true end
         end
-        -- (a planet's minerals: no station line runs on those at all)
         for _, name in ipairs(Config.game.planets.minerals) do
+            if entry.item.displayName == name then return true end
+        end
+        for _, name in ipairs(Config.game.production.noStationLines) do
             if entry.item.displayName == name then return true end
         end
     end
@@ -96,7 +99,7 @@ local function affordableRecipes(class, budgetMult)
     ---@type ProductionDefinition[]
     local list = {}
     for _, recipe in ipairs(Productions:ofClass(class)) do
-        if inputValue(recipe) <= limit and not needsMoonMineral(recipe) then list[#list + 1] = recipe end
+        if inputValue(recipe) <= limit and not needsScarceInput(recipe) then list[#list + 1] = recipe end
     end
     return list
 end

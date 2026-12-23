@@ -666,5 +666,61 @@ do
     PriceHistory:reset()
 end
 
+--------------------------------------------------------------------------------
+-- Station lines: none run on goods too scarce to keep them fed
+--------------------------------------------------------------------------------
+do
+    local ProductionSystem = require("Modules.Economy.Systems.ProductionSystem")
+    ---@type table<integer, boolean>
+    local scarce = {}
+    for _, name in ipairs(Config.game.production.noStationLines) do
+        scarce[assert(Items:getByName(name), name).id] = true
+    end
+    ---@class (exact) LineMockStation
+    ---@field production ProductionComponent|nil
+    ---@field get fun(self: LineMockStation, cls: ProductionComponent|StockComponent): ProductionComponent|nil
+    ---@field add fun(self: LineMockStation, component: ProductionComponent): ProductionComponent
+
+    ---@return StationEntity
+    local function lineStation()
+        ---@type LineMockStation
+        local station = {
+            get = function(self, cls) return cls == EconomyComponents.Production and self.production or nil end,
+            add = function(self, component)
+                self.production = component
+                return component
+            end,
+        }
+        return station --[[@as StationEntity]]
+    end
+
+    local lines, starved = 0, 0
+    for seed = 1, 200 do
+        for _, archetype in ipairs({ "tradeHub", "shipyard", "refinery", "hideout", "outpost" }) do
+            local station = lineStation()
+            local production = ProductionSystem:assign(station, assert(RNG.Create(seed)), true, {}, archetype)
+            for _, line in ipairs(production.lines) do
+                lines = lines + 1
+                for _, entry in ipairs(assert(Productions:getDefinition(line.id)).inputs) do
+                    if scarce[entry.item.id] then starved = starved + 1 end
+                end
+            end
+        end
+    end
+    check(lines > 2000, "stations are given lines (" .. lines .. ")")
+    check(starved == 0, "no station line takes a scarce good (" .. starved .. " do)")
+
+    -- ...while the player has a recipe for each of them
+    for id in pairs(scarce) do
+        local takes = 0
+        for _, recipe in ipairs(Productions:getAll()) do
+            for _, entry in ipairs(recipe.inputs) do
+                if entry.item.id == id then takes = takes + 1 end
+            end
+        end
+        check(takes > 0, assert(Items:getDefinition(id)).displayName .. " has a use")
+    end
+end
+
 print(string.format("test-economy-loot-salvage-relief: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

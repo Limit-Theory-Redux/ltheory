@@ -20,6 +20,7 @@ ORE = {
     'Iridite': ((0.04, 0.04, 0.05), (0.75, 0.78, 0.82), 'nugget', 1.0, None),
     'Cobaltite': ((0.05, 0.05, 0.06), (0.35, 0.4, 0.75), 'cube', 0.8, None),
     'Titanite': ((0.06, 0.05, 0.04), (0.55, 0.45, 0.2), 'rhomb', 0.4, None),
+    'Wolframite': ((0.045, 0.04, 0.04), (0.16, 0.12, 0.1), 'prism', 1.0, None),
     'Neodymite': ((0.05, 0.045, 0.05), (0.55, 0.45, 0.6), 'prism', 0.5, None),
 }
 CONTAINED = {
@@ -58,6 +59,10 @@ NAMED = {
     'Resonant Quartz': ('cluster', dict(tint=(1.05, 0.6, 0.85))),
     'Cryonite': ('cluster', dict(tint=(0.55, 0.85, 1.1), base=(0.2, 0.25, 0.3))),
     'Lumen Spore': ('spore', {}),
+    'Stillwater': ('cluster', dict(tint=(0.35, 0.62, 1.0), base=(0.1, 0.14, 0.2), n=3)),
+    'Raw Remnant': ('shard', dict(col=(0.05, 0.02, 0.06), glyph=(2.2, 0.35, 0.9), tall=0.9)),
+    'Refined Remnant': ('shard', dict(col=(0.35, 0.33, 0.38), glyph=(1.6, 1.1, 2.4), tall=0.7)),
+    'Cut Remnant': ('barrel', dict(col=(0.12, 0.1, 0.12), band=(0.45, 0.1, 0.2), drip=(2.2, 0.35, 0.9))),
     'Silicon': ('wafer', {}),
     'Glassiron': ('ingots', dict(col=(0.25, 0.4, 0.42), rough=0.05, metal_=0.6, shape='block')),
     'Polymer Composite': ('sheets', dict(col=(0.85, 0.86, 0.82), edge=(0.2, 0.55, 0.85))),

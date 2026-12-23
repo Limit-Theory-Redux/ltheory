@@ -42,6 +42,8 @@ local ORE_PALETTES = {
     Iridite             = { r = 0.86, g = 1.04, b = 1.24, rough = 0.66 }, -- gleaming silver-blue metal
     Cobaltite           = { r = 0.56, g = 0.76, b = 1.18, rough = 0.76 }, -- deep cobalt-indigo slate
     ["Degenerate Matter"] = { r = 0.76, g = 0.48, b = 1.26, rough = 0.60 }, -- exotic obsidian-violet
+    Wolframite          = { r = 0.62, g = 0.58, b = 0.56, rough = 0.70 }, -- heavy brown-black metal
+    Stillwater          = { r = 0.74, g = 0.96, b = 1.22, rough = 0.58 }, -- still, deep blue ice
     Water               = { r = 0.88, g = 1.10, b = 1.28, rough = 0.62 }, -- glacial blue-white ice
     Hydrogen            = { r = 0.90, g = 1.04, b = 1.18, rough = 0.70 }, -- frosted cryo-rock
     Helium              = { r = 0.94, g = 1.04, b = 1.12, rough = 0.72 },

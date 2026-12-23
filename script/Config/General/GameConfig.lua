@@ -930,7 +930,7 @@ Config.game = {
         contrabandBuy  = 1.0,
         contrabandMinSpread = 0.10,
         -- Contraband items fences stock for sale (Xeno Relics remain contraband for scans/buybacks only)
-        contrabandForSale = { "Combat Stims", "Unlicensed Arms" },
+        contrabandForSale = { "Combat Stims", "Unlicensed Arms", "Cut Remnant" },
         -- Deterministic per-system, per-item contraband demand multiplier bounds and hostility shift
         contrabandDemand = { min = 0.75, max = 1.35, hostilityBias = 0.04 },
         -- Finite per-hideout, per-item contraband stock cap and restock interval (seconds per unit)
@@ -1291,6 +1291,9 @@ Config.game = {
         stockCeiling   = 1.5,  -- a line stops once its outputs pile past this many targets
                                -- (at 3 what a station makes sat at the glut price for good)
         maxLineInputValue = 18000, -- credits' worth of input per run a station can keep up with
+        -- Goods too scarce to keep a station's line fed: wrecks are the only
+        -- source of remnant. Recipes that take them are the player's to run.
+        noStationLines = { "Raw Remnant", "Refined Remnant" },
         -- Hands. A line runs only when it has `workersPerLine` of them: a
         -- station's own standing crew plus the workers docked there
         -- (Jobs/Work). A Lawless system spawns none, so its factories stand

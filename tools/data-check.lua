@@ -201,6 +201,13 @@ local salvaged = {}
 for _, role in ipairs(LootData.roles()) do
     for _, drop in ipairs(LootData.drops(role) or {}) do salvaged[drop.id] = true end
 end
+-- ...and salvage sites' hulks and cargo caches (res/data/salvage.toml)
+for _, drops in ipairs({ salvageCfg.hulkDrops, salvageCfg.cacheDrops }) do
+    for _, drop in ipairs(drops) do
+        local def = Items:getByName(drop.item)
+        if def then salvaged[def.id] = true end
+    end
+end
 -- Gas clouds & radiation anomalies are harvestable sources too (res/data/zones.toml)
 ---@type table<integer, boolean>
 local harvested = {}
@@ -366,6 +373,18 @@ for _, role in ipairs(LootData.roles()) do
     end
 end
 table.sort(warnings)
+
+-- Config lists that name items
+for path, names in pairs({
+    ["production.noStationLines"] = Config.game.production.noStationLines,
+    ["planets.minerals"] = Config.game.planets.minerals,
+    ["moons.minerals"] = Config.game.moons.minerals,
+    ["hideouts.contrabandForSale"] = Config.game.hideouts.contrabandForSale,
+}) do
+    for _, name in ipairs(names) do
+        if not Items:getByName(name) then problem("Config.game.%s names no item '%s'", path, name) end
+    end
+end
 
 -- Salvage archetype guard roles must reference valid NPC roles in res/data/npcs.toml
 local npcRoles = (npcsData.npc and npcsData.npc.roles) or {}

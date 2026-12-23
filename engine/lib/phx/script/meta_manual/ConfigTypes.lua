@@ -1088,6 +1088,7 @@ function _ConfigCredits:formatted() end
 ---@field localRefineryChance number
 ---@field maxLineInputValue integer
 ---@field minProfitRatio number
+---@field noStationLines string[]
 ---@field refineryChance number
 ---@field shiftSeconds integer
 ---@field solarChance number

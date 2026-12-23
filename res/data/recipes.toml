@@ -2912,4 +2912,50 @@ outputs = [
     { item = "Industrial Waste", count = 3 },
 ]
 
-# The next free recipe id: 189
+[[recipe]]
+id = 189
+name = "Remnant Refining"
+class = "Refinery"
+duration = 240
+inputs = [
+    { item = "Raw Remnant", count = 3 },
+    { item = "Stillwater", count = 6 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Refined Remnant", count = 2 },
+    { item = "Anodized Slag", count = 3 },
+]
+
+[[recipe]]
+id = 190
+name = "Wolfram Steel Foundry"
+class = "Refinery"
+duration = 45
+inputs = [
+    { item = "Wolframite", count = 9 },
+    { item = "Carbon", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Steel", count = 5 },
+    { item = "Anodized Slag", count = 1 },
+]
+
+[[recipe]]
+id = 191
+name = "Remnant-Lined Drive Core"
+class = "Factory"
+duration = 450
+inputs = [
+    { item = "Refined Remnant", count = 3 },
+    { item = "Quantum Core Lattice", count = 1 },
+    { item = "Exotic Stabilizer", count = 1 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Capital Drive Core", count = 1 },
+    { item = "Radioactive Residue", count = 4 },
+]
+
+# The next free recipe id: 192

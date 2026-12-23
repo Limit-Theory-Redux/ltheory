@@ -2367,4 +2367,49 @@ volume = 1.8
 price = 340
 description = "High-discharge capacitor gel cartridge. Automatically consumed on Active Shield Boost for +40% shield restoration and instant combat recharge recovery."
 
-# The next free item id: 272
+[[item]]
+id = 272
+name = "Raw Remnant"
+group = "Raw Materials"
+mass = 3
+volume = 1.7
+price = 1400
+description = "What the warp leaves behind when it touches real space. Found in old wrecks. Never store it by a bunk: you'll dream its dreams."
+
+[[item]]
+id = 273
+name = "Refined Remnant"
+group = "Refined Materials"
+mass = 4
+volume = 1.6
+price = 3200
+description = "Remnant washed quiet in Stillwater. Lines the chambers of capital drive cores. Ashkavar guarantees it for ten crossings. Count them."
+
+[[item]]
+id = 274
+name = "Cut Remnant"
+group = "Contraband"
+mass = 3
+volume = 3.3
+price = 2100
+description = "Remnant stretched with slag and sold to people who can't ask questions. Good for nine jumps in ten."
+
+[[item]]
+id = 275
+name = "Wolframite"
+group = "Ore"
+mass = 9
+volume = 5.0
+price = 40
+description = "Dense tungsten ore from rocky and metallic belts, smelted into hard steel. Honest rock. Rift miners retire to it."
+
+[[item]]
+id = 276
+name = "Stillwater"
+group = "Ore"
+mass = 2
+volume = 1.1
+price = 70
+description = "Ice so pure it won't ring when struck, cut from icy worlds and belts. The only thing known to wash raw remnant quiet."
+
+# The next free item id: 277
