@@ -4,26 +4,26 @@
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 
 --- How far off a shot goes (radians), per shot.
----@class WeaponAccuracy
+---@class (exact) WeaponAccuracy
 ---@field spread number
 ---@field trackingJitter number
 
 --- How a turret turns to its target.
----@class WeaponTracking
+---@class (exact) WeaponTracking
 ---@field traverseRate number radians a second
 ---@field aimTolerance number radians off that still counts as on target
 
 --- How a battery of the weapon fires: all at once (Volley) or one after
 --- another (Sequence), by the ship's size.
----@class WeaponFirePolicy
+---@class (exact) WeaponFirePolicy
 ---@field defaultMode integer Enums.Weapon.FireMode
 ---@field modeBySizeClass table<string, integer>|nil
 
----@class WeaponAI
+---@class (exact) WeaponAI
 ---@field activeByDefault boolean|nil
 ---@field targetRange number|nil
 
----@class WeaponDefinitionConstructor
+---@class (exact) WeaponDefinitionConstructor
 ---@field id integer
 ---@field weaponRef ProceduralContentRef|nil
 ---@field name string
@@ -54,9 +54,11 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 ---@field variant string|nil a generated weapon's Enums.Weapon.Variant
 ---@field fingerprint string|nil a generated weapon's stats, as a key
 
----@class WeaponDefinition: WeaponDefinitionConstructor
+local weaponClass = Class("WeaponDefinition")
+---@class (exact) WeaponDefinition: WeaponDefinitionConstructor
+---@field new? fun(args: WeaponDefinitionConstructor): WeaponDefinition
 ---@overload fun(args: WeaponDefinitionConstructor): WeaponDefinition
-local WeaponDefinition = Class("WeaponDefinition")
+local WeaponDefinition = weaponClass
 
 ---@param args WeaponDefinitionConstructor
 ---@return WeaponDefinition
@@ -68,8 +70,8 @@ function WeaponDefinition.new(args)
         return WeaponRegistry[args.id]
     end
 
-    ---@class WeaponDefinition
-    local definition = setmetatable({}, WeaponDefinition --[[@as table<string, unknown>]])
+    ---@class (exact) WeaponDefinition
+    local definition = setmetatable({}, weaponClass)
     for field, value in pairs(args) do
         rawset(definition, field, value)
     end

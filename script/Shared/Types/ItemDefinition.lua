@@ -5,11 +5,11 @@
 ---written by hand in `res/data/items.toml` and must never change:
 ---see the note in `Shared/Registries/Items.lua`.
 --- So many units of one item (cargo, loot, a manifest)
----@class ItemStack
+---@class (exact) ItemStack
 ---@field id integer the item's id
 ---@field units integer
 
----@class ItemDefinitionConstructor
+---@class (exact) ItemDefinitionConstructor
 ---@field id integer
 ---@field name string
 ---@field mass number
@@ -18,7 +18,8 @@
 ---@field displayName string|nil
 ---@field description string|nil
 
----@class ItemDefinition
+local itemDefClass = Class("ItemDefinition")
+---@class (exact) ItemDefinition
 ---@field id integer
 ---@field group string
 ---@field name string
@@ -28,8 +29,9 @@
 ---@field startEquilibriumPrice number|nil
 ---@field description string|nil
 ---@field prize boolean|nil
+---@field new? fun(args: ItemDefinitionConstructor): ItemDefinition|nil
 ---@overload fun(args: ItemDefinitionConstructor): ItemDefinition
-local ItemDefinition = Class("ItemDefinition")
+local ItemDefinition = itemDefClass
 
 ---@param args ItemDefinitionConstructor
 ---@return ItemDefinition|nil
@@ -39,8 +41,8 @@ function ItemDefinition.new(args)
         return nil
     end
 
-    ---@class ItemDefinition
-    local self = setmetatable({}, ItemDefinition --[[@as table<string, unknown>]])
+    ---@class (exact) ItemDefinition
+    local self = setmetatable({}, itemDefClass)
     self.id = args.id
     self.name = args.name
     self.displayName = args.displayName or args.name

@@ -19,13 +19,25 @@
 ---
 ---A module may be both passive and active (an afterburner's thrust is a
 ---scale, its burn is an ability).
----@class FittingAbility
+---@class (exact) FittingAbility
 ---@field key string
 ---@field cooldown number
 ---@field duration? number
 ---@field magnitude? number
 
----@class FittingDefinition
+---@class (exact) FittingStatDescriptor
+---@field key string
+---@field label string
+---@field unit? string
+---@field percent? boolean
+---@field thousands? boolean
+
+---@class (exact) FittingAbilityDescriptor
+---@field name string
+---@field effect fun(a: { magnitude?: number, duration?: number }): string
+
+local fittingClass = Class("FittingDefinition")
+---@class (exact) FittingDefinition
 ---@field id integer permanent, written by hand in res/data/modules.toml
 ---@field name string the lookup key, the plain letters of the name
 ---@field displayName string the name as written
@@ -45,8 +57,13 @@
 ---@field rank integer|nil faction gear: the rank that awards it, 1..4
 ---@field pattern string|nil a Mk II pattern: the fitting it is reverse-engineered from
 ---@field keystone boolean|nil true for Large/Capital Keystone (K) capstone modules
+---@field Slot { Weapon: string, Module: string, Auxiliary: string, Keystone: string }
+---@field Stat table<string, string>
+---@field STATS FittingStatDescriptor[]
+---@field ABILITIES table<string, FittingAbilityDescriptor>
+---@field new? fun(args: FittingDefinitionArgs): FittingDefinition
 ---@overload fun(args: FittingDefinitionArgs): FittingDefinition
-local FittingDefinition = Class("FittingDefinition")
+local FittingDefinition = fittingClass
 
 --- Where a fitting goes.
 FittingDefinition.Slot = {
@@ -81,7 +98,7 @@ FittingDefinition.Stat = {
     FleetAura = "fleetAura",           -- add: passive combat bonus aura for nearby player fleet (0..0.5)
 }
 
----@class FittingDefinitionArgs
+---@class (exact) FittingDefinitionArgs
 ---@field id integer
 ---@field name string
 ---@field displayName? string
@@ -110,8 +127,8 @@ function FittingDefinition.new(args)
     assert(s == FittingDefinition.Slot.Weapon or s == FittingDefinition.Slot.Module
         or s == FittingDefinition.Slot.Auxiliary or s == FittingDefinition.Slot.Keystone,
         "fitting '" .. args.name .. "' needs a slot of 'weapon', 'module', 'auxiliary', or 'keystone'")
-    ---@class FittingDefinition
-    local self = setmetatable({}, FittingDefinition --[[@as table<string, unknown>]])
+    ---@class (exact) FittingDefinition
+    local self = setmetatable({}, fittingClass)
     self.id = args.id
     self.displayName = args.displayName or args.name
     self.name = (args.name:gsub("[^%w]", ""))
@@ -330,7 +347,7 @@ local function grouped(n)
     return (str:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
 end
 
----@class FittingAttribute
+---@class (exact) FittingAttribute
 ---@field label string
 ---@field value string
 ---@field tone "good"|"warn"|"normal" better, worse, or neither

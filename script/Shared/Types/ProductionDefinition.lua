@@ -7,11 +7,11 @@
 ---records which recipes it runs. `name` is the lookup key, the plain letters
 ---of the name; `displayName` is the name as written.
 --- So many of an item a recipe takes or makes
----@class RecipeEntry
+---@class (exact) RecipeEntry
 ---@field item ItemDefinition
 ---@field count integer
 
----@class ProductionDefinitionArgs
+---@class (exact) ProductionDefinitionArgs
 ---@field id integer
 ---@field name string
 ---@field displayName? string
@@ -20,7 +20,8 @@
 ---@field inputs RecipeEntry[]|nil
 ---@field outputs RecipeEntry[]|nil
 
----@class ProductionDefinition
+local productionClass = Class("ProductionDefinition")
+---@class (exact) ProductionDefinition
 ---@field id integer
 ---@field name string
 ---@field displayName string
@@ -28,8 +29,10 @@
 ---@field inputs RecipeEntry[]
 ---@field outputs RecipeEntry[]
 ---@field duration number seconds for one run at Legacy's pace
+---@field Class { Powerplant: string, Refinery: string, Factory: string, Hullworks: string, Misc: string }
+---@field new? fun(args: ProductionDefinitionArgs): ProductionDefinition
 ---@overload fun(args: ProductionDefinitionArgs): ProductionDefinition
-local ProductionDefinition = Class("ProductionDefinition")
+local ProductionDefinition = productionClass
 
 --- What kind of place runs a recipe (Legacy's P0..P4).
 ProductionDefinition.Class = {
@@ -45,8 +48,8 @@ ProductionDefinition.Class = {
 function ProductionDefinition.new(args)
     assert(args.name, "ProductionDefinition needs a name")
     assert(args.class, "production '" .. args.name .. "' needs a class")
-    ---@class ProductionDefinition
-    local self = setmetatable({}, ProductionDefinition --[[@as table<string, unknown>]])
+    ---@class (exact) ProductionDefinition
+    local self = setmetatable({}, productionClass)
     self.id = args.id
     self.displayName = args.displayName or args.name
     self.name = (args.name:gsub("[^%w]", ""))

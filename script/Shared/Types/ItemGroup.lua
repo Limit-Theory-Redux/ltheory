@@ -1,12 +1,14 @@
 local Items = require("Shared.Registries.Items")
 
----@class ItemGroupConstructor
+---@class (exact) ItemGroupConstructor
 ---@field name string
 ---@field items ItemDefinition[]
 
----@class ItemGroup: ItemGroupConstructor
+local itemGroupClass = Class("ItemGroup")
+---@class (exact) ItemGroup: ItemGroupConstructor
+---@field new? fun(args: ItemGroupConstructor): ItemGroup|nil
 ---@overload fun(args: ItemGroupConstructor): ItemGroup
-local ItemGroup = Class("ItemGroup")
+local ItemGroup = itemGroupClass
 
 ---@param args ItemGroupConstructor
 ---@return ItemGroup|nil
@@ -19,11 +21,11 @@ function ItemGroup.new(args)
         return Items[args.name]
     end
 
-    ---@class ItemGroup
+    ---@class (exact) ItemGroup
     local self = setmetatable({
         name = args.name,
         items = args.items
-    }, ItemGroup --[[@as table<string, unknown>]])
+    }, itemGroupClass)
 
     -- Add New ItemDef to Item Registery
     Items:new(args.name, self)

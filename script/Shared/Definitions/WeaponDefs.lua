@@ -396,7 +396,7 @@ local MK2_DAMAGE, MK2_COOLDOWN, MK2_RANGE = 1.2, 0.9, 1.1
 for _, v in ipairs(MARK_II) do
     local base = WeaponRegistry:get(v.base)
     if base then
-        ---@class WeaponDefinitionConstructor
+        ---@class (exact) WeaponDefinitionConstructor
         local spec = {}
         for k, value in pairs(base) do
             rawset(spec, k, value)
@@ -455,7 +455,7 @@ end
 for _, v in ipairs(FACTION_GUNS) do
     local base = WeaponRegistry:get(v.base)
     if base then
-        ---@class WeaponDefinitionConstructor
+        ---@class (exact) WeaponDefinitionConstructor
         local spec = {}
         for k, value in pairs(base) do
             rawset(spec, k, value)

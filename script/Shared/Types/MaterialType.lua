@@ -2,11 +2,11 @@ local Material = require("Shared.Rendering.Material")
 local Materials = require("Shared.Registries.Materials")
 local Pipelines = require("Render.Pipelines")
 
----@class MaterialTextureSpec
+---@class (exact) MaterialTextureSpec
 ---@field tex Tex1D|Tex2D|Tex3D|TexCube|nil  default texture (shared by every instance); set per instance otherwise
 ---@field sampler integer|nil                 a `Samplers.*` preset or `Sampler.Get(desc)`; default by texture kind
 
----@class MaterialTypeState
+---@class (exact) MaterialTypeState
 ---@field blend BlendMode          picks the scene bucket (opaque, additive, alpha) and the blending
 ---@field cull CullFace|nil        default: that of the scene pass of the bucket
 ---@field depthTest boolean|nil    default: that of the scene pass of the bucket
@@ -18,7 +18,7 @@ local Pipelines = require("Render.Pipelines")
 --- Per-draw user buffer (`drawUser`, a `Vec4f[7]` cdata array) passed to `perDraw`.
 ---@alias DrawUserBuffer table<integer, Vec4f>
 
----@class MaterialTypeConstructor
+---@class (exact) MaterialTypeConstructor
 ---@field name string
 ---@field shader string[]                          { vertex, fragment } shader names for `Cache.Shader`
 ---@field state MaterialTypeState
@@ -29,7 +29,8 @@ local Pipelines = require("Render.Pipelines")
 ---@field timedPass string|nil  profiling: with `Config.render.debug.timedPasses` on, its draws go in a
 ---                  scene pass of their own, labelled `<bucket pass>.<timedPass>`, so its GPU time shows apart
 
----@class MaterialType
+local materialTypeClass = Class("MaterialType")
+---@class (exact) MaterialType
 ---@field name string
 ---@field shader Shader
 ---@field state MaterialTypeState  with the scene-pass defaults filled in
@@ -39,8 +40,9 @@ local Pipelines = require("Render.Pipelines")
 ---@field timedPass string|nil
 ---@field paramsType ffi.ctype*|nil  the LuaJIT type of the shader's `MaterialParams` block (see `regenerate`)
 ---@field paramsHash integer         `shader:blockHash('MaterialParams')` the type was made from
+---@field new? fun(args: MaterialTypeConstructor): MaterialType|nil
 ---@overload fun(args: MaterialTypeConstructor): MaterialType
-local MaterialType = Class("MaterialType")
+local MaterialType = materialTypeClass
 
 --- Define and register a material type.
 ---@param args MaterialTypeConstructor
@@ -80,7 +82,7 @@ function MaterialType.new(args)
         depthWrite = pick(args.state.depthWrite, scene.depthWrite),
     }
 
-    ---@class MaterialType
+    ---@class (exact) MaterialType
     local self = setmetatable({
         name = args.name,
         shader = Cache.Shader(args.shader[1], args.shader[2]),
@@ -89,7 +91,7 @@ function MaterialType.new(args)
         textures = args.textures or {},
         perDraw = args.perDraw,
         timedPass = args.timedPass,
-    }, MaterialType --[[@as table<string, unknown>]])
+    }, materialTypeClass)
 
     self:regenerate()
 

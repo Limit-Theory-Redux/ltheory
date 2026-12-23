@@ -33,8 +33,22 @@ end
 --
 -- See res/shader/include/draw_block.glsl.
 
----@class Materials
+---@class (exact) Materials
+---@field __index Materials
+---@field each fun(fn: fun(matType: MaterialType))
 ---@field Asteroid MaterialType
+---@field Metal MaterialType
+---@field DriveMetal MaterialType
+---@field DriveGlow MaterialType
+---@field DebugColor MaterialType
+---@field Beacon MaterialType
+---@field PlanetBaked MaterialType
+---@field PlanetAir MaterialType
+---@field PlanetRing MaterialType
+---@field GasCloud MaterialType
+---@field Star MaterialType
+---@field StarCorona MaterialType
+
 MaterialType {
     name     = "Asteroid",
     shader   = { "wvp_asteroid", "material/asteroid" },
@@ -75,8 +89,6 @@ local function metalDraw(entity, user)
     cloakVisuals.fillDrawUser(entity, user)
 end
 
----@class Materials
----@field Metal MaterialType
 MaterialType {
     name     = "Metal",
     shader   = { "wvp", "material/metal" },
@@ -103,8 +115,6 @@ local function driveDraw(entity, user)
     metalDraw(entity, user)
 end
 
----@class Materials
----@field DriveMetal MaterialType
 MaterialType {
     name     = "DriveMetal",
     shader   = { "wvp_drive", "material/metal" },
@@ -114,8 +124,6 @@ MaterialType {
     perDraw  = driveDraw,
 }
 
----@class Materials
----@field DriveGlow MaterialType
 MaterialType {
     name     = "DriveGlow",
     shader   = { "wvp_drive", "material/driveglow" },
@@ -124,8 +132,6 @@ MaterialType {
     perDraw  = driveDraw,
 }
 
----@class Materials
----@field DebugColor MaterialType
 MaterialType {
     name     = "DebugColor",
     shader   = { "wvp", "material/solidcolor" },
@@ -134,8 +140,6 @@ MaterialType {
     perDraw  = metalDraw,
 }
 
----@class Materials
----@field Beacon MaterialType
 MaterialType {
     name     = "Beacon",
     shader   = { "wvp", "material/beacon" },
@@ -144,8 +148,6 @@ MaterialType {
     perDraw  = metalDraw,
 }
 
----@class Materials
----@field PlanetBaked MaterialType
 -- A planet or moon drawn from its baked maps (PlanetBake.lua; PlanetMaterials.baked
 -- writes its recipe's look; the shaders take the radii from the draw's scale, so a
 -- rescaled body stays right).
@@ -183,8 +185,6 @@ MaterialType {
     end,
 }
 
----@class Materials
----@field PlanetAir MaterialType
 -- The air of a baked planet, against space (PlanetMaterials.baked): the
 -- same scattering as `PlanetBaked` draws over its ground.
 MaterialType {
@@ -195,8 +195,6 @@ MaterialType {
     defaults = { atmoTint = Vec3f(1.0, 1.0, 1.0), sunLight = 3.2, airDensity = 1.0, haze = 1.0, airSteps = 12 },
 }
 
----@class Materials
----@field PlanetRing MaterialType
 -- Per instance: rMin, rMax, ringHeight, planetRadius, seed and its look (PlanetMaterials.ring);
 -- sceneDepth bound automatically.
 MaterialType {
@@ -229,8 +227,6 @@ MaterialType {
     end,
 }
 
----@class Materials
----@field GasCloud MaterialType
 -- True 3D raymarched volumetric gas cloud (`gascloud.glsl`), drawn inside a
 -- front-culled unit sphere scaled to the cloud's live shrinking radius.
 MaterialType {
@@ -262,8 +258,6 @@ MaterialType {
     end,
 }
 
----@class Materials
----@field Star MaterialType
 MaterialType {
     name     = "Star",
     shader   = { "wvp", "material/star" },
@@ -295,8 +289,6 @@ MaterialType {
     end,
 }
 
----@class Materials
----@field StarCorona MaterialType
 -- Analytical star corona, pulsar beams, flares, wind nebula, and protostar disc
 -- drawn additively on an inward-facing shell (`starcorona.glsl`).
 MaterialType {

@@ -3,17 +3,17 @@
 ---BeamRegistry; Shared/Definitions/BeamDefs.lua is the data source.
 local BeamRegistry = require("Shared.Registries.BeamRegistry")
 
----@class WeaponImpactFlash
+---@class (exact) WeaponImpactFlash
 ---@field color Color
 ---@field intensity number
 ---@field radius number
 ---@field duration number
 
----@class WeaponImpactPreset
+---@class (exact) WeaponImpactPreset
 ---@field hull? WeaponImpactFlash
 ---@field shield? WeaponImpactFlash
 
----@class WeaponFiringLight
+---@class (exact) WeaponFiringLight
 ---@field color Color
 ---@field radius number
 ---@field intensity number
@@ -21,12 +21,12 @@ local BeamRegistry = require("Shared.Registries.BeamRegistry")
 ---@field duration number
 ---@field fadeOutDuration number
 
----@class WeaponVisual: ProjectileVisual, BeamVisual
+---@class (exact) WeaponVisual: ProjectileVisual, BeamVisual
 ---@field kind? integer
 ---@field firingLight? WeaponFiringLight
 ---@field impact? WeaponImpactPreset
 
----@class BeamSwayConfig
+---@class (exact) BeamSwayConfig
 ---@field amplitude number
 ---@field frequency number
 ---@field secondaryFrequency? number
@@ -34,7 +34,7 @@ local BeamRegistry = require("Shared.Registries.BeamRegistry")
 
 ---Fields every weapon effect (beam or projectile) may carry; the weapon
 ---generator sets the optional ones on its clones.
----@class WeaponEffectDefinition
+---@class (exact) WeaponEffectDefinition
 ---@field id integer
 ---@field kind integer|nil Enums.Weapon.Effect, set by the constructor
 ---@field name string
@@ -46,13 +46,15 @@ local BeamRegistry = require("Shared.Registries.BeamRegistry")
 ---@field archetype string|integer|nil
 ---@field shaderKey string|nil
 
----@class BeamDefinitionConstructor: WeaponEffectDefinition
+---@class (exact) BeamDefinitionConstructor: WeaponEffectDefinition
 ---@field tickInterval number
 ---@field sway BeamSwayConfig|nil
 
----@class BeamDefinition: BeamDefinitionConstructor
+local beamClass = Class("BeamDefinition")
+---@class (exact) BeamDefinition: BeamDefinitionConstructor
+---@field new? fun(args: BeamDefinitionConstructor): BeamDefinition|nil
 ---@overload fun(args: BeamDefinitionConstructor): BeamDefinition
-local BeamDefinition = Class("BeamDefinition")
+local BeamDefinition = beamClass
 
 ---@param args BeamDefinitionConstructor
 ---@return BeamDefinition|nil
@@ -68,8 +70,8 @@ function BeamDefinition.new(args)
         return BeamRegistry[args.id]
     end
 
-    ---@class BeamDefinition
-    local definition = setmetatable({}, BeamDefinition --[[@as table<string, unknown>]])
+    ---@class (exact) BeamDefinition
+    local definition = setmetatable({}, beamClass)
     definition.kind = Enums.Weapon.Effect.Beam
     for field, value in pairs(args) do
         rawset(definition, field, value)

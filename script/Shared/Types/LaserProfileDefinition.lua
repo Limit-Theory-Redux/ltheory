@@ -4,7 +4,7 @@
 ---source.
 local LaserProfileRegistry = require("Shared.Registries.LaserProfileRegistry")
 
----@class LaserProfileDefinitionConstructor
+---@class (exact) LaserProfileDefinitionConstructor
 ---@field id integer
 ---@field name string
 ---@field family integer
@@ -16,10 +16,12 @@ local LaserProfileRegistry = require("Shared.Registries.LaserProfileRegistry")
 ---@field damagePerSecond number|nil
 ---@field presentation WeaponVisual
 
----@class LaserProfileDefinition: LaserProfileDefinitionConstructor
+local laserProfileClass = Class("LaserProfileDefinition")
+---@class (exact) LaserProfileDefinition: LaserProfileDefinitionConstructor
 ---@field kind integer|nil Enums.Weapon.Effect, set by the constructor
+---@field new? fun(args: LaserProfileDefinitionConstructor): LaserProfileDefinition|nil
 ---@overload fun(args: LaserProfileDefinitionConstructor): LaserProfileDefinition
-local LaserProfileDefinition = Class("LaserProfileDefinition")
+local LaserProfileDefinition = laserProfileClass
 
 ---@param args LaserProfileDefinitionConstructor
 ---@return LaserProfileDefinition|nil
@@ -44,8 +46,8 @@ function LaserProfileDefinition.new(args)
         return LaserProfileRegistry[args.id]
     end
 
-    ---@class LaserProfileDefinition
-    local definition = setmetatable({}, LaserProfileDefinition --[[@as table<string, unknown>]])
+    ---@class (exact) LaserProfileDefinition
+    local definition = setmetatable({}, laserProfileClass)
     definition.kind = Enums.Weapon.Effect.Beam
     for field, value in pairs(args) do
         rawset(definition, field, value)

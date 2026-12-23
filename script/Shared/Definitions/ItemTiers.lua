@@ -8,7 +8,7 @@
 
 local Items = require("Shared.Registries.Items")
 
----@class ItemTierStyle
+---@class (exact) ItemTierStyle
 ---@field tier integer
 ---@field label string
 ---@field short string
@@ -20,8 +20,8 @@ local Items = require("Shared.Registries.Items")
 ---A tooltip row: the same shape as a fitting's attribute
 ---@alias ItemTooltipStat FittingAttribute
 
----@class ItemTooltipData
----@field item ItemDefinition|table<string, unknown>
+---@class (exact) ItemTooltipData
+---@field item ItemDefinition
 ---@field tier integer
 ---@field style ItemTierStyle
 ---@field name string
@@ -34,7 +34,15 @@ local Items = require("Shared.Registries.Items")
 ---@field massText string
 ---@field priceText string
 
----@class ItemTiers
+---@class (exact) ItemTiers
+---@field STYLES table<integer, ItemTierStyle>
+---@field resolveItem fun(itemOrId: ItemRef|nil): ItemDefinition|nil
+---@field fittingOf fun(item: ItemDefinition|nil): FittingDefinition|nil
+---@field tierOf fun(itemOrId: ItemRef|nil): integer
+---@field styleOf fun(itemOrId: ItemRef|nil): ItemTierStyle
+---@field colorOf fun(itemOrId: ItemRef|nil): Color
+---@field classLabel fun(raw: string|nil): string
+---@field describe fun(itemOrId: ItemRef|nil): ItemTooltipData|nil
 local ItemTiers = {}
 
 ---@type table<integer, ItemTierStyle>

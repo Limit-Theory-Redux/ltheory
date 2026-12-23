@@ -59,7 +59,11 @@ end
 
 -- Annotations, for the editor: the groups and items as code reaches them.
 -- Kept by hand beside res/data/items.toml; the game does not read them.
----@class Items
+---@class (exact) Items
+---@field private itemCount integer
+---@field private __index Items
+---@field byName table<string, ItemDefinition>
+---@field isWaste fun(item: ItemDefinition|nil): boolean
 ---@field Currency ItemsCurrency
 ---@field Data ItemsData
 ---@field Ore ItemsOre
@@ -74,15 +78,15 @@ end
 ---@field Waste ItemsWaste
 ---@field Freight ItemsFreight
 
----@class ItemsCurrency
+---@class (exact) ItemsCurrency
 ---@field Credit ItemDefinition
 
----@class ItemsData
+---@class (exact) ItemsData
 ---@field VolatileCircuit ItemDefinition
 ---@field EncryptedFieldArray ItemDefinition
 ---@field QuantumEntangler ItemDefinition
 
----@class ItemsOre
+---@class (exact) ItemsOre
 ---@field Iridite ItemDefinition
 ---@field Desoxene ItemDefinition
 ---@field Siderite ItemDefinition
@@ -92,14 +96,14 @@ end
 ---@field Moralite ItemDefinition
 ---@field Chondrite ItemDefinition
 
----@class ItemsRawMaterials
+---@class (exact) ItemsRawMaterials
 ---@field ProtonCondensate ItemDefinition
 ---@field NeutronFlux ItemDefinition
 ---@field XenonGas ItemDefinition
 ---@field FullereneVapor ItemDefinition
 ---@field HiggsCondensate ItemDefinition
 
----@class ItemsRefinedMaterials
+---@class (exact) ItemsRefinedMaterials
 ---@field Iridium ItemDefinition
 ---@field Iron ItemDefinition
 ---@field Copper ItemDefinition
@@ -119,18 +123,18 @@ end
 ---@field Boron ItemDefinition
 ---@field Hydrocarbons ItemDefinition
 
----@class ItemsGases
+---@class (exact) ItemsGases
 ---@field Hydrogen ItemDefinition
 ---@field Helium ItemDefinition
 ---@field Nitrogen ItemDefinition
 ---@field Oxygen ItemDefinition
 
----@class ItemsConsumable
+---@class (exact) ItemsConsumable
 ---@field Biomass ItemDefinition
 ---@field Water ItemDefinition
 ---@field EnergyCell ItemDefinition
 
----@class ItemsModule
+---@class (exact) ItemsModule
 ---@field FamiliarCore ItemDefinition
 ---@field CogitatorCore ItemDefinition
 ---@field OraclesEye ItemDefinition
@@ -146,7 +150,7 @@ end
 ---@field LodestarScanner ItemDefinition
 ---@field TradewindDatalink ItemDefinition
 
----@class ItemsWeapon
+---@class (exact) ItemsWeapon
 ---@field EmberRepeater ItemDefinition
 ---@field StarboltTurret ItemDefinition
 ---@field HornetLauncher ItemDefinition
@@ -156,7 +160,7 @@ end
 ---@field HornetBattery ItemDefinition
 ---@field MiningLaserMkI ItemDefinition
 
----@class ItemsShipHull
+---@class (exact) ItemsShipHull
 ---@field ImpHull ItemDefinition
 ---@field HarpyHull ItemDefinition
 ---@field GriffinHull ItemDefinition
@@ -175,16 +179,16 @@ end
 ---@field JormungandrHull ItemDefinition
 ---@field StarbaseFabricator ItemDefinition
 
----@class ItemsConstructs
+---@class (exact) ItemsConstructs
 ---@field AssaultDrone ItemDefinition
 ---@field RefineryOutpostKit ItemDefinition
 ---@field ManufacturingOutpostKit ItemDefinition
 ---@field HideoutAnchorKit ItemDefinition
 
----@class ItemsWaste
+---@class (exact) ItemsWaste
 ---@field IndustrialWaste ItemDefinition
 ---@field RadioactiveResidue ItemDefinition
 ---@field AnodizedSlag ItemDefinition
 
----@class ItemsFreight
+---@class (exact) ItemsFreight
 ---@field SealedCargo ItemDefinition
