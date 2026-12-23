@@ -17,7 +17,6 @@
 #include scattering2
 #include draw_block
 #include space_fog
-#include planet_light
 #include planet_material
 #include planet_detail
 #include planet_shade
@@ -62,7 +61,7 @@ void main() {
   albedo = mix(albedo, vec3(0.8, 0.82, 0.85), snow);
 
   float shadow = planetSunShadow(pos, up, L);
-  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * planetNebulaTint(L) * ringTransmittance(pos - mWorld[3].xyz, L);
+  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringTransmittance(pos - mWorld[3].xyz, L);
   mat3 toLocal = transpose(mat3(mWorldIT));
   vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
   if (volcanoes > 0.0) {

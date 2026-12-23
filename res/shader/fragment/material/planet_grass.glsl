@@ -20,7 +20,6 @@
 #include scattering2
 #include draw_block
 #include space_fog
-#include planet_light
 #include planet_material
 #include planet_height
 #include planet_climate
@@ -41,7 +40,7 @@ void main() {
   albedo *= mix(0.6, 1.0, pow(along, 0.6)) * mix(1.0, 1.25, smoothstep(0.7, 1.0, along));
 
   float shadow = planetSunShadow(pos, up, L);
-  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * planetNebulaTint(L);
+  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5);
   vec3 beamT = sunThroughAir(pos - mWorld[3].xyz, L, drawScale.x, drawScale.x * atmoScale, sky, haze, air);
   float upL = dot(up, L);
   float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);
