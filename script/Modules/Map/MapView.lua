@@ -89,6 +89,10 @@ local PICK_PX = 16
 local NEAREST_UNITS = 0.005
 -- How close the view comes to a followed body, in its radii (outside its hull).
 local NEAREST_RADII = 1.4
+-- What has a hull or a surface to stay outside of: the radius of anything else (an ore field, a search
+-- area) is its extent, which the view goes into.
+local HULLED = { star = true, planet = true, moon = true, station = true, ship = true, player = true, gate = true,
+    asteroid = true }
 
 
 local function smoothstep(a, b, x)
@@ -194,11 +198,7 @@ function MapView:open()
     end
     local d = self.data
     local cx, cy, cz = self:systemCenter()
-    if d.count > 0 then
-        self.camera:setRange(self:nearest(), d.radius * 8)
-    else
-        self.camera:setRange(self:nearest(), self.sysRadius * 40)
-    end
+    self:limitZoom(d.count > 0 and d.radius * 8 or self.sysRadius * 40)
     if not self.opened then
         -- It opens centred on the player's ship.
         self.camera:set(cx, cy, cz, self.sysRadius * 3.2)
@@ -598,7 +598,7 @@ function MapView:scanBodies()
     self.originPos = origin and posOf(origin) or Position(0, 0, 0)
     self.rescanIn = RESCAN_SECONDS
     -- The selection and the follow move to the fresh entries of their entities.
-    if self.selected and self.selected.entry then self:selectEntity(self.selected.entry.entity, true) end
+    self:refreshSelection()
     self:refreshRockFields(orbits)
     self:refreshFocus(entries)
 end
@@ -833,6 +833,18 @@ function MapView:selectEntity(entity, keepView)
     if not keepView then self.selected = nil end
 end
 
+---Moves the selection to the fresh entry of its entity, a discovery mark to where it is now (a scan
+---narrows it); what the system or the player's knowledge no longer has is deselected (call after a scan).
+function MapView:refreshSelection()
+    local old = self.selected and self.selected.entry
+    -- A rock is none of the scan's (`dropLostRocks`).
+    if not old or old.field then return end
+    self:selectEntity(old.entity, true)
+    if self.selected.entry ~= old then return end
+    local mark = old.mark and DiscoveryRenderSystem.markOf(old.mark.thing)
+    self.selected = mark and { entry = self:markEntry(mark) } or nil
+end
+
 ---The selected body or ship, or nil (a galaxy system or nothing selected).
 ---@return Entity|nil
 function MapView:selectedEntity()
@@ -962,7 +974,7 @@ end
 ---goes along with a selected body or ship from where it is, without a jump (`followEntry`).
 function MapView:select(target)
     local wasSystem = self.selected and self.selected.system
-    self.selected = target
+    self.selected, self.zoomedAway = target, nil
     self:followSelected(target)
     self.labelsDirty = true
     local nowSystem = target and target.system
@@ -975,6 +987,7 @@ end
 function MapView:flyTo(target)
     local cam, d = self.camera, self.data
     if not target then return end
+    self.zoomedAway = nil
     if target.system then
         self:letGo()
         self.toPlane = true
@@ -1010,14 +1023,23 @@ function MapView:markEntry(mark)
         radius = mark.fuzz and mark.fuzz.r or 0, knownLevel = mark.level, wx = p.x, wy = p.y, wz = p.z }
 end
 
----The closest zoom now, in the map's frame: just outside the body the view follows or zooms to, else a
----small ship's length from the focus.
+---The closest zoom now, in the map's frame: just outside the hull of what the view follows or zooms to,
+---else (an ore field, a search area) a small ship's length from the focus.
 function MapView:nearest()
     local anchor = self.camera.anchor
     local e = self.follow
     if not e or e.kind == "point" then e = anchor and anchor.entry or e end
-    local units = e and math.max(e.radius * NEAREST_RADII * self:nearness(e), NEAREST_UNITS) or NEAREST_UNITS
+    local units = e and HULLED[e.kind] and math.max(e.radius * NEAREST_RADII * self:nearness(e), NEAREST_UNITS) or NEAREST_UNITS
     return units * (self.sysScale or 1)
+end
+
+---Sets the camera's limits: the closest zoom (`nearest`), which never pushes a view out that is closer
+---already, and the farthest.
+---@param farthest number
+function MapView:limitZoom(farthest)
+    local cam, closest = self.camera, self:nearest()
+    if not cam:flying() then closest = math.min(closest, cam.dist) end
+    cam:setRange(closest, farthest)
 end
 
 ---Flies between the system and the galaxy.
@@ -1090,7 +1112,7 @@ function MapView:prepare(dt)
     self:dropLostRocks()
     self:trackFocus()
     local cam = self.camera
-    cam:setRange(self:nearest(), cam.maxDist)
+    self:limitZoom(cam.maxDist)
     -- Into 2D or back into 3D, over half a second.
     local target = self.flat and 0 or 1
     self.heightScale = self.heightScale + (target - self.heightScale) * math.min(1, dt * 7)

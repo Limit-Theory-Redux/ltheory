@@ -43,15 +43,21 @@ neighbours fit in one view and the zoom between them stays short. Every layer is
 the camera's eye (positions are subtracted in Lua's doubles), so a moon beside its planet holds still
 at the deepest zoom while the galaxy is a thousand light years across.
 
-The map opens centred on the player's ship. What the view looks at is `Modules/Map/MapFocus.lua`'s:
+The map first opens centred on the player's ship; opened again, it shows what it did when it was closed.
+What the view looks at is `Modules/Map/MapFocus.lua`'s:
 a selected body or ship is followed from where the view is, without a jump, until a pan or another
 selection lets it go. The wheel closes on the selection and draws it to the middle, wherever the cursor
-is; with nothing selected it closes on the mark under the cursor, else on the point under the cursor
+is. A body, ship or mark gives way to another system pointed at in the galaxy, which the wheel then closes
+on. With nothing selected it closes on the mark under the cursor, else on the point under the cursor
 (on the active plane, the ecliptic or the galaxy's middle plane), which keep their place on the screen
-(`MapCamera:hold`). A galaxy system counts as the selection only while the galaxy shows.
+(`MapCamera:hold`), and zooming out keeps following. A galaxy system counts as the selection only while the
+galaxy shows. During a flight the wheel changes how close the flight ends, and the flight goes on. A
+selection that is gone (a ship destroyed or out of contact) is deselected at the next scan, and a selected
+search area moves as a scan narrows it.
 
 The closest zoom follows what the view follows or closes on (`MapView:nearest`): just outside a body's
-hull (1.4 of its radii), else about a small ship's length from the focus. Flying the
+hull (1.4 of its radii), else, also in an ore field or a search area, about a small ship's length from the
+focus. A view that is closer already is not pushed out. Flying the
 view to a station or a ship stops at five of its radii, where its model fills about half the view;
 to a planet or moon at eight, or wide enough for what orbits it. A station's or a ship's glyph grows
 with it only to 24 pixels; over the rendered scene it fades out as the model grows past that.
@@ -288,7 +294,9 @@ The map has three cameras (`Modules/Map/MapTactical.lua`), stepped through with 
 2D / 3D / TAC buttons: 2D looks down with the heights flattened, 3D orbits freely, and Tactical is a
 strategy camera. Tactical holds its pitch (about 55 degrees in a system, steepening as it zooms out
 until it looks almost straight down at the galaxy), turns only round the vertical, goes to the active
-plane's height in the player's system when the plane moves or the view is panned, and pans at the screen's edges while the window has the focus.
+plane's height in the player's system when the plane moves or the view is panned, unless it follows
+something (as it does when the map first opens and after a click on a body or ship) or closes on it, which
+keeps its own height, and pans at the screen's edges while the window has the focus.
 
 In Command, in the player's system, orders and the cursor work on an active plane: a height above or
 below the system's plane. Shift + wheel steps it by a round tenth of what the view spans (with Ctrl,
@@ -334,7 +342,7 @@ again when the map scans its bodies, not every frame.
 | M | open and close the map (the game menu's Map tab) |
 | I, K, Y, L | the game menu's Ship, Command, Missions and Codex tabs |
 | Q / E, or the tab bar | the game menu's previous and next tab |
-| scroll | zoom, towards the selection; with nothing selected towards what is under the cursor |
+| scroll | zoom, towards the selection; with nothing selected, or another system pointed at in the galaxy, towards what is under the cursor |
 | right drag | turn and tilt |
 | middle drag, WASD | pan (the view no longer follows the selection) |
 | F | fly to the selection, else to what is under the cursor, else to your ship |

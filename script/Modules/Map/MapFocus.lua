@@ -6,7 +6,8 @@
 -- follows it from where the view is; panning lets it go.
 --
 -- The wheel closes on the selection; with nothing selected on the mark under the cursor, else on the
--- point under the cursor, and those keep their place on the screen (`MapCamera:hold`).
+-- point under the cursor, and those keep their place on the screen (`MapCamera:hold`). Zooming out keeps
+-- following. During a flight the wheel only changes how close the flight ends.
 
 -- How far off the point under the cursor may be, in the camera's distances, to be taken from the plane:
 -- nearer or farther (a grazing look at it), the point is as far as the focus.
@@ -112,8 +113,14 @@ return function(MapView)
         end
         if self.follow then self.follow = fresh(self.follow) end
         local a = self.camera.anchor
-        if a and a.entry and not a.entry.mark then
-            a.entry = fresh(a.entry)
+        if a and a.entry then
+            local s = self.selected and self.selected.entry
+            if s and same(s.entity, a.entry.entity) then
+                -- As the selection was read again (`refreshSelection`): a discovery mark is none of the scan's.
+                a.entry = s
+            elseif a.pull or not a.entry.mark then
+                a.entry = fresh(a.entry)
+            end
             if not a.entry then self.camera.anchor = nil end
         end
     end
@@ -157,11 +164,21 @@ return function(MapView)
     end
 
     ---The selection the wheel closes on: a body, ship or mark, or a galaxy system while the galaxy shows.
+    ---A body, ship or mark gives way to another system pointed at in the galaxy, and stays out of the way
+    ---(`zoomedAway`) while the view closes in there.
     ---@return table|nil target
     function MapView:zoomSelection()
         local s = self.selected
         if not s then return nil end
-        if s.entry then return s end
+        if s.entry then
+            local system = self.hovered and self.hovered.system
+            if system then
+                self.zoomedAway = system ~= self.here
+            elseif self:systemAlpha() < 0.5 then
+                self.zoomedAway = nil
+            end
+            return not self.zoomedAway and s or nil
+        end
         return s.system and self:systemAlpha() < 0.5 and s or nil
     end
 
@@ -193,9 +210,15 @@ return function(MapView)
     function MapView:wheelZoom(steps, px, py)
         local cam = self.camera
         cam:zoom(steps, 0.25)
+        if cam:flying() then return end
         local selection = self:zoomSelection()
         local target = selection or self.hovered
         local e = target and target.entry
+        if not selection and steps < 0 and self.follow and self.follow.kind ~= "point" then
+            -- Out: whatever the cursor is on, the view stays with what it follows.
+            local x, y, z = self:toMap(posOf(self.follow))
+            return cam:hold(x, y, z, false, self.follow)
+        end
         if selection then
             -- Panned away from, it is followed again.
             if canFollow(e) then self:followEntry(e, true) end
