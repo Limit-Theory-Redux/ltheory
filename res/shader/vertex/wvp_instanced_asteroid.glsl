@@ -24,9 +24,11 @@ layout(location = 10) in uint instanceIndex;
 
 out vec3 objPos;
 out float vertScale;
-out float vertJitter;
+flat out float vertJitter;
+// From here to the eye, in the axes of the mesh (any length)
+out vec3 vertView;
 out vec2 vertOre;
-out vec4 vSurfA;
+flat out vec4 vSurfA;
 out vec4 vSurfB;
 out vec4 vSurfC;
 out vec4 vVeinXform;
@@ -57,6 +59,9 @@ void main() {
   // originRelEye is (belt origin - eye) subtracted on the CPU in double precision
   vec3 wp = rs * vp + (posScale.xyz + originRelEye);
   pos = wp;
+  // The way to the eye, turned back into the rock's axes
+  vec3 e = transpose(rs) * (eye - wp);
+  vertView = e * cs - cross(k, e) * sn + k * dot(k, e) * (1.0 - cs);
   objPos = vertex_position;
   vertScale = posScale.w;
   vertJitter = c0.w;
