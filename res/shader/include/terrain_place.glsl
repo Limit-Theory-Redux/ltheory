@@ -67,12 +67,6 @@ vec3 coarseAt(ivec2 ij) {
   return 0.5 * (coarseEven(ij - s) + coarseEven(ij + s));
 }
 
-vec3 placeAt(ivec2 ij, float morph) {
-  vec3 fine, coarse;
-  groundAt(ij, fine, coarse);
-  return mix(fine, coarseAt(ij), morph);
-}
-
 // How far a vertex whose parent's ground is `coarse` has moved there, by its distance from the eye: the same for
 // both patches at an edge.
 float morphAt(vec3 coarse) {

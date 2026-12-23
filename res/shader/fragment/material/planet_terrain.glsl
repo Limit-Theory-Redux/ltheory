@@ -3,7 +3,8 @@
    mountains' shadows on the ground, and the ships' and stations' (include/planet_sun_shadow). Its triangles
    are a few pixels across, so the depth its vertices give is the depth (`PLANET_VERTEX_DEPTH`). The ground's
    close detail reads its noise from the baked volume (`PLANET_GROUND_VOLUME`, include/planet_ground). Its rivers are
-   found by the pixel (`PLANET_RIVERS`, include/planet_channels).
+   found by the pixel (`PLANET_RIVERS`, include/planet_channels), and so is the ground's slope
+   (`PLANET_TILE_SLOPE`, include/terrain_slope).
 ----------------------------------------------------------------------------- */
 
 #include fragment
@@ -17,4 +18,6 @@ uniform sampler2D drainage;     // its drainage cells (`PlanetChannelMap`, inclu
 #define PLANET_ROCK_SHADE
 #include draw_block
 #include terrain_rock_shade
+#define PLANET_TILE_SLOPE
+#include terrain_slope
 #include planet_surface

@@ -9,15 +9,15 @@
      has the ground, its own grid's even vertices to their parent footprint, the odd ones onto the parent's
      edges and diagonals between them, so a patch meets a coarser neighbour without a crack or a pop.
    - Skirt: the edge's vertices again, lowered, so what a morph leaves open never shows the sky.
-   - Normal: from the morphed neighbours' places.
+   - Normal: none; the material finds the ground's slope by the pixel (include/terrain_slope).
    - `vertPos` is the place relative to the patch's centre (the material's terrain mode builds the
      direction from it and the centre, precisely); a skirt's is its edge vertex's.
    - `uv.x` how hollow the ground is: its altitude below its neighbours' mean, over their spacing; `uv.y` how deep
      the vertex lies under water (planet radii; below 0, how far over it): the sea, from the sea floor the atlas
      keeps, or a lake or a river (gen/terrain_patch).
-   - `vertNormal.yz` the vertex's place in the grid, for the rocks' shade (include/terrain_rock_shade).
-   - `vertNormal.x` the sky's share the ground sees past the terrain round it (gen/terrain_sky); the material
-     reads no other normal from the vertex.
+   - `vertNormal.yz` the vertex's place in the grid, for the ground's slope and the rocks' shade
+     (include/terrain_rock_shade).
+   - `vertNormal.x` the sky's share the ground sees past the terrain round it (gen/terrain_sky).
 
    The group-2 DrawBlock is the planet's (its world matrix, scale and cloud time), with:
      drawUser[1]  x, y: the tile's first texel in the atlas; z: n (the grid's quads a side); w: the skirt's
@@ -53,11 +53,6 @@ void main() {
   offsetAt(ij, dir);
   groundAt(ij, fine, unused);
   vec3 local = mix(fine, coarse, morph);
-  vec3 dx = placeAt(ij + ivec2(1, 0), morph) - placeAt(ij - ivec2(1, 0), morph);
-  vec3 dy = placeAt(ij + ivec2(0, 1), morph) - placeAt(ij - ivec2(0, 1), morph);
-  // The grid's x runs along the face's right, its y down the face's up: dy x dx points outward.
-  vec3 nLocal = normalize(cross(dy, dx));
-  if (dot(nLocal, dir) < 0.0) nLocal = -nLocal;
   // The place relative to the patch's centre: the material builds its precise direction from it. A skirt's
   // vertex is shaded as the edge it hangs from, so a crack between patches shows the same ground.
   vertPos = local;
@@ -69,9 +64,9 @@ void main() {
                       + groundAltitude(ij + ivec2(0, 1)) + groundAltitude(ij - ivec2(0, 1))) - groundAltitude(ij);
   vec2 t = packedAt(ij);
   float seaDepth = max(terrainFloor - (t.x + terrainMorph(t.y) * morph), terrainWaterM(t.y) / drawUser[5].y);
-  uv = vec2(lap / max(length(dx) * 0.5, 1e-12), seaDepth);
+  uv = vec2(lap / max(drawUser[2].y, 1e-12), seaDepth);
   vertNormal = vec3(terrainSkyShare(t.y), vertex_uv);
-  normal = normalize(mat3(mWorldIT) * nLocal);
+  normal = normalize(mat3(mWorldIT) * dir);
   pos = centre + toWorld * local;
   gl_Position = mProj * (mView * vec4(pos, 1.0));
   VS_END

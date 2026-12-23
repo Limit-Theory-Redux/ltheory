@@ -1,3 +1,6 @@
+#ifndef include_terrain_grid
+#define include_terrain_grid
+
 /* -- A terrain patch's grid (`PlanetTerrain`) ----------------------------------
    Where the vertices of a patch's (n + 1) x (n + 1) grid lie on the unit sphere: each vertex's direction
    and its offset from the patch's centre's, the offset found from small quantities alone (the step over
@@ -60,3 +63,5 @@ float terrainWaterM(float texelY) {
 float terrainSkyShare(float texelY) {
   return float(floatBitsToUint(texelY) & 31u) / 31.0;
 }
+
+#endif

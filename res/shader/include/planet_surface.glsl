@@ -2,6 +2,7 @@
    The body of material/planet (the far body) and material/planet_terrain (its terrain's patches): a
    material includes `fragment` first, then defines `planetSunShadow(p, N, L)` (how much of the star's light
    reaches the camera-relative point `p`, of normal `N`, past what stands in its way), then this. With
+   `PLANET_TILE_SLOPE` defined it has included terrain_slope as well, and the mesh's normal is found by the pixel. With
    `PLANET_ROCK_SHADE` defined it has included terrain_rock_shade as well, and the ground lies in its rocks' shade.
 ----------------------------------------------------------------------------- */
 
@@ -114,7 +115,15 @@ vec3 floatingIce(vec3 p, float foot, float snowed, float shoal) {
 
 void main() {
     vec3 L = starDir;
+#ifdef PLANET_TILE_SLOPE
+    // The ground's own place: a skirt's pixels (vertex/terrain) are lit as the edge they hang from, not as what lies
+    // buried behind it.
+    vec3 place = drawUser[3].xyz + mat3(mWorld) * vertPos;
+    vec3 N = normalize(mat3(mWorldIT) * terrainNormal(vertNormal.yz, place));
+#else
+    vec3 place = pos;
     vec3 N = normalize(normal);
+#endif
     vec3 V = normalize(pos - eye);
     float NL = dot(N, L);
     // The star's direction in the planet's own frame (its surface map turns with it).
@@ -561,7 +570,7 @@ void main() {
     shadow *= broadShadow;
 
     // What stands between the point and the star (the including material's: the terrain's own shadow).
-    shadow *= planetSunShadow(pos, N, L);
+    shadow *= planetSunShadow(place, N, L);
 #ifdef PLANET_ROCK_SHADE
     // And the loose rocks on it, which hide some of its sky as well.
     if (sea < 1.0) {
