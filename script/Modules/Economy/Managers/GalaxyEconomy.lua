@@ -44,7 +44,16 @@ local Loaded = require("Shared.Helpers.Loaded")
 --- on its shelves, some of the local ore -- and kept going the same way. On
 --- the first visit the real stations take the provisional shelves over for
 --- every good they deal in too, so the prices carry on.
----@class GalaxyEconomy
+---@class (exact) GalaxyEconomy
+---@field stations table<string, GalaxyLedger>
+---@field systems table<integer, GalaxySystemState>
+---@field timer number
+---@field epoch integer
+---@field pass GalaxyPass|nil
+---@field now number
+---@field stats table<string, number>
+---@field keepOf fun(ledger: GalaxyLedger, itemId: integer): number|nil
+---@field ledgerPrice fun(ledger: GalaxyLedger, itemId: integer): number
 local GalaxyEconomy = {
     ---@type table<string, GalaxyLedger> station key -> ledger
     stations = {},
@@ -61,12 +70,12 @@ local GalaxyEconomy = {
     stats = {},
 }
 
----@class GalaxyLedgerRecipe
+---@class (exact) GalaxyLedgerRecipe
 ---@field id integer
 ---@field acc number
 ---@field flex? boolean
 
----@class GalaxyLedger
+---@class (exact) GalaxyLedger
 ---@field systemId integer
 ---@field label string
 ---@field archetype string|nil
@@ -82,12 +91,12 @@ local GalaxyEconomy = {
 ---@field project DemandLedgerProject|nil
 ---@field seed number its own number stream (a Lua number, not a game seed)
 
----@class GalaxyPass
+---@class (exact) GalaxyPass
 ---@field thread thread
 ---@field epoch integer
 ---@field currentSystemId integer
 
----@class GalaxySystemState
+---@class (exact) GalaxySystemState
 ---@field at number|nil the game clock it was last moved on to
 ---@field oreIds integer[]|nil the ores of its belts
 ---@field moonIds integer[]|nil the minerals of its moons, once visited (LunarOps.record)
@@ -212,7 +221,7 @@ end
 --- A stand-in for a station entity of a system never visited: only its
 --- components and the economy's fields, for the economy's systems to stock
 --- and run. It is in no registry, so it has no id.
----@class VirtualStation
+---@class (exact) VirtualStation
 ---@field comps table<ComponentType, Component> component type -> component
 ---@field stationArchetype string|nil
 ---@field isTradeHub boolean|nil
@@ -221,6 +230,7 @@ end
 ---@field systemHostility integer|nil
 ---@field systemRuleset string|nil
 ---@field marketRefreshedAt number|nil
+---@field __index VirtualStation
 local VirtualStation = {}
 VirtualStation.__index = VirtualStation
 
@@ -495,7 +505,7 @@ local function peopleOf(ledger)
     return ledger.people
 end
 
----@class ScoredLedgerLine
+---@class (exact) ScoredLedgerLine
 ---@field line GalaxyLedgerRecipe
 ---@field recipe ProductionDefinition
 ---@field score number
@@ -992,7 +1002,7 @@ function GalaxyEconomy:fund(ledger, name, needs, room)
     ledger.project = { name = name, needs = needs, room = peopleOf(ledger).base * room }
 end
 
----@class GalaxyHaulPlan
+---@class (exact) GalaxyHaulPlan
 ---@field own GalaxyLedger[] its lawful stations
 ---@field npcs table<string, integer> its level's ships by role
 ---@field runs integer hauler runs due

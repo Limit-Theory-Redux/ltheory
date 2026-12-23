@@ -11,18 +11,18 @@ local Items = require("Shared.Registries.Items")
 ---
 --- The range is a number in the config so a future ship module can raise it:
 --- `MarketIntel:setRange(jumps)`.
----@class MarketIntelQuote
+---@class (exact) MarketIntelQuote
 ---@field bid? number
 ---@field ask? number
 ---@field last? number
 
----@class MarketIntelStation
+---@class (exact) MarketIntelStation
 ---@field systemId integer
 ---@field label string
 ---@field at number
 ---@field quotes table<integer, MarketIntelQuote>
 
----@class MarketIntelNearbyRow
+---@class (exact) MarketIntelNearbyRow
 ---@field key string
 ---@field label string
 ---@field systemId integer
@@ -33,7 +33,7 @@ local Items = require("Shared.Registries.Items")
 ---@field quoteCount integer
 ---@field quotes table<integer, MarketIntelQuote>
 
----@class MarketIntelItemRow
+---@class (exact) MarketIntelItemRow
 ---@field label string
 ---@field systemName string
 ---@field jumps integer
@@ -42,7 +42,7 @@ local Items = require("Shared.Registries.Items")
 ---@field ask? number
 ---@field last? number
 
----@class MarketIntelSpreadRow
+---@class (exact) MarketIntelSpreadRow
 ---@field item ItemDefinition
 ---@field buyAt { label: string, systemName: string, [string]: unknown }
 ---@field buyPrice number
@@ -55,7 +55,11 @@ local Items = require("Shared.Registries.Items")
 ---@field jumps integer
 ---@field age number
 
----@class MarketIntel
+---@class (exact) MarketIntel
+---@field stations table<string, MarketIntelStation>
+---@field range integer|nil
+---@field version integer
+---@field describeAge fun(seconds: number): string
 local MarketIntel = {
     ---@type table<string, MarketIntelStation> station key -> { systemId, label, at, quotes }
     stations = {},

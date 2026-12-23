@@ -22,7 +22,18 @@ local Loaded = require("Shared.Helpers.Loaded")
 --- the gate: the ledger of one of its stations (GalaxyEconomy), when it has
 --- one. Shoot the hauler down and the goods are lost (or looted); a system
 --- whose traders are kept away goes short.
----@class Freight
+---@class (exact) Freight
+---@field glut table<integer, number>
+---@field reset fun()
+---@field madeIn fun(stations: StationEntity[]): table<integer, boolean>
+---@field budget fun(rng: RNG): number
+---@field importRun fun(stations: StationEntity[], rng: RNG, localOres?: table<integer, boolean>): StationEntity|nil, CargoOrder[]|nil
+---@field galaxyTakes fun(id: integer): number
+---@field shipBeyond fun(id: integer, units: number)
+---@field update fun(dt: number)
+---@field exportRun fun(stations: StationEntity[], rng: RNG): StationEntity|nil, CargoOrder[]|nil
+---@field arriveAt fun(systemId: integer|nil, manifest: CargoOrder[]|nil)
+---@field departFrom fun(systemId: integer|nil, orders: CargoOrder[]): number
 local Freight = {
     ---@type table<integer, number> itemId -> units the markets beyond are still working through
     glut = {},

@@ -27,7 +27,7 @@ local Copy = require("Shared.Copy")
 --- commendations and nemeses are the player's, and saved.
 --- Where a contract's target was last seen in the player's system
 --- (Meridian:bountyLead): its search area grows with its age.
----@class BountyLead
+---@class (exact) BountyLead
 ---@field x number
 ---@field y number
 ---@field z number
@@ -36,7 +36,7 @@ local Copy = require("Shared.Copy")
 ---@field source string who saw it, short ("patrol report", "near Ostrava Hub"...)
 
 --- A target that got away (or killed the player), remembered a tier up.
----@class BountyNemesis
+---@class (exact) BountyNemesis
 ---@field callsign string
 ---@field tier integer
 ---@field escapes integer
@@ -44,7 +44,7 @@ local Copy = require("Shared.Copy")
 ---@field posted boolean|nil on the board this system visit
 
 --- A bounty on the board, and the same record once taken (a contract).
----@class BountyContract
+---@class (exact) BountyContract
 ---@field tier integer
 ---@field tierName string
 ---@field callsign string
@@ -76,14 +76,14 @@ local Copy = require("Shared.Copy")
 ---@field warState string|nil active border-war tag when posted ("raided"|"captured"|"contested"|"atWar")
 
 --- How a bounty target shows to the sensors now.
----@class BountySighting
+---@class (exact) BountySighting
 ---@field kind "identified"|"signal"|"lead"
 ---@field strength string|nil a signal's
 ---@field age number|nil a lead's, seconds
 ---@field source string|nil a lead's
 
 --- A bounty contract as saved: its nemesis by callsign.
----@class BountyContractSave
+---@class (exact) BountyContractSave
 ---@field callsign string
 ---@field tier integer
 ---@field kind string
@@ -97,35 +97,56 @@ local Copy = require("Shared.Copy")
 ---@field spot { x: number, y: number, z: number }|nil
 ---@field nemesis string|nil
 
----@class BountyBoardSave
+---@class (exact) BountyBoardSave
 ---@field vouchers BountyVoucher[]
 ---@field commendations integer
 ---@field kills integer
 ---@field nemeses BountyNemesis[]
 ---@field contracts BountyContractSave[]
 
----@class BountyVoucher
+---@class (exact) BountyVoucher
 ---@field callsign string
 ---@field tier integer
 ---@field credits integer
 ---@field standing number
 ---@field commendations integer
 
----@class BountyPaid
+---@class (exact) BountyPaid
 ---@field count integer
 ---@field credits integer
 ---@field standing number
 ---@field commendations integer
 ---@field xp integer|nil
 
----@class BountyMessage
+---@class (exact) BountyMessage
 ---@field text string
 ---@field color number[]
 ---@field quiet boolean|nil log only
 
----@class BountyBoard
+---@class (exact) BountyBoard
 ---@field drawnSystem integer|nil
 ---@field checkedAt number|nil
+---@field offers BountyContract[]
+---@field contracts BountyContract[]
+---@field vouchers BountyVoucher[]
+---@field commendations integer
+---@field kills integer
+---@field nemeses table<string, BountyNemesis>
+---@field refillAt number
+---@field tier fun(index: integer): BountyTierConfig
+---@field shipClass fun(index: integer): string
+---@field escortSummary fun(index: integer): string
+---@field tierColor fun(index: integer|nil): number[]
+---@field jumpsFrom fun(galaxy: Galaxy|nil, from: integer|nil): table<integer, integer>|nil
+---@field jumpsBetween fun(galaxy: Galaxy|nil, a: integer, b: integer): integer|nil
+---@field neighbours fun(galaxy: Galaxy|nil, id: integer): integer[]
+---@field within fun(galaxy: Galaxy|nil, id: integer, range: integer): integer[]
+---@field xpForTier fun(tierIndex: integer|nil): integer
+---@field systemName fun(game: Meridian, id: integer|nil): string
+---@field buildDossier fun(game: Meridian|nil, offer: BountyContract): BountyContract
+---@field prizePool fun(): FittingDefinition[]
+---@field rollPrizes fun(tierIndex: integer, roll?: RNG): ItemStack[]
+---@field requisitionPrice fun(f: FittingDefinition): integer
 local BountyBoard = {
     ---@type BountyContract[]
     offers = {},
@@ -171,7 +192,7 @@ local TIER_COLORS = {
     { 0.88, 0.25, 0.95 },
 }
 
----@class BountyTierConfig
+---@class (exact) BountyTierConfig
 ---@field name string
 ---@field role string|nil
 ---@field escorts integer|nil
@@ -191,7 +212,7 @@ local TIER_COLORS = {
 ---@field health number|nil
 ---@field shield number|nil
 
----@class BountyBoardConfig
+---@class (exact) BountyBoardConfig
 ---@field maxOffers integer
 ---@field maxContracts integer
 ---@field refillDelay number

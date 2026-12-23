@@ -27,7 +27,7 @@ local Copy = require("Shared.Copy")
 ---@alias ContractKind "courier"|"procure"|"mining"|"escort"|"suppress"|"raid"|"hit"|"smuggle"|"salvage"|"survey"
 
 --- Target system entry for a multi-system survey expedition contract.
----@class ContractSurveyTarget
+---@class (exact) ContractSurveyTarget
 ---@field id integer
 ---@field name string
 ---@field visited boolean
@@ -36,7 +36,7 @@ local Copy = require("Shared.Copy")
 ---@field baseline integer|nil discoveries already logged in SystemSurveyLog before acceptance
 
 --- Where an escort goes: a station here, or out through a gate.
----@class ContractEscortTarget
+---@class (exact) ContractEscortTarget
 ---@field kind "station"|"gate"
 ---@field key string|nil the station's key
 ---@field label string
@@ -45,7 +45,7 @@ local Copy = require("Shared.Copy")
 
 --- An offer on a station's board, and the same record once taken (a
 --- contract): which fields it has depends on its kind.
----@class Contract
+---@class (exact) Contract
 ---@field kind ContractKind
 ---@field title string
 ---@field reward number
@@ -103,22 +103,39 @@ local Copy = require("Shared.Copy")
 ---@field over boolean|nil
 ---@field warned boolean|nil
 
----@class ContractBoardSave
+---@class (exact) ContractBoardSave
 ---@field contracts Contract[]
 ---@field nextId integer
 ---@field completed integer
 
 --- A station's board.
----@class ContractBoardBoard
+---@class (exact) ContractBoardBoard
 ---@field offers Contract[]
 ---@field checkedAt number|nil
 ---@field waiting number[]|nil sim times emptied slots refill
 
----@class ContractMessage
+---@class (exact) ContractMessage
 ---@field text string
 ---@field color number[]
 
----@class ContractBoard
+---@class (exact) ContractBoard
+---@field boards table<string, ContractBoardBoard>
+---@field contracts Contract[]
+---@field nextId integer
+---@field completed integer
+---@field KIND_NAMES table<ContractKind, string>
+---@field KIND_COLORS table<ContractKind, number[]>
+---@field xpReward fun(contract: Contract|nil): string|nil, integer
+---@field tier fun(index: integer|nil): ContractTierConfig
+---@field tierColor fun(index: integer|nil): number[]
+---@field eligibleTiers fun(hostility: integer|nil, playerRank: integer|nil): integer[]
+---@field pickTier fun(r: RNG, hostility: integer|nil, playerRank: integer|nil): integer
+---@field kindColor fun(kind: ContractKind): number[]
+---@field carries fun(kind: ContractKind): boolean
+---@field isMark fun(kind: ContractKind): boolean
+---@field handInAt fun(k: Contract): string|nil, string|nil, integer
+---@field onHand fun(dock: StationDock|nil, itemId: integer, clean?: boolean, now?: number): integer, StockComponent|nil
+---@field releaseConvoy fun(k: Contract)
 local ContractBoard = {
     ---@type table<string, ContractBoardBoard> station key -> its board
     boards = {},
@@ -149,7 +166,7 @@ local TIER_COLORS = {
     { 1.00, 0.40, 0.32 },
 }
 
----@class ContractTierConfig
+---@class (exact) ContractTierConfig
 ---@field name? string
 ---@field minHostility? integer
 ---@field minRank? integer

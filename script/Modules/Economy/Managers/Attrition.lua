@@ -29,7 +29,7 @@ local Items = require("Shared.Registries.Items")
 --- of what it wants out (Freight). The ledger is
 --- the live system's only: it goes with the system when the player leaves.
 --- A station's order for the parts of a ship it lost.
----@class AttritionOrder
+---@class (exact) AttritionOrder
 ---@field id integer
 ---@field role string the role of the ship lost
 ---@field label string|nil the lost ship's name
@@ -41,7 +41,7 @@ local Items = require("Shared.Registries.Items")
 ---@field value number what its parts are worth
 ---@field shippedIn boolean|nil closed without being built here
 
----@class AttritionStats
+---@class (exact) AttritionStats
 ---@field opened integer
 ---@field built integer
 ---@field shippedIn integer
@@ -50,13 +50,16 @@ local Items = require("Shared.Registries.Items")
 ---@field funded? number
 ---@field bought? number
 
----@class Attrition
+---@class (exact) Attrition
 ---@field orders AttritionOrder[]
 ---@field nextId integer
 ---@field lastMerchantAt table<StationEntity, number>
 ---@field wantedAt table<StationEntity, table<integer, integer>>
 ---@field funds table<StationEntity, number>
 ---@field stats AttritionStats|nil
+---@field bill fun(role: string): { item: ItemDefinition, count: integer }[]|nil
+---@field rebuilds fun(role: string): boolean
+---@field describe fun(order: AttritionOrder): string
 local Attrition = {
     ---@type AttritionOrder[] the open orders, oldest first
     orders = {},

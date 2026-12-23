@@ -1,7 +1,11 @@
 --- The player's credits (the port of Legacy Elements/Economy/Credits.lua:
 --- addCredits, hasCredits, removeCredits), with a short history of what
 --- they were earned and spent on. One wallet per game: `reset` on a new game.
----@class PlayerWallet
+---@class (exact) PlayerWallet
+---@field balance number
+---@field history { amount: integer, reason: string }[]
+---@field formatNumber fun(amount: number): string
+---@field format fun(amount: number): string
 local PlayerWallet = {
     balance = 0,
     history = {},
@@ -15,7 +19,7 @@ end
 
 ---@return integer
 function PlayerWallet:get()
-    return self.balance
+    return math.floor(self.balance)
 end
 
 ---@param amount number

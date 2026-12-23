@@ -16,7 +16,11 @@ local StolenGoods = require("Modules.Economy.Managers.StolenGoods")
 --- values it at less than one that has run out. Production, the ore the
 --- miners bring and every trade on the book move the stock, so the
 --- valuations follow what the system is actually doing.
----@class StationTradeSystem
+---@class (exact) StationTradeSystem
+---@field buyCeiling fun(itemId: integer): number
+---@field frontierPriceFactor fun(hostility: integer|nil, isHideout: boolean|nil, def: ItemDefinition|nil): number
+---@field importScale fun(hostility: integer|nil): number
+---@field regionalPriceFactor fun(rulesetName: string|nil, def: ItemDefinition|nil): number
 local StationTradeSystem = {}
 
 --- The rebuild orders (Managers/Attrition), if the game has loaded them:

@@ -18,13 +18,58 @@ local Copy = require("Shared.Copy")
 --- from their system's own belts) while you are in another. Permanent loss if
 --- destroyed by pirates.
 --- What a game saves of the player's ships.
----@class PlayerForcesSave
+---@class (exact) PlayerForcesSave
 ---@field units PlayerUnit[]
 ---@field nextId integer
 ---@field paidUntil number
 ---@field owed number
 
----@class PlayerForces
+---@class (exact) PlayerForceKindConfig
+---@field item? string
+---@field role? string
+---@field label? string
+---@field hireCost? number
+---@field wagePerHour? number
+---@field cycleSeconds? number
+---@field unitsPerCycle? integer
+---@field profitPerCycle? number
+---@field supplyBudget? number
+---@field maxJumps? integer
+---@field travelPerJump? number
+---@field hull? string
+---@field tool? string
+---@field description? string
+
+---@class (exact) PlayerForces
+---@field galaxy Galaxy|nil
+---@field liveSystemId integer|nil
+---@field units table<integer, PlayerUnit>
+---@field nextId integer
+---@field paidUntil number
+---@field owed number
+---@field Kind { Drone: string, Mercenary: string, Miner: string, Trader: string, Worker: string, Harvester: string, Lunar: string }
+---@field Order { Guard: string, Patrol: string, Escort: string, Deposit: string, Sell: string, Work: string }
+---@field HIREABLE_ORDER string[]
+---@field isCombat fun(kind: string): boolean
+---@field isValidKind fun(kind: string): boolean
+---@field configOf fun(kind: string): PlayerForceKindConfig|nil
+---@field roleOf fun(kind: string): string
+---@field defaultOrder fun(kind: string): string
+---@field validOrder fun(kind: string, order: string): boolean
+---@field maxPerBase fun(): integer
+---@field unitWage fun(unit: PlayerUnit): number
+---@field recordLedger fun(unit: PlayerUnit|nil, now: number, kind: string, text: string, credits?: number, units?: integer, estValue?: number)
+---@field unitNetPerHour fun(unit: PlayerUnit, now: number): number
+---@field gearOf fun(kind: string): ItemDefinition[]
+---@field returnGear fun(unit: PlayerUnit): integer
+---@field worksUnseen fun(unit: PlayerUnit): boolean
+---@field harvestableIn fun(systemId: integer): integer[], boolean
+---@field around fun(systemId: integer, jumps: integer): { id: integer, jumps: integer }[]
+---@field harvestSite fun(unit: PlayerUnit): integer, integer
+---@field route fun(unit: PlayerUnit)
+---@field dangerOf fun(unit: PlayerUnit): integer
+---@field ambushChance fun(hostility: integer): number
+---@field isAway fun(unit: PlayerUnit): boolean
 local PlayerForces = {
     --- The galaxy's map, set by the game (harvesters' trips out)
     ---@type Galaxy|nil
@@ -40,7 +85,7 @@ local PlayerForces = {
     owed = 0,
 }
 
----@class PlayerUnitLedgerEntry
+---@class (exact) PlayerUnitLedgerEntry
 ---@field time number simTime of the event
 ---@field kind string "sale" | "deposit" | "trade" | "buy" | "shift" | "wage"
 ---@field text string human-readable description
@@ -48,7 +93,7 @@ local PlayerForces = {
 ---@field units integer|nil cargo units involved
 ---@field value number|nil estimated credit value of deposited cargo
 
----@class PlayerUnit
+---@class (exact) PlayerUnit
 ---@field id integer
 ---@field kind string one of PlayerForces.Kind
 ---@field name string
@@ -119,7 +164,7 @@ function PlayerForces.isValidKind(kind)
 end
 
 ---@param kind string
----@return table<string, unknown>|nil
+---@return PlayerForceKindConfig|nil
 function PlayerForces.configOf(kind)
     local c = cfg()
     local v = c and c[kind] or nil

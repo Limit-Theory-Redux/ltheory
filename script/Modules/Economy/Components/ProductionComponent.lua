@@ -4,7 +4,7 @@ local Productions = require("Shared.Registries.Productions")
 --- What a station makes: the recipes it runs and how far along each one is.
 --- `ProductionSystem` takes the inputs out of the station's `Stock` when a
 --- run starts and puts the outputs in when it finishes.
----@class ProductionLine
+---@class (exact) ProductionLine
 ---@field id integer
 ---@field progress number
 ---@field running boolean

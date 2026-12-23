@@ -9,11 +9,11 @@ local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
 --- materials — including recursive sub-recipe dependencies for multi-step
 --- ship and module builds — compared live against the docked station's hangar
 --- and the player's ship cargo hold.
----@class ShoppingListEntry
+---@class (exact) ShoppingListEntry
 ---@field recipeId integer
 ---@field qty integer
 
----@class ShoppingListNeed
+---@class (exact) ShoppingListNeed
 ---@field item ItemDefinition
 ---@field needed integer
 ---@field have integer
@@ -21,13 +21,13 @@ local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
 ---@field direct integer
 ---@field isIntermediate boolean
 
----@class ShoppingListSummary
+---@class (exact) ShoppingListSummary
 ---@field items table<integer, ShoppingListNeed>
 ---@field list ShoppingListNeed[]
 ---@field relevantRecipes table<integer, boolean>
 ---@field totalMissingTypes integer
 
----@class ShoppingList
+---@class (exact) ShoppingList
 ---@field entries ShoppingListEntry[]
 ---@field version integer
 local ShoppingList = {

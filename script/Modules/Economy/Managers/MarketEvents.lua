@@ -11,7 +11,7 @@ local Loaded = require("Shared.Helpers.Loaded")
 ---
 --- An event eases in and out (`ramp` of its time each way), and is posted as
 --- news to a player within `newsRange` jumps.
----@class MarketEventKindConfig
+---@class (exact) MarketEventKindConfig
 ---@field id string
 ---@field groups string[]
 ---@field factor number[]
@@ -22,7 +22,7 @@ local Loaded = require("Shared.Helpers.Loaded")
 ---@field count integer[]
 ---@field offscreenOnly boolean|nil
 
----@class MarketEventsConfig
+---@class (exact) MarketEventsConfig
 ---@field interval number[]
 ---@field maxActive integer
 ---@field range integer
@@ -36,7 +36,7 @@ local Loaded = require("Shared.Helpers.Loaded")
 ---@field worldBoostStep table<string, number>|nil
 ---@field kinds MarketEventKindConfig[]
 
----@class MarketEvents
+---@class (exact) MarketEvents
 ---@field events MarketEvent[]
 ---@field nextId integer
 ---@field timer number|nil
@@ -47,6 +47,7 @@ local Loaded = require("Shared.Helpers.Loaded")
 ---@field warCooldown table<integer, number>
 ---@field lastSystemAt table<integer, number>
 ---@field lastKindAt table<string, number>
+---@field weight fun(event: MarketEvent, now: number): number
 local MarketEvents = {
     events = {},
     nextId = 1,
@@ -83,7 +84,7 @@ function MarketEvents:reset()
     self.lastKindAt = {}
 end
 
----@class MarketEvent
+---@class (exact) MarketEvent
 ---@field id integer
 ---@field kind string
 ---@field systemId integer
@@ -227,7 +228,7 @@ local function formatNames(names)
     return names[1] or "goods"
 end
 
----@class MarketEventWorldSignals
+---@class (exact) MarketEventWorldSignals
 ---@field raidsEligible boolean
 ---@field mults table<string, number>
 ---@field itemsByKind table<string, table<integer, boolean>>
@@ -645,7 +646,7 @@ function MarketEvents:snapshot()
     }
 end
 
----@class MarketEventsSnapshot
+---@class (exact) MarketEventsSnapshot
 ---@field events { id: integer, kind: string, systemId: integer, items: integer[], factor: number, startsAt: number, endsAt: number, title: string, text: string }[]|nil
 ---@field nextId integer|nil
 ---@field timer number|nil

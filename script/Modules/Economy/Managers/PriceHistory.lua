@@ -17,7 +17,7 @@
 ---@field view (number|false)[]|nil
 ---@field viewVersion integer
 
----@class PriceHistory
+---@class (exact) PriceHistory
 ---@field series table<string, table<integer, PriceSeries>>
 ---@field timer number
 ---@field sweepActive boolean

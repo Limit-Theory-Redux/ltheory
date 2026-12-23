@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class QuantityComponent: Component
+---@class (exact) QuantityComponent: Component
+---@field quantity integer
 ---@field lockedQuantity table<Entity, integer> amounts held back, by who holds them
 ---@overload fun(self: QuantityComponent, quantity: integer|nil): QuantityComponent subclass internal
 ---@overload fun(quantity: integer|nil): QuantityComponent subclass external

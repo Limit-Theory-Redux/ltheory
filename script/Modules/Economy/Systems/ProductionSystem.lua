@@ -23,7 +23,9 @@ local Loaded = require("Shared.Helpers.Loaded")
 --- Legacy's durations are in real seconds, from 4 s for a waste recycler to
 --- 4 hours for a station fabricator. `Config.game.production.timeScale`
 --- compresses them so a factory does something visible within a session.
----@class ProductionSystem
+---@class (exact) ProductionSystem
+---@field archetypeProfile fun(archetype: string|nil): { linesMin?: integer, linesMax?: integer, flexBays?: integer, crew?: integer, rentableLines?: integer, budgetMult?: number, factories?: integer, hullworks?: integer, refineries?: integer }
+---@field standingCrew fun(archetype: string|nil): integer
 local ProductionSystem = {}
 
 --- The item group whose outputs never block a line (res/data/items.toml).

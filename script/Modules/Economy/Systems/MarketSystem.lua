@@ -31,14 +31,24 @@ local Loaded = require("Shared.Helpers.Loaded")
 --- nearby systems can be *read* from what was last seen of them
 --- (`MarketIntel`), which is where the price differences worth flying for
 --- show up.
----@class MarketSystem
+---@class (exact) MarketSystem
+---@field player MarketPlayerAccess|nil
+---@field now number|nil
+---@field OrderState { New: string, Open: string, Parked: string, Filled: string, Cancelled: string, Expired: string }
+---@field escrowHolds fun(order: MarketOrder): boolean, string|nil
+---@field transition fun(order: MarketOrder, to: string): boolean
+---@field factionOf fun(key: string): string|nil
+---@field playerRates fun(key: string): { tax: number, fee: number, tariff: number, embargo: boolean, faction: string|nil, doctrineTariff: number|nil, warSurcharge: number|nil }
+---@field parked table<string, MarketOrder[]>
+---@field offscreenTrade table<string, { ore: number, visits: number }>
+---@field wholesaleState WholesaleState
 local MarketSystem = {}
 
----@class MarketPlayerAccess
+---@class (exact) MarketPlayerAccess
 ---@field hangar fun(key: string): StockComponent
 ---@field cargo fun(): StockComponent
 
----@class MarketQuote
+---@class (exact) MarketQuote
 ---@field bid integer|nil
 ---@field ask integer|nil
 ---@field last number|nil
@@ -48,7 +58,7 @@ local MarketSystem = {}
 ---@field volume integer
 ---@field item? ItemDefinition
 
----@class MarketSubmitResult
+---@class (exact) MarketSubmitResult
 ---@field filled integer
 ---@field credits integer
 ---@field fee integer

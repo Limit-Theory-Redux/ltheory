@@ -10,10 +10,14 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 ---   * Overclocked Copies (BPCs): limited-run schematics (e.g. looted from
 ---     bounties or wrecks) that build faster and with a smaller station fee
 ---     (Config.game.progression.copies).
----@class PlayerBlueprints
+---@class (exact) PlayerBlueprints
 ---@field owned table<integer, { runs: integer }>
 ---@field copies table<integer, integer>
 ---@field version integer
+---@field runMargin fun(recipe: ProductionDefinition): number
+---@field licenseCost fun(recipe: ProductionDefinition): integer
+---@field masteryLadder fun(recipe: ProductionDefinition|nil): { tier: string, need: integer, speed: number, fee: number, bonusChance: number }[]
+---@field copyBonus fun(): { speedMult: number, feeMult: number }
 local PlayerBlueprints = {
     owned = {},  -- recipeId -> { runs = integer }
     copies = {}, -- recipeId -> integer (remaining BPC runs)

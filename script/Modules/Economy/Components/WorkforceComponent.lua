@@ -9,7 +9,7 @@ local Component = require("Core.ECS.Component")
 --- `beginTick` / `claim` are how a tick hands the crew out: the station's own
 --- lines claim first (`ProductionSystem`), then what is left goes to the
 --- lines the player has rented (`PlayerFactories`).
----@class WorkforceComponent: Component
+---@class (exact) WorkforceComponent: Component
 ---@field crew integer
 ---@field docked table<NpcRecord, boolean> the NPC records of the workers docked
 ---@field dockedCount integer

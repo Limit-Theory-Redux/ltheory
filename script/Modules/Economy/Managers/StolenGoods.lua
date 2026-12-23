@@ -10,7 +10,14 @@ local Items = require("Shared.Registries.Items")
 --- units (only clean ones are sold); the pirates' fence does, at a cut.
 --- Contraband is always unlawful. A security scan confiscates both from the
 --- hold, except what a smuggler's hold hides (the `hiddenCargo` fit stat).
----@class StolenGoods
+---@class (exact) StolenGoods
+---@field isContraband fun(itemId: integer): boolean
+---@field isIllicit fun(itemId: integer): boolean
+---@field mark fun(stock: StockComponent, itemId: integer, units: integer, now: number)
+---@field hot fun(stock: StockComponent|nil, itemId: integer, now: number): integer
+---@field coolsAt fun(stock: StockComponent|nil, itemId: integer, now: number): number|nil
+---@field sellable fun(stock: StockComponent|nil, itemId: integer, now: number): integer
+---@field scan fun(hold: StockComponent, now: number, hidden?: number): { itemId: integer, units: integer, contraband: boolean }[], { id: integer, units: integer }[]
 local StolenGoods = {}
 
 local function cfg() return Config.game.smuggling end
