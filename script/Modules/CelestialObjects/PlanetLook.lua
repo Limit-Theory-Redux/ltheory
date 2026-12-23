@@ -24,6 +24,15 @@ PlanetLook.KEYS = KEYS
 -- Drawn after the palette's nudge, so that they leave the draws before them as they were.
 local WATER_KEYS = { "rain", "evaporation", "erodibility" }
 PlanetLook.WATER_KEYS = WATER_KEYS
+-- And after those, for the same reason: its loose rocks and its weather.
+local GROUND_KEYS = { "rocks", "rocksRough", "rainy", "dusty", "misty" }
+PlanetLook.GROUND_KEYS = GROUND_KEYS
+
+-- The top of a world's air, in its scale heights (include/scattering2's `kAirHeights`): 1 / 160000 of its density
+-- at the surface.
+local AIR_HEIGHTS = 12
+-- The highest an air's top may reach (radii): within its shell's mesh.
+local AIR_TOP = 1.45
 
 local Styles = { Terrain = 0, Bands = 1, Deck = 2 }
 PlanetLook.Styles = Styles
@@ -87,8 +96,30 @@ function PlanetLook.draw(rng, rules, context, label)
         local rule = rules[key]
         look[key] = tonumber(rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)) or 0
     end
-    look.atmoScale = 1.1
+    for _, key in ipairs(GROUND_KEYS) do
+        local rule = rules[key]
+        look[key] = tonumber(rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)) or 0
+    end
+    -- What its air is made of (grams a mole; an Earth's 29), which its rules may give.
+    look.airMass = tonumber(rules.airMass and RuleEvaluator.evaluate(rng, rules.airMass, context,
+        (label or "look") .. ".airMass")) or 29
+    PlanetLook.setAir(look, 1, 1, context and context:get("temperature") or 288)
+    -- Its radius in Earth radii, which sizes its ground's detail in metres (include/planet_height's
+    -- `PlanetSurface.size`): an Earth's until its maker gives the body's own.
+    look.earthRadii = 1
     return look
+end
+
+---Sets how high a body's air reaches (`look.atmoScale`, its top in the body's radii), by its scale height: the
+---height over which it thins to 1 / e, RT / Mg (an Earth's about 8 km). A cold or heavy air on a large world lies
+---thin along its ground, a light one on a small moon stands high over it.
+---@param look PlanetLookValues
+---@param radii number the body's radius (Earth radii)
+---@param gravity number at its surface (g)
+---@param temperature number K
+function PlanetLook.setAir(look, radii, gravity, temperature)
+    local metres = 8.314 * temperature / (look.airMass * 1e-3 * gravity * 9.81)
+    look.atmoScale = math.min(1 + AIR_HEIGHTS * metres / (radii * 6.371e6), AIR_TOP)
 end
 
 ---A look under no air: no sky, haze or clouds (a world whose atmosphere its star stripped, or that

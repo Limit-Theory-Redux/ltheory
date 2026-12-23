@@ -25,6 +25,12 @@ vec2 texelAt(ivec2 ij) {
   return texelFetch(terrainAtlas, ivec2(drawUser[1].xy) + ij + ivec2(kBorder), 0).xy;
 }
 
+// The sky's share the ground of the texel `t` sees past the terrain round it (gen/terrain_sky: the morph's low 5
+// bits).
+float skyShareOf(vec2 t) {
+  return float(floatBitsToUint(t.y) & 31u) / 31.0;
+}
+
 // Vertex `ij`'s offset from the patch's centre on the sphere, and its direction.
 vec3 offsetAt(ivec2 ij, out vec3 dir) {
   return terrainOffset(int(drawUser[4].w), drawUser[5].zw, drawUser[3].w, drawUser[1].z, ij, dir);
@@ -64,6 +70,30 @@ vec3 placeAt(ivec2 ij, float morph) {
   vec3 fine, coarse;
   groundAt(ij, fine, coarse);
   return mix(fine, coarseAt(ij), morph);
+}
+
+// How far a vertex whose parent's ground is `coarse` has moved there, by its distance from the eye: the same for
+// both patches at an edge.
+float morphAt(vec3 coarse) {
+  float dist = length(drawUser[3].xyz + mat3(mWorld) * coarse);
+  return saturate((dist - drawUser[2].z) / max(drawUser[2].w - drawUser[2].z, 1e-9));
+}
+
+vec3 drawnAt(ivec2 ij) {
+  vec3 fine, coarse;
+  groundAt(ij, fine, coarse);
+  coarse = coarseAt(ij);
+  return mix(fine, coarse, morphAt(coarse));
+}
+
+// The ground drawn at the place `g` over the grid (vertices), on the triangle there: its quads are split from
+// their first corner to their last.
+vec3 drawnGround(vec2 g) {
+  ivec2 ij = ivec2(clamp(floor(g), vec2(0.0), vec2(drawUser[1].z - 1.0)));
+  vec2 f = g - vec2(ij);
+  vec3 first = drawnAt(ij), last = drawnAt(ij + ivec2(1));
+  vec3 side = drawnAt(ij + (f.x > f.y ? ivec2(1, 0) : ivec2(0, 1)));
+  return first * (1.0 - max(f.x, f.y)) + last * min(f.x, f.y) + side * abs(f.x - f.y);
 }
 
 #endif

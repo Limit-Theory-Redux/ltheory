@@ -3,7 +3,10 @@
 -- hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo hold, Fleets,
 -- Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global market, Data &
 -- intel, Cartographic Agency), drawing each for a while, and checks that each draws (no Lua error ends
--- the run) and shows what it should; the Loadout screen draws a mount's card, the reactor's and the
+-- the run), fits the window at the layout's scale (so the docked frame keeps one scale from screen to
+-- screen) and shows what it should; the Contracts screen is drawn with a patrol taken, so its panel
+-- shows over the list, and a long message in the top strip; the Factions screen with more factions than
+-- it has room for, one with a long name; the Loadout screen draws a mount's card, the reactor's and the
 -- mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon group and
 -- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
@@ -40,7 +43,10 @@ local PlayerOperations    = require('Modules.Player.Managers.PlayerOperations')
 local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem')
 local PlayerReports       = require('Modules.Player.Systems.PlayerReportsSystem')
 local AccountManager      = require('Modules.Economy.Managers.AccountManager')
+local FactionManager      = require('Modules.Factions.Managers.FactionManager')
+local FactionComponents   = require('Modules.Factions.Components')
 local ProjectManager      = require('Modules.Projects.Managers.ProjectManager')
+local ProjectSystem       = require('Modules.Projects.Systems.ProjectSystem')
 local DamageEvents        = require('Shared.Helpers.DamageEvents')
 local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
@@ -70,6 +76,10 @@ local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts"
     "Project reports", "Ship overview", "Loadout", "Global market", "Data & intel", "Cartographic Agency" }
 -- The test's own moves for the operation's report: a harbour fee its ship pays, a contractor its step pays.
 local FEE, CONTRACTOR = 25, 40
+-- The factions the test adds for the Factions screen: more than its list and relations have room for,
+-- the first with a long name and three sworn to it.
+local EXTRA_FACTIONS = 24
+local LONG_NAME = "The Most Serene and Ever-Expanding Mercantile Consortium of the Outer Reaches"
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -96,6 +106,56 @@ function DockedScreensTest:loadoutCards(frame)
     if frame == 23 then self:check(Loadout.selected() == "internal.1", "the loadout lists the reactor") end
     if frame == 24 then Loadout.select("mining-laser") end
     if frame == 34 then self:check(Loadout.selected() == "mining-laser", "the loadout lists the mining laser") end
+end
+
+---A patrol open to the player, or nil.
+local function openPatrol()
+    for _, row in ipairs(PlayerContracts:open()) do
+        if row.kind == "patrol" then return row end
+    end
+end
+
+---The Contracts screen with a contract taken, so the panel for it shows over the list: a patrol (the
+---yard's Guard posts one once the project clock has planned and stepped it, so the test runs the clock
+---when none is open yet), given up again before the next screen.
+function DockedScreensTest:takenContract(frame)
+    if frame == 2 then
+        -- A message as long as a contract's, in the top strip beside the prices: the prices give way to it.
+        DockedScreen.notify("Contract taken: Deliver Transparent Aluminum to Parts Factory 1: +13 a unit")
+        for _ = 1, 2 do
+            if not openPatrol() then ProjectSystem:check() end
+        end
+        local patrol = openPatrol()
+        self:check(patrol ~= nil and PlayerContracts:accept(patrol), "a patrol is taken")
+    end
+    if frame == SCREEN_FRAMES - 2 then PlayerContracts:abandon() end
+end
+
+---The Factions screen with more factions than it has room for: its lists scroll and the long name is
+---cut, so it still fits the window (checked on its last frames, as every screen is).
+function DockedScreensTest:manyFactions(frame)
+    if frame ~= 2 then return end
+    local before = #FactionManager:all()
+    local liege
+    for i = 1, EXTRA_FACTIONS do
+        local name = i == 1 and LONG_NAME or string.format("Test Kingdom %d", i)
+        local faction = FactionManager:create({ type = Enums.FactionType.Kingdom, name = name, seed = i })
+        if i == 1 then
+            liege = faction
+        elseif i <= 4 then
+            faction:add(FactionComponents.Allegiance(liege.id, LONG_NAME, 0.6))
+        end
+    end
+    self:check(#FactionManager:all() == before + EXTRA_FACTIONS, "the test's factions are added")
+end
+
+---The screen fits the window at the scale the layout asks for, so the docked frame doesn't shrink for
+---it: every screen shows at the same scale.
+---@param name string
+function DockedScreensTest:checkFits(name)
+    local fits, w, h = DockedScreen.fits()
+    if not fits then Log.Warn("DockedScreens: the %s screen asks for %.0f x %.0f design pixels", name, w, h) end
+    self:check(fits, "the " .. name .. " screen fits the window")
 end
 
 ---The Fleets screen: the two ships put in groups (1 both, 3 the fighter), then the popup for an order the
@@ -367,7 +427,7 @@ function DockedScreensTest:setUpDocked()
     task.station, task.budget = self.yard.id, 500
     if hauler then PlayerOperations:toggleShip(task, hauler.ship) end
     self.run = PlayerOperations:start(PlayerOperations:newOperation(task))
-    require('Modules.Projects.Managers.ProjectManager'):create({ kind = "Guard", ownerId = self.yard.id,
+    ProjectManager:create({ kind = "Guard", ownerId = self.yard.id,
         takers = "anyone", target = { station = self.yard.id } })
     self:check(self.run ~= nil and hauler ~= nil, "an operation naming the hauler starts")
     self.screenIndex = 0
@@ -457,11 +517,14 @@ end
 function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Loadout" then self:loadoutCards(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Fleets" then self:fleetsPopup(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Contracts" then self:takenContract(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Factions" then self:manyFactions(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Shipyard" then self:shipyardAsk(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Global market" then self:sellCourse(self.stepFrames % SCREEN_FRAMES) end
     if self.stepFrames % SCREEN_FRAMES ~= 1 then
-        if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then
-            self.shotPending = SCREENS[self.screenIndex]
+        if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 then
+            if SHOTS then self.shotPending = SCREENS[self.screenIndex] end
+            self:checkFits(SCREENS[self.screenIndex])
         end
         return
     end

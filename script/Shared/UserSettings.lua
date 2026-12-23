@@ -95,6 +95,7 @@ local defaults = {
         bloom               = Config.render.postFx.bloom.enable,
         smoothing           = Config.render.postFx.fxaa.enable,
         filmGrain           = Config.render.postFx.film.enable,
+        localExposure       = Config.render.postFx.autoExposure.localExposure.enable,
         textureQuality      = Config.render.general.textureQuality,
         effectQuality       = Config.render.general.effectQuality,
         volumeQuality       = Config.render.general.volumeQuality,
@@ -235,11 +236,12 @@ function UserSettings.applyBrightness()
     Config.render.postFx.tonemap.exposure = baseExposure * 2 ^ ((brightness - 0.5) * 2)
 end
 
----Bloom, Smoothing (FXAA) and Film Grain on or off: the renderer checks them every frame.
+---Bloom, Smoothing (FXAA), Film Grain and Local Exposure on or off: the renderer checks them every frame.
 function UserSettings.applyPostFx()
     Config.render.postFx.bloom.enable = GameState.render.bloom
     Config.render.postFx.fxaa.enable = GameState.render.smoothing
     Config.render.postFx.film.enable = GameState.render.filmGrain ~= false
+    Config.render.postFx.autoExposure.localExposure.enable = GameState.render.localExposure ~= false
 end
 
 ---The Look setting (Config.render.looks) onto the post-processing and lighting configs; LTHEORY_LOOK, when
@@ -310,7 +312,8 @@ local groups = {
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "panini" }, { "render", "brightness" },
         { "render", "spaceHaze" }, { "render", "look" },
-        { "render", "bloom" }, { "render", "smoothing" }, { "render", "filmGrain" }, { "render", "textureQuality" },
+        { "render", "bloom" }, { "render", "smoothing" }, { "render", "filmGrain" }, { "render", "localExposure" },
+        { "render", "textureQuality" },
         { "render", "effectQuality" }, { "render", "volumeQuality" }, { "render", "asteroidDetail" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },
         { "render", "speedAberration" }, { "render", "speedVignette" },

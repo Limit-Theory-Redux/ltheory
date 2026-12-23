@@ -192,6 +192,21 @@ function Style.cell(text, width, size, color, face, h, height)
     Gui:endContainer()
 end
 
+---Adds a text that takes what its row leaves and asks for no width (see `Style.rect`): a long one is
+---cut at the row's edge rather than widening the row.
+---@param text string
+---@param size number
+---@param color Color|nil
+---@param face string|nil
+function Style.cutText(text, size, color, face)
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(0)
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Style.text(text, size, color, face)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+end
+
 ---Adds a text broken into lines no wider than `width`, between words.
 ---@param text string
 ---@param size number
@@ -240,6 +255,18 @@ function Style.rect(width, height, color)
     Gui:setBackgroundColor(color)
 end
 
+---The room a border `width` pixels wide takes, in design pixels, at `scale` (screen pixels per design
+---pixel; the current container's by default): HmGui draws a border in whole screen pixels, at least
+---one, so at a scale under 1 it takes more than its width. Count it where a border sits outside a
+---fixed size.
+---@param width number
+---@param scale number|nil
+---@return number
+function Style.borderSize(width, scale)
+    scale = scale or Gui:containerScale()
+    return math.max(1, math.floor(width * scale + 0.5)) / scale
+end
+
 ---Adds a horizontal rule across the parent.
 ---@param color Color|nil
 function Style.rule(color)
@@ -282,21 +309,30 @@ end
 ------------------------------------------------------------------------------
 -- Panels
 
----Sets the size of the widget just begun: a number is pixels, nil stretches along that axis.
----@param width number|nil
----@param height number|nil
+---Sets the size of the widget just begun: a number is pixels, nil stretches along that axis and false
+---leaves it the size of its content.
+---@param width number|false|nil
+---@param height number|false|nil
 local function sizeOrStretch(width, height)
-    if width then Gui:setFixedWidth(width) else Gui:setHorizontalAlignment(AlignHorizontal.Stretch) end
-    if height then Gui:setFixedHeight(height) else Gui:setVerticalAlignment(AlignVertical.Stretch) end
+    if width then
+        Gui:setFixedWidth(width)
+    elseif width == nil then
+        Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    end
+    if height then
+        Gui:setFixedHeight(height)
+    elseif height == nil then
+        Gui:setVerticalAlignment(AlignVertical.Stretch)
+    end
 end
 
 Style.sizeOrStretch = sizeOrStretch
 
 ---Begins a panel: a bordered glass box with its top-left corner cut off, whose children fill its
----width, top to bottom. `width` and `height` are pixels, or nil to take what the parent leaves.
----End it with `Style.endPanel`.
----@param width number|nil
----@param height number|nil
+---width, top to bottom. `width` and `height` are pixels, nil to take what the parent leaves, or false
+---to fit the content. End it with `Style.endPanel`.
+---@param width number|false|nil
+---@param height number|false|nil
 function Style.beginPanel(width, height)
     Gui:beginStackContainer()
     sizeOrStretch(width, height)
@@ -359,6 +395,80 @@ function Style.columnHeads(columns, paddingX)
     end
     Gui:endContainer()
     Style.rule()
+end
+
+------------------------------------------------------------------------------
+-- Lists
+
+-- Each list by its id: the rows scrolled past, how many rows it has and how many it has room for.
+local lists = {}
+-- Rows a wheel notch scrolls; the height of a list's foot.
+local WHEEL_ROWS = 3
+local LIST_FOOT_H = 30
+
+---Begins a list of `count` rows, each `rowH` high with its rule; add rows `first` to `last`, then end
+---it with `Style.endList`. The list takes the height its parent leaves (or `rows` rows' worth) and asks
+---for none, so a long list never makes the screen grow: the rows that fit show, and the wheel scrolls
+---through the rest while the mouse is over it.
+---@param id string the list's own name, under which its scroll is kept
+---@param count integer
+---@param rowH number
+---@param rows integer|nil the most rows shown; nil: as many as fit
+---@return integer first, integer last
+function Style.beginList(id, count, rowH, rows)
+    local list = lists[id] or { scroll = 0 }
+    lists[id] = list
+    Gui:beginVerticalContainer()
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+    if rows then
+        Gui:setFixedHeight(math.min(count, rows) * rowH)
+        list.room = rows
+    else
+        -- Fixed at 0, which stretching overrides (see `Style.rect`): it takes what is left and asks for
+        -- nothing. Its height is last frame's, none on its first, when every row is added (and clipped).
+        Gui:setFixedHeight(0)
+        Gui:setVerticalAlignment(AlignVertical.Stretch)
+        local height = Gui:containerSize().y / Gui:containerScale()
+        list.room = height > 0 and math.max(1, math.floor(height / rowH)) or count
+    end
+    if list.room < count and Gui:isMouseOver(FocusType.Scroll) then
+        local wheel = Input:mouse():scroll().y
+        if wheel > 0 then
+            list.scroll = list.scroll - WHEEL_ROWS
+        elseif wheel < 0 then
+            list.scroll = list.scroll + WHEEL_ROWS
+        end
+    end
+    list.scroll = math.max(0, math.min(count - list.room, list.scroll))
+    list.count = count
+    return list.scroll + 1, math.min(count, list.scroll + list.room)
+end
+
+---Ends a list begun with `Style.beginList`. When not every row shows, a foot under it says which do,
+---with buttons to page through them.
+---@param id string
+function Style.endList(id)
+    Gui:endContainer()
+    local list = lists[id]
+    if list.room >= list.count then return end
+    local last = math.min(list.count, list.scroll + list.room)
+    Style.rule()
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(LIST_FOOT_H)
+    Gui:setPadding(16, 0)
+    Gui:setSpacing(8)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    local shown = string.format("%d–%d of %d · the wheel scrolls", list.scroll + 1, last, list.count)
+    Style.text(shown, 11, Style.Color.Ink3, Style.Font.Regular)
+    Style.fill()
+    if Style.iconButton(Style.Icon.ArrowUp, 24, list.scroll > 0 and Style.Button.Plain or Style.Button.Off) then
+        list.scroll = math.max(0, list.scroll - list.room)
+    end
+    if Style.iconButton(Style.Icon.ArrowDown, 24, last < list.count and Style.Button.Plain or Style.Button.Off) then
+        list.scroll = list.scroll + list.room
+    end
+    Gui:endContainer()
 end
 
 ------------------------------------------------------------------------------

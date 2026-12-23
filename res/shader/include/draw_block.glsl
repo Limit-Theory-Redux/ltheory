@@ -1,3 +1,6 @@
+#ifndef include_draw_block
+#define include_draw_block
+
 /* -- Draw block (group 2) -------------------------------------------------------
    Per-draw data of scene meshes, std140, written into the uniform ring for
    every drawn mesh by `SceneList:submit` and bound as the first block of
@@ -24,3 +27,5 @@ layout(std140) uniform DrawBlock {
     vec4 drawScale;        // x = uniform scale, y = fade
     vec4 drawUser[7];      // material-defined per-draw values
 };
+
+#endif
