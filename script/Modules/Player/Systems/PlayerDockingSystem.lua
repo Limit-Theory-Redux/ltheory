@@ -39,6 +39,11 @@ function PlayerDockingSystem:registerVars()
     -- Seconds between looks for a station in reach.
     self.scanS = 0.25
     self.untilScan = 0
+    -- The station that last turned the player away (`Reputation:refusal`), why, and when it was told
+    -- (seconds of play): told again no sooner than `refusalNoticeS`.
+    self.refusedAt, self.refusedWhy, self.refusalToldAt = nil, nil, -math.huge
+    self.refusalNoticeS = 30
+    self.clock = 0
 end
 
 function PlayerDockingSystem:registerEvents()
@@ -83,11 +88,13 @@ function PlayerDockingSystem:onPreSim(e)
         DockingSystem:release(ship)
     end
     self.lastPhase = phase
+    self.clock = self.clock + e:deltaTime()
     if phase == nil then
         self.untilScan = self.untilScan - e:deltaTime()
         if self.untilScan <= 0 then
             self.untilScan = self.scanS
             self.inReach = self:findInReach(ship)
+            if self.refusedAt and self.refusedAt ~= self.inReach then self.refusedAt, self.refusedWhy = nil, nil end
             if self.waitingAt then
                 -- Out of reach, the wait ends; in reach, the ask is made again.
                 if self.inReach ~= self.waitingAt then self.waitingAt = nil else self:dock() end
@@ -126,6 +133,20 @@ function PlayerDockingSystem:dock()
     if not ship or not station or not Registry:hasEntity(station) or DockingSystem:phaseOf(ship) then
         return false
     end
+    -- A station of a realm the player stands Hostile with, or is wanted in, turns them away.
+    local why = require("Modules.Factions.Managers.Reputation"):refusal(station)
+    if why then
+        self.waitingAt = nil
+        self.refusedAt, self.refusedWhy = station, why
+        if self.clock - self.refusalToldAt >= self.refusalNoticeS then
+            self.refusalToldAt = self.clock
+            require("Modules.Player.Managers.PlayerFaction"):notify("refusal", "DOCKING REFUSED", nameOf(station),
+                "The station turns you away: " .. why .. ".")
+        end
+        Log.Info("Player: %s refuses docking: %s", nameOf(station), why)
+        return true
+    end
+    self.refusedAt, self.refusedWhy = nil, nil
     -- The player goes before ships still flying in, and is never shut out by ships that only wait in
     -- the ports. Waiting leaves the autopilot flying.
     if not DockingSystem:requestDock(ship, station, true, true) then
@@ -207,6 +228,8 @@ function PlayerDockingSystem:status(dockKey, undockKey)
         return string.format("Docked at %s  ·  %s to undock", nameOf(self:station()), undockKey)
     elseif phase == Enums.DockingPhase.Leaving then
         return "Undocking"
+    elseif self.refusedAt and self.refusedAt == self.inReach then
+        return string.format("%s refuses docking: %s", nameOf(self.refusedAt), self.refusedWhy)
     elseif self.waitingAt then
         return string.format("Waiting for a free port at %s  ·  %s to call off", nameOf(self.waitingAt), undockKey)
     elseif self.inReach then
