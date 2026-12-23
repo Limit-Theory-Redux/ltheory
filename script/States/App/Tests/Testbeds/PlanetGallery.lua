@@ -23,7 +23,9 @@
 -- LTHEORY_PLANET_TOUR_TYPES, if given) close up at each seed of LTHEORY_STAR_SEEDS=<n>,<n>...
 -- (star_<type>_close_<seed>.png) and without what the lens lays over it (.._bare.png: no flare, bloom,
 -- vignette or aberration), from every distance (approach_<type>_<distance>.png) and the occlusion's steps
--- (occlusion_<step>.png); LTHEORY_STAR_CLOSE=1 the close-ups alone. LTHEORY_PLANET_LABELS=0: no text.
+-- (occlusion_<step>.png); LTHEORY_STAR_CLOSE=1 the close-ups alone, LTHEORY_STAR_MOTION=<n> n more pictures
+-- of each as it moves, one every `MOTION_FRAMES` frames (star_<type>_close_<seed>_m<n>.png).
+-- LTHEORY_PLANET_LABELS=0: no text.
 -- LTHEORY_PLANET_TOUR_VIEWS=rings saves a gas giant at its true size with a ring (materialized as the
 -- game does: its band, its rocks and their far dust) of each class in LTHEORY_RING_CLASSES (`RingOptics`;
 -- default dense,faint) from `RING_VIEWS`' sides (ring_<class>_<side>.png), each also without the ring
@@ -82,6 +84,7 @@ local SPACING = 2.7     -- between planet centres
 local GRID_COLUMNS = 5
 local GRID_RES, CLOSE_RES = 512, 1024 -- surface map face sizes
 local TOUR_FRAMES = 20  -- frames a tour view is shown before it is saved
+local MOTION_FRAMES = 6 -- frames between two pictures of a star as it moves
 local TOUR_CLIMATE_FRAMES = 1200 -- frames it waits at most for its worlds' climate maps
 local TOUR_SEEDS = { 1, 2, 3 }
 -- The approach's distances to a star: in AU (`au`) or in its radii from its centre (`radii`); a far one
@@ -689,6 +692,16 @@ function PlanetGalleryTestbed:onPostRender(data)
     Application.onPostRender(self, data)
     if not self.tour then return end
     self.tourFrame = self.tourFrame + 1
+    if self.motion then
+        if self.tourFrame % MOTION_FRAMES > 0 then return end
+        self.motion.at = self.motion.at + 1
+        self:captureSave(string.format("%s/%s_m%03d.png", self.tourDir, self.motion.name, self.motion.at))
+        if self.motion.at >= self.motion.count then
+            self.motion = nil
+            self:nextTourStep()
+        end
+        return
+    end
     -- Saved once its worlds' climate maps have come (`PlanetClimate`), or after a while without them.
     local waiting = (PlanetClimate.busy() or StarGasVolumes:busy()) and self.tourFrame < TOUR_CLIMATE_FRAMES
     -- Each view is a still, not a flight: its exposure is the one the eye settles on for it
@@ -708,7 +721,13 @@ function PlanetGalleryTestbed:onPostRender(data)
             or string.format("%s%s_%s", step.moon and "moon_" or "", step.type, step.view)
         Log.Info("PlanetGallery: %s, exposure x%.2f", name, RenderCoreSystem.starExposure or 1)
         self:captureSave(string.format("%s/%s.png", self.tourDir, name))
-        self:nextTourStep()
+        local count = step.view == "star" and not step.bare and tonumber(os.getenv("LTHEORY_STAR_MOTION")) or 0
+        if count > 0 then
+            self.motion = { name = name, count = count, at = 0 }
+            self.tourFrame = 0
+        else
+            self:nextTourStep()
+        end
     end
 end
 
