@@ -3,6 +3,9 @@
 How ship hulls are made: a registry of hull generators, picked by id, the old ones kept beside the
 new ones (hard-surface, organic, ancient).
 
+Ship kinds are now built as [one body](ship-bodies.md) in their faction's [language](hull-skin.md)
+(the `ship` generator). The registry, the materials, the turrets, the mounts and the big ships below are shared.
+
 ## What there is
 
 Every hull comes through the registry below: the old generators under their own ids beside the new
@@ -100,9 +103,21 @@ full, its plates, smaller than the hull's, would read as a second plating. Where
 pixels across it fades to its mean, so no mosaic of its plates' tones covers a hull seen from afar.
 The legacy `Metal` material (a hull without a generated style, turrets) tiles it the same way.
 
-A ship's paint has its style's livery over it, a second colour in a pattern (`livery`,
-`liveryColor`): countershading for the Industrial style, splinter for the Ancient, dazzle bands for
-the Crystalline, mottle for the Alien.
+A hull's paint has its style's livery over it, a second colour in a pattern (`livery`, `liveryColor`).
+On a modelled hull (`HullSkin`), a ship's, a station's or a gate's, it is the faction's paint scheme
+(`paintScheme`), laid out over the hull as a whole: on a ship along its length and the same on both
+sides, on a station from its middle to its ends, on a gate round its ring. With the windows (`glowColor` and the language's
+`windows` row) and the outline (the rules' `likes` and `forms`, [ship bodies](ship-bodies.md)) it is
+what tells one faction's works from another's:
+
+| Style | Paint | Scheme | Windows |
+|---|---|---|---|
+| Industrial | Bone grey, oxide orange | Whole sections, a warning band beside each | Warm white, rows of small panes |
+| Crystalline | Pale ceramic, slate blue | Swept slashes | Cold white, long ribbons |
+| Alien | Umber, near black | Its lower side and far ends, in blotches | Pale green pores |
+| Ancient | Gunmetal, oxblood | Its prow and a stripe along its middle; a station's ends and a band round it; a gate's crown | Ember red, tall slits |
+
+On other hulls the pattern is in metres: countershading, splinter, dazzle bands or mottle.
 
 Every hull has an age and an upkeep (`HullMaterials.wearOf`, per draw in `drawUser[2]`), from its
 name (the same hull always looks as old) and its owner's faction kind (the Empire keeps its hulls
@@ -116,6 +131,11 @@ is tinted by heat however a ship is kept, and every hull, the newest too, has la
 of tone. Rust streaks run aft, the way the thrust runs, not down. A turret shares its hull's material
 and wears as its ship does (`wearOf` follows its `Parent`), but its barrels' ends are sooted and
 heat-tinted by its shots in place of the engine soot and the forward wear.
+
+A modelled hull shows its service whatever its upkeep: paint browned by ultraviolet on the side that faced the star
+longest, soot and dust in its corners (its baked occlusion), in clouds over its plates and in streaks, paint flaked to
+primer and metal, rust. Its colours are those of real materials: oxides, grey and bone paints, ceramic, bare metal.
+Bright colour is left to lights and drives.
 
 `Testbeds/HullCloseups` saves close-ups of a fighter and a frigate (`LTHEORY_HULL_KINDS`, `_SHOTS`),
 in other styles (`_STYLES`), at given ages and upkeeps (`_WEARS`, `age:upkeep` pairs) and distances
@@ -137,9 +157,8 @@ from the hull builder's lofts:
   lance, a plasma chamber and nozzle, ion coils, a particle accelerator, railgun rails, an autocannon's
   barrels and drum, a flak bore, arc prongs, a disruptor dish, and rocket, torpedo and swarm launchers.
   A generated weapon looks like the weapon it was generated from (`baseWeaponId`).
-- **Forms.** The form is the style's stations' form: an industrial octagon on a boxy housing, a
-  crystalline hexagon on a faceted spire, an ancient round on a dome, a grown lobe that swells along
-  its tubes.
+- **Forms.** The form is the style's stations' form: an industrial octagon between cheek plates, a
+  crystalline hexagon under fins, an ancient round on terraces, a grown lobe that swells along its tubes.
 - **Accents.** Lenses, coils and emitters are tagged as inlays, so they take the style's accent colour.
 - **Laser tint.** A laser turret's emitters glow in its beam's colour instead: the shared laser look,
   tinted per draw. `TurretLoadoutGenerator:emitterTintOf` takes the colour from its laser profile
@@ -292,7 +311,7 @@ places it about the ship's own axes. Each part's `info` says how it moves:
 
 The angle is found in closed form from the sim clock since the work began, so a part far off is placed only
 when its ship moves. A part is drawn as its ship is: hidden with a hidden (virtual) ship, and left out while the
-ship draws its envelope. A dead ship's parts stay where they were. The gallery moves them all the time with
+ship draws its envelope, its coarsest level. A dead ship's parts stay where they were. The gallery moves them all the time with
 `LTHEORY_GALLERY_WORK=1`.
 
 ### Envelope: level of detail and collision
@@ -301,10 +320,10 @@ The generator also builds an **envelope**: the same zones as blocks and tubes of
 hundred triangles. It is finished with the hull's own move and scale (`finish`'s `center.s`), so the two line
 up. The result returns it twice:
 
-- `lods = { envelope }`: `ShipGenerator` hands it to the ship's render component (`setLods`). The scene
-  collection draws it in place of the hull while the hull's radius covers fewer than
-  `Config.render.lods.px[1]` pixels, with hysteresis. Below the far-dot threshold the dot takes over, cross-faded
-  as for every body.
+- `lods = { shape, envelope }`: the hull's shape without its surface's detail ([Hull surfaces](hull-skin.md)),
+  then the envelope. `ShipGenerator` hands them to the ship's render component (`setLods`). The scene
+  collection draws each in place of the hull while the hull's radius covers fewer than `lodPx`'s pixels, with
+  hysteresis. Below the far-dot threshold the dot takes over, cross-faded as for every body.
 - `collision = envelope`: the ship's convex decomposition is built from it, not from the full hull, so a big
   design's collision is cheap to build and step.
 
