@@ -8,6 +8,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local HullClasses = require("Shared.Economy.HullClasses")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SimClock = require("Shared.Helpers.SimClock")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -272,7 +273,7 @@ function SiteSystem:makePiece(site, i, piece, state, middle)
         local WreckSystem = require("Modules.Salvage.Systems.WreckSystem")
         local kindName = piece.ship or "Hauler"
         local kind = ShipKinds[kindName] or ShipKinds.Hauler
-        local hull = kind.hull or Enums.ShipHulls.Solo
+        local hull = HullClasses:sizeOf(kind.name)
         local generation = piece.ship and HullStyleDefs.generationOf(styleOf(piece.style), kind.style or kind.name) or nil
         local field
         if piece.what == "broken" then

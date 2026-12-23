@@ -1,17 +1,23 @@
 -- The target panel, at the bottom right: a hologram circle that fills in as
--- the sensor learns more, like the HUD vision's target panel. Static without a
--- contact, a yellow blob at T1, its icon at T2, its hologram (Render/Hologram)
--- with its shields (the ring's lit arc), power and activity at T3: a ship
--- side on, nose up, a station from the front right. Brighter at T4 with what
--- the full scan read beside it, a ship turned to show how it lies relative to
--- you. Anything without a hologram (not a ship or a station, or no mesh yet)
--- shows a wireframe of its kind. A scan's progress runs round the rim; the
--- echo fills a meter under it with a notch for T3 and one for T4; chevrons ask
--- to get closer when it's too weak to read more; ripples show the target hears
--- the scan.
+-- the sensor learns more, like the HUD vision's target panel. The panel is the
+-- target's health: icons and standing colours stay out of it until T3 brings
+-- the hologram. Static without a contact, a yellow blob at T1, faint static at
+-- T2, its hologram (Render/Hologram) with its shields (the ring's lit arc),
+-- power and activity at T3: a ship side on, nose up, a station from the front
+-- right. Brighter at T4 with what the full scan read beside it, a ship turned
+-- to show how it lies relative to you. Anything without a hologram (not a
+-- ship or a station, or no mesh yet) shows a wireframe of its kind. Above the
+-- panel: the distance from T1; from T2 its icon in its standing colour, its
+-- class, and its standing; from T3 its name. Under it from T3, a ship's or a
+-- station's shield and hull as numbers, as on your ship's panel. A scan's
+-- progress runs round the rim; the echo fills a meter under it with a notch
+-- for T3 and one for T4; chevrons ask to get closer when it's too weak to read
+-- more; ripples show the target hears the scan.
 
 local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorText = require("Modules.Sensors.SensorText")
+local HullIconDefs = require("Shared.Definitions.HullIconDefs")
+local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 local TargetHologram = require("UI.HmGui.Components.Hud.Sensor.TargetHologram")
 
@@ -19,9 +25,23 @@ local DEG, STALE_FULL, clamp = Style.DEG, Style.STALE_FULL, Style.clamp
 local contactColor, hullIcon = Style.contactColor, Style.hullIcon
 
 local PANEL = { x = 1720, y = 858, r = 128 } -- the HUD vision's target panel
-local PANEL_ICON, PANEL_BLOB, MERGED_PANEL_BLOB = 84, 36, 46
+local PANEL_BLOB, MERGED_PANEL_BLOB = 36, 46
 local ECHO_METER = { from = 158.4, sweep = 43.2, gap = 16 } -- the echo meter's arc under the panel (degrees, 0 = up)
 local ACTIVITY_ICONS = { thrust = "flame", firing = "aim", cloak = "eyeOff" }
+-- The title's two lines over the panel (baselines above its top) and their text sizes.
+local TITLE = { first = 40, second = 22, size = 13, small = 12, icon = 13 }
+-- The shield and hull under the panel: your ship's panel's heights and sizes, further apart, clear of
+-- the echo meter's notches.
+local READOUT = { gap = 25, dx = 80, label = 11, value = 23 }
+-- The kinds that have a standing, and shield and hull numbers under the panel.
+local HAS_STANDING = { ship = true, station = true }
+
+--- A hull size icon's class, as words: "Medium hull", "Very large hull".
+local CLASS_NAMES = {}
+for name, hull in pairs(Enums.ShipHulls) do
+    local words = name:gsub("(%l)(%u)", "%1 %2"):lower()
+    CLASS_NAMES[HullIconDefs.byHull[hull]] = words:sub(1, 1):upper() .. words:sub(2) .. " hull"
+end
 
 --- The hologram stand-in: a wireframe per kind, in radii of the panel's
 --- figure (y down), with a few lines inside. `round` draws a circle first.
@@ -176,7 +196,7 @@ end
 --- what it is, in its colour, brighter at T4.
 local function drawWireframe(ctx, seen, col)
     local style, o, ghost, stale, read = ctx.style, seen.o, seen.ghost, seen.stale, seen.read
-    local class = "class" .. (seen.icon and seen.icon.shape or 1)
+    local class = "class" .. (seen.icon and seen.icon.group or 1)
     local sil = SILHOUETTES[o.kind] or SILHOUETTES[class] or SILHOUETTES.class2
     local bright = ghost and 0.5 or stale and 0.7 or read >= 4 and 1 or 0.85
     drawSilhouette(ctx.painter, sil, PANEL.x, PANEL.y, PANEL.r * 0.62, ghost and style.pale or col, bright)
@@ -184,8 +204,8 @@ local function drawWireframe(ctx, seen, col)
 end
 
 --- What it is, as far as it's known: static and a yellow blob at T1 (bigger
---- for several merged), its icon at T2, its hologram at T3 or else its
---- wireframe.
+--- for several merged), fainter static at T2 (what it is shows over the
+--- panel), its hologram at T3 or else its wireframe.
 local function drawFigure(ctx, seen, col)
     local P, x, y, R, clock = ctx.painter, PANEL.x, PANEL.y, PANEL.r, ctx.clock
     local ghost, stale = seen.ghost, seen.stale
@@ -194,8 +214,7 @@ local function drawFigure(ctx, seen, col)
         P.blob(ctx.style.unknown, 1, x + 3 * math.sin(clock * 1.7), y + 2 * math.cos(clock * 1.3),
             seen.contact.reading.count > 1 and MERGED_PANEL_BLOB or PANEL_BLOB)
     elseif seen.read < 3 then
-        P.contactIcon(seen.o, x, y, PANEL_ICON, col, ghost and 0.5 or stale and 0.65 or 0.95,
-            stale and 0.3 or 0.9, seen.icon)
+        staticDots(ctx, x, y, R, 24, ghost and 0.12 or stale and 0.16 or 0.22)
     elseif not TargetHologram.draw(ctx.hud, seen.o, P.X(x), P.Y(y), R * ctx.s, ctx.s,
             { ghost = ghost, stale = stale, read = seen.read, clock = clock, frame = ctx.picture.frame,
                 alpha = ctx.alpha }) then
@@ -249,16 +268,90 @@ local function drawScanLines(ctx)
     end
 end
 
---- The name (once it's known) with its icon, and the distance, where the
---- HUD vision's panel has its title.
+--- What it is, in words: a ship's hull class ("Medium hull"), else its kind
+--- ("Station", "Wreck").
+local function classOf(o, icon)
+    if o.kind == "ship" and icon and CLASS_NAMES[icon] then return CLASS_NAMES[icon] end
+    local kind = SensorModel.kinds[o.kind]
+    return kind and kind.name or o.kind
+end
+
+--- Over the panel, where the HUD vision's panel has its title. At T1 the
+--- distance. From T2 its icon in its colour and its class, and under them its
+--- standing and the distance; from T3 its name instead, with its class moved
+--- to the line under it.
 local function drawTitle(ctx, seen, col)
-    local P, style, o, x, y, R = ctx.painter, ctx.style, seen.o, PANEL.x, PANEL.y, PANEL.r
-    if seen.read >= 3 and o.name then
-        local w = P.textWidth(o.name, 13)
-        P.contactIcon(o, x - w / 2 - 12, y - R - 44, 13, col, seen.ghost and 0.6 or 0.95, 0.5, seen.icon)
-        P.text(o.name, x, y - R - 40, 13, style.core, seen.ghost and 0.6 or 0.95, "center")
+    local P, style, o, x, top = ctx.painter, ctx.style, seen.o, PANEL.x, PANEL.y - PANEL.r
+    local distance = SensorText.distance(seen.contact.distance)
+    if seen.shown < 2 then
+        P.text(distance, x, top - TITLE.second, TITLE.small, style.pale, 0.8, "center")
+        return
     end
-    P.text(SensorText.distance(seen.contact.distance), x, y - R - 22, 12, style.pale, 0.8, "center")
+    local alpha, class = seen.ghost and 0.6 or 0.95, classOf(o, seen.icon)
+    local named = seen.read >= 3 and o.name
+    local first = named and o.name or class:upper()
+    local w = P.textWidth(first, TITLE.size)
+    P.contactIcon(o, x - w / 2 - 12, top - TITLE.first - 4, TITLE.icon, col, alpha, 0.5, seen.icon)
+    P.text(first, x, top - TITLE.first, TITLE.size, style.core, alpha, "center")
+    local second = {}
+    if named then second[#second + 1] = class end
+    if HAS_STANDING[o.kind] then second[#second + 1] = o.standing or "neutral" end
+    second[#second + 1] = distance
+    P.text(table.concat(second, "  ·  "), x, top - TITLE.second, TITLE.small, style.pale, 0.8, "center")
+end
+
+--- The target's shield and hull for the numbers under the panel, 0 to 1: as
+--- they are while what's known is fresh, else as last seen on this panel,
+--- which `hud` keeps per object. Nil where they aren't known (never on the
+--- panel while fresh, or the hull can't be read).
+local function healthOf(hud, seen)
+    local o = seen.o
+    hud.healthSeen = hud.healthSeen or setmetatable({}, { __mode = "k" })
+    local last = hud.healthSeen[o]
+    if seen.stale then
+        if last then return last.shield, last.hull end
+        return nil, nil
+    end
+    if not last then
+        last = {}
+        hud.healthSeen[o] = last
+    end
+    last.shield, last.hull = o.shield or 0, TargetHologram.hullOf(o)
+    return last.shield, last.hull
+end
+
+--- A share as a whole percentage; a dash for none known.
+local function percent(v) return v and string.format("%d%%", math.floor(v * 100 + 0.5)) or "—" end
+
+--- The shield number's colour and alpha: pale while it has shield, else faint.
+local function shieldLook(style, shield, alpha)
+    if shield and shield > 0.001 then return style.pale, alpha end
+    return style.hud, 0.6 * alpha
+end
+
+--- The hull number's colour and alpha: its hologram's colour, blinking below
+--- 25 %; grey and steady while what's known is old; faint when not known.
+local function hullLook(ctx, hull, stale, alpha)
+    if not hull then return ctx.style.hud, 0.6 * alpha end
+    if stale then return ctx.style.pale, alpha end
+    local blink = hull < 0.25 and math.sin(ctx.clock * 9) <= 0 and 0.45 or 1
+    return HologramStyle.hullColor(hull), blink * alpha
+end
+
+--- A ship's or a station's shield and hull under the panel, as on your ship's
+--- panel, fainter while what's known is old.
+local function drawReadouts(ctx, seen)
+    local P, style, x = ctx.painter, ctx.style, PANEL.x
+    local shield, hull = healthOf(ctx.hud, seen)
+    local yl = PANEL.y + PANEL.r + READOUT.gap
+    local yv = yl + READOUT.gap
+    local alpha = seen.ghost and 0.5 or seen.stale and 0.65 or 1
+    P.text("SHIELD", x - READOUT.dx, yl, READOUT.label, style.hud, alpha, "center")
+    P.text("HULL", x + READOUT.dx, yl, READOUT.label, style.hud, alpha, "center")
+    local c, a = shieldLook(style, shield, alpha)
+    P.text(percent(shield), x - READOUT.dx, yv, READOUT.value, c, a, "center")
+    c, a = hullLook(ctx, hull, seen.stale, alpha)
+    P.text(percent(hull), x + READOUT.dx, yv, READOUT.value, c, a, "center")
 end
 
 --- The scan: its progress round the rim, and the echo in a meter under the
@@ -315,7 +408,8 @@ local SensorTargetPanel = {}
 
 --- Draws the target panel for `ctx`: the frame's picture, painter, scale, window
 --- size and clock, `ax`, `ay` (the window pixel that 1080p 0, 0 lands on; at its
---- default place, the bottom right corner's) and `hud`, which keeps the hologram's state.
+--- default place, the bottom right corner's) and `hud`, which keeps the hologram's state
+--- and the shield and hull last seen.
 function SensorTargetPanel.render(ctx)
     local P, seen = ctx.painter, seenOf(ctx.target)
     P.anchor(ctx.ax, ctx.ay)
@@ -330,6 +424,7 @@ function SensorTargetPanel.render(ctx)
     if seen.read >= 3 then
         drawPower(ctx, seen)
         drawActivity(ctx, seen)
+        if HAS_STANDING[seen.o.kind] then drawReadouts(ctx, seen) end
     end
     if seen.ghost then drawScanLines(ctx) end
     drawTitle(ctx, seen, col)

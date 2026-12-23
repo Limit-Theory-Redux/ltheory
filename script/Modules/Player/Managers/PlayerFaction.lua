@@ -106,14 +106,6 @@ function PlayerFaction:whyNot(station)
     return nil
 end
 
----Gives every ship and station the player owns its faction's weapons team.
----@param player Entity
-local function enlistAll(player)
-    for entity, ownership in Registry:view(Economy.Ownership) do
-        if ownership:getOwner() == player.id then FactionManager:enlist(entity) end
-    end
-end
-
 ---Charters the player's faction at `station`, named `name`. In space another faction governs, at peace
 ---with the player, it swears to the governor. Returns the faction, or nil and why not.
 ---@param station Entity
@@ -131,7 +123,8 @@ function PlayerFaction:charter(station, name)
     local membership = player:get(Factions.FactionMembership)
     if membership then membership:setFaction(faction.id) else player:add(Factions.FactionMembership(faction.id)) end
     self.faction = faction.id
-    enlistAll(player)
+    -- Every ship and station the player owns fights for the faction's team now.
+    FactionManager:enlistAll(player)
     local governor = TerritoryManager:governorOf(station)
     if governor and governor ~= faction and not FactionManager:isHostile(faction, governor) then
         local liegeName = governor:get(Factions.Faction):getName()

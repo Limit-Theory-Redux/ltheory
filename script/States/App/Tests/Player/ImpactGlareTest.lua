@@ -8,6 +8,8 @@
 -- - The hits still show: some of the picture is clearly brighter under fire than the same pixels were
 --   without it (the ship and the camera hold still).
 -- - A hit on another ship at a fighting distance bursts as bright as ever (`ImpactGlare`).
+-- - Rocks striking the ship (`DebrisImpact.strike`, as a rubble pocket's do, #992) are held to the same
+--   limits as a weapon's hits; the ship's shield and hull are topped up after each, so it lives.
 --
 --   LTHEORY_GLARE_SHOTS   a folder: a screenshot of each phase, and of its most blown-out frame
 local ffi = require('ffi')
@@ -19,6 +21,9 @@ local ProjectileSystem = require('Modules.Constructs.Systems.ProjectileSystem')
 local ShieldSystem = require('Modules.Constructs.Systems.ShieldSystem')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local ImpactGlare = require('Shared.Helpers.ImpactGlare')
+local DebrisImpact = require('Shared.Helpers.DebrisImpact')
+local Constructs = require('Modules.Constructs.Components')
+local CoreComponents = require('Modules.Core.Components')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class ImpactGlareTest: LimitTheoryRedux
@@ -158,6 +163,16 @@ function ImpactGlareTest:hit(shield)
     -- The hull lies inside its bubble (`ShieldSystem`: 1.6 of its box across, 1.2 along).
     if not shield then reach = reach / 1.5 end
     local at = Position(centre.x + dir.x * reach, centre.y + dir.y * reach, centre.z + dir.z * reach)
+    if self.phase.rock then
+        -- A rubble pocket's rock at its most damaging, then the ship as it was.
+        local defense, health = ship:get(Constructs.Defense), ship:get(CoreComponents.Health)
+        local shieldWas, healthWas = defense and defense:getCurrentShield(), health and health:getCurrentHealth()
+        local impact = Config.render.asteroidDebris.rubble.impact
+        DebrisImpact.strike(ship, impact.maxDamage, at, impact.spark)
+        if defense then defense:setCurrentShield(shieldWas) end
+        if health then health:setCurrentHealth(healthWas) end
+        return
+    end
     ProjectileSystem:spawnImpactEffect(battery, self.weapon.effect.visual, at, shield, ship.id, self.weapon.damage)
 end
 
@@ -165,6 +180,7 @@ local PHASES = {
     { name = "calm" },
     { name = "shield", shield = true },
     { name = "hull", shield = false },
+    { name = "rock", shield = false, rock = true },
 }
 
 function ImpactGlareTest:report(phase)

@@ -28,23 +28,25 @@ local Contracts = {}
 -- Each kind's chip, and how it pays the player.
 local KINDS = {
     haul = { "DELIVERY", C.Holo, "Sell the item to that station's bid: the fee comes on top, a unit." },
-    bounty = { "BOUNTY", C.DownInk, "Destroy the ship: paid to whoever hits it last." },
+    bounty = { "BOUNTY", C.DownInk, "Destroy the ship: the pay is split by the damage each did in its last minute." },
     patrol = { "PATROL", C.Warn, "Take it, then stay by the station for its duration.", true },
     sweep = { "SWEEP", C.Warn, "Take it, then stay at the hotspot for its duration.", true },
     escort = { "ESCORT", C.Warn, "Take it, then keep by the ship until it arrives.", true },
     scout = { "SCOUT", C.Cyan, "Be the first to reach the region." },
-    recover = { "RECOVER", C.Holo, "Find the wreck in the region and sell its cargo there: the fee comes on top, a unit." },
+    recover = { "RECOVER", C.Holo,
+        "Find the wreck in the region and sell its cargo there: the fee comes on top, a unit." },
 }
-local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right }, { "", 110 } }
--- The contracts listed at most: as many as fit under the Hire an escort panel on a 1080 design height.
-local MAX_ROWS = 13
+local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right },
+    { "", 110 } }
+-- A contract's row, without its rule.
+local ROW_H = 50
 
 ---@param ctx DockedContext
 ---@param row PlayerContractRow
 local function contractRow(ctx, row)
     local kind = KINDS[row.kind] or { row.kind:upper(), C.Ink2, "" }
     Gui:beginHorizontalContainer()
-    Gui:setFixedHeight(50)
+    Gui:setFixedHeight(ROW_H)
     Gui:setPadding(16, 0)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Gui:beginStackContainer()
@@ -53,7 +55,7 @@ local function contractRow(ctx, row)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
     Gui:beginVerticalContainer()
-    Style.sizeOrStretch(nil, 50)
+    Style.sizeOrStretch(nil, ROW_H)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.text(row.text, 13, row.playable and C.Ink or C.Ink2, F.Medium)
     Style.text(kind[3], 11, C.Ink3, F.Regular)
@@ -88,8 +90,8 @@ local function contractRow(ctx, row)
     elseif ContractMissions.trackable[row.kind] then
         -- Followed as a mission: the tracker and the map show where to go.
         local tracked = ContractMissions.missionOf(row.project) ~= nil
-        if Style.button(tracked and "TRACKED" or "TRACK", 84, 28, tracked and Style.Button.Off or Style.Button.Plain, 12)
-            and not tracked then
+        local look = tracked and Style.Button.Off or Style.Button.Plain
+        if Style.button(tracked and "TRACKED" or "TRACK", 84, 28, look, 12) and not tracked then
             if ContractMissions.track(row.project, row.kind) then
                 ctx.notify("Tracking: " .. row.text)
             else
@@ -137,7 +139,8 @@ local function myEscort()
     if not ship then return nil, nil end
     for _, project in ipairs(PlayerContracts:own()) do
         local data = ProjectManager:dataOf(project)
-        if data and data.kind == "Escort" and data:isOpen() and data.target and data.target.ward == ship.id then return project, data end
+        local mine = data and data.kind == "Escort" and data:isOpen() and data.target and data.target.ward == ship.id
+        if mine then return project, data end
     end
     return nil, nil
 end
@@ -170,7 +173,8 @@ local function escortPanel(ctx)
         Style.text("PAY", 11, C.Ink3, F.Medium)
         local budget = Look.stepper(hire.budget, { 100, 500 }, 100, 70)
         if budget then hire.budget = budget end
-        local takers = Style.segmented({ { ProjectDefs.Takers.Anyone, "Anyone" }, { ProjectDefs.Takers.Own, "Own ships" } }, hire.takers, nil, 28)
+        local options = { { ProjectDefs.Takers.Anyone, "Anyone" }, { ProjectDefs.Takers.Own, "Own ships" } }
+        local takers = Style.segmented(options, hire.takers, nil, 28)
         if takers then hire.takers = takers end
         Style.fill()
         local canPay = PlayerManager:credits() >= hire.budget
@@ -189,7 +193,7 @@ end
 ---Draws the Contracts screen into the content area.
 ---@param ctx DockedContext
 function Contracts.draw(ctx)
-    -- The contracts to take (patrols, sweeps, escorts) first, so none is past the rows shown; then by pay.
+    -- The contracts to take (patrols, sweeps, escorts) first, so they show without scrolling; then by pay.
     local rows = PlayerContracts:open()
     local function taken(row) return (KINDS[row.kind] or {})[4] and 1 or 0 end
     table.sort(rows, function(a, b)
@@ -205,7 +209,8 @@ function Contracts.draw(ctx)
     takenPanel(ctx)
     escortPanel(ctx)
     Style.beginPanel(nil, nil)
-    local note = playable == #rows and string.format("%d", #rows) or string.format("%d, %d you can take now", #rows, playable)
+    local note = playable == #rows and string.format("%d", #rows)
+        or string.format("%d, %d you can take now", #rows, playable)
     Style.panelHead("Open to you", note)
     if #rows == 0 then
         Gui:beginVerticalContainer()
@@ -213,16 +218,12 @@ function Contracts.draw(ctx)
         Style.wrapped("No contract on the board is open to you right now.", 14, C.Ink2, F.Regular, 700)
         Gui:endContainer()
     else
+        -- As many as fit under the panels above (one taken, Hire an escort); the wheel scrolls the rest.
         Style.columnHeads(COLUMNS)
-        for i = 1, math.min(#rows, MAX_ROWS) do contractRow(ctx, rows[i]) end
-        if #rows > MAX_ROWS then
-            Gui:beginVerticalContainer()
-            Gui:setPadding(16, 10)
-            Style.text(string.format("and %d more", #rows - MAX_ROWS), 12, C.Ink3, F.Regular)
-            Gui:endContainer()
-        end
+        local first, last = Style.beginList("contracts", #rows, ROW_H + 1)
+        for i = first, last do contractRow(ctx, rows[i]) end
+        Style.endList("contracts")
     end
-    Style.fill()
     Style.endPanel()
     Gui:endContainer()
 end

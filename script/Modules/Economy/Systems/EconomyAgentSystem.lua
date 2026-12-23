@@ -20,10 +20,9 @@ local OnboardRefining = require("Modules.Economy.Managers.OnboardRefining")
 local OnboardRecipes = require("Shared.Economy.OnboardRecipes")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
--- The sections' clock: read only while subscribers are profiled.
-local PROFILING = SubscriberProfile.enabled
+-- The sections' clock: read only while subscribers are profiled (which can start after this loads).
 local function clock()
-    return PROFILING and Engine:getTime() or 0
+    return SubscriberProfile.enabled and Engine:getTime() or 0
 end
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local DockingComponents = require("Modules.Docking.Components")
@@ -81,7 +80,7 @@ function EconomyAgentSystem:registerVars()
     self.followEscortS = 600
     -- How long a battle group's ship guards its station before it looks at its post again.
     self.groupGuardS = 300
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("EconomyAgentSystem")
     -- Seconds docked before a trade is done, and before an agent without a job looks again.
     self.serviceS = 6
     self.idleRetryS = 8
@@ -560,8 +559,9 @@ end
 ---Ends the job, whatever is left of it (a mining run ends with it); the agent looks for the next.
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:endJob(agent)
-    local ship = Entity(agent:getEntityId())
-    if Registry:hasEntity(ship) then
+    -- The agent is its captain's: the run and the ore feed are the ship's.
+    local ship = PeopleManager:postOf(Entity(agent:getEntityId()))
+    if ship then
         MiningSystem:finish(ship)
         OnboardRefining.closeFeed(ship)
     end
@@ -953,7 +953,7 @@ function EconomyAgentSystem:endFight(ship, agent)
         agent:addEarnings("patrol", paid)
         PeopleManager:reportEarnings(ship, "patrol", paid)
     end
-    agent.trips = agent.trips + 1
+    agent:finishTrip()
     self:endJob(agent)
 end
 
@@ -997,7 +997,7 @@ function EconomyAgentSystem:sell(ship, agent)
         agent:addEarnings(activity, earned)
         PeopleManager:reportEarnings(ship, activity, earned + fee)
         if sold > 0 then
-            agent.trips = agent.trips + 1
+            agent:finishTrip()
             Log.Debug("[EconomyAgent] %s sold %d %s at %s for %d (contract fee %d)", tostring(ship), sold,
                 itemName(job.itemId), nameOf(job.destination), earned, fee)
         end

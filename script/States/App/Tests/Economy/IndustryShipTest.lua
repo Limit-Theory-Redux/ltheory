@@ -3,7 +3,8 @@
 -- on-board recipes; the captains' planner from hand-made snapshots (an industry ship's run ends at a
 -- buyer of the material, a plain miner's at a buyer of the ore, a miner takes an industry ship's feed bid
 -- when it pays more, an industry ship that holds cargo sells it first); a batch on a spawned ship (the ore
--- stays until it is done, then becomes the material at once, and the captain's run hands over to it); its
+-- stays until it is done, then becomes the material at once, and the captain's run hands over to it); a job
+-- that ends in the middle of its mining run (the run, the ore feed and the ship's controls end with it); its
 -- save record (the batch and its end time come back); and feeding (the job board lists the ship as a
 -- buyer of the ore while it mines and not to haulers, a miner flies to it and hands the ore over for pay,
 -- and a miner whose ship stopped taking ore, or is gone, ends its job and keeps the ore). Logs each failed
@@ -29,6 +30,7 @@ local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local SaveSchema = require('Core.Save.SaveSchema')
 local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local MiningSystem = require('Modules.Economy.Systems.MiningSystem')
+local ControlOwnerSystem = require('Modules.Constructs.Systems.ControlOwnerSystem')
 local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
 local Presence = require('Modules.Presence.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
@@ -248,7 +250,37 @@ function IndustryShipTest:checkBatch()
     if agent.job then EconomyAgentSystem:endJob(agent) end
     refinery.batch = nil
     InventoryManager:remove(inventory, ore, InventoryManager:count(inventory, ore))
+    self:checkJobEndsRun(ship, agent, now)
     hold(ship)
+end
+
+---A job that ends in the middle of its mining run (its owner's order, its buyer lost) ends the run and the
+---ore feed too: the ship's controls are free, for the next run or a docking to claim.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param now number
+function IndustryShipTest:checkJobEndsRun(ship, agent, now)
+    local rock
+    for entity in Registry:view(Economy.Yield) do
+        local rb = entity:get(PhysicsComponents.RigidBody)
+        if rb and rb:getRigidBody() and entity:get(Economy.Quantity) and entity:get(Economy.Item) then
+            rock = entity
+            break
+        end
+    end
+    self:check(rock ~= nil, "the system has a rock to mine")
+    if not rock then return end
+    local item = rock:get(Economy.Item):getItem()
+    agent.job = { kind = "mining", stage = "mine", itemId = item, quantity = 10, source = rock.id,
+        destination = self.station.id, sellPrice = 80, claims = {} }
+    agent.state = State.Mining
+    self:check(MiningSystem:begin(ship, rock, 10, 600, now) and ControlOwnerSystem:isClaimed(ship),
+        "a mining run claims the ship's controls")
+    OnboardRefining.openFeed(ship, Items.RawMaterials.IronOre.id, 1)
+    EconomyAgentSystem:endJob(agent)
+    self:check(MiningSystem:runOf(ship) == nil and not ControlOwnerSystem:isClaimed(ship),
+        "a job that ends in the middle of its run ends the run and gives the controls back")
+    self:check(ship:get(Economy.OnboardRefinery):getFeeding() == nil, "and closes the ore feed")
 end
 
 ---A save record keeps the batch and its end time on the economy's clock, by item name.

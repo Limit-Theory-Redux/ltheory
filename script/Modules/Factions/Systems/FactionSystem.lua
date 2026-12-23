@@ -10,7 +10,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 ---Keeps the factions' relations: they drift back to their baselines over time, and a faction whose
 ---member is hit by another faction's weapons turns against it, and so does its liege
 ---(`AllegianceComponent`), by `liegeShare` of it: a liege takes its sub-factions' side. It gives the weapons the factions'
----hostility rule (`FactionManager:teamsHostile`). Runs at PreSim.
+---hostility rules (`FactionManager:teamsHostile`, `teamsEngage`). Runs at PreSim.
 ---@class FactionSystem
 local FactionSystem = Class("FactionSystem", function(self)
     self:registerVars()
@@ -33,7 +33,9 @@ end
 function FactionSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
-    WeaponCombatSystem.setHostility(function(own, other) return FactionManager:teamsHostile(own, other) end)
+    WeaponCombatSystem.setHostility(function(own, other) return FactionManager:teamsHostile(own, other) end,
+        function(own, other) return FactionManager:teamsEngage(own, other) end)
+    WeaponCombatSystem.setDefence(function(shipId) return FactionManager:attackersOf(shipId) end)
 end
 
 ---@param e EventData
@@ -60,12 +62,17 @@ function FactionSystem:update(dt)
     self.profiler:stop()
 end
 
+---A hit sours the two factions, but not a hunter's on the hunted (`FactionManager:hunting`): that is the
+---law's matter (`LawSystem`), and ends when the bounty is paid. Nor does the fire of a ship that defends
+---itself (`FactionManager:defends`).
 ---@param victim Entity
 ---@param attacker Entity|nil
 function FactionSystem:onHit(victim, attacker)
     local victimFaction = FactionManager:factionOf(victim)
     local attackerFaction = attacker and FactionManager:factionOf(attacker)
     if not victimFaction or not attackerFaction or victimFaction.id == attackerFaction.id then return end
+    if FactionManager:defends(attacker, victim) then return end
+    if FactionManager:hunting(attackerFaction, victimFaction:get(Factions.Faction):getTeam()) then return end
     local key = victimFaction.id .. ":" .. attackerFaction.id
     if self.lastHit[key] and self.time - self.lastHit[key] < self.hitCooldownS then return end
     self.lastHit[key] = self.time

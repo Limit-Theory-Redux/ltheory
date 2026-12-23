@@ -9,6 +9,10 @@
 --   LTHEORY_FOG_SHOT=cloud-behind  the planet seen through its cloud (the cloud between the eye
 --                                  and the planet)
 --   LTHEORY_FOG_SHOT=cloud-front   the planet in front of its cloud
+--   LTHEORY_FOG_SHOT=cloud         a dust cloud whole, from the star's side of it (LTHEORY_FOG_YAW turns
+--                                  the view round it: 90 from the side, 170 nearly toward the star;
+--                                  LTHEORY_FOG_DIST: how far off, in its reach, default 1.7;
+--                                  LTHEORY_FOG_KIND=trojan|wake|collision: the first of that kind)
 --   LTHEORY_FOG_SHOT=rings         a ringed planet across its ring, through the haze
 --   LTHEORY_FOG_SHOT=belt          the player's ship over the system's widest belt (the star's), at
 --                                  its mid radius, looking along it and down onto it
@@ -19,6 +23,8 @@
 --                                  distance, in storm radii; LTHEORY_FOG_STORM_RADIUS=<units> resizes
 --                                  the storm, e.g. past the fog grid's far end as in a large system)
 --
+--   LTHEORY_FOG_SCENARIO=<name>    the star system (default SinglePlanetWithBelt; a star's belt, with
+--                                  its collisions' trails, needs e.g. StandardSolarSystem)
 --   LTHEORY_FOG_PLANET=<n>         the planet (1 first) of the planet shots; default: the first one
 --                                  with what the shot needs (a cloud, a ring)
 --   LTHEORY_FOG_DIST=<k>           the camera's distance, in the planet's radii (haze, rings)
@@ -57,8 +63,9 @@ local orbit = nil
 -- Frames over which the GPU times are averaged and logged.
 local GPU_LOG_FRAMES = 120
 
+local base = Scenarios.find(os.getenv('LTHEORY_FOG_SCENARIO') or "SinglePlanetWithBelt")
 local scenario = {}
-for key, value in pairs(Scenarios.default) do scenario[key] = value end
+for key, value in pairs(base) do scenario[key] = value end
 scenario.name = "Fog Scenes Testbed"
 scenario.economyDensity = 1
 
@@ -103,6 +110,31 @@ local function findRing(game)
             if p == planet and (not PLANET or PLANET == i) then return planet, entity, i end
         end
     end
+end
+
+---A dust cloud whole, seen from the star's side of it.
+local function wholeCloudShot(game)
+    local kind = os.getenv('LTHEORY_FOG_KIND')
+    local ids = {}
+    for id, c in pairs(NebulaCloudSystem.clouds or {}) do
+        if c.entity:isValid() and (not kind or c.kind == kind) then ids[#ids + 1] = id end
+    end
+    table.sort(ids)
+    local star
+    for entity in Registry:view(CelestialComponents.Star) do star = star or entity end
+    if not ids[1] or not star then
+        Log.Warn("[FogScenes] no %s cloud in this system", kind or "dust")
+        return true
+    end
+    local cloud = NebulaCloudSystem.clouds[ids[1]].entity
+    local s, c = posOf(star), posOf(cloud)
+    local dx, dy, dz = s.x - c.x, s.y - c.y, s.z - c.z
+    local l = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local reach = cloud:get(CelestialComponents.NebulaCloud):getBoundingRadius()
+    -- A little above the plane it lies in, so its breadth shows
+    view(game, cloud, dx / l * 0.95, 0.312, dz / l * 0.95, (DIST or 1.7) * reach)
+    Log.Info("[FogScenes] cloud: %s %d of %d, reach %.0f, %.0f from the star", kind or "any", ids[1], #ids, reach, l)
+    return true
 end
 
 local function cloudShot(game)
@@ -228,6 +260,7 @@ end
 
 local SHOTS = {
     ['haze'] = hazeShot,
+    ['cloud'] = wholeCloudShot,
     ['cloud-inside'] = cloudShot,
     ['cloud-behind'] = cloudShot,
     ['cloud-front'] = cloudShot,
@@ -238,7 +271,7 @@ local SHOTS = {
 }
 
 scenario.setup = function(game)
-    if Scenarios.default.setup then Scenarios.default.setup(game) end
+    if base.setup then base.setup(game) end
     local data = game.scenarioData
     data.frames, data.gpu, data.passes = 0, 0, {}
     game.hudHidden = true

@@ -18,6 +18,7 @@ local PeopleManager       = require('Modules.People.Managers.PeopleManager')
 local ProjectMethods      = require('Modules.Projects.Managers.ProjectMethods')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet         = require('Modules.Player.Managers.PlayerFleet')
+local PlayerShipyard      = require('Modules.Player.Managers.PlayerShipyard')
 local PlayerContracts     = require('Modules.Player.Managers.PlayerContracts')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local Game                = require('States.App.LTheoryRedux')
@@ -103,7 +104,7 @@ function PlayerFleetTest:onPreSim(data)
         end
     elseif step == "docking" then
         if not PlayerDockingSystem:isDocked() then return end
-        local offers = PlayerFleet:offers(self.yard)
+        local offers = PlayerShipyard:offers(self.yard)
         if not self.offersChecked then
             self.offersChecked = true
             self:check(#offers == 3, "the shipyard sells haulers, miners and fighters")

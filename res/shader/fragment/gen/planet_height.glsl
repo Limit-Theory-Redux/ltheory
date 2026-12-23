@@ -25,6 +25,7 @@ layout(std140) uniform Params {
   float volcanoes;
   float dunes;
   float lowlands;
+  float earthRadii; // its radius in Earth radii (its detail's sizes in metres, `PlanetSurface.size`)
   float carve;    // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
 };
 
@@ -42,9 +43,9 @@ vec3 faceDir(vec2 f) {
 
 void main() {
   vec3 p = faceDir(rect.xy + uv * rect.zw);
-  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii);
   vec3 base = planetBaseHeight(p, s);
   float plain;
-  base.x = planetChanneled(base.x, p, carve, plain);
+  base.x = planetChanneled(base.x, planetPoint(p), carve, plain);
   outColor = vec4(base.x + (1.0 - plain) * planetDetail(p, base.x, foot, s), base.x, base.z, 0.0);
 }

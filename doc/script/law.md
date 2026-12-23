@@ -4,7 +4,7 @@ Law is left to the factions: a realm wants its space safe, for its own sake and 
 keeps books of who broke its law, with fines and bounties, apart from its standing with each and from
 the relations between factions. Plan: issue #884 (steps L1–L10); this page grows with each step.
 
-**Done: L1, the offence feed and the books; L7, lawlessness in the history.**
+**Done: L1, the offence feed and the books; L7, lawlessness in the history; L2, reputation that matters.**
 
 ## Two axes
 
@@ -58,6 +58,8 @@ stations. Marauders, and space nobody governs, enforce nothing.
   - The report goes in after `reportDelayS`.
   - If every witness is dead by then, nothing is written: killing the witnesses works.
   - An offence nobody saw is never written.
+- **Self-defence** is none: a ship under fire, and those that stand by it, may fire at the attacker
+  (factions.md), the player's own ship included. They do so past the same tolerance.
 - **Cost**: a hit between enemies, most hits of a battle, costs two table lookups (is the pair watched)
   and the walk up to both factions, and makes nothing. A crime's hits cost a lookup of the realm and
   its law, and count in a table the pair keeps. One query per offence. Nothing per ship per frame.
@@ -86,6 +88,56 @@ The books are plain data with no entities, in shared code, and tested headless (
   fine and bounty).
 - **Clocks**: times are economy seconds (`MarketplaceSystem:now()`), saved and continuous across jumps.
 
+## Reputation (L2)
+
+`Reputation` (`Modules/Factions/Managers/Reputation.lua`) reads the player's standing with a realm as
+a level. The levels are data, in `StandingDefs`:
+
+| Level | Standing | Market tax | Docking |
+|---|---|---|---|
+| Hostile | below −0.6 | ×2 | refused |
+| Unfriendly | −0.6 to −0.2 | ×1.5 | yes |
+| Neutral | −0.2 to 0.2 | ×1 | yes |
+| Friendly | 0.2 to 0.6 | ×0.75 | yes |
+| Allied | 0.6 and up | ×0.5 | yes |
+
+- **The realm** is a station's faction's liege, or its faction. Its standing is kept by history faction
+  id. A realm the history doesn't know has no standing: it reads as Neutral and asks for none.
+- **Prices** (owner's answer 8):
+  - The market tax changes for the player and their fleet only: `MarketplaceSystem:standingPercentFor`
+    is levied with the tax. Market prices stay the same for everyone.
+  - The order form shows it as a line of its own beside the market tax, for example "Standing markup
+    +1.0 % (Unfriendly)" or "Standing discount -0.5 % (Friendly)".
+- **Docking** (owner's answer 9):
+  - A station refuses the player at Hostile, or while they are wanted or hunted in its realm
+    (`Reputation:refusal`).
+  - The HUD line gives the reason, and a card tells it at most every 30 s.
+  - A black market (a den's fence) turns no one away.
+- **The player's own stations** (theirs, or a chartered player's faction's) never refuse them and add no
+  standing markup, whatever the player's standing with the liege.
+- **The player's fleet**: the planner's snapshot marks each station that turns the player away
+  (`Refuses`) and each ship of theirs (`Flag.Player`). `JobPlanner`'s `closedTo` then keeps their ships
+  from planning trades there. The stations are looked up only when the player has ships thinking.
+- **Contracts**: security work (patrol, sweep, escort), and a haul or recovery worth `valuableHaul` in
+  fees on the units it still wants, need Friendly standing with the issuer's realm
+  (`Reputation:mayServe`).
+  - The units are the contract's own, so the answer is the same for every ship. A sale is judged on the
+    units wanted before it, so filling a valuable haul in one sale doesn't get around the standing.
+  - It is checked in `ProjectMethods.mayTake` for the player's ships. So the contract is left out of
+    `PlayerContracts:open`, and also pays no fee at a sale or in the order form's estimate.
+  - Security work already taken is paid out whatever the standing is by then.
+  - The player's own contracts, and their faction's, ask for no standing.
+  - The planner's snapshot marks such offers `Barred` (hauls, patrols, sweeps), as it marks stations
+    `Refuses`, so the player's fleet doesn't plan them either.
+- **Standing rises with paid work.** Every contract or bounty paid to the player
+  (`ProjectManager:pay`, `payContract`) raises it by `gainStep` per `gainPer` credits, at most `gainMax`
+  per payment, and the realm's liege by half as much. Money that is the player's own (their projects,
+  their faction's) earns none. Crimes lower it (L1), and so do kills (the live history).
+- **The Factions screen** has a "Your standing" column: the level and the number, and the legal status
+  (fined, wanted or hunted, with the sum).
+
+`Player/ReputationTest` checks all of it in a Galaxy game.
+
 ## Lawlessness in the history (L7)
 
 The law starts from the history. Each system has an `order` and a `piracy` there, and havens and
@@ -98,10 +150,94 @@ pirate realms ([history](history.md#order-and-piracy)):
 
 L8 hands this to the live game and back.
 
+## Police and fines (L3)
+
+An offender a realm wants (a bounty past `wantedBounty`) is **hunted**: the realm's ships treat that
+owner's ships as enemies, whatever the factions' relations.
+
+- **An owner-level override.** `LawSystem` makes `FactionManager.hunts` from the books when a row changes
+  (and every `tickS`): each wanted offender's weapons' teams, hunted by the realm's factions in the
+  system (the realm and those sworn to it, but never the offender's own faction). `teamsHostile` reads it
+  first, one table lookup per team pair, inside the weapons' per-frame memo.
+- **The player's teams.** An independent player's ships have teams of their own so the hunt can single
+  them out: `PLAYER_TEAM` for the ship they fly, `PLAYER_FLEET_TEAM` for the rest. The flown ship is a
+  target (it gets a `Targetable` as a chartered player's ship does), but only of those hunting the
+  player; the fleet's ships stay an independent's (marauders' enemies). A chartered player's ships fly
+  their faction's team. A load gives the player's ships their teams, as targets and as shooters, once it
+  is known who the player is (`FactionManager:enlistAll`).
+- **Enemy or target.** `teamsHostile` says who is an enemy, which is what a ship in the line of fire is
+  asked (marauders shoot past the player's ship, a neutral realm holds its fire); `teamsEngage` says whom
+  a weapon picks as its target, and spares the player's ship but from its hunters. That ship's missiles
+  have a team of their own (`PLAYER_SHOT_TEAM`), any faction's point defense takes them, and its drones
+  fly for the fleet's.
+- **Patrols and guards engage through the code they already run.** `CombatAgentSystem` picks and keeps
+  enemies by `FactionManager:engages` (a faction's enemy, or an owner it hunts); a target no longer an
+  enemy is let go at its next decision, so a paid bounty stops the chase. Far ships (`DormantShipSystem`)
+  ask the same.
+- **No crime in the chase.** A hunter's hits on the hunted are no crime (`LawSystem:isCrime`) and don't
+  sour the two factions (`FactionSystem:onHit`), so a paid bounty ends it; the hunted firing back is a
+  crime. Fire between ships of one owner or one faction never is.
+- **Paying.** A fine is paid at the realm's stations, which hail the player on docking: "X hails you:
+  you owe it 300 cr". Everything owed there (a fine, a bounty short of wanted) is settled at its sum. A
+  bounty is paid off at a station outside the realm at the realm's `payoffFactor`. The docked Factions
+  screen lists what can be settled at the station, each with a button (`duesAt`, `settle`); the credits
+  go to the station's owner and are booked as "fines".
+- **Notices.** A card "WANTED" when a realm starts hunting the player, and a line high on the HUD while
+  it lasts: "Wanted by the Heivrei Syndicate (1,800)".
+
+`Factions/PoliceResponseTest` checks it in a Galaxy game: a guild's patrol leaves the player alone,
+a fine for hitting its hauler, a bounty for destroying it, the patrol engaging, and the pay-off that
+ends it.
+`Factions/LawTeamsTest` checks who is whose enemy and target, the teams after a load, and a chartered
+player whose liege hunts them.
+
+## Bounties and hunters (L4)
+
+A bounty is money on an offender's head, paid to those who destroy the ship it flies. Past
+`huntedBounty` the realm also sends hunters after the player.
+
+- **Owner-keyed bounties.** `SecurityProjectSystem` opens a Destroy project for each offender a realm
+  here wants (`LawSystem:wantedHere`): the player, a pirate captain, a raiding faction. Its target is
+  the ship the offender flies here: the player's own ship, else the ship whose offence made it wanted,
+  as long as that lives. The realm's leader funds it with the bounty and tops it up as the bounty grows,
+  but never sets more aside than stays in the account, which also buys the realm's ships. What is set
+  aside stays when the bounty decays, so an old bounty can pay more than is still on the head. It has no time limit and moves to the offender's new ship when the offender
+  changes ships; a target just destroyed stays until its bounty is paid. It ends, the escrow going back, when the
+  bounty is paid off, decays or is given up, or when the offender is no longer here. The job board
+  shows it like any bounty, so captains and the player take it; the player isn't shown the one on
+  themself.
+- **Pay by damage share.** Every Destroy project's target, a hotspot attacker's too, has its hits
+  counted (`SecurityProjectSystem:sharesOf`): the damage each ship did in the last `shareS` (60 s) before
+  the kill. The escrow is split by those shares among the ships that may take it; the player gets a card
+  with their share. An offender's bounty is then claimed: it ends in the books (`LawSystem:claim`).
+- **Hunters** (`HunterSystem`). A realm that hunts the player keeps a record of its hunt: in the
+  history's books (`model.player.hunts`, saved with them), or the system's for a realm the history
+  doesn't know.
+  - A wave (`HunterWaveDefs`: two fighters, then a frigate with fighters, every third a heavier wing)
+    musters at the realm's capital for `musterS`. Then it travels toward where the player was last seen,
+    `jumpS` a jump.
+  - In the player's system it comes out of the gate it came through, as one wing of the realm's own
+    designs, its weapons on the player's ship. The realm's leader owns it; a realm with no faction here
+    visits, as a war front's enemy does. A card says "Its hunters have entered the system".
+  - When the player jumps away from it, its survivors follow through the same gate `followS` later. In a
+    system without the player it waits until the player is seen again (a new offence) or comes back.
+  - A wing lost to the last ship: the next wave musters after `waveIntervalS`, also when the player
+    jumps away at once.
+  - Until it reaches the player's system, a hunt is a few numbers, checked every `tickS`.
+- **Ending a hunt.** Paying the bounty off (outside the realm, at `payoffFactor`), or its decay below
+  `huntedBounty`, calls the wing off: it stops chasing and stays a plain patrol of the realm's, which the
+  cleared hunt (L3) no longer turns on the player. The realm also **gives up** once the hunters it lost
+  are worth more (`HunterWaveDefs.worth`) than the bounty it began for. Then it forgives the bounty, with
+  the offences its witnesses have yet to report, and calls the wing off.
+
+`Factions/BountyHuntersTest` checks it in a Galaxy game:
+- killing a realm's ships raises the bounty past `huntedBounty`;
+- hunters of its designs come out of a gate, close in, and follow the player through a gate;
+- a save mid-hunt keeps the hunt and its wing;
+- paying off outside the realm calls them off;
+- a pirate's bounty is split between the player and a patrol by their damage.
+
 ## Next steps
 
-- L2: standing levels read in prices (a markup line), docking and contracts.
-- L3: patrols engage the wanted; fines are hailed at docking.
-- L4: bounties and hunters (#764).
 - L8–L10: hand-off to the live game, risk prices, pirate realms.
 - L5–L6: contraband and scans.

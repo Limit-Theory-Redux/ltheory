@@ -66,7 +66,10 @@ void main() {
     vec3 V = normalize(worldDir);
     vec4 fog = fogAt(uv, fogGridFar);
     if (depth > 0.0) c = mix(c, spaceBackdropHaze(V), spaceSkyHaze);
-    c = c * detail.a + max(fog.rgb + detail.rgb, vec3(0.0));
+    // What is not haze in front of it is dust, which lets red light through more than blue
+    // (include/dust_cloud's `dustStops`): the stars redden behind it before they go out
+    vec3 through = pow(vec3(max(detail.a, 1e-5)), vec3(0.75, 1.0, 1.32));
+    c = c * through + max(fog.rgb + detail.rgb, vec3(0.0));
   }
 
   // A mild saturation grade: the scene in the nebula's colour, deeper.

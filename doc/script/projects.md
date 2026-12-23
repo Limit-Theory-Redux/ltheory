@@ -53,7 +53,7 @@ reach it, each with what it needs and what it costs. The first set:
 |---|---|---|---|
 | **Supply** | station, item, quantity | the station holds the quantity | buy and haul (market price + freight), mine (if the item is mined; ore value + time), produce (if a station of the owner makes it: inputs) |
 | **Acquire** | item, quantity, delivered to an owner's hold or station | the quantity is held | as Supply (it is Supply to the owner's place) |
-| **Build ship** | a hull and role, at a shipyard | the ship exists, crewed | order at a shipyard (price); or Supply its parts to the owner's shipyard |
+| **Build ship** | a hull and role, at a shipyard | the ship exists, crewed | order at a shipyard (the hull plus its modules and guns); or Supply its parts to the owner's shipyard |
 | **Fleet** | a role and a count | never by itself: it keeps the count (standing) | Build ship, one at a time |
 | **Battle group** | a station and a group (`BattleGroupDefs`) | never by itself: it keeps the group (standing) | muster: assign the owner's free ships of its kinds, Build ship for the rest, one at a time |
 | **Secure** | an area (a station or a hotspot) | its danger below a level for a while | own fighters (assign), hire (post a sweep / defense contract) |
@@ -123,6 +123,11 @@ Watches conditions and runs consequences, so nothing polls by hand:
    the captains `takers` allows) and **Build ship** (order at a shipyard out of the escrow, through the
    spawner's shipyard hook; when no hull is to be had within `orderWaitS`, a Supply sub-project for
    each part a hull takes at the shipyard, ended once a hull is on hand and the hull bought). Done.
+   The order pays the hull plus the modules and guns of the owner's design the ship is built on, at
+   the yard's market as the player does at the Shipyard (`ShipPrices`), priced once when the design
+   is drawn; the budget counts a rough figure for them (`estimate`), and the order tops the escrow up
+   from the owner when the design's cost more. A save keeps an order's start (`orderSince`), its
+   design and its parts' price.
 3. Stations open **Supply** projects for inputs they run short of (instead of freight fees,
    `MarketMakerSystem`), and factions keep a standing **Fleet** project at what their defense budget
    pays for (instead of the spawner buying defense fighters), ordering one Build ship at a time. Done:
@@ -189,7 +194,10 @@ and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
    - a laden unarmed ship heading through danger opens an Escort project, funded by the ship, done
      once it is past the leg an escort covers; any captain not hostile may take it;
    - an attacker seen at a hotspot gets a Destroy project from whom it hurt: a bounty paid, when the
-     attacker is gone, to whoever hit it last (`DamageEvents`), if `takers` allows.
+     attacker is gone, to the ships that hit it in its last minute, split by their damage
+     (`DamageEvents`), as far as `takers` allows;
+   - an offender a realm wants gets an owner-keyed Destroy project on the ship it flies, funded by the
+     realm with the bounty (doc/script/law.md, bounties and hunters).
 
    A security job is paid out of its project's escrow when it ends, or by the project's owner when
    the project has ended first.
