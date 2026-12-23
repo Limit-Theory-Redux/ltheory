@@ -195,6 +195,9 @@ function steps.window(self)
 end
 
 function steps.fireBack(self)
+    -- Its guns fire at once; whom it flies at, it decides at its next scan.
+    if self:haveFired(self.fighter, self.escort) and targetOf(self.fighter) ~= self.playerShip.id
+        and self:elapsed() < FIRE_S then return end
     if not self:awaitFire("the fighter and its escort fire back at the player", self.fighter, self.escort) then return end
     self:check(targetOf(self.fighter) == self.playerShip.id, "the fighter engages the player's ship")
     self:check(targetOf(self.bystander) == nil and not self.firedAt[self.bystander.id],
@@ -273,6 +276,8 @@ function steps.independent(self)
     end
     marauders = marauders or FactionManager:create({ type = Enums.FactionType.Marauders, name = "Test Marauders" })
     self.pirate = self:spawn("Fighter", marauders, off(self.at, 1500), Enums.CombatTask.Raid)
+    -- It stays here instead of leaving for some prey across the system.
+    self.pirate:get(Factions.CombatAgent).cooldownUntil = MarketplaceSystem:now() + 1e6
     self:check(FactionManager:isMarauders(FactionManager:factionOf(self.pirate)), "a marauders' fighter")
     self:go("pirateCalm")
 end
