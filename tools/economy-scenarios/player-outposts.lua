@@ -51,7 +51,7 @@ local function pickBestRecipe(key, ctx)
     ---@type number|nil
     local fallbackRate = nil
     local numSystems = ctx.systems and #ctx.systems or 1
-    local brokered = Logistics:at(key).inputBrokerage
+    local canBroker = Logistics:at(key).inputBrokerage and Logistics.canUsePublicNetwork(key)
     for _, recipe in ipairs(recipes) do
         ---@type number
         local cost = 0
@@ -61,18 +61,24 @@ local function pickBestRecipe(key, ctx)
         local stocked = true
         for _, entry in ipairs(recipe.inputs) do
             local seller, ask = ctx.bestQuote(entry.item.id, "ask")
+            local bq = canBroker and Logistics:brokerageQuote(key, entry.item.id, 1, numSystems) or nil
+            local hasBrokerage = bq ~= nil and bq.maxUnits > 0
+            local unitPrice = ask
             if seller and ask then
-                local q = ctx.MarketSystem:quote(seller, entry.item.id)
-                if (q and q.askUnits or 0) < entry.count then
-                    stocked = false
+                if hasBrokerage and bq and bq.price < ask then
+                    unitPrice = bq.price
+                else
+                    local q = ctx.MarketSystem:quote(seller, entry.item.id)
+                    if (q and q.askUnits or 0) < entry.count then
+                        stocked = false
+                    end
                 end
-            elseif brokered then
-                local bq = Logistics:brokerageQuote(key, entry.item.id, 1, numSystems)
-                ask = bq and bq.price or nil
+            elseif hasBrokerage and bq then
+                unitPrice = bq.price
                 stocked = false
             end
-            if not ask then ok = false break end
-            cost = cost + ask * entry.count
+            if not unitPrice then ok = false break end
+            cost = cost + unitPrice * entry.count
         end
         if ok then
             for _, entry in ipairs(recipe.outputs) do
@@ -193,19 +199,30 @@ function PlayerOutposts.update(actor, dt, ctx)
         })
         if profitable then
             local before = ctx.PlayerWallet:get()
+            local canBroker = Logistics:at(actor.key).inputBrokerage and Logistics.canUsePublicNetwork(actor.key)
             for _, entry in ipairs(actor.recipe.inputs) do
                 local reserve = entry.count * 2
                 local have = hangar:count(entry.item.id) + Logistics:inboundUnits(actor.key, entry.item.id)
                 local short = reserve - have
                 if short > 0 then
-                    local seller = ctx.bestQuote(entry.item.id, "ask")
-                    if seller then
+                    local seller, localAsk = ctx.bestQuote(entry.item.id, "ask")
+                    local bq = canBroker and Logistics:brokerageQuote(actor.key, entry.item.id, 1, numSystems) or nil
+                    local useLocalFirst = seller ~= nil and localAsk ~= nil
+                        and (not bq or bq.maxUnits <= 0 or localAsk <= bq.price)
+                    if useLocalFirst and seller then
                         ctx.MarketSystem:buyAtMarket(seller, seller.marketKey, entry.item.id, short)
                     end
                     local rem = reserve - hangar:count(entry.item.id)
                         - Logistics:inboundUnits(actor.key, entry.item.id)
-                    if rem > 0 then
+                    if rem > 0 and canBroker then
                         Logistics:orderBrokerageInput(actor.key, entry.item.id, rem, 1, numSystems, nil)
+                    end
+                    if not useLocalFirst and seller then
+                        rem = reserve - hangar:count(entry.item.id)
+                            - Logistics:inboundUnits(actor.key, entry.item.id)
+                        if rem > 0 then
+                            ctx.MarketSystem:buyAtMarket(seller, seller.marketKey, entry.item.id, rem)
+                        end
                     end
                 end
             end

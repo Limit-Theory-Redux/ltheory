@@ -1266,17 +1266,33 @@ function Logistics:offers(systemId, itemId, perJump)
     return out
 end
 
---- What `units` of an item would cost landed, walking the offers up: how
---- many can be had, and for how much.
+--- What `units` of an item would cost landed, walking offers and optional
+--- regional brokerage in cheapest-landed order: local offers priced at or below
+--- `bq.price` first, then brokerage units up to `bq.maxUnits`, then dearer
+--- local offers.
 ---@param offers LogisticsOffer[]
 ---@param units integer
+---@param bq LogisticsBrokerageQuote|nil
 ---@return integer units, integer cost
-local function price(offers, units)
+local function price(offers, units, bq)
     local got, cost = 0, 0
+    local hasBrokerage = bq ~= nil and bq.maxUnits > 0
+    local brokerageUsed = false
     for _, offer in ipairs(offers) do
         if got >= units then break end
+        local landed = offer.landed or offer.ask
+        if hasBrokerage and not brokerageUsed and bq and landed > bq.price then
+            local extra = math.min(units - got, bq.maxUnits)
+            got, cost = got + extra, cost + extra * bq.price
+            brokerageUsed = true
+            if got >= units then break end
+        end
         local take = math.min(units - got, offer.units)
-        got, cost = got + take, cost + take * (offer.landed or offer.ask)
+        got, cost = got + take, cost + take * landed
+    end
+    if got < units and hasBrokerage and not brokerageUsed and bq then
+        local extra = math.min(units - got, bq.maxUnits)
+        got, cost = got + extra, cost + extra * bq.price
     end
     return got, cost
 end
@@ -1295,10 +1311,19 @@ function Logistics:buy(key, itemId, units)
     local courier = cfg().courier
     local hangar = factories():hangar(key)
     local name = (Items:getDefinition(itemId) or { displayName = "goods" }).displayName
+    local canBroker = record.inputBrokerage and Logistics.canUsePublicNetwork(key)
+    local bq = canBroker and self:brokerageQuote(key, itemId, outpost.systemId) or nil
+    local brokerageOrdered = false
     local bought, cost = 0, 0
     for _, offer in ipairs(self:offers(outpost.systemId, itemId, self:perJump(key))) do
         if bought >= units then break end
         local landed = offer.landed or offer.ask
+        if bq and bq.maxUnits > 0 and not brokerageOrdered and landed > bq.price then
+            local bGot, bCost = self:orderBrokerageInput(key, itemId, units - bought, outpost.systemId, nil, nil)
+            bought, cost = bought + bGot, cost + bCost
+            brokerageOrdered = true
+            if bought >= units then break end
+        end
         local take = math.min(units - bought, offer.units, math.floor(PlayerWallet.balance / math.max(1, landed)))
         if (offer.jumps or 0) == 0 then take = math.min(take, hangar:getRoomFor(itemId)) end
         local got, spent = 0, 0
@@ -1320,7 +1345,7 @@ function Logistics:buy(key, itemId, units)
             bought, cost = bought + got, cost + spent + fee
         end
     end
-    if bought < units and record.inputBrokerage and Logistics.canUsePublicNetwork(key) then
+    if bought < units and canBroker and not brokerageOrdered then
         local bGot, bCost = self:orderBrokerageInput(key, itemId, units - bought, outpost.systemId, nil, nil)
         bought, cost = bought + bGot, cost + bCost
     end
@@ -1427,31 +1452,32 @@ function Logistics:expectedInputCost(key, itemId, count, opts)
     local sysId = (opts and opts.systemId) or (outpost and outpost.systemId) or 1
     local galaxySystems = opts and opts.galaxySystems or nil
     local need = math.max(1, math.ceil(count))
+    local bq = (record and record.inputBrokerage and Logistics.canUsePublicNetwork(key))
+        and self:brokerageQuote(key, itemId, sysId, galaxySystems) or nil
     local inputQuote = opts and opts.inputQuote
     if inputQuote then
         local liveAsk = inputQuote(itemId)
-        if liveAsk and liveAsk > 0 then
-            return liveAsk * count
-        end
-        if record and record.inputBrokerage and Logistics.canUsePublicNetwork(key) then
-            local bq = self:brokerageQuote(key, itemId, sysId, galaxySystems)
-            if bq and bq.maxUnits > 0 then
-                return bq.price * count
+        local hasLocal = liveAsk ~= nil and liveAsk > 0
+        local hasBrokerage = bq ~= nil and bq.maxUnits > 0
+        if hasLocal and hasBrokerage and liveAsk and bq then
+            if liveAsk <= bq.price then
+                return liveAsk * count
             end
+            local bTake = math.min(need, bq.maxUnits)
+            local totalCost = bTake * bq.price + (need - bTake) * liveAsk
+            return totalCost * (count / need)
+        elseif hasLocal and liveAsk then
+            return liveAsk * count
+        elseif hasBrokerage and bq then
+            local bTake = math.min(need, bq.maxUnits)
+            local totalCost = bTake * bq.price + (need - bTake) * base
+            return totalCost * (count / need)
         end
         return base * count
     end
-    local got, quotedCost = price(self:offers(sysId, itemId, self:perJump(key)), need)
+    local got, quotedCost = price(self:offers(sysId, itemId, self:perJump(key)), need, bq)
     ---@type number
     local totalCost = quotedCost
-    if got < need and record and record.inputBrokerage and Logistics.canUsePublicNetwork(key) then
-        local bq = self:brokerageQuote(key, itemId, sysId, galaxySystems)
-        if bq and bq.maxUnits > 0 then
-            local extra = math.min(need - got, bq.maxUnits)
-            got = got + extra
-            totalCost = totalCost + extra * bq.price
-        end
-    end
     if got < need then
         totalCost = totalCost + (need - got) * base
     end
@@ -1638,15 +1664,9 @@ function Logistics:supply(key, elapsed, events)
         local grace = self:crewsOn(key, id) and q.grace * q.crewGrace or q.grace
         if record.shortFor[id] >= grace and not record.denied[id] then
             local offers = self:offers(outpost.systemId, id, self:perJump(key))
-            local units, cost = price(offers, wants[id])
-            if units < wants[id] and record.inputBrokerage and Logistics.canUsePublicNetwork(key) then
-                local bq = self:brokerageQuote(key, id, outpost.systemId)
-                if bq and bq.maxUnits > 0 then
-                    local extra = math.min(wants[id] - units, bq.maxUnits)
-                    units = units + extra
-                    cost = cost + extra * bq.price
-                end
-            end
+            local bq = (record.inputBrokerage and Logistics.canUsePublicNetwork(key))
+                and self:brokerageQuote(key, id, outpost.systemId) or nil
+            local units, cost = price(offers, wants[id], bq)
             local item = Items:getDefinition(id)
             local name = item and item.displayName or "goods"
             local pending = nil
@@ -1820,7 +1840,9 @@ function Logistics:approve(key, id)
     local outpost = PlayerStations:byKey(key)
     for index, a in ipairs(record and record.approvals or {}) do
         if a.id == id and outpost then
-            local units, cost = price(self:offers(outpost.systemId, a.itemId, self:perJump(key)), a.units)
+            local bq = (record and record.inputBrokerage and Logistics.canUsePublicNetwork(key))
+                and self:brokerageQuote(key, a.itemId, outpost.systemId) or nil
+            local units, cost = price(self:offers(outpost.systemId, a.itemId, self:perJump(key)), a.units, bq)
             if units <= 0 then return false, "none for sale within reach now" end
             if not PlayerWallet:has(cost) then return false, "not enough credits" end
             local bought, paid = self:buy(key, a.itemId, units)
