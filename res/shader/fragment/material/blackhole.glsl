@@ -3,6 +3,7 @@
 #include noise
 #include planet_detail
 #include space_fog
+#include fog
 #include star_surface
 #include draw_block
 
@@ -35,8 +36,10 @@ layout(std140) uniform MaterialParams {
 
 const int kSteps = 220;
 const float kInner = 3.0;     // the last orbit gas keeps, horizon radii
-const float kLight = 1.7;     // the disc's brightest gas, as a star's surface is drawn
+const float kLight = 1.1;     // the disc's brightest gas, as a star's surface is drawn
 const float kLife = 26.0;     // turns the gas winds up over before it is laid down anew (radians, inner edge)
+const float kTint = 1.35;    // its light's differences and colour, raised to this power, as a telescope's filter does
+const float kThick = 0.03;   // half the disc's thickness, of its distance from the hole
 const float kShift = 0.12;    // how much of the light's shift from the gas's motion shows
 
 // The disc's gas at the radius `r` and angle `a`, `age` (radians the inner edge has turned) after it was laid
@@ -67,7 +70,28 @@ float jetLight(vec3 p, vec3 n, uint salt) {
     / (wide * (1.0 + 0.05 * along));
 }
 
+// How much of the ray between the heights `s0` and `s1` over the disc's plane, `len` long, lies in its gas, whose
+// density falls off as a bell of half width `h`: 1 for the whole way straight through it.
+float throughDisc(float s0, float s1, float len, float h) {
+  float a = s0 / h, b = s1 / h;
+  // The bell's integral (tanh is within 2 % of it); along the plane, its height here
+  float share = abs(b - a) > 0.05 ? (tanh(1.17 * b) - tanh(1.17 * a)) / (b - a) * 0.5 : 0.564 * exp(-a * b);
+  return abs(share) * len / h;
+}
+
+// The stars toward `d`, where the ray leaves for: `foot` is a pixel's size on the screen (radians), and theirs
+// there, so the bend draws them out as it does the sky.
+vec3 starsAt(vec3 d, float foot, uint salt) {
+  vec3 q = d * 46.0, c = floor(q);
+  vec3 h = cellHash(c, salt + 51u), g = cellHash(c, salt + 52u);
+  vec3 at = normalize(c + 0.25 + 0.5 * h);
+  float off = length(cross(d, at)) / max(1.1 * foot, 1e-5);
+  float bright = g.x < 0.35 ? 0.25 + 3.0 * pow(g.y, 9.0) : 0.0;
+  return mix(vec3(1.0, 0.78, 0.55), vec3(0.65, 0.8, 1.0), g.z) * bright * exp(-off * off);
+}
+
 void main() {
+  float foot = length(fwidth(normalize(pos - eye)));
   // One layer of the shell (it faces inward): from outside its far side, from within all of it.
   if (!gl_FrontFacing) discard;
 
@@ -101,6 +125,7 @@ void main() {
   vec3 light = vec3(0.0);
   float through = 1.0;
   bool captured = false;
+  int turned_ = 0;
   for (int i = 0; i < kSteps; ++i) {
     float r = length(p);
     if (r < 1.0) { captured = true; break; }
@@ -116,10 +141,20 @@ void main() {
       light += through * jets * vec3(0.50, 0.72, 1.0) * jetLight(0.5 * (prev + p), n, salt) * dt * (1.0 + 0.7 * toward);
     }
     float s0 = dot(prev, n), s1 = dot(p, n);
-    if (s0 * s1 >= 0.0) continue;
-    vec3 q = mix(prev, p, s0 / (s0 - s1));
+    bool cross_ = s0 * s1 < 0.0;
+    float thick = kThick * r;
+    if (!cross_ && min(abs(s0), abs(s1)) > 2.2 * thick) continue;
+    vec3 q = mix(prev, p, cross_ ? s0 / (s0 - s1) : 0.5);
     float rq = length(q);
     if (rq <= kInner || rq >= rOuter) continue;
+    // Through its thickness in steps where the ray grazes it, in one where it cuts across
+    float across = abs(dot(normalize(v), n)), graze = 1.0 - smoothstep(0.12, 0.3, across);
+    float way = (graze > 0.0 ? graze * throughDisc(s0, s1, length(p - prev), thick) : 0.0)
+      + (cross_ ? (1.0 - graze) / max(across, 0.12) : 0.0);
+    if (way < 0.004) continue;
+    // The light that went more than once round the hole comes as a ring thinner than a pixel: drawn below
+    turned_ += cross_ ? 1 : 0;
+    if (turned_ > 2) continue;
     float angle = atan(dot(q, t2), dot(q, t1));
     float gas = mix(discGas(rq, angle, u1 * kLife, lay1, salt), discGas(rq, angle, u0 * kLife, lay0, salt), w0);
     // Its heat: none at its inner edge, most a little outside it, then falling as r^-3/4
@@ -128,12 +163,18 @@ void main() {
     float shift = sqrt(max(1.0 - 1.5 / rq, 0.0)) / (1.0 + sqrt(0.5 / (rq * rq * rq)) * dot(L, n));
     float T = max(kelvin * heat * pow(gas, 0.13) * mix(1.0, shift, kShift), 400.0);
     float edge = smoothstep(kInner, kInner * 1.06, rq) * smoothstep(rOuter, rOuter * 0.5, rq);
-    float slant = max(abs(dot(normalize(v), n)), 0.12);
-    float o = 1.0 - exp(-(1.2 + 3.2 * disc) * gas * edge / slant);
-    light += through * o * planck(T) / hottest.g * vec3(0.596, 1.0, 2.314) * kLight * (0.5 + 0.5 * disc);
+    float o = 1.0 - exp(-(1.2 + 3.2 * disc) * gas * edge * way);
+    vec3 glow = planck(T) / hottest.g * vec3(0.596, 1.0, 2.314);
+    light += through * o * pow(glow, vec3(kTint)) * kLight * (0.5 + 0.5 * disc);
     through *= 1.0 - o;
     if (through < 0.01) break;
   }
+
+  // The ring of light that went round the hole, at 2.6 radii (3 sqrt(3) / 2) off its middle: as wide as a pixel at
+  // least, and as much dimmer
+  float miss = sqrt(h2), wide = max(0.018, 0.8 * foot * length(ro));
+  vec3 ringLight = pow(planck(kelvin * 0.9) / hottest.g * vec3(0.596, 1.0, 2.314), vec3(kTint));
+  light += through * ringLight * kLight * disc * 0.9 * (0.018 / wide) * exp(-pow((miss - 2.61) / wide, 2.0));
 
   // Behind: black where the ray fell in, else the sky in its bent direction, where the bend shows.
   vec3 sky = vec3(0.0);
@@ -147,8 +188,14 @@ void main() {
     // ... under the haze that lies over the backdrop everywhere
     vec3 clear = linear(textureLod(envMap, out_, 0.0).rgb);
     float haze = spaceSkyHaze;
-    sky = mix(clear, spaceBackdropHaze(out_), haze);
+    sky = mix(clear, spaceBackdropHaze(out_), haze) + starsAt(out_, foot, salt);
   }
+  // The fog over it, up to the hole, and for the sky all the way
+  vec4 clip = mProj * (mView * vec4(pos, 1.0));
+  vec2 at = clip.xy / max(clip.w, 1e-30) * 0.5 + 0.5;
+  vec4 front = fogAt(at, length(origin - eye)), all_ = fogAt(at, fogGridFar);
+  light = light * front.a + front.rgb * (1.0 - through + (captured ? through : 0.0));
+  sky = captured ? vec3(0.0) : sky * all_.a + all_.rgb;
   float behind = through * skyW;
   float a = max(1.0 - through + behind, 0.5 * min(max3(light.r, light.g, light.b), 1.0));
   if (a < 1e-3) discard;

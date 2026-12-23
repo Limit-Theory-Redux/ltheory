@@ -153,6 +153,9 @@ float ringDust(vec3 p, float foot, uint salt, out vec3 light) {
 void main() {
   uint salt = uint(seed * 65535.0);
   vec3 p = (vec3(floor(uv * cells), slice) + 0.5) / cells * 2.0 - 1.0;
+  // It thins to nothing before the box's faces, or they would cut it off in a straight line
+  vec3 in_ = 1.0 - abs(p);
+  float fade = smoothstep(0.02, 0.22, min(in_.x, min(in_.y, in_.z)));
   p *= gasBox(kind);
   float foot = 1.4 / cells;
   vec3 light;
@@ -161,5 +164,6 @@ void main() {
   else if (kind == GAS_WIND) depth = windGas(p, foot, salt, light);
   else if (kind == GAS_CLOUD) depth = cloud(p, foot, salt, light);
   else depth = ringDust(p, foot, salt, light);
-  outColor = packGas(light, depth, kind);
+  // (what a cloud's texel holds as light is a share of its star's, which its depth alone fades)
+  outColor = packGas(kind == GAS_CLOUD ? light : light * fade, depth * fade, kind);
 }

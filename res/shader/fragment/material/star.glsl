@@ -48,8 +48,9 @@ layout(std140) uniform MaterialParams {
 const float kStar = 2.6;
 
 // It is shown as a telescope's filter shows it, or its surface would be a plain white disc: its light's
-// differences over it raised to this power, its colour to that (less on a hot star, whose blue is deep already).
-const float kDeep = 1.9, kTint = 2.0, kTintHot = 1.1;
+// differences over it raised to this power, its colour to that: less on a hot star, whose blue is deep already, least on the hottest, so bright that
+// a deep blue would clip to cyan.
+const float kDeep = 1.9, kTint = 2.0, kTintHot = 1.1, kTintHottest = 0.6;
 
 // How many of its network's cells lie along a radian.
 const float NETWORK = 19.0;
@@ -86,7 +87,7 @@ void main() {
       // The network: field swept to the rims of flows some thirty granules wide, which glow, more so and
       // closed into bright plage round its spot groups
       float web = networkAt(Q, NETWORK, salt + 71u, foot);
-      T *= 1.0 + contrast * (0.65 * (web - 0.3) + (0.4 + activity) * s.y * s.y * (0.35 + 1.5 * web)) * (1.0 - s.x);
+      T *= 1.0 + contrast * (0.45 * (web - 0.3) + (0.4 + activity) * s.y * s.y * (0.35 + 1.5 * web)) * (1.0 - s.x);
     } else if (contrast > 0.0) {
       // A few huge cells of unequal size, soft, with a finer unevenness in them
       vec3 q = Q * cells + 0.5 * vec3(surfaceFbm(Q * 2.1, 3, salt + 1u), surfaceFbm(Q * 2.1 + 7.0, 3, salt + 1u),
@@ -120,6 +121,7 @@ void main() {
   vec3 light = lightAt(kelvin * T, kelvin, color) * gain;
   if (style < 0.5) {
     float tint = mix(kTint, kTintHot, smoothstep(7000.0, 12000.0, kelvin));
+    tint = mix(tint, kTintHottest, smoothstep(20000.0, 36000.0, kelvin));
     light = pow(color, vec3(tint)) * pow(light / max(color, vec3(1e-3)), vec3(kDeep));
   }
   if (style > 0.5 && style < 1.5) {
