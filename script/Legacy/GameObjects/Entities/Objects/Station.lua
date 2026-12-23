@@ -207,7 +207,6 @@ local Station = Subclass("Station", Entity, function(self, seed, hull)
 
     self:setMass(Config.gen.stationHullMass[hull])
 
-    self.explosionSize = 512 -- destroyed stations have visually larger explosions than ships
     self.shipDamageList = {}
     self.lastClearDamageTime = 0
     self.timer = 0
