@@ -9,6 +9,7 @@ local Registry             = require("Core.ECS.Registry")
 local NavigationComponents = require("Modules.Navigation.Components")
 local WeatherSystem        = require("Modules.Weather.Systems.WeatherSystem")
 local StormComponent       = require("Modules.Weather.Components.StormComponent")
+local RenderingComponents  = require("Modules.Rendering.Components")
 
 ---@class WeatherTest: Application
 local WeatherTest = Subclass("WeatherTest", Application)
@@ -85,8 +86,27 @@ function WeatherTest:checkLightning(s)
     self:check(storm.nextStrike >= Config.game.weather.strikeEveryS[1], "the next strike is a good while off")
     local d = s.discharge
     self:check(d ~= nil and #d.path == 18 and #d.light == 6, "a strike has a channel that lights the gas")
+    local light = s.light:get(RenderingComponents.PointLight)
+    self:check(light:isLimited() and light:getDim() > 0.5, "a strike lights what is near it, up to a limit")
     storm.strike.age = Config.game.weather.flashS
     self:check(WeatherSystem:flashOf(storm) == 0, "the flash is over after its time")
+end
+
+---How often a storm strikes does not move the storms that form after it.
+function WeatherTest:checkOrder()
+    local function second(strikes)
+        WeatherSystem.rng = RNG.Create(11)
+        WeatherSystem:formStorm(0, 0, 0, RADIUS)
+        local first = WeatherSystem:getStorms()[#WeatherSystem:getStorms()]
+        for _ = 1, strikes do
+            first.storm.nextStrike = 0
+            WeatherSystem:advanceLightning(first, 0.01)
+        end
+        return WeatherSystem:formStorm(0, 0, 0, RADIUS):get(StormComponent)
+    end
+    local a, b = second(0), second(3)
+    self:check(a.seed == b.seed and near(a.severity, b.severity) and near(a.life, b.life),
+        "the next storm is the same however often the first struck")
 end
 
 ---A storm's look comes from its seed alone, and storms differ.
@@ -164,6 +184,7 @@ function WeatherTest:onInit()
     self:checkVirtualJumps()
     self:checkZone(entity)
     self:checkLightning(s)
+    self:checkOrder()
     self:checkShapes()
     WeatherSystem:clear()
     self:check(not Registry:hasEntity(entity), "a storm that ends leaves no zone")
