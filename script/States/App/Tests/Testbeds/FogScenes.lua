@@ -233,10 +233,14 @@ local function stormShot(game)
     local distances = game:orbitDistances(radius)
     distances.distance = distances.distance * (DIST or 4)
     game:setOrbitFocus(game.playerShip, distances)
+    local defense = game.playerShip:get(ConstructComponents.Defense)
     if os.getenv('LTHEORY_FOG_SHIELD') == '0' then
-        local defense = game.playerShip:get(ConstructComponents.Defense)
         defense:setShieldRegen(0)
         defense:setCurrentShield(0)
+    else
+        -- Whether or not the ship has a generator fitted
+        defense:setMaxShield(math.max(defense:getMaxShield(), 100))
+        defense:setCurrentShield(defense:getMaxShield())
     end
     game.player:setOrbitAngles(math.atan2(dx, dz), math.asin(math.max(-1, math.min(1, dy / l))) + 0.15)
     Log.Info("[FogScenes] %s: %.0f from a storm of radius %.0f", SHOT, r, best.storm.radius)
