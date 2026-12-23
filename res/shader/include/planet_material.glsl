@@ -39,6 +39,7 @@ layout(std140) uniform MaterialParams {
   float maria;
   float dunes;       // its sand's supply: its sand seas and dunes
   float lowlands;    // how far its continents are worn down (include/planet_height)
+  float earthRadii;  // its radius in Earth radii: its detail's sizes in metres (`PlanetSurface.size`)
   float plants;      // how much of its land plants cover where warm and wet enough (0..1)
   vec3 plantColor;   // theirs, close up
   float cities;      // its settlements' records in `cityData` (include/city_lights); 0 none

@@ -497,8 +497,18 @@ function PlanetTerrain:walk(rb, resY)
     return all
 end
 
+---Its material's climate map once it has one (`PlanetMaterials.climate`), else false: what its grass grows by.
+---@return TexCube|false
+function PlanetTerrain:grassClimate()
+    local mat = self.material
+    local climate = mat and mat.textures.climate
+    local mp = climate and mat:params()
+    return (mp and mp.hasClimate or 0) > 0.5 and climate or false
+end
+
 ---Marks the grass of the finest patches drawn near the eye as in use, and queues those whose grass is not
----made yet (`makeGrass`), nearest first (`drawn` is sorted so).
+---made yet (`makeGrass`), or was made by another climate than its material's now (none before its map was
+---ready: grass everywhere, deserts too), nearest first (`drawn` is sorted so).
 ---@param r number the planet's radius (world units)
 ---@param maxLevel integer the finest level
 function PlanetTerrain:wantGrass(r, maxLevel)
@@ -508,13 +518,17 @@ function PlanetTerrain:wantGrass(r, maxLevel)
     if (self.look.plants or 0) <= 0 then return end
     local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
     local drawn = self.drawn
+    local climate = self:grassClimate()
     for k = 1, drawn.n do
         local d = drawn[k]
         if d.level == maxLevel and d.near * radiusM < GRASS_FAR_M then
             local t = d.tile
-            if t.grass and grassOwner[t.grass] == t then
+            local owned = t.grass and grassOwner[t.grass] == t
+            if owned and t.grassClimate == climate then
                 grassUsed[t.grass] = grassTick
             else
+                -- Its slot is free for any patch's grass, its own made anew included.
+                if owned then grassOwner[t.grass] = nil end
                 t.grass = nil
                 q.n = q.n + 1
                 q[q.n] = d
@@ -539,10 +553,8 @@ function PlanetTerrain:makeGrass()
     pass:setInput(0, groundNoise():view(), Samplers.LinearMipRepeat)
     pass:setInput(1, atlas:view(), Samplers.Point)
     -- Its climate, as its material has it (`PlanetMaterials.climate`), else none yet.
-    local mat = self.material
-    local climate = mat and mat.textures.climate
-    local mp = mat and mat:params()
-    local hasClimate = climate and mp and mp.hasClimate or 0
+    local climate = self:grassClimate()
+    local mp = self.material and self.material:params()
     pass:setInput(2, (climate or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
     local made = 0
     for k = 1, math.min(GRASS_PER_FRAME, q.n) do
@@ -560,8 +572,10 @@ function PlanetTerrain:makeGrass()
         p.centreHi.y, p.centreLo.y = split(d.dy)
         p.centreHi.z, p.centreLo.z = split(d.dz)
         p.seed, p.plants, p.ice = look.seed or 0, look.plants or 0, look.ice or 0
-        p.hasClimate = hasClimate
+        p.hasClimate = climate and 1 or 0
+        d.tile.grassClimate = climate
         p.climateRelief, p.season = mp and mp.climateRelief or 0, mp and mp.season or 0
+        p.dunes, p.earthRadii = look.dunes or 0, look.earthRadii or 1
         pass:drawFullscreen()
         made = made + 1
     end
@@ -666,7 +680,7 @@ function PlanetTerrain:generate()
         p.centreHi.z, p.centreLo.z = split(q.cz)
         p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
         p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
-        p.lowlands = look.lowlands or 0
+        p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
         p.carve = carve
         pass:drawFullscreen()
         self.tiles[q.key] = { slot = slot, used = self.frame, face = q.face, level = q.level, ix = q.ix, iy = q.iy }

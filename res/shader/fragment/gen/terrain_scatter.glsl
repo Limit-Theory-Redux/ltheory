@@ -34,6 +34,8 @@ layout(std140) uniform Params {
   float hasClimate;    // 1 once its climate map is given (`climate`, as its material's), else 0
   float climateRelief; // m of height per unit of its surface map's (`ClimateMap.relief`)
   float season;        // 0..1 of its year, its climate's
+  float dunes;         // its sand's supply (`PlanetSurface.dunes`): no plants on its sand seas' dunes
+  float earthRadii;    // its radius in Earth radii (`PlanetSurface.size`)
 };
 
 #group 3
@@ -85,10 +87,13 @@ void main() {
   float patchy = 0.6 * groundNoiseValue(pp, 40.0, radiusM, 0.0, salt) + 0.4 * m1;
   float rough = groundNoiseValue(pp, 2.2, radiusM, 0.0, salt + 2u);
   // Plants where its climate is warm and wet enough, as its material has them (include/planet_surface).
-  float cover = plants;
+  PlanetSurface sand = PlanetSurface(seed, 0.0, 0.0, 0.0, 0.0, dunes, 0.0, earthRadii);
+  float cover = plants * (1.0 - planetSandCover(dir, h, sand));
   if (hasClimate > 0.5) {
     PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * climateRelief, season);
     cover *= plantCover(cl, clamp(patchy, -1.0, 1.0));
+    // None under its snow (the ground's own, include/planet_surface).
+    cover *= 1.0 - landSnow(cl, clamp(patchy, -1.0, 1.0));
   }
   GroundLayers l = groundLayers(h, steep, patchy, rough, cover, groundSnowLine(dir.y, ice));
   // Taller where it is thick, a little by chance; none where plants are few.
