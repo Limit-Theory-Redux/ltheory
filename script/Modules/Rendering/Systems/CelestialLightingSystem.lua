@@ -5,6 +5,7 @@ local Registry          = require("Core.ECS.Registry")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
+local StarHeat            = require("Modules.CelestialObjects.StarHeat")
 
 --- The bodies whose shadows the star's light carries, and that light what is
 --- near them with its reflection: planets and moons.
@@ -38,6 +39,15 @@ local CelestialLightingSystem = {}
 -- The light of a star without a look (none to say what it is): the Sun's.
 local defaultStarColor = Vec3f(1.0, 0.88, 0.82)
 
+---How bright a star's light looks where its flux is `flux` (solar constants: an Earth's 1), 1 at full
+---(`Config.render.spaceLight.starDimming`).
+---@param flux number
+---@return number
+function CelestialLightingSystem.dimming(flux)
+    local cfg = Config.render.spaceLight.starDimming
+    return Math.Clamp(math.max(flux, 1e-12) ^ cfg.power, cfg.least, 1)
+end
+
 --- Update directional lighting from a star entity
 ---@param starEntity Entity
 function CelestialLightingSystem:update(starEntity)
@@ -69,7 +79,9 @@ function CelestialLightingSystem:update(starEntity)
     -- As an eye adapts to its light: a red dwarf's system orange, not dark (its brightness made
     -- up halfway).
     local luminance = math.max(0.05, 0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z)
-    local light = color * (1.5 / math.sqrt(luminance))
+    local luminosity = starEntity:get(CelestialComponents.Luminosity)
+    local dimming = luminosity and self.dimming(StarHeat.flux(luminosity:getLuminosity(), dist)) or 1
+    local light = color * (1.5 * dimming / math.sqrt(luminance))
     Renderer:setStarLight(light)
 
     -- The local nebula and dust clouds nearest the eye, for the space fog's grid

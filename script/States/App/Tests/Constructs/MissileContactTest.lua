@@ -43,9 +43,10 @@ scenario.historyYears = 100
 MissileContactTest.autostartScenario = scenario
 MissileContactTest.autostartSeed = 7
 
--- Frames before the launch, frames before the HUD's warning is checked (the missiles still far off),
--- and frames the shots fly before the other checks.
-local SETTLE_FRAMES, WARN_FRAMES, FLY_FRAMES = 120, 20, 90
+-- Frames before the launch, seconds of flight before the HUD's warning is checked (the missiles still far
+-- off), and seconds the shots fly before the other checks (time, not frames: on a busy machine a few slow
+-- frames fly the shots to their end).
+local SETTLE_FRAMES, WARN_S, FLY_S = 120, 0.33, 1.5
 
 local function metres(m)
     return ScaleConfig:toGameUnits(m, "starSystem")
@@ -176,6 +177,10 @@ end
 ---one, leaving out the one at another ship, the one flying away and the one out of fuel; its event and
 ---`locked_on`.
 function MissileContactTest:checkWarning()
+    self:check(HudFeeds:since("missile") < 0.1, "the missile event happens while it homes")
+    self:check(HudRules.state(HudFeeds).values.locked_on == true, "locked_on holds")
+    -- The feed is the last frame's, and a slow frame flies the shots on a good way: timed at the same moment.
+    HudFeeds:update(self.player, 0)
     local feed = HudFeeds.missiles
     local rb = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
     local near, far = timeToHit(self.homing, rb), timeToHit(self.homingFar, rb)
@@ -185,8 +190,6 @@ function MissileContactTest:checkWarning()
         "it times the nearer one (%s s; the nearer %.2f s, the farther %.2f s)", feed and feed.impact, near, far)
     self:check(not ProjectileSystem:steers(self.spent) and ProjectileSystem:steers(self.away),
         "the missile out of fuel no longer steers; the one flying away still does")
-    self:check(HudFeeds:since("missile") < 0.1, "the missile event happens while it homes")
-    self:check(HudRules.state(HudFeeds).values.locked_on == true, "locked_on holds")
 end
 
 function MissileContactTest:afterFlight()
@@ -231,9 +234,14 @@ function MissileContactTest:onInput(data)
     local dt = data:deltaTime()
     ProjectileSystem:update(self.batteryA, dt)
     ProjectileSystem:update(self.batteryB, dt)
-    if self.frames == SETTLE_FRAMES + WARN_FRAMES then self:checkWarning() end
-    if self.frames < SETTLE_FRAMES + FLY_FRAMES then return end
-    if self.frames == SETTLE_FRAMES + FLY_FRAMES then
+    self.flown = (self.flown or 0) + dt
+    if self.flown >= WARN_S and not self.warned then
+        self.warned = true
+        self:checkWarning()
+    end
+    if self.flown < FLY_S then return end
+    if not self.landed then
+        self.landed = true
         self:afterFlight()
         return
     end

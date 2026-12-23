@@ -13,6 +13,10 @@
 // channels bend between their cells' centres (the place it is measured from is moved along each axis of its face,
 // by noise, the move nought at each cell's centre and edge and near the faces' edges), so the rivers meander instead
 // of running the grid's eight ways, and still run through every centre the map was solved at.
+// A canyon's walls are steep, and a float on the sphere resolves no better than a third of a metre on an Earth: a
+// distance found from one climbs them in steps. A cell's centre lies along a vector of whole numbers
+// (`channelWhole`), whose products with a point's high part (`PlanetPoint`, 12 bits) are exact, so every distance
+// is found from such products and small remainders. Needs planet_height first.
 // Design: doc/script/planets.md (Drainage)
 
 const float kChannelFloor = 0.2;    // the share of a valley's half-width its floor takes
@@ -66,34 +70,56 @@ ivec3 channelCell(vec3 d, int n) {
   return ivec3(f, ij);
 }
 
-// A cell's centre.
-vec3 channelCentre(ivec3 c, int n) {
+// A vector of whole numbers through a cell's centre (`n` times the face's look and the centre's place over it).
+vec3 channelWhole(ivec3 c, int n) {
   vec3 look, up;
   channelFace(c.x, look, up);
-  vec3 right = normalize(cross(up, look));
-  return channelDir(look, up, right, vec2(c.yz) + 0.5, float(n));
+  vec2 k = vec2(2 * c.yz + 1 - n);
+  return float(n) * look + k.x * cross(up, look) - k.y * up;
 }
 
-// The ground `h` at the unit direction `p` with its valleys carved; `carve` 0 leaves it as it stands.
-float planetChanneled(float h, vec3 p, float carve, out float plain) {
+// An exact sum's value, which the compiler may not fold into the small terms round it (`planetFraction`): never
+// near the bound.
+vec3 channelExact(vec3 x) {
+  return min(x, vec3(1e6));
+}
+
+// Where `p` lies from the direction of `whole` (`channelWhole`), over the plane that touches the sphere there
+// (radians).
+vec3 channelFrom(vec3 whole, PlanetPoint p) {
+  vec3 across = channelExact(cross(whole, p.hi)) + cross(whole, p.lo);
+  return cross(across, whole) / (dot(whole, whole) * length(p.hi + p.lo));
+}
+
+// The ground `h` at the direction `pp` (unit) with its valleys carved; `carve` 0 leaves it as it stands.
+float planetChanneled(float h, PlanetPoint pp, float carve, out float plain) {
   plain = 0.0;
   if (carve <= 0.0) return h;
   int n = textureSize(drainage, 0).x;
   float fn = float(n);
-  p = normalize(p);
+  vec3 p = pp.hi + pp.lo;
   int f = channelFaceOf(p);
   vec3 look, up;
   channelFace(f, look, up);
-  vec3 right = normalize(cross(up, look));
-  vec2 xy = vec2(dot(p, right), -dot(p, up)) / dot(p, look);
-  vec2 g = (xy + 1.0) * 0.5 * fn;
+  vec3 right = cross(up, look);
+  float ahead = dot(p, look);
+  vec2 xy = vec2(dot(p, right), -dot(p, up)) / ahead;
+  // Its cell, and its place from the cell's centre (in cells).
+  ivec2 home = clamp(ivec2(floor((xy + 1.0) * 0.5 * fn)), ivec2(0), ivec2(n - 1));
+  vec3 k = vec3(vec2(2 * home + 1 - n), 0.0);
+  vec3 big = vec3(fn * vec2(dot(pp.hi, right), -dot(pp.hi, up)) - k.xy * dot(pp.hi, look), 0.0);
+  vec2 rest = fn * vec2(dot(pp.lo, right), -dot(pp.lo, up)) - k.xy * dot(pp.lo, look);
+  vec2 off = (channelExact(big).xy + rest) / (2.0 * ahead);
   // The bend: along each axis by noise, times a sine nought at the cells' centres and edges.
   float edge = 1.0 - max(abs(xy.x), abs(xy.y));
   float bend = kChannelMeander * smoothstep(0.0, 4.0 / fn, edge);
-  vec2 wobble = 2.0 * vec2(smoothNoise(p * fn * 0.5), smoothNoise(p * fn * 0.5 + vec3(31.7, 7.1, 19.3))) - 1.0;
-  g += bend * wobble * vec2(sin(TAU * g.y), sin(TAU * g.x));
-  vec3 q = channelDir(look, up, right, g, fn);
-  ivec2 at = ivec2(floor(g));
+  vec3 cellX, placeX, cellY, placeY;
+  planetLattice(pp, fn * 0.5, vec3(0.0), cellX, placeX);
+  planetLattice(pp, fn * 0.5, vec3(31.7, 7.1, 19.3), cellY, placeY);
+  vec2 wobble = 2.0 * vec2(smoothNoiseAt(cellX, placeX), smoothNoiseAt(cellY, placeY)) - 1.0;
+  vec2 move = -bend * wobble * vec2(sin(TAU * off.y), sin(TAU * off.x));
+  PlanetPoint q = PlanetPoint(pp.hi, pp.lo + (2.0 * ahead / fn) * (right * move.x - up * move.y));
+  ivec2 at = home + ivec2(floor(off + 0.5 + move));
   float carved = h;
   bool near = false;
   for (int dj = -1; dj <= 1; ++dj) {
@@ -102,11 +128,12 @@ float planetChanneled(float h, vec3 p, float carve, out float plain) {
       vec4 cell = texelFetch(drainage, ivec2(c.y, c.x * n + c.z), 0);
       if (cell.z <= 0.0 || cell.w < 0.0) continue;
       int to = int(cell.w + 0.5);
-      vec3 a = channelCentre(c, n);
-      vec3 b = channelCentre(ivec3(to / (n * n), to % n, (to / n) % n), n);
-      vec3 ab = b - a;
-      float s = clamp(dot(q - a, ab) / dot(ab, ab), 0.0, 1.0);
-      float across = length(q - a - s * ab) / cell.z;
+      vec3 a = channelWhole(c, n);
+      vec3 b = channelWhole(ivec3(to / (n * n), to % n, (to / n) % n), n);
+      vec3 ab = channelFrom(a, planetPoint(b));
+      vec3 aq = channelFrom(a, q);
+      float s = clamp(dot(aq, ab) / dot(ab, ab), 0.0, 1.0);
+      float across = length(aq - s * ab) / cell.z;
       if (across >= 1.0) continue;
       float bed = mix(cell.x, cell.y, s);
       float walls = min(h, mix(bed, h, smoothstep(kChannelFloor, 1.0, across)));

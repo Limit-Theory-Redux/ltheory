@@ -27,28 +27,30 @@ JobPlanner.Layout = {
         FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Project = 16,
         Size = 17, Hold = 18, Lasers = 19, Lines = 20, Stride = 21 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports
-    -- for small ships, `Open` 1 for a black market (a fence), where captains of any faction trade, and
-    -- its large berths (`DockingSystem`): the largest ship radius (metres) one takes (`Berths`) and a
-    -- free one takes (`FreeBerth`), 0 for none.
+    -- for small ships, `Open` 1 for a black market (a fence), where captains of any faction trade, its
+    -- large berths (`DockingSystem`): the largest ship radius (metres) one takes (`Berths`) and a free
+    -- one takes (`FreeBerth`), 0 for none, and `Refuses` 1 when it turns the player's ships away
+    -- (`Reputation:refusal`: their standing, or a bounty there).
     Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Open = 9,
-        Berths = 10, FreeBerth = 11, Stride = 12 },
+        Berths = 10, FreeBerth = 11, Refuses = 12, Stride = 13 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
     -- A Supply project's haul contract on a route adds its fee a unit for the captains it lets take it
     -- (`Takers`: 0 anyone not hostile to its owner's faction, 1 the owner's faction, 2 the owner's own
-    -- ships); `Project` is the contract's project (0: none).
+    -- ships); `Project` is the contract's project (0: none). `Barred` 1: the player's ships may not take
+    -- it, short of the standing it calls for (`Reputation:mayServe`).
     Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, ContractFee = 7,
-        Takers = 8, ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
+        Takers = 8, ContractOwner = 9, ContractFaction = 10, Project = 11, Barred = 12, Stride = 13 },
     -- A Mine method's contract on a mining run pays its fee a unit, as a Trade's does.
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, ContractFee = 7, Takers = 8,
         ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
-    -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction, and
-    -- its project.
+    -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction, its
+    -- project, and `Barred` (as a Trade's).
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Takers = 4, Owner = 5, Faction = 6, Project = 7,
-        Stride = 8 },
+        Barred = 8, Stride = 9 },
     -- Security at a danger hotspot (a place among the rocks), for the ships of the faction that pays.
     Sweep = { Spot = 0, Faction = 1, Payout = 2, Duration = 3, Slots = 4, Defense = 5, Takers = 6, Owner = 7,
-        Project = 8, Stride = 9 },
+        Project = 8, Barred = 9, Stride = 10 },
     -- Scrap in a wreck (a place among the rocks) and a station that bids for it.
     Salvage = { Wreck = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, Stride = 6 },
     -- What an agent carries, and the rocks it has given up on until a time: by the agent's index (1-based).
@@ -71,7 +73,8 @@ JobPlanner.Layout = {
 }
 
 JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7, Sweep = 8 }
-JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16, Refines = 32 }
+-- `Player`: a ship of the player's fleet.
+JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16, Refines = 32, Player = 64 }
 -- The job kinds each standing order lets a captain take (`EconomyAgentComponent.Orders`; 0: any).
 JobPlanner.OrderKinds = {
     [1] = { [1] = true, [2] = true, [6] = true },                  -- trade: sales, trade routes, parking
@@ -188,20 +191,24 @@ function JobPlanner.planAll(s, checkpoint)
     ---Whether an agent may take a route's haul contract (`Trade.Takers`).
     local function mayTake(a, offer)
         if (offer.ContractFee or 0) <= 0 then return false end
+        if offer.Barred == 1 and has(a.Flags, Flag.Player) then return false end
         if offer.Takers == 2 then return a.Owner == offer.ContractOwner end
         if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.ContractFaction end
         return not isHostile(a.Faction, offer.ContractFaction)
     end
     ---Whether an agent may take a security contract (`Patrol`/`Sweep` `Takers`, `Owner`, `Faction`).
     local function mayTakeSecurity(a, offer)
+        if offer.Barred == 1 and has(a.Flags, Flag.Player) then return false end
         if offer.Takers == 2 then return a.Owner == offer.Owner end
         if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.Faction end
         return not isHostile(a.Faction, offer.Faction)
     end
-    ---Whether an agent may not trade at a station: its faction is hostile to the station's, unless
-    ---the station is a black market (`Open`), where anyone trades.
+    ---Whether an agent may not trade at a station: its faction is hostile to the station's, or it is
+    ---the player's and the station turns the player away (`Refuses`), unless the station is a black
+    ---market (`Open`), where anyone trades.
     local function closedTo(a, station)
-        return station.Open ~= 1 and isHostile(a.Faction, station.Faction)
+        if station.Open == 1 then return false end
+        return isHostile(a.Faction, station.Faction) or (station.Refuses == 1 and has(a.Flags, Flag.Player))
     end
     local victims = {}
     for _, row in ipairs(records(s.victims, L.Victims)) do victims[row.Faction] = row.Count end

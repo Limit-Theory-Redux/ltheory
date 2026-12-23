@@ -230,8 +230,8 @@ function ProjectileSystem:launch(battery, record)
 end
 
 ---The contact a guided shot is while it flies: an entity on its slot (`FieldBody`) on its launcher's
----team, in the munition size class, with a little health (`Config.weapons.munition`, or the guidance's
----own `hitPoints` and `contactRadius`, in metres).
+---team (`FactionManager:shotTeam`), in the munition size class, with a little health
+---(`Config.weapons.munition`, or the guidance's own `hitPoints` and `contactRadius`, in metres).
 ---@param field ShotField
 ---@param slot integer
 ---@param shot Shot
@@ -244,8 +244,8 @@ function ProjectileSystem:munitionContact(field, slot, shot, guidance)
     local launcher = shot.sourceShip or shot.source
     local targetable = launcher and launcher:isValid() and launcher:get(Components.Constructs.Targetable)
     local entity = Registry:createEntity()
-    Registry:add(entity, Components.Constructs.Targetable(targetable and targetable:getTeam() or "neutral",
-        munition.sizeClass))
+    local team = require("Modules.Factions.Managers.FactionManager"):shotTeam(targetable and targetable:getTeam())
+    Registry:add(entity, Components.Constructs.Targetable(team, munition.sizeClass))
     Registry:add(entity, Components.Core.Health(guidance.hitPoints or munition.hitPoints))
     Registry:add(entity, PhysicsComponents.FieldBody(field, slot, field:getGeneration(slot), radius))
     return entity
