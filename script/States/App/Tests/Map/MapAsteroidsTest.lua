@@ -534,14 +534,40 @@ add(function(self, n)
         self:check(map:pilotAction() == "engage" and map:pilotTarget().id == self.canister.id, "the canister can be flown to")
         map:select({ entry = seen[self.wreck.id] })
         map:flyTo(map.selected)
-    elseif n == 150 then
+        cursor = { x = map.camera.w / 2, y = map.camera.h / 2 }
+        return true
+    end
+end)
+settle()
+-- Drawn in the middle, and picked there by the mouse; then with the ship and the canister in view.
+add(function(self)
+    local map = self:map()
+    for _, e in ipairs(map.entries) do
+        if e.entity.id == self.wreck.id then
+            local x, y = map.camera:project(e.mx, e.my, e.mz)
+            local off = x and math.sqrt((x - map.camera.w / 2) ^ 2 + (y - map.camera.h / 2) ^ 2) or math.huge
+            self:check(off < 2 and e.shown > 0.5, "the view flies to the wreck, drawn in the middle (%.2f px off)", off)
+        end
+    end
+    local hov = map.hovered and map.hovered.entry
+    self:check(hov ~= nil and hov.entity.id == self.wreck.id, "it is under the cursor there (%s)", hov and hov.label or "nothing")
+    cursor = { x = 5, y = 5 }
+    map.camera.distTarget = 45 * map.sysScale
+    return true
+end)
+settle()
+add(function(self, n)
+    local map = self:map()
+    if n == 1 then
         self:check(map:pilotAction() == "engage", "the wreck can be flown to")
         shotOf(self, "wreck")
+        return
+    elseif n == 5 then
         tapped[Button.KeyboardN] = true
         self.flightAt, self.flightLimit = Engine:getTime(), true
-    elseif n > 155 then
+    elseif n > 10 then
         local active = AutoPilotSystem:isActive(self.playerShip)
-        if n == 156 then self:check(active, "N flies to the wreck") end
+        if n == 11 then self:check(active, "N flies to the wreck") end
         if active and Engine:getTime() - self.flightAt < FLIGHT_S then return end
         local at = require('Shared.Query.QueryKinds').positionOf(self.wreck)
         local d = bodyOf(self.playerShip):getPos():distance(at)
