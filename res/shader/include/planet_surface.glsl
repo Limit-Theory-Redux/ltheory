@@ -173,6 +173,7 @@ void main() {
     float cloudAmount = clouds; // its cloud cover here: its climate's (`cloudiness`), else its look's
     vec3 cityLight = vec3(0.0); // its settlements' lights here
     float skyView = 0.0;  // how much of the sky the ground sees; the rest of its view is ground (terrain)
+    float groundUp = 0.0; // how high its ground stands over the sea's level, as the terrain's mesh has it (radii)
     float broadShadow = 1.0; // the shadow of its clouds and ash, which lies on the ground round it as well
     vec3 water = vec3(0.0);           // the sea's colour beneath its surface
     float meshAltM = 1e9;             // on the terrain's mesh, its altitude over the sea's level (metres)
@@ -206,6 +207,7 @@ void main() {
         float h1 = texture(surface, normalize(n0 + e * t1)).x;
         float h2 = texture(surface, normalize(n0 + e * t2)).x;
         float floorH = ocean > 0.0 ? 0.5 : 0.0;
+        groundUp = (max(h, floorH) - 0.5) * 0.012 * relief * heightMult * kPlanetTerrainRelief;
         vec2 grad = vec2(max(h1, floorH) - max(h, floorH), max(h2, floorH) - max(h, floorH)) / e;
         float foot = terrainMesh ? groundFootprint(N) : length(fwidth(n0));
         // The eye's height over the ground sets how far its relief is exaggerated.
@@ -532,9 +534,11 @@ void main() {
     float ringT = ringTransmittance(pos - origin, L);
     // The star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
     vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT * planetNebulaTint(L);
-    // What the air leaves of it here: a low star's light reddened. The far body's large triangles dip kilometres
-    // under its sphere, into air far denser than its ground's: there it is found on the sphere.
-    vec3 lightAt = terrainMesh ? pos - origin : normalize(pos - origin) * rPlanet;
+    // What the air leaves of it here: a low star's light reddened. The far body's sphere lies at the sea's level, and
+    // its large triangles dip kilometres under that, into air far denser than its ground's: there the ground stands
+    // as high as the terrain's mesh has it.
+    float groundR = rPlanet * (1.0 + groundUp);
+    vec3 lightAt = terrainMesh ? pos - origin : normalize(pos - origin) * groundR;
     vec3 beamT = sunThroughAir(lightAt, L, rPlanet, rAtmo, sky, haze, air);
     vec3 color = albedo * lit * shadow * sun * beamT;
     if (skyView > 0.0) {
@@ -625,11 +629,16 @@ void main() {
     color += blackbody(ventKelvin) * pow(ventKelvin / max(lavaHeat, kLavaEdge), 4.0) * kLavaGlow * ash.y;
 
     // The air between the eye and this point: the light it scatters toward the eye, and what it lets
-    // through of the ground's, by colour (on the far body's sphere, the ray's end on it).
+    // through of the ground's, by colour. On the far body the ray ends where it meets the sphere of its ground's
+    // height, or comes nearest to it past the limb.
     vec3 trans;
-    float rClip = terrainMesh ? 0.0 : rPlanet;
-    vec4 atmo = atmospherePlanetSpan(V, eye - origin, length(pos - eye), rClip, rPlanet, rAtmo, sky, haze, air,
-                                     trans);
+    float airTo = length(pos - eye);
+    if (!terrainMesh) {
+        float mid = -dot(eye - origin, V);
+        vec3 nearest = eye - origin + mid * V;
+        airTo = max(mid - sqrt(max(groundR * groundR - dot(nearest, nearest), 0.0)), 0.0);
+    }
+    vec4 atmo = atmospherePlanetSpan(V, eye - origin, airTo, 0.0, rPlanet, rAtmo, sky, haze, air, trans);
     color = atmo.xyz + color * trans;
 
     // The depth the vertices gave, unless a far body's large triangles need it per pixel: written here, it

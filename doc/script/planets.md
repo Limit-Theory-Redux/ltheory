@@ -345,7 +345,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
   fall.
 - **Light.** Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
   under an Earth's air (shadowed ground blue). The star's light itself is what the air leaves of it
-  on its way down (`sunThroughAir`), so a low sun lights the land red and orange.
+  on its way down (`sunThroughAir`), so a low sun lights the land red and orange. The sky's light is found for
+  the land's mean height (`gen/planet_sky_light`), and the far body's ground is lit, and seen through the air, at
+  the height its map gives it: ground two kilometres up lies over most of a dusty world's haze, and looks the same
+  before and after the terrain takes over from the far body.
 - **Bounce light.** A slope sees the sky over (1 + cos tilt) / 2 of its view and ground over the rest. That
   ground, taken as bright as the slope and lit as level ground, lights it in turn: a shadowed slope is lit by the
   sunlit ground before it, strongly over snow, ice and sand, and an airless world's shadows get it as their only
