@@ -258,34 +258,54 @@ end
 -- batteries the choosing is spread.
 local ASSIGN_PERIOD_S, ASSIGN_STAGGER = 0.2, 6
 
-local isHostile = differentTeams
--- The hostility of each pair of teams this frame: there are few teams and many pairs of ships, and
--- the rule may be costly (a faction rule reads relations). Cleared each frame, as relations change.
-local hostileMemo = {}
+local isHostile, isTarget = differentTeams, differentTeams
+-- Each rule's answer for each pair of teams this frame: there are few teams and many pairs of ships, and
+-- a rule may be costly (a faction rule reads relations). Cleared each frame, as relations change.
+local hostileMemo, targetMemo = {}, {}
 
----Replaces the rule that decides whom a battery engages (nil restores the default: other teams).
----@param rule (fun(own: string|nil, other: string|nil): boolean)|nil
-function WeaponCombatSystem.setHostility(rule)
-    isHostile = rule or differentTeams
-    hostileMemo = {}
+---Replaces the rules between teams (nil restores the default: other teams).
+---@param hostile (fun(own: string|nil, other: string|nil): boolean)|nil Whether two are enemies: a
+---battery holds its fire while a ship that is none is in its line
+---@param target (fun(own: string|nil, other: string|nil): boolean)|nil Whom a battery picks as its
+---target; `hostile` when nil
+function WeaponCombatSystem.setHostility(hostile, target)
+    isHostile = hostile or differentTeams
+    isTarget = target or isHostile
+    hostileMemo, targetMemo = {}, {}
+end
+
+---@param memo table
+---@param rule fun(own: string|nil, other: string|nil): boolean
+---@param own string|nil
+---@param other string|nil
+---@return boolean
+local function remembered(memo, rule, own, other)
+    local row = memo[own or false]
+    if not row then
+        row = {}
+        memo[own or false] = row
+    end
+    local key = other or false
+    local value = row[key]
+    if value == nil then
+        value = rule(own, other) and true or false
+        row[key] = value
+    end
+    return value
 end
 
 ---@param own string|nil
 ---@param other string|nil
 ---@return boolean
 local function hostileTeams(own, other)
-    local row = hostileMemo[own or false]
-    if not row then
-        row = {}
-        hostileMemo[own or false] = row
-    end
-    local key = other or false
-    local value = row[key]
-    if value == nil then
-        value = isHostile(own, other) and true or false
-        row[key] = value
-    end
-    return value
+    return remembered(hostileMemo, isHostile, own, other)
+end
+
+---@param own string|nil
+---@param other string|nil
+---@return boolean
+local function targetTeams(own, other)
+    return remembered(targetMemo, isTarget, own, other)
 end
 
 ---The live targets by cell of a grid of `size` game units: grid[ix][iy][iz] is a list of records.
@@ -351,7 +371,7 @@ local function selectCandidates(battery, grid, size)
                         local cell = row[iz]
                         if cell then
                             for _, record in ipairs(cell) do
-                                local take = record.id ~= shipId and hostileTeams(battery.team, record.team)
+                                local take = record.id ~= shipId and targetTeams(battery.team, record.team)
                                     and (record.armed or not armedOnly)
                                 if take and record.sizeClass == MUNITION then
                                     if munitions == nil then munitions = engagesMunitions(battery) end
@@ -406,7 +426,7 @@ function WeaponCombatSystem:preUpdate(dt)
     local t = clock()
     local live = self:refreshTargets(dt)
     SubscriberProfile:mark("weapons: refresh targets", t)
-    hostileMemo = {}
+    hostileMemo, targetMemo = {}, {}
     local teams = self.shipTeams
     for id in pairs(teams) do teams[id] = nil end
     for _, record in ipairs(live) do teams[record.id] = record.team or false end
