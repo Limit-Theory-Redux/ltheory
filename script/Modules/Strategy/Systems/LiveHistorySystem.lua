@@ -124,7 +124,7 @@ end
 ---Writes the live system's last facts into the history and lets it go (a jump out): it is the model's
 ---alone from then on.
 function LiveHistorySystem:leave()
-    if self.system and self:model() and not self.task then self:tick(0) end
+    if self.system and self:model() and not self:yearUnderWay() then self:tick(0) end
     self.system = nil
     self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
 end
@@ -188,7 +188,7 @@ end
 function LiveHistorySystem:onPreSim(e)
     if not self.game or not self:model() then return end
     self.elapsed = self.elapsed + e:deltaTime()
-    if self.elapsed >= self.config.tickS and not self.task then
+    if self.elapsed >= self.config.tickS and not self:yearUnderWay() then
         local seconds = self.elapsed
         self.elapsed = 0
         self:tick(seconds)
@@ -229,6 +229,13 @@ function LiveHistorySystem:sample()
     return live
 end
 
+---Whether a year of the history runs as a task now (one that is done is gone).
+---@return boolean
+function LiveHistorySystem:yearUnderWay()
+    if self.task and self.task:isDone() then self.task = nil end
+    return self.task ~= nil
+end
+
 ---A tick over `seconds` of simulated time: the snapshot is taken now; the history's part runs as a
 ---task (a year spread over frames), and its decisions are applied when it ends.
 ---@param seconds number
@@ -251,12 +258,16 @@ function LiveHistorySystem:tick(seconds)
     -- (leaving a system) at once.
     if snapshot.years > 0 then
         local system = self.system
-        self.task = FrameScheduler:spawn("history year", function()
+        local task
+        task = FrameScheduler:spawn("history year", function()
             local decisions = run(function() FrameScheduler:checkpoint() end)
+            -- Still the current year: a year from a game since ended (`clear`) leaves the next one's alone
+            if self.task ~= task then return end
             self.task = nil
             -- Still the same system: else the decisions are the history's alone (it applied them).
             if self.system == system then self:apply(decisions) end
         end)
+        self.task = task
     else
         self:apply(run(nil))
     end

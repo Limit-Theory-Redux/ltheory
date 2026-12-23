@@ -41,7 +41,8 @@ end
 ---@field total number|nil A haul's fee for those units
 ---@field playable boolean Whether the player can do it now (haul, bounty)
 
----The open contracts the player's ship may take (`ProjectMethods.mayTake`), best paying first.
+---The open contracts the player's ship may take (`ProjectMethods.mayTake`, which asks that the issuer's realm
+---stands well enough with the player, `Reputation:mayServe`), best paying first.
 ---@return PlayerContractRow[]
 function PlayerContracts:open()
     local ship = PlayerManager:getShip()
@@ -65,7 +66,7 @@ function PlayerContracts:open()
                 row.text = string.format("Deliver %s to %s: +%d a unit over its bid",
                     require("Modules.Player.Managers.PlayerTrade"):itemName(c.item),
                     nameOf(c.station), c.fee)
-            elseif c.kind == "bounty" then
+            elseif c.kind == "bounty" and c.entity ~= ship.id and data.target.offender ~= "player" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Bounty on %s: %d", nameOf(c.entity), c.payout)
             elseif c.kind == "patrol" then

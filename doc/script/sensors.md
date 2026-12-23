@@ -80,7 +80,7 @@ to try, the settings and the keys.
 |---|---|
 | Reference scene | The sensor mock's scene: a station, a freighter, a fighter parked next to an asteroid, a second asteroid and a cold wreck. |
 | Fighter, frigate, capital ship | The same ships (class I, II, III and a station) at 1, 3, 10, 30 and 100 km: how far each hull hears, classes and identifies them. |
-| Hull classes | A ship of each hull size, Solo to VeryLarge, each further off as it is bigger: their class icons. |
+| Hull classes | A ship of each hull size, Solo to VeryLarge, each further off as it is bigger: their size icons. |
 | Hiding | Fighters in the open, next to a rock, behind one, cloaked, running cold, firing (in the open and in the star's glare), in front of the planet and behind it. The tuning panel says why one is no contact. |
 | Passive against active | A nebula: listening only classes ships by their EM, a scan identifies them, a pulse finds the cold wreck. |
 | Resolution and merging | Five fighters 60 m apart at 15 km: one blob for a fighter's sensor, five for a frigate's, five classed for a capital ship's. |
@@ -141,11 +141,18 @@ say it: a target's name and distance, and what a full scan read.
   to every classed contact, and a white arrow with its distance points to the
   target.
 - **The target panel**, at the bottom right: a hologram circle that fills in
-  as the sensor learns more about the target. Static without a contact, a
-  yellow blob at T1, its icon at T2, and from T3 its hologram (see
-  [HUD holograms](hud-holograms.md)) with its power draw (bars), what it's
-  doing (an icon) and its shields (the ring's lit arc), brighter at T4 with
-  what the full scan read beside it. A ship shows side on, nose up, until a
+  as the sensor learns more about the target. The circle is the target's
+  health: no icon or standing colour inside it before T3. Static without a
+  contact, a yellow blob at T1, fainter static at T2, and from T3 its
+  hologram (see [HUD holograms](hud-holograms.md)) with its power draw
+  (bars), what it's doing (an icon) and its shields (the ring's lit arc),
+  brighter at T4 with what the full scan read beside it. Above the panel:
+  the distance from T1; from T2 its icon in its standing colour and its class
+  (a ship's hull, "MEDIUM HULL", else its kind), with its standing and the
+  distance under them; from T3 its name, with its class moving down beside
+  the standing. Under the panel from T3, a ship's or a station's shield and
+  hull as numbers, as on your ship's panel: the hull in its hologram's
+  colour, blinking below 25 %. A ship shows side on, nose up, until a
   full scan (T4) reads how it lies; then it turns to show that relative to
   your ship, and holds it while what the sensor knows ages. A station shows
   from the front right, a little from above. Anything else, or an object
@@ -158,7 +165,7 @@ How a contact looks:
 
 | | |
 |---|---|
-| Icon: what it is | a ship or wreck its hull's class icon (below); the rest the game map icons (`res/tex2d/map-icon`): a station, an asteroid, a planet, a star |
+| Icon: what it is | a ship or wreck its hull's size icon (below); the rest the game map icons (`res/tex2d/map-icon`): a station, an asteroid, a planet, a star |
 | Colour: whose side | yellow while it's only heard (T1: unknown, possibly a threat); from T2 on, when it's classed, its standing: green owned, cyan friendly, grey neutral and wrecks, red hostile |
 
 White is yours: your scan and pulse, the ring round your target on the radar,
@@ -169,25 +176,30 @@ signals come from. A dashed ring shows how far your power draw is heard (a
 white one further out while you scan or just after a pulse), an arc round your
 ship your heat, and ripples over a contact that it heard your last pulse.
 
-**Hull class icons** (BFett's rule, drawn in the class icons mock): a shape
-per size group, with more sides the more dangerous, and a square pip under it
-for the bigger class of a group. The icon is the hull, not its role: a scan
-tells what a ship does. The hull size comes from the signature's `hull`
-(`Enums.ShipHulls`); a ship without one gets its size class's shape, no pip.
-The radar's dots take their size from the shape too.
+**Hull size icons** (BFett's and IllustrisJack's, from the Discord HUD
+thread): a cluster of diamonds, one per hull size, so the bigger the ship,
+the more diamonds. They are packed edge to edge on a grid turned 45 degrees,
+with a thin gap between them (at least two pixels, except on the smallest
+icons, where a diamond keeps at least two pixels instead). The icon is the hull, not its
+role: a scan tells what a ship does. The hull size comes from the signature's
+`hull` (`Enums.ShipHulls`); a ship without one gets the smallest hull of its
+size class. The hulls fall in three size groups (Solo and Small, Compact and
+Medium, Large and VeryLarge), which size the radar's dots and icons and pick
+the target panel's wireframe.
 
-| Hull size | Icon |
-|---|---|
-| Solo | circle |
-| Small | circle, one pip |
-| Compact | triangle |
-| Medium | triangle, one pip |
-| Large | diamond |
-| VeryLarge | diamond, one pip |
+| Hull size | Icon | Size group |
+|---|---|---|
+| Solo | one diamond | small |
+| Small | a pair | small |
+| Compact | three, a chevron | medium |
+| Medium | four, a diamond of four | medium |
+| Large | five, a ring without its bottom one | large |
+| VeryLarge | six, a ring | large |
 
-`SensorHudStyle.hullIcon` gives a contact's shape and pips, and the painter
-draws them with HmGui's shapes (`HudPainter.contactIcon`), so they stay sharp
-at any size. The map icons are made from the game map icons' SVG by
+The icons live in `HullIconDefs` (`Shared/Definitions`), which the docked Fleets screen draws too.
+`SensorHudStyle.hullIcon` gives a contact's diamond count and size group, and
+the painter draws the cluster with HmGui's shapes (`HudPainter.contactIcon`),
+so it stays sharp at any size. The map icons are made from the game map icons' SVG by
 `tools/ui-icons` (see its README); the HUD draws them as tinted images
 (`Gui:setImageColor`).
 
@@ -199,7 +211,8 @@ fades: a fighter it identified stays a red fighter on the radar and in the
 target panel, even once it is only heard. While it senses less than it knows,
 the details are as last seen: its dot and icon fade, an arc round the dot
 closes over two minutes as the knowledge ages, and the target panel greys the
-shields, power and activity. Once the object is not heard at all, a ghost (a
+shields, power and activity, and holds the shield and hull numbers as last
+seen. Once the object is not heard at all, a ghost (a
 dashed ring) stays where it was last seen, fading for a ship, and the target
 panel shows the memory grey with scan lines. Objects it has classed don't
 merge into anonymous blobs.

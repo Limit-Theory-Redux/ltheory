@@ -2,8 +2,10 @@ local Bindings = require('States.ApplicationBindings')
 local ShaderHotReload = require('Render.ShaderHotReload')
 local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
+local PerfPanel = require('Shared.Tools.PerfPanel')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+local HitchRecorder = require("Shared.Tools.HitchRecorder")
 local GpuTimingLog = require("Shared.Tools.GpuTimingLog")
 local FrameTimeLog = require("Shared.Tools.FrameTimeLog")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
@@ -112,6 +114,8 @@ function Application:eventLoop()
         self.eventsRegistered = true
     end
 
+    HitchRecorder:frameStart()
+    PerfPanel:tick()
     EventBus:startEventIteration()
     SubscriberProfile:frame()
     GpuTimingLog:frame()
@@ -172,6 +176,7 @@ function Application:eventLoop()
     end
     -- Work spread over frames, within its budget, after the frame's own.
     FrameScheduler:run()
+    HitchRecorder:frameEnd()
 end
 
 ---Calls an event's Lua handler, timed when the subscriber profile is on.
@@ -212,11 +217,10 @@ function Application:appInit()
 
     if Config.jit.profile and Config.jit.profileInit then Jit.StartProfile() end
 
-    Preload.Run()
-
     -- Settings
     self.profilerFont = Font.Load('NovaMono', 10)
     RenderInfoOverlay:init()
+    PerfPanel:init(self.captureMode)
     self.lastUpdate = TimeStamp.Now()
     self.profiling = false
     self.toggleProfiler = false
@@ -395,7 +399,9 @@ function Application:onPostRender(data)
             end
         end
 
+        local stepStart = Engine:getTime()
         local done = GC.StepFor(budgetMs, GC_CHUNK_KB)
+        SubscriberProfile:mark("gc step", stepStart)
         if done then
             self.cleaning = false
             self.gcBehindWarned = false
@@ -432,14 +438,7 @@ function Application:onPostRender(data)
         end
     end)
 
-    -- Render info overlay: drawn last, on top. Hidden in capture mode unless
-    -- LTHEORY_OVERLAY=1 (so validation captures stay identical).
-    RenderInfoOverlay:tick()
-    GeneralActions.RenderInfoOverlay:update(data:deltaTime())
-    if GeneralActions.RenderInfoOverlay:isPressed() then RenderInfoOverlay:toggle() end
-    if RenderInfoOverlay.visible and (not self.captureMode or RenderInfoOverlay.forced) then
-        self:immediateUI(function() RenderInfoOverlay:draw() end)
-    end
+    self:drawOverlays(data:deltaTime())
 
     Profiler.End()
 
@@ -449,6 +448,20 @@ function Application:onPostRender(data)
     -- Without this, every scope's total stays 0 and the printed table is
     -- empty (begin/end only accumulate into scope.frame).
     Profiler.LoopMarker()
+end
+
+---The overlays, drawn last, on top: the render info overlay (hidden in capture mode unless
+---LTHEORY_OVERLAY=1, so validation captures stay identical) and the performance panel
+---(Settings > Interface, `ltr --perf-panel`) in the bottom-right corner.
+---@param dt number seconds since the last frame
+function Application:drawOverlays(dt)
+    RenderInfoOverlay:tick()
+    GeneralActions.RenderInfoOverlay:update(dt)
+    if GeneralActions.RenderInfoOverlay:isPressed() then RenderInfoOverlay:toggle() end
+    if RenderInfoOverlay.visible and (not self.captureMode or RenderInfoOverlay.forced) then
+        self:immediateUI(function() RenderInfoOverlay:draw() end)
+    end
+    if PerfPanel.active then self:immediateUI(function() PerfPanel:draw() end) end
 end
 
 function Application:captureTick()

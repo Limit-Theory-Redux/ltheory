@@ -54,6 +54,10 @@ No step of it holds a frame for long:
 - **Occlusion.** `GenUtil.ComputeAO` hands the GPU the bake a band a frame and never waits for it
   (`Mesh:aoJob`). Each band is sized to take a share of `STEP_SECONDS` on the GPU, at the rate
   measured by the run's first bake. The result is read back without waiting, a few frames later.
+  A vertex is shaded by clusters of 32 triangles that face alike: far ones each count as one, near
+  ones triangle by triangle. The GPU can't stop inside a texel to let other work in, so one that ran
+  too long would count as a hang, and after a few of those macOS drops all the game draws without an
+  error. A costly vertex is therefore summed over several short texels (`BAKE_STEPS_PER_TEXEL`).
 - **The collision shape.** A new design's convex decomposition is built on a thread of its own
   (`Mesh:collisionJob`). The ship's body is made once it is done; the designs built before have
   theirs already. Stations do the same.

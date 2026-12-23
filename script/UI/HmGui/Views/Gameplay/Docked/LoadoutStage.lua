@@ -1,7 +1,10 @@
 -- The Loadout screen's stage: the ship as the HUD's hologram (`Render/Hologram.lua`), flat and fixed,
 -- seen from above, nose up, on a faint grid, with a pin on each weapon mount and engine; and the slot
 -- list over its left side, by section (hardpoints, engines, systems). Rows and pins share one
--- selection: hovering either lights both, clicking either selects its slot.
+-- selection: hovering either lights both, clicking either selects its slot. `plan` draws the stage
+-- without the list, with the HUD's side view of the ship small in a corner (the Ship overview's);
+-- `design` draws a design's hull before any ship has it, without pins, through lenses of its own (the
+-- Shipyard's).
 
 local Hologram = require("Render.Hologram")
 local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
@@ -14,6 +17,9 @@ local F = Style.Font
 local Group = LoadoutLook.GroupColor
 
 local LoadoutStage = {}
+
+-- The stage's border, outside its size: a stage `width` x `height` takes that plus 2 * BORDER a side.
+LoadoutStage.BORDER = 1
 
 local GROUND = Style.rgb("0a1017")
 local GRID = 24
@@ -32,33 +38,54 @@ local SECTIONS = { { "hardpoints", "Hardpoints" }, { "engines", "Engines" }, { "
 -- for one wider in y, its +x to the camera's side (-y).
 local FROM_ABOVE = { x = { 0, -1, 0, 1, 0, 0, 0, 0, 1 }, y = { 0, 1, 0, -1, 0, 0, 0, 0, 1 } }
 local VIEW = { view = "side", faceGain = 0.8, edgeGain = 1, edgeAngle = 24 }
+-- The HUD's ship panel's view (`Components/Hud/ShipPanel.lua`), without its lean.
+local SIDE_VIEW = { view = "side", faceGain = 1, edgeGain = 1, edgeAngle = 24 }
+local SIDE = 110
 
 local holo = Hologram.Create()
--- A RenderComp's mesh list -> its meshes, and the axis the hull is wider along (x or y).
+-- What draws the hologram, and how: from above (the stage, its pins projected through `holo`) or
+-- from the side, small in the plan's corner.
+local ABOVE = { hologram = holo, view = VIEW, above = true }
+local SIDE_LENS = { hologram = Hologram.Create(), view = SIDE_VIEW }
+-- A RenderComp's mesh list (or a lone hull's mesh) -> its meshes, and the axis the hull is wider
+-- along (x or y).
 local shapes = setmetatable({}, { __mode = "k" })
 
----The ship's meshes, and the cross axis its hull is wider along; nil without meshes.
+---The shape of `meshes`, kept under `key`: the meshes, and the cross axis the hull is wider along.
+---@return { meshes: Mesh[], wide: string }
+local function shapeFor(key, meshes)
+    local shape = shapes[key]
+    if not shape then
+        local box = meshes[1]:getBound()
+        local wide = (box.uppery - box.lowery) > (box.upperx - box.lowerx) and "y" or "x"
+        shape = { meshes = meshes, wide = wide }
+        shapes[key] = shape
+    end
+    return shape
+end
+
+---The ship's shape (`shapeFor`); nil without meshes.
 ---@param ship Entity
----@return Mesh[]|nil
----@return string|nil
+---@return { meshes: Mesh[], wide: string }|nil
 local function shapeOf(ship)
     local rend = ship:get(RenderComp)
     local list = rend and rend:getMeshes()
     if not list or #list == 0 then return nil end
-    local shape = shapes[list]
-    if not shape then
-        local meshes = {}
-        for i, entry in ipairs(list) do meshes[i] = entry.mesh end
-        local box = meshes[1]:getBound()
-        local wide = (box.uppery - box.lowery) > (box.upperx - box.lowerx) and "y" or "x"
-        shape = { meshes = meshes, wide = wide }
-        shapes[list] = shape
-    end
-    return shape.meshes, shape.wide
+    if shapes[list] then return shapes[list] end
+    local meshes = {}
+    for i, entry in ipairs(list) do meshes[i] = entry.mesh end
+    return shapeFor(list, meshes)
 end
 
----Adds the faint grid over the stage, `width` x `height`.
-local function grid(width, height)
+---Begins the stage, `width` x `height`: its ground, its border and the faint grid over it. End it with
+---`Gui:endContainer()`.
+local function beginStage(width, height)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(width, height)
+    Gui:setBackgroundColor(GROUND)
+    Gui:setBorderWidth(LoadoutStage.BORDER)
+    Gui:setBorderColor(C.Line)
+    Gui:setClipping(true)
     for x = GRID, width - 1, GRID do
         Style.rect(1, height, GRID_COLOR)
         Gui:setPosition(x, 0)
@@ -69,20 +96,36 @@ local function grid(width, height)
     end
 end
 
----Draws the ship's hologram `size` across with its top left at `x, y`; false without meshes.
-local function drawShip(ship, hull, x, y, size, clock)
-    local meshes, wide = shapeOf(ship)
-    if not meshes then return false end
+---Draws the hologram of a ship's `shape` `size` across with its top left at `x, y`, through `lens`
+---(`ABOVE` by default: turned to show the ship's top; `SIDE_LENS`: as the HUD shows it). False
+---without a shape or a drawing.
+---@param shape { meshes: Mesh[], wide: string }|nil
+---@param lens { hologram: Hologram, view: table, above: boolean|nil }|nil
+local function drawShip(shape, hull, x, y, size, clock, lens)
+    if not shape then return false end
+    lens = lens or ABOVE
+    local hologram, view = lens.hologram, lens.view
     local scale = math.min(Window:width() / 1920, Window:height() / 1080)
     local band = HologramStyle.band(hull)
-    VIEW.rotation = FROM_ABOVE[wide]
-    VIEW.rim, VIEW.fill = band.rim, band.fill
-    VIEW.brightness, VIEW.time, VIEW.pixelScale = 0.82 + 0.18 * hull, clock, scale
-    if not holo:draw(meshes, size * scale, VIEW) then return false end
-    Gui:image(holo:texture())
+    if lens.above then view.rotation = FROM_ABOVE[shape.wide] end
+    view.rim, view.fill = band.rim, band.fill
+    view.brightness, view.time, view.pixelScale = 0.82 + 0.18 * hull, clock, scale
+    if not hologram:draw(shape.meshes, size * scale, view) then return false end
+    Gui:image(hologram:texture())
     Gui:setFixedSize(size, size)
     Gui:setPosition(x, y)
     return true
+end
+
+---Adds a caption in small capitals, placed by `align` in the box `width` wide from `left`, its middle at
+---`y`.
+local function caption(text, left, width, y, align)
+    Gui:beginStackContainer()
+    Gui:setPosition(left, y - 10)
+    Gui:setFixedSize(width, 20)
+    Style.text(text:upper(), 10, C.Ink3, F.Semibold)
+    Gui:setAlignment(align, AlignVertical.Center)
+    Gui:endContainer()
 end
 
 ---Notes a hover over (and a click on) the widget just begun as `row`'s.
@@ -206,17 +249,11 @@ end
 ---@param height number
 ---@param clock number Seconds, for the hologram's grain
 function LoadoutStage.draw(ship, hull, rows, state, width, height, clock)
-    Gui:beginStackContainer()
-    Gui:setFixedSize(width, height)
-    Gui:setBackgroundColor(GROUND)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(C.Line)
-    Gui:setClipping(true)
-    grid(width, height)
+    beginStage(width, height)
     local left = LIST_W + 2 * LIST_INSET
     local size = math.max(64, math.min(width - left - 40, height - 40))
     local x, y = left + (width - left - size) / 2, (height - size) / 2
-    if drawShip(ship, hull, x, y, size, clock) then pins(rows, state, x, y, size) end
+    if drawShip(shapeOf(ship), hull, x, y, size, clock) then pins(rows, state, x, y, size) end
     slotList(rows, state, height)
     Gui:beginStackContainer()
     Gui:setPosition(width - 420, height - 30)
@@ -224,6 +261,66 @@ function LoadoutStage.draw(ship, hull, rows, state, width, height, clock)
     Style.text("Seen from above. Click a slot or a pin to see what is in it.", 11, C.Ink3, F.Regular)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:endContainer()
+    Gui:endContainer()
+end
+
+---Draws a stage `width` x `height` without the slot list: the ship from above with its pins, and the
+---HUD's side view of it small in the bottom right corner, each captioned. Hovering a pin notes its row
+---in `state.hotNext`, as `draw` does.
+---@param ship Entity
+---@param hull number Its hull's share, 0 to 1 (the holograms' colour)
+---@param rows LoadoutRow[]
+---@param state { selected: string|nil, hot: string|nil, hotNext: string|nil }
+---@param width number
+---@param height number
+---@param clock number Seconds, for the holograms' grain
+function LoadoutStage.plan(ship, hull, rows, state, width, height, clock)
+    beginStage(width, height)
+    local shape = shapeOf(ship)
+    local size = math.max(64, math.min(width - 2 * SIDE, height - 44))
+    local x, y = (width - size) / 2, (height - 24 - size) / 2
+    if drawShip(shape, hull, x, y, size, clock) then
+        pins(rows, state, x, y, size)
+        caption("Plan", x, size, height - 14, AlignHorizontal.Center)
+    end
+    if drawShip(shape, hull, width - SIDE - 12, height - SIDE - 24, SIDE, clock, SIDE_LENS) then
+        caption("Side, as in the HUD", width - 312, 300, height - 14, AlignHorizontal.Right)
+    end
+    Gui:endContainer()
+end
+
+---A pair of lenses for `design`, one stage's: from above and from the side, each its own hologram.
+---@return { above: table, side: table }
+function LoadoutStage.lenses()
+    local above, side = {}, {}
+    for k, v in pairs(VIEW) do above[k] = v end
+    for k, v in pairs(SIDE_VIEW) do side[k] = v end
+    return {
+        above = { hologram = Hologram.Create(), view = above, above = true },
+        side = { hologram = Hologram.Create(), view = side },
+    }
+end
+
+---Draws a stage `width` x `height` with a hull no ship has yet: from above, and the HUD's side view
+---small in the bottom right corner, each captioned, through `lenses` (`lenses()`). Nothing but the
+---stage without a mesh.
+---@param mesh Mesh|nil
+---@param lenses { above: table, side: table }
+---@param width number
+---@param height number
+---@param clock number Seconds, for the holograms' grain
+function LoadoutStage.design(mesh, lenses, width, height, clock)
+    beginStage(width, height)
+    local shape = mesh and shapeFor(mesh, { mesh })
+    local side = math.floor(SIDE * 0.8)
+    local size = math.max(64, math.min(width - 2 * side, height - 44))
+    local x, y = (width - size) / 2, (height - 24 - size) / 2
+    if drawShip(shape, 1, x, y, size, clock, lenses.above) then
+        caption("Plan", x, size, height - 14, AlignHorizontal.Center)
+    end
+    if drawShip(shape, 1, width - side - 10, height - side - 24, side, clock, lenses.side) then
+        caption("Side, as in the HUD", width - 212, 200, height - 14, AlignHorizontal.Right)
+    end
     Gui:endContainer()
 end
 

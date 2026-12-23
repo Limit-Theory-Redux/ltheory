@@ -110,19 +110,22 @@ local RING_VIEWS = {
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
 
----A planet's climate (`CelestialComponents.Climate`) as its generation would give it, from its body's
----rules (size, albedo, day, and its climate rules: tilt, pressure, greenhouse), under the starlight
+---Gives a look its body's size and how high its air so reaches, as its generation would (`UniverseManager`).
+---@param radii number the body's radius (Earth radii)
+---@param density number kg/m^3
+---@param temperature number K
+local function sized(look, radii, density, temperature)
+    PlanetLook.setAir(look, radii, math.max(0.05, math.min(5, radii * density / 5514)), temperature)
+    look.earthRadii = radii
+end
+
+---A planet's climate (`CelestialComponents.Climate`) as its generation would give it, from its body's `size` (Earth
+---radii) and `density`, and its rules (albedo, day, and its climate rules: tilt, pressure, greenhouse), under the
+---starlight
 ---that warms a world like Earth to `temperature` (K): its climate map shades it (`PlanetClimate`).
 ---The temperature is the one its rules see (`LTHEORY_PLANET_TEMPERATURE`), else Earth's give or take
 ---a few kelvin by its seed: the habitable zone its seas and plants need.
-local function climateOf(body, look, seed, planetType, context, air, temperature)
-    local rng = RNG.Create(seed * 7919 + #planetType + 3)
-    local function draw(key, default)
-        local v = body[key] and RuleEvaluator.evaluate(rng, body[key], context, planetType .. "." .. key)
-        if v == nil then return default end
-        return v
-    end
-    local size, density = draw("size", 1), draw("density", 5500)
+local function climateOf(draw, look, size, density, air, temperature)
     local inputs = {
         flux = 1361 * (temperature / 287) ^ 4, albedo = draw("albedo", 0.3), day = draw("day", 24),
         tilt = draw("tilt", 0), pressure = air and draw("pressure", 1) or 0,
@@ -145,6 +148,15 @@ function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
     context:set("planetSize", 8)
     local look = PlanetLook.draw(rng, body.look or {}, context, planetType)
     local air = body.atmosphere and RuleEvaluator.evaluate(rng, body.atmosphere, context, planetType .. ".atmosphere")
+    -- Its size and climate by its rules, with an RNG of their own: its look stays the same.
+    local bodyRng = RNG.Create(seed * 7919 + #planetType + 3)
+    local function draw(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(bodyRng, body[key], context, planetType .. "." .. key)
+        if v == nil then return default end
+        return v
+    end
+    local size, density = draw("size", 1), draw("density", 5500)
+    sized(look, size, density, temperature)
     if not air then PlanetLook.withoutAir(look) end
 
     local entity = moon and CelestialEntities.Moon(seed) or CelestialEntities.Planet(seed)
@@ -152,7 +164,7 @@ function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
     entity:add(moon and CelestialComponents.Gen.Moon(look) or CelestialComponents.Gen.Planet(look))
     if not moon and look.style ~= PlanetLook.Styles.Bands and os.getenv("LTHEORY_PLANET_CLIMATE") ~= "0" then
         local warmth = self.temperature or (280 + 4 * (seed % 5))
-        entity:add(climateOf(body, look, seed, planetType, context, air, warmth))
+        entity:add(climateOf(draw, look, size, density, air, warmth))
     end
     local t = entity:get(PhysicsComponents.Transform)
     t:setPos(pos)
@@ -387,6 +399,8 @@ function PlanetGalleryTestbed:showRinged(class, side, bare)
     context:set("temperature", 120)
     local look = PlanetLook.draw(rng, body.look or {}, context, planetType)
     local radius = ScaleConfig:jupiterRadiiToGameUnits(RING_PLANET_RADIUS)
+    -- A Jupiter is 11.2 Earths across.
+    sized(look, 11.2 * RING_PLANET_RADIUS, 1000, 120)
     local planet = CelestialEntities.Planet(seed)
     planet:add(CoreComponents.Type(planetType))
     planet:add(CelestialComponents.Gen.Planet(look))
