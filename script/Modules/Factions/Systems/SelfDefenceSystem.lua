@@ -10,6 +10,7 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
+local Reputation = require("Modules.Factions.Managers.Reputation")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local LawLedger = require("Shared.Law.LawLedger")
@@ -23,9 +24,13 @@ local function PlayerManager() return require("Modules.Player.Managers.PlayerMan
 ---no enemy are forgiven as the law forgives them (`LawLedger.hit`: the same `toleranceHits` within
 ---`toleranceS`; none for a marauder's ship). One more starts a **fight** between the attacker and the
 ---ship's **defenders**: the ship itself, its wing, and the escorts of it or of the ship it escorts, as
----far as they are armed. Each defender takes the attacker as an enemy (`FactionManager:defends`, read by
----the weapons, `CombatAgentSystem` and the drone bays); the rest of its faction stays out of it, and a
----defender's fire is neither a crime nor sours the factions.
+---far as they are armed. Each defender takes the attacker as an enemy (`FactionManager:attackersOf`, read
+---by the weapons, `CombatAgentSystem` and the drone bays); the rest of its faction stays out of it, and a
+---defender's fire is neither a crime nor sours the factions (`FactionManager:defends`). That holds for the
+---ship the player flies too, whose guns stay the player's.
+---
+---An attacker that the player's ships fire back at fires at them in turn, until `calmS` after their last
+---hit on it: strays may have started the fight. It began it, so its fire stays a crime.
 ---
 ---An unarmed ship runs, and calls for help: the nearest `maxHelpers` patrols of its faction within
 ---`helpM` join its defenders. It runs from an enemy's fire too, at the first hit. A ship on its way into
@@ -48,6 +53,8 @@ end)
 ---@field victim integer The ship it attacked first
 ---@field defenders table<integer, boolean>
 ---@field lastHit number Economy seconds
+---@field answered table<integer, boolean>|nil What of the player's fires back at the attacker: ships and their drones
+---@field answeredAt number|nil When one of them hit it last
 ---@field flight Entity|nil The order the victim runs by
 ---@field flightAt number|nil When it was given
 
@@ -70,7 +77,7 @@ function SelfDefenceSystem:clear()
     ---@type DefenceFight[]
     self.list = {}
     self.untilTick = 0
-    FactionManager:setDefences({})
+    FactionManager:setDefences({}, {})
 end
 
 function SelfDefenceSystem:registerEvents()
@@ -131,7 +138,8 @@ function SelfDefenceSystem:onHit(victim, source)
     end
     -- Ships only: a station's defence is the law's matter, and a drone is its carrier's.
     if not ship:get(Economy.Ownership) or ship:get(Economy.Marketplace) or not positionOf(ship) then return end
-    if FactionManager:defends(attacker, ship) or sameSide(ship, attacker) then return end
+    if sameSide(ship, attacker) then return end
+    if FactionManager:defends(attacker, ship) then return self:answer(ship, attacker, source, now) end
     if require("Modules.Presence").DormantShips:isDormant(ship) then return end
 
     local faction = FactionManager:factionOf(ship)
@@ -145,6 +153,22 @@ function SelfDefenceSystem:onHit(victim, source)
     self:begin(ship, attacker, source, now)
 end
 
+---A defender hit the attacker of its fight. If the defender is the player's, the attacker fires back.
+---@param ship Entity The attacker of the fight
+---@param defender Entity
+---@param source Entity What of the defender's hit it: itself or its drone
+---@param now number
+function SelfDefenceSystem:answer(ship, defender, source, now)
+    local fight = self.fights[ship.id] and self.fights[ship.id][defender.id]
+    if not fight or not Reputation:isPlayers(defender) then return end
+    fight.answeredAt = now
+    local answered = fight.answered or {}
+    fight.answered = answered
+    if answered[defender.id] and answered[source.id] then return end
+    answered[defender.id], answered[source.id] = true, true
+    self:publish()
+end
+
 ---The armed ships that stand by a ship under fire: itself, its wing, and the escorts of it or of the
 ---ship it escorts.
 ---@param ship Entity
@@ -152,10 +176,8 @@ end
 ---@return table<integer, boolean> ids
 function SelfDefenceSystem:defendersOf(ship, attacker)
     local ids = {}
-    local flown = PlayerManager():getShip()
     local function take(other)
-        if other and other.id ~= attacker.id and not (flown and other.id == flown.id) and isArmed(other)
-            and not sameSide(other, attacker) then
+        if other and other.id ~= attacker.id and isArmed(other) and not sameSide(other, attacker) then
             ids[other.id] = true
         end
     end
@@ -194,7 +216,7 @@ function SelfDefenceSystem:begin(ship, attacker, source, now)
     if hits then hits[ship.id] = nil end
     local count = 0
     for _ in pairs(fight.defenders) do count = count + 1 end
-    Log.Info("[Defence] %s is attacked by %s: %d ships fire back, %d of them came to help", tostring(ship),
+    Log.Info("[Defence] %s is attacked by %s: %d ships may fire back, %d of them came to help", tostring(ship),
         tostring(attacker), count, helpers)
 end
 
@@ -232,8 +254,17 @@ function SelfDefenceSystem:run(fight, now)
     if (flown and flown.id == ship.id) or DockingSystem:phaseOf(ship) ~= nil then return end
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if agent and agent.command then return end
-    -- A miner leaves its rock with what it has: its run holds the ship's controls.
-    if ship:get(Economy.Mining) then require("Modules.Economy.Systems.MiningSystem"):finish(ship) end
+    -- A miner leaves its rock with what it has: its run holds the ship's controls. The run's end is its
+    -- captain's to take note of, who goes on with the ore.
+    local mining = ship:get(Economy.Mining)
+    if mining then
+        local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
+        if not agent then
+            MiningSystem:finish(ship)
+        elseif not mining:isDone() then
+            MiningSystem:stop(ship, mining)
+        end
+    end
     local dx, dy, dz = at.x - from.x, at.y - from.y, at.z - from.z
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     if d < 1e-9 then dx, dy, dz, d = 0, 0, 1, 1 end
@@ -279,7 +310,7 @@ end
 ---@param now number
 function SelfDefenceSystem:update(now)
     LawLedger.due(self.watch, now, function(id) return Registry:alive(id) ~= nil end)
-    local ended = false
+    local changed = false
     for i = #self.list, 1, -1 do
         local fight = self.list[i]
         local attacker = Registry:alive(fight.attacker)
@@ -287,18 +318,23 @@ function SelfDefenceSystem:update(now)
             or not self:inReach(fight, attacker) then
             Nav.cancelAndRelease(fight.flight)
             table.remove(self.list, i)
-            ended = true
+            changed = true
             Log.Info("[Defence] the fight of %d with %d is over", fight.victim, fight.attacker)
         elseif fight.flight and now - fight.flightAt >= self.runAgainS
             and (not Registry:hasEntity(fight.flight) or FormationSystem:hasEnded(fight.flight)) then
             self:run(fight, now)
         end
+        if fight.answered and now - fight.answeredAt > self.calmS then
+            fight.answered, fight.answeredAt = nil, nil
+            changed = true
+        end
     end
-    if ended then self:publish() end
+    if changed then self:publish() end
 end
 
----Makes the lookups again from the fights: who is in a fight with whom, for the hits, and whom each
----defender fires at, for the weapons (`FactionManager:setDefences`).
+---Makes the lookups again from the fights: who is in a fight with whom, for the hits, whom each defender
+---may fire at, for the law, and whom each ship in a fight fires at, for the weapons
+---(`FactionManager:setDefences`).
 function SelfDefenceSystem:publish()
     local fights, foes = {}, {}
     for _, fight in ipairs(self.list) do
@@ -313,7 +349,21 @@ function SelfDefenceSystem:publish()
         end
     end
     self.fights = fights
-    FactionManager:setDefences(foes)
+    -- An attacker that fires back takes its targets without a defender's right to.
+    local targets = foes
+    for _, fight in ipairs(self.list) do
+        if fight.answered then
+            if targets == foes then
+                targets = {}
+                for id, set in pairs(foes) do targets[id] = set end
+            end
+            local set = {}
+            for id in pairs(targets[fight.attacker] or {}) do set[id] = true end
+            for id in pairs(fight.answered) do set[id] = true end
+            targets[fight.attacker] = set
+        end
+    end
+    FactionManager:setDefences(foes, targets)
 end
 
 return SelfDefenceSystem()

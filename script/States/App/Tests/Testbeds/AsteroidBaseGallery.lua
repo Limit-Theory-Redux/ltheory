@@ -241,7 +241,7 @@ function AsteroidBaseGalleryTestbed:onInit()
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
     GameState.gen.nebulaBrightnessScale = 2.0
-    self.skybox = Skybox.Create(SKY_SEED)
+    self.skybox = Skybox.Create(SKY_SEED, true) -- the star below lights the scene
 
     local star = CelestialEntities.Star(SKY_SEED)
     local transform = star:get(PhysicsComponents.Transform)

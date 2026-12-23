@@ -38,7 +38,7 @@ void groundLattice(PlanetPoint p, float freq, out vec3 cell, out vec3 place) {
 
 #ifdef PLANET_GROUND_VOLUME
 // With PLANET_GROUND_VOLUME defined the noise is read from its volume (gen/ground_noise, baked by
-// `PlanetTerrain`): the same noise, one filtered read in place of its lattice's eight corners. Each salt
+// `GroundNoise`): the same noise, one filtered read in place of its lattice's eight corners. Each salt
 // reads it from its own whole-cell offset; the read's level of detail follows the pixel's footprint. The shader
 // that defines it declares `uniform sampler3D groundVolume` in its #group 3 before including this (the
 // preprocessor records #group declarations whatever the #ifdefs say, so the declaration stays out of the #ifdef).
