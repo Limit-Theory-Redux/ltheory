@@ -54,7 +54,7 @@ MaterialType {
     shader   = { "wvp_asteroid", "material/asteroid" },
     state    = { blend = BlendMode.Disabled },
     textures = {
-        texDiffuse = { tex = Cache.Texture('rock') },
+        texDiffuse = { tex = Cache.Texture('rock', false, true) },
     },
     -- drawUser[0]: xyz = mineral albedo tint, w = roughness
     -- drawUser[1]: xyz = non-uniform local shape scale, w = fracture crevice glow
@@ -267,9 +267,6 @@ MaterialType {
     name     = "Star",
     shader   = { "wvp", "material/star" },
     state    = { blend = BlendMode.Disabled },
-    textures = {
-        sunTex = { tex = Cache.Texture('surface/2k_sun') },
-    },
     -- drawUser[0].x: time, [0].y: starTemp, [1].xyz: starTint
     ---@param entity Entity
     ---@param user DrawUserBuffer

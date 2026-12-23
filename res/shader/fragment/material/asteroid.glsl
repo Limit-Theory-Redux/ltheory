@@ -1,6 +1,5 @@
 #include fragment
 #include deferred
-#include gamma
 #include fdm
 #include color
 #include math
@@ -34,7 +33,7 @@ void main() {
   vec3 colHi = texture(texDiffuse, pHi.yz).xyz * w.x
              + texture(texDiffuse, pHi.xz).xyz * w.y
              + texture(texDiffuse, pHi.xy).xyz * w.z;
-  vec3 baseLin = linear(mix(colLo, colHi, fdmT));
+  vec3 baseLin = mix(colLo, colHi, fdmT);
 
   N = perturbNormalFromHeight(N, pos, lum(baseLin), 2.4);
 

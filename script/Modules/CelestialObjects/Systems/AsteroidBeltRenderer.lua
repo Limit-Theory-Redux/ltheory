@@ -394,7 +394,7 @@ end
 ---@return RenderComponentFn renderFn
 function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh, beltEntity)
     local inst_shader = Cache.Shader('wvp_instanced_tex', 'material/asteroid_instanced')
-    local asteroid_tex = Cache.Texture('rock')
+    local asteroid_tex = Cache.Texture('rock', false, true)
     asteroid_tex:genMipmap() -- sampled with `Samplers.LinearMipRepeatAniso`
 
     local libphx = require('libphx').lib
