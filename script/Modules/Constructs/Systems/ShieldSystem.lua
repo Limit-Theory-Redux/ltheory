@@ -66,6 +66,13 @@ local function bubbleOf(body, hull)
         hx = hx, hy = hy, hz = hz }
 end
 
+---How far through its glow a hit struck at `at` is, 0 to 1: an old one stays at 1, since the shader reads
+---2 and more as the shield breaking.
+---@param at number
+---@param now number
+---@return number
+function ShieldSystem.ageOf(at, now) return math.min(1, (now - at) / HIT_S) end
+
 local function render(_, blendMode)
     if blendMode ~= BlendMode.Additive or not system then return end
     local now = Engine:getTime()
@@ -104,7 +111,12 @@ local function render(_, blendMode)
             local ex = (cx * r.x + cy * r.y + cz * r.z) / hx
             local ey = (cx * u.x + cy * u.y + cz * u.z) / hy
             local ez = (cx * f.x + cy * f.y + cz * f.z) / hz
-            local patch = math.min(PATCH_M * METRE, math.max(hx, hy, hz) * PATCH_SHARE)
+            -- (as wide as the hardest hit's that still glows)
+            local hardest = 1
+            for _, hit in ipairs(hits) do
+                if now - hit.at < HIT_S then hardest = math.max(hardest, hit.dir:length()) end
+            end
+            local patch = math.min(PATCH_M * METRE, math.max(hx, hy, hz) * PATCH_SHARE) * hardest
             local near = math.max(math.sqrt(cx * cx + cy * cy + cz * cz) - math.min(hx, hy, hz), patch)
             local user = d.drawUser
             local dim = ImpactGlare.bubbleDim(math.sqrt(ex * ex + ey * ey + ez * ez))
@@ -122,7 +134,8 @@ local function render(_, blendMode)
                     user[base], user[base + 1], user[base + 2] = v.x * s, v.y * s, v.z * s
                     user[base + 3] = 2 + (now - broken.at) / BREAK_S
                 elseif hit then
-                    user[base], user[base + 1], user[base + 2], user[base + 3] = hit.dir.x, hit.dir.y, hit.dir.z, (now - hit.at) / HIT_S
+                    user[base], user[base + 1], user[base + 2], user[base + 3] = hit.dir.x, hit.dir.y, hit.dir.z,
+                        ShieldSystem.ageOf(hit.at, now)
                 else
                     user[base], user[base + 1], user[base + 2], user[base + 3] = 0, 0, 1, 1
                 end

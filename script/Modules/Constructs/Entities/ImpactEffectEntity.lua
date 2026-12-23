@@ -84,7 +84,8 @@ end
 ---billboard sprite whose color/size/duration come from the damage source's
 ---impact definition.
 ---@param seed integer
----@param config table {position, color, intensity, radius, duration, kind, damage, targetId} (`kind`:
+---@param config table {position, color, intensity, dim, radius, duration, kind, damage, targetId} (`dim`: the
+---share of its light it gives, default 1; `kind`:
 ---"energy", "kinetic", "shield", "ion" or "blast"; default "energy"; `damage` the hit's, its burst's
 ---size: a ship's gun's when nil; `targetId` the entity hit: a hit on the ship the camera follows bursts
 ---smaller and dimmer and lights less of it, `ImpactGlare`)
@@ -125,6 +126,8 @@ return function(seed, config)
     end
     local transform = entity:get(Physics.Transform)
     transform:setPos(config.position or Position())
-    entity:get(Rendering.PointLight):setLimited(true)
+    local light = entity:get(Rendering.PointLight)
+    light:setLimited(true)
+    light:setDim(config.dim or 1)
     return entity
 end
