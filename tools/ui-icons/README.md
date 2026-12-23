@@ -13,10 +13,10 @@ textures with the shape in the alpha channel, which the HUD tints per colour
 - `res/tex2d/map-icon/<name>-glow.png`: 64 x 64, the icon's longer side 32
   pixels, blurred: a soft glow to draw under the icon.
 
-Load one with `Tex2D.Load("map-icon/<name>")`. Drawn much smaller than
-128 pixels it needs mip levels to stay smooth: see the HmGui README's Images
-section (`engine/lib/phx/src/ui/hmgui/README.md`), and `iconTexture` in
-`script/UI/HmGui/Components/Hud/SensorHud.lua`.
+Load one with `Cache.Texture("map-icon/<name>", true)` so it is cached with a
+generated mip chain and stays smooth when drawn much smaller than 128 pixels:
+see the HmGui README's Images section (`engine/lib/phx/src/ui/hmgui/README.md`),
+and `iconTexture` in `script/UI/HmGui/Components/Hud/SensorHud.lua`.
 
 ## Regenerating
 

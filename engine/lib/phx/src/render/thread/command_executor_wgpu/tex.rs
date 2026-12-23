@@ -450,8 +450,9 @@ impl WgpuCommandExecutor {
     /// Fill levels 1.. of a texture from level 0, one pass per level and face
     /// (or 3D slice), each sampling the level above with a bilinear (box)
     /// filter. Recorded into the frame's encoder, between the passes around
-    /// it. A texture without a chain (`mips` of 1 at creation) has nothing
-    /// to fill; create it with `TexDesc::with_mips`.
+    /// it. Single-level textures with `COPY_SRC | COPY_DST` usage are promoted
+    /// to a full mip chain via `grow_mip_chain`; 1D textures, depth textures,
+    /// and textures without copy usage skip mipmap generation.
     pub(super) fn cmd_generate_mips(&mut self, id: ResourceId) {
         let Some((mut texture, mut desc)) = self.texture_and_desc(id) else {
             warn!("wgpu: GenerateMips of unknown texture {id:?}");

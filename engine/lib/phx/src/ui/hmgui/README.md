@@ -204,9 +204,10 @@ drawn as it is, texel for texel. Two settings change the last image:
   icon can be drawn in any colour, and the colour's alpha fades it.
 - `Gui:setImageSmooth(true)` samples it bilinearly between mip levels, for an
   image drawn at another size than its texture. Drawn smaller, it only stays
-  smooth when the texture has mip levels: create it with
-  `Tex2D.Create(w, h, format, { mips = true })` and call `genMipmap()` after
-  filling it (`Tex2D.Load` gives a single level).
+  smooth when the texture has mip levels: load it with `Cache.Texture(path, true)`
+  to cache the texture and generate its mip chain automatically, or call
+  `tex:genMipmap()` on a texture loaded directly with `Tex2D.Load` (the
+  renderer promotes single-level textures automatically).
 
 ```lua
 Gui:image(icon) -- a white icon
