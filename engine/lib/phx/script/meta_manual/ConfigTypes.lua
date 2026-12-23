@@ -482,6 +482,7 @@ function _ConfigCredits:formatted() end
 ---@class (exact) ConfigGameGalaxy : GalaxyGenConfig
 ---@field maxLinkStretch number
 ---@field maxLinksPerSystem integer
+---@field maxLinksSecondRoute integer
 ---@field minSeparation number
 ---@field nearestLinks integer
 ---@field placementTries integer

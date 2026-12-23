@@ -9,13 +9,15 @@ local PositionCalculator = require("Modules.CelestialObjects.Managers.UniverseMa
 --- to link gates to them now, and to generate them in full when something
 --- travels there.
 ---
---- The links are an undirected graph built in two passes:
+--- The links are an undirected graph built in three passes:
 ---   1. a minimum spanning tree (Prim, on straight-line distance), so every
 ---      system can be reached from every other;
 ---   2. extra links from each system to its nearest neighbours, while both
 ---      ends have fewer than `maxLinksPerSystem` links and the neighbour is no
 ---      farther than `maxLinkStretch` times the system's nearest one. These
----      give alternative routes without long links across the galaxy.
+---      give alternative routes without long links across the galaxy;
+---   3. a second route past every link that is still the only way across, so
+---      closing any one gate link never cuts systems off.
 ---
 --- Everything is a function of the seed, so a seed always gives the same
 --- galaxy.
@@ -36,7 +38,7 @@ local GalaxyGenerator = {}
 ---@field a integer system id
 ---@field b integer system id
 ---@field distance number
----@field inTree boolean part of the spanning tree (removing it would split the galaxy)
+---@field inTree boolean part of the spanning tree
 
 ---@class (exact) Galaxy
 ---@field systems GalaxySystem[]
@@ -64,6 +66,7 @@ end
 ---@field maxLinksPerSystem integer|nil
 ---@field maxLinkStretch number|nil
 ---@field nearestLinks integer|nil
+---@field maxLinksSecondRoute integer|nil
 
 --- Place `count - 1` systems around the played one, re-rolling positions that
 --- fall too close to a system already placed.
@@ -206,6 +209,74 @@ local function linkNearestNeighbours(galaxy, cfg)
     end
 end
 
+--- The systems reachable from `from` without using one link.
+---@param galaxy Galaxy
+---@param from integer system id
+---@param closedLink integer link id
+---@return table<integer, boolean> reached
+local function reachableWithout(galaxy, from, closedLink)
+    ---@type table<integer, boolean>
+    local reached = { [from] = true }
+    local queue = { from }
+    local at = 1
+    while at <= #queue do
+        local id = queue[at]
+        at = at + 1
+        for _, linkId in ipairs(galaxy.systems[id].links) do
+            local link = galaxy.links[linkId]
+            local next = link.a == id and link.b or link.a
+            if linkId ~= closedLink and not reached[next] then
+                reached[next] = true
+                queue[#queue + 1] = next
+            end
+        end
+    end
+    return reached
+end
+
+--- Whether closing one gate link would cut systems off from the others.
+---@param galaxy Galaxy
+---@param link GalaxyLink
+---@return boolean
+function GalaxyGenerator:isOnlyWayAcross(galaxy, link)
+    return not reachableWithout(galaxy, link.a, link.id)[link.b]
+end
+
+--- Where a link is the only way between two parts of the galaxy, add the
+--- shortest other link between them. Systems with room for it (fewer than
+--- `maxLinksSecondRoute` links) are preferred; a full one takes it only when
+--- there is no other choice. A link added here is never itself the only way
+--- across, so one pass over the links made before it is enough.
+---@param galaxy Galaxy
+---@param cfg GalaxyGenConfig Config.game.galaxy
+local function linkSecondRoutes(galaxy, cfg)
+    local systems = galaxy.systems
+    local maxLinks = cfg.maxLinksSecondRoute or math.huge
+
+    for id = 1, #galaxy.links do
+        local link = galaxy.links[id]
+        local side = reachableWithout(galaxy, link.a, id)
+        -- With two systems there is no other pair to link
+        if not side[link.b] and #systems > 2 then
+            local bestA, bestB, bestDist, bestFull = nil, nil, math.huge, math.huge
+            for a = 1, #systems do
+                for b = 1, #systems do
+                    -- The only link between the sides is `link` itself
+                    if side[a] and not side[b] and not (a == link.a and b == link.b) then
+                        local full = (#systems[a].links >= maxLinks and 1 or 0)
+                            + (#systems[b].links >= maxLinks and 1 or 0)
+                        local d = distance(systems[a].position, systems[b].position)
+                        if full < bestFull or (full == bestFull and d < bestDist) then
+                            bestA, bestB, bestDist, bestFull = a, b, d, full
+                        end
+                    end
+                end
+            end
+            if bestA and bestB then addLink(galaxy, bestA, bestB, false) end
+        end
+    end
+end
+
 --- Build the galaxy for a seed.
 ---@param seed GameSeed
 ---@param home { position: Position, name: string|nil } the played star system
@@ -231,6 +302,7 @@ function GalaxyGenerator:generate(seed, home, universe, cfg)
     placeSystems(rng, galaxy.systems, count, universe, cfg)
     linkSpanningTree(galaxy)
     linkNearestNeighbours(galaxy, cfg)
+    linkSecondRoutes(galaxy, cfg)
     return galaxy
 end
 

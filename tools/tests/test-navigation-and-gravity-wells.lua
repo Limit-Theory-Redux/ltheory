@@ -410,6 +410,69 @@ do
 end
 
 --------------------------------------------------------------------------------
+-- 2b. GalaxyGenerator: no single closed gate cuts systems off
+--------------------------------------------------------------------------------
+do
+    local cfg = Config.game.galaxy
+    ---@param seed integer
+    ---@return Galaxy
+    local function make(seed)
+        return GalaxyGenerator:generate(seed, { position = Position(0, 0, 0), name = "Solis" },
+            UniverseScaleConfig.universe, cfg)
+    end
+
+    local onlyWays, doubled, overfull, systems, links, most = 0, 0, 0, 0, 0, 0
+    for seed = 1, 300 do
+        local galaxy = make(seed * 7777)
+        systems, links = systems + #galaxy.systems, links + #galaxy.links
+        ---@type table<string, boolean>
+        local seen = {}
+        for _, link in ipairs(galaxy.links) do
+            if GalaxyGenerator:isOnlyWayAcross(galaxy, link) then onlyWays = onlyWays + 1 end
+            local key = math.min(link.a, link.b) .. "-" .. math.max(link.a, link.b)
+            if seen[key] or link.a == link.b then doubled = doubled + 1 end
+            seen[key] = true
+        end
+        for _, system in ipairs(galaxy.systems) do
+            most = math.max(most, #system.links)
+            if #system.links > cfg.maxLinksSecondRoute then overfull = overfull + 1 end
+        end
+    end
+    print(string.format("300 galaxies: %.2f gates a system, at most %d", 2 * links / systems, most))
+    check(onlyWays == 0, "every link has another way round (" .. onlyWays .. " do not)")
+    check(doubled == 0, "no pair of systems is linked twice, or a system to itself")
+    check(overfull == 0, "second routes keep to maxLinksSecondRoute")
+
+    local one, two = make(4242), make(4242)
+    local same = #one.links == #two.links
+    for i, link in ipairs(one.links) do
+        local other = two.links[i]
+        same = same and other ~= nil and link.a == other.a and link.b == other.b
+    end
+    check(same, "a seed always gives the same links")
+
+    -- The check itself: a chain of three has no way round, a ring does
+    ---@param pairsOf integer[][]
+    ---@return Galaxy
+    local function network(pairsOf)
+        ---@type Galaxy
+        local galaxy = { systems = {}, links = {}, radius = 1 }
+        for id = 1, 3 do
+            galaxy.systems[id] = { id = id, name = "S" .. id, seed = id, position = Position(id, 0, 0), links = {} }
+        end
+        for id, pair in ipairs(pairsOf) do
+            galaxy.links[id] = { id = id, a = pair[1], b = pair[2], distance = 1, inTree = false }
+            table.insert(galaxy.systems[pair[1]].links, id)
+            table.insert(galaxy.systems[pair[2]].links, id)
+        end
+        return galaxy
+    end
+    local chain, ring = network({ { 1, 2 }, { 2, 3 } }), network({ { 1, 2 }, { 2, 3 }, { 3, 1 } })
+    check(GalaxyGenerator:isOnlyWayAcross(chain, chain.links[1]), "a chain's link is the only way across")
+    check(not GalaxyGenerator:isOnlyWayAcross(ring, ring.links[1]), "a ring's link has a way round")
+end
+
+--------------------------------------------------------------------------------
 -- 3. GravityWellSystem
 --------------------------------------------------------------------------------
 do

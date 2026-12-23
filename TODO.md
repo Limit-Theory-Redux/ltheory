@@ -84,8 +84,6 @@ In order: each step builds on the one before.
 8. **The Vesperate, remnant and rifts.** Gates burn a fuel made from remnant, remnant is mined
    from rifts in deep space, only a navigator can take a ship between stars without a gate, and
    things come out of the rifts. One pull request per step, each leaving the game playable:
-   - [ ] **Second gate routes.** Add a link wherever closing one would cut systems off
-         (`GalaxyGenerator`).
    - [ ] **Remnant goods.** Raw, Refined, Hallowed and Cut Remnant, Stillwater, Wolframite,
          Gatefire and Void Embers, with recipes, prices and a little raw remnant in wrecks.
    - [ ] **Resources.** The other new ores, gases and refined goods, each with a source and at

@@ -198,6 +198,11 @@ Config.game = {
         -- A neighbour farther than this many times the system's nearest one
         -- gets no extra link (keeps the graph local; the tree still links it).
         maxLinkStretch    = 2.5,
+        -- A link that is still the only way between two parts of the galaxy
+        -- gets a second route beside it, so one closed gate never cuts a
+        -- system off. Systems with this many links are passed over for it
+        -- unless every choice is that full.
+        maxLinksSecondRoute = 5,
         -- The star-system ruleset of each system other than the one the game
         -- started in (which is the scenario's), picked by weight from the
         -- system's seed. Frontier: three to six planets and one or two

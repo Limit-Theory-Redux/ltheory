@@ -72,5 +72,5 @@ for name, fn in (("laser", laser), ("pulse_rifle", pulse), ("railgun", railgun),
                  ("missile", missile), ("flak", flak), ("gun", gun)):
     im, d = canvas()
     fn(d)
-    im.resize((OUT, OUT), Image.LANCZOS).save(f"res/tex2d/ui/weapon_{name}.png")
+    im.resize((OUT, OUT), Image.Resampling.LANCZOS).save(f"res/tex2d/ui/weapon_{name}.png")
     print("wrote", name)
