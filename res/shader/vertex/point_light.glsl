@@ -5,7 +5,7 @@
    than a pixel it draws nothing; with the eye inside the sphere it covers the screen.
    The instance's matrix and colour carry the light:
      column 0  xyz its place, camera-relative; w its reach
-     colour    rgb its colour times its intensity
+     colour    rgb its colour times its intensity; a 1 if it lights a surface up to a limit
 ----------------------------------------------------------------------------- */
 
 #include instanced
@@ -13,7 +13,7 @@
 out vec3 worldOrigin;
 out vec3 worldDir;
 flat out vec4 vLight;
-flat out vec3 vLightColor;
+flat out vec4 vLightColor;
 
 // Where a sphere of radius r, `side` beside and `ahead` before the eye, begins and ends across the
 // view: the tangents of the two rays that graze it (far past the screen's edge where one is square to
@@ -30,7 +30,7 @@ vec2 grazing(float side, float ahead, float r) {
 
 void main() {
   vLight = instance_matrix_col0;
-  vLightColor = instance_color.rgb;
+  vLightColor = instance_color;
   vertPos = vertex_position;
   vertNormal = vertex_normal;
   normal = vertex_normal;

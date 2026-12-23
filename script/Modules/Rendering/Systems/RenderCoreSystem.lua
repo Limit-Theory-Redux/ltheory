@@ -1545,6 +1545,7 @@ function RenderCoreSystem:deferredLighting()
                 local m, tint = lightList:add()
                 m[0], m[1], m[2], m[3] = at.x - eye.x, at.y - eye.y, at.z - eye.z, radius
                 tint[0], tint[1], tint[2] = color.x * intensity, color.y * intensity, color.z * intensity
+                tint[3] = light.limited and 1 or 0
             end
         end
         pass:setPipeline(Pipelines.get(Cache.Shader('point_light', 'light/point'), LightsAdditive))

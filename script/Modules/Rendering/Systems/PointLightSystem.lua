@@ -70,9 +70,10 @@ local PointLightSystem = Class("PointLightSystem", function() end)
 ---@param color table|nil Vec3f or r, g, b
 ---@param radius number
 ---@param intensity number
+---@param limited boolean|nil whether it lights a surface up to a limit (`PointLightComponent:setLimited`)
 ---@param sourceIndex integer|nil
 ---@param sourceCount integer|nil
-local function appendValues(lights, id, position, color, radius, intensity, sourceIndex, sourceCount)
+local function appendValues(lights, id, position, color, radius, intensity, limited, sourceIndex, sourceCount)
     if not position then
         return
     end
@@ -97,6 +98,7 @@ local function appendValues(lights, id, position, color, radius, intensity, sour
     record.color.x, record.color.y, record.color.z = red, green, blue
     record.radius = radius
     record.intensity = intensity
+    record.limited = limited == true
     lights[index] = record
 end
 
@@ -113,7 +115,7 @@ local function appendLight(lights, entity, component, position, source, sourceIn
     end
     appendValues(lights, entity.id, position, (source and source.color) or component:getColor(),
         (source and source.radius) or component:getRadius(), (source and source.intensity) or component:getIntensity(),
-        sourceIndex, sourceCount)
+        component:isLimited(), sourceIndex, sourceCount)
 end
 
 ---@param dt number

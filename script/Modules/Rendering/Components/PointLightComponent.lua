@@ -11,6 +11,8 @@ local PointLightComponent = Subclass("PointLightComponent", Component, function(
     -- Optional bounded samples used by elongated effects such as beams. The
     -- normal single-source case remains driven by the owning entity transform.
     self.sources = nil
+    -- Whether it lights a surface up to a limit, however near it is (`setLimited`)
+    self.limited = false
 end)
 
 ---@param color Color|Vec3f
@@ -51,6 +53,19 @@ end
 ---@return boolean
 function PointLightComponent:isEnabled()
     return self.enabled == true
+end
+
+---A light with a limit never lights a surface brighter than a fire of a size would (`light/point.glsl`):
+---for a flash in the open, whose place against a hull is chance. A lamp put at its distance from what
+---it lights has none.
+---@param limited boolean
+function PointLightComponent:setLimited(limited)
+    self.limited = limited == true
+end
+
+---@return boolean
+function PointLightComponent:isLimited()
+    return self.limited == true
 end
 
 ---@param sources table[]|nil

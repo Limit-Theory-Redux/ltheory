@@ -84,14 +84,16 @@ deterministic identity in `ProceduralCatalog`.
 - **Beams**: `BeamEntity` picks its fragment shader by the visual's style and
   passes the time. They share `include/beam.glsl`: light round a segment, like the
   shots', with fine structure left out where a pixel cannot show it.
-- **Point lights** (`light/point.glsl`) light a surface up to a limit (`MOST_LIGHT`), however
-  near it is: a hit on a hull lights the plates round it and never burns the ship white.
 - **Impacts**: `ImpactEffectEntity` plays a burst (`effect/impact_burst.glsl`) by
   the preset's `kind`: energy (flash and ring), kinetic (sparks), shield (a soft
   glow; the bubble shows the hit), ion (crawling arcs) or blast (fireball).
   A burst dims once it covers much of the screen, and a hit on the ship the
   camera follows bursts smaller and dimmer and lights little of the hull
   (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.
+- **Point lights**: the lights of shots, beams, muzzle flashes, hits and explosions light a surface up
+  to a limit, however near it is (`PointLightComponent:setLimited`, `light/point.glsl`): a hit lights the
+  plates round it and never burns the ship white. Lights put in place (gates, chambers, docks, fires,
+  storms) have no limit.
 - **Shields**: `ShieldSystem` lights the shield bubble round the hull where it
   is hit (`effect/shield_draw.glsl`): a wave runs out from the hit through a hexagonal lattice,
   cell by cell, wider for a harder hit, and loads the panels round it (large groups of cells)
