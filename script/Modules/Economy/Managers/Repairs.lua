@@ -13,7 +13,9 @@ local Items = require("Shared.Registries.Items")
 ---
 --- A plate is used whole: what it covers beyond this repair is kept on the
 --- station (`platingCredit`, in hull points) for the next one.
----@class Repairs
+---@class (exact) Repairs
+---@field platingItem fun(): ItemDefinition|nil
+---@field describe fun(quote: RepairQuote): string
 local Repairs = {}
 
 local function cfg() return Config.game.economy end
@@ -34,7 +36,7 @@ local function stockOf(station)
     return stock
 end
 
----@class RepairQuote
+---@class (exact) RepairQuote
 ---@field cost integer
 ---@field platedPoints integer
 ---@field dearPoints integer

@@ -13,7 +13,14 @@ local Items = require("Shared.Registries.Items")
 ---
 --- When a ship carrying any of it is destroyed, `survival` of each stack
 --- comes through as loot and the rest goes up with the wreck (`survivors`).
----@class Manifests
+---@class (exact) Manifests
+---@field plunderBonus fun(station: StationEntity|nil): number, number
+---@field roll fun(role: string, rng: RNG, bonusBudget?: number): ItemStack[]|nil
+---@field carried fun(record: NpcRecord): ItemStack[]
+---@field survivors fun(record: NpcRecord, rng: RNG): ItemStack[]
+---@field merge fun(into: ItemStack[], stacks: ItemStack[])
+---@field unload fun(station: Entity, stacks: ItemStack[]|nil): number
+---@field worth fun(stacks: ItemStack[]|nil): number
 local Manifests = {}
 
 local function cfg() return Config.game.manifests end

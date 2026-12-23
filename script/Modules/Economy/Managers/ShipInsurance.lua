@@ -2,12 +2,12 @@ local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 
----@class ShipInsurancePolicy
+---@class (exact) ShipInsurancePolicy
 ---@field tier string
 ---@field hullId integer|nil
 ---@field cost number
 
----@class ShipInsuranceTier
+---@class (exact) ShipInsuranceTier
 ---@field id string
 ---@field name string
 ---@field costRate number
@@ -19,7 +19,11 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 --- replaced: a new one of the same kind waits at the station the pilot
 --- comes back to (the cargo and the fittings still go to the wreck). The
 --- cover is used up by the claim.
----@class ShipInsurance
+---@class (exact) ShipInsurance
+---@field policies table<integer, ShipInsurancePolicy>
+---@field TIERS table<string, ShipInsuranceTier>
+---@field TIER_ORDER string[]
+---@field hullValueOf fun(ship: PlayerShip|nil): number
 local ShipInsurance = {
     ---@type table<integer, ShipInsurancePolicy>
     policies = {},

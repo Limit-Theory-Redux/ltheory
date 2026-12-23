@@ -5,13 +5,14 @@
 --- their stations now want (Attrition), systems changing hands (Polities).
 --- Each item goes to the message log (no banner: nothing to act on at once)
 --- and is kept for the Sector tab's news feed, newest first.
----@class MarketNews
+---@class (exact) MarketNews
+---@field items MarketNewsItem[]
 local MarketNews = {
     ---@type MarketNewsItem[] oldest first
     items = {},
 }
 
----@class MarketNewsItem
+---@class (exact) MarketNewsItem
 ---@field at number the game clock
 ---@field systemId integer|nil where (nil: anywhere)
 ---@field text string

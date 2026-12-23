@@ -33,7 +33,7 @@ local Copy = require("Shared.Copy")
 --- generated again, and a hangar has to outlive that. Everything is keyed by
 --- a station key (`system id:station index`), which is stable because a
 --- system's stations are built from the system's own seed.
----@class PlayerFactoryLease
+---@class (exact) PlayerFactoryLease
 ---@field id integer
 ---@field progress number
 ---@field running boolean
@@ -42,19 +42,19 @@ local Copy = require("Shared.Copy")
 ---@field isCopy? boolean
 ---@field auto? boolean
 
----@class PlayerFactoryStation
+---@class (exact) PlayerFactoryStation
 ---@field hangar StockComponent
 ---@field leases PlayerFactoryLease[]
 ---@field lastTick? number
 ---@field rentableLines? integer
 
----@class PlayerFactoryEvent
+---@class (exact) PlayerFactoryEvent
 ---@field text string
 ---@field good? boolean
 ---@field kind? string
 ---@field alert? string
 
----@class ReprocessPreview
+---@class (exact) ReprocessPreview
 ---@field batches integer
 ---@field consumed integer
 ---@field oreUsed? integer
@@ -62,7 +62,7 @@ local Copy = require("Shared.Copy")
 ---@field tax integer
 ---@field yield number
 
----@class ReprocessableOreRow
+---@class (exact) ReprocessableOreRow
 ---@field item ItemDefinition
 ---@field inHangar integer
 ---@field inHold integer
@@ -70,7 +70,7 @@ local Copy = require("Shared.Copy")
 ---@field orePerBatch integer
 ---@field preview ReprocessPreview|nil
 
----@class PlayerFactoryLeaseStatus
+---@class (exact) PlayerFactoryLeaseStatus
 ---@field index integer
 ---@field recipe ProductionDefinition
 ---@field running boolean
@@ -81,7 +81,10 @@ local Copy = require("Shared.Copy")
 ---@field runs integer|nil
 ---@field hangarFull boolean
 
----@class PlayerFactories
+---@class (exact) PlayerFactories
+---@field stations table<string, PlayerFactoryStation>
+---@field pool StockComponent|nil
+---@field isRentable fun(recipe: ProductionDefinition|nil): boolean
 local PlayerFactories = {
     ---@type table<string, PlayerFactoryStation>
     stations = {},
@@ -466,7 +469,7 @@ end
 ------------------------------------------------------------------------------
 -- Direct Ore Reprocessing (miner -> mineral career loop)
 
----@class ReprocessEntry
+---@class (exact) ReprocessEntry
 ---@field oreItem ItemDefinition
 ---@field orePerBatch integer
 ---@field outputs { item: ItemDefinition, count: integer }[]

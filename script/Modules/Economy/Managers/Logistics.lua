@@ -44,7 +44,28 @@ local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 ---
 --- Everything here runs every frame for every outpost, wherever the player
 --- is (PlayerFactories:runOutposts).
----@class Logistics
+---@class (exact) Logistics
+---@field stations table<string, LogisticsStation>
+---@field nextOrder integer
+---@field nextApproval integer
+---@field liveMarket LogisticsMarket|nil
+---@field liveSystemId integer|nil
+---@field galaxy Galaxy|nil
+---@field brokerageState LogisticsBrokerageState
+---@field canUsePublicNetwork fun(key: string|nil): boolean
+---@field unlocked fun(): boolean
+---@field tradeNetwork fun(): boolean
+---@field maxForemen fun(key: string): integer
+---@field automatable fun(recipe: ProductionDefinition): boolean
+---@field rank fun(record: LogisticsStation, staff: LogisticsStaff): integer
+---@field rankOf fun(record: LogisticsStation, staff: LogisticsStaff): string, number|nil
+---@field wageOf fun(record: LogisticsStation): number
+---@field crewsAt fun(key: string): PlayerUnit[]
+---@field isFinal fun(item: ItemDefinition): boolean
+---@field kitRecipe fun(key: string, itemId: integer): ProductionDefinition|nil
+---@field orderable fun(key: string): ItemDefinition[], ItemDefinition[]
+---@field warshipsAt fun(key: string): PlayerUnit[]
+---@field exposedAt fun(key: string): PlayerUnit[]
 local Logistics = {
     ---@type table<string, LogisticsStation>
     stations = {},
@@ -63,13 +84,13 @@ local Logistics = {
     galaxy = nil,
 }
 
----@class LogisticsMarket
+---@class (exact) LogisticsMarket
 ---@field quote fun(systemId: integer, itemId: integer): LogisticsOffer[]|nil nil: that system is not in the scene
 ---@field buyAt fun(dock: StationDock, itemId: integer, units: integer, maxPrice: integer): integer, integer
 ---@field sell fun(systemId: integer, itemId: integer, units: integer, minPrice: integer): integer, integer
 ---@field bid fun(systemId: integer, itemId: integer): integer|nil the best bid there; nil: none, or not in the scene
 
----@class LogisticsOffer
+---@class (exact) LogisticsOffer
 ---@field ask integer
 ---@field units integer
 ---@field ledger GalaxyLedger|nil a station of a system not in the scene
@@ -104,13 +125,13 @@ local Logistics = {
 ---@field inputQuote? fun(itemId: integer): number|nil
 ---@field outputBid? fun(itemId: integer): number|nil
 
----@class LogisticsApproval
+---@class (exact) LogisticsApproval
 ---@field id integer
 ---@field itemId integer
 ---@field units integer
 ---@field cost integer what it came to when asked
 
----@class LogisticsStation
+---@class (exact) LogisticsStation
 ---@field foremen integer
 ---@field use table<integer, number> units an hour, by item id
 ---@field taken table<integer, number> units taken since the last plan
@@ -143,7 +164,7 @@ local Logistics = {
 ---@alias LogisticsStaff "foremen"|"quartermaster"|"crewChief"|"security"
 
 --- What a game saves of a station's staff (item ids as string keys).
----@class LogisticsStationSave
+---@class (exact) LogisticsStationSave
 ---@field foremen integer
 ---@field use table<string, number>
 ---@field taken table<string, number>
@@ -168,19 +189,19 @@ local Logistics = {
 ---@field xp table<LogisticsStaff, number>
 ---@field role "Refinery"|"Factory"|"Hullworks"|nil
 
----@class LogisticsSave
+---@class (exact) LogisticsSave
 ---@field stations table<string, LogisticsStationSave> by station key
 ---@field nextOrder integer
 ---@field nextApproval integer
 
----@class LogisticsLoss
+---@class (exact) LogisticsLoss
 ---@field name string
 ---@field kind string the unit's kind
 ---@field where string
 ---@field at number game time
 ---@field repelled boolean|nil an ambush beaten off, not a loss
 
----@class LogisticsShipment
+---@class (exact) LogisticsShipment
 ---@field itemId integer
 ---@field units integer
 ---@field credits integer paid on delivery, after the sales tax
@@ -189,13 +210,13 @@ local Logistics = {
 ---@field wholesale boolean|nil true for regional wholesale export shipments
 ---@field systemId integer|nil origin system id for regional wholesale exports
 
----@class LogisticsOrder
+---@class (exact) LogisticsOrder
 ---@field id integer
 ---@field kind "kit"|"stock"
 ---@field itemId integer
 ---@field count integer kits wanted, or the stock kept
 
----@class LogisticsStall
+---@class (exact) LogisticsStall
 ---@field itemId integer
 ---@field text string
 

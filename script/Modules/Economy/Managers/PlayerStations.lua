@@ -24,16 +24,25 @@ local Productions = require("Shared.Registries.Productions")
 ---     broker fee or sales tax there, and the tax an NPC pays on a sale is the
 ---     owner's (MarketSystem).
 --- What a game saves of the player's outposts.
----@class PlayerStationsSave
+---@class (exact) PlayerStationsSave
 ---@field stations PlayerStation[]
 ---@field nextId integer
 
----@class PlayerStationActivity
+---@class (exact) PlayerStationActivity
 ---@field tradeVolume number rolling verified local trade volume
 ---@field exportVolume number rolling verified wholesale export volume
 ---@field completedRuns integer completed production runs since last economy tick
 
----@class PlayerStations
+---@class (exact) PlayerStations
+---@field stations table<integer, PlayerStation>
+---@field nextId integer
+---@field _economyTimer number
+---@field _activity table<integer, PlayerStationActivity>
+---@field keyOf fun(id: integer): string
+---@field isOwnedKey fun(key: string|nil): boolean
+---@field kindOf fun(kind: string): { name?: string, kit?: string, lines?: integer, classes?: string[], isHideout?: boolean, description?: string }|nil
+---@field kitOf fun(kind: string): ItemDefinition|nil
+---@field upkeepFor fun(kind: string): number
 local PlayerStations = {
     ---@type table<integer, PlayerStation>
     stations = {},
@@ -44,7 +53,7 @@ local PlayerStations = {
     _activity = {},
 }
 
----@class PlayerStation
+---@class (exact) PlayerStation
 ---@field id integer
 ---@field kind string a key of Config.game.outposts.kinds
 ---@field defense? { hull?: number, shield?: number, destroyed?: boolean }
@@ -168,7 +177,7 @@ end
 -- Deploying
 ------------------------------------------------------------------------------
 
----@class OutpostAnchor
+---@class (exact) OutpostAnchor
 ---@field id string
 ---@field kind? "orbit"|"belt"
 ---@field parent? Entity

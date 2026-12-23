@@ -5,7 +5,11 @@
 local Items = require("Shared.Registries.Items")
 local Productions = require("Shared.Registries.Productions")
 
----@class ItemSalvage
+---@class (exact) ItemSalvage
+---@field recipeFor fun(itemId: integer): ProductionDefinition|nil
+---@field can fun(item: ItemDefinition): boolean
+---@field salvage fun(store: StockComponent, item: ItemDefinition, units: integer, overflow: StockComponent|nil): { item: ItemDefinition, units: integer }[]|nil
+---@field describe fun(parts: { item: ItemDefinition, units: integer }[]): string
 local ItemSalvage = {}
 
 -- The recipe classes an item is broken back down from (not refined ore:

@@ -11,7 +11,11 @@ local Copy = require("Shared.Copy")
 --- (Volatile Circuit, Encrypted Field Array, Encrypted Flight Record, Xeno Relics, Overcharged Core Fragment)
 --- into Blueprint Copies (BPCs), rare Mk II modules, hidden site/anomaly leads,
 --- and Explorer profession XP.
----@class DataResearch
+---@class (exact) DataResearch
+---@field PROGRAMS DataResearchProgram[]
+---@field available fun(stationKey: string|nil, itemId: integer): integer
+---@field list fun(stationKey: string|nil): { program: DataResearchProgram, def: ItemDefinition, have: integer }[]
+---@field decode fun(game: Meridian, stationKey: string|nil, program: DataResearchProgram): boolean, string
 local DataResearch = {}
 
 ---@type DataResearchProgram[]

@@ -6,7 +6,8 @@ local StockComponent = require("Modules.Economy.Components.StockComponent")
 ---
 --- Capacity is a mass (`Config.game.cargo.holdCapacity`): ore is heavy, data
 --- cubes are not.
----@class PlayerCargo
+---@class (exact) PlayerCargo
+---@field stock StockComponent|nil
 local PlayerCargo = {
     ---@type StockComponent
     stock = nil,

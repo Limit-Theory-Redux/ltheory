@@ -13,11 +13,11 @@ local PhysicsComponents = require("Modules.Physics.Components")
 --- room is made or the canister drifts off: they last `lifetime` seconds.
 ---
 --- Canisters belong to their system's scene: a jump clears them.
----@class LootEntry
+---@class (exact) LootEntry
 ---@field id integer
 ---@field units integer
 
----@class LootCanister
+---@class (exact) LootCanister
 ---@field entity Entity
 ---@field body RigidBody
 ---@field contents LootEntry[]
@@ -30,14 +30,21 @@ local PhysicsComponents = require("Modules.Physics.Components")
 ---@field full? number
 ---@field warnedAt? number
 
----@class LootEvent
+---@class (exact) LootEvent
 ---@field text string
 ---@field color number[]
 ---@field taken? LootEntry[]
 ---@field hot? boolean
 ---@field warning? boolean
 
----@class LootSystem
+---@class (exact) LootSystem
+---@field canisters LootCanister[]
+---@field world Physics|nil
+---@field game Meridian|nil
+---@field count integer
+---@field createEntity fun(position: Position|{ x: number, y: number, z: number }, seed: GameSeed): Entity, RigidBody
+---@field destroyEntity fun(canister: LootCanister)
+---@field describe fun(contents: LootEntry[]): string
 local LootSystem = {
     ---@type LootCanister[]
     canisters = {},

@@ -16,10 +16,18 @@ local Items = require("Shared.Registries.Items")
 --- What a system's moons hold is known once it has been visited
 --- (`record`, kept in its GalaxyEconomy state and saved with it); before
 --- that a standing operation guesses (`mineralFor`).
----@class LunarOps
+---@class (exact) LunarOps
+---@field mineralFor fun(systemId: integer, salt?: integer): integer|nil
+---@field record fun(systemId: integer, itemIds: integer[])
+---@field mineralsIn fun(systemId: integer): integer[]|nil
+---@field valueAt fun(key: string|nil, systemId: integer, itemId: integer): number
+---@field best fun(systemId: integer, key?: string, salt?: integer): integer|nil
+---@field richest fun(systemId: integer): integer|nil
+---@field at fun(systemId: integer): LunarOp|nil
+---@field supply fun(held: number, keep: number|nil, dt: number): number
 local LunarOps = {}
 
----@class LunarOp
+---@class (exact) LunarOp
 ---@field polity Polity the realm running it
 ---@field itemId integer the mineral it brings in
 ---@field systemId integer

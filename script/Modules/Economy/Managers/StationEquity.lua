@@ -23,12 +23,15 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 --- buying past `takenFrom` shares counts as share taken from it (the
 --- tariff and embargo rule, Config.game.influence.tariff).
 --- What a game saves of a stake: the stake and its station's key.
----@class EquityStakeSave: EquityStake
+---@class (exact) EquityStakeSave: EquityStake
 ---@field key string
 
 ---@alias StationEquitySave { stakes: EquityStakeSave[], timer: number }
 
----@class StationEquity
+---@class (exact) StationEquity
+---@field stakes table<string, EquityStake>
+---@field timer number
+---@field round integer
 local StationEquity = {
     ---@type table<string, EquityStake> by station key
     stakes = {},
@@ -36,7 +39,7 @@ local StationEquity = {
     round = -1,
 }
 
----@class EquityStake
+---@class (exact) EquityStake
 ---@field shares number out of 100
 ---@field systemId integer
 ---@field label string

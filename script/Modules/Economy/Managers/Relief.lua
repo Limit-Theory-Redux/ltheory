@@ -21,7 +21,7 @@ local Copy = require("Shared.Copy")
 --- the system grateful: their share there does not fade and their
 --- contracts there count for more.
 --- What a game saves of the relief appeals.
----@class ReliefSave
+---@class (exact) ReliefSave
 ---@field appeals ReliefAppeal[]
 ---@field nextId integer
 ---@field timer number
@@ -29,7 +29,21 @@ local Copy = require("Shared.Copy")
 ---@field samples { [1]: integer, [2]: number[] }[] system id, its clans' shares
 ---@field sampledRound integer
 
----@class Relief
+---@class (exact) Relief
+---@field appeals ReliefAppeal[]
+---@field nextId integer
+---@field timer number
+---@field grateful table<integer, number>
+---@field samples table<integer, number[]>
+---@field sampledRound integer
+---@field now number
+---@field KIND_NAMES table<string, string>
+---@field KIND_COLORS table<string, number[]>
+---@field progress fun(a: ReliefAppeal): number
+---@field credit fun(a: ReliefAppeal): number
+---@field outstanding fun(a: ReliefAppeal): integer
+---@field influenceOf fun(a: ReliefAppeal): number
+---@field title fun(a: ReliefAppeal): string
 local Relief = {
     ---@type ReliefAppeal[]
     appeals = {},
@@ -44,13 +58,13 @@ local Relief = {
     now = 0,
 }
 
----@class ReliefConvoy
+---@class (exact) ReliefConvoy
 ---@field units number
 ---@field arriveAt number
 ---@field loss number chance it is lost
 ---@field cost number
 
----@class ReliefAppeal
+---@class (exact) ReliefAppeal
 ---@field id integer
 ---@field kind string "shortage", "rebuild" or "blockade"
 ---@field systemId integer

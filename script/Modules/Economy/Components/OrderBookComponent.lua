@@ -54,7 +54,7 @@ local function recomputeNextExpiry(self)
     self.nextExpiry = earliest
 end
 
----@class MarketOrder
+---@class (exact) MarketOrder
 ---@field id? integer
 ---@field side string "buy" or "sell"
 ---@field itemId integer

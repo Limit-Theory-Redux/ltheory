@@ -24,7 +24,13 @@ local Economy = require("Modules.Economy.Components")
 --- system cannot make (Freight).
 ---
 --- The ledger is the live system's only, like Attrition's.
----@class Demand
+---@class (exact) Demand
+---@field sites table<StationEntity, DemandSite>
+---@field projects DemandProject[]
+---@field nextProject number|nil
+---@field clock number
+---@field tick DemandTick|nil
+---@field stats table<string, number>
 local Demand = {
     ---@type table<StationEntity, DemandSite> station -> its people and needs
     sites = {},
@@ -40,7 +46,7 @@ local Demand = {
     stats = {},
 }
 
----@class DemandSite
+---@class (exact) DemandSite
 ---@field base number the archetype's people
 ---@field population number
 ---@field room number how many it has room for
@@ -48,12 +54,12 @@ local Demand = {
 ---@field rate table<integer, number> itemId -> units an hour it uses (smoothed)
 ---@field unmet number share of the last tick's population needs not met (0..1)
 
----@class DemandTick
+---@class (exact) DemandTick
 ---@field hours number
 ---@field stations StationEntity[]
 ---@field next integer the next step (a station's people, then the builders)
 
----@class DemandProject
+---@class (exact) DemandProject
 ---@field name string
 ---@field station StationEntity
 ---@field needs table<integer, integer> itemId -> units still to come
@@ -170,12 +176,12 @@ function Demand:usedItems(station)
     return out
 end
 
----@class DemandPeople
+---@class (exact) DemandPeople
 ---@field base number
 ---@field population number
 ---@field room number
 
----@class DemandLedgerProject
+---@class (exact) DemandLedgerProject
 ---@field name string
 ---@field needs table<integer, number> itemId -> units still to come
 ---@field room number
