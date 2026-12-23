@@ -31,8 +31,10 @@ local SensorModel = require('Modules.Sensors.SensorModel')
 Game.autostartScenario = Developer.get('SensorTestbed')
 Game.autostartSeed = 1
 
-local SETTLE_FRAMES = 3      -- after a change, before reading
-local SCAN_FRAME_LIMIT = 2000 -- frames a scan may take before it fails
+-- Seconds of game time after a change, before reading: sensors evaluate only
+-- every `Config.game.sensors.evaluateEvery` (0.25 s)
+local SETTLE_TIME = 0.6
+local SCAN_TIME_LIMIT = 30 -- seconds a scan may take before it fails
 
 -- Expected tiers per setup and hull, by label. "!why" checks a reason too.
 local EXPECT = {
@@ -51,12 +53,14 @@ local EXPECT = {
             ["Fighter at 30 km"] = 0, ["Freighter at 30 km"] = 1, ["Capital ship at 30 km"] = 2, ["Station at 30 km"] = 3,
             ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0, ["Capital ship at 100 km"] = 1, ["Station at 100 km"] = 2,
         },
+        -- (Not the freighter at 100 km: that is exactly as far as a capital
+        -- ship hears it, so rounding decides. SensorModelTest checks the range.)
         capital = {
             ["Fighter at 1 km"] = 3, ["Freighter at 1 km"] = 3, ["Capital ship at 1 km"] = 3, ["Station at 1 km"] = 3,
             ["Fighter at 3 km"] = 2, ["Freighter at 3 km"] = 3, ["Capital ship at 3 km"] = 3, ["Station at 3 km"] = 3,
             ["Fighter at 10 km"] = 2, ["Freighter at 10 km"] = 2, ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
             ["Fighter at 30 km"] = 1, ["Freighter at 30 km"] = 2, ["Capital ship at 30 km"] = 3, ["Station at 30 km"] = 3,
-            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 1, ["Capital ship at 100 km"] = 2, ["Station at 100 km"] = 3,
+            ["Fighter at 100 km"] = 0, ["Capital ship at 100 km"] = 2, ["Station at 100 km"] = 3,
         },
     },
     hiding = {
@@ -209,15 +213,16 @@ local function checkExpectations(game, setup, hull)
     end
 end
 
--- The steps, run one per frame once their wait is over. A step returns
+-- The steps, run one per frame once their wait (seconds of game time) is over. A step returns
 -- false to run again next frame.
----@type { wait: integer, fn: fun(game: Meridian): boolean? }[]
+---@type { wait: number, fn: fun(game: Meridian): boolean? }[]
 local steps = {}
----@param wait integer
+---@param wait number seconds
 ---@param fn fun(game: Meridian): boolean?
 local function step(wait, fn) steps[#steps + 1] = { wait = wait, fn = fn } end
 
 local scanHeld = false
+local scanStart = 0 -- game time the scan began
 
 ---@param game Meridian
 ---@param hull string
@@ -227,36 +232,35 @@ local function setHull(game, hull)
 end
 
 for index, setup in ipairs(Setups) do
-    step(SETTLE_FRAMES, function(game)
+    step(SETTLE_TIME, function(game)
         Log.Info('SensorSetupsTest: checking %s (%d/%d)', setup.name, index, #Setups)
         check(game.scenarioData.setupIndex == index, "%s: the testbed is on setup %s", setup.name,
             tostring(game.scenarioData.setupIndex))
     end)
     for _, hull in ipairs(SensorModel.hullOrder) do
         step(0, function(game) setHull(game, hull) end)
-        step(SETTLE_FRAMES, function(game) checkExpectations(game, setup, hull) end)
+        step(SETTLE_TIME, function(game) checkExpectations(game, setup, hull) end)
     end
 
     if setup.id == "active" then
         step(0, function(game) setHull(game, "frigate") end)
-        step(SETTLE_FRAMES, function(game) game.playerShip:get(SensorComponents.Sensor):requestPulse() end)
-        step(SETTLE_FRAMES, function(game)
+        step(SETTLE_TIME, function(game) game.playerShip:get(SensorComponents.Sensor):requestPulse() end)
+        step(SETTLE_TIME, function(game)
             local r = readingsByLabel(game)["Wreck"]
             check(r and r.tier >= 1, "%s: after a pulse the wreck is T%s (%s)", setup.name, r and r.tier, r and r.why)
             local sensor = game.playerShip:get(SensorComponents.Sensor)
             ---@cast sensor -nil
             sensor:setTarget(viewOf(game, "Freighter"))
             scanHeld = true
-            game.scenarioData.scanFrames = 0
+            scanStart = game.simTime or 0
         end)
         step(0, function(game) -- scanning the freighter until it reads its identity
             local sensor = game.playerShip:get(SensorComponents.Sensor)
             ---@cast sensor -nil
-            local data = game.scenarioData --[[@as { scanFrames?: integer }]]
-            data.scanFrames = (data.scanFrames or 0) + 1
+            local took = (game.simTime or 0) - scanStart
             local read = sensor:getState().reads[viewOf(game, "Freighter")] or 0
-            if read >= 3 or data.scanFrames > SCAN_FRAME_LIMIT then
-                check(read >= 3, "%s: scanning the freighter read T%d in %d frames", setup.name, read, data.scanFrames)
+            if read >= 3 or took > SCAN_TIME_LIMIT then
+                check(read >= 3, "%s: scanning the freighter read T%d in %.0f s", setup.name, read, took)
                 scanHeld = false
                 return true
             end
@@ -266,14 +270,14 @@ for index, setup in ipairs(Setups) do
 
     if setup.id == "heard" then
         step(0, function(game) setHull(game, "frigate") end)
-        step(SETTLE_FRAMES, function(game)
+        step(SETTLE_TIME, function(game)
             local heard = heardBy(game)
             for label, want in pairs(HEARD.listening) do
                 check(heard[label] == want, "%s, listening: %s %s you", setup.name, label, heard[label] and "hears" or "doesn't hear")
             end
             scanHeld = true
         end)
-        step(SETTLE_FRAMES, function(game)
+        step(SETTLE_TIME, function(game)
             local heard = heardBy(game)
             for label, want in pairs(HEARD.scanning) do
                 check(heard[label] == want, "%s, scanning: %s %s you", setup.name, label, heard[label] and "hears" or "doesn't hear")
@@ -284,12 +288,14 @@ for index, setup in ipairs(Setups) do
 
     step(0, function(game) SensorTestbed.nextSetup(game) end)
 end
-step(SETTLE_FRAMES, function(game)
+step(SETTLE_TIME, function(game)
     check(game.scenarioData.setupIndex == 1, "after the last setup, the next was setup %s",
         tostring(game.scenarioData.setupIndex))
 end)
 
-local current, waited = 1, 0
+local current = 1
+---@type number|nil game time the current step began waiting
+local waitingSince
 -- After the game's own onInit
 function Game:afterInit()
     -- The scenario sets the scan from the X key every frame; hold it here
@@ -305,12 +311,11 @@ function Game:afterInit()
     EventBus:subscribe(Event.PreRender, nil, function()
         local s = steps[current]
         if not s then return end
-        if waited < s.wait then
-            waited = waited + 1
-            return
-        end
+        local now = self.simTime or 0
+        waitingSince = waitingSince or now
+        if now - waitingSince < s.wait then return end
         if s.fn(self) ~= false then
-            current, waited = current + 1, 0
+            current, waitingSince = current + 1, nil
         end
         if current > #steps then
             if #failures > 0 then
