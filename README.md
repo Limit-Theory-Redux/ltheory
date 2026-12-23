@@ -57,7 +57,7 @@ Ships, stations, asteroids and gates
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
-| [asteroids](ships-stations/asteroids) | 4 | 2026-12-23 | 2026-12-22 | [`08bcb5c77`](https://github.com/Limit-Theory-Redux/ltheory/commit/08bcb5c77) | 0 to 19 | [#1118](https://github.com/Limit-Theory-Redux/ltheory/issues/1118) |
+| [asteroids](ships-stations/asteroids) | 5 | 2026-12-23 | 2026-12-22 | [`08bcb5c77`](https://github.com/Limit-Theory-Redux/ltheory/commit/08bcb5c77) | 0 to 19 | [#1118](https://github.com/Limit-Theory-Redux/ltheory/issues/1118) |
 | [scale-chart](ships-stations/scale-chart) | 2 | 2026-12-22 | 2026-12-20 | ~[`8160b3d3d`](https://github.com/Limit-Theory-Redux/ltheory/commit/8160b3d3d) | 20 | [#1006](https://github.com/Limit-Theory-Redux/ltheory/issues/1006), [#1005](https://github.com/Limit-Theory-Redux/ltheory/issues/1005) |
 | [stations](ships-stations/stations) | 21 | 2026-12-22 | 2026-12-21 | ~[`f8ff5a2f6`](https://github.com/Limit-Theory-Redux/ltheory/commit/f8ff5a2f6) | 19 to 20 | [#1093](https://github.com/Limit-Theory-Redux/ltheory/issues/1093), [#1086](https://github.com/Limit-Theory-Redux/ltheory/issues/1086), [#1082](https://github.com/Limit-Theory-Redux/ltheory/issues/1082) |
 | [big-ships](ships-stations/big-ships) | 31 | 2026-12-17 | 2026-12-16 | ~[`f1964dbec`](https://github.com/Limit-Theory-Redux/ltheory/commit/f1964dbec) | 42 to 57 | [#949](https://github.com/Limit-Theory-Redux/ltheory/issues/949), [#886](https://github.com/Limit-Theory-Redux/ltheory/issues/886), [#873](https://github.com/Limit-Theory-Redux/ltheory/issues/873), [#866](https://github.com/Limit-Theory-Redux/ltheory/issues/866), [#864](https://github.com/Limit-Theory-Redux/ltheory/issues/864), [#863](https://github.com/Limit-Theory-Redux/ltheory/issues/863), [#862](https://github.com/Limit-Theory-Redux/ltheory/issues/862), [#857](https://github.com/Limit-Theory-Redux/ltheory/issues/857), [#853](https://github.com/Limit-Theory-Redux/ltheory/issues/853) |
@@ -68,4 +68,4 @@ Map, menus, HUD
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
-| [fleet-commands](interface/fleet-commands) | 4 | 2026-12-17 | 2026-12-16 | ~[`facebbfad`](https://github.com/Limit-Theory-Redux/ltheory/commit/facebbfad) | 50 to 53 | [#929](https://github.com/Limit-Theory-Redux/ltheory/issues/929), [#888](https://github.com/Limit-Theory-Redux/ltheory/issues/888) |
+| [fleet-commands](interface/fleet-commands) | 4 | 2026-12-17 | 2026-12-16 | ~[`facebbfad`](https://github.com/Limit-Theory-Redux/ltheory/commit/facebbfad) | 51 to 54 | [#929](https://github.com/Limit-Theory-Redux/ltheory/issues/929), [#888](https://github.com/Limit-Theory-Redux/ltheory/issues/888) |
