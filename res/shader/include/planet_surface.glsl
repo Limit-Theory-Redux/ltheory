@@ -247,7 +247,8 @@ void main() {
         if (drained > 0.5) {
             inland = step(0.5, h);
 #ifdef PLANET_RIVERS
-            if (terrainMesh && map.w != 0.0) {
+            // Where the map holds none itself, a texel or two off it may: a river bends out of the map's texels.
+            if (terrainMesh && (map.w != 0.0 || textureLod(surface, n0, 2.0).w != 0.0)) {
                 ChannelRiver river = planetRiver(pp);
                 sea = max(sea, channelCover(river.outside, river.wide, foot));
                 // Its bed's edge wanders and breaks up in bars, bare in the middle and grown over by its rim.

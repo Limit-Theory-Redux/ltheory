@@ -114,6 +114,18 @@ function JobSnapshot.build(ships, board, claims, params)
     -- A jump out of the drive (`NavEstimate`): every ship plans from a standing start.
     params.driveCharge, params.driveRampUp = Config.game.travelDrive.chargeRequired, Config.game.travelDrive.rampUpSpeed
     s.claims = claims
+    -- The player, and whether any thinking ship is theirs: only then are the stations that turn the
+    -- player away looked up (`Reputation:refusal`, once a station a snapshot).
+    local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+    local playerFleet = false
+    if player then
+        for _, entry in ipairs(ships) do
+            if Registry:hasEntity(entry.ship) and ProjectMethods.ownerIdOf(entry.ship) == player.id then
+                playerFleet = true
+                break
+            end
+        end
+    end
     params.bigShipM = require("Modules.Docking.Systems.DockingSystem").berthShipM
 
     -- The stations of the markets, and the rocks of the mining offers.
@@ -127,6 +139,7 @@ function JobSnapshot.build(ships, board, claims, params)
         place.Ports = docking:countPorts(entity)
         place.Berths, place.FreeBerth = docking:bigReach(entity)
         place.Open = entity:get(Economy.Fence) and 1 or 0
+        place.Refuses = playerFleet and require("Modules.Factions.Managers.Reputation"):refusal(entity) and 1 or 0
         push(stations, L.Station, place)
     end
     for entity in Registry:view(Economy.Marketplace) do
@@ -177,6 +190,13 @@ function JobSnapshot.build(ships, board, claims, params)
     s.refines = refines
     FrameScheduler:checkpoint()
 
+    -- A contract the player's ships may not take, short of the standing it calls for: marked only when
+    -- a thinking ship is theirs.
+    local Reputation = require("Modules.Factions.Managers.Reputation")
+    local function barred(contract)
+        return (playerFleet and contract and not Reputation:mayServe(contract.data)) and 1 or 0
+    end
+
     local trades = {}
     for _, offer in ipairs(board:getTrades()) do
         if Registry:hasEntity(offer.source) and Registry:hasEntity(offer.destination) then
@@ -188,7 +208,7 @@ function JobSnapshot.build(ships, board, claims, params)
                 ContractFee = contract and contract.fee or 0,
                 Takers = contract and ProjectMethods.TakerCodes[takersOf(contract)] or 0,
                 ContractOwner = contract and contract.data.ownerId or 0, ContractFaction = ownerFaction,
-                Project = contract and contract.project.id or 0 })
+                Project = contract and contract.project.id or 0, Barred = barred(contract) })
         end
     end
     s.trades = trades
@@ -237,7 +257,8 @@ function JobSnapshot.build(ships, board, claims, params)
             local data = offer.contract.data
             push(patrols, L.Patrol, { Station = offer.station.id, Payout = offer.payout, Duration = offer.duration,
                 Slots = offer.slots, Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
-                Faction = contractFaction(data.ownerId), Project = offer.contract.project.id })
+                Faction = contractFaction(data.ownerId), Project = offer.contract.project.id,
+                Barred = barred(offer.contract) })
         end
     end
     s.patrols = patrols
@@ -257,7 +278,7 @@ function JobSnapshot.build(ships, board, claims, params)
             push(sweeps, L.Sweep, { Spot = ward.id, Faction = offer.faction and offer.faction.id or 0,
                 Payout = offer.payout, Duration = offer.duration, Slots = offer.slots, Defense = 2,
                 Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
-                Project = offer.contract.project.id })
+                Project = offer.contract.project.id, Barred = barred(offer.contract) })
         end
     end
     for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
@@ -270,7 +291,7 @@ function JobSnapshot.build(ships, board, claims, params)
             push(sweeps, L.Sweep, { Spot = spot.id, Faction = offer.faction.id, Payout = offer.payout,
                 Duration = offer.duration, Slots = offer.slots, Defense = offer.defense and 1 or 0,
                 Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
-                Project = offer.contract.project.id })
+                Project = offer.contract.project.id, Barred = barred(offer.contract) })
         end
     end
     s.sweeps = sweeps
@@ -335,6 +356,7 @@ function JobSnapshot.build(ships, board, claims, params)
         if FactionManager:isMarauders(own) then flags = flags + Flag.Marauder end
         if capacity == nil or capacity > 0 then flags = flags + Flag.Hold end
         if require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) == nil then flags = flags + Flag.InSpace end
+        if player and ProjectMethods.ownerIdOf(ship) == player.id then flags = flags + Flag.Player end
         local driven = driveOn and ship:get(ConstructComponents.TravelDrive) ~= nil
         push(agents, L.Agent, {
             Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed, Drag = profile.linearDrag,

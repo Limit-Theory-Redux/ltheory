@@ -33,8 +33,6 @@ local DIKE = 1.5e-4
 -- under the sea's level.
 local FINE_N = 512
 local SUNK = 5e-4
--- How deep (`h`) under its level a river's mouth runs into a lake (include/planet_channels, kLakeInlet).
-local INLET = 3e-4
 
 ---@class PlanetDrainageTest: Application
 local PlanetDrainageTest = Subclass('PlanetDrainageTest', Application)
@@ -450,7 +448,7 @@ end
 ---less the cell's valley depth (a channel's centre lies on its bed; a cell without one is left as it stands), so the
 ---map lies on its faces as the cells do and the channels' bends pass through their cells' centres; the heights read
 ---back fall down every channel outside the lakes; and the lakes' water stands at their level over their cells' ground
----as it was or a river's mouth dug it, and over no other cell. Between the cells, no valley sinks dry land under its
+---as it was, and over no other cell. Between the cells, no valley sinks dry land under its
 ---sea.
 function PlanetDrainageTest:checkCarved(look, map)
     local whole = { x = 0, y = 0, w = 1, h = 1 }
@@ -491,10 +489,10 @@ function PlanetDrainageTest:checkCarved(look, map)
             local lake, water = map.lakes[map.lake[k]], after[face].water[c + 1]
             if lake then
                 lakeCells = lakeCells + 1
-                -- A river's mouth may dig its ground down to the inlet's depth, and nothing fills it up.
+                -- A river's mouth lays its floor out over the water: it digs none under it and fills none up.
                 local deep = lake.level - ground
                 if deep > 0 then wet = wet + 1 end
-                if water > math.max(deep, INLET) + 2e-5 or deep > 0 and water < deep - 2e-5 then wrong = wrong + 1 end
+                if water > math.max(deep, 0) + 2e-5 or deep > 0 and water < deep - 2e-5 then wrong = wrong + 1 end
                 goto next_cell
             end
             if water > 0 then wrong = wrong + 1 end

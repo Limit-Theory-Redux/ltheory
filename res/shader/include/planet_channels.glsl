@@ -161,7 +161,7 @@ const ChannelLake kNoLake = ChannelLake(-1.0, -1.0, 0.0, 0.0, -1.0);
 const float kLakeShore = 0.2;
 const float kShoresPer[3] = float[3](1.0, 4.0, 16.0);  // the shores' bays: this many a radian for each cell of a side
 const float kLakeMouth = 0.004;  // how deep into a lake a river's even floor runs on (`h`)
-const float kLakeInlet = 3e-4;  // how far under a lake's level the valleys it ends or feeds lie by its shore (`h`)
+const float kLakeBank = 2e-5;  // how far over a lake's level the floors of the valleys it ends or feeds lie by it (`h`)
 const float kSeaMouth = 4e-5;  // how far under the sea's level (`h`) a river's last stretch lays down no more
 const float kLakeRim = 3e-4;  // how far over its level the ground stands (at least) at that share (`h`)
 
@@ -380,9 +380,10 @@ float planetChanneled(float h, PlanetPoint pp, float carve, out float plain, out
       vec4 from = channelWater(c, n), into = channelWater(next, n);
       river = channelMeet(river, channelRiver(o, pp, bends, ab, aq, s, from, into, cell.z, bent));
       float bed = mix(cell.x, cell.y, s);
-      // A river meets its lake in a drowned mouth, and passes any other over its level.
+      // A valley that ends or begins at the lake lays its floor out just over the water, so only its river and what the
+      // ground's own relief sinks lie under it; it passes any other lake over its level.
       bool ends = shore > 0.0 && (from.x == lake.level || into.x == lake.level);
-      bed = mix(bed, ends ? lake.level - kLakeInlet : max(bed, lake.level), shore);
+      bed = mix(bed, ends ? lake.level + kLakeBank : max(bed, lake.level), shore);
       // A river that ends at its sea lays its floor out as far as the coast; past it the ground lies as it stands.
       float ashore = into.x < -1.5 ? smoothstep(0.5 - kSeaMouth, 0.5, h) : 1.0;
       float reach = 1.0 - smoothstep(kChannelFloor, 1.0, across);
