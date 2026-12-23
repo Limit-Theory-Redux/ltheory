@@ -100,10 +100,11 @@ end
 ---the hull it struck and carried on with it. Colour, size and duration come from the damage source's
 ---impact definition.
 ---@param seed integer
----@param config table {position, color, intensity, radius, duration, kind, damage, targetId} (`kind`:
----"energy", "kinetic", "shield", "ion", "blast" or "rock"; default "energy", and a hit on an asteroid
----throws off rock whatever struck it; `damage` the hit's, its burst's size: a ship's gun's when nil; `targetId` the
----entity hit: a hit on the ship the camera follows bursts smaller and dimmer and lights less of it, `ImpactGlare`)
+---@param config table {position, color, intensity, dim, radius, duration, kind, damage, targetId} (`dim`: the
+---share of its light it gives, default 1; `kind`: "energy", "kinetic", "shield", "ion", "blast" or "rock";
+---default "energy", and a hit on an asteroid throws off rock whatever struck it; `damage` the hit's, its
+---burst's size: a ship's gun's when nil; `targetId` the entity hit: a hit on the ship the camera follows
+---bursts smaller and dimmer and lights less of it, `ImpactGlare`)
 ---@return Entity
 return function(seed, config)
     config = config or {}
@@ -155,6 +156,8 @@ return function(seed, config)
     end
     local transform = entity:get(Physics.Transform)
     transform:setPos(config.position or Position())
-    entity:get(Rendering.PointLight):setLimited(true)
+    local light = entity:get(Rendering.PointLight)
+    light:setLimited(true)
+    light:setDim(config.dim or 1)
     return entity
 end

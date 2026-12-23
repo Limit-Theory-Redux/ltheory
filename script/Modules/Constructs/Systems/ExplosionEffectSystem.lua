@@ -40,7 +40,7 @@ function ExplosionEffectSystem:update(dt)
 
             local light = entity:get(Rendering.PointLight)
             if light then
-                light:setIntensity(effect.lightIntensity * VacuumBlast.light(effect.age / effect.duration))
+                light:setDim(VacuumBlast.light(effect.age / effect.duration))
             end
 
             if not effect.frozen and effect.age >= effect.duration then
