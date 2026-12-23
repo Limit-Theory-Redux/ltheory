@@ -60,7 +60,7 @@ MissionDefs.register({
 
 MissionDefs.register({
     id = "ContractBounty", source = "contract", title = "{contract}", lost = "closed",
-    text = "Paid to whoever hits it last.",
+    text = "Split by the damage each ship did in its last minute.",
     roles = { contractRole({ "bounty" }), targetRole("target", "ship") },
     steps = {
         { kind = "Reach", role = "target", within = 20e3, text = "Find {target}" },

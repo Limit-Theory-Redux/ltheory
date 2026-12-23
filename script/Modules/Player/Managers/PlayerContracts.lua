@@ -66,7 +66,7 @@ function PlayerContracts:open()
                 row.text = string.format("Deliver %s to %s: +%d a unit over its bid",
                     require("Modules.Player.Managers.PlayerTrade"):itemName(c.item),
                     nameOf(c.station), c.fee)
-            elseif c.kind == "bounty" then
+            elseif c.kind == "bounty" and c.entity ~= ship.id and data.target.offender ~= "player" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Bounty on %s: %d", nameOf(c.entity), c.payout)
             elseif c.kind == "patrol" then

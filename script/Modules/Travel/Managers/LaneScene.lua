@@ -47,7 +47,7 @@ local FILL = { 1.6, 1.3, 2.6 }
 -- The lane's key light (`light`), near white, from above, one side and a little ahead: one side of
 -- the hull lit and the other in shade, so its form reads and its paint shows its own colours.
 local KEY = { 2.0, 1.95, 1.85 }
--- The gas the ship flies through in the lane (the space fog's clouds, `RenderCoreSystem:setNebulaBlobs`):
+-- The gas the ship flies through in the lane (the space fog's blobs, `RenderCoreSystem:setNebulaBlobs`):
 -- how many blobs, how far ahead and behind they run and how far out from the lane (ship radii), their
 -- size, and how dense.
 local GAS = { count = 12, ahead = 160, behind = 30, out = { 4, 20 }, size = { 6, 14 }, density = { 0.25, 0.7 } }
@@ -58,6 +58,8 @@ local LANE_HAZE = 0.4
 -- glows all round, and at a system's share it lit every face of the hull alike; the hull is lit by
 -- the lane's lights instead. Eased in over the entry, out over the plunge.
 local LANE_AMBIENT = { diffuse = 0.25, reflection = 0.5 }
+-- No dust clouds: the lane runs through none of the system's.
+local NO_CLOUDS = {}
 -- The light the gas glows in (the scene's star light): the throat's, kept moderate.
 local GAS_LIGHT = { 0.9, 1.0, 1.3 }
 -- The gas's colours: the travel drive's (include/travel_palette), deep and hot.
@@ -531,6 +533,7 @@ function LaneScene:moveGas(dt, speed)
     end
     table.sort(blobs, nearestFirst)
     RenderCoreSystem:setNebulaBlobs(blobs)
+    RenderCoreSystem:setDustClouds(NO_CLOUDS)
 end
 
 ---The lane's light: a violet fill from behind (the one the fog and the gas scatter) and the throat's,

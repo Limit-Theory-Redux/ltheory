@@ -49,12 +49,13 @@ float wsNoise(vec3 p) {
 float wsFbm(vec3 p) {
   float v = 0.0;
   float a = 0.5;
-  for (int k = 0; k < 5; k++) {
+  for (int k = 0; k < 4; k++) {
     v += a * wsNoise(p);
     p = p * 2.02 + vec3(1.7, 9.2, 3.1);
     a *= 0.5;
   }
-  return v;
+  // What the finer octaves left out would add on average.
+  return v + 0.5 * a;
 }
 
 // The colour of a star by its hash: mostly white and blue-white, some yellow and orange.
@@ -86,24 +87,36 @@ vec3 wsStars(vec3 d, float seed) {
   return col;
 }
 
-// A sky: its stars and a faint band of nebula.
-vec3 wsSky(vec3 d, float seed, vec3 tint) {
-  vec3 col = wsStars(d, seed);
+// A sky's faint band of nebula.
+vec3 wsNebula(vec3 d, float seed, vec3 tint) {
   float band = wsFbm(d * 2.2 + seed * 0.37);
   float across = dot(d, normalize(vec3(0.3, 1.0, 0.2) + 0.2 * sin(seed)));
   float lane = exp(-across * across * 6.0);
-  col += tint * smoothstep(0.45, 0.85, band) * lane * 0.18;
-  return col;
+  return tint * smoothstep(0.45, 0.85, band) * lane * 0.18;
+}
+
+// A sky: its stars and its nebula.
+vec3 wsSky(vec3 d, float seed, vec3 tint) {
+  return wsStars(d, seed) + wsNebula(d, seed, tint);
 }
 
 // The sky the ship came from, at `d` in the throat's frame: the includer's own when it defines
 // `WORMHOLE_ORIGIN_SKY(d, seed)` (the game's skybox, its nebula with these stars over it), else a
-// made-up one.
+// made-up one. What streaks as the ship closes in is looked up along each streak (`wsOriginSky`); the
+// made-up nebula is too smooth for a streak to show, so it is worked out once a pixel (`wsOriginGlow`).
 vec3 wsOriginSky(vec3 d, float seed) {
 #ifdef WORMHOLE_ORIGIN_SKY
   return WORMHOLE_ORIGIN_SKY(d, seed);
 #else
-  return wsSky(d, seed, vec3(0.35, 0.3, 0.6));
+  return wsStars(d, seed);
+#endif
+}
+
+vec3 wsOriginGlow(vec3 d, float seed) {
+#ifdef WORMHOLE_ORIGIN_SKY
+  return vec3(0.0);
+#else
+  return wsNebula(d, seed, vec3(0.35, 0.3, 0.6));
 #endif
 }
 
@@ -179,7 +192,9 @@ vec3 wormholeSky(vec3 d, float throat, float t, float streak, vec2 seeds, vec4 s
       sky += wsOriginSky(wsDirCS(max(b - len * f, 0.0), cph, sph), seeds.x) * w;
       wsum += w;
     }
-    col = sky / wsum * (1.0 + 2.0 * streak);
+    // The nebula where a streak's light gathers on average, a third of the way along it.
+    vec3 glow = wsOriginGlow(wsDirCS(max(b - len * (samples > 1 ? 0.33 : 0.0), 0.0), cph, sph), seeds.x);
+    col = (sky / wsum + glow) * (1.0 + 2.0 * streak);
     // Lensing brightens what crowds against the rim.
     col *= 1.0 + 1.5 * exp(-(theta - rim) / (rim * 0.15));
   } else {
@@ -219,8 +234,8 @@ vec3 wormholeSky(vec3 d, float throat, float t, float streak, vec2 seeds, vec4 s
 
   // The ring of light at the rim, and a fainter one just outside it.
   float w = rim * 0.025 + 0.0015;
-  col += vec3(0.85, 0.95, 1.6) * exp(-pow((theta - rim) / w, 2.0)) * 3.0;
-  col += vec3(0.6, 0.7, 1.4) * exp(-pow((theta - rim * 1.06) / (w * 2.0), 2.0)) * 0.6;
+  col += vec3(0.85, 0.95, 1.6) * exp(-pow2((theta - rim) / w)) * 3.0;
+  col += vec3(0.6, 0.7, 1.4) * exp(-pow2((theta - rim * 1.06) / (w * 2.0))) * 0.6;
   return col;
 }
 

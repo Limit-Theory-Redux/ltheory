@@ -182,14 +182,14 @@ None of these belong in per-frame rendering except the automatic frame pacing.
 
 ## The space fog
 
-The haze, the local nebula clouds and the ion storms are one participating
+The haze, the local dust clouds and the ion storms are one participating
 medium, held in a froxel grid: froxels across the screen, slices along the
 view rays (`res/shader/include/fog_grid.glsl`). Each frame, after the lighting
 pass, `RenderCoreSystem:fogGrid` fills it and accumulates it from the eye, then
 binds the result for every later pass with `Renderer:setFogGrid` (group 0,
 after `envMap` and `irMap`). How the media look is in
 [Space lighting](../script/space-lighting.md#the-space-haze) and
-[Local nebula and dust clouds](../script/nebula-clouds.md).
+[Local dust clouds](../script/nebula-clouds.md).
 
 A shader never deals with the media itself. It looks up the fog at its own
 fragment (`#include fog` after `fragment`), one lookup at its distance:
@@ -218,19 +218,22 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 | Pass | Shader | Targets | What it does |
 |---|---|---|---|
 | `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once per run, a FrameScheduler task over the first frames (8 slices a frame, behind the menu or a loading screen; the fog is off until it is done): a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
+| `Fog.dustCloud` | `gen/dust_cloud`, `gen/dust_cloud_mip`, `gen/dust_cloud_light` | the dust clouds' volumes (R16F with 4 levels and RG16F, a slab along z for each of 4 clouds, a slice per pass) | As a cloud comes near: its density, the coarser levels and how the star's light reaches into it, a FrameScheduler task (16 slices a frame); its light alone again where the star has moved as seen from it (`DustCloudVolumes`) |
 | `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula. `light/global` reads this frame's `media`, and the share of it alike every way (`haze`'s alpha), for the clouds' light on surfaces, so the grid is filled before the `Lighting` pass |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
 | `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds |
-| `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the nebulae's and storms' detail the grid can't hold (their gas marched at the pixel's size and at the froxel's, the difference), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
+| `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the clouds' and storms' detail the grid can't hold (marched at the pixel's size and at the froxel's, the difference; the clouds' light dimmed colour by colour), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
 | `Fog.detailResolve` | `light/fog_detail_resolve` | the detail's history (RGBA16F, one of two, at `detailScale`) | The detail blended with the frames before (reprojected at its distance, kept within this frame's 3x3 neighbourhood; marched sparsely, the three pixels of each 2x2 not marched keep their history): what the composite reads |
 
 - **Inputs.** `light/fog_fill`'s `Params` carry the star's light and direction,
-  where the eye sits in the noise volume at the haze's and the nebulae's scales
+  where the eye sits in the noise volume at the haze's and the blobs' scales
   (`packNoiseOrigin`, in double precision on the CPU, so the noise stays put as
   the camera flies), the
   planets and moons (`packOccluders`), the star's shadow map (`packShadow`,
-  `texShadow` input), the clouds' blobs (`setNebulaBlobs`: camera-relative,
-  `blobPos`, `blobRadii`, `blobColor`, `blobGlow`, at most 16) and the storms
+  `texShadow` input), the dust clouds (`setDustClouds`, `DustCloudVolumes:pack`:
+  their boxes, axes and ways to the star, at most 4), the blobs of gas and dust
+  (`setNebulaBlobs`: camera-relative, `blobPos`, `blobRadii`, `blobColor`,
+  `blobGlow`, at most 16) and the storms
   (`fogVolumes`: `storms`, `stormLook`, `stormStrike`, at most 4). std140 arrays
   are float lanes, 4 per `vec4`. The noise volume is the fourth input
   (`fogNoise`, `LinearMipRepeat`): it is read in its cells (it repeats every 8)
@@ -321,7 +324,7 @@ again before its own.
 | `Lighting` | `light/global` | `buffer2` (cleared) | The nebula's ambient light, times the AO upsampled by depth (`include/ssao_upsample`) |
 | `Lighting` | `light/directional` | `buffer2`, added | The star: occluder spheres' shadows and planetshine |
 | `Lighting` | `light/point` | `buffer2`, added | Stations, engines, weapons: one instanced draw, a quad a light |
-| `Fog.*` | `light/fog_fill`, `fog_segment`, `fog_integrate` | the froxel grid | The haze, nebula clouds and storms, lit and accumulated from the eye (see [The space fog](#the-space-fog)) |
+| `Fog.*` | `light/fog_fill`, `fog_segment`, `fog_integrate` | the froxel grid | The haze, dust clouds and storms, lit and accumulated from the eye (see [The space fog](#the-space-fog)) |
 | `Lighting.composite` | `light/composite` | `buffer1` | Albedo × lighting, then through the fog grid at each pixel's depth |
 
 After the alpha pass come the god rays, still before bloom:
