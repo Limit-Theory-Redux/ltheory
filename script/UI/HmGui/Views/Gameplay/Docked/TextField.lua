@@ -18,6 +18,7 @@ local VIEW_PAD = 5
 
 ---@class DockedTextField
 ---@field size number The text's size, design pixels
+---@field most integer The most characters it takes
 ---@field view UIComponentTextView|nil Made at the first click
 ---@field key any What the text belongs to while it is typed over (`DockedTextFieldArgs.key`)
 ---@field commit fun(text: string)|nil The last draw's `commit`
@@ -31,10 +32,10 @@ local typedIn = nil
 local drawn = false
 local forgotten = false
 
----@param options { size: number }
+---@param options { size: number, most: integer }
 ---@return DockedTextField
 function TextField.new(options)
-    return setmetatable({ size = options.size }, TextField)
+    return setmetatable({ size = options.size, most = options.most }, TextField)
 end
 
 ---Whether a field has the keyboard.
@@ -77,7 +78,8 @@ end
 ---The text view, made at the first call.
 ---@return UIComponentTextView
 function TextField:textView()
-    self.view = self.view or UIComponent.TextView {
+    if self.view then return self.view end
+    self.view = UIComponent.TextView {
         text = "",
         editable = true,
         multiline = false,
@@ -89,6 +91,7 @@ function TextField:textView()
         },
         align = { AlignHorizontal.Left, AlignVertical.Center },
     }
+    self.view.state.textData():setMaxLength(self.most)
     return self.view
 end
 

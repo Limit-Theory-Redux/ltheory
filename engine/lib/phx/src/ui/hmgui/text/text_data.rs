@@ -4,6 +4,7 @@ use swash::FontRef;
 use swash::scale::ScaleContext;
 
 use super::text_render::render_glyph;
+use super::text_selection::{char_pos, prev_char_pos};
 use super::{
     TextAlignment, TextContext, TextCursorRect, TextSectionStyle, TextSelection, TextStyle,
 };
@@ -21,6 +22,8 @@ pub struct TextData {
     section_style: TextSectionStyle,
     alignment: Alignment,
     multiline: bool,
+    /// The most characters the user can type it up to; 0 for no limit.
+    max_length: usize,
     selection: TextSelection,
     selection_color: Color,
     mouse_pos: Vec2,
@@ -54,6 +57,7 @@ impl PartialEq for TextData {
             && self.section_style == other.section_style
             && self.alignment == other.alignment
             && self.multiline == other.multiline
+            && self.max_length == other.max_length
             && self.selection == other.selection
             && self.selection_color == other.selection_color
             && self.mouse_pos == other.mouse_pos
@@ -90,6 +94,7 @@ impl TextData {
             section_style: Default::default(),
             alignment: alignment.into(),
             multiline,
+            max_length: 0,
             selection: TextSelection::default(),
             selection_color: *selection_color,
             mouse_pos: Vec2::new(-1.0, -1.0),
@@ -133,6 +138,15 @@ impl TextData {
 
     pub fn set_multiline(&mut self, multiline: bool) {
         self.multiline = multiline;
+    }
+
+    /// Sets the most characters the user can type or paste the text up to (0 for no limit): what
+    /// goes past it is left out. A text that is longer already can only be made shorter.
+    pub fn set_max_length(&mut self, max_length: usize) {
+        if self.max_length != max_length {
+            self.max_length = max_length;
+            self.needs_sync = true;
+        }
     }
 
     /// Set style of the text section beginning at 'start_pos' position and up to 'end_pos'.
@@ -251,9 +265,12 @@ impl TextData {
             false
         };
 
-        // a shorter text: the cursor or selection must stay inside it
-        if self.selection.end() > self.text.len() || self.selection.start() > self.text.len() {
-            self.selection = TextSelection::Cursor(self.text.len());
+        self.max_length = text_data.max_length;
+
+        // another text: the cursor or selection must stay inside it, between two characters
+        let (start, end) = (self.selection.start(), self.selection.end());
+        if !self.text.is_char_boundary(start) || !self.text.is_char_boundary(end) {
+            self.selection = TextSelection::Cursor(char_pos(&self.text, end));
             updated = true;
         }
 
@@ -431,6 +448,10 @@ impl TextData {
 
         *clipboard = "".into();
 
+        if self.max_length > 0 {
+            typed_text.truncate(self.fitting(&typed_text));
+        }
+
         // information about change: Some((pos, removed, added))
         // pos - position in a text where change happened
         // removed - how much of a text was removed
@@ -443,9 +464,7 @@ impl TextData {
                     let mut added = 0;
 
                     if *pos >= self.text.len() {
-                        if typed_text == "\n"
-                            && self.text.get(self.text.len() - 1..self.text.len()) != Some("\n")
-                        {
+                        if typed_text == "\n" && !self.text.ends_with('\n') {
                             self.text += "\n";
                             added += 1;
                         }
@@ -495,21 +514,21 @@ impl TextData {
                     TextSelection::Cursor(pos) => {
                         if input.is_pressed(Button::KeyboardBackspace) {
                             if *pos > 0 {
-                                *pos -= 1;
-                                self.text.remove(*pos);
+                                *pos = prev_char_pos(&self.text, *pos);
+                                let removed = self.text.remove(*pos).len_utf8();
                                 text_changed = true;
 
                                 if !self.section_style.is_empty() {
-                                    change = Some((*pos, 1, 0));
+                                    change = Some((*pos, removed, 0));
                                 }
                             }
                         } else if input.is_pressed(Button::KeyboardDelete) && *pos < self.text.len()
                         {
-                            self.text.remove(*pos);
+                            let removed = self.text.remove(*pos).len_utf8();
                             text_changed = true;
 
                             if !self.section_style.is_empty() {
-                                change = Some((*pos, 1, 0));
+                                change = Some((*pos, removed, 0));
                             }
                         }
                     }
@@ -546,6 +565,17 @@ impl TextData {
             self.text_changed = true;
             self.invalidate_layout();
         }
+    }
+
+    /// How many bytes of `typed` fit in the text before it is `max_length` characters long. What is
+    /// selected makes room: the typed text takes its place.
+    fn fitting(&self, typed: &str) -> usize {
+        let selected = self.selection.get_forward_range();
+        let kept = self.text.chars().count()
+            - selected.map_or(0, |range| self.text[range].chars().count());
+        let room = self.max_length.saturating_sub(kept);
+        let cut = typed.char_indices().nth(room);
+        cut.map_or(typed.len(), |(i, _)| i)
     }
 
     /// Fill the background of the selected characters with the selection
@@ -648,7 +678,10 @@ impl TextData {
 
 #[cfg(test)]
 mod tests {
+    use winit::event::DeviceId;
+
     use super::*;
+    use crate::input::KeyboardButton;
 
     fn data(text: &str) -> TextData {
         TextData::new(
@@ -685,5 +718,69 @@ mod tests {
         view.update(&data("123"));
         assert_eq!(view.selection(), &TextSelection::Cursor(3));
         assert_eq!(view.text(), "123");
+    }
+
+    #[test]
+    fn another_text_keeps_the_cursor_between_two_characters() {
+        let mut view = data("123");
+        view.set_cursor_pos(2);
+
+        view.update(&data("1é")); // é is two bytes long, from 1 to 3
+        assert_eq!(view.selection(), &TextSelection::Cursor(1));
+    }
+
+    /// Edits `text` as a focused view does: `keys` pressed and `typed` typed in one frame.
+    fn edit(text: &mut TextData, keys: &[KeyboardButton], typed: &str) {
+        let mut input = Input::default();
+        input.update_keyboard(DeviceId::dummy(), |state| {
+            for &key in keys {
+                state.update(key, true);
+            }
+            state.add_text(typed)
+        });
+        text.process_text_edit(&input, &mut String::new());
+    }
+
+    #[test]
+    fn backspace_and_delete_remove_whole_characters() {
+        let mut text = data("Renés 船");
+        text.set_cursor_pos(5); // after é
+        edit(&mut text, &[KeyboardButton::Backspace], "");
+        assert_eq!(text.text(), "Rens 船");
+        assert_eq!(text.selection(), &TextSelection::Cursor(3));
+
+        edit(&mut text, &[], "é");
+        assert_eq!(text.text(), "Renés 船");
+        assert_eq!(text.selection(), &TextSelection::Cursor(5));
+
+        text.set_cursor_pos(7);
+        edit(&mut text, &[KeyboardButton::Delete], "");
+        assert_eq!(text.text(), "Renés ");
+    }
+
+    #[test]
+    fn typing_stops_at_the_maximum_length() {
+        let mut text = data("Zoé");
+        text.set_max_length(5);
+        text.set_cursor_pos(4);
+
+        edit(&mut text, &[], "ééé");
+        assert_eq!(text.text(), "Zoééé");
+        assert_eq!(text.selection(), &TextSelection::Cursor(8));
+
+        edit(&mut text, &[], "x");
+        assert_eq!(text.text(), "Zoééé");
+
+        // what is selected makes room for what takes its place
+        text.set_selection(8, 2);
+        edit(&mut text, &[], "12345");
+        assert_eq!(text.text(), "Zo123");
+
+        // a text longer than that can still be made shorter
+        text.set_max_length(2);
+        edit(&mut text, &[], "x");
+        assert_eq!(text.text(), "Zo123");
+        edit(&mut text, &[KeyboardButton::Backspace], "");
+        assert_eq!(text.text(), "Zo12");
     }
 }

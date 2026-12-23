@@ -286,8 +286,9 @@ line from `Style.placeholder`.
 
 A `TextField` shows a text with a pencil after it. A click puts the cursor in it; Enter or a click
 elsewhere hands what was typed to `commit`, and Escape drops it. Make each field once
-(`TextField.new`) and draw it every frame with the `key` of what the text belongs to: when that
-changes under the player's typing (the ship is lost), what was typed is dropped. `TextField.isTyping`
+(`TextField.new`, with the `most` characters it takes: typing stops there and a longer paste is cut)
+and draw it every frame with the `key` of what the text belongs to: when that changes under the
+player's typing (the ship is lost), what was typed is dropped. `TextField.isTyping`
 says whether one has the keyboard, and the game's `capturesText` reads it: docking and undocking, the
 menus, photo mode and every other key of the game on a letter wait until the field lets go. A new key
 that acts while docked checks `capturesText` too.

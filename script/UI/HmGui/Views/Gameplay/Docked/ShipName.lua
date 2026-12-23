@@ -14,7 +14,7 @@ ShipName.__index = ShipName
 ---@param options { size: number, width: number, height: number }
 ---@return DockedShipName
 function ShipName.new(options)
-    return setmetatable({ field = TextField.new({ size = options.size }),
+    return setmetatable({ field = TextField.new({ size = options.size, most = PlayerFleet.NAME_LENGTH }),
         width = options.width, height = options.height }, ShipName)
 end
 
