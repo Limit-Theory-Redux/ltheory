@@ -56,9 +56,11 @@ local PATCHES = {
 
 -- The finest level on an Earth-sized world (its vertices about half a metre apart), and the most a valley's wall
 -- may bend from vertex to vertex there beyond the same ground uncarved, as a share of how much it climbs: an even
--- slope adds next to nothing, one that climbs in steps bends as much as it climbs.
+-- slope adds next to nothing, one that climbs in steps bends as much as it climbs. And the least the valley cuts into
+-- the patch (metres on an Earth), so there is a wall to look at.
 local FINEST_LEVEL = 19
 local WALL_BEND = 0.05
+local WALL_CUT_M = 20
 
 ---The finest patch on the wall of `look`'s deepest valley: beside its channel at a cell's centre, where the
 ---channel passes whatever its bends.
@@ -228,6 +230,10 @@ function PlanetTerrainTest:checkWall(entry)
     local tile = entry.keys.wall and entry.terrain:readTile(entry.keys.wall)
     local before = tile and entry.uncarved:readTile(entry.keys.wall)
     if not self:check(before ~= nil, "%s: a patch on a valley's wall is made", entry.look.name) then return end
+    local cut = 0
+    for k, altitude in ipairs(tile.altitude) do cut = math.max(cut, math.abs(altitude - before.altitude[k])) end
+    self:check(cut * EARTH_M >= WALL_CUT_M, "%s: the patch on a valley's wall is carved (%.0f m at most, on Earth)",
+        entry.look.name, cut * EARTH_M)
     local bend, climb = roughness(tile)
     local own = roughness(before)
     self:check(climb > 0 and bend - own <= WALL_BEND * climb,
