@@ -17,6 +17,11 @@ local PER_ROW, ROWS = math.floor(ATLAS_W / TILE), math.floor(ATLAS_H / TILE)
 local SLOTS = PER_ROW * ROWS
 -- Tiles made a frame at most.
 local GEN_PER_FRAME = 16
+-- The texels past a tile's border gen/terrain_sky reads for the terrain round each vertex (its `kReach`), the
+-- staged tile's side with them, and the staged tiles a row (of `GEN_PER_FRAME`).
+local SKY_REACH = 8
+local STAGED = TILE + 2 * SKY_REACH
+local STAGED_PER_ROW = 4
 -- The quad a patch aims for on screen (pixels), and the least distance a patch splits at, in its own sizes.
 local QUAD_PX = 7
 local MIN_SPLIT = 2.5
@@ -190,13 +195,11 @@ local function grid(step)
 end
 
 -- The atlas, and beside it one texel a slot: the altitudes its tile spans (gen/terrain_range).
-local atlas, atlasDesc, ranges, rangesDesc
+local atlas, ranges, rangesDesc
 local function atlasTex()
     if not atlas then
         atlas = Tex2D.CreateDesc(Renderer, ATLAS_W, ATLAS_H, TexFormat.RG32F, 1,
             bit.bor(TexUsage.Attachment, TexUsage.Sampled, TexUsage.Data, TexUsage.CopySrc))
-        atlasDesc = RenderPassDesc.Create("Terrain.patches")
-        atlasDesc:color(0, atlas:view(), LoadOp.Load, 0, 0, 0, 0)
         ranges = Tex2D.CreateDesc(Renderer, PER_ROW, ROWS, TexFormat.RGBA32F, 1,
             bit.bor(TexUsage.Attachment, TexUsage.CopySrc))
         rangesDesc = RenderPassDesc.Create("Terrain.ranges")
@@ -204,6 +207,32 @@ local function atlasTex()
     end
     return atlas
 end
+-- Where a frame's tiles are made before they reach the atlas: gen/terrain_patch's with their reach round them,
+-- and gen/terrain_sky's finished ones (a texture can't be read while it is drawn to, and terrain_sky reads what
+-- the parents' tiles keep for it in `carry`).
+local staged, stagedDesc, finished, finishedDesc, carry, copyDesc
+local function stagedTex()
+    if not staged then
+        local rows = math.ceil(GEN_PER_FRAME / STAGED_PER_ROW)
+        staged = Tex2D.CreateDesc(Renderer, STAGED_PER_ROW * STAGED, rows * STAGED, TexFormat.RG32F, 1,
+            bit.bor(TexUsage.Attachment, TexUsage.Sampled))
+        stagedDesc = RenderPassDesc.Create("Terrain.staged")
+        stagedDesc:color(0, staged:view(), LoadOp.Load, 0, 0, 0, 0)
+        finished = Tex2D.CreateDesc(Renderer, STAGED_PER_ROW * TILE, rows * TILE, TexFormat.RGBA32F, 1,
+            bit.bor(TexUsage.Attachment, TexUsage.Sampled))
+        finishedDesc = RenderPassDesc.Create("Terrain.sky")
+        finishedDesc:color(0, finished:view(), LoadOp.Load, 0, 0, 0, 0)
+        -- Beside the atlas, the share of the sky each tile keeps for its children (gen/terrain_sky), copied with
+        -- it (gen/terrain_copy).
+        carry = Tex2D.CreateDesc(Renderer, ATLAS_W, ATLAS_H, TexFormat.R8, 1,
+            bit.bor(TexUsage.Attachment, TexUsage.Sampled))
+        copyDesc = RenderPassDesc.Create("Terrain.copy")
+        copyDesc:color(0, atlas:view(), LoadOp.Load, 0, 0, 0, 0)
+        copyDesc:color(1, carry:view(), LoadOp.Load, 0, 0, 0, 0)
+    end
+    return staged
+end
+
 -- The atlas is shared by every planet's terrain: its slots are handed out here.
 local slotOwner = {}
 local nextSlot = 0
@@ -656,7 +685,10 @@ function PlanetTerrain:generate()
     self.paramsType = self.paramsType or shader:blockType('Params')
     local look = self.look
     local drainage, carve = PlanetChannelMap.of(look)
-    local pass = Renderer:beginPass(atlasDesc)
+    -- Each tile made with its reach round it into the staged texture, then (gen/terrain_sky) given the sky's share
+    -- its vertices see, then copied into its slot of the atlas.
+    local stage = stagedTex()
+    local pass = Renderer:beginPass(stagedDesc)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
     pass:setInput(0, drainage:view(), Samplers.Point)
     local made = 0
@@ -665,16 +697,16 @@ function PlanetTerrain:generate()
         local q = queue[k]
         local slot = self:claimSlot(q.key)
         if not slot then break end
-        local tx, ty = slotOrigin(slot)
-        pass:setViewport(tx, ty, TILE, TILE)
+        local sx, sy = (k - 1) % STAGED_PER_ROW * STAGED, math.floor((k - 1) / STAGED_PER_ROW) * STAGED
+        pass:setViewport(sx, sy, STAGED, STAGED)
         local p = pass:alloc(self.paramsType)
-        p.face.x, p.face.y, p.face.z = q.face - 1, tx, ty
+        p.face.x, p.face.y, p.face.z = q.face - 1, sx, sy
         local size = 2 / 2 ^ q.level
         p.patchRect.x, p.patchRect.y = -1 + q.ix * size, -1 + q.iy * size
         p.patchRect.z, p.patchRect.w = size / N, N
         -- A vertex's footprint is its spacing over the sphere (a face unit is up to a radian).
         local spacing = size / N
-        p.relief.x, p.relief.z, p.relief.w = self.relief, spacing, 2 * spacing
+        p.relief.x, p.relief.y, p.relief.z, p.relief.w = self.relief, BORDER + SKY_REACH, spacing, 2 * spacing
         p.centreHi.x, p.centreLo.x = split(q.cx)
         p.centreHi.y, p.centreLo.y = split(q.cy)
         p.centreHi.z, p.centreLo.z = split(q.cz)
@@ -689,6 +721,7 @@ function PlanetTerrain:generate()
     end
     pass:clearInput(0)
     pass:finish()
+    if made > 0 then self:finishTiles(made, stage) end
     -- The altitudes each new tile spans, read back for its bounds.
     if made > 0 then
         local rangeShader = Cache.Shader('fullscreen_ndc', 'gen/terrain_range')
@@ -722,6 +755,65 @@ function PlanetTerrain:generate()
         self.colliders[key] = { ticket = Renderer:readAsync(tex:view(), tx, ty, TILE, TILE, TexFormat.RG32F) }
     end
     self.stats.made = made
+end
+
+---Gives the frame's `made` staged tiles the sky's share their vertices see (gen/terrain_sky) and copies them into
+---their slots of the atlas (gen/terrain_copy): a level at a time, coarse first, so a tile made this frame is in
+---the atlas before its children read it.
+function PlanetTerrain:finishTiles(made, stage)
+    local queue = self.queue
+    local skyShader = Cache.Shader('fullscreen_ndc', 'gen/terrain_sky')
+    local copyShader = Cache.Shader('fullscreen_ndc', 'gen/terrain_copy')
+    self.skyType = self.skyType or skyShader:blockType('Params')
+    self.copyType = self.copyType or copyShader:blockType('Params')
+    local floorAlt = self:floorAltitude()
+    local k = 1
+    while k <= made do
+        local level = queue[k].level
+        local last = k
+        while last < made and queue[last + 1].level == level do last = last + 1 end
+        local spass = Renderer:beginPass(finishedDesc)
+        spass:setPipeline(Pipelines.get(skyShader, { vertex = VertexLayout.Fullscreen }))
+        spass:setInput(0, stage:view(), Samplers.Point)
+        spass:setInput(1, carry:view(), Samplers.Point)
+        for i = k, last do
+            local q = queue[i]
+            local fx, fy = (i - 1) % STAGED_PER_ROW * TILE, math.floor((i - 1) / STAGED_PER_ROW) * TILE
+            spass:setViewport(fx, fy, TILE, TILE)
+            local p = spass:alloc(self.skyType)
+            p.tile.x = (i - 1) % STAGED_PER_ROW * STAGED
+            p.tile.y = math.floor((i - 1) / STAGED_PER_ROW) * STAGED
+            p.tile.z, p.tile.w = N, floorAlt
+            local size = 2 / 2 ^ q.level
+            p.target.x, p.target.y, p.target.z = fx, fy, size / N
+            p.grid.x, p.grid.y = -1 + q.ix * size, -1 + q.iy * size
+            local up = q.level > 0
+                and self.tiles[keyOf(q.face, q.level - 1, math.floor(q.ix / 2), math.floor(q.iy / 2))]
+            p.target.w = up and 1 or 0
+            if up then
+                p.parent.x, p.parent.y = slotOrigin(up.slot)
+                p.parent.z, p.parent.w = q.ix % 2, q.iy % 2
+            end
+            spass:drawFullscreen()
+        end
+        spass:clearInput(0)
+        spass:clearInput(1)
+        spass:finish()
+        local cpass = Renderer:beginPass(copyDesc)
+        cpass:setPipeline(Pipelines.get(copyShader, { vertex = VertexLayout.Fullscreen }))
+        cpass:setInput(0, finished:view(), Samplers.Point)
+        for i = k, last do
+            local tx, ty = slotOrigin(self.tiles[queue[i].key].slot)
+            cpass:setViewport(tx, ty, TILE, TILE)
+            local p = cpass:alloc(self.copyType)
+            p.tile.x, p.tile.y = (i - 1) % STAGED_PER_ROW * TILE, math.floor((i - 1) / STAGED_PER_ROW) * TILE
+            p.tile.z, p.tile.w = tx, ty
+            cpass:drawFullscreen()
+        end
+        cpass:clearInput(0)
+        cpass:finish()
+        k = last + 1
+    end
 end
 
 ---A slot for `key`'s tile: a free one, or the least recently drawn tile's (not one drawn this frame or the

@@ -253,8 +253,10 @@ void main() {
         }
         vec3 nb = normalize(nLocal - k * (grad.x * t1 + grad.y * t2));
         Nb = normalize(mat3(mWorldIT) * nb);
-        // A plane tilted by an angle sees the sky over (1 + cos) / 2 of its view, ground over the rest.
+        // A plane tilted by an angle sees the sky over (1 + cos) / 2 of its view, ground over the rest; on the
+        // terrain's mesh, no more than the terrain round it leaves (gen/terrain_sky): a hollow sees less.
         skyView = 0.5 + 0.5 * dot(nb, n0);
+        if (terrainMesh) skyView = min(skyView, vertNormal.x);
         // The ground's steepness (rise over run / 3, as the far body's exaggerated relief gives it).
         float slope = length(grad) * 0.004;
         // The slope snow lies by: the ground's large forms (on the terrain's mesh, its own normal), not the
@@ -322,10 +324,10 @@ void main() {
         ground *= (0.82 + 0.36 * v) * (1.0 + 0.22 * rock.y);
         if (groundNear > 0.0) ground = mix(ground, pg.albedo, groundNear);
         if (terrainMesh) {
-            // Hollows darker (damper, shaded by their sides), crests a little paler; the ground just above
-            // the sea wet and dark.
+            // Hollows darker (damper; their sides' shade is the sky they hide), crests a little paler; the
+            // ground just above the sea wet and dark.
             float hollow = clamp(uv.x * 6.0, -1.0, 1.0);
-            ground *= 1.0 - 0.28 * max(hollow, 0.0) + 0.08 * max(-hollow, 0.0);
+            ground *= 1.0 - 0.12 * max(hollow, 0.0) + 0.08 * max(-hollow, 0.0);
             if (ocean > 0.0) ground *= mix(0.55, 1.0, smoothstep(0.1, 1.4, meshAltM));
         }
         // Flows of their own ages across a lava world's crust: lobes darker or paler than those round them.
