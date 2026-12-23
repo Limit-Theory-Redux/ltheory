@@ -28,10 +28,10 @@ SaveError.Code = {
     Unknown = "unknown",
 }
 
----@type table<string, boolean>
+---@type table<string, SaveErrorCode>
 local KNOWN_CODES = {}
 for _, value in pairs(SaveError.Code) do
-    KNOWN_CODES[value] = true
+    KNOWN_CODES[value] = value
 end
 
 ---@class (exact) SaveErrorContext
@@ -78,7 +78,7 @@ local FALLBACK_SAVE = "Could not save your game. Please try again."
 ---@param code string|nil
 ---@return boolean
 function SaveError.isKnown(code)
-    return type(code) == "string" and KNOWN_CODES[code] == true
+    return type(code) == "string" and KNOWN_CODES[code] ~= nil
 end
 
 --- Sanitize a pilot label for player-facing load errors, avoiding internal
@@ -101,7 +101,7 @@ end
 ---@param context SaveErrorContext|nil
 ---@return string
 function SaveError.format(code, context)
-    local known = SaveError.isKnown(code) and (code --[[@as SaveErrorCode]]) or SaveError.Code.Unknown
+    local known = (type(code) == "string" and KNOWN_CODES[code]) or SaveError.Code.Unknown
     local action = context and context.action or nil
     local gameVersion = context and type(context.gameVersion) == "string" and context.gameVersion ~= ""
         and context.gameVersion or nil

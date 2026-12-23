@@ -293,10 +293,13 @@ local groups = {
 function UserSettings.snapshot()
     ---@type table<string, SettingValue>
     local values = {}
-    local gs = GameState --[[@as table<string, table<string, SettingValue>>]]
     for _, entries in pairs(groups) do
         for _, entry in ipairs(entries) do
-            values[entry[1] .. "." .. entry[2]] = gs[entry[1]][entry[2]]
+            ---@type table<string, SettingValue>|nil
+            local cat = rawget(GameState, entry[1])
+            if cat then
+                values[entry[1] .. "." .. entry[2]] = cat[entry[2]]
+            end
         end
     end
     return { values = values, resX = GameState.render.resX, resY = GameState.render.resY }
@@ -329,10 +332,13 @@ end
 ---and apply them (the Settings screen's "Undo changes").
 ---@param snapshot SettingsSnapshot from `UserSettings.snapshot`
 function UserSettings.restore(snapshot)
-    local gs = GameState --[[@as table<string, table<string, SettingValue>>]]
     for _, entries in pairs(groups) do
         for _, entry in ipairs(entries) do
-            gs[entry[1]][entry[2]] = snapshot.values[entry[1] .. "." .. entry[2]]
+            ---@type table<string, SettingValue>|nil
+            local cat = rawget(GameState, entry[1])
+            if cat then
+                cat[entry[2]] = snapshot.values[entry[1] .. "." .. entry[2]]
+            end
         end
     end
     UserSettings.applyAll()
@@ -346,11 +352,15 @@ end
 ---Put one Settings tab's values back to their defaults and apply them.
 ---@param group "interface"|"hud"|"graphics"|"audio"
 function UserSettings.reset(group)
-    local gs = GameState --[[@as table<string, table<string, SettingValue>>]]
-    local defs = defaults --[[@as table<string, table<string, SettingValue>>]]
     for _, entry in ipairs(groups[group] or {}) do
         local category, key = entry[1], entry[2]
-        gs[category][key] = defs[category][key]
+        ---@type table<string, SettingValue>|nil
+        local cat = rawget(GameState, category)
+        ---@type table<string, SettingValue>|nil
+        local defCat = rawget(defaults, category)
+        if cat and defCat then
+            cat[key] = defCat[key]
+        end
     end
 
     if group == "graphics" then

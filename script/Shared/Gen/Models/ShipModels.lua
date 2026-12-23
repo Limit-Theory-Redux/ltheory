@@ -87,8 +87,16 @@ local ARCHETYPE_TEX = {
     titan           = "01",
 }
 
+---@class (exact) ShipPalette
+---@field paint number[]
+---@field glow number[]
+---@field trim? number[]
+---@field hullTex? string
+---@field trimTex? string
+
 ---@param archetype string|nil
 ---@param faction string|nil
+---@return ShipPalette
 local function paletteFor(archetype, faction)
     if archetype and PALETTES[archetype] then return PALETTES[archetype] end
     if faction and PALETTES[faction] then return PALETTES[faction] end
@@ -1122,7 +1130,7 @@ local finishes = {
 ---@param dims { length: number, beam: number, height: number }|nil
 ---@return MaterialInstance hull
 ---@return MaterialInstance glow
----@return { paint: number[], trim?: number[], glow?: number[], hullTex?: string, trimTex?: string, [string]: unknown } palette
+---@return ShipPalette palette
 ---@return MaterialInstance trim
 function ShipModels.materialsFor(archetype, faction, customMaterial, wearSeed, dims)
     local pal = paletteFor(archetype, faction)

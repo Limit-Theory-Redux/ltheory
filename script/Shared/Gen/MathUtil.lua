@@ -13,7 +13,7 @@ local MathUtil = {}
 function MathUtil.CreateBasis(dir, pos, up)
     dir = Vec3f(dir.x, dir.y, dir.z)
     pos = Vec3f(pos.x, pos.y, pos.z)
-    ---@cast up Vec3d
+    ---@cast up -nil
     up = Vec3f(up.x, up.y, up.z)
     return Matrix.LookUp(pos, dir, up)
 end

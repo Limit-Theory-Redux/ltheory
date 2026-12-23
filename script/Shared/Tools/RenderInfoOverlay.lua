@@ -185,8 +185,14 @@ end
 local function parseInfo(s)
     ---@type table<string, string>
     local t = {}
-    for k, v in s:gmatch("([%w_]+)=([^\n]*)") --[[@as fun(): string|nil, string|nil]] do
-        t[k] = v --[[@as string]]
+    local pos = 1
+    while true do
+        local _, finish, k, v = s:find("([%w_]+)=([^\n]*)", pos)
+        if not finish then break end
+        if type(k) == "string" and type(v) == "string" then
+            t[k] = v
+        end
+        pos = finish + 1
     end
     return t
 end
@@ -198,16 +204,16 @@ local function isNA(v) return v >= NA end
 ---@param v number|uint64
 ---@return string
 local function fmtCount(v)
-    local n = tonumber(v) --[[@as number]]
-    if isNA(n) then return "n/a" end
+    local n = tonumber(v)
+    if not n or isNA(n) then return "n/a" end
     return string.format("%d", n)
 end
 
 ---@param v number|uint64
 ---@return string
 local function fmtBytes(v)
-    local n = tonumber(v) --[[@as number]]
-    if isNA(n) then return "n/a" end
+    local n = tonumber(v)
+    if not n or isNA(n) then return "n/a" end
     if n >= 1048576 then return string.format("%.1f MB", n / 1048576) end
     if n >= 1024 then return string.format("%.1f KB", n / 1024) end
     return string.format("%d B", n)

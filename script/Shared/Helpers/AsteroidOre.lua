@@ -83,17 +83,18 @@ local function configOres()
     ---@type number
     local allTotal = 0
     for _, ore in ipairs(OreData.fallback()) do
-        local def = Items:getDefinition(ore.id) --[[@as ItemDefinition]]
-        all[#all + 1] = { def = def, weight = ore.weight }
-        allTotal = allTotal + (ore.weight --[[@as number]])
+        local def = assert(Items:getDefinition(ore.id), "unknown fallback ore id: " .. tostring(ore.id))
+        local weight = ore.weight
+        all[#all + 1] = { def = def, weight = weight }
+        allTotal = allTotal + weight
         if OreData.allowedAtHostility(ore.id, currentHostility, ore.minHostility, ore.maxHostility) then
-            ores[#ores + 1] = { def = def, weight = ore.weight }
-            total = total + (ore.weight --[[@as number]])
+            ores[#ores + 1] = { def = def, weight = weight }
+            total = total + weight
         end
     end
     if total <= 0 then
         ores = all
-        total = allTotal --[[@as number]]
+        total = allTotal
     end
     assert(total > 0, "no ores: res/data/ores.toml has an empty [fallback]")
     ores.total = total
@@ -133,7 +134,7 @@ local function fieldComposition(field)
     local all = { total = 0 }
     ---@type number
     local allTotal = 0
-    for _, entry in ipairs(composition --[[@as OreEntry[] ]]) do
+    for _, entry in ipairs(composition) do
         local def = entry.id and Items:getDefinition(entry.id)
         local weight = entry.weight or 1
         if def and weight > 0 then

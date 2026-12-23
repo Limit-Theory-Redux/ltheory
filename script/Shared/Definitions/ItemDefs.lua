@@ -15,9 +15,11 @@ local Fields = require("Shared.Data.Fields")
 local FIELDS = { "id", "name", "group", "mass", "volume", "price", "description" }
 
 local file = Toml.load("items.toml")
-if type(file.item) ~= "table" or #file.item == 0 then
+local itemEntries = file.item
+if type(itemEntries) ~= "table" or #itemEntries == 0 then
     error("res/data/items.toml has no [[item]] entries", 0)
 end
+---@cast itemEntries -TomlTable
 
 ---@type table<string, ItemDefinition[]>
 local groups = {}
@@ -27,7 +29,11 @@ local order = {}
 local ids = {}
 ---@type table<string, string>
 local names = {}
-for _, entry in ipairs(file.item --[[@as TomlTable[] ]]) do
+for _, entry in ipairs(itemEntries) do
+    if type(entry) ~= "table" then
+        error("res/data/items.toml [[item]] entry is not a table", 0)
+    end
+    ---@cast entry -TomlArray
     local f = Fields.of(entry, "item", FIELDS)
     local id = f:id()
     f:unique(ids, id)

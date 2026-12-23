@@ -61,7 +61,6 @@ MaterialType {
     ---@param entity Entity
     ---@param user DrawUserBuffer
     perDraw  = function(entity, user)
-        ---@cast entity Entity
         local AsteroidVisuals = require("Shared.Helpers.AsteroidVisuals")
         local st = AsteroidVisuals.getEntityState(entity)
         if st then
@@ -227,7 +226,6 @@ MaterialType {
     ---@param entity Entity
     ---@param user DrawUserBuffer
     perDraw  = function(entity, user)
-        ---@cast entity Entity
         user[0].x = entity:get(CelestialComponents.Simulation.PlanetaryRingMotion):getTime()
     end,
 }
@@ -256,7 +254,6 @@ MaterialType {
     ---@param entity Entity
     ---@param user DrawUserBuffer
     perDraw  = function(entity, user)
-        ---@cast entity Entity
         local ResourceZones = require("Modules.Exploration.Managers.ResourceZones")
         local t, fill, fade, pulse = ResourceZones.gasVisualParams(entity)
         user[0].x, user[0].y, user[0].z, user[0].w = t, fill, fade, pulse
@@ -271,7 +268,6 @@ MaterialType {
     ---@param entity Entity
     ---@param user DrawUserBuffer
     perDraw  = function(entity, user)
-        ---@cast entity Entity
         local CoreComponents = coreComponents()
         user[0].x = Engine:getTime()
 

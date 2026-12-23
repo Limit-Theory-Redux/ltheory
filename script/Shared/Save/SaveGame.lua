@@ -124,7 +124,12 @@ local function copy(value, path)
     end
     ---@type SaveDataTable
     local out = {}
-    for k, v in pairs(value --[[@as SaveDataTable]]) do out[k] = copy(v, (path or "value") .. "." .. tostring(k)) end
+    ---@type SaveKey|nil, SaveDataValue|nil
+    local k, v = next(value)
+    while k ~= nil do
+        out[k] = copy(v, (path or "value") .. "." .. tostring(k))
+        k, v = next(value, k)
+    end
     return out
 end
 SaveGame.copy = copy
@@ -146,12 +151,14 @@ local function stockOut(stock)
     -- Stolen goods: the hot lots, by item
     ---@type table<integer, { units: integer, cools: number }[]>|nil
     local hot = nil
-    for itemId, lots in pairs((stock.hot or {}) --[[@as table<integer, { units: integer, coolsAt: number }[]>]]) do
-        if not hot then hot = {} end
-        ---@type { units: integer, cools: number }[]
-        local list = {}
-        for i, lot in ipairs(lots) do list[i] = { units = lot.units, cools = lot.coolsAt } end
-        hot[itemId] = list
+    if stock.hot then
+        for itemId, lots in pairs(stock.hot) do
+            if not hot then hot = {} end
+            ---@type { units: integer, cools: number }[]
+            local list = {}
+            for i, lot in ipairs(lots) do list[i] = { units = lot.units, cools = lot.coolsAt } end
+            hot[itemId] = list
+        end
     end
     return { units = units, capacity = stock.capacity, hot = hot }
 end
@@ -277,11 +284,11 @@ end
 
 ---@class (exact) SavedGameSection
 ---@field scenario string|nil
----@field settings table<string, unknown>|nil
+---@field settings CustomSettings|nil
 ---@field seed PackedSeed
 ---@field system integer
 ---@field time number
----@field course table<string, unknown>|nil
+---@field course integer[]|nil
 ---@field hostilityAccepted table<string, boolean>
 ---@field revealedHideouts table<string, boolean>
 ---@field homeStation SavedHomeStation|nil
@@ -498,16 +505,16 @@ end
 function SaveGame.restoreManagers(game, state)
     local g = state.game
     game.simTime = g.time
-    game.course = copy(g.course) --[[@as integer[] ]]
+    game.course = copy(g.course)
     game.hostilityAccepted = copy(g.hostilityAccepted)
     game.revealedHideouts = copy(g.revealedHideouts)
-    game.homeStation = copy(g.homeStation) --[[@as SavedHomeStation]]
+    game.homeStation = copy(g.homeStation)
     game.pilotName = g.pilotName
 
     -- Who holds which system
     require("Modules.NPC.Polities"):restore(state.polities)
     Reputation.standing = copy(state.reputation)
-    Reputation.calm = copy(state.reputationCalm) --[[@as table<string, number>]]
+    Reputation.calm = copy(state.reputationCalm or {})
     PlayerWallet.balance = state.wallet.balance
     -- Vouchers, commendations, nemeses
     require("Modules.Economy.Managers.BountyBoard"):restore(state.bounties)
@@ -528,13 +535,19 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.Economy.Managers.PriceHistory"):restore(state.priceHistory)
     PlayerCargo.stock = stockIn(state.cargo)
     PlayerFleet.ships = {}
-    for id, ship in pairs(state.fleet.ships --[[@as table<integer|string, PlayerShip>]]) do
-        PlayerFleet.ships[(tonumber(id) or id) --[[@as integer]]] = copy(ship)
+    for id, ship in pairs(state.fleet.ships) do
+        local numId = tonumber(id)
+        if numId then
+            PlayerFleet.ships[math.floor(numId)] = copy(ship)
+        end
     end
     PlayerFleet.presets = {}
     if type(state.fleet.presets) == "table" then
-        for hullId, list in pairs(state.fleet.presets --[[@as table<integer|string, FittingPreset[]>]]) do
-            PlayerFleet.presets[(tonumber(hullId) or hullId) --[[@as integer]]] = copy(list)
+        for hullId, list in pairs(state.fleet.presets) do
+            local numHullId = tonumber(hullId)
+            if numHullId then
+                PlayerFleet.presets[math.floor(numHullId)] = copy(list)
+            end
         end
     end
     PlayerFleet.nextId = state.fleet.nextId
@@ -546,7 +559,7 @@ function SaveGame.restoreManagers(game, state)
         local hangar = record.pooled and PlayerFactories.pool or stockIn(record.hangar)
         PlayerFactories.stations[key] = {
             hangar = hangar,
-            leases = copy(record.leases) --[[@as PlayerFactoryLease[] ]],
+            leases = copy(record.leases or {}),
             lastTick = record.lastTick,
         }
         hangar:setBerths(true)
@@ -679,7 +692,8 @@ function SaveGame.pollAsync()
     while true do
         local taskId, result, err = TaskQueue:nextTaskResult(saveWorkerId)
         if taskId == nil then break end
-        local problem, code = handleWorkerResult(taskId --[[@as integer]], result, err)
+        local idNum = tonumber(taskId)
+        local problem, code = handleWorkerResult(idNum and math.floor(idNum) or 0, result, err)
         if problem then
             lastProblem = problem
             lastCode = code
@@ -707,7 +721,8 @@ function SaveGame.flushAsync(timeoutMs)
             Log.Error("SaveGame: %s (%d pending)", lastProblem, pendingSaveCount)
             break
         end
-        local problem, code = handleWorkerResult(taskId --[[@as integer]], result, err)
+        local idNum = tonumber(taskId)
+        local problem, code = handleWorkerResult(idNum and math.floor(idNum) or 0, result, err)
         if problem then
             lastProblem = problem
             lastCode = code
@@ -800,7 +815,8 @@ function SaveGame.read(slot)
     local ok, problem, checkCode = SaveGame.check(state)
     if not ok then return nil, problem, nil, checkCode end
     -- Checked: this build's schema, every section there
-    return meta, state --[[@as SaveGameState]], fromBackup, nil
+    ---@cast state -SaveDataTable
+    return meta, state, fromBackup, nil
 end
 
 ---@class SaveGameMeta
@@ -810,10 +826,10 @@ end
 ---@field savedAt? integer
 ---@field systemName? string
 ---@field credits? number
----@field [string] unknown
+---@field [string] SaveDataValue
 
 --- Whether a save's metadata matches this build's schema.
----@param meta SaveGameMeta|table<string, unknown>|nil
+---@param meta SaveGameMeta|SaveMeta|SaveDataTable|nil
 ---@return boolean
 function SaveGame.isCompatible(meta)
     return meta ~= nil and meta.schema == SaveGame.SCHEMA
@@ -920,7 +936,7 @@ function SaveGame.describeLines(meta)
     if meta.ship then parts[#parts + 1] = meta.ship end
     local t = meta.playTime or 0
     parts[#parts + 1] = string.format("%dh %02dm played", math.floor(t / 3600), math.floor(t / 60) % 60)
-    if meta.savedAt then parts[#parts + 1] = os.date("%Y-%m-%d %H:%M", meta.savedAt) --[[@as string]] end
+    if meta.savedAt then parts[#parts + 1] = tostring(os.date("%Y-%m-%d %H:%M", meta.savedAt)) end
     return where, table.concat(parts, "  ·  ")
 end
 

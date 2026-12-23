@@ -50,10 +50,13 @@ setmetatable(LaserProfileRegistry, {
     ---@param id integer|string
     ---@return LaserProfileDefinition|nil
     __index = function(self, id)
-        local defs = rawget(self, "_definitions") --[[@as table<integer, LaserProfileDefinition>]]
-        local definition = defs[id --[[@as integer]]]
-        if definition then
-            return definition
+        ---@type table<integer, LaserProfileDefinition>|nil
+        local defs = rawget(self, "_definitions")
+        if defs and type(id) == "number" then
+            local definition = defs[id]
+            if definition then
+                return definition
+            end
         end
         return rawget(LaserProfileRegistry, id)
     end,

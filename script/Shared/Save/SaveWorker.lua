@@ -14,12 +14,20 @@ local function toBytes(data)
     if type(data) == "string" then return data end
     local n = #data
     if n == 0 then return "" end
-    local buf = ffi.new("uint8_t[?]", n)
-    local bufArr = buf --[[@as table<integer, integer>]]
-    for i = 1, n do
-        bufArr[i - 1] = data[i]
+    local CHUNK = 4096
+    if n <= CHUNK then
+        return string.char(unpack(data, 1, n))
     end
-    return ffi.string(buf, n)
+    ---@type string[]
+    local parts = {}
+    local p = 0
+    for i = 1, n, CHUNK do
+        local j = i + CHUNK - 1
+        if j > n then j = n end
+        p = p + 1
+        parts[p] = string.char(unpack(data, i, j))
+    end
+    return table.concat(parts)
 end
 
 ---@param task { path: string, metaBytes: integer[]|string, raw: integer[]|string }

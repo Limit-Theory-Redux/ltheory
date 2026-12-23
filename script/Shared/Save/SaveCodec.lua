@@ -54,9 +54,24 @@ local CHAR_TABLE = BYTES[TAG_TABLE]
 --- The largest integer a double holds exactly: past it, a number is a double.
 local MAX_EXACT = 2 ^ 53
 
-local doubleBox = ffi.new("double[1]")
-local doubleArr = doubleBox --[[@as table<integer, number>]]
-local byteView = ffi.cast("uint8_t*", doubleBox)
+--- Decode an 8-byte little-endian IEEE-754 double without FFI pointer indexing.
+---@param bytes string
+---@param pos integer 1-based start offset
+---@return number
+local function decodeF64(bytes, pos)
+    local b1, b2, b3, b4, b5, b6, b7, b8 = bytes:byte(pos, pos + 7)
+    local sign = b8 >= 128 and -1 or 1
+    local exp = (b8 % 128) * 16 + math.floor(b7 / 16)
+    local frac = ((((((b7 % 16) * 256 + b6) * 256 + b5) * 256 + b4) * 256 + b3) * 256 + b2) * 256 + b1
+    if exp == 0 then
+        if frac == 0 then return sign * 0.0 end
+        return sign * math.ldexp(frac, -1074)
+    elseif exp == 2047 then
+        if frac == 0 then return sign * math.huge end
+        return 0 / 0
+    end
+    return sign * math.ldexp(4503599627370496 + frac, exp - 1075)
+end
 
 ------------------------------------------------------------------------------
 -- Writing
@@ -138,8 +153,7 @@ local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, dept
                 writeVarint(out, math.floor(-value))
             end
         else
-            doubleArr[0] = value
-            out[#out + 1] = CHAR_F64 .. ffi.string(byteView, 8)
+            out[#out + 1] = CHAR_F64 .. ffi.string(ffi.new("double[1]", value), 8)
         end
     elseif kind == "string" then
         local index = strings.index[value]
@@ -188,9 +202,11 @@ local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, dept
         local firstKey = nil
         ---@type SaveKey[]|nil
         local keys = nil
-        for key in pairs(value --[[@as SaveDataTable]]) do
-            local keyKind = type(key)
-            local isArray = keyKind == "number" and key >= 1 and key <= n and key == math.floor(key)
+        ---@type SaveKey|nil
+        local k = next(value)
+        while k ~= nil do
+            local keyKind = type(k)
+            local isArray = keyKind == "number" and k >= 1 and k <= n and k == math.floor(k)
             if not isArray then
                 if keyKind ~= "string" and keyKind ~= "number" and keyKind ~= "boolean" then
                     error(string.format("SaveCodec: %s has a key of type %s",
@@ -198,13 +214,14 @@ local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, dept
                 end
                 hashCount = hashCount + 1
                 if hashCount == 1 then
-                    firstKey = key
+                    firstKey = k
                 elseif hashCount == 2 then
-                    keys = { firstKey, key }
+                    keys = { firstKey, k }
                 else
-                    keys[hashCount] = key
+                    keys[hashCount] = k
                 end
             end
+            k = next(value, k)
         end
         writeVarint(out, hashCount)
         if hashCount == 1 then
@@ -293,9 +310,9 @@ function SaveCodec.decode(bytes)
         if tag == TAG_NINT then return -readVarint() end
         if tag == TAG_F64 then
             if pos + 7 > size then fail("ran out of data in a number") end
-            ffi.copy(byteView, bytes:sub(pos, pos + 7), 8)
+            local val = decodeF64(bytes, pos)
             pos = pos + 8
-            return doubleArr[0]
+            return val
         end
         if tag == TAG_STR then
             local length = readVarint()
@@ -320,8 +337,10 @@ function SaveCodec.decode(bytes)
             for _ = 1, pairsCount do
                 local key = readValue(depth + 1)
                 if key == nil then fail("a nil key") end
+                if type(key) == "table" then fail("a table key") end
                 assert(key ~= nil)
-                result[key --[[@as SaveKey]]] = readValue(depth + 1)
+                ---@cast key -SaveDataTable
+                result[key] = readValue(depth + 1)
             end
             return result
         end

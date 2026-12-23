@@ -4,15 +4,6 @@ local NebulaStats = require('Shared.Generation.NebulaStats')
 
 local PROBE_RES = 32
 
----@class (exact) NebulaIFSParams : ffi.cdata*
----@field color Vec3f
----@field graded number
----@field meanBrightness number
----@field maxBrightness number
----@field roughness number
----@field seed number
----@field genStarDir Vec3f
-
 ---@param rng RNG
 ---@param res integer
 ---@param starDir Vec3f|Vec3d
@@ -21,14 +12,14 @@ local function generateNebulaIFS(rng, res, starDir)
     Profiler.Begin('Nebula.Generate.IFS')
     local shader = Cache.Shader('fullscreen_ndc', 'gen/nebula')
     local P = shader:blockType('Params')
-    local p = P() --[[@as NebulaIFSParams]]
+    local p = P()
 
     do -- Nebula color
         local h = rng:getUniform()
         local s = rng:getUniformRange(0.2, 0.8)
         local l = rng:getUniformRange(0.2, 0.8)
         local color = Color.FromHSL(h, s, l)
-        p.color.x, p.color.y, p.color.z = color.r, color.g, color.b
+        p.color = Vec3f(color.r, color.g, color.b)
     end
 
     p.meanBrightness = Config.gen.nebulaMeanBrightness
@@ -41,7 +32,7 @@ local function generateNebulaIFS(rng, res, starDir)
     local lutR = ColorLUT(rng, 5, 0.30, 0.6)
     local lutG = ColorLUT(rng, 5, 0.30, 0.6)
     local lutB = ColorLUT(rng, 5, 0.30, 0.6)
-    p.genStarDir.x, p.genStarDir.y, p.genStarDir.z = starDir.x, starDir.y, starDir.z
+    p.genStarDir = Vec3f(starDir.x, starDir.y, starDir.z)
 
     ---@param label string
     ---@param size integer

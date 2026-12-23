@@ -46,7 +46,7 @@ function ProceduralCatalog:register(identity, record)
         "duplicate procedural content key: " .. key)
     record.ref = identity
     record.canonicalKey = key
-    self._records[key] = record --[[@as ProceduralCatalogRecord]]
+    rawset(self._records, key, record)
     table.insert(self._order, key)
     return record
 end
@@ -85,12 +85,12 @@ function ProceduralCatalog:snapshot(record)
 end
 
 ---@param snapshot ProceduralCatalogRecord
----@return ProceduralCatalogRecord
+---@return WeaponDefinition|ProceduralCatalogRecord
 function ProceduralCatalog:restoreSnapshot(snapshot)
     assert(snapshot and snapshot.ref and snapshot.canonicalKey)
     local existing = self:resolve(snapshot.canonicalKey)
     if existing then
-        return existing --[[@as ProceduralCatalogRecord]]
+        return existing
     end
     return self:register(copyTable(snapshot.ref), copyTable(snapshot))
 end

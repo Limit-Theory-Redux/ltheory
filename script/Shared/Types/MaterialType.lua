@@ -66,7 +66,7 @@ function MaterialType.new(args)
     end
 
     -- Fixed-function state: what the scene pass of the bucket used to push.
-    local scene = (Pipelines.Scene[args.state.blend] or Pipelines.Alpha) --[[@as { cull: CullFace, depthTest: boolean, depthWrite: boolean }]]
+    local scene = Pipelines.Scene[args.state.blend] or Pipelines.Alpha
     ---@generic T
     ---@param value T|nil
     ---@param default T

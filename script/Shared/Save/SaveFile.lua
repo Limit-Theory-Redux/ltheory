@@ -136,11 +136,12 @@ local function throughBytes(data, operation, maxBytes)
     local source = Bytes.FromData(ffi.cast("const uint8_t*", data), #data)
     ---@type Bytes|nil
     local result
-    local ops = source --[[@as table<string, fun(self: Bytes, maxBytes?: integer): Bytes|nil>]]
-    if maxBytes ~= nil then
-        result = ops[operation](source, maxBytes)
+    if operation == "compress" then
+        result = source:compress()
+    elseif operation == "decompressBounded" and maxBytes ~= nil then
+        result = source:decompressBounded(maxBytes)
     else
-        result = ops[operation](source)
+        result = source:decompress()
     end
     if not result then return nil end
     local size = result:getSize()
@@ -224,7 +225,7 @@ end
 
 --- A save as bytes.
 ---@param meta SaveMeta|nil what the save list shows
----@param state SaveGameState|table<string, unknown> the game
+---@param state SaveGameState|SaveDataTable the game
 ---@return string
 function SaveFile.pack(meta, state)
     return SaveFile.packEncoded(SaveCodec.encode(meta or {}), SaveCodec.encode(state))
@@ -280,13 +281,24 @@ function SaveFile.unpackMeta(bytes)
     end
     local ok, meta = pcall(SaveCodec.decode, metaBytes)
     if not ok then return nil, "damaged (" .. tostring(meta) .. ")", Code.CorruptPayload end
-    return meta --[[@as SaveMeta|nil]]
+    if meta == nil then return nil end
+    if type(meta) ~= "table" then
+        return nil, "damaged (summary is not a table)", Code.CorruptPayload
+    end
+    ---@type SaveMeta
+    local result = {}
+    for k, v in pairs(meta) do
+        if type(k) == "string" then
+            rawset(result, k, v)
+        end
+    end
+    return result
 end
 
 --- The whole save.
 ---@param bytes string
 ---@return SaveMeta|nil meta
----@return SaveGameState|table<string, unknown>|string|nil state -- or the problem
+---@return SaveGameState|SaveDataTable|string|nil state -- or the problem
 ---@return SaveErrorCode|nil code
 function SaveFile.unpack(bytes)
     local meta, problem, code = SaveFile.unpackMeta(bytes)
@@ -311,7 +323,11 @@ function SaveFile.unpack(bytes)
     end
     local ok, state = pcall(SaveCodec.decode, raw)
     if not ok then return nil, "damaged (" .. tostring(state) .. ")", Code.CorruptPayload end
-    return meta, state --[[@as SaveGameState|table<string, unknown>|nil]]
+    if state == nil then return meta, nil end
+    if type(state) ~= "table" then
+        return nil, "damaged (state is not a table)", Code.CorruptPayload
+    end
+    return meta, state
 end
 
 ------------------------------------------------------------------------------
@@ -403,7 +419,7 @@ end
 --- Write a save, replacing any there was only once the new one is complete.
 ---@param path string
 ---@param meta SaveMeta|nil
----@param state SaveGameState|table<string, unknown>
+---@param state SaveGameState|SaveDataTable
 ---@return boolean ok
 ---@return string|nil problem
 ---@return SaveErrorCode|nil code
@@ -444,8 +460,8 @@ local function readBest(path, unpack)
             if bytes then
                 local a, b, code = unpack(bytes)
                 if a then return a, b, c.fromBackup, nil end
-                if not firstProblem then
-                    firstProblem = b --[[@as string|nil]]
+                if not firstProblem and type(b) == "string" then
+                    firstProblem = b
                     firstCode = code
                 end
             end
@@ -465,7 +481,7 @@ end
 function SaveFile.readMeta(path)
     local meta, problem, _, code = readBest(path, SaveFile.unpackMeta)
     if meta then return meta, nil, nil end
-    return nil, problem --[[@as string|nil]], code
+    return nil, type(problem) == "string" and problem or nil, code
 end
 
 --- Read a whole save. A damaged file is reported, never half-loaded; when the
@@ -473,13 +489,13 @@ end
 --- read instead and the third result says whether it was the backup.
 ---@param path string
 ---@return SaveMeta|nil meta
----@return SaveGameState|table<string, unknown>|string state -- or the problem
+---@return SaveGameState|SaveDataTable|string state -- or the problem
 ---@return boolean|nil fromBackup
 ---@return SaveErrorCode|nil code
 function SaveFile.read(path)
     local meta, state, fromBackup, code = readBest(path, SaveFile.unpack)
-    if meta then return meta, state --[[@as SaveGameState|table<string, unknown>]], fromBackup, nil end
-    return nil, (state --[[@as string|nil]]) or "damaged", nil, code or Code.CorruptPayload
+    if meta and type(state) == "table" then return meta, state, fromBackup, nil end
+    return nil, type(state) == "string" and state or "damaged", nil, code or Code.CorruptPayload
 end
 
 return SaveFile

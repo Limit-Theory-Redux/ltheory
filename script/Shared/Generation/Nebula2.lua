@@ -11,19 +11,6 @@ local FullscreenState = {
     depthWrite = false,
 }
 
----@class (exact) NebulaEmitParams : ffi.cdata*
----@field color Vec3f
----@field rot Vec4f
-
----@class (exact) NebulaAbsorbParams : ffi.cdata*
----@field density number
----@field seed number
----@field rot Vec4f
-
----@class (exact) NebulaLevelParams : ffi.cdata*
----@field meanBrightness number
----@field maxBrightness number
-
 --- Downsamples each face of `src` into a `PROBE_RES` cubemap without mips so
 --- `NebulaStats` can measure global luminance without allocating mip chains on
 --- the full-resolution ping-pong buffers.
@@ -98,14 +85,14 @@ local function generateNebulaLightTransport(rng, res, _starDir)
 
         for _ = 1, 8 do
             for _ = 1, rng:getInt(4, 8) do -- Emission
-                local p = EmitParams() --[[@as NebulaEmitParams]]
+                local p = EmitParams()
                 local rot = rng:getQuat()
                 rng:getDir3() -- preserve RNG sequence
                 local T = rng:getUniform()
                 local K = Math.Lerp(1600.0, 15000.0, T)
                 local C = Color.FromTemperature(K, 2.5):toVec3():normalize():scale(1.0 + rng:getExp())
-                p.color.x, p.color.y, p.color.z = C.x, C.y, C.z
-                p.rot.x, p.rot.y, p.rot.z, p.rot.w = rot.x, rot.y, rot.z, rot.w
+                p.color = Vec3f(C.x, C.y, C.z)
+                p.rot = Vec4f(rot.x, rot.y, rot.z, rot.w)
                 TexGen.CubeInto(buffDst, {
                     label  = 'Nebula.Emit',
                     shader = emit,
@@ -116,11 +103,11 @@ local function generateNebulaLightTransport(rng, res, _starDir)
             end
 
             for _ = 1, rng:getInt(2, 4) do -- Extinction
-                local p = AbsorbParams() --[[@as NebulaAbsorbParams]]
+                local p = AbsorbParams()
                 local rot = rng:getQuat()
                 p.density = 1.0 + rng:getExp()
                 p.seed = rng:getUniform()
-                p.rot.x, p.rot.y, p.rot.z, p.rot.w = rot.x, rot.y, rot.z, rot.w
+                p.rot = Vec4f(rot.x, rot.y, rot.z, rot.w)
                 TexGen.CubeInto(buffDst, {
                     label  = 'Nebula.Absorb',
                     shader = absorb,
@@ -144,7 +131,7 @@ local function generateNebulaLightTransport(rng, res, _starDir)
     collectgarbage('collect') -- run finalizers to free the unused ping-pong cubemap before allocating the result
 
     local level = Cache.Shader('fullscreen_ndc', 'gen/nebula_level')
-    local levelParams = level:blockType('Params')() --[[@as NebulaLevelParams]]
+    local levelParams = level:blockType('Params')()
     levelParams.meanBrightness = Config.gen.nebulaMeanBrightness
     levelParams.maxBrightness = Config.gen.nebulaMaxBrightness
     local result = TexGen.Cube {

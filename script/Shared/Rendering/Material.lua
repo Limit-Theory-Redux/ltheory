@@ -32,32 +32,34 @@ local function ensureMips(tex, sampler)
 end
 
 -- `T*` ctype of a parameter struct, built once per struct type.
----@type table<ffi.ctype*, ffi.ctype*>
+---@type table<ffi.ctype*, fun(ptr: ffi.cdata*): ShaderParams>
 local pointerTypes = setmetatable({}, { __mode = "k" })
 ---@param T ffi.ctype*
----@return ffi.ctype*
+---@return fun(ptr: ffi.cdata*): ShaderParams
 local function pointerTo(T)
     local pointerType = pointerTypes[T]
     if not pointerType then
-        pointerType = ffi.typeof("$ *", T)
-        pointerTypes[T] = pointerType
+        rawset(pointerTypes, T, ffi.typeof("$ *", T))
+        pointerType = pointerTypes[T]
     end
     return pointerType
 end
 
 --- Write `value` into the parameter field `p[name]`: numbers directly, vectors
 --- component by component (`Vec3f` into a `vec3`, ...).
----@param p ffi.cdata* the shader's MaterialParams block (fields reflected from the shader)
+---@param p ShaderParams the shader's MaterialParams block (fields reflected from the shader)
 ---@param name string
 ---@param value MaterialParamValue
 local function assignField(p, name, value)
-    local params = p --[[@as table<string, number|boolean|Vec4f>]]
     if type(value) == "number" or type(value) == "boolean" then
-        params[name] = value
+        p[name] = value
         return
     end
-    local field = params[name] --[[@as Vec4f]]
-    local components = ffi.sizeof(field --[[@as ffi.cdata*]]) / 4 -- Vec2f/Vec3f/Vec4f
+    local field = p[name]
+    if type(field) ~= "cdata" then return end
+    ---@cast field -number, -integer, -boolean
+    local components = ffi.sizeof(field) / 4 -- Vec2f/Vec3f/Vec4f
+    ---@cast field -Matrix, -Color, -Vec2i, -Vec3i, -Vec4i, -Vec2u, -Vec3u, -Vec4u, -Vec2f, -Vec3f, -ffi.cdata*
     field.x = value.x
     if components >= 2 then field.y = value.y end
     if components >= 3 then field.z = value.z end
@@ -75,7 +77,7 @@ local allMaterials = setmetatable({}, { __mode = "k" })
 ---@field perDraw fun(entity: Entity, user: DrawUserBuffer)|nil   fills `drawUser` of each drawn mesh
 ---@field timedPass string|nil  the type's `timedPass` (profiling: a scene pass of its own)
 ---@field textures table<string, Tex1D|Tex2D|Tex3D|TexCube>   keeps the textures alive
----@field paramsPtr ffi.cdata*|nil  the typed `MaterialParams` struct
+---@field paramsPtr ShaderParams|nil  the typed `MaterialParams` struct
 ---@field OnShaderReloaded fun(shader: Shader, changed: table<string, boolean>): table<string, boolean>
 ---@field ReloadAll fun(): integer
 ---@field EnsureMips fun(tex: Tex1D|Tex2D|Tex3D|TexCube, sampler: integer)
@@ -93,7 +95,7 @@ local Material = Class("Material", function(self, matType)
     -- Typed view of the parameter block, with the type's defaults in it.
     if self.handle:getParamsSize() > 0 then
         local T = matType.paramsType or matType.shader:blockType("MaterialParams")
-        self.paramsPtr = ffi.cast(pointerTo(T), self.handle:paramsPointer())
+        self.paramsPtr = pointerTo(T)(ffi.cast("void*", self.handle:paramsPointer()))
         for name, value in pairs(matType.defaults) do
             assignField(self.paramsPtr, name, value)
         end
@@ -117,7 +119,7 @@ function Material:params()
     if not p then
         error(string.format("Material %s: its shader has no MaterialParams block", tostring(self.type.name)), 2)
     end
-    return p --[[@as ShaderParams]]
+    return p
 end
 
 --- Bind `tex` to the shader sampler `name` (type-checked against the shader's
@@ -154,7 +156,7 @@ function Material:refresh()
 
     if self.handle:getParamsSize() > 0 then
         local T = self.type.paramsType or self.type.shader:blockType("MaterialParams")
-        self.paramsPtr = ffi.cast(pointerTo(T), self.handle:paramsPointer())
+        self.paramsPtr = pointerTo(T)(ffi.cast("void*", self.handle:paramsPointer()))
         for i = 0, self.handle:getRefreshAddedCount() - 1 do
             local name = ffi.string(self.handle:getRefreshAdded(i))
             local value = self.type.defaults[name]

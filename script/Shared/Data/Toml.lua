@@ -85,7 +85,7 @@ end
 --- Spaces and tabs (not newlines).
 function Parser:skipBlank()
     local _, last = find(self.text, "^[ \t]*", self.pos)
-    self.pos = (last --[[@as integer]]) + 1
+    if last then self.pos = last + 1 end
 end
 
 function Parser:skipComment()
@@ -176,7 +176,9 @@ function Parser:basicString(multiline)
                 local digits = e == "u" and 4 or 8
                 local hex = sub(self.text, self.pos + 1, self.pos + digits)
                 if not hex:match("^%x+$") or #hex ~= digits then self:fail("bad \\%s escape", e) end
-                local code = tonumber(hex, 16) --[[@as integer]]
+                local rawCode = tonumber(hex, 16)
+                if not rawCode then self:fail("bad \\%s escape", e); return "" end
+                local code = math.floor(rawCode)
                 -- A Unicode scalar value: no surrogates, nothing past U+10FFFF
                 if code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF) then
                     self:fail("bad \\%s escape: %s is not a Unicode character", e, hex)
@@ -216,11 +218,10 @@ function Parser:literalString(multiline)
         elseif self:peek(2) == "\r\n" then self:advance(2) end
     end
     local close = find(self.text, quote, self.pos, true)
-    if not close then self:fail("a string is not closed") end
-    local closePos = close --[[@as integer]]
-    local value = sub(self.text, self.pos, closePos - 1)
+    if not close then self:fail("a string is not closed"); return "" end
+    local value = sub(self.text, self.pos, close - 1)
     if not multiline and find(value, "\n", 1, true) then self:fail("a string is not closed on its line") end
-    self:advance(closePos - self.pos + #quote)
+    self:advance(close - self.pos + #quote)
     return value
 end
 
@@ -249,9 +250,12 @@ function Parser:key()
             parts[#parts + 1] = self:string()
         else
             local _, last, bare = find(self.text, "^([%w_%-]+)", self.pos)
-            if not bare then self:fail("expected a key, found '%s'", c ~= "" and c or "the end") end
-            parts[#parts + 1] = bare --[[@as string]]
-            self.pos = (last --[[@as integer]]) + 1
+            if type(bare) ~= "string" or not last then
+                self:fail("expected a key, found '%s'", c ~= "" and c or "the end")
+                return parts
+            end
+            parts[#parts + 1] = bare
+            self.pos = last + 1
         end
         self:skipBlank()
         if self:peek() ~= "." then return parts end
@@ -266,15 +270,15 @@ end
 ---@return number
 function Parser:number()
     local _, last, token = find(self.text, "^([%w%+%-%._]+)", self.pos)
-    if not token then self:fail("expected a value") end
-    local tok = token --[[@as string]]
-    self.pos = (last --[[@as integer]]) + 1
+    if type(token) ~= "string" or not last then self:fail("expected a value"); return 0 end
+    local tok = token
+    self.pos = last + 1
     if tok:match("^%d%d%d%d%-%d%d") or tok:match("^%d%d:%d%d") then
         self:fail("dates and times are not supported")
     end
     local plain = (tok:gsub("_", ""))
     local sign, rest = plain:match("^([%+%-]?)(.*)$")
-    local restStr = rest --[[@as string]]
+    local restStr = type(rest) == "string" and rest or ""
     ---@type number|nil
     local value
     if restStr == "inf" then
@@ -293,8 +297,9 @@ function Parser:number()
     end
     if value == nil or (tok:find("__", 1, true)) then
         self:fail("'%s' is not a value (strings need quotes)", tok)
+        return 0
     end
-    local numVal = value --[[@as number]]
+    local numVal = value
     if sign == "-" then numVal = -numVal end
     return numVal
 end
@@ -392,17 +397,21 @@ local origins = setmetatable({}, { __mode = "k" })
 function Parser:assign(tbl, parts, value)
     for i = 1, #parts - 1 do
         local part = parts[i]
-        local next = tbl[part]
-        if next == nil then
+        local nextVal = tbl[part]
+        if nextVal == nil then
             ---@type TomlTable
             local subTbl = {}
             defined[subTbl] = true
             tbl[part] = subTbl
-            next = subTbl
-        elseif type(next) ~= "table" or not defined[next --[[@as TomlContainer]]] then
-            self:fail("'%s' is already a value, not a table", table.concat(parts, ".", 1, i))
+            tbl = subTbl
+        else
+            if type(nextVal) ~= "table" or not defined[nextVal] then
+                self:fail("'%s' is already a value, not a table", table.concat(parts, ".", 1, i))
+                return
+            end
+            ---@cast nextVal -TomlArray
+            tbl = nextVal
         end
-        tbl = next --[[@as TomlTable]]
     end
     local last = parts[#parts]
     if tbl[last] ~= nil then self:fail("'%s' is defined twice", table.concat(parts, ".")) end
@@ -420,19 +429,21 @@ function Parser:tableAt(root, parts, isArray)
     for i = 1, #parts do
         local part = parts[i]
         local last = i == #parts
-        local next = tbl[part]
+        local nextVal = tbl[part]
         if last and isArray then
-            ---@type TomlTable[]
+            ---@type TomlArray
             local arr
-            if next == nil then
+            if nextVal == nil then
                 arr = {}
                 defined[arr] = "array"
                 tbl[part] = arr
             else
-                if defined[next --[[@as TomlContainer]]] ~= "array" then
+                if type(nextVal) ~= "table" or defined[nextVal] ~= "array" then
                     self:fail("'%s' is not an array of tables", table.concat(parts, "."))
+                    return tbl
                 end
-                arr = next --[[@as TomlTable[] ]]
+                ---@cast nextVal -TomlTable
+                arr = nextVal
             end
             ---@type TomlTable
             local element = {}
@@ -441,21 +452,30 @@ function Parser:tableAt(root, parts, isArray)
             arr[#arr + 1] = element
             return element
         end
-        if next == nil then
+        if nextVal == nil then
             ---@type TomlTable
             local subTbl = {}
             defined[subTbl] = true
             tbl[part] = subTbl
-            next = subTbl
-        elseif type(next) ~= "table" or not defined[next --[[@as TomlContainer]]] then
+            tbl = subTbl
+        elseif type(nextVal) ~= "table" or not defined[nextVal] then
             self:fail("'%s' is already a value, not a table", table.concat(parts, ".", 1, i))
-        elseif defined[next --[[@as TomlContainer]]] == "array" then
-            local arr = next --[[@as TomlTable[] ]]
-            next = arr[#arr]
-        elseif last and self.headers[next --[[@as TomlTable]]] then
-            self:fail("the table [%s] is defined twice", table.concat(parts, "."))
+        elseif defined[nextVal] == "array" then
+            ---@cast nextVal -TomlTable
+            local elem = nextVal[#nextVal]
+            if type(elem) ~= "table" then
+                self:fail("'%s' is already a value, not a table", table.concat(parts, ".", 1, i))
+                return tbl
+            end
+            ---@cast elem -TomlArray
+            tbl = elem
+        else
+            ---@cast nextVal -TomlArray
+            if last and self.headers[nextVal] then
+                self:fail("the table [%s] is defined twice", table.concat(parts, "."))
+            end
+            tbl = nextVal
         end
-        tbl = next --[[@as TomlTable]]
     end
     self.headers[tbl] = true
     origins[tbl] = origins[tbl] or { source = self.source, line = self.line }
@@ -468,7 +488,9 @@ function Parser:document()
     ---@type TomlTable
     local root = {}
     defined[root] = true
-    self.headers = setmetatable({}, { __mode = "k" }) --[[@as table<TomlTable, boolean>]]
+    ---@type table<TomlTable, boolean>
+    local headers = setmetatable({}, { __mode = "k" })
+    self.headers = headers
     local current = root
     while true do
         self:skipAll()

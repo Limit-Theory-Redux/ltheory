@@ -312,7 +312,7 @@ local function assembleAsteroidBase(rockMesh, cave, archetype, rng, config)
 
     local pal = PALETTES[archetype]
     local rockMat = Materials.Asteroid:instance()
-    local rockParams = rockMat:params() --[[@as { tintSeed: number }]]
+    local rockParams = rockMat:params()
     rockParams.tintSeed = (cave.seed % 100.0) / 100.0
     rockMat:commit()
 

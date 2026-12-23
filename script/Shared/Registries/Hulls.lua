@@ -75,17 +75,33 @@ function Hulls:add(def)
         "hull '" .. tostring(def.name) .. "' has no weapon sockets")
     assert(({ S = true, M = true, L = true, C = true })[def.class],
         "hull '" .. tostring(def.name) .. "' needs a class: S, M, L or C")
-    ---@cast def HullDefinition
-    def.displayName = def.displayName or def.name
-    def.name = (def.name:gsub("[^%w]", ""))
-    def.itemId = def.item.id
-    def.auxiliarySlots = def.auxiliarySlots or (def.class == "C" and 2 or def.class == "L" and 2 or 1)
-    def.keystoneSlots = def.class == "C" and (def.keystoneSlots or 1) or 0
-    self.byId[def.id] = def
-    self.byName[def.name] = def
-    self.byItem[def.itemId] = def
-    table.insert(self.all, def)
-    return def
+    ---@type HullDefinition
+    local hull = {
+        id = def.id,
+        name = (def.name:gsub("[^%w]", "")),
+        displayName = def.displayName or def.name,
+        description = def.description,
+        item = def.item,
+        itemId = def.item.id,
+        moduleSlots = def.moduleSlots,
+        auxiliarySlots = def.auxiliarySlots or (def.class == "C" and 2 or def.class == "L" and 2 or 1),
+        keystoneSlots = def.class == "C" and (def.keystoneSlots or 1) or 0,
+        class = def.class,
+        scale = def.scale,
+        stats = def.stats,
+        capacitor = def.capacitor,
+        sockets = def.sockets,
+        role = def.role,
+        cargoCapacity = def.cargoCapacity,
+        bonuses = def.bonuses,
+        lanceFrame = def.lanceFrame,
+        planetFrame = def.planetFrame,
+    }
+    self.byId[hull.id] = hull
+    self.byName[hull.name] = hull
+    self.byItem[hull.itemId] = hull
+    table.insert(self.all, hull)
+    return hull
 end
 
 ---@param id integer

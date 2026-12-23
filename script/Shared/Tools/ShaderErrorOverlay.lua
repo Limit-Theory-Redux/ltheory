@@ -75,7 +75,8 @@ end
 local function safeString(ptr, default)
     if ptr == nil then return default end
     local ok, result = pcall(ffi.string, ptr)
-    return ok and (result --[[@as string]]) or default
+    if ok and type(result) == "string" then return result end
+    return default
 end
 
 --- Draw the error banner. Caller must already have the backbuffer open
@@ -101,7 +102,8 @@ function ShaderErrorOverlay:draw()
     local errorType = safeString(ShaderError.GetErrorType(errorCount - 1), "error")
     local message = safeString(ShaderError.GetMessage(errorCount - 1), "Unknown error")
 
-    local firstLine = (message:match("^[^\n]+") or message) --[[@as string]]
+    local matched = message:match("^[^\n]+")
+    local firstLine = type(matched) == "string" and matched or message
     local displayLine = #firstLine > 100 and (firstLine:sub(1, 97) .. "...") or firstLine
 
     local bannerHeight = self.lineHeight * 3 + self.padding * 2

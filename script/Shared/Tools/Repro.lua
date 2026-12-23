@@ -18,11 +18,12 @@ function Repro.parseSeed(text)
     if type(text) ~= "string" then return nil end
     text = text:gsub("ULL$", ""):gsub("^%s+", ""):gsub("%s+$", "")
     if text == "" or text:find("%D") or #text > 20 then return nil end
+    ---@type GameSeed
     local v = 0ULL
     for i = 1, #text do
         v = v * 10ULL + (text:byte(i) - 48)
     end
-    return v --[[@as GameSeed]]
+    return v
 end
 
 --- A seed as plain decimal (no ULL suffix), as LTR_SEED takes it.
@@ -77,7 +78,8 @@ function Repro.probe(game, dt)
             if not chunk then
                 Log.Error("LTR_PROBE: %s", err)
             else
-                local fn = chunk() --[[@as (fun(game: Meridian, dt: number))|nil]]
+                ---@type (fun(game: Meridian, dt: number))|nil
+                local fn = chunk()
                 if type(fn) == "function" then
                     probe = fn
                     Log.Info("LTR_PROBE: running %s each frame", path)

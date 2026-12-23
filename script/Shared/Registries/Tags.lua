@@ -56,18 +56,18 @@ function Tags:new(groupName, tags)
 
     -- Rebuild group mask using Rust-backed Bit module
     local nWords = math.ceil(self._count / 64)
-    local mask = ffi.new("uint64_t[?]", nWords)
-    local maskArr = mask --[[@as table<integer, uint64|integer>]]
-    for i = 0, nWords - 1 do maskArr[i] = 0ULL end
+    ---@type uint64[]
+    local words = {}
+    for i = 1, nWords do words[i] = Bit.Or64(0ULL, 0ULL) end
 
     for id, def in pairs(self._idToTag) do
         if def.group == groupName then
-            local word = math.floor((id - 1) / 64)
+            local word = math.floor((id - 1) / 64) + 1
             local bitPos = (id - 1) % 64
-            maskArr[word] = Bit.Or64(maskArr[word] --[[@as uint64]], Bit.Bitmask64(bitPos))
+            words[word] = Bit.Or64(words[word], Bit.Bitmask64(bitPos))
         end
     end
-    self._groupMasks[groupName] = mask
+    self._groupMasks[groupName] = ffi.new("uint64_t[?]", nWords, words)
 end
 
 --- Get tag ID by name

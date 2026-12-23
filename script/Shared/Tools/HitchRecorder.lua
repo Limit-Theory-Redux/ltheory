@@ -351,11 +351,11 @@ end
 ---@param e HitchEntry
 ---@return string
 local function label(e)
-    if e.isSection then
-        return tostring(e.key)
+    local key = e.key
+    if e.isSection or type(key) ~= "number" then
+        return tostring(key)
     end
-    local tunnelId = e.key --[[@as integer]]
-    return (EventTunnelNames and EventTunnelNames[tunnelId]) or tostring(tunnelId)
+    return (EventTunnelNames and EventTunnelNames[key]) or tostring(key)
 end
 
 ---A subscriber's calls in the frame, when more than one, and what it allocated, when much.

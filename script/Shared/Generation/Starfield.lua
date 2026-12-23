@@ -12,7 +12,7 @@ local function generateStarfield(rng, count)
     insert(stars, rng:getDir3():scale(rng:getExp()))
     local sum = stars[1]
     for _ = 1, count do
-        local p = rng:choose(stars) --[[@as Vec3f]]
+        local p = rng:choose(stars)
         p = p + rng:getDir3():scale(rng:getExp())
         -- p.y = p.y * 0.5 * rng:getExp()
         insert(stars, p)

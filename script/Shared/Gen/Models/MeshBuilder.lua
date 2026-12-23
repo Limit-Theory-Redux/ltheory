@@ -1251,8 +1251,9 @@ local function applyMetalTextureSet(mat, texSet)
     if not mat or not mat.setTexture then return false end
     local texCache = Cache
     if not texCache or not texCache.Texture then
+        ---@type boolean, Cache|string
         local ok, mod = pcall(require, "Render.Cache")
-        if ok and mod and mod.Texture then texCache = mod --[[@as Cache]] end
+        if ok and type(mod) == "table" and mod.Texture then texCache = mod end
     end
     if not texCache or not texCache.Texture then return false end
     local okD, td = pcall(texCache.Texture, set.d, false, true)
@@ -1348,10 +1349,9 @@ function MeshBuilder.emissiveMaterial(r, g, b, intensity, materialType)
     local mat = (materialType or Materials.DebugColor):instance()
     local k = intensity or 1
     if mat and mat.params then
-        local p = mat:params() --[[@as { color?: Vec3f }]]
-        local c = p.color
-        if c then
-            c.x, c.y, c.z = (r or 0.3) * k, (g or 0.85) * k, (b or 1.0) * k
+        local p = mat:params()
+        if p.color then
+            p.color = Vec3f((r or 0.3) * k, (g or 0.85) * k, (b or 1.0) * k)
             mat:commit()
         end
     end
@@ -1367,10 +1367,9 @@ function MeshBuilder.beaconMaterial(r, g, b)
     local Materials = require("Shared.Registries.Materials")
     local mat = Materials.Beacon:instance()
     if mat and mat.params then
-        local p = mat:params() --[[@as { color?: Vec3f }]]
-        local c = p.color
-        if c then
-            c.x, c.y, c.z = r or 1.0, g or 0.85, b or 0.4
+        local p = mat:params()
+        if p.color then
+            p.color = Vec3f(r or 1.0, g or 0.85, b or 0.4)
             mat:commit()
         end
     end
@@ -1429,9 +1428,13 @@ function MeshBuilder:trackParts()
     ---@type MeshPart[]
     self.parts = {}
     local depth = 0
-    for name, fn in pairs(MeshBuilder --[[@as table<string, fun(builder: MeshBuilder, ...)>]]) do
+    ---@type string|nil
+    local name = next(MeshBuilder)
+    while name ~= nil do
+        ---@type (fun(builder: MeshBuilder, ...))|nil
+        local fn = rawget(MeshBuilder, name)
         if type(fn) == "function" and name:match("^add") and not name:match("^add[TQ]") then
-            (self --[[@as table<string, fun(builder: MeshBuilder, ...)>]])[name] = function(builder, ...)
+            rawset(self, name, function(builder, ...)
                 depth = depth + 1
                 local outer = depth == 1
                 if outer then
@@ -1465,8 +1468,9 @@ function MeshBuilder:trackParts()
                         end
                     end
                 end
-            end
+            end)
         end
+        name = next(MeshBuilder, name)
     end
 end
 
@@ -1493,12 +1497,16 @@ function MeshBuilder.assemble(entries, opts)
     ---@type MeshWithMaterial[]
     local out = {}
     for _, e in ipairs(entries) do
-        local m = e.mesh
-        if type(m) == "table" then
-            ---@cast m MeshBuilder
-            if m.getMesh then m = m:getMesh() end
+        local rawMesh = e.mesh
+        ---@type Mesh|nil
+        local m
+        if type(rawMesh) == "table" then
+            ---@cast rawMesh -Mesh
+            m = rawMesh.getMesh and rawMesh:getMesh() or nil
+        else
+            ---@cast rawMesh -MeshBuilder
+            m = rawMesh
         end
-        ---@cast m Mesh
         if m and m:getVertexCount() > 0 and e.material then
             ---@type LodMesh|nil
             local lodMesh = nil

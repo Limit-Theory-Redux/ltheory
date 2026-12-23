@@ -47,9 +47,9 @@ end
 ---@param look LookPreset
 ---@param fn fun(config: LookConfigTable, key: string, value: LookConfigValue, path: string)
 local function eachLookField(look, fn)
-    local renderCfg = Config.render --[[@as table<string, LookConfigValue>]]
     for section, values in pairs(look) do
-        local config = renderCfg[section]
+        ---@type LookConfigValue|nil
+        local config = rawget(Config.render, section)
         if type(config) == "table" then
             eachField(section, config, values, fn)
         end
