@@ -88,7 +88,7 @@ rawset(RNG, "Create", makeDeterministicRNG)
 ---@field n integer
 ---@field [integer] integer
 
----@class TestContactIndexMirror : ContactIndex
+---@class (exact) TestContactIndexMirror : ContactIndex
 ---@field cell number
 ---@field count integer
 ---@field px number[]
@@ -299,7 +299,8 @@ HeadlessEnv.setGlobal("remove", table.remove)
 rawset(table, "unpack", table.unpack or rawget(_G, "unpack"))
 
 -- Add Vec3f:normalize() for WeaponBattery:spawnProjectile in headless mode
----@class TestVec3f
+---@class (exact) TestVec3f
+---@field __index? TestVec3f
 ---@field x number
 ---@field y number
 ---@field z number
@@ -497,7 +498,7 @@ local function assertNear(a, b, eps, label)
     end
 end
 
----@class TestMockBody : RigidBody
+---@class (exact) TestMockBody : RigidBody
 ---@field _pos Position
 ---@field _rot Quat
 ---@field _vel Vec3f
@@ -538,7 +539,7 @@ local function makeBody(x, y, z, vx, vy, vz)
     return rb --[[@as TestMockBody]]
 end
 
----@class TestMockWorld
+---@class (exact) TestMockWorld
 ---@field rayCast fun(self: TestMockWorld): { body: RigidBody|nil, posx: number, posy: number, posz: number, normx: number, normy: number, normz: number, t: number }
 
 ---@param hitBody RigidBody|nil
@@ -555,7 +556,7 @@ local function makeWorld(hitBody)
     }
 end
 
----@class SpawnShipOpts
+---@class (exact) SpawnShipOpts
 ---@field health number|nil
 ---@field sizeClass string|nil
 ---@field vx number|nil

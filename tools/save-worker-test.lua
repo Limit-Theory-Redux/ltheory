@@ -75,7 +75,7 @@ end
 ------------------------------------------------------------------------------
 -- Reference (pre-optimization) SaveCodec.encode for byte-identity verification
 ------------------------------------------------------------------------------
----@class SaveTable
+---@class (exact) SaveTable
 ---@alias SaveValue nil|boolean|number|string|SaveTable|function
 
 ---@type fun(value: SaveValue): string
@@ -481,7 +481,7 @@ do
     })
     rawset(_G, "Config", { paths = { files = tempDir .. "/" }, gameVersion = "0.7.1" })
 
-    ---@class TestMockPayload
+    ---@class (exact) TestMockPayload
     ---@field kind string
     ---@field value? string|table<string, TestMockPayload>
     ---@field raw? string

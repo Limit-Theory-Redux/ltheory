@@ -93,7 +93,7 @@ HeadlessEnv.setGlobal("Input", {
     isDown = function() return false end,
 })
 
----@class TestFontHandle
+---@class (exact) TestFontHandle
 ---@field getSize fun(self: TestFontHandle, s: string): { x: number, y: number, z: number, w: number }
 
 local fontGetSizeCalls = 0
@@ -123,7 +123,7 @@ HeadlessEnv.setGlobal("Cache", {
     end,
 })
 
----@class TestMockMeridian
+---@class (exact) TestMockMeridian
 ---@field canDriveJump fun(self: TestMockMeridian, id: integer): boolean
 ---@field course integer[]|nil
 ---@field mapMode integer
@@ -142,7 +142,7 @@ local mockMeridian = {
 }
 HeadlessEnv.setGlobal("Meridian", mockMeridian)
 
----@class DrawnLabelCall
+---@class (exact) DrawnLabelCall
 ---@field font string
 ---@field text string
 ---@field size number

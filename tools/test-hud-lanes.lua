@@ -144,7 +144,7 @@ HeadlessEnv.setGlobal("Input", {
     end,
 })
 
----@class MockFont
+---@class (exact) MockFont
 ---@field getSize fun(self: MockFont, text: string): { x: number, y: number, z: number }
 
 -- Mock Render.Cache for deterministic font metrics
@@ -361,7 +361,7 @@ local MenuBarPanel = require("UI.HmGui.Views.Gameplay.MenuBarPanel")
 local MessageLogPanel = require("UI.HmGui.Views.Gameplay.MessageLogPanel")
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 
----@class MockHudGame
+---@class (exact) MockHudGame
 ---@field playerShip { id: integer, isValid: fun(): boolean, get: fun(): nil }
 ---@field docked boolean
 ---@field hudHidden boolean

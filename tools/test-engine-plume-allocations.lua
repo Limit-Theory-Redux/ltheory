@@ -45,7 +45,7 @@ HeadlessEnv.setGlobal("Config", {
     },
 })
 
----@class TestShipPoints
+---@class (exact) TestShipPoints
 ---@field lx number[]
 ---@field ly number[]
 ---@field lz number[]
@@ -109,7 +109,7 @@ HeadlessEnv.setGlobal("ShipPoints", {
 
 local Component = require("Core.ECS.Component")
 
----@class TestRenderComponent : Component
+---@class (exact) TestRenderComponent : Component
 ---@field visible boolean
 ---@field drawFn fun(entity: Entity, blendMode: integer)|nil
 ---@field drawLast fun(self: TestRenderComponent)
@@ -152,7 +152,7 @@ HeadlessEnv.setPreload("Modules.Constructs.Components", function()
     }
 end)
 
----@class TestMaterialDef
+---@class (exact) TestMaterialDef
 ---@field name string
 ---@field perDraw? fun(entity: Entity|nil, user: table<integer, { x: number, y: number, z: number, w: number }>)
 
@@ -205,7 +205,7 @@ local function clamp(x, lo, hi)
     return math.max(lo, math.min(hi, x))
 end
 
----@class TestPlumeQuat
+---@class (exact) TestPlumeQuat
 ---@field fwd { x: number, y: number, z: number }
 ---@field right { x: number, y: number, z: number }
 ---@field getForward fun(self: TestPlumeQuat): { x: number, y: number, z: number }
@@ -228,7 +228,7 @@ local function makeQuat(fx, fy, fz, rx, ry, rz)
     return q
 end
 
----@class TestShipOpts
+---@class (exact) TestShipOpts
 ---@field id integer|string
 ---@field pos { x: number, y: number, z: number }
 ---@field rot? TestPlumeQuat
@@ -239,7 +239,7 @@ end
 ---@field lamps? HullLampPoint[]
 ---@field travel? boolean
 
----@class TestShipHandle
+---@class (exact) TestShipHandle
 ---@field id integer|string
 ---@field valid boolean
 ---@field visible boolean

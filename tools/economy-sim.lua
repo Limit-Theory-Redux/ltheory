@@ -220,7 +220,7 @@ local defaultLevel = (Config.game.hostility and Config.game.hostility.homeLevel)
 local defaultMiners = levelNpcs("miner", defaultLevel) or 2
 local defaultWorkers = levelNpcs("worker", defaultLevel) or 2
 
----@class SimCliArgs : EconomySimArgs
+---@class (exact) SimCliArgs : EconomySimArgs
 ---@field step number
 ---@field levelSet boolean
 ---@field miners integer
@@ -300,7 +300,7 @@ local function fail(message)
     os.exit(1)
 end
 
----@class SimCliOption
+---@class (exact) SimCliOption
 ---@field flag string
 ---@field alias? string
 ---@field value? string
@@ -1411,7 +1411,7 @@ local function useStore(store)
     MarketSystem:setPlayerAccess(access --[[@as MarketPlayerAccess]])
 end
 
----@class SimOreEntry
+---@class (exact) SimOreEntry
 ---@field def ItemDefinition
 ---@field weight number
 
@@ -1419,7 +1419,7 @@ end
 ---@field [integer] SimOreEntry
 ---@field total number
 
----@class SimStation : HeadlessEntity
+---@class (exact) SimStation : HeadlessEntity
 ---@field marketKey string
 ---@field stationArchetype string
 ---@field isTradeHub boolean
@@ -1427,7 +1427,7 @@ end
 ---@field system SimSystem
 ---@field lineState table<unknown, { wasRunning: boolean, lastId: integer, runs: integer, idleSeconds: number, uncrewed: number, full: number, unprofitable: number, starved: number, retools: integer }>
 
----@class SimHauler
+---@class (exact) SimHauler
 ---@field sys SimSystem
 ---@field timer number
 ---@field phase string
@@ -1500,7 +1500,7 @@ local function pickOre(sysOres)
     return sysOres[#sysOres].def
 end
 
----@class SimSystem
+---@class (exact) SimSystem
 ---@field index integer
 ---@field ores SimOreList
 ---@field oreIds integer[]
@@ -1598,7 +1598,7 @@ local oreIds = systems[1].oreIds
 --- oreWanted), it mines only an ore some station still wants; when none
 --- does it hauls a station's surplus out through a gate instead, and is
 --- back after the game's replenish interval. `--miners` in each system.
----@class SimMiner : SimHauler
+---@class (exact) SimMiner : SimHauler
 ---@field ore ItemDefinition
 ---@field units integer
 ---@field station SimStation

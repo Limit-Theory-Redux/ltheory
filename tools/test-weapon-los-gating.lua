@@ -54,12 +54,12 @@ rawset(RaycastHelper, "castSegment", function(self, world, origin, target, optio
     return origCastSegment(self, world, origin, target, options)
 end)
 
----@class TestLosBody
+---@class (exact) TestLosBody
 ---@field _pos Position
 ---@field getPos fun(self: TestLosBody): Position
 ---@field getBoundingRadius fun(): number
 
----@class TestLosHit
+---@class (exact) TestLosHit
 ---@field body TestLosBody|nil
 ---@field posx number
 ---@field posy number
@@ -69,10 +69,10 @@ end)
 ---@field normz number
 ---@field t number
 
----@class TestLosWorld
+---@class (exact) TestLosWorld
 ---@field rayCast fun(self: TestLosWorld, ray: Ray): TestLosHit
 
----@class TestLosTurret
+---@class (exact) TestLosTurret
 ---@field mountId? string
 ---@field weaponId? integer
 ---@field cooldown? number
@@ -86,12 +86,12 @@ end)
 ---@field fireSolution? { position: Position|nil }
 ---@field aimPosition? Position|nil
 
----@class TestLosMount
+---@class (exact) TestLosMount
 ---@field mountId string
 ---@field body TestLosBody
 ---@field component TestLosTurret
 
----@class TestLosTrackingOpts
+---@class (exact) TestLosTrackingOpts
 ---@field weapon? WeaponDefinition
 ---@field noSolution? boolean
 ---@field targetPoint? Position
@@ -100,7 +100,7 @@ end)
 ---@field noAim? boolean
 ---@field aimReady? boolean
 
----@class TestLosTracking
+---@class (exact) TestLosTracking
 ---@field weapon WeaponDefinition
 ---@field solution { position: Position|nil }|nil
 ---@field aimPosition Position|nil
@@ -109,13 +109,13 @@ end)
 ---@field targetBody TestLosBody|nil
 ---@field aim { ready: boolean }|nil
 
----@class TestLosSpawnRecord
+---@class (exact) TestLosSpawnRecord
 ---@field mountId string
 ---@field solution WeaponFireSolution
 ---@field weapon WeaponDefinition
 ---@field serial integer
 
----@class TestLosBatteryOpts
+---@class (exact) TestLosBatteryOpts
 ---@field world? TestLosWorld
 ---@field targetBody? TestLosBody
 ---@field losObstacles? { body: TestLosBody, reason: string }[]
@@ -207,7 +207,7 @@ local function makeMount(mountId, pos, turretOverrides)
     }
 end
 
----@class MockBatteryState : WeaponBattery
+---@class (exact) MockBatteryState : WeaponBattery
 ---@field spawnedProjectiles TestLosSpawnRecord[]
 ---@field spawnedBeams TestLosSpawnRecord[]
 

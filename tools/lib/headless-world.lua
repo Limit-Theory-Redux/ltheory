@@ -11,13 +11,13 @@ local ffi = require("ffi")
 
 local HeadlessWorld = {}
 
----@class HeadlessWorldOpts
+---@class (exact) HeadlessWorldOpts
 ---@field repoRoot? string
 ---@field loadGameConfig? boolean
 ---@field quietWarn? boolean
 ---@field stubPhysics? boolean
 
----@class HeadlessRigidBody
+---@class (exact) HeadlessRigidBody
 ---@field _pos Position
 ---@field _rot Quat
 ---@field _vel Vec3f
@@ -49,14 +49,14 @@ local HeadlessWorld = {}
 ---@field applyTorque fun(self: HeadlessRigidBody, t: Vec3f)
 ---@field setSleepThreshold fun(self: HeadlessRigidBody, lin: number, ang: number)
 
----@class HeadlessPhysicsWorld
+---@class (exact) HeadlessPhysicsWorld
 ---@field bodies table<HeadlessRigidBody, boolean>
 ---@field hitTargetBody? HeadlessRigidBody
 ---@field addRigidBody fun(self: HeadlessPhysicsWorld, rb: HeadlessRigidBody)
 ---@field removeRigidBody fun(self: HeadlessPhysicsWorld, rb: HeadlessRigidBody)
 ---@field rayCast fun(self: HeadlessPhysicsWorld, ray?: table<string, number>): { body: HeadlessRigidBody|nil, posx: number, posy: number, posz: number, normx: number, normy: number, normz: number, t: number }
 
----@class HeadlessWorldEnv
+---@class (exact) HeadlessWorldEnv
 ---@field repoRoot string
 ---@field HeadlessEnv table<string, unknown>
 ---@field PhysicsComponents table<string, unknown>
@@ -260,7 +260,7 @@ function HeadlessWorld.setup(opts)
         end,
     })
 
-    ---@class HeadlessMockContactIndex
+    ---@class (exact) HeadlessMockContactIndex
     ---@field clear fun()
     ---@field add fun(self: HeadlessMockContactIndex, idx: integer, x: number, y: number, z: number)
     ---@field query fun(self: HeadlessMockContactIndex, x: number, y: number, z: number, radius: number): integer
@@ -325,7 +325,7 @@ function HeadlessWorld.setup(opts)
 
     -- Ensure a minimal Quat global exists even if headless-combat was not loaded first
     if not rawget(_G, "Quat") then
-        ---@class HeadlessMockQuat
+        ---@class (exact) HeadlessMockQuat
         ---@field x number
         ---@field y number
         ---@field z number
@@ -391,7 +391,7 @@ function HeadlessWorld.setup(opts)
         function PointLight:setIntensity(intensity) self.intensity = intensity end
         function PointLight:getIntensity() return self.intensity end
 
-        ---@class StubRenderComponent : Component
+        ---@class (exact) StubRenderComponent : Component
         ---@field meshes table<string, number|string|boolean>[]|nil
         ---@field visible? boolean
         local Render = Subclass("StubRenderComponent", Component, function(self, meshes)
@@ -521,7 +521,7 @@ function HeadlessWorld.setup(opts)
                 self:setComponentName("Density")
                 self.density = d or 1.0
             end)
-            ---@class StubRigidBodyComponent : Component
+            ---@class (exact) StubRigidBodyComponent : Component
             ---@field rigidBody RigidBody|nil
             local RigidBodyComp = Subclass("StubRigidBodyComponent", Component, function(self, rb)
                 self:setComponentName("PhysicsRigidBody")

@@ -140,7 +140,7 @@ do
     local recMed = makeNpcRecord(medShip, Factions.Pirate, "pirate", "Med Skirmisher")
     local recHeavy = makeNpcRecord(heavyShip, Factions.Pirate, "pirate", "Heavy Dread")
 
-    ---@class HeadlessAttackAction : NpcAction
+    ---@class (exact) HeadlessAttackAction : NpcAction
     ---@field orbitRadius number
     ---@field isHeavy boolean
     ---@field started boolean

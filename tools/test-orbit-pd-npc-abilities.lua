@@ -77,7 +77,7 @@ HeadlessEnv.setPreload("Modules.Constructs.Systems.TurretHitModel", function()
     }
 end)
 
----@class MockShotSlot
+---@class (exact) MockShotSlot
 ---@field x number
 ---@field y number
 ---@field z number
@@ -182,7 +182,7 @@ local function check(cond, label)
     end
 end
 
----@class MockHealth
+---@class (exact) MockHealth
 ---@field _hp number
 ---@field _max number
 ---@field getCurrentHealth fun(self: MockHealth): number
@@ -190,16 +190,16 @@ end
 ---@field setCurrentHealth fun(self: MockHealth, v: number)
 ---@field isDestroyed fun(self: MockHealth): boolean
 
----@class MockFlight
+---@class (exact) MockFlight
 ---@field chaffStrength? number
 ---@field damageBarrierMult? number
 ---@field weaponOverclockDmg? number
 
----@class MockLoadout
+---@class (exact) MockLoadout
 ---@field findAbility fun(self: MockLoadout, k: string): table<string, unknown>|nil
 ---@field listAbilities fun(): { slot: integer, fitting: table<string, unknown> }[]
 
----@class PdMockShipOpts
+---@class (exact) PdMockShipOpts
 ---@field pos? Position
 ---@field maxHp? number
 ---@field curHp? number
@@ -208,7 +208,7 @@ end
 ---@field sizeClass? string
 ---@field loadout? MockLoadout
 
----@class PdMockShip
+---@class (exact) PdMockShip
 ---@field id integer
 ---@field _health MockHealth
 ---@field _defense DefenseComponent

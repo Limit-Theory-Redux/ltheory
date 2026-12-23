@@ -16,7 +16,7 @@ local MarketEventsScenario = {
     multiSeedColumn = "events",
 }
 
----@class MarketEventsActor : EconomySimActor
+---@class (exact) MarketEventsActor : EconomySimActor
 ---@field name string
 ---@field game Meridian
 ---@field elapsed number

@@ -42,7 +42,7 @@ function Salvager.rollDropTable(tableDrops, tier, tierMult, rng, onDrop)
     end
 end
 
----@class SalvagerActor : EconomySimActor
+---@class (exact) SalvagerActor : EconomySimActor
 ---@field name string
 ---@field hold StockComponent
 ---@field rng HeadlessRNG

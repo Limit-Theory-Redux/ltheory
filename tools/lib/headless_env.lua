@@ -7,10 +7,14 @@
   consistent engine shim layer.
 ----------------------------------------------------------------------------]]
 
----@class HeadlessEnv
+---@class (exact) HeadlessEnv
+---@field setGlobal fun(name: string, ...)
+---@field setPreload fun(name: string, loader: fun(): ...)
+---@field createRNG fun(seed?: integer): HeadlessRNG
+---@field setup fun(opts?: { repoRoot?: string, loadGameConfig?: boolean, quietWarn?: boolean }): string
 local HeadlessEnv = {}
 
----@class HeadlessRNG
+---@class (exact) HeadlessRNG
 ---@field getUniform fun(self: HeadlessRNG): number
 ---@field getUniformRange fun(self: HeadlessRNG, lo: number, hi: number): number
 ---@field getInt fun(self: HeadlessRNG, lo: integer, hi: integer): integer

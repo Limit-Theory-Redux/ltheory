@@ -47,7 +47,8 @@ rawset(RNG, "Create", function(seed)
     return wrapper
 end)
 
----@class TestVec3
+---@class (exact) TestVec3
+---@field __index? TestVec3
 ---@field x number
 ---@field y number
 ---@field z number
@@ -106,7 +107,8 @@ HeadlessEnv.setGlobal("Position", setmetatable({
     __call = function(_, x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VecMT) end,
 }))
 
----@class TestQuat
+---@class (exact) TestQuat
+---@field __index? TestQuat
 ---@field x number
 ---@field y number
 ---@field z number
@@ -188,7 +190,7 @@ HeadlessEnv.setGlobal("TargetSurface", {
     end,
 })
 
----@class TestRigidBody
+---@class (exact) TestRigidBody
 ---@field _pos Position
 ---@field _rot TestQuat
 ---@field _vel Vec3f
@@ -399,7 +401,7 @@ local function makeBattery(shipPos, weapons)
     shipRbCmp.toWorldScaled = function(_, p) return shipRb:toWorldScaled(p) end
     local ship = Entity.Create("TestArmedShip", shipRbCmp, CoreComponents.Health(5000))
 
-    ---@class TestAllocationTurret
+    ---@class (exact) TestAllocationTurret
     ---@field mountId string
     ---@field entity Entity
     ---@field component TurretComponent

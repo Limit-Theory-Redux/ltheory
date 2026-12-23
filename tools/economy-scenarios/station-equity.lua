@@ -18,13 +18,13 @@ local StationEquityScenario = {
     multiSeedColumn = "equity",
 }
 
----@class StationEquityDock
+---@class (exact) StationEquityDock
 ---@field key string
 ---@field label string
 ---@field entity HeadlessEntity
 ---@field faction string
 
----@class StationEquityActor : EconomySimActor
+---@class (exact) StationEquityActor : EconomySimActor
 ---@field name string
 ---@field game Meridian
 ---@field docks StationEquityDock[]

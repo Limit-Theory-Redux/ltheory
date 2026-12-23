@@ -84,10 +84,10 @@ local COMP = {
     Render = "Render",
 }
 
----@class TestMockComponentKey
+---@class (exact) TestMockComponentKey
 ---@alias TestMockCompKey PointLightComponent|Component|TestMockComponentKey|string
 
----@class TestMockPointLight
+---@class (exact) TestMockPointLight
 ---@field _compType TestMockCompKey
 ---@field enabled boolean
 ---@field _color { r: number, g: number, b: number, a: number }
@@ -100,14 +100,14 @@ local COMP = {
 ---@field setIntensity fun(self: TestMockPointLight, v: number)
 ---@field getSources? fun(): { pos: Position, radius: number, intensity: number, color: { r: number, g: number, b: number, a: number } }[]
 
----@class TestMockEntity
+---@class (exact) TestMockEntity
 ---@field id integer
 ---@field name? string
 ---@field _components? table<TestMockCompKey, TestMockPointLight>
 ---@field isValid fun(): boolean
 ---@field get fun(self: TestMockEntity, key: TestMockCompKey): TestMockPointLight|nil
 
----@class TestRegistryEntry
+---@class (exact) TestRegistryEntry
 ---@field entity TestMockEntity
 ---@field component TestMockPointLight
 

@@ -23,7 +23,7 @@ local HoldAccounting = {}
 ---@field markup? number
 ---@field [string] boolean|number|string|nil
 
----@class EconomySimPlugin
+---@class (exact) EconomySimPlugin
 ---@field id string
 ---@field flag string
 ---@field argField string
@@ -35,7 +35,7 @@ local HoldAccounting = {}
 ---@field parseMultiSeed? fun(text: string): number
 ---@field selftest? fun(ctx: EconomySimContext, check: fun(cond: boolean, msg: string))
 
----@class EconomySimActor
+---@class (exact) EconomySimActor
 ---@field name? string
 ---@field itemLabel? string
 ---@field hold? StockComponent
@@ -51,7 +51,7 @@ local HoldAccounting = {}
 ---@field timer? number
 ---@field recipe? ProductionDefinition
 
----@class EconomySimContext
+---@class (exact) EconomySimContext
 ---@field args EconomySimArgs
 ---@field systems HeadlessSystemRef[]
 ---@field homeStations HeadlessEntity[]

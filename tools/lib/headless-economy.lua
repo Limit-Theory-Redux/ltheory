@@ -10,19 +10,21 @@
   stay aligned with live-game modules without duplicating stubs.
 ----------------------------------------------------------------------------]]
 
----@class HeadlessEconomy
+---@class (exact) HeadlessEconomy
+---@field makeEntity fun(name?: string): HeadlessEntity
+---@field setup fun(opts?: { repoRoot?: string, quietWarn?: boolean }): HeadlessEconomyEnv
 local HeadlessEconomy = {}
 
----@class HeadlessSeedComponent : Component
+---@class (exact) HeadlessSeedComponent : Component
 ---@field seed integer
 ---@field getSeed fun(self: HeadlessSeedComponent): integer
 ---@overload fun(seed: integer): HeadlessSeedComponent
 
----@class HeadlessSystemOre
+---@class (exact) HeadlessSystemOre
 ---@field def ItemDefinition
 ---@field weight? number
 
----@class HeadlessSystemRef
+---@class (exact) HeadlessSystemRef
 ---@field id? integer
 ---@field index integer
 ---@field name? string
@@ -34,7 +36,7 @@ local HeadlessEconomy = {}
 ---@field links? HeadlessSystemRef[]
 ---@field ores? HeadlessSystemOre[]
 
----@class HeadlessEntity : Entity
+---@class (exact) HeadlessEntity : Entity
 ---@field name string
 ---@field comps table<Component, Component>
 ---@field marketKey? string
@@ -42,7 +44,7 @@ local HeadlessEconomy = {}
 ---@field isHideout? boolean
 ---@field system? HeadlessSystemRef
 
----@class HeadlessEconomyEnv
+---@class (exact) HeadlessEconomyEnv
 ---@field repoRoot string
 ---@field HeadlessEnv HeadlessEnv
 ---@field ComponentStub Component

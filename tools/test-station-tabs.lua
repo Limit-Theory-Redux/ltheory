@@ -34,19 +34,19 @@ package.path = table.concat({
 local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
----@class TestButtonRecord
+---@class (exact) TestButtonRecord
 ---@field label string
 ---@field enabled boolean
 
----@class TestTitleRecord
+---@class (exact) TestTitleRecord
 ---@field title string
 ---@field note string|nil
 
----@class TestToastRecord
+---@class (exact) TestToastRecord
 ---@field text string
 ---@field ok boolean|nil
 
----@class TestCapture
+---@class (exact) TestCapture
 ---@field texts string[]
 ---@field paras string[]
 ---@field titles TestTitleRecord[]
@@ -165,11 +165,13 @@ HeadlessEnv.setGlobal("Gui", {
     image = function() end,
 })
 
----@class MockMeridian
+---@class (exact) MockMeridian
 ---@field simTime number
 ---@field docked { key: string, faction: string, hideout: boolean }|nil
 ---@field currentSystemId integer
 ---@field galaxy { systems: table<integer, { name: string }> }
+---@field notify fun(self: MockMeridian, text: string, color?: number[])
+---@field confirmStandingCost fun(self: MockMeridian, title: string, cost: table<string, number>|nil, onConfirm: fun())
 local mockGame = {
     simTime = 100,
     docked = { key = "st-1", faction = "f1", hideout = false },
@@ -403,7 +405,7 @@ local mockItem = {
     description = "Refined titanium plates.",
 }
 
----@class MockObject
+---@class (exact) MockObject
 
 HeadlessEnv.setPreload("Shared.Registries.Items", function()
     return {
@@ -422,8 +424,13 @@ HeadlessEnv.setPreload("Shared.Registries.Hulls", function()
     return { forItem = function() return nil end }
 end)
 
----@class MockWallet
+---@class (exact) MockWallet
 ---@field balance number
+---@field format fun(n: number): string
+---@field formatNumber fun(n: number): string
+---@field get fun(self: MockWallet): number
+---@field has fun(self: MockWallet, amount: number): boolean
+---@field remove fun(self: MockWallet, amount: number): boolean
 local mockWallet = {
     balance = 1000000,
     ---@param n number
@@ -454,7 +461,8 @@ HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerWallet", function()
 end)
 
 -- Controllable StockComponent-like store for StolenGoods tests
----@class MockStock
+---@class (exact) MockStock
+---@field __index? MockStock
 ---@field counts table<integer, integer>
 ---@field hotLots table<integer, { units: integer, untilTime: number }[]>
 local MockStock = {}

@@ -56,7 +56,7 @@ dofile(repoRoot .. "/script/Core/Util/TableLengthMetamethod.lua")
 local Registry  = require("Core.ECS.Registry")
 local Component = require("Core.ECS.Component")
 
----@class BenchComp : Component
+---@class (exact) BenchComp : Component
 ---@field v integer
 ---@overload fun(v?: integer): BenchComp
 

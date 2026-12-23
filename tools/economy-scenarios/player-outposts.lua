@@ -19,7 +19,7 @@ local PlayerOutposts = {
     multiSeedColumn = "outpost",
 }
 
----@class PlayerOutpostsActor : EconomySimActor
+---@class (exact) PlayerOutpostsActor : EconomySimActor
 ---@field name string
 ---@field kind string
 ---@field record PlayerStation|nil

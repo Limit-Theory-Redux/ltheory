@@ -39,7 +39,8 @@ local function check(cond, label)
     end
 end
 
----@class MockBakeJob
+---@class (exact) MockBakeJob
+---@field __index? MockBakeJob
 ---@field stepsRemaining integer
 ---@field totalSteps integer
 ---@field finished boolean
@@ -86,7 +87,8 @@ function MockBakeJob:finish()
     self.finished = true
 end
 
----@class MockMesh
+---@class (exact) MockMesh
+---@field __index? MockMesh
 ---@field verts number[][]
 ---@field indices integer[]
 ---@field splitNormalsCalls integer

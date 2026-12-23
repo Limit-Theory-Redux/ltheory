@@ -95,7 +95,7 @@ local Polities = require("Modules.NPC.Polities")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
----@class PolityDoctrineBucketEntry
+---@class (exact) PolityDoctrineBucketEntry
 ---@field title string
 ---@field systems integer
 ---@field count integer

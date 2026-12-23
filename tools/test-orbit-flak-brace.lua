@@ -82,30 +82,30 @@ local function approx(a, b, eps)
     return math.abs(a - b) <= (eps or 1e-4)
 end
 
----@class OrbitTestVec3
+---@class (exact) OrbitTestVec3
 ---@field x number
 ---@field y number
 ---@field z number
 
----@class OrbitTestDefenseMock
+---@class (exact) OrbitTestDefenseMock
 ---@field _max number
 ---@field _cur number
 ---@field getMaxShield fun(self: OrbitTestDefenseMock): number
 ---@field getCurrentShield fun(self: OrbitTestDefenseMock): number
 
----@class OrbitTestFlightMock
+---@class (exact) OrbitTestFlightMock
 ---@field damageBarrierMult? number|nil
 ---@field weaponOverclockDmg? number|nil
 
----@class OrbitTestLoadoutMock
+---@class (exact) OrbitTestLoadoutMock
 ---@field weapons table<string, integer>
 ---@field getWeapon fun(self: OrbitTestLoadoutMock, mountId: string): { weaponId: integer }|nil
 ---@field getStat fun(self: OrbitTestLoadoutMock, stat: string, fb: number): number
 
----@class OrbitTestTurretHandleMock
+---@class (exact) OrbitTestTurretHandleMock
 ---@field component { getWeaponId: fun(): integer }
 
----@class OrbitTestShipOpts
+---@class (exact) OrbitTestShipOpts
 ---@field pos? OrbitTestVec3
 ---@field vel? OrbitTestVec3
 ---@field sizeClass? string
@@ -300,7 +300,7 @@ do
         return rawCtx --[[@as NpcSystem]]
     end
 
-    ---@class OrbitTestNpcBundle
+    ---@class (exact) OrbitTestNpcBundle
     ---@field record NpcRecord
     ---@field flight OrbitTestFlightMock
     ---@field defense OrbitTestDefenseMock

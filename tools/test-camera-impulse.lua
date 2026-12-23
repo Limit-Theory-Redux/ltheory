@@ -279,10 +279,10 @@ check("out-of-range explosion does not consume cooldown", tAfterFar > 0, tAfterF
 
 -- 3. DebrisImpact.strike: playerShip emits damage-scaled trauma, NPC emits 0
 resetAll()
----@class TestCameraImpulseDefenseStub
+---@class (exact) TestCameraImpulseDefenseStub
 ---@field applyDamage fun(self: TestCameraImpulseDefenseStub, dmg: number): number, number
 
----@class TestCameraImpulseHealthStub
+---@class (exact) TestCameraImpulseHealthStub
 ---@field isDestroyed fun(): boolean
 ---@field getCurrentHealth fun(): number
 ---@field setCurrentHealth fun(self: TestCameraImpulseHealthStub, v: number)
@@ -367,12 +367,12 @@ check("shakeIntensity=nil still emits trauma", CameraImpulse.emit("shieldHit", 3
 
 -- Test SpeedFeelSystem:onPreRender with shakeIntensity=0 vs speedIntensity=1.0
 resetAll()
----@class TestCameraImpulseRigidBodyHandle
+---@class (exact) TestCameraImpulseRigidBodyHandle
 ---@field getVelocity fun(): { x: number, y: number, z: number }
 ---@field getPos fun(): { x: number, y: number, z: number }
 ---@field getRot fun(): { getForward: fun(): { x: number, y: number, z: number }, getRight: fun(): { x: number, y: number, z: number }, getUp: fun(): { x: number, y: number, z: number } }
 
----@class TestCameraImpulseRigidBodyComponent
+---@class (exact) TestCameraImpulseRigidBodyComponent
 ---@field getRigidBody fun(): TestCameraImpulseRigidBodyHandle
 ---@field getRadius fun(): number
 

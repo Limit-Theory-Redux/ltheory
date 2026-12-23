@@ -872,7 +872,7 @@ check(survT3.ready == true, "Logging required discoveries in all Tier 3 survey t
 rawGame.currentSystemId = 1
 
 -- 10d. Meridian:spawnMark scales hull role, stats, and escort composition from Tier 1 to Tier 5
----@class TestMissionsAndLawMethods
+---@class (exact) TestMissionsAndLawMethods
 ---@field spawnMark fun(self: unknown, offer: Contract): MockSpawnCall|nil
 ---@field updateScans fun(self: unknown, dt: number)
 ---@field spawnCourierInterceptors fun(self: unknown, contract: Contract): integer
@@ -908,7 +908,7 @@ local function loadMissionsAndLaw()
 end
 local MeridianMethods = loadMissionsAndLaw()
 
----@class MockSpawnCall
+---@class (exact) MockSpawnCall
 ---@field role string
 ---@field overrides { maxHealth?: number, maxShield?: number, armor?: number }|nil
 ---@field labelEntry { label?: string }

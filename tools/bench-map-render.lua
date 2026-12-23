@@ -71,7 +71,7 @@ HeadlessEnv.setGlobal("Input", {
     isDown = function() return false end,
 })
 
----@class BenchFontHandle
+---@class (exact) BenchFontHandle
 ---@field getSize fun(self: BenchFontHandle, s: string): { x: number, y: number, z: number, w: number }
 
 local fontGetSizeCalls = 0

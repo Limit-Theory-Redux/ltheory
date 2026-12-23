@@ -18,7 +18,7 @@ local LunarMining = {
     multiSeedColumn = "lunar",
 }
 
----@class LunarMiningActor : EconomySimActor
+---@class (exact) LunarMiningActor : EconomySimActor
 ---@field name string
 ---@field hold StockComponent
 ---@field mineralId integer|nil

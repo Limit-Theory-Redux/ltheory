@@ -48,7 +48,7 @@ end)
 ---@field n integer
 ---@field [integer] integer
 
----@class ContactIndexMirror : ContactIndex
+---@class (exact) ContactIndexMirror : ContactIndex
 ---@field cell number
 ---@field count integer
 ---@field px number[]
@@ -373,7 +373,7 @@ local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
 
 -- Non-allocating mock RigidBody (reuses internal Position/Vec3f/Quat so benchmark
 -- measures WeaponCombatSystem allocations rather than mock body getters)
----@class BenchMockBody : RigidBody
+---@class (exact) BenchMockBody : RigidBody
 ---@field _pos Position
 ---@field _rot Quat
 ---@field _vel Vec3f
@@ -418,7 +418,7 @@ local function makeWorld()
     }
 end
 
----@class BenchSceneResult
+---@class (exact) BenchSceneResult
 ---@field shipCount integer
 ---@field mountsPerShip integer
 ---@field ticks integer

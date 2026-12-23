@@ -183,7 +183,7 @@ local function makeEntity(comps)
     }
 end
 
----@class TestBeamHealth
+---@class (exact) TestBeamHealth
 ---@field _hp number
 ---@field getCurrentHealth fun(self: TestBeamHealth): number
 ---@field setCurrentHealth fun(self: TestBeamHealth, v: number)

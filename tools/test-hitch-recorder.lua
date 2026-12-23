@@ -46,7 +46,7 @@ local function checkNear(a, b, eps, msg)
 end
 
 -- Controllable fake Engine / Renderer / ProcessMemory / Window / GC / Font / TimeStamp / LuaTimers
----@class HitchTestFakeState
+---@class (exact) HitchTestFakeState
 ---@field now number
 ---@field rtFrame integer
 ---@field frameTimeUs integer

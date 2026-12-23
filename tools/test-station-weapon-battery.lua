@@ -93,7 +93,7 @@ do
         Polities = Polities,
         Factions = Factions,
         WeaponBattery = WeaponBattery,
-        ---@class TestMockStationGenerator
+        ---@class (exact) TestMockStationGenerator
         ---@field createStation fun(self: TestMockStationGenerator, seed: integer, cfg: { archetype?: string, position?: Position, scale?: number }): Entity
         StationGenerator = {
             ---@param _ TestMockStationGenerator
@@ -150,7 +150,7 @@ do
     local owner = assert(Polities:ownerOf(sysId))
     local hostilityLevel = 1
 
-    ---@class TestStationWithBattery : Entity
+    ---@class (exact) TestStationWithBattery : Entity
     ---@field weaponBattery WeaponBattery
 
     local game = setmetatable({

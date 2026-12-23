@@ -48,7 +48,8 @@ rawset(RNG, "Create", function(seed)
 end)
 
 -- Minimal Vec3 / Position / Quat / RigidBody / Intercept shims for headless combat
----@class RangeTestVec3
+---@class (exact) RangeTestVec3
+---@field __index? RangeTestVec3
 ---@field x number
 ---@field y number
 ---@field z number
@@ -107,7 +108,8 @@ HeadlessEnv.setGlobal("Position", setmetatable({
     __call = function(_, x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VecMT) end,
 }))
 
----@class RangeTestQuat
+---@class (exact) RangeTestQuat
+---@field __index? RangeTestQuat
 ---@field x number
 ---@field y number
 ---@field z number
@@ -162,7 +164,7 @@ HeadlessEnv.setGlobal("Ray", function()
     return { tMin = 0, tMax = 1, px = 0, py = 0, pz = 0, dirx = 0, diry = 0, dirz = 0 }
 end)
 
----@class RangeTestRigidBody
+---@class (exact) RangeTestRigidBody
 ---@field _pos Position
 ---@field _rot RangeTestQuat
 ---@field _vel Vec3f

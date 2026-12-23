@@ -19,7 +19,7 @@ local HullUpgrades = {
 
 local LADDER_NAMES = { "Imp", "Harpy", "Scarab", "Behemoth" }
 
----@class HullLadderEntry
+---@class (exact) HullLadderEntry
 ---@field id? integer
 ---@field name string
 ---@field class? string
@@ -28,12 +28,12 @@ local LADDER_NAMES = { "Imp", "Harpy", "Scarab", "Behemoth" }
 ---@field miningRate number
 ---@field warpSpool number
 
----@class HullUpgradeMilestone
+---@class (exact) HullUpgradeMilestone
 ---@field name string
 ---@field hour number
 ---@field cost number
 
----@class HullUpgradesActor : EconomySimActor
+---@class (exact) HullUpgradesActor : EconomySimActor
 ---@field name string
 ---@field ladder HullLadderEntry[]
 ---@field tier integer

@@ -89,7 +89,7 @@ local function test(name, fn)
     end
 end
 
----@class MockStationEntity : Entity
+---@class (exact) MockStationEntity : Entity
 ---@field marketRefreshedAt number
 
 ---@return MockStationEntity

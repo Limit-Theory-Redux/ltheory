@@ -24,7 +24,7 @@
   Exit status 1 on any assertion failure.
 ------------------------------------------------------------------------------]]
 
----@class MockTransform
+---@class (exact) MockTransform
 ---@field cx number
 ---@field cy number
 ---@field cz number
@@ -33,13 +33,13 @@
 ---@field index integer
 ---@field world { m: number[] }
 
----@class MockSceneItem
+---@class (exact) MockSceneItem
 ---@field index integer
 ---@field mesh Mesh
 ---@field material MaterialInstance
 ---@field entity MockEntity
 
----@class MockSceneList
+---@class (exact) MockSceneList
 ---@field transformCount integer
 ---@field itemCount integer
 ---@field transforms MockTransform[]
@@ -69,7 +69,7 @@
 ---@field getRigidBody fun(): MockRigidBody
 ---@field getScale fun(): number
 
----@class MockEntity
+---@class (exact) MockEntity
 ---@field id integer
 ---@field _rend RenderComponent
 ---@field _rbc MockRigidBodyComponent|nil

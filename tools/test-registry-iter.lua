@@ -64,7 +64,7 @@ dofile(repoRoot .. "/script/Core/Util/TableLengthMetamethod.lua")
 local Registry  = require("Core.ECS.Registry")
 local Component = require("Core.ECS.Component")
 
----@class TestTagComponent : Component
+---@class (exact) TestTagComponent : Component
 ---@field tag integer|string
 
 ---@param name string

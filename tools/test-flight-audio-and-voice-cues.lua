@@ -197,8 +197,11 @@ HeadlessEnv.setPreload("Shared.Registries.Items", function()
 end)
 local oreItem = { id = 1, name = "Iron Ore", displayName = "Iron Ore" }
 local metalItem = { id = 2, name = "Iron", displayName = "Iron" }
----@class MockHold
+---@class (exact) MockHold
 ---@field counts table<integer, number>
+---@field count fun(self: MockHold, id: integer): number
+---@field remove fun(self: MockHold, id: integer, n: number): number
+---@field add fun(self: MockHold, id: integer, n: number)
 local mockHold = {
     counts = { [1] = 20, [2] = 0 },
     ---@param self MockHold
@@ -283,7 +286,7 @@ end
 --------------------------------------------------------------------------------
 -- 1. All 14 AbilitySystem handlers emit registered FeedbackCue events
 --------------------------------------------------------------------------------
----@class MockPos
+---@class (exact) MockPos
 ---@field x number
 ---@field y number
 ---@field z number

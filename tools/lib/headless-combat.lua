@@ -11,7 +11,8 @@
 
 local HeadlessCombat = {}
 
----@class HeadlessVec3
+---@class (exact) HeadlessVec3
+---@field __index? HeadlessVec3
 ---@field x number
 ---@field y number
 ---@field z number
@@ -21,7 +22,8 @@ local HeadlessCombat = {}
 ---@field dot fun(self: HeadlessVec3, o: HeadlessVec3): number
 ---@field cross fun(self: HeadlessVec3, o: HeadlessVec3): HeadlessVec3
 
----@class HeadlessQuat
+---@class (exact) HeadlessQuat
+---@field __index? HeadlessQuat
 ---@field x number
 ---@field y number
 ---@field z number
@@ -32,12 +34,12 @@ local HeadlessCombat = {}
 ---@field getRight fun(self: HeadlessQuat): Vec3f
 ---@field inverse fun(self: HeadlessQuat): HeadlessQuat
 
----@class HeadlessCombatOpts
+---@class (exact) HeadlessCombatOpts
 ---@field repoRoot? string
 ---@field quietWarn? boolean
 ---@field stubPhysics? boolean
 
----@class MockShipOpts
+---@class (exact) MockShipOpts
 ---@field name? string
 ---@field pos? { x: number, y: number, z: number }
 ---@field radius? number
@@ -54,20 +56,20 @@ local HeadlessCombat = {}
 ---@field flownByPlayer? boolean
 ---@field mounts? { mountId: string, sizeClass: string, weaponId?: string|integer }[]
 
----@class MockGameOpts
+---@class (exact) MockGameOpts
 ---@field seed? integer
 ---@field simTime? number
 ---@field currentSystemId? integer
 ---@field playerShip? Entity
 ---@field world? HeadlessPhysicsWorld
 
----@class MockGameMessage
+---@class (exact) MockGameMessage
 ---@field kind string
 ---@field title? string
 ---@field text string
 ---@field color? number[]
 
----@class HeadlessMockGame
+---@class (exact) HeadlessMockGame
 ---@field seed integer
 ---@field simTime number
 ---@field currentSystemId integer
@@ -86,16 +88,16 @@ local HeadlessCombat = {}
 ---@field alert fun(self: HeadlessMockGame, title: string, text: string, color?: number[])
 ---@field shipPosition fun(self: HeadlessMockGame): Position|nil
 
----@class HeadlessEntityFactory
+---@class (exact) HeadlessEntityFactory
 ---@field Create fun(name: string, ...: Component): Entity
 
----@class HeadlessPhysicsComponents
+---@class (exact) HeadlessPhysicsComponents
 ---@field Density DensityComponent
 ---@field Mass MassComponent
 ---@field RigidBody RigidBodyComponent
 ---@field Transform TransformComponent
 
----@class HeadlessCombatEnv
+---@class (exact) HeadlessCombatEnv
 ---@field repoRoot string
 ---@field HeadlessEnv table<string, unknown>
 ---@field World HeadlessWorldEnv
@@ -120,7 +122,7 @@ local function defaultRepoRoot()
     return thisFile:match("^(.*)[/\\]tools[/\\]lib[/\\]headless%-combat%.lua$") or "."
 end
 
----@class HeadlessVec3
+---@class (exact) HeadlessVec3
 local VecMT = {}
 VecMT.__index = VecMT
 
@@ -180,7 +182,7 @@ function VecMT:__unm()
     return setmetatable({ x = -self.x, y = -self.y, z = -self.z }, VecMT) --[[@as HeadlessVec3]]
 end
 
----@class HeadlessQuat
+---@class (exact) HeadlessQuat
 local QuatMT = {}
 QuatMT.__index = QuatMT
 
@@ -418,7 +420,7 @@ function HeadlessCombat.setup(opts)
         )
 
         if shipOpts.mounts then
-            ---@class HeadlessMockTurretComponent
+            ---@class (exact) HeadlessMockTurretComponent
             ---@field mountId string
             ---@field mountSizeClass string|integer|nil
             ---@field weaponId string|integer|nil

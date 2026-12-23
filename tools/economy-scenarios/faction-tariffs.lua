@@ -18,14 +18,14 @@ local FactionTariffs = {
     multiSeedColumn = "tariffs",
 }
 
----@class FactionTariffsRepStub
+---@class (exact) FactionTariffsRepStub
 ---@field standings table<string, number>
 ---@field modify fun(self: FactionTariffsRepStub, faction: string, delta?: number)
 ---@field get fun(self: FactionTariffsRepStub, faction: string): number
 ---@field set? fun(self: FactionTariffsRepStub, faction: string, val: number)
 ---@field isHostile fun(self: FactionTariffsRepStub, faction: string): boolean
 
----@class FactionTariffsActor : EconomySimActor
+---@class (exact) FactionTariffsActor : EconomySimActor
 ---@field name string
 ---@field rep FactionTariffsRepStub
 ---@field polityId string
