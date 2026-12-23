@@ -134,7 +134,7 @@ wisps and clumps, white-hot where thickest. It behaves as gas in vacuum: nothing
 it, so there are no eddies; every part flies straight out from the path at a steady speed (`width`,
 widening by `spread` over its life) and the whole pattern widens with it, keeping its shape; its wisps
 erode into ever sparser threads and it fades out. In the drive's
-colours in empty space, it brightens and takes the colour of a local nebula cloud
+colours in empty space, it brightens and takes the colour of a local dust cloud
 (`NebulaCloudSystem`) it runs through, sampled at its ends and middle. Each noise scale gives way to
 its mean once its cells are smaller than a pixel, and a far ribbon stays `minWidth` of its distance
 across, so it never shimmers. Its depth is worked out per pixel (the ribbon reaches from beside

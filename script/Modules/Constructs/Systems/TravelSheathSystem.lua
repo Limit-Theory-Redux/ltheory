@@ -289,29 +289,23 @@ end
 local shader, DrawBlock
 local pathMesh, pathShader, PathBlock
 
--- The nebula's density and colour at camera-relative (x, y, z): the local clouds' blobs near the
--- eye (RenderCoreSystem.nebulaBlobs), each with its cloud's soft profile
--- (NebulaCloudComponent.blobProfile), the carving ones taking theirs away.
+-- What the grains of the dust clouds send on of the light (include/dust_cloud's `dustGrain`).
+local DUST_R, DUST_G, DUST_B = 0.62, 0.60, 0.57
+
+-- The dust clouds' colour and density at camera-relative (x, y, z) (RenderCoreSystem.dustClouds), each
+-- by its body without its threads.
 ---@return number r, number g, number b, number density
-local function nebulaAt(x, y, z)
-    local blobs = RenderCoreSystem.nebulaBlobs
-    if not blobs or not blobs[1] then return 0, 0, 0, 0 end
-    local sum, r, g, b, keep = 0, 0, 0, 0, 1
-    for i = 1, #blobs do
-        local o = blobs[i]
-        local w = NebulaCloudComponent.blobProfile(x - o.x, y - o.y, z - o.z, o.radii)
-        if w > 0 then
-            if o.density > 0 then
-                local d = w * o.density
-                sum, r, g, b = sum + d, r + o.color.x * d, g + o.color.y * d, b + o.color.z * d
-            else
-                keep = keep * (1 - math.min(1, -o.density) * w)
-            end
-        end
+local function dustAt(x, y, z)
+    local clouds = RenderCoreSystem.dustClouds
+    if not clouds or not clouds[1] then return 0, 0, 0, 0 end
+    local sum = 0
+    for i = 1, #clouds do
+        local c = clouds[i]
+        sum = sum + c.shape.depth * NebulaCloudComponent.coverAt(c.shape, c.xAxis, c.yAxis, c.zAxis,
+            x - c.x, y - c.y, z - c.z)
     end
-    if sum <= 0 then return 0, 0, 0, 0 end
-    local amount = (1 - math.exp(-sum)) * keep
-    return r / sum * amount, g / sum * amount, b / sum * amount, amount
+    local amount = 1 - math.exp(-sum)
+    return DUST_R * amount, DUST_G * amount, DUST_B * amount, amount
 end
 
 ---Draws the drive paths near the eye (DriveTraceSystem) as soft ribbons, added to the picture at the
@@ -382,7 +376,7 @@ function TravelSheathSystem:renderPaths()
                 u[12], u[13], u[14], u[15] = t.shipId % 997, 0, 0, 0
                 for j = 0, 2 do
                     local along = -back + span * j * 0.5
-                    local nr, ng, nb, na = nebulaAt(dx + ax * along, dy + ay * along, dz + az * along)
+                    local nr, ng, nb, na = dustAt(dx + ax * along, dy + ay * along, dz + az * along)
                     local o = 16 + j * 4
                     u[o], u[o + 1], u[o + 2], u[o + 3] = nr, ng, nb, na
                 end
