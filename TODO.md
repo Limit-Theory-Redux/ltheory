@@ -84,6 +84,20 @@ In order: each step builds on the one before.
 
 ## 2. Performance
 
+- [ ] **Stutter in the first 10 s of a new game** *(earmarked; performance work is on hold)*.
+      Measured 2026-12-24 at `dc55c789d` on a Windows PC, two new games from the menu, 90 s each:
+      worst frame about 150 ms on entering the game, 60-80 ms in the first 10 s, then mostly
+      13-28 ms. Not known: how much of it is the garbage collector and how much is spawning,
+      shader or texture work. Start with `HitchRecorder`, whose `gc step` mark tells them apart.
+      What is known of the collector (`Application:onPostRender`, `script/States/Application.lua`):
+      - "GC is behind the allocation rate" is logged once per new game, behind the loading screen,
+        while the star system is built (heap peaks at 56-62 MB, 1.5-2.2x its margin, stepping
+        24-35 ms a frame). It catches up before play (28-29 MB) and does not come back.
+      - In play the heap stays at 26-46 MB, with 1-2 whole collection cycles a second, so the
+        game allocates steadily; the hot paths listed below are the likely sources. No sign of a
+        leak, but 90 s is too short to rule out a slow one.
+      - Things to try: a full collect behind the loading screen just before it lifts, and fewer
+        allocations while the system is built.
 - [ ] **WeaponSystem Lua hot path follow-up:** add a batched per-battery line-of-sight call, and
       re-profile a Lawless combat scene to record the new numbers (`doc/engine/lua-workers.md`,
       step plan A; L1 in `doc/engine/parallel-recording.md`).
