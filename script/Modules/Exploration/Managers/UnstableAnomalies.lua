@@ -1,5 +1,6 @@
 local ffi = require("ffi")
 local StarHazard = require("Modules.Exploration.Managers.StarHazard")
+local CombatLog = require("Modules.Constructs.Systems.CombatLog")
 local Registry = require("Core.ECS.Registry")
 local PhysicalEntity = require("Modules.PhysicalEntity")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -814,11 +815,18 @@ function UnstableAnomalies:enter(game, anom)
     local risk = UnstableAnomalies.transitRisk(anom)
     if risk > 0 and math.random() < risk and not game.debugGod then
         local CoreComponents = require("Modules.Core.Components")
-        local health = game.playerShip and game.playerShip:get(CoreComponents.Health)
+        local ship = game.playerShip
+        local health = ship and ship:get(CoreComponents.Health)
         local hit = 0
         if health then
+            local hp = health:getCurrentHealth()
             hit = health:getMaxHealth() * Config.game.anomalies.damage
-            health:setCurrentHealth(math.max(1, health:getCurrentHealth() - hit))
+            local nextHp = math.max(1, hp - hit)
+            health:setCurrentHealth(nextHp)
+            local applied = hp - nextHp
+            if applied > 0 and ship then
+                CombatLog:reportHazard(ship, "Rough transit", applied, applied, false, game.simTime)
+            end
         end
         FeedbackCue.emit("anomaly_rough_transit", hit > 0 and hit or nil)
         game:notify("Rough transit: the anomaly's collapse tore at the hull.", { 1.0, 0.4, 0.35 })

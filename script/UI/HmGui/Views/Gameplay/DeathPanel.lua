@@ -95,6 +95,10 @@ local function beginCard(dead, fade)
         Gui:text("by ", E.font(15), faded(C.sub, fade))
         -- Plain, as in the recorder and the nemesis line (the HUD quotes callsigns)
         Gui:text((dead.killer:gsub("^'(.*)'$", "%1")), E.font(15, "medium"), faded(C.textBright, fade))
+    elseif dead.cause then
+        sep()
+        Gui:text("by ", E.font(15), faded(C.sub, fade))
+        Gui:text(dead.cause:lower(), E.font(15, "medium"), faded(C.textBright, fade))
     end
     if dead.system then
         sep()

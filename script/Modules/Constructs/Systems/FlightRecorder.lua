@@ -10,6 +10,7 @@
 ---@field incoming boolean the player's ship was hit (else it hit someone)
 ---@field attacker string|nil who fired, as the player knows them
 ---@field weapon string|nil
+---@field hazard string|nil environmental hazard name (when not weapon fire)
 ---@field damage number before shields
 ---@field shield number|nil the ship's shields after the hit, 0..1 (nil: none fitted)
 ---@field hull number the ship's hull after the hit, 0..1
@@ -83,19 +84,28 @@ function FlightRecorder:hit(now, hit)
         return
     end
     self.taken = self.taken + math.max(0, hit.damage)
-    local who = hit.attacker or "Unknown contact"
-    local last = self.seen[who]
-    if not last or now - last >= FlightRecorder.FIGHT_GAP then
-        self:line(now, string.format("%s opens fire", who), hit.weapon)
+    local detail = hit.weapon or hit.hazard
+    if hit.hazard then
+        local last = self.seen[hit.hazard]
+        if not last or now - last >= FlightRecorder.FIGHT_GAP then
+            self:line(now, hit.hazard, nil)
+        end
+        self.seen[hit.hazard] = now
+    else
+        local who = hit.attacker or "Unknown contact"
+        local last = self.seen[who]
+        if not last or now - last >= FlightRecorder.FIGHT_GAP then
+            self:line(now, string.format("%s opens fire", who), hit.weapon)
+        end
+        self.seen[who] = now
     end
-    self.seen[who] = now
     if hit.killed then
-        self:line(now, "Hull breach", hit.weapon, true)
+        self:line(now, "Hull breach", detail, true)
         return
     end
     if hit.shield then
         if self.shieldsUp and hit.shield <= 0 then
-            self:line(now, "Shields down", hit.weapon)
+            self:line(now, "Shields down", detail)
         end
         self.shieldsUp = hit.shield > 0
     end
@@ -105,12 +115,12 @@ function FlightRecorder:hit(now, hit)
     end
     if mark then
         self.hullMark = mark
-        self:line(now, string.format("Hull %d%%", math.floor(hit.hull * 100 + 0.5)), hit.weapon)
+        self:line(now, string.format("Hull %d%%", math.floor(hit.hull * 100 + 0.5)), detail)
     end
 end
 
---- What the death screen shows, the ship lost at `now`; nil when no fight
---- led up to it (a collision, a star).
+--- What the death screen shows, the ship lost at `now`; nil when nothing
+--- was recorded leading up to it.
 ---@param now number
 ---@return FlightRecorderSummary|nil
 function FlightRecorder:summary(now)

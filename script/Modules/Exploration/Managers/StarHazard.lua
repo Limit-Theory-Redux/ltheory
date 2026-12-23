@@ -1,7 +1,11 @@
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local CombatLog = require("Modules.Constructs.Systems.CombatLog")
 local ShipVoice = require("Shared.Audio.ShipVoice")
+
+local REPORT_INTERVAL = 0.5
+local HULL_THRESHOLDS = { 0.75, 0.5, 0.25 }
 
 --- A star burns what flies too close (Config.game.starHazard): within
 --- `outer` of its radius its radiation drains the shields, then the hull,
@@ -11,12 +15,18 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 ---@field warnTimer number
 ---@field bannered string|nil The warning shown as a banner this time in the heat: "high", "critical" or nil
 ---@field heat number how hard it is burning now, 0..1 (the HUD may read it)
+---@field reportTimer number
+---@field pendingDamage number
+---@field pendingHullDamage number
 ---@field heatAt fun(game: Meridian, pos: Position|nil): number, number
 ---@field keepOut fun(game: Meridian|nil, pos: { x: number, y: number, z: number }): { x: number, y: number, z: number }
 local StarHazard = {
     warnTimer = 0,
     bannered = nil,
     heat = 0,
+    reportTimer = 0,
+    pendingDamage = 0,
+    pendingHullDamage = 0,
 }
 
 --- Where the star is and how big. Its size is its transform's scale
@@ -90,6 +100,9 @@ function StarHazard:update(game, dt)
     if heat <= 0 then
         self.warnTimer = 0
         self.bannered = nil
+        self.reportTimer = 0
+        self.pendingDamage = 0
+        self.pendingHullDamage = 0
         return
     end
     local cfg = Config.game.starHazard
@@ -98,12 +111,46 @@ function StarHazard:update(game, dt)
     local defense = ship:get(ConstructComponents.Defense)
     local health = ship:get(CoreComponents.Health)
     local shield = defense and defense:getCurrentShield() or 0
+    local damage, hullDamage = 0, 0
+    local shieldBroke, hullCrossed, killed = false, false, false
     if defense and shield > 0 then
         local drain = cfg.shieldDrain * defense:getMaxShield() * heat * dt
-        defense:setCurrentShield(math.max(0, shield - drain))
+        local nextShield = math.max(0, shield - drain)
+        defense:setCurrentShield(nextShield)
+        damage = shield - nextShield
+        shieldBroke = nextShield <= 0
     elseif health then
-        local burn = cfg.hullBurn * health:getMaxHealth() * heat * dt
-        health:setCurrentHealth(math.max(0, health:getCurrentHealth() - burn))
+        local hp = health:getCurrentHealth()
+        local maxHp = health:getMaxHealth()
+        local burn = cfg.hullBurn * maxHp * heat * dt
+        local nextHp = math.max(0, hp - burn)
+        health:setCurrentHealth(nextHp)
+        damage = hp - nextHp
+        hullDamage = damage
+        killed = hp > 0 and nextHp <= 0
+        if maxHp > 0 and not killed then
+            local prevFrac = hp / maxHp
+            local nextFrac = nextHp / maxHp
+            for _, th in ipairs(HULL_THRESHOLDS) do
+                if prevFrac > th and nextFrac <= th then
+                    hullCrossed = true
+                    break
+                end
+            end
+        end
+    end
+
+    if damage > 0 or killed then
+        self.pendingDamage = self.pendingDamage + damage
+        self.pendingHullDamage = self.pendingHullDamage + hullDamage
+        self.reportTimer = self.reportTimer - dt
+        if killed or shieldBroke or hullCrossed or self.reportTimer <= 0 then
+            CombatLog:reportHazard(ship, "Stellar radiation", self.pendingDamage, self.pendingHullDamage, killed,
+                game.simTime)
+            self.pendingDamage = 0
+            self.pendingHullDamage = 0
+            self.reportTimer = REPORT_INTERVAL
+        end
     end
 
     self.warnTimer = self.warnTimer - dt

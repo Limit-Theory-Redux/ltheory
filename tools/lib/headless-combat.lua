@@ -348,7 +348,12 @@ function HeadlessCombat.setup(opts)
         end
     end)
     HeadlessEnv.setPreload("Modules.Constructs.Systems.CombatLog", function()
-        return { report = function() end }
+        return {
+            report = function() end,
+            reportHazard = function() end,
+            getLastCause = function() return nil end,
+            getLastAttacker = function() return nil end,
+        }
     end)
 
     -- Real ECS, components, definitions, and registries

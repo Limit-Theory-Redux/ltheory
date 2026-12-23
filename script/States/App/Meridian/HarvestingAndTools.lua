@@ -2137,6 +2137,7 @@ end
 --- in quick succession (a beam's ticks, a burst) are added up into one line.
 ---@param event CombatLogEvent CombatLog's
 function Meridian:battleText(event)
+    if event.hazard then return end
     local ship = self.playerShip
     if not ship or not event.target then return end
     local outgoing = event.attacker and event.attacker.id == ship.id

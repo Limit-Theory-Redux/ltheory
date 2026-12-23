@@ -264,6 +264,7 @@
 ---@class (exact) MeridianPlayerDeath
 ---@field time number seconds since
 ---@field killer string|nil
+---@field cause string|nil environmental hazard cause when not killed by a ship
 ---@field hudWasHidden boolean|nil
 ---@field lostVouchers integer|nil
 ---@field nemesis string|nil the bounty target that did it, and what it became
@@ -1010,6 +1011,7 @@ function Meridian:onCombatHit(event)
     if self.playerShip and (event.attacker == self.playerShip or event.target == self.playerShip) then
         HudFocus.wake()
         self:recordHit(event)
+        if event.hazard then return end
         local isHull = (event.hullDamage or 0) > 0.5
         local incoming = event.target == self.playerShip
         local hitPos = entityWorldPos(incoming and event.attacker or event.target)
@@ -1070,6 +1072,7 @@ function Meridian:recordHit(event)
         -- A callsign's quotes ('Crooked Nettle') are for the HUD, not the record
         attacker = incoming and event.attacker and (self:contactName(event.attacker):gsub("^'(.*)'$", "%1")) or nil,
         weapon = event.weapon,
+        hazard = event.hazard,
         damage = event.damage or 0,
         shield = shield,
         hull = hull,

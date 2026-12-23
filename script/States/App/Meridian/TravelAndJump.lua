@@ -812,16 +812,21 @@ function Meridian:enterDeath()
     -- Whatever was being asked (fire on them? turn them hostile?) no longer stands
     self.confirmation = nil
     local ship = assert(self.playerShip, "only a ship can be destroyed")
-    local attacker = CombatLog:getLastAttacker(ship)
+    local now = self.simTime or 0
+    local lastCause = CombatLog:getLastCause(ship, now)
+    local attacker = lastCause and lastCause.attacker or nil
     local killer = attacker and self:contactName(attacker) or nil
+    local cause = (not attacker) and lastCause and lastCause.hazard or nil
     ---@type MeridianPlayerDeath
     local dead = {
         time = 0,
         killer = killer,
+        cause = cause,
         hudWasHidden = self.hudHidden,
     }
     self.playerDead = dead
-    Log.Info("The player's ship was destroyed%s", killer and (" by " .. killer) or "")
+    local attribution = killer or (cause and cause:lower())
+    Log.Info("The player's ship was destroyed%s", attribution and (" by " .. attribution) or "")
     -- The vouchers aboard go with it; a bounty target that did it remembers
     dead.lostVouchers = BountyBoard:loseVouchers()
     local killerRecord = attacker and self.npcs and self.npcs:recordOf(attacker)

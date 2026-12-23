@@ -7,6 +7,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local RenderingComponents = require("Modules.Rendering.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
+local CombatLog = require("Modules.Constructs.Systems.CombatLog")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Items = require("Shared.Registries.Items")
@@ -88,6 +89,9 @@ local Primitive = require("Shared.Gen.Primitive")
 ---@field clock number
 ---@field radWarnTimer number
 ---@field radSafeSaid boolean whether the "outer band is safe" note was given since entering
+---@field radReportTimer number
+---@field radPendingDamage number
+---@field radPendingHull number
 ---@field siphonVisualEntity Entity|nil
 ---@field gasVisualParams fun(entity: Entity): number, number, number, number
 local ResourceZones = {
@@ -98,6 +102,9 @@ local ResourceZones = {
     clock = 0,
     radWarnTimer = 0,
     radSafeSaid = false,
+    radReportTimer = 0,
+    radPendingDamage = 0,
+    radPendingHull = 0,
     siphonVisualEntity = nil,
 }
 
@@ -1161,20 +1168,56 @@ function ResourceZones:update(game, dt)
         local radZone, _, heat = self:activeRadiationZone(shipPos)
         if radZone then
             local rc = cfg().radiation
-            local defense = game.playerShip and game.playerShip:get(ConstructComponents.Defense)
-            local health = game.playerShip and game.playerShip:get(CoreComponents.Health)
+            local ship = game.playerShip
+            local defense = ship and ship:get(ConstructComponents.Defense)
+            local health = ship and ship:get(CoreComponents.Health)
             -- How far into the burning core: 0 anywhere in the safe outer band
             local burning = math.max(0, (heat - rc.safeHeat) / (1 - rc.safeHeat))
             local shieldLeft = defense and defense:getCurrentShield() or 0
-            if burning > 0 then
+            if burning > 0 and ship then
                 local drain = rc.shieldDrain * (burning ^ 1.4) * dt
+                local damage, hullDamage = 0, 0
+                local shieldBroke, hullCrossed = false, false
                 if defense and shieldLeft > 0 then
-                    defense:setCurrentShield(math.max(0, shieldLeft - drain))
+                    local nextShield = math.max(0, shieldLeft - drain)
+                    defense:setCurrentShield(nextShield)
+                    damage = shieldLeft - nextShield
+                    shieldBroke = nextShield <= 0
                 elseif health then
                     local burn = rc.hullBurn * burning * dt
                     local hp = health:getCurrentHealth()
-                    health:setCurrentHealth(math.max(1, hp - burn))
+                    local maxHp = health:getMaxHealth()
+                    local nextHp = math.max(1, hp - burn)
+                    health:setCurrentHealth(nextHp)
+                    damage = hp - nextHp
+                    hullDamage = damage
+                    if maxHp > 0 then
+                        local prevFrac = hp / maxHp
+                        local nextFrac = nextHp / maxHp
+                        for _, th in ipairs({ 0.75, 0.5, 0.25 }) do
+                            if prevFrac > th and nextFrac <= th then
+                                hullCrossed = true
+                                break
+                            end
+                        end
+                    end
                 end
+                if damage > 0 then
+                    self.radPendingDamage = self.radPendingDamage + damage
+                    self.radPendingHull = self.radPendingHull + hullDamage
+                    self.radReportTimer = self.radReportTimer - dt
+                    if shieldBroke or hullCrossed or self.radReportTimer <= 0 then
+                        CombatLog:reportHazard(ship, "Cosmic radiation", self.radPendingDamage,
+                            self.radPendingHull, false, game.simTime)
+                        self.radPendingDamage = 0
+                        self.radPendingHull = 0
+                        self.radReportTimer = 0.5
+                    end
+                end
+            else
+                self.radReportTimer = 0
+                self.radPendingDamage = 0
+                self.radPendingHull = 0
             end
             self.radWarnTimer = self.radWarnTimer - dt
             if burning <= 0 then
@@ -1199,6 +1242,9 @@ function ResourceZones:update(game, dt)
         else
             self.radWarnTimer = 0
             self.radSafeSaid = false
+            self.radReportTimer = 0
+            self.radPendingDamage = 0
+            self.radPendingHull = 0
         end
     end
 
