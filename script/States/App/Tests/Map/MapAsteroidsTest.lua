@@ -289,6 +289,16 @@ local function flyThere(what, spawnsLater)
         if not self:check(entity ~= nil, "%s: the rock is an entity now", what) then return self:finish() end
         local fr = entity:get(CelestialComponents.FieldRock)
         self:check(fr:getIndex() == self.index and fr:getField().id == self.field.id, "%s: that same rock", what)
+        -- As the sensors and the labels in space list it.
+        local listed
+        for _, item in ipairs(AsteroidFieldSystem:getSpawnedEntities()) do
+            if item.entity.id == entity.id then listed = item end
+        end
+        self:check(listed ~= nil and listed.label == map.selected.entry.label, "%s: under the name it was picked by (%s)", what,
+            listed and listed.label or "none")
+        local at, size = bodyOf(entity):getPos(), bodyOf(entity):getScale()
+        self:check(at:distance(p) < 0.01 and math.abs(size - rock.scale) < rock.scale * 0.01,
+            "%s: where the map has it, and as large (%.4f units off, scale %.3f of %.3f)", what, at:distance(p), size, rock.scale)
         self:check(not self.mismatch, "%s: the target was the entity whenever there was one", what)
         self.mismatch = nil
         self.restFrom, self.letGoAt = nil, Engine:getTime()
