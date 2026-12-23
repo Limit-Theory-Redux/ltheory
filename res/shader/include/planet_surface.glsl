@@ -1,7 +1,8 @@
 /* -- A planet's or moon's surface ---------------------------------------------------
    The body of material/planet (the far body) and material/planet_terrain (its terrain's patches): a
    material includes `fragment` first, then defines `planetSunShadow(p, N, L)` (how much of the star's light
-   reaches the camera-relative point `p`, of normal `N`, past what stands in its way), then this.
+   reaches the camera-relative point `p`, of normal `N`, past what stands in its way), then this. With
+   `PLANET_ROCK_SHADE` defined it has included terrain_rock_shade as well, and the ground lies in its rocks' shade.
 ----------------------------------------------------------------------------- */
 
 #include deferred
@@ -19,7 +20,6 @@
 #include draw_block
 #include planet_ring
 #include space_fog
-#include planet_light
 
 // Per-draw values of the group-2 draw block (see MaterialDefs.lua).
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
@@ -36,42 +36,11 @@
 #define terrainRadiusM (drawUser[5].y)    // the planet's radius in metres (the ground's real sizes)
 
 #include planet_material
+#include planet_weather
 #include city_lights
+#include planet_shade
 
-// The sunlight left past the planet's ring: the ray from this point toward the
-// sun against the ring plane, through the ring's optical depth where it hits
-// (the dark bands a ring lays across its planet).
-float ringTransmittance(vec3 p, vec3 L) {
-  if (ringOuter <= 0.0) return 1.0;
-  vec3 n = normalize(ringNormal);
-  float Ln = dot(L, n);
-  if (abs(Ln) < 1e-4) return 1.0;
-  float t = -dot(p, n) / Ln;
-  if (t <= 0.0) return 1.0;
-  float x = (length(p + L * t) - ringInner) / (ringOuter - ringInner);
-  if (x <= 0.0 || x >= 1.0) return 1.0;
-  ringSeedBits = floatBitsToUint(ringSeed);
-  float fine;
-  float tau = opticalDepth(x, 0.002, ringStructureSalt(), fine) * ringDepth;
-  // The same slant floor as the ring's own lighting (it has a thickness).
-  return exp(-tau / sqrt(Ln * Ln + 0.04));
-}
-
-// Albedo to the light the planet's pixels are drawn at, under its star's full light.
-const float kExposure = 1.5;
 const vec3 kIce = vec3(0.78, 0.8, 0.84);
-
-// The share of a roughly normal field below its level: where a cover's edge sits (as gen/planet).
-float levelFor(float share) {
-  return planetSeaLevel(share);
-}
-
-// A direction turned about the planet's axis by `angle` (winds: the clouds and a giant's bands
-// drift along the latitudes).
-vec3 turned(vec3 p, float angle) {
-  float c = cos(angle), s = sin(angle);
-  return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
-}
 
 // How bright a settlement's centre is at night (the bloom and the tone map carry a metropolis's core).
 const float kCityGlow = 1.4;
@@ -86,57 +55,6 @@ float aaStep(float edge, float aa, float x) {
   return saturate((x - edge) / max(2.0 * aa, 1e-6) + 0.5);
 }
 
-// The ash over `p` from the active volcanoes at time `t`: x its density, y how much of it its vent lights
-// from below; `fine` (0..1) adds its finer billows. Under air, a column over each vent blown downwind into
-// a plume that widens and billows; under none, an umbrella that falls back round the vent. Each eruption
-// waxes and wanes on its own.
-vec2 ashAt(vec3 p, float t, float fine) {
-  vec2 ash = vec2(0.0);
-  int n = volcanoCount(volcanoes);
-  for (int i = 0; i < kVolcanoes; ++i) {
-    if (i >= n) break;
-    vec4 v = volcanoAt(i, seed);
-    if (dot(p, v.xyz) < 0.93) continue;
-    vec2 l = volcanoLocal(p, v.xyz);
-    float salt = float(i) * 3.7;
-    float pulse = 0.6 + 0.4 * sin(t * 0.02 + salt * 1.9);
-    float vent = exp(-dot(l, l) / pow2(0.25 * v.w));
-    float plume;
-    if (air > 0.02) {
-      // The prevailing wind, east or west, turned a little at each vent.
-      float wind = (noise(vec4(v.xyz, seed + 5.0)) > 0.5 ? 0.0 : PI)
-                 + 0.6 * (noise(vec4(v.xyz, seed + 6.0)) - 0.5);
-      vec2 dir = vec2(cos(wind), sin(wind));
-      float x = dot(l, dir), y = dot(l, vec2(-dir.y, dir.x));
-      float reach = 0.15 + 0.3 * pulse;
-      float width = 0.25 * v.w + 0.4 * max(x, 0.0);
-      float along = smoothstep(-0.2 * v.w, 0.2 * v.w, x) * pow(saturate(1.0 - x / reach), 1.5);
-      vec3 q = vec3((x - t * 0.0004) / max(width, 1e-3) * 1.5, y / max(width, 1e-3) * 1.5, salt);
-      float billow = 0.6 * smoothNoise(q * 2.0) + 0.4 * smoothNoise(q * 5.0 + 7.0);
-      // Its finer billows, where the pixel is small enough to hold them.
-      if (fine > 0.0) billow += fine * 0.25 * gradNoise(q * 14.0, uint(i) + 100u);
-      plume = along * exp(-pow2(y / width)) * (0.8 + 1.4 * billow);
-    } else {
-      float r = length(l) / (v.w * (0.9 + 0.5 * pulse));
-      plume = 0.6 * exp(-pow2((r - 1.0) / 0.18)) + 0.3 * (1.0 - smoothstep(0.0, 1.0, r));
-    }
-    ash.x = max(ash.x, saturate((plume + vent) * (0.4 + 0.6 * pulse)));
-    ash.y = max(ash.y, vent * pulse);
-  }
-  return ash;
-}
-
-// The cloud cover's density at `p`, of `amount` (0..1): two layers of the cloud field, drifting at
-// their own speeds.
-float cloudDensity(vec3 p, float t, float amount) {
-  float lat = asin(clamp(p.y, -1.0, 1.0));
-  float wind = 0.6 + 0.4 * cos(lat * 6.0);
-  float a = texture(surface, turned(p, wind * t * 0.0012)).z;
-  float b = texture(surface, turned(p.zyx * vec3(1.0, 1.0, -1.0), wind * t * 0.0007)).z;
-  float field = 0.7 * a + 0.3 * b;
-  float level = levelFor(1.0 - amount);
-  return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, amount);
-}
 
 // A pixel's footprint over the terrain's mesh (radians over the planet) where it faces `nWorld`: its size at its
 // distance, the mean (geometric) of its width and its length stretched by a slanting view, so detail fades on
@@ -174,7 +92,9 @@ void main() {
     float shadow = 1.0;   // its clouds' and mountains' shadow
     float cloudAmount = clouds; // its cloud cover here: its climate's (`cloudiness`), else its look's
     vec3 cityLight = vec3(0.0); // its settlements' lights here
-    float skyView = 0.0;  // how much of the sky the ground sees (terrain under air)
+    float skyView = 0.0;  // how much of the sky the ground sees; the rest of its view is ground (terrain)
+    float groundUp = 0.0; // how high its ground stands over the sea's level, as the terrain's mesh has it (radii)
+    float broadShadow = 1.0; // the shadow of its clouds and ash, which lies on the ground round it as well
     vec3 water = vec3(0.0);           // the sea's colour beneath its surface
     float meshAltM = 1e9;             // on the terrain's mesh, its altitude over the sea's level (metres)
     PlanetPoint pp = planetPoint(n0); // the point, precisely on the terrain's mesh (below)
@@ -207,12 +127,14 @@ void main() {
         float h1 = texture(surface, normalize(n0 + e * t1)).x;
         float h2 = texture(surface, normalize(n0 + e * t2)).x;
         float floorH = ocean > 0.0 ? 0.5 : 0.0;
+        groundUp = (max(h, floorH) - 0.5) * 0.012 * relief * heightMult * kPlanetTerrainRelief;
         vec2 grad = vec2(max(h1, floorH) - max(h, floorH), max(h2, floorH) - max(h, floorH)) / e;
         float foot = terrainMesh ? groundFootprint(N) : length(fwidth(n0));
         // The eye's height over the ground sets how far its relief is exaggerated.
         float share = planetReliefShare(max(length(origin), rPlanet) / rPlanet - 1.0);
         float k = 0.012 * relief * heightMult * share;
-        PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
+        PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands,
+                                         earthRadii);
         // On the terrain's mesh, the point precisely: the patch's centre and the direction's offset from it,
         // from the small place alone (the centre's high part stands in for it where only small quantities
         // are multiplied by it), however fine the detail.
@@ -253,7 +175,10 @@ void main() {
         }
         vec3 nb = normalize(nLocal - k * (grad.x * t1 + grad.y * t2));
         Nb = normalize(mat3(mWorldIT) * nb);
-        skyView = 0.6 + 0.4 * dot(nb, n0);
+        // A plane tilted by an angle sees the sky over (1 + cos) / 2 of its view, ground over the rest; on the
+        // terrain's mesh, no more than the terrain round it leaves (gen/terrain_sky): a hollow sees less.
+        skyView = 0.5 + 0.5 * dot(nb, n0);
+        if (terrainMesh) skyView = min(skyView, vertNormal.x);
         // The ground's steepness (rise over run / 3, as the far body's exaggerated relief gives it).
         float slope = length(grad) * 0.004;
         // The slope snow lies by: the ground's large forms (on the terrain's mesh, its own normal), not the
@@ -265,7 +190,9 @@ void main() {
         PlanetClimate cl, clSea;
         vec3 low = colorLow, high = colorHigh;
         float jitter = 0.0;      // breaks up its climate's edges (-1..1)
-        float plantShare = plants; // how much of its land plants cover here
+        // How much of its land plants cover here: none on a sand sea's dunes.
+        float sandSea = planetSandCover(n0, h, ps);
+        float plantShare = plants * (1.0 - sandSea);
         if (climateHere) {
             // Read a fraction of a cell off, by noise: its cells' straight edges never show in its snow
             // lines and its deserts' edges.
@@ -278,7 +205,7 @@ void main() {
             // Plants where it is warm and wet enough (the palette's ground), elsewhere bare ground: sand and
             // dust where it is dry, the highlands' scrub and tundra where it is cold.
             if (plants > 0.0) {
-                plantShare = plants * plantCover(cl, jitter);
+                plantShare = plants * plantCover(cl, jitter) * (1.0 - sandSea);
                 vec3 bare = mix(colorHigh, dryColor, smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
                 low = mix(bare, colorLow, plantShare);
                 high = mix(bare * 1.05, colorHigh, plantShare);
@@ -319,10 +246,10 @@ void main() {
         ground *= (0.82 + 0.36 * v) * (1.0 + 0.22 * rock.y);
         if (groundNear > 0.0) ground = mix(ground, pg.albedo, groundNear);
         if (terrainMesh) {
-            // Hollows darker (damper, shaded by their sides), crests a little paler; the ground just above
-            // the sea wet and dark.
+            // Hollows darker (damper; their sides' shade is the sky they hide), crests a little paler; the
+            // ground just above the sea wet and dark.
             float hollow = clamp(uv.x * 6.0, -1.0, 1.0);
-            ground *= 1.0 - 0.28 * max(hollow, 0.0) + 0.08 * max(-hollow, 0.0);
+            ground *= 1.0 - 0.12 * max(hollow, 0.0) + 0.08 * max(-hollow, 0.0);
             if (ocean > 0.0) ground *= mix(0.55, 1.0, smoothstep(0.1, 1.4, meshAltM));
         }
         // Flows of their own ages across a lava world's crust: lobes darker or paler than those round them.
@@ -486,11 +413,40 @@ void main() {
         }
     }
 
-    // Clouds, and their shadows on the ground beneath (the cloud toward the star).
+    // Clouds. From far off a layer painted on the ground, casting its shadow toward the star; from near them
+    // (`cloudsNear`, on the terrain's mesh) they stand over the ground (include/planet_weather), over the way to
+    // it below, and shade it by their own shape.
+    float cloudsNear = 0.0;
+    float eyeAltM = 1e9;
+    float groundM = 0.0;
+    float overcast = 0.0;    // the cover overhead, near the eye
+    float muStar = dot(n0, Lp);
+    vec3 eyeP = vec3(0.0);   // the eye in the planet's frame (radii)
+    Weather weather = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    if (terrainMesh && air > 0.0) {
+        eyeP = toLocal * (eye - origin);
+        eyeP *= length(eye - origin) / rPlanet / max(length(eyeP), 1e-30);
+        eyeAltM = (length(eyeP) - 1.0) * terrainRadiusM;
+        groundM = max((map.x - 0.5) * terrainRelief * terrainRadiusM, 0.0);
+        cloudsNear = 1.0 - smoothstep(25000.0, 60000.0, eyeAltM);
+        // Past the way the clouds are marched, seen from over them, they are painted as from afar.
+        cloudsNear *= 1.0 - smoothstep(0.55, 1.0, length(pos - eye) / rPlanet * terrainRadiusM / kCloudFarM)
+                          * smoothstep(3000.0, 6000.0, eyeAltM);
+        if (cloudsNear > 0.0) weather = weatherAt(n0, groundM, muStar);
+    }
     if (cloudAmount > 0.0) {
-        cover = cloudDensity(n0, time, cloudAmount);
-        float shade = cloudDensity(normalize(n0 + Lp * 0.012), time, cloudAmount);
-        shadow *= 1.0 - 0.55 * shade * (1.0 - cover);
+        float cloudFoot = terrainMesh ? groundFootprint(N) : length(fwidth(n0));
+        float over = cloudCover(cloudField(n0, cloudFoot), cloudAmount);
+        cover = over * (1.0 - cloudsNear);
+        overcast = over * cloudsNear;
+        if (cloudsNear < 1.0) {
+            float shade = cloudCover(cloudField(normalize(n0 + Lp * 0.012), cloudFoot), cloudAmount);
+            broadShadow *= 1.0 - 0.55 * shade * (1.0 - cover) * (1.0 - cloudsNear);
+        }
+        if (cloudsNear > 0.0) {
+            broadShadow *= mix(1.0, cloudShade(n0, Lp, muStar, terrainRadiusM, groundM, cloudAmount),
+                               cloudsNear);
+        }
     }
 
     // Ash from its volcanoes, and the ash's shadow toward the star.
@@ -499,11 +455,27 @@ void main() {
     if (volcanoes > 0.0 && style < 0.5) {
         ash = ashAt(n0, time, detailFade(length(fwidth(n0)), 300.0));
         ashToward = ashAt(normalize(n0 + Lp * 0.01), time, 0.0).x;
-        shadow *= 1.0 - 0.6 * ashToward * (1.0 - ash.x);
+        broadShadow *= ashShade(ash, ashToward);
     }
+    // Mist takes part of the star's light and spreads it over the ground, into the shadows too.
+    vec2 misted = mistLight(weather.mist * cloudsNear, muStar);
+    float mistSpread = misted.y * broadShadow;
+    broadShadow *= misted.x;
+    shadow *= broadShadow;
 
     // What stands between the point and the star (the including material's: the terrain's own shadow).
     shadow *= planetSunShadow(pos, N, L);
+#ifdef PLANET_ROCK_SHADE
+    // And the loose rocks on it, which hide some of its sky as well.
+    if (sea < 1.0) {
+        float metre = terrainRadiusM / rPlanet;
+        // Their shadows fall over the mesh's plane, not its bumps, which only turn the ground from the sky they hide.
+        vec2 left = rockShade(vertNormal.yz, normalize(toLocal * N), normalize(toLocal * Nb), Lp, terrainRadiusM,
+                              length(pos - eye) * metre, groundFootprint(N) * terrainRadiusM);
+        shadow *= left.x;
+        skyView *= left.y;
+    }
+#endif
 
     // Lit: the terrain's slope against the star, softened at the terminator by the air.
     float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, NL);
@@ -525,17 +497,38 @@ void main() {
     }
     float ringT = ringTransmittance(pos - origin, L);
     // The star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
-    vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT * planetNebulaTint(L);
-    // What the air leaves of it here: a low star's light reddened.
-    sun *= sunThroughAir(pos - origin, L, rPlanet, rAtmo, sky, haze, air);
-    vec3 color = albedo * lit * shadow * sun;
-    // The sky's light: the air over the day side, lit by the star, lights the ground from all it sees of it
-    // (shadowed ground blue under an Earth's sky).
-    if (air > 0.0 && skyView > 0.0) {
-        vec3 skyTint = kRayleigh * sky / max(kRayleigh.z * max(sky.z, 1e-3), 1e-3);
-        float day = smoothstep(-0.1, 0.25, dot(n0, Lp));
-        color += albedo * sun * (0.12 * min(air, 1.0) * day * skyView) * skyTint * (1.0 - sea);
+    vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT;
+    // What the air leaves of it here: a low star's light reddened. The far body's sphere lies at the sea's level, and
+    // its large triangles dip kilometres under that, into air far denser than its ground's: there the ground stands
+    // as high as the terrain's mesh has it.
+    float groundR = rPlanet * (1.0 + groundUp);
+    vec3 lightAt = terrainMesh ? pos - origin : normalize(pos - origin) * groundR;
+    vec3 beamT = sunThroughAir(lightAt, L, rPlanet, rAtmo, sky, haze, air);
+    vec3 color = albedo * lit * shadow * sun * beamT;
+    if (skyView > 0.0) {
+        float mu = dot(n0, Lp);
+        // The sky's light, as bright and as blue as the sky drawn over the ground (gen/planet_sky_light, by the
+        // star's height); after sunset it fades with the air still lit overhead. The ground and the air trade
+        // light: of what the ground sends up, the air sends its spherical albedo back down, again and again,
+        // more of it over bright ground and in blue (Bruneton and Neyret's ground term).
+        vec3 skyLit = vec3(0.0);
+        if (air > 0.0) {
+            vec3 airAlbedo = planetAirAlbedo(rPlanet, rAtmo, sky, haze, air);
+            skyLit = planetSkyShare(mu, beamT);
+            if (overcast > 0.0) skyLit = cloudedSky(skyLit, beamT * max(mu, 0.0), overcast);
+            skyLit += beamT * max(mu, 0.0) * mistSpread;
+            skyLit /= 1.0 - albedo * airAlbedo;
+        }
+        // Level ground's light round it: the star's (through the air, under the clouds' and ash's shadow) and
+        // the sky's, as a white surface shows it.
+        vec3 levelLit = sun * (beamT * max(mu, 0.0) * broadShadow + skyLit);
+        // The ground faces the sky over `skyView` of its view and is lit by it there; over the rest it faces the
+        // ground round it, taken to be as bright as itself and as lit as level ground, and is lit by the light
+        // that ground sends back: a shadowed slope by the sunlit ground before it, most over snow, ice and sand,
+        // and on an airless world the only light a shadow gets but for the nebulae's.
+        color += albedo * (sun * skyLit * skyView + albedo * levelLit * (1.0 - skyView)) * (1.0 - sea);
     }
+    sun *= beamT;
 
     // The sun's glint on the sea.
     if (sea > 0.0 && !terrainMesh) {
@@ -563,9 +556,13 @@ void main() {
         // What the waves no pixel resolves leave: a rougher sea far off.
         float rough = smoothstep(0.02, 2.0, footW * terrainRadiusM);
         float cosV = max(dot(Nw, -V), 0.0);
-        float fresnel = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+        // Their slopes (0.2 as a wind raises them) turn the sea a flat look sees away from a mirror: it shows a
+        // third of the sky, and higher sky than the horizon's (Bruneton et al. 2010's mean Fresnel term).
+        float slopes = 0.2 * rough;
+        float fresnel = 0.02 + 0.98 * pow(1.0 - cosV, 5.0 * exp(-2.69 * slopes)) / (1.0 + 22.7 * pow(slopes, 1.5));
         vec3 R = reflect(V, Nw);
-        if (dot(R, upW) < 0.02) R = normalize(R + upW * (0.02 - dot(R, upW)));
+        float lowestR = 0.02 + slopes;
+        if (dot(R, upW) < lowestR) R = normalize(R + upW * (lowestR - dot(R, upW)));
         vec3 transR;
         vec3 skyR = atmospherePlanetSpan(R, pos - origin, 1e30, rPlanet, rPlanet, rAtmo, sky, haze, air,
                                          transR).xyz;
@@ -599,12 +596,49 @@ void main() {
     color += blackbody(ventKelvin) * pow(ventKelvin / max(lavaHeat, kLavaEdge), 4.0) * kLavaGlow * ash.y;
 
     // The air between the eye and this point: the light it scatters toward the eye, and what it lets
-    // through of the ground's, by colour (on the far body's sphere, the ray's end on it).
+    // through of the ground's, by colour. On the far body the ray ends where it meets the sphere of its ground's
+    // height, or comes nearest to it past the limb.
     vec3 trans;
-    float rClip = terrainMesh ? 0.0 : rPlanet;
-    vec4 atmo = atmospherePlanetSpan(V, eye - origin, length(pos - eye), rClip, rPlanet, rAtmo, sky, haze, air,
-                                     trans);
+    float airTo = length(pos - eye);
+    if (!terrainMesh) {
+        float mid = -dot(eye - origin, V);
+        vec3 nearest = eye - origin + mid * V;
+        airTo = max(mid - sqrt(max(groundR * groundR - dot(nearest, nearest), 0.0)), 0.0);
+    }
+    vec4 atmo = atmospherePlanetSpan(V, eye - origin, airTo, 0.0, rPlanet, rAtmo, sky, haze, air, trans);
     color = atmo.xyz + color * trans;
+    // The weather in between: haze under the clouds, and the clouds themselves where the ray crosses them.
+    if (cloudsNear > 0.0) {
+        float distM = length(pos - eye) / rPlanet * terrainRadiusM;
+        vec3 rdP = normalize(toLocal * V);
+        vec3 upP = normalize(eyeP);
+        // The broad ground under the eye that its clouds stand over, as the sky's have it (material/atmosphere).
+        float lowM = max((textureLod(surface, upP, 0.0).x - 0.5) * terrainRelief * terrainRadiusM, 0.0);
+        vec3 star = kExposure * (ubo_starLight.xyz / 1.5);
+        vec3 beamAtEye = sunThroughAir(eye - origin, L, rPlanet, rAtmo, sky, haze, air);
+        // Past 2 km the eye may stand in other weather than the ground it sees.
+        Weather here = distM > 2000.0 ? weatherAt(upP, lowM, dot(upP, Lp)) : weather;
+        if (weather.rain + weather.dust + weather.mist + here.rain + here.dust + here.mist > 0.0) {
+            vec3 beamEye, skyEye;
+            hazeLights(eyeP, Lp, star, beamAtEye, beamEye, skyEye);
+            float endM = heightAlongM(eyeAltM, dot(rdP, upP), distM, terrainRadiusM) - hazeGroundM(groundM, distM);
+            vec3 depth = hazeTo(here, weather, eyeAboveM(eyeP, terrainRadiusM), endM, distM);
+            vec4 airborne = weatherHaze(depth, beamEye, skyEye, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
+            color = airborne.rgb * cloudsNear + color * mix(1.0, airborne.a, cloudsNear);
+        }
+        // Lit as the clouds before the sky are (material/atmosphere), so the two meet evenly at the horizon.
+        vec3 cloudBeam = star * sunThroughAir(cloudStand(upP, lowM, terrainRadiusM) * rPlanet, Lp, rPlanet,
+                                              rAtmo, sky, haze, air);
+        CloudView cv = cloudsAlong(eyeP, rdP, distM / terrainRadiusM, terrainRadiusM, lowM, Lp, cloudBeam,
+                                   weatherSky(star, beamAtEye, dot(upP, Lp)), 2.0 / (mProj[1][1] * ubo_viewport.w),
+                                   cloudJitter(gl_FragCoord.xy));
+        if (cv.trans < 1.0) {
+            float way = cv.distM / max(distM, 1.0);
+            vec3 cloudsLit = cloudColor / 0.9 * cv.light * mix(vec3(1.0), trans, way)
+                           + atmo.xyz * way * (1.0 - cv.trans);
+            color = mix(color, color * cv.trans + cloudsLit, cloudsNear);
+        }
+    }
 
     // The depth the vertices gave, unless a far body's large triangles need it per pixel: written here, it
     // would keep the GPU from skipping ground hidden behind nearer ground before shading it.
