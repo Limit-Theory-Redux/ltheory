@@ -51,13 +51,22 @@ UserSettings.volumeQualities = {
 
 ---How much small debris an asteroid field shows round the camera, for the Asteroid Detail
 ---setting (`GameState.render.asteroidDetail` is an index into this list): a quality of
----Config.render.asteroidDebris.qualities, or none (AsteroidDebrisSystem).
+---Config.render.asteroidDebris.qualities, or none (AsteroidDebrisSystem). `ground` is how fine
+---the ground of every asteroid is drawn (0 to 1, include/asteroid_surface: how many sizes of stones,
+---and how small each layer gets on screen before it is left out).
 UserSettings.asteroidDetails = {
-    { name = "Off" },
-    { name = "Low",    quality = "Low" },
-    { name = "Medium", quality = "Medium" },
-    { name = "High",   quality = "High" },
+    { name = "Off",    ground = 0 },
+    { name = "Low",    quality = "Low",    ground = 0 },
+    { name = "Medium", quality = "Medium", ground = 0.6 },
+    { name = "High",   quality = "High",   ground = 1 },
 }
+
+---How fine asteroids' ground is drawn now (0 to 1), by the Asteroid Detail setting.
+---@return number
+function UserSettings.asteroidGround()
+    local entry = UserSettings.asteroidDetails[GameState.render.asteroidDetail] or UserSettings.asteroidDetails[1]
+    return entry.ground
+end
 
 ---The Display Mode setting's choices, as GameState.render.fullscreen and
 ---fullscreenExclusive.
