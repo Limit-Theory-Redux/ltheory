@@ -63,7 +63,7 @@ layout(std140) uniform Params {
 
 // -- Land and sea (archetype 0) -------------------------------------------------
 
-vec3 terrestrialAlbedo(vec3 p, float lat, float h, float cont, out float sea) {
+vec3 terrestrialAlbedo(vec3 p, float lat, float h, float cont, float mtn, out float sea) {
   sea = 0.0;
   vec3 alb;
   if (cont < 0.0) {
@@ -88,7 +88,7 @@ vec3 terrestrialAlbedo(vec3 p, float lat, float h, float cont, out float sea) {
     alb = mix(sand, colGrass * (0.7 + 0.6 * tone), smoothstep(0.25, 0.5, wet));
     alb = mix(alb, colForest * (0.75 + 0.5 * tone), smoothstep(0.5, 0.75, wet));
     alb = mix(alb, colTundra, smoothstep(0.55, 0.70, lat));
-    float rock = pgMountains(p, landScale, cont) * mountains;
+    float rock = mtn * mountains;
     alb = mix(alb, colRock, clamp(smoothstep(0.25, 0.6, rock) + smoothstep(0.35, 0.55, h), 0.0, 1.0));
     // Hills and the valleys between them, seen even with the star overhead,
     // when no slope is in shade: worn ground is dark low down, pale on the crests
@@ -292,12 +292,12 @@ vec3 livingAlbedo(vec3 p, float cont, out float sea) {
   return alb * (0.8 + 0.4 * (pgFbm(p * 50.0, 4) * 0.5 + 0.5));
 }
 
-float livingGlow(vec3 p, float cont) {
+float livingGlow(vec3 p, float cont, float veins) {
   if (cont < 0.0) {
     float shelf = smoothstep(-0.13, 0.0, cont);
     return shelf * (0.2 + 0.5 * smoothstep(0.0, 0.3, pgFbm(p * 18.0, 5)));
   }
-  return pgVeins(p) * smoothstep(-0.15, 0.3, pgFbm(p * 2.6 + 3.0, 5));
+  return veins * smoothstep(-0.15, 0.3, pgFbm(p * 2.6 + 3.0, 5));
 }
 
 // -- City (archetype 9) -----------------------------------------------------------
@@ -320,14 +320,15 @@ vec3 cityAlbedo(vec3 p, out float sea) {
   return mix(alb, colDeep, sea);
 }
 
-float cityGlow(vec3 p) {
+float cityGlow(vec3 p, float sea) {
+  if (sea >= 1.0) return 0.0;
   vec3 district, quarter, block, inBlock;
   float artery, road;
   pgCity(p, district, quarter, block, inBlock, artery, road);
   float busy = pgHash(quarter + 4.0);
   float lamp = step(0.45, pgHash(block + 7.0)) * smoothstep(0.5, 0.1, length(inBlock));
   float light = lamp * busy * busy + artery * 0.5 + road * 0.1 * busy + 0.05 * busy;
-  return clamp(light * pgCityAlive(p, district, cities) * (1.0 - citySea(p)), 0.0, 1.0);
+  return clamp(light * pgCityAlive(p, district, cities) * (1.0 - sea), 0.0, 1.0);
 }
 
 // -- All archetypes --------------------------------------------------------------
@@ -338,8 +339,8 @@ float heightAt(vec3 n, out float isSea) {
   vec3 p = n + seedOffset;
   isSea = 0.0;
   if (archetype < 0.5) {
-    float cont;
-    float h = pgTerrain(p, landScale, seaLevel, mountains, cont);
+    float cont, mtn;
+    float h = pgTerrain(p, landScale, seaLevel, mountains, cont, mtn);
     isSea = cont < 0.0 ? 1.0 : 0.0;
     float fr;
     return h + pgCraters(p, craters, fr);
@@ -370,8 +371,8 @@ float heightAt(vec3 n, out float isSea) {
       return pgRidge(p * 5.0, 8) * 0.45 * mountains + plate * 0.03 - gap * 0.05;
     }
     if (archetype < 8.5) {
-      float cont;
-      float h = pgTerrain(p, landScale, seaLevel, mountains, cont);
+      float cont, mtn;
+      float h = pgTerrain(p, landScale, seaLevel, mountains, cont, mtn);
       isSea = cont < 0.0 ? 1.0 : 0.0;
       return h + pgVeins(p) * 0.02;
     }
@@ -389,8 +390,8 @@ float glowAt(vec3 n) {
   vec3 p = n + seedOffset;
   if (archetype < 0.5) {
     if (cities <= 0.0) return 0.0;
-    float cont;
-    float h = pgTerrain(p, landScale, seaLevel, mountains, cont);
+    float cont, mtn;
+    float h = pgTerrain(p, landScale, seaLevel, mountains, cont, mtn);
     return terrestrialLights(p, n, abs(n.y), h, cont);
   }
   if (archetype < 2.5) return 0.0;
@@ -401,14 +402,76 @@ float glowAt(vec3 n) {
       pgShatter(n, p, landScale, storm1, plate, gap, rim, heat, core);
       return heat;
     }
-    if (archetype > 8.5) return cityGlow(p);
-    float cont;
-    pgTerrain(p, landScale, seaLevel, mountains, cont);
-    return livingGlow(p, cont);
+    if (archetype > 8.5) return cityGlow(p, citySea(p));
+    float cont = pgContinents(p, landScale, seaLevel);
+    return livingGlow(p, cont, cont < 0.0 ? 0.0 : pgVeins(p));
   }
   if (archetype > 3.5) return melt > 0.0 ? melt * (0.35 + 0.65 * clamp(giantBands(n).x, 0.0, 1.0)) : 0.0;
   float r = lavaRidge(p);
   return clamp(lavaMelt(p, r) + smoothstep(0.75, 0.92, r) * 0.15, 0.0, 1.0);
+}
+
+// Height, sea mask, and glow at the centre direction `n`, sharing noise
+// evaluations between height and glow
+float heightAndGlowAt(vec3 n, out float isSea, out float glow) {
+  vec3 p = n + seedOffset;
+  isSea = 0.0;
+  glow = 0.0;
+  if (archetype < 0.5) {
+    float cont, mtn;
+    float h = pgTerrain(p, landScale, seaLevel, mountains, cont, mtn);
+    isSea = cont < 0.0 ? 1.0 : 0.0;
+    if (cities > 0.0) glow = terrestrialLights(p, n, abs(n.y), h, cont);
+    float fr;
+    return h + pgCraters(p, craters, fr);
+  }
+  if (archetype < 1.5) {
+    float cont, fr;
+    return aridHeight(p, cont) + pgCraters(p, craters, fr);
+  }
+  if (archetype < 2.5) {
+    float fr;
+    return crateredHeight(p, fr);
+  }
+  if (archetype > 3.5) {
+    if (archetype < 4.5) {
+      glow = melt > 0.0 ? melt * (0.35 + 0.65 * clamp(giantBands(n).x, 0.0, 1.0)) : 0.0;
+      return 0.0;
+    }
+    vec3 id;
+    if (archetype < 5.5) {
+      float land = pgCarbonLand(p, landScale);
+      isSea = carbonTar(land);
+      return land * 0.5 + pgRidge(p * 3.4, 9) * 0.5 * mountains + pgFacets(p, 90.0, id) * 14.0 * pgCarbonSeam(p);
+    }
+    if (archetype < 6.5) {
+      float facets = pgFacets(p, 24.0, id) * 12.0 + pgFacets(p, 70.0, id) * 9.0;
+      return pgRidge(p * 4.0, 8) * 0.35 * mountains + facets * pgCrystalField(p, stain);
+    }
+    if (archetype < 7.5) {
+      float plate, gap, rim, heat, core;
+      pgShatter(n, p, landScale, storm1, plate, gap, rim, heat, core);
+      glow = heat;
+      return pgRidge(p * 5.0, 8) * 0.45 * mountains + plate * 0.03 - gap * 0.05;
+    }
+    if (archetype < 8.5) {
+      float cont, mtn;
+      float h = pgTerrain(p, landScale, seaLevel, mountains, cont, mtn);
+      isSea = cont < 0.0 ? 1.0 : 0.0;
+      float veins = cont < 0.0 ? 0.0 : pgVeins(p);
+      glow = livingGlow(p, cont, veins);
+      return h + veins * 0.02;
+    }
+    vec3 center;
+    isSea = citySea(p);
+    glow = cityGlow(p, isSea);
+    pgCell(p * 110.0, id, center);
+    return pgHash(id + 11.0) * 0.008 + pgFbm(p * 50.0, 4) * 0.02;
+  }
+  float r = lavaRidge(p);
+  float m = lavaMelt(p, r);
+  glow = clamp(m + smoothstep(0.75, 0.92, r) * 0.15, 0.0, 1.0);
+  return r * 0.3 - m * 0.2 + pgFbm(p * 6.0, 4) * 0.1;
 }
 
 // Albedo at `n`, `sea` 1 where water (or tar, or a crystal's face) glints
@@ -417,9 +480,9 @@ vec3 albedoAt(vec3 n, out float sea) {
   float lat = abs(n.y);
   sea = 0.0;
   if (archetype < 0.5) {
-    float cont;
-    float h = pgTerrain(p, landScale, seaLevel, mountains, cont);
-    return terrestrialAlbedo(p, lat, h, cont, sea);
+    float cont, mtn;
+    float h = pgTerrain(p, landScale, seaLevel, mountains, cont, mtn);
+    return terrestrialAlbedo(p, lat, h, cont, mtn, sea);
   }
   if (archetype < 1.5) {
     float cont, fresh;
@@ -438,9 +501,7 @@ vec3 albedoAt(vec3 n, out float sea) {
     if (archetype < 6.5) return crystalAlbedo(p, sea);
     if (archetype < 7.5) return shatteredAlbedo(n, p);
     if (archetype > 8.5) return cityAlbedo(p, sea);
-    float cont;
-    pgTerrain(p, landScale, seaLevel, mountains, cont);
-    return livingAlbedo(p, cont, sea);
+    return livingAlbedo(p, pgContinents(p, landScale, seaLevel), sea);
   }
   float r = lavaRidge(p);
   float m = lavaMelt(p, r);
@@ -488,14 +549,24 @@ void main() {
     return;
   }
 
+  // Smooth worlds (no relief) keep the sphere normal and only need glow
+  if (relief <= 0.0) {
+    outColor = vec4(n * 0.5 + 0.5, sqrt(glowAt(n)));
+    return;
+  }
+
   // The normal from the height a texel or so either way (a sea is flat)
-  vec3 tx = normalize(cross(n, abs(n.y) < 0.99 ? vec3(0, 1, 0) : vec3(1, 0, 0)));
-  vec3 ty = cross(n, tx);
-  float e = 1.5 / genSize.x;
-  float isSea, f1;
-  float h = heightAt(n, isSea);
-  float hx = heightAt(normalize(n + tx * e), f1);
-  float hy = heightAt(normalize(n + ty * e), f1);
-  vec3 N = normalize(n - (tx * (hx - h) + ty * (hy - h)) / e * relief * (1.0 - isSea));
-  outColor = vec4(N * 0.5 + 0.5, sqrt(glowAt(n)));
+  float isSea, glow;
+  float h = heightAndGlowAt(n, isSea, glow);
+  vec3 N = n;
+  if (isSea < 1.0) {
+    vec3 tx = normalize(cross(n, abs(n.y) < 0.99 ? vec3(0, 1, 0) : vec3(1, 0, 0)));
+    vec3 ty = cross(n, tx);
+    float e = 1.5 / genSize.x;
+    float f1;
+    float hx = heightAt(normalize(n + tx * e), f1);
+    float hy = heightAt(normalize(n + ty * e), f1);
+    N = normalize(n - (tx * (hx - h) + ty * (hy - h)) / e * relief * (1.0 - isSea));
+  }
+  outColor = vec4(N * 0.5 + 0.5, sqrt(glow));
 }

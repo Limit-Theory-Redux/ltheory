@@ -23,11 +23,17 @@ float pgMountains(vec3 p, float scale, float cont) {
        * smoothstep(0.05, 0.35, cont + pgFbm(p * 2.0, 3) * 0.25);
 }
 
-// The height, about [-0.6, 1] (0 the shore), and the continent field
-float pgTerrain(vec3 p, float scale, float sea, float mountains, out float cont) {
+// The height, about [-0.6, 1] (0 the shore), the continent field, and the
+// mountain factor (0 on deep sea)
+float pgTerrain(vec3 p, float scale, float sea, float mountains, out float cont, out float mtn) {
   cont = pgContinents(p, scale, sea);
   float land = smoothstep(-0.02, 0.12, cont);
-  return cont * 0.6 + pgMountains(p, scale, cont) * 0.55 * mountains
+  if (land <= 0.0) {
+    mtn = 0.0;
+    return cont * 0.6;
+  }
+  mtn = pgMountains(p, scale, cont);
+  return cont * 0.6 + mtn * 0.55 * mountains
        + pgFbm(p * 24.0, 6) * 0.03 * land;
 }
 

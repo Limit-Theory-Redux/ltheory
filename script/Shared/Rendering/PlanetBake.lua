@@ -4,12 +4,13 @@
 --- bake never stalls the screen.
 ---
 ---   surface  RGBA8, the resolution asked: albedo (square root) and the sea
----   detail   RGBA8, the same: the object-space normal and what glows
+---   detail   RGBA8, the same: the object-space normal and what glows (omitted for non-glowing giants)
 ---   clouds   R8, half of it: the cloud cover (only if the recipe has clouds)
 ---
 --- At 1024 that is 8 bytes a texel with mips (about 64 MB), as the one
 --- RGBA16F cube of the older look was.
 local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
+local PlanetRecipes = require("Shared.Rendering.PlanetRecipes")
 
 local PlanetBake = {}
 
@@ -17,7 +18,7 @@ PlanetBake.Pass = { Surface = 0, Detail = 1, Clouds = 2 }
 
 ---@class (exact) PlanetMaps
 ---@field surface TexCube
----@field detail TexCube
+---@field detail TexCube|nil
 ---@field clouds TexCube|nil
 
 --- The `Params` of one pass: the recipe's, where in the noise, which pass.
@@ -50,13 +51,17 @@ end
 function PlanetBake.bake(recipe, rng, res)
     -- Within a few hundred of the origin: the noise keeps its precision there
     local offset = Vec3f(rng:getUniformRange(0, 200), rng:getUniformRange(0, 200), rng:getUniformRange(0, 200))
+    local b = recipe.bake
     local maps = {
         surface = GenUtil.ShaderToTexCube(res, TexFormat.RGBA8, 'gen/planetbake',
             passArgs(recipe, offset, PlanetBake.Pass.Surface)),
-        detail = GenUtil.ShaderToTexCube(res, TexFormat.RGBA8, 'gen/planetbake',
-            passArgs(recipe, offset, PlanetBake.Pass.Detail)),
+        detail = nil,
         clouds = nil,
     }
+    if not (b.archetype == PlanetRecipes.Archetype.Giant and b.melt <= 0) then
+        maps.detail = GenUtil.ShaderToTexCube(res, TexFormat.RGBA8, 'gen/planetbake',
+            passArgs(recipe, offset, PlanetBake.Pass.Detail))
+    end
     if recipe.clouds then
         maps.clouds = GenUtil.ShaderToTexCube(math.max(64, math.floor(res / 2)), TexFormat.R8, 'gen/planetbake',
             passArgs(recipe, offset, PlanetBake.Pass.Clouds))

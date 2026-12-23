@@ -434,6 +434,7 @@ local function giant(rng, bands, turbulence, storms)
     b.bands, b.turbulence = bands, turbulence
     b.storm1, b.storm2, b.storm3 = storms[1] or b.storm1, storms[2] or b.storm2, storms[3] or b.storm3
     l.storm1, l.storm2, l.storm3 = b.storm1, b.storm2, b.storm3
+    l.glow       = 0
     l.jets       = bands * 0.5
     l.jetSpeed   = range(rng, 3e-4, 5e-4)
     l.stormSpeed = range(rng, 0.004, 0.007)

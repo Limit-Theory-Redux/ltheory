@@ -13,11 +13,11 @@ local PlanetMaterials = {}
 ---@param airless boolean|nil true: no air at all (it draws no air shell)
 function PlanetMaterials.baked(matPlanet, matAtmo, maps, look, atmoScale, airless)
     matPlanet:setTexture("surface", maps.surface)
-    matPlanet:setTexture("detail", maps.detail)
-    -- No cloud map: the slot needs a cube, and the shader does not read it
-    matPlanet:setTexture("clouds", maps.clouds or maps.detail)
+    -- No detail or cloud map: the slot needs a cube, and the shader does not read it
+    matPlanet:setTexture("detail", maps.detail or maps.surface)
+    matPlanet:setTexture("clouds", maps.clouds or maps.surface)
     local p = matPlanet:params()
-    p.glowColor, p.glow, p.nightOnly = look.glowColor, look.glow, look.nightOnly
+    p.glowColor, p.glow, p.nightOnly = look.glowColor, maps.detail and look.glow or 0, look.nightOnly
     p.cloudTint, p.cloudSpeed = look.cloudTint, look.cloudSpeed
     p.cloudOpacity = maps.clouds and look.cloudOpacity or 0
     p.atmoTint, p.atmoScale = look.atmoTint, atmoScale

@@ -127,18 +127,19 @@ void main() {
   // wind up
   bool giant = jets > 0.0;
   bool far = pgFar(rPlanet, length(eye - origin));
-  vec4 s, d;
+  vec4 s;
+  vec4 d = vec4(0.0);
   if (giant && motion < 0.5) {
     vec3 q = turnY(p, time * cloudSpeed);
     s = texture(surface, q);
-    d = texture(detail, q);
+    if (glow > 0.0) d = texture(detail, q);
   } else if (giant) {
     vec3 q = turnY(p, time * cloudSpeed);
     float ta = mod(time, kJetPhase), tb = mod(time + 0.5 * kJetPhase, kJetPhase);
     float wa = 1.0 - abs(2.0 * ta / kJetPhase - 1.0);
     vec3 pa = giantFlow(q, ta - 0.5 * kJetPhase), pb = giantFlow(q, tb - 0.5 * kJetPhase);
     s = mix(texture(surface, pb), texture(surface, pa), wa);
-    d = mix(texture(detail, pb), texture(detail, pa), wa);
+    if (glow > 0.0) d = mix(texture(detail, pb), texture(detail, pa), wa);
   } else {
     s = texture(surface, p);
     d = texture(detail, p);
@@ -196,8 +197,10 @@ void main() {
   vec3 color = mix(ground, cloudLit, c) * light * sunLight * starColor;
 
   // What glows of itself: the lights only in the dark, under the clouds dimmed
-  float dark = mix(1.0, 1.0 - smoothstep(-0.12, 0.08, NgL * light), nightOnly);
-  color += glowColor * glow * d.a * d.a * dark * (1.0 - 0.75 * c);
+  if (glow > 0.0) {
+    float dark = mix(1.0, 1.0 - smoothstep(-0.12, 0.08, NgL * light), nightOnly);
+    color += glowColor * glow * d.a * d.a * dark * (1.0 - 0.75 * c);
+  }
 
   // The air in front of it: what it lets through, and what it scatters
   if (airDensity + haze > 0.0) {
