@@ -126,6 +126,9 @@ struct PlanetGround {
   vec3 slope;
   float bump;   // how far its detail stands over its mean there (metres)
   float rough;  // its roughness length (metres), which snow has to bury
+  GroundLayers layers;
+  vec2 broad;   // its broad patches' noise (about -1..1): tens of metres wide, and metres
+  float tone;   // what a dried lake's crust on it is brighter or darker by (1 without)
 };
 
 // The ground at `p` (direction `n0`), of height `h` (include/planet_height: 0.5 the sea's level), whose
@@ -175,6 +178,9 @@ PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float fo
   g.bump = rock * (0.77 * d0.x + 0.055 * abs(d1.x) + 0.008 * d2.x) + soil * (0.13 * d0.x + 0.027 * d1.x + 0.007 * d2.x)
          + plants * (0.016 * d1.x + 0.02 * d3.x) + shore * 0.006 * d2.x;
   g.rough = 0.04 * rock + 0.01 * soil + 0.03 * plants + 0.005 * shore;
+  g.layers = l;
+  g.broad = vec2(m0.x, m1.x);
+  g.tone = 1.0;
   return g;
 }
 

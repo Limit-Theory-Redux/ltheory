@@ -4,6 +4,7 @@
    reaches the camera-relative point `p`, of normal `N`, past what stands in its way), then this. With
    `PLANET_TILE_SLOPE` defined it has included terrain_slope as well, and the mesh's normal is found by the pixel. With
    `PLANET_ROCK_SHADE` defined it has included terrain_rock_shade as well, and the ground lies in its rocks' shade.
+   With `PLANET_GROUND_MARKS` defined its ground bears the marks of its kind of world (include/ground_marks).
 ----------------------------------------------------------------------------- */
 
 #include deferred
@@ -18,6 +19,9 @@
 #include planet_climate
 #include climate_place
 #include planet_ground
+#ifdef PLANET_GROUND_MARKS
+#include ground_marks
+#endif
 #include scattering2
 #include draw_block
 #include planet_ring
@@ -182,7 +186,8 @@ void main() {
     // The ground's own place: a skirt's pixels (vertex/terrain) are lit as the edge they hang from, not as what lies
     // buried behind it.
     vec3 place = drawUser[3].xyz + mat3(mWorld) * vertPos;
-    vec3 N = normalize(mat3(mWorldIT) * terrainNormal(vertNormal.yz, place));
+    float altitude;  // how high the ground stands (radii)
+    vec3 N = normalize(mat3(mWorldIT) * terrainNormal(vertNormal.yz, place, altitude));
 #else
     vec3 place = pos;
     vec3 N = normalize(normal);
@@ -393,6 +398,32 @@ void main() {
                 vec3 grass = climateHere ? mix(plantColor, dryColor * 0.75, grassWithered(cl)) : plantColor;
                 pg = planetGround(pp, n0, h, steep, foot, terrainRadiusM, high, colorPeak, grass,
                                   plantShare, ice, seed);
+#ifdef PLANET_GROUND_MARKS
+                // What its world does to it here (include/ground_marks).
+                float level = 1.0 - smoothstep(0.08, 0.3, steep);
+                GroundSite site;
+                site.thin = 1.0 - smoothstep(0.2, 0.5, air);
+                // Sand seas, and sheets of it blown between them on a world that has them; a lake's bed holds none.
+                float drift = dunes > 0.0 ? 0.8 * level * smoothstep(0.75 - 0.5 * dunes, 1.0 - 0.5 * dunes,
+                                                                     0.5 + 0.5 * pg.broad.x + 0.25 * pg.broad.y) : 0.0;
+                site.sand = air > 0.0 ? max(sandSea, max(drift, pg.layers.shore) * (1.0 - playa)) : 0.0;
+                site.wind = air > 0.0 && (site.sand > 0.0 || cracks > 0.0 || lava > 0.0)
+                          ? planetWind(n0, planetSeedOffset(seed)).xyz : cross(vec3(0.0, 1.0, 0.0), n0);
+                site.wind = normalize(site.wind - n0 * dot(site.wind, n0) + vec3(1e-6, 0.0, 0.0));
+                site.stones = pebbles;
+                site.beds = beds;
+                site.altM = altitude * terrainRadiusM;
+                site.rise = n0 - nb / c;
+                site.salt = level * smoothstep(0.5, 0.9, playa);
+                site.mud = level * playa * (1.0 - smoothstep(0.5, 0.9, playa));
+                float water = max(max(ocean, ice), cracks);
+                site.frost = climateHere && lava <= 0.0 ? smoothstep(0.0, 0.1, water)
+                           * smoothstep(kMelt - 3.0, kMelt - 9.0, cl.mean + 2.0 * jitter) : 0.0;
+                site.impacts = craters * (air > 0.0 ? 0.35 * site.thin * (1.0 - sandSea) : 1.0);
+                site.crust = lava > 0.0 ? 1.0 : 0.0;
+                site.ice = cracks > 0.0 && air > 0.0 && ocean <= 0.0 ? smoothstep(0.02, 0.15, air) : 0.0;
+                markGround(pg, site, pp, n0, steep, foot, terrainRadiusM, high, colorPeak, seed);
+#endif
                 nb = normalize(nb - groundNear * pg.slope);
                 Nb = normalize(mat3(mWorldIT) * nb);
             }
@@ -446,7 +477,8 @@ void main() {
         // The beds its floods sweep are sand and gravel; what dried lakes leave is pale clay and salt.
         ground *= 1.0 - 0.3 * damp;
         ground = mix(ground, sand * (0.65 + 0.3 * v), 0.6 * bed);
-        ground = mix(ground, mix(sand, vec3(0.62, 0.6, 0.55), smoothstep(0.35, 0.65, v)), 0.85 * playa);
+        ground = mix(ground, mix(sand, vec3(0.62, 0.6, 0.55), smoothstep(0.35, 0.65, v)) * mix(1.0, pg.tone, groundNear),
+                     0.85 * playa);
         // The snow lying here, by its climate on a world with seas (snow needs their water), and what its weather has
         // let fall in the last hours; without one its polar caps, reaching further over high ground, and snow above
         // the snow line, lower toward the poles, where it has water to fall (a dry world's ice is its polar caps

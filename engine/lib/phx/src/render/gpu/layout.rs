@@ -11,17 +11,17 @@
 //!
 //! | group | uniform blocks | samplers |
 //! |---|---|---|
-//! | 0 frame/view | 4 | 3 |
+//! | 0 frame/view | 4 | 2 |
 //! | 1 material | 4 | 5 |
 //! | 2 draw | 4 | 2 |
-//! | 3 pass inputs | 4 | 6 |
+//! | 3 pass inputs | 4 | 7 |
 
 use std::collections::HashMap;
 
 pub const GROUP_COUNT: usize = 4;
 /// Number of samplers each group can declare. Sixteen in total, which is
 /// also what the shaders were written against (`MAX_TEXTURE_IMAGE_UNITS`).
-pub const GROUP_UNIT_COUNT: [u32; GROUP_COUNT] = [3, 5, 2, 6];
+pub const GROUP_UNIT_COUNT: [u32; GROUP_COUNT] = [2, 5, 2, 7];
 /// Number of uniform blocks each group can declare.
 pub const BLOCKS_PER_GROUP: u32 = 4;
 

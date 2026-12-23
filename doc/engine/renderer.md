@@ -122,7 +122,7 @@ uniform sampler2D src;
 - **Every uniform lives in a `#group` block.** A shader that reads a uniform
   outside one fails to compile, naming it. There is no `shader:setFloat`.
 - **Groups:** 0 view (per pass), 1 material, 2 draw (`DrawBlock` or a custom
-  block from `pass:alloc`), 3 pass inputs. Up to 4 blocks and 3/5/2/6 samplers
+  block from `pass:alloc`), 3 pass inputs. Up to 4 blocks and 2/5/2/7 samplers
   per group, 16 in all (`render/gpu/layout.rs`).
 - **std140**: block types come from the shader (`shader:blockType(name)`), so
   Lua never restates offsets. `ViewBlock` and `DrawBlock` have Rust mirrors

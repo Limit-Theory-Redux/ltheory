@@ -222,6 +222,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.craters, p.maria, p.dunes = look.craters or 0, look.maria or 0, look.dunes or 0
     p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
     p.plantColor = look.plantColor or Vec3f(0, 0, 0)
+    p.beds, p.pebbles = look.beds or 0, look.pebbles or 0
     p.atmoScale = look.atmoScale
     p.plants, p.dryColor = look.plants or 0, look.dry or look.high
     local often = weatherOften(look)
