@@ -107,7 +107,7 @@ pub(super) struct DiagState {
 }
 
 /// Bytes of the `ViewBlock` and the `DrawBlock` (std140).
-const VIEW_BLOCK_BYTES: u64 = 448;
+const VIEW_BLOCK_BYTES: u64 = 464;
 const DRAW_BLOCK_BYTES: u64 = 256;
 
 impl WgpuCommandExecutor {

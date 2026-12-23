@@ -283,11 +283,11 @@ impl Renderer {
     // === Frame group (group 0) ===
 
     /// Set the camera of the passes that begin from now on (and of the open
-    /// pass): view and projection matrices and the direction towards the
+    /// pass): view and projection matrices and the direction and color of the
     /// primary light. Rendering is camera-relative, so the eye is the origin.
     /// Replaces the old shader-variable stack and the camera UBO update.
-    pub fn set_camera(&mut self, view: &Matrix, proj: &Matrix, star_dir: &Vec3) {
-        self.set_camera_intern(view, proj, *star_dir);
+    pub fn set_camera(&mut self, view: &Matrix, proj: &Matrix, star_dir: &Vec3, star_color: &Vec3) {
+        self.set_camera_intern(view, proj, *star_dir, *star_color);
     }
 
     /// Set the simulated shader time (seconds) read by shaders as `shaderTime`.

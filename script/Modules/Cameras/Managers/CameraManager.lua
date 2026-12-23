@@ -12,6 +12,7 @@ local CameraShake = require("Modules.Cameras.Managers.CameraShake")
 ---@field activeCameraData CameraDataComponent|nil
 ---@field activeCameraTransform TransformComponent|nil
 ---@field starDir Vec3f Primary light direction, given to the renderer in beginDraw
+---@field starColor Vec3f Primary light color, given to the renderer in beginDraw
 ---@field fovOffset number degrees added to Config.render.camera.fov
 ---@field viewRot Quat|nil the active camera's rotation with the shake, as last drawn
 ---@overload fun(self: CameraManager): CameraManager class internal
@@ -33,6 +34,9 @@ local CameraManager = Class("CameraManager", function(self)
 
     ---@type Vec3f Primary light direction, given to the renderer in beginDraw
     self.starDir = Vec3f(0, 1, 0)
+
+    ---@type Vec3f Primary light color, given to the renderer in beginDraw
+    self.starColor = Vec3f(1, 1, 1)
 
     -- View effects on top of the active camera (speed feel): a field of view
     -- offset and a shake. They change what is drawn, not the camera's
@@ -88,6 +92,18 @@ end
 ---@return Vec3f dir Current star direction
 function CameraManager:getStarDir()
     return self.starDir
+end
+
+---Set the star (primary light) color given to the renderer in beginDraw
+---@param color Vec3f Star light color
+function CameraManager:setStarColor(color)
+    self.starColor = color
+end
+
+---Get the current star color
+---@return Vec3f color Current star light color
+function CameraManager:getStarColor()
+    return self.starColor
 end
 
 ---Register a camera entity with a unique name
@@ -335,8 +351,8 @@ function CameraManager:getUp()
 end
 
 ---Begin drawing with the active camera: every render pass that begins after
----this renders with its view/projection (and the star direction). Rendering is
----camera-relative, so the eye is the origin.
+---this renders with its view/projection (and the star direction and color).
+---Rendering is camera-relative, so the eye is the origin.
 function CameraManager:beginDraw()
     if not self.activeCameraData then
         Log.Error("CameraManager: Cannot beginDraw without active camera")
@@ -345,7 +361,7 @@ function CameraManager:beginDraw()
 
     local camData = self.activeCameraData
     if camData then
-        Renderer:setCamera(camData:getView(), camData:getProjection(), self.starDir)
+        Renderer:setCamera(camData:getView(), camData:getProjection(), self.starDir, self.starColor)
     end
 end
 

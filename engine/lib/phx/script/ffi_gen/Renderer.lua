@@ -57,7 +57,7 @@ function Loader.defineType()
             RenderPass*     Renderer_CurrentPass            (Renderer const*);
             void            Renderer_Resize                 (Renderer*, uint32 width, uint32 height);
             void            Renderer_SwapBuffers            (Renderer*);
-            void            Renderer_SetCamera              (Renderer*, Matrix const* view, Matrix const* proj, Vec3f const* starDir);
+            void            Renderer_SetCamera              (Renderer*, Matrix const* view, Matrix const* proj, Vec3f const* starDir, Vec3f const* starColor);
             void            Renderer_SetShaderTime          (Renderer*, float seconds);
             void            Renderer_SetEnvironment         (Renderer*, TexCube const* envMap, TexCube const* irMap);
             BindGroup*      Renderer_CreateBindGroup        (Renderer*, BindGroupDesc const* desc);

@@ -11,6 +11,7 @@ pub struct CameraState {
     pub view: Mat4,
     pub proj: Mat4,
     pub star_dir: Vec3,
+    pub star_color: Vec3,
     pub shader_time: f32,
 }
 
@@ -20,6 +21,7 @@ impl Default for CameraState {
             view: Mat4::IDENTITY,
             proj: Mat4::IDENTITY,
             star_dir: Vec3::Y,
+            star_color: Vec3::ONE,
             shader_time: 0.0,
         }
     }
@@ -49,8 +51,10 @@ pub struct ViewBlock {
     pub m_world_view_ui: [f32; 16],
     /// x, y, w, h in pixels.
     pub viewport: [f32; 4],
-    /// Reserved.
+    /// x = shaderTime (simulated seconds, wrapped every hour).
     pub time: [f32; 4],
+    /// rgb = primary star light color, a = 1.
+    pub star_color: [f32; 4],
 }
 
 impl ViewBlock {
@@ -59,7 +63,7 @@ impl ViewBlock {
 
     /// GLSL member name and byte offset of each member, in declaration order
     /// (`res/shader/include/view_block.glsl`).
-    pub const MEMBERS: [(&'static str, u32); 10] = [
+    pub const MEMBERS: [(&'static str, u32); 11] = [
         ("ubo_mView", std::mem::offset_of!(ViewBlock, m_view) as u32),
         ("ubo_mProj", std::mem::offset_of!(ViewBlock, m_proj) as u32),
         (
@@ -88,6 +92,10 @@ impl ViewBlock {
             std::mem::offset_of!(ViewBlock, viewport) as u32,
         ),
         ("ubo_time", std::mem::offset_of!(ViewBlock, time) as u32),
+        (
+            "ubo_starColor",
+            std::mem::offset_of!(ViewBlock, star_color) as u32,
+        ),
     ];
 
     /// Build the block for a pass. `viewport` is `[x, y, w, h]`; `is_window`
@@ -106,6 +114,12 @@ impl ViewBlock {
             m_world_view_ui: Mat4::IDENTITY.to_cols_array(),
             viewport: [0.0; 4],
             time: [camera.shader_time, 0.0, 0.0, 0.0],
+            star_color: [
+                camera.star_color.x,
+                camera.star_color.y,
+                camera.star_color.z,
+                1.0,
+            ],
         };
         block.set_viewport(viewport, is_window);
         block
@@ -188,8 +202,8 @@ mod tests {
 
     #[test]
     fn size_matches_std140() {
-        // 6 camera members (4 mat4 + 2 vec4) + 2 mat4 + 2 vec4.
-        assert_eq!(ViewBlock::SIZE, 448);
+        // 6 camera members (4 mat4 + 2 vec4) + 2 mat4 + 3 vec4.
+        assert_eq!(ViewBlock::SIZE, 464);
         assert_eq!(std::mem::align_of::<ViewBlock>(), 16);
         assert_eq!(ViewBlock::SIZE % 16, 0);
     }

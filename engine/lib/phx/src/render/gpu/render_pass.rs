@@ -693,14 +693,21 @@ impl Renderer {
     }
 
     /// Set the camera every pass that begins from now on (and the open pass)
-    /// renders with: view and projection matrices and the direction to the
-    /// primary light. Rendering is camera-relative, so the eye stays at the
-    /// origin.
-    pub fn set_camera_intern(&mut self, view: &Matrix, proj: &Matrix, star_dir: Vec3) {
+    /// renders with: view and projection matrices and the direction and color
+    /// of the primary light. Rendering is camera-relative, so the eye stays at
+    /// the origin.
+    pub fn set_camera_intern(
+        &mut self,
+        view: &Matrix,
+        proj: &Matrix,
+        star_dir: Vec3,
+        star_color: Vec3,
+    ) {
         let camera = &mut self.data.camera;
         camera.view = glam::Mat4::from_cols_array(&view.to_cols_array());
         camera.proj = glam::Mat4::from_cols_array(&proj.to_cols_array());
         camera.star_dir = star_dir;
+        camera.star_color = star_color;
         if self.data.pass.open.is_some() {
             self.imm_flush();
             let pass = &mut self.data.pass;

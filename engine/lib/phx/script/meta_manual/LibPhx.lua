@@ -802,7 +802,7 @@
 ---@field public Renderer_ReadAsync fun(p1: Renderer|ffi.cdata*, view: TexView|ffi.cdata*, x: number, y: number, w: number, h: number, fmt: number): ffi.cdata*
 ---@field public Renderer_ReadSync fun(p1: Renderer|ffi.cdata*, view: TexView|ffi.cdata*, x: number, y: number, w: number, h: number, fmt: number): Bytes
 ---@field public Renderer_Resize fun(p1: Renderer|ffi.cdata*, width: number, height: number)
----@field public Renderer_SetCamera fun(p1: Renderer|ffi.cdata*, view: Matrix|ffi.cdata*, proj: Matrix|ffi.cdata*, starDir: Vec3f|ffi.cdata*)
+---@field public Renderer_SetCamera fun(p1: Renderer|ffi.cdata*, view: Matrix|ffi.cdata*, proj: Matrix|ffi.cdata*, starDir: Vec3f|ffi.cdata*, starColor: Vec3f|ffi.cdata*)
 ---@field public Renderer_SetEnvironment fun(p1: Renderer|ffi.cdata*, envMap: TexCube|ffi.cdata*, irMap: TexCube|ffi.cdata*)
 ---@field public Renderer_SetShaderTime fun(p1: Renderer|ffi.cdata*, seconds: number)
 ---@field public Renderer_StatsBindGroupSwitches fun(p1: Renderer|ffi.cdata*): integer

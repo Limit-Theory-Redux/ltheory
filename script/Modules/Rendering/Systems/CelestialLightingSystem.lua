@@ -35,11 +35,16 @@ function CelestialLightingSystem:update(starEntity)
     local dist = toStar:length()
     if dist < 1 then return end
 
-    -- lightDir = FROM star toward scene (negate the to-star vector)
-    local dir = Vec3f(-toStar.x / dist, -toStar.y / dist, -toStar.z / dist)
+    -- towardStar = FROM scene toward star (used by ViewBlock / celestial shaders / Eclipses)
+    local towardStar = Vec3f(toStar.x / dist, toStar.y / dist, toStar.z / dist)
+    -- lightDir = FROM star toward scene (negate the to-star vector for deferred directional lights)
+    local lightDir = Vec3f(-towardStar.x, -towardStar.y, -towardStar.z)
+
+    CameraManager:setStarDir(towardStar)
+    CameraManager:setStarColor(color)
 
     RenderCoreSystem:setDirectionalLights({
-        { dir = dir, color = color * 1.5 }
+        { dir = lightDir, color = color * 1.5 }
     })
 end
 

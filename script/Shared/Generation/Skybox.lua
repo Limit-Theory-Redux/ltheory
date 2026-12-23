@@ -30,6 +30,7 @@ local function generate(seed)
         stars = Starfield(nebulaRNG, Config.gen.nStars(nebulaRNG)),
     }
     CameraManager:setStarDir(state.starDir)
+    CameraManager:setStarColor(Vec3f(1, 1, 1))
     Renderer:setEnvironment(state.envMap, state.irMap)
     return state
 end

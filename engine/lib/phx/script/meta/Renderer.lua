@@ -190,13 +190,14 @@ function Renderer:resize(width, height) end
 function Renderer:swapBuffers() end
 
 -- Set the camera of the passes that begin from now on (and of the open
--- pass): view and projection matrices and the direction towards the
+-- pass): view and projection matrices and the direction and color of the
 -- primary light. Rendering is camera-relative, so the eye is the origin.
 -- Replaces the old shader-variable stack and the camera UBO update.
 ---@param view Matrix
 ---@param proj Matrix
 ---@param starDir Vec3f
-function Renderer:setCamera(view, proj, starDir) end
+---@param starColor Vec3f
+function Renderer:setCamera(view, proj, starDir, starColor) end
 
 -- Set the simulated shader time (seconds) read by shaders as `shaderTime`.
 ---@param seconds number

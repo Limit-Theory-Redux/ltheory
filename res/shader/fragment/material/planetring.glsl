@@ -433,11 +433,11 @@ void marchSegment(
         vec3 planetBounce = vec3(0.018, 0.025, 0.042) * (0.35 + 0.65 * nearPlanet);
 
         float litScalar = (directTrans * phase * 0.92 + multiScatter * (0.55 + 0.45 * sunYAbs)) * cloudShade * pShadow;
-        vec3 sampleColor = albedo * shadowTint * litScalar + albedo * planetBounce;
+        vec3 sampleColor = albedo * shadowTint * litScalar * starColor + albedo * planetBounce;
 
         // Luminous scattered dust halo so thin translucent bands still shimmer brightly
         float glowStrength = sqrt(max(1.0 - exp(-tau * 1.15), 0.0)) * pShadow;
-        sampleColor += colDust * glowStrength * (0.09 + 0.14 * directTrans + 0.40 * forwardLobe * exp(-sunColTau * 0.30));
+        sampleColor += colDust * starColor * glowStrength * (0.09 + 0.14 * directTrans + 0.40 * forwardLobe * exp(-sunColTau * 0.30));
 
         // Subtle saturation lift so the bands read richly after tonemapping
         sampleColor = max(mix(vec3(lum(sampleColor)), sampleColor, 1.22), vec3(0.0));

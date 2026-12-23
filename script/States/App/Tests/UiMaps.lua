@@ -83,7 +83,7 @@ function Test:onRender()
         pass:drawMesh(self.trail)
 
         -- Debug lines and a point through the 3D debug pipeline (camera-relative).
-        Renderer:setCamera(Matrix.Identity(), proj, Vec3f(0, 1, 0))
+        Renderer:setCamera(Matrix.Identity(), proj, Vec3f(0, 1, 0), Vec3f(1, 1, 1))
         Imm.Line3(Vec3f(-1, -1, -3), Vec3f(1, 1, -3), Color(1, 0, 0, 1), 6, false)
         Imm.Line3(Vec3f(-1, 1, -3), Vec3f(1, -1, -3), Color(0, 1, 0, 1), 3, false)
         Imm.Point3(Vec3f(0, 0, -3), Color(0, 0, 1, 1), 14, false)

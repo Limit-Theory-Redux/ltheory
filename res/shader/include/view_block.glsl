@@ -11,6 +11,7 @@
      - mView, mProj, mViewInv, mProjInv matrices
      - eye position (camera world position; rendering is camera-relative)
      - starDir (primary light direction)
+     - starColor (primary light color)
      - mProjUI (orthographic projection of the pass) and mWorldViewUI
        (`pass:setUiTransform`), used by the UI/fullscreen vertex shaders
      - ubo_viewport (x, y, w, h in pixels)
@@ -31,6 +32,7 @@ layout(std140) uniform ViewBlock {
     mat4 ubo_mWorldViewUI;
     vec4 ubo_viewport;     // x, y, w, h in pixels
     vec4 ubo_time;         // x = shaderTime (simulated seconds, wrapped every hour)
+    vec4 ubo_starColor;    // rgb = star light color, a = 1
 };
 
 // Convenience accessors (maintain compatibility with existing code)
@@ -40,6 +42,7 @@ layout(std140) uniform ViewBlock {
 #define mProjInv ubo_mProjInv
 #define eye ubo_eye.xyz
 #define starDir ubo_starDir.xyz
+#define starColor ubo_starColor.rgb
 #define shaderTime ubo_time.x
 #define mProjUI ubo_mProjUI
 #define mWorldViewUI ubo_mWorldViewUI

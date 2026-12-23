@@ -10,8 +10,6 @@ in float flogz;
 
 layout (location = 0) out vec4 outColor;
 
-uniform vec3 starColor;
-
 #define FRAGMENT_CORRECT_DEPTH                                                 \
   gl_FragDepth = log2(flogz) * (0.5 * Fcoef);
 
