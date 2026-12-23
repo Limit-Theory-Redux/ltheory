@@ -31,9 +31,10 @@ local NO_DETAIL = 1e9
 -- A close patch: its size over the face's uv, its texels and their footprint (radians).
 local CLOSE_SPAN, CLOSE_N, CLOSE_FOOT = 0.002, 32, 1e-6
 -- The shores looked at: how many of a world's, the texels a side of each look, how many times closer each look is than
--- the last (the last's texels a few metres on an Earth), and the most the ground may climb from one to the next there
--- (metres on an Earth).
-local SHORES, SHORE_N, SHORE_LOOKS, SHORE_STEP_M = 48, 64, 3, 20
+-- the last (the last's texels a few metres on an Earth), and the largest step there (metres on an Earth, as the terrain
+-- stands): how much more the ground climbs from one texel to the next than it does right beside, on either side, so a
+-- cliff's face is none and a break in the ground is.
+local SHORES, SHORE_N, SHORE_LOOKS, SHORE_STEP_M = 48, 64, 3, 5
 -- How many of a face's lowest places, and of its highest, the detail is looked at on.
 local PLACES = 4
 -- The valleys' mouths looked at: how far of the way to its lake's cell, how much of its valley's half-width across, and
@@ -206,7 +207,7 @@ function PlanetHeightTest:checkShores(look, map)
         local c = map.order[o]
         if map.lake[c] > 0 then shore[#shore + 1] = c end
     end
-    local n, metres = map.n, PlanetHeight.scale(look) * 6371000
+    local n, metres = map.n, PlanetHeight.terrainScale(look) * 6371000
     for s = 1, SHORES do
         local c = shore[math.floor((s - 0.5) / SHORES * #shore) + 1]
         if not c then break end
@@ -218,12 +219,19 @@ function PlanetHeightTest:checkShores(look, map)
             seen = seen + 1
             local lake = map.lakes[map.lake[c]]
             if lake.closed then dry = dry + 1 end
-            for k = 1, SHORE_N * (SHORE_N - 1) do
-                local h = patch.heights[k]
-                local step = math.abs(patch.heights[k + SHORE_N] - h)
-                if k % SHORE_N > 0 then step = math.max(step, math.abs(patch.heights[k + 1] - h)) end
-                if step * metres > worst then
-                    worst, where = step * metres, string.format("face %d at %.6f, %.6f", face + 1, rect.x, rect.y)
+            local h = patch.heights
+            -- The step from texel `k` to the next along `to` (1 a row, `SHORE_N` a column).
+            local function step(k, to)
+                local climb = math.abs(h[k + to] - h[k])
+                return climb - math.max(math.abs(h[k] - h[k - to]), math.abs(h[k + 2 * to] - h[k + to]))
+            end
+            for j = 1, SHORE_N - 3 do
+                for i = 1, SHORE_N - 3 do
+                    local k = j * SHORE_N + i + 1
+                    local most = math.max(step(k, 1), step(k, SHORE_N)) * metres
+                    if most > worst then
+                        worst, where = most, string.format("face %d at %.6f, %.6f", face + 1, rect.x, rect.y)
+                    end
                 end
             end
         end

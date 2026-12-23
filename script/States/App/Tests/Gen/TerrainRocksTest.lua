@@ -97,8 +97,9 @@ end
 
 ---A place on the shore of a lava world's lava, the crust on its right: from tile to finer tile, each round the last
 ---one's vertex nearest such a shore.
+---@param face integer
 ---@return table|nil
-local function lavaShore(look)
+local function lavaShore(look, face)
     local terrain = PlanetTerrain(look)
     terrain.r = ScaleConfig:earthRadiiToGameUnits(1)
     terrain.maxLevel, terrain.colliderLevel = FINEST_LEVEL, 0
@@ -107,9 +108,9 @@ local function lavaShore(look)
         local size = 2 / 2 ^ level
         local ix = at and math.floor((at.x + 1) / size) or 0
         local iy = at and math.floor((at.y + 1) / size) or 0
-        terrain:queueTile(PLACE.face, level, ix, iy, 0)
+        terrain:queueTile(face, level, ix, iy, 0)
         terrain:generate()
-        local tile = terrain:readTile(PlanetTerrain.keyOf(PLACE.face, level, ix, iy))
+        local tile = terrain:readTile(PlanetTerrain.keyOf(face, level, ix, iy))
         local least
         for j = 0, PlanetTerrain.N - 1 do
             for i = 0, PlanetTerrain.N - 1 do
@@ -118,7 +119,7 @@ local function lavaShore(look)
                 if here > 0 and beside <= 0 and (not least or here < least) then
                     least = here
                     local f = here / (here - beside)
-                    at = { face = PLACE.face, x = -1 + (ix + (i + f) / PlanetTerrain.N) * size,
+                    at = { face = face, x = -1 + (ix + (i + f) / PlanetTerrain.N) * size,
                         y = -1 + (iy + j / PlanetTerrain.N) * size }
                 end
             end
@@ -319,11 +320,20 @@ function TerrainRocksTest:run()
     molten.lava = 0.6
     local params = { hasClimate = 0, climateRelief = 0, season = 0 }
     local material = { textures = {}, params = function() return params end }
-    local shore = lavaShore(molten)
-    self:check(shore ~= nil, "a lava world has a shore")
-    local d = place(molten, material, shore)
+    -- The first of the faces' shores with enough of both lava and crust to tell; no shore looked at has a rock on lava.
+    local d, share, astray = nil, 0, 0
+    for face = 1, 6 do
+        local shore = lavaShore(molten, face)
+        if shore then
+            if d then d:release() end
+            d = place(molten, material, shore)
+            local under, wrong = onLava(d, face)
+            share, astray = under, astray + wrong
+            if share > 0.05 and share < 0.95 then break end
+        end
+    end
+    if not self:check(d ~= nil, "a lava world has a shore") then return end
     local crust = self:count(d)
-    local share, astray = onLava(d, PLACE.face)
     self:check(share > 0.02 and share < 0.98 and crust[1] + crust[2] + crust[3] > 0 and astray == 0,
         "rocks lie on the crust beside lava (%d, %d, %d), none on it (%d; it covers %.2f)", crust[1], crust[2],
         crust[3], astray, share)

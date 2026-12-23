@@ -294,7 +294,8 @@ its floor reaches where it dries, and the half-widths of its river and of the be
 - Inland water is shaded as the sea is, by its depth: rivers a little silty, lakes clear, both frozen where their own
   climate freezes them. Their ice (`floatingIce`) is clear and dark in some places and white with bubbles in others,
   crossed by the pale ridges of refrozen cracks; snow lies over it whole where much falls, and on a dry world in a few
-  drifts strung out along the wind. No rock and no grass stands in it.
+  drifts strung out along the wind. What of it lies bare mirrors the sky and its star, stiller than water does. A sea
+  freezes in floes (`iceFloes`): apart at its ice's edge, closed up farther in. No rock and no grass stands in it.
 
 A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
 in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
@@ -373,9 +374,23 @@ Within a few hundred metres, the ground's own material takes over from the far b
   slope (cracked rock, clods, a tangle of plants, sand ripples). Each octave fades out where a pixel
   covers it. The lattice wraps every 65536 cells exactly, so the noise holds its precision at any
   frequency.
-- **Snow.** High ground under a world with `ice` and seas takes snow, lower toward the poles, sliding off
-  steep rock and broken into drifts close up. A dry world's ice is its polar caps alone: snow needs water to
-  fall.
+- **Snow** has a depth, the same for the ground, the rocks and the grass (`snowPack`, include/planet_climate).
+  - On a world with a climate and seas it is a year's account, month by month: what falls below about 1 °C, less 3 mm
+    of water a day for each degree over freezing (Shea et al. 2009), the days swinging 2.3 K about their month's mean.
+    So it deepens through the winter and lingers in spring, and what no summer melts piles up as an ice sheet. It
+    settles from 180 kg a cubic metre in the cold to 320 as it thaws. A climate like Moscow's gets about 0.6 m by
+    March, one like Paris's none.
+  - The weather lays new snow on it (`snowFallen`): what its clouds let fall over the last half day, found by turning
+    their field back, so the ground stays white after a storm has passed and nothing has to be kept.
+  - The share of the ground it hides is tanh(depth / (2.5 z (density / 100)^1.6)) (Niu and Yang 2007), z the ground's
+    roughness: 5 mm of sand, 1 cm of soil, 3 of grass, 4 of rock. Close up it lies in the hollows of the ground's
+    detail first, so stones and clods stand out of a thin cover. It buries their relief as it deepens and has its own
+    drifts instead.
+  - Steep ground keeps less of it, by its broad form more than by its bumps: all below 35°, 7% past 60°, where walls
+    still hold some (Sommer et al. 2015).
+  - New snow is whiter than settled snow, and the ground between its patches is wet where it thaws.
+  - Without a climate map it lies on the polar caps and on high ground, lower toward the poles, under a world with `ice`
+    and seas. A dry world's ice is its polar caps alone: snow needs water to fall.
 - **Light.** The star's light has its black body's colour, on the ground, the rocks, the grass, the air and the clouds
   alike: a red dwarf's worlds lie under orange light and a dim, warm sky. Nebulae light only the night side, faintly.
   Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
@@ -397,7 +412,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
   patches draw every second or fourth tuft with wider blades, blades stay at least part of a pixel
   wide, and the grass thins out with distance into the ground's own plants. `material/planet_grass`
   lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
-  light through a blade when the star is behind it.
+  light through a blade when the star is behind it. Grass stands out of the snow by what it is taller than it,
+  catches new snow on its blades, and withers to straw in the cold half of the year, as the ground's plants do.
 - **Rocks.** `TerrainRocks` scatters loose rocks near the eye in three ranges of size, each on patches as wide
   as it is seen far: stones of 0.1 to 0.35 m to 55 m, rocks to 1 m to 160 m, boulders to 5 m to 650 m.
   - `gen/terrain_rocks` places a patch's once, a tile of an atlas, one rock a cell at most. How many of each
@@ -411,7 +427,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     stands them on its own ground, morph and all: the ground of a coarser patch lies metres off a finer one's on
     steep land, where a rock kept at one height would float.
   - `include/terrain_rock` makes each a block of its own: a ball stretched and cut by random planes, turned and
-    partly buried. It shrinks away before it is a pixel wide. `material/planet_rock` lights it as the ground.
+    partly buried. It shrinks away before it is a pixel wide. `material/planet_rock` lights it as the ground. Snow
+    buries its foot as deep as it lies there and caps what stands out, on its flatter faces.
   - The ground works out the shade of the rocks on it itself (`include/terrain_rock_shade`): each pixel reads the
     rocks in the four cells toward the star from the same tiles and takes each for a flattened ball on the plane of
     the ground there, for a shadow and for the sky it hides at its foot. A texel of the star's shadow map spans
@@ -424,7 +441,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     seconds, kept in a save. Clouds lie where the field is over the level
     their cover sets, rain where it is over a higher one: the level that gives the place's yearly rain at 2 mm an
     hour. So rain is always under cloud and a wet coast sees more of it than a steppe. It falls as snow below
-    freezing. Dust storms have a field of their own in dry lands, mist one in wet cool ones, thickest at a low star.
+    freezing, as half snow and half rain at 1 °C (Jennings et al. 2018). Dust storms have a field of their own in dry
+    lands, mist one in wet cool ones, thickest at a low star.
     The look's `rainy`, `dusty` and `misty` scale how often each comes.
   - Within the field, clouds have a structure of their own (`cloudPaint`): a baked noise volume (`CloudNoise`, 128
     texels a side) at seven sizes, its sides from 0.9 of a radian to 0.00032 (from 5,700 km to 2 on an Earth). The

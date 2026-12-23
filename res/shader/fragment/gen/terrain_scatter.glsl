@@ -95,16 +95,19 @@ void main() {
   // Plants where its climate is warm and wet enough, as its material has them (include/planet_surface).
   PlanetSurface sand = PlanetSurface(seed, 0.0, 0.0, 0.0, 0.0, dunes, 0.0, earthRadii, 0.0);
   float cover = plants * (1.0 - planetSandCover(dir, h, sand));
+  float snowM = 0.0;
   if (hasClimate > 0.5) {
     PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * climateRelief, season);
     cover *= plantCover(cl, clamp(patchy, -1.0, 1.0));
-    // None under its snow (the ground's own, include/planet_surface).
-    cover *= 1.0 - landSnow(cl, clamp(patchy, -1.0, 1.0));
+    snowM = snowPack(cl, clamp(patchy, -1.0, 1.0)).depth * snowHeld(steep);
   }
   GroundLayers l = groundLayers(h, steep, patchy, rough, cover, groundSnowLine(dir.y, ice));
   // Taller where it is thick, a little by chance; none where plants are few.
   float height = l.plants * (0.18 + 0.32 * smoothstep(-0.3, 0.6, patchy)) * (0.7 + 0.6 * jitter.z);
   height *= smoothstep(0.25, 0.6, l.plants);
+  // As much of it as stands out of the snow lying there (the ground's own, include/planet_surface).
+  height = max(height - snowM, 0.0);
+  if (height < 0.03) height = 0.0;
   float tint = floor(saturate(0.5 + 0.5 * m1) * 99.0);
   // None in a lake or a river, nor on its wet edge.
   ivec2 w0 = ivec2(tile.xy) + i0 + ivec2(round(f)) + ivec2(kBorder);

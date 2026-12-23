@@ -12,7 +12,7 @@
 // atlas, one texel per cell of an even grid over the patch, each cell holding a rock or none. Each texel:
 //   xy  the rock's place in its cell (0..1);
 //   z   its size (metres across), 0 for no rock;
-//   w   the snow lying there (0..1).
+//   w   the snow lying there: its depth (metres) over itself and half a metre (0..1).
 // Its height is not kept: it stands on whatever patch is drawn there (include/terrain_rock).
 // Round the patch's own cells lies a border of one more, its neighbours' rocks, whose shade falls on this patch: a
 // rock is found from its cell's place over the face alone, but for the ground there, taken near the edge the two
@@ -147,16 +147,18 @@ void main() {
   }
   if (size <= 0.0) return;
 
-  float snow = 0.0;
+  float snow = 0.0;  // metres
   if (weather.y > 0.5 && ocean > 0.0) {
     PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * weather.z, weather.w);
-    snow = landSnow(cl, 0.0);
+    snow = snowPack(cl, 0.0).depth;
   } else if (weather.x > 0.0) {
     // As the ground's (include/planet_surface): the polar caps, and above the snow line where seas give it water.
     float edge = 1.0 - weather.x;
     float line = groundSnowLine(dir.y, weather.x);
-    snow = max(smoothstep(edge - 0.03, edge + 0.05, abs(dir.y) + 0.9 * weather.x * max(h - 0.5, 0.0)),
-               smoothstep(line - 0.01, line + 0.01, h) * smoothstep(0.0, 0.1, ocean));
+    snow = 0.7 * max(smoothstep(edge - 0.03, edge + 0.05, abs(dir.y) + 0.9 * weather.x * max(h - 0.5, 0.0)),
+                     smoothstep(line - 0.01, line + 0.015, h) * smoothstep(0.0, 0.1, ocean));
   }
-  outColor = vec4(at, size, saturate(snow));
+  snow *= snowHeld(length(grad));
+  if (snow > 0.7 * size) return;  // buried
+  outColor = vec4(at, size, snow / (snow + 0.5));
 }

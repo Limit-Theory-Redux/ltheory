@@ -3,7 +3,8 @@
    (include/planet_sun_shadow) and under its ring and its volcanoes' ash (include/planet_shade), its sky's, what
    the ground round them sends back, the nebula's, and the air between them and the eye.
    - Colour: the bare rock of its world's palette, each rock a little its own, speckled and stained; dust of
-     the ground's colour on its tops and round its foot; snow on its tops where it lies on the ground.
+     the ground's colour on its tops and round its foot; the snow that lies there, round its foot as deep as it lies
+     and in a cap on what of it stands out.
    - Shape: grain and pits down to centimetres turn the light, each until its size is a pixel's.
 ----------------------------------------------------------------------------- */
 
@@ -40,7 +41,8 @@ void main() {
   vec3 L = starDir;
   vec3 V = normalize(pos - eye);
   vec3 up = normalize(vertNormal);
-  float snowAt = floor(uv.y) / 15.0;
+  float snowAt = min(floor(uv.y) / 15.0, 0.93);
+  float tall = length(vertNormal);
   float tint = saturate((fract(uv.y) - 0.05) / 0.9);
   float above = uv.x;
 
@@ -57,13 +59,27 @@ void main() {
   vec3 albedo = bare * (1.0 + 0.25 * broad.x + 0.22 * grain.x + 0.18 * fine.x);
   float dust = max(0.6 * smoothstep(0.55, 0.95, facing + 0.25 * broad.x), 1.0 - smoothstep(0.0, 0.25, above));
   albedo = mix(albedo, colorHigh * (0.95 + 0.1 * grain.x), 0.7 * dust);
-  float snow = snowAt * smoothstep(0.45, 0.7, facing + 0.2 * grain.x);
-  albedo = mix(albedo, vec3(0.8, 0.82, 0.85), snow);
+  mat3 toLocal = transpose(mat3(mWorldIT));
+  vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
+  float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
+  // The snow: drifted against it as high as it lies, and on what stands out of that a cap, on its flatter faces and in
+  // its hollows first, no deeper than the rock can carry.
+  SnowPack pack = SnowPack(0.5 * snowAt / (1.0 - snowAt), 200.0);
+  if (air > 0.0) pack = snowOnto(pack, snowFallen(nP, weatherClimate(nP, groundM)));
+  float snow = 0.0;
+  if (pack.depth > 0.0) {
+    float steep = sqrt(max(1.0 - facing * facing, 0.0)) / max(facing, 0.05);
+    float cap = min(pack.depth, 0.4 * tall) * snowHeld(0.8 * steep) * step(0.0, facing);
+    cap = snowCover(cap - 0.03 * broad.x - 0.012 * grain.x, pack.dense, 0.01);
+    float drift = pack.depth * (1.0 + 0.5 * broad.x + 0.15 * grain.x) - above * tall;
+    snow = max(cap, smoothstep(-0.02, 0.02, drift));
+    albedo = mix(albedo, snowColor(pack.dense), snow);
+    N = normalize(mix(N, up, 0.6 * snow));
+    facing = dot(N, up);
+  }
 
   float shadow = planetSunShadow(pos, up, L);
   vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringTransmittance(pos - mWorld[3].xyz, L);
-  mat3 toLocal = transpose(mat3(mWorldIT));
-  vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
   if (volcanoes > 0.0) {
     float toward = ashAt(normalize(nP + 0.01 * normalize(toLocal * L)), cloudTime, 0.0).x;
     shadow *= ashShade(ashAt(nP, cloudTime, 0.0), toward);
@@ -72,7 +88,6 @@ void main() {
   vec3 beamT = sunThroughAir(pos - mWorld[3].xyz, L, drawScale.x, drawScale.x * atmoScale, sky, haze, air);
   float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);
   // The clouds over it: their shade, and the light an overcast sky sends down.
-  float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
   vec2 over = cloudsOver(nP, normalize(toLocal * L), upL, radiusM, groundM);
   // Only air carries weather.
   Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
@@ -88,7 +103,7 @@ void main() {
     vec3 level = beamT * max(upL, 0.0);
     skyLit = sun * (cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y);
   }
-  vec3 ground = mix(colorHigh, vec3(0.8), snowAt);
+  vec3 ground = mix(colorHigh, vec3(0.75), snowCover(pack.depth, pack.dense, 0.02));
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
   vec3 color = albedo * (beam * max(dot(N, L), 0.0) + skyLit * skyView
                          + ground * levelLit * (0.5 - 0.5 * facing) * open);
