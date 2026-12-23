@@ -18,12 +18,12 @@ local C = E.color
 ---@field refresh fun()
 ---@field parse fun(text: string): RichToken[]
 ---@field colorOf fun(ref: RichRef, base: Color): Color
----@field renderLink fun(tok: RichToken, font: Font, base: Color)
+---@field renderLink fun(tok: RichToken, font: Font, base: Color, over: boolean|nil)
 ---@field actions fun(ref: RichRef): ContextMenuAction[]
 ---@field openMenu fun(ref: RichRef)
 ---@field text fun(value: string|number, font: Font, color: Color)
 ---@field wrap fun(tokens: RichToken[], font: Font, width: number): RichToken[][]
----@field renderLine fun(line: RichToken[], font: Font, color: Color)
+---@field renderLine fun(line: RichToken[], font: Font, color: Color, over: boolean|nil)
 ---@field layout fun(holder: RichTextHolder, text: string, font: Font, width: number): RichToken[][]
 ---@field paragraph fun(text: string, fontName: string, size: number, color: Color, width: number, holder?: RichTextHolder|nil)
 local RichText = {}
@@ -290,13 +290,18 @@ end
 ---@param tok RichToken
 ---@param font Font
 ---@param base Color
-function RichText.renderLink(tok, font, base)
+---@param bare boolean|nil it is straight over the scene (EdgeStyle.over)
+function RichText.renderLink(tok, font, base, bare)
     local ref = tok.ref
     if not ref then return end
     Gui:beginStackContainer()
     local over = Gui:isMouseOver(FocusType.Mouse)
     if over then Gui:setBackgroundColor(HOVER_BG) end
-    Gui:text(tok.text, font, RichText.colorOf(ref, base))
+    if bare then
+        E.over(tok.text, font, RichText.colorOf(ref, base))
+    else
+        Gui:text(tok.text, font, RichText.colorOf(ref, base))
+    end
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
     if not over then return end
@@ -461,7 +466,8 @@ end
 ---@param line RichToken[]
 ---@param font Font
 ---@param color Color
-function RichText.renderLine(line, font, color)
+---@param bare boolean|nil it is straight over the scene (EdgeStyle.over)
+function RichText.renderLine(line, font, color, bare)
     local spaceW = font:getSize("a a").z - font:getSize("aa").z
     Gui:beginHorizontalContainer()
     Gui:setSpacing(0)
@@ -470,7 +476,7 @@ function RichText.renderLine(line, font, color)
     local run = nil
     local function flushRun()
         if run then
-            Gui:text(run, font, color)
+            if bare then E.over(run, font, color) else Gui:text(run, font, color) end
             run = nil
         end
     end
@@ -482,7 +488,7 @@ function RichText.renderLine(line, font, color)
                 Gui:setFixedSize(spaceW, 1)
                 Gui:endContainer()
             end
-            RichText.renderLink(t, font, color)
+            RichText.renderLink(t, font, color, bare)
         elseif run then
             run = run .. (t.space and " " or "") .. t.text
         else

@@ -1,9 +1,10 @@
 local UIMouse = require("Input.UIMouse")
 
 -- The action bar, bottom centre: the number keys 1..8 and what is on each
--- (Meridian:actionSlot), as many slots as the ship has abilities on it. A slot shows its key, what is in it, and
--- what it is doing: a module's cooldown and burn, the mining laser's cycle,
--- as a bar filling from the bottom and the seconds left.
+-- (Meridian:actionSlot), as many slots as the ship has abilities on it. A slot is a dial
+-- with its key and a picture of what is in it (LineIcon), and round it what
+-- it is doing: a module's cooldown and burn, the mining laser's cycle. Its
+-- name is by the cursor.
 --
 -- A harvesting tool's readout (HarvestReadout) sits over the bar while it
 -- runs, its own panel: it stays clear when the idle HUD dims (HudFocus).
@@ -21,13 +22,15 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 local GHOST_BG = E.alpha(C.panel, 0.92)
 
-local W = 84         -- a slot, HUD pixels at 1080p
-local H = 46
-local GAP = 2
 local GUNS_GAP = 14  -- between the slots and the guns, a rule in the middle
 local ActionBar = require("Modules.Constructs.Managers.ActionBar")
 local WeaponsPanel = require("UI.HmGui.Views.Gameplay.WeaponsPanel")
 local HarvestReadout = require("UI.HmGui.Views.Gameplay.HarvestReadout")
+local LineIcon = require("UI.HmGui.Components.LineIcon")
+local TooltipFrame = require("UI.HmGui.Components.Hud.TooltipFrame")
+local W = WeaponsPanel.SIZE -- a slot, HUD pixels at 1080p
+local H = W
+local GAP = 6
 local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
 local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 local DRAG_START = 6 -- pixels the cursor moves before a press is a drag
@@ -56,73 +59,125 @@ end
 --- The press being followed: { slot, x, y, dragging }.
 local press = nil
 
-local SLOT_INNER_W = W - 8 -- 76px inside an 84px slot
+local DISC_BG = E.alpha(C.panel, 0.84)
+local TRACK = E.alpha(C.white, 0.14)
+local HOVER_WASH = E.alpha(C.white, 0.09)
+local TIP_W = 212
+-- The clock the dials animate by
+local clock = TimeStamp.Now()
 
---- One slot: its key, what is in it, and a line along its foot -- teal
---- while it runs, filling as it cycles or cools. Returns whether the
---- cursor is over it.
----@class ActionBarSlotInfo
----@field name string
----@field active? boolean
----@field ready? boolean
----@field remaining? number
----@field progress? number
----@field kind? string
----@field [string] unknown
+---@param color Color
+---@param weight number
+---@param d number its diameter
+---@param from number degrees
+---@param sweep number degrees
+local function ring(color, weight, d, from, sweep)
+    Gui:arc(color, weight, from, sweep)
+    Gui:setFixedSize(d, d)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+end
 
+--- What a slot is doing, in words.
+---@param info ActionSlotState
+---@return string
+local function stateOf(info)
+    local left = info.remaining > 0.05 and string.format(" · %.0f s", math.ceil(info.remaining)) or ""
+    if info.active then return "Running" .. left end
+    return info.ready and "Ready" or "Recharging" .. left
+end
+
+--- The name of what is in a slot, and how to use it, by the cursor.
+---@param index integer
+---@param info ActionSlotState
+local function drawTooltip(index, info)
+    local s = TooltipFrame.scale()
+    local w = TooltipFrame.fitWidth(TIP_W, s)
+    local titleFont = TooltipFrame.font(E.type.caption, "medium", s)
+    local metaFont = TooltipFrame.mono(E.type.mono, false, s)
+    local hintFont = TooltipFrame.font(E.type.caption, "regular", s)
+    local opened = TooltipFrame.begin({
+        width = w,
+        boosted = true,
+        height = 29 + TooltipFrame.lineHeight(titleFont) + TooltipFrame.lineHeight(metaFont)
+            + TooltipFrame.lineHeight(hintFont),
+        scale = s,
+        preferAbove = true,
+        gapX = 12,
+        gapY = 12,
+        paddingX = 10,
+        paddingY = 7,
+        spacing = 3,
+        bg = E.alpha(C.panel, 0.96),
+        borderColor = E.alpha(C.teal, 0.45),
+    })
+    if not opened then return end
+    local inner = w - 20
+    Gui:text(E.truncate(info.name, titleFont, inner), titleFont, C.text)
+    Gui:text(E.truncate(stateOf(info), metaFont, inner), metaFont, info.active and C.teal or C.sub)
+    E.hairline(inner)
+    Gui:text(E.truncate(string.format("Key %d: use · Drag: move", index), hintFont, inner), hintFont, C.sub)
+    TooltipFrame.finish()
+end
+
+--- One slot, a dial like the guns' (WeaponsPanel.drawSlot): what is in it as
+--- a picture, and round it the cycle or the cooldown filling clockwise. While
+--- it runs the ring is thick and an arc goes round it; recharging, the
+--- picture dims behind the seconds left. Its key is on its top left, as a
+--- gun's is. Returns whether the cursor is over it.
 ---@param index integer
 ---@param info ActionSlotState|nil
 ---@param highlight boolean being dragged over
 ---@return boolean
 local function drawSlot(index, info, highlight)
+    local arcD = W - 10
     Gui:beginStackContainer()
+    Gui:setClipping(false)
     Gui:setFixedSize(W, H)
-    Gui:setClipping(true)
     local hover = Gui:isMouseOver(FocusType.Mouse)
-    Gui:setBackgroundColor((highlight or (hover and (press or info))) and C.hover or C.none)
 
-    Gui:beginVerticalContainer()
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Top)
-    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Top)
-    Gui:setPaddingTop(6)
-    Gui:setSpacing(4)
-    Gui:text(tostring(index), E.mono(E.type.mono, true), info and info.active and C.teal or C.sub)
+    -- (A stroke is centred on its line: as wide as the disc is across, it leaves no hole)
+    ring(DISC_BG, arcD * 0.58, arcD * 0.58, 0, 360)
+    if highlight or (hover and (press or info)) then
+        ring(HOVER_WASH, arcD * 0.58, arcD * 0.58, 0, 360)
+        ring(highlight and C.teal or C.sub, 1.6, arcD + 5, 0, 360)
+    end
+    ring(TRACK, 2.2, arcD, 0, 360)
+
+    local color = C.dim
     if info then
-        local labelFont = E.font(12, "medium")
-        local labelColor = info.active and C.teal or (info.ready and C.text or C.dim)
-        if info.remaining and info.remaining > 0.05 then
-            local cdText = string.format("%.0fs", math.ceil(info.remaining))
-            local cdSuffix = " " .. cdText
-            local cdW = math.ceil(labelFont:getSize(cdSuffix).z)
-            local nameW = math.max(0, SLOT_INNER_W - cdW)
-            local label = nameW >= math.ceil(labelFont:getSize("…").z)
-                and (E.truncate(info.name, labelFont, nameW) .. cdSuffix)
-                or cdText
-            E.cell(label, SLOT_INNER_W, labelFont, labelColor, AlignHorizontal.Center)
-        else
-            E.cell(info.name, SLOT_INNER_W, labelFont, labelColor, AlignHorizontal.Center)
+        color = info.active and C.teal or (info.ready and C.text or C.dim)
+        local cooling = not info.active and not info.ready
+        local sweep = 360
+        if (info.active or cooling) and info.progress > 0 then sweep = math.min(1, info.progress) * 360 end
+        if cooling and info.progress <= 0 then sweep = 0 end
+        if sweep > 1 then ring(color, info.active and 3.4 or 2, arcD, 0, sweep) end
+        if info.active then ring(C.white, 2.2, arcD, (clock:getElapsed() * 200) % 360, 40) end
+
+        local seconds = cooling and info.remaining > 0.05
+        local d = math.floor(arcD * 0.64 + 0.5)
+        Gui:beginStackContainer()
+        Gui:setFixedSize(d, d)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        LineIcon.draw(info.icon, d, E.alpha(color, seconds and 0.3 or 1), 1.6)
+        Gui:endContainer()
+        if seconds then
+            Gui:text(string.format("%.0f", math.ceil(info.remaining)), E.mono(E.type.mono, true), C.text)
+            Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         end
-    else
-        Gui:text("—", E.font(12, "medium"), C.dim)
     end
+
+    -- Its key
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    Gui:setPadding(3, 0)
+    Gui:setBackgroundColor(E.alpha(C.panel, 0.90))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(color)
+    Gui:text(tostring(index), E.mono(E.type.mono), info and C.text or C.dim)
+    Gui:endContainer()
     Gui:endContainer()
 
-    -- The foot: a rule under every slot, teal while it runs, and what it
-    -- is doing as a line filling from the left (not for a harvesting tool:
-    -- its cycle is the ring on the harvest readout just above)
-    Gui:beginStackContainer()
-    Gui:setFixedSize(W - 8, info and info.active and 2 or 1)
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
-    Gui:setBackgroundColor((highlight or (info and info.active)) and C.teal or C.edge)
-    if info and info.kind ~= "tool" and info.progress and info.progress > 0 then
-        Gui:beginStackContainer()
-        Gui:setFixedSize(math.max(1, math.floor((W - 8) * info.progress)), 2)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setBackgroundColor(C.sub)
-        Gui:endContainer()
-    end
-    Gui:endContainer()
-    Gui:endContainer()
+    if hover and info and not press then drawTooltip(index, info) end
     return hover
 end
 
@@ -195,7 +250,7 @@ function ActionBarPanel.render()
         Gui:beginStackContainer()
         Gui:setFixedSize(1, H - 12)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-        Gui:setBackgroundColor(C.edge)
+        Gui:setBackgroundColor(C.footLine)
         Gui:endContainer()
         Gui:endContainer()
     end

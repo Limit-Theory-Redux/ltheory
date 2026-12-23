@@ -6,11 +6,10 @@ local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
--- The bottom of the flight HUD: the strip that darkens the bottom edge so
--- the log, the action bar and the sensor read over any background
--- (`MenuBarPanel.strip`, drawn under them), and along its left a slim row
--- of the drawer's tabs and the other screens, each with its key: click it
--- or learn the key.
+-- The bottom of the flight HUD: a thin line along it, open in the middle
+-- where the action bar is, and under its left a slim row of the drawer's
+-- tabs and the other screens, each with its key: click it or learn the key.
+-- (Under its right, what the ship has: ResourcesPanel.)
 
 local MenuBarPanel = {}
 
@@ -24,11 +23,13 @@ MenuBarPanel.SPACING = 16
 MenuBarPanel.COMPACT_SPACING = 12
 MenuBarPanel.ROW_GAP = 4
 MenuBarPanel.ACTION_BAR_GAP = 16
+MenuBarPanel.LINE_GAP = 7 -- between the row and the line over it
 
 ---@alias MenuBarItem { key: string, label: string, active: boolean, fn: fun() }
 
+--- The game, while the flight HUD is up.
 ---@return Meridian|nil
-local function flying()
+function MenuBarPanel.flying()
     local game = Meridian
     if not (game and game.playerShip and game.isTravelGame and game:isTravelGame()) then
         return nil
@@ -41,13 +42,29 @@ local function flying()
     return game
 end
 
---- The dark strip along the bottom edge, under the bottom panels.
-function MenuBarPanel.strip()
-    if not flying() then return end
+--- A row's height at a scale, design pixels.
+---@param s number
+---@return number
+function MenuBarPanel.rowHeight(s)
+    return math.max(MenuBarPanel.HEIGHT, math.ceil(E.effectiveSize(E.type.caption, s) * 1.25))
+end
+
+--- One side of the line along the foot of the HUD, fading out towards the
+--- action bar.
+---@param side "left"|"right" the edge of the screen it starts from
+---@param width number design pixels
+---@param bottom number design pixels from the bottom of the screen
+local function footLine(side, width, bottom)
+    if width <= 0 then return end
     Gui:beginStackContainer()
-    Gui:setScale(E.hudScale())
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    E.fade("bottom", 70, 90, 0.98)
+    Gui:setChildrenAlignment(side == "left" and AlignHorizontal.Left or AlignHorizontal.Right, AlignVertical.Bottom)
+    Gui:setPaddingEx(MenuBarPanel.LEFT, 0, MenuBarPanel.LEFT, bottom)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(width, 1)
+    Gui:setBackgroundColor(C.footLine)
+    Gui:setBackgroundFade(side, width * 0.55, width * 0.45)
+    Gui:endContainer()
     Gui:endContainer()
 end
 
@@ -160,23 +177,33 @@ end
 ---@param rowH number
 ---@return boolean, boolean
 local function item(key, label, active, rowH)
+    Gui:beginStackContainer()
+    Gui:setFixedHeight(rowH)
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(rowH)
     Gui:setSpacing(5)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     local hover = Gui:isMouseOver(FocusType.Mouse)
-    Gui:text(key, E.mono(E.type.mono, true), active and C.teal or C.sub)
-    Gui:text(label, E.font(E.type.caption, "medium"), (active or hover) and C.text or C.sub)
+    E.over(key, E.mono(E.type.mono, true), active and C.teal or C.sub)
+    E.over(label, E.font(E.type.caption, "medium"), (active or hover) and C.white or C.sub)
+    Gui:endContainer()
+    if active then
+        Gui:beginStackContainer()
+        Gui:setFixedHeight(2)
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
+        Gui:setBackgroundColor(C.teal)
+        Gui:endContainer()
+    end
     Gui:endContainer()
     return hover, hover and Input:mouse():isPressed(MouseControl.Left)
 end
 
 function MenuBarPanel.render()
-    local game = flying()
+    local game = MenuBarPanel.flying()
     if not game then return end
 
     local s = E.hudScale()
-    local rowH = math.max(MenuBarPanel.HEIGHT, math.ceil(E.effectiveSize(E.type.caption, s) * 1.25))
+    local rowH = MenuBarPanel.rowHeight(s)
     local anyHover = false
     ---@type (fun())|nil
     local action = nil
@@ -204,6 +231,17 @@ function MenuBarPanel.render()
 
     Gui:beginStackContainer()
     Gui:setScale(s)
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+
+    -- The line, either side of the action bar
+    local lineBottom = MenuBarPanel.BOTTOM + totalH + MenuBarPanel.LINE_GAP
+    local winW = Window:width()
+    local barLeft, barRight = HudLanes.bottomCenterBounds()
+    local inset = MenuBarPanel.LEFT + MenuBarPanel.ACTION_BAR_GAP
+    footLine("left", HudLanes.toDesignPx(barLeft or winW * 0.5, s) - inset, lineBottom)
+    footLine("right", HudLanes.toDesignPx(winW - (barRight or winW * 0.5), s) - inset, lineBottom)
+
+    Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
     Gui:setPaddingEx(MenuBarPanel.LEFT, 0, 0, MenuBarPanel.BOTTOM)
@@ -239,8 +277,11 @@ function MenuBarPanel.render()
     local barPos, barSize = Gui:containerPos(), Gui:containerSize()
     local fallbackTop = HudLanes.fromBottomWindowY(MenuBarPanel.BOTTOM + totalH, s)
     local topY = (barSize.y > 0) and barPos.y or fallbackTop
-    HudLanes.reserveBottomLeft(topY)
+    local lineY = HudLanes.fromBottomWindowY(lineBottom, s)
+    HudLanes.reserveBottomLeft(math.min(topY, lineY))
+    HudLanes.reserveBottomRight(lineY)
 
+    Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()
 

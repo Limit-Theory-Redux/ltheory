@@ -9,6 +9,8 @@ local WeaponsPanel = {}
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local TooltipFrame = require("UI.HmGui.Components.Hud.TooltipFrame")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local C = E.color
 
 WeaponsPanel.SIZE = 48 -- slot size in 1080p HUD pixels (arc inset inside to prevent edge clipping)
@@ -166,14 +168,15 @@ function WeaponsPanel.drawSlot(info, size)
     local over = Gui:isMouseOver(FocusType.Mouse)
 
     -- Subtle dark circular backing disc inset cleanly inside the arc
-    Gui:arc(DISC_BG, arcD * 0.42, 0, 360)
-    Gui:setFixedSize(arcD - 4, arcD - 4)
+    -- (a stroke is centred on its line: as wide as the disc is across, it leaves no hole)
+    Gui:arc(DISC_BG, arcD * 0.58, 0, 360)
+    Gui:setFixedSize(arcD * 0.58, arcD * 0.58)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
     -- Hover highlight wash and outer ring
     if over then
-        Gui:arc(HOVER_WASH, arcD * 0.42, 0, 360)
-        Gui:setFixedSize(arcD - 4, arcD - 4)
+        Gui:arc(HOVER_WASH, arcD * 0.58, 0, 360)
+        Gui:setFixedSize(arcD * 0.58, arcD * 0.58)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:arc(HOVER_RING, 1.6, 0, 360)
         Gui:setFixedSize(arcD + 5, arcD + 5)
@@ -230,15 +233,16 @@ function WeaponsPanel.drawSlot(info, size)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
 
-    -- Tiny weapon group badge (1 / 2 / 3) at bottom-right corner
+    -- The key that turns its weapon group on and off, top left like a tool's
     local gIdx = info.group or 1
+    local key = ControlsHelp.keyOf(GeneralActions["ToggleWeaponGroup" .. gIdx]) or tostring(gIdx)
     Gui:beginStackContainer()
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Bottom)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setPadding(3, 0)
     Gui:setBackgroundColor(E.alpha(C.panel, 0.90))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(disabled and C.dim or arcCol)
-    Gui:text(tostring(gIdx), E.mono(E.type.mono), disabled and C.dim or C.text)
+    Gui:text(key, E.mono(E.type.mono), disabled and C.dim or C.text)
     Gui:endContainer()
 
     Gui:endContainer()

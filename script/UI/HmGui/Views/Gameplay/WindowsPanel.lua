@@ -42,7 +42,7 @@ local PAD = 32           -- the content's left and right padding
 -- The content: inside the solid part, clear of the fade by a pad
 local INNER = SOLID - 2 * PAD
 local TOP = 76           -- design pixels from the top of the screen
-local BOTTOM = 150       -- and from the bottom (the bottom strip)
+local BOTTOM = 150       -- and from the bottom (the log and the menu row)
 local TABS_H = 40        -- the tab strip and its hairline
 
 --- The tab shown last frame (a page opened anew starts at its top)

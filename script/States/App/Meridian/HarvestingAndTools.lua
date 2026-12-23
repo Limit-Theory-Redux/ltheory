@@ -33,6 +33,7 @@ return function(MeridianClass, D)
     local ShipModels = require("Shared.Gen.Models.ShipModels")
     local WeaponClassData = require("Shared.Data.WeaponClassData")
     local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
+    local LineIcon = require("UI.HmGui.Components.LineIcon")
     local LunarOps = D.LunarOps
     local NpcSystem = D.NpcSystem or require("Modules.NPC.NpcLifecycle")
     local EconomyComponents = D.EconomyComponents
@@ -1704,6 +1705,7 @@ end
 ---@field ref string
 ---@field name string
 ---@field kind "module"|"tool"
+---@field icon string what it does, as a picture (LineIcon)
 ---@field ready boolean
 ---@field active boolean
 ---@field progress number
@@ -1714,12 +1716,13 @@ end
 ---@param ref string
 ---@param name string
 ---@param kind "module"|"tool"
+---@param icon string
 ---@param ready boolean
 ---@param active boolean
 ---@param progress number
 ---@param remaining number
 ---@return ActionSlotState
-local function fillActionSlot(self, index, ref, name, kind, ready, active, progress, remaining)
+local function fillActionSlot(self, index, ref, name, kind, icon, ready, active, progress, remaining)
     local pool = self._actionSlotPool
     if not pool then
         pool = {}
@@ -1731,6 +1734,7 @@ local function fillActionSlot(self, index, ref, name, kind, ready, active, progr
             ref = ref,
             name = name,
             kind = kind,
+            icon = icon,
             ready = ready,
             active = active,
             progress = progress,
@@ -1742,6 +1746,7 @@ local function fillActionSlot(self, index, ref, name, kind, ready, active, progr
     slot.ref = ref
     slot.name = name
     slot.kind = kind
+    slot.icon = icon
     slot.ready = ready
     slot.active = active
     slot.progress = progress
@@ -1750,7 +1755,7 @@ local function fillActionSlot(self, index, ref, name, kind, ready, active, progr
 end
 
 --- What is in a bar slot and what it is doing, for the HUD:
---- { ref, name, kind ("module"|"tool"), ready, active, progress (0..1),
+--- { ref, name, kind ("module"|"tool"), icon, ready, active, progress (0..1),
 ---   remaining (s) } or nil for an empty slot.
 ---@param index integer
 ---@return ActionSlotState|nil
@@ -1765,6 +1770,8 @@ function Meridian:actionSlot(index)
     if kind == "mount" and type(where) == "string" then
         local def = loadout:getWeapon(where)
         if not def then return nil end
+        local icon = "tool_" .. (def.tool and def.tool.kind or "")
+        if not LineIcon.has(icon) then icon = "tool" end
         local state = self:harvestState()
         local job = self._harvestJob
         if def.tool and def.tool.kind == "salvage" then
@@ -1773,7 +1780,7 @@ function Meridian:actionSlot(index)
             local cyc = self:salvageCycle(def)
             local progress = (running and job) and (job.progress or 0) or 0
             return fillActionSlot(
-                self, index, ref, def.displayName, "tool", true, running,
+                self, index, ref, def.displayName, "tool", icon, true, running,
                 running and math.min(1, progress / cyc) or 0,
                 running and math.max(0, cyc - progress) or 0
             )
@@ -1783,7 +1790,7 @@ function Meridian:actionSlot(index)
             local cyc = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
             local progress = (running and job) and (job.progress or 0) or 0
             return fillActionSlot(
-                self, index, ref, def.displayName, "tool", true, running,
+                self, index, ref, def.displayName, "tool", icon, true, running,
                 running and math.min(1, progress / cyc) or 0,
                 running and math.max(0, cyc - progress) or 0
             )
@@ -1793,7 +1800,7 @@ function Meridian:actionSlot(index)
             local cyc = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
             local progress = (running and job) and (job.progress or 0) or 0
             return fillActionSlot(
-                self, index, ref, def.displayName, "tool", true, running,
+                self, index, ref, def.displayName, "tool", icon, true, running,
                 running and math.min(1, progress / cyc) or 0,
                 running and math.max(0, cyc - progress) or 0
             )
@@ -1804,7 +1811,7 @@ function Meridian:actionSlot(index)
             local total = Config.game.moons.deploySeconds
             local deploy = job.deploy or 0
             return fillActionSlot(
-                self, index, ref, def.displayName, "tool", true, true,
+                self, index, ref, def.displayName, "tool", icon, true, true,
                 math.min(1, 1 - deploy / total),
                 math.max(0, deploy)
             )
@@ -1812,17 +1819,19 @@ function Meridian:actionSlot(index)
         local miningCyc = running and self:miningCycle(def) or 1
         local progress = (running and job) and (job.progress or 0) or 0
         return fillActionSlot(
-            self, index, ref, def.displayName, "tool", true, running,
+            self, index, ref, def.displayName, "tool", icon, true, running,
             running and math.min(1, progress / miningCyc) or 0,
             running and math.max(0, miningCyc - progress) or 0
         )
     elseif kind == "module" and type(where) == "number" then
         local def = loadout:getModule(where)
         if not def then return nil end
+        local icon = "ability_" .. (def.ability and def.ability.key or "")
+        if not LineIcon.has(icon) then icon = "module" end
         local ready, cooldown, remaining, active = AbilitySystem:slotStatus(self.playerShip, where)
         local cooling = not ready and cooldown > 0
         return fillActionSlot(
-            self, index, ref, def.displayName, "module", ready, active > 0,
+            self, index, ref, def.displayName, "module", icon, ready, active > 0,
             cooling and (1 - remaining / cooldown) or 0,
             active > 0 and active or remaining
         )

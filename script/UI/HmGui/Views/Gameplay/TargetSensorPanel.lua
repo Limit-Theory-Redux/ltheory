@@ -103,7 +103,7 @@ local function drawBar(label, frac, fillCol, valueText, stale)
 
     local labelW = 64
     local valW = 52
-    E.cell(label:upper(), labelW, E.font(E.type.label, "medium"), DIM)
+    E.cell(label:upper(), labelW, E.font(E.type.label, "medium"), DIM, nil, true)
 
     local barW = INNER - labelW - valW - 16
     Gui:beginStackContainer()
@@ -118,7 +118,7 @@ local function drawBar(label, frac, fillCol, valueText, stale)
     end
     Gui:endContainer()
 
-    E.cell(valueText, valW, E.mono(E.type.mono), stale and DIM or WHITE, AlignHorizontal.Right)
+    E.cell(valueText, valW, E.mono(E.type.mono), stale and DIM or WHITE, AlignHorizontal.Right, true)
 
     Gui:endContainer()
 end
@@ -319,6 +319,7 @@ local function drawReadout(lines, stale)
             local keyUpper = key:upper()
             local minKeyW = math.min(math.ceil(keyFont:getSize(keyUpper).z), math.floor(INNER * 0.45))
             E.splitRow(INNER, keyUpper, val, {
+                over = true,
                 leftFont = keyFont,
                 leftColor = DIM,
                 rightFont = valFont,
@@ -326,7 +327,7 @@ local function drawReadout(lines, stale)
                 minLeftWidth = minKeyW,
             })
         else
-            E.cell(line, INNER, plainFont, stale and DIM or GREY)
+            E.cell(line, INNER, plainFont, stale and DIM or GREY, nil, true)
         end
     end
 end
@@ -354,7 +355,7 @@ local function drawScanState(game, t)
     end
     local status = scanning and SignalTracker.status or nil
     if status then
-        E.cell(status, INNER, E.font(E.type.caption), SCAN_COL)
+        E.cell(status, INNER, E.font(E.type.caption), SCAN_COL, nil, true)
     end
     local wait = SignalTracker:pulseWait(game.simTime or 0)
     local scanKey = ControlsHelp.keyOf(GeneralActions.SensorScan) or "G"
@@ -375,9 +376,9 @@ local function drawScanState(game, t)
             or string.format("  ·  %s: pulse", pulseKey)))
         or baseHint
     if not scanning and SignalTracker.status and not t.identified then
-        E.cell(SignalTracker.status, INNER, E.font(E.type.caption), DIM)
+        E.cell(SignalTracker.status, INNER, E.font(E.type.caption), DIM, nil, true)
     end
-    E.cell(hint, INNER, E.mono(E.type.mono), DIM)
+    E.cell(hint, INNER, E.mono(E.type.mono), DIM, nil, true)
 end
 
 local KIND_SIGNAL_ICONS = { ship = "fighter", station = "station", anomaly = "wormhole", salvage = "beacon",
@@ -400,7 +401,7 @@ local function drawSignalCard(game, t)
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Bottom)
-    Gui:setPaddingEx(0, 0, 32, 28)
+    Gui:setPaddingEx(0, 0, 32, HudLanes.bottomRightNextBottom(28, 14, s))
 
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(WIDTH)
@@ -426,7 +427,7 @@ local function drawSignalCard(game, t)
             Gui:setFixedSize(16, 16)
             textW = math.max(16, availW - 23)
         end
-        Gui:text(E.truncate(t.label or "", titleFont, textW), titleFont, WHITE)
+        E.over(E.truncate(t.label or "", titleFont, textW), titleFont, WHITE)
         Gui:endContainer()
     end, stage, {
         height = 22,
@@ -442,6 +443,7 @@ local function drawSignalCard(game, t)
 
     E.splitRow(INNER, t.identified and "CHARTED" or string.format("±%s", UniverseScaleConfig:formatDistance(t.sigma)),
         UniverseScaleConfig:formatDistance(d), {
+            over = true,
             leftFont = E.font(E.type.label, "medium"),
             leftColor = accent,
             rightFont = E.mono(E.type.mono),
@@ -536,7 +538,7 @@ function TargetSensorPanel.render()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Bottom)
-    Gui:setPaddingEx(0, 0, 32, 28)
+    Gui:setPaddingEx(0, 0, 32, HudLanes.bottomRightNextBottom(28, 14, s))
 
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(WIDTH)
@@ -563,7 +565,7 @@ function TargetSensorPanel.render()
             Gui:setFixedSize(16, 16)
             textW = math.max(16, availW - 23)
         end
-        Gui:text(E.truncate(title, headerFont, textW), headerFont, ghost and GREY or WHITE)
+        E.over(E.truncate(title, headerFont, textW), headerFont, ghost and GREY or WHITE)
         Gui:endContainer()
     end, badgeText, {
         height = 22,
@@ -580,6 +582,7 @@ function TargetSensorPanel.render()
 
     -- Standing + distance
     E.splitRow(INNER, standingText, SensorText.distance(contact.distance), {
+        over = true,
         leftFont = E.font(E.type.label, "medium"),
         leftColor = accent,
         rightFont = E.mono(E.type.mono),
@@ -602,6 +605,7 @@ function TargetSensorPanel.render()
             or (o.activity == "cloak" and ACCENT)
             or (stale and DIM or GREY)
         E.splitRow(INNER, "PWR  " .. formatMw(o.mw), act, {
+            over = true,
             leftFont = E.mono(E.type.mono),
             leftColor = stale and DIM or GREY,
             rightFont = E.font(E.type.label, "medium"),

@@ -20,6 +20,7 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 ---@field topRightBottom fun(): number|nil
 ---@field reserveBottomRight fun(topY: number)
 ---@field bottomRightTop fun(): number|nil
+---@field bottomRightNextBottom fun(defaultBottomDesignPx: number, gapDesignPx?: number, scale?: number, winH?: number): number
 ---@field rightEdgeAvailableHeight fun(topDesignY: number, gapDesignPx?: number, defaultBottomMarginDesignPx?: number, scale?: number, winH?: number): number
 ---@field reserveBottomCenter fun(leftX: number, rightX: number)
 ---@field bottomCenterBounds fun(): number|nil, number|nil
@@ -198,6 +199,19 @@ end
 ---@return number|nil
 function HudLanes.bottomRightTop()
     return bottomRightTop
+end
+
+--- Recommended bottom padding (design pixels from screen bottom) for the next
+--- bottom-right panel so it sits above `bottomRightTop` with `gapDesignPx` clearance.
+---@param defaultBottomDesignPx number
+---@param gapDesignPx? number
+---@param scale? number
+---@param winH? number
+---@return number
+function HudLanes.bottomRightNextBottom(defaultBottomDesignPx, gapDesignPx, scale, winH)
+    if not bottomRightTop then return defaultBottomDesignPx end
+    local above = HudLanes.toBottomDesignPx(bottomRightTop, scale, winH) + (gapDesignPx or 12)
+    return math.max(defaultBottomDesignPx, above)
 end
 
 --- Available vertical height (design pixels) on the right edge starting at

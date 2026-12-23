@@ -525,10 +525,6 @@ InGame:addContent({ render = function()
     dimmed()
 end })
 
--- The dark strip along the bottom edge, under every panel
-local MenuBarPanel = require("UI.HmGui.Views.Gameplay.MenuBarPanel")
-InGame:addContent({ render = function() MenuBarPanel.strip() end })
-
 local RadialFlightHud = require("UI.HmGui.Components.Hud.RadialFlightHud")
 local FleetOrderWheel = require("UI.HmGui.Components.Hud.FleetOrderWheel")
 InGame:addContent({ render = function() RadialFlightHud.render() end })
@@ -554,8 +550,11 @@ InGame:addContent({ render = function() UIMouse.beginFrame(); dimmed() end })
 local ActionBarPanel = require("UI.HmGui.Views.Gameplay.ActionBarPanel")
 InGame:addContent({ render = function() ActionBarPanel.render() end })
 
--- The drawer's tabs and the other screens with their keys, bottom left
-InGame:addContent({ render = function() MenuBarPanel.render() end })
+-- The line along the foot, and under it the drawer's tabs and the other
+-- screens with their keys (left), and the credits and supplies aboard (right)
+local MenuBarPanel = require("UI.HmGui.Views.Gameplay.MenuBarPanel")
+local ResourcesPanel = require("UI.HmGui.Views.Gameplay.ResourcesPanel")
+InGame:addContent({ render = function() MenuBarPanel.render(); ResourcesPanel.render() end })
 
 -- Scrollable message log above the menu bar, bottom left
 local MessageLogPanel = require("UI.HmGui.Views.Gameplay.MessageLogPanel")

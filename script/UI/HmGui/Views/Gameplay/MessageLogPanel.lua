@@ -1,8 +1,9 @@
 local ffi = require("ffi")
 local UIMouse = require("Input.UIMouse")
 
--- Bottom-left scrollable message log: boxless lines over the bottom strip,
--- right above MenuBarPanel's row. Captures every Meridian:notify() message with a
+-- Bottom-left scrollable message log: boxless lines right above
+-- MenuBarPanel's row. In flight the last two messages, and the rest of the
+-- log while the cursor is on it. Captures every Meridian:notify() message with a
 -- timestamp so the player can scroll back and review alerts at any time.
 
 local RichText = require("UI.HmGui.Components.Hud.RichText")
@@ -19,6 +20,8 @@ local C = E.color
 local WIDTH = 380
 local LINE_H = 18
 local COMPACT_LINES = 4
+local GLANCE_MESSAGES = 2 -- in flight, with the cursor elsewhere
+local OLDER_ALPHA = 0.8  -- all but the newest of those
 local EXPANDED_LINES = 13
 local STAMP_W = 52
 local FONT_SIZE = E.type.caption
@@ -113,6 +116,26 @@ end
 ---@return number
 local function flightBottomOffset(s)
     return HudLanes.bottomLeftNextBottom(BOTTOM, BOTTOM_GAP, s)
+end
+
+--- The first line to show when only the newest messages are, and the first
+--- of the newest one's.
+---@param lines MessageLogDisplayLine[]
+---@param firstIdx integer the highest that fits
+---@return integer first, integer newest
+local function glance(lines, firstIdx)
+    local newest = #lines
+    local first, seen = #lines + 1, 0
+    for i = #lines, firstIdx, -1 do
+        first = i
+        -- (a message's time is on its first line)
+        if lines[i] and lines[i].stamp ~= "" then
+            seen = seen + 1
+            if seen == 1 then newest = i end
+            if seen == GLANCE_MESSAGES then break end
+        end
+    end
+    return first, newest
 end
 
 --- The screen y (pixels) of the log's top edge, or of the menu bar's when the
@@ -219,8 +242,17 @@ function MessageLogPanel.render()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(8)
-    E.label("Log", over and C.sub or C.muted)
-    Gui:text(tostring(#log), E.mono(E.type.mono), C.muted)
+    local full = game.docked or over or scrollBack > 0 or MessageLogPanel.expanded
+    ---@param text string
+    ---@param textFont Font
+    ---@param color Color
+    local function write(text, textFont, color)
+        if game.docked then Gui:text(text, textFont, color) else E.over(text, textFont, color) end
+    end
+    if full then
+        write("LOG", E.font(E.type.label, "medium"), over and C.sub or C.muted)
+        write(tostring(#log), E.mono(E.type.mono), C.muted)
+    end
     if scrollBack > 0 then E.label("scrolled", C.dim) end
     Gui:endContainer()
 
@@ -257,32 +289,35 @@ function MessageLogPanel.render()
     Gui:setFixedWidth(WIDTH - 10)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
     if total == 0 then
-        Gui:text("No messages yet.", E.font(E.type.caption), C.dim)
+        if full then write("No messages yet.", E.font(E.type.caption), C.dim) end
     else
         local lastIdx = total - scrollBack
         local firstIdx = math.max(1, lastIdx - visible + 1)
+        local newest = 1
+        if not full then firstIdx, newest = glance(lines, firstIdx) end
         for i = firstIdx, lastIdx do
             local row = lines[i]
             Gui:beginHorizontalContainer()
             Gui:setFixedHeight(lineH)
             Gui:setSpacing(8)
+            if i < newest and not full then Gui:setAlpha(OLDER_ALPHA) end
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:beginStackContainer()
             Gui:setFixedWidth(stampW)
             if row.stamp ~= "" then
-                Gui:text(row.stamp, E.mono(E.type.mono), C.dim)
+                write(row.stamp, E.mono(E.type.mono), C.dim)
                 Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             end
             Gui:endContainer()
-            RichText.renderLine(row.line, font, row.color)
+            RichText.renderLine(row.line, font, row.color, not game.docked)
             -- the same line again: how many times
-            if row.count > 1 then Gui:text("×" .. row.count, E.mono(E.type.mono), C.teal) end
+            if row.count > 1 then write("×" .. row.count, E.mono(E.type.mono), C.teal) end
             Gui:endContainer()
         end
     end
     Gui:endContainer()
 
-    if maxScroll > 0 then
+    if maxScroll > 0 and full then
         local trackH = visible * lineH
         local thumbH = math.max(14, math.floor(trackH * (visible / total)))
         local frac = 1.0 - (scrollBack / maxScroll) -- 0 = top (oldest), 1 = bottom (newest)
