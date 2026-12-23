@@ -598,6 +598,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     -- Its look, by its type's look rules, with an RNG of its own (a look's rules can change
     -- without moving the rest of the system). A world without air has no sky and no clouds.
     local look = PlanetLook.draw(RNG.Create(pSeed + 1), body.look or {}, context, label .. ".look")
+    PlanetLook.setAir(look, size, gravity, temp)
     look.earthRadii = size
     if not hasAtmosphere then PlanetLook.withoutAir(look) end
     planet:add(CelestialComponents.Gen.Planet(look))
@@ -744,6 +745,10 @@ function UniverseManager:_generateMoon(rng, cfg, context)
 
     -- Its look, with an RNG of its own: its look's rules move nothing else.
     local look = PlanetLook.draw(RNG.Create(mSeed + 1), body.look or {}, context, label .. ".look")
+    -- Its own gravity, by a density drawn with an RNG of its own.
+    local density = body.density and RuleEvaluator.evaluate(RNG.Create(mSeed + 2), body.density, context,
+        label .. ".density") or 3000
+    PlanetLook.setAir(look, size, computeGravity(size, density), context:get("temperature") or 150)
     look.earthRadii = size
     if not hasAir then PlanetLook.withoutAir(look) end
     moon:add(CelestialComponents.Gen.Moon(look))

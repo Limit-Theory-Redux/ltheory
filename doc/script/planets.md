@@ -85,6 +85,7 @@ its temperature.
 | `lava`, `lavaHeat` | how much of a cracked crust's lava shows, and its hottest lava's temperature (K) |
 | `volcanoes` | the share of its eight volcano sites that are active (0 none) |
 | `clouds`, `cloudColor` | cloud cover, and the clouds' colour |
+| `airMass` | what its air is made of (grams a mole, 29 without it): how high it reaches |
 | `air`, `sky`, `haze` | its air's thickness, its Rayleigh scattering by colour (Earth's 1, 1, 1), its dust |
 | `relief`, `craters` | the terrain's shading depth, and how cratered it is |
 | `dunes` | its sand's supply (0 none): sand seas on its low ground, their dunes from scattered crescents to ridges |
@@ -344,7 +345,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
   fall.
 - **Light.** Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
   under an Earth's air (shadowed ground blue). The star's light itself is what the air leaves of it
-  on its way down (`sunThroughAir`), so a low sun lights the land red and orange.
+  on its way down (`sunThroughAir`), so a low sun lights the land red and orange. The sky's light is found for
+  the land's mean height (`gen/planet_sky_light`), and the far body's ground is lit, and seen through the air, at
+  the height its map gives it: ground two kilometres up lies over most of a dusty world's haze, and looks the same
+  before and after the terrain takes over from the far body.
 - **Bounce light.** A slope sees the sky over (1 + cos tilt) / 2 of its view and ground over the rest. That
   ground, taken as bright as the slope and lit as level ground, lights it in turn: a shadowed slope is lit by the
   sunlit ground before it, strongly over snow, ice and sand, and an airless world's shadows get it as their only
@@ -403,6 +407,16 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - A giant's bands each drift their own way.
 - Over it all, its air (`atmospherePlanet`) scatters by its `sky`, `haze` and `air`. The
   atmosphere shell (`material/atmosphere`) draws the same air round the limb.
+  - Its height is real: it thins over its scale height, RT / Mg, from its temperature, its gravity and what it
+    is made of (`airMass`; `PlanetLook.setAir`). An Earth's is about 8 km, so far hills fade into it within
+    tens of kilometres, and from orbit it is a thin line. A cold, light air on a small moon stands high.
+  - `air` and `haze` set its optical depth straight up, whatever its height, so a world's disc from orbit does not
+    depend on it. Haze lies lower than the air. Its depth goes by the square of `haze`: clean air's 0.004 at 0, a
+    clear world's 0.02 at 0.2, a dusty desert's 0.1 to 0.3 at 0.5 to 0.9. Thick haze spreads the star's glow wider,
+    and keeps the `sky`'s colour, which it has by the light it takes in.
+    Haze is also what lights a desert's shaded slopes: clean thin air leaves them near black.
+  - The star's light reaches each sample through the air's column toward it in closed form
+    (`airColumn`, a Chapman function), not by a march of its own.
 
 ## Checking it
 

@@ -22,6 +22,9 @@ PlanetHeight.FACES = {
 
 -- The relief the surface's shading gives a unit of height (material/planet), in planet radii.
 local RELIEF_PER_UNIT = 0.012
+-- The terrain geometry's relief as a share of that: mountains at a lifelike height (include/planet_height's
+-- kPlanetTerrainRelief; the light is turned as the far body's from high up).
+local TERRAIN_SHARE = 0.25
 
 local state = { vertex = VertexLayout.Fullscreen }
 local paramsType
@@ -31,6 +34,13 @@ local paramsType
 ---@return number
 function PlanetHeight.scale(look)
     return RELIEF_PER_UNIT * (look.relief or 1)
+end
+
+---Planet radii of height per unit of `h` as the terrain's geometry stands it (`PlanetTerrain`).
+---@param look PlanetLookValues
+---@return number
+function PlanetHeight.terrainScale(look)
+    return PlanetHeight.scale(look) * TERRAIN_SHARE
 end
 
 ---How far ground of height `h` stands above the sea's level, in planet radii (below 0: under it).
