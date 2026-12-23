@@ -413,7 +413,8 @@ function PlayerForces:hire(kind, systemId, homeKey, now)
     if hangar then
         for _, def in ipairs(gear) do
             if hangar:count(def.id) < 1 then
-                return nil, string.format("needs a %s in this station's storage", def.displayName)
+                return nil, string.format("needs %s %s in this station's storage",
+                    Copy.indefiniteArticle(def.displayName), def.displayName)
             end
         end
     end

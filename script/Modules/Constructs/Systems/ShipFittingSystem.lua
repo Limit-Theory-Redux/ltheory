@@ -1,6 +1,7 @@
 local Fittings = require("Shared.Registries.Fittings")
 local FittingDefinition = require("Shared.Types.FittingDefinition")
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
+local Copy = require("Shared.Copy")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
 
@@ -32,6 +33,13 @@ local Stat = FittingDefinition.Stat
 --- Hull and module size classes, smallest first.
 local CLASS_ORDER = { S = 1, M = 2, L = 3, C = 4 }
 ShipFittingSystem.CLASS_NAMES = { S = "small", M = "medium", L = "large", C = "capital" }
+
+---@param sizeClass string|nil
+---@return string|nil
+local function className(sizeClass)
+    if type(sizeClass) ~= "string" then return nil end
+    return ShipFittingSystem.CLASS_NAMES[string.upper(sizeClass)]
+end
 
 --- The base stats a ship starts from, before anything is fitted. Kept on the
 --- loadout the first time `apply` runs, so taking a module off puts the ship
@@ -370,7 +378,12 @@ function ShipFittingSystem:fitWeapon(ship, store, mountId, def)
     end
     if not mount then return false, "no such mount" end
     if not self:weaponFits(def, mount.sizeClass) then
-        return false, string.format("a %s mount will not take it", tostring(mount.sizeClass))
+        local mountClass = className(mount.sizeClass)
+        if not mountClass then
+            return false, "this mount will not take it"
+        end
+        return false, string.format("%s %s mount will not take it",
+            Copy.indefiniteArticle(mountClass), mountClass)
     end
     if not store or store:count(def.itemId) < 1 then return false, "none in storage" end
     if store:remove(def.itemId, 1) < 1 then return false, "none in storage" end
@@ -441,8 +454,13 @@ function ShipFittingSystem:fitModule(ship, store, slot, def)
     if def.slot ~= FittingDefinition.Slot.Module then return false, "that does not fit a standard module slot" end
     if slot < 1 or slot > loadout:getModuleSlots() then return false, "no such slot" end
     if not self:moduleFits(def, loadout.hullClass) then
-        return false, string.format("a %s module needs a %s hull or bigger",
-            def.moduleClass or "S", self.CLASS_NAMES[def.moduleClass or "S"] or "bigger")
+        local reqClass = className(def.moduleClass or "S")
+        if not reqClass then
+            return false, "this module needs a bigger hull"
+        end
+        local article = Copy.indefiniteArticle(reqClass)
+        return false, string.format("%s %s module needs %s %s hull or bigger",
+            article, reqClass, article, reqClass)
     end
     if not store or store:count(def.itemId) < 1 then return false, "none in storage" end
     if store:remove(def.itemId, 1) < 1 then return false, "none in storage" end
@@ -482,8 +500,13 @@ function ShipFittingSystem:fitAuxiliary(ship, store, slot, def)
     if not def:isAuxiliary() then return false, "that goes in a different slot" end
     if slot < 1 or slot > loadout:getAuxiliarySlots() then return false, "no such auxiliary slot" end
     if not self:auxiliaryFits(def, loadout.hullClass) then
-        return false, string.format("a %s auxiliary needs a %s hull or bigger",
-            def.moduleClass or "S", self.CLASS_NAMES[def.moduleClass or "S"] or "bigger")
+        local reqClass = className(def.moduleClass or "S")
+        if not reqClass then
+            return false, "this auxiliary needs a bigger hull"
+        end
+        local article = Copy.indefiniteArticle(reqClass)
+        return false, string.format("%s %s auxiliary needs %s %s hull or bigger",
+            article, reqClass, article, reqClass)
     end
     if not store or store:count(def.itemId) < 1 then return false, "none in storage" end
     if store:remove(def.itemId, 1) < 1 then return false, "none in storage" end
@@ -523,7 +546,7 @@ function ShipFittingSystem:fitKeystone(ship, store, slot, def)
     if not def:isKeystone() then return false, "only a Keystone core fits here" end
     if slot < 1 or slot > loadout:getKeystoneSlots() then return false, "no keystone slot on this hull" end
     if not self:keystoneFits(def, loadout.hullClass) then
-        return false, "Keystone cores require a Capital (C) hull"
+        return false, "keystone cores require a capital hull"
     end
     if not store or store:count(def.itemId) < 1 then return false, "none in storage" end
     if store:remove(def.itemId, 1) < 1 then return false, "none in storage" end
