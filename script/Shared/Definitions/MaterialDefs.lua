@@ -180,6 +180,7 @@ MaterialType {
         surface = { sampler = Samplers.LinearMipClamp },
         climate = { sampler = Samplers.LinearClamp },
         cloudNoise = { sampler = Samplers.LinearMipRepeat },
+        cloudScreen = { sampler = Samplers.Point }, -- its clouds near the eye, marched this frame (`PlanetClouds`)
     },
 }
 
