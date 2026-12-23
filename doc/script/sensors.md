@@ -303,7 +303,10 @@ cargo run -p meridian -- SensorModelTest
 ```
 
 It exits 0 and logs `SensorModelTest: passed`. After changing a constant on
-purpose, update the reference values in the test with it.
+purpose, update the reference values in the test with it. CI runs the same
+test without the engine (`luajit tools/test-sensor-model.lua`), with
+`tools/lib/sensor_field.lua` in place of the engine's `SensorField`: change
+the two together.
 
 `SensorSetupsTest` goes through every setup of the testbed with every hull and
 checks the readings that make each one's point (and a pulse, a scan and who
