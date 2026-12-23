@@ -1,6 +1,7 @@
 local Cache = require("Render.Cache")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 local Loaded = require("Shared.Helpers.Loaded")
+local LoreData = require("Shared.Data.LoreData")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
@@ -13,6 +14,9 @@ local C = E.color
 --- economy has a ledger for, every item), rebuilt when any of that changes.
 --- A name matches as a whole word, case and all, the longest first ("Rodole
 --- Market" before "Rodole"). An item may also be written `[Item Name]`.
+---
+--- Words of the lore (lore.toml) are picked out too, underlined as well as
+--- coloured, and only where a text first uses them.
 ---@class (exact) RichText
 ---@field version integer
 ---@field refresh fun()
@@ -25,12 +29,12 @@ local C = E.color
 ---@field wrap fun(tokens: RichToken[], font: Font, width: number): RichToken[][]
 ---@field renderLine fun(line: RichToken[], font: Font, color: Color, over: boolean|nil)
 ---@field layout fun(holder: RichTextHolder, text: string, font: Font, width: number): RichToken[][]
----@field paragraph fun(text: string, fontName: string, size: number, color: Color, width: number, holder?: RichTextHolder|nil)
+---@field paragraph fun(text: string, fontName: string, size: number, color: Color, width: number, holder?: RichTextHolder|nil, spacing?: number|nil)
 local RichText = {}
 
 ---@class (exact) RichRef
----@field kind string "system" | "faction" | "station" | "item" (or "ship", for ShowInfo)
----@field id integer|string|nil a system id, a polity id, an item id
+---@field kind string "system" | "faction" | "station" | "item" | "lore" (or "ship", for ShowInfo)
+---@field id integer|string|nil a system id, a polity id, an item id, a lore word's name
 ---@field key string|nil a station's key
 ---@field systemId integer|nil a station's system
 ---@field name string what the text said
@@ -46,7 +50,7 @@ local STATION_COLOR = C.teal
 local HOVER_BG = E.alpha(C.white, 0.10)
 
 -- Which wins when two kinds share a name of the same length
-local PRIORITY = { system = 4, faction = 3, station = 2, item = 1 }
+local PRIORITY = { system = 5, faction = 4, station = 3, item = 2, lore = 1 }
 
 ---@type table<string, {name: string, ref: RichRef}[]>|nil by first word, longest first
 local index = nil
@@ -112,6 +116,13 @@ local function rebuild()
     if Items and Items.byName then
         for _, def in pairs(Items.byName) do
             if def.displayName and #def.displayName >= 4 then add(list, def.displayName, "item", def.id) end
+        end
+    end
+
+    for _, word in ipairs(LoreData.words()) do
+        for _, s in ipairs(word.spellings) do
+            -- (not `add`: these may be all lower case)
+            list[#list + 1] = { name = s, ref = { kind = "lore", id = word.name, name = word.name } }
         end
     end
 
@@ -190,6 +201,8 @@ function RichText.parse(text)
     local tokens = {}
     local pos, len = 1, #s
     local space = false
+    ---@type table<string, boolean>
+    local told = {} -- the lore words this text has already used
     ---@type { text: string, space: boolean }|nil
     local word = nil -- the plain word being built
     local function flush()
@@ -240,6 +253,11 @@ function RichText.parse(text)
                     if matched then break end
                 end
             end
+            if matched and matched.ref.kind == "lore" then
+                local id = tostring(matched.ref.id)
+                if told[id] then matched = nil end
+                told[id] = true
+            end
             if matched then
                 flush()
                 tokens[#tokens + 1] = { text = matched.text, ref = matched.ref, space = space }
@@ -270,6 +288,7 @@ local Polities = nil
 function RichText.colorOf(ref, base)
     if ref.kind == "system" then return SYSTEM_COLOR end
     if ref.kind == "station" then return STATION_COLOR end
+    if ref.kind == "lore" then return C.lore end
     if ref.kind == "item" then return ItemTiers.styleOf(ref.id).color end
     if ref.kind == "faction" then
         Polities = Polities or require("Modules.NPC.Polities")
@@ -305,6 +324,14 @@ function RichText.renderLink(tok, font, base, bare)
         Gui:text(tok.text, font, RichText.colorOf(ref, base))
     end
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    if ref.kind == "lore" then
+        -- Told apart without its colour
+        Gui:beginStackContainer()
+        Gui:setFixedHeight(1)
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
+        Gui:setBackgroundColor(E.alpha(C.lore, 0.7))
+        Gui:endContainer()
+    end
     Gui:endContainer()
     if not over then return end
     -- A left click: all that is known of it (ShowInfo)
@@ -399,8 +426,9 @@ local lineCount = 0
 ---@param color Color
 function RichText.text(value, font, color)
     local text = tostring(value)
-    -- (every name has a capital in it; an item may be written [Item])
-    if not text:find("[%u%[]") then
+    -- (a name has a capital in it, an item may be written [Item], and a word
+    -- of the lore has four small letters in a row: figures are none of these)
+    if not text:find("[%u%[]") and not text:find("%l%l%l%l") then
         Gui:text(text, font, color)
         return
     end
@@ -548,7 +576,8 @@ local sharedCount = 0
 ---@param color Color
 ---@param width number
 ---@param holder RichTextHolder|nil a table to cache the layout on (else a shared cache)
-function RichText.paragraph(text, fontName, size, color, width, holder)
+---@param spacing number|nil pixels between lines (2)
+function RichText.paragraph(text, fontName, size, color, width, holder, spacing)
     local font = Cache.Font(fontName, size)
     if not holder then
         local key = text .. "|" .. width .. "|" .. fontName .. size
@@ -562,7 +591,7 @@ function RichText.paragraph(text, fontName, size, color, width, holder)
     end
     local lines = RichText.layout(holder, text, font, width)
     Gui:beginVerticalContainer()
-    Gui:setSpacing(2)
+    Gui:setSpacing(spacing or 2)
     for _, line in ipairs(lines) do RichText.renderLine(line, font, color) end
     Gui:endContainer()
 end

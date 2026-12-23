@@ -213,11 +213,13 @@ Render = requireAll('Render')
 Namespace.Inline(Render, 'Render')
 
 -- Call Function for Running main with errorHandler
----@param fn fun(...: unknown): unknown
-function Core.Call(fn, ...)
-    local status, ret = xpcall(fn, ErrorHandler, ...)
+---@generic T
+---@param fn fun(): T?
+---@return T?
+function Core.Call(fn)
+    local status, ret = xpcall(fn, ErrorHandler)
     if not status then
-        printf('Error calling: %s(%s). Ret: %s', fn, ..., ret)
+        printf('Error calling: %s. Ret: %s', fn, ret)
         os.exit(1) -- a failure exit code, so scripts and tests see the crash
     end
     return ret

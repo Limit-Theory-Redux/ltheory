@@ -1669,43 +1669,8 @@ function StationFrame.footer(label, value, color)
     Gui:endContainer()
 end
 
---- Lines of text wrapped to fit a width in pixels at a font, measured, and
---- remembered (the same text at the same width wraps the same every frame)
----@type table<string, string[]>
-local wrapped = {}
-local wrappedCount = 0
----@param value string
----@param font string
----@param sizePx integer
----@param widthPx integer
----@return string[]
-local function wrapLines(value, font, sizePx, widthPx)
-    local key = font .. "|" .. sizePx .. "|" .. widthPx .. "|" .. value
-    local hit = wrapped[key]
-    if hit then return hit end
-    local f = Cache.Font(font, sizePx)
-    ---@type string[]
-    local lines = {}
-    local line = ""
-    for word in value:gmatch("%S+") do
-        ---@type string
-        local try = #line > 0 and (line .. " " .. word) or word
-        if #line > 0 and f:getSize(try).z > widthPx then
-            lines[#lines + 1] = line
-            line = word
-        else
-            line = try
-        end
-    end
-    if #line > 0 then lines[#lines + 1] = line end
-    -- A bounded memory: start over now and then
-    wrappedCount = wrappedCount + 1
-    if wrappedCount > 400 then wrapped, wrappedCount = {}, 1 end
-    wrapped[key] = lines
-    return lines
-end
-
---- Text that wraps at a design width (measured, so it fills the width)
+--- Text that wraps at a design width (measured, so it fills the width);
+--- names in it are links
 ---@param width number design width
 ---@param value string|number
 ---@param size number|nil design size (14)
@@ -1714,12 +1679,7 @@ end
 function StationFrame.para(width, value, size, color, font)
     font = font or F.BODY
     local sizePx = math.max(StationFrame.MIN_EFFECTIVE_PX, px(math.max(StationFrame.type.caption, size or 14)))
-    Gui:beginVerticalContainer()
-    Gui:setSpacing(px(3))
-    for _, l in ipairs(wrapLines(tostring(value), font, sizePx, px(width))) do
-        Gui:text(l, Cache.Font(font, sizePx), color or C.SUB)
-    end
-    Gui:endContainer()
+    RichText.paragraph(tostring(value), font, sizePx, color or C.SUB, px(width), nil, px(3))
 end
 
 --- A fact on a line: a small label on the left, its value on the right, the

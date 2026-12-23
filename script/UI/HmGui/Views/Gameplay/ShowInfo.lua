@@ -17,6 +17,7 @@ local Motion = require("UI.HmGui.Components.Motion")
 local LineIcon = require("UI.HmGui.Components.LineIcon")
 local RichText = require("UI.HmGui.Components.Hud.RichText")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
+local LoreData = require("Shared.Data.LoreData")
 local Copy = require("Shared.Copy")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local E = require("UI.HmGui.Styles.EdgeStyle")
@@ -87,6 +88,15 @@ end
 ---@param weight string|nil
 local function line(text, size, color, weight)
     RichText.text(text, E.font(size, weight), color or C.text)
+end
+
+--- A paragraph with the names in it as links.
+---@param text string
+---@param size number
+---@param color Color
+---@param width number
+local function prose(text, size, color, width)
+    RichText.paragraph(text, "Roboto", E.effectiveSize(size), color, width)
 end
 
 --- A label and its value on one line, the value right.
@@ -214,7 +224,7 @@ local function recipes(item, width)
         for i = 1, math.min(#list, MAX_RECIPES) do
             local def = list[i]
             line(def.displayName, 13, C.text, "medium")
-            E.para(goods(def[side]), E.font(12), C.sub, width)
+            prose(goods(def[side]), 12, C.sub, width)
         end
         if #list > MAX_RECIPES then line(string.format("and %d more", #list - MAX_RECIPES), 12, C.dim) end
     end
@@ -244,7 +254,7 @@ local function itemBody(ref, width)
     end
     if d.description and #d.description > 0 then
         E.gap(1, 4)
-        E.para(d.description, E.font(13), C.sub, width)
+        prose(d.description, 13, C.sub, width)
     end
     section("Price", width)
     row(width, "Base price", d.priceText)
@@ -324,7 +334,7 @@ local function entityBody(ref, width)
     for _, r in ipairs(card.rows) do row(width, r[1], r[2], r[3]) end
     if card.note then
         E.gap(1, 4)
-        E.para(card.note, E.font(13), C.sub, width)
+        prose(card.note, 13, C.sub, width)
     end
 end
 
@@ -337,7 +347,7 @@ local function iconOf(ref)
         local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
         return StationFrame.iconKind(item)
     end
-    return ({ ship = "ship", station = "station", faction = "faction", system = "planet" })[ref.kind] or "info"
+    return ({ ship = "ship", station = "station", faction = "faction", system = "planet", lore = "info" })[ref.kind] or "info"
 end
 
 ---@param ref RichRef
@@ -347,6 +357,10 @@ local function kindOf(ref)
         local d = ItemTiers.describe(ref.id)
         if not d then return "Item" end
         return d.badge and d.badge ~= "" and (d.group .. "  ·  " .. d.badge) or d.group
+    end
+    if ref.kind == "lore" then
+        local word = LoreData.byName(tostring(ref.id))
+        return word and word.kind or ""
     end
     return ({ ship = "Ship", station = "Station", faction = "Faction", system = "Star system" })[ref.kind] or ""
 end
@@ -410,7 +424,7 @@ function ShowInfo.render()
     local nameFont = E.font(17, "medium")
     local kindFont = E.font(12)
     Gui:text(E.truncate(ref.name or "?", nameFont, HEADER_TEXT_W), nameFont,
-        ref.kind == "item" and ItemTiers.colorOf(ref.id) or C.text)
+        ref.kind == "item" and ItemTiers.colorOf(ref.id) or ref.kind == "lore" and C.lore or C.text)
     Gui:text(E.truncate(kindOf(ref), kindFont, HEADER_TEXT_W), kindFont, C.dim)
     Gui:endContainer()
     Gui:endContainer()

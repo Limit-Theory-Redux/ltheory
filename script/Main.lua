@@ -157,17 +157,17 @@ function InitSystem()
 
         --- Run the active application state's initialization hook.
         function AppInit()
-            Core.Call(appState.appInit, appState)
+            Core.Call(function() appState:appInit() end)
         end
 
         --- Run the active application state's main event loop.
         function AppEventLoop()
-            Core.Call(appState.eventLoop, appState)
+            Core.Call(function() appState:eventLoop() end)
         end
 
         --- Run the active application state's exit hook and disable global restrictions.
         function AppClose()
-            Core.Call(appState.doExit, appState)
+            Core.Call(function() appState:doExit() end)
             GlobalRestrict.Off()
         end
     end)

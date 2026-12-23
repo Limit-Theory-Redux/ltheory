@@ -433,6 +433,7 @@ end)
 HeadlessEnv.setPreload("UI.HmGui.Components.Hud.RichText", function()
     return {
         draw = noop,
+        paragraph = function(str) drawnTexts[#drawnTexts + 1] = tostring(str) end,
         text = function(str) drawnTexts[#drawnTexts + 1] = tostring(str) end,
         linkHeldMouse = function() return false end,
     }

@@ -15,7 +15,7 @@
     "script/Core/Util/InitFiles.lua": 2,
     "script/Core/Util/Inspect.lua": 6,
     "script/Core/Util/TableLengthMetamethod.lua": 1,
-    "script/Init.lua": 2,
+    "script/Init.lua": 1,
     "script/Shared/Content/WeaponGenerator.lua": 2,
     "script/States/App/Meridian.lua": 1,
     "script/States/App/Meridian/HarvestingAndTools.lua": 1,

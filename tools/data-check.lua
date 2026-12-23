@@ -71,6 +71,11 @@ if not okComms then
     io.stderr:write(tostring(commsErr) .. "\n")
     os.exit(1)
 end
+local okLore, loreErr = pcall(require("Shared.Data.LoreData").words)
+if not okLore then
+    io.stderr:write(tostring(loreErr) .. "\n")
+    os.exit(1)
+end
 local ExplorationData = require("Shared.Data.ExplorationData")
 local okSalvage, salvageCfg = pcall(ExplorationData.salvage)
 if not okSalvage then

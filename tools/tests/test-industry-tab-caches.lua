@@ -120,7 +120,7 @@ HeadlessEnv.setPreload("Render.Cache", function()
     }
 end)
 HeadlessEnv.setPreload("UI.HmGui.Components.Hud.RichText", function()
-    return { text = noop }
+    return { text = noop, paragraph = noop }
 end)
 HeadlessEnv.setPreload("UI.HmGui.Components.Hud.ItemTooltip", function()
     return { link = noop, show = noop, linkHeldMouse = function() return false end }

@@ -90,8 +90,6 @@ In order: each step builds on the one before.
          is meant to crack stations too: nothing can shoot a station yet.
    - [ ] **Modules that wait for their system.** Unbound Familiar and Carrion Drones with
          drones that fly.
-   - [ ] **Lore words**: names from the lore (Remnant, Vesperate, Proctor) in their own color and mark,
-         with a tooltip that says what they mean, wherever other words can be hovered.
    - [ ] **Large hulls**: Roc, Cyclops, Nidhogg. Pictures approved.
    - [ ] **First entities**, then **the ones that hunt**. Rare, destroyable, weak in gravity wells.
    - [ ] **Capital hulls**, **human enemies**, **endgame entities**, then **names and lore**.

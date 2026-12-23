@@ -178,10 +178,8 @@ function Meridian:processShipChange()
     self:respawnPlayerShip(Position(position.x, position.y, position.z), nil)
     -- Docked again: the new ship is inside the station, as the old one was
     self:dockPlayer(dock)
-    self:notify(string.format("Now flying %s (%s stays here%s)", ship.name,
-        previous and previous.name or "nothing",
-        previous and PlayerFleet.fittingCount(previous) > 0 and ", fitted as it is" or ""),
-        { 0.6, 0.9, 1.0 })
+    local left = previous and string.format(" %s moved to hangar.", previous.name) or ""
+    self:notify(string.format("Now flying %s.%s", ship.name, left), { 0.6, 0.9, 1.0 })
     return true
 end
 

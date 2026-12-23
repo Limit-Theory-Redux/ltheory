@@ -1,9 +1,10 @@
---- The card a system, faction or station name shows while the mouse is on it
+--- The card a system, faction, station or lore word shows while the mouse is on it
 --- (RichText): what it is, who holds it, how far, what it means to you.
 --- Drawn after everything else (`renderOverlay`), beside the cursor, in the
 --- look of the item card (ItemTooltip).
 local HoverIntent = require("UI.HmGui.Components.HoverIntent")
 local Loaded = require("Shared.Helpers.Loaded")
+local LoreData = require("Shared.Data.LoreData")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local TooltipFrame = require("UI.HmGui.Components.Hud.TooltipFrame")
 local C = E.color
@@ -143,6 +144,18 @@ function EntityTooltip.describe(ref)
         if shares > 0 then rows[#rows + 1] = { "Your shares", string.format("%.1f of 100", shares), GOOD_COL } end
         return { title = ref.name, color = C.value, pill = hideout and "HIDEOUT" or "STATION",
             rows = rows }
+    elseif ref.kind == "lore" then
+        local word = LoreData.byName(tostring(ref.id))
+        if not word then return nil end
+        ---@type {[1]: string, [2]: string, [3]: Color|nil}[]
+        local rows = {}
+        if word.faction then
+            local Reputation = require("Modules.NPC.Reputation")
+            local standing = Reputation:describe(word.faction)
+            rows[1] = { "Standing", standing:sub(1, 1):upper() .. standing:sub(2),
+                Reputation:isHostile(word.faction) and BAD_COL or (Reputation:isFriendly(word.faction) and GOOD_COL or nil) }
+        end
+        return { title = word.name, color = C.lore, pill = word.kind:upper(), rows = rows, note = word.text }
     end
     return nil
 end
@@ -199,7 +212,7 @@ function EntityTooltip.renderOverlay()
     local noteH = math.max(MIN_NOTE_H, math.ceil(TooltipFrame.lineHeight(labelFont)) + 1)
     local headerH = 16 + math.max(TooltipFrame.lineHeight(nameFont), TooltipFrame.lineHeight(pillFont) + 4)
     -- header + divider (1) + body padding (16) + rows + note + border (2)
-    local cardH = headerH + 1 + 16 + #card.rows * rowH + (note and (8 + #note * noteH) or 0) + 2
+    local cardH = headerH + 1 + 16 + #card.rows * rowH + (note and ((#card.rows > 0 and 8 or 0) + #note * noteH) or 0) + 2
 
     local opened = TooltipFrame.begin({
         layout = "horizontal",
@@ -267,9 +280,11 @@ function EntityTooltip.renderOverlay()
         Gui:endContainer()
     end
     if note then
-        Gui:beginStackContainer()
-        Gui:setFixedSize(innerW, 8)
-        Gui:endContainer()
+        if #card.rows > 0 then
+            Gui:beginStackContainer()
+            Gui:setFixedSize(innerW, 8)
+            Gui:endContainer()
+        end
         for _, l in ipairs(note) do
             Gui:beginStackContainer()
             Gui:setFixedSize(innerW, noteH)

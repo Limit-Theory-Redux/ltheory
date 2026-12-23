@@ -48,7 +48,7 @@
 ---@field Struct CoreStructNamespace
 ---@field Util CoreUtilNamespace
 ---@field FFI CoreFFINamespace
----@field Call fun<T>(fn: fun(...): T?, ...): T?
+---@field Call fun<T>(fn: fun(): T?): T?
 ---@field ManagedObject fun<T>(instance: T|nil, free_func: fun(instance: T)): T|nil
 Core = {}
 

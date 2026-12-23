@@ -14,6 +14,7 @@ local GeneralActions      = require("Input.ActionBindings.GeneralActions")
 local MapFrame            = require("UI.MapFrame")
 local PoiIcons            = require("UI.PoiIcons")
 local TextEntry           = require("UI.HmGui.Components.TextEntry")
+local RichText            = require("UI.HmGui.Components.Hud.RichText")
 local ScrollBar           = require("UI.HmGui.Components.ScrollBar")
 local Sfx                 = require("Shared.Audio.Sfx")
 local ItemTiers           = require("Shared.Definitions.ItemTiers")
@@ -973,7 +974,7 @@ local function drawSystemSelectedInfo(state, availH, rects)
     local needY, paneScale = E.scrollPane("systemMapInfo", bodyH, function(contentW)
         local w = contentW or innerW
         if about and about ~= "" then
-            E.para(about, E.font(12), C.sub, w)
+            RichText.paragraph(about, "Roboto", E.effectiveSize(12), C.sub, w)
             E.gap(1, 4)
         end
         for _, row in ipairs(rows) do

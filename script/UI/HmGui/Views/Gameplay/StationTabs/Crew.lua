@@ -134,7 +134,7 @@ local function addNavigators(entries, g, key, owned)
         local kind = Config.game.navigators.strays[offer.grade]
         entries[#entries + 1] = {
             label = offer.name,
-            desc = string.format("Stray, %s. %s", kind.rank:lower(), kind.text),
+            desc = string.format("A stray. %s: %s", kind.rank, kind.text:sub(1, 1):lower() .. kind.text:sub(2)),
             costTop = StationFrame.credits(kind.fee),
             costSub = string.format("%d%% of earnings", math.floor(kind.share * 100 + 0.5)),
             canAct = PlayerWallet:has(kind.fee), icon = "gate", actionLabel = "HIRE",

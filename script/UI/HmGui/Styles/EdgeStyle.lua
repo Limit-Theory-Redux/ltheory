@@ -52,6 +52,7 @@ EdgeStyle.color = {
     friendly    = Color(0.48, 0.85, 0.55, 1.00),
     gold        = Color(0.92, 0.80, 0.48, 1.00),
     rock        = Color(0.90, 0.55, 0.40, 1.00), -- terracotta: apart from station gold
+    lore        = Color(0.80, 0.66, 1.00, 1.00), -- words of the lore (always underlined too): violet, as rifts are
     white       = Color(1.00, 1.00, 1.00, 1.00),
     black       = Color(0.00, 0.00, 0.00, 1.00),
     halo        = Color(0.00, 0.02, 0.04, 0.65),

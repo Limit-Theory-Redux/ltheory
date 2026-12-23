@@ -1,0 +1,144 @@
+# Words from the lore that players can hover wherever text names them.
+#
+#   name  the word as its card is titled; also a spelling that is picked out
+#   also  every other spelling that is picked out, case and all. A word that
+#         has an everyday meaning too belongs here only in the spelling that
+#         can't mean it.
+#   only  the spellings, when the name itself must not be picked out
+#   faction  its card shows your standing with this faction
+#   kind  the small tag on its card
+#   text  what it is, in two or three short sentences. Other lore words in it
+#         can be hovered in turn, in the info pane.
+
+[[word]]
+name = "The Vesperate"
+also = ["the Vesperate", "Vesperate"]
+kind = "Guild"
+faction = "vesperate"
+text = "The navigators' guild. It trains them, licenses them and hunts those who work without its seal. It holds no systems and has no war fleet: a realm that offends it finds its navigators recalled."
+
+[[word]]
+name = "Navigator"
+also = ["navigator", "navigators"]
+kind = "People"
+text = "One of the few who can feel the warp. In a crossing, a navigator holds a pocket of our world around the ship by will alone. They must not sleep, must not pray, and must not reply to anything."
+
+[[word]]
+name = "Proctor"
+also = ["Proctors"]
+kind = "People"
+faction = "vesperate"
+text = "A hunter for the Vesperate, courteous and relentless. Proctors come for the stray aboard and not for you, and will say so once."
+
+[[word]]
+name = "Stray"
+also = ["stray", "strays", "Strays"]
+kind = "People"
+text = "A navigator without a license: one who ran, washed out or was never found. The Vesperate calls them unordained and pays for them alive."
+
+[[word]]
+name = "Runaway"
+kind = "Stray"
+text = "A stray who fled the levy or the schools, often very young. Raw talent, no training."
+
+[[word]]
+name = "Washout"
+kind = "Stray"
+text = "A stray who failed the final test and slipped away before sentence. Safe on short jumps, panics on long ones."
+
+[[word]]
+name = "Defector"
+kind = "Stray"
+text = "A licensed navigator who saw inside a closed house and left. The best there is. The Proctors never stop looking."
+
+[[word]]
+name = "Unspoken"
+kind = "Stray"
+text = "A stray who hears the warp answering back, and has told nobody. The jumps are perfect. Something else is choosing the way."
+
+[[word]]
+name = "The warp"
+also = ["the warp"]
+kind = "Place"
+text = "Another dimension pressed against our own. A ship can skim its surface to cross a system. To reach another star it has to go through, and something lives there."
+
+[[word]]
+name = "Remnant"
+also = ["remnant"]
+kind = "Matter"
+text = "Warp matter that has gone solid on our side. It is the only thing that keeps the warp out of a ship, so every gate and capital hull is lined with it. Engineers call it a condensate. Priests call it a body."
+
+[[word]]
+name = "Rift"
+also = ["Rifts", "rift", "rifts"]
+kind = "Place"
+text = "A tear in space with remnant crusted along its edges. Rifts open far from stars and planets, because gravity holds the wall shut. Raking one wakes it."
+
+[[word]]
+name = "Gatefire"
+also = ["gatefire"]
+kind = "Fuel"
+text = "The slow white flame that keeps a jump gate open, fed day and night. It can't be lit without remnant, so every gate depends on rifts."
+
+[[word]]
+name = "Guttering"
+also = ["guttering"]
+kind = "Gate"
+text = "A gate that is low on gatefire. Tolls double, and capital ships are turned away unless a licensed navigator books them a passage."
+
+[[word]]
+name = "Embers"
+only = ["embers"]
+kind = "Gate"
+text = "A gate that has run out of gatefire. The Vesperate's own reserve keeps some traffic moving, and large ships wait their turn."
+
+[[word]]
+name = "The Rite"
+also = ["the Rite", "Threshold Rite"]
+kind = "Faith"
+text = "The Threshold Rite holds that the warp is a holy place, crossed by permission. It blesses remnant, and the slow cooling in the blessing is what makes it work. “Knock before entering.”"
+
+[[word]]
+name = "The Assay"
+also = ["the Assay"]
+kind = "Faith"
+text = "Teaches that truth is what survives the fire, and sin a flaw in the casting. It certifies hulls and reactors, and can condemn a shipyard. “God is load-bearing.”"
+
+[[word]]
+name = "Ashkavar"
+kind = "House"
+text = "Makes refined remnant, reactors and heavy weapons, and wants the Rite out of the remnant trade. Its weapons are opening rifts on its own test ranges."
+
+[[word]]
+name = "Imre-Dask"
+kind = "House"
+text = "Sells insurance, bonds and Familiar Cores, and wants a machine that can navigate. The cores are its failed attempts, trained on recordings from the closed houses."
+
+[[word]]
+name = "The Conclave"
+also = ["the Conclave", "Astral Conclave"]
+kind = "Realm"
+text = "The Astral Conclave charts every rift. It knows they are not opening at random, and has told nobody."
+
+[[word]]
+name = "The Answering"
+also = ["the Answering"]
+kind = "History"
+text = "One hour, 500 years ago, when every navigator awake stopped to listen. Some 40,000 ships were lost and the gates went dark. Asked what was said, the survivors all give the same answer: “Nothing.”"
+
+[[word]]
+name = "Ansgar"
+kind = "History"
+text = "A system on the rim where a rift stopped closing. It was sealed 14 years ago with 11 million people inside. It still pays its taxes."
+
+[[word]]
+name = "The levy"
+also = ["the levy"]
+kind = "Law"
+text = "Every world owes the Vesperate its gifted children. Families receive a pension and a letter each year. The letters are all in the same handwriting."
+
+[[word]]
+name = "Closed house"
+also = ["closed house", "closed houses"]
+kind = "Place"
+text = "Where the Vesperate sends a navigator once something in the warp starts to answer back. Nobody visits, and the houses never ask for more food."
