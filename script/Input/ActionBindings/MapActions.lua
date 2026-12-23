@@ -55,7 +55,7 @@ local MapActions = {
 
     ---@type ActionBinding
     Focus = ActionBinding({
-        label = "Fly to the selection", group = "Map",
+        label = "Fly to the selection, or your ship", group = "Map",
         keyboard = { Control.Single(Button.KeyboardF) },
     }),
 
