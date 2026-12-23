@@ -371,13 +371,16 @@ float heightAlongM(float eyeM, float rise, float distM, float radiusM) {
 }
 
 // The hazes' depths over the `distM` to a place `endM` over its haze's ground, the eye `aboveM` over its own: from
-// their densities at either end. A place below that ground is taken a few of a haze's heights under it at most.
-vec3 hazeTo(Weather w, float aboveM, float endM, float distM) {
+// their densities at either end, the weather turning evenly from the eye's, `here`, to the place's, `there`. A place
+// below that ground is taken a few of a haze's heights under it at most.
+vec3 hazeTo(Weather here, Weather there, float aboveM, float endM, float distM) {
   vec3 from = aboveM / kHazeDeepM;
-  vec3 to = max(endM / kHazeDeepM, vec3(-4.0));
-  vec3 climb = to - from;
-  climb = max(abs(climb), vec3(1e-3)) * (2.0 * step(vec3(0.0), climb) - 1.0);
-  return hazePerM(w) * distM * exp(-from) * (1.0 - exp(-climb)) / climb;
+  vec3 climb = max(endM / kHazeDeepM, vec3(-4.0)) - from;
+  climb = max(abs(climb), vec3(1e-2)) * (2.0 * step(vec3(0.0), climb) - 1.0);
+  vec3 end = exp(-(from + climb));
+  vec3 mean = (exp(-from) - end) / climb;     // the density's over the way
+  vec3 late = (mean - end) / climb;           // and by how far along it lies
+  return distM * max(hazePerM(here) * (mean - late) + hazePerM(there) * late, vec3(0.0));
 }
 
 // The hazes' depths from `aboveM` over their ground out of the air, along a ray that climbs `rise` (0 or more) a metre:
@@ -387,12 +390,11 @@ vec3 hazeOut(vec3 perM, float aboveM, float rise, float radiusM) {
        / (rise + sqrt(rise * rise + 8.0 * kHazeDeepM / (PI * radiusM)));
 }
 
-// The same for any ray into the sky, by the weather `w` where it comes nearest the ground, `lowM` over the haze's
-// ground there: down to that place and out again.
-vec3 hazeSky(Weather w, float aboveM, float rise, float lowM, float radiusM) {
-  vec3 perM = hazePerM(w);
-  if (rise >= 0.0) return hazeOut(perM, aboveM, rise, radiusM);
-  return max(2.0 * hazeOut(perM, lowM, 0.0, radiusM) - hazeOut(perM, aboveM, -rise, radiusM), vec3(0.0));
+// The same for any ray into the sky, the eye's weather `here`: one that sinks (`rise` below 0) comes nearest the ground
+// `distM` off, `lowM` over the haze's ground there, under the weather `there`, and climbs out again.
+vec3 hazeSky(Weather here, Weather there, float aboveM, float rise, float lowM, float distM, float radiusM) {
+  if (rise >= 0.0) return hazeOut(hazePerM(here), aboveM, rise, radiusM);
+  return hazeTo(here, there, aboveM, lowM, distM) + hazeOut(hazePerM(there), lowM, 0.0, radiusM);
 }
 
 // What hazes of the depths `depth` (`hazeTo`, `hazeSky`) put before what lies behind them: rgb the light they scatter
@@ -432,7 +434,7 @@ vec3 throughHaze(vec3 color, Weather w, vec3 rd, float distM, vec3 eyeP, float r
   hazeLights(eyeP, toStar, star, beamT, beam, skyLit);
   float eyeM = (length(eyeP) - 1.0) * radiusM;
   float endM = heightAlongM(eyeM, dot(rd, normalize(eyeP)), distM, radiusM) - eyeGroundM;
-  vec4 before = weatherHaze(hazeTo(w, eyeAboveM(eyeP, radiusM), endM, distM), beam, skyLit, dust, dot(rd, toStar));
+  vec4 before = weatherHaze(hazeTo(w, w, eyeAboveM(eyeP, radiusM), endM, distM), beam, skyLit, dust, dot(rd, toStar));
   return before.rgb + color * before.a;
 }
 

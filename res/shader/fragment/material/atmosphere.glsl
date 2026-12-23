@@ -73,15 +73,16 @@ vec4 weatherOver(vec4 c, vec3 V, vec3 ro) {
   // A ray that starts down comes nearest the ground far off: the haze there is that place's, over its ground.
   float rise = dot(rd, up), lowM = eyeAltM;
   Weather there = w;
-  float hazeM = 0.0;
+  float hazeM = 0.0, wayM = 0.0;
   if (rise < 0.0) {
     vec3 at = normalize(eyeP - rd * (rise * r));
     float landM = max((textureLod(surface, at, 0.0).x - 0.5) * reliefM, 0.0);
     lowM = eyeAltM - r * radiusM * rise * rise / (1.0 + sqrt(max(1.0 - rise * rise, 0.0)));
-    hazeM = hazeGroundM(landM, -rise * r * radiusM);
+    wayM = -rise * r * radiusM;
+    hazeM = hazeGroundM(landM, wayM);
     there = weatherAt(at, landM, dot(at, Lp));
   }
-  vec3 depth = hazeSky(there, eyeAboveM(eyeP, radiusM), rise, lowM - hazeM, radiusM);
+  vec3 depth = hazeSky(w, there, eyeAboveM(eyeP, radiusM), rise, lowM - hazeM, wayM, radiusM);
   vec4 airborne = weatherHaze(depth, beamEye, skyEye, dustColor, dot(rd, Lp));
   light = light * airborne.a + airborne.rgb;
   trans *= airborne.a;

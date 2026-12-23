@@ -616,12 +616,14 @@ void main() {
         float lowM = max((textureLod(surface, upP, 0.0).x - 0.5) * terrainRelief * terrainRadiusM, 0.0);
         vec3 star = kExposure * (ubo_starLight.xyz / 1.5);
         vec3 beamAtEye = sunThroughAir(eye - origin, L, rPlanet, rAtmo, sky, haze, air);
-        if (weather.rain + weather.dust + weather.mist > 0.0) {
+        // Past 2 km the eye may stand in other weather than the ground it sees.
+        Weather here = distM > 2000.0 ? weatherAt(upP, lowM, dot(upP, Lp)) : weather;
+        if (weather.rain + weather.dust + weather.mist + here.rain + here.dust + here.mist > 0.0) {
             vec3 beamEye, skyEye;
             hazeLights(eyeP, Lp, star, beamAtEye, beamEye, skyEye);
             float endM = heightAlongM(eyeAltM, dot(rdP, upP), distM, terrainRadiusM) - hazeGroundM(groundM, distM);
-            vec4 airborne = weatherHaze(hazeTo(weather, eyeAboveM(eyeP, terrainRadiusM), endM, distM), beamEye, skyEye,
-                                        plants > 0.0 ? dryColor : colorHigh, dot(V, L));
+            vec3 depth = hazeTo(here, weather, eyeAboveM(eyeP, terrainRadiusM), endM, distM);
+            vec4 airborne = weatherHaze(depth, beamEye, skyEye, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
             color = airborne.rgb * cloudsNear + color * mix(1.0, airborne.a, cloudsNear);
         }
         // Lit as the clouds before the sky are (material/atmosphere), so the two meet evenly at the horizon.
