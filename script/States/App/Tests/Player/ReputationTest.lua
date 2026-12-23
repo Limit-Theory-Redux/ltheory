@@ -289,12 +289,15 @@ function ReputationTest:ownContract()
         tostring(before), tostring(own))
 end
 
----Writes a bounty on the player in the lawful station's realm (or clears it, with 0).
+---Writes a bounty on the player in the lawful station's realm (or clears it, with 0), and has the law
+---hunt by the books at once, as it does when it writes them itself (L3: the realm's ships engage a
+---wanted player, and stop once the books are clear).
 function ReputationTest:bounty(credits)
     local ledger = LawSystem:historyLedger()
     local key = LawLedger.key("player", self.lawful.history)
     if credits <= 0 then
         ledger.rows[key] = nil
+        LawSystem:refreshHunts()
         return
     end
     local law = LawSystem:lawOfRealm(self.lawful.history)
@@ -308,6 +311,7 @@ function ReputationTest:bounty(credits)
         ledger.rows[key] = row
     end
     row.bounty = credits
+    LawSystem:refreshHunts()
 end
 
 function ReputationTest:onInput(data)
@@ -325,6 +329,10 @@ function ReputationTest:onInput(data)
         self:levels()
         self:prices()
         self:contracts()
+        -- A ship that lasts while the realm's ships fire on it as wanted.
+        local health = self.playerShip:get(require('Modules.Core.Components').Health)
+        health:setMaxHealth(1e8)
+        health:setCurrentHealth(1e8)
         -- Hostile: refused.
         setStanding(self.lawful.history, -0.8)
         self:placeBy(self.lawful.station)

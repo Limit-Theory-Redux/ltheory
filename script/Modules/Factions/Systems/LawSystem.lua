@@ -10,6 +10,17 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
 local LawLedger = require("Shared.Law.LawLedger")
 
+---@param n integer
+---@return string
+local function thousands(n)
+    local text = tostring(n)
+    while true do
+        local done
+        text, done = text:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
+        if done == 0 then return text end
+    end
+end
+
 -- Each `Enums.FactionType` by its name: a law is drawn by its kind of state's name.
 local KIND_NAME = {}
 for name, value in pairs(Enums.FactionType) do
@@ -37,23 +48,36 @@ end
 ---  history knows go into the history's model (`model.player.ledger`, saved with it); the rest into a
 ---  ledger of this system's, forgotten when it goes. The player's standing with the realm falls by the
 ---  crime's cost, and half of that with the realm's liege.
----Its cost is per hit (a table lookup) and per offence (one query), never per ship per frame.
+---- **The response** (step L3): an offender a realm wants (`LawLedger.status` "wanted" or "hunted") is
+---  hunted by the realm's factions here (`FactionManager:setHunts`): their ships engage its ships
+---  through the code they already run. A hunter's hits on the hunted are no crime; the hunted firing
+---  back is. The player sees "Wanted by ..." (`notice`) and a card when a realm starts hunting them;
+---  they pay a fine at the realm's stations and a bounty (at `payoffFactor`) at a station outside it
+---  (`duesAt`, `settle`).
+---Its cost is per hit (a table lookup) and per offence (one query), never per ship per frame; the hunts
+---are made again from the books' rows when a row changes and every `tickS`.
 ---@class LawSystem
 local LawSystem = Class("LawSystem", function(self)
     self:clear()
     self.tickS = 10
-    self.lastTick = nil
     -- Witnesses a report keeps at most.
     self.maxWitnesses = 8
     self:registerEvents()
 end)
 
----Forgets the system's offences and its own ledger (a new world, or the player left the system).
+---Forgets the system's offences and its own ledger (a new world, or the player left the system). The
+---next frame ticks.
 function LawSystem:clear()
+    self.lastTick = nil
     self.watch = LawLedger.newWatch()
     self.localLedger = LawLedger.new()
     ---@type table<integer, integer> Station id -> the root attacker that hit it last
     self.lastHitBy = {}
+    -- The realms hunting the player, by key (to tell a new one), and what the HUD says of them.
+    self.huntedBy = {}
+    ---@type string|nil
+    self.notice = nil
+    FactionManager:setHunts({})
 end
 
 function LawSystem:registerEvents()
@@ -125,16 +149,30 @@ function LawSystem:realmOf(victim)
     return realm, LawLedger.lawFor(kind), history > 0 and history or ("live:" .. realm.id)
 end
 
----Whether attacking the victim is a crime for the attacker now: not when their sides are already
----enemies, unless the attacker is a marauder. Two walks up to the factions and a relation lookup; no
----strings are made.
+---@param ship Entity
+---@return integer|nil
+local function ownerIdOf(ship)
+    local ownership = ship:get(Economy.Ownership)
+    return ownership and ownership:getOwner()
+end
+
+---Whether attacking the victim is a crime for the attacker now: not on their own side (the same owner's
+---or faction's), nor when their sides are already enemies or the attacker's faction hunts the victim's
+---owner, unless the attacker is a marauder. Two walks up to the factions and a relation lookup, and
+---while anyone is hunted a team lookup; no strings are made.
 ---@param attacker Entity
 ---@param victim Entity
 ---@return boolean
 function LawSystem:isCrime(attacker, victim)
-    local faction = FactionManager:factionOf(attacker)
+    local faction, victimFaction = FactionManager:factionOf(attacker), FactionManager:factionOf(victim)
+    if faction and victimFaction and faction.id == victimFaction.id then return false end
+    local owner = ownerIdOf(attacker)
+    if owner and owner == ownerIdOf(victim) then return false end
     if FactionManager:isMarauders(faction) then return true end
-    return not FactionManager:isHostile(faction, FactionManager:factionOf(victim))
+    if next(FactionManager.hunts) ~= nil and FactionManager:hunting(faction, FactionManager:teamOf(victim)) then
+        return false
+    end
+    return not FactionManager:isHostile(faction, victimFaction)
 end
 
 ---Whether the realm's law reaches a victim: everywhere in the realm, or at its own stations only (a
@@ -298,6 +336,7 @@ function LawSystem:commit(offence)
     end
     Log.Info("[Law] %s: %s against %s (fine %d, bounty %d, %s)", offence.owner, offence.crime, tostring(offence.realm),
         row.fine, math.floor(row.bounty), LawLedger.status(row, law))
+    self:refreshHunts()
     if WorldEvents:heard("Offence") then
         WorldEvents:report("Offence", { offender = Registry:alive(offence.ship), owner = offence.owner,
             realm = Registry:alive(offence.realmId), crime = offence.crime, fine = row.fine, bounty = row.bounty })
@@ -321,12 +360,186 @@ function LawSystem:onPreSim(e)
         for _, offence in ipairs(reported) do self:commit(offence) end
         if silenced > 0 then Log.Debug("[Law] %d offences died with their witnesses", silenced) end
     end
-    if self.lastTick and now - self.lastTick < self.tickS then return end
+    -- A loaded world's clock may be behind the last one's: that is due too.
+    if self.lastTick and now >= self.lastTick and now - self.lastTick < self.tickS then return end
     self.lastTick = now
     local lawOf = function(realm) return self:lawOfRealm(realm) end
     LawLedger.tick(self.localLedger, lawOf, now)
     local ledger = self:historyLedger()
     if ledger then LawLedger.tick(ledger, lawOf, now) end
+    self:refreshHunts()
+end
+
+-- The response ----------------------------------------------------------------------------------------
+
+---The live faction of a realm's key, when it is here.
+---@param realm integer|string
+---@return Entity|nil
+function LawSystem:realmEntity(realm)
+    local id = type(realm) == "string" and tonumber(realm:match("^live:(%d+)$"))
+    if id then return Registry:alive(id) end
+    local live = liveHistory().liveOf[realm]
+    return live and live.entity and Registry:alive(live.entity.id) or nil
+end
+
+---A realm's name: its live faction's, else the history's.
+---@param realm integer|string
+---@return string
+function LawSystem:realmName(realm)
+    local entity = self:realmEntity(realm)
+    local faction = entity and entity:get(Factions.Faction)
+    if faction then return faction:getName() end
+    local model = liveHistory():model()
+    local known = model and type(realm) == "number" and model.factions[realm]
+    return known and known.name or "an unknown realm"
+end
+
+---The weapons' teams of an offender's ships here, and its own faction (which does not hunt it).
+---@param owner string
+---@return string[] teams
+---@return Entity|nil faction
+function LawSystem:teamsOf(owner)
+    if owner == "player" then
+        local teams = { FactionManager.PLAYER_TEAM, FactionManager.PLAYER_FLEET_TEAM }
+        local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+        local faction = player and FactionManager:factionOf(player)
+        if faction then teams[3] = faction:get(Factions.Faction):getTeam() end
+        return teams, faction
+    end
+    local history = tonumber(owner:match("^faction:(%d+)$"))
+    local entity
+    if history then
+        local live = liveHistory().liveOf[history]
+        entity = live and live.entity
+    else
+        entity = Registry:alive(tonumber(owner:match("^live:(%d+)$")))
+    end
+    local faction = entity and FactionManager:factionOf(entity)
+    return faction and { faction:get(Factions.Faction):getTeam() } or {}, faction
+end
+
+---Makes the hunts again from the books: each wanted offender's teams, hunted by the factions here of
+---the realm that wants it (but never by its own); and the player's notice. A realm newly hunting the
+---player shows a card.
+function LawSystem:refreshHunts()
+    local hunts, huntedBy, lines = {}, {}, {}
+    local all = FactionManager:all()
+    local function walk(ledger)
+        if not ledger then return end
+        for _, row in pairs(ledger.rows) do
+            local law = self:lawOfRealm(row.realm)
+            local status = LawLedger.status(row, law)
+            if status == "wanted" or status == "hunted" then
+                local realm = self:realmEntity(row.realm)
+                if realm then
+                    local teams, own = self:teamsOf(row.owner)
+                    local ownId = own and own.id
+                    for _, team in ipairs(teams) do
+                        local set = hunts[team] or {}
+                        hunts[team] = set
+                        for _, faction in ipairs(all) do
+                            if faction.id ~= ownId and FactionManager:sameRealm(faction, realm) then
+                                set[faction.id] = true
+                            end
+                        end
+                    end
+                end
+                if row.owner == "player" then
+                    huntedBy[row.realm] = true
+                    lines[#lines + 1] = { bounty = row.bounty, text = string.format("Wanted by %s (%s)",
+                        self:realmName(row.realm), thousands(math.floor(row.bounty))) }
+                end
+            end
+        end
+    end
+    walk(self:historyLedger())
+    walk(self.localLedger)
+    FactionManager:setHunts(hunts)
+    table.sort(lines, function(a, b) return a.bounty > b.bounty end)
+    local texts = {}
+    for i, line in ipairs(lines) do texts[i] = line.text end
+    self.notice = #texts > 0 and table.concat(texts, "   ") or nil
+    for realm in pairs(huntedBy) do
+        if not self.huntedBy[realm] then
+            require("Modules.Player.Managers.PlayerFaction"):notify("wanted", "WANTED", self:realmName(realm),
+                "Its ships will engage yours. Pay off the bounty at a station outside its realm.")
+        end
+    end
+    self.huntedBy = huntedBy
+end
+
+---@class LawDue
+---@field realm integer|string The realm's key
+---@field name string
+---@field credits integer What settling costs here
+---@field factor number The share of what is owed it costs (1 at the realm's stations)
+---@field status string `LawLedger.status`
+
+---What the player can settle at a station: everything owed a realm at its own stations, at its sum, while
+---they are only fined there (a fine, a bounty short of wanted); a bounty outside the realm, at its
+---`payoffFactor`. A fine alone is paid to the realm only. With no station: from outside every realm.
+---@param station Entity|nil
+---@return LawDue[]
+function LawSystem:duesAt(station)
+    local dues = {}
+    local here
+    if station then
+        local _, _, key = require("Modules.Factions.Managers.Reputation"):realmOf(station)
+        here = key
+    end
+    local seen = {}
+    local function walk(ledger)
+        if not ledger then return end
+        for _, row in pairs(ledger.rows) do
+            if row.owner == "player" and not seen[row.realm] and (row.fine > 0 or row.bounty > 0) then
+                seen[row.realm] = true
+                local law = self:lawOfRealm(row.realm)
+                local status = LawLedger.status(row, law)
+                local factor
+                if row.realm == here then
+                    factor = status == "fined" and 1 or nil
+                elseif row.bounty > 0 then
+                    factor = law.payoffFactor or 2
+                end
+                if factor then
+                    dues[#dues + 1] = { realm = row.realm, name = self:realmName(row.realm), status = status,
+                        factor = factor, credits = math.floor((row.fine + row.bounty) * factor + 0.5) }
+                end
+            end
+        end
+    end
+    walk(self:historyLedger())
+    walk(self.localLedger)
+    table.sort(dues, function(a, b) return a.credits > b.credits end)
+    return dues
+end
+
+---Settles what the player owes a realm at a station (`duesAt`): the credits go to the station's owner,
+---all or nothing, and the row is cleared. The credits paid, or nil and why not.
+---@param realm integer|string
+---@param station Entity|nil Nil: from outside every realm (the credits go to no one)
+---@return integer|nil paid, string|nil why
+function LawSystem:settle(realm, station)
+    local due
+    for _, d in ipairs(self:duesAt(station)) do
+        if d.realm == realm then due = d end
+    end
+    if not due then return nil, "nothing to settle here" end
+    local AccountManager = require("Modules.Economy.Managers.AccountManager")
+    local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+    local ownership = station and station:get(Economy.Ownership)
+    local payee = ownership and Registry:alive(ownership:getOwner()) or station
+    local from, to = AccountManager:accountOf(player), payee and AccountManager:accountOf(payee)
+    if not to then to = from end
+    if not from or not AccountManager:withdraw(from, due.credits, "fines") then return nil, "not enough credits" end
+    if to ~= from then AccountManager:deposit(to, due.credits, "fines") end
+    local ledger = self:historyLedger()
+    local row = ledger and LawLedger.row(ledger, "player", realm)
+    if not row then ledger = self.localLedger end
+    LawLedger.pay(ledger, "player", realm, "bounty", 1)
+    Log.Info("[Law] the player settled %d with %s", due.credits, tostring(realm))
+    self:refreshHunts()
+    return due.credits
 end
 
 return LawSystem()

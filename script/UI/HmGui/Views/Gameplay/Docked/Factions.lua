@@ -360,6 +360,34 @@ local function line(label, value, color)
     Gui:endContainer()
 end
 
+---What the player owes the law that can be settled here, each with its button.
+---@param ctx DockedContext
+local function drawDues(ctx)
+    local LawSystem = require("Modules.Factions.Systems.LawSystem")
+    local dues = LawSystem:duesAt(ctx.station)
+    if #dues == 0 then return end
+    Style.text("The law", 12, C.Ink3, F.Regular)
+    for _, due in ipairs(dues) do
+        Gui:beginHorizontalContainer()
+        Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        local what = due.factor == 1 and "owed" or string.format("bounty ×%.1f", due.factor)
+        Style.cutText(string.format("%s · %s", due.name, what), 12,
+            (due.status == "wanted" or due.status == "hunted") and C.DownInk or C.Warn, F.Regular)
+        Style.gap(12, 1)
+        local settle = string.format("SETTLE %s CR", Style.thousands(due.credits))
+        local clicked = Style.button(settle, 180, 28, Style.Button.Plain, 12)
+        -- The button's border sits outside its width: without room for it the panel's edge cuts it off.
+        Style.gap(2 * Style.borderSize(1), 1)
+        if clicked then
+            local paid, why = LawSystem:settle(due.realm, ctx.station)
+            ctx.notify(paid and string.format("Settled %s cr with %s", Style.thousands(paid), due.name)
+                or ("Can't settle: " .. tostring(why)))
+        end
+        Gui:endContainer()
+    end
+end
+
 ---@param ctx DockedContext
 ---@param own Entity|nil
 local function drawYours(ctx, own)
@@ -416,6 +444,7 @@ local function drawYours(ctx, own)
         local player = PlayerManager:getPlayer()
         if player then line("Your credits", Style.thousands(math.floor(AccountManager:balanceOf(player))) .. " cr") end
     end
+    drawDues(ctx)
     Gui:endContainer()
     Style.endPanel()
 end
