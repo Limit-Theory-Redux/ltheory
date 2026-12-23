@@ -74,5 +74,6 @@ void main () {
       * radiusAttenuation * radiusAttenuation * kPointLightMult;
   }
 
-  outColor = vec4(light, 1.0);
+  // Additive pass into texLighting: keep alpha at 0.0 to preserve global.glsl's shading mask.
+  outColor = vec4(light, 0.0);
 }

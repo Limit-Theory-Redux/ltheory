@@ -20,8 +20,8 @@ const float kShipSky = 1.0;
 const float kShipMirror = 2.2;
 const vec3 kShipFill = vec3(0.108, 0.132, 0.182);
 
-float roughnessToLOD (float r, float irMaxMip) {
-  return irMaxMip * (8.0 / 11.0) * (pow(2.0, r) - 1.0);
+float roughnessToLOD (float r, float maxLod) {
+  return clamp(r, 0.0, 1.0) * maxLod;
 }
 
 void main () {
@@ -33,18 +33,18 @@ void main () {
   vec3 pos = worldOrigin + depth * normalize(worldDir);
   vec3 V = normalize(pos - eye);
   vec3 R = normalize(reflect(V, N));
-  float irMaxMip = log2(max(float(textureSize(irMap, 0).x), 1.0));
-  float irDiffLOD = irMaxMip * (8.0 / 11.0);
+  float maxLod = log2(max(float(textureSize(irMap, 0).x), 1.0));
 
   vec3 light = vec3(0.0);
+  float shadeMask = 1.0;
 
   if (mat == Material_Diffuse) {
-    vec3 envDiff = linear(textureLod(irMap, N, irDiffLOD).xyz);
+    vec3 envDiff = linear(textureLod(irMap, N, maxLod).xyz);
     float r = clamp(rough, 0.25, 1.0);
     float sheenMask = smoothstep(0.99, 0.78, r);
     if (sheenMask > 0.0) {
       float NdotV = clamp(dot(N, -V), 0.001, 1.0);
-      vec3 envSpec = linear(textureLod(irMap, R, roughnessToLOD(r, irMaxMip)).xyz);
+      vec3 envSpec = linear(textureLod(irMap, R, roughnessToLOD(r, maxLod)).xyz);
       envSpec /= 1.0 + 0.5 * max(envSpec.r, max(envSpec.g, envSpec.b));
       vec3 F = shipEnvReflectance(vec3(0.04), r, NdotV);
       vec3 albedo = max(textureLod(texAlbedo, uv, 0.0).rgb, vec3(0.08));
@@ -61,8 +61,8 @@ void main () {
     float NdotV = clamp(dot(N, -V), 0.001, 1.0);
     float r = clamp(rough, 0.16, 0.95);
     // The nebula, bounded: an environment map can contain the star itself.
-    vec3 sky = linear(textureLod(irMap, N, irDiffLOD).xyz);
-    vec3 mirror = linear(textureLod(irMap, R, roughnessToLOD(r, irMaxMip)).xyz);
+    vec3 sky = linear(textureLod(irMap, N, maxLod).xyz);
+    vec3 mirror = linear(textureLod(irMap, R, roughnessToLOD(r, maxLod)).xyz);
     sky /= 1.0 + max(sky.r, max(sky.g, sky.b));
     mirror /= 1.0 + 0.5 * max(mirror.r, max(mirror.g, mirror.b));
     // A cool fill keeps the unlit side legible against black space (a
@@ -79,7 +79,8 @@ void main () {
 
   else if (mat == Material_NoShade) {
     light += vec3(1.0);
+    shadeMask = 0.0;
   }
 
-  outColor = vec4(light, 1.0);
+  outColor = vec4(light, shadeMask);
 }
