@@ -279,14 +279,19 @@ function StormLightningSystem:_setOff(spark, from, shielded)
         if not body then return end
         local p, w = body:getPos(), body:getRot():mulV(spark.offset)
         at = Position(p.x + w.x, p.y + w.y, p.z + w.z)
-        if shielded then require("Modules.Constructs.Systems.ShieldSystem"):hit(spark.entity.id, at) end
+        -- A shield that fell while the channel grew takes no hit: it would show as the one that broke it
+        local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
+        if shielded and ShieldSystem:guards(spark.entity.id) then ShieldSystem:hit(spark.entity.id, at) end
     end
     -- The light a little way off along the channel, so it falls over the hull rather than on one point
     local c = spark.palette.bolt
     local l = math.sqrt((from.x - at.x) ^ 2 + (from.y - at.y) ^ 2 + (from.z - at.z) ^ 2)
     local back = math.min(0.08 * KM, l * 0.2)
     spark.light = Entity.Create("StormSparkLight", Physics.Transform(),
-        Rendering.PointLight(Color(c[1], c[2], c[3], 1), SPARK_REACH_KM * KM, 0))
+        Rendering.PointLight(Color(c[1], c[2], c[3], 1), SPARK_REACH_KM * KM, SPARK_LIGHT))
+    -- So near a hull a point's light has no bound
+    spark.light:get(Rendering.PointLight):setLimited(true)
+    spark.light:get(Rendering.PointLight):setDim(0)
     local d = Vec3f((from.x - at.x) / l * back, (from.y - at.y) / l * back, (from.z - at.z) / l * back)
     spark.light:get(Physics.Transform):setPos(Position(at.x + d.x, at.y + d.y, at.z + d.z))
     if spark.entity then
@@ -310,7 +315,7 @@ function StormLightningSystem:advance(dt, flashAt)
             if Registry:hasEntity(spark.light) then Registry:destroyEntity(spark.light) end
             table.remove(self.sparks, i)
         else
-            spark.light:get(Rendering.PointLight):setIntensity(spark.flash * SPARK_LIGHT * spark.dim)
+            spark.light:get(Rendering.PointLight):setDim(spark.flash * spark.dim)
             local body = spark.entity and spark.entity:get(Physics.RigidBody):getRigidBody()
             if body then
                 local p, w = body:getPos(), body:getRot():mulV(spark.lightOffset)
