@@ -398,11 +398,11 @@ function StationTabs.industry(station, W, H)
                 Gui:endContainer()
 
                 -- Fee column
-                local feeText = not hasBatch and "-" or (fee > 0 and StationFrame.credits(fee) or "FREE")
+                local feeText = not hasBatch and "—" or (fee > 0 and StationFrame.credits(fee) or "FREE")
                 cell(feeW, feeText, F.MONO, 12, not hasBatch and C.DIM or (fee == 0 and C.GAIN or C.SUB), RIGHT)
 
                 -- Profit column
-                local profitText = profit ~= nil and StationFrame.creditsSigned(profit) or "-"
+                local profitText = profit ~= nil and StationFrame.creditsSigned(profit) or "—"
                 local profitCol = profit == nil and C.DIM or (profit >= 0 and C.GAIN or C.WARN)
                 cell(profitW, profitText, F.MONO, 12, profitCol, RIGHT)
 

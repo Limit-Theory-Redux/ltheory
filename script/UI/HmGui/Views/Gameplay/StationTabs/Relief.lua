@@ -217,7 +217,7 @@ return function(_station, W, H)
             local units, pay = Relief:deliver(g, dock, a)
             if units > 0 then
                 S.Sfx.play("trade_sell", 0.75)
-                notify(string.format("Relief handed in: %d units, +%s.", units, PlayerWallet.format(pay)), true)
+                notify(string.format("Relief handed in: %s, +%s.", StationFrame.plural(units, "unit"), PlayerWallet.format(pay)), true)
             end
         end
         if can <= 0 and why then txt(why, F.BODY, 12, C.DIM) end

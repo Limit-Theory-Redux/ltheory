@@ -76,7 +76,7 @@ return function(_station, W, H)
     StationFrame.gap(1, 2)
     StationFrame.pair(bodyW, "Station worth", value and StationFrame.credits(math.floor(value)) or "unknown")
     local price = StationEquity:price(g, key)
-    StationFrame.pair(bodyW, "Next share", price and StationFrame.credits(math.ceil(price)) or "-", C.ACCENT)
+    StationFrame.pair(bodyW, "Next share", price and StationFrame.credits(math.ceil(price)) or "—", C.ACCENT)
     StationFrame.pair(bodyW, "Your stake", string.format("%.1f of 100%s", held, majority and "  ·  majority" or ""),
         majority and C.ACCENT or C.TEXT)
     stakeBar(bodyW, 8, held / 100, majority and C.ACCENT or C.GAIN)
@@ -106,7 +106,7 @@ return function(_station, W, H)
             nb = nb + 1
             local cost = StationEquity:cost(g, key, n)
             local can = left > 0 and cost ~= nil and PlayerWallet:has(cost)
-            if button(string.format("BUY %d  ·  %s", n, cost and StationFrame.credits(cost) or "-"),
+            if button(string.format("BUY %d  ·  %s", n, cost and StationFrame.credits(cost) or "—"),
                     { width = bw[nb], height = 38, size = 12, kind = n == 1 and "primary" or nil, enabled = can }) then
                 buy(g, key, label, n)
             end

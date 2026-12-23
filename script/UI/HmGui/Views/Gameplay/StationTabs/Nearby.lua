@@ -338,8 +338,8 @@ function StationTabs.nearby(_station, W, H)
     StationFrame.endPanel()
 
     StationFrame.panel(leftW, feedH)
-    StationFrame.titleBar("Market news", #feed > 0 and string.format("within %d jumps  ·  scroll for older",
-        Config.game.marketEvents.newsRange) or "quiet")
+    StationFrame.titleBar("Market news", #feed > 0 and string.format("within %s  ·  scroll for older",
+        StationFrame.plural(Config.game.marketEvents.newsRange, "jump")) or "quiet")
     newsFeed(leftW, feedH - 62, feed, now)
     StationFrame.endPanel()
     Gui:endContainer()

@@ -139,7 +139,7 @@ function StationTabs.storage(station, W, H)
         cell(110, grouped(row.units), F.MONO, 14, C.TEXT, RIGHT)
         local rowVol = (row.item.volume ~= nil and row.item.volume or (row.item.mass or 0)) * row.units
         cell(110, StationFrame.volume(rowVol), F.MONO, 14, C.SUB, RIGHT)
-        cell(150, price and StationFrame.credits(price * row.units) or "-", F.MONO, 14, price and C.VALUE or C.DIM, RIGHT)
+        cell(150, price and StationFrame.credits(price * row.units) or "—", F.MONO, 14, price and C.VALUE or C.DIM, RIGHT)
         StationFrame.endRow()
         if click then st.where, st.itemId, st.qty = "storage", row.item.id, nil end
         if hover and Input:mouse():isPressed(MouseControl.Right) then menuFor = row end
@@ -185,11 +185,11 @@ function StationTabs.storage(station, W, H)
     else
         txt("Pick a row", F.BODY, 13, C.DIM)
     end
-    if button("SHIP  >", { kind = "primary", width = 120, height = 52, size = 15,
+    if button("SHIP  →", { kind = "primary", width = 120, height = 52, size = 15,
             enabled = item ~= nil and st.where == "storage" }) and item then
         move(item, store, hold, st.qty, "to the ship")
     end
-    if button("<  STORAGE", { kind = "outline", width = 120, height = 52, size = 15,
+    if button("←  STORAGE", { kind = "outline", width = 120, height = 52, size = 15,
             enabled = item ~= nil and st.where == "hold" }) and item then
         move(item, hold, store, st.qty, "to storage")
     end

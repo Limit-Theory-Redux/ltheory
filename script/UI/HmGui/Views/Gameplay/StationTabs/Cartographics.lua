@@ -459,10 +459,10 @@ function StationTabs.cartographics(_station, W, H)
             Gui:endContainer()
         end
         rule()
-        pair("ISSUER", o.issuerLabel or "-")
+        pair("ISSUER", o.issuerLabel or "—")
         pair("DURATION", clock(o.duration))
         local minScans = math.max(1, o.minScans or 1)
-        pair("TARGETS", string.format("%d systems", o.goal or #(o.surveySystems or {})), C.VALUE)
+        pair("TARGETS", StationFrame.plural(o.goal or #(o.surveySystems or {}), "system"), C.VALUE)
         pair("DISCOVERIES", string.format("%d per system", minScans), C.WARN)
         for _, target in ipairs(o.surveySystems or {}) do
             local req = math.max(1, target.required or minScans)
@@ -501,8 +501,8 @@ function StationTabs.cartographics(_station, W, H)
         txt(row.name, F.HEAD, 22, C.TEXT)
         rule()
         pair("BUYER", buyerName)
-        pair("DISTANCE", info.jumps == 0 and "Local system" or string.format("%d jumps (x%.2f)", info.jumps, info.distanceMult))
-        pair("INTEL VALUE", string.format("%s (x%.2f)", info.rivalryReason, info.rivalryMult),
+        pair("DISTANCE", info.jumps == 0 and "Local system" or string.format("%s (×%.2f)", StationFrame.plural(info.jumps, "jump"), info.distanceMult))
+        pair("INTEL VALUE", string.format("%s (×%.2f)", info.rivalryReason, info.rivalryMult),
             info.rivalryMult > 1.0 and C.ACCENT or C.SUB)
         if info.isUpdate then
             pair("TOTAL TELEMETRY", StationFrame.credits(info.totalBaseCredits))

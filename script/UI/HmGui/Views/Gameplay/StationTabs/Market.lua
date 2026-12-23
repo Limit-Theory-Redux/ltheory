@@ -833,9 +833,9 @@ function StationTabs.market(station, W, H)
             if showClass then
                 cell(CLASS_W, row.isFit and (row.classLabel or "") or "", F.MONO, 12, C.VALUE, RIGHT)
             end
-            cell(COL, row.ask and StationFrame.credits(row.ask) or "-", F.MONO, 13, C.TEXT, RIGHT)
-            cell(COL, row.bid and StationFrame.credits(row.bid) or "-", F.MONO, 13, C.SUB, RIGHT)
-            cell(COL, have > 0 and grouped(have) or "-", F.MONO, 13,
+            cell(COL, row.ask and StationFrame.credits(row.ask) or "—", F.MONO, 13, C.TEXT, RIGHT)
+            cell(COL, row.bid and StationFrame.credits(row.bid) or "—", F.MONO, 13, C.SUB, RIGHT)
+            cell(COL, have > 0 and grouped(have) or "—", F.MONO, 13,
                 need and (need.missing > 0 and C.WARN or C.GAIN) or (have > 0 and C.VALUE or C.DIM), RIGHT)
             local rowVol = row.item.volume ~= nil and row.item.volume or (row.item.mass or 0)
             cell(COL, StationFrame.volume(rowVol), F.MONO, 13, C.DIM, RIGHT)
@@ -899,9 +899,9 @@ function StationTabs.market(station, W, H)
     local cellW = math.floor((tradeW - 2) / 3)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(0)
-    StationFrame.tile(cellW, "Buy at", quote.ask and StationFrame.credits(quote.ask) or "-", C.TEXT)
-    StationFrame.tile(cellW, "Sell at", quote.bid and StationFrame.credits(quote.bid) or "-", C.TEXT)
-    StationFrame.tile(cellW, "Last", quote.last and StationFrame.credits(quote.last) or "-", C.DIM)
+    StationFrame.tile(cellW, "Buy at", quote.ask and StationFrame.credits(quote.ask) or "—", C.TEXT)
+    StationFrame.tile(cellW, "Sell at", quote.bid and StationFrame.credits(quote.bid) or "—", C.TEXT)
+    StationFrame.tile(cellW, "Last", quote.last and StationFrame.credits(quote.last) or "—", C.DIM)
     Gui:endContainer()
 
     -- The view: the order book, the price history, the item, your orders

@@ -44,8 +44,9 @@ function StationTabs.cashVouchers(g)
     S.Sfx.play("trade_sell", 0.75)
     S.UIJuice.gain("bounty", { amount = paid.credits, unit = "cr", note = "BOUNTY PAID",
         label = string.format("%d voucher%s", paid.count, paid.count == 1 and "" or "s") })
-    g:logMessage(string.format("Cashed %d bounty voucher%s: %s and %d commendations. The law thinks better of you.",
-        paid.count, paid.count == 1 and "" or "s", S.PlayerWallet.format(paid.credits), paid.commendations),
+    g:logMessage(string.format("Cashed %s: %s and %s. The law thinks better of you.",
+        StationFrame.plural(paid.count, "bounty voucher"), S.PlayerWallet.format(paid.credits),
+        StationFrame.plural(paid.commendations, "commendation")),
         { 1.0, 0.85, 0.35 })
 end
 
@@ -156,7 +157,7 @@ function StationTabs.bounties(_station, W, H)
         StationFrame.twoLine(nameW, truncateAffix("'", o.callsign, "'", nameW, F.HEAD_SEMI, 14),
             o.nemesis and ("NEMESIS  ·  " .. shipClass) or shipClass,
             C.TEXT, F.HEAD_SEMI)
-        cell(300, truncate(o.area or "-", 300, F.BODY, 14), F.BODY, 14, C.SUB)
+        cell(300, truncate(o.area or "—", 300, F.BODY, 14), F.BODY, 14, C.SUB)
         cell(140, StationFrame.credits(o.reward), F.MONO, 15, C.VALUE, RIGHT)
         StationFrame.endRow()
         if click then st.index = i end
@@ -234,7 +235,7 @@ function StationTabs.bounties(_station, W, H)
     -- Requisitions: Mk II fittings for commendations, into the hangar here
     local pool = BountyBoard.prizePool()
     StationFrame.panel(halfW, bottomH)
-    StationFrame.titleBar("REQUISITIONS", string.format("%d commendations", BountyBoard.commendations), nil, 17)
+    StationFrame.titleBar("REQUISITIONS", StationFrame.plural(BountyBoard.commendations, "commendation"), nil, 17)
     local reqVisible = math.max(1, math.floor((bottomH - 62 - 10) / 44))
     local rf, rl = StationFrame.list("requisitions", #pool, reqVisible, 44)
     for i = rf, rl do
@@ -331,10 +332,10 @@ function StationTabs.bounties(_station, W, H)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
     end
-    pair("LURKING", o.area or "-")
+    pair("LURKING", o.area or "—")
     local cfgB = Config.game.bounties
     local limit = (cfgB.time.base --[[@as number]]) + (cfgB.time.perTier --[[@as number]]) * o.tier
-    pair("TIME", string.format("%d min to find it; it stays within %d jumps of here", math.floor(limit / 60), cfgB.range))
+    pair("TIME", string.format("%d min to find it; it stays within %s of here", math.floor(limit / 60), StationFrame.plural(cfgB.range, "jump")))
     local shipDesc = armor > 0
         and string.format("%s (%s, Armor %d)", shipClass, sizeLabel, math.floor(armor))
         or string.format("%s (%s)", shipClass, sizeLabel)
@@ -386,7 +387,7 @@ function StationTabs.bounties(_station, W, H)
         else
             S.Sfx.play("ui_error", 0.7)
         end
-        g:notify(ok and string.format("Contract taken: %s '%s' -- tracked in gold on the HUD and the maps.",
+        g:notify(ok and string.format("Contract taken: %s '%s' — tracked in gold on the HUD and the maps.",
             t.name, o.callsign) or StationFrame.failureText("Cannot take it", why),
             ok and { 1.0, 0.85, 0.35 } or { 1.0, 0.4, 0.3 })
         if not ok then StationFrame.failed(StationFrame.failureText("Cannot take it", why)) end

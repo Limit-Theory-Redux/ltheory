@@ -501,6 +501,7 @@ local mockStationFrame = {
     twoLine = noop,
     para = noop,
     credits = function(n) return tostring(n or 0) .. " cr" end,
+    plural = require("Shared.Copy").plural,
     query = function() return cartoQuery end,
     ---@param q string|nil
     ---@param a string|nil

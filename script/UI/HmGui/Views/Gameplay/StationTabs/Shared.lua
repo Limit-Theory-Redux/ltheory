@@ -230,18 +230,18 @@ function Shared.sellNow(station, itemId, units)
         local note = ""
         if (result.scrapped or 0) > 0 then
             if result.glutted then
-                note = string.format(" (%d at glutted scrap rates -- post a sell order or haul to a demand hub)", result.scrapped)
+                note = string.format(" (%d at glutted scrap rates — post a sell order or haul to a demand hub)", result.scrapped)
             else
                 note = string.format(" (%d of it as scrap: nobody was bidding)", result.scrapped)
             end
         end
         local leftover = unsold > 0
-            and string.format("; %d left in hangar (overflow storage full -- place a sell order or haul to an active demand hub)", unsold)
+            and string.format("; %d left in storage (overflow storage full — place a sell order or haul to an active demand hub)", unsold)
             or ""
         Shared.notify(string.format("Sold %d %s for %s (%s each)%s%s.", sold, itemName,
             PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0), note, leftover), true, "trade_sell")
     elseif unsold > 0 then
-        Shared.notify(string.format("Station overflow storage is full: %d %s left in hangar. Place a sell order or haul to an active demand hub.",
+        Shared.notify(string.format("Station overflow storage is full: %d %s left in storage. Place a sell order or haul to an active demand hub.",
             unsold, itemName), false)
     else
         Shared.notify("Could not sell: " .. (result.reason or "nothing to sell"), false)
@@ -326,9 +326,9 @@ function Shared.moveAll(from, to, what)
     if moved == 0 then
         Shared.notify(left > 0 and "No room for that." or "Nothing to move.", false)
     elseif left > 0 then
-        Shared.notify(string.format("Moved %d units %s; %d had no room", moved, what, left), false)
+        Shared.notify(string.format("Moved %s %s; %d had no room", StationFrame.plural(moved, "unit"), what, left), false)
     else
-        Shared.notify(string.format("Moved %d units %s", moved, what))
+        Shared.notify(string.format("Moved %s %s", StationFrame.plural(moved, "unit"), what))
     end
 end
 
@@ -364,7 +364,7 @@ function Shared.ownerName(order)
     if order.owner == "player" then return "you" end
     if order.owner == "station" then return "this station" end
     if order.owner == "npc" then return "trader" end
-    return tostring(order.owner or "-")
+    return tostring(order.owner or "—")
 end
 
 --- A card on a station's ship list (the Hangar tab, Fitting's Hangar card).

@@ -191,8 +191,8 @@ function StationTabs.contracts(_station, W, H)
             ContractBoard.carries(o.kind) and string.format("deposit %s", StationFrame.credits(o.collateral))
             or (ContractBoard.isMark(o.kind) and (o.kind == "hit" and "a security captain: a serious crime" or "a trader: a crime"))
             or (o.kind == "escort" and string.format("%d ambush%s expected", o.ambushes, o.ambushes == 1 and "" or "es"))
-            or (o.kind == "suppress" and string.format("%d hostiles across %d waves", o.goal or 0, o.ambushes or 1))
-            or (o.kind == "survey" and string.format("%d systems · %d scan%s each", o.goal or #(o.surveySystems or {}), math.max(1, o.minScans or 1), math.max(1, o.minScans or 1) == 1 and "" or "s"))
+            or (o.kind == "suppress" and string.format("%s across %s", StationFrame.plural(o.goal or 0, "hostile"), StationFrame.plural(o.ambushes or 1, "wave")))
+            or (o.kind == "survey" and string.format("%s · %s each", StationFrame.plural(o.goal or #(o.surveySystems or {}), "system"), StationFrame.plural(math.max(1, o.minScans or 1), "scan")))
             or (o.rare and "rare here: premium pay" or "for this station")
         )
         StationFrame.twoLine(titleW, truncate(o.title, titleW, F.HEAD_SEMI, 14), sub, C.TEXT, F.HEAD_SEMI)
@@ -313,14 +313,14 @@ function StationTabs.contracts(_station, W, H)
         Gui:endContainer()
     end
     local item = o.itemId and Items:getDefinition(o.itemId)
-    pair("FROM", o.issuerLabel or "-")
+    pair("FROM", o.issuerLabel or "—")
     pair("TIME", clock(o.duration))
     if ContractBoard.isMark(o.kind) then
         local tierCfg = ContractBoard.tier(o.tier)
         pair("MARK", o.markName or "?")
         pair("ESCORTS", tostring(o.escorts or 0), C.VALUE)
         if (tierCfg.markHullMult or 1.0) > 1.0 then
-            pair("TARGET THREAT", string.format("x%.2f hull/shield", tierCfg.markHullMult), C.WARN)
+            pair("TARGET THREAT", string.format("×%.2f hull/shield", tierCfg.markHullMult), C.WARN)
         end
     elseif ContractBoard.carries(o.kind) then
         local unitVol = item and (item.volume ~= nil and item.volume or item.mass) or 5
@@ -328,14 +328,14 @@ function StationTabs.contracts(_station, W, H)
         pair("TO", string.format("%s%s", o.destLabel or "?", o.jumps > 0 and string.format(", %d jump%s", o.jumps,
             o.jumps == 1 and "" or "s") or ", this system"))
         pair("CARGO", o.kind == "smuggle" and string.format("%d %s, %s", o.units, item and item.displayName or "?", StationFrame.volume(volume))
-            or string.format("%d packages, %s", o.units, StationFrame.volume(volume)))
+            or string.format("%s, %s", StationFrame.plural(o.units, "package"), StationFrame.volume(volume)))
         pair("DEPOSIT", StationFrame.credits(o.collateral), C.VALUE)
         local free = PlayerCargo:get():getFreeMass()
         pair("ROOM IN YOUR HOLD", StationFrame.volume(math.floor(free)), free >= volume and C.GAIN or C.WARN)
         if o.kind == "courier" and (o.interceptorChance or 0) > 0 then
             pair("HAZARD", string.format("%d%% pirate intercept risk", math.floor(o.interceptorChance * 100 + 0.5)), C.WARN)
         elseif o.kind == "smuggle" and (o.scanCadenceMult or 1.0) > 1.0 then
-            pair("CUSTOMS RISK", string.format("x%.2f security scan speed", o.scanCadenceMult), C.WARN)
+            pair("CUSTOMS RISK", string.format("×%.2f security scan speed", o.scanCadenceMult), C.WARN)
         end
     elseif o.kind == "procure" or o.kind == "mining" then
         local have = PlayerCargo:get():count(o.itemId)
@@ -351,7 +351,7 @@ function StationTabs.contracts(_station, W, H)
         pair("TRADER", "'" .. o.convoy .. "'")
         pair("AMBUSHES", string.format("%d expected", o.ambushes), C.WARN)
     elseif o.kind == "suppress" then
-        pair("TARGETS", string.format("%d hostiles (%d waves)", o.goal or 0, o.ambushes or 1), C.WARN)
+        pair("TARGETS", string.format("%s (%s)", StationFrame.plural(o.goal or 0, "hostile"), StationFrame.plural(o.ambushes or 1, "wave")), C.WARN)
     elseif o.kind == "salvage" then
         pair("SITE", string.format("%s (Tier %d)", o.siteName or "?", o.siteTier or 1), C.VALUE)
         pair("CYCLES", string.format("%d required", o.goal or 2), C.TEXT)
@@ -363,7 +363,7 @@ function StationTabs.contracts(_station, W, H)
         local names = {}
         for _, t in ipairs(o.surveySystems) do names[#names + 1] = t.name end
         local minScans = math.max(1, o.minScans or 1)
-        pair("TARGETS", string.format("%d systems", #o.surveySystems), C.VALUE)
+        pair("TARGETS", StationFrame.plural(#o.surveySystems, "system"), C.VALUE)
         pair("ROUTE", truncate(table.concat(names, ", "), detailW - 118, F.BODY_SEMI, 14), C.SUB)
         pair("SCANS REQUIRED", string.format("%d discover%s per system", minScans, minScans == 1 and "y" or "ies"), C.WARN)
     end

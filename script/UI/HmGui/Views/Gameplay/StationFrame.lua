@@ -1958,7 +1958,7 @@ function StationFrame.activeShip(width, height, opts)
     ---@param max number|nil
     ---@return string
     local function pct(cur, max)
-        if not max or max <= 0 then return "-" end
+        if not max or max <= 0 then return "—" end
         return string.format("%d%%", math.floor(100 * cur / max + 0.5))
     end
     local fitted = 0
@@ -1969,9 +1969,9 @@ function StationFrame.activeShip(width, height, opts)
     local tileW = math.floor((width - 40 - 24) / 3)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(12))
-    StationFrame.tile(tileW, "HULL", health and pct(health:getCurrentHealth(), health:getMaxHealth()) or "-",
+    StationFrame.tile(tileW, "HULL", health and pct(health:getCurrentHealth(), health:getMaxHealth()) or "—",
         health and health:getCurrentHealth() < health:getMaxHealth() and C.WARN or C.TEXT)
-    StationFrame.tile(tileW, "SHIELDS", defense and pct(defense:getCurrentShield(), defense:getMaxShield()) or "-")
+    StationFrame.tile(tileW, "SHIELDS", defense and pct(defense:getCurrentShield(), defense:getMaxShield()) or "—")
     StationFrame.tile(tileW, "FITTED", tostring(fitted))
     Gui:endContainer()
     Gui:endContainer()
@@ -2130,7 +2130,7 @@ local function header(args)
         txt(" / " .. grouped(capacity) .. " m³", F.BODY_SEMI, 18, C.DIM)
     end)
     figure("Ship", function()
-        txt(ship and ship.name or "-", F.BODY_SEMI, 18, C.TEXT)
+        txt(ship and ship.name or "—", F.BODY_SEMI, 18, C.TEXT)
     end)
     if args.onSetHome then
         local homeLabel = args.isHome and "HOME STATION" or "SET HOME"

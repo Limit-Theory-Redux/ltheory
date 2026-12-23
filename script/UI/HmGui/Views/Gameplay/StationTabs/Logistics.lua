@@ -607,8 +607,8 @@ local function quartermasterPanel(width, height, key)
         return
     end
     StationFrame.para(inner, string.format("One to a network. Buys what nobody of yours can make (raw materials, "
-        .. "goods no line here makes) once it has been short a while: here, or by courier from up to %d jumps "
-        .. "away. Dearer buys wait for you here.", Config.game.logistics.courier.maxJumps), 13, C.DIM)
+        .. "goods no line here makes) once it has been short a while: here, or by courier from up to %s "
+        .. "away. Dearer buys wait for you here.", StationFrame.plural(Config.game.logistics.courier.maxJumps, "jump")), 13, C.DIM)
     if not home then
         StationFrame.pair(inner, "Quartermaster", "none", C.DIM)
         if button("HIRE A QUARTERMASTER", { kind = "primary", width = 240, height = 36, size = 12,
@@ -630,8 +630,8 @@ local function quartermasterPanel(width, height, key)
     StationFrame.pair(inner, "Quartermaster", here and "here" or ("at " .. (homeStation and homeStation.name or "?")),
         C.TEXT)
     rankRow(inner, record, "quartermaster")
-    StationFrame.pair(inner, "Buys in", string.format("this system and %d jumps out",
-        Config.game.logistics.courier.maxJumps), C.TEXT)
+    StationFrame.pair(inner, "Buys in", string.format("this system and %s out",
+        StationFrame.plural(Config.game.logistics.courier.maxJumps, "jump")), C.TEXT)
     if button(record.sellSurplus and "SELLING SURPLUS: ON" or "SELLING SURPLUS: OFF",
             { width = 240, height = 30, size = 12, kind = record.sellSurplus and "primary" or nil }) then
         record.sellSurplus = not record.sellSurplus
@@ -639,8 +639,8 @@ local function quartermasterPanel(width, height, key)
     local s = Config.game.logistics.surplus
     txt(string.format("Sells what is over %d× its target (or %d of what has none) to %s, "
         .. "never ships, modules or weapons.", s.keepFactor, s.keepMin,
-        Logistics.tradeNetwork() and string.format("the best buyer up to %d jumps away (couriers' fee taken off)",
-            Config.game.logistics.courier.maxJumps)
+        Logistics.tradeNetwork() and string.format("the best buyer up to %s away (couriers' fee taken off)",
+            StationFrame.plural(Config.game.logistics.courier.maxJumps, "jump"))
         or "this system's stations (Trade Network research: further)"), F.BODY, 11, C.DIM)
     if record.unpaid then StationFrame.para(inner, "Unpaid: stopped work until wages are met.", 13, C.ERROR) end
     txt("BUYS WITHOUT ASKING UP TO", F.BODY_SEMI, 12, C.SUB)
@@ -836,7 +836,7 @@ local function securityPanel(width, height, key)
             truncate(doing, rightW, F.BODY_SEMI, 14), ward and C.ACCENT or C.DIM)
     end
     StationFrame.rule()
-    txt(string.format("REPORT (%d ambushes beaten off)", record.repelled), F.BODY_SEMI, 12, C.SUB)
+    txt(string.format("REPORT (%s beaten off)", StationFrame.plural(record.repelled, "ambush", "ambushes")), F.BODY_SEMI, 12, C.SUB)
     if #record.losses == 0 then txt("Nothing to report.", F.BODY, 13, C.DIM) end
     for _, loss in ipairs(record.losses) do
         local leftW = math.floor(inner * 0.42)

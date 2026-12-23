@@ -825,8 +825,8 @@ local function renderArmy(W, H)
         if inTransit and fleet.route then
             local destId = fleet.targetSystemId or fleet.route[#fleet.route]
             local destName = galaxy and galaxy.systems[destId] and galaxy.systems[destId].name or ("System " .. tostring(destId))
-            statusTxt = string.format("IN TRANSIT -> %s (%d jump%s)  ·  %s",
-                destName, #fleet.route, #fleet.route == 1 and "" or "s", orderLabel)
+            statusTxt = string.format("In transit → %s (%s)  ·  %s",
+                destName, StationFrame.plural(#fleet.route, "jump"), orderLabel)
         else
             statusTxt = string.format("Stationed in %s  ·  Order: %s", locName, orderLabel)
         end
