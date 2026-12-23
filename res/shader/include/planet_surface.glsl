@@ -489,8 +489,9 @@ void main() {
             float held = snowHeld(3.0 * mix(slope, snowSlope, 0.65));
             float lies = pack.depth * held * max(1.0 + lump, 0.1);
             snowed = snowCover(lies - 0.8 * bump, pack.dense, rough);
-            // From near by its patches end in an edge: there is snow at a place or none.
-            snowed = mix(snowed, smoothstep(0.3, 0.7, snowed), groundNear);
+            // From near by its patches end in an edge a pixel or two wide: there is snow at a place or none.
+            float edge = clamp(fwidth(snowed), 0.02, 0.2);
+            snowed = mix(snowed, smoothstep(0.5 - edge, 0.5 + edge, snowed), groundNear);
             // Where it thaws, the ground between is wet.
             if (climateHere) {
                 float thaw = smoothstep(kMelt - 1.0, kMelt + 2.0, cl.now);
