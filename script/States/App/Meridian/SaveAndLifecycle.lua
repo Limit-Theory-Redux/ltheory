@@ -467,8 +467,8 @@ function Meridian:startGame(seed, scenario, load)
     LoadingScreen.stage("Taking the helm", 0.92)
 
     -- Player controller owns camera modes, input routing, and ship reference
-    local orbit = Config.game.orbitCamera --[[@as table<string, number>]]
-    local free = Config.game.freeCamera --[[@as table<string, number>]]
+    local orbit = Config.game.orbitCamera
+    local free = Config.game.freeCamera
     self.player = PlayerController(self.playerShip, {
         orbit = {
             distance    = orbit.distance,

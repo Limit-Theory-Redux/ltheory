@@ -551,8 +551,8 @@
 ---@field public Mesh_IncVersion fun(p1: Mesh|ffi.cdata*)
 ---@field public Mesh_Invert fun(p1: Mesh|ffi.cdata*): ffi.cdata*
 ---@field public Mesh_Load fun(name: string|ffi.cdata*): ffi.cdata*
----@field public Mesh_LockIndexData fun(p1: Mesh|ffi.cdata*, p2: ffi.cdata*|fun(...: unknown))
----@field public Mesh_LockVertexData fun(p1: Mesh|ffi.cdata*, p2: ffi.cdata*|fun(...: unknown))
+---@field public Mesh_LockIndexData fun(p1: Mesh|ffi.cdata*, p2: ffi.cdata*|fun(p1: ffi.cdata*, p2: number|uint64))
+---@field public Mesh_LockVertexData fun(p1: Mesh|ffi.cdata*, p2: ffi.cdata*|fun(p1: Vertex|ffi.cdata*, p2: number|uint64))
 ---@field public Mesh_OcclusionJob fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, sdf: Tex3D|ffi.cdata*, radius: number): MeshBakeJob
 ---@field public Mesh_Plane fun(origin: Vec3f, du: Vec3f, dv: Vec3f, resU: number, resV: number): ffi.cdata*
 ---@field public Mesh_ReserveIndexData fun(p1: Mesh|ffi.cdata*, capacity: number)

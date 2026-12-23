@@ -1015,7 +1015,7 @@ end
 ---@param dt number
 ---@return GalaxyHaulPlan|nil
 local function haulPlan(sys, ledgers, dt)
-    local levels = Config.game.hostility.levels --[[@as table<integer, { npcs?: table<string, integer> }>]]
+    local levels = Config.game.hostility.levels
     local home = Config.game.hostility.homeLevel or 1
     local level = levels[ledgers[1] and ledgers[1].hostility or home] or levels[home]
     local npcs = level and level.npcs or {}

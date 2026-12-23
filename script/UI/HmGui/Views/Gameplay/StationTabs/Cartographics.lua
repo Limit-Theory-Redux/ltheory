@@ -475,7 +475,7 @@ function StationTabs.cartographics(_station, W, H)
             pair("MERIT BONUS", string.format("+%d faction merit", o.meritBonus), C.ACCENT)
         end
         rule()
-        local maxC = Config.game.contracts.maxActive --[[@as integer]]
+        local maxC = Config.game.contracts.maxActive
         local atCap = #ContractBoard.contracts >= maxC
         if atCap then
             StationFrame.para(detailW - 48, string.format("Contract limit reached (%d / %d active).",

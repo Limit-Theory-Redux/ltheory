@@ -103,6 +103,7 @@ local function registerStructType(name)
     CType[name] = type
 end
 
+---@class (exact) CoreFFINamespace
 Core.FFI = {}
 Core.FFI.Lib = require('libphx')
 Core.FFI.CFFI = requireAll('Core.CFFI')

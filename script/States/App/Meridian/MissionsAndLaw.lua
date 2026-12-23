@@ -351,7 +351,7 @@ function Meridian:updateEscorts(_dt)
                         waveLabel = string.format("Wave %d/%d: heavy raiders ambushing '%s'.", waveIdx, totalW, k.convoy)
                     else
                         local bossRole = tierCfg.escortBoss or "pirate"
-                        local pBase = (Config.game.npc.roles[bossRole] or Config.game.npc.roles.pirate) --[[@as { maxHealth?: number, maxShield?: number, label?: string }]]
+                        local pBase = Config.game.npc.roles[bossRole] or Config.game.npc.roles.pirate
                         local bossScale = tierCfg.escortBossScale or 1.25
                         waveSpecs[#waveSpecs + 1] = {
                             role = bossRole,
@@ -469,7 +469,7 @@ function Meridian:updateWanted(dt)
     local dir = self.lawRng:getDir3()
     local spot = { x = here.x + dir.x * 4.5, y = here.y + dir.y * 1.2, z = here.z + dir.z * 4.5 }
     local count = stars - cfg.huntersAt + 2
-    local base = Config.game.npc.roles.security --[[@as NpcRoleStatsConfig]]
+    local base = Config.game.npc.roles.security
     for _ = 1, count do
         local hunter = self.npcs:spawn("security", self.npcs:near(spot, 1.0), self.lawRng:get64(), {
             maxHealth = (base.maxHealth or 500) * (1 + 0.25 * (stars - cfg.huntersAt)),

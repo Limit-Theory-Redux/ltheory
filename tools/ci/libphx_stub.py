@@ -272,6 +272,38 @@ def _normalize_c_type(c_type: str) -> tuple[str, int]:
     return " ".join(tokens), ptr_depth
 
 
+_FUNC_PTR_RE = re.compile(r"^(.+?)\s*\(\*\s*(?:[A-Za-z_]\w*)?\s*\)\s*\((.*)\)$")
+
+
+def _map_func_ptr_type(
+    c_type: str,
+    meta_types: frozenset[str],
+    cdata_subclasses: frozenset[str],
+    typedefs: dict[str, str],
+) -> str:
+    """Map a C function pointer type `ret (*[name])(params)` to `ffi.cdata*|fun(...)`."""
+    m = _FUNC_PTR_RE.match(c_type)
+    if not m:
+        return "ffi.cdata*|fun()"
+    ret_c_type = m.group(1).strip()
+    params_raw = _split_c_params(m.group(2))
+    used_names: set[str] = set()
+    formatted_params: list[str] = []
+    for idx, raw_param in enumerate(params_raw, start=1):
+        param = _parse_c_param(raw_param)
+        lua_type = (
+            map_c_type(param.c_type, meta_types, cdata_subclasses, typedefs, is_return=False)
+            or "ffi.cdata*|nil"
+        )
+        pname = _sanitize_param_name(param.name, idx, used_names)
+        formatted_params.append(f"{pname}: {lua_type}")
+    ret_type = map_c_type(ret_c_type, meta_types, cdata_subclasses, typedefs, is_return=True)
+    sig = f"fun({', '.join(formatted_params)})"
+    if ret_type is not None:
+        sig = f"{sig}: {ret_type}"
+    return f"ffi.cdata*|{sig}"
+
+
 def map_c_type(
     c_type: str,
     meta_types: frozenset[str],
@@ -283,7 +315,7 @@ def map_c_type(
     """Map a C type string to a conservative LuaLS type string."""
     s = " ".join(c_type.split())
     if "(*" in s:
-        return "ffi.cdata*" if is_return else "ffi.cdata*|fun(...: unknown)"
+        return "ffi.cdata*" if is_return else _map_func_ptr_type(s, meta_types, cdata_subclasses, typedefs)
     if s == "...":
         return "unknown"
 

@@ -26,13 +26,21 @@ Config.paths                     = {
 }
 
 -- Initialize SubConfigTables
+---@class (exact) ConfigAudio
 Config.audio                     = {}
+---@class (exact) ConfigDebug
 Config.debug                     = {}
+---@class (exact) ConfigEcon
 Config.econ                      = {}
+---@class (exact) ConfigGen
 Config.gen                       = {}
+---@class (exact) ConfigGame
 Config.game                      = {}
+---@class (exact) ConfigRender
 Config.render                    = {}
+---@class (exact) ConfigUI
 Config.ui                        = {}
+---@class (exact) ConfigWeapons
 Config.weapons                   = {}
 
 function Config.getCurrentTimestamp()

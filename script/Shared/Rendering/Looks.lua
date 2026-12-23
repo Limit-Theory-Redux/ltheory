@@ -62,7 +62,7 @@ local function readDefaults()
     local list = {}
     ---@type table<LookConfigTable, table<string, boolean>>
     local seen = {}
-    local presets = Config.render.looks.presets --[[@as table<string, LookPreset>]]
+    local presets = Config.render.looks.presets
     for _, look in pairs(presets) do
         eachLookField(look, function(config, key)
             seen[config] = seen[config] or {}
@@ -80,7 +80,7 @@ end
 ---@param name string|nil
 function Looks.apply(name)
     local cfg = Config.render.looks
-    local presets = cfg.presets --[[@as table<string, LookPreset>]]
+    local presets = cfg.presets
     if not name or not presets[name] then
         if name ~= nil then
             Log.Warn("Looks: no look '%s', using '%s'", tostring(name), cfg.default)

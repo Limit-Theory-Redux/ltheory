@@ -139,7 +139,7 @@ function StationTabs.contracts(_station, W, H)
         reward = function(o) return o.reward or 0 end,
     }, title)
     local contracts = ContractBoard.contracts
-    local maxC = Config.game.contracts.maxActive --[[@as integer]]
+    local maxC = Config.game.contracts.maxActive
     local detailW = 460
     local leftW = W - detailW - 24
     st.index = math.max(1, math.min(st.index or 1, math.max(1, #offers)))

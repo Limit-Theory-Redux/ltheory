@@ -52,7 +52,7 @@ local function creditLines()
         lines[#lines + 1] = { kind = "heading", text = MenuStyle.sentenceCase(header) }
         ---@type string|nil
         local lastRole = nil
-        local group = Config.credits[header] --[[@as { name: string, teams?: string }[] ]]
+        local group = Config.credits[header]
         for _, person in ipairs(group) do
             if person.teams and person.teams ~= lastRole then
                 lines[#lines + 1] = { kind = "role", text = person.teams }

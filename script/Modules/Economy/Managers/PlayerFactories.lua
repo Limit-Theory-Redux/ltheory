@@ -255,7 +255,7 @@ function PlayerFactories:totalLines(key, station)
     local record = key and self.stations[key]
     if station and station.stationArchetype then
         local map = Config.game.production and Config.game.production.archetypes
-        local profile = (map and map[station.stationArchetype]) --[[@as { rentableLines?: integer }|nil]]
+        local profile = map and map[station.stationArchetype]
         if profile and profile.rentableLines then
             if record then record.rentableLines = profile.rentableLines end
             return profile.rentableLines

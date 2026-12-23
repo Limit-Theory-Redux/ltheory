@@ -1,3 +1,4 @@
+---@class (exact) EnumsUI
 Enums.UI = {}
 --- Define possible scroll directions for a scroll area.
 ---@enum ScrollDirection

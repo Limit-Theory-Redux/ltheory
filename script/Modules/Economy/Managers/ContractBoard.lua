@@ -391,7 +391,7 @@ local CALL_B = { "Mule", "Barge", "Heron", "Ox", "Lark", "Tortoise", "Pelican", 
 ---@field tiers? ContractTierConfig[]
 
 ---@return ContractBoardConfig
-local function cfg() return Config.game.contracts --[[@as ContractBoardConfig]] end
+local function cfg() return Config.game.contracts end
 
 ---@type RNG|nil
 local rng = nil
@@ -1226,7 +1226,7 @@ function ContractBoard:prune(game, dock, b)
     end
     b.checkedAt = game.simTime or 0
     -- A hideout posts pirate work; controlling polity doctrine weights the mix
-    local weights = (dock.hideout and Config.game.hideouts.weights or cfg().weights) --[[@as table<ContractKind, number>]]
+    local weights = dock.hideout and Config.game.hideouts.weights or cfg().weights
     ---@type string?
     local factionId = dock.faction
     if not factionId and game and game.currentSystemId then

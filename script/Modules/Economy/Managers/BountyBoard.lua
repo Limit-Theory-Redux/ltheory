@@ -210,7 +210,7 @@ local TIER_COLORS = {
 
 ---@return BountyBoardConfig
 local function cfg()
-    return Config.game.bounties --[[@as BountyBoardConfig]]
+    return Config.game.bounties
 end
 
 --- A tier's settings by index (1 Petty .. 7 Dreadnought)
@@ -227,7 +227,7 @@ end
 ---@return string
 function BountyBoard.shipClass(index)
     local t = BountyBoard.tier(index)
-    local rolesMap = Config.game.npc.roles --[[@as table<string, { label?: string }>]]
+    local rolesMap = Config.game.npc.roles
     local role = t and t.role and rolesMap[t.role]
     if role and role.label then return role.label end
     return t and t.role == "pirateScout" and "Pirate scout" or "Pirate"
@@ -241,7 +241,7 @@ function BountyBoard.escortSummary(index)
     local count = t and t.escorts or 0
     if count <= 0 then return "none" end
     local roles = t.escortRoles
-    local rolesMap = Config.game.npc.roles --[[@as table<string, { label?: string }>]]
+    local rolesMap = Config.game.npc.roles
     ---@type table<string, integer>
     local counts = {}
     ---@type string[]

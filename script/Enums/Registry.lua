@@ -1,3 +1,4 @@
+---@class (exact) EnumsRegistry
 Enums.Registry = {}
 
 ---@enum EntityDestroyMode

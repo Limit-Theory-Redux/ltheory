@@ -677,7 +677,7 @@ end
 --- the system wants (`oreWanted`).
 ---@return boolean
 function NpcSystem:oreWantedHere()
-    local stats = Config.game.npc.roles.miner --[[@as NpcRoleStats|nil]]
+    local stats = Config.game.npc.roles.miner
     local probe = { faction = Factions.here(Factions.kind(stats and stats.faction or "trader")) }
     return next(self:oreWanted(probe)) ~= nil
 end
@@ -1002,7 +1002,7 @@ end
 function NpcSystem:spawn(role, position, seed, overrides)
     -- Never in the star's radiation, then clear of bodies and docks
     position = self:clearSpawnPosition(StarHazard.keepOut(self.game, position))
-    local stats = Config.game.npc.roles[role] --[[@as NpcRoleStats|nil]]
+    local stats = Config.game.npc.roles[role]
     if not stats then
         Log.Warn("NPC: no role %s in Config.game.npc.roles", tostring(role))
         return nil
@@ -1284,7 +1284,7 @@ end
 ---@return NpcPoint|nil
 function NpcSystem:startingSpot(role)
     local places = self.places
-    local stats = Config.game.npc.roles[role] --[[@as NpcRoleStats]]
+    local stats = Config.game.npc.roles[role]
     ---@type NpcPoint[]
     local pool = {}
     if stats.stops == "blockade" then
@@ -1468,10 +1468,10 @@ function NpcSystem:prebuildHulls()
     local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
     ---@type string[]
     local roles = {}
-    for role in pairs(Config.game.npc.roles --[[@as table<string, NpcRoleStats>]]) do roles[#roles + 1] = role end
+    for role in pairs(Config.game.npc.roles) do roles[#roles + 1] = role end
     table.sort(roles)
     for _, role in ipairs(roles) do
-        local stats = Config.game.npc.roles[role] --[[@as NpcRoleStats]]
+        local stats = Config.game.npc.roles[role]
         if stats.gunship then
             for variant = 0, ShipGenerator.meshVariants - 1 do
                 local ship = gunshipRecipe(variant, role, stats).ship

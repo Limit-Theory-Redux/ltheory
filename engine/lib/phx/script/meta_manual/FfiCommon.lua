@@ -8,15 +8,15 @@
 -- Global constructors for FFI structs whose classes live in FfiStructs.lua / RenderExt.lua
 
 ---@class (exact) Collision
----@overload fun(...: unknown): Collision
+---@overload fun(index?: integer, count?: integer, body0?: RigidBody|nil, body1?: RigidBody|nil): Collision
 Collision = {}
 
 ---@class (exact) RayCastResult
----@overload fun(...: unknown): RayCastResult
+---@overload fun(body?: RigidBody|nil, normx?: number, normy?: number, normz?: number, posx?: number, posy?: number, posz?: number, t?: number): RayCastResult
 RayCastResult = {}
 
 ---@class (exact) ShapeCastResult
----@overload fun(...: unknown): ShapeCastResult
+---@overload fun(hits?: RigidBody[], hits_len?: integer): ShapeCastResult
 ShapeCastResult = {}
 
 ---@class (exact) Vertex

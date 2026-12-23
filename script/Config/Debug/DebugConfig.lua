@@ -1,3 +1,4 @@
+---@class (exact) ConfigDebug
 Config.debug         = {
     metricsEnabled     = false,
     window             = true, -- Debug window visible by default at launch?

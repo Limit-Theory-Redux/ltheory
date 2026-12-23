@@ -1,3 +1,4 @@
+---@class (exact) EnumsGen
 Enums.Gen = {}
 
 ---@enum GenRule

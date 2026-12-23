@@ -312,7 +312,7 @@ function PirateLord:launchStorm(game, dock)
     local clan = dock.faction
     local polity = Factions.polity(clan)
     local short = polity and polity.short or "Clan"
-    local base = Config.game.npc.roles.pirate --[[@as NpcRoleStats|nil]]
+    local base = Config.game.npc.roles.pirate
     local here = game:shipPosition()
     if not here or not base then return end
     -- They come out to meet the player, just off their bow
@@ -510,7 +510,7 @@ function PirateLord:updateHunters(game, dt)
     local rng = RNG.Create((game.seed or 1) + math.floor((game.simTime or 0) * 3))
     local angle = rng:getUniform() * math.pi * 2
     local spot = { x = here.x + math.cos(angle) * h.distance, y = here.y, z = here.z + math.sin(angle) * h.distance }
-    local base = Config.game.npc.roles.security --[[@as NpcRoleStats|nil]]
+    local base = Config.game.npc.roles.security
     local n = self:squadSize()
     ---@type NpcRecord|nil
     local leadHunter = nil

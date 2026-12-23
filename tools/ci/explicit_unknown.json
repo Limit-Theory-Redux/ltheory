@@ -1,10 +1,6 @@
 {
   "_comment": "Explicit `unknown` type annotations per file, from before the rule (tools/ci/explicit_unknown.py). Counts only go down: replace explicit `unknown` with concrete `---@class` records, unions, or `---@generic` parameters, then run python3 tools/ci/lua_check.py --update-explicit-unknown-baseline",
   "files": {
-    "engine/lib/phx/script/ffi_ext/EventBus.lua": 3,
-    "engine/lib/phx/script/meta_manual/FfiCommon.lua": 3,
-    "engine/lib/phx/script/meta_manual/Globals.lua": 84,
-    "engine/lib/phx/script/meta_manual/LibPhx.lua": 2,
     "script/Config/Gen/Rulesets/__init__.lua": 2,
     "script/Config/Scenarios/Custom.lua": 2,
     "script/Config/Scenarios/__init__.lua": 1,

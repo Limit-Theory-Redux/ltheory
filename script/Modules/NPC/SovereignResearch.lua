@@ -72,7 +72,7 @@ SovereignResearch.LINE = "sovereign"
 ---@field items { [1]: string, [2]: integer }[] item names and units, from the hub's storage
 
 ---@class (exact) SovereignRank: SovereignCost
----@field rank integer
+---@field rank? integer
 ---@field minutes number
 ---@field systems integer the systems the faction must hold
 
@@ -109,6 +109,7 @@ SovereignResearch.LINE = "sovereign"
 ---@field patterns { creditsPerRank: number, minutesPerRank: number }
 ---@field arrays SovereignArrayCost
 ---@field buildFactor number
+---@field poolFactor number
 
 ---@return SovereignGearConfig
 local function cfg() return Config.game.sovereignGear end

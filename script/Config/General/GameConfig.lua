@@ -18,6 +18,7 @@ Config.game = {
 
     enemies                = 0,
 
+    ---@return ConfigGameShipFlight
     shipFlight = (function()
         local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 

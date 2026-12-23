@@ -149,7 +149,8 @@ end
 ---@param dt number
 ---@return boolean moved
 function NpcWarp.step(system, record, dt)
-    local cfg = Config.game.npc.warp --[[@as NpcWarpConfig]]
+    local cfg = Config.game.npc.warp
+    if not cfg then return false end
     local pilot, body = record.pilot, record.body
     local goal = pilot.goal
     if record.convoy then

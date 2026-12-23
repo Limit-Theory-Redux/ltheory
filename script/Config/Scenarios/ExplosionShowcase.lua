@@ -129,7 +129,7 @@ return {
         end
 
         if effect then
-            local presets = Config.weapons.deathExplosion --[[@as table<string, { size: number, duration: number }>]]
+            local presets = Config.weapons.deathExplosion
             local preset = presets[PRESETS[data.preset]]
             effect.frozen = data.frozen
             if data.frozen then

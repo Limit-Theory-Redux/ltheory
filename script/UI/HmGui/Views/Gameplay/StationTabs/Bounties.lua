@@ -83,7 +83,7 @@ function StationTabs.bounties(_station, W, H)
         reward = function(o) return o.reward or 0 end,
     }, target)
     local contracts = BountyBoard.contracts
-    local maxC = Config.game.bounties.maxContracts --[[@as integer]]
+    local maxC = Config.game.bounties.maxContracts
     local detailW = 460
     local leftW = W - detailW - 24
     st.index = math.max(1, math.min(st.index or 1, math.max(1, #offers)))
@@ -334,7 +334,7 @@ function StationTabs.bounties(_station, W, H)
     end
     pair("LURKING", o.area or "—")
     local cfgB = Config.game.bounties
-    local limit = (cfgB.time.base --[[@as number]]) + (cfgB.time.perTier --[[@as number]]) * o.tier
+    local limit = cfgB.time.base + cfgB.time.perTier * o.tier
     pair("TIME", string.format("%d min to find it; it stays within %s of here", math.floor(limit / 60), StationFrame.plural(cfgB.range, "jump")))
     local shipDesc = armor > 0
         and string.format("%s (%s, Armor %d)", shipClass, sizeLabel, math.floor(armor))

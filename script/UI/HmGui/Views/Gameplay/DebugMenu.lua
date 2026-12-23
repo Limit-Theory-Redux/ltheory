@@ -193,7 +193,7 @@ local function worldTab(game)
     label("SPAWN BESIDE YOU", WIDTH - 20, DIM, 11)
     ---@type string[]
     local roles = {}
-    local roleDefs = (Config.game.npc.roles or {}) --[[@as table<string, table<string, number|string|boolean>>]]
+    local roleDefs = Config.game.npc.roles or {}
     for role in pairs(roleDefs) do roles[#roles + 1] = role end
     table.sort(roles)
     for i = 1, #roles, 4 do

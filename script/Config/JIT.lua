@@ -1,5 +1,6 @@
 local Log = require('Core.Util.Log')
 
+---@class (exact) ConfigJit
 Config.jit = {
     loom        = false, -- Loom HTML Dump (log_jloom.html)
     profile     = false, -- LuaJIT profiler enabled (log_jp.txt)

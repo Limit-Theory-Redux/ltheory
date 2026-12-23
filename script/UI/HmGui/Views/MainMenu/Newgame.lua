@@ -52,7 +52,7 @@ end
 local function levelNames()
     ---@type string[]
     local names = {}
-    local levels = Config.game.hostility.levels --[[@as table<integer, { name: string, description?: string }>]]
+    local levels = Config.game.hostility.levels
     local level = 0
     while levels[level] do
         names[level + 1] = marked(levels[level].name, level == Custom.defaults.homeLevel)
@@ -304,7 +304,7 @@ NewgameView:addContent(UIComponent.MenuScreen {
                             x = 665, y = 592, w = DESC_W, h = 48, size = 19, font = "regular", wrap = true,
                             color = MenuStyle.color.dim,
                             text = function()
-                                local levels = Config.game.hostility.levels --[[@as table<integer, { name: string, description?: string }>]]
+                                local levels = Config.game.hostility.levels
                                 local level = levels[custom.homeLevel]
                                 return level and level.description or ""
                             end

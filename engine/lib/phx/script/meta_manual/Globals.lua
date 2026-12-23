@@ -12,7 +12,7 @@
 -- Top-level namespaces & application globals (script/Globals.lua, script/Main.lua)
 
 ---@class (exact) CoreStructNamespace
----@field Class fun(name: string, ctor?: fun(...)): unknown
+---@field Class fun<T>(name: string, ctor?: fun(...)): T
 ---@field List List
 ---@field Map Map
 ---@field Settings Settings
@@ -21,12 +21,12 @@
 ---@field Clone boolean
 ---@field Converter Converter
 ---@field Distribution Distribution
----@field ErrorHandler fun(e: unknown)
+---@field ErrorHandler fun<E>(e: E)
 ---@field GC GC
 ---@field GlobalRestrict GlobalRestrict
 ---@field InitFiles InitFiles
 ---@field Inspect Inspect
----@field Iterator fun(t: table<unknown, unknown>): fun(): unknown
+---@field Iterator fun<K, V>(t: table<K, V>): fun(): V
 ---@field Jit Jit
 ---@field Log Log
 ---@field Namespace Namespace
@@ -36,24 +36,19 @@
 ---@field WorkerFunction WorkerFunction
 
 ---@class CoreFFINamespace
----@field [string] unknown
-local _CoreFFI = {}
-_CoreFFI.Lib = { Opaques = {}, Structs = {} }
----@type table<string, unknown>
-_CoreFFI.CFFI = {}
----@type table<string, unknown>
-_CoreFFI.Ext = {}
----@type table<string, unknown>
-_CoreFFI.Base = {}
----@type table<string, unknown>
-_CoreFFI.Gen = {}
-_CoreFFI.Engine = Engine
+---@field [string] ModuleValue
+---@field Lib { Opaques: string[], Structs: string[], lib: LibPhx }
+---@field CFFI ModuleTable
+---@field Ext ModuleTable
+---@field Base ModuleTable
+---@field Gen ModuleTable
+---@field Engine Engine
 
 ---@class (exact) CoreNamespace
 ---@field Struct CoreStructNamespace
 ---@field Util CoreUtilNamespace
 ---@field FFI CoreFFINamespace
----@field Call fun(fn: fun(...), ...: unknown): unknown
+---@field Call fun<T>(fn: fun(...): T?, ...): T?
 ---@field ManagedObject fun<T>(instance: T|nil, free_func: fun(instance: T)): T|nil
 Core = {}
 
@@ -84,132 +79,7 @@ Render = {}
 ---@field enums string
 ---@field types string
 
----@class ConfigAudioGeneral
----@field [string] unknown
----@class ConfigAudioSounds
----@field [string] unknown
----@class ConfigAudio
----@field [string] unknown
-local _ConfigAudio = {}
----@type ConfigAudioGeneral
-_ConfigAudio.general = {}
----@type ConfigAudioSounds
-_ConfigAudio.sounds = {}
-
----@class ConfigCredits
----@field [string] unknown
-local _ConfigCredits = {}
----@return table<integer, unknown>
-function _ConfigCredits:formatted() end
-
----@class ConfigDebugPhysics
----@field [string] unknown
----@class ConfigDebug
----@field [string] unknown
-local _ConfigDebug = {}
----@type ConfigDebugPhysics
-_ConfigDebug.physics = {}
-
----@class ConfigEcon
----@field [string] unknown
----@class ConfigGame
----@field [string] unknown
----@class ConfigGen
----@field [string] unknown
----@field uvMapping? boolean
----@field uvMapRes? integer
-
----@class ConfigJitTune
----@field [string] unknown
----@class ConfigJit
----@field [string] unknown
-local _ConfigJit = {}
-_ConfigJit.loom = false
-_ConfigJit.profile = false
-_ConfigJit.profileInit = false
-_ConfigJit.profileVM = false
-_ConfigJit.verbose = false
-_ConfigJit.dumpasm = false
----@type ConfigJitTune
-_ConfigJit.tune = {}
-
----@class ConfigRenderBelt
----@field [string] unknown
----@class ConfigRenderCamera
----@field [string] unknown
----@class ConfigRenderLooks
----@field [string] unknown
----@class ConfigRenderPostFx
----@field [string] unknown
----@class ConfigRenderGeneral
----@field [string] unknown
----@class ConfigRenderWindow
----@field [string] unknown
----@class ConfigRenderShipLights
----@field [string] unknown
----@class ConfigRenderFade
----@field [string] unknown
----@class ConfigRenderFarDots
----@field [string] unknown
----@class ConfigRenderDebug
----@field [string] unknown
----@class ConfigRenderState
----@field [string] unknown
----@class ConfigRenderSpeedFeel
----@field [string] unknown
----@class ConfigRender
----@field [string] unknown
-local _ConfigRender = {}
----@type ConfigRenderBelt
-_ConfigRender.belt = {}
----@type ConfigRenderCamera
-_ConfigRender.camera = {}
----@type ConfigRenderLooks
-_ConfigRender.looks = {}
----@type ConfigRenderPostFx
-_ConfigRender.postFx = {}
----@type ConfigRenderGeneral
-_ConfigRender.general = {}
----@type ConfigRenderWindow
-_ConfigRender.window = {}
----@type ConfigRenderShipLights
-_ConfigRender.shipLights = {}
----@type ConfigRenderFade
-_ConfigRender.fade = {}
----@type ConfigRenderFarDots
-_ConfigRender.farDots = {}
----@type ConfigRenderDebug
-_ConfigRender.debug = {}
----@type ConfigRenderState
-_ConfigRender.renderState = {}
----@type ConfigRenderSpeedFeel
-_ConfigRender.speedFeel = {}
-
----@class ConfigUIColor
----@field [string] unknown
----@class ConfigUIFont
----@field [string] unknown
----@class ConfigUIGeneral
----@field [string] unknown
----@class ConfigUI
----@field [string] unknown
-local _ConfigUI = {}
----@type ConfigUIColor
-_ConfigUI.color = {}
----@type ConfigUIFont
-_ConfigUI.font = {}
----@type ConfigUIGeneral
-_ConfigUI.general = {}
-
----@class ConfigWeaponsDeathExplosion
----@field [string] unknown
----@class ConfigWeapons
----@field [string] unknown
-local _ConfigWeapons = {}
----@type table<string, table<string, number>>
-_ConfigWeapons.targetPriorityByRole = {}
----@type ConfigWeaponsDeathExplosion
-_ConfigWeapons.deathExplosion = {}
+-- Concrete Config* section classes are declared in meta_manual/ConfigTypes.lua.
 
 ---@class (exact) ConfigNamespace
 ---@field app string
@@ -234,112 +104,7 @@ _ConfigWeapons.deathExplosion = {}
 ---@field weapons ConfigWeapons
 Config = {}
 
----@class EnumsBufferName
----@field [string] unknown
----@class EnumsCameraMode
----@field [string] unknown
----@class EnumsCameraModeNames
----@field [integer] string
----@class EnumsColorGrades
----@field [string] unknown
----@class EnumsControlCategory
----@field [string] unknown
----@class EnumsControlModes
----@field [string] unknown
----@class EnumsControlType
----@field [string] unknown
----@class EnumsCursorStyleNames
----@field [integer] string
----@class EnumsCursorStyles
----@field [string] unknown
----@class EnumsGameStates
----@field [string] unknown
----@class EnumsGenRule
----@field [string] unknown
----@class EnumsGenCondition
----@field [string] unknown
----@class EnumsGenStarSystem
----@field [string] unknown
----@class EnumsGenStarSystemTypes
----@field [string] unknown
----@class EnumsGenStarTypes
----@field [string] unknown
----@class EnumsGenPlanetTypes
----@field [string] unknown
----@class EnumsGenMoonTypes
----@field [string] unknown
----@class EnumsGenAsteroidRingTypes
----@field [string] unknown
----@class EnumsGenAsteroidBeltTypes
----@field [string] unknown
----@class EnumsGenAsteroidTypes
----@field [string] unknown
----@class EnumsGen
----@field [string] unknown
-local _EnumsGen = {}
----@type EnumsGenRule
-_EnumsGen.Rule = {}
----@type EnumsGenCondition
-_EnumsGen.Condition = {}
----@type EnumsGenStarSystem
-_EnumsGen.StarSystem = {}
----@type EnumsGenStarSystemTypes
-_EnumsGen.StarSystemTypes = {}
----@type EnumsGenStarTypes
-_EnumsGen.StarTypes = {}
----@type EnumsGenPlanetTypes
-_EnumsGen.PlanetTypes = {}
----@type EnumsGenMoonTypes
-_EnumsGen.MoonTypes = {}
----@type EnumsGenAsteroidRingTypes
-_EnumsGen.AsteroidRingTypes = {}
----@type EnumsGenAsteroidBeltTypes
-_EnumsGen.AsteroidBeltTypes = {}
----@type EnumsGenAsteroidTypes
-_EnumsGen.AsteroidTypes = {}
----@class EnumsHudStyleNames
----@field [integer] string
----@class EnumsHudTacMapRanges
----@field [string] unknown
----@class EnumsLooks
----@field [string] unknown
----@class (exact) EnumsRegistryEntityDestroyMode
----@field KeepChildren 0
----@field DestroyChildren 1
----@class EnumsRegistry
----@field [string] unknown
-local _EnumsRegistry = {}
----@type EnumsRegistryEntityDestroyMode
-_EnumsRegistry.EntityDestroyMode = { KeepChildren = 0, DestroyChildren = 1 }
----@class EnumsRenderingPasses
----@field [string] unknown
----@class EnumsShipGeneration
----@field [string] unknown
----@class EnumsShipHulls
----@field [string] unknown
----@class (exact) EnumsShipType
----@field Fighter 0
----@field Capital 1
----@field Basic 2
----@class EnumsSoundGroupLimits
----@field [string] unknown
----@class EnumsSoundGroups
----@field [string] unknown
----@class EnumsTarget
----@field [string] unknown
----@class EnumsTonemappers
----@field [string] unknown
----@class EnumsUIScrollDirection
----@field [string] unknown
----@class EnumsUI
----@field [string] unknown
-local _EnumsUI = {}
----@type EnumsUIScrollDirection
-_EnumsUI.ScrollDirection = {}
----@class EnumsWeapon
----@field [string] unknown
----@class EnumsZoneShape
----@field [string] unknown
+-- Concrete Enums* classes are declared in meta_manual/EnumsTypes.lua.
 
 ---@class (exact) EnumsNamespace
 ---@field BufferName EnumsBufferName
@@ -598,7 +363,7 @@ function InitSystem() end
 function AppInit() end
 --- Application main event loop hook populated by script/Main.lua.
 function AppEventLoop() end
----@type table<integer, fun(eventData: EventData, payload: unknown)>
+---@type table<integer, fun(eventData: EventData, payload: PayloadValue|nil)>
 EventTunnels = {}
 ---@type table<integer, string>
 EventTunnelNames = {}
@@ -683,8 +448,7 @@ join = table.concat
 _tostring = tostring
 rawtype = type
 
----@param ... unknown
-function printf(...) end
+printf = Log.Info
 
 --- Print a debug stack trace.
 function trace() end
@@ -697,17 +461,17 @@ function traceFn() end
 ---@overload fun(path: 'Core.Util'): CoreUtilNamespace
 ---@overload fun(path: 'UI'): UINamespace
 ---@param path string
----@return table<string, unknown>
+---@return ModuleTable
 function requireAll(path) end
 
 ---@param path string
----@return table<string, unknown>, table<string, { defineType: fun(): table<string, unknown>|nil }>?, string[]?, string[]?
+---@return ModuleTable, table<string, GeneratedTypeLoader>?, string[]?, string[]?
 function requireAllGenerated(path) end
 
 ---@param path string
----@param processFile fun(fileName: string, filePath: string): unknown
----@param processResults fun(path: string, results: table<string, unknown>)
----@return table<string, unknown>
+---@param processFile fun(fileName: string, filePath: string): ModuleValue
+---@param processResults fun(path: string, results: ModuleTable)
+---@return ModuleTable
 function collectAllLuaFiles(path, processFile, processResults) end
 
 ---@generic T
@@ -717,7 +481,7 @@ function typeName(v) end
 
 ---@generic T
 ---@param v T
----@return table<unknown, unknown>|nil
+---@return ClassDef|nil
 function classOf(v) end
 
 ---@generic T, C
@@ -736,13 +500,14 @@ function isPlainTable(v) end
 ---@return T
 function ShallowClone(obj) end
 
----@generic T
+---@generic T, K, V
 ---@param obj T
----@param seen? table<unknown, unknown>
+---@param seen? table<K, V>
 ---@return T
 function DeepClone(obj, seen) end
 
----@param tbl table<unknown, unknown>
+---@generic K, V
+---@param tbl table<K, V>
 function SetLengthMetamethod(tbl) end
 
 ---@generic K, V
@@ -759,7 +524,7 @@ function IncRef(t) end
 function DecRef(id) end
 
 ---@param id integer
----@return unknown
+---@return RefValue|nil
 function Deref(id) end
 
 --------------------------------------------------------------------------------
