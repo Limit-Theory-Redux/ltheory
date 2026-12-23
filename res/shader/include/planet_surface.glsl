@@ -149,7 +149,9 @@ float packIce(vec3 p, float foot, float amount, out float tone) {
       else next = min(next, d);
     }
     float inside = saturate((0.5 * (next - near) - lead) / max(foot * freq, 1e-3) + 0.5);
-    float floe = smoothstep(-0.03, 0.03, share * 1.3 - 0.15 - kept) * inside;
+    // Where there is less ice a floe is smaller, down to none: it shrinks from its edge, never fades as a whole.
+    float worn = 8.0 * max(0.03 - (share * 1.3 - 0.15 - kept), 0.0);
+    float floe = saturate((0.5 * (next - near) - lead - worn) / max(foot * freq, 1e-3) + 0.5);
     float solid = 1.0 - open;
     tone += fade * ((2.0 * own - 1.0) * (0.6 * open + 0.35 * solid)
                     - 3.0 * solid * (1.0 - inside) * smoothstep(0.35, 0.6, kept));
@@ -670,15 +672,25 @@ void main() {
             float under = fresh * fresh * smoothstep(0.3, 0.8, mottle) * (1.0 - molten)
                         + covered * smoothstep(-0.2, 0.7, gradNoise(n0 * 24.0 + so, 5168u));
             float cooling = exp(-max(sd, 0.0) / 0.0022) * (1.0 - molten) + 0.03 * covered;
-            // From near by that heat shows in winding cracks and thin patches, down to some twenty metres long: the
-            // crust's skin goes dark within minutes.
+            // From near by that heat shows in winding cracks and thin patches: the crust's skin goes dark within
+            // minutes. Close up only the cracks are left of it, a hand's to a step's width of them.
             float thin = detailFade(foot, 2e4);
             if (thin > 0.0 && cooling + under > 1e-3) {
                 float patches = gradNoise(n0 * 2e4, 77u);
                 float bend = detailFade(foot, 8e4) * gradNoise(n0 * 8e4, 78u);
                 float fine = detailFade(foot, 3.2e5) * gradNoise(n0 * 3.2e5, 79u);
                 float line = 1.0 - smoothstep(0.0, 0.09, abs(bend + 0.3 * fine));
-                float seen = mix(1.0, 0.06 + smoothstep(-0.25, 0.35, patches) * (0.2 + 0.5 * fine + 1.1 * line), thin);
+                float glows = 0.06 + smoothstep(-0.25, 0.35, patches) * (0.2 + 0.5 * fine + 1.1 * line);
+                float close = detailFade(foot, 1048576.0);
+                if (close > 0.0) {
+                    vec3 cell, place;
+                    planetLattice(pp, 1048576.0, so, cell, place);
+                    float frayed = fine + 0.3 * gradNoiseDAt(cell, place, 80u).x;
+                    float great = 1.0 - smoothstep(0.0, max(0.006, 1.2 * foot * 8e4), abs(bend + 0.3 * frayed));
+                    float small = 1.0 - smoothstep(0.0, max(0.015, 1.2 * foot * 3.2e5), abs(frayed));
+                    glows = mix(glows, 0.01 + smoothstep(-0.25, 0.35, patches) * (2.4 * great + 1.4 * small), close);
+                }
+                float seen = mix(1.0, glows, thin);
                 cooling *= max(seen, 0.0);
                 under *= max(seen, 0.0);
             }
