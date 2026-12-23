@@ -202,9 +202,6 @@ function SolarSystemVisualizer:_materializePlanet(entity, physicsWorld)
     local planetRNG = RNG.Create(seed)
 
     local mesh = Primitive.IcoSphere(5)
-    local meshAtmo = Primitive.IcoSphere(5, 1.5)
-    meshAtmo:computeNormals()
-    meshAtmo:invert()
 
     local typeCmp = entity:get(CoreComponents.Type)
     local planetType = typeCmp and typeCmp:getSubtype()
@@ -224,7 +221,7 @@ function SolarSystemVisualizer:_materializePlanet(entity, physicsWorld)
     end
     local maps = PlanetBake.bake(recipe, planetRNG, texRes)
     local matPlanet = Materials.PlanetBaked:instance()
-    local matAtmo = Materials.PlanetAir:instance()
+    local matAtmo = not airless and Materials.PlanetAir:instance() or nil
     PlanetMaterials.baked(matPlanet, matAtmo, maps, recipe.look, atmoScale, airless)
 
     -- Add cloud motion simulation component if not present
@@ -234,7 +231,11 @@ function SolarSystemVisualizer:_materializePlanet(entity, physicsWorld)
 
     -- Set meshes on existing RenderComponent or add one
     local meshes = { { mesh = mesh, material = matPlanet } }
-    if not airless then meshes[#meshes + 1] = { mesh = meshAtmo, material = matAtmo } end
+    if matAtmo then
+        -- 1% margin keeps icosphere facet chords strictly outside the analytical atmoScale sphere
+        local meshAtmo = Primitive.IcoSphere(5, atmoScale * 1.01)
+        meshes[#meshes + 1] = { mesh = meshAtmo, material = matAtmo }
+    end
     local renderCmp = entity:get(RenderComp)
     if renderCmp then
         renderCmp:setMeshes(meshes)

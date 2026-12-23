@@ -210,9 +210,6 @@ function PlanetScene:createPlanet(seed)
     local planetRNG = RNG.Create(seed)
 
     local mesh      = Primitive.IcoSphere(5)
-    local meshAtmo  = Primitive.IcoSphere(5, 1.5)
-    meshAtmo:computeNormals()
-    meshAtmo:invert()
 
     -- A planet type drawn from the seed (sorted: the same seed, the same type)
     ---@type string[]
@@ -222,6 +219,8 @@ function PlanetScene:createPlanet(seed)
     self.planetType = planetRNG:choose(types)
     local recipe = assert(PlanetRecipes.make(self.planetType, RNG.Create(seed + 7919)))
     local maps = PlanetBake.bake(recipe, planetRNG, 1024)
+    -- 1% margin keeps icosphere facet chords strictly outside the analytical atmoScale sphere
+    local meshAtmo = Primitive.IcoSphere(5, recipe.look.atmoScale * 1.01)
 
     self.matPlanet = Materials.PlanetBaked:instance()
     self.matAtmo = Materials.PlanetAir:instance()

@@ -16,7 +16,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PhysicsComponents = require("Modules.Physics.Components")
 
 ---@class (exact) InteractPrompt
----@field keycap fun(key: string, x: number, y: number, s: number, alpha: number): number
+---@field keycap fun(key: string, x: number, y: number, s: number, alpha: number, held?: number): number
 ---@field draw fun(game: Meridian, w: number, h: number)
 local InteractPrompt = {}
 

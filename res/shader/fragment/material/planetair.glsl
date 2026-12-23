@@ -44,7 +44,9 @@ void main() {
   vec3 transmit;
   vec3 air = pgPlanetAir(rd, ro, starDir, atmoScale, atmoTint, airDensity, haze,
                          pgAirSteps(airSteps, pgFar(rPlanet, length(eye - origin))), transmit) * sunLight;
-  float a = clamp(1.0 - dot(transmit, vec3(1.0 / 3.0)), 1.0e-3, 1.0);
+  float cover = 1.0 - dot(transmit, vec3(1.0 / 3.0));
+  if (cover <= 1.0e-5 && max(air.r, max(air.g, air.b)) <= 1.0e-5) discard;
+  float a = clamp(cover, 1.0e-3, 1.0);
   outColor = vec4(air / a, a);
   FRAGMENT_CORRECT_DEPTH;
 }
