@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-_TAG_RE = re.compile(r"^(\s*)---@(param|return|field|type|cast|overload|alias)\b(.*)$")
+_TAG_RE = re.compile(r"---@(param|return|field|type|cast|overload|alias|generic)\b(.*)$")
 _PARAM_HEAD_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*|\.\.\.)\??\s+")
 _FIELD_HEAD_RE = re.compile(
     r"^(?:(?:public|private|protected|package)\s+)?"
@@ -17,6 +17,7 @@ _FIELD_HEAD_RE = re.compile(
 )
 _CAST_HEAD_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\[\]]*\s+(?:[+-]\s*)?")
 _ALIAS_HEAD_RE = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s+")
+_GENERIC_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\??")
 _LONG_OPEN_RE = re.compile(r"\[(=*)\[")
 _INLINE_AS_HEAD_RE = re.compile(r"^\s*(@as)\b")
@@ -130,6 +131,35 @@ def type_spans(
         end = scan_one_type(rest, i)
         return [(base_offset + i, base_offset + end)] if end > i else []
 
+    if tag == "generic":
+        spans = []
+        while i < n:
+            while i < n and rest[i].isspace():
+                i += 1
+            if i >= n or rest[i] == "#":
+                break
+            m = _GENERIC_NAME_RE.match(rest, i)
+            if not m:
+                break
+            i = m.end()
+            while i < n and rest[i].isspace():
+                i += 1
+            if i < n and rest[i] == ":":
+                i += 1
+                while i < n and rest[i].isspace():
+                    i += 1
+                end = scan_one_type(rest, i)
+                if end > i:
+                    spans.append((base_offset + i, base_offset + end))
+                    i = end
+                while i < n and rest[i].isspace():
+                    i += 1
+            if i < n and rest[i] == ",":
+                i += 1
+                continue
+            break
+        return spans
+
     if tag in ("type", "overload"):
         spans = []
         while i < n:
@@ -198,6 +228,16 @@ def inline_as_spans(line: str) -> list[tuple[int, int, int]]:
                     i += 1
             if i < n:
                 i += 1
+        elif ch == "[":
+            m_open = _LONG_OPEN_RE.match(line, i)
+            if m_open:
+                close_tok = "]" + m_open.group(1) + "]"
+                close_pos = line.find(close_tok, m_open.end())
+                if close_pos == -1:
+                    break
+                i = close_pos + len(close_tok)
+            else:
+                i += 1
         elif ch == "-" and i + 1 < n and line[i + 1] == "-":
             m_open = _LONG_OPEN_RE.match(line, i + 2)
             if not m_open:
@@ -223,6 +263,53 @@ def inline_as_spans(line: str) -> list[tuple[int, int, int]]:
     return spans
 
 
+def _find_doc_tag(line: str) -> tuple[str, str, int] | None:
+    """Find a standalone or trailing `---@<tag>` comment outside Lua string literals.
+
+    Returns `(tag, rest, base_offset)` if found, or `None`.
+    """
+    n = len(line)
+    i = 0
+    while i < n:
+        ch = line[i]
+        if ch in "\"'":
+            quote = ch
+            i += 1
+            while i < n and line[i] != quote:
+                if line[i] == "\\" and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            if i < n:
+                i += 1
+        elif ch == "[":
+            m_open = _LONG_OPEN_RE.match(line, i)
+            if m_open:
+                close_tok = "]" + m_open.group(1) + "]"
+                close_pos = line.find(close_tok, m_open.end())
+                if close_pos == -1:
+                    break
+                i = close_pos + len(close_tok)
+            else:
+                i += 1
+        elif ch == "-" and i + 1 < n and line[i + 1] == "-":
+            m_open = _LONG_OPEN_RE.match(line, i + 2)
+            if m_open:
+                close_tok = "]" + m_open.group(1) + "]"
+                close_pos = line.find(close_tok, m_open.end())
+                if close_pos == -1:
+                    break
+                i = close_pos + len(close_tok)
+                continue
+            m = _TAG_RE.match(line, i)
+            if m:
+                return (m.group(1), m.group(2), m.start(2))
+            break
+        else:
+            i += 1
+    return None
+
+
 def mask_string_literals(segment: str) -> str:
     """Replace quoted string literal types with spaces of equal length."""
     return _STRING_LIT_RE.sub(lambda m: " " * len(m.group(0)), segment)
@@ -240,24 +327,24 @@ def scan_token(
     """
     found: list[tuple[int, int, str, str]] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
-        m = _TAG_RE.match(line)
-        if m:
-            tag = m.group(2)
-            rest = m.group(3)
-            base_offset = m.start(3)
+        matched = False
+        doc_tag = _find_doc_tag(line)
+        if doc_tag is not None:
+            tag, rest, base_offset = doc_tag
             for start, end in type_spans(tag, rest, base_offset, excluded_aliases=excluded_aliases):
                 segment = mask_string_literals(line[start:end])
                 hit = token_re.search(segment)
                 if hit:
                     found.append((line_no, start + hit.start() + 1, tag, line.strip()))
+                    matched = True
                     break
-            continue
-        for _at_offset, start, end in inline_as_spans(line):
-            segment = mask_string_literals(line[start:end])
-            hit = token_re.search(segment)
-            if hit:
-                found.append((line_no, start + hit.start() + 1, "as", line.strip()))
-                break
+        if not matched:
+            for _at_offset, start, end in inline_as_spans(line):
+                segment = mask_string_literals(line[start:end])
+                hit = token_re.search(segment)
+                if hit:
+                    found.append((line_no, start + hit.start() + 1, "as", line.strip()))
+                    break
     return found
 
 

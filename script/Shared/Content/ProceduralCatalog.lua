@@ -34,7 +34,7 @@ local function copyTable(value)
     return result
 end
 
----@generic T: table
+---@generic T
 ---@param identity ProceduralContentIdentity
 ---@param record T
 ---@return T

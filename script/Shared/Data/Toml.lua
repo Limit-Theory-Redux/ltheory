@@ -511,7 +511,7 @@ end
 
 --- Where a table from a header (`[x]`, `[[x]]`) began: "file:line", or the
 --- `fallback` when it did not come from one.
----@generic T: table
+---@generic T
 ---@param tbl T
 ---@param fallback string|nil
 ---@return string

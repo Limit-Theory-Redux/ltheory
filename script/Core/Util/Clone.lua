@@ -1,5 +1,5 @@
 --- Return a shallow copy of a table, preserving its metatable.
----@generic T: table
+---@generic T
 ---@param obj T
 ---@return T
 function ShallowClone(obj)

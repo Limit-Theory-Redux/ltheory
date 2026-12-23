@@ -131,7 +131,7 @@ function table.removeValue(t, value)
     Log.Error("Cannot find table value " .. tostring(value))
 end
 
----@generic T: table
+---@generic T
 ---@param t T
 ---@return T
 function table.copy(t)

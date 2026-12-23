@@ -74,7 +74,7 @@ function Class(name, ctor)
     return cls
 end
 
----@generic T: table
+---@generic T
 ---@param name string
 ---@param base T
 ---@param ctor? fun(...)
@@ -130,7 +130,7 @@ function classOf(v)
 end
 
 --- Whether a value is an instance of `cls` or of a subclass of it.
----@generic T, C: table
+---@generic T, C
 ---@param v T
 ---@param cls C a class made by Class or Subclass
 ---@return boolean
