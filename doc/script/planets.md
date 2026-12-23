@@ -277,9 +277,10 @@ its floor reaches where it dries, and the half-widths of its river and of the be
 - **Lakes.** A lake's water stands at its one level wherever the ground, detail and all, is below it, so its shore is
   the ground's own, with bays and islands. The map knows a lake by its coarse cells alone: a fifth of a cell out from
   them a low rim holds the ground over the water, open where a river's valley passes, and between two lakes at
-  different levels the ground stands over the higher one. No valley is carved under a lake: a river's ends in a drowned
-  mouth by the shore, its even floor giving way to the ground's own relief, which holds the lake's bays and islands, and
-  the river narrows away there. Where a closed lake dries, the ground just above its water flattens into a pale playa.
+  different levels the ground stands over the higher one. No valley is carved under a lake: a river's lays its floor out
+  just over the water by the shore, its even floor giving way to the ground's own relief, which holds the lake's bays
+  and islands, and the river narrows away there. Where a closed lake dries, the ground just above its water flattens
+  into a pale playa.
 - **Rivers.** A river is as wide as its discharge makes it, 7.2 m times its square root in cubic metres a second
   (Andreadis et al. 2013's bankfull width), at most a tenth of its valley. It bends within its valley's floor by noise
   at six lengths, each only where it is several times as long as the river is wide; the shorter ones fray its banks. Dry
@@ -287,7 +288,8 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   the water it brings.
   The bed's edge is ragged, bare in the middle and grown over by its rim; the ground beside running water is damp,
   darker, and carries plants even in a desert, where the summers are warm enough.
-- **Close up and far off.** On the terrain's mesh a pixel looks for the river itself, and a river thinner than a pixel
+- **Close up and far off.** On the terrain's mesh a pixel looks for the river itself where the far
+  body's map has one within a few texels, and a river thinner than a pixel
   takes its share of it, so none flickers or vanishes. A patch fine enough to hold a river's banks also cuts its bed
   and sets its surface a little below the floor. The far body's map keeps each texel's share of water (**w**, on a
   world with drainage).

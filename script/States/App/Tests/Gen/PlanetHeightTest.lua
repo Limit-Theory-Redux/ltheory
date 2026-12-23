@@ -31,14 +31,17 @@ local NO_DETAIL = 1e9
 -- A close patch: its size over the face's uv, its texels and their footprint (radians).
 local CLOSE_SPAN, CLOSE_N, CLOSE_FOOT = 0.002, 32, 1e-6
 -- The shores looked at: how many of a world's, the texels a side of each look, how many times closer each look is than
--- the last (the last's texels a few metres on an Earth), and the most the ground may climb from one to the next there
--- (metres on an Earth).
-local SHORES, SHORE_N, SHORE_LOOKS, SHORE_STEP_M = 48, 64, 3, 20
+-- the last (the last's texels a few metres on an Earth), and the largest step there (metres on an Earth, as the terrain
+-- stands): how much more the ground climbs from one texel to the next than it does right beside, on either side, so a
+-- cliff's face is none and a break in the ground is.
+local SHORES, SHORE_N, SHORE_LOOKS, SHORE_STEP_M = 48, 64, 3, 5
 -- How many of a face's lowest places, and of its highest, the detail is looked at on.
 local PLACES = 4
 -- The valleys' mouths looked at: how far of the way to its lake's cell, how much of its valley's half-width across, and
 -- the texels a side.
 local MOUTH_AT, MOUTH_SPAN, MOUTH_N = 0.85, 0.2, 16
+-- And on the way to it, for floors under water.
+local MOUTH_WAY = { 0.5, 0.6, 0.7, 0.8 }
 -- Texels a side of the face whose land the detail's mean is taken over.
 local MEAN_N = 96
 
@@ -206,7 +209,7 @@ function PlanetHeightTest:checkShores(look, map)
         local c = map.order[o]
         if map.lake[c] > 0 then shore[#shore + 1] = c end
     end
-    local n, metres = map.n, PlanetHeight.scale(look) * 6371000
+    local n, metres = map.n, PlanetHeight.terrainScale(look) * 6371000
     for s = 1, SHORES do
         local c = shore[math.floor((s - 0.5) / SHORES * #shore) + 1]
         if not c then break end
@@ -218,12 +221,19 @@ function PlanetHeightTest:checkShores(look, map)
             seen = seen + 1
             local lake = map.lakes[map.lake[c]]
             if lake.closed then dry = dry + 1 end
-            for k = 1, SHORE_N * (SHORE_N - 1) do
-                local h = patch.heights[k]
-                local step = math.abs(patch.heights[k + SHORE_N] - h)
-                if k % SHORE_N > 0 then step = math.max(step, math.abs(patch.heights[k + 1] - h)) end
-                if step * metres > worst then
-                    worst, where = step * metres, string.format("face %d at %.6f, %.6f", face + 1, rect.x, rect.y)
+            local h = patch.heights
+            -- The step from texel `k` to the next along `to` (1 a row, `SHORE_N` a column).
+            local function step(k, to)
+                local climb = math.abs(h[k + to] - h[k])
+                return climb - math.max(math.abs(h[k] - h[k - to]), math.abs(h[k + 2 * to] - h[k + to]))
+            end
+            for j = 1, SHORE_N - 3 do
+                for i = 1, SHORE_N - 3 do
+                    local k = j * SHORE_N + i + 1
+                    local most = math.max(step(k, 1), step(k, SHORE_N)) * metres
+                    if most > worst then
+                        worst, where = most, string.format("face %d at %.6f, %.6f", face + 1, rect.x, rect.y)
+                    end
                 end
             end
         end
@@ -234,10 +244,11 @@ function PlanetHeightTest:checkShores(look, map)
 end
 
 ---Where a valley runs into a lake its floor, with none of the ground's detail, ends by the shore: most of the ground
----most of the way to the lake's cell has its detail.
+---most of the way to the lake's cell has its detail. And no such floor lies under the lake's water on the way there: it
+---would be a pool with straight sides.
 function PlanetHeightTest:checkMouths(look, map)
     local grid, n = PlanetDrainage.grid(map.n), map.n
-    local links, bare, seen = {}, 0, 0
+    local links, bare, seen, sunk, places = {}, 0, 0, 0, 0
     for o = 0, map.ordered - 1 do
         local c = map.order[o]
         local r = map.channelTo[c]
@@ -249,11 +260,22 @@ function PlanetHeightTest:checkMouths(look, map)
     for s = 1, math.min(SHORES, #links) do
         local c = links[math.floor((s - 0.5) / math.min(SHORES, #links) * #links) + 1]
         local r = map.channelTo[c]
-        local x = Math.Lerp(c % n, r % n, MOUTH_AT) + 0.5
-        local y = Math.Lerp(math.floor(c / n) % n, math.floor(r / n) % n, MOUTH_AT) + 0.5
         local w = map.halfWidth[c] / math.sqrt(4 * math.pi / grid.count) * MOUTH_SPAN
-        local patch = PlanetHeight.readNow(look, math.floor(c / (n * n)) + 1,
-            { x = (x - w / 2) / n, y = (y - w / 2) / n, w = w / n, h = w / n }, MOUTH_N, CLOSE_FOOT)
+        -- The ground on the valley's middle, `at` of the way to the lake's cell.
+        local function read(at)
+            local x = Math.Lerp(c % n, r % n, at) + 0.5
+            local y = Math.Lerp(math.floor(c / n) % n, math.floor(r / n) % n, at) + 0.5
+            return PlanetHeight.readNow(look, math.floor(c / (n * n)) + 1,
+                { x = (x - w / 2) / n, y = (y - w / 2) / n, w = w / n, h = w / n }, MOUTH_N, CLOSE_FOOT)
+        end
+        for _, at in ipairs(MOUTH_WAY) do
+            local way = read(at)
+            for k = 1, way and MOUTH_N * MOUTH_N or 0 do
+                places = places + 1
+                if way.water[k] > 0 and way.heights[k] == way.base[k] then sunk = sunk + 1 end
+            end
+        end
+        local patch = read(MOUTH_AT)
         if patch then
             seen = seen + 1
             local even = 0
@@ -265,6 +287,8 @@ function PlanetHeightTest:checkMouths(look, map)
     end
     self:check(seen > 0 and bare == 0, "%s: no valley's even floor runs on into the lake at its end (%d of %d do)",
         look.name, bare, seen)
+    self:check(places > 0 and sunk == 0, "%s: and none lies under its water on the way (%d of %d places)", look.name,
+        sunk, places)
 end
 
 function PlanetHeightTest:onInput(data)
