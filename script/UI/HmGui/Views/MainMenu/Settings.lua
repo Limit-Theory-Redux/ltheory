@@ -48,16 +48,18 @@ local savedSettings, savedHud
 local confirmBack = false
 
 -- The Keybinding tab's groups, made when the screen opens: in game the
--- scenario's own keys end the list.
+-- scenario's own keys end the list. `keyTable` is their layout, made on the
+-- tab's first draw after that.
 ---@type ControlsHelpGroup[]
 local keyGroups = {}
+local keyTable
 
 function SettingsView:onInput() end
 function SettingsView:onUpdate(dt) end
 
 function SettingsView:onViewOpen(isPageOpen)
     savedSettings, savedHud = UserSettings.snapshot(), HudProfile.snapshot()
-    keyGroups = ControlsHelp.groups(LimitTheoryRedux.scenario)
+    keyGroups, keyTable = ControlsHelp.groups(LimitTheoryRedux.scenario), nil
     confirmBack = false
     SettingsHud.reset()
     HudRuleDialog.close()
@@ -512,51 +514,89 @@ local audioTab = flatten {
 -- scrollbar sits in the space right of the last column.
 local KEY_COLUMNS = { { x = 0, w = 318 }, { x = 320, w = 396 }, { x = 718, w = 372 } }
 local KEY_TABLE_W, KEY_TABLE_H = 1110, 760
-local KEY_ROW_H, KEY_GROUP_H = 24, 32
+local KEY_ROW_H, KEY_GROUP_H = 24, 32 -- a row is KEY_ROW_H for each line of its action
+local KEY_TEXT_ROOM = 12 -- a cell's text margin and the room right of its text
+local KEY_ROWS_W = KEY_COLUMNS[3].x + KEY_COLUMNS[3].w
 
-local function keybindingTableHeight()
-    local height = 0
-    for _, group in ipairs(keyGroups) do
-        height = height + KEY_GROUP_H + #group.rows * KEY_ROW_H
+---`text` broken between words into lines no wider than `width` design pixels in
+---`font`, joined with "\n". Measured at the design size with 10% to spare: HmGui
+---draws the font at the UI scale rounded to whole pixels, where its widths differ
+---a little.
+---@return string text
+---@return integer lines
+local function wrapLines(text, font, width)
+    local lines, line = {}, ""
+    for word in text:gmatch("%S+") do
+        local try = line == "" and word or (line .. " " .. word)
+        if line ~= "" and font:getSize2(try).x > 0.9 * width then
+            lines[#lines + 1] = line
+            line = word
+        else
+            line = try
+        end
     end
-    return height
+    lines[#lines + 1] = line
+    return table.concat(lines, "\n"), #lines
+end
+
+---The table laid out from `keyGroups`, top to bottom: each group's title, then
+---its rows. An action too long for its column takes more lines, and its row more
+---height, rather than ending in "…".
+local function layoutKeyTable()
+    local font = MenuStyle.fontOf("regular", 18)
+    local items, y = {}, 0
+    for _, group in ipairs(keyGroups) do
+        items[#items + 1] = { y = y, h = KEY_GROUP_H, title = group.title }
+        y = y + KEY_GROUP_H
+        for _, row in ipairs(group.rows) do
+            local action, lines = wrapLines(row.action, font, KEY_COLUMNS[1].w - KEY_TEXT_ROOM)
+            items[#items + 1] = { y = y, h = lines * KEY_ROW_H, cells = { action, row.keys, row.gamepad } }
+            y = y + lines * KEY_ROW_H
+        end
+    end
+    return { items = items, height = y }
+end
+
+---A group's title, across the table.
+local function keyGroupTitle(ctx, item)
+    MenuStyle.beginAt(ctx, 0, item.y, KEY_ROWS_W, item.h)
+    Gui:text(item.title, MenuStyle.fontOf("medium", 20), MenuStyle.color.heading)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
+    Gui:setMarginEx(2, 0, 0, 3)
+    Gui:endContainer()
+end
+
+---A binding's row: its action over a rule, then its keys in filled cells.
+local function keyRow(ctx, item, font)
+    local C = MenuStyle.color
+    for column, cell in ipairs(item.cells) do
+        MenuStyle.beginAt(ctx, KEY_COLUMNS[column].x, item.y, KEY_COLUMNS[column].w, item.h - 1)
+        if column == 1 then
+            Gui:rect()
+            Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
+            Gui:setFixedHeight(MenuStyle.line(1, ctx.s))
+            Gui:setBackgroundColor(C.cellRule)
+        else
+            Gui:setBackgroundColor(C.cell)
+        end
+        Gui:text(cell or "", font, column == 1 and C.label or C.text)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setTextAlign(AlignHorizontal.Left)
+        Gui:setMarginEx(column == 1 and 2 or 8, 0, 0, 0)
+        Gui:setMaxWidth(KEY_COLUMNS[column].w - KEY_TEXT_ROOM) -- a longer line ends with "…"
+        Gui:endContainer()
+    end
 end
 
 ---All rows, placed in a container as tall as the table.
 local function keybindingRows(ctx)
-    local C = MenuStyle.color
+    keyTable = keyTable or layoutKeyTable()
     local font = MenuStyle.fontOf("regular", 18)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-    Gui:setFixedSize(KEY_COLUMNS[3].x + KEY_COLUMNS[3].w, keybindingTableHeight())
-    local y = 0
-    for _, group in ipairs(keyGroups) do
-        MenuStyle.beginAt(ctx, 0, y, KEY_COLUMNS[3].x + KEY_COLUMNS[3].w, KEY_GROUP_H)
-        Gui:text(group.title, MenuStyle.fontOf("medium", 20), C.heading)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
-        Gui:setMarginEx(2, 0, 0, 3)
-        Gui:endContainer()
-        y = y + KEY_GROUP_H
-        for _, row in ipairs(group.rows) do
-            local cells = { row.action, row.keys, row.gamepad }
-            for column, cell in ipairs(cells) do
-                MenuStyle.beginAt(ctx, KEY_COLUMNS[column].x, y, KEY_COLUMNS[column].w, KEY_ROW_H - 1)
-                if column == 1 then
-                    Gui:rect()
-                    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
-                    Gui:setFixedHeight(MenuStyle.line(1, ctx.s))
-                    Gui:setBackgroundColor(C.cellRule)
-                else
-                    Gui:setBackgroundColor(C.cell)
-                end
-                Gui:text(cell or "", font, column == 1 and C.label or C.text)
-                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                Gui:setMarginEx(column == 1 and 2 or 8, 0, 0, 0)
-                Gui:setMaxWidth(KEY_COLUMNS[column].w - 12) -- a longer text ends with "…"
-                Gui:endContainer()
-            end
-            y = y + KEY_ROW_H
-        end
+    Gui:setFixedSize(KEY_ROWS_W, keyTable.height)
+    for _, item in ipairs(keyTable.items) do
+        if item.title then keyGroupTitle(ctx, item) else keyRow(ctx, item, font) end
     end
     Gui:endContainer()
 end
