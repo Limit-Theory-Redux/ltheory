@@ -83,9 +83,11 @@ luajit tools/save-worker-test.lua --bench
 ```bash
 luajit tools/data-check.lua
 luajit tools/data-rename.lua --since <base> --check
+python3 tools/ci/config_check.py
 ```
-Headless simulation smoke tests:
+Headless LuaJIT test suites and simulation smoke tests:
 ```bash
+python3 tools/ci/run_lua_tests.py
 luajit tools/bench-market-update.lua
 luajit tools/economy-sim.lua --selftest
 luajit tools/polity-sim.lua --hours 12 --galaxies 10

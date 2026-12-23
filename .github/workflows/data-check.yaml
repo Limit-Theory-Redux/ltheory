@@ -18,6 +18,8 @@ on:
             - "tools/polity-sim.lua"
             - "tools/weapon-duel-sim.lua"
             - "tools/lib/**"
+            - "tools/ci/config_check.py"
+            - "tools/ci/run_lua_tests.py"
             - ".github/workflows/data-check.yaml"
             - ".github/actions/setup-luajit/**"
     push:
@@ -34,6 +36,8 @@ on:
             - "tools/polity-sim.lua"
             - "tools/weapon-duel-sim.lua"
             - "tools/lib/**"
+            - "tools/ci/config_check.py"
+            - "tools/ci/run_lua_tests.py"
             - ".github/workflows/data-check.yaml"
             - ".github/actions/setup-luajit/**"
     workflow_dispatch:
@@ -56,6 +60,8 @@ jobs:
               with:
                   fetch-depth: 2
                   persist-credentials: false
+            - name: Game config (distance units, dead settings)
+              run: python3 tools/ci/config_check.py
             - name: Setup LuaJIT
               uses: ./.github/actions/setup-luajit
             - name: Load and cross-check the data
@@ -94,6 +100,8 @@ jobs:
                   persist-credentials: false
             - name: Setup LuaJIT
               uses: ./.github/actions/setup-luajit
+            - name: Headless LuaJIT test suites
+              run: python3 tools/ci/run_lua_tests.py
             - name: Market update benchmark smoke run
               run: timeout 30 luajit tools/bench-market-update.lua
             - name: Economy sim self-test (all career plugins)
