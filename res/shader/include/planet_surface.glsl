@@ -1001,6 +1001,8 @@ void main() {
     setAlpha(1.0);
     setDepth();
     setNormal(N);
-    setRoughness(1.0);
+    // How white it is where neither clouds nor the air hide it: sand is under half as bright, old snow and ice over.
+    setGroundWhite(smoothstep(0.45, 0.65, dot(albedo, vec3(0.2126, 0.7152, 0.0722))) * (1.0 - cover) * (1.0 - ash.x)
+                   * clamp(dot(trans, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
     setMaterial(Material_NoShade);
 }

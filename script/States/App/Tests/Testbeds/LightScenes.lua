@@ -53,10 +53,10 @@ local function radiusOf(entity)
 end
 
 ---The orbit camera on `target`, `k` of its radii away, toward the star turned by `turn` (radians)
----round the vertical, `lift` up.
-local function view(game, target, turn, lift, k)
+---round the vertical, `lift` up; `starDir` the way to the star there, unless it is the camera's.
+local function view(game, target, turn, lift, k, starDir)
     -- The orbit angles point the camera's view: away from the star puts the camera on its side
-    local sun = CameraManager:getStarDir()
+    local sun = starDir or CameraManager:getStarDir()
     local x, z = -sun.x, -sun.z
     local l = math.max(1e-6, math.sqrt(x * x + z * z))
     local c, s = math.cos(turn + YAW), math.sin(turn + YAW)
@@ -116,16 +116,21 @@ end
 ---and views it from the star's side with the planet behind it.
 local function overPlanet(game)
     local planet = nearest(game, CelestialComponents.Planet)
-    if not planet then
-        Log.Warn("[LightScenes] fighter-planet: no planet in this system")
+    local star = nearest(game, CelestialComponents.Star)
+    if not planet or not star then
+        Log.Warn("[LightScenes] fighter-planet: no planet or no star in this system")
         return
     end
-    local c, sun, r = posOf(planet), CameraManager:getStarDir(), 1.5 * radiusOf(planet)
+    local c, s, r = posOf(planet), posOf(star), 1.5 * radiusOf(planet)
+    local x, y, z = s.x - c.x, s.y - c.y, s.z - c.z
+    local l = math.sqrt(x * x + y * y + z * z)
+    x, y, z = x / l, y / l, z / l
     local body = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
-    body:setPos(Position(c.x + sun.x * r, c.y + sun.y * r, c.z + sun.z * r))
+    body:setPos(Position(c.x + x * r, c.y + y * r, c.z + z * r))
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
     Log.Info("[LightScenes] fighter-planet: over planet %d, radius %.1f", planet.id, r / 1.5)
-    view(game, game.playerShip, 0.35, math.asin(Math.Clamp(sun.y, -1, 1)) + 0.15, 4)
+    -- The star stands elsewhere in the sky here than where the ship was
+    view(game, game.playerShip, 0.35, 0.15, 4, { x = x, y = y, z = z })
 end
 
 local SHOTS = {

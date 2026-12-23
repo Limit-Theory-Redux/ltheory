@@ -31,9 +31,9 @@ local LOCAL_ENV = os.getenv('LTHEORY_LOCAL_EXPOSURE')
 
 ---Auto exposure: the scene's luminance metered on the GPU into a log2 histogram, the exposure adapted
 ---toward what it asks for over time, as an eye adapts (Config.render.postFx.autoExposure,
----include/exposure.glsl). Four small passes a frame, nothing read back to the CPU: the scene's
+---include/exposure.glsl). Five small passes a frame, nothing read back to the CPU: the scene's
 ---composite (ui/composite) reads the adapted state, a texel, and exposes the scene with it before the
----post-processing and the HUD. A fifth makes the local exposure (filter/exposure_local, its config's
+---post-processing and the HUD. A sixth makes the local exposure (filter/exposure_local, its config's
 ---`localExposure`): per cell of the meter's grid, how far the surfaces and the backdrop there are exposed
 ---off the frame's exposure, so a bright sky and dark ground under it both read.
 ---
@@ -109,11 +109,13 @@ function ExposureManager:targets(w, h)
     if t and t.gx == gx and t.gy == gy and t.bands == bands then return t end
     t = { gx = gx, gy = gy, bands = bands, flip = 1 }
     t.meter = dataTex(gx, gy, TexFormat.RGBA32F)
+    t.white = dataTex(gx, gy, TexFormat.R32F)
     t.histogram = dataTex(BINS + 1, bands, TexFormat.RGBA32F)
     t.reduced = dataTex(BINS + 1, 1, TexFormat.RGBA32F)
     t.states = { dataTex(2, 1, TexFormat.RGBA32F), dataTex(2, 1, TexFormat.RGBA32F) }
     t.locals = { dataTex(gx, gy, TexFormat.RGBA32F), dataTex(gx, gy, TexFormat.RGBA32F) }
     t.meterDesc = passDesc('Exposure.meter', t.meter)
+    t.whiteDesc = passDesc('Exposure.white', t.white)
     t.histogramDesc = passDesc('Exposure.histogram', t.histogram)
     t.reduceDesc = passDesc('Exposure.reduce', t.reduced)
     t.stateDesc = { passDesc('Exposure.adapt', t.states[1]), passDesc('Exposure.adapt', t.states[2]) }
@@ -146,6 +148,25 @@ function ExposureManager:isLocalEnabled()
     if LOCAL_ENV == '1' then return true end
     local cfg = Config.render.postFx.autoExposure.localExposure
     return cfg ~= nil and cfg.enable == true
+end
+
+---Meters how much of the view is white ground, for this frame's `update`: called while the G-buffer still holds the
+---surfaces (before the lighting's composite). A frame without it has none.
+---@param normalMat TexView the G-buffer's normals and materials
+---@param w number the scene's width (pixels)
+---@param h number its height
+function ExposureManager:meterWhite(normalMat, w, h)
+    if not self:isEnabled() then return end
+    local t = self:targets(w, h)
+    local pass = Renderer:beginPass(t.whiteDesc)
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/exposure_white')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(normalMat, Samplers.Point)
+    local p = pass:alloc(shader:blockType('Params'))
+    p.grid.x, p.grid.y = t.gx, t.gy
+    pass:drawFullscreen()
+    pass:finish()
+    self.whiteMetered = true
 end
 
 ---Meters the scene and adapts the exposure (see the class); returns the state and the local exposure the
@@ -190,9 +211,10 @@ function ExposureManager:update(scene, depth, w, h, dt)
         local pass = Renderer:beginPass(t.histogramDesc)
         local shader = Cache.Shader('fullscreen_ndc', 'filter/exposure_histogram')
         pass:setPipeline(Pipelines.get(shader, FullscreenState))
-        pass:setInputs(t.meter:view(), Samplers.Point)
+        pass:setInputs(t.meter:view(), Samplers.Point, t.white:view(), Samplers.Point)
         local p = pass:alloc(shader:blockType('Params'))
         p.grid.x, p.grid.y = t.gx, t.gy
+        p.whiteOn = self.whiteMetered and 1 or 0
         p.rowsPerBand = t.gy / t.bands
         pass:drawFullscreen()
         pass:finish()
@@ -235,7 +257,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.luminanceLog2 = math.log(cfg.luminance) / math.log(2)
         p.photopicLog2 = math.log(cfg.photopicLuminance) / math.log(2)
         p.dimLog2 = math.log(cfg.dimLuminance) / math.log(2)
-        p.white, p.whiteShare = cfg.white, cfg.whiteShare
+        p.whiteLift = cfg.whiteLift
         pass:drawFullscreen()
         pass:finish()
     end
@@ -261,6 +283,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
     end
     self.localWasOn = localOn
     t.flip = nextIndex
+    self.whiteMetered = false
     self.resetPending = false
 
     if LOG_EVERY then self:logState(t.states[nextIndex], dt) end

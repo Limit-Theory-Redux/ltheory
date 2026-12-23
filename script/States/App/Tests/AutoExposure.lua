@@ -2,7 +2,8 @@
 --- Feeds the meter uniform scenes (the scene buffer and the linear depth cleared to one value) at a fixed time
 --- step and reads the adapted state back every frame. Checks:
 ---   - a surface at the key's luminance asks for 0 EV;
----   - a surface as bright as snow in the sun is darkened by only `whiteShare` of what would make it grey;
+---   - white ground (the G-buffer's lane, `meterWhite`) is exposed whiteLift EV over the same light on other ground,
+---     and by half of it where it fills half the view;
 ---   - a surface as dim as a night's asks for more (darkAdaptation of what it needs) and the exposure stops at
 ---     evMax, with the night look full;
 ---   - a surface as bright as a dusk's (cones seeing fully: over photopicLuminance) asks for all it needs, with no
@@ -43,8 +44,10 @@ local function phases()
         { name = 'neutral', lum = 0, surface = true, frames = 600 },
         { name = 'space', lum = -10, surface = false, frames = 30, reset = true },
         { name = 'compensated', lum = 0, surface = true, frames = 30, reset = true, compensation = 1 },
-        -- White in the full light
-        { name = 'white', lum = 1.5, surface = true, frames = 30, reset = true },
+        -- White ground in the full light, a surface as bright that is none, and white over half of it
+        { name = 'snow', lum = 1.5, surface = true, white = 1, frames = 30, reset = true },
+        { name = 'cloud', lum = 1.5, surface = true, white = 0, frames = 30, reset = true },
+        { name = 'patches', lum = 1.5, surface = true, white = 0.5, frames = 30, reset = true },
         -- Over photopicLuminance: a dusk
         { name = 'dusk', lum = -4, surface = true, frames = 30, reset = true },
         -- The upper half backdrop SPLIT_SKY EV over the key, the lower half a surface SPLIT_GROUND EV under it
@@ -117,6 +120,12 @@ function AutoExposure:onRender()
         scene:clear(v, v, v, 1)
         depth:clear(ph.surface and 10 or 0, 0, 0, 0)
     end
+    if ph.white then
+        -- A planet's ground (include/deferred: Material_NoShade, `setGroundWhite`)
+        local normalMat = rc.buffers[Enums.BufferName.buffer1]
+        normalMat:clear(0, 0, 2 + ph.white, 0.375)
+        ExposureManager:meterWhite(normalMat:mipView(0), w, h)
+    end
     if self.phaseFrame == 1 then
         if ph.reset then ExposureManager:reset() end
         ExposureManager:setCompensation(ph.compensation or 0)
@@ -158,7 +167,9 @@ function AutoExposure:eventLoop()
     local function near(a, b, tol) return a ~= nil and math.abs(a - b) <= tol end
     local checks = {
         { 'key asks for 0 EV', near(r.key.ev, 0, 0.1) },
-        { 'white stays bright', near(r.white.ev, -1.5 * cfg.whiteShare, 0.15) },
+        { 'white ground stays bright', near(r.snow.ev, cfg.whiteLift - 1.5, 0.05) },
+        { 'cloud tops do not', near(r.cloud.ev, -1.5, 0.05) },
+        { 'half as white, half as much', near(r.patches.ev, 0.5 * cfg.whiteLift - 1.5, 0.05) },
         { 'dark stops at evMax', near(r.dark.ev, cfg.evMax, 0.05) },
         { 'dark is night', r.dark.night > 0.99 },
         { 'bright stops at evMin', near(r.bright.ev, cfg.evMin, 0.05) },
@@ -191,8 +202,8 @@ function AutoExposure:eventLoop()
         Log.Info('[AutoExposure] %-36s %s', c[1], c[2] and 'ok' or 'FAIL')
         ok = ok and c[2]
     end
-    Log.Info('[AutoExposure] RESULT key=%.3f white=%.3f dark=%.3f bright=%.3f space=%.3f'
-        .. ' compensated=%.3f settle_bright=%.3f settle_dark=%.3f', r.key.ev, r.white.ev, r.dark.ev,
+    Log.Info('[AutoExposure] RESULT key=%.3f snow=%.3f dark=%.3f bright=%.3f space=%.3f'
+        .. ' compensated=%.3f settle_bright=%.3f settle_dark=%.3f', r.key.ev, r.snow.ev, r.dark.ev,
         r.bright.ev, r.space.ev, r.compensated.ev, r.bright.settle or -1, r.neutral.settle or -1)
     Log.Info('[AutoExposure] %s', ok and 'PASS' or 'FAIL')
     self:quit()

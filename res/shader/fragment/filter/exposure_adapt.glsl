@@ -10,24 +10,34 @@
         `highlightShare` brightest), z the share of the view on surfaces, w the
         histogram's total weight.
 
-   The meter: the weighted mean of the histogram's log2 luminance, the backdrop's weighed by `skyWeight` against a
-   surface's, with the darkest `lowCut` and the brightest `highCut` left out, asking for the EV that brings it to
-   `key`; of a view brighter than that it darkens the part up to a white surface's light by `whiteShare` alone, so
-   snow, salt and cloud tops look white, not grey (the eye anchors to white: Krawczyk et al. 2005). The highlights of
-   everything in view cap it: the brightest `highlightShare` may sit `headroom` EV over the key, no more (a day side
-   next to a night side, a twilight sky over dark ground: the bright part is exposed for, the dark one stays dark). A
-   brightening takes them to the key at most: it makes a dark view readable, its brightest part no bright one. Only
-   surfaces in view move the exposure off the tonemap's own: with few in view (the backdrop alone, or with ships and
-   their explosions over it: space) it stays the tonemap's own, the black of space is no dark scene and a fireball in
-   it no bright one. Of the brightening a dark view asks for the eye manages all while the surfaces in view are as
-   bright as cones see fully by (`photopicLog2`, cd/m^2 by `luminanceLog2`: a dusk, an overcast day, a shadowed
-   valley), down to `darkAdaptation` of it once they are as dim as `dimLog2` (a night stays darker than a day); the
-   night look comes in only as dim. Real nights are dimmer than the meter's range reaches, so below `dimLog2` both
-   stay as they were set. With the local exposure on (filter/exposure_local) the highlights are darkened by it as far
-   as it takes them (`localKnee`, `localHighlightContrast`, `localMaxDrop`; `localMaxDrop` 0 with it off), so they cap
-   the exposure that much later, and that much of the brightening is not held back by the eye: a twilight sky over
-   dark ground is exposed for the ground and the sky held down locally. The level adapts faster toward a brighter
-   scene (`tauBright`) than toward a darker one (`tauDark`), as an eye does. */
+   The meter: the weighted mean of the histogram's log2 luminance, the
+   backdrop's weighed by `skyWeight` against a surface's, with the darkest
+   `lowCut` and the brightest `highCut` left out, asking for the EV that brings
+   it to `key`. The highlights of everything in view cap it: the brightest
+   `highlightShare` may sit `headroom` EV over the key, no more (a day side next
+   to a night side, a twilight sky over dark ground: the bright part is exposed
+   for, the dark one stays dark). A brightening takes them to the key at most:
+   it makes a dark view readable, its brightest part no bright one. Only surfaces in view move the exposure off
+   the tonemap's own: with few in view (the backdrop alone, or with ships and
+   their explosions over it: space) it stays the tonemap's own, the black of
+   space is no dark scene and a fireball in it no bright one. Of the brightening
+   a dark view asks for the eye manages all while the surfaces in view are as
+   bright as cones see fully by (`photopicLog2`, cd/m^2 by `luminanceLog2`: a
+   dusk, an overcast day, a shadowed valley), down to `darkAdaptation` of it
+   once they are as dim as `dimLog2` (a night stays darker than a day); the
+   night look comes in only as dim. Real nights are dimmer than the meter's
+   range reaches, so below `dimLog2` both stay as they were set. With the
+   local exposure on (filter/exposure_local) the highlights are darkened by it
+   as far as it takes them (`localKnee`, `localHighlightContrast`,
+   `localMaxDrop`; `localMaxDrop` 0 with it off), so they cap the exposure that
+   much later, and that much of the brightening is not held back by the eye: a
+   twilight sky over dark ground is exposed for the ground and the sky held
+   down locally. A meter takes snow for grey ground under more light: a view of
+   white ground (snow, ice, salt: filter/exposure_white) is exposed `whiteLift`
+   EV brighter, as a photographer does for snow, for the eye anchors to white,
+   not to a mid-grey (Krawczyk et al. 2005). The level adapts faster toward a
+   brighter scene (`tauBright`) than toward a darker one (`tauDark`), as an eye
+   does. */
 
 #group 2
 layout(std140) uniform Params {
@@ -56,8 +66,7 @@ layout(std140) uniform Params {
     float luminanceLog2;  // log2 of the cd/m^2 a scene luminance of 1 is (the Sun's light 1.5 on a white surface)
     float photopicLog2;   // log2 cd/m^2 from which the eye adapts fully and sees no night look..
     float dimLog2;        // ..and up to which it manages `darkAdaptation` and sees the night look in full
-    float white;          // how far over the key a white surface in the full light lies (EV)..
-    float whiteShare;     // ..and the share of the way there that a view is darkened by
+    float whiteLift;      // EV a view of white ground alone is exposed over what the meter asks for
 };
 #group 3
 uniform sampler2D histogram;
@@ -70,7 +79,7 @@ void main() {
     float h[kExposureBins];   // the mean's weights: the surfaces', the backdrop's by skyWeight
     float m[kExposureBins];   // the bin's mean log2 luminance by those weights
     float a[kExposureBins];   // everything in view, at full weight: the highlights'
-    float total = 0.0, everything = 0.0, cells = 0.0, surf = 0.0, surfWeight = 0.0, surfLog = 0.0;
+    float total = 0.0, everything = 0.0, cells = 0.0, surf = 0.0, surfWeight = 0.0, surfLog = 0.0, white = 0.0;
     int nb = int(bands);
     for (int b = 0; b < kExposureBins; b++) {
         vec4 s = vec4(0.0);
@@ -85,9 +94,10 @@ void main() {
         everything += s.x;
     }
     for (int r = 0; r < nb; r++) {
-        vec2 t = texelFetch(histogram, ivec2(kExposureBins, r), 0).xy;
+        vec3 t = texelFetch(histogram, ivec2(kExposureBins, r), 0).xyz;
         cells += t.x;
         surf += t.y;
+        white += t.z;
     }
     float coverage = cells > 0.0 ? surf / cells : 0.0;
 
@@ -117,13 +127,14 @@ void main() {
 
     // How far the local exposure darkens the highlights: their light that much less
     float relief = min(max(light - level - localKnee, 0.0) * (1.0 - localHighlightContrast), localMaxDrop);
-    // Snow in the sun is no grey ground under more light: up to white a brighter view is only partly darkened
-    float asks = key - level;
-    asks += (1.0 - whiteShare) * clamp(-asks, 0.0, white);
-    float target = min(asks, key + headroom + relief - light);
+    float target = min(key - level, key + headroom + relief - light);
     // Of a brightening the eye manages `eye`, but all that the local exposure pays for by holding the highlights
     // down: the sky it darkens stays about as bright as without it
     if (target > 0.0) target = min(target * eye, max(key - light, 0.0) * eye + relief);
+    // White ground is exposed over the mid-grey the meter takes it for, by its share of the surfaces in view, as far
+    // as the highlights leave room
+    float whitest = whiteLift * eye * clamp(white / max(surf, 1e-6), 0.0, 1.0);
+    target = min(target + whitest, max(target, key + headroom + relief - light));
     target = everything > 0.0 ? smoothstep(coverageLo, coverageHi, coverage) * target : 0.0;
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
 

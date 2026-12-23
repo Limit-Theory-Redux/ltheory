@@ -311,29 +311,43 @@ local function snowDepth(air, rain)
     return (water + 20 * math.max(gain, 0)) / (180 + 140 * s * s * (3 - 2 * s))
 end
 
----Moves `SITE` to the wet land where the year's snow lies nearest `depth` metres deep now.
+---Moves `SITE` to the wet land where the year's snow lies nearest `depth` metres deep now: a cell of the climate's map,
+---or a place about its middle, whose own height makes it colder or warmer.
 ---@param depth number
 function PlanetAltitudeTestbed:findSnow(depth)
     local map = self:climateMap()
     local look, grid = self:drawLook(), ClimateMap.grid(ClimateMap.N)
     local relief = ClimateMap.relief(look, self.radii * 6.371e6)
-    local best, bestOff, bestDepth, bestAir = nil, math.huge, 0, 0
+    local best, bestOff, bestDepth, bestAir, bestRain = nil, math.huge, 0, 0, 0
+    -- How deep it lies at (x, y, z) in cell `k`; kept when nearer `depth` than any before.
+    local function try(k, x, y, z)
+        local h = PlanetHeight.heightNow(look, x, y, z, 1e-6) or 0.5
+        local function air(phase)
+            return ClimateMap.at(map, k, phase) - 0.0065 * math.max((h - 0.5) * relief, 0) - 273.15
+        end
+        local lies = snowDepth(air, map.rain[k])
+        if h > 0.5 and math.abs(lies - depth) < bestOff then
+            best, bestOff, bestDepth, bestAir = Vec3f(x, y, z):normalize(), math.abs(lies - depth), lies, air(0)
+            bestRain = map.rain[k]
+        end
+        return lies
+    end
     for k = 1, grid.count do
         if map.rain[k] > 400 and map.land[k] > 0.97 and map.mean[k] < 290 then
-            local h = PlanetHeight.heightNow(look, grid.x[k], grid.y[k], grid.z[k], 1e-6) or 0.5
-            local function air(phase)
-                return ClimateMap.at(map, k, phase) - 0.0065 * math.max((h - 0.5) * relief, 0) - 273.15
-            end
-            local lies = snowDepth(air, map.rain[k])
-            if h > 0.5 and math.abs(lies - depth) < bestOff then
-                best, bestOff, bestDepth, bestAir = k, math.abs(lies - depth), lies, air(0)
+            local x, y, z = grid.x[k], grid.y[k], grid.z[k]
+            local lies = try(k, x, y, z)
+            if lies > 0 and lies < 4 * depth + 1 then
+                for i = 1, 24 do
+                    local a, r = i * 2.4, 0.01 * math.sqrt(i / 24)
+                    try(k, x + r * math.cos(a), y + r * math.sin(a), z + r * math.sin(1.7 * a))
+                end
             end
         end
     end
     if not best then return end
-    SITE = Vec3f(grid.x[best], grid.y[best], grid.z[best]):normalize()
+    SITE = best
     Log.Info("PlanetAltitude: %.2f m of snow at %.1f C, %.0f mm a year (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
-        bestDepth, bestAir, map.rain[best], SITE.x, SITE.y, SITE.z)
+        bestDepth, bestAir, bestRain, SITE.x, SITE.y, SITE.z)
 end
 
 ---Moves `SITE` over a lake's shore: the lake's cell nearest one of its neighbours on land, looking toward its middle.
