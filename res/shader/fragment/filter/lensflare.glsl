@@ -10,6 +10,8 @@
 //   frame's centre, each at its own distance across and up, tinted by the coatings it met, its rim brighter
 //   and split into colours, cut off as the light moves off the axis;
 // - an arc of split colours across from the light; a glow round it; veiling glare over the frame.
+// Every point of a disc makes a streak and a starburst of its own: a small light's are sharp, a large disc's lie
+// side by side and melt into the glow round it.
 #group 2
 layout(std140) uniform Params {
   vec2 lightPos;      // uv, y down
@@ -29,6 +31,7 @@ float sq(float x) { return x * x; }
 vec3 sq3(vec3 x) { return x * x; }
 
 const float kOval = 0.56;   // how wide a tall oval is for its height
+const float kSharpTo = 0.002, kMeltedAt = 0.009;   // a light this large (`size`) has a sharp starburst; and none left
 
 // One ghost: at `at` times the light's place (`q0`, screen heights from the centre), its half width and half
 // height `r`, seen from `q`.
@@ -71,12 +74,16 @@ void main() {
     float along = reach / (reach + x) * smoothstep(1.9 * st + 0.3, 0.0, x);
     float px = 1.0 / screenSize.y;
     // A line that thins out along its length (dimmer in step once finer than a pixel) in a faint wide one
-    float w = 0.0030 / (1.0 + 2.0 * x), shown = max(w, 0.75 * px);
-    float line = exp(-sq(y / shown)) * w / shown + 0.16 * exp(-y / 0.006) + 0.035 * exp(-y / 0.030);
+    // and as tall as the disc, its light spread over that
+    float w = 0.0030 / (1.0 + 2.0 * x), shown = max(length(vec2(w, 0.6 * size)), 0.75 * px);
+    float near = 0.006 + 0.6 * size, wide = 0.030 + 0.6 * size;
+    float line = exp(-sq(y / shown)) * w / shown + 0.16 * exp(-y / near) * 0.006 / near
+      + 0.035 * exp(-y / wide) * 0.030 / wide;
     flare += mix(lightColor, streakColor, smoothstep(0.0, 0.35, x)) * line * along * along * intensity * st * 1.5;
   }
 
-  if (spikes > 0.0) {
+  float sharp = 1.0 - smoothstep(kSharpTo, kMeltedAt, size);
+  if (spikes * sharp > 0.0) {
     vec2 s = d * vec2(0.62, 1.0);
     vec3 burst = vec3(0.0);
     for (int k = 0; k < 8; ++k) {
@@ -89,7 +96,7 @@ void main() {
     float a = atan(s.y, s.x), l = length(s);
     float hair = pow(abs(sin(a * 31.0 + 1.3) * sin(a * 17.0 + 4.0) * sin(a * 7.0)), 5.0);
     burst += 0.35 * hair * exp(-l * vec3(16.0, 19.0, 23.0)) * smoothstep(0.0, 0.02, l);
-    flare += lightColor * burst * spikes * intensity * 2.2;
+    flare += lightColor * burst * spikes * sharp * intensity * 2.2;
   }
 
   // The glow: as wide as a larger disc, and fainter round it (the disc is its own light)
