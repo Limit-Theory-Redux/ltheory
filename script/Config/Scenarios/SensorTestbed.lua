@@ -24,6 +24,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local RenderComp = require("Modules.Rendering.Components").Render
 local Materials = require("Shared.Registries.Materials")
 local AsteroidMeshPool = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local GravityWellSystem = require("Modules.Physics.Systems.GravityWellSystem")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local StationGenerator = require("Modules.Constructs.Managers.Generators.StationGenerator")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -339,6 +340,29 @@ local function clearSetup(game)
     game.scenarioData.objects = {}
 end
 
+--- Turns the ship so the first planet and the star are both behind it: the
+--- setups put their objects ahead and to the sides, where neither a planet
+--- behind them nor the star's glare should hide them.
+---@param game Meridian
+local function faceOpenSpace(game)
+    local planet = game.planets and game.planets[1]
+    if not planet or not game.starEntity then return end
+    local pos = positionOf(game.playerShip)
+    local x, y, z = 0, 0, 0
+    for _, body in ipairs({ planet, game.starEntity }) do
+        local c = positionOf(body)
+        local len = distanceBetween(pos, c)
+        x, y, z = x + (pos.x - c.x) / len, y + (pos.y - c.y) / len, z + (pos.z - c.z) / len
+    end
+    local away = Vec3f(x, y, z)
+    if away:length() < 1e-3 then return end -- the ship is right between them
+    local body = game.playerShip:get(PhysicsComponents.RigidBody)
+    ---@cast body -nil
+    local rb = body:getRigidBody()
+    ---@cast rb -nil
+    rb:setRot(Quat.FromLookUp(away:normalize(), body:getUp()))
+end
+
 --- Builds setup `index` around the ship as it is now, with its hull and
 --- surroundings, and clears what the sensor learned.
 ---@param game Meridian
@@ -542,6 +566,10 @@ return {
         game.playerShip:add(SensorComponents.Sensor(SensorModel.hulls.frigate))
         game.playerShip:add(SensorComponents.SensorSignature { kind = "ship", label = "You" })
         game.scenarioData.tuning = { shown = false, selected = 1, repeatIn = 0 }
+        -- The ship starts near a planet: hold it against the pull, or it falls
+        -- away from the setups' objects
+        GravityWellSystem:setHold(true)
+        faceOpenSpace(game)
         buildSetup(game, 1)
         sensorHud:update(nil)
         tuningPanel:update(nil)
