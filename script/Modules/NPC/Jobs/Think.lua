@@ -322,9 +322,9 @@ local function exportJob(ctx, docks)
     local places, rng = ctx.places, ctx.rng
     if #places.gates == 0 then return nil end
     local Freight = require("Modules.Economy.Managers.Freight")
-    ---@type Entity[]
+    ---@type StationEntity[]
     local stations = {}
-    ---@type table<Entity, StationDock>
+    ---@type table<StationEntity, StationDock>
     local dockOf = {}
     for _, dock in ipairs(docks) do
         if not dock.outpost and not dock.hideout and dock.entity:isValid() then
@@ -334,7 +334,7 @@ local function exportJob(ctx, docks)
     end
     local station, orders = Freight.exportRun(stations, rng)
     if not station or not orders then return nil end
-    local dock = dockOf[station --[[@as Entity]]]
+    local dock = dockOf[station]
     if not dock then return nil end
     local gate = pickGate(ctx)
     if not gate then return nil end

@@ -908,7 +908,7 @@ end
 ---@param aroundCache table<integer, { id: integer, jumps: integer }[]>
 ---@param systemId integer
 ---@param cycles integer
----@param kc table<string, unknown>|nil
+---@param kc PlayerForceKindConfig|nil
 ---@param profitScale number
 ---@return integer totalProfit, integer totalUnits, string|nil lastItemName
 local function runOffscreenTrade(ledgerIndex, aroundCache, systemId, cycles, kc, profitScale)
@@ -932,8 +932,8 @@ local function runOffscreenTrade(ledgerIndex, aroundCache, systemId, cycles, kc,
     end
     if #entries < 2 then return 0, 0, nil end
 
-    local cfgProfit = (kc and kc.profitPerCycle --[[@as number|nil]]) or 2400
-    local cfgBudget = (kc and kc.supplyBudget --[[@as number|nil]]) or 4500
+    local cfgProfit = (kc and kc.profitPerCycle) or 2400
+    local cfgBudget = (kc and kc.supplyBudget) or 4500
     local maxProfitPerCycle = math.max(1, math.floor(cfgProfit * profitScale))
     local budget = math.max(1, math.floor(cfgBudget * profitScale))
     local totalProfit = 0
@@ -1034,8 +1034,8 @@ function PlayerForces:workUnits(list, now)
         local h = systemOf(systemId)
         if not PlayerForces.isCombat(unit.kind) and unit.kind ~= PlayerForces.Kind.Worker then
             local kc = PlayerForces.configOf(unit.kind)
-            local baseCycle = (kc and kc.cycleSeconds --[[@as number|nil]]) or 180
-            local travelPerJump = (kc and kc.travelPerJump --[[@as number|nil]]) or 0
+            local baseCycle = (kc and kc.cycleSeconds) or 180
+            local travelPerJump = (kc and kc.travelPerJump) or 0
             local cycle = baseCycle + 2 * (unit.awayJumps or 0) * travelPerJump
             local last = unit.lastTick or now
             local elapsed = math.max(0, now - last)
@@ -1054,7 +1054,7 @@ function PlayerForces:workUnits(list, now)
                 if unit.kind == PlayerForces.Kind.Miner then
                     local ore = unit.focus and Items:getDefinition(unit.focus)
                         or pickOffscreenOre(systemId, h, unit.id * 31 + unit.cycles)
-                    local baseUnits = (kc and kc.unitsPerCycle --[[@as number|nil]]) or 18
+                    local baseUnits = (kc and kc.unitsPerCycle) or 18
                     local units = cappedCycleUnits(baseUnits, Logistics:crewBonus(unit), cycles)
                     if ore and units > 0 then
                         local unitPrice, sellLedger = offscreenSaleQuote(
@@ -1101,7 +1101,7 @@ function PlayerForces:workUnits(list, now)
                     -- the mineral of its system's moons that pays best at home, now
                     local best = LunarOps.best(systemId, unit.homeKey, unit.id)
                     local item = best and Items:getDefinition(best)
-                    local baseUnits = (kc and kc.unitsPerCycle --[[@as number|nil]]) or 14
+                    local baseUnits = (kc and kc.unitsPerCycle) or 14
                     local units = cappedCycleUnits(baseUnits, Logistics:crewBonus(unit), cycles)
                     if item and units > 0 then
                         local unitPrice, sellLedger = offscreenSaleQuote(
@@ -1149,7 +1149,7 @@ function PlayerForces:workUnits(list, now)
                     local item = unit.focus and Items:getDefinition(unit.focus)
                         or (#here > 0 and Items:getDefinition(here[(unit.id * 47 + unit.cycles) % #here + 1]))
                         or pickOffscreenHarvest(h, unit.id * 47 + unit.cycles)
-                    local baseUnits = (kc and kc.unitsPerCycle --[[@as number|nil]]) or 6
+                    local baseUnits = (kc and kc.unitsPerCycle) or 6
                     local units = cappedCycleUnits(baseUnits, Logistics:crewBonus(unit), cycles)
                     if item and units > 0 then
                         local unitPrice, sellLedger = offscreenSaleQuote(
@@ -1195,7 +1195,7 @@ function PlayerForces:workUnits(list, now)
                 elseif unit.kind == PlayerForces.Kind.Trader then
                     if unit.order == PlayerForces.Order.Deposit then
                         -- Supply Home Hangar: buy missing inputs for active leases at homeKey
-                        local budget = cycles * ((kc and kc.supplyBudget --[[@as number|nil]]) or 4500)
+                        local budget = cycles * ((kc and kc.supplyBudget) or 4500)
                         local boughtUnits = 0
                         local spent = 0
                         for _, lease in ipairs(PlayerFactories:leases(unit.homeKey)) do

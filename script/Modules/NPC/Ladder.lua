@@ -11,7 +11,7 @@
 
 ---@alias LadderSave { points: number }
 
----@class LadderConfig
+---@class (exact) LadderConfig
 ---@field names string[]
 ---@field perPoint? number
 ---@field bountyPerPoint? number
@@ -19,7 +19,16 @@
 ---@field huntLevel? integer
 ---@field discount? number[]
 ---@field bonus? number[]
----@field [string] unknown
+---@field perHeat? number
+---@field per1kFenced? number
+---@field perTier? number
+---@field perKill? number
+---@field job? number
+---@field blackFlag? integer
+---@field terrorFrom? integer
+---@field payoutPerRank? number
+---@field deputyFrom? integer
+---@field deputyDiscount? number
 
 ---@class (exact) Ladder
 ---@field __index Ladder

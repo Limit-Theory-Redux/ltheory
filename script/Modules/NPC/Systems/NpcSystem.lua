@@ -139,7 +139,7 @@ end
 ---@field tethered? boolean tied to the player by a Conjoined Fate
 ---@field wake? boolean a Warpscent Tracker is on its wake
 ---@field dreaded? boolean it has faced a Dread Standard already
----@field playerUnit? { kind?: string, [string]: unknown }
+---@field playerUnit? PlayerUnit
 ---@field holdPosition boolean|nil a player's wingman told to hold
 ---@field killedByPlayer boolean|nil
 ---@field blamedAt number|nil
@@ -186,6 +186,10 @@ end
 ---@field detection? number
 ---@field dead? boolean
 ---@field removed? boolean
+---@field body? RigidBody|nil
+---@field pilot? PilotComponent|nil
+---@field lifecycle? StateMachine|nil
+---@field silencedUntil? number|nil
 ---@field battery? WeaponBattery|nil
 ---@field manifest? ItemStack[]|nil
 ---@field cargo? NpcCargo|nil
@@ -202,10 +206,30 @@ end
 ---@field record NpcRecord
 ---@field sizeClass string
 
----@class NpcHostilityLevel
+---@class (exact) NpcHostilityLevel
 ---@field name? string
+---@field description? string
+---@field color? number[]
 ---@field npcs? table<string, integer>
----@field [string] unknown
+
+---@param self NpcSystem
+---@param game Meridian
+local function initNpcSystem(self, game)
+    self.game = game
+    self.records = {}
+    self.shaping = {}
+    self.flight = NpcFlight.Create()
+    self.mostDetection = 1
+    self.places = { stations = {}, gates = {}, pointsOfInterest = {} }
+    self.rng = RNG.Create(1)
+    self.player = nil
+    self.playerHidden = false   -- docked: not a contact at all
+    self.playerDetection = 1    -- cloaked: seen only this fraction as far
+    self.playerMasked = false
+    self.spawnCount = 0
+    self.mining = MiningField()
+    self.byEntity = {} -- entity -> record
+end
 
 ---@class (exact) NpcSystem
 ---@field game Meridian
@@ -230,23 +254,7 @@ end
 ---@field replenish number|nil
 ---@field Lifecycle { Active: NpcLifecycleState, Docked: NpcLifecycleState, Fleeing: NpcLifecycleState, Leaving: NpcLifecycleState, Wreck: NpcLifecycleState, Removing: NpcLifecycleState, Removed: NpcLifecycleState }
 ---@overload fun(game: Meridian): NpcSystem
-local NpcSystem = Class("NpcSystem", function(self, game)
-    ---@cast self NpcSystem
-    self.game = game
-    self.records = {}
-    self.shaping = {}
-    self.flight = NpcFlight.Create()
-    self.mostDetection = 1
-    self.places = { stations = {}, gates = {}, pointsOfInterest = {} }
-    self.rng = RNG.Create(1)
-    self.player = nil
-    self.playerHidden = false   -- docked: not a contact at all
-    self.playerDetection = 1    -- cloaked: seen only this fraction as far
-    self.playerMasked = false
-    self.spawnCount = 0
-    self.mining = MiningField()
-    self.byEntity = {} -- entity -> record
-end)
+local NpcSystem = Class("NpcSystem", initNpcSystem)
 
 NpcSystem.Lifecycle = NpcLifecycleState
 
@@ -285,27 +293,30 @@ local isEntity = require("Core.ECS.Entity").is
 
 --- Where a target is: a position {x, y, z} as it is, a ship's body
 --- position; nil for a ship that is gone.
----@param target NpcTarget
+---@param target Entity|NpcPoint
 ---@return NpcPoint|nil
 function NpcSystem:positionOf(target)
-    if not isEntity(target) then return target --[[@as NpcPoint]] end
-    local ship = target --[[@as Entity]]
-    if not ship:isValid() then return nil end
-    local bodyComponent = ship:get(PhysicsComponents.RigidBody)
+    if not isEntity(target) then
+        ---@cast target -Entity
+        return target
+    end
+    ---@cast target -NpcPoint
+    if not target:isValid() then return nil end
+    local bodyComponent = target:get(PhysicsComponents.RigidBody)
     local body = bodyComponent and bodyComponent:getRigidBody()
     return body and body:getPos() or nil
 end
 
 --- Whether a ship entity or NPC record is still alive (not destroyed, wreck,
 --- removing, or removed).
----@param target NpcRecord|NpcPlayerContact|NpcTarget|nil
+---@param target NpcRecord|NpcPlayerContact|Entity|NpcPoint|nil
 ---@return boolean
 function NpcSystem:isAlive(target)
     if not target then return false end
     if isEntity(target) then
-        local ship = target --[[@as Entity]]
-        if not ship:isValid() then return false end
-        local health = ship:get(CoreComponents.Health)
+        ---@cast target -NpcRecord, -NpcPlayerContact, -NpcPoint
+        if not target:isValid() then return false end
+        local health = target:get(CoreComponents.Health)
         return not (health and health:isDestroyed())
     end
     return NpcLifecycle:isAlive(target)
@@ -460,13 +471,13 @@ function NpcSystem:contactsWithin(pos, radius)
 end
 
 --- Estimate cargo value aboard a contact (for cargo-aware pirate targeting).
----@param contact NpcRecord|{ faction: string, entity: Entity, detection?: number, dead?: boolean, manifest?: ItemStack[], cargo?: NpcCargo, plunder?: ItemStack[] }
+---@param contact NpcContact
 ---@return number
 local function contactCargoValue(contact)
     local Manifests = package.loaded["Modules.Economy.Managers.Manifests"]
         or require("Modules.Economy.Managers.Manifests")
     if contact.manifest or contact.cargo or contact.plunder then
-        return Manifests.worth(Manifests.carried(contact --[[@as NpcRecord]]))
+        return Manifests.worth(Manifests.carried(contact))
     end
     -- Player ship hold value
     if contact.faction == Factions.Player then
@@ -513,9 +524,8 @@ function NpcSystem:findShip(npc, range, factions, opts)
     local preferCargo = opts and opts.preferCargo == true
     -- Sensors (Legacy Elements/Components/Sensor): a better rating sees
     -- further; a cloaked contact is seen only a fraction as far
-    local rec = npc --[[@as NpcRecord]]
-    local sensor = (rec.pilot and rec.pilot.stats.sensor or 1) * Deception.silencedScale(rec)
-    local origin = (rec.body and rec.body:getPos()) or self:positionOf(npc.entity)
+    local sensor = (npc.pilot and npc.pilot.stats.sensor or 1) * Deception.silencedScale(npc)
+    local origin = (npc.body and npc.body:getPos()) or self:positionOf(npc.entity)
     if not origin then return nil end
     if not self.contactList then self:indexContacts() end
     local near, distances = self:contactsWithin(origin, range * sensor * self.mostDetection)
@@ -662,9 +672,8 @@ function NpcSystem:isGuarding(charge)
     if charge == self.player then
         return not self.playerHidden and self:isAlive(charge.entity)
     end
-    local rec = charge --[[@as NpcRecord]]
-    if rec.lifecycle and rec.lifecycle:is(NpcLifecycleState.Leaving) then return false end
-    return rec.pilot ~= nil and not rec.pilot.leaving
+    if charge.lifecycle and charge.lifecycle:is(NpcLifecycleState.Leaving) then return false end
+    return charge.pilot ~= nil and not charge.pilot.leaving
 end
 
 --- Whether a ship may dock at a station (Legacy Dockable: not banned): the
@@ -1125,12 +1134,72 @@ function NpcSystem:spawn(role, position, seed, overrides)
         return nil
     end
     if overrides then
-        ---@alias NpcRoleStatValue string|number|boolean|string[]|{ role: string, min: integer, max: integer }
-        ---@type table<string, NpcRoleStatValue>
-        local own = {}
-        for k, v in pairs(stats --[[@as table<string, NpcRoleStatValue>]]) do own[k] = v end
-        for k, v in pairs(overrides --[[@as table<string, NpcRoleStatValue>]]) do own[k] = v end
-        stats = own --[[@as NpcRoleStats]]
+        ---@param a NpcRoleStats
+        ---@param b NpcRoleStats
+        ---@return NpcRoleStats
+        local function mergeStats(a, b)
+            ---@generic T
+            ---@param bv T|nil
+            ---@param av T|nil
+            ---@return T|nil
+            local function pick(bv, av)
+                if bv ~= nil then return bv end
+                return av
+            end
+            return {
+                faction = pick(b.faction, a.faction),
+                sizeClass = pick(b.sizeClass, a.sizeClass),
+                maxHealth = pick(b.maxHealth, a.maxHealth),
+                maxShield = pick(b.maxShield, a.maxShield),
+                shieldRegen = pick(b.shieldRegen, a.shieldRegen),
+                armor = pick(b.armor, a.armor),
+                archetype = pick(b.archetype, a.archetype),
+                offenseTier = pick(b.offenseTier, a.offenseTier),
+                hull = pick(b.hull, a.hull),
+                sensor = pick(b.sensor, a.sensor),
+                maxSpeed = pick(b.maxSpeed, a.maxSpeed),
+                accel = pick(b.accel, a.accel),
+                turnRate = pick(b.turnRate, a.turnRate),
+                escorts = pick(b.escorts, a.escorts),
+                stops = pick(b.stops, a.stops),
+                armed = pick(b.armed, a.armed),
+                gunship = pick(b.gunship, a.gunship),
+                job = pick(b.job, a.job),
+                cargo = pick(b.cargo, a.cargo),
+                cargoCapacity = pick(b.cargoCapacity, a.cargoCapacity),
+                label = pick(b.label, a.label),
+                weapon = pick(b.weapon, a.weapon),
+                flee = pick(b.flee, a.flee),
+                fleeFrom = pick(b.fleeFrom, a.fleeFrom),
+                engage = pick(b.engage, a.engage),
+                bounty = pick(b.bounty, a.bounty),
+                range = pick(b.range, a.range),
+                detectRange = pick(b.detectRange, a.detectRange),
+                leash = pick(b.leash, a.leash),
+                fireRange = pick(b.fireRange, a.fireRange),
+                orbitRange = pick(b.orbitRange, a.orbitRange),
+                fleeRange = pick(b.fleeRange, a.fleeRange),
+                speed = pick(b.speed, a.speed),
+                drag = pick(b.drag, a.drag),
+                patrol = pick(b.patrol, a.patrol),
+                patrolRange = pick(b.patrolRange, a.patrolRange),
+                mine = pick(b.mine, a.mine),
+                trade = pick(b.trade, a.trade),
+                work = pick(b.work, a.work),
+                pirate = pick(b.pirate, a.pirate),
+                security = pick(b.security, a.security),
+                scale = pick(b.scale, a.scale),
+                thrusterScale = pick(b.thrusterScale, a.thrusterScale),
+                color = pick(b.color, a.color),
+                fleeThreshold = pick(b.fleeThreshold, a.fleeThreshold),
+                aggroRange = pick(b.aggroRange, a.aggroRange),
+                pursueRange = pick(b.pursueRange, a.pursueRange),
+                idleMin = pick(b.idleMin, a.idleMin),
+                idleMax = pick(b.idleMax, a.idleMax),
+                dockTime = pick(b.dockTime, a.dockTime),
+            }
+        end
+        stats = mergeStats(stats, overrides)
     end
     -- The role names a kind; the ship is that kind's faction here (the
     -- realm or the clan of this system), unless the caller names a realm or clan
@@ -1146,8 +1215,15 @@ function NpcSystem:spawn(role, position, seed, overrides)
     local ok, result = pcall(function()
         -- How tough it is as spawned (a bounty target's or warlord's
         -- overrides included): what its wreck may hold depends on it
-        local record = { faction = faction, role = role,
-            toughness = (stats.maxHealth or 0) + (stats.maxShield or 0) }
+        local toughness = (stats.maxHealth or 0) + (stats.maxShield or 0)
+        ---@type ConstructHandle
+        local handle
+        ---@type Entity
+        local entity
+        ---@type RigidBody
+        local body
+        ---@type WeaponBattery|nil
+        local battery = nil
         if stats.gunship then
             local construction = ArmedShipBuilder:build(gunshipRecipe(seed, role, stats), {
                 constructManager = game.constructManager,
@@ -1159,18 +1235,18 @@ function NpcSystem:spawn(role, position, seed, overrides)
                 },
             })
             construction.shipBody:setCollidable(true)
-            record.handle = construction.shipHandle
-            record.entity = construction.ship
-            record.body = construction.shipBody
-            record.entity:add(ConstructComponents.Targetable(faction, sizeClass))
-            record.battery = game.weaponCombat:addBattery(WeaponBattery(construction, {
+            handle = construction.shipHandle
+            entity = construction.ship
+            body = construction.shipBody
+            entity:add(ConstructComponents.Targetable(faction, sizeClass))
+            battery = game.weaponCombat:addBattery(WeaponBattery(construction, {
                 name = (stats.label or role) .. " " .. self.spawnCount,
                 aiActive = true,
                 team = faction,
                 hostileTeams = Factions.hostileTeams(faction),
             }))
         else
-            record.handle = game.constructManager:createTarget({
+            handle = game.constructManager:createTarget({
                 seed = seed,
                 shipType = Enums.ShipType.Basic,
                 hull = stats.hull,
@@ -1188,21 +1264,43 @@ function NpcSystem:spawn(role, position, seed, overrides)
                 sizeClass = sizeClass,
                 team = faction,
             })
-            record.entity = record.handle.root
-            record.body = record.handle.rigidBody
+            entity = handle.root
+            body = handle.rigidBody
         end
         -- Unified post-spawn component attachment across all NPC archetypes
         -- (gunships, traders, miners, haulers).
-        if not record.entity:get(ConstructComponents.ShipFlightControl) then
-            record.entity:add(ConstructComponents.ShipFlightControl())
+        if not entity:get(ConstructComponents.ShipFlightControl) then
+            entity:add(ConstructComponents.ShipFlightControl())
         end
-        record.pilot = NpcComponents.Pilot(faction, stats)
-        record.entity:add(record.pilot)
-        record.cargo = { count = 0, capacity = stats.cargo or 10 }
-        -- What a hauler carries (Config.game.manifests): what its wreck drops
-        -- (a trader's is the freight it is given: Freight, bringImports)
-        record.manifest = require("Modules.Economy.Managers.Manifests").roll(role, self.rng)
-        ---@cast record NpcRecord
+        local pilot = NpcComponents.Pilot(faction, stats)
+        entity:add(pilot)
+        local r, g, b = Factions.color(faction)
+        local label = stats.label and Factions.shipLabel(faction, stats.label, (tostring(seed):gsub("%a+$", ""))) or Factions.name(faction)
+        ---@type WorldLabel
+        local labelEntry = {
+            entity = entity,
+            label = label,
+            color = { r, g, b },
+            category = "npc",
+        }
+        ---@type NpcRecord
+        local record = {
+            faction = faction,
+            role = role,
+            toughness = toughness,
+            handle = handle,
+            entity = entity,
+            body = body,
+            battery = battery,
+            pilot = pilot,
+            cargo = { count = 0, capacity = stats.cargo or 10 },
+            -- What a hauler carries (Config.game.manifests): what its wreck drops
+            -- (a trader's is the freight it is given: Freight, bringImports)
+            manifest = require("Modules.Economy.Managers.Manifests").roll(role, self.rng),
+            label = label,
+            labelEntry = labelEntry,
+        }
+        labelEntry.npcRecord = record
         record.lifecycle = createLifecycle(record)
         return record
     end)
@@ -1213,15 +1311,6 @@ function NpcSystem:spawn(role, position, seed, overrides)
 
     local record = result
     self.spawnCount = self.spawnCount + 1
-    local r, g, b = Factions.color(faction)
-    record.label = stats.label and Factions.shipLabel(faction, stats.label, (tostring(seed):gsub("%a+$", ""))) or Factions.name(faction)
-    record.labelEntry = {
-        entity = record.entity,
-        label = record.label,
-        color = { r, g, b },
-        npcRecord = record,
-        category = "npc",
-    }
     table.insert(game.labeledEntities, record.labelEntry)
     table.insert(self.records, record)
     self.byEntity[record.entity] = record

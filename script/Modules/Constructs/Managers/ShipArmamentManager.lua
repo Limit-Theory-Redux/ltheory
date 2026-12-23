@@ -44,12 +44,25 @@ local ShipArmamentManager = Class("ShipArmamentManager", function(self)
     self.turretGenerator = TurretLoadoutGenerator
 end)
 
+---@class (exact) WeaponTrackingComponentConfig
+---@field moduleRef? ProceduralContentRef
+---@field moduleStats? table<string, number>
+
+---@class (exact) WeaponControlArgs
+---@field mode? integer
+---@field sequence? string[]
+---@field active? boolean
+
+---@class (exact) WeaponTargetingArgs
+---@field range? number
+---@field autoAcquireEnabled? boolean
+
 ---@class (exact) ArmamentHandle
 ---@field mounts DiscoveredHullMount[]
 ---@field mountIds string[]
 ---@field loadout ResolvedLoadoutEntry[]
 ---@field loadoutByMount table<string, ResolvedLoadoutEntry>
----@field rawLoadoutByMount table<string, unknown>
+---@field rawLoadoutByMount table<string, LoadoutEntry>
 ---@field turrets WeaponMount[]
 ---@field turretsById table<string, WeaponMount>
 ---@field control WeaponControlComponent
@@ -113,7 +126,7 @@ end
 ---@param shipHandle ConstructHandle
 ---@param mounts DiscoveredHullMount[]
 ---@param plan LoadoutPlan
----@param args { mountPlacement?: { clearanceMultiplier?: number, minimumClearanceFraction?: number }, trackingModule?: { ref: ProceduralContentRef, stats?: table<string, number> }, trackingComponent?: table<string, unknown>|false, control?: table<string, unknown>, capacitors?: table<string, unknown>|false, targeting?: table<string, unknown>|false, defaultWeapon?: WeaponDefinition }|nil
+---@param args { mountPlacement?: { clearanceMultiplier?: number, minimumClearanceFraction?: number }, trackingModule?: { ref: ProceduralContentRef, stats?: table<string, number> }, trackingComponent?: WeaponTrackingComponentConfig|false, control?: WeaponControlArgs, capacitors?: ArmedShipCapacitorsConfig|false, targeting?: WeaponTargetingArgs|false, defaultWeapon?: WeaponDefinition }|nil
 ---@return ArmamentHandle
 function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
     assert(type(shipHandle) == "table" and shipHandle.root,

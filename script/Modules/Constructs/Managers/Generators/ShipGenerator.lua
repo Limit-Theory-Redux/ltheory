@@ -142,7 +142,7 @@ end
 ---@field sockets ShipMountSocket[]|nil weapon mount sockets
 ---@field engines { x: number, y: number, z: number, radius?: number }[]|nil engine placements
 ---@field lamps { x: number, y: number, z: number, size?: number, r?: number, g?: number, b?: number }[]|nil where its glowing parts light the hull (ShipModels.lampsOf)
----@field generator table<string, unknown>|nil generation metadata
+---@field generator ShipGenerationMetadata|nil generation metadata
 ---@field dimensions { length?: number, beam?: number, height?: number }|nil
 
 --- A generator's result as the mesh, its render parts (a single part in the

@@ -470,11 +470,11 @@ function PlayerStations:anchors(game)
     -- Along each belt, around the star
     ---@type { x: number, y: number, z: number }|Position
     local starPos = placeOf(game.starEntity) or { x = 0, y = 0, z = 0 }
-    local sx, sy, sz = starPos.x --[[@as number]], starPos.y --[[@as number]], starPos.z --[[@as number]]
+    local sx, sy, sz = starPos.x or 0, starPos.y or 0, starPos.z or 0
     local CelestialComponents = require("Modules.CelestialObjects.Components")
     for beltIndex, belt in ipairs(game.beltEntities or {}) do
-        local beltCmp = belt:isValid() and belt:get(CelestialComponents.AsteroidBelt)
-        local ring = beltCmp and (beltCmp:getOrbitRadius() --[[@as number|nil]])
+        local beltCmp = belt:isValid() and belt:get(CelestialComponents.AsteroidBelt) or nil
+        local ring = beltCmp and beltCmp:getOrbitRadius() or nil
         if ring and ring > 0 then
             for slot = 1, cfg.beltSlots do
                 local angle = (slot - 1) * 2 * math.pi / cfg.beltSlots

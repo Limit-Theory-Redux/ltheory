@@ -16,7 +16,7 @@ local Items = require("Shared.Registries.Items")
 ---@class (exact) Manifests
 ---@field plunderBonus fun(station: StationEntity|nil): number, number
 ---@field roll fun(role: string, rng: RNG, bonusBudget?: number): ItemStack[]|nil
----@field carried fun(record: NpcRecord): ItemStack[]
+---@field carried fun(record: NpcContact): ItemStack[]
 ---@field survivors fun(record: NpcRecord, rng: RNG): ItemStack[]
 ---@field merge fun(into: ItemStack[], stacks: ItemStack[])
 ---@field unload fun(station: Entity, stacks: ItemStack[]|nil): number
@@ -137,7 +137,7 @@ function Manifests.roll(role, rng, bonusBudget)
 end
 
 --- Everything a ship is carrying: its manifest, its ore and its plunder.
----@param record NpcRecord an NPC's record
+---@param record NpcContact an NPC's or player contact's record
 ---@return ItemStack[]
 function Manifests.carried(record)
     ---@type table<integer, integer>

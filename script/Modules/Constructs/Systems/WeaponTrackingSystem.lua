@@ -507,6 +507,9 @@ function WeaponTrackingSystem:solveIntercept(
     }
 end
 
+---@class (exact) TrackingPickCache
+---@field triangleIndex? integer
+
 ---@param state WeaponBattery
 ---@param sourcePosition Position
 ---@param targetPosition Position
@@ -514,7 +517,7 @@ end
 ---@param seed GameSeed
 ---@param time number
 ---@param surfaceOverride TargetSurface|nil
----@param _cache table<string, unknown>|nil
+---@param _cache TrackingPickCache|nil
 ---@param outSample TargetPointSample|nil optional scratch sample table reused in place
 ---@param outWorldPoint Position|nil optional scratch world Position reused in place
 ---@return Position worldPoint, Vec3f|nil localPoint, TargetPointSample|nil sample
@@ -567,7 +570,7 @@ end
 ---The table where a mount keeps its pick of the target's triangles (`WeaponSystem:sampleTargetPoint`).
 ---@param state WeaponBattery
 ---@param mountId string
----@return table<string, unknown>
+---@return TrackingPickCache
 function WeaponTrackingSystem:pickCacheOf(state, mountId)
     state.trackingPickByMount = state.trackingPickByMount or {}
     local cache = state.trackingPickByMount[mountId]

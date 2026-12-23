@@ -411,7 +411,7 @@ end
 ---@field id? integer
 ---@field archetype? string
 ---@field dimensions? { length?: number, beam?: number, height?: number }
----@field mountDecks? table<string, unknown>
+---@field mountDecks? CapitalHullMountDecks
 ---@field material? MaterialInstance
 ---@field variantKey? string
 ---@field faction? string

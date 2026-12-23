@@ -56,7 +56,7 @@ end
 ---@return ShipInsurancePolicy|nil
 function ShipInsurance:policyFor(shipId)
     if not shipId then return nil end
-    return self.policies[shipId] --[[@as ShipInsurancePolicy|nil]]
+    return self.policies[shipId]
 end
 
 --- What cover costs for a ship.

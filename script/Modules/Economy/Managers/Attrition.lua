@@ -357,7 +357,7 @@ end
 ---@param shippedIn boolean|nil
 ---@return AttritionOrder
 local function close(self, index, shippedIn)
-    local order = table.remove(self.orders, index) --[[@as AttritionOrder]]
+    local order = assert(table.remove(self.orders, index))
     for itemId, units in pairs(order.needs) do
         removeWanted(self, order.station, itemId, units)
     end

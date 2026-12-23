@@ -75,6 +75,20 @@ local Component = require("Core.ECS.Component")
 ---@field idleMax? number
 ---@field dockTime? number
 
+---@param self PilotComponent
+---@param faction string
+---@param stats NpcRoleStats
+local function initPilotComponent(self, faction, stats)
+    self:setComponentName("NPCPilot")
+    self.faction = faction
+    self.stats = stats -- Config.game.npc.roles[role]
+    self.actions = {}
+    self.velocity = { x = 0, y = 0, z = 0 }
+    self.goal = nil
+    self.job = nil
+    self.leaving = false -- flew out through a gate: NpcSystem removes it
+end
+
 ---@class (exact) PilotComponent: Component
 ---@field faction string
 ---@field stats NpcRoleStats
@@ -86,20 +100,9 @@ local Component = require("Core.ECS.Component")
 ---@field job NpcAction|nil
 ---@field leaving boolean
 ---@field docked StationDock|nil where it is docked (NpcSystem:dock)
+---@overload fun(self: PilotComponent, faction: string, stats: NpcRoleStats): PilotComponent
 ---@overload fun(faction: string, stats: NpcRoleStats): PilotComponent
-local PilotComponent = Subclass("PilotComponent", Component, function(self, faction, stats)
-    ---@cast self PilotComponent
-    ---@cast faction string
-    ---@cast stats NpcRoleStats
-    self:setComponentName("NPCPilot")
-    self.faction = faction
-    self.stats = stats -- Config.game.npc.roles[role]
-    self.actions = {}
-    self.velocity = { x = 0, y = 0, z = 0 }
-    self.goal = nil
-    self.job = nil
-    self.leaving = false -- flew out through a gate: NpcSystem removes it
-end)
+local PilotComponent = Subclass("PilotComponent", Component, initPilotComponent)
 
 ---@return string
 function PilotComponent:getFaction()

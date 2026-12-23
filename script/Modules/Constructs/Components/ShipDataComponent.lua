@@ -23,6 +23,14 @@ local Component = require("Core.ECS.Component")
 ---@field footprintRadius? number
 ---@field forwardClearance? number
 
+---@class (exact) ShipGenerationMetadata
+---@field id? string
+---@field version? integer
+---@field seed? GameSeed
+---@field archetype? string
+---@field dimensions? { length?: number, beam?: number, height?: number }
+---@field socketCount? integer
+
 ---@class (exact) ShipDataComponent: Component
 ---@field _shipType ShipType
 ---@field _hull integer|nil hull variant the mesh was made from
@@ -32,7 +40,7 @@ local Component = require("Core.ECS.Component")
 ---@field _generatedMountSockets ShipMountSocket[]
 ---@field _generatedEngines HullEnginePoint[]
 ---@field _generatedLamps HullLampPoint[]
----@field _generationMetadata table<string, unknown>|nil
+---@field _generationMetadata ShipGenerationMetadata|nil
 ---@overload fun(self: ShipDataComponent, shipType: ShipType, hull: integer|nil): ShipDataComponent subclass internal
 ---@overload fun(shipType: ShipType, hull: integer|nil): ShipDataComponent subclass external
 local ShipDataComponent = Subclass("ShipDataComponent", Component, function(
@@ -81,7 +89,7 @@ function ShipDataComponent:setClass(v) self._class = v end
 function ShipDataComponent:setGeneratedMesh(v) self._generatedMesh = v end
 ---@param v ShipMountSocket[]|nil
 function ShipDataComponent:setGeneratedMountSockets(v) self._generatedMountSockets = v or {} end
----@param v table<string, unknown>|nil
+---@param v ShipGenerationMetadata|nil
 function ShipDataComponent:setGenerationMetadata(v) self._generationMetadata = v end
 ---@param v HullEnginePoint[]|nil
 function ShipDataComponent:setGeneratedEngines(v) self._generatedEngines = v or {} end

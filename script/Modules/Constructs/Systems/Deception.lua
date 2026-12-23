@@ -20,7 +20,7 @@ local Units = require("Shared.Units")
 ---@field masked fun(game: Meridian): boolean
 ---@field signature fun(game: Meridian): number
 ---@field sensorScale fun(game: Meridian): number
----@field silencedScale fun(record: NpcRecord|nil): number
+---@field silencedScale fun(record: NpcContact|nil): number
 ---@field hushed fun(game: Meridian|nil, pos: NpcPoint): boolean
 ---@field tethered fun(game: Meridian): NpcRecord|nil
 ---@field revealed fun(game: Meridian, record: NpcRecord|nil): boolean
@@ -94,7 +94,7 @@ function Deception.sensorScale(game)
 end
 
 --- How far another ship's sensors reach, as a share (Silence Engine).
----@param record NpcRecord|nil
+---@param record NpcContact|nil
 ---@return number
 function Deception.silencedScale(record)
     return record and record.silencedUntil and simTime() < record.silencedUntil and 0.5 or 1

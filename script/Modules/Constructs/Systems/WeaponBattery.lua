@@ -422,7 +422,7 @@ end
 ---@field aimStep integer|nil turns aimed
 ---@field targetPointTime number|nil
 ---@field beamSwayBasisByMount table<string, BeamSwayBasis>|nil
----@field trackingPickByMount table<string, table<string, unknown>>|nil
+---@field trackingPickByMount table<string, TrackingPickCache>|nil
 ---@field trackingPointOptions TargetPointSampleOptions|nil
 ---@field trackingStreams table<string, {seed: number, rng: RNG}>|nil
 ---@field interceptWarm table<string, WeaponInterceptWarm>|nil

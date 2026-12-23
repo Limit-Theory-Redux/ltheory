@@ -15,6 +15,25 @@ local AsteroidOre = require("Shared.Helpers.AsteroidOre")
 --- the rocks `AsteroidFieldSystem` spawns near the player carry as their
 --- `Item`/`Quantity` components: the same rock holds the same ore whichever
 --- way you look at it.
+---@param self MiningField
+local function initMiningField(self)
+    self.rocks = {}
+    -- field entity -> asteroid seed -> rock, for AsteroidOre's yield provider
+    ---@type table<Entity, table<integer, MiningRock>>
+    local rocksByField = {}
+    setmetatable(rocksByField, { __mode = "k" })
+    self.rocksByField = rocksByField
+    -- field entity -> its place in the system's belt list (a rock's key)
+    ---@type table<Entity, integer>
+    local fieldIndex = {}
+    setmetatable(fieldIndex, { __mode = "k" })
+    self.fieldIndex = fieldIndex
+    ---@type integer|nil the system the rocks are in
+    self.systemId = nil
+    ---@type integer the `generation` the rocks were built in
+    self.generation = -1
+end
+
 ---@class (exact) MiningField
 ---@field rocks MiningRock[]
 ---@field rocksByField table<Entity, table<integer, MiningRock>>
@@ -27,18 +46,7 @@ local AsteroidOre = require("Shared.Helpers.AsteroidOre")
 ---@field note fun(rock: MiningRock)
 ---@field recallDeposit fun(rock: MiningRock, key: string, rate: number)
 ---@overload fun(): MiningField
-local MiningField = Class("MiningField", function(self)
-    ---@cast self MiningField
-    self.rocks = {}
-    -- field entity -> asteroid seed -> rock, for AsteroidOre's yield provider
-    self.rocksByField = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, table<integer, MiningRock>>]]
-    -- field entity -> its place in the system's belt list (a rock's key)
-    self.fieldIndex = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, integer>]]
-    ---@type integer|nil the system the rocks are in
-    self.systemId = nil
-    ---@type integer the `generation` the rocks were built in
-    self.generation = -1
-end)
+local MiningField = Class("MiningField", initMiningField)
 
 --- A worked rock of a system the player is not in (or of every system, in a
 --- save): what was left of it and when, so it grows back over the game time
@@ -74,10 +82,7 @@ local function regrown(saved, now)
     return math.min(saved.max, saved.yield + grown)
 end
 
----@class AsteroidDataRecord
----@field rotSeed? integer
----@field scale? number
----@field [string] unknown
+---@alias AsteroidDataRecord BeltAsteroidRecord
 
 ---@class (exact) MiningRock
 ---@field position NpcPoint {x, y, z}
@@ -171,12 +176,14 @@ function MiningField:unstow(belts, systemId, now)
     for key, saved in pairs(stowed) do
         if key:sub(1, #prefix) == prefix then
             local fieldIndex, rotSeed = key:match("^%d+:(%d+):(%d+)$")
-            local belt = belts[tonumber(fieldIndex) or 0]
+            local idxNum = tonumber(fieldIndex)
+            local idx = idxNum and math.floor(idxNum) or nil
+            local belt = idx and belts[idx] or nil
             local left = regrown(saved, now)
             stowed[key] = nil
-            if belt and left < saved.max then
-                local idx = tonumber(fieldIndex) --[[@as integer]]
-                local seedNum = tonumber(rotSeed) --[[@as integer|nil]]
+            if belt and idx and left < saved.max then
+                local seedRaw = tonumber(rotSeed)
+                local seedNum = seedRaw and math.floor(seedRaw) or nil
                 local rock = seedNum and self.rocksByField[belt] and self.rocksByField[belt][seedNum]
                 if not rock and seedNum then
                     -- A rock off the miners' sample: the player was mining it
@@ -217,8 +224,14 @@ function MiningField:build(belts, seed, systemId, now)
     self.systemId = systemId
     self.generation = generation
     self.rocks = {}
-    self.rocksByField = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, table<integer, MiningRock>>]]
-    self.fieldIndex = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, integer>]]
+    ---@type table<Entity, table<integer, MiningRock>>
+    local rocksByField = {}
+    setmetatable(rocksByField, { __mode = "k" })
+    self.rocksByField = rocksByField
+    ---@type table<Entity, integer>
+    local fieldIndex = {}
+    setmetatable(fieldIndex, { __mode = "k" })
+    self.fieldIndex = fieldIndex
     for i, belt in ipairs(belts) do self.fieldIndex[belt] = i end
     local fallbackFields = 0
     -- The rocks of the system that just went are nobody's answer any more:

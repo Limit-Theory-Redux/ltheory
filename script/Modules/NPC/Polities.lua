@@ -1092,9 +1092,9 @@ function Polities:updateDiplomacy(rng)
 
     local stanceChanged = false
     for _, key in ipairs(keys) do
-        local aId, bId = key:match("^([^|]+)|(.+)$")
-        ---@cast aId string|nil
-        ---@cast bId string|nil
+        local rawA, rawB = key:match("^([^|]+)|(.+)$")
+        local aId = type(rawA) == "string" and rawA or nil
+        local bId = type(rawB) == "string" and rawB or nil
         local pa, pb = aId and self.byId[aId] or nil, bId and self.byId[bId] or nil
         local rel = self.diplomacy[key]
         if aId and bId and pa and pb and rel then

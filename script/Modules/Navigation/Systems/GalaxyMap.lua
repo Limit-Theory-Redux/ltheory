@@ -308,7 +308,7 @@ end
 
 --- A system's hostility level (Config.game.hostility.levels), or nil.
 ---@param system GalaxySystem
----@return { name?: string, color?: number[], [string]: unknown }|nil
+---@return NpcHostilityLevel|nil
 local function hostilityOf(system)
     return system.hostility and Config.game.hostility.levels[system.hostility] or nil
 end
@@ -421,7 +421,7 @@ function GalaxyMap:isClaimable(id)
 end
 
 ---@param system GalaxySystem
----@return { name?: string, color?: number[], [string]: unknown }|nil
+---@return NpcHostilityLevel|nil
 function GalaxyMap:hostilityOf(system)
     return system.hostility and Config.game.hostility.levels[system.hostility] or nil
 end

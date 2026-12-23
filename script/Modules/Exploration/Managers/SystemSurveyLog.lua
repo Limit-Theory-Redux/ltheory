@@ -771,79 +771,91 @@ function SystemSurveyLog:snapshot()
     return out
 end
 
+---@param v integer|string|nil
+---@return integer|nil
+local function toOptInt(v)
+    if v == nil then return nil end
+    local n = tonumber(v)
+    return n and math.floor(n) or nil
+end
+
 ---@param data SystemSurveySave|nil
 function SystemSurveyLog:restore(data)
     self.systems = {}
     bumpVersion(self)
     if type(data) ~= "table" then return end
     for sysId, rec in pairs(data) do
-        local id = (tonumber(sysId) or sysId) --[[@as integer]]
-        ---@type table<integer, SystemResourceEntry>
-        local res = {}
-        ---@type table<string, SystemStationEntry>
-        local sts = {}
-        ---@type table<string, boolean>
-        local facs = {}
-        ---@type table<string, SystemAnomalyEntry>
-        local anoms = {}
-        ---@type table<string, SystemSalvageSiteEntry>
-        local salv = {}
-        ---@type table<string, SystemSurveySaleRecord>
-        local sold = {}
-        for itemId, e in pairs(rec.resources or {}) do
-            local iid = (tonumber(itemId) or itemId) --[[@as integer]]
-            res[iid] = { itemId = e.itemId or iid, kind = e.kind or "ore", count = e.count or 0, firstSeen = e.firstSeen or 0 }
-        end
-        for k, s in pairs(rec.stations or {}) do
-            sts[k] = { key = s.key or k, name = s.name or "Station", archetype = s.archetype, faction = s.faction, hideout = s.hideout }
-        end
-        for fid in pairs(rec.factions or {}) do
-            facs[fid] = true
-        end
-        for k, a in pairs(rec.anomalies or {}) do
-            anoms[k] = {
-                key = a.key or k, destId = (tonumber(a.destId) or a.destId) --[[@as integer|nil]], destName = a.destName or "Unknown",
-                destHostility = a.destHostility, firstSeen = a.firstSeen or 0,
-            }
-        end
-        for k, s in pairs(rec.salvageSites or {}) do
-            salv[k] = {
-                key = s.key or k,
-                siteId = (tonumber(s.siteId) or s.siteId) --[[@as integer|nil]],
-                name = s.name or "Salvage Site",
-                archetype = s.archetype,
-                archetypeLabel = s.archetypeLabel,
-                tier = (tonumber(s.tier) or 1) --[[@as integer]],
-                cleared = s.cleared == true,
-                firstSeen = s.firstSeen or 0,
-            }
-        end
-        ---@type SystemSurveyRecord
-        local restoredRec = {
-            visited = rec.visited == true,
-            firstVisited = rec.firstVisited or 0,
-            resources = res,
-            stations = sts,
-            factions = facs,
-            anomalies = anoms,
-            salvageSites = salv,
-            soldTo = sold,
-        }
-        local totalBase = computeBaseTelemetry(restoredRec)
-        for fid, entry in pairs(rec.soldTo or {}) do
-            if type(entry) == "table" then
-                sold[fid] = {
-                    paidBase = math.max(0, math.floor(tonumber(entry.paidBase) or 0)),
-                    lastSoldAt = tonumber(entry.lastSoldAt) or 0,
-                }
-            elseif type(entry) == "number" then
-                sold[fid] = {
-                    paidBase = totalBase,
-                    lastSoldAt = entry,
+        local id = toOptInt(sysId)
+        if id then
+            ---@type table<integer, SystemResourceEntry>
+            local res = {}
+            ---@type table<string, SystemStationEntry>
+            local sts = {}
+            ---@type table<string, boolean>
+            local facs = {}
+            ---@type table<string, SystemAnomalyEntry>
+            local anoms = {}
+            ---@type table<string, SystemSalvageSiteEntry>
+            local salv = {}
+            ---@type table<string, SystemSurveySaleRecord>
+            local sold = {}
+            for itemId, e in pairs(rec.resources or {}) do
+                local iid = toOptInt(itemId)
+                if iid then
+                    res[iid] = { itemId = e.itemId or iid, kind = e.kind or "ore", count = e.count or 0, firstSeen = e.firstSeen or 0 }
+                end
+            end
+            for k, s in pairs(rec.stations or {}) do
+                sts[k] = { key = s.key or k, name = s.name or "Station", archetype = s.archetype, faction = s.faction, hideout = s.hideout }
+            end
+            for fid in pairs(rec.factions or {}) do
+                facs[fid] = true
+            end
+            for k, a in pairs(rec.anomalies or {}) do
+                anoms[k] = {
+                    key = a.key or k, destId = toOptInt(a.destId), destName = a.destName or "Unknown",
+                    destHostility = a.destHostility, firstSeen = a.firstSeen or 0,
                 }
             end
+            for k, s in pairs(rec.salvageSites or {}) do
+                salv[k] = {
+                    key = s.key or k,
+                    siteId = toOptInt(s.siteId),
+                    name = s.name or "Salvage Site",
+                    archetype = s.archetype,
+                    archetypeLabel = s.archetypeLabel,
+                    tier = toOptInt(s.tier) or 1,
+                    cleared = s.cleared == true,
+                    firstSeen = s.firstSeen or 0,
+                }
+            end
+            ---@type SystemSurveyRecord
+            local restoredRec = {
+                visited = rec.visited == true,
+                firstVisited = rec.firstVisited or 0,
+                resources = res,
+                stations = sts,
+                factions = facs,
+                anomalies = anoms,
+                salvageSites = salv,
+                soldTo = sold,
+            }
+            local totalBase = computeBaseTelemetry(restoredRec)
+            for fid, entry in pairs(rec.soldTo or {}) do
+                if type(entry) == "table" then
+                    sold[fid] = {
+                        paidBase = math.max(0, math.floor(tonumber(entry.paidBase) or 0)),
+                        lastSoldAt = tonumber(entry.lastSoldAt) or 0,
+                    }
+                elseif type(entry) == "number" then
+                    sold[fid] = {
+                        paidBase = totalBase,
+                        lastSoldAt = entry,
+                    }
+                end
+            end
+            self.systems[id] = restoredRec
         end
-        self.systems[id] = restoredRec
     end
 end
 

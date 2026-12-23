@@ -191,7 +191,9 @@ local beamShader
 local BeamDrawBlock
 ---@type Mesh
 local gasSphereMesh
-local gasZonesByEntity = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, ResourceZone>]]
+---@type table<Entity, ResourceZone>
+local gasZonesByEntity = {}
+setmetatable(gasZonesByEntity, { __mode = "k" })
 
 --- Torn rifts are numbered from here, clear of a system's own zones.
 local TORN_ID = 1000

@@ -178,17 +178,20 @@ function ProductionSystem:assign(station, rng, allowHullworks, oreIds, archetype
     local budgetMult = profile.budgetMult or ((archetype == "shipyard") and 2.5 or 1.0)
     local Class = ProductionDefinition.Class
 
-    ---@type { recipe: ProductionDefinition, opts: { flex?: boolean }|nil }[]
+    ---@class (exact) ProductionRecipeOpts
+    ---@field flex? boolean
+
+    ---@type { recipe: ProductionDefinition, opts: ProductionRecipeOpts|nil }[]
     local recipes = {}
     ---@type table<integer, boolean>
     local seen = {}
     ---@param recipe ProductionDefinition|nil
-    ---@param opts { flex?: boolean }|nil
+    ---@param opts ProductionRecipeOpts|nil
     ---@return boolean
     local function addUnique(recipe, opts)
         if recipe and not seen[recipe.id] then
             seen[recipe.id] = true
-            recipes[#recipes + 1] = { recipe = recipe, opts = opts --[[@as { flex?: boolean }|nil]] }
+            recipes[#recipes + 1] = { recipe = recipe, opts = opts }
             return true
         end
         return false
@@ -318,13 +321,14 @@ function ProductionSystem:assign(station, rng, allowHullworks, oreIds, archetype
 
     local cmp = station:get(Economy.Production)
     if not cmp then
-        cmp = assert(station:add(Economy.Production()))
+        local created = Economy.Production()
+        station:add(created)
+        cmp = created
     end
     for _, entry in ipairs(recipes) do
         cmp:addRecipe(entry.recipe.id, entry.opts)
     end
     StationTradeSystem:invalidate(station)
-    ---@cast cmp ProductionComponent
     return cmp
 end
 

@@ -197,7 +197,9 @@ end
 ---@param itemId integer
 ---@param now number|nil
 function StockComponent:clampHot(itemId, now)
-    local lots = self.hot and self.hot[itemId] --[[@as { units: integer, coolsAt: number }[]|nil]]
+    local hot = self.hot
+    if not hot then return end
+    local lots = hot[itemId]
     if not lots then return end
     if now then
         for i = #lots, 1, -1 do
@@ -249,7 +251,8 @@ end
 ---@param now number the game clock
 function StockComponent:removeHotFirst(itemId, units, now)
     local hot = self:hotCount(itemId, now)
-    local lots = self.hot and self.hot[itemId] --[[@as { units: integer, coolsAt: number }[]|nil]]
+    local hotMap = self.hot
+    local lots = hotMap and hotMap[itemId] or nil
     local hotTaken = math.min(units, hot)
     -- The hot lots shrink first (furthest from cooling first) ...
     ---@type integer
@@ -288,7 +291,9 @@ function StockComponent:moveTo(to, itemId, units, now)
     local going = {}
     ---@type integer
     local left = units
-    local lots = (self.hot and self.hot[itemId] or {}) --[[@as { units: integer, coolsAt: number }[] ]]
+    local hotMap = self.hot
+    ---@type { units: integer, coolsAt: number }[]
+    local lots = hotMap and hotMap[itemId] or {}
     for i = #lots, 1, -1 do
         if left <= 0 then break end
         ---@type integer

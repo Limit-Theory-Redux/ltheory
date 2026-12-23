@@ -132,8 +132,10 @@ function StationEquity:value(game, key)
             end
             ---@type number
             local targetVal = 0
-            for id, units in pairs(ledger.target --[[@as table<integer, number>]]) do
-                targetVal = targetVal + units * priceOf(id)
+            if ledger.target then
+                for id, units in pairs(ledger.target) do
+                    targetVal = targetVal + units * priceOf(id)
+                end
             end
             total = stockVal + targetVal
         end
@@ -265,7 +267,7 @@ end
 --- labour), or why it cannot be funded.
 ---@param game Meridian
 ---@param key string
----@return { plan: { name?: string, kind?: string, label?: string, room?: unknown, bill: { [1]: string, [2]: integer }[] }, cost: integer, shares: number }|nil, string|nil
+---@return { plan: { name?: string, kind?: string, label?: string, room?: number, bill: { [1]: string, [2]: integer }[] }, cost: integer, shares: number }|nil, string|nil
 function StationEquity:investQuote(game, key)
     local left, why = self:canBuy(game, key)
     if left <= 0 and why ~= "you hold it all" and why ~= "a capital's majority is not for sale" then return nil, why end

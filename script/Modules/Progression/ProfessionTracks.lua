@@ -1,4 +1,5 @@
 local Toml = require("Shared.Data.Toml")
+local Fields = require("Shared.Data.Fields")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
 
 --- Profession Progression Tracks (res/data/professions.toml).
@@ -21,6 +22,7 @@ local ProfessionTracks = {
 ---@field name string
 ---@field color number[]|nil { r, g, b }
 ---@field description string|nil
+---@field perk_stat string|nil the stat affected by this profession's perk
 ---@field perk_step number|nil the bonus each rank adds (0.05: +5%)
 ---@field perk_label string|nil a format for the bonus, its percent the %d
 
@@ -57,16 +59,44 @@ local cfgCache = nil
 ---@return ProfessionConfig
 local function loadCfg()
     if cfgCache then return cfgCache end
-    local raw = Toml.load("professions.toml")
-    local ranks = (raw.ranks --[[@as ProfessionRank[]|nil]]) or {
-        { rank = 1, title = "Novice", xp = 0 },
-        { rank = 2, title = "Specialist", xp = 100 },
-        { rank = 3, title = "Veteran", xp = 350 },
-        { rank = 4, title = "Master", xp = 900 },
-        { rank = 5, title = "Legend", xp = 2000 },
-    }
+    local raw = Fields.of(Toml.load("professions.toml"), "professions.toml")
+    local rankSubs = raw:optSubList("ranks", "rank")
+    ---@type ProfessionRank[]
+    local ranks = {}
+    if rankSubs then
+        for _, rf in ipairs(rankSubs) do
+            ranks[#ranks + 1] = {
+                rank = rf:int("rank", 1),
+                title = rf:str("title"),
+                xp = rf:num("xp", 0),
+            }
+        end
+    else
+        ranks = {
+            { rank = 1, title = "Novice", xp = 0 },
+            { rank = 2, title = "Specialist", xp = 100 },
+            { rank = 3, title = "Veteran", xp = 350 },
+            { rank = 4, title = "Master", xp = 900 },
+            { rank = 5, title = "Legend", xp = 2000 },
+        }
+    end
     table.sort(ranks, function(a, b) return (a.rank or 0) < (b.rank or 0) end)
-    local tracks = (raw.tracks --[[@as ProfessionTrack[]|nil]]) or {} ---@type ProfessionTrack[]
+    local trackSubs = raw:optSubList("tracks", "track")
+    ---@type ProfessionTrack[]
+    local tracks = {}
+    if trackSubs then
+        for _, tf in ipairs(trackSubs) do
+            tracks[#tracks + 1] = {
+                id = tf:str("id"),
+                name = tf:str("name"),
+                color = tf:optNumList("color"),
+                description = tf:optStr("description"),
+                perk_stat = tf:optStr("perk_stat"),
+                perk_step = tf:optNum("perk_step"),
+                perk_label = tf:optStr("perk_label"),
+            }
+        end
+    end
     local byId = {} ---@type table<string, ProfessionTrack>
     for _, t in ipairs(tracks) do byId[t.id] = t end
     cfgCache = { ranks = ranks, tracks = tracks, byId = byId }

@@ -80,7 +80,7 @@ local SystemOverview = {
 ---@field typeLabel string|nil what the Type column shows instead of `kind` (a planet's class)
 ---@field about string|nil a line about it (a planet's class)
 ---@field category string "celestial", "station", "gate", "ship" or "asteroid"
----@field distance number to its surface, in game units
+---@field distance number|nil to its surface, in game units (set by add() during refresh)
 ---@field radius number
 ---@field color number[]|nil { r, g, b } for the name, where it has one (ships: faction)
 ---@field hostile boolean|nil a ship whose faction is hostile to the player
@@ -443,12 +443,11 @@ function SystemOverview:refresh(game)
         return
     end
 
-    ---@param entry { entity: Entity, name: string, kind: string, category: string, radius?: number, distance?: number }
+    ---@param entry OverviewEntry
     ---@param pos Position|nil
     local function add(entry, pos)
         if not pos then return end
         entry.distance = math.max(0, distanceBetween(here, pos) - (entry.radius or 0))
-        ---@cast entry OverviewEntry
         entries[#entries + 1] = entry
         counts[entry.category] = counts[entry.category] + 1
     end

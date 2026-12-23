@@ -390,7 +390,7 @@ function TradeDeliver:onUpdate(npc, ctx, _dt)
         local buyPrice = cargo.buyPrice or math.floor(sellPrice * 0.85)
         local spread = math.max(1, sellPrice - buyPrice)
         local kc = PlayerForces.configOf(unit.kind)
-        local maxProfit = (kc and kc.profitPerCycle --[[@as number|nil]]) or 2400
+        local maxProfit = (kc and kc.profitPerCycle) or 2400
         local profit = math.max(1, math.min(math.floor(maxProfit), math.floor(spread * units)))
         local now = nowOf(ctx)
         PlayerWallet:add(profit, unit.name .. " trade profit")
@@ -674,7 +674,7 @@ local function pickFallbackProfitRun(npc, ctx, unit, npcDocks, outposts)
     local idx = ctx.rng and ctx.rng:getInt(1, topN) or 1
     local pick = candidates[idx]
     local kc = PlayerForces.configOf(unit.kind)
-    local budget = (kc and kc.supplyBudget --[[@as number|nil]]) or 4500
+    local budget = (kc and kc.supplyBudget) or 4500
     local cap = ensureCargo(npc).capacity or 32
     local qty = math.max(1, math.min(cap, math.floor(pick.srcUnits * 0.4), math.floor(budget / math.max(1, pick.srcPrice))))
     pick.qty = qty
@@ -762,7 +762,7 @@ local function pickHarvestTarget(npc, ctx, unit)
     if zonesMod and zonesMod.zones then
         for _, z in ipairs(zonesMod.zones) do
             if z.position and (z.remaining or 0) > 0 and z.kind ~= "rift" then
-                local zoneItemName = (z --[[@as { itemName?: string }]]).itemName
+                local zoneItemName = z.primaryItem
                 local def = zoneItemName and Items:getByName(zoneItemName) or pickTierHarvest(h, seed)
                 targets[#targets + 1] = {
                     position = z.position,

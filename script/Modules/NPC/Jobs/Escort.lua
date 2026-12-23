@@ -24,8 +24,7 @@ local LEAD_TIME = 1.0 -- aim for where the charge will be in a second
 ---@param charge NpcContact
 ---@return RigidBody|nil
 local function chargeBody(charge)
-    local rec = charge --[[@as NpcRecord]]
-    if rec.body then return rec.body end
+    if charge.body then return charge.body end
     local entity = charge.entity
     if not entity or not entity:isValid() then return nil end
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
@@ -69,9 +68,8 @@ function Escort:onUpdate(npc, ctx, _dt)
     local pos = body:getPos()
     local rot = body:getRot()
     local offset = rot:mulV(Vec3f(self.slot.x, self.slot.y, self.slot.z))
-    local rec = charge --[[@as NpcRecord]]
     ---@type { x: number, y: number, z: number }
-    local v = (rec.pilot and rec.pilot.velocity)
+    local v = (charge.pilot and charge.pilot.velocity)
         or (body.getVelocity and body:getVelocity())
         or { x = 0, y = 0, z = 0 }
     npc.pilot:setGoal({

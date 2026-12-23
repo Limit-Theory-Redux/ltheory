@@ -153,10 +153,10 @@ end
 ---@field mountPlacement? { clearanceMultiplier?: number, minimumClearanceFraction?: number }
 ---@field proceduralWeapons? ProceduralWeaponRecipeEntry[]
 ---@field tracking? TrackingModuleGeneratorArgs|false
----@field trackingComponent? table<string, unknown>|false
----@field control? table<string, unknown>
+---@field trackingComponent? WeaponTrackingComponentConfig|false
+---@field control? WeaponControlArgs
 ---@field capacitors? ArmedShipCapacitorsConfig|false
----@field targeting? table<string, unknown>|false
+---@field targeting? WeaponTargetingArgs|false
 ---@field loadout? LoadoutEntry[]
 ---@field loadoutPolicy? LoadoutPolicy
 ---@field defaultWeapon? LoadoutEntry

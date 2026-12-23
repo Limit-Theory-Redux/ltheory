@@ -22,10 +22,21 @@ local LASER_BY_FACTION = {
     pirate   = { key = ProceduralKey.BurstLaser,      base = Weapon.Type.Laser },
 }
 
----@class WeaponSocketSpec
+---@class (exact) WeaponSocketSpec
+---@field pairId? string
+---@field zone? integer
+---@field surfaceBand? integer
 ---@field mountSizeClass? integer
 ---@field mountRole? integer
----@field [string] unknown
+---@field z? number
+---@field xFactor? number
+---@field yOffset? number
+---@field footprintRadius? number
+---@field forwardClearance? number
+---@field clearanceHeight? number
+---@field allowedSizeClasses? string[]
+---@field centerline? boolean
+---@field side? string
 
 --- Whether a socket list has heavy or capital weapon sockets (M/L/C heavy bays).
 ---@param sockets WeaponSocketSpec[]|nil

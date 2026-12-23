@@ -294,13 +294,17 @@ function PlayerBlueprints:restore(data)
     self:reset()
     self.owned = {}
     for id, entry in pairs(data.owned) do
-        local key = (tonumber(id) or id) --[[@as integer]]
-        self.owned[key] = { runs = entry.runs }
+        local n = tonumber(id)
+        if n then
+            self.owned[math.floor(n)] = { runs = entry.runs }
+        end
     end
     self.copies = {}
     for id, runs in pairs(data.copies) do
-        local key = (tonumber(id) or id) --[[@as integer]]
-        self.copies[key] = runs
+        local n = tonumber(id)
+        if n then
+            self.copies[math.floor(n)] = runs
+        end
     end
 end
 

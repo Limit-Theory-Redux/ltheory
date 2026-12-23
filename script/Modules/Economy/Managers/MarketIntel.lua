@@ -44,9 +44,9 @@ local Items = require("Shared.Registries.Items")
 
 ---@class (exact) MarketIntelSpreadRow
 ---@field item ItemDefinition
----@field buyAt { label: string, systemName: string, [string]: unknown }
+---@field buyAt MarketIntelNearbyRow
 ---@field buyPrice number
----@field sellAt { label: string, systemName: string, [string]: unknown }
+---@field sellAt MarketIntelNearbyRow
 ---@field sellPrice number
 ---@field margin number
 ---@field roi number

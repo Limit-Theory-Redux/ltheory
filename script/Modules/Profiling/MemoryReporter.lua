@@ -13,6 +13,9 @@
 local Registry = require('Core.ECS.Registry')
 local Entity   = require('Core.ECS.Entity')
 
+---@class (exact) MemoryReporter
+---@field sample fun()
+---@field update fun(_dt?: number|MemoryReporter)
 local MemoryReporter = {}
 
 local SAMPLE_INTERVAL = 1.0  -- seconds between censuses
@@ -46,17 +49,18 @@ local function censusEntities()
     -- Registry.entities: id -> component-index table (every live entity).
     -- Direct iteration is the only complete entity set; component views
     -- require at least one component type and would miss empty entities.
-    local entities = Registry.entities or {}
-    for id, compIndex in pairs(entities) do
-        local name = tostring(Entity(id)):match("^(%w+)") or "Entity"
-        byClass[name] = (byClass[name] or 0) + 1
+    if Registry.entities then
+        for id, compIndex in pairs(Registry.entities) do
+            local name = tostring(Entity(id)):match("^(%w+)") or "Entity"
+            byClass[name] = (byClass[name] or 0) + 1
 
-        for compType in pairs(compIndex --[[@as table<ComponentType, true>]]) do
-            local t = tostring(compType):lower()
-            if t:find("rigidbody") then rigidBodies = rigidBodies + 1
-            elseif t:find("render") then
-                renders = renders + 1
-            elseif t:find("transform") then transforms = transforms + 1 end
+            for compType in pairs(compIndex) do
+                local t = tostring(compType):lower()
+                if t:find("rigidbody") then rigidBodies = rigidBodies + 1
+                elseif t:find("render") then
+                    renders = renders + 1
+                elseif t:find("transform") then transforms = transforms + 1 end
+            end
         end
     end
 
@@ -101,7 +105,7 @@ end
 --- Per-frame hook: sample on a fixed interval (cheap otherwise).
 --- Uses wall-clock time (Engine:getTime) - sim dt can be 0 (paused/
 --- frame-locked states) and must not stall the census.
----@param _dt number|table<string, unknown> (ignored; kept for call-site compatibility)
+---@param _dt number|MemoryReporter|nil (ignored; kept for call-site compatibility)
 function MemoryReporter.update(_dt)
     if not (Config.game.debug and Config.game.debug.memoryReport) then return end
     local now = Engine:getTime()

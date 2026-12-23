@@ -685,14 +685,14 @@ end
 
 ---@param site SalvageSite|nil
 function SalvageSites:syncPersisted(site)
-    if not site or site.transient then return end
+    if not site or site.transient or not site.key then return end
     ---@type integer[]
     local hulkCharges = {}
     for i, h in ipairs(site.hulks) do hulkCharges[i] = h.charges end
     ---@type boolean[]
     local openedCaches = {}
     for i, c in ipairs(site.caches) do openedCaches[i] = c.opened end
-    self.persisted[site.key --[[@as string]]] = {
+    self.persisted[site.key] = {
         discovered = site.discovered,
         cleared = site.cleared,
         guardsSpawned = site.guardsSpawned,
