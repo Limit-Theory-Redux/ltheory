@@ -1,6 +1,8 @@
 local ffi           = require("ffi")
 local Cache         = require("Render.Cache")
 local Pipelines     = require("Render.Pipelines")
+local PlanetHeight  = require("Modules.CelestialObjects.PlanetHeight")
+local PlanetTerrain = require("Modules.CelestialObjects.PlanetTerrain")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 
 -- The drops drawn round the eye at most, the side of the box they fill (metres), and the height over its sea the
@@ -99,6 +101,39 @@ function PlanetWeather:draw(terrain, time)
     u[11] = time % 600
     u[12], u[13], u[14], u[15] = e[1], e[2], e[3], terrain.pxAngle or 1e-3
     pass:drawMesh(mesh)
+end
+
+---The ground's altitude straight under the eye (planet radii above the sphere, the sea's level over the sea): off its
+---collider patch where the eye is near enough for one, else the middle of the finest tile's altitudes there.
+---@param terrain PlanetTerrain updated this frame
+---@return number|nil nil before any tile there has been read back
+function PlanetWeather.groundUnderEye(terrain)
+    local N, BORDER, TILE = PlanetTerrain.N, PlanetTerrain.BORDER, PlanetTerrain.TILE
+    local e = terrain.eyeLocal
+    if not e or not terrain.maxLevel then return nil end
+    local face, u, v = PlanetHeight.faceOf(e[1], e[2], e[3])
+    local floorAlt = terrain:floorAltitude()
+    local level = terrain.colliderLevel
+    local wide = 2 ^ level
+    local ix, iy = math.min(math.floor(u * wide), wide - 1), math.min(math.floor(v * wide), wide - 1)
+    local bytes = terrain:colliderTile(PlanetTerrain.keyOf(face, level, ix, iy))
+    if bytes then
+        local x, y = (u * wide - ix) * N, (v * wide - iy) * N
+        local i, j = math.min(math.floor(x), N - 1), math.min(math.floor(y), N - 1)
+        local function at(di, dj)
+            bytes:setCursor(8 * ((j + dj + BORDER) * TILE + i + di + BORDER))
+            return math.max(bytes:readF32(), floorAlt)
+        end
+        local fx, fy = x - i, y - j
+        return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy
+    end
+    for l = terrain.maxLevel, 0, -1 do
+        wide = 2 ^ l
+        ix, iy = math.min(math.floor(u * wide), wide - 1), math.min(math.floor(v * wide), wide - 1)
+        local lo, hi = terrain:tileRange(PlanetTerrain.keyOf(face, l, ix, iy))
+        if lo then return math.max(0.5 * (lo + hi), floorAlt) end
+    end
+    return nil
 end
 
 return PlanetWeather

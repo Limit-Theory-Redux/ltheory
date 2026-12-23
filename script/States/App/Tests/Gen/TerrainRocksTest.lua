@@ -5,13 +5,16 @@
 -- - each lies on its patch, and a patch's border holds its neighbours' rocks;
 -- - what stands on a patch stands on the triangles it is drawn as, part way to its parent's (include/terrain_place's
 --   `drawnGround`, by gen/terrain_ground_debug);
--- - placed again, a patch has the same rocks.
+-- - placed again, a patch has the same rocks;
+-- - none lies on molten lava, and none is placed on a patch wholly under the sea;
+-- - once its world's climate map comes, a patch's rocks are placed again, so their snow is that climate's.
 local Application   = require('States.Application')
 local PlanetTerrain = require('Modules.CelestialObjects.PlanetTerrain')
 local TerrainRocks  = require('Modules.CelestialObjects.TerrainRocks')
 local ScaleConfig   = require('Config.Gen.UniverseScaleConfig')
 local Cache         = require('Render.Cache')
 local Pipelines     = require('Render.Pipelines')
+local PlanetMaterials = require('Shared.Rendering.PlanetMaterials')
 local ffi           = require('ffi')
 
 ---@class TerrainRocksTest: Application
@@ -50,9 +53,20 @@ function TerrainRocksTest:check(ok, fmt, ...)
     end
 end
 
+---Places the rocks of all the patches that wait for them; returns how many waited at first.
+local function placeRocks(terrain)
+    terrain.rocks:update(terrain)
+    local waited = terrain.rocks.queue.n
+    while terrain.rocks.queue.n > 0 do
+        terrain:makeRocks()
+        terrain.rocks:update(terrain)
+    end
+    return waited
+end
+
 ---A terrain with its patches round `PLACE` made and their rocks placed.
-local function place(look)
-    local terrain = PlanetTerrain(look, nil)
+local function place(look, material)
+    local terrain = PlanetTerrain(look, material)
     terrain.r = ScaleConfig:earthRadiiToGameUnits(1)
     terrain.maxLevel, terrain.colliderLevel = FINEST_LEVEL, 0
     local wanted = {}
@@ -76,11 +90,7 @@ local function place(look)
     for k, w in ipairs(wanted) do
         terrain.drawn[k] = { tile = terrain.tiles[w.key], level = w.level, face = PLACE.face, near = 0 }
     end
-    terrain.rocks:update(terrain)
-    while terrain.rocks.queue.n > 0 do
-        terrain:makeRocks()
-        terrain.rocks:update(terrain)
-    end
+    placeRocks(terrain)
     return terrain
 end
 
@@ -243,7 +253,29 @@ function TerrainRocksTest:run()
         less, fewer[3], counts[3])
     local c = place(bare)
     self:check(c.rocks.seen.n == 0, "a world without rocks has none")
-    for _, terrain in ipairs({ a, again, b, c }) do terrain:release() end
+
+    -- A lava world whose map lies all at the lowest height: its lava's seas cover it.
+    local molten = world("Molten", 0.3, 0.3)
+    molten.lava = 0.6
+    local params = { hasClimate = 0, climateRelief = 0, season = 0 }
+    local material = { textures = { surface = PlanetMaterials.emptyClimate() }, params = function() return params end }
+    local d = place(molten, material)
+    local onLava = self:count(d)
+    self:check(onLava[1] + onLava[2] + onLava[3] == 0, "no rock lies on molten lava (%d, %d, %d)", onLava[1],
+        onLava[2], onLava[3])
+
+    -- The same world's climate map comes: every patch's rocks once more, and then no more.
+    material.textures.climate, params.hasClimate = PlanetMaterials.emptyClimate(), 1
+    local seen = d.rocks.seen.n
+    local waited = placeRocks(d)
+    self:check(seen > 0 and waited == seen and d.rocks.queue.n == 0,
+        "a climate that comes later places the rocks again: %d of %d patches", waited, seen)
+
+    -- A patch whose highest ground is the sea's level.
+    for _, tile in pairs(a.tiles) do tile.hi = a:floorAltitude() end
+    a.rocks:update(a)
+    self:check(a.rocks.seen.n == 0, "patches under the sea have none (%d seen)", a.rocks.seen.n)
+    for _, terrain in ipairs({ a, again, b, c, d }) do terrain:release() end
 end
 
 function TerrainRocksTest:onInput(data)
@@ -252,7 +284,7 @@ function TerrainRocksTest:onInput(data)
     if self.frame ~= 3 then return end
     self:run()
     Log.Info("TerrainRocksTest: %d checks passed, %d failed", self.passed, self.failed)
-    self:quit()
+    self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 
 return TerrainRocksTest

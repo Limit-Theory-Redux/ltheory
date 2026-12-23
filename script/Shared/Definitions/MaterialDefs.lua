@@ -172,12 +172,6 @@ MaterialType {
         climate = { sampler = Samplers.LinearClamp },
         cloudNoise = { sampler = Samplers.LinearMipRepeat },
     },
-    -- drawUser[0].x: the time of the cloud motion
-    perDraw = function(entity, user)
-        ---@cast entity Entity
-        local motion = entity:get(CelestialComponents.Simulation.CloudMotion)
-        user[0].x = motion and motion:getTime() or 0
-    end,
 }
 
 ---@class Materials

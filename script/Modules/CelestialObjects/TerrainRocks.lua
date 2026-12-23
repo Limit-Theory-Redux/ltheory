@@ -50,8 +50,16 @@ local function slotOf(tile, t)
     if slot and owner[slot] == tile and ownerTier[slot] == t then return slot end
 end
 
--- A slot for `tile`'s rocks of tier `t`: a free one, else the one drawn longest ago (not this frame or the last).
+-- Whether a patch's tile lies wholly under the sea, once its altitudes have been read back.
+local function drowned(terrain, tile)
+    return tile.hi ~= nil and tile.hi <= terrain:floorAltitude()
+end
+
+-- A slot for `tile`'s rocks of tier `t`: its own, else a free one, else the one drawn longest ago (not this frame or
+-- the last).
 local function claimSlot(tile, t)
+    local own = slotOf(tile, t)
+    if own then return own end
     local pick, pickUsed
     for slot = 0, SLOTS - 1 do
         local used = owner[slot] and usedAt[slot] or -1
@@ -154,7 +162,9 @@ end)
 
 TerrainRocks.TIERS = TIERS
 
----Chooses the patches whose rocks are seen from the eye: those the patches drawn this frame are, or lie in.
+---Chooses the patches whose rocks are seen from the eye: those the patches drawn this frame are, or lie in, but for
+---those under the sea. Rocks placed by another climate than its material's now (none before its map was ready) keep
+---that climate's snow until they are placed again.
 ---@param terrain PlanetTerrain updated this frame
 function TerrainRocks:update(terrain)
     tick = tick + 1
@@ -166,13 +176,14 @@ function TerrainRocks:update(terrain)
     if (look.rocks or 0) <= 0 and (look.rocksRough or 0) <= 0 then return end
     local radiusM = terrain.r / ScaleConfig:toGameUnits(1, "planet")
     local drawn = terrain.drawn
+    local climate = terrain:groundClimate()
     for t, tier in ipairs(TIERS) do
         local level = terrain.maxLevel - tier.up
         for k = 1, drawn.n do
             local d = drawn[k]
             local nearM = d.near * radiusM
             if nearM >= tier.far then break end
-            if level >= 0 and d.level >= level then
+            if level >= 0 and d.level >= level and not drowned(terrain, d.tile) then
                 local tile = d.tile
                 local over = 2 ^ (d.level - level)
                 local ix, iy = math.floor(tile.ix / over), math.floor(tile.iy / over)
@@ -189,9 +200,8 @@ function TerrainRocks:update(terrain)
                     s.firstX, s.firstY, s.spacing = -1 + ix * size, -1 + iy * size, size / terrain.N
                     s.dx, s.dy, s.dz = terrain.faceDir(d.face, s.firstX + 0.5 * size, s.firstY + 0.5 * size)
                     local slot = slotOf(at, t)
-                    if slot then
-                        usedAt[slot] = tick
-                    else
+                    if slot then usedAt[slot] = tick end
+                    if not slot or at.rocksClimate[t] ~= climate then
                         queue.n = queue.n + 1
                         queue[queue.n] = s
                     end
@@ -203,7 +213,7 @@ function TerrainRocks:update(terrain)
     self.stats.seen = seen.n
 end
 
----Places the rocks of up to `PER_FRAME` of the patches still without them (after this frame's terrain tiles are
+---Places the rocks of up to `PER_FRAME` of the patches that wait for them (after this frame's terrain tiles are
 ---made), outside any pass.
 ---@param terrain PlanetTerrain
 ---@param terrainAtlas Tex2D
@@ -216,17 +226,20 @@ function TerrainRocks:make(terrain, terrainAtlas)
     local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_rocks')
     self.paramsType = self.paramsType or shader:blockType('Params')
     local mat = terrain.material
-    local climate = mat and mat.textures.climate
+    local climate = terrain:groundClimate()
     local mp = mat and mat:params()
     local pass = Renderer:beginPass(atlasDesc)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
     pass:setInput(0, terrainAtlas:view(), Samplers.Point)
     pass:setInput(1, (climate or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
+    pass:setInput(2, (mat and mat.textures.surface or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
     local split = terrain.split
     for k = 1, math.min(PER_FRAME, queue.n) do
         local s = queue[k]
         local slot = claimSlot(s.tile, s.tier)
         if not slot then break end
+        s.tile.rocksClimate = s.tile.rocksClimate or {}
+        s.tile.rocksClimate[s.tier] = climate
         local tier = TIERS[s.tier]
         local x, y = slotOrigin(slot)
         pass:setViewport(x, y, tier.cells + 2 * BORDER, tier.cells + 2 * BORDER)
@@ -243,26 +256,26 @@ function TerrainRocks:make(terrain, terrainAtlas)
         p.sizes.z, p.sizes.w = look.rocks or 0, math.max(look.rocksRough or 0, look.rocks or 0)
         p.place.x, p.place.y, p.place.w = s.ix % 4096, s.iy % 4096, math.min(4096, 2 ^ s.level)
         p.place.z = (s.face - 1) * 65536 + math.floor(s.ix / 4096) * 256 + math.floor(s.iy / 4096)
-        p.weather.x, p.weather.y = look.ice or 0, climate and mp and mp.hasClimate or 0
+        p.weather.x, p.weather.y = look.ice or 0, climate and 1 or 0
         p.weather.z, p.weather.w = mp and mp.climateRelief or 0, mp and mp.season or 0
         p.seed, p.ocean, p.craters, p.maria = look.seed or 0, look.ocean or 0, look.craters or 0, look.maria or 0
         p.volcanoes, p.dunes, p.lowlands = look.volcanoes or 0, look.dunes or 0, look.lowlands or 0
-        p.earthRadii = look.earthRadii or 1
+        p.earthRadii, p.lava = look.earthRadii or 1, look.lava or 0
         pass:drawFullscreen()
         self.stats.made = self.stats.made + 1
     end
-    for k = 0, 1 do pass:clearInput(k) end
+    for k = 0, 2 do pass:clearInput(k) end
     pass:finish()
     queue.n = 0
 end
 
 ---The rocks of tier `t` on the patch `d` drawn this frame: their slot in the atlas, if they are placed and seen from
----here, how many such patches a side the patch they lie on spans, and `d`'s place in it.
+---here (none under the sea), how many such patches a side the patch they lie on spans, and `d`'s place in it.
 ---@return integer|nil slot, number over, number px, number py
 local function rocksOn(terrain, d, t, radiusM)
     local tier = TIERS[t]
     local above = d.level - (terrain.maxLevel - tier.up)
-    if above < 0 or d.near * radiusM >= tier.far then return nil, 1, 0, 0 end
+    if above < 0 or d.near * radiusM >= tier.far or drowned(terrain, d.tile) then return nil, 1, 0, 0 end
     local over = 2 ^ above
     local ix, iy = math.floor(d.tile.ix / over), math.floor(d.tile.iy / over)
     local tile = over > 1 and terrain.tiles[terrain.keyOf(d.face, d.level - above, ix, iy)] or d.tile
@@ -310,6 +323,7 @@ function TerrainRocks:draw(pass, terrain, terrainAtlas, f, it)
                 -- A salt for their shapes, the same each time they are placed and whichever patch draws them.
                 u[3] = ((d.tile.ix - px) / over * 13 + (d.tile.iy - py) / over * 7 + d.face * 31 + t * 17) % 97
                 u[7] = terrain.pxAngle or 1e-3
+                u[24] = f.cloudTime
                 u[8], u[9] = SHRINK_FROM * tier.far, tier.far
                 pass:drawMesh(mesh)
             end

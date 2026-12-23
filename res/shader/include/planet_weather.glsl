@@ -20,6 +20,7 @@
      samplerCube surface, climate; sampler3D cloudNoise; float clouds, ocean, hasClimate, season;
      vec3 weatherOften (how often it rains, blows dust and lies under mist, against the usual: 1);
      vec4 weatherTurn (how far the layers have turned: the first's cosine and sine, the second's);
+     float eyeGroundM (the ground's height under the eye, as the terrain is drawn there: `PlanetTerrain`);
    and includes math, noise, planet_height and planet_climate first.
 ----------------------------------------------------------------------------- */
 
@@ -62,11 +63,17 @@ vec3 turned(vec3 p, float angle) {
   return turned(p, vec2(cos(angle), sin(angle)));
 }
 
-// The cloud field at `n`: its two layers.
-float cloudField(vec3 n) {
-  float a = textureLod(surface, turned(n, weatherTurn.xy), 0.0).z;
-  float b = textureLod(surface, turned(vec3(n.y, n.z, n.x), weatherTurn.zw), 0.0).z;
+// The cloud field at `n`: its two layers, as fine as a pixel `footprint` wide shows them (radians; 0: as fine as the
+// map is).
+float cloudField(vec3 n, float footprint) {
+  float lod = max(log2(max(footprint, 1e-9) * float(textureSize(surface, 0).x) / 1.6), 0.0);
+  float a = textureLod(surface, turned(n, weatherTurn.xy), lod).z;
+  float b = textureLod(surface, turned(vec3(n.y, n.z, n.x), weatherTurn.zw), lod).z;
   return 0.7 * a + 0.3 * b;
+}
+
+float cloudField(vec3 n) {
+  return cloudField(n, 0.0);
 }
 
 // The cover (0..1) where the field is `field` and `amount` of the sky is covered.
@@ -338,11 +345,13 @@ void hazeLights(vec3 eyeP, vec3 toStar, vec3 star, vec3 beamT, out vec3 beam, ou
   beam *= 1.0 - 0.8 * over;
 }
 
-// A haze's depth along `distM` from `aboveM` over the ground, rising `rise` a metre, thinning over `heightM`.
+// A haze's depth along `distM` from `aboveM` over the ground, rising `rise` a metre, thinning over `heightM`: from its
+// densities at either end. A far end lies under the plane of the ground here, the more so the farther (the planet's
+// curve): it is taken a few of its heights under it at most.
 float hazeDepth(float perM, float heightM, float aboveM, float rise, float distM) {
-  float k = rise / heightM;
-  float along = abs(k) < 1e-7 ? distM : (1.0 - exp(-clamp(k * distM, -30.0, 30.0))) / k;
-  return perM * exp(-max(aboveM, 0.0) / heightM) * max(along, 0.0);
+  float from = aboveM / heightM, climb = rise * distM / heightM;
+  if (abs(climb) < 1e-3) return perM * exp(-from) * distM;
+  return perM * distM * (exp(-from) - exp(-max(from + climb, -4.0))) / climb;
 }
 
 // What the weather puts between the eye and a point `distM` off: rgb the light it scatters toward the eye, w what
@@ -371,14 +380,21 @@ vec4 weatherHaze(Weather w, float aboveM, float rise, float distM, vec3 beam, ve
   return vec4(light * (1.0 - trans), trans);
 }
 
+// How high the eye stands over the ground (metres), `eyeP` its place (planet radii, planet frame) on a planet
+// `radiusM` in radius: what all its weather's haze is measured from, the ground's, the sky's and the grass's alike.
+float eyeAboveM(vec3 eyeP, float radiusM) {
+  return max((length(eyeP) - 1.0) * radiusM - eyeGroundM, 0.0);
+}
+
 // The light `color` of a thing on the ground (a rock, a blade of grass) through the haze of the weather `w` before
-// it: it lies `downM` metres under the eye and `distM` off; the rest as in `hazeLights` and `weatherHaze`.
-vec3 throughHaze(vec3 color, Weather w, float downM, float distM, vec3 eyeP, vec3 toStar, vec3 star, vec3 beamT,
-                 vec3 dust, float u) {
+// it: it lies `distM` off along `rd` (planet frame); the rest as in `eyeAboveM`, `hazeLights` and `weatherHaze`.
+vec3 throughHaze(vec3 color, Weather w, vec3 rd, float distM, vec3 eyeP, float radiusM, vec3 toStar, vec3 star,
+                 vec3 beamT, vec3 dust) {
   if (w.rain + w.dust + w.mist <= 0.0) return color;
   vec3 beam, skyLit;
   hazeLights(eyeP, toStar, star, beamT, beam, skyLit);
-  vec4 before = weatherHaze(w, max(downM, 0.0), -downM / max(distM, 1e-3), distM, beam, skyLit, dust, u);
+  vec4 before = weatherHaze(w, eyeAboveM(eyeP, radiusM), dot(rd, normalize(eyeP)), distM, beam, skyLit, dust,
+                            dot(rd, toStar));
   return before.rgb + color * before.a;
 }
 

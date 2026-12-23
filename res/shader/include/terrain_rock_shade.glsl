@@ -28,10 +28,10 @@ const int kRockTile = 50;     // the atlas's tile (texels), a border of the neig
 const int kRockPerRow = 12;
 const float kRockFlat = 0.75; // a rock's height over its breadth, as its shade has it
 
-// What the rocks leave of the light on ground of normal `n` (planet frame), `grid` its place over the patch's
-// vertices: x of the star's (toward `toStar`), y of the sky's. `distM` how far the eye is, `footM` a pixel's size
-// there (metres).
-vec2 rockShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, float footM) {
+// What the rocks leave of the light on ground whose plane faces `n` and whose bumps face `turned` (planet frame),
+// `grid` its place over the patch's vertices: x of the star's (toward `toStar`), y of the sky's. `distM` how far the
+// eye is, `footM` a pixel's size over the ground there (metres).
+vec2 rockShade(vec2 grid, vec3 n, vec3 turned, vec3 toStar, float radiusM, float distM, float footM) {
   vec2 left = vec2(1.0);
   int slots = int(drawUser[0].y + 0.5);
   if (slots == 0) return left;
@@ -54,6 +54,7 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, float
   // The ball rounded: heights stretched until a rock is as high as it is broad.
   float stretch = 1.0 / kRockFlat - 1.0;
   vec3 L = normalize(toStar + up * (high * stretch));
+  float pixelM = distM * 2.0 / (mProj[1][1] * ubo_viewport.w);
   for (int k = 0; k < 3; ++k) {
     int slot = slots % 160 - 1;
     slots /= 160;
@@ -72,7 +73,8 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, float
       ivec2 cell = first + ivec2(i & 1, i >> 1);
       if (any(lessThan(cell, ivec2(-1))) || any(greaterThan(cell, ivec2(cells)))) continue;
       vec4 rock = texelFetch(rockAtlas, origin0 + cell, 0);
-      float size = rock.z;
+      // As large as it is drawn: it shrinks away as it comes to span a couple of pixels (include/terrain_rock).
+      float size = rock.z * smoothstep(2.0, 5.0, rock.z / max(pixelM, 1e-6));
       if (size <= 0.0) continue;
       float radius = 0.55 * size;
       vec2 off = (vec2(cell) + rock.xy - here) / perCell;
@@ -87,7 +89,7 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, float
         dark *= 1.0 - smoothstep(0.9, 1.4, length(vec2(cell) + 0.5 - here));
         left.x = min(left.x, 1.0 - near * dark);
       }
-      left.y *= 1.0 - near * max(dot(n, d) / sqrt(far2), 0.0) * min(radius * radius / far2, 1.0);
+      left.y *= 1.0 - near * max(dot(turned, d) / sqrt(far2), 0.0) * min(radius * radius / far2, 1.0);
     }
   }
   return left;

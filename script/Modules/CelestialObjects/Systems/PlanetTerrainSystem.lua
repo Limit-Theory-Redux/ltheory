@@ -32,13 +32,36 @@ local PlanetTerrainSystem = Class("PlanetTerrainSystem", function(self)
     ---@type { planet: Entity, terrain: PlanetTerrain, drawer: Entity, meshes: table, sansSurface: table,
     ---  weather: PlanetWeather, weatherAt: number|nil, active: boolean, showing: boolean }[]
     self.bodies = {}
+    -- Those without ground whose clouds drift (a giant's, a cloud deck's).
+    ---@type { planet: Entity, material: Material, weatherAt: number|nil }[]
+    self.skies = {}
 end)
 
 -- The planet's radius on screen (pixels) the terrain takes over at, and gives back below. The far body and the
 -- terrain shade their relief alike at any height (include/planet_height's planetReliefShare).
 local ACTIVE_PX = 220
 local INACTIVE_PX = 180
+-- How long the ground's height under the eye takes to follow (seconds).
+local GROUND_EASE = 0.2
 local ENABLED = os.getenv("LTHEORY_TERRAIN") ~= "0"
+
+---Moves the clouds of `planet`, a body whose ground is no terrain, by the same winds and clock as the others'.
+---@param planet Entity
+---@param look PlanetLookValues
+---@param material Material its surface material
+function PlanetTerrainSystem:drift(planet, look, material)
+    if (look.air or 0) <= 0 or (look.clouds or 0) <= 0 then return end
+    self:subscribe()
+    self.skies[#self.skies + 1] = { planet = planet, material = material }
+end
+
+---Follows the frames, from the first body on.
+---@private
+function PlanetTerrainSystem:subscribe()
+    if self.subscribed then return end
+    EventBus:subscribe(Event.PreRender, self, self.onPreRender)
+    self.subscribed = true
+end
 
 ---Gives `planet` (a body whose ground is terrain) its terrain, drawn with its surface material.
 ---@param planet Entity
@@ -47,10 +70,7 @@ local ENABLED = os.getenv("LTHEORY_TERRAIN") ~= "0"
 ---@param meshes table its render meshes, the surface's first
 function PlanetTerrainSystem:attach(planet, look, material, meshes)
     if not ENABLED then return end
-    if not self.subscribed then
-        EventBus:subscribe(Event.PreRender, self, self.onPreRender)
-        self.subscribed = true
-    end
+    self:subscribe()
     local body = {
         planet = planet,
         terrain = PlanetTerrain(look, material),
@@ -122,15 +142,37 @@ local function show(body, showing)
     if rend then rend:setMeshes(showing and body.sansSurface or body.meshes) end
 end
 
+---The ground's altitude under the eye (planet radii), followed smoothly from one patch's heights to the next's.
+---@param body table
+---@param dt number seconds since the last frame
+---@return number
+local function eyeGround(body, dt)
+    local ground = PlanetWeather.groundUnderEye(body.terrain)
+    if ground then
+        local last = body.eyeGround or ground
+        body.eyeGround = last + (ground - last) * (1 - math.exp(-dt / GROUND_EASE))
+    end
+    return body.eyeGround or 0
+end
+
 ---@param data EventData
 function PlanetTerrainSystem:onPreRender(data)
     local bodies = self.bodies
+    local now = MarketplaceSystem:now()
+    for i = #self.skies, 1, -1 do
+        local body = self.skies[i]
+        if not body.planet:isValid() then
+            table.remove(self.skies, i)
+        elseif body.weatherAt ~= now then
+            body.weatherAt = now
+            PlanetMaterials.weatherTime(body.material, now)
+        end
+    end
     local eye = CameraManager:getEye()
     if not eye then return end
     local resY = Window:height()
     local fov = CameraManager:getFov() * math.pi / 180
     local pxPerRadian = resY * 0.5 / math.tan(fov * 0.5)
-    local now = MarketplaceSystem:now()
     for i = #bodies, 1, -1 do
         local body = bodies[i]
         if not body.planet:isValid() then
@@ -161,10 +203,12 @@ function PlanetTerrainSystem:onPreRender(data)
                     body.terrain:makeRocks()
                     body.terrain:prepareDraw()
                     local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
-                    PlanetMaterials.weather(body.terrain.material, radiusM, body.terrain.relief * radiusM)
+                    PlanetMaterials.weather(body.terrain.material, radiusM, body.terrain.relief * radiusM,
+                        eyeGround(body, data:deltaTime()) * radiusM)
                     body.weather:update(body.terrain, data:deltaTime())
                     show(body, ready)
                 else
+                    body.eyeGround = nil
                     show(body, false)
                 end
             end

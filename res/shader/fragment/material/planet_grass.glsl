@@ -6,7 +6,8 @@
      are, darker toward the root (the tuft shades itself), paler at the tip.
    - Light: a blade lit on both faces, some of it toward the ground's up (a tuft is many blades), and the
      light through it when the star is behind it.
-   - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's up.
+   - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's up; `vertPos` x
+     the share of the sky its ground sees.
 ----------------------------------------------------------------------------- */
 
 #include fragment
@@ -48,27 +49,27 @@ void main() {
   vec3 starP = normalize(transpose(mat3(mWorldIT)) * L);
   float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
   vec2 over = cloudsOver(nP, starP, upL, radiusM, groundM);
-  Weather w = weatherAt(nP, groundM, upL);
+  Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  if (air > 0.0) w = weatherAt(nP, groundM, upL);
   vec2 misted = mistLight(w.mist, upL);
   shadow *= over.x * misted.x;
   float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
   // Through the blade, toward the eye, when the star is behind it.
   float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator;
   vec3 color = albedo * sun * beamT * shadow * (lit + through * vec3(0.9, 1.1, 0.5));
-  // The sky's light, as the ground's.
+  // The sky's light, as the ground's: over the share of the sky the ground sees.
   if (air > 0.0) {
     vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y)
                 + beamT * max(upL, 0.0) * over.x * misted.y;
-    color += albedo * sun * skyLit * (0.5 + 0.5 * along);
+    color += albedo * sun * skyLit * (0.5 + 0.5 * along) * vertPos.x;
   }
   vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;
 
   // The haze its weather puts before it, as over the ground.
-  float metre = radiusM / drawScale.x;
-  color = throughHaze(color, w, -dot(pos - eye, up) * metre, length(pos - eye) * metre,
-                      transpose(mat3(mWorldIT)) * (eye - mWorld[3].xyz), starP, kExposure * (ubo_starLight.xyz / 1.5),
-                      beamT, dryColor, dot(V, L));
+  color = throughHaze(color, w, normalize(transpose(mat3(mWorldIT)) * V), length(pos - eye) / drawScale.x * radiusM,
+                      transpose(mat3(mWorldIT)) * (eye - mWorld[3].xyz), radiusM, starP,
+                      kExposure * (ubo_starLight.xyz / 1.5), beamT, dryColor);
 
   FRAGMENT_CORRECT_DEPTH;
 

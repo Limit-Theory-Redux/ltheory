@@ -349,7 +349,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
   alike: a red dwarf's worlds lie under orange light and a dim, warm sky. Nebulae light only the night side, faintly.
   Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
   under an Earth's air (shadowed ground blue). The star's light itself is what the air leaves of it
-  on its way down (`sunThroughAir`), so a low sun lights the land red and orange.
+  on its way down (`sunThroughAir`), so a low sun lights the land red and orange. The sky's light is found for
+  the land's mean height (`gen/planet_sky_light`), and the far body's ground is lit, and seen through the air, at
+  the height its map gives it: ground two kilometres up lies over most of a dusty world's haze, and looks the same
+  before and after the terrain takes over from the far body.
 - **Bounce light.** A slope sees the sky over (1 + cos tilt) / 2 of its view and ground over the rest. That
   ground, taken as bright as the slope and lit as level ground, lights it in turn: a shadowed slope is lit by the
   sunlit ground before it, strongly over snow, ice and sand, and an airless world's shadows get it as their only
@@ -370,6 +373,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     size follows counts on Mars and the Moon: rocks of `D` metres and more cover k exp(-q D) of the ground,
     q = 1.79 + 0.152 / k (Golombek and Rapp 1997). k is the look's `rocks` on open plains and `rocksRough` on
     scree and blocky country; clusters gather and thin them, sand and sheer walls have next to none.
+  - None lies on molten lava, nor on a patch under the sea. A patch's rocks are placed again once its world's
+    climate map comes, for their snow.
   - The atlas keeps a rock's place in its cell, its size and its snow, and round each patch's cells a border of its
     neighbours' rocks, whose shade falls on it. Each patch drawn draws the rocks on it and
     stands them on its own ground, morph and all: the ground of a coarser patch lies metres off a finer one's on
@@ -398,7 +403,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
     From higher they are the painted layer over the ground. They shade the ground by their own shape, and under
     an overcast the sky's light is white and even.
   - Rain, dust and mist are haze over the ground in closed form: rain's extinction 0.12 R^0.81 a kilometre at R mm
-    an hour, dust to a few hundred metres' sight, mist lying 70 m deep. Mist also spreads
+    an hour, dust to a few hundred metres' sight, mist lying 70 m deep. The eye's height over the ground is measured
+    from the terrain's own heights under it (`PlanetWeather.groundUnderEye`), the same for the ground, the sky, the
+    grass and the rocks, so all lie equally deep in it. Mist also spreads
     a low star's light: less comes straight from the star, and part of it from all round, into the shadows too.
   - `PlanetWeather` draws the drops: one mesh of quads in a 24 m box round the eye (half of them within 4 m),
     placed in its vertex shader, which reads the weather itself. Streaks are as long as the drop moves against the
