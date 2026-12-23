@@ -8,6 +8,7 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local Comms = require("Modules.NPC.Comms")
 local MarketNews = require("Modules.Economy.Managers.MarketNews")
+local Copy = require("Shared.Copy")
 
 ---@alias FenceStockEntry { units: integer, updatedAt: number }
 ---@alias FenceStockSaveEntry { key: string, itemId: integer, units: integer, updatedAt: number }
@@ -350,8 +351,14 @@ function PirateLord:launchStorm(game, dock)
         r.pilot:pushAction(Actions.Attack(game.playerShip))
     end
     self.storm = { key = dock.key, systemId = game.currentSystemId, clan = clan, label = dock.label, records = records }
-    game:alert("ASSAULT", string.format("The warlord of %s and %d guards come out of %s. Kill them all and it is yours.",
-        polity and polity.name or "The clan", #records - 1, dock.label), { 1.0, 0.45, 0.3 })
+    local guards = math.max(0, #records - 1)
+    local clanName = polity and polity.name or "The clan"
+    local assaultMsg = guards > 0
+        and string.format("The warlord of %s and %s come out of %s. Kill them all and it is yours.",
+            clanName, Copy.plural(guards, "guard"), dock.label)
+        or string.format("The warlord of %s comes out of %s. Kill them and it is yours.",
+            clanName, dock.label)
+    game:alert("ASSAULT", assaultMsg, { 1.0, 0.45, 0.3 })
     FeedbackCue.emit("alert_hazard")
 end
 
@@ -366,7 +373,7 @@ function PirateLord:onNpcKilled(game, record)
         if r ~= record and r.entity and r.entity:isValid() and not r.dead then alive = alive + 1 end
     end
     if alive > 0 then
-        game:notify(string.format("Assault: %d defender%s left.", alive, alive == 1 and "" or "s"), { 1.0, 0.78, 0.3 })
+        game:notify(string.format("Assault: %s left.", Copy.plural(alive, "defender")), { 1.0, 0.78, 0.3 })
         return
     end
     self.storm = nil

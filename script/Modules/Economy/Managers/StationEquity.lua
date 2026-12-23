@@ -1,6 +1,7 @@
 local Polities = require("Modules.NPC.Polities")
 local Items = require("Shared.Registries.Items")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+local Copy = require("Shared.Copy")
 
 --- Station equity (Config.game.equity): the player's stake in NPC stations,
 --- out of 100 shares each, bought from the station's owner and sold back.
@@ -222,7 +223,7 @@ function StationEquity:buy(game, key, label, n)
     n = math.min(n, left)
     local price = self:cost(game, key, n)
     if not price then return false, "its books are not known" end
-    if not PlayerWallet:remove(price, string.format("%d shares of %s", n, label)) then
+    if not PlayerWallet:remove(price, string.format("%s of %s", Copy.plural(n, "share"), label)) then
         return false, "not enough credits"
     end
     local systemId = systemOf(key) or game.currentSystemId
@@ -251,7 +252,7 @@ function StationEquity:sell(game, key, n)
     if not s or s.shares <= 0 then return 0 end
     n = math.min(n, s.shares)
     local got = self:proceeds(game, key, n)
-    PlayerWallet:add(got, string.format("Sold %d shares of %s", math.floor(n + 0.5), s.label))
+    PlayerWallet:add(got, string.format("Sold %s of %s", Copy.plural(math.floor(n + 0.5), "share"), s.label))
     s.shares = s.shares - n
     if s.shares < 0.01 then self.stakes[key] = nil end
     return got

@@ -1064,11 +1064,11 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         if kind == "raid" then
             offer.markName = CALL_A[r:getInt(1, #CALL_A)] .. " " .. CALL_B[r:getInt(1, #CALL_B)]
             offer.title = string.format("Destroy the trader '%s'%s", offer.markName,
-                offer.escorts > 0 and string.format(" and its %d escort%s", offer.escorts, offer.escorts == 1 and "" or "s") or "")
+                offer.escorts > 0 and (" and its " .. Copy.plural(offer.escorts, "escort")) or "")
         else
             offer.markName = "Captain " .. HIT_NAMES[r:getInt(1, #HIT_NAMES)]
-            offer.title = string.format("Kill %s of security (%d escort%s)", offer.markName, offer.escorts,
-                offer.escorts == 1 and "" or "s")
+            offer.title = string.format("Eliminate security target %s%s", offer.markName,
+                offer.escorts > 0 and (" (" .. Copy.plural(offer.escorts, "escort") .. ")") or "")
         end
     elseif kind == "smuggle" then
         -- Contraband to a lawful station, a deposit for the goods
@@ -1131,8 +1131,8 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         local basePay = (sal.base or 2200) + (site.tier or 1) * (sal.perSiteTier or 1800)
         offer.reward = roundTo(basePay * (tierCfg.creditMult or 1.0) * warPayMult, 50)
         offer.duration = math.max(360, roundTo((sal.time or 2400) * (tierCfg.deadlineMult or 1.0), 30))
-        offer.title = string.format("Salvage Lead: strip %d cycles/caches at %s (%s)",
-            goal, site.name, site.archetypeLabel)
+        offer.title = string.format("Salvage Lead: recover %s at %s (%s)",
+            Copy.plural(goal, "salvage cache"), site.name, site.archetypeLabel)
     elseif kind == "survey" then
         -- Multi-system cartographic survey expedition
         local sc = c.survey or {}
@@ -1149,7 +1149,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         ---@type string[]
         local names = {}
         for _, t in ipairs(targets) do names[#names + 1] = t.name end
-        offer.title = string.format("Survey %d systems: %s", #targets, table.concat(names, ", "))
+        offer.title = string.format("Survey %s: %s", Copy.plural(#targets, "system"), table.concat(names, ", "))
     end
     local xpTrack, xpAmount = ContractBoard.xpReward(offer)
     offer.xpTrack = xpTrack
@@ -1625,12 +1625,13 @@ function ContractBoard:onSystemSurveyed(game, systemId)
                             k.issuerLabel or "station", PlayerWallet.format(k.reward or 0)), { 0.45, 0.98, 0.65 })
                     end
                 elseif game and game.notify then
-                    game:notify(string.format("Survey telemetry logged (%d/%d systems).", k.progress, goal),
+                    game:notify(string.format("Survey telemetry logged (%d/%s).", k.progress, Copy.plural(goal, "system")),
                         { 0.40, 0.88, 0.96 })
                 end
             elseif progressNoticeName and game and game.notify then
-                game:notify(string.format("Survey progress in %s: %d/%d discoveries logged.",
-                    progressNoticeName, progressCur, progressReq), { 0.40, 0.88, 0.96 })
+                game:notify(string.format("Survey progress in %s: %d/%s logged.",
+                    progressNoticeName, progressCur, Copy.plural(progressReq, "discovery", "discoveries")),
+                    { 0.40, 0.88, 0.96 })
             end
         end
     end

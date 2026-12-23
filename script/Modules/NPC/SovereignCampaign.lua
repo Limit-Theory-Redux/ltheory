@@ -1,6 +1,7 @@
 local Polities = require("Modules.NPC.Polities")
 local Factions = require("Modules.NPC.Factions")
 local Actions = require("Modules.NPC.Actions")
+local Copy = require("Shared.Copy")
 
 ---@alias CampaignMode "siege"|"invade"|"raid"|"garrison"
 
@@ -468,7 +469,7 @@ function SovereignCampaign:onNpcKilled(game, record, byPlayer)
                 for _, fleet in ipairs(army:fleetsInSystem(sysId)) do
                     if fleet.order == "invade" then
                         fleet.order = "garrison"
-                        fleet.lastReport = string.format("CAPTURED %s (%d defenders down)", sysName, t.defendersKilled)
+                        fleet.lastReport = string.format("CAPTURED %s (%s down)", sysName, Copy.plural(t.defendersKilled, "defender"))
                     end
                 end
                 t.mode = "garrison"
