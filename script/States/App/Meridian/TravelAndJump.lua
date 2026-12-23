@@ -860,11 +860,7 @@ function Meridian:enterDeath()
         end
         if lostShip then
             local Fittings = require("Shared.Registries.Fittings")
-            ---@type integer[]
-            local fitted = {}
-            for _, id in pairs(lostShip.weapons or {}) do fitted[#fitted + 1] = id end
-            for _, id in pairs(lostShip.modules or {}) do fitted[#fitted + 1] = id end
-            for _, fitId in ipairs(fitted) do
+            for _, fitId in ipairs(PlayerFleet.fittingIds(lostShip)) do
                 local fit = Fittings:get(fitId)
                 local def = fit and fit.itemId and Items:getDefinition(fit.itemId)
                 if def then

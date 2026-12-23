@@ -327,6 +327,7 @@ HeadlessEnv.setPreload("Modules.Constructs.Managers.PlayerFleet", function()
         hullOf = function() return mockHull end,
         describe = function() return "Medium Frigate" end,
         classLine = function() return "Class M" end,
+        fittingCount = function() return 0 end,
         list = function() return { mockShip } end,
         byId = function() return mockShip end,
     }

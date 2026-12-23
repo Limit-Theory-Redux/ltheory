@@ -38,7 +38,8 @@ local ShipFittingSystem = require("Modules.Constructs.Systems.ShipFittingSystem"
 ---@field nextId integer the id the next commissioned ship gets
 ---@field activeId integer|nil the ship being flown
 ---@field hullOf fun(ship: PlayerShip|nil): HullDefinition|nil
----@field fittingCount fun(ship: PlayerShip|nil): integer
+---@field fittingCount fun(ship: PlayerShip|LoadoutComponent|nil): integer
+---@field fittingIds fun(ship: PlayerShip|LoadoutComponent|nil): integer[]
 ---@field recordMountSizes fun(ship: PlayerShip, entity: Entity)
 ---@field describe fun(ship: PlayerShip|nil): string
 ---@field classLine fun(ship: PlayerShip|nil): string
@@ -187,8 +188,8 @@ function PlayerFleet:decommission(ship, store)
     return true
 end
 
---- How many fittings a ship has in it.
----@param ship PlayerShip|nil
+--- How many fittings a ship or loadout has in it.
+---@param ship PlayerShip|LoadoutComponent|nil
 ---@return integer
 function PlayerFleet.fittingCount(ship)
     if not ship then return 0 end
@@ -198,6 +199,20 @@ function PlayerFleet.fittingCount(ship)
     if ship.auxiliaries then for _ in pairs(ship.auxiliaries) do count = count + 1 end end
     if ship.keystones then for _ in pairs(ship.keystones) do count = count + 1 end end
     return count
+end
+
+--- Every fitting id currently installed across all four slot tables.
+---@param ship PlayerShip|LoadoutComponent|nil
+---@return integer[]
+function PlayerFleet.fittingIds(ship)
+    ---@type integer[]
+    local ids = {}
+    if not ship then return ids end
+    if ship.weapons then for _, id in pairs(ship.weapons) do ids[#ids + 1] = id end end
+    if ship.modules then for _, id in pairs(ship.modules) do ids[#ids + 1] = id end end
+    if ship.auxiliaries then for _, id in pairs(ship.auxiliaries) do ids[#ids + 1] = id end end
+    if ship.keystones then for _, id in pairs(ship.keystones) do ids[#ids + 1] = id end end
+    return ids
 end
 
 --- Take everything out of a ship and put it in a store. For the ship being

@@ -1961,11 +1961,7 @@ function StationFrame.activeShip(width, height, opts)
         if not max or max <= 0 then return "—" end
         return string.format("%d%%", math.floor(100 * cur / max + 0.5))
     end
-    local fitted = 0
-    if loadout then
-        for _ in pairs(loadout.weapons or {}) do fitted = fitted + 1 end
-        for _ in pairs(loadout.modules or {}) do fitted = fitted + 1 end
-    end
+    local fitted = loadout and PlayerFleet.fittingCount(loadout) or 0
     local tileW = math.floor((width - 40 - 24) / 3)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(12))
