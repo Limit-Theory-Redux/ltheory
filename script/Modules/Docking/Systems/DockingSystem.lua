@@ -128,19 +128,40 @@ local function fits(port, radiusM)
     return not big
 end
 
+---The squared distance from `at` to the port, where the station is now.
+---@param station RigidBody
+---@param port DockingPort
+---@param at Position
+---@return number
+local function portDistanceSq(station, port, at)
+    local o, radius, rot = port.offsetRadii, station:getBoundingRadius(), station:getRot()
+    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
+    local centre = station:getPos()
+    local x = centre.x + (right.x * o.right + up.x * o.up + forward.x * o.forward) * radius - at.x
+    local y = centre.y + (right.y * o.right + up.y * o.up + forward.y * o.forward) * radius - at.y
+    local z = centre.z + (right.z * o.right + up.z * o.up + forward.z * o.forward) * radius - at.z
+    return x * x + y * y + z * z
+end
+
 ---The free port that takes the ship (any ship when `radiusM` is nil): of those, the one whose size
----limit fits it most closely, so small ships leave the large berths to large ones; the first free one
----where no port has a limit.
+---limit fits it most closely, so small ships leave the large berths to large ones; among equals the
+---one nearest the ship, and the first of them when either has no body.
 ---@param station Entity
 ---@param ports DockingPortsComponent
 ---@param radiusM number|nil
+---@param ship Entity
 ---@return integer|nil index
-local function freePort(station, ports, radiusM)
-    local best, bestCap
+local function freePort(station, ports, radiusM, ship)
+    local stationBody, body = bodyOf(station), bodyOf(ship)
+    local at = stationBody and body and body:getPos()
+    local best, bestCap, bestDistance
     for index, port in ipairs(ports:getPorts()) do
         if fits(port, radiusM) and not isHeld(port, station.id, index) then
             local cap = port.maxShipRadiusM or math.huge
-            if not best or cap < bestCap then best, bestCap = index, cap end
+            local distance = at and portDistanceSq(stationBody, port, at) or 0
+            if not best or cap < bestCap or (cap == bestCap and distance < bestDistance) then
+                best, bestCap, bestDistance = index, cap, distance
+            end
         end
     end
     return best
@@ -311,11 +332,11 @@ function DockingSystem:requestDock(ship, station, evict, preempt)
     local ports = station:get(Docking.DockingPorts)
     if not ports or not bodyOf(station) then return false end
     local radiusM = radiusOf(ship)
-    local index = freePort(station, ports, radiusM)
+    local index = freePort(station, ports, radiusM, ship)
     if not index and preempt then index = self:bumpApproaching(station, ports, radiusM) end
     if not index and evict then
         self:evictFor(ship, station, ports, radiusM)
-        index = freePort(station, ports, radiusM)
+        index = freePort(station, ports, radiusM, ship)
     end
     local traffic = ports.traffic
     -- A station with traffic control keeps a ship that fits a berth waiting outside until one frees.
@@ -540,6 +561,36 @@ end
 ---@param k number
 local function times(v, k)
     return { right = v.right * k, up = v.up * k, forward = v.forward * k }
+end
+
+---Where a ship waits outside the port it would be given now, and the direction from there into the
+---port: both along the station's axes, the place in station radii. Nothing is held.
+---@param ship Entity
+---@param station Entity
+---@return { right: number, up: number, forward: number }|nil offsetRadii Nil with no free port that takes the ship
+---@return Vec3d|nil inward
+function DockingSystem:approachPoint(ship, station)
+    local ports = station:get(Docking.DockingPorts)
+    local body = ports and bodyOf(station)
+    if not body then return nil end
+    local radiusM = radiusOf(ship)
+    local index = freePort(station, ports, radiusM, ship)
+    if not index then return nil end
+    local port, radius = ports:getPort(index), body:getBoundingRadius()
+    local wait, out
+    if port.berth then
+        -- A large berth has no waiting point of its own: its ring is out along its axis, by ship size.
+        local _, ring = portPlace(port, radius, radiusM)
+        out = times(port.offsetRadii, 1 / length(port.offsetRadii))
+        wait = times(out, ring / radius)
+    else
+        -- The way in starts towards the port, or, for a port with a path, towards its first point.
+        local to = port.pathRadii and port.pathRadii[1] or port.offsetRadii
+        wait = port.approachRadii
+        out = { right = wait.right - to.right, up = wait.up - to.up, forward = wait.forward - to.forward }
+        out = times(out, 1 / length(out))
+    end
+    return { right = wait.right, up = wait.up, forward = wait.forward }, Vec3d(-out.right, -out.up, -out.forward)
 end
 
 ---The direction a share `t` of the way from unit `a` to unit `b`, on the great circle between them
@@ -887,7 +938,7 @@ function DockingSystem:runTraffic(station, waiting, leaving)
     for _, e in ipairs(waiting) do
         local docking = e[2]
         if not docking:getPort() then
-            local index = freePort(station, ports, docking.radiusM)
+            local index = freePort(station, ports, docking.radiusM, e[1])
             if index then
                 ports:getPort(index).occupant = e[1].id
                 docking.port = index

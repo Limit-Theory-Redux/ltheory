@@ -307,10 +307,16 @@ end
 ---@param head OrderHead
 ---@return PlanFlightState
 local function beginPlan(head)
-    local goal = head.goal
+    local goal, rb, arrival = head.goal, bodyOf(head.ship), head.arrival
+    local axis
+    if arrival then
+        local x, y, z = ArrivalFacing.DirectionFrom(arrival:getArrivalFacing(), goal.targetPos,
+            rb:getBoundingRadius(), arrival:getTargetEntityId())
+        axis = x and { x = x, y = y, z = z }
+    end
     -- The travel drive thrusts along the nose, which a facing holds elsewhere: the path has no drive leg.
-    return PlanFlight.begin(head.ship, bodyOf(head.ship), goal.targetPos, goal.safeRange,
-        goal.arrivalRadius, goal.frameEntity, head.facing ~= nil)
+    return PlanFlight.begin(head.ship, rb, goal.targetPos, goal.safeRange,
+        goal.arrivalRadius, goal.frameEntity, head.facing ~= nil, axis)
 end
 
 ---Notes what the plan being asked for is made under, and when the timer asks next. `delay` is the
@@ -334,8 +340,8 @@ end
 ---@param announce boolean
 local function startPlan(world, head, key, announce)
     local flight = head.order:get(Components.OrderFlight)
-    -- An arc holds the agent to the corner's speed, which only the follower of that plan lifts.
-    if PlanFlight.onArc(flight.plan) then NavSpeedCaps.cap(world:getNav(), head.slot, math.huge) end
+    -- A plan, of this order or of the agent's last one, may hold the agent to a corner's speed.
+    NavSpeedCaps.cap(world:getNav(), head.slot, math.huge)
     dropPlans(flight)
     flight.plan = beginPlan(head)
     -- The ship's course changes: the detour held for the old goal is not for this one.
@@ -374,6 +380,24 @@ local function leavesClearPath(head, plan, shipPos)
     return to and PlanFlight.crossesBody(plan, shipPos, to) or false
 end
 
+---Whether a refresh is out and still to be waited for. One asked under what has changed since is
+---dropped, and a replan that fell due meanwhile is announced by the one that is out.
+---@param flight OrderFlightComponent
+---@param changed boolean Whether what the plan is made under has changed
+---@return boolean
+local function awaitingRefresh(flight, changed)
+    local pending = flight.pending
+    if not pending then return false end
+    if changed then
+        flight.replanDue = flight.replanDue or pending.announce
+        PlanFlight.drop(pending.plan)
+        flight.pending = nil
+        return false
+    end
+    if flight.replanDue then pending.announce, flight.replanDue = true, false end
+    return true
+end
+
 ---Gives the order its plan: a new one when there is none or the goal is another one (the old is
 ---dropped), a refresh asked for in the background when what the plan was made under has changed, a
 ---goal that moves has gone far from where the plan ends, the ship has stalled, a corner has been passed,
@@ -404,18 +428,7 @@ local function ensurePlan(world, head, spec)
         if changed then startPlan(world, head, key, true) end
         return
     end
-    local pending = flight.pending
-    if pending and changed then
-        -- The request that is out was made under what has changed since.
-        flight.replanDue = flight.replanDue or pending.announce
-        PlanFlight.drop(pending.plan)
-        flight.pending = nil
-        pending = nil
-    end
-    if pending then
-        if flight.replanDue then pending.announce, flight.replanDue = true, false end
-        return
-    end
+    if awaitingRefresh(flight, changed) then return end
     -- The planner times a path from a ship at rest, with the drive still to charge: a plan asked for under
     -- a drive run would place the corners' bodies late and cut the run short. Whatever is due waits.
     if PlanFlight.onArc(plan) then return end
@@ -429,6 +442,7 @@ local function ensurePlan(world, head, spec)
         return
     end
     local announce = changed or flight.plannedDrift ~= head.drift or flight.replanDue
+    if not announce and PlanFlight.runningIn(plan, shipPos) then return end
     local corner = plan.phase == Phase.Plan and plan.legs > flight.refreshedLegs
     local period = plan.phase ~= Phase.Direct and flight.elapsed >= flight.nextRefresh
     if announce or corner or period then requestRefresh(head, flight, announce) end
@@ -452,6 +466,8 @@ local function adoptPending(world, head, flight)
     end
     if PlanFlight.onArc(old) then return end
     flight.pending = nil
+    -- Asked for before the run-in began, and flown from there it would spoil it.
+    if not pending.announce and PlanFlight.runningIn(old, bodyOf(head.ship):getPos()) then return end
     PlanFlight.fly(fresh, {
         nav = world:getNav(), agent = head.slot, rb = bodyOf(head.ship),
         profile = ConstructComponents.FlightProfile.ProfileOf(head.ship),
@@ -473,6 +489,7 @@ local function beginTracking(world, head, spec)
     local flight = head.order:get(Components.OrderFlight)
     dropPlans(flight)
     flight.tracking = true
+    NavSpeedCaps.cap(world:getNav(), head.slot, math.huge)
     head.handler.track.start(world, head, spec)
     EventBus:dispatch(Event[FLIGHT_EVENTS.arrived], head.order.id)
 end

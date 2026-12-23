@@ -6,11 +6,14 @@
 
 local Application         = require("States.Application")
 local Registry            = require("Core.ECS.Registry")
+local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
+local DockingComponents   = require("Modules.Docking.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
 local Nav                 = require("Modules.Navigation")
+local NavigationComponents = require("Modules.Navigation.Components")
 local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
 local EntityPosition      = require("Shared.Helpers.EntityPosition")
 local FlightScene         = require("States.App.Tests.Support.FlightScene")
@@ -29,6 +32,10 @@ local MAX_FLIGHT_S = 300
 -- Metres: a station's radius, the distance from its approach point within which the ship's braking is
 -- watched, and the speed (a second) it may regain there.
 local STATION_M, BRAKING_M, REGAINED_M = 3000, 500, 10
+-- Station radii from the centre to the stop in front of a port.
+local PORT_RADII = 1.6
+-- In station radii: how far from its place a ship may stop.
+local PORT_REACH = 0.1
 
 ---@return gameunit
 local function metres(n) return ScaleConfig:toGameUnits(n, "starSystem") end
@@ -195,6 +202,108 @@ function ArrivalFacingTest:caseBrakesOnce()
     self:despawn({ ship, body })
 end
 
+---A stop in front of a docking port on the station's right, nose to the station: the ship comes onto
+---the port's axis by itself, so it has nothing left to turn where it stops.
+---@param start number[] In station radii from its centre
+function ArrivalFacingTest:casePort(name, start)
+    local radius = metres(STATION_M)
+    local body = FlightScene.spawnBody(self.world, Position(0, 0, 0), radius)
+    body.entity:add(ConstructComponents.SpaceStation())
+    local ship = self:ship({ start[1] * radius, start[2] * radius, start[3] * radius })
+    local order = Nav.order(ship.entity, Nav.Orders.MoveTo {
+        target = body.entity,
+        approach = { kind = Enums.ApproachKind.Point, offsetRadii = { right = PORT_RADII, up = 0, forward = 0 } },
+        arriveFacing = { relativeDirection = Vec3d(-1, 0, 0) },
+    })
+    local turned, steps = false, 0
+    for _ = 1, math.floor(MAX_FLIGHT_S / STEP) do
+        if Nav.status(order) == Status.Done then break end
+        self:step()
+        steps = steps + 1
+        local flight = order:get(NavigationComponents.OrderFlight)
+        if flight and flight.turnRevision and not turned then
+            turned = true
+            Log.Info("NavigationArrivalFacingTest: %s turns where it stopped, nose off by %.1f degrees", name,
+                noseAngle(ship, -1, 0, 0))
+        end
+    end
+    Log.Info("NavigationArrivalFacingTest: %s flown %.0f s", name, steps * STEP)
+    self:check(Nav.status(order) == Status.Done, name .. ": the order is done")
+    self:check(not turned, name .. ": nothing is left to turn at the stop")
+    self:checkAligned(name, noseAngle(ship, -1, 0, 0))
+    Nav.release(order)
+    self:despawn({ ship, body })
+end
+
+---A stop whose direction points back at the ship: it goes past and comes straight back along the line.
+function ArrivalFacingTest:caseReversed()
+    local ship = self:ship(SIDE)
+    local order = Nav.order(ship.entity, Nav.Orders.MoveTo {
+        target = Position(BODY_AT, 0, 0), arriveFacing = { direction = Vec3d(-1, 0, 0) },
+    })
+    self:check(self:fly({ order }), "a direction back at the ship: the order is done")
+    self:checkAligned("a direction back at the ship", noseAngle(ship, -1, 0, 0))
+    Nav.release(order)
+    self:despawn({ ship })
+end
+
+---The autopilot at a station: it stops where a ship waits outside the free port nearest the ship,
+---nose into the port; with every port held it stops at the asteroid's stand-off.
+---@param held boolean Whether another ship holds every port
+---@param bay DockingPort|nil The station's only port, in place of the default ring
+function ArrivalFacingTest:caseAutopilot(name, held, bay)
+    local radius = metres(STATION_M)
+    local body = FlightScene.spawnBody(self.world, Position(0, 0, 0), radius)
+    body.entity:add(ConstructComponents.SpaceStation())
+    local ports = DockingComponents.DockingPorts()
+    body.entity:add(ports)
+    if bay then ports.ports = { bay } end
+    -- The second of the default ring's ports is out along the station's right.
+    local port = ports:getPort(bay and 1 or 2)
+    local mouth, wait = port.offsetRadii, port.approachRadii
+    local ship = self:ship({ 6 * radius, 0, radius })
+    if held then
+        for index, other in ipairs(ports:getPorts()) do
+            local holder = self:ship({ 0, index * radius, 6 * radius })
+            holder.entity:add(DockingComponents.Docking(body.entity.id, index))
+            other.occupant = holder.entity.id
+        end
+    end
+    ship.entity:add(ConstructComponents.AutoPilot())
+    AutoPilotSystem:engage(ship.entity, body.entity)
+    local order = ship.entity:get(ConstructComponents.AutoPilot):getOrder()
+    for _ = 1, math.floor(MAX_FLIGHT_S / STEP) do
+        if Nav.status(order) == Status.Done then break end
+        self:step()
+    end
+    self:check(Nav.status(order) == Status.Done, name .. ": the order is done")
+    local at, rot = ship.rb:getPos(), body.rb:getRot()
+    if held then
+        local standOff = NavConfig.approachRadii.asteroid * radius
+        local distance = at:distance(body.rb:getPos())
+        -- A stand-off counts as reached within `arrivalShare` of the gap between the hulls.
+        local reach = NavConfig.arrivalShare * (standOff - radius)
+        self:check(math.abs(distance - standOff) <= reach, name .. ": it stops at the stand-off",
+            string.format("%.2f radii", distance / radius))
+        self:checkAligned(name, angleTo(ship, body.entity))
+    else
+        local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
+        local function inWorld(r, u, f)
+            return right.x * r + up.x * u + forward.x * f,
+                right.y * r + up.y * u + forward.y * f,
+                right.z * r + up.z * u + forward.z * f
+        end
+        local x, y, z = inWorld(wait.right, wait.up, wait.forward)
+        local place = Position(x * radius, y * radius, z * radius)
+        self:check(at:distance(place) <= PORT_REACH * radius, name .. ": it stops outside the port",
+            string.format("%.2f radii away", at:distance(place) / radius))
+        self:checkAligned(name, noseAngle(ship,
+            inWorld(mouth.right - wait.right, mouth.up - wait.up, mouth.forward - wait.forward)))
+    end
+    Nav.release(order)
+    self:despawn({ ship, body })
+end
+
 ---The target's own axes: its forward after a quarter turn about up.
 function ArrivalFacingTest:caseRelative()
     local body = self:body(ConstructComponents.SpaceStation)
@@ -341,6 +450,19 @@ function ArrivalFacingTest:onInit()
     self:caseLookAt("another object than the target", asteroid, SIDE, { BODY_AT, 80, 0 })
     self:caseShared()
     self:caseBrakesOnce()
+    self:casePort("a port ahead", { 8, 0, 0 })
+    self:casePort("a port from the side", { PORT_RADII, 0, -8 })
+    self:casePort("a port from the far side", { -8, 0, 2 })
+    self:casePort("a port from far off", { 3, 0, -40 })
+    self:casePort("a port from close by", { 2, 0, -1 })
+    self:caseReversed()
+    self:caseAutopilot("the autopilot at a station", false)
+    self:caseAutopilot("the autopilot at a full station", true)
+    -- A bay on the flank of a long hull: its way out does not point away from the station's centre.
+    self:caseAutopilot("the autopilot at a side bay", false, {
+        offsetRadii = { right = 0.5, up = 0, forward = 0.8 },
+        approachRadii = { right = 1.1, up = 0, forward = 0.8 },
+    })
     self:caseRoll()
     self:caseDirection()
     self:caseRelative()

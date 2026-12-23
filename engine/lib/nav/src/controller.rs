@@ -293,6 +293,7 @@ mod tests {
         Wanted {
             velocity: direction * speed,
             direction,
+            stops: false,
         }
     }
 

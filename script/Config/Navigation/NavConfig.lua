@@ -59,6 +59,14 @@ local NavConfig = {
     -- More than 1: a tracking follower goes back to planning when its slot is farther than this many
     -- join ranges.
     followLeaveFactor = 2,
+    -- s at the ship's top speed: `approachGateS`, the length of the straight leg on which a ship comes
+    -- to a stop it must face a given way at, and `approachTurnS`, the largest radius of the corner onto
+    -- that leg.
+    approachGateS = 3.5,
+    approachTurnS = 1,
+    -- Share of the ship's top speed: the least speed of that corner. A leg that points straight back
+    -- leaves no room for an arc, and a ship held to the zero speed of such a corner never arrives.
+    approachMinSpeedShare = 0.25,
 }
 
 ---How close to a point a ship counts as arrived.

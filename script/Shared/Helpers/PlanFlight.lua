@@ -4,8 +4,10 @@
 -- steps it, and writes the axes; this module decides the goals and the drive.
 -- Design: doc/script/nav/system-planner.md
 
+local ApproachGate         = require("Shared.Helpers.ApproachGate")
 local ConstructComponents  = require("Modules.Constructs.Components")
 local NavigationComponents = require("Modules.Navigation.Components")
+local NavSpeedCaps         = require("Shared.Helpers.NavSpeedCaps")
 local PhysicsComponents    = require("Modules.Physics.Components")
 local PlanClient           = require("Shared.Helpers.PlanClient")
 local PlanFollower         = require("Shared.Helpers.PlanFollower")
@@ -53,6 +55,8 @@ local FLYABLE = { [Status.Ok] = true, [Status.GoalNotSettled] = true, [Status.Dr
 ---@field start table|nil { x, y, z } where the ship was when the plan was asked for
 ---@field standOff gameunit|nil The distance the plan's last leg stops short of the target's centre
 ---@field goal PlanWaypoint|nil The plan's last waypoint
+---@field axis { x: number, y: number, z: number }|nil Set when the path is planned to a gate (`ApproachGate`)
+---@field gateLength gameunit|nil The straight leg from the gate to the stop, set with `axis`
 ---@field follower PlanFollower|nil
 ---@field listener table|nil
 ---@field released integer|nil The corner whose drive run was released
@@ -303,8 +307,9 @@ end
 ---@param arrivalRadius gameunit
 ---@param frameEntity Entity|nil The entity the goal rides on
 ---@param withoutDrive boolean|nil Plan the path with no leg under the travel drive
+---@param axis { x: number, y: number, z: number }|nil The unit direction the nose is to have at a stop with no stand-off; the path then ends in a straight leg along it
 ---@return PlanFlightState
-function PlanFlight.begin(shipEntity, rb, targetPos, safeRange, arrivalRadius, frameEntity, withoutDrive)
+function PlanFlight.begin(shipEntity, rb, targetPos, safeRange, arrivalRadius, frameEntity, withoutDrive, axis)
     local shipPos = rb:getPos()
     local dist = targetPos and shipPos:distance(targetPos) or 0
     -- Within the stand-off distance, or within arrival of a goal that has none, there is nothing to plan.
@@ -313,8 +318,11 @@ function PlanFlight.begin(shipEntity, rb, targetPos, safeRange, arrivalRadius, f
         return { phase = Phase.Final, legs = 0 }
     end
     local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
-    return request(shipEntity, rb, profile, targetPos, frameEntity,
+    local gate = axis and safeRange == 0 and ApproachGate.before(shipPos, targetPos, axis, profile)
+    local plan = request(shipEntity, rb, profile, gate or targetPos, frameEntity,
         not withoutDrive and PlanFlight.driveMinLength(profile) or nil, arrivalRadius, safeRange)
+    if gate then plan.axis, plan.gateLength = axis, ApproachGate.length(profile) end
+    return plan
 end
 
 ---Makes the plan's follower for the corners of a plan.
@@ -322,6 +330,8 @@ end
 ---@param result Plan
 ---@param spec { nav: NavWorld, agent: integer, rb: RigidBody, profile: FlightProfile }
 local function follow(plan, result, spec)
+    local cornered = plan.axis
+        and ApproachGate.append(result.waypoints, plan.axis, plan.start, plan.snapshot.frames, spec.profile)
     local points = {}
     for i = 1, #result.waypoints - 1 do points[i] = result.waypoints[i] end
     plan.goal = result.waypoints[#result.waypoints]
@@ -334,7 +344,12 @@ local function follow(plan, result, spec)
         pointPassed = function() end,
         arcFlown = function() end,
         legChanged = function() plan.legs = plan.legs + 1 end,
-        finished = function() plan.phase = Phase.Final end,
+        finished = function()
+            plan.phase = Phase.Final
+            -- Past a gate the ship holds the corner's speed: the leg is short, and speeding up on it
+            -- only to brake again reads as a hesitation.
+            if cornered then NavSpeedCaps.cap(spec.nav, spec.agent, points[#points].speed) end
+        end,
     }
     plan.follower = PlanFollower.new({
         nav = spec.nav, agent = spec.agent, rb = spec.rb, frames = plan.snapshot.frames, points = points,
@@ -369,6 +384,7 @@ function PlanFlight.fly(plan, spec)
     plan.result = nil
     -- A new course: the detour held for the one before is not for it.
     spec.nav:refresh(spec.agent)
+    NavSpeedCaps.cap(spec.nav, spec.agent, math.huge)
     if not FLYABLE[result.status] then
         Log.Warn("PlanFlight: no usable plan (status %s), flying straight to the goal with no detours",
             tostring(result.status))
@@ -437,6 +453,19 @@ function PlanFlight.leftLastLeg(plan)
     if not settled then return false end
     plan.lastLegChecked = true
     return offset > length * LAST_LEG_OFFSET_SHARE
+end
+
+---Whether the ship is on a plan's run-in to its gate, or past it. A new plan from there would round
+---the corner tighter, or, from within the gate's distance of the stop, have no gate.
+---@param plan PlanFlightState
+---@param shipPos Position
+---@return boolean
+function PlanFlight.runningIn(plan, shipPos)
+    if not plan.axis then return false end
+    if plan.phase == Phase.Final then return true end
+    local follower = plan.phase == Phase.Plan and plan.follower
+    if not follower or follower.index < #follower.points or not follower.target then return false end
+    return shipPos:distance(follower.target) <= plan.gateLength
 end
 
 ---Whether the plan's follower is on an arc, where the speed cap of the corner is set.

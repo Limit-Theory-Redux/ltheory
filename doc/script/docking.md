@@ -84,7 +84,8 @@ code path is unchanged.
 
 - **Ports by size.** A port's `maxShipRadiusM` is the largest ship (its body's bounding radius) it
   takes. A request takes the free port that fits the ship most closely, so a small ship takes a small
-  berth (in the cave) while one is free and leaves the large ones (outside it) to large ships. A ship
+  berth (in the cave) while one is free and leaves the large ones (outside it) to large ships. Of ports
+  that fit equally, it takes the one nearest the ship. A ship
   that no port takes is refused; one that fits a port that is held waits for it.
 - **Holding slots.** Every ship that asks, with a port or without, flies a `MoveTo` with a `Point`
   approach to a holding slot of its own: slots on a ring round the mouth's axis, past the planner's

@@ -100,14 +100,15 @@ local function inWorld(facing, v, targetId)
         right.z * v.x + up.z * v.y + forward.z * v.z
 end
 
----The unit direction the nose takes, as of now.
+---The unit direction the nose of a ship at `from` takes, as of now.
 ---@param facing ArrivalFacingState
----@param ship RigidBody
+---@param from Position
+---@param radius gameunit The ship's
 ---@param targetId EntityId|nil The order's target entity
 ---@return number|nil x nil when there is no direction: the faced thing is gone, or inside the ship
 ---@return number|nil y
 ---@return number|nil z
-function ArrivalFacing.Direction(facing, ship, targetId)
+function ArrivalFacing.DirectionFrom(facing, from, radius, targetId)
     if facing.direction then return inWorld(facing, facing.direction, targetId) end
     local at = facing.lookAtPos
     if facing.lookAtId then
@@ -115,11 +116,21 @@ function ArrivalFacing.Direction(facing, ship, targetId)
         at = entity and EntityPosition.Get(entity)
     end
     if not at then return nil end
-    local from = ship:getPos()
     local x, y, z = at.x - from.x, at.y - from.y, at.z - from.z
     local length = math.sqrt(x * x + y * y + z * z)
-    if length <= ship:getBoundingRadius() then return nil end
+    if length <= radius then return nil end
     return x / length, y / length, z / length
+end
+
+---The unit direction the ship's nose takes where it is, as of now.
+---@param facing ArrivalFacingState
+---@param ship RigidBody
+---@param targetId EntityId|nil The order's target entity
+---@return number|nil x As in `DirectionFrom`
+---@return number|nil y
+---@return number|nil z
+function ArrivalFacing.Direction(facing, ship, targetId)
+    return ArrivalFacing.DirectionFrom(facing, ship:getPos(), ship:getBoundingRadius(), targetId)
 end
 
 ---The up to roll toward with the nose along (x, y, z), a unit vector.

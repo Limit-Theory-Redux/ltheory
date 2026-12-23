@@ -126,7 +126,7 @@ The nose goes to the facing whenever the ship is not accelerating harder than it
 
 ### Arrival facing
 
-`arriveFacing` says how a MoveTo leaves the ship where it ends. It acts after the ship has arrived, so the flight is the same with it, travel drive included. Without it the ship is left as it arrives.
+`arriveFacing` says how a MoveTo leaves the ship where it ends. Without it the ship is left as it arrives.
 
 It has exactly one of these, and may have an `up`:
 
@@ -142,6 +142,8 @@ It has exactly one of these, and may have an `up`:
 Nav.Orders.MoveTo { target = station, arriveFacing = { lookAt = station } }
 Nav.Orders.MoveTo { target = pad, arriveFacing = { relativeDirection = Vec3d(0, 0, -1), up = Vec3d(0, 1, 0) } }
 ```
+
+A MoveTo that stops at a point (a point target, or a [`Point` approach](#approach-specs)) is flown so that the ship ends already aligned: the plan goes to the [approach gate](system-planner.md#approach-gate), rounds a corner there and runs straight along the wanted direction to the stop. A `StandOff` stop is not: its last leg already points at the target. The turn at the stop remains for what the gate can't cover: a `StandOff` with a facing elsewhere, a ship too near the stop, a facing that moved after the plan was made, and a flight with no usable plan.
 
 A ship that has arrived and has still to turn leaves the travel drive if it is on it, brakes to a stop just ahead, and turns; the order ends `Done` once the nose, and the up, are within `ArrivalFacing.ALIGN_DEG` of their directions. A faced entity that is destroyed, or a faced point inside the ship, leaves nothing to turn to: the order ends as it arrived, not `Failed`. An order with a `facing` ignores `arriveFacing`.
 
@@ -198,7 +200,7 @@ The owner is kept in a `ControlOwnerComponent` on the ship and is decided when w
 
 ### The player's autopilot
 
-The player's ship is flown by orders like any other, through `AutoPilotSystem` (`Modules/Constructs/Systems/`). `engage(ship, target, frame)` gives the ship a MoveTo of `Urgent` priority and takes manual input's want for the ship away, so orders own it; with an order already flying, it `Nav.retarget`s that order. A point target with a `frame` entity (a point on a belt, which moves with its planet) keeps its offset from that entity's body. The order flies to the point itself (a stand-off of 0), and to an entity's stand-off point. To a station or an asteroid it gives the order an [arrival facing](#arrival-facing) on the target, so the ship ends with its nose on it; NPC mining flights do the same.
+The player's ship is flown by orders like any other, through `AutoPilotSystem` (`Modules/Constructs/Systems/`). `engage(ship, target, frame)` gives the ship a MoveTo of `Urgent` priority and takes manual input's want for the ship away, so orders own it; with an order already flying, it `Nav.retarget`s that order, or cancels it and gives a new one when either flies to a port (a retarget keeps the order's approach). A point target with a `frame` entity (a point on a belt, which moves with its planet) keeps its offset from that entity's body. The order flies to the point itself (a stand-off of 0), and to an entity's stand-off point. To a station with a free [docking port](../docking.md) that fits the ship, it flies to that port's approach point with the nose along the way in, and does not dock. To any other station, and to an asteroid, it stops at the stand-off with an [arrival facing](#arrival-facing) on the target, so the ship ends with its nose on it; NPC mining flights do the same.
 
 The order ends as any order does. `AutoPilotSystem` notices it once a frame, gives manual input its want back (the ownership reset zeroes the axes and stops the drive) and releases the order. A manual takeover (see [ship flight control](../flight.md#writers)) calls `disengage`: the order is cancelled and manual input owns the ship at once, so the player's keys act in the same frame; the order system ends the cancelled order at its next update. `Nav.attach` the scene's physics world before engaging, and `Nav.detach` it when the scene goes, which cancels the autopilot's order with the others.
 

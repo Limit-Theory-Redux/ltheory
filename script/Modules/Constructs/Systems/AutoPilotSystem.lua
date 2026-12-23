@@ -33,6 +33,24 @@ local function orderOf(shipEntity)
     return ap and ap:getOrder() or nil, ap
 end
 
+---Where the autopilot stops at a target and how the nose is there. At a station: outside a free port
+---that takes the ship, nose to the station; with no such port, as at an asteroid.
+---@param shipEntity Entity
+---@param target NavTarget
+---@return ApproachSpecId|ApproachSpecConstructor|nil approach Nil for the target kind's own
+---@return NavArrivalFacing|nil arriveFacing
+local function arrivalAt(shipEntity, target)
+    if not (isEntity(target) and target:get(ConstructComponents.SpaceStation)) then
+        return nil, ArrivalFacing.ToTarget(target)
+    end
+    -- Docking is built on flight, so it is looked up when needed rather than required here.
+    local offsetRadii, inward = require("Modules.Docking.Systems.DockingSystem"):approachPoint(shipEntity, target)
+    if not offsetRadii then
+        return Enums.ApproachSpec.AsteroidStandOff, ArrivalFacing.ToTarget(target)
+    end
+    return { kind = Enums.ApproachKind.Point, offsetRadii = offsetRadii }, { relativeDirection = inward }
+end
+
 --- Engage the autopilot: fly to an entity (to its stand-off), or to a point. An engagement while
 --- the autopilot flies gives the order the new target.
 ---@param shipEntity Entity The player's ship, with an `AutoPilotComponent`
@@ -44,12 +62,20 @@ function AutoPilotSystem:engage(shipEntity, target, frame)
     settle(shipEntity, ap)
 
     local targetEntity = isEntity(target) and target or nil
+    local approach, arriveFacing = arrivalAt(shipEntity, target)
     local order = ap:getOrder()
+    local moveTo = order and order:get(Nav.Components.MoveToOrder)
+    -- An order's approach is set when it is made: a change of it takes a new order.
+    if order and (approach or (moveTo and moveTo:getApproach())) then
+        Nav.cancelAndRelease(order)
+        ap:endEngagement()
+        order = nil
+    end
     if order then
-        Nav.retarget(order, target, frame, ArrivalFacing.ToTarget(target))
+        Nav.retarget(order, target, frame, arriveFacing)
     else
         order = Nav.order(shipEntity, Nav.Orders.MoveTo {
-            target = target, frame = frame, arriveFacing = ArrivalFacing.ToTarget(target),
+            target = target, frame = frame, approach = approach, arriveFacing = arriveFacing,
             priority = Nav.Priority.Urgent,
         })
         -- The order flies the ship once the player's manual input has let go of it.
