@@ -70,7 +70,7 @@ void main() {
   vec2 t = texelAt(ij);
   float seaDepth = max(terrainFloor - mix(t.x, t.x + t.y, morph), 0.0);
   uv = vec2(lap / max(length(dx) * 0.5, 1e-12), seaDepth);
-  vertNormal = vec3(skyShareAt(ij), 0.0, 0.0);
+  vertNormal = vec3(skyShareOf(t), 0.0, 0.0);
   normal = normalize(mat3(mWorldIT) * nLocal);
   pos = centre + toWorld * local;
   gl_Position = mProj * (mView * vec4(pos, 1.0));
