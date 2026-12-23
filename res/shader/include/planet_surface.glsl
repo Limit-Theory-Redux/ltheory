@@ -620,7 +620,8 @@ void main() {
         if (weather.rain + weather.dust + weather.mist > 0.0) {
             vec3 beamEye, skyEye;
             hazeLights(eyeP, Lp, star, beamAtEye, beamEye, skyEye);
-            vec4 airborne = weatherHaze(weather, eyeAboveM(eyeP, terrainRadiusM), dot(rdP, upP), distM, beamEye, skyEye,
+            float endM = heightAlongM(eyeAltM, dot(rdP, upP), distM, terrainRadiusM) - hazeGroundM(groundM, distM);
+            vec4 airborne = weatherHaze(hazeTo(weather, eyeAboveM(eyeP, terrainRadiusM), endM, distM), beamEye, skyEye,
                                         plants > 0.0 ? dryColor : colorHigh, dot(V, L));
             color = airborne.rgb * cloudsNear + color * mix(1.0, airborne.a, cloudsNear);
         }
