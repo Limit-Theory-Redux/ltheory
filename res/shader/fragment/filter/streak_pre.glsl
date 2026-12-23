@@ -37,6 +37,19 @@ void main() {
   }
   float alone = 1.0 - smoothstep(0.25, 0.75, share / 16.0);
 
+  // Only from the middle of a tall light, so its streak is a line and not a bar: how far off the middle of
+  // the light above and below it this pixel lies
+  float sum = l, lean = 0.0;
+  for (int i = 1; i <= 5; ++i) {
+    float h = 0.006 * float(i);
+    float above = max(exposed(uv + vec2(0.0, h)) - 0.5 * threshold, 0.0);
+    float below = max(exposed(uv - vec2(0.0, h)) - 0.5 * threshold, 0.0);
+    sum += above + below;
+    lean += h * (above - below);
+  }
+  lean /= sum * 0.0032;
+  alone *= exp(-lean * lean);
+
   float light = l - threshold;
   light = most * light / (light + most);
   outColor = vec4(c / l * light * alone, 1.0);
