@@ -192,9 +192,7 @@ local function figures(n)
         text = string.format("%.0f", n)
     end
     local int, frac = text:match("^(%d+)(.*)$")
-    if not int then return text end
-    ---@cast int string
-    ---@cast frac string
+    if type(int) ~= "string" or type(frac) ~= "string" then return text end
     local grouped = int:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
     return grouped .. frac
 end

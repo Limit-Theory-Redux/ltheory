@@ -94,7 +94,7 @@ end
 
 ---Settings with every field present and in range (missing or bad ones take
 ---the defaults): what the menu edits and a save keeps.
----@param settings CustomSettings|CustomSettingsInput|table<string, unknown>|nil
+---@param settings CustomSettings|CustomSettingsInput|nil
 ---@return CustomSettings
 function Custom.normalize(settings)
     settings = settings or {}
@@ -114,7 +114,7 @@ function Custom.normalize(settings)
 end
 
 ---The Custom scenario for a set of choices.
----@param settings CustomSettings|CustomSettingsInput|table<string, unknown>|nil
+---@param settings CustomSettings|CustomSettingsInput|nil
 ---@return Scenario
 function Custom.build(settings)
     local s = Custom.normalize(settings)

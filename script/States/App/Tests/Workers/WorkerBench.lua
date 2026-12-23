@@ -30,10 +30,13 @@ function WorkerBench:onInit()
     local deadline = os.clock() + 120
     while left > 0 do
         assert(os.clock() < deadline, "WorkerBench timeout")
-        local taskId = TaskQueue:waitTaskResult(workerId, 100) --[[@as integer|nil]]
-        if taskId ~= nil and pending[taskId] then
-            pending[taskId] = nil
-            left = (left --[[@as integer]]) - 1
+        local taskId = TaskQueue:waitTaskResult(workerId, 100)
+        if type(taskId) == "number" then
+            local id = math.floor(taskId)
+            if pending[id] then
+                pending[id] = nil
+                left = left - 1
+            end
         end
     end
 

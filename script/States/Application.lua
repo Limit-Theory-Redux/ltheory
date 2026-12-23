@@ -64,8 +64,7 @@ function Application:getTitle()
 end
 
 function Application:getWindowMode()
-    local wm = WindowMode --[[@as { Shown: integer, Resizable: integer }]]
-    return Bit.Or32(wm.Shown, wm.Resizable)
+    return WindowMode.Windowed
 end
 
 function Application:onInit() end
@@ -147,7 +146,7 @@ function Application:appInit()
     for f in (os.getenv('MERIDIAN_CAPTURE_EXTRA_FRAMES') or ''):gmatch('%d+') do
         local frameNum = tonumber(f)
         if frameNum then
-            self.captureExtraFrames[frameNum --[[@as integer]]] = true
+            self.captureExtraFrames[math.floor(frameNum)] = true
         end
     end
     self.frameCount = 0

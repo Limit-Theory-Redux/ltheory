@@ -92,7 +92,7 @@ end
 ---@field name? string
 ---@field faction? string
 ---@field rock? MineableRockInfo
----@field hulk? table<string, unknown>
+---@field hulk? SalvageHulk
 ---@field attack? boolean
 
 ---@return TargetListEntry[]

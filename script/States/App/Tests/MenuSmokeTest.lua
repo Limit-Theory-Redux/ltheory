@@ -93,7 +93,8 @@ end)
 -- From the main menu, as a player would (a frame or more apart: tearing a
 -- big star system down and building the next one in one frame needs GPU
 -- memory for both).
-for _, scenario in ipairs(Scenarios --[[@as Scenario[] ]]) do
+for i = 1, #Scenarios do
+    local scenario = Scenarios[i]
     screen('Scenario > ' .. scenario.name .. ' > Main menu', function() Game:returnToMainMenu() end)
     screen('Scenario > ' .. scenario.name, function() startNow(scenario) end)
 end

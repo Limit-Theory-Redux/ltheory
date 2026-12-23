@@ -52,18 +52,69 @@ local WRECK = {
     contents = { "BLACKBOX: LAST ORDERS, 6 DAYS OLD", "BLUEPRINT FRAGMENT: 'FALCON' 4/6" },
 }
 
----@alias SensorTestbedFieldValue string|number|boolean|string[]
+---@class (exact) SensorTestbedObjectOverrides
+---@field mesh? string
+---@field radius? number
+---@field shipType? string
+---@field hull? integer
+---@field toward? string
+---@field beyond? string
+---@field offset? number
+---@field dist? number
+---@field gap? number
+---@field bearing? number
+---@field kind? string
+---@field label? string
+---@field mw? number
+---@field activity? string
+---@field name? string
+---@field details? string
+---@field contents? string[]
+---@field shield? number
+---@field standing? string
+---@field hot? number
+---@field listener? boolean
+
+---@class (exact) SensorTestbedSetup
+---@field id string
+---@field name string
+---@field note? string
+---@field hint? string
+---@field hull string
+---@field surroundings? string
+---@field target string
+---@field objects SensorTestbedObjectSpec[]
 
 --- `base` with `own` on top: one object of a kind.
----@param base table<string, SensorTestbedFieldValue>
----@param own table<string, SensorTestbedFieldValue>
+---@param base SensorTestbedObjectSpec
+---@param own SensorTestbedObjectOverrides
 ---@return SensorTestbedObjectSpec
 local function like(base, own)
-    ---@type table<string, SensorTestbedFieldValue>
-    local o = {}
-    for key, value in pairs(base) do o[key] = value end
-    for key, value in pairs(own) do o[key] = value end
-    return o --[[@as SensorTestbedObjectSpec]]
+    ---@type SensorTestbedObjectSpec
+    local o = {
+        mesh = own.mesh ~= nil and own.mesh or base.mesh,
+        radius = own.radius ~= nil and own.radius or base.radius,
+        shipType = own.shipType ~= nil and own.shipType or base.shipType,
+        hull = own.hull ~= nil and own.hull or base.hull,
+        toward = own.toward ~= nil and own.toward or base.toward,
+        beyond = own.beyond ~= nil and own.beyond or base.beyond,
+        offset = own.offset ~= nil and own.offset or base.offset,
+        dist = own.dist ~= nil and own.dist or base.dist,
+        gap = own.gap ~= nil and own.gap or base.gap,
+        bearing = own.bearing ~= nil and own.bearing or base.bearing,
+        kind = own.kind ~= nil and own.kind or base.kind,
+        label = own.label ~= nil and own.label or base.label,
+        mw = own.mw ~= nil and own.mw or base.mw,
+        activity = own.activity ~= nil and own.activity or base.activity,
+        name = own.name ~= nil and own.name or base.name,
+        details = own.details ~= nil and own.details or base.details,
+        contents = own.contents ~= nil and own.contents or base.contents,
+        shield = own.shield ~= nil and own.shield or base.shield,
+        standing = own.standing ~= nil and own.standing or base.standing,
+        hot = own.hot ~= nil and own.hot or base.hot,
+        listener = own.listener ~= nil and own.listener or base.listener,
+    }
+    return o
 end
 
 local function ladder()

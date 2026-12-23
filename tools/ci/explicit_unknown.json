@@ -1,9 +1,6 @@
 {
   "_comment": "Explicit `unknown` type annotations per file, from before the rule (tools/ci/explicit_unknown.py). Counts only go down: replace explicit `unknown` with concrete `---@class` records, unions, or `---@generic` parameters, then run python3 tools/ci/lua_check.py --update-explicit-unknown-baseline",
   "files": {
-    "script/Config/Gen/Rulesets/__init__.lua": 2,
-    "script/Config/Scenarios/Custom.lua": 2,
-    "script/Config/Scenarios/__init__.lua": 1,
     "script/Core/CFFI/Ref.lua": 1,
     "script/Core/CFFI/Type.lua": 10,
     "script/Core/ECS/Component.lua": 1,
@@ -19,7 +16,6 @@
     "script/Core/Util/Inspect.lua": 6,
     "script/Core/Util/TableLengthMetamethod.lua": 1,
     "script/Init.lua": 2,
-    "script/Input/ControlsHelp.lua": 1,
     "script/Modules/Constructs/Components/ShipDataComponent.lua": 2,
     "script/Modules/Constructs/Managers/ArmedShipBuilder.lua": 3,
     "script/Modules/Constructs/Managers/Generators/CapitalHullGenerator.lua": 1,
@@ -40,8 +36,6 @@
     "script/States/App/Meridian.lua": 1,
     "script/States/App/Meridian/HarvestingAndTools.lua": 1,
     "script/States/App/Meridian/MissionsAndLaw.lua": 1,
-    "script/States/App/Meridian/TargetingAndCombat.lua": 1,
-    "script/States/App/Tests/TexKinds.lua": 1,
     "script/Types/ResponsiveSize.lua": 2,
     "script/UI/PoiIcons.lua": 1,
     "tools/benchmarks/bench-map-render.lua": 1,

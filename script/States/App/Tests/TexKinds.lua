@@ -22,6 +22,12 @@ local function check(name, ok, detail)
     Log.Info('[TexKinds] %-28s %s %s', name, ok and 'ok' or 'FAIL', detail or '')
 end
 
+---@type table<string, fun(b: Bytes): number>
+local BYTES_READERS = {
+    readU8 = function(b) return b:readU8() end,
+    readF32 = function(b) return b:readF32() end,
+}
+
 --- Read `count` values of `read` ('readU8' / 'readF32') into a table.
 ---@param bytes Bytes
 ---@param read string
@@ -31,7 +37,7 @@ local function readAll(bytes, read, count)
     bytes:rewind()
     ---@type number[]
     local out = {}
-    local reader = (bytes --[[@as table<string, fun(b: Bytes): number>]])[read]
+    local reader = assert(BYTES_READERS[read], "Unsupported Bytes reader: " .. tostring(read))
     for i = 1, count do out[i] = reader(bytes) end
     return out
 end
@@ -197,7 +203,11 @@ local function readbackChecks()
 end
 
 function TexKinds:onInit()
-    check('RGB8 is gone', (TexFormat --[[@as table<string, unknown>]]).RGB8 == nil)
+    local hasRgb8 = false
+    for k in pairs(TexFormat) do
+        if k == 'RGB8' then hasRgb8 = true; break end
+    end
+    check('RGB8 is gone', not hasRgb8)
     check('TexUsage bits', TexUsage.Sampled == 1 and TexUsage.CopyDst == 8)
 
     -- 2D, full chain, RGBA8 bytes in the texture's own layout.

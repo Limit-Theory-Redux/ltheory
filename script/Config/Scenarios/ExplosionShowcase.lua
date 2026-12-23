@@ -21,6 +21,9 @@ local SCALE_STEP, MIN_SIZE_SCALE, MAX_SIZE_SCALE = 0.25, 0.25, 4.0
 local MIN_DURATION_SCALE, MAX_DURATION_SCALE = 0.5, 3.0
 local SCRUB_SPEED = 0.35 -- seconds of explosion per second held
 
+---@type Entity|nil
+local anchorEntity
+
 ---@return ExplosionEffectComponent|nil the explosion's component while there is one
 ---@param data { explosion?: Entity } the scenario's data (`explosion`: the effect's entity)
 local function current(data)
@@ -42,12 +45,12 @@ end
 ---@param loop boolean
 local function spawn(game, loop)
     local data = game.scenarioData
-    ---@cast data ExplosionShowcaseData
     clear(data)
     local preset = Config.weapons.deathExplosion[PRESETS[data.preset]]
     data.serial = data.serial + 1
+    local anchor = assert(anchorEntity, "ExplosionShowcase anchor not initialized")
     data.explosion = ExplosionEffectEntity(data.seed + data.serial * 7919, {
-        position = data.anchor:get(PhysicsComponents.Transform):getPos(),
+        position = anchor:get(PhysicsComponents.Transform):getPos(),
         size = preset.size * data.sizeScale,
         duration = preset.duration * data.durationScale,
         lightIntensity = preset.lightIntensity,
@@ -79,6 +82,7 @@ return {
         Registry:add(anchor, PhysicsComponents.Transform())
         anchor:get(PhysicsComponents.Transform):setPos(Helpers.outward(game, DISTANCE))
         game:addSceneEntity(anchor)
+        anchorEntity = anchor
         data.anchor = anchor
         game:setOrbitFocus(anchor, CAMERA)
 
@@ -162,7 +166,6 @@ return {
     ---@return string[]
     overlayLines = function(game)
         local data = game.scenarioData
-        ---@cast data ExplosionShowcaseData
         local effect = current(data)
         ---@type string
         local status
@@ -184,5 +187,6 @@ return {
     ---@param game Meridian
     teardown = function(game)
         clear(game.scenarioData)
+        anchorEntity = nil
     end,
 }

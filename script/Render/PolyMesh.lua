@@ -363,8 +363,24 @@ end
 
 ---@return PolyMeshTopology
 function PolyMesh:getTopology()
-    local v2f = Map(List) --[[@as table<integer, PolyMeshFaceList>]] -- Vertex -> Connected faces
-    local v2v = Map(List) --[[@as table<integer, PolyMeshIntList>]] -- Vertex -> Connected vertices
+    ---@type table<integer, PolyMeshFaceList>
+    local v2f = {} -- Vertex -> Connected faces
+    setmetatable(v2f, {
+        __index = function(t, k)
+            local v = List()
+            rawset(t, k, v)
+            return v
+        end,
+    })
+    ---@type table<integer, PolyMeshIntList>
+    local v2v = {} -- Vertex -> Connected vertices
+    setmetatable(v2v, {
+        __index = function(t, k)
+            local v = List()
+            rawset(t, k, v)
+            return v
+        end,
+    })
 
     -- Add faces to vertex -> face list
     for i = 1, #self.polys do

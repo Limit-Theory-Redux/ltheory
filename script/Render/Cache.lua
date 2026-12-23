@@ -144,7 +144,7 @@ function Cache.Font(name, size)
     local key = name .. size
     local self = fonts[key]
     if self then return self end
-    self = Font.Load(name, size --[[@as integer]])
+    self = Font.Load(name, math.floor(size))
     fonts[key] = self
     return self
 end

@@ -688,14 +688,16 @@ end
 ---@field destroyed? integer
 ---@field battery? WeaponBattery
 
+---@type Position|nil
+local anchorPos
+
 --- A drone on its orbit around the capital, `time` seconds after it started.
----@param data WeaponTestbedData
 ---@param drone WeaponTestbedDrone
 ---@param time number
 ---@return Position
-local function dronePosition(data, drone, time)
+local function dronePosition(drone, time)
     local angle = drone.phase + drone.config.orbitSpeed * time
-    local anchor = data.anchor
+    local anchor = assert(anchorPos, "WeaponTestbed anchor not initialized")
     return Position(
         anchor.x + math.cos(angle) * drone.config.orbitRadius,
         anchor.y,
@@ -707,7 +709,6 @@ end
 ---@param slot integer
 local function spawnDrone(game, slot)
     local data = game.scenarioData
-    ---@cast data WeaponTestbedData
     local config = DRONES[slot]
     -- Each start of a slot begins a bit further along its orbit
     ---@type WeaponTestbedDrone
@@ -722,7 +723,7 @@ local function spawnDrone(game, slot)
         seed = data.droneSeeds[slot],
         shipType = config.shipType,
         hull = config.hull,
-        position = dronePosition(data, drone, 0),
+        position = dronePosition(drone, 0),
         scale = data.capitalScale * config.scaleMultiplier,
         isKinematic = true,
         collidable = true,
@@ -765,7 +766,7 @@ local function resetDrones(game)
 end
 
 --- "Fighter drone 150/150 +0" style status of a drone slot.
----@param data WeaponTestbedData
+---@param data MeridianScenarioData
 ---@param slot integer
 ---@return string
 local function droneStatus(data, slot)
@@ -786,7 +787,7 @@ local function droneStatus(data, slot)
 end
 
 --- The drone nearest a point (what an impact hit).
----@param data WeaponTestbedData
+---@param data MeridianScenarioData
 ---@param position Position
 ---@return string
 local function nearestDroneLabel(data, position)
@@ -828,14 +829,15 @@ return {
     ---@param game Meridian
     setup = function(game)
         local data = game.scenarioData
-        ---@cast data WeaponTestbedData
-        data.anchor = findAnchor(game)
+        local anchor = findAnchor(game)
+        anchorPos = anchor
+        data.anchor = anchor
         data.capitalScale = Config.game.shipHulls.scale[6] * CAPITAL_SCALE_MULTIPLIER
 
         local construction = ArmedShipBuilder:build(CAPITAL, {
             constructManager = game.constructManager,
             shipConfig = {
-                position = data.anchor,
+                position = anchor,
                 scale = data.capitalScale,
                 isKinematic = true,
             },
@@ -868,7 +870,7 @@ return {
         local distances = game:orbitDistances(radius)
         distances.distance = CAMERA_DISTANCE
         game:setOrbitFocus(construction.ship, distances)
-        game.player:getActiveController() --[[@as OrbitCameraController]]:setAngles(CAMERA_YAW, CAMERA_PITCH)
+        game.player:setOrbitAngles(CAMERA_YAW, CAMERA_PITCH)
         Log.Info("Weapon Testbed: capital (radius %.3f, %d turrets: %d beam, %d projectile) and %d drones",
             radius, #construction.turrets, construction.beamMountCount,
             construction.projectileMountCount, #data.drones)
@@ -879,7 +881,6 @@ return {
     ---@param dt number
     update = function(game, dt)
         local data = game.scenarioData
-        ---@cast data WeaponTestbedData
         if not data.drones then return end
 
         for index = #data.drones, 1, -1 do
@@ -891,7 +892,7 @@ return {
                 removeDrone(game, index)
             else
                 drone.time = drone.time + dt
-                drone.body:setPos(dronePosition(data, drone, drone.time))
+                drone.body:setPos(dronePosition(drone, drone.time))
             end
         end
 
@@ -939,7 +940,6 @@ return {
     ---@return string[]?
     overlayLines = function(game)
         local data = game.scenarioData
-        ---@cast data WeaponTestbedData
         local battery = data.battery
         if not battery then return end
 

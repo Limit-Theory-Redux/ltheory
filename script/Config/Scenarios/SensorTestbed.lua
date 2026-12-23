@@ -389,7 +389,6 @@ local function buildSetup(game, index)
     local pos, forward, right, up = body:getPos(), body:getForward(), body:getRight(), body:getUp()
     data.wantTarget = nil
     for _, spec in ipairs(setup.objects) do
-        ---@cast spec SensorTestbedObjectSpec
         local position, dist = placeObject(game, spec, pos, forward, right, up)
         local entity, handle, marker = newObject(game, spec, position, dist)
         local signature = SensorComponents.SensorSignature {
@@ -531,8 +530,26 @@ local function tuningInput(game, sensor, dt)
     end
     if step then
         local dials = SensorModel.copyDials(sensor:getDials())
-        local dialsMap = dials --[[@as table<string, number|boolean>]]
-        dialsMap[spec.key] = SensorTuning.step(spec, dialsMap[spec.key], direction)
+        local key = spec.key
+        if key == "sensitivity" then
+            local nextVal = SensorTuning.step(spec, dials.sensitivity, direction)
+            if type(nextVal) == "number" then dials.sensitivity = nextVal end
+        elseif key == "resolution" then
+            local nextVal = SensorTuning.step(spec, dials.resolution, direction)
+            if type(nextVal) == "number" then dials.resolution = nextVal end
+        elseif key == "heatBand" then
+            local nextVal = SensorTuning.step(spec, dials.heatBand, direction)
+            if type(nextVal) == "boolean" then dials.heatBand = nextVal end
+        elseif key == "power" then
+            local nextVal = SensorTuning.step(spec, dials.power, direction)
+            if type(nextVal) == "number" then dials.power = nextVal end
+        elseif key == "scanTime" then
+            local nextVal = SensorTuning.step(spec, dials.scanTime, direction)
+            if type(nextVal) == "number" then dials.scanTime = nextVal end
+        elseif key == "ownMw" then
+            local nextVal = SensorTuning.step(spec, dials.ownMw, direction)
+            if type(nextVal) == "number" then dials.ownMw = nextVal end
+        end
         sensor:setDials(dials)
     end
 end

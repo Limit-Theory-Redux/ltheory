@@ -58,8 +58,10 @@ local SIDELESS = {
 -- Button number -> enum name ("KeyboardW"), from the Button table.
 ---@type table<integer, string>
 local buttonNames = {}
-for name, value in pairs(Button --[[@as table<string, integer|fun(...: unknown): unknown>]]) do
-    if type(value) == "number" then buttonNames[value] = name end
+for name, value in pairs(Button) do
+    if type(value) == "number" and type(name) == "string" then
+        buttonNames[math.floor(value)] = name
+    end
 end
 
 --- "ThrustForward" -> "Thrust forward", "LeftStickX" -> "Left stick X".
@@ -121,16 +123,20 @@ end
 
 --- All alternatives of one or more device lists as one string: duplicates
 --- dropped, and "Left X" + "Right X" merged into "X".
----@param ... (ControlBind|Button)[]|nil device lists (e.g. keyboard, mouse)
+---@param list1 (ControlBind|Button)[]|nil
+---@param list2? (ControlBind|Button)[]|nil
 ---@return string
-local function alternativesText(...)
+local function alternativesText(list1, list2)
     ---@type string[]
     local texts = {}
     ---@type table<string, boolean>
     local seen = {}
-    for i = 1, select("#", ...) do
-        local list = select(i, ...) --[[@as (ControlBind|Button)[]|nil]]
-        for _, control in ipairs(list or {}) do
+    ---@type ((ControlBind|Button)[])[]
+    local lists = {}
+    if list1 then lists[#lists + 1] = list1 end
+    if list2 then lists[#lists + 1] = list2 end
+    for _, list in ipairs(lists) do
+        for _, control in ipairs(list) do
             local text = controlText(control)
             if text ~= "" and not seen[text] then
                 seen[text] = true

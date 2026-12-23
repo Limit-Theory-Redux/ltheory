@@ -145,7 +145,7 @@ end
 local function heardBy(game)
     ---@type table<string, boolean>
     local result = {}
-    local objects = game.scenarioData.objects --[[@as { entity: Entity, spec: { label: string } }[] ]]
+    local objects = game.scenarioData.objects or {}
     for _, object in ipairs(objects) do
         local listener = object.entity:get(SensorComponents.Sensor)
         if listener then

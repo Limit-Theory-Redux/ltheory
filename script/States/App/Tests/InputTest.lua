@@ -249,8 +249,8 @@ local function buildButtonNameLookup()
     ---@type table<integer, string>
     local lookup = {}
     for name, value in pairs(Button) do
-        if type(value) == "number" then
-            lookup[value --[[@as integer]]] = name --[[@as string]]
+        if type(value) == "number" and type(name) == "string" then
+            lookup[math.floor(value)] = name
         end
     end
     return lookup
@@ -469,8 +469,11 @@ end
 ---@param dt number
 function InputTest:updateBindings(dt)
     if self.runProfiler then self.profiler:start() end
-    for _, binding in pairs(ShipActions --[[@as table<string, ActionBinding>]]) do binding:update(dt) end
-    for _, binding in pairs(GamepadCursorActions --[[@as table<string, ActionBinding>]]) do binding:update(dt) end
+    ---@type table<string, ActionBinding>[]
+    local actionTables = { ShipActions, GamepadCursorActions }
+    for _, actions in ipairs(actionTables) do
+        for _, binding in pairs(actions) do binding:update(dt) end
+    end
     if self.runProfiler then self.profiler:stop() end
 end
 

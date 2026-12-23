@@ -38,7 +38,7 @@ local function wedgeTape()
     local function wedge(args)
         args.fade = FADE
         args.align = center
-        return UIComponent.Wedge(args) --[[@as UIComponent]]
+        return assert(UIComponent.Wedge(args))
     end
 
     ---@type UIComponent[]

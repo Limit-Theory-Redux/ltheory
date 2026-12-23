@@ -97,9 +97,14 @@ local function usage(sources)
             local who = source.name .. "." .. name
             if type(binding) == "table" and binding.deviceBindings
                 and not binding.deviceBindings.hidden then
-                local devMap = binding.deviceBindings --[[@as table<string, (ControlBind|Button)[]|nil>]]
-                for _, device in ipairs({ "keyboard", "mouse", "gamepad" }) do
-                    for _, bind in ipairs(devMap[device] or {}) do
+                local dev = binding.deviceBindings
+                ---@type ((ControlBind|Button)[])[]
+                local deviceLists = {}
+                if dev.keyboard then deviceLists[#deviceLists + 1] = dev.keyboard end
+                if dev.mouse then deviceLists[#deviceLists + 1] = dev.mouse end
+                if dev.gamepad then deviceLists[#deviceLists + 1] = dev.gamepad end
+                for _, list in ipairs(deviceLists) do
+                    for _, bind in ipairs(list) do
                         ---@type string[]
                         local chords = {}
                         chordsOf(bind, chords)

@@ -28,9 +28,7 @@ function SimpleTradingTest:onInit()
     Registry:printHierarchy(universe)
 
     for starSystem in universe:get(ChildrenComponent):iterChildren() do
-        ---@cast starSystem Entity
         for child in starSystem:get(ChildrenComponent):iterChildren() do
-            ---@cast child Entity
             Log.Info("%s Position: %s", child, child:get(TransformComponent):getPos())
 
             local itemCmp = child:get(ItemComponent)

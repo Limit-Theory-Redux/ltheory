@@ -205,8 +205,9 @@ local function checkScene()
         if options.resolutionRule then state.resolutionRule = options.resolutionRule end
         if options.merge ~= nil then state.merge = options.merge end
         if options.fighter then
-            local fighterObj = state.objects[5] --[[@as table<string, string|number|boolean>]]
-            for key, value in pairs(options.fighter --[[@as table<string, string|number|boolean>]]) do fighterObj[key] = value end
+            local fighterObj = state.objects[5]
+            if options.fighter.activity ~= nil then fighterObj.activity = options.fighter.activity end
+            if options.fighter.hot ~= nil then fighterObj.hot = options.fighter.hot end
         end
         local results = SensorModel.evaluate(state)
         local name = string.format("%s in %s%s", hull, surroundings,

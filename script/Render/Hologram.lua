@@ -58,7 +58,9 @@ end
 -- MODELS: what a hologram needs to know about a list of meshes
 
 -- By first mesh, then by edge angle.
-local models = setmetatable({}, { __mode = "k" }) --[[@as table<Mesh, table<number, HologramModel|false>>]]
+---@type table<Mesh, table<number, HologramModel|false>>
+local models = {}
+setmetatable(models, { __mode = "k" })
 
 --- The middle, reach and feature edges of `meshes` (a list of `Mesh`).
 --- Points closer than a tenth of a millimetre are one point, so the faces on
@@ -110,9 +112,11 @@ local function analyse(meshes, edgeAngle)
         local count = mesh:getVertexCount()
         local welded = ffi.new("int32_t[?]", math.max(1, count))
         mesh:lockVertexData(function(v, n)
-            local verts = v --[[@as table<integer, { px: number, py: number, pz: number }>]]
             for i = 0, tonumber(n) - 1 do
-                local x, y, z = verts[i].px, verts[i].py, verts[i].pz
+                local vert = v[i]
+                local x = tonumber(vert.px) or 0
+                local y = tonumber(vert.py) or 0
+                local z = tonumber(vert.pz) or 0
                 local key = string.format("%d,%d,%d", math.floor(x * 1e4 + 0.5), math.floor(y * 1e4 + 0.5),
                     math.floor(z * 1e4 + 0.5))
                 local id = weld[key]
@@ -129,9 +133,11 @@ local function analyse(meshes, edgeAngle)
         end)
 
         mesh:lockIndexData(function(index, n)
-            local idx = index --[[@as table<integer, integer>]]
             for t = 0, tonumber(n) - 3, 3 do
-                local a, b, c = welded[idx[t]], welded[idx[t + 1]], welded[idx[t + 2]]
+                local i0 = math.floor(tonumber(index[t]) or 0)
+                local i1 = math.floor(tonumber(index[t + 1]) or 0)
+                local i2 = math.floor(tonumber(index[t + 2]) or 0)
+                local a, b, c = math.floor(tonumber(welded[i0]) or 0), math.floor(tonumber(welded[i1]) or 0), math.floor(tonumber(welded[i2]) or 0)
                 if a ~= b and b ~= c and a ~= c then
                     local ux, uy, uz = px[b] - px[a], py[b] - py[a], pz[b] - pz[a]
                     local vx, vy, vz = px[c] - px[a], py[c] - py[a], pz[c] - pz[a]
@@ -172,7 +178,7 @@ local function analyse(meshes, edgeAngle)
     for key, face in pairs(edgeFace) do -- edges with one face: the outline of an open surface
         if face then
             local q = key % 4294967296
-            addLine(((key - q) / 4294967296) --[[@as integer]], q)
+            addLine(math.floor((key - q) / 4294967296), q)
         end
     end
 

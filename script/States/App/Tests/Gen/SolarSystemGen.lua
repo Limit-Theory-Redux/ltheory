@@ -33,14 +33,15 @@ function SolarSystemGenTest:onInit()
 
     for _, test in ipairs(rulesets) do
         Log.Info("Testing %s", test.name)
-        local success, universe = pcall(function()
-            return UniverseManager:createUniverse(test.ruleset, test.seed)
+        ---@type Entity|nil
+        local universe
+        local success, err = pcall(function()
+            universe = UniverseManager:createUniverse(test.ruleset, test.seed)
         end)
 
         if not success then
-            Log.Error("Failed to create universe with %s: %s", test.name, tostring(universe))
+            Log.Error("Failed to create universe with %s: %s", test.name, tostring(err))
         elseif universe then
-            ---@cast universe Entity
             Log.Info("Universe Hierarchy for %s:", test.name)
             self:processEntityHierarchy(universe, "", true)
         else

@@ -337,12 +337,13 @@ function Benchmark:flyTo(from, to, lookFrom, lookTo, duration)
     )
 
     -- Arc around the planet: radial push-out for points inside the clearance
-    local r = (pos - self.planetPos) --[[@as Vec3f]]
+    local r = Vec3f(pos.x - self.planetPos.x, pos.y - self.planetPos.y, pos.z - self.planetPos.z)
     local len = r:length()
     local minDist = self.planetRadius * BENCH_PLANET_CLEAR
     if len < minDist and len > 0.0001 then
-        r = (r * (minDist / len)) --[[@as Vec3f]]
-        pos = (self.planetPos + r) --[[@as Vec3f]]
+        local scale = minDist / len
+        r = Vec3f(r.x * scale, r.y * scale, r.z * scale)
+        pos = Vec3f(self.planetPos.x + r.x, self.planetPos.y + r.y, self.planetPos.z + r.z)
     end
 
     -- Blended look target: planet -> asteroid during the flight

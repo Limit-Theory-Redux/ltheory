@@ -19,13 +19,16 @@ local analogBindTypes = {
 ---@return ControlCategory
 local function getCategory(def)
     -- Check all device bindings, consider the entirely analog if any bind is analog
-    for _, deviceBinds in pairs(def --[[@as table<string, (ControlBind|Button)[]|string|boolean>]]) do
-        if type(deviceBinds) == "table" then
-            for _, bind in ipairs(deviceBinds) do
-                if type(bind) == "table" and bind.type then
-                    if analogBindTypes[bind.type] then
-                        return Enums.ControlCategory.Analog
-                    end
+    ---@type ((ControlBind|Button)[])[]
+    local deviceLists = {}
+    if def.keyboard then deviceLists[#deviceLists + 1] = def.keyboard end
+    if def.mouse then deviceLists[#deviceLists + 1] = def.mouse end
+    if def.gamepad then deviceLists[#deviceLists + 1] = def.gamepad end
+    for _, deviceBinds in ipairs(deviceLists) do
+        for _, bind in ipairs(deviceBinds) do
+            if type(bind) == "table" and bind.type then
+                if analogBindTypes[bind.type] then
+                    return Enums.ControlCategory.Analog
                 end
             end
         end
@@ -61,8 +64,10 @@ local nextOrder = 0
 ---@field downTime number
 ---@field holdThreshold number
 ---@overload fun(deviceBindings: DeviceBindings): ActionBinding
-local ActionBinding = Class("ActionBinding", function(self, deviceBindings)
-    ---@cast self ActionBinding
+local ActionBinding = Class("ActionBinding",
+    ---@param self ActionBinding
+    ---@param deviceBindings DeviceBindings
+    function(self, deviceBindings)
     nextOrder = nextOrder + 1
     self.order = nextOrder
     self.deviceBindings = deviceBindings
@@ -115,13 +120,14 @@ local function applyModifiers(value, bind)
     return mult * sign * curved
 end
 
----@param bind number|ControlBind
+---@param bind Button|ControlBind
 ---@return number
 function ActionBinding:readBind(bind)
     -- A raw key (e.g. the last key of a Control.Combo) reads directly
     if type(bind) == "number" then
-        return Input:getValue(bind --[[@as Button]])
+        return Input:getValue(bind)
     end
+    ---@cast bind -Button
 
     local t = bind.type
 
@@ -136,7 +142,7 @@ function ActionBinding:readBind(bind)
         for i = 1, #keys - 1 do
             local key = keys[i]
             if type(key) == "number" then
-                if Input:getValue(key --[[@as Button]]) == 0 then
+                if Input:getValue(key) == 0 then
                     return 0.0
                 end
             elseif type(key) == "table" then
@@ -202,7 +208,7 @@ function ActionBinding:readBind(bind)
     return 0.0
 end
 
----@param bindings (number|ControlBind)[]|nil
+---@param bindings (Button|ControlBind)[]|nil
 ---@return number
 function ActionBinding:readDeviceBindings(bindings)
     if not bindings then return 0.0 end

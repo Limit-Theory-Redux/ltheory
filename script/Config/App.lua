@@ -44,5 +44,9 @@ Config.ui                        = {}
 Config.weapons                   = {}
 
 function Config.getCurrentTimestamp()
-    return os.time(os.date("!*t") --[[@as osdateparam]])
+    local utc = os.date("!*t")
+    if type(utc) == "table" then
+        return os.time(utc)
+    end
+    return os.time()
 end

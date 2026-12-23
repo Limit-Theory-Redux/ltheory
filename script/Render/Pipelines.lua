@@ -84,7 +84,10 @@ function Pipelines.get(shader, state)
     local resource = assert(tonumber(shader:resourceId()))
     local byState = cache[resource]
     if not byState then
-        byState = setmetatable({}, { __mode = 'k' }) --[[@as table<PipelineState, integer>]]
+        ---@type table<PipelineState, integer>
+        local fresh = {}
+        setmetatable(fresh, { __mode = 'k' })
+        byState = fresh
         cache[resource] = byState
     end
     local pipeline = byState[state]

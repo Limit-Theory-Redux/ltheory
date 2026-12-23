@@ -20,7 +20,7 @@ return {
 
 ---@alias RuleKey string|integer
 ---@alias RuleCompositionEntry { id: integer, weight: number }
----@alias RuleValue number|string|boolean|RuleCompositionEntry[]|{ type?: RuleKey, [string]: number|string|boolean|nil }
+---@alias RuleValue number|string|boolean|OreEntry[]|RuleCompositionEntry[]|{ type?: RuleKey, [string]: number|string|boolean|nil }
 
 ---@class (exact) Rule
 ---@field type GenRule
@@ -29,7 +29,7 @@ return {
 ---@field max? number
 ---@field value? RuleValue
 ---@field values? { value: RuleValue, weight: number }[]
----@field types? table<integer|string, unknown>
+---@field types? table<RuleKey, OreEntry[]|RuleCompositionEntry[]>
 ---@field fn? fun(rng: RNG, rule: Rule, context: GenerationContext): RuleValue|nil
 ---@field parentKey? string for a ByType rule: the context key holding the type to look up (e.g. "beltType")
 ---@field condition? Condition
@@ -37,7 +37,7 @@ return {
 
 ---@class (exact) Condition
 ---@field type GenCondition
----@field criteria? table<string, unknown>
+---@field criteria? { conditions: { type: GenCondition, min?: number, max?: number, types?: table<RuleKey, boolean> }[], weights?: table<RuleKey, number>, value?: RuleValue, min?: number, max?: number }[]
 ---@field ranges? { min: number, max: number, minSize?: number, maxSize?: number, minTemp?: number, maxTemp?: number, minGravity?: number, maxGravity?: number, minWidth?: number, maxWidth?: number, minDensity?: number, maxDensity?: number, minDistance?: number, maxDistance?: number, minLuminosity?: number, maxLuminosity?: number, weights?: table<RuleKey, number>, itemWeights?: table<integer, table<string, number>>, value?: RuleValue }[]
 ---@field types? table<string|integer, { min?: number, max?: number, chance?: number, value?: RuleValue, weights?: table<RuleKey, number> }>
 

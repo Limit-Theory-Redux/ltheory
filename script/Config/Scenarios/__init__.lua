@@ -107,9 +107,15 @@ local Custom = require("Config.Scenarios.Custom")
 ---@field default Scenario
 local Scenarios = {}
 
-local sandbox = require("Config.Scenarios.Sandbox")
----@cast sandbox Scenario
-sandbox.id = "Sandbox"
+local sandboxDef = require("Config.Scenarios.Sandbox")
+---@type Scenario
+local sandbox = {
+    id = "Sandbox",
+    name = sandboxDef.name,
+    description = sandboxDef.description,
+    ruleset = sandboxDef.ruleset,
+    start = sandboxDef.start,
+}
 Scenarios[1] = sandbox
 Scenarios[2] = Custom.build(Custom.defaults)
 
@@ -119,7 +125,7 @@ Scenarios.default = Scenarios[1]
 ---The scenario with this id (its file name), or nil. Custom is the one made
 ---from `settings` (its defaults without).
 ---@param id string|nil
----@param settings CustomSettings|CustomSettingsInput|table<string, unknown>|nil a Custom game's choices
+---@param settings CustomSettings|CustomSettingsInput|nil a Custom game's choices
 ---@return Scenario|nil
 function Scenarios.find(id, settings)
     if id == "Custom" then

@@ -190,28 +190,44 @@ function TransformTest:onStatePostSim()
     local ok = true
 
     ---@param name string
-    ---@param tVal Position|Quat
-    ---@param rbVal Position|Quat
-    ---@param expVal Position|Quat|nil
-    ---@param isQuat boolean
-    local function check(name, tVal, rbVal, expVal, isQuat)
-        local tOk    = expVal == nil or (isQuat and quatEq(tVal --[[@as Quat]], expVal --[[@as Quat?]]) or posEq(tVal --[[@as Position]], expVal --[[@as Position?]]))
-        local rbOk   = expVal == nil or (isQuat and quatEq(rbVal --[[@as Quat]], expVal --[[@as Quat?]]) or posEq(rbVal --[[@as Position]], expVal --[[@as Position?]]))
-        local sync   = (isQuat and quatEq(tVal --[[@as Quat]], rbVal --[[@as Quat]]) or posEq(tVal --[[@as Position]], rbVal --[[@as Position]]))
-
+    ---@param tOk boolean
+    ---@param rbOk boolean
+    ---@param sync boolean
+    ---@param tStr string
+    ---@param rbStr string
+    local function reportCheck(name, tOk, rbOk, sync, tStr, rbStr)
         local status = (tOk and rbOk and sync) and "PASS" or "FAIL"
         ok           = ok and (status == "PASS")
-
-        local tStr   = isQuat and quatStr(tVal --[[@as Quat]]) or posStr(tVal --[[@as Position]])
-        local rbStr  = isQuat and quatStr(rbVal --[[@as Quat]]) or posStr(rbVal --[[@as Position]])
         print(string.format("  %s to %s  T:%s  RB:%s  sync:%s",
             name, status, tStr, rbStr, sync and "YES" or "NO"))
     end
 
-    check("World Pos", t:getPos(), rb:getPos(), exp.worldPos, false)
-    check("World Rot", t:getRot(), rb:getRot(), exp.worldRot, true)
-    check("Local Pos", t:getPosLocal(), rb:getPosLocal(), exp.localPos, false)
-    check("Local Rot", t:getRotLocal(), rb:getRotLocal(), exp.localRot, true)
+    ---@param name string
+    ---@param tVal Position
+    ---@param rbVal Position
+    ---@param expVal Position|nil
+    local function checkPos(name, tVal, rbVal, expVal)
+        local tOk  = expVal == nil or posEq(tVal, expVal)
+        local rbOk = expVal == nil or posEq(rbVal, expVal)
+        local sync = posEq(tVal, rbVal)
+        reportCheck(name, tOk, rbOk, sync, posStr(tVal), posStr(rbVal))
+    end
+
+    ---@param name string
+    ---@param tVal Quat
+    ---@param rbVal Quat
+    ---@param expVal Quat|nil
+    local function checkQuat(name, tVal, rbVal, expVal)
+        local tOk  = expVal == nil or quatEq(tVal, expVal)
+        local rbOk = expVal == nil or quatEq(rbVal, expVal)
+        local sync = quatEq(tVal, rbVal)
+        reportCheck(name, tOk, rbOk, sync, quatStr(tVal), quatStr(rbVal))
+    end
+
+    checkPos("World Pos", t:getPos(), rb:getPos(), exp.worldPos)
+    checkQuat("World Rot", t:getRot(), rb:getRot(), exp.worldRot)
+    checkPos("Local Pos", t:getPosLocal(), rb:getPosLocal(), exp.localPos)
+    checkQuat("Local Rot", t:getRotLocal(), rb:getRotLocal(), exp.localRot)
 
     print(ok and "ALL CHECKS PASSED" or "SOME CHECKS FAILED")
 
