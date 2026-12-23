@@ -83,7 +83,7 @@ local den = {
     minSockets = fixed(2),
     -- How it looks, drawn on a stream of its own (doc/script/asteroid-bases.md, "Look").
     look = {
-        -- Its entrance in the cave's throat: a `StationKit` entrance (blastDoor, hangarSlot, headframe).
+        -- Its entrance in the cave's throat: a `Hulls/Bases/Entrances` one (blastDoor, hangarSlot, headframe).
         entrance = weighted({ { "blastDoor", 3 }, { "hangarSlot", 1 } }),
         -- Its lamps (round its entrance, on its modules) and how many round its entrance: a
         -- `HullBuilder.Light` name.
