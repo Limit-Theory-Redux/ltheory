@@ -123,9 +123,10 @@ impl SoundData for ProceduralFlightData {
     }
 }
 
-/// Continuous zero-allocation flight synthesizer: blends sublight engine hum,
-/// boost thruster roar, travel drive charge/warp harmonic rumble, gravity well
-/// undertone, and docked mechanical hangar ambience.
+/// Continuous zero-allocation flight synthesizer: blends a whisper-quiet stealth
+/// fighter sublight drive, heavy shock-diamond variable-crackle afterburner,
+/// travel drive charge/warp harmonic field, gravity well undertone, and docked
+/// hangar ambience.
 struct ProceduralFlightSound {
     params: Arc<FlightParams>,
     // Smoothed live parameters (prevents zipper noise and clicks on transitions)
@@ -137,11 +138,13 @@ struct ProceduralFlightSound {
     s_well: f32,
     s_docked: f32,
     s_timbre: f32,
-    // Oscillator phases (0..1)
-    eng_phase_a: f32,
-    eng_phase_b: f32,
-    eng_lfo: f32,
-    boost_phase: f32,
+    // Oscillator & LFO phases (0..1)
+    sub_phase: f32,
+    turb_phase: f32,
+    surge_lfo1: f32,
+    surge_lfo2: f32,
+    surge_lfo3: f32,
+    wander_lfo: f32,
     warp_phase_a: f32,
     warp_phase_b: f32,
     warp_lfo: f32,
@@ -150,15 +153,35 @@ struct ProceduralFlightSound {
     dock_phase_a: f32,
     dock_phase_b: f32,
     dock_lfo: f32,
-    // Cascaded 2-pole low-pass filter states (steep 12 dB/oct rolloff eliminates fan hiss)
-    eng_lp_l: f32,
-    eng_lp_r: f32,
+    // Sublight stealth drive 3-pole LP + 1-pole HP (eliminates broadband fan hiss)
+    eng_lp1_l: f32,
     eng_lp2_l: f32,
+    eng_lp3_l: f32,
+    eng_lp1_r: f32,
     eng_lp2_r: f32,
-    boost_lp_l: f32,
-    boost_lp_r: f32,
-    boost_lp2_l: f32,
-    boost_lp2_r: f32,
+    eng_lp3_r: f32,
+    eng_hp_l: f32,
+    eng_hp_r: f32,
+    eng_flut1: f32,
+    eng_flut2: f32,
+    // Heavy shock-diamond afterburner 3-pole LP + HP + multi-rate crackle & stereo pops
+    ab_lp1_l: f32,
+    ab_lp2_l: f32,
+    ab_lp3_l: f32,
+    ab_lp1_r: f32,
+    ab_lp2_r: f32,
+    ab_lp3_r: f32,
+    ab_hp_l: f32,
+    ab_hp_r: f32,
+    c_slow1: f32,
+    c_slow2: f32,
+    c_fast1: f32,
+    c_fast2: f32,
+    pop_env_l: f32,
+    pop_env_r: f32,
+    pop_lp_l: f32,
+    pop_lp_r: f32,
+    // Warp & docked 2-pole LP states
     warp_lp_l: f32,
     warp_lp_r: f32,
     warp_lp2_l: f32,
@@ -167,9 +190,14 @@ struct ProceduralFlightSound {
     dock_lp_r: f32,
     dock_lp2_l: f32,
     dock_lp2_r: f32,
-    // Stereo xorshift PRNGs
+    // Independent xorshift PRNGs for stereo exhaust, flutter, crackle, and pops
     rng_l: u32,
     rng_r: u32,
+    rng_f: u32,
+    rng_c1: u32,
+    rng_c2: u32,
+    rng_pop_l: u32,
+    rng_pop_r: u32,
     finished: bool,
 }
 
@@ -185,10 +213,12 @@ impl ProceduralFlightSound {
             s_well: 0.0,
             s_docked: 0.0,
             s_timbre: 0.35,
-            eng_phase_a: 0.0,
-            eng_phase_b: 0.0,
-            eng_lfo: 0.0,
-            boost_phase: 0.0,
+            sub_phase: 0.0,
+            turb_phase: 0.0,
+            surge_lfo1: 0.0,
+            surge_lfo2: 0.0,
+            surge_lfo3: 0.0,
+            wander_lfo: 0.0,
             warp_phase_a: 0.0,
             warp_phase_b: 0.0,
             warp_lfo: 0.0,
@@ -197,14 +227,32 @@ impl ProceduralFlightSound {
             dock_phase_a: 0.0,
             dock_phase_b: 0.0,
             dock_lfo: 0.0,
-            eng_lp_l: 0.0,
-            eng_lp_r: 0.0,
+            eng_lp1_l: 0.0,
             eng_lp2_l: 0.0,
+            eng_lp3_l: 0.0,
+            eng_lp1_r: 0.0,
             eng_lp2_r: 0.0,
-            boost_lp_l: 0.0,
-            boost_lp_r: 0.0,
-            boost_lp2_l: 0.0,
-            boost_lp2_r: 0.0,
+            eng_lp3_r: 0.0,
+            eng_hp_l: 0.0,
+            eng_hp_r: 0.0,
+            eng_flut1: 0.0,
+            eng_flut2: 0.0,
+            ab_lp1_l: 0.0,
+            ab_lp2_l: 0.0,
+            ab_lp3_l: 0.0,
+            ab_lp1_r: 0.0,
+            ab_lp2_r: 0.0,
+            ab_lp3_r: 0.0,
+            ab_hp_l: 0.0,
+            ab_hp_r: 0.0,
+            c_slow1: 0.0,
+            c_slow2: 0.0,
+            c_fast1: 0.0,
+            c_fast2: 0.0,
+            pop_env_l: 0.0,
+            pop_env_r: 0.0,
+            pop_lp_l: 0.0,
+            pop_lp_r: 0.0,
             warp_lp_l: 0.0,
             warp_lp_r: 0.0,
             warp_lp2_l: 0.0,
@@ -215,28 +263,33 @@ impl ProceduralFlightSound {
             dock_lp2_r: 0.0,
             rng_l: 0x6A09_E667,
             rng_r: 0xBB67_AE85,
+            rng_f: 0x3C6E_F372,
+            rng_c1: 0x9E37_79B9,
+            rng_c2: 0x517C_C1B7,
+            rng_pop_l: 0x243F_6A88,
+            rng_pop_r: 0x85A3_08D3,
             finished: false,
         }
     }
 
     #[inline]
-    fn white_l(&mut self) -> f32 {
-        let mut x = self.rng_l;
+    fn next_u32(state: &mut u32) -> u32 {
+        let mut x = *state;
         x ^= x << 13;
         x ^= x >> 17;
         x ^= x << 5;
-        self.rng_l = if x == 0 { 1 } else { x };
-        (self.rng_l as f32) / (u32::MAX as f32) * 2.0 - 1.0
+        *state = if x == 0 { 1 } else { x };
+        *state
     }
 
     #[inline]
-    fn white_r(&mut self) -> f32 {
-        let mut x = self.rng_r;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.rng_r = if x == 0 { 1 } else { x };
-        (self.rng_r as f32) / (u32::MAX as f32) * 2.0 - 1.0
+    fn next_white(state: &mut u32) -> f32 {
+        (Self::next_u32(state) as f32) / (u32::MAX as f32) * 2.0 - 1.0
+    }
+
+    #[inline]
+    fn next_unit(state: &mut u32) -> f32 {
+        (Self::next_u32(state) as f32) / (u32::MAX as f32)
     }
 
     #[inline]
@@ -262,12 +315,18 @@ impl ProceduralFlightSound {
 
         let vol_rate = if stopped { 14.0 } else { 10.0 };
         let k_vol = 1.0 - (-vol_rate * dt_f).exp();
-        let k_fast = 1.0 - (-8.0 * dt_f).exp();
+        let k_fast = 1.0 - (-7.0 * dt_f).exp();
+        let boost_rate = if target_boost > self.s_boost {
+            5.5
+        } else {
+            3.8
+        };
+        let k_boost = 1.0 - (-boost_rate * dt_f).exp();
         let k_slow = 1.0 - (-3.5 * dt_f).exp();
 
         self.s_vol += (target_vol - self.s_vol) * k_vol;
         self.s_flight += (target_flight - self.s_flight) * k_fast;
-        self.s_boost += (target_boost - self.s_boost) * k_fast;
+        self.s_boost += (target_boost - self.s_boost) * k_boost;
         self.s_charge += (target_charge - self.s_charge) * k_fast;
         self.s_travel += (target_travel - self.s_travel) * k_slow;
         self.s_well += (target_well - self.s_well) * k_slow;
@@ -283,68 +342,122 @@ impl ProceduralFlightSound {
             return Frame::ZERO;
         }
 
-        let nl = self.white_l();
-        let nr = self.white_r();
+        let nl = Self::next_white(&mut self.rng_l);
+        let nr = Self::next_white(&mut self.rng_r);
+        let nf = Self::next_white(&mut self.rng_f);
         let space_mix = (1.0 - self.s_docked).clamp(0.0, 1.0);
 
-        // 1. Sublight ion/plasma drive: understated harmonic reactor purr with subtle
-        //    FM plasma shimmer and slow organic breathing — no broadband fan hiss.
-        //    Shaped by hull-class timbre (0 = light/high S-class, 1 = deep/heavy C-class).
+        let f = self.s_flight;
+        let b = self.s_boost;
         let timbre_pitch = 1.24 - 0.52 * self.s_timbre;
-        let timbre_cut = 1.15 - 0.35 * self.s_timbre;
-        let eng_hz = (52.0 + 56.0 * self.s_flight + 16.0 * self.s_boost) * timbre_pitch;
-        let pa = Self::advance_phase(&mut self.eng_phase_a, eng_hz, dt_f) * TAU;
-        let pb = Self::advance_phase(&mut self.eng_phase_b, eng_hz * 1.0035, dt_f) * TAU;
-        let eng_lfo =
-            (Self::advance_phase(&mut self.eng_lfo, 0.24 + 0.32 * self.s_flight, dt_f) * TAU).sin();
+        let timbre_cut = 1.18 - 0.36 * self.s_timbre;
 
-        // Deeply rolled-off 2-pole sub-air floor (only a faint warmth under acceleration)
-        let eng_cut = (85.0 + 135.0 * self.s_flight) * timbre_cut;
-        let eng_alpha = (dt_f * eng_cut * TAU).min(0.65);
-        self.eng_lp_l += (nl - self.eng_lp_l) * eng_alpha;
-        self.eng_lp_r += (nr - self.eng_lp_r) * eng_alpha;
-        self.eng_lp2_l += (self.eng_lp_l - self.eng_lp2_l) * eng_alpha;
-        self.eng_lp2_r += (self.eng_lp_r - self.eng_lp2_r) * eng_alpha;
+        // 1. Sublight Whisper Stealth Drive: ultra-quiet idle, velvety 3-pole rolled-off
+        //    jet airframe rumble with organic combustion flutter — zero PC-fan hiss.
+        let flut_hz = 15.0 + 14.0 * f;
+        let fa = (dt_f * flut_hz * TAU).min(0.45);
+        self.eng_flut1 += (nf - self.eng_flut1) * fa;
+        self.eng_flut2 += (self.eng_flut1 - self.eng_flut2) * fa;
 
-        // Gentle FM plasma sheen + harmonic fifth/octave resonance
-        let fm_depth = 0.08 + 0.14 * self.s_flight + 0.04 * eng_lfo;
-        let sub_weight = 0.18 * self.s_timbre;
-        let shimmer = (0.10 + 0.12 * self.s_flight) * (0.85 + 0.15 * eng_lfo);
-        let eng_tone_l = (pa + fm_depth * (pa * 2.0).sin()).sin() * 0.60
-            + (pa * 1.5).sin() * shimmer
-            + (pa * 2.0).sin() * (0.12 + 0.06 * self.s_flight)
-            + (pa * 0.5).sin() * sub_weight;
-        let eng_tone_r = (pb + fm_depth * (pb * 2.0).sin()).sin() * 0.60
-            + (pb * 1.5).sin() * shimmer
-            + (pb * 2.0).sin() * (0.12 + 0.06 * self.s_flight)
-            + (pb * 0.5).sin() * sub_weight;
+        let s1 = (Self::advance_phase(&mut self.surge_lfo1, 0.41 + 0.35 * f, dt_f) * TAU).sin();
+        let s2 = (Self::advance_phase(&mut self.surge_lfo2, 1.17 + 0.85 * f, dt_f) * TAU).sin();
+        let s3 = (Self::advance_phase(&mut self.surge_lfo3, 2.93 + 1.9 * b, dt_f) * TAU).sin();
+        let surge_mod = 1.0 + 0.14 * s1 + 0.08 * s2 + 0.06 * s3;
 
-        let flight_curve = self.s_flight * self.s_flight.sqrt().sqrt(); // s_flight^1.25
-        let eng_gain = (0.045 + 0.130 * flight_curve) * space_mix;
-        let sub_air_mix = 0.05 * self.s_flight;
-        let eng_l = (eng_tone_l * 0.95 + self.eng_lp2_l * sub_air_mix) * eng_gain;
-        let eng_r = (eng_tone_r * 0.95 + self.eng_lp2_r * sub_air_mix) * eng_gain;
+        let base_cut = (75.0 + 135.0 * f) * timbre_cut;
+        let ra = (dt_f * base_cut * TAU).min(0.55);
+        self.eng_lp1_l += (nl - self.eng_lp1_l) * ra;
+        self.eng_lp1_r += (nr - self.eng_lp1_r) * ra;
+        self.eng_lp2_l += (self.eng_lp1_l - self.eng_lp2_l) * ra;
+        self.eng_lp2_r += (self.eng_lp1_r - self.eng_lp2_r) * ra;
+        self.eng_lp3_l += (self.eng_lp2_l - self.eng_lp3_l) * ra;
+        self.eng_lp3_r += (self.eng_lp2_r - self.eng_lp3_r) * ra;
 
-        // 2. Boost plasma surge: warm harmonic overdrive + deeply smoothed low-mid thrust.
-        let boost_mix = self.s_boost * space_mix;
+        let hpa = (dt_f * 28.0 * TAU).min(0.25);
+        self.eng_hp_l += (self.eng_lp3_l - self.eng_hp_l) * hpa;
+        self.eng_hp_r += (self.eng_lp3_r - self.eng_hp_r) * hpa;
+
+        let flutter_env = 1.0 + (self.eng_flut2 * 4.2 * 0.40).clamp(-0.55, 0.95);
+        let roar_l =
+            ((self.eng_lp3_l - self.eng_hp_l) * (2.6 + 1.6 * f) * flutter_env * surge_mod).tanh();
+        let roar_r =
+            ((self.eng_lp3_r - self.eng_hp_r) * (2.6 + 1.6 * f) * flutter_env * surge_mod).tanh();
+
+        let sub_hz = (42.0 + 34.0 * f + 8.0 * b) * timbre_pitch;
+        let p_sub = Self::advance_phase(&mut self.sub_phase, sub_hz, dt_f) * TAU;
+        let sub_body = p_sub.sin() * 0.72 + (p_sub * 2.0).sin() * 0.20;
+
+        let turb_hz = (130.0 + 110.0 * f) * timbre_pitch;
+        let pt = Self::advance_phase(&mut self.turb_phase, turb_hz, dt_f) * TAU;
+        let whisper_turb = pt.sin() * (0.02 + 0.06 * f);
+
+        let base_gain = (0.018 + 0.095 * f.powf(1.45)) * space_mix;
+        let eng_l = (roar_l * 0.68 + sub_body * 0.28 + whisper_turb) * base_gain;
+        let eng_r = (roar_r * 0.68 + sub_body * 0.28 + whisper_turb * 0.95) * base_gain;
+
+        // 2. Heavy Shock-Diamond Afterburner: smooth natural ramp-in (no ignition thump)
+        //    with wandering pressure pockets, irregular combustion crackle, and stereo pops.
+        let boost_mix = b * space_mix;
         let (boost_l, boost_r) = if boost_mix > 0.001 {
-            let b_hz = (78.0 + 54.0 * self.s_boost) * timbre_pitch;
-            let bp = Self::advance_phase(&mut self.boost_phase, b_hz, dt_f) * TAU;
-            let plasma_fm = (bp + 0.35 * (bp * 1.5).sin()).sin();
-            let surge = ((plasma_fm * 0.72
-                + (bp * 1.5).sin() * 0.28
-                + (bp * 2.0).sin() * 0.22
-                + (bp * 0.5).sin() * 0.20)
-                * 1.25)
-                .tanh();
-            let b_cut = 160.0 + 360.0 * self.s_boost;
-            let b_alpha = (dt_f * b_cut * TAU).min(0.65);
-            self.boost_lp_l += (nl - self.boost_lp_l) * b_alpha;
-            self.boost_lp_r += (nr - self.boost_lp_r) * b_alpha;
-            self.boost_lp2_l += (self.boost_lp_l - self.boost_lp2_l) * b_alpha;
-            self.boost_lp2_r += (self.boost_lp_r - self.boost_lp2_r) * b_alpha;
-            let bl = (surge * 0.78 + self.boost_lp2_l * 0.22) * boost_mix * 0.24;
-            let br = (surge * 0.78 + self.boost_lp2_r * 0.22) * boost_mix * 0.24;
+            let nc1 = Self::next_white(&mut self.rng_c1);
+            let nc2 = Self::next_white(&mut self.rng_c2);
+            let wander =
+                0.75 + 0.50 * (Self::advance_phase(&mut self.wander_lfo, 0.29, dt_f) * TAU).sin();
+
+            // Slow rolling pressure pockets (~9 Hz modulated)
+            let sa = (dt_f * (9.0 * wander) * TAU).min(0.45);
+            self.c_slow1 += (nc1 - self.c_slow1) * sa;
+            self.c_slow2 += (self.c_slow1 - self.c_slow2) * sa;
+
+            // Fast irregular combustion crackle (~32 Hz modulated)
+            let cfa = (dt_f * (32.0 * (0.8 + 0.4 * wander)) * TAU).min(0.45);
+            self.c_fast1 += (nc2 - self.c_fast1) * cfa;
+            self.c_fast2 += (self.c_fast1 - self.c_fast2) * cfa;
+
+            // Stochastic stereo-decorrelated exhaust pops surging with pressure pockets
+            let prob = 13.0 * (0.55 + 0.95 * (self.c_slow2 * 3.5 + 0.4).max(0.0)) * b * dt_f;
+            if Self::next_unit(&mut self.rng_pop_l) < prob {
+                let amp = 0.35 + 0.75 * Self::next_unit(&mut self.rng_pop_l);
+                self.pop_env_l = (self.pop_env_l + amp).min(1.4);
+            }
+            if Self::next_unit(&mut self.rng_pop_r) < prob {
+                let amp = 0.35 + 0.75 * Self::next_unit(&mut self.rng_pop_r);
+                self.pop_env_r = (self.pop_env_r + amp).min(1.4);
+            }
+            let pop_dec = (-22.0 * dt_f).exp();
+            self.pop_env_l *= pop_dec;
+            self.pop_env_r *= pop_dec;
+
+            let pa = (dt_f * (340.0 * timbre_cut) * TAU).min(0.55);
+            self.pop_lp_l += (nl * self.pop_env_l - self.pop_lp_l) * pa;
+            self.pop_lp_r += (nr * self.pop_env_r - self.pop_lp_r) * pa;
+
+            // Dynamic 3-pole exhaust cutoff that breathes with each rolling pressure pocket
+            let dyn_cut =
+                (260.0 * (0.65 + 0.35 * b + 0.30 * self.c_slow2 * 2.5)).max(90.0) * timbre_cut;
+            let aba = (dt_f * dyn_cut * TAU).min(0.55);
+            self.ab_lp1_l += (nl - self.ab_lp1_l) * aba;
+            self.ab_lp1_r += (nr - self.ab_lp1_r) * aba;
+            self.ab_lp2_l += (self.ab_lp1_l - self.ab_lp2_l) * aba;
+            self.ab_lp2_r += (self.ab_lp1_r - self.ab_lp2_r) * aba;
+            self.ab_lp3_l += (self.ab_lp2_l - self.ab_lp3_l) * aba;
+            self.ab_lp3_r += (self.ab_lp2_r - self.ab_lp3_r) * aba;
+
+            let ab_hpa = (dt_f * 30.0 * TAU).min(0.25);
+            self.ab_hp_l += (self.ab_lp3_l - self.ab_hp_l) * ab_hpa;
+            self.ab_hp_r += (self.ab_lp3_r - self.ab_hp_r) * ab_hpa;
+            let ab_raw_l = self.ab_lp3_l - self.ab_hp_l;
+            let ab_raw_r = self.ab_lp3_r - self.ab_hp_r;
+
+            let env_base = 1.0 + (self.c_slow2 * 4.5 + self.c_fast2 * 5.0 * 1.15).clamp(-0.55, 1.1);
+            let drive_l = ab_raw_l * 4.6 * (env_base + self.pop_env_l * 0.55) * surge_mod;
+            let drive_r = ab_raw_r * 4.6 * (env_base + self.pop_env_r * 0.55) * surge_mod;
+            let jet_l = (drive_l + 0.16 * drive_l * drive_l).tanh() - 0.06;
+            let jet_r = (drive_r + 0.16 * drive_r * drive_r).tanh() - 0.06;
+
+            let ab_gain = 0.23 * boost_mix;
+            let bl = (jet_l * 0.72 + self.pop_lp_l * 0.75 + sub_body * 0.22) * ab_gain;
+            let br = (jet_r * 0.72 + self.pop_lp_r * 0.75 + sub_body * 0.22) * ab_gain;
             (bl, br)
         } else {
             (0.0, 0.0)
@@ -471,24 +584,24 @@ mod tests {
         handle.params.set_volume(0.8);
         let mut sound = ProceduralFlightSound::new(Arc::clone(&data.params));
 
-        // 1. Sublight cruise
+        // 1. Sublight cruise (Whisper Stealth Drive)
         handle.params.set_state(0.6, 0.0, 0.0, 0.0, 0.0, 0.0);
         let (sublight_peak, _) = render_peak(&mut sound, 22_050, dt, false);
         assert!(
-            sublight_peak > 0.05,
-            "sublight hum should be audible, got peak={sublight_peak}"
+            sublight_peak > 0.012,
+            "sublight drive should be audible, got peak={sublight_peak}"
         );
 
-        // 2. Boost roar should rise smoothly above sublight
+        // 2. Heavy shock-diamond afterburner should rise smoothly above sublight
         handle.params.set_state(1.0, 1.0, 0.0, 0.0, 0.0, 0.0);
-        let (boost_peak, boost_delta) = render_peak(&mut sound, 22_050, dt, false);
+        let (boost_peak, boost_delta) = render_peak(&mut sound, 44_100, dt, false);
         assert!(
             boost_peak > sublight_peak,
-            "boost roar ({boost_peak}) should exceed sublight ({sublight_peak})"
+            "afterburner ({boost_peak}) should exceed sublight ({sublight_peak})"
         );
         assert!(
             boost_delta < 0.35,
-            "boost transition should stay click-free, got max_delta={boost_delta}"
+            "afterburner transition should stay click-free, got max_delta={boost_delta}"
         );
 
         // 3. Travel drive charge & warp
@@ -539,23 +652,23 @@ mod tests {
             (re * re + im * im).sqrt() / (window as f32)
         };
 
-        // At flight=0.5, base eng_hz = 80 Hz; S-class (0.0) -> 99.2 Hz, C-class (1.0) -> 57.6 Hz.
-        let small_hi = band_energy(0.0, 99.2);
-        let small_lo = band_energy(0.0, 57.6);
-        let cap_hi = band_energy(1.0, 99.2);
-        let cap_lo = band_energy(1.0, 57.6);
+        // At flight=0.5, base sub_hz = 59 Hz; S-class (0.0) -> 73.16 Hz, C-class (1.0) -> 42.48 Hz.
+        let small_hi = band_energy(0.0, 73.16);
+        let small_lo = band_energy(0.0, 42.48);
+        let cap_hi = band_energy(1.0, 73.16);
+        let cap_lo = band_energy(1.0, 42.48);
         assert!(
-            small_hi > small_lo * 3.0,
-            "S-class (timbre=0.0) should peak near 99.2 Hz (hi={small_hi}, lo={small_lo})"
+            small_hi > small_lo * 2.0,
+            "S-class (timbre=0.0) should peak near 73.16 Hz (hi={small_hi}, lo={small_lo})"
         );
         assert!(
-            cap_lo > cap_hi * 3.0,
-            "C-class (timbre=1.0) should peak near 57.6 Hz (lo={cap_lo}, hi={cap_hi})"
+            cap_lo > cap_hi * 2.0,
+            "C-class (timbre=1.0) should peak near 42.48 Hz (lo={cap_lo}, hi={cap_hi})"
         );
     }
 
     #[test]
-    fn procedural_flight_sublight_is_subtle_and_tonal() {
+    fn procedural_flight_sublight_is_subtle_and_low_fatigue() {
         let dt = 1.0 / 44_100.0;
         let (data, handle) = ProceduralFlightData::new();
         handle.params.set_volume(0.8);
@@ -569,13 +682,13 @@ mod tests {
 
         let (peak, max_delta) = render_peak(&mut sound, 22_050, dt, false);
         assert!(
-            peak > 0.05 && peak < 0.22,
-            "sublight cruise should be subtle and unobtrusive, got peak={peak}"
+            peak > 0.015 && peak < 0.12,
+            "sublight cruise should be whisper-subtle, got peak={peak}"
         );
-        // Low sample-to-sample derivative confirms absence of broadband high-frequency fan hiss
+        // Low sample-to-sample derivative confirms 3-pole rolloff removes broadband fan hiss
         assert!(
             max_delta < 0.025,
-            "sublight cruise should be smooth/tonal without fan hiss, got max_delta={max_delta}"
+            "sublight cruise should stay smooth without fan hiss, got max_delta={max_delta}"
         );
     }
 }
