@@ -60,6 +60,18 @@ float ggxSpecular(vec3 N, vec3 V, vec3 L, float rough, float f0) {
   return D * vis * F * NL;
 }
 
+/* The light matte, rough ground scatters toward the eye, times N.L: rock and its dust, whose grains
+   shade one another (Oren and Nayar's model, in Fujii's form; slopes of about 34 degrees). Lit from
+   behind the eye it is as bright as plain matte paint and flatter; lit from the far side about half
+   as bright, where paint would gleam. */
+float roughDiffuse(vec3 N, vec3 V, vec3 L) {
+  const float A = 0.739, B = 0.36;
+  float NL = max(dot(N, L), 0.0);
+  float NV = max(dot(N, V), 0.0);
+  float s = dot(L, V) - NL * NV;
+  return NL * max(A + B * s / (s > 0.0 ? max(max(NL, NV), 1e-3) : 1.0), 0.0);
+}
+
 /* The share of the environment a surface reflects toward the eye, averaged
    over its microfacets (Karis's analytic fit of the split-sum environment
    BRDF): reflectance f0 * x + y. */

@@ -5,7 +5,7 @@ local Cache     = require("Render.Cache")
 local Pipelines = require("Render.Pipelines")
 
 -- Texels a side, its billows' cells a side, and its noise's salt.
-local SIZE, CELLS, SALT = 64, 4, 3100
+local SIZE, CELLS, SALT = 128, 4, 3100
 local volume
 
 ---The volume, baked now if it is not yet (a slice a pass, outside any pass).

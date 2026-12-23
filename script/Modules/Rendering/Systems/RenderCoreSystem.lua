@@ -14,6 +14,7 @@ local Pipelines          = require("Render.Pipelines")
 local PipelineManifest   = require("Render.PipelineManifest")
 local Materials          = require("Shared.Registries.Materials")
 local FrameScheduler     = require("Shared.Tools.FrameScheduler")
+local DustCloudVolumes   = require("Modules.Rendering.Systems.DustCloudVolumes")
 local UserSettings       = require("Shared.UserSettings")
 local ffi                = require("ffi")
 
@@ -246,6 +247,9 @@ function RenderCoreSystem:registerVars()
     -- depth (optical depth across the middle), seed, flash (0..1), sx, sy, sz (world: the flash's
     -- centre), reach }. `fogVolumeTint` is their own glow, `fogVolumeFlash` the flashes' colour.
     self.fogVolumes      = {}
+    -- What is drawn over the lit scene in passes of its own, before its transparent things: set by a render
+    -- function in the opaque pass (`setOverLit`), for that frame alone.
+    self.overLit         = nil
     -- The travel drive's glow round the ships under way (light/travel_volume), set every frame by
     -- whoever has them (TravelSheathSystem); at most 8 are drawn. Each: { x, y, z (world, the
     -- origin of the hull's mesh), scale (the mesh's), fx, fy, fz (forward), ux, uy, uz (up), seed,
@@ -514,6 +518,14 @@ function RenderCoreSystem:scenePassDesc(spec)
     return desc
 end
 
+---Has `fn` called once this frame between the lighting and the transparent things, outside any pass: what it
+---draws covers the ground and the ships, and lies behind every effect (a planet's clouds). One a frame: the
+---last to ask, in the opaque pass.
+---@param fn fun()
+function RenderCoreSystem:setOverLit(fn)
+    self.overLit = fn
+end
+
 --- Begin a scene pass on the current buffers.
 ---@param name RenderingPassName
 ---@return RenderPass
@@ -583,6 +595,15 @@ function RenderCoreSystem:render(data)
         Profiler.End() -- Render.Lighting.Deferred
     end
     SubscriberProfile:mark("render: lighting", t) t = Engine:getTime()
+
+    local overLit = self.overLit
+    if overLit then
+        self.overLit = nil
+        Profiler.Begin('Render.OverLit')
+        overLit()
+        Profiler.End()
+        SubscriberProfile:mark("render: over the lit scene", t) t = Engine:getTime()
+    end
 
     -- Additive Pass
     Profiler.Begin('Render.Additive')
@@ -1329,11 +1350,29 @@ function RenderCoreSystem:setAmbientScale(diffuse, reflection)
     self.ambientScaleDiffuse, self.ambientScaleReflection = diffuse, reflection
 end
 
---- The local nebula and dust clouds' blobs nearest the eye, for the space fog's grid
---- (NebulaCloudSystem:blobsNear); nil or empty for none.
+---A soft ellipsoid of gas or of dust in the space fog.
+---@class NebulaRenderBlob
+---@field x number its middle, camera-relative
+---@field y number
+---@field z number
+---@field radii Vec3f
+---@field density number x the space haze's; < 0 carves the others
+---@field color Vec3f the gas's deep glow, or the share of the light the dust's grains send on
+---@field glow Vec3f|nil the gas's hot glow (`color` without one)
+---@field dust boolean|nil dust, which glows nowhere, not gas
+---@field dist number from the eye to its surface
+
+--- The soft ellipsoids of gas and dust nearest the eye, for the space fog; nil or empty for none.
 ---@param blobs NebulaRenderBlob[]|nil
 function RenderCoreSystem:setNebulaBlobs(blobs)
     self.nebulaBlobs = blobs
+end
+
+--- The dust clouds round the eye (NebulaCloudSystem:cloudsNear), for the space fog; empty for none.
+---@param clouds DustCloudNear[]
+function RenderCoreSystem:setDustClouds(clouds)
+    self.dustClouds = clouds
+    DustCloudVolumes:update(clouds, self.settings.nebulaClouds and self.fogNoiseTex or nil, Engine:getTime())
 end
 
 --- The asteroid fields round the eye (AsteroidFieldSystem:dustFieldsNear, at
@@ -1598,6 +1637,7 @@ function RenderCoreSystem:deferredLighting()
                 p.positionRadius.w = radius
                 p.colorIntensity.x, p.colorIntensity.y, p.colorIntensity.z = light.color.x, light.color.y, light.color.z
                 p.colorIntensity.w = light.intensity or 1.0
+                p.flags.x = light.limited or 0
                 pass:drawFullscreen()
             end
         end
@@ -1980,9 +2020,9 @@ local function packLight(p, light)
     end
 end
 
---- The local nebulae into a fog pass's Params (light/fog_fill, light/fog_detail; include/nebula):
---- the blobs nearest the eye (arrays are float lanes, 4 per vec4), where the eye sits in their
---- noise, and how they look.
+--- The blobs and the dust clouds into a fog pass's Params (light/fog_fill, light/fog_detail;
+--- include/nebula, include/dust_cloud): the blobs nearest the eye (arrays are float lanes, 4 per
+--- vec4), where the eye sits in their noise, and how they look; then the baked clouds.
 ---@param p ffi.cdata*
 ---@param eye Position
 function RenderCoreSystem:packNebulae(p, eye)
@@ -1998,12 +2038,14 @@ function RenderCoreSystem:packNebulae(p, eye)
         p.blobPos[k], p.blobPos[k + 1], p.blobPos[k + 2], p.blobPos[k + 3] = b.x, b.y, b.z, b.density
         p.blobRadii[k], p.blobRadii[k + 1], p.blobRadii[k + 2] = b.radii.x, b.radii.y, b.radii.z
         p.blobColor[k], p.blobColor[k + 1], p.blobColor[k + 2] = b.color.x, b.color.y, b.color.z
+        p.blobColor[k + 3] = b.dust and 1 or 0
         local glow = b.glow or b.color
         p.blobGlow[k], p.blobGlow[k + 1], p.blobGlow[k + 2] = glow.x, glow.y, glow.z
     end
     p.blobCount = nb
     p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient
     p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
+    if self.settings.nebulaClouds then DustCloudVolumes:pack(p) else p.dustCount = 0 end
 end
 
 --- The ion storms in `fogVolumes` into a fog pass's Params (light/fog_fill, light/fog_detail;
@@ -2077,13 +2119,16 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
         desc:color(1, targets.dist:mipView(0), LoadOp.Clear, 0, 0, 0, 0)
         targets.marchDesc = desc
     end
+    local dust, dustLight = DustCloudVolumes:textures()
     local pass = Renderer:beginPass(desc)
     local shader = Cache.Shader('fullscreen_ray', 'light/fog_detail')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(
         depth, Samplers.LinearClamp,                         -- texDepth
         sky:mipView(0), Samplers.LinearClamp,                -- texSky
-        self.fogNoiseTex:view(), Samplers.LinearMipRepeat)   -- fogNoise
+        self.fogNoiseTex:view(), Samplers.LinearMipRepeat,   -- fogNoise
+        dust:view(), Samplers.LinearMipClamp,                -- dustDensity
+        dustLight:view(), Samplers.LinearClamp)              -- dustLight
     local p = allocParams(pass, shader, 'fog_detail')
     packLight(p, light)
     p.steps = self:fogQuality().detail or 0
@@ -2130,7 +2175,7 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
 end
 
 --- The space fog as a froxel grid (include/fog_grid): light/fog_fill puts the media in each
---- froxel (the global haze with its nebula wisps, the local clouds' blobs, the ion storms in
+--- froxel (the global haze with its nebula wisps, the dust clouds and blobs, the ion storms in
 --- `fogVolumes`), lit by the star past the planets and the star's shadow map and by the nebula;
 --- light/fog_segment and light/fog_integrate accumulate them from the eye. The result is bound for every later pass
 --- (`Renderer:setFogGrid`): the composite and every translucent shader look up the fog at their
@@ -2147,6 +2192,7 @@ function RenderCoreSystem:fogGrid(eye)
     local cur, prev = atlases.frame % 2 + 1, (atlases.frame + 1) % 2 + 1
     local shadow = self:shadowView()
     local noise = self.fogNoiseTex
+    local dust, dustLight = DustCloudVolumes:textures()
     local pass = Renderer:beginPass(atlases.fillDesc[cur])
     local shader = Cache.Shader('fullscreen_ray', 'light/fog_fill')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
@@ -2154,7 +2200,9 @@ function RenderCoreSystem:fogGrid(eye)
         shadow, Samplers.LinearClamp,                         -- texShadow
         atlases.media[prev]:mipView(0), Samplers.LinearClamp, -- historyMedia
         atlases.haze[prev]:mipView(0), Samplers.LinearClamp,  -- historyHaze
-        noise:view(), Samplers.LinearMipRepeat)                -- fogNoise
+        noise:view(), Samplers.LinearMipRepeat,               -- fogNoise
+        dust:view(), Samplers.LinearMipClamp,                 -- dustDensity
+        dustLight:view(), Samplers.LinearClamp)               -- dustLight
     local p = allocParams(pass, shader, 'fog_fill')
     packLight(p, light)
     -- Where in its slice each froxel is sampled this frame (golden-ratio steps)
@@ -2348,12 +2396,8 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label, tr
     p.fieldRange.x, p.fieldRange.y = HullField.LOW, HullField.SPAN
     local residual = Config.render.travelFx.sheath.volume.residual
     p.march.w, p.fieldRange.z = residual.length, residual.density
-    -- The structure of space the drive trails light up, anchored to the world: the eye's place in
-    -- its cells, wrapped to the noise texture's period (in double precision here, so it holds
-    -- anywhere in a system).
-    local cell = Config.render.travelFx.sheath.paths.cell
-    p.space.x, p.space.y, p.space.z = (eye.x / cell) % 64, (eye.y / cell) % 64, (eye.z / cell) % 64
-    p.space.w = 1 / cell
+    local paths = Config.render.travelFx.sheath.paths
+    p.filaments.x, p.filaments.y = paths.filament, paths.drawnOut
     pass:drawFullscreen()
     pass:finish()
 

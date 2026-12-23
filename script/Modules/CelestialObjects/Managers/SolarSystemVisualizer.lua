@@ -299,7 +299,7 @@ end
 ---@param look PlanetLookValues
 ---@param mesh Mesh its surface
 ---@param withAir boolean draw its atmosphere's shell
----@param hull boolean collide with its shape (a lumpy body), not a sphere round it
+---@param hull Mesh|nil the shape it collides with (a lumpy body's), else a sphere round it
 function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh, withAir, hull)
     local matSurface = Materials.PlanetSurface:instance()
     local matAtmo = withAir and Materials.PlanetAtmosphere:instance() or nil
@@ -337,7 +337,7 @@ function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh
         entity:add(rbCmp)
     end
     local transform = entity:get(PhysicsComponents.Transform)
-    local rb = hull and RigidBody.CreateConvexHullFromMesh(mesh) or RigidBody.CreateSphereFromMesh(mesh)
+    local rb = hull and RigidBody.CreateConvexHullFromMesh(hull) or RigidBody.CreateSphereFromMesh(mesh)
     rb:setKinematic(true)
     rb:setPos(transform:getPos())
     rb:setScale(transform:getScale())
@@ -351,7 +351,7 @@ function SolarSystemVisualizer:_materializePlanet(entity, physicsWorld)
     local seedCmp = entity:get(CoreComponents.Seed)
     local look = lookOf(entity, RNG.Create(seedCmp and seedCmp:getSeed() or 0), false)
     -- Every planet keeps its atmosphere's shell (its shader draws nothing where there is no air).
-    self:_materializeBody(entity, physicsWorld, look, sphere("detailed", detailedSphere), true, false)
+    self:_materializeBody(entity, physicsWorld, look, sphere("detailed", detailedSphere), true)
 end
 
 ---@param entity Entity
@@ -361,9 +361,11 @@ function SolarSystemVisualizer:_materializeMoon(entity, physicsWorld)
     local seed = seedCmp and seedCmp:getSeed() or 0
     local look = lookOf(entity, RNG.Create(seed), true)
     local lumpy = look.lumpy or 0
-    local mesh = lumpy > 0 and Primitive.LumpySphere(3, seed, lumpy)
+    -- Its hull is coarser than what is seen: enough to collide with.
+    local hull = lumpy > 0 and Primitive.LumpySphere(3, seed, lumpy) or nil
+    local mesh = hull and Primitive.LumpySphere(4, seed, lumpy)
         or sphere("moon", function() return Primitive.IcoSphere(4) end)
-    self:_materializeBody(entity, physicsWorld, look, mesh, look.air > 0, lumpy > 0)
+    self:_materializeBody(entity, physicsWorld, look, mesh, look.air > 0, hull)
 end
 
 --- Materialize an asteroid belt with batch rendering

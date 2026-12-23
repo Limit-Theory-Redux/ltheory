@@ -51,6 +51,8 @@ return function(MapView)
             cam.pitchTarget = 1.45
         elseif mode == "3d" then
             cam.pitchTarget = self.pitch3d or 0.75
+        else
+            self.toPlane = true
         end
     end
 
@@ -90,6 +92,7 @@ return function(MapView)
     ---Puts the active plane at a height above the ecliptic (game units).
     function MapView:setPlane(height)
         self.plane = height
+        self.toPlane = true
     end
 
     ---Puts the active plane at an entry's height.
@@ -103,13 +106,7 @@ return function(MapView)
     ---@return number|nil x, number y, number z, Position world
     function MapView:cursorOnPlane(px, py)
         local cam = self.camera
-        local w, h = math.max(cam.w, 1), math.max(cam.h, 1)
-        local nx, ny = px / w * 2 - 1, 1 - py / h * 2
-        local f = cam.focal or 1
-        local a = w / h
-        local dx = -cam.bx + cam.rx * nx * a / f + cam.ux * ny / f
-        local dy = -cam.by + cam.ry * nx * a / f + cam.uy * ny / f
-        local dz = -cam.bz + cam.rz * nx * a / f + cam.uz * ny / f
+        local dx, dy, dz = cam:ray(px, py)
         local planeY = self:planeMapY()
         if math.abs(dy) < 1e-9 then return nil end
         local t = (planeY - cam.eye[2]) / dy
@@ -167,10 +164,15 @@ return function(MapView)
         if self.cameraMode ~= "tactical" then return end
         local cam = self.camera
         cam.pitchTarget = self:tacticalPitch()
-        -- In the player's system the camera rides the active plane.
-        if (self.sysAlpha or 0) > 0.5 and not cam:flying() and self.entries then
+        -- In the player's system the camera goes to the active plane when that moves, the view is panned or
+        -- this camera is picked, unless it follows something or closes on it: that keeps its own height.
+        if self.follow or cam.anchor then
+            self.toPlane = false
+        elseif self.toPlane and (self.sysAlpha or 0) > 0.5 and not cam:flying() and self.entries then
             local f = cam.focus
-            f[2] = f[2] + (self:planeMapY() - f[2]) * math.min(1, dt * 8)
+            local off = self:planeMapY() - f[2]
+            f[2] = f[2] + off * math.min(1, dt * 8)
+            if math.abs(off) < cam.dist * 1e-4 then self.toPlane = false end
         end
         -- The screen's edges pan it, while the window has the focus and the cursor, and nothing is
         -- dragged.
@@ -181,8 +183,7 @@ return function(MapView)
             local ex = (mp.x <= EDGE_PX and -1) or (mp.x >= w - EDGE_PX and 1) or 0
             local ey = (mp.y <= EDGE_PX and 1) or (mp.y >= h - EDGE_PX and -1) or 0
             if ex ~= 0 or ey ~= 0 then
-                self.follow = nil
-                cam:pan(ex * 0.9 * dt, ey * 0.9 * dt)
+                self:panView(ex * 0.9 * dt, ey * 0.9 * dt)
             end
         end
     end

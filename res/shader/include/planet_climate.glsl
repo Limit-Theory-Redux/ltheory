@@ -54,6 +54,12 @@ float seaIce(PlanetClimate c, float jitter) {
   return 1.0 - smoothstep(kMelt - 4.0, kMelt - 1.8, c.now + 1.5 * jitter);
 }
 
+// How much (0..1) of floating ice with climate `c` lies under snow: all of it where a couple of hundred millimetres
+// a year fall, little on a dry world, whose ice the wind keeps bare (as the lakes of Antarctica's Dry Valleys).
+float iceSnow(PlanetClimate c, float jitter) {
+  return smoothstep(40.0, 260.0, c.rain * (1.0 + 0.5 * jitter));
+}
+
 // Its cloud cover against its world's mean: more where its air rises wet (rain), less where it sinks
 // dry (the deserts' subtropical highs), as satellites see them (ISCCP: over 80% along the storm tracks
 // and the ITCZ, under 30% over the great deserts).

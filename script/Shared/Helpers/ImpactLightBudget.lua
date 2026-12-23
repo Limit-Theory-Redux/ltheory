@@ -23,15 +23,14 @@ local function sweep(now)
     end
 end
 
----The intensity a new impact light on `targetId` gets (`intensity` dimmed by those already lit),
----or nil when the target has its fill; counts the new light in when it gets one.
+---The share of its light a new impact light on `targetId` gives (1, less by those already lit), or nil when
+---the target has its fill; counts the new light in when it gets one.
 ---@param targetId integer|nil
----@param intensity number
 ---@param duration number Seconds the light lasts
 ---@param now number Seconds on any steady clock
 ---@return number|nil
-function ImpactLightBudget.claim(targetId, intensity, duration, now)
-    if not targetId then return intensity end
+function ImpactLightBudget.claim(targetId, duration, now)
+    if not targetId then return 1 end
     if now >= nextSweep then
         sweep(now)
         nextSweep = now + SWEEP_S
@@ -47,7 +46,7 @@ function ImpactLightBudget.claim(targetId, intensity, duration, now)
     end
     if #ends >= MAX_LIGHTS then return nil end
     ends[#ends + 1] = now + (duration or 0.2)
-    return intensity / math.sqrt(#ends)
+    return 1 / math.sqrt(#ends)
 end
 
 ---Forgets every target (a new fight, a new world).

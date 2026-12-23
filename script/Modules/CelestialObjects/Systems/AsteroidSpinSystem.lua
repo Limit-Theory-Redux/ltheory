@@ -22,6 +22,11 @@ function AsteroidSpinSystem.baseRotation(rotSeed)
     return Quat.FromAxisAngle(Vec3f(ax, ay, az), rng:getUniform() * math.pi * 2), rng
 end
 
+--- A belt rock's own number (-1 to 1): what its ground and tint differ by from others of its variant.
+---@param rng RNG the stream `baseRotation` returned
+---@return number
+function AsteroidSpinSystem.ownOf(rng) return rng:getUniform() * 2 - 1 end
+
 --- A rock's spin from its seed and radius: unit axis (x, y, z) and rate (rad/s);
 --- small rocks turn in minutes, large ones over an hour or more.
 ---@param rotSeed integer

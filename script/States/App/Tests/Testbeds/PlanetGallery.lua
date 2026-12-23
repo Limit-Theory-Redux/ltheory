@@ -79,8 +79,11 @@ local PlanetGalleryTestbed = Subclass("PlanetGalleryTestbed", Application)
 local SKY_SEED = 20261128 -- a neutral nebula, so the starlight stays white
 local CAMERA_NAME = "PlanetGalleryTestbed"
 local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
-local RADIUS = 1.0      -- every planet's radius (game units)
-local SPACING = 2.7     -- between planet centres
+-- Every planet's radius (game units): Earth's, for its air, clouds and ground take their sizes in metres from it.
+local RADIUS = ScaleConfig:earthRadiiToGameUnits(1)
+local SPACING = 2.7 * RADIUS -- between planet centres
+local FARTHEST = 200 * RADIUS -- the camera from a planet
+local STAR_SIZE, STAR_SPACING = 1.0, 2.7 -- the same for the stars side by side
 local GRID_COLUMNS = 5
 local GRID_RES, CLOSE_RES = 512, 1024 -- surface map face sizes
 local TOUR_FRAMES = 20  -- frames a tour view is shown before it is saved
@@ -135,15 +138,17 @@ local function climateOf(draw, look, size, density, air, temperature)
     local inputs = {
         flux = 1361 * (temperature / 287) ^ 4, albedo = draw("albedo", 0.3), day = draw("day", 24),
         tilt = draw("tilt", 0), pressure = air and draw("pressure", 1) or 0,
-        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = look.ocean or 0, year = 8766,
+        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = PlanetLook.water(look), year = 8766,
         eccentricity = 0, radius = size * 6.371e6, gravity = 9.81 * size * density / 5514, locked = false,
     }
     return CelestialComponents.Climate(inputs, Climate.solve(inputs))
 end
 
 ---A planet of `planetType` at `seed` (a moon of that type with `moon`): its look drawn by its type's
----rules (its air by its body's atmosphere chance), and a planet's climate, materialized at `pos`.
-function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
+---rules (its air by its body's atmosphere chance and size), and a planet's climate, materialized at `pos`. A moon with
+---`asLarge` is as large as its rules make it; every other body is drawn as large as the Earth, its ground too.
+---@return number radius (game units)
+function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon, asLarge)
     local rng = RNG.Create(seed * 7919 + #planetType)
     local body = moon and PlanetLook.moonBody(nil, planetType) or PlanetLook.body(nil, planetType)
     local context = GenerationContext()
@@ -161,9 +166,15 @@ function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
         if v == nil then return default end
         return v
     end
-    local size, density = draw("size", 1), draw("density", 5500)
+    local size, density = draw("size", moon and 0.27 or 1), draw("density", 5500)
     sized(look, size, density, temperature)
     if not air then PlanetLook.withoutAir(look) end
+    local radius = RADIUS
+    if not moon then
+        look.earthRadii = 1
+    elseif asLarge then
+        radius = RADIUS * look.earthRadii
+    end
 
     local entity = moon and CelestialEntities.Moon(seed) or CelestialEntities.Planet(seed)
     entity:add(CoreComponents.Type(planetType))
@@ -174,12 +185,13 @@ function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
     end
     local t = entity:get(PhysicsComponents.Transform)
     t:setPos(pos)
-    t:setScale(RADIUS)
+    t:setScale(radius)
     local saved = Config.game.planetTexRes
     Config.game.planetTexRes = res
     SolarSystemVisualizer:materializeEntity(entity, self.world)
     Config.game.planetTexRes = saved
     self.shown[#self.shown + 1] = entity
+    return radius
 end
 
 ---A star of `starType` at `seed`: its temperature and look drawn by its type's rules, materialized at
@@ -198,7 +210,7 @@ function PlanetGalleryTestbed:placeStar(starType, seed, pos, physical)
     entity:add(CelestialComponents.Gen.Star(look))
     -- A star with a halo larger than a corona's (a pulsar's beams, a black hole's disc) shown smaller,
     -- its halo as large as a corona round the others.
-    local scale = RADIUS * math.min(1, 4 / look.halo)
+    local scale = STAR_SIZE * math.min(1, 4 / look.halo)
     if physical then
         -- Its radius and luminosity by its body's rules (an RNG of their own: its look stays the same).
         local bodyRng = RNG.Create(seed * 104729 + #starType)
@@ -226,13 +238,13 @@ function PlanetGalleryTestbed:showStars(seed)
     for i, shown in ipairs(order) do
         local c, r = (i - 1) % columns, math.floor((i - 1) / columns)
         local rows = math.ceil(#order / columns)
-        local pos = Position((c - (columns - 1) / 2) * SPACING, ((rows - 1) / 2 - r) * SPACING, 0)
+        local pos = Position((c - (columns - 1) / 2) * STAR_SPACING, ((rows - 1) / 2 - r) * STAR_SPACING, 0)
         local kelvin = self:placeStar(shown.type, seed, pos)
         self.starLabels[#self.starLabels + 1] = string.format("%s %d K", StarTypes.label(shown.type, kelvin), kelvin)
     end
     self.camera:setAngles(0, 0)
-    self.camera:setDistances({ distance = SPACING * columns * 0.95, minDistance = RADIUS * 1.05, maxDistance = 200,
-        zoomRatio = 0.15 })
+    self.camera:setDistances({ distance = STAR_SPACING * columns * 0.95, minDistance = STAR_SIZE * 1.05,
+        maxDistance = 200, zoomRatio = 0.15 })
 end
 
 ---A star close up; `inside`: from within its halo (a Wolf-Rayet star's nebula round the eye).
@@ -245,8 +257,8 @@ function PlanetGalleryTestbed:showStar(starType, inside, seed)
     self.starLabels = { string.format("%s %d K", StarTypes.label(starType, kelvin), kelvin) }
     self.camera:setAngles(0.3, 0.15)
     -- Close to its surface, or, for a star with a halo (its beams, wind, disc), far enough to see it.
-    local distance = halo > 4 and scale * halo * (inside and 0.3 or 1.5) or RADIUS * 2.6
-    self.camera:setDistances({ distance = distance, minDistance = RADIUS * 0.05, maxDistance = 200,
+    local distance = halo > 4 and scale * halo * (inside and 0.3 or 1.5) or STAR_SIZE * 2.6
+    self.camera:setDistances({ distance = distance, minDistance = STAR_SIZE * 0.05, maxDistance = 200,
         zoomRatio = 0.15 })
 end
 
@@ -350,8 +362,8 @@ function PlanetGalleryTestbed:showGrid(seed)
         self:place(shown.type, seed, pos, GRID_RES)
     end
     self.camera:setAngles(0, 0)
-    self.camera:setDistances({ distance = SPACING * GRID_COLUMNS * 0.95, minDistance = RADIUS * 1.05, maxDistance = 200,
-        zoomRatio = 0.15 })
+    self.camera:setDistances({ distance = SPACING * GRID_COLUMNS * 0.95, minDistance = RADIUS * 1.05,
+        maxDistance = FARTHEST, zoomRatio = 0.15 })
 end
 
 function PlanetGalleryTestbed:showMoons(seed)
@@ -365,7 +377,7 @@ function PlanetGalleryTestbed:showMoons(seed)
         end
     end
     self.camera:setAngles(0, 0)
-    self.camera:setDistances({ distance = SPACING * #moons * 0.95, minDistance = RADIUS * 1.05, maxDistance = 200,
+    self.camera:setDistances({ distance = SPACING * #moons * 0.95, minDistance = RADIUS * 1.05, maxDistance = FARTHEST,
         zoomRatio = 0.15 })
 end
 
@@ -377,7 +389,7 @@ function PlanetGalleryTestbed:showSeeds(planetType)
         self:place(planetType, self.firstSeed + i - 1, Position((c - 1) * SPACING, (0.5 - r) * SPACING, 0), GRID_RES)
     end
     self.camera:setAngles(0, 0)
-    self.camera:setDistances({ distance = SPACING * 2.9, minDistance = RADIUS * 1.05, maxDistance = 200,
+    self.camera:setDistances({ distance = SPACING * 2.9, minDistance = RADIUS * 1.05, maxDistance = FARTHEST,
         zoomRatio = 0.15 })
 end
 
@@ -386,10 +398,10 @@ end
 function PlanetGalleryTestbed:showClose(planetType, moon, yaw, pitch, distance)
     self:clearScene()
     self.view, self.planetType, self.moon = "close", planetType, moon
-    self:place(planetType, self.firstSeed, Position(0, 0, 0), CLOSE_RES, moon)
+    local radius = self:place(planetType, self.firstSeed, Position(0, 0, 0), CLOSE_RES, moon, true)
     self.camera:setAngles(yaw or tonumber(os.getenv("LTHEORY_PLANET_YAW")) or 0.45, pitch or 0.2)
-    self.camera:setDistances({ distance = RADIUS * (distance or 2.1), minDistance = RADIUS * 1.02, maxDistance = 200,
-        zoomRatio = 0.15 })
+    self.camera:setDistances({ distance = radius * (distance or 2.1), minDistance = radius * 1.02,
+        maxDistance = FARTHEST, zoomRatio = 0.15 })
 end
 
 ---A gas giant at its true size (`RING_PLANET_RADIUS`) with a ring, materialized as the game does (its
@@ -445,7 +457,7 @@ local TOUR_SIDES = {
     { name = "day", yaw = -0.5, pitch = 0.2, distance = 2.1 },
     { name = "terminator", yaw = 0.45, pitch = 0.2, distance = 2.1 },
     { name = "night", yaw = 2.2, pitch = 0.2, distance = 2.1 },
-    { name = "low", yaw = 0.9, pitch = 0.05, distance = 1.12 },
+    { name = "low", yaw = 0.2, pitch = 0.05, distance = 1.12 },
 }
 
 ---Whether `name` is a moon type (`Enums.Gen.MoonTypes`) and no planet type.
