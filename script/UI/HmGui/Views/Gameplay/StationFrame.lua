@@ -665,7 +665,19 @@ function StationFrame.button(label, opts)
     Gui:beginStackContainer()
     if opts.width then Gui:setFixedWidth(px(opts.width)) end
     Gui:setFixedHeight(px(opts.height or 34))
-    Gui:setPadding(px(opts.pad or 14), 0)
+    ---@type number
+    local pad
+    if opts.pad ~= nil then
+        pad = math.max(0, opts.pad)
+        if opts.width then
+            pad = math.min(pad, math.max(0, math.floor((opts.width - 1) / 2)))
+        end
+    elseif opts.width then
+        pad = math.min(14, math.max(0, math.floor(opts.width / 8)))
+    else
+        pad = 14
+    end
+    Gui:setPadding(px(pad), 0)
     local hover = enabled and Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
     -- Pressed: it lights up, and pulses brighter as it is clicked
     local glow = enabled and Motion.press("sf.button|" .. label, hover and not opts.hold) or 0
