@@ -897,7 +897,7 @@ function Meridian:buildPlayerGunship(position, seed)
         })
     end)
     if not ok then
-        Log.Error("Player gunship could not be built, flying the plain ship: %s", tostring(result))
+        Log.Warn("Player gunship could not be built, flying the plain ship: %s", tostring(result))
         return nil
     end
     result.shipBody:setCollidable(true)

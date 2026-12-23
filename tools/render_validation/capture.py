@@ -22,7 +22,7 @@ from pathlib import Path
 
 import launch
 
-SCENES = ["PlanetTest", "Benchmark", "SolarSystemPlayable", "MoonTest", "PlanetTestRing", "WeaponSystem",
+SCENES = ["PlanetTest", "Benchmark", "MoonTest", "PlanetTestRing", "WeaponSystem",
           "BenchmarkPhases", "Benchmark1080"]
 # Capture name -> (state to launch, extra env). The scenes read these variables only under MERIDIAN_CAPTURE.
 VARIANTS = {

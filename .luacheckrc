@@ -262,18 +262,6 @@ files["script/States/App/Meridian/Deps.lua"] = {
         },
     },
 }
-files["script/States/App/Tests/JumpTest.lua"] = {
-    read_globals = {
-        Config = {
-            other_fields = true,
-            fields = { paths = { other_fields = true, fields = { files = { read_only = false } } } },
-        },
-        GameState = {
-            other_fields = true,
-            fields = { render = { other_fields = true, fields = { fullscreen = { read_only = false } } } },
-        },
-    },
-}
 files["script/States/App/Tests/MenuSmokeTest.lua"] = {
     read_globals = {
         Config = {

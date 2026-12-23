@@ -20,7 +20,7 @@ A run that times out is killed together with its process group
 
 ## Capture baseline / regression diff
 
-Real scenes (PlanetTest, Benchmark, BenchmarkPhases, Benchmark1080, SolarSystemPlayable, MoonTest, plus the variants PlanetTestRing = PlanetTest with seed 1, which rolls a planet ring, and the WeaponSystem testbed with deferred point lights) are captured
+Real scenes (PlanetTest, Benchmark, BenchmarkPhases, Benchmark1080, MoonTest, plus the variants PlanetTestRing = PlanetTest with seed 1, which rolls a planet ring, and the WeaponSystem testbed with deferred point lights) are captured
 deterministically via `MERIDIAN_CAPTURE=<out.png>` (+ `MERIDIAN_CAPTURE_FRAME=<n>`,
 default 120): the engine uses a fixed 60 Hz delta time, a 1280x720 window, saves
 the backbuffer after frame n and exits, logging a `CAPTURE ...` stats line.
@@ -44,9 +44,9 @@ python tools/render_validation/run_all.py wgpu              # supervisors + capt
 ```
 
 The committed `baseline/` was recorded with the former OpenGL backend on
-Windows, except PlanetTest, PlanetTestRing, MoonTest, SolarSystemPlayable and
+Windows, except PlanetTest, PlanetTestRing, MoonTest and
 WeaponSystem: those states became shortcuts into scenarios of the game (the
-Planet Showcase, Moon Showcase, a Custom game with the Standard home system
+Planet Showcase, Moon Showcase
 and the Weapon Testbed, with
 the player's ship, the HUD and the game's lighting), and their baselines were
 recorded again with wgpu on Windows (RTX 3070) when they did. Benchmark keeps

@@ -178,13 +178,18 @@ do
 end
 
 -- ---------------------------------------------------------------------------
--- Test 3: GunshipRecipe + LoadoutGenerator produces valid armaments for all combat hulls
+-- Test 3: GunshipRecipe + LoadoutGenerator produces valid armaments for every hull with weapons
 -- ---------------------------------------------------------------------------
-print("Test 3: GunshipRecipe + LoadoutGenerator socket legality across combat hulls")
+print("Test 3: GunshipRecipe + LoadoutGenerator socket legality across hulls")
 do
-    local testHulls = { "Griffin", "Manticore", "Basilisk", "Minotaur", "Hydra", "Leviathan" }
-    for _, hullName in ipairs(testHulls) do
-        local hull = assert(Hulls:getByName(hullName))
+    ---@type HullDefinition[]
+    local armedHulls = {}
+    for _, hull in pairs(Hulls:getAll()) do
+        if hull.sockets and #hull.sockets > 0 then armedHulls[#armedHulls + 1] = hull end
+    end
+    check(#armedHulls >= 8, "the armed hulls were found")
+    for _, hull in ipairs(armedHulls) do
+        local hullName = hull.name
         local recipe = GunshipRecipe.build(12345, "pirate", {
             maxHealth = hull.stats.maxHealth,
             maxShield = hull.stats.maxShield,
