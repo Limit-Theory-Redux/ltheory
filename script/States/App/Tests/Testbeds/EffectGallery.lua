@@ -15,8 +15,7 @@
 --   beams     the lasers, the particle beam and the arc
 --   impacts   each kind of hit (rows) at five moments of its life (columns)
 --   plumes    every drive's plume (rows) idling, at half and at full thrust; `plumes-behind` looks into them
---   blast     a death fireball at five ages
---   shells    a death blast's gas shell at five ages
+--   blast     each kind of explosion (rows) at five moments of its life (columns)
 --   fires     fires and vents out of a hull
 --   shields   a bubble at five moments of a hit
 local Application           = require('States.Application')
@@ -138,20 +137,25 @@ end)
 
 view("impacts", { near = 260, mid = 1500, far = 8000 }, function(d)
     local ImpactEffectEntity = require('Modules.Constructs.Entities.ImpactEffectEntity')
-    local made = {}
+    local made, held = {}, {}
     local kinds = {
         { "energy", Color(2.2, 0.5, 0.12, 1.0), 55 }, { "kinetic", Color(2.4, 1.6, 0.5, 1.0), 40 },
         { "shield", Color(0.55, 1.4, 2.2, 1.0), 90 }, { "ion", Color(1.2, 1.0, 3.0, 1.0), 60 },
-        { "blast", Color(2.6, 1.4, 0.5, 1.0), 120 },
+        { "blast", Color(2.6, 1.4, 0.5, 1.0), 120 }, { "rock", Color(2.4, 1.6, 0.5, 1.0), 60 },
     }
     for row, kind in ipairs(kinds) do
         for column = 1, 5 do
-            local entity = ImpactEffectEntity(row * 10 + column, { position = Position((column - 3) * d * 0.27, (3 - row) * d * 0.2, 0),
-                kind = kind[1], color = kind[2], radius = metres(kind[3]), intensity = 6, duration = 1000 })
-            -- Its life is so long that it stands still at its moment.
-            entity:get(Rendering.LightEffect).remaining = 1000 * (1 - ({ 0.02, 0.12, 0.3, 0.55, 0.8 })[column])
+            local entity = ImpactEffectEntity(row * 10 + column, { position = Position((column - 3) * d * 0.27, (3.5 - row) * d * 0.17, 0),
+                kind = kind[1], color = kind[2], radius = metres(kind[3]), intensity = 6, duration = 0.3 })
+            local effect = entity:get(Rendering.LightEffect)
+            effect.impactWay = Vec3f(0.6, 0.75, 0.28)
+            held[#held + 1] = { effect = effect, remaining = effect.duration * (1 - ({ 0.02, 0.08, 0.2, 0.4, 0.7 })[column]) }
             made[#made + 1] = entity
         end
+    end
+    -- Each stands still at its moment.
+    made.each = function()
+        for _, h in ipairs(held) do h.effect.remaining = h.remaining end
     end
     return made
 end)
@@ -165,7 +169,7 @@ local function ball(x, y, z, radius)
 end
 
 local function plumes(d, tilt)
-    local made = {}
+    local made, held = {}, {}
     local types = sorted(Enums.PlumeType)
     local colors = {
         [Enums.PlumeType.Chemical] = { 0.45, 0.7, 1.0 }, [Enums.PlumeType.Ion] = { 0.3, 0.6, 1.4 },
@@ -195,29 +199,22 @@ view("plumes-behind", { near = 380, mid = 1500 }, function(d) return plumes(d, 1
 view("blast", { near = 5500, mid = 16000, far = 60000 }, function(d)
     local ExplosionEffectEntity = require('Modules.Constructs.Entities.ExplosionEffectEntity')
     local ExplosionEffectComponent = require('Modules.Constructs.Components.ExplosionEffectComponent')
-    local preset = Config.weapons.deathExplosion.medium
     local made = {}
-    for column, share in ipairs({ 0.04, 0.12, 0.3, 0.55, 0.8 }) do
-        local entity = ExplosionEffectEntity(column * 7919, { position = Position((column - 3) * metres(2200) * d / metres(5500), 0, 0),
-            size = preset.size, duration = preset.duration, lightIntensity = preset.lightIntensity, lightRadius = preset.lightRadius })
-        local effect = entity:get(ExplosionEffectComponent)
-        effect.frozen, effect.age = true, preset.duration * share
-        made[#made + 1] = entity
-    end
-    return made
-end)
-
----The function that draws a gas shell, out of `DestructionSystem`'s `blast`.
-view("shells", { near = 2600, mid = 9000 }, function(d)
-    local Salvage = require('Modules.Salvage.Components')
-    local draw = require('Modules.Salvage.Systems.DestructionSystem').renderShell
-    local made = {}
-    for column, share in ipairs({ 0.05, 0.15, 0.35, 0.55, 0.75 }) do
-        local shell = Entity.Create("GalleryShell", Physics.Transform(),
-            Salvage.GasShell({ radius = metres(220), life = 1, brightness = 0.8, seed = column * 3.3 }), Rendering.Render(draw))
-        shell:get(Salvage.GasShell).age = share
-        shell:get(Physics.Transform):setPos(Position((column - 3) * d * 0.28, 0, 0))
-        made[#made + 1] = shell
+    local kinds = {
+        { "ship", Config.weapons.deathExplosion.medium, 1 }, { "station", Config.weapons.deathExplosion.capital, 0.18 },
+        { "breach", Config.weapons.deathExplosion.medium, 0.8 }, { "warhead", Config.weapons.deathExplosion.small, 1.6 },
+    }
+    for row, kind in ipairs(kinds) do
+        local preset = kind[2]
+        for column, share in ipairs({ 0.02, 0.08, 0.2, 0.38, 0.65 }) do
+            local entity = ExplosionEffectEntity(column * 7919 + row, {
+                position = Position((column - 3) * d * 0.36, (2.5 - row) * d * 0.23, 0), kind = kind[1],
+                way = Vec3f(0.8, 0.52, 0.3), size = preset.size * kind[3] * 0.75, duration = preset.duration,
+                lightIntensity = preset.lightIntensity, lightRadius = preset.lightRadius })
+            local effect = entity:get(ExplosionEffectComponent)
+            effect.frozen, effect.age = true, preset.duration * share
+            made[#made + 1] = entity
+        end
     end
     return made
 end)

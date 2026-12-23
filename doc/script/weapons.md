@@ -86,9 +86,11 @@ deterministic identity in `ProceduralCatalog`.
   shots', with fine structure left out where a pixel cannot show it.
 - **Point lights** (`light/point.glsl`) light a surface up to a limit (`MOST_LIGHT`), however
   near it is: a hit on a hull lights the plates round it and never burns the ship white.
-- **Impacts**: `ImpactEffectEntity` plays a burst (`effect/impact_burst.glsl`) by
-  the preset's `kind`: energy (flash and ring), kinetic (sparks), shield (a soft
-  glow; the bubble shows the hit), ion (crawling arcs) or blast (fireball).
+- **Impacts**: `ImpactEffectEntity` throws off what was hit, out of its surface
+  (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy
+  (metal boiled off in a jet), kinetic (a flash and molten drops), shield (thin plasma;
+  the bubble shows the hit), ion (glowing gas and arcs, `effect/ion_arcs.glsl`) or blast
+  (a warhead). What struck a rock throws off dust and chips the star lights.
   A burst dims once it covers much of the screen, and a hit on the ship the
   camera follows bursts smaller and dimmer and lights little of the hull
   (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.
@@ -101,9 +103,17 @@ deterministic identity in `ProceduralCatalog`.
   less of it lights (`ImpactGlare.bubbleDim`). `ImpactGlareTest` holds the
   player's ship under a hail of hits and checks that the picture stays near
   its brightness without them.
-- **Deaths**: the volumetric fireball (`ExplosionEffectEntity`,
-  `effect/explosion_volume_draw.glsl`) emits HDR light that rises steeply with
-  its heat; near or inside its sphere its quad fills the screen.
+- **Explosions**: `Shared/Helpers/VacuumBlast.lua` draws every one, from its age alone: hot gas,
+  marched (`effect/vacuum_blast.glsl`), and solid pieces as streaks
+  (`effect/blast_pieces.glsl`). Its kinds (`VacuumBlast.Kind`: ship, station, breach,
+  warhead and the impacts') say how hot it starts, how much of it freezes out as dust, its
+  gas's colour, whether it is thrown as a jet and what flies out of it. In vacuum nothing
+  rises, slows or is pushed aside, and there is no shock front: all of it flies straight
+  at the speed it was given (with the ship it came from), so the gas thins with the square
+  of its age and cools, opaque and white-hot at first, then glowing in its own colour,
+  then dust in the star's light; the pieces cool by what they radiate, small ones first.
+  The gas is read from the space fog's noise volume (`RenderCoreSystem:fogNoise`), so
+  none is drawn while that is being baked. `ExplosionEffectEntity` is one with its light.
 
 A shot never hits the ship that fired it (`Shot.sourceShip`):
 its mounts sit inside the ship's own bounds.

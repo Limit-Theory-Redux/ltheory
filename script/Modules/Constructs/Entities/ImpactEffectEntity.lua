@@ -7,10 +7,12 @@ local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
+local HullSide = require("Shared.Helpers.HullSide")
+local VacuumBlast = require("Shared.Helpers.VacuumBlast")
+local Registry = require("Core.ECS.Registry")
+local Celestial = require("Modules.CelestialObjects.Components")
 
-local impactMesh
-local impactShader
-local DrawBlock
+local arcMesh, arcShader, ArcBlock
 
 -- The burst's least half size on screen, as a share of its distance (a few pixels at 1080p).
 local MIN_ANGULAR_SIZE = 0.004
@@ -20,74 +22,88 @@ local SIZE_PER_RADIUS = 0.125
 -- A hit's damage that bursts at that size (a ship's gun), and the least and most a hit's burst is of
 -- it: a heavier hit bursts larger, as the square root of its damage (a heavy cannon's, a torpedo's).
 local SIZE_DAMAGE, SIZE_MIN, SIZE_MAX = 20, 0.6, 3
+-- Its fire's size in that half size (`VacuumBlast`), and how much longer than its light it flies on:
+-- its sparks cool and scatter after the flash is over.
+local FIRE_SIZE, FLIGHT, FLIGHT_MIN_S = 1.3, 4, 0.8
 
--- The look of each impact kind (res/shader/fragment/effect/impact_burst.glsl).
-local KIND_INDEX = { energy = 0, kinetic = 1, shield = 2, ion = 3, blast = 4 }
+-- What each kind of hit throws off (`VacuumBlast.Kind`), and whether its gas shines in the weapon's
+-- own colour.
+local KINDS = {
+    energy  = { blast = "energy", tinted = true },
+    kinetic = { blast = "kinetic" },
+    shield  = { blast = "shield", tinted = true },
+    ion     = { blast = "ion", tinted = true, arcs = true },
+    blast   = { blast = "warhead" },
+    rock    = { blast = "rock" },
+}
 
----Draw the impact's burst at the effect position (res/shader/fragment/effect/impact_burst.glsl):
----a flash, a shock ring and the kind's sparks, arcs or fireball, played out over the LightEffect's
----lifetime. Colour and size come from the damage source's impact definition.
-local function render(entity, blendMode)
-    if blendMode ~= BlendMode.Additive then
-        return
+---The arcs an ion bolt leaves on what it strikes (res/shader/fragment/effect/ion_arcs.glsl), over the
+---light's own life.
+local function drawArcs(effect, dx, dy, dz, halfSize, brightness)
+    local progress = (effect.duration - effect.remaining) / math.max(effect.lightS, 0.001)
+    if progress >= 1 then return end
+    if not arcMesh then
+        arcMesh = Primitive.Billboard(-1, -1, 1, 1)
+        arcShader = Cache.Shader("billboard/quad_draw", "effect/ion_arcs")
+        ArcBlock = arcShader:blockType("DrawBlock")
     end
-
-    local light = entity:get(Rendering.PointLight)
-    local effect = entity:get(Rendering.LightEffect)
-    if not light or not effect or effect.remaining <= 0 then
-        return
-    end
-
-    if not impactMesh then
-        impactMesh = Primitive.Billboard(-1, -1, 1, 1)
-        impactShader = Cache.Shader("billboard/quad_draw", "effect/impact_burst")
-        DrawBlock = impactShader:blockType("DrawBlock")
-    end
-
-    local transform = entity:get(Physics.Transform)
-    local pos = transform and transform:getPos()
-    if not pos then
-        return
-    end
-
-    local eye = CameraManager:getEye()
-    local progress = 1 - math.min(1, math.max(0,
-        effect.remaining / math.max(effect.duration, 0.001)))
-
-    local color = light:getColor()
-    -- Colors may be Color (r/g/b) or Vec3f (x/y/z) depending on the def.
-    local cr = color.r ~= nil and color.r or color.x
-    local cg = color.g ~= nil and color.g or color.y
-    local cb = color.b ~= nil and color.b or color.z
-    -- One draw in the additive pass: the pipeline sets the state, the draw
-    -- block (group 2) carries the transform and the sprite parameters.
     local pass = Renderer:currentPass()
-    pass:setPipeline(Pipelines.get(impactShader, Pipelines.Additive))
-    local d = pass:alloc(DrawBlock)
+    pass:setPipeline(Pipelines.get(arcShader, Pipelines.Additive))
+    local d = pass:alloc(ArcBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
-    local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
     m[12], m[13], m[14] = dx, dy, dz
-    local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
-    local radius = light:getRadius() > 0 and light:getRadius() or ScaleConfig:toGameUnits(40, "starSystem")
-    local halfSize = math.max(radius * SIZE_PER_RADIUS * (effect.impactScale or 1), distance * MIN_ANGULAR_SIZE)
-    -- Dimmer the more of the screen it covers (`ImpactGlare`), and a hit on the camera's own ship dimmer.
-    local alpha = (effect.impactAlpha or 1) * ImpactGlare.burstDim(halfSize, distance)
-    local user = d.drawUser
-    user[0], user[1], user[2], user[3] = cr, cg, cb, alpha
-    user[4] = halfSize
-    user[5], user[6], user[7] = effect.impactKind or 0, progress, effect.impactSeed or 0
-    pass:drawMesh(impactMesh)
+    local user, color = d.drawUser, effect.impactColor
+    user[0], user[1], user[2], user[3] = color[1], color[2], color[3], brightness
+    user[4], user[5], user[6], user[7] = halfSize, 0, progress, effect.impactSeed
+    pass:drawMesh(arcMesh)
 end
 
----Transient impact effect at a hit position: colored light flash plus a
----billboard sprite whose color/size/duration come from the damage source's
+---Render callback, run by RenderCoreSystem in every scene pass: what the hit throws off
+---(`VacuumBlast`), and an ion bolt's arcs.
+local spec = {}
+local function render(entity, blendMode)
+    if blendMode ~= BlendMode.Additive and blendMode ~= BlendMode.Alpha then return end
+    local light = entity:get(Rendering.PointLight)
+    local effect = entity:get(Rendering.LightEffect)
+    local transform = entity:get(Physics.Transform)
+    if not light or not effect or not transform or effect.remaining <= 0 then return end
+
+    local pos, eye = transform:getPos(), CameraManager:getEye()
+    local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+    local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local radius = light:getRadius() > 0 and light:getRadius() or ScaleConfig:toGameUnits(40, "starSystem")
+    local halfSize = math.max(radius * SIZE_PER_RADIUS * effect.impactScale, distance * MIN_ANGULAR_SIZE)
+    -- Dimmer the more of the screen it covers (`ImpactGlare`), and a hit on the camera's own ship dimmer.
+    local brightness = effect.impactAlpha * ImpactGlare.burstDim(halfSize, distance)
+    local kind = effect.impactKind
+    spec.kind, spec.pos = VacuumBlast.Kind[kind.blast], pos
+    spec.age, spec.life = effect.duration - effect.remaining, effect.duration
+    spec.size, spec.seed, spec.way = halfSize * FIRE_SIZE, effect.impactSeed, effect.impactWay
+    spec.brightness, spec.color = brightness, kind.tinted and effect.impactColor or nil
+    VacuumBlast.draw(blendMode, spec)
+    if kind.arcs and blendMode == BlendMode.Additive then drawArcs(effect, dx, dy, dz, halfSize, brightness) end
+end
+
+---A colour's hue, its brightest channel 1. Colours may be Color (r, g, b) or Vec3f (x, y, z).
+---@param color Color|Vec3f
+---@return number[]
+local function hueOf(color)
+    local r = color.r ~= nil and color.r or color.x
+    local g = color.g ~= nil and color.g or color.y
+    local b = color.b ~= nil and color.b or color.z
+    local most = math.max(r, g, b, 1e-6)
+    return { r / most, g / most, b / most }
+end
+
+---Transient impact effect at a hit position: a flash of light and what the hit throws off, away from
+---the hull it struck and carried on with it. Colour, size and duration come from the damage source's
 ---impact definition.
 ---@param seed integer
 ---@param config table {position, color, intensity, radius, duration, kind, damage, targetId} (`kind`:
----"energy", "kinetic", "shield", "ion" or "blast"; default "energy"; `damage` the hit's, its burst's
----size: a ship's gun's when nil; `targetId` the entity hit: a hit on the ship the camera follows bursts
----smaller and dimmer and lights less of it, `ImpactGlare`)
+---"energy", "kinetic", "shield", "ion", "blast" or "rock"; default "energy", and a hit on an asteroid
+---throws off rock whatever struck it; `damage` the hit's, its burst's size: a ship's gun's when nil; `targetId` the
+---entity hit: a hit on the ship the camera follows bursts smaller and dimmer and lights less of it, `ImpactGlare`)
 ---@return Entity
 return function(seed, config)
     config = config or {}
@@ -107,15 +123,29 @@ return function(seed, config)
             radius,
             intensity),
         Rendering.LightEffect(
-            duration,
+            math.max(duration * FLIGHT, FLIGHT_MIN_S),
             duration,
             "transient"),
         Rendering.Render(render))
 
-    -- The burst's look rides on its lifetime component (an entity is only a handle).
+    -- The hit's look rides on its lifetime component (an entity is only a handle).
     local effect = entity:get(Rendering.LightEffect)
-    effect.impactKind = KIND_INDEX[config.kind or "energy"] or 0
+    effect.lightS = duration
+    local target = config.targetId and Entity(config.targetId)
+    if target and not Registry:hasEntity(target) then target = nil end
+    local kind = config.kind or "energy"
+    if target and kind ~= "shield" and target:get(Celestial.Asteroid) then kind = "rock" end
+    effect.impactKind = KINDS[kind] or KINDS.energy
+    effect.impactColor = hueOf(config.color or Vec3f(1, 1, 1))
     effect.impactSeed = ((seed or 0) * 0.618034) % 1 * 100
+    effect.impactAlpha = 1
+    local rbc = target and target:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    if body and config.position then
+        effect.impactWay = HullSide.at(body, config.position)
+        local v = body:getVelocity()
+        effect.velocity = { x = v.x, y = v.y, z = v.z }
+    end
     effect.impactScale = config.damage
         and math.max(SIZE_MIN, math.min(SIZE_MAX, math.sqrt(math.max(config.damage, 0) / SIZE_DAMAGE))) or 1
     if own then
