@@ -135,7 +135,21 @@ impl FitTextCache {
         width: f32,
         frame_index: u64,
     ) -> Rc<str> {
-        let gen_now = font_generation();
+        self.get_or_fit_at(font_generation(), font, r, text, width, frame_index)
+    }
+
+    /// [`Self::get_or_fit`] with the fonts as of generation `gen_now`. The
+    /// counter is the whole process's, so tests that count entries pass their
+    /// own: another test loading a font would empty the cache under them.
+    fn get_or_fit_at(
+        &mut self,
+        gen_now: u64,
+        font: &Font,
+        r: &mut Renderer,
+        text: &str,
+        width: f32,
+        frame_index: u64,
+    ) -> Rc<str> {
         if self.font_gen != gen_now {
             self.entries.clear();
             self.font_gen = gen_now;
@@ -468,6 +482,7 @@ mod tests {
         let mut r = Renderer::without_gpu();
         let font = Font::load(&mut r, "Unageo-Medium", 14);
         let mut cache = FitTextCache::new();
+        let fonts = cache.font_gen;
 
         let cases = [
             ("Fullscreen Windowed", 60.0_f32),
@@ -481,7 +496,7 @@ mod tests {
 
         for &(text, width) in &cases {
             let expected = fit_text(text, width, |s| font.get_size2(&mut r, s).x as f32);
-            let first = cache.get_or_fit(&font, &mut r, text, width, 1);
+            let first = cache.get_or_fit_at(fonts, &font, &mut r, text, width, 1);
             assert_eq!(&*first, expected, "parity mismatch for {text:?} @ {width}");
         }
         assert_eq!(cache.stats(), (0, cases.len()));
@@ -490,14 +505,19 @@ mod tests {
         // Second frame: every case hits the cache with zero allocations and identical output.
         for &(text, width) in &cases {
             let expected = fit_text(text, width, |s| font.get_size2(&mut r, s).x as f32);
-            let cached = cache.get_or_fit(&font, &mut r, text, width, 2);
+            let cached = cache.get_or_fit_at(fonts, &font, &mut r, text, width, 2);
             assert_eq!(&*cached, expected);
         }
         assert_eq!(cache.stats(), (cases.len(), cases.len()));
 
         // Keep only the first entry alive on frame 5, then prune with grace=2.
-        let _ = cache.get_or_fit(&font, &mut r, cases[0].0, cases[0].1, 5);
+        let _ = cache.get_or_fit_at(fonts, &font, &mut r, cases[0].0, cases[0].1, 5);
         cache.prune(5, 2);
         assert_eq!(cache.len(), 1);
+
+        // Fonts that changed since empty it.
+        let _ = cache.get_or_fit_at(fonts + 1, &font, &mut r, cases[1].0, cases[1].1, 6);
+        assert_eq!(cache.len(), 1);
+        assert_eq!(cache.stats(), (cases.len() + 1, cases.len() + 1));
     }
 }
