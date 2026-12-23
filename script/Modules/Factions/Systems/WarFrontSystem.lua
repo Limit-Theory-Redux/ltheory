@@ -8,6 +8,7 @@ local GateManager = require("Modules.Travel.Managers.GateManager")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local WarWaveDefs = require("Shared.Definitions.WarWaveDefs")
+local SimRandom = require("Shared.Helpers.SimRandom")
 local Seeder = require("Shared.History.Seeder")
 local NameCulture = require("Shared.History.NameCulture")
 
@@ -110,6 +111,16 @@ local function enemyEntryOf(model, id)
         end
     end
     return entry
+end
+
+---A history faction's live faction here: the one in the scene, or one made to visit, with the history's
+---relations to the factions here (`HunterSystem` sends its hunters as it).
+---@param id integer The history's faction id
+---@return SpawnedFaction|nil
+function WarFrontSystem:entryOf(id)
+    local model = historyModel()
+    if not model or not model.factions[id] then return nil end
+    return enemyEntryOf(model, id)
 end
 
 ---Finds the system's war fronts (`game.gates`, the history's owners and wars) and puts the
@@ -241,7 +252,7 @@ function WarFrontSystem:onPostSim(e)
     self.time = self.time + dt
     for _, front in ipairs(self.fronts) do
         if self.time >= front.nextWaveAt then
-            local jitter = 1 + (math.random() * 2 - 1) * self.waveJitter
+            local jitter = 1 + (SimRandom.get("WarFrontSystem"):getUniform() * 2 - 1) * self.waveJitter
             front.nextWaveAt = self.time + self.waveIntervalS * jitter
             local attackers = shipsOf(front.enemyEntry)
             for _, ally in ipairs(front.allies or {}) do attackers = attackers + shipsOf(ally) end

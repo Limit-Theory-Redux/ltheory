@@ -85,7 +85,14 @@ Config.render.spaceLight = {
         maxDistance = km(15000), -- from the eye; beyond, the radius is under a pixel
         bias        = metres(500), -- how far behind a surface a tap may lie and still count as open
     },
-    -- Local nebula and dust clouds (NebulaCloudSystem, in the fog's grid)
+    -- The local dust clouds (NebulaCloudSystem, baked by DustCloudVolumes, drawn in the fog): real dust,
+    -- lit by the star alone, so its look follows from how much of it there is
+    dustClouds = {
+        thickness    = 1.16,        -- extinction over a cloud's size at its typical middle (`shape.depth` times it)
+        maxReaches   = 40,          -- drawn from as far as this many times its reach (some 3 degrees across there)
+    },
+    -- The blobs of the fog: soft ellipsoids of glowing gas (a wormhole's lane) or of dust (the rubble
+    -- pockets of asteroid fields)
     nebulaClouds = {
         enable       = true,
         maxBlobs     = 16,   -- the nearest blobs the fog takes (the shader's array size)
@@ -95,10 +102,10 @@ Config.render.spaceLight = {
         dustOpacity  = 1.4,  -- how much the dust dims what lies behind it
         scatter      = 0.6,  -- how much of the star's light the dust scatters toward the eye
         ambient      = 0.4,  -- how much of the nebula's light it scatters
-        selfShadow   = 0.8,  -- how deep the star's light reaches into a cloud (higher: shallower)
+        selfShadow   = 0.8,  -- how deep the star's light reaches into a blob (higher: shallower)
         wispiness    = 0.8,  -- how much the gas gathers into filaments and sheets (0..1)
         cellScales   = { km(50000), km(12000) }, -- per noise cell of the large forms and the filaments
-        maxDistance  = km(2.0e6), -- beyond this from the eye a cloud is not drawn
+        maxDistance  = km(2.0e6), -- beyond this from the eye a blob is not drawn
     },
     -- The star's shadow map: ships, rocks and stations shadowing each other
     -- (planets and moons shadow by the directional light's analytic occluders)
@@ -144,11 +151,15 @@ Config.render.spaceLight = {
         steps     = 12,   -- samples through each band's slab
         ambient   = 0.05, -- how much of the nebula's light it scatters (its shade's floor)
         phaseMax  = 1.5,  -- the most its forward scattering brightens it toward the star (x its mean)
-        -- The share of the star's light its dust scatters: thin dust glows faintly, so a band seen from
-        -- inside its belt (edge-on all round the eye) is a soft glow, never a bright wall. A planetary
-        -- ring's scales by its particles' albedo (`RingOptics`) against an icy ring's 0.6
-        albedo    = 0.2,
+        -- The share of the light that meets it its dust sends on, over the whole sphere (a quarter of it
+        -- against a white surface facing the star). A planetary ring's scales by its particles' albedo
+        -- (`RingOptics`) against an icy ring's 0.6
+        albedo    = 0.6,
     },
+    -- How the star's light dims with distance (CelestialLightingSystem): full where it is an Earth's (flux 1) or
+    -- more, below that by its flux to the power `power`, no dimmer than `least`. An eye adapts to most of the
+    -- true fall, a thousandfold and more across a system.
+    starDimming = { power = 0.06, least = 0.65 },
     -- Light shafts from the star past whatever stands in front of it. The march averages the scene
     -- round the star (its disc, its corona, the haze it lights) and the rays add that on top of the
     -- same scene, so near the star they lift its own glow by up to `strength` times `sourceCap`.

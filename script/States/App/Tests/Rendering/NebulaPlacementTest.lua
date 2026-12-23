@@ -2,8 +2,9 @@
 -- its orbits running, and checks every cloud:
 -- - keeps clear of every planet and moon (none within `clearRadii` of its radius, counting the
 --   cloud's bounding radius);
--- - sits at its planet's L4 or L5 point: 60 degrees ahead of the planet or behind it round the
---   planet's parent, at the planet's distance from it;
+-- - sits on its planet's orbit where its kind belongs: at the L4 or L5 point, 60 degrees ahead of the
+--   planet or behind it round the planet's parent, or as far behind it as the rules put a wake, at the
+--   planet's distance from the parent (an asteroid collision's trail: inside its belt);
 -- - is still there after the orbits have run a while.
 -- Logs each cloud's planet, point, angle and room, and a summary.
 --
@@ -15,6 +16,7 @@ local PhysicsComponents   = require('Modules.Physics.Components')
 local CoreComponents      = require('Modules.Core.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local NebulaCloudSystem   = require('Modules.CelestialObjects.Systems.NebulaCloudSystem')
+local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local Scenarios           = require('Config.Scenarios')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -61,6 +63,18 @@ local function angleOf(planet, cloud)
     return math.acos(math.max(-1, math.min(1, cos))), lb / la
 end
 
+---Whether a collision's trail lies in a star's belt (no planet's ring): its middle within the belt's width of the belt's circle.
+---@return boolean inside, boolean clear
+function NebulaPlacementTest:inBelt(belt, cloud)
+    local cmp = belt and belt:isValid() and belt:get(CelestialComponents.AsteroidBeltData)
+    local parent = belt and parentOf(belt)
+    if not cmp or (parent and parent:get(CelestialComponents.AsteroidRing)) then return false, false end
+    local ox, oy, oz = AsteroidFieldSystem.originOf(belt)
+    local p = posOf(cloud)
+    local h, r = AsteroidFieldSystem.bandFrame(cmp, p.x - ox, p.y - oy, p.z - oz)
+    return math.abs(h) < 0.05 * cmp:getWidth() and math.abs(r - cmp:getOrbitRadius()) < 0.5 * cmp:getWidth(), true
+end
+
 ---Checks every cloud; `label` names the pass in the log. Returns the count of clouds and of faults.
 function NebulaPlacementTest:check(label)
     local cfg = Config.gen.nebulaClouds
@@ -82,13 +96,17 @@ function NebulaPlacementTest:check(label)
             end
             local angle, ratio = 0, 0
             if planet and planet:isValid() then angle, ratio = angleOf(planet, cloud) end
-            local atPoint = math.abs(angle - math.pi / 3) < ANGLE_TOLERANCE
-                and math.abs(ratio - 1) < DISTANCE_TOLERANCE
-            -- The bounding radius counts the carving blobs too, which the placement does not: a little short
             local clear = room >= cfg.clearRadii * 0.9
+            local atPoint
+            if record.kind == "collision" then
+                atPoint, clear = self:inBelt(planet, cloud)
+            else
+                atPoint = math.abs(angle - math.abs(record.angle)) < ANGLE_TOLERANCE
+                    and math.abs(ratio - 1) < DISTANCE_TOLERANCE
+            end
             if not (atPoint and clear) then faults = faults + 1 end
-            Log.Info("NebulaPlacementTest: %s cloud %d of %s: %.1f deg round its parent, distance x%.3f, "
-                .. "room %.0f radii%s", label, cloud.id, tostring(planet), math.deg(angle), ratio, room,
+            Log.Info("NebulaPlacementTest: %s %s %d of %s: %.1f deg round its parent, distance x%.3f, "
+                .. "room %.0f radii%s", label, record.kind, cloud.id, tostring(planet), math.deg(angle), ratio, room,
                 (atPoint and clear) and "" or "  <-- FAULT")
         end
     end

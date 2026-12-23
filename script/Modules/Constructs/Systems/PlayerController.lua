@@ -86,8 +86,7 @@ function PlayerController:_createCameras(config)
     local camChase = CameraEntity()
     CameraManager:registerCamera("PlayerChase", camChase)
     self.controllers[Enums.CameraMode.Chase] = ChaseCameraController(camChase, {
-        posRel    = cc.posRel or Vec3f(0, 2.5, -10),
-        lookAtRel = cc.lookAtRel or Vec3f(0, 0, 1000),
+        posRel    = cc.posRel or Vec3f(0, 0, -10),
         radius    = chaseCfg.defaultRadius or 1.0,
         minRadius = chaseCfg.minRadius or 0.5,
         maxRadius = chaseCfg.maxRadius or 8.0,

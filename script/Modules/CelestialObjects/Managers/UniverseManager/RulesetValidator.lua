@@ -139,6 +139,10 @@ local function checkBody(body, label, problems)
     for _, key in ipairs(PlanetLook.WATER_KEYS) do
         if look[key] then checkRule(look[key], label .. ".look." .. key, problems) end
     end
+    for _, key in ipairs(PlanetLook.GROUND_KEYS) do
+        if look[key] then checkRule(look[key], label .. ".look." .. key, problems) end
+    end
+    if look.airMass then checkRule(look.airMass, label .. ".look.airMass", problems) end
 end
 
 ---Checks one ruleset. Returns its problems (empty when it has none).

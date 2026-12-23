@@ -112,11 +112,21 @@ local function stateOf(hud, o, clock)
     return state, dt
 end
 
+--- A sensor object's hull now, 0 to 1: full without a Health; nil once its
+--- entity is gone.
+---@param o SensorObject
+---@return number|nil
+function TargetHologram.hullOf(o)
+    local entity = o.entity
+    if not entity or not entity:isValid() then return nil end
+    local health = entity:get(CoreComponents.Health)
+    return health and health:getCurrentHealth() / math.max(1e-6, health:getMaxHealth()) or 1
+end
+
 --- The target's hull now (0 to 1, full without a Health); a drop since the
 --- last frame is a hit.
 local function noteHull(state, o, clock)
-    local health = o.entity:get(CoreComponents.Health)
-    local hull = health and health:getCurrentHealth() / math.max(1e-6, health:getMaxHealth()) or 1
+    local hull = TargetHologram.hullOf(o) or 1
     if state.hull and hull < state.hull - 1e-4 then state.hitAt = clock end
     state.hull = hull
     return hull

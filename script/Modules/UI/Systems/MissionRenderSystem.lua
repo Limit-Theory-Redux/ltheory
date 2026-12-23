@@ -15,8 +15,9 @@ local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
 ---style (`MapStyle`): a violet mark where the tracked mission's step points (a diamond with its name
 ---and distance, a flag on the screen's edge when it is off the screen, a dashed ring round an area
 ---to search), the tracker at the top right (the mission, its step, how far the step is, the steps
----still hidden), and a card for each notice the mission system gives (a new mission in violet, its
----end in gold). The marks go through any world-to-screen mapping, so the map draws them too.
+---still hidden), and a card for each notice the mission system gives. The tracker and the cards are
+---boxes in the holo blue, the end's card gold; violet is left to the mark and the step that points at
+---it. The marks go through any world-to-screen mapping, so the map draws them too.
 ---@class MissionRenderSystem
 local MissionRenderSystem = Class("MissionRenderSystem", function(self)
     ---@type MissionNotice|nil The card on the screen
@@ -30,7 +31,7 @@ local DIAMOND_HALF = 8
 local EDGE_MARGIN = 36
 local RING_SEGMENTS = 72
 -- Seconds a card stays, by its notice's kind, and its fades.
-local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5, charter = 5, independence = 5, levy = 3, war = 5 }
+local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5, charter = 5, independence = 5, levy = 3, war = 5, wanted = 6 }
 local FADE_IN, FADE_OUT = 0.25, 0.6
 
 -- The eyebrow of an end card, by the mission's outcome.
@@ -82,7 +83,8 @@ local function dashedRing(toScreen, ctx, centre, radius, alpha)
     local px, py
     for i = 0, RING_SEGMENTS do
         local a = i / RING_SEGMENTS * 2 * math.pi
-        ringPoint.x, ringPoint.y, ringPoint.z = centre.x + radius * math.cos(a), centre.y, centre.z + radius * math.sin(a)
+        ringPoint.x, ringPoint.y, ringPoint.z =
+            centre.x + radius * math.cos(a), centre.y, centre.z + radius * math.sin(a)
         local x, y = toScreen(ctx, ringPoint)
         if x and px and i % 2 == 1 then DrawEx.SimpleLine(px, py, x, y, MapStyle.color(C.Mission, alpha), 1) end
         px, py = x, y
@@ -182,10 +184,10 @@ function MissionRenderSystem:drawTracker(w, h)
     local x, y = w - tw - math.floor(24 * k), math.floor(96 * k)
     local th = 92 * k + (line.progress and 10 * k or 0) + (line.hidden > 0 and 18 * k or 0)
     MapStyle.panel(x, y, tw, th, 0.85)
-    DrawEx.SimpleRect(x + 1, y + 14 * k, 2, th - 28 * k, MapStyle.color(C.Mission))
+    DrawEx.SimpleRect(x + 1, y + 14 * k, 2, th - 28 * k, MapStyle.color(C.Holo))
     local ix, iw = x + 16 * k, tw - 30 * k
     MapStyle.text("MISSION  ·  " .. MissionRenderSystem.sourceName(line.source), 10, ix, y + 8 * k, iw, 14 * k,
-        C.Mission, 1, F.Semibold)
+        C.Holo, 1, F.Semibold)
     -- The step being done of all of them, the hidden ones counted (the tracker tells how many there are).
     local total = line.shown + line.hidden
     MapStyle.text(string.format("%d / %d", math.min(line.done + 1, total), total), 10, ix, y + 8 * k, iw,
@@ -204,8 +206,8 @@ function MissionRenderSystem:drawTracker(w, h)
     end
     if line.progress then
         ly = ly + 6 * k
-        DrawEx.SimpleRect(ix, ly, iw * 0.7, 3 * k, MapStyle.color(C.MissionDim))
-        DrawEx.SimpleRect(ix, ly, iw * 0.7 * line.progress, 3 * k, MapStyle.color(C.Mission))
+        DrawEx.SimpleRect(ix, ly, iw * 0.7, 3 * k, MapStyle.color(C.HoloDim))
+        DrawEx.SimpleRect(ix, ly, iw * 0.7 * line.progress, 3 * k, MapStyle.color(C.Holo))
         ly = ly + 4 * k
     end
     if line.hidden > 0 then
@@ -220,7 +222,7 @@ end
 
 ---Draws the card of the notice on the screen, taking the next one when it is done: a mission's (none
 ---while the player is in a fight: the mission system holds them), else one of the player's faction
----(`PlayerFaction`, its own eyebrow, in the holo blue).
+---(`PlayerFaction`, its own eyebrow). A card is in the holo blue, a completed mission's in gold.
 ---@param w number
 ---@param h number
 function MissionRenderSystem:drawCards(w, h)
@@ -238,7 +240,7 @@ function MissionRenderSystem:drawCards(w, h)
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
     local done = card.kind == "end" and card.outcome == "complete"
-    local accent = done and C.Gold or card.eyebrow and C.Holo or C.Mission
+    local accent = done and C.Gold or C.Holo
     local eyebrow = card.eyebrow or card.kind == "new" and "NEW MISSION" or card.kind == "step" and "STEP DONE"
         or MissionRenderSystem.outcomeName(card.outcome)
     local text = card.kind ~= "end" and card.text or nil

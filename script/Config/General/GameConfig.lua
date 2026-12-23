@@ -12,8 +12,6 @@ end
 Config.game = {
     boostCost              = 20,
 
-    explosionSize          = 64,
-
     autoTarget             = false,
 
     droneType              = 1, -- 1 = mining drone, 2 = combat drone
@@ -145,9 +143,9 @@ Config.game = {
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
     -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
     shipHulls = {
-        -- A hull's radius: Solo 15 m (a fighter some 30 m long), Small 25 m (haulers, miners,
-        -- bombers), Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge 1 km (capital
-        -- ships, 800 m to 2 km long)
+        -- A hull's radius, by a ship kind's hull class: Solo 15 m (the light ships, a fighter some
+        -- 30 m long), Small 25 m, Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge
+        -- 1 km (a battleship, 800 m to 2 km long)
         scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
     },
 
