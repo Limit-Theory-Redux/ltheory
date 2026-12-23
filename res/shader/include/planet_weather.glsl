@@ -173,7 +173,9 @@ CloudPlace cloudPlace(vec3 n) {
 const int kPaintSizes = 7;
 const float kPaintTile[7] = float[7](0.9, 0.25, 0.065, 0.017, 0.0045, 0.0012, 0.00032);
 const float kPaintDeep[7] = float[7](0.05, 0.042, 0.034, 0.03, 0.026, 0.024, 0.022);
-const float kPaintSweep[7] = float[7](0.3, 0.26, 0.16, 0.08, 0.04, 0.02, 0.01);
+const float kPaintSweep[7] = float[7](0.35, 0.24, 0.08, 0.025, 0.008, 0.003, 0.001);
+// And in the still air of a high: its decks' great shapes are weaker, their cells (10 to 100 km wide) stronger.
+const float kPaintStill[7] = float[7](0.8, 0.7, 1.1, 1.5, 1.2, 1.0, 1.0);
 const float kPaintPuffs[7] = float[7](0.0, 0.15, 0.5, 0.85, 1.0, 1.0, 1.0);
 const float kPaintDrawn = 1.6;
 // The means and deviations of the volume's billows and of its smooth noise.
@@ -196,17 +198,26 @@ float paintNoise(vec3 p, float tile, float footprint) {
   return paintVolume(p, tile, footprint).x - kPaintMean;
 }
 
-// How the winds sweep the clouds' structure round at `p` (a direction): along the level lines of smooth noise at two
-// sizes, so they wind it without gathering it into rings. Its slopes are computed rather than read from the volume,
-// whose values' steps would shear the clouds along flat cuts.
+// The slopes of smooth noise at two sizes at `p` (a direction), which sweep a closed deck's structure. They are
+// computed rather than read from the volume, whose values' steps would shear the clouds along flat cuts.
 vec3 cloudSlopes(vec3 p, float fine) {
   vec3 a = p * 4.4, b = p * 9.7 + 31.3;
   vec3 ca = floor(a), cb = floor(b);
   return 0.14 * gradNoiseDAt(ca, a - ca, 3170u).yzw + fine * gradNoiseDAt(cb, b - cb, 3171u).yzw;
 }
 
-vec3 cloudSweep(vec3 p) {
-  return cross(p, cloudSlopes(p, 0.045));
+// The winds among the clouds at `p`: xyz how they sweep them round, w how hard they blow there (0..1). They sweep along
+// the level lines of smooth noise, so they wind the clouds without gathering them into rings, at three sizes, each
+// strong in some regions and still in others, so no two regions share a wave. Under the still air of the highs between
+// them the clouds close to decks of cells.
+vec4 cloudWinds(vec3 p) {
+  vec3 a = p * 2.1 + 7.7, b = p * 5.3 + 31.3, c = p * 12.1 + 59.9;
+  vec3 ca = floor(a), cb = floor(b), cc = floor(c);
+  vec4 broad = gradNoiseDAt(ca, a - ca, 3170u), middle = gradNoiseDAt(cb, b - cb, 3171u);
+  float blows = smoothstep(-0.3, 0.35, broad.x);
+  vec3 slopes = 0.3 * broad.yzw + 0.13 * blows * middle.yzw
+              + 0.05 * smoothstep(-0.05, 0.4, middle.x) * gradNoiseDAt(cc, c - cc, 3172u).yzw;
+  return vec4(cross(p, slopes), blows);
 }
 
 struct CloudPaint {
@@ -218,19 +229,23 @@ struct CloudPaint {
 CloudPaint cloudPaint(CloudPlace at, float amount, float footprint) {
   float d = at.field - cloudLevel(1.0 - amount);
   if (d < -0.3 || amount <= 0.0) return CloudPaint(0.0, min(d, -0.3));
-  vec3 sweep = cloudSweep(at.p);
+  vec4 winds = cloudWinds(at.p);
+  float still = (1.0 - winds.w) * (1.0 - at.hold);
   footprint *= at.drawn;
   float own = 0.0;
   for (int k = 0; k < kPaintSizes; ++k) {
     // (A pixel nearly as wide as all its billows sees their mean.)
     if (footprint > 0.4 * kPaintTile[k]) break;
-    float puffs = kPaintPuffs[k];
-    vec3 q = (at.p + kPaintSweep[k] * sweep) * vec3(1.0, mix(kPaintDrawn, 1.0, puffs), 1.0);
+    float puffs = mix(kPaintPuffs[k], 1.0, k > 1 ? still : 0.0);
+    vec3 q = (at.p + kPaintSweep[k] * winds.xyz) * vec3(1.0, mix(kPaintDrawn, 1.0, puffs), 1.0);
     vec4 v = paintVolume(q, kPaintTile[k], footprint);
     // (A cyclone's band is its great structure: the two greatest sizes give way to it.)
-    own += kPaintDeep[k] * (k < 2 ? 1.0 - 0.5 * at.hold : 1.0)
+    own += kPaintDeep[k] * (k < 2 ? 1.0 - 0.5 * at.hold : 1.0) * mix(1.0, kPaintStill[k], still)
          * mix((v.w - kSmoothMean) / kSmoothSpread, (v.x - kPaintMean) / kPaintSpread, puffs);
   }
+  // In still air the clouds are a deck soon after they begin, its cells' borders thin rather than open.
+  float deck = still * smoothstep(-0.02, 0.05, d);
+  own = (own < 0.0 ? 1.0 - 0.65 * deck : 1.0) * own + 0.05 * deck - 0.012 * (1.0 - deck);
   // Deep in a weather system its clouds close up.
   if (d > 0.0) own = max(own, -1.1 * d - 0.1);
   float deep = d + own;
