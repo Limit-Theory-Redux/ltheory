@@ -344,7 +344,7 @@ function AsteroidGalleryTestbed:onInit()
     -- A faint nebula behind the rocks: their silhouettes read against it, and it
     -- barely tints the studio light
     GameState.gen.nebulaBrightnessScale = tonumber(os.getenv("LTHEORY_ASTEROID_SKY")) or 2.0
-    self.skybox = Skybox.Create(SKY_SEED)
+    self.skybox = Skybox.Create(SKY_SEED, true) -- the star below lights the scene
 
     local star = CelestialEntities.Star(SKY_SEED)
     local transform = star:get(PhysicsComponents.Transform)
@@ -378,9 +378,9 @@ function AsteroidGalleryTestbed:onInit()
 
     -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape,
     -- and two soft neutral bounces (low right, and from below) at a third of the fill, so no
-    -- face turned from all of them goes black. All well under the star's light: where a strong lamp
-    -- adds to it, dusty rock burns out and looks wet (LTHEORY_ASTEROID_FILL=<fill,rim> their
-    -- intensities, the bounces following the fill; 0 turns them off)
+    -- face turned from all of them goes black. All well under the star's light, as they would burn out
+    -- dusty rock where they add to it (LTHEORY_ASTEROID_FILL=<fill,rim> their intensities, the bounces
+    -- following the fill; 0 turns them off)
     local span = SPACING * math.max(COLUMNS, #self.rows)
     local fill, rim = 0.6, 0.7
     local f = os.getenv("LTHEORY_ASTEROID_FILL")
