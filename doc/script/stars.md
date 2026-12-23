@@ -175,8 +175,10 @@ surface.
 linear sRGB, brightest channel 1; below 1667 K dimmer and deeper red). The same colour:
 - tints the disc and the corona;
 - is the light the star casts (`CelestialLightingSystem`), made up halfway toward full brightness
-  as an eye adapts, which planets, rings and air are lit by. Past where it is an Earth's it dims a little with
-  distance (`Config.render.spaceLight.starDimming`), to two thirds in the outermost orbits;
+  as an eye adapts, which planets, rings and air are lit by. It is one light for all in view, as bright as it is
+  where the camera is: past where it is an Earth's it dims a little as the camera flies out
+  (`Config.render.spaceLight.starDimming`), to two thirds in the outermost orbits. A far world seen from near the
+  star is so lit in full;
 - marks the star on the galaxy and system maps and in the target panel (`StarTypes.colorOf`; a
   magnetar and a black hole have a colour of their own, as they show).
 

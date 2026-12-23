@@ -211,8 +211,8 @@ void main() {
         planetshine = 0.3 * solid * solid * lit * lit;
     }
 
-    // The star's light as the planet takes it (material/planet: 1.5 for the Sun's brightness)
-    vec3 sunLight = ubo_starLight.xyz * shadow * shadowTint * nebulaLightTint(normalize(starDir), spaceLightTint);
+    // The star's light as the planet takes it (material/planet: 1.5 for the Sun's brightness), its own colour
+    vec3 sunLight = ubo_starLight.xyz * shadow * shadowTint;
     vec3 sun = phase * sunLight;
     float litSide = smoothstep(-0.08, 0.08, L.y * sign(V.y));
 
