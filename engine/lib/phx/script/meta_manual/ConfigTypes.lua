@@ -465,11 +465,13 @@ function _ConfigCredits:formatted() end
 ---@field galaxyDepth number
 ---@field galaxyDepthByItem table<string, integer>
 ---@field galaxyHours integer
+---@field homeOnly string[]
 ---@field importBelow number
 ---@field importTo number
 ---@field maxLineBudgetShare number
 ---@field maxLines integer
 ---@field minExportWorth integer
+---@field neighboursOnly string[]
 
 ---@class (exact) ConfigGameGalaxyRulesetsEntry
 ---@field name string
@@ -648,10 +650,17 @@ function _ConfigCredits:formatted() end
 
 ---@class (exact) ConfigGameJumpDrive
 ---@field cooldown integer
----@field fuelItem string
----@field fuelPerRadius number
----@field minFuel integer
+---@field draught string
+---@field embers { item: string, rest: number, tear: number }[]
+---@field restless number
 ---@field spoolTime integer
+---@field tearLasts number
+
+---@class (exact) ConfigGameNavigators
+---@field grades NavigatorGrade[]
+---@field insuredWait number
+---@field passage number
+---@field tollCut number
 
 ---@class (exact) ConfigGameJumpGatesPointsOfInterest
 ---@field max integer
@@ -1166,6 +1175,30 @@ function _ConfigCredits:formatted() end
 ---@field perPoint integer
 ---@field perTier integer
 
+---@class (exact) ConfigGameGatefire
+---@field burnPerHour number
+---@field emberTraffic number
+---@field contract { premium: number[], units: integer }
+---@field convoyLoss number[]
+---@field fillPerHour number
+---@field raids { every: number[], drainTo: number, darkChance: number, darkFor: number[], relight: { units: integer, pay: number } }
+---@field war table<string, number>
+---@field guttering number
+---@field gutteringToll number
+---@field perPassage table<string, number>
+---@field queue number
+---@field tank number
+---@field toll table<string, number>
+---@field tick number
+
+---@class (exact) ConfigGameRemnant
+---@field keepShare number
+---@field leaveAt number
+---@field minLoad integer
+---@field minUnits integer
+---@field regrowPerHour number
+---@field timePerUnit number
+
 ---@class (exact) ConfigGameReputationDrift
 ---@field calm integer
 ---@field perMinute number
@@ -1434,6 +1467,7 @@ function _ConfigCredits:formatted() end
 ---@field marketEvents MarketEventsConfig
 ---@field mining ConfigGameMining
 ---@field moonTexRes integer
+---@field navigators ConfigGameNavigators
 ---@field moons ConfigGameMoons
 ---@field npc NpcConfig
 ---@field orbitCamera ConfigGameOrbitCamera
@@ -1453,6 +1487,8 @@ function _ConfigCredits:formatted() end
 ---@field progression ConfigGameProgression
 ---@field relief ConfigGameRelief
 ---@field renown ConfigGameRenown
+---@field gatefire ConfigGameGatefire
+---@field remnant ConfigGameRemnant
 ---@field reputation ConfigGameReputation
 ---@field sensors ConfigGameSensors
 ---@field shipFlight ConfigGameShipFlight

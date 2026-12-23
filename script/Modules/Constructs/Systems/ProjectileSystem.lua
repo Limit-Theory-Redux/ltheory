@@ -6,6 +6,8 @@ local Registry = require("Core.ECS.Registry")
 local CoreComponents = require("Modules.Core.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local LightManager = require("Modules.Rendering.Managers.LightManager")
+local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
+local ModuleTraits = require("Modules.Constructs.Systems.ModuleTraits")
 local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
 local WeaponClassData = require("Shared.Data.WeaponClassData")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
@@ -771,7 +773,7 @@ function ProjectileSystem:refreshPointDefense(batteries)
                     if turrets and #turrets > 0 then
                         for mi = 1, #turrets do
                             local mount = turrets[mi]
-                            if mount and mount.component and not mount.component.groupDisabled then
+                            if mount and mount.component and not mount.component.groupDisabled and not mount.component.silenced then
                                 local spec = resolveMountWeapon(battery, mi, mount)
                                 local profile = spec and WeaponClassData.forWeapon(spec) or nil
                                 if profile and profile.antiSwarm then
@@ -1025,7 +1027,10 @@ local function strikeContact(self, field, eventIndex, record, entity)
             * playerVanguardDamageMult(srcShip)
             * (srcFlight and srcFlight.weaponOverclockDmg or 1.0)
             * (tgtFlight and tgtFlight.damageBarrierMult or 1.0)
-        local totalDamage = record:getDamage() * (record._rpgMult or 1.0) * dmgScale
+            * (tgtFlight and tgtFlight.rooted or 1.0)
+            * FlightModifierHelper.curse(srcShip)
+        local thrown = record:getDamage() * (record._rpgMult or 1.0) * dmgScale
+        local totalDamage = ModuleTraits.incoming(entity, thrown, profile and profile.key)
         local hullDamage = totalDamage
         local absorbed = 0
         local wasAlive = not impactHealth:isDestroyed()
@@ -1039,6 +1044,7 @@ local function strikeContact(self, field, eventIndex, record, entity)
         if hullDamage > 0 then
             self:applyDamage(record, impactHealth, hullDamage)
         end
+        if wasAlive then ModuleTraits.struck(entity, srcShip, thrown) end
         local battery = assert(record.battery, "a shot in flight has its battery")
         if wasAlive and battery.reportDamage then
             battery:reportDamage(entity, totalDamage, hullDamage, impactHealth:isDestroyed(),

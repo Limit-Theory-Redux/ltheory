@@ -387,20 +387,18 @@ function StationTabs.fitting(_station, W, H)
     ---@type FittingDefinition[], FittingDefinition[], FittingDefinition[]
     local fitted, others, trial = {}, {}, {}
     for _, s in ipairs(slots) do
-        if s.fitted then
-            fitted[#fitted + 1] = s.fitted
-            if s ~= selected then
-                others[#others + 1] = s.fitted
-                trial[#trial + 1] = s.fitted
-            end
-        end
+        if s.fitted then fitted[#fitted + 1] = s.fitted end
+        if s.fitted and s ~= selected then others[#others + 1] = s.fitted end
+        -- (the picked part in its own mount: a Vow Engine goes by their order)
+        local tried = s.fitted
+        if s == selected then tried = pick end
+        if tried then trial[#trial + 1] = tried end
     end
     local _, hold = PlayerCargo:getLoad()
     local statsNow = ShipFittingSystem:computeStats(ship, fitted)
     local before = FitPreview.figures(statsNow, fitted, hold)
     local after = before
     if pick then
-        trial[#trial + 1] = pick
         local stats = ShipFittingSystem:computeStats(ship, trial)
         after = FitPreview.figures(stats, trial,
             math.max(200, hold + (stats.cargoMass or 0) - (statsNow.cargoMass or 0)))

@@ -8,7 +8,8 @@ local PlayerFaction = require("Modules.NPC.PlayerFaction")
 local PlayerArmy = require("Modules.NPC.PlayerArmy")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
-local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
+local Gatefire = require("Modules.Navigation.Managers.Gatefire")
+local Navigators = require("Modules.Navigation.Managers.Navigators")
 local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
 local Copy = require("Shared.Copy")
@@ -473,7 +474,7 @@ local function influenceList(width, height, here)
             end
         elseif e.id ~= here and galaxy then
             if button("COURSE", { width = 128, height = 30, size = StationFrame.type.caption }) then
-                local route = GalaxyGenerator:route(galaxy, here, e.id)
+                local route = Gatefire.route(galaxy, here, e.id, g:playerHullClass(), Navigators.licensed())
                 if route and #route > 0 then
                     g:setCourse(route)
                     notify("Course plotted to " .. name, true)

@@ -288,25 +288,34 @@ local function actionsFor(entry)
     local zone = entry.resourceZone
     if zone then
         local ResourceZones = require("Modules.Exploration.Managers.ResourceZones")
-        local gas = zone.kind == "gas"
-        local inside = (gas and ResourceZones:activeGasZone(game:shipPosition())
-            or (not gas and ResourceZones:activeRadiationZone(game:shipPosition()))) == zone
-        local tool = gas and "scoop" or "collector"
-        local running = (gas and game:isScooping()) or (not gas and game:isCollecting())
-        if game:toolMountOfKind(tool) then
-            local name = gas and "Nebula Siphon" or "Sunwell Collector"
+        local info = ResourceZones.KINDS[zone.kind]
+        local here = game:shipPosition()
+        local rift = zone.kind == "rift"
+        local at = rift and (require("Modules.Exploration.Managers.Rifts").at(here))
+            or zone.kind == "gas" and (ResourceZones:activeGasZone(here))
+            or zone.kind == "radiation" and (ResourceZones:activeRadiationZone(here)) or nil
+        local inside = at == zone
+        local job = game:activeHarvestJob()
+        local running = job ~= nil and job.zone == zone
+        local function toggle()
+            if rift then
+                game:toggleHarrow(nil, job and job.reverse)
+            elseif zone.kind == "gas" then
+                game:toggleScoop()
+            else
+                game:toggleCollector()
+            end
+        end
+        if game:toolMountOfKind(info.tool) then
             if running then
-                add("Stop " .. name, function()
-                    if gas then game:toggleScoop() else game:toggleCollector() end
-                end)
+                add("Stop " .. info.toolName, toggle)
             elseif inside then
-                add("Start " .. name, function()
-                    if gas then game:toggleScoop() else game:toggleCollector() end
-                end)
+                add("Start " .. info.toolName, toggle)
+                if rift then add("Close the rift", function() game:toggleHarrow(nil, true) end) end
             end
         end
         if not inside then
-            add(gas and "Fly into the cloud" or "Fly into the zone", function()
+            add(info.enter, function()
                 game:approach(entry.entity, entry.name, zone.radius * 0.5)
             end)
         end

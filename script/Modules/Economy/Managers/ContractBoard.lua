@@ -9,6 +9,7 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 local Comms = require("Modules.NPC.Comms")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local Copy = require("Shared.Copy")
+local Gatefire = require("Modules.Navigation.Managers.Gatefire")
 
 --- Station contracts: what a station asks of the player (Config.game.contracts).
 ---
@@ -56,6 +57,7 @@ local Copy = require("Shared.Copy")
 ---@field briefing string|nil narrative briefing from comms.toml
 ---@field duration number|nil seconds to do it in, from accepting
 ---@field postedAt number|nil sim time it went on the board
+---@field gateTo integer|nil a fuel contract: the gate it is for, by the system beyond
 ---@field issuerKey string
 ---@field issuerLabel string
 ---@field issuerSystem integer
@@ -486,6 +488,31 @@ local function stationWants(station)
     return out
 end
 
+--- The gate here that a lawful station would pay to have fuelled, and what
+--- it is short of; nil when none is low, or it is asked for already.
+---@param self ContractBoard
+---@param game Meridian
+---@param dock StationDock
+---@return integer|nil gateTo, number units
+local function fuelWanted(self, game, dock)
+    if dock.hideout or dock.outpost or Factions.isPirate(dock.faction) then return nil, 0 end
+    local gateTo, short = Gatefire.needy(game.galaxy, game.currentSystemId or 1)
+    -- What the shelves here hold goes into the tanks anyway: a contract is
+    -- for the rest (nor could it be bought here and handed straight in)
+    local Economy = require("Modules.Economy.Components")
+    for _, station in ipairs(game.stations or {}) do
+        local stock = station:isValid() and not station.isHideout and station:get(Economy.Stock)
+        if stock then short = short - stock:count(Gatefire.itemId()) end
+    end
+    if not gateTo or short < 1 then return nil, 0 end
+    local board = self.boards[dock.key]
+    for _, o in ipairs(board and board.offers or {}) do if o.gateTo == gateTo then return nil, 0 end end
+    for _, k in ipairs(self.contracts) do
+        if k.gateTo == gateTo and k.issuerKey == dock.key and not k.over then return nil, 0 end
+    end
+    return gateTo, short
+end
+
 --- The ores there are (any system), and which this one has.
 ---@param game Meridian
 ---@return ItemDefinition[] all, table<integer, boolean> here
@@ -866,6 +893,18 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         local volume = units * unitVol
         offer.title = string.format("Carry %d m³ of sealed cargo to %s%s", volume, d.label,
             d.jumps > 0 and (" in " .. BountyBoard.systemName(game, d.systemId)) or "")
+    elseif kind == "procure" and fuelWanted(self, game, dock) then
+        -- A gate here is low: gatefire for it before anything else
+        local gateTo, short = fuelWanted(self, game, dock)
+        local fc = Config.game.gatefire.contract
+        local item = Items:getDefinition(Gatefire.itemId())
+        if not gateTo or not item then return nil end
+        local units = math.max(1, math.min(fc.units, math.floor(short)))
+        offer.itemId, offer.units, offer.gateTo, offer.shortage = item.id, units, gateTo, true
+        offer.reward = roundTo(units * (item.startEquilibriumPrice or 0) * between(r, fc.premium), 50)
+        offer.duration = math.max(600, roundTo(c.procure.time[2] * (tierCfg.deadlineMult or 1.0), 30))
+        offer.title = string.format("The gate to %s burns low: bring %d Gatefire here",
+            BountyBoard.systemName(game, gateTo), units)
     elseif kind == "procure" then
         -- What the station is really after, if anything: the first want not
         -- already on the board
@@ -995,8 +1034,11 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
             end
         end
         for _, g in ipairs(places.gates or {}) do
-            targets[#targets + 1] = { kind = "gate", label = "the gate to " .. (g.destination and g.destination.name or "?"),
-                gateTo = g.destination and g.destination.id, position = g.position }
+            local to = g.destination and g.destination.id
+            if not to or Gatefire.state(game.currentSystemId or 1, to) ~= "dark" then
+                targets[#targets + 1] = { kind = "gate", label = "the gate to " .. (g.destination and g.destination.name or "?"),
+                    gateTo = to, position = g.position }
+            end
         end
         if #targets == 0 then return nil end
         local t = targets[r:getInt(1, #targets)]
@@ -1183,7 +1225,9 @@ function ContractBoard:offerValid(game, dock, offer)
     if (offer.kind == "raid" or offer.kind == "hit") and isHideoutTrucedWithLocal(game, dock) then
         return false
     end
-    if offer.kind == "procure" then
+    if offer.gateTo then
+        return Gatefire.needy(game.galaxy, game.currentSystemId or 1) == offer.gateTo
+    elseif offer.kind == "procure" then
         for _, w in ipairs(stationWants(dock.entity)) do
             if w.item.id == offer.itemId then return true end
         end
@@ -1263,6 +1307,15 @@ function ContractBoard:prune(game, dock, b)
     local hasTier1 = false
     for _, o in ipairs(b.offers) do
         if (o.tier or 1) == 1 then hasTier1 = true break end
+    end
+    -- A gate that has run low is the first thing asked for: in place of the
+    -- last offer when the board is full
+    if fuelWanted(self, game, dock) then
+        if #b.offers >= cfg().offersPerStation - held then
+            table.remove(b.offers)
+            gone = gone + 1
+        end
+        b.offers[#b.offers + 1] = self:draw(game, dock, "procure", 1)
     end
     local tries = 0
     while #b.offers < cfg().offersPerStation - held and tries < 20 do
@@ -1549,7 +1602,11 @@ function ContractBoard:deliver(game, dock, contract)
         -- What was asked for here goes on the station's shelves (and into the
         -- ship it is rebuilding, a hideout's pirates included): it is what the
         -- station wanted
-        if not ContractBoard.carries(contract.kind) and not dock.outpost
+        if contract.gateTo then
+            -- Gatefire for a gate goes into its tank
+            local here = contract.issuerSystem or game.currentSystemId or 1
+            Gatefire.set(here, contract.gateTo, Gatefire.fuel(here, contract.gateTo) + units)
+        elseif not ContractBoard.carries(contract.kind) and not dock.outpost
             and dock.entity and dock.entity:isValid() then
             require("Modules.Economy.Systems.StationTradeSystem"):deliver(dock.entity, itemId, units)
         end
@@ -1856,7 +1913,7 @@ function ContractBoard:snapshot()
             end
             out[#out + 1] = { ---@type Contract
                 ready = k.ready, convoy = k.convoy, markName = k.markName, progress = k.progress, goal = k.goal,
-                id = k.id, kind = k.kind, itemId = k.itemId, units = k.units, reward = k.reward,
+                id = k.id, kind = k.kind, itemId = k.itemId, units = k.units, reward = k.reward, gateTo = k.gateTo,
                 tier = k.tier or 1, tierName = k.tierName, standing = k.standing, meritBonus = k.meritBonus,
                 briefing = k.briefing, surveySystems = surveyCopy, minScans = k.minScans,
                 scanCadenceMult = k.scanCadenceMult, scanRangeMult = k.scanRangeMult,
@@ -1912,7 +1969,7 @@ function ContractBoard:restore(state)
             end
         end
         local restored = {
-            id = int(k.id), kind = k.kind, itemId = int(k.itemId), units = int(k.units),
+            id = int(k.id), kind = k.kind, itemId = int(k.itemId), units = int(k.units), gateTo = int(k.gateTo),
             reward = tonumber(k.reward) or 0, collateral = tonumber(k.collateral), expiresAt = tonumber(k.expiresAt),
             tier = tierIdx, tierName = k.tierName or tierCfg.name or "Local",
             standing = tonumber(k.standing) or tierCfg.standing,

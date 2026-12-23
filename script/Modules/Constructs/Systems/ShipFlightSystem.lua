@@ -1,6 +1,8 @@
 local PhysicsComponents    = require("Modules.Physics.Components")
 local ConstructComponents  = require("Modules.Constructs.Components")
 local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
+local ModuleTraits         = require("Modules.Constructs.Systems.ModuleTraits")
+local GravityWellSystem    = require("Modules.Physics.Systems.GravityWellSystem")
 local ShipActions          = require("Input.ActionBindings.ShipActions")
 local UserSettings         = require("Shared.UserSettings")
 
@@ -92,8 +94,10 @@ local function thrustScale(shipEntity)
     local flightCtrl = shipEntity:get(ConstructComponents.ShipFlightControl)
     if not flightCtrl then return 1 end
     local flightMult = cargoWeightScale(shipEntity)
+    local isPlayer = Meridian and Meridian.playerShip == shipEntity
     return (flightCtrl.fitThrustScale or 1)
         * FlightModifierHelper.abilitySpeedMultiplier(shipEntity)
+        * ModuleTraits.thrustScale(shipEntity, isPlayer and GravityWellSystem:playerDepth() or 0)
         * flightMult
 end
 

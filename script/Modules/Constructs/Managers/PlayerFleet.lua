@@ -63,6 +63,7 @@ local PlayerFleet = {
 ---@field auxiliaries table<integer, integer>|nil auxiliary slot -> fitting id
 ---@field keystones table<integer, integer>|nil keystone slot -> fitting id
 ---@field pendingWeapons table<string, integer>|nil
+---@field lastStandSpent boolean|nil its Deathless Bulkhead has gone since it last docked
 ---@field actionBar table<integer, string>|nil the ability bar: key -> ref (ActionBar)
 
 ------------------------------------------------------------------------------

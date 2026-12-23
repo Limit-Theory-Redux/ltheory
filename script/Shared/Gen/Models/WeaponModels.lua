@@ -400,6 +400,25 @@ local function buildCollectorTool(hull, glow, trim, isMk2)
     glow:addPrism({ 0, 0.32, -1.04 }, 0.80, { radiusA = 0.05, radiusB = 0.14, sides = 6, axis = "z" })
 end
 
+--- 13. Rift Harrow (a yoke of long hooked tines held out ahead of the ship)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
+local function buildHarrowTool(hull, glow, trim, isMk2)
+    addTurretBase(hull, glow, trim, 0.86, 0.68, isMk2)
+    hull:addBeveledBox({ 0, 0.26, 0.24 }, { 0.40, 0.34, 0.56 }, 0.10, { ao = 0.86 })
+    -- The yoke across the front, and the arms that carry it
+    hull:addBeveledBox({ 0, 0.30, -0.52 }, { 1.02, 0.16, 0.14 }, 0.06, { ao = 0.88 })
+    trim:addStrut({ 0.26, 0.30, 0.00 }, { 0.72, 0.30, -0.50 }, 0.07, { mirror = true, sides = 6, ao = 0.74 })
+    -- Tines: straight, then hooked down
+    for _, x in ipairs({ 0.18, 0.54, 0.90 }) do
+        trim:addStrut({ x, 0.30, -0.60 }, { x, 0.36, -1.42 }, 0.050, { mirror = true, sides = 6, ao = 0.78 })
+        trim:addStrut({ x, 0.36, -1.42 }, { x, 0.10, -1.66 }, 0.036, { mirror = true, sides = 6, ao = 0.72 })
+        glow:addPrism({ x, 0.355, -1.40 }, 0.07, { radius = 0.062, sides = 6, axis = "z", mirror = true })
+    end
+end
+
 local BUILDERS = {
     laser      = buildLaser,
     laserBolt  = buildLaserBolt,
@@ -417,6 +436,7 @@ local BUILDERS = {
     salvage    = buildSalvageTool,
     scoop      = buildGasScoopTool,
     collector  = buildCollectorTool,
+    harrow     = buildHarrowTool,
 }
 
 local WEAPON_TEX = {
@@ -425,6 +445,7 @@ local WEAPON_TEX = {
     railgun    = "02_gray",
     scoop      = "02_gray",
     collector  = "02_gray",
+    harrow     = "02_gray",
     plasma     = "01",
     flak        = "01",
     capitalBeam = "01",
@@ -443,6 +464,7 @@ local TOOL_COLORS = {
     salvage   = { 0.22, 0.95, 0.86 },
     scoop     = { 0.35, 0.85, 1.00 },
     collector = { 0.78, 0.38, 1.00 },
+    harrow    = { 0.80, 0.66, 1.00 },
 }
 
 local TOOL_PAINT = {
@@ -452,11 +474,12 @@ local TOOL_PAINT = {
     salvage   = { 0.18, 0.72, 0.68, 0.55 },
     scoop     = { 0.32, 0.62, 0.88, 0.55 },
     collector = { 0.58, 0.34, 0.85, 0.55 },
+    harrow    = { 0.36, 0.34, 0.42, 0.62 },
 }
 
 --- Classify a WeaponDefinition (or mounted tool kind) into a turret archetype key.
 ---@param weapon WeaponDefinition|nil
----@param toolKind string|nil "mining"|"moon"|"planet"|"salvage"|"scoop"|"collector"
+---@param toolKind string|nil "mining"|"moon"|"planet"|"salvage"|"scoop"|"collector"|"harrow"
 ---@return string archetype, boolean isMk2, number[] glowRGB, number[]|nil hullPaint
 function WeaponModels.classify(weapon, toolKind)
     if toolKind and BUILDERS[toolKind] then

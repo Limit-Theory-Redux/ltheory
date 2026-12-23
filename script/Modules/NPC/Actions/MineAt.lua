@@ -14,7 +14,7 @@ local MineAt = Subclass("NpcMineAt", Action, function(self, rock, timePerUnit)
     self.timePerUnit = timePerUnit
 end)
 
-function MineAt:getName() return "Mining " .. self.rock.item end
+function MineAt:getName() return (self.rock.rift and "Raking " or "Mining ") .. self.rock.item end
 
 ---@param _npc NpcRecord
 ---@param ctx NpcSystem

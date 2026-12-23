@@ -32,6 +32,7 @@ battle_lifetime  = 10800         # game seconds unvisited battle wreckage lasts
 drops = [
     { item = "Hull Scrap", chance = 1.0, min = 1, max = 2, scale_by_tier = true },
     { item = "Salvaged Electronics", chance = 0.18, min = 1, max = 1, scale_by_tier = true, tier_chance = 0.07 },
+    { item = "Gravemoss", chance = 0.2, min = 1, max = 3, scale_by_tier = true },
     { item = "Volatile Circuit", chance = 0.05, min = 1, max = 1, min_tier = 2, scale_by_tier = true, tier_chance = 0.05 },
     { item = "Encrypted Field Array", chance = 0.06, min = 1, max = 1, min_tier = 3, tier_chance = 0.04 },
 ]
@@ -42,7 +43,7 @@ drops = [
     { item = "Volatile Circuit", chance = 0.30, min = 1, max = 1, scale_by_tier = true },
     { item = "Encrypted Field Array", chance = 0.25, min = 1, max = 2, min_tier = 2, tier_chance = 0.08 },
     { item = "Encrypted Flight Record", chance = 0.35, min = 1, max = 2, min_tier = 3, tier_chance = 0.10 },
-    { item = "Raw Remnant", chance = 0.10, min = 1, max = 1, min_tier = 2, tier_chance = 0.08 },
+    { item = "Raw Remnant", chance = 0.06, min = 1, max = 1, min_tier = 2, tier_chance = 0.06 },
     { item = "Xeno Relics", chance = 0.30, min = 1, max = 2, min_tier = 3, tier_chance = 0.08 },
     { item = "Overcharged Core Fragment", chance = 0.32, min = 1, max = 2, min_tier = 4, tier_chance = 0.06 },
 ]

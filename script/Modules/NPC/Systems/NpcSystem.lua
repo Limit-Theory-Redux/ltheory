@@ -24,11 +24,21 @@ local HullSizeClass = require("Shared.Helpers.HullSizeClass")
 local AbilitySystem = require("Modules.Constructs.Systems.AbilitySystem")
 local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
 local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelper")
+local Deception = require("Modules.Constructs.Systems.Deception")
+local Gatefire = require("Modules.Navigation.Managers.Gatefire")
 local NpcLifecycle = require("Modules.NPC.NpcLifecycle")
 local NpcLifecycleState = NpcLifecycle.State
 
 ---@type table<string, number>
 local SIZE_CLASS_LOUDNESS = { small = 0.3, medium = 0.5, large = 0.7, capital = 0.9 }
+
+--- The class of a ship's hull, "M" where it has none.
+---@param record NpcRecord
+---@return string
+local function hullClassOf(record)
+    local loadout = record.entity:isValid() and record.entity:get(ConstructComponents.Loadout)
+    return loadout and loadout.hullClass or "M"
+end
 
 --- A station a ship can dock at. Meridian makes one for each of the
 --- system's stations, and one for each of the player's outposts.
@@ -124,6 +134,11 @@ local SIZE_CLASS_LOUDNESS = { small = 0.3, medium = 0.5, large = 0.7, capital = 
 ---@field isGuard boolean|nil
 ---@field lurkSpot { x: number, y: number, z: number }|nil
 ---@field _interdictedUntil? number
+---@field silencedUntil? number sim time a Silence Engine stops halving its sensors
+---@field namedUntil? number sim time until which the player's map names it however far off (Deception)
+---@field tethered? boolean tied to the player by a Conjoined Fate
+---@field wake? boolean a Warpscent Tracker is on its wake
+---@field dreaded? boolean it has faced a Dread Standard already
 ---@field playerUnit? { kind?: string, [string]: unknown }
 ---@field holdPosition boolean|nil a player's wingman told to hold
 ---@field killedByPlayer boolean|nil
@@ -199,6 +214,7 @@ local SIZE_CLASS_LOUDNESS = { small = 0.3, medium = 0.5, large = 0.7, capital = 
 ---@field rng RNG
 ---@field player NpcPlayerContact|nil
 ---@field playerHidden boolean
+---@field playerMasked boolean a Falseface Beacon runs: no pilot picks the player out
 ---@field playerDetection number
 ---@field spawnCount integer
 ---@field mining MiningField
@@ -226,6 +242,7 @@ local NpcSystem = Class("NpcSystem", function(self, game)
     self.player = nil
     self.playerHidden = false   -- docked: not a contact at all
     self.playerDetection = 1    -- cloaked: seen only this fraction as far
+    self.playerMasked = false
     self.spawnCount = 0
     self.mining = MiningField()
     self.byEntity = {} -- entity -> record
@@ -249,7 +266,9 @@ end
 --- only `detection` times as far (cloaked).
 ---@param hidden boolean
 ---@param detection number
-function NpcSystem:setPlayerVisibility(hidden, detection)
+---@param masked boolean seen, but taken for someone else
+function NpcSystem:setPlayerVisibility(hidden, detection, masked)
+    self.playerMasked = masked
     self.playerHidden = hidden
     self.playerDetection = detection
 end
@@ -341,6 +360,28 @@ function NpcSystem:isRemoved(record)
     return NpcLifecycle:isRemoved(record)
 end
 
+--- The system's gates that are lit (Gatefire).
+---@return JumpGatePlacement[]
+function NpcSystem:openGates()
+    ---@type JumpGatePlacement[]
+    local out = {}
+    for _, gate in ipairs(self.places.gates) do
+        if not gate.destination or Gatefire.state(self.systemId or 1, gate.destination.id) ~= "dark" then
+            out[#out + 1] = gate
+        end
+    end
+    return out
+end
+
+--- Whether a gate is out, or too low on gatefire for this ship.
+---@param record NpcRecord
+---@param gate JumpGatePlacement
+---@return boolean
+function NpcSystem:gateRefuses(record, gate)
+    return gate.destination ~= nil
+        and Gatefire.toll(self.systemId or 1, gate.destination.id, hullClassOf(record)) == nil
+end
+
 --- Transition a live NPC record into the `leaving` state (departing through a jump gate).
 ---@param record NpcRecord
 ---@param gate JumpGatePlacement|nil
@@ -367,7 +408,7 @@ function NpcSystem:contacts()
     for _, record in ipairs(self.records) do
         if self:isActive(record) then list[#list + 1] = record end
     end
-    if self.player and not self.playerHidden and self:isAlive(self.player.entity) then
+    if self.player and not self.playerHidden and not self.playerMasked and self:isAlive(self.player.entity) then
         self.player.detection = self.playerDetection
         list[#list + 1] = self.player
     end
@@ -443,6 +484,17 @@ local function contactCargoValue(contact)
     return 0
 end
 
+--- Whether a hauler has remnant or gatefire aboard.
+---@param contact NpcRecord|{ faction: string, entity: Entity, detection?: number, dead?: boolean, manifest?: ItemStack[], cargo?: NpcCargo, plunder?: ItemStack[] }
+---@return boolean
+local function carriesFuel(contact)
+    local Freight = require("Modules.Economy.Managers.Freight")
+    for _, stack in ipairs(contact.manifest or {}) do
+        if Freight.neighboursOnly(stack.id) then return true end
+    end
+    return false
+end
+
 --- The nearest ship within `range` whose faction, or its kind, is in `factions` (in that
 --- order of preference: a ship of an earlier faction wins over a nearer one
 --- of a later), or nil. When `opts.preferCargo` is true, loaded haulers and
@@ -462,7 +514,7 @@ function NpcSystem:findShip(npc, range, factions, opts)
     -- Sensors (Legacy Elements/Components/Sensor): a better rating sees
     -- further; a cloaked contact is seen only a fraction as far
     local rec = npc --[[@as NpcRecord]]
-    local sensor = rec.pilot and rec.pilot.stats.sensor or 1
+    local sensor = (rec.pilot and rec.pilot.stats.sensor or 1) * Deception.silencedScale(rec)
     local origin = (rec.body and rec.body:getPos()) or self:positionOf(npc.entity)
     if not origin then return nil end
     if not self.contactList then self:indexContacts() end
@@ -476,6 +528,8 @@ function NpcSystem:findShip(npc, range, factions, opts)
                 local score = d
                 if preferCargo then
                     local worth = contactCargoValue(contact)
+                    -- (the gates' fuel, and what it is made of, before anything)
+                    if worth > 0 and carriesFuel(contact) then d = d * 0.5 end
                     if worth > 0 then
                         -- Loaded ships pull pirate attention strongly (up to 3.5x effective priority)
                         score = d / (1.0 + math.min(2.5, worth / 2500.0))
@@ -526,7 +580,7 @@ function NpcSystem:broadcastDistress(victim, attacker)
     victim._lastDistress = now
 
     local pos = self:positionOf(attacker) or (victim.body and victim.body:getPos())
-    if not pos then return end
+    if not pos or Deception.hushed(self.game, pos) then return end
     local isPirateVictim = Factions.isPirate(victim.faction)
     ---@type { rec: NpcRecord, dist: number }[]
     local responders = {}
@@ -584,6 +638,18 @@ end
 ---@param npc NpcRecord
 ---@return boolean
 function NpcSystem:isFighting(npc) return stackHas(npc, "isAttack") end
+
+--- Whether a pilot is out to shoot this very ship.
+---@param npc NpcRecord
+---@param entity Entity
+---@return boolean
+function NpcSystem:isAttacking(npc, entity)
+    for _, action in ipairs(npc.pilot.actions) do
+        if action.isAttack and action.target == entity then return true end
+    end
+    return false
+end
+
 ---@param npc NpcRecord
 ---@return boolean
 function NpcSystem:isFleeing(npc) return stackHas(npc, "isFlee") end
@@ -673,13 +739,63 @@ function NpcSystem:oreWanted(npc)
     return wanted
 end
 
+--- A station whose lines need more Raw Remnant, for a system that supplies
+--- its own (RemnantOps), or nil.
+---@param npc { faction: string } a ship's record, or only its faction
+---@return StationDock|nil
+function NpcSystem:remnantHub(npc)
+    local raw = require("Modules.Economy.Managers.RemnantOps").rawId()
+    local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
+    for _, dock in ipairs(self.places.docks or {}) do
+        local st = dock.entity
+        if st and st:isValid() and not dock.outpost and st.remnantSupply == raw and self:canDock(npc, dock) then
+            local stock = st:get(EconomyComponents.Stock)
+            local held = stock and stock:count(raw) or 0
+            if held < StationTradeSystem:targetStock(st, raw) * Config.game.mining.surplusAt then return dock end
+        end
+    end
+    return nil
+end
+
+--- The rifts with a load worth the trip (Config.game.remnant) and no other
+--- miner at them.
+---@param npc NpcRecord|nil
+---@return MiningRock[]
+local function freeRifts(npc)
+    ---@type MiningRock[]
+    local free = {}
+    for _, rock in ipairs(require("Modules.Exploration.Managers.Rifts").rocks()) do
+        local by = rock.claimed
+        if rock.yield >= Config.game.remnant.minLoad and not (by and by ~= npc and not by.removed and not by.dead) then
+            free[#free + 1] = rock
+        end
+    end
+    return free
+end
+
+--- The nearest free rift for a miner to rake, and the station that refines
+--- what comes out; nil when either is missing.
+---@param npc NpcRecord
+---@return MiningRock|nil, StationDock|nil
+function NpcSystem:riftWork(npc)
+    local hub = self:remnantHub(npc)
+    if not hub then return nil, nil end
+    ---@type MiningRock|nil, number
+    local best, bestDist = nil, math.huge
+    for _, rock in ipairs(freeRifts(npc)) do
+        local d = self:distance(npc, rock.position)
+        if d < bestDist then best, bestDist = rock, d end
+    end
+    return best, best and hub or nil
+end
+
 --- Whether a lawful miner jumping in now would find an ore a station of
---- the system wants (`oreWanted`).
+--- the system wants (`oreWanted`), or a rift to rake for one.
 ---@return boolean
 function NpcSystem:oreWantedHere()
     local stats = Config.game.npc.roles.miner
     local probe = { faction = Factions.here(Factions.kind(stats and stats.faction or "trader")) }
-    return next(self:oreWanted(probe)) ~= nil
+    return next(self:oreWanted(probe)) ~= nil or (#freeRifts(nil) > 0 and self:remnantHub(probe) ~= nil)
 end
 
 --- Compute local ore demand weights (`itemId -> weight` in `1.0..2.8`) across
@@ -840,11 +956,12 @@ function NpcSystem:canSee(npc, entity)
     if record then return not self:isDocked(record) end -- inside a station
     if not self.player or entity ~= self.player.entity then return true end
     if self.playerHidden then return false end
-    if self.playerDetection >= 1 then return true end
+    local silenced = Deception.silencedScale(npc)
+    if self.playerDetection >= 1 and silenced >= 1 then return true end
     local pos = self:positionOf(entity)
     if not pos then return false end
     local stats = npc.pilot.stats
-    local reach = (stats.detectRange or 6) * (stats.sensor or 1) * self.playerDetection * 1.5
+    local reach = (stats.detectRange or 6) * (stats.sensor or 1) * silenced * self.playerDetection * 1.5
     return self:distance(npc, pos) <= reach
 end
 
@@ -1507,9 +1624,21 @@ function NpcSystem:replenishOne()
             if have < desired and not self:oreWantedHere() then spawnAs = "trader" end
         end
         if have < desired then
-            local gate = self.places.gates[self.rng:getInt(1, #self.places.gates)]
+            local gates = self:openGates()
+            if #gates == 0 then return end
+            local gate = gates[self.rng:getInt(1, #gates)]
+            -- (a gate down to its embers lets a share of them through)
+            if gate.destination and Gatefire.state(gate.destination.id, self.systemId or 1) == "ember"
+                and self.rng:getUniform() >= Config.game.gatefire.emberTraffic then
+                return
+            end
             local record = self:spawnWithEscorts(spawnAs, self:near(gate.position, gate.radius * 3))
-            if record then self:bringImports(record, gate) end
+            if record then
+                if gate.destination then
+                    Gatefire.passage(gate.destination.id, self.systemId or 1, hullClassOf(record))
+                end
+                self:bringImports(record, gate)
+            end
             return
         end
     end
@@ -1532,9 +1661,10 @@ function NpcSystem:bringImports(record, gate)
             dockOf[dock.entity] = dock
         end
     end
-    local station, orders = Freight.importRun(stations, self.rng, self.mining:ores())
+    local from = gate.destination and gate.destination.id
+    local station, orders = Freight.importRun(stations, self.rng, self.mining:ores(), from)
     if not station or not orders then return end
-    Freight.departFrom(gate.destination and gate.destination.id, orders)
+    Freight.departFrom(from, orders)
     record.manifest = {}
     for _, order in ipairs(orders) do
         record.manifest[#record.manifest + 1] = { id = order.id, units = order.units }
@@ -1681,6 +1811,9 @@ function NpcSystem:update(dt)
             end
             -- What it carries arrives at the far end (Freight)
             local gate = record.leftVia
+            if gate and gate.destination then
+                Gatefire.passage(self.systemId or 1, gate.destination.id, hullClassOf(record))
+            end
             if gate and record.manifest and #record.manifest > 0 then
                 require("Modules.Economy.Managers.Freight").arriveAt(
                     gate.destination and gate.destination.id, record.manifest)

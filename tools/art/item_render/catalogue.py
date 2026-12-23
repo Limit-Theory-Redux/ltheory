@@ -2,6 +2,7 @@
 modules.toml. Named items first; equipment by what it does (its weapon or tool,
 its main stat, its ability), coloured by its gear line; the rest by group."""
 import re
+import tomllib
 import zlib
 import models as M
 
@@ -21,6 +22,17 @@ ORE = {
     'Cobaltite': ((0.05, 0.05, 0.06), (0.35, 0.4, 0.75), 'cube', 0.8, None),
     'Titanite': ((0.06, 0.05, 0.04), (0.55, 0.45, 0.2), 'rhomb', 0.4, None),
     'Wolframite': ((0.045, 0.04, 0.04), (0.16, 0.12, 0.1), 'prism', 1.0, None),
+    'Umbrite': ((0.03, 0.03, 0.035), (0.05, 0.05, 0.07), 'rhomb', 0.6, (0.25, 0.9, 0.3)),
+    'Rhenite': ((0.1, 0.1, 0.1), (0.9, 0.88, 0.84), 'cube', 1.0, None),
+    'Tenebrite': ((0.015, 0.015, 0.02), (0.02, 0.02, 0.03), 'prism', 0.1, None),
+    'Marrowgold': ((0.1, 0.05, 0.05), (1.0, 0.72, 0.28), 'nugget', 1.0, None),
+    'Ossuine': ((0.4, 0.37, 0.3), (0.82, 0.78, 0.66), 'nugget', 0.0, None),
+    'Gallowstone': ((0.16, 0.16, 0.155), (0.3, 0.3, 0.29), 'cube', 0.0, None),
+    'Duskiron': ((0.03, 0.035, 0.05), (0.14, 0.16, 0.24), 'rhomb', 1.0, None),
+    'Sapstone': ((0.1, 0.12, 0.05), (0.6, 0.75, 0.15), 'nugget', 0.1, None),
+    'Cinderspar': ((0.05, 0.025, 0.02), (0.9, 0.25, 0.05), 'prism', 0.1, (1.6, 0.4, 0.08)),
+    'Mournsilver': ((0.05, 0.05, 0.06), (0.55, 0.55, 0.62), 'prism', 1.0, None),
+    'Ichorite': ((0.08, 0.02, 0.03), (0.6, 0.05, 0.12), 'nugget', 0.2, (0.9, 0.05, 0.1)),
     'Neodymite': ((0.05, 0.045, 0.05), (0.55, 0.45, 0.6), 'prism', 0.5, None),
 }
 CONTAINED = {
@@ -30,6 +42,11 @@ CONTAINED = {
     'Xenon Gas': dict(core=(0.5, 0.9, 2.6), swirl=3.0),
     'Fullerene Vapor': dict(core=(2.2, 1.3, 0.3), swirl=3.0),
     'Higgs Condensate': dict(core=(1.8, 1.8, 2.2)),
+    'Metallic Hydrogen': dict(core=(1.0, 1.4, 1.9), dark=True),
+    'Starmarrow': dict(core=(2.8, 0.8, 0.35), dark=True),
+    'Glowing Aether': dict(core=(0.6, 2.4, 1.7), swirl=3.0),
+    'Wraithmist': dict(core=(0.8, 0.9, 1.1), swirl=3.0),
+    'Palefire': dict(core=(2.4, 2.4, 2.6), swirl=3.0),
     'Helium-3': dict(core=(2.0, 1.7, 1.0), swirl=3.0),
 }
 METALS = {
@@ -43,6 +60,7 @@ METALS = {
     'Steel': ((0.6, 0.62, 0.65), 0.28, 'block'),
     'Micronite': ((0.55, 0.6, 0.7), 0.18, 'bar'),
     'Thorium': ((0.45, 0.47, 0.42), 0.3, 'block'),
+    'Gravewrought Steel': ((0.2, 0.21, 0.26), 0.3, 'block'),
     'Iridium': ((0.85, 0.86, 0.9), 0.15, 'bar'),
     'Beryllium': ((0.62, 0.66, 0.62), 0.3, 'bar'),
     'Carbon-Titanium Alloy': ((0.56, 0.57, 0.6), 0.24, 'trapezoid'),
@@ -60,8 +78,27 @@ NAMED = {
     'Cryonite': ('cluster', dict(tint=(0.55, 0.85, 1.1), base=(0.2, 0.25, 0.3))),
     'Lumen Spore': ('spore', {}),
     'Stillwater': ('cluster', dict(tint=(0.35, 0.62, 1.0), base=(0.1, 0.14, 0.2), n=3)),
+    'Saintglass': ('cluster', dict(tint=(1.0, 0.85, 0.55), base=(0.3, 0.22, 0.12), n=5)),
+    'Nightglass': ('cluster', dict(tint=(0.12, 0.1, 0.18), base=(0.05, 0.05, 0.06), n=5)),
+    'Abyssal Wax': ('barrel', dict(col=(0.6, 0.56, 0.42), band=(0.1, 0.2, 0.3))),
+    'Censer Resin': ('barrel', dict(col=(0.45, 0.22, 0.05), band=(0.85, 0.65, 0.2), drip=(1.6, 0.8, 0.15))),
+    'Blackwater': ('barrel', dict(col=(0.03, 0.05, 0.09), band=(0.2, 0.45, 0.6))),
+    'Miasmite': ('tank', dict(band=(0.55, 0.65, 0.1), body=(0.3, 0.32, 0.22))),
+    'Gravemoss': ('organic', dict(col=(0.28, 0.33, 0.27))),
+    'Weepvine': ('organic', dict(col=(0.16, 0.2, 0.42))),
+    'Hollow Amber': ('gem', dict(tint=(1.1, 0.6, 0.15))),
+    'Sintered Weave': ('roll', dict(col=(0.6, 0.6, 0.66), sheen=(0.95, 0.9, 0.75))),
     'Raw Remnant': ('shard', dict(col=(0.05, 0.02, 0.06), glyph=(2.2, 0.35, 0.9), tall=0.9)),
     'Refined Remnant': ('shard', dict(col=(0.35, 0.33, 0.38), glyph=(1.6, 1.1, 2.4), tall=0.7)),
+    'Voidpearl': ('gem', dict(tint=(0.10, 0.08, 0.16))),
+    'Stilled Hour': ('shard', dict(col=(0.45, 0.5, 0.6), glyph=(1.6, 1.9, 2.6), tall=0.8)),
+    'Runed Lattice': ('lattice', dict(col=(0.62, 0.48, 0.2), node=(1.5, 0.7, 2.6))),
+    'Gatefire': ('containment', dict(core=(0.7, 1.0, 1.9), swirl=9.0)),
+    'Void Ember': ('containment', dict(core=(2.4, 0.9, 0.25), swirl=3.0)),
+    'Hallowed Ember': ('containment', dict(core=(2.4, 2.0, 1.2), swirl=1.0)),
+    'Cut Ember': ('barrel', dict(col=(0.14, 0.12, 0.14), band=(0.5, 0.15, 0.2), drip=(2.6, 0.9, 0.3))),
+    'Hallowed Remnant': ('shard', dict(col=(0.5, 0.45, 0.36), glyph=(2.4, 1.9, 0.9), tall=0.7)),
+    'Quieting Draught': ('vials', dict(liquid=(0.25, 0.4, 1.5))),
     'Cut Remnant': ('barrel', dict(col=(0.12, 0.1, 0.12), band=(0.45, 0.1, 0.2), drip=(2.2, 0.35, 0.9))),
     'Silicon': ('wafer', {}),
     'Glassiron': ('ingots', dict(col=(0.25, 0.4, 0.42), rough=0.05, metal_=0.6, shape='block')),
@@ -164,7 +201,78 @@ def line_of(name, mod):
     return first if first in LINES else None
 
 
+def gun_bases():
+    """Guns made from another gun (weapons.toml [variants]): what each starts as."""
+    with open('res/data/weapons.toml', 'rb') as f:
+        return {k: v['base'] for k, v in tomllib.load(f).get('variants', {}).items()}
+
+
+GUN_BASES = gun_bases()
+# (what these change on the gun they start as)
+GUN_LOOKS = {
+    'Rimefrost Projector': dict(beam=(0.7, 1.9, 2.6), length=0.6, bore=0.09),
+    'Stormbreaker': dict(beam=(1.2, 1.4, 2.8), barrels=3, length=0.4),
+    'Duskdrinker': dict(beam=(0.9, 0.15, 1.8), length=0.85, bore=0.09, heavy=True),
+    'Cinderlash': dict(beam=(2.8, 0.9, 0.15), barrels=3, length=0.4, bore=0.07),
+    'Dirge Cannon': dict(beam=(0.5, 2.0, 1.2), barrels=1, length=0.6, bore=0.13, heavy=True),
+    'Emberswarm Pod': dict(rows=3, cols=4, tip=(1.0, 0.4, 0.05)),
+    'Ravenflight Launcher': dict(rows=1, cols=1, big=True, tip=(0.05, 0.05, 0.06)),
+    'Ribsplitter': dict(beam=(2.4, 1.0, 0.3), length=0.95),
+    'Wraithneedle': dict(beam=(0.8, 2.4, 1.6), length=1.2),
+    'Nail Driver': dict(beam=(2.6, 0.4, 0.2), length=0.7),
+    'Oathbreaker': dict(beam=(2.4, 1.9, 0.8), length=1.1),
+    'Kingsbane Torpedo': dict(rows=1, cols=1, tip=(0.9, 0.65, 0.15)),
+    'Worldscar Lance': dict(beam=(2.8, 0.5, 0.2), length=1.05, bore=0.14),
+    "Widow's Lance": dict(beam=(1.6, 0.1, 0.4), length=1.1, bore=0.07),
+}
+
+
+# Modules whose look is their own, not their stats'
+MODULE_LOOKS = {
+    'Nightmare Spur': ('thruster', dict(flame=(2.8, 0.25, 0.1), nozzles=1, big=True)),
+    'Gravewalk Drive': ('drive', dict(core=(0.5, 0.25, 1.6), accent=(0.35, 0.3, 0.4), spokes=4)),
+    'Barrow Anchor': ('keel', dict(col=(0.24, 0.25, 0.27), accent=(0.3, 0.75, 0.9))),
+    'Mournveil': ('shard', dict(col=(0.02, 0.015, 0.03), glyph=(0.7, 0.35, 1.8), tall=1.1)),
+    'Thornward': ('cluster', dict(tint=(1.0, 0.45, 0.35), base=(0.2, 0.2, 0.22), n=9)),
+    'Ashen Mantle': ('sheets', dict(col=(0.32, 0.31, 0.3), edge=(0.9, 0.35, 0.1), n=6)),
+    'Bloodprice Covenant': ('vials', dict(liquid=(1.9, 0.05, 0.08))),
+    'Penitent Plating': ('plates', dict(col=(0.62, 0.5, 0.24), accent=(0.2, 0.2, 0.22), hexes=False)),
+    'Ossuary Bulkheads': ('lattice', dict(col=(0.78, 0.74, 0.64), node=(0.5, 0.45, 0.35))),
+    'Reliquary Hold': ('crate', dict(col=(0.1, 0.1, 0.13), stripe=(0.72, 0.56, 0.2), size=(0.6, 0.42, 0.45))),
+    'Baleful Eye': ('computer', dict(lens=True, lamp=(1.9, 0.2, 2.4))),
+    'Warhorn Array': ('antenna', dict(mk2=True, lamp=(2.6, 1.5, 0.3))),
+    'Vow Engine': ('reactor', dict(core=(2.6, 0.25, 0.2), ring=False)),
+    'Famine Heart': ('reactor', dict(core=(1.4, 0.05, 0.35), ring=True)),
+    'Hollow Crown': ('coil', dict(wire=(0.9, 0.7, 0.25), flange=(0.25, 0.26, 0.3))),
+    'Overdue Clock': ('entangler', dict(a=(2.4, 1.6, 0.4), b=(0.5, 0.9, 1.8))),
+    'Deathless Bulkhead': ('plates', dict(col=(0.16, 0.16, 0.18), accent=(1.9, 0.75, 0.2), hexes=True, n=2)),
+    'Crowsight Array': ('dish', dict(array=True, lamp=(0.9, 0.9, 1.1))),
+    'Warpscent Tracker': ('scoop', dict(glow_col=(1.6, 0.4, 2.6))),
+    'Falseface Beacon': ('computer', dict(lens=False, lamp=(0.3, 2.2, 1.0))),
+    'Silence Engine': ('containment', dict(core=(0.12, 0.16, 0.3), dark=True, swirl=2.0)),
+    'Conjoined Fate': ('entangler', dict(a=(2.4, 0.35, 0.3), b=(2.4, 0.9, 0.3))),
+    'Dread Standard': ('antenna', dict(mk2=True, lamp=(2.6, 0.15, 0.1))),
+    'Censer Array': ('tank', dict(band=(0.72, 0.5, 0.15), body=(0.3, 0.24, 0.16))),
+    'Vesper Bell': ('coil', dict(wire=(0.72, 0.52, 0.2), flange=(0.5, 0.36, 0.14))),
+    'Black Ledger': ('board', dict(pcb=(0.03, 0.03, 0.035), die=(2.2, 1.5, 0.3))),
+    'Hushbox': ('blackbox', dict(col=(0.12, 0.14, 0.2))),
+    'Dead Man\'s Covenant': ('fragment', dict(core=(0.5, 1.8, 1.4))),
+    'Shrouded Hold': ('crate', dict(col=(0.16, 0.12, 0.24), stripe=(0.5, 0.42, 0.62), size=(0.62, 0.45, 0.45))),
+    'Rift Flux Spectrometer': ('dish', dict(array=False, lamp=(1.6, 0.8, 2.8))),
+    'Navigator\'s Cradle': ('containment', dict(core=(0.35, 0.55, 1.4), dark=True, swirl=0.5)),
+    'Cutting Still': ('vials', dict(liquid=(1.1, 0.35, 1.7))),
+    'Foundry Heart': ('reactor', dict(core=(2.8, 1.2, 0.15), cage=(0.3, 0.22, 0.18), ring=True)),
+}
+
+
 def equipment(name, mod):
+    if name in MODULE_LOOKS:
+        return MODULE_LOOKS[name]
+    model, args = equipment_model(name, mod)
+    return model, dict(args, **GUN_LOOKS.get(name, {}))
+
+
+def equipment_model(name, mod):
     line = line_of(name, mod)
     mk2 = bool(re.search(r'Mk II\b', name)) or bool(mod.get('prize'))
     base = dict(line=line, mk2=mk2)
@@ -179,7 +287,10 @@ def equipment(name, mod):
             return 'scoop', base
         if kind == 'collector':
             return 'collector', base
-        w = (mod.get('weapon') or '').lower()
+        if kind == 'harrow':
+            return 'harrow', dict(base, rows=2 if mod.get('size') == 'L' else 1)
+        w = mod.get('weapon') or ''
+        w = GUN_BASES.get(w, w).lower()
         size = mod.get('size', 'M')
         if 'missile' in w or 'torpedo' in w:
             big = 'torpedo' in w

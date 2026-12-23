@@ -147,6 +147,7 @@ local function updateFromTrackingBuffers(self, state, buf)
         end
         local burstReady = burstRemaining > 0 and turret.burstGap <= 0
         local canFire = not turret.groupDisabled
+            and not turret.silenced
             and hasSol
             and inRange
             and aimReady

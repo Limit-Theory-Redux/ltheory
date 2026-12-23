@@ -33,7 +33,13 @@
 #                  Stats: maxShield, shieldRegen, shieldResist, armor, maxHealth,
 #                  cargoMass, hiddenCargo, weaponDamage, weaponTracking,
 #                  weaponRange, thrust, turn, warpSpool, scanRange, miningRate,
-#                  marketReach, signatureRange, signatureAccuracy, jumpRange
+#                  marketReach, signatureRange, signatureAccuracy, jumpRange,
+#                  cradle, fleetAura, and those that do more than raise a figure
+#                  (Modules/Constructs/Systems/ModuleTraits.lua): hullThrust,
+#                  wellThrust, exposedArmor, learnedResist, thorns, mournveil,
+#                  salvageHull, killShield, warhorn, shieldLoan, vow;
+#                  (Modules/Constructs/Systems/Deception.lua): lastStand,
+#                  crowsight, warpscent, dread, ledger, hush, covenant
 #   blackMarket    true for a fitting only the pirate hideouts' fences sell,
 #                  made by no recipe (Config.game.hideouts.fittings)
 #   line, rank     faction gear: the gear line (Config.game.factionGear.lines)
@@ -44,8 +50,8 @@
 #
 #   ability        an active module, on the number keys:
 #                  { key = "<ability>", cooldown = <s>, duration = <s>,
-#                    magnitude = <how much> }; key is one of shieldBoost,
-#                  afterburner, repairPulse, surveyScan, chaff (code in
+#                    magnitude = <how much> }; the keys are in
+#                  FittingDefinition.ABILITIES (code in
 #                  Modules/Constructs/Systems/AbilitySystem.lua)
 
 [[module]]
@@ -245,7 +251,7 @@ name = "Starfold Drive"
 class = "C"
 item = "Starfold Drive"
 slot = "module"
-description = "Capital jump drive: folds space without a gate (burns Isotopes); bulky coils slow turning."
+description = "Capital jump drive: crosses without a gate, with a navigator and a Void Ember; bulky coils slow turning."
 effects.add = { jumpRange = 0.55 }
 effects.scale = { turn = 0.90 }
 
@@ -1600,4 +1606,469 @@ description = "Industrial Flagship Keystone: boosts extraction (+40%) and cargo 
 effects.scale = { miningRate = 1.40, cargoMass = 1.50, weaponDamage = 0.75, turn = 0.85 }
 ability = { key = "onboardRefine", cooldown = 12, magnitude = 0.75 }
 
-# The next free module id: 157
+[[module]]
+id = 157
+name = "Rimefrost Projector"
+item = "Rimefrost Projector"
+slot = "weapon"
+description = "The hardest-hitting bolt laser, one slow bolt at a time. Shorter reach than the rest."
+weapon = "Rimefrost"
+size = "S"
+
+[[module]]
+id = 158
+name = "Stormbreaker"
+item = "Stormbreaker"
+slot = "weapon"
+description = "A flak gun that hits far harder and fires more slowly. Still poor against armor."
+weapon = "Stormbreaker"
+size = "S"
+
+[[module]]
+id = 159
+name = "Duskdrinker"
+item = "Duskdrinker"
+slot = "weapon"
+description = "The hardest-hitting medium laser, and the slowest to fire."
+weapon = "Duskdrinker"
+size = "M"
+
+[[module]]
+id = 160
+name = "Cinderlash"
+item = "Cinderlash"
+slot = "weapon"
+description = "Heavy damage up close, a short reach, and twice the draw on the capacitor."
+weapon = "Cinderlash"
+size = "M"
+
+[[module]]
+id = 161
+name = "Dirge Cannon"
+item = "Dirge Cannon"
+prize = true
+slot = "weapon"
+description = "The slowest and hardest-hitting plasma gun. Its turret turns slowly too."
+weapon = "DirgeCannon"
+size = "M"
+
+[[module]]
+id = 162
+name = "Emberswarm Pod"
+item = "Emberswarm Pod"
+slot = "weapon"
+description = "Fast volleys of small guided rockets, with a little less reach."
+weapon = "Emberswarm"
+size = "M"
+
+[[module]]
+id = 163
+name = "Ravenflight Launcher"
+item = "Ravenflight Launcher"
+slot = "weapon"
+description = "One heavy guided rocket at a time: a long reach and a long reload."
+weapon = "Ravenflight"
+size = "M"
+
+[[module]]
+id = 164
+name = "Ribsplitter"
+item = "Ribsplitter"
+slot = "weapon"
+description = "An all-round railgun: a fair reload and a turret that keeps up, for a lighter slug."
+weapon = "Ribsplitter"
+size = "L"
+
+[[module]]
+id = 165
+name = "Wraithneedle"
+item = "Wraithneedle"
+prize = true
+slot = "weapon"
+description = "The longest reach of any railgun, and the slowest to reload."
+weapon = "Wraithneedle"
+size = "L"
+
+[[module]]
+id = 166
+name = "Nail Driver"
+item = "Nail Driver"
+slot = "weapon"
+description = "The fastest-firing railgun, with the lightest slugs and the shortest reach."
+weapon = "NailDriver"
+size = "L"
+
+[[module]]
+id = 167
+name = "Oathbreaker"
+item = "Oathbreaker"
+prize = true
+slot = "weapon"
+description = "Splits armor like nothing else its size. Shields blunt it badly."
+weapon = "Oathbreaker"
+size = "L"
+
+[[module]]
+id = 168
+name = "Kingsbane Torpedo"
+item = "Kingsbane Torpedo"
+prize = true
+slot = "weapon"
+description = "A guided torpedo that does more the larger its target, and very little to anything small."
+weapon = "Kingsbane"
+size = "L"
+
+[[module]]
+id = 169
+name = "Worldscar Lance"
+item = "Worldscar Lance"
+prize = true
+slot = "weapon"
+description = "The heaviest beam there is. The ship's engines cut out while it fires."
+weapon = "Worldscar"
+size = "C"
+
+[[module]]
+id = 170
+name = "Widow's Lance"
+item = "Widow's Lance"
+prize = true
+slot = "weapon"
+description = "A beam that starts weak and grows to over twice the damage in 25 seconds on one target."
+weapon = "WidowsLance"
+size = "C"
+
+[[module]]
+id = 171
+name = "Nightmare Spur"
+item = "Nightmare Spur"
+slot = "module"
+class = "S"
+description = "The engines push harder as the hull fails."
+effects = { add = { hullThrust = 0.7 }, scale = { maxHealth = 0.94 } }
+
+[[module]]
+id = 172
+name = "Gravewalk Drive"
+item = "Gravewalk Drive"
+slot = "module"
+class = "S"
+description = "Faster near stars and planets, slower in deep space."
+effects = { add = { wellThrust = 0.9 }, scale = { thrust = 0.88 } }
+
+[[module]]
+id = 173
+name = "Barrow Anchor"
+item = "Barrow Anchor"
+slot = "module"
+class = "M"
+description = "Roots the ship where it is and turns aside most of what hits it. The engines cut out until it lifts."
+effects = { scale = { turn = 0.95 } }
+ability = { key = "barrowAnchor", cooldown = 45, duration = 10, magnitude = 0.65 }
+
+[[module]]
+id = 174
+name = "Mournveil"
+item = "Mournveil"
+slot = "module"
+class = "M"
+description = "Swallows one huge hit whole, then stays dark for two minutes. Smaller hits pass through it."
+prize = true
+effects = { add = { mournveil = 1 }, scale = { shieldRegen = 0.9 } }
+
+[[module]]
+id = 175
+name = "Thornward"
+item = "Thornward"
+slot = "module"
+class = "S"
+description = "Returns part of every hit to an attacker within 25 km."
+effects = { add = { thorns = 0.18 }, scale = { maxShield = 0.94 } }
+
+[[module]]
+id = 176
+name = "Ashen Mantle"
+item = "Ashen Mantle"
+slot = "module"
+class = "M"
+description = "Slowly hardens against whatever weapon hits you most."
+prize = true
+effects = { add = { learnedResist = 0.32 }, scale = { thrust = 0.95 } }
+
+[[module]]
+id = 177
+name = "Bloodprice Covenant"
+item = "Bloodprice Covenant"
+slot = "module"
+class = "S"
+description = "Spends shield to refill the weapon capacitor."
+effects = { scale = { shieldRegen = 0.96 } }
+ability = { key = "bloodprice", cooldown = 20, magnitude = 0.25 }
+
+[[module]]
+id = 178
+name = "Penitent Plating"
+item = "Penitent Plating"
+slot = "module"
+class = "M"
+description = "Hardens sharply once the shield is down."
+effects = { add = { armor = 2, exposedArmor = 14 }, scale = { maxShield = 0.88 } }
+
+[[module]]
+id = 179
+name = "Ossuary Bulkheads"
+item = "Ossuary Bulkheads"
+slot = "module"
+class = "M"
+description = "Rebuilds the hull while you salvage wrecks."
+effects = { add = { maxHealth = 160, salvageHull = 0.04 }, scale = { turn = 0.94 } }
+
+[[module]]
+id = 180
+name = "Reliquary Hold"
+item = "Reliquary Hold"
+slot = "module"
+class = "M"
+description = "A lined hold that customs scans can't see into."
+blackMarket = true
+effects = { add = { hiddenCargo = 120, cargoMass = -120 } }
+
+[[module]]
+id = 181
+name = "Baleful Eye"
+item = "Baleful Eye"
+slot = "auxiliary"
+class = "M"
+description = "The ship it watches does less damage with its guns."
+effects = { scale = { scanRange = 1.1, thrust = 0.95 } }
+ability = { key = "balefulEye", cooldown = 26, duration = 10, magnitude = 0.3 }
+
+[[module]]
+id = 182
+name = "Warhorn Array"
+item = "Warhorn Array"
+slot = "auxiliary"
+class = "L"
+description = "After you destroy a ship, allies within 30 km aim better for 12 seconds."
+prize = true
+effects = { add = { warhorn = 0.35 }, scale = { scanRange = 1.15 } }
+
+[[module]]
+id = 183
+name = "Vow Engine"
+item = "Vow Engine"
+slot = "keystone"
+description = "The ship's largest gun does double damage. No other gun fires."
+effects = { add = { vow = 1 }, scale = { weaponDamage = 2.0, weaponRange = 1.15 } }
+
+[[module]]
+id = 184
+name = "Famine Heart"
+item = "Famine Heart"
+slot = "keystone"
+description = "Every kill restores shields. They never recharge on their own."
+prize = true
+effects = { add = { killShield = 0.45 }, scale = { maxShield = 1.5, shieldRegen = 0.0 } }
+
+[[module]]
+id = 185
+name = "Hollow Crown"
+item = "Hollow Crown"
+slot = "keystone"
+description = "Escorts within 60 km draw on this ship's shield once theirs is down. It recharges at half speed."
+effects = { add = { shieldLoan = 1 }, scale = { maxShield = 1.25, shieldRegen = 0.5 } }
+
+[[module]]
+id = 186
+name = "Overdue Clock"
+item = "Overdue Clock"
+slot = "keystone"
+description = "Returns the shield and hull to where they were 8 seconds ago."
+prize = true
+effects = { scale = { turn = 0.95 } }
+ability = { key = "overdueClock", cooldown = 60, magnitude = 8 }
+
+[[module]]
+id = 187
+name = "Foundry Heart"
+item = "Foundry Heart"
+slot = "keystone"
+description = "Burns ore from the hold to repair the hull and fill the capacitor."
+effects = { scale = { cargoMass = 1.2, thrust = 0.92 } }
+ability = { key = "foundryHeart", cooldown = 30, magnitude = 0.18 }
+
+[[module]]
+id = 188
+name = "Deathless Bulkhead"
+item = "Deathless Bulkhead"
+slot = "module"
+class = "M"
+description = "Survives one killing blow and warps the ship clear. Then it needs a station to set it again."
+prize = true
+effects = { add = { lastStand = 1 }, scale = { maxShield = 0.92, turn = 0.94 } }
+
+[[module]]
+id = 189
+name = "Crowsight Array"
+item = "Crowsight Array"
+slot = "module"
+class = "S"
+description = "Shows every wreck in the system, and every ship that is fighting."
+effects = { add = { crowsight = 1 }, scale = { maxShield = 0.95 } }
+
+[[module]]
+id = 190
+name = "Warpscent Tracker"
+item = "Warpscent Tracker"
+slot = "module"
+class = "S"
+description = "Follows the locked ship's wake through warp and marks where it comes out."
+effects = { add = { warpscent = 1 }, scale = { turn = 0.96 } }
+
+[[module]]
+id = 191
+name = "Falseface Beacon"
+item = "Falseface Beacon"
+slot = "module"
+class = "M"
+description = "Broadcasts another ship's name. No one attacks you or scans your hold until you fire."
+blackMarket = true
+effects = { scale = { shieldRegen = 0.93 } }
+ability = { key = "falseFace", cooldown = 150, duration = 60 }
+
+[[module]]
+id = 192
+name = "Silence Engine"
+item = "Silence Engine"
+slot = "auxiliary"
+class = "M"
+description = "Halves sensor range for every ship within 60 km, this one too."
+effects = { scale = { signatureAccuracy = 1.15, thrust = 0.95 } }
+ability = { key = "silence", cooldown = 90, duration = 10 }
+
+[[module]]
+id = 193
+name = "Conjoined Fate"
+item = "Conjoined Fate"
+slot = "module"
+class = "M"
+description = "Ties the locked ship to this one. Neither can warp away."
+effects = { scale = { thrust = 0.95 } }
+ability = { key = "conjoinedFate", cooldown = 60, duration = 20 }
+
+[[module]]
+id = 194
+name = "Dread Standard"
+item = "Dread Standard"
+slot = "auxiliary"
+class = "L"
+description = "Weaker enemies may break and run once they are hurt."
+prize = true
+effects = { add = { dread = 1 }, scale = { weaponDamage = 1.05, turn = 0.94 } }
+
+[[module]]
+id = 195
+name = "Censer Array"
+item = "Censer Array"
+slot = "module"
+class = "S"
+description = "Burns Censer Resin to blur the ship's signature."
+effects = { scale = { shieldRegen = 0.96 } }
+ability = { key = "censer", cooldown = 60, duration = 45, magnitude = 0.55 }
+
+[[module]]
+id = 196
+name = "Vesper Bell"
+item = "Vesper Bell"
+slot = "module"
+class = "S"
+description = "One loud pulse that reveals every ship within 300 km, and you."
+effects = { scale = { signatureRange = 1.08 } }
+ability = { key = "vesperBell", cooldown = 60, magnitude = 60 }
+
+[[module]]
+id = 197
+name = "Black Ledger"
+item = "Black Ledger"
+slot = "module"
+class = "S"
+description = "Shows what the locked ship's cargo and bounty are worth, without a scan."
+blackMarket = true
+effects = { add = { ledger = 1 }, scale = { maxShield = 0.96 } }
+
+[[module]]
+id = 198
+name = "Hushbox"
+item = "Hushbox"
+slot = "module"
+class = "S"
+description = "Stops distress calls within 60 km, true or false."
+blackMarket = true
+effects = { add = { hush = 1 }, scale = { scanRange = 0.94 } }
+
+[[module]]
+id = 199
+name = "Dead Man's Covenant"
+item = "Dead Man's Covenant"
+slot = "module"
+class = "S"
+description = "If the ship is lost, half its cargo reaches your storage. The rest is scuttled."
+effects = { add = { covenant = 0.5 }, scale = { cargoMass = 0.97 } }
+
+[[module]]
+id = 200
+name = "Rift Harrow"
+item = "Rift Harrow"
+slot = "weapon"
+size = "S"
+description = "Rakes Raw Remnant from the edge of a rift. The closer to the tear, the more it takes and the more the rift stirs. In reverse, it closes one."
+tool = { kind = "harrow", cycle = 9.0, units = 1 }
+
+[[module]]
+id = 201
+name = "Twinned Harrow"
+item = "Twinned Harrow"
+slot = "weapon"
+size = "L"
+description = "Rakes two edges of a rift at once, and wakes it faster."
+tool = { kind = "harrow", cycle = 8.0, units = 2, wake = 1.35 }
+
+[[module]]
+id = 202
+name = "Shrouded Hold"
+item = "Shrouded Hold"
+slot = "module"
+class = "S"
+description = "Raw Remnant aboard no longer crumbles in gravity."
+effects = { add = { shroudedHold = 1 }, scale = { cargoMass = 0.94 } }
+
+[[module]]
+id = 203
+name = "Rift Flux Spectrometer"
+item = "Rift Flux Spectrometer"
+slot = "module"
+class = "S"
+description = "Shows how close a rift is to opening, and charts rifts from five times as far."
+effects = { add = { riftSight = 1 }, scale = { maxShield = 0.96 } }
+
+[[module]]
+id = 204
+name = "Cutting Still"
+item = "Cutting Still"
+slot = "module"
+class = "S"
+description = "Stretches Raw Remnant with Anodized Slag into Cut Remnant, aboard ship. A batch can go wrong."
+blackMarket = true
+effects = { scale = { maxShield = 0.95 } }
+ability = { key = "cuttingStill", cooldown = 25, magnitude = 0.18 }
+
+[[module]]
+id = 205
+name = "Navigator's Cradle"
+item = "Navigator's Cradle"
+slot = "module"
+class = "M"
+description = "A berth for your navigator. Jumps spool 40% faster with one aboard; does nothing without."
+effects = { add = { cradle = 0.4 }, scale = { cargoMass = 0.97 } }
+
+# The next free module id: 206

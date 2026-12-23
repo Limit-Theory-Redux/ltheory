@@ -26,20 +26,60 @@ local Primitive = require("Shared.Gen.Primitive")
 ---     sharply closer to the core. The outer band is harmless (anyone can
 ---     harvest there); only the hot core drains shields (and scorches hull if
 ---     shields fail), for the better yield.
+---   * Rifts: tears in deep space crusted with Raw Remnant, raked with a Rift
+---     Harrow. What is particular to them (waking, closing, opening) is in
+---     Modules/Exploration/Managers/Rifts.lua.
 ---@class (exact) ResourceZonePersisted
 ---@field discovered boolean
 ---@field remaining number
 ---@field spentAt number|nil
 ---@field gen integer
+---@field fadesAt number|nil
+
+--- A rift a jump tore open (ResourceZones:tear), beside those the system
+--- has of its own. It doesn't form again once it is gone.
+---@class (exact) TornRift
+---@field id integer
+---@field systemId integer
+---@field x number
+---@field y number
+---@field z number
+---@field radius number
+---@field capacity integer
+---@field typeName string
+---@field fadesAt number
+
+---@class (exact) TornRiftsSave
+---@field seq integer
+---@field list TornRift[]
+
+---@alias ZoneKind "gas"|"radiation"|"rift"
+
+--- What a kind of zone is called, and what works it.
+---@class (exact) ZoneKindInfo
+---@field label string
+---@field signal string its name while only heard
+---@field reading string its circle on the system map before it is found
+---@field gone string what it does when it is spent
+---@field letter string of its name
+---@field survey string its kind in the survey log
+---@field tool string the tool kind that works it
+---@field toolName string
+---@field enter string flying into it, on the menus
+---@field prompt string what to do from outside
+---@field verb string
+---@field working string
+---@field loudness number
 
 ---@class (exact) ResourceZone
 ---@field id integer
 ---@field key string
 ---@field systemId integer
 ---@field seed GameSeed
----@field kind "gas"|"radiation"
+---@field kind ZoneKind
 ---@field name string
 ---@field typeName string
+---@field names string[]|nil proper names its kind draws from
 ---@field baseSeed GameSeed
 ---@field gen integer
 ---@field spentAt number|nil
@@ -65,6 +105,14 @@ local Primitive = require("Shared.Gen.Primitive")
 ---@field visualBody RigidBody|nil
 ---@field lightIntensity number|nil
 ---@field fade number|nil
+---@field restless number a rift: 0 (calm) to 1 (it opens)
+---@field rakedAt number|nil a rift: when it was last raked
+---@field rock MiningRock|nil a rift: as its system's miners see it (Rifts.rockOf)
+---@field flash number|nil a rift: the flash as it opens, 1 to 0
+---@field fadesAt number|nil a rift: when it closes by itself
+---@field torn boolean|nil a rift a jump tore open
+---@field bounty number a rift: what is paid for closing it, before what is left in it
+---@field relics number a rift: the chance of what closing one leaves behind
 
 ---@class (exact) ResourceZoneMapEntry
 ---@field entity Entity
@@ -72,7 +120,7 @@ local Primitive = require("Shared.Gen.Primitive")
 ---@field label string
 ---@field color number[]
 ---@field resourceZone boolean
----@field zoneKind "gas"|"radiation"
+---@field zoneKind ZoneKind
 ---@field discovered boolean|nil
 ---@field signature boolean|nil
 ---@field loudness number|nil
@@ -84,6 +132,7 @@ local Primitive = require("Shared.Gen.Primitive")
 ---@class (exact) ResourceZones
 ---@field zones ResourceZone[] zones in the current star system
 ---@field persisted table<string, ResourceZonePersisted> persisted state keyed by "sysId:zoneId"
+---@field torn TornRiftsSave
 ---@field currentSystemId integer|nil
 ---@field scanTimer number
 ---@field clock number
@@ -93,10 +142,12 @@ local Primitive = require("Shared.Gen.Primitive")
 ---@field radPendingDamage number
 ---@field radPendingHull number
 ---@field siphonVisualEntity Entity|nil
+---@field KINDS table<ZoneKind, ZoneKindInfo>
 ---@field gasVisualParams fun(entity: Entity): number, number, number, number
 local ResourceZones = {
     zones = {},
     persisted = {},
+    torn = { seq = 0, list = {} },
     currentSystemId = nil,
     scanTimer = 0,
     clock = 0,
@@ -106,6 +157,24 @@ local ResourceZones = {
     radPendingDamage = 0,
     radPendingHull = 0,
     siphonVisualEntity = nil,
+    KINDS = {
+        gas = {
+            label = "Gas field", signal = "Gas Pocket Signal", reading = "Gas readings", gone = "the cloud disperses",
+            letter = "G", survey = "gas", tool = "scoop", toolName = "Nebula Siphon", enter = "Fly into the cloud",
+            prompt = "Fly inside to scoop", verb = "scoop", working = "Scooping...", loudness = 0.45,
+        },
+        radiation = {
+            label = "Radiation anomaly", signal = "Radiation Signal", reading = "Radiation readings",
+            gone = "the anomaly disperses", letter = "P", survey = "solar", tool = "collector",
+            toolName = "Sunwell Collector", enter = "Fly into the zone", prompt = "Fly inside to collect",
+            verb = "collect", working = "Collecting...", loudness = 0.85,
+        },
+        rift = {
+            label = "Rift", signal = "Repeating Signal", reading = "A signal that repeats", gone = "the rift is shut",
+            letter = "R", survey = "rift", tool = "harrow", toolName = "Rift Harrow", enter = "Fly up to the rift",
+            prompt = "Fly closer to rake", verb = "rake", working = "Raking...", loudness = 0.55,
+        },
+    },
 }
 
 ---@type Mesh
@@ -124,6 +193,8 @@ local BeamDrawBlock
 local gasSphereMesh
 local gasZonesByEntity = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, ResourceZone>]]
 
+--- Torn rifts are numbered from here, clear of a system's own zones.
+local TORN_ID = 1000
 --- Seconds a zone takes to fade away once it's harvested dry.
 local FADE_TIME = 2.8
 
@@ -557,19 +628,27 @@ end
 ---@param game Meridian
 ---@param rng RNG
 ---@param existing ResourceZone[]
----@param isRadiation boolean
+---@param kind ZoneKind
 ---@return { x: number, y: number, z: number }
-local function pickZonePosition(game, rng, existing, isRadiation)
+local function pickZonePosition(game, rng, existing, kind)
+    local isRadiation = kind == "radiation"
     local avoid = { { pos = { x = 0, y = 0, z = 0 }, radius = 3.5e6 } }
     local docks = game.npcs and game.npcs.places and game.npcs.places.docks or {}
     for _, d in ipairs(docks) do
         if d.position then avoid[#avoid + 1] = { pos = d.position, radius = 3.5e4 } end
     end
     local AU = 1.5e7
+    -- Gravity holds the wall: a rift opens only out of every planet's reach
+    if kind == "rift" then
+        for _, planet in ipairs(game.planets or {}) do
+            local t = planet:isValid() and planet:get(PhysicsComponents.Transform)
+            if t then avoid[#avoid + 1] = { pos = t:getPos(), radius = cfg().rift.clearance } end
+        end
+    end
 
     -- Gas clouds gather preferentially at planetary L4/L5 Trojan Lagrange points
     -- (+/- 60 deg ahead or behind a planet along its orbital ring, upstream #788 concept).
-    if not isRadiation and game.planets and #game.planets > 0 then
+    if kind == "gas" and game.planets and #game.planets > 0 then
         ---@type { x: number, y: number, z: number }[]
         local candidates = {}
         local cos60, sin60 = 0.5, 0.8660254
@@ -612,7 +691,7 @@ local function pickZonePosition(game, rng, existing, isRadiation)
         end
     end
 
-    local minAU = isRadiation and 0.45 or 1.0
+    local minAU = isRadiation and 0.45 or kind == "rift" and 1.6 or 1.0
     local maxAU = isRadiation and 2.8 or 6.2
     for _ = 1, 24 do
         local r = AU * (minAU + rng:getUniform() * (maxAU - minAU))
@@ -631,7 +710,49 @@ end
 function ResourceZones:reset()
     self:clear()
     self.persisted = {}
+    self.torn = { seq = 0, list = {} }
     self.currentSystemId = nil
+end
+
+--- A jump tears a rift open where the ship was. It is there when the system
+--- is next entered, for `lasts` seconds.
+---@param systemId integer
+---@param pos Position
+---@param lasts number
+function ResourceZones:tear(systemId, pos, lasts)
+    local c = cfg().rift
+    local types = ExplorationData.filterByHostility(c.types, 1)
+    local td = types[1]
+    if not td then return end
+    local cap = td.capacity or { 8, 16 }
+    self.torn.seq = self.torn.seq + 1
+    table.insert(self.torn.list, {
+        id = self.torn.seq, systemId = systemId, x = pos.x, y = pos.y, z = pos.z,
+        radius = c.radius[1] + math.random() * (c.radius[2] - c.radius[1]),
+        capacity = math.random(cap[1], cap[2]), typeName = td.name, fadesAt = now() + lasts,
+    })
+end
+
+--- The torn rifts of a system that are still open; those that aren't are
+--- forgotten.
+---@param systemId integer
+---@return TornRift[]
+function ResourceZones:tornIn(systemId)
+    ---@type TornRift[]
+    local out = {}
+    local list = self.torn.list
+    for i = #list, 1, -1 do
+        local t = list[i]
+        local key = zoneKey(t.systemId, TORN_ID + t.id)
+        local saved = self.persisted[key]
+        if now() >= t.fadesAt or (saved and saved.spentAt) then
+            table.remove(list, i)
+            self.persisted[key] = nil
+        elseif t.systemId == systemId then
+            out[#out + 1] = t
+        end
+    end
+    return out
 end
 
 function ResourceZones:clear()
@@ -662,6 +783,7 @@ function ResourceZones:syncPersisted(zone)
         remaining = zone.remaining,
         spentAt = zone.spentAt,
         gen = zone.gen,
+        fadesAt = zone.fadesAt,
     }
 end
 
@@ -681,7 +803,7 @@ end
 ---@param zone ResourceZone|nil the zone itself, left out of the clearance check
 ---@param id integer
 ---@param gen integer
----@param kind "gas"|"radiation"
+---@param kind ZoneKind
 ---@param pos { x: number, y: number, z: number } the first cloud's place
 ---@return { x: number, y: number, z: number }
 function ResourceZones:placeFor(game, baseSeed, zone, id, gen, kind, pos)
@@ -691,16 +813,28 @@ function ResourceZones:placeFor(game, baseSeed, zone, id, gen, kind, pos)
     for _, z in ipairs(self.zones) do
         if z ~= zone then others[#others + 1] = z end
     end
-    return pickZonePosition(game, RNG.Create(baseSeed + id * 104729 + gen * 7919), others, kind == "radiation")
+    return pickZonePosition(game, RNG.Create(baseSeed + id * 104729 + gen * 7919), others, kind)
 end
 
----@param kind string
+---@param kind ZoneKind
 ---@param typeName string
+---@param names string[]|nil
+---@param seed GameSeed the zone's own
 ---@param id integer
 ---@param gen integer
 ---@return string
-local function zoneName(kind, typeName, id, gen)
-    return string.format("%s %s-%d", typeName, kind == "gas" and "G" or "P", id + gen * 10)
+local function zoneName(kind, typeName, names, seed, id, gen)
+    if names and #names > 0 then return names[RNG.Create(seed):getInt(1, #names)] end
+    return string.format("%s %s-%d", typeName, ResourceZones.KINDS[kind].letter, id + gen * 10)
+end
+
+--- When a rift that opened at `openedAt` closes by itself.
+---@param seed GameSeed
+---@param openedAt number
+---@return number
+local function riftFadesAt(seed, openedAt)
+    local life = cfg().rift.lifetime
+    return openedAt + life[1] + RNG.Create(seed + 5):getUniform() * (life[2] - life[1])
 end
 
 --- A spent zone re-forms: a fresh cloud of the same kind somewhere else in
@@ -715,9 +849,11 @@ function ResourceZones:reform(zone, game)
     zone.anchorEntity, zone.anchorBody = nil, nil
     zone.gen = (zone.gen or 0) + 1
     zone.position = self:placeFor(game, zone.baseSeed, zone, zone.id, zone.gen, zone.kind, zone.position)
-    zone.name = zoneName(zone.kind, zone.typeName, zone.id, zone.gen)
     zone.seed = zone.baseSeed + zone.id * 43 + zone.gen * 977
+    zone.name = zoneName(zone.kind, zone.typeName, zone.names, zone.seed, zone.id, zone.gen)
     zone.remaining = zone.capacity
+    zone.restless, zone.rakedAt = 0, nil
+    zone.fadesAt = zone.kind == "rift" and riftFadesAt(zone.seed, now()) or nil
     zone.spentAt = nil
     zone.fade = nil
     zone.discovered = false
@@ -731,7 +867,7 @@ end
 function ResourceZones:ensureAnchor(zone)
     if not (zone.anchorEntity and zone.anchorEntity:isValid()) then
         local entity = PhysicalEntity(
-            zone.kind == "gas" and "GasField" or "RadiationAnomaly",
+            zone.kind == "gas" and "GasField" or zone.kind == "rift" and "Rift" or "RadiationAnomaly",
             zone.seed,
             PhysicsComponents.RigidBody()
         )
@@ -805,11 +941,13 @@ function ResourceZones:spawnVisuals(zone)
         zone.visualBody = vrb
         gasZonesByEntity[entity] = zone
     else
+        local rift = zone.kind == "rift"
         entity = PhysicalEntity(
-            "PulsarVisual",
+            rift and "RiftVisual" or "PulsarVisual",
             zone.seed + 5000,
             RenderingComponents.PointLight(lightColor, lightRadius, lightIntensity),
-            RenderingComponents.Render(makeRadiationRenderer(zone))
+            RenderingComponents.Render(rift and require("Modules.Exploration.Managers.Rifts").renderer(zone)
+                or makeRadiationRenderer(zone))
         )
         local tr = entity:get(PhysicsComponents.Transform)
         if tr then
@@ -824,7 +962,7 @@ end
 --- A zone just harvested dry: it starts to fade (`update`), and its label
 --- goes now.
 ---@param zone ResourceZone
----@param game Meridian|nil
+---@param game Meridian|nil nil: nothing is said of it
 function ResourceZones:beginFade(zone, game)
     if zone.fade then return end
     zone.fade = 1
@@ -833,8 +971,8 @@ function ResourceZones:beginFade(zone, game)
         zone.harvestPulse = 1.0
     end
     if game then
-        game:notify(string.format("%s is spent: the %s disperses.", zone.name,
-            zone.kind == "gas" and "cloud" or "anomaly"), { 0.70, 0.78, 0.85 })
+        game:notify(string.format("%s is spent: %s.", zone.name, ResourceZones.KINDS[zone.kind].gone),
+            { 0.70, 0.78, 0.85 })
     end
 end
 
@@ -911,14 +1049,14 @@ function ResourceZones:discoverZone(zone, game, silent)
     local def = itemByName(zone.primaryItem)
     local sysId = zone.systemId or (game and game.currentSystemId) or self.currentSystemId
     if def and sysId then
-        local surveyKind = zone.kind == "gas" and "gas" or "solar"
+        local surveyKind = ResourceZones.KINDS[zone.kind].survey
         require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(sysId, def.id, surveyKind, 0, game)
     end
     if not silent and game then
         FeedbackCue.emit("discovery_zone")
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 12, game)
-        local kindLabel = zone.kind == "gas" and "Gas field" or "Radiation anomaly"
-        game:notify(string.format("%s discovered: %s (%s)", kindLabel, zone.name, zone.primaryItem), zone.color)
+        game:notify(string.format("%s discovered: %s (%s)", ResourceZones.KINDS[zone.kind].label, zone.name,
+            zone.primaryItem), zone.color)
     end
 end
 
@@ -939,18 +1077,23 @@ function ResourceZones:enterSystem(game)
     local rng = RNG.Create(baseSeed)
 
     local nextId = 1
-    ---@param kind "gas"|"radiation"
+    ---@param kind ZoneKind
     ---@param typeDef ZoneType
     ---@param radius number
     ---@param coreRadius number
     ---@param capacity number
-    local function addZone(kind, typeDef, radius, coreRadius, capacity)
-        local id = nextId
-        nextId = nextId + 1
-        local pos = pickZonePosition(game, rng, self.zones, kind == "radiation")
+    ---@param torn TornRift|nil
+    local function addZone(kind, typeDef, radius, coreRadius, capacity, torn)
+        local id = torn and TORN_ID + torn.id or nextId
+        if not torn then nextId = nextId + 1 end
+        local pos = torn and { x = torn.x, y = torn.y, z = torn.z } or pickZonePosition(game, rng, self.zones, kind)
         local key = zoneKey(self.currentSystemId, id)
         local saved = self.persisted[key]
         local gen = saved and saved.gen or 0
+        -- A rift nobody worked closed by itself in the meantime
+        if saved and saved.fadesAt and not saved.spentAt and now() >= saved.fadesAt then
+            saved.remaining, saved.spentAt = 0, saved.fadesAt
+        end
         -- Run dry long enough ago: a new cloud has formed somewhere else
         if saved and respawnDue(key, gen, saved.spentAt) then
             gen = gen + 1
@@ -965,16 +1108,18 @@ function ResourceZones:enterSystem(game)
             stage, scaleMult = gasStageAndScale(remaining, capacity)
         end
         local liveRadius = kind == "gas" and (radius * scaleMult) or radius
+        local seed = baseSeed + id * 43 + gen * 977
 
         ---@type ResourceZone
         local zone = {
             id = id,
             key = key,
             systemId = self.currentSystemId,
-            seed = baseSeed + id * 43 + gen * 977,
+            seed = seed,
             kind = kind,
-            name = zoneName(kind, typeDef.name, id, gen),
+            name = zoneName(kind, typeDef.name, typeDef.names, seed, id, gen),
             typeName = typeDef.name,
+            names = typeDef.names,
             baseSeed = baseSeed,
             gen = gen,
             spentAt = saved and saved.spentAt or nil,
@@ -993,13 +1138,20 @@ function ResourceZones:enterSystem(game)
             capacity = capacity,
             remaining = remaining,
             discovered = saved and saved.discovered == true or false,
-            loudness = kind == "radiation" and 0.85 or 0.45,
+            loudness = ResourceZones.KINDS[kind].loudness,
+            restless = 0,
+            fadesAt = kind == "rift" and (torn and torn.fadesAt or saved and saved.fadesAt or riftFadesAt(seed, now()))
+                or nil,
+            torn = torn and true or nil,
+            bounty = typeDef.bounty,
+            relics = typeDef.relics,
             anchorEntity = nil,
             anchorBody = nil,
             visualEntity = nil,
         }
         self:ensureAnchor(zone)
         self.zones[#self.zones + 1] = zone
+        if kind == "rift" then self:syncPersisted(zone) end
     end
 
     local hostility = 0
@@ -1012,6 +1164,12 @@ function ResourceZones:enterSystem(game)
     -- where each lies, from this system's own draw
     for _, z in ipairs(ExplorationData.survey(sys and sys.seed or game.seed or 42, self.currentSystemId, hostility)) do
         addZone(z.kind, z.type, z.radius, z.coreRadius, z.capacity)
+    end
+    -- And what jumps have torn open since
+    for _, t in ipairs(self:tornIn(self.currentSystemId)) do
+        for _, td in ipairs(ExplorationData.zones().rift.types) do
+            if td.name == t.typeName then addZone("rift", td, t.radius, 0.3, t.capacity, t) end
+        end
     end
 end
 
@@ -1258,11 +1416,12 @@ function ResourceZones:update(game, dt)
     local identifyAt = c.identifyRange * game:fitStat("scanRange", 1) * Config.game.sensors.scan.passiveShare
     for _, z in ipairs(self.zones) do
         -- A cloud that ran dry long enough ago forms again elsewhere
-        if z.remaining < 1 and not z.fade and respawnDue(z.key, z.gen or 0, z.spentAt) then
+        if z.remaining < 1 and not z.fade and not z.torn and respawnDue(z.key, z.gen or 0, z.spentAt) then
             self:reform(z, game)
         end
         local d = distance3(shipPos, z.position)
-        if not z.discovered and d <= identifyAt then
+        local spectrometer = z.kind == "rift" and game:fitStat("riftSight", 0) > 0
+        if not z.discovered and not spent(z) and d <= identifyAt * (spectrometer and c.rift.spectrometerReach or 1) then
             self:discoverZone(z, game, false)
         end
         if d <= c.streamRange then
@@ -1288,8 +1447,7 @@ function ResourceZones:mapAreas()
     local out = {}
     for _, z in ipairs(self.zones) do
         if not z.discovered and not spent(z) then
-            local label = z.kind == "gas" and "Gas readings" or "Radiation readings"
-            out[#out + 1] = MapAreas.around(z.position, z.seed, label, z.color)
+            out[#out + 1] = MapAreas.around(z.position, z.seed, ResourceZones.KINDS[z.kind].reading, z.color)
         end
     end
     return out
@@ -1332,7 +1490,7 @@ function ResourceZones:mapEntries(game)
                     local offset, track = SignalTracker:observe({
                         key = trackKey, kind = "zone", entity = z.anchorEntity, subject = z, pos = z.position,
                         here = here, noise = noise, identifyAt = c.identifyRange * scan, seed = z.seed,
-                        label = z.kind == "gas" and "Gas Pocket Signal" or "Radiation Signal",
+                        label = ResourceZones.KINDS[z.kind].signal,
                         loudness = z.loudness, now = game.simTime or 0,
                     })
                     out[#out + 1] = {
@@ -1342,7 +1500,7 @@ function ResourceZones:mapEntries(game)
                         resourceZone = true,
                         zoneKind = z.kind,
                         loudness = z.loudness,
-                        label = z.kind == "gas" and "Gas Pocket Signal" or "Radiation Signal",
+                        label = ResourceZones.KINDS[z.kind].signal,
                         color = z.color,
                         offset = offset,
                         uncertainty = track.shownSigma or track.sigma,
@@ -1371,7 +1529,7 @@ function ResourceZones:overviewEntries(shipPos)
                 name = z.remaining > 0
                     and string.format("%s (%s)", z.name, z.primaryItem)
                     or (z.name .. " (Depleted)"),
-                kind = z.kind == "gas" and "Gas Field" or "Radiation",
+                kind = z.kind == "gas" and "Gas Field" or z.kind == "rift" and "Rift" or "Radiation",
                 category = "resource",
                 distance = math.max(0, d - z.radius),
                 radius = z.radius,
@@ -1393,17 +1551,39 @@ function ResourceZones:save()
             remaining = v.remaining,
             spentAt = v.spentAt,
             gen = v.gen,
+            fadesAt = v.fadesAt,
         }
     end
     return out
 end
 
----@param data table<string, { discovered: boolean, remaining: number|nil, spentAt: number|nil, gen: integer|nil }>
+---@param data table<string, { discovered: boolean, remaining: number|nil, spentAt: number|nil, gen: integer|nil, fadesAt: number|nil }>
 function ResourceZones:restore(data)
     self.persisted = {}
     for k, v in pairs(data) do
-        self.persisted[k] = { discovered = v.discovered, remaining = v.remaining, spentAt = v.spentAt, gen = v.gen }
+        self.persisted[k] = {
+            discovered = v.discovered, remaining = v.remaining, spentAt = v.spentAt, gen = v.gen, fadesAt = v.fadesAt,
+        }
     end
+end
+
+---@return TornRiftsSave
+function ResourceZones:saveTorn()
+    ---@type TornRift[]
+    local list = {}
+    for i, t in ipairs(self.torn.list) do
+        list[i] = {
+            id = t.id, systemId = t.systemId, x = t.x, y = t.y, z = t.z, radius = t.radius,
+            capacity = t.capacity, typeName = t.typeName, fadesAt = t.fadesAt,
+        }
+    end
+    return { seq = self.torn.seq, list = list }
+end
+
+---@param data TornRiftsSave
+function ResourceZones:restoreTorn(data)
+    self.torn = { seq = data.seq, list = {} }
+    for i, t in ipairs(data.list) do self.torn.list[i] = t end
 end
 
 return ResourceZones

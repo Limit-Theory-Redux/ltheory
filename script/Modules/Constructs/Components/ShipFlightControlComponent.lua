@@ -11,6 +11,11 @@ local Component = require("Core.ECS.Component")
 ---@field fireControlRange number|nil
 ---@field weaponOverclockDmg number|nil
 ---@field damageBarrierMult number|nil
+---@field curseMult number|nil what a Baleful Eye leaves of the ship's gun damage
+---@field curseUntil number|nil
+---@field rooted number|nil a Barrow Anchor is down: what it lets through of a hit
+---@field shieldPatron Entity|nil the flagship whose Hollow Crown lends this ship its shield
+---@field anchored boolean|nil a gun firing has cut the engines (BeamSystem)
 ---@field fitThrustScale number|nil
 ---@field fitTurnScale number|nil
 ---@field thrustInput number|nil

@@ -960,7 +960,7 @@ end
 ------------------------------------------------------------------------------
 -- Prizes
 
---- The Mk II fittings, by kind, for prizes and requisitions.
+--- The prize fittings (Mk IIs and the best named guns), for wrecks and requisitions.
 ---@return FittingDefinition[] fittings
 function BountyBoard.prizePool()
     local Fittings = require("Shared.Registries.Fittings")
@@ -973,7 +973,10 @@ function BountyBoard.prizePool()
     return pool
 end
 
---- What a target of a tier leaves in its wreck: Mk II fittings.
+--- The lowest tier of target whose wreck can hold a keystone.
+local KEYSTONE_TIER = 5
+
+--- What a target of a tier leaves in its wreck: prize fittings.
 ---@param tierIndex integer
 ---@param roll RNG|nil
 ---@return ItemStack[]
@@ -985,7 +988,11 @@ function BountyBoard.rollPrizes(tierIndex, roll)
     ---@type FittingDefinition[]
     local modules = {}
     for _, f in ipairs(BountyBoard.prizePool()) do
-        if f.slot == "weapon" and not f.tool then weapons[#weapons + 1] = f else modules[#modules + 1] = f end
+        if f.slot == "weapon" and not f.tool then
+            weapons[#weapons + 1] = f
+        elseif tierIndex >= KEYSTONE_TIER or not f:isKeystone() then
+            modules[#modules + 1] = f
+        end
     end
     local out = {} ---@type ItemStack[]
     local chance = t.prize or 0
@@ -1003,20 +1010,22 @@ function BountyBoard.rollPrizes(tierIndex, roll)
     return out
 end
 
---- What a Mk II costs in commendations at the requisitions.
+--- What a prize fitting costs in commendations at the requisitions.
 ---@param f FittingDefinition
 ---@return integer
 function BountyBoard.requisitionPrice(f)
     local p = cfg().requisitionPrice
     if f.tool then return p.tool end
-    if f.slot ~= "weapon" then return p.module end
+    if f:isKeystone() then return p.keystone end
+    if f.slot ~= "weapon" then return f.moduleClass == "L" and p.moduleL or p.module end
     local size = tostring(f.sizeClass or "m"):lower()
-    if size == "c" then return p.weaponC end
-    if size == "l" then return p.weaponL end
-    return p.weaponM
+    -- (one with a name of its own is worth more than a Mk II)
+    local gun = f.weaponId and require("Shared.Registries.WeaponRegistry"):get(f.weaponId)
+    local kind = gun and gun.baseWeaponId and "named" or "weapon"
+    return p[kind .. (size == "c" and "C" or size == "l" and "L" or "M")]
 end
 
---- Buy a Mk II with commendations, into a hangar.
+--- Buy a prize fitting with commendations, into a hangar.
 ---@param f FittingDefinition
 ---@param hangar StockComponent|nil
 ---@return boolean, string|nil reason

@@ -322,10 +322,11 @@ local origRoute = GalaxyGenerator.route
 ---@param g Galaxy
 ---@param from integer
 ---@param to integer
+---@param open (fun(a: integer, b: integer): boolean)|nil
 ---@return integer[]|nil
-GalaxyGenerator.route = function(self, g, from, to)
+GalaxyGenerator.route = function(self, g, from, to, open)
     routeCalls = routeCalls + 1
-    return origRoute(self, g, from, to)
+    return origRoute(self, g, from, to, open)
 end
 
 -- ============================================================================

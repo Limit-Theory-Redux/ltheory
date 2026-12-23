@@ -128,18 +128,16 @@ local function describe(game, e)
         return "Wrecks to salvage", TEAL
     elseif zone then
         if d > FAR then return nil end
-        local gas = zone.kind == "gas"
+        local info = require("Modules.Exploration.Managers.ResourceZones").KINDS[zone.kind]
         local color = zone.color or TEAL
-        local kind = gas and "scoop" or "collector"
-        local tool = gas and "Nebula Siphon" or "Sunwell Collector"
-        local def, mount = game:toolMountOfKind(kind)
-        local zoneJob = gas and game:scoopJobInfo() or (not gas and game:collectorJobInfo()) or nil
+        local def, mount = game:toolMountOfKind(info.tool)
+        local zoneJob = game:activeHarvestJob()
         if zoneJob and zoneJob.zone == zone then
-            return gas and "Scooping..." or "Collecting...", color
+            return zoneJob.reverse and "Closing..." or info.working, color
         end
-        if not def then return "Needs a " .. tool, color, true end
-        if d > 0 then return gas and "Fly inside to scoop" or "Fly inside to collect", color end
-        return keyHint(mount, gas and "scoop" or "collect", tool), color
+        if not def then return "Needs a " .. info.toolName, color, true end
+        if d > 0 then return info.prompt, color end
+        return keyHint(mount, info.verb, info.toolName), color
     elseif e.anomaly then
         if d > FAR then return nil end
         local interactKey = ControlsHelp.keyOf(GeneralActions.Interact) or "F"

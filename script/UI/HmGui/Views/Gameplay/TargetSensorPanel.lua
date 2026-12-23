@@ -647,6 +647,13 @@ function TargetSensorPanel.render()
         E.para("Active beam detected by target", E.font(E.type.caption), WARN_COL, INNER)
     end
 
+    -- What a Black Ledger has on the ship, at any distance
+    local ledger = o.kind == "ship" and o.entity and game.npcs
+        and require("Modules.Constructs.Systems.Deception").ledger(game, game.npcs:recordOf(o.entity))
+    if ledger then
+        drawRule()
+        drawReadout(ledger, false)
+    end
     -- What a full read and the analysis found
     if read >= 4 and o.contents and #o.contents > 0 and not (track and track.analysed) then
         drawRule()

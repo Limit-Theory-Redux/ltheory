@@ -84,6 +84,15 @@ FitPreview.FIGURES = {
     { key = "marketReach",       section = "avionics", label = "Market Reach",    show = jumps, rare = 0 },
     { key = "jumpRange",         section = "avionics", label = "Jump Range",      show = percent, points = true, rare = 0 },
     { key = "fleetAura",         section = "avionics", label = "Fleet Aura",      show = percent, points = true, rare = 0 },
+    { key = "hullThrust",    section = "avionics", label = "Thrust as Hull Fails",    show = percent, points = true, rare = 0 },
+    { key = "wellThrust",    section = "avionics", label = "Thrust Near Planets",     show = percent, points = true, rare = 0 },
+    { key = "salvageHull",   section = "defense",  label = "Hull per Salvage",        show = percent, points = true, rare = 0 },
+    { key = "covenant",      section = "defense",  label = "Cargo Saved on Loss",     show = percent, points = true, rare = 0 },
+    { key = "exposedArmor",  section = "defense",  label = "Armor, Shield Down",      show = decimal, rare = 0 },
+    { key = "learnedResist", section = "defense",  label = "Learned Resistance",      show = percent, points = true, rare = 0 },
+    { key = "thorns",        section = "defense",  label = "Damage Returned",         show = percent, points = true, rare = 0 },
+    { key = "killShield",    section = "defense",  label = "Shield per Kill",         show = percent, points = true, rare = 0 },
+    { key = "warhorn",       section = "offense",  label = "Allied Tracking on Kill", show = percent, points = true, rare = 0 },
 
     { key = "dps",       section = "offense", label = "DPS",            show = decimal },
     { key = "dpsShield", section = "offense", label = "DPS vs Shield",  show = decimal },
@@ -91,6 +100,21 @@ FitPreview.FIGURES = {
     { key = "range",     section = "offense", label = "Longest Range",  show = km },
     { key = "tracking",  section = "offense", label = "Slowest Turret", show = times },
 }
+
+--- The one gun a Vow Engine leaves firing: the largest (ModuleTraits.swornMount).
+---@param parts FittingDefinition[]
+---@return FittingDefinition|nil
+local function largestGun(parts)
+    local SIZE = { s = 1, m = 2, l = 3, c = 4 }
+    ---@type FittingDefinition|nil
+    local best
+    local bestSize = 0
+    for _, def in ipairs(parts) do
+        local size = def.weaponId and (SIZE[tostring(def.sizeClass or "s"):lower()] or 1) or 0
+        if size > bestSize then best, bestSize = def, size end
+    end
+    return best
+end
 
 --- A fit's figures: what its stats came to, and its guns together (0 with
 --- no guns).
@@ -105,8 +129,13 @@ function FitPreview.figures(stats, parts, cargo)
     out.cargo = cargo
     ---@type number|nil
     local slowest = nil
+    -- (under a Vow Engine only the largest gun fires)
+    local sworn = (stats.vow or 0) > 0 and largestGun(parts) or nil
+    local counted = false
     for _, def in ipairs(parts) do
         local weaponId = def:isWeapon() and not def:isTool() and def.weaponId or nil
+        if sworn and (def ~= sworn or counted) then weaponId = nil end
+        counted = counted or def == sworn
         local weapon = weaponId and WeaponRegistry:get(weaponId)
         if weaponId and weapon then
             local dps = LoadoutRangePolicy.weaponRawDps(weapon) * (stats.weaponDamage or 1)

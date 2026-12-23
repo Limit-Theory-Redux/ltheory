@@ -12,7 +12,7 @@ local Items = require("Shared.Registries.Items")
 
 ---@class (exact) SystemResourceEntry
 ---@field itemId integer
----@field kind string "ore"|"gas"|"solar"|"salvage"
+---@field kind string "ore"|"gas"|"solar"|"salvage"|"rift"
 ---@field count integer total units obtained (0 if surveyed only)
 ---@field firstSeen number simTime
 
@@ -309,7 +309,7 @@ end
 --- Notifies the player log the first time a resource is logged in this system.
 ---@param systemId integer
 ---@param itemId integer
----@param kind string "ore"|"gas"|"solar"|"salvage"
+---@param kind string "ore"|"gas"|"solar"|"salvage"|"rift"
 ---@param units integer|nil
 ---@param game Meridian|nil
 ---@return boolean isNew

@@ -320,6 +320,9 @@ end
 ---@param game Meridian
 ---@return NpcRecord|nil record, string|nil label
 function GravityWellSystem:interdictor(game)
+    -- Tied to another ship: held wherever they are
+    local tied = require("Modules.Constructs.Systems.Deception").tethered(game)
+    if tied then return tied, tied.label or "a tethered ship" end
     local cfg = Config.game.gravityWells.interdiction
     if self.depth < cfg.minDepth then return nil end
     local npcs, ship = game.npcs, game.playerShip

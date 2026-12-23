@@ -2,7 +2,8 @@ local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local Relief = require("Modules.Economy.Managers.Relief")
 local Polities = require("Modules.NPC.Polities")
-local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
+local Gatefire = require("Modules.Navigation.Managers.Gatefire")
+local Navigators = require("Modules.Navigation.Managers.Navigators")
 local BountyBoard = S.BountyBoard
 local Items, PlayerWallet = S.Items, S.PlayerWallet
 local StationFrame = S.StationFrame
@@ -248,7 +249,7 @@ return function(_station, W, H)
     if a.systemId ~= g.currentSystemId and g.galaxy then
         if button("SET COURSE", { width = StationFrame.split(bodyW, 1)[1], height = 34,
                 size = 12 }) then
-            local route = GalaxyGenerator:route(g.galaxy, g.currentSystemId, a.systemId)
+            local route = Gatefire.route(g.galaxy, g.currentSystemId, a.systemId, g:playerHullClass(), Navigators.licensed())
             if route and #route > 0 then
                 g:setCourse(route)
                 notify("Course plotted to " .. whereText(g, a), true)

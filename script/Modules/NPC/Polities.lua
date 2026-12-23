@@ -1752,6 +1752,15 @@ function Polities:transfer(systemId, to)
     end
 end
 
+--- How much of an attacker's weight its gate lets through (Gatefire).
+---@param from integer
+---@param to integer
+---@return number 0..1
+local function throughGate(from, to)
+    local Gatefire = Loaded.get("Modules.Navigation.Managers.Gatefire")
+    return Gatefire and Gatefire.warWeight(from, to) or 1
+end
+
 --- The strongest neighbour matching `filter` round a system, and the total
 --- pressure of matching neighbours (sum of their owners' shares).
 --- `filter` may be `"hostile"` (neighbours at war with the owner), `"friendly"`
@@ -1788,6 +1797,8 @@ function Polities:pressureOn(systemId, filter)
                 match = p.kind == filter
             end
             if match then
+                -- (what can't get through the gate doesn't press the border)
+                if filter == "hostile" then weight = weight * throughGate(nb, systemId) end
                 local s = (h.shares[h.owner] or 0) * weight
                 by[p.id] = (by[p.id] or 0) + s
                 total = total + s
@@ -2031,7 +2042,8 @@ function Polities:tick(rng)
                         local settled = not nh.since or self.rounds - nh.since >= c.grace
                         local rival = nOwner ~= nil and self:isAtWar(polity.id, nOwner.id)
                         local protected = nOwner ~= nil and (nOwner.capital == nb or nOwner.seat == nb)
-                        if nb ~= self.currentId and settled and rival and not protected then
+                        if nb ~= self.currentId and settled and rival and not protected
+                            and throughGate(id, nb) > 0 then
                             targets[#targets + 1] = { id = nb, from = h.shares[h.owner] or 0 }
                         end
                     end

@@ -201,8 +201,14 @@ end
 function LoadoutComponent:listAll()
     ---@type FittingDefinition[]
     local all = {}
-    for _, id in pairs(self.weapons) do
-        local def = Fittings:get(id)
+    -- By mount, so two guns of a size always come in the same order: a Vow
+    -- Engine speaks through the first of the largest
+    ---@type string[]
+    local mounts = {}
+    for mountId in pairs(self.weapons) do mounts[#mounts + 1] = mountId end
+    table.sort(mounts)
+    for _, mountId in ipairs(mounts) do
+        local def = Fittings:get(self.weapons[mountId])
         if def then all[#all + 1] = def end
     end
     for _, row in ipairs(self:listModules()) do all[#all + 1] = row.fitting end

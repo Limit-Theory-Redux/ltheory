@@ -404,6 +404,8 @@ end
 ---@field weaponCapacitorRequestId string|nil its standing capacitor reservation (WeaponSystem)
 ---@field projectiles WeaponProjectile[]
 ---@field beams WeaponBeam[]
+---@field beamClock number|nil seconds its beams have been updated for (BeamSystem)
+---@field beamRamps table<string, { target: Entity, since: number, last: number }>|nil by mount: a growing beam's hold on its target
 ---@field lightEffects Entity[]
 ---@field lastShotOrder string[]
 ---@field targetCandidates WeaponContact[]

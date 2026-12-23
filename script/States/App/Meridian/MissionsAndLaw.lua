@@ -462,7 +462,8 @@ function Meridian:updateWanted(dt)
     self.lawRng = self.lawRng or RNG.Create((self.seed or 1) + 191)
     -- The first wave soon after the stars are earned, the next ones later
     self.hunterTimer = (self.hunterTimer or cfg.hunterInterval[1] * 0.25) - dt
-    if self.hunterTimer > 0 then return end
+    -- (under a false name they don't find anyone to hunt)
+    if self.hunterTimer > 0 or require("Modules.Constructs.Systems.Deception").masked(self) then return end
     self.hunterTimer = self.lawRng:getUniformRange(cfg.hunterInterval[1], cfg.hunterInterval[2])
     local here = self:shipPosition()
     if not here then return end
@@ -492,7 +493,8 @@ end
 function Meridian:updateScans(dt)
     local cfg = Config.game.smuggling
     if self.docked or self.playerDead or not self.npcs or (self.cloak and self.cloak.active)
-        or Wanted:stars() >= 1 or not self:isTravelGame() then
+        or Wanted:stars() >= 1 or not self:isTravelGame()
+        or require("Modules.Constructs.Systems.Deception").masked(self) then
         self.scan = nil
         return
     end
@@ -1026,6 +1028,7 @@ end
 ---@return number game units
 function Meridian:sensorRange()
     return Config.game.sensors.range * self:fitStat("scanRange", 1)
+        * require("Modules.Constructs.Systems.Deception").sensorScale(self)
 end
 
 --- The player's ship's position, or nil.

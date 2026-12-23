@@ -81,6 +81,10 @@ local ExplorationData = {}
 ---@field weight number
 ---@field minHostility integer
 ---@field maxHostility integer
+---@field names string[]|nil proper names, in place of a number
+---@field capacity integer[]|nil { min, max }, in place of its kind's own
+---@field bounty number a rift: credits for closing it, before what is left in it
+---@field relics number a rift: the chance, 0..1, of each thing a closed one leaves behind
 
 ---@class (exact) GasZonesConfig
 ---@field perSystem integer[] { min, max }
@@ -100,6 +104,23 @@ local ExplorationData = {}
 ---@field hullBurn number
 ---@field types ZoneType[]
 
+---@class (exact) RiftZonesConfig
+---@field perSystem integer[] { min, max }
+---@field extraFrom integer one more from this hostility up
+---@field radius number[] { min, max }: how close a harrow reaches from
+---@field clearance number how far from any planet one opens
+---@field lifetime number[] { min, max } game seconds before one closes by itself
+---@field depthYield number what raking at the tear itself adds, as a share of the edge's yield
+---@field wakeShare number the share of its crust that, raked at the edge in one go, would wake it
+---@field settleAfter number seconds after the last rake before it calms
+---@field settleTime number seconds it takes to calm all the way
+---@field closeTime number seconds a calm one takes to close (twice as long on the brink)
+---@field closePay number credits for each unit left in one that is closed
+---@field openHull number share of the hull lost inside one as it opens
+---@field crumble number share of the raw remnant aboard lost each minute at the bottom of a gravity well
+---@field spectrometerReach number how many times further a spectrometer charts one from
+---@field types ZoneType[]
+
 ---@class (exact) ZonesConfig
 ---@field detectRange number
 ---@field identifyRange number
@@ -108,10 +129,11 @@ local ExplorationData = {}
 ---@field respawnAfter number[] { min, max } game seconds before a spent zone re-forms
 ---@field gas GasZonesConfig
 ---@field radiation RadiationZonesConfig
+---@field rift RiftZonesConfig
 
 --- A gas field or radiation vent a system has (ExplorationData.survey)
 ---@class (exact) SurveyedZone
----@field kind "gas"|"radiation"
+---@field kind ZoneKind
 ---@field type ZoneType
 ---@field radius number
 ---@field coreRadius number
@@ -122,7 +144,8 @@ local salvageCache = nil
 ---@type ZonesConfig|nil
 local zonesCache = nil
 
---- An item's name, checked against items.toml; nil for none named.
+--- An item's name as it is shown, checked against items.toml; nil for none
+--- named.
 ---@param file string
 ---@param where string
 ---@param name string|nil
@@ -134,7 +157,7 @@ local function checkItem(file, where, name)
         error(string.format("res/data/%s: %s names no item '%s' (see items.toml)",
             file, where, tostring(name)), 0)
     end
-    return def.name
+    return def.displayName
 end
 
 --- An item's name that must be there (checkItem).
@@ -336,6 +359,7 @@ function ExplorationData.zones()
     local s = raw:optSub("settings")
     local g = raw:optSub("gas")
     local r = raw:optSub("radiation")
+    local rift = raw:optSub("rift")
 
     ---@param section string
     ---@param sec Fields|nil
@@ -356,6 +380,10 @@ function ExplorationData.zones()
                 weight       = t:optNum("weight") or 1.0,
                 minHostility = t:optInt("min_hostility") or 0,
                 maxHostility = t:optInt("max_hostility") or 99,
+                names        = t:optStrList("names"),
+                capacity     = t:optIntList("capacity"),
+                bounty       = t:optNum("bounty") or 0,
+                relics       = t:optNum("relics") or 0,
             }
         end
         return out
@@ -385,6 +413,23 @@ function ExplorationData.zones()
             hullBurn     = (r and r:optNum("hull_burn")) or 5.0,
             types        = parseTypes("radiation", r),
         },
+        rift = {
+            perSystem   = (rift and rift:optIntList("per_system")) or { 1, 2 },
+            extraFrom   = (rift and rift:optInt("extra_from")) or 3,
+            radius      = (rift and rift:optNumList("radius")) or { 2.0, 3.6 },
+            clearance   = (rift and rift:optNum("clearance")) or 1.5e6,
+            lifetime    = (rift and rift:optNumList("lifetime")) or { 5400, 10800 },
+            depthYield  = (rift and rift:optNum("depth_yield")) or 1.5,
+            wakeShare   = (rift and rift:optNum("wake_share")) or 1.1,
+            settleAfter = (rift and rift:optNum("settle_after")) or 6,
+            settleTime  = (rift and rift:optNum("settle_time")) or 240,
+            closeTime   = (rift and rift:optNum("close_time")) or 12,
+            closePay    = (rift and rift:optNum("close_pay")) or 260,
+            openHull    = (rift and rift:optNum("open_hull")) or 0.35,
+            crumble     = (rift and rift:optNum("crumble")) or 0.15,
+            spectrometerReach = (rift and rift:optNum("spectrometer_reach")) or 5,
+            types       = parseTypes("rift", rift),
+        },
     }
     return zonesCache
 end
@@ -412,7 +457,7 @@ function ExplorationData.filterByHostility(list, hostility)
     return out
 end
 
---- What gas fields and radiation vents a star system has, from its seed
+--- What gas fields, radiation vents and rifts a star system has, from its seed
 --- alone: the same answer whether or not the system is loaded, so crews and
 --- planners elsewhere know what is there (ResourceZones places them).
 ---@param seed GameSeed the system's seed
@@ -452,6 +497,16 @@ function ExplorationData.survey(seed, systemId, hostility)
             local rad = c.radiation.radius[1] + rng:getUniform() * (c.radiation.radius[2] - c.radiation.radius[1])
             out[#out + 1] = { kind = "radiation", type = td, radius = rad, coreRadius = c.radiation.coreRadius,
                 capacity = rng:getInt(c.radiation.capacity[1], c.radiation.capacity[2]) }
+        end
+    end
+    local riftTypes = ExplorationData.filterByHostility(c.rift.types, hostility)
+    if #riftTypes > 0 then
+        local n = rng:getInt(c.rift.perSystem[1], c.rift.perSystem[2]) + (hostility >= c.rift.extraFrom and 1 or 0)
+        for _ = 1, n do
+            local td = pick(riftTypes)
+            local cap = td.capacity or { 8, 16 }
+            out[#out + 1] = { kind = "rift", type = td, coreRadius = 0.3, capacity = rng:getInt(cap[1], cap[2]),
+                radius = c.rift.radius[1] + rng:getUniform() * (c.rift.radius[2] - c.rift.radius[1]) }
         end
     end
     return out

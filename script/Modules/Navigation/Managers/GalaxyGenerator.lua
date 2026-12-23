@@ -319,8 +319,9 @@ end
 ---@param galaxy Galaxy
 ---@param from integer system id
 ---@param to integer system id
+---@param open (fun(a: integer, b: integer): boolean)|nil whether the gate from a to b may be used (nil: all)
 ---@return integer[]|nil route the systems after `from`, ending with `to` ({} when from == to); nil when unreachable
-function GalaxyGenerator:route(galaxy, from, to)
+function GalaxyGenerator:route(galaxy, from, to, open)
     if from == to then return {} end
     local systems = galaxy.systems
     ---@type table<integer, number>
@@ -345,7 +346,7 @@ function GalaxyGenerator:route(galaxy, from, to)
             local link = galaxy.links[linkId]
             local next = link.a == current and link.b or link.a
             local d = best + link.distance
-            if not done[next] and (dist[next] == nil or d < dist[next]) then
+            if not done[next] and (dist[next] == nil or d < dist[next]) and (not open or open(current, next)) then
                 dist[next], prev[next] = d, current
             end
         end

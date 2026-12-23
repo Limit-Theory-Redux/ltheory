@@ -629,6 +629,7 @@ function Meridian:updatePlayerForces(dt)
     if self.wageTimer <= 0 then
         self.wageTimer = Config.game.forces.wageInterval
         local now = self.simTime or 0
+        require("Modules.Navigation.Managers.Navigators").payday(self)
         local events, left = PlayerForces:payWages(now)
         for _, event in ipairs(events) do self:notify(event.text, { 1.0, 0.6, 0.3 }) end
         if #left > 0 then

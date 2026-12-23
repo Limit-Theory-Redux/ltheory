@@ -215,6 +215,7 @@ function Meridian:resetGalaxy()
     require("Modules.NPC.FactionRanks"):reset()
     SalvageSites:reset()
     ResourceZones:reset()
+    require("Modules.Exploration.Managers.Rifts").reset()
     require("Modules.NPC.Managers.MiningField").reset()
     require("Modules.Exploration.Managers.UnstableAnomalies"):reset()
     require("Modules.Sensors.SignalTracker"):reset()
@@ -253,6 +254,8 @@ function Meridian:resetGalaxy()
     require("Modules.Progression.Academy"):reset()
     GalaxyEconomy:reset()
     MarketEvents:reset()
+    require("Modules.Navigation.Managers.GateRaids").reset()
+    require("Modules.Navigation.Managers.Navigators").reset()
     Attrition:reset()
     Demand:reset()
     Freight.reset()
@@ -262,6 +265,7 @@ function Meridian:resetGalaxy()
     self.surveyedRocks = {}
     -- The ship a new game starts in: empty slots but for what it comes with
     AbilitySystem:reset()
+    require("Modules.Constructs.Systems.Deception").reset()
     PlayerFleet:reset(start.hull or Config.game.fitting.startingHull)
     for _, name in ipairs(start.modules or Config.game.fitting.startingModules) do
         local def = Fittings:getByName(name)
@@ -1202,6 +1206,8 @@ function Meridian:spawnStations()
         local oreIds = self:systemOreIds()
         local op = i == 1 and LunarOps.at(self.currentSystemId or 1)
         station.lunarMineral = op and op.itemId or nil
+        station.remnantSupply = i == 1 and require("Modules.Economy.Managers.RemnantOps").supplies(self.galaxy,
+            self.currentSystemId or 1, hostilityIdx) or nil
         ProductionSystem:assign(station, self.rng, i == 1 or station.stationArchetype == "shipyard", oreIds, station.stationArchetype)
         StationTradeSystem:stock(station, self.rng, oreIds)
 

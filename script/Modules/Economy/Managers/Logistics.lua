@@ -3,6 +3,7 @@ local Productions = require("Shared.Registries.Productions")
 local ProductionDefinition = require("Shared.Types.ProductionDefinition")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
+local Gatefire = require("Modules.Navigation.Managers.Gatefire")
 
 --- Logistics staff at the player's own stations (doc/logistics-automation.md).
 ---
@@ -1207,8 +1208,10 @@ function Logistics:reach(systemId)
     for _, link in pairs(self.galaxy and self.galaxy.links or {}) do
         links[link.a] = links[link.a] or {}
         links[link.b] = links[link.b] or {}
-        table.insert(links[link.a], link.b)
-        table.insert(links[link.b], link.a)
+        if Gatefire.linkState(link) ~= "dark" then
+            table.insert(links[link.a], link.b)
+            table.insert(links[link.b], link.a)
+        end
     end
     local out, seen = { { id = systemId, jumps = 0 } }, { [systemId] = true }
     local head = 1

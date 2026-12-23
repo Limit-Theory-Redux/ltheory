@@ -18,6 +18,8 @@
 ---@alias NpcTarget Entity|NpcPoint
 
 ---@class (exact) NpcAction
+---@field isAttack? boolean it is out to shoot `target`
+---@field target? NpcTarget what it is about: a ship or a place
 ---@field started? boolean
 local Action = Class("NpcAction")
 

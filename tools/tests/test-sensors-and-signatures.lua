@@ -448,6 +448,9 @@ do
         remaining = 100,
         discovered = true,
         loudness = 0.5,
+        restless = 0,
+        bounty = 0,
+        relics = 0,
     }
     ---@type ResourceZone
     local testRadZone = {
@@ -474,6 +477,9 @@ do
         remaining = 100,
         discovered = true,
         loudness = 0.8,
+        restless = 0,
+        bounty = 0,
+        relics = 0,
     }
 
     -- 1. Open space -> "open"

@@ -4,6 +4,8 @@ local ContractBoard = require("Modules.Economy.Managers.ContractBoard")
 local MapLabels = require("UI.MapLabels")
 local MapFrame = require("UI.MapFrame")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
+local Gatefire = require("Modules.Navigation.Managers.Gatefire")
+local Navigators = require("Modules.Navigation.Managers.Navigators")
 local Polities = require("Modules.NPC.Polities")
 local Relief = require("Modules.Economy.Managers.Relief")
 local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
@@ -75,6 +77,9 @@ local SEARCH_ID = "galaxyMap"
 local GalaxyMap = {}
 
 local PICK_RADIUS = 18 -- pixels
+
+-- What the map writes beside a link whose gate is not bright (Gatefire)
+local LOW_GATE = { guttering = "Guttering", ember = "Embers", dark = "Out" }
 
 local COLORS = {
     background = Color(0.016, 0.024, 0.04, 1.0),
@@ -172,6 +177,31 @@ local function clearPreviewRouteCache(state)
     state.previewRoute = nil
 end
 
+--- The class of the hull the player flies: what gates ask and refuse by.
+---@return string|nil
+local function hullClass()
+    local game = Meridian
+    return game and game.playerHullClass and game:playerHullClass() or nil
+end
+
+--- A line in dashes of `dash` pixels, with gaps of the same.
+---@param ax number
+---@param ay number
+---@param bx number
+---@param by number
+---@param color Color
+---@param dash number
+local function brokenLine(ax, ay, bx, by, color, dash)
+    local dx, dy = bx - ax, by - ay
+    local n = math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / (dash * 2)))
+    -- (zoomed far in, longer dashes rather than thousands of them)
+    n = math.min(n, 60)
+    for i = 0, n - 1 do
+        local t0, t1 = i / n, (i + 0.5) / n
+        DrawEx.Line(ax + dx * t0, ay + dy * t0, ax + dx * t1, ay + dy * t1, color)
+    end
+end
+
 ---@param state GalaxyMapState
 ---@param galaxy Galaxy
 ---@param from integer
@@ -185,7 +215,7 @@ local function previewRoute(state, galaxy, from, to)
     then
         return state.previewRoute
     end
-    local route = GalaxyGenerator:route(galaxy, from, to)
+    local route = Gatefire.route(galaxy, from, to, hullClass(), Navigators.licensed())
     state.previewRouteGalaxy = galaxy
     state.previewRouteFrom = from
     state.previewRouteTo = to
@@ -555,7 +585,7 @@ function GalaxyMap:updateInput(state, dt)
             if best then
                 Sfx.play("ui_click", 0.65)
                 state.selectedId = best.id
-                state.route = GalaxyGenerator:route(state.galaxy, state.currentId, best.id)
+                state.route = Gatefire.route(state.galaxy, state.currentId, best.id, hullClass(), Navigators.licensed())
                 state.contextMenu = { systemId = best.id, x = mp.x, y = mp.y }
             else
                 state.contextMenu = nil
@@ -577,7 +607,7 @@ function GalaxyMap:updateInput(state, dt)
         if state.contextMenu or overOverlay then return end
         local best = pickSystem(state, mp.x, mp.y)
         state.selectedId = best and best.id or nil
-        state.route = best and GalaxyGenerator:route(state.galaxy, state.currentId, best.id) or nil
+        state.route = best and Gatefire.route(state.galaxy, state.currentId, best.id, hullClass(), Navigators.licensed()) or nil
         if best then Sfx.play("ui_click", 0.6) end
     end
 end
@@ -709,6 +739,8 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         end
     end
 
+    local labels = MapLabels.begin()
+
     -- Links; inside one territory in its colour
     for _, link in ipairs(galaxy.links) do
         local ax, ay = toScreen(state, galaxy.systems[link.a], cx, cy)
@@ -718,7 +750,25 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         if not routeLinks[link.id] and ownerA and ownerA == ownerB then
             color = Color.from(ownerA.color, 0.55)
         end
-        DrawEx.Line(ax, ay, bx, by, color)
+        local fire = Gatefire.linkState(link)
+        if fire == "bright" then
+            DrawEx.Line(ax, ay, bx, by, color)
+        else
+            -- A gate low on fuel: the line breaks up, and says so. One that
+            -- is out has no line but at its two ends
+            if fire == "dark" then
+                local dx, dy = (bx - ax) * 0.36, (by - ay) * 0.36
+                DrawEx.Line(ax, ay, ax + dx, ay + dy, color)
+                DrawEx.Line(bx, by, bx - dx, by - dy, color)
+            else
+                brokenLine(ax, ay, bx, by, color, fire == "ember" and 3 or 9)
+            end
+            MapLabels.add(labels, {
+                text = LOW_GATE[fire] or "Guttering", x = (ax + bx) / 2, y = (ay + by) / 2,
+                anchor = 4, size = EdgeStyle.MIN_DESIGN_PX, priority = 30,
+                color = { 1.0, 0.78, 0.40, 0.9 },
+            })
+        end
     end
 
     -- The jump drive's reach, round where you are (a capital with a drive)
@@ -769,7 +819,6 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     state.filterTotalSystems = #galaxy.systems
 
     -- Systems; geometric markers: diamond for capitals, square for visited, hollow ring for uncharted
-    local labels = MapLabels.begin()
     ---@type number|nil, number|nil
     local hereX, hereY
     for _, system in ipairs(galaxy.systems) do

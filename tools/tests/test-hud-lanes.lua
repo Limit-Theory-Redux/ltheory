@@ -207,7 +207,7 @@ package.loaded["UI.HmGui.Components.Hud.ItemTooltip"] = {
 ---@type table<string, integer>
 local ITEM_IDS = {
     ["Deuterium Slip-Cell"] = 1, ["Aegis Flux Cartridge"] = 2,
-    ["Aether Survey Probe"] = 3, ["Helium-3 Singularity Core"] = 4,
+    ["Aether Survey Probe"] = 3, ["Void Ember"] = 4,
 }
 ---@type table<integer, integer>
 local aboard = {}

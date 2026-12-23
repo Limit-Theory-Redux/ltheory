@@ -193,7 +193,7 @@ for cueName in pairs(Sfx.CUES) do
         FeedbackCue.EVENTS[cueName] ~= nil
     )
 end
-check("FeedbackCue.EVENTS defines all Sfx.CUES events", eventCount == cueCount and eventCount == 57,
+check("FeedbackCue.EVENTS defines all Sfx.CUES events", eventCount == cueCount and eventCount == 62,
     "events=" .. eventCount .. ", cues=" .. cueCount)
 check("SpeedFeelConfig defines shieldBreak impulse profile", Config.render.speedFeel.impulses.shieldBreak ~= nil)
 check("SpeedFeelConfig defines abilityKick impulse profile", Config.render.speedFeel.impulses.abilityKick ~= nil)

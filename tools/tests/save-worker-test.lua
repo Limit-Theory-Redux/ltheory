@@ -281,10 +281,10 @@ local function buildCampaignSave(iter)
         credits = 1245800 + n * 1000,
         ship = "Valiant Frigate",
         gameVersion = "0.7.1",
-        schema = 33,
+        schema = 37,
     }
     local state = {
-        schema = 33,
+        schema = 37,
         game = {
             scenario = "standard",
             seed = { hi = 123456, lo = 789012 },
@@ -312,6 +312,9 @@ local function buildCampaignSave(iter)
         factionRanks = { federation = 3, guild = 2 },
         contracts = {},
         marketEvents = {},
+        gateRaids = { dark = {} },
+        navigators = { paidUntil = 0 },
+        tornRifts = { seq = 0, list = {} },
         wanted = {},
         priceHistory = priceHistory,
         blueprints = { unlocked = { "steel_plate", "hull_alloy", "pulse_laser" } },

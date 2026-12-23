@@ -27,7 +27,10 @@ local Loaded = require("Shared.Helpers.Loaded")
 ---@field reset fun()
 ---@field madeIn fun(stations: StationEntity[]): table<integer, boolean>
 ---@field budget fun(rng: RNG): number
----@field importRun fun(stations: StationEntity[], rng: RNG, localOres?: table<integer, boolean>): StationEntity|nil, CargoOrder[]|nil
+---@field importRun fun(stations: StationEntity[], rng: RNG, localOres?: table<integer, boolean>, fromId?: integer): StationEntity|nil, CargoOrder[]|nil
+---@field travels fun(id: integer): boolean
+---@field neighboursOnly fun(id: integer): boolean
+---@field spareAt fun(systemId: integer|nil, id: integer): integer
 ---@field galaxyTakes fun(id: integer): number
 ---@field shipBeyond fun(id: integer, units: number)
 ---@field update fun(dt: number)
@@ -45,6 +48,28 @@ function Freight.reset()
 end
 
 local function cfg() return Config.game.freight end
+
+---@param id integer
+---@param names string[]
+---@return boolean
+local function among(id, names)
+    local def = Items:getDefinition(id)
+    for _, name in ipairs(names) do
+        if def and def.displayName == name then return true end
+    end
+    return false
+end
+
+--- Whether haulers carry a good between systems (`freight.homeOnly`).
+---@param id integer
+---@return boolean
+function Freight.travels(id) return not among(id, Config.game.freight.homeOnly) end
+
+--- Whether a good only comes from a neighbouring system with some to spare,
+--- never from the markets beyond (`freight.neighboursOnly`).
+---@param id integer
+---@return boolean
+function Freight.neighboursOnly(id) return among(id, Config.game.freight.neighboursOnly) end
 
 --- Every item a station of the system makes.
 ---@param stations StationEntity[]
@@ -156,8 +181,9 @@ end
 ---@param stations StationEntity[]
 ---@param rng RNG
 ---@param localOres table<integer, boolean>|nil the ores of the system's belts
+---@param fromId integer|nil the system the hauler comes from (for the `neighboursOnly` goods)
 ---@return StationEntity|nil, CargoOrder[]|nil
-function Freight.importRun(stations, rng, localOres)
+function Freight.importRun(stations, rng, localOres, fromId)
     local made = Freight.madeIn(stations)
     for id in pairs(localOres or {}) do made[id] = true end
     local best, bestLines, bestEmpty = nil, nil, 0
@@ -172,11 +198,12 @@ function Freight.importRun(stations, rng, localOres)
                 local id = row.item.id
                 -- (not a part a rebuild order is waiting for: the order
                 -- ships it in itself if the system never makes it, Attrition)
-                if not made[id] and not rebuildWants(station, id) then
+                if not made[id] and Freight.travels(id) and not rebuildWants(station, id) then
                     local target = StationTradeSystem:targetStock(station, id)
                     local held = stock:count(id)
                     if held < target * cfg().importBelow then
                         local units = math.floor(target * cfg().importTo - held)
+                        if Freight.neighboursOnly(id) then units = math.min(units, Freight.spareAt(fromId, id)) end
                         local short = units / (target * cfg().importTo)
                         lines[#lines + 1] = { id = id, units = units, worth = units * priceOf(id), need = short }
                         empty = empty + short
@@ -243,7 +270,7 @@ function Freight.exportRun(stations, rng)
                 local id = row.item.id
                 local spare = math.floor(math.min(Freight.galaxyTakes(id),
                     stock:count(id) - StationTradeSystem:targetStock(station, id) * cfg().exportAbove))
-                if spare >= 1 and row.item.group ~= "Waste" then
+                if spare >= 1 and row.item.group ~= "Waste" and Freight.travels(id) then
                     local w = spare * priceOf(id)
                     lines[#lines + 1] = { id = id, units = spare, worth = w }
                     worth = worth + w
@@ -271,6 +298,26 @@ local function ledgersOf(systemId)
     end
     table.sort(out, function(a, b) return a.label < b.label end)
     return out
+end
+
+--- Units a ledger's station would let go of: over `exportAbove` of its target.
+---@param ledger GalaxyLedger
+---@param id integer
+---@return integer
+local function spareIn(ledger, id)
+    local target = ledger.target[id]
+    if not target or ledger.isHideout then return 0 end
+    return math.max(0, math.floor((ledger.stock[id] or 0) - target * cfg().exportAbove))
+end
+
+--- Units the stations of a system the player is not in have to spare.
+---@param systemId integer|nil
+---@param id integer
+---@return integer
+function Freight.spareAt(systemId, id)
+    local units = 0
+    for _, ledger in ipairs(ledgersOf(systemId)) do units = units + spareIn(ledger, id) end
+    return units
 end
 
 --- Goods carried out of the system arrive at the far end of the gate: at
@@ -314,11 +361,9 @@ function Freight.departFrom(systemId, orders)
     for _, order in ipairs(orders) do
         local need = order.units
         for _, ledger in ipairs(ledgers) do
-            local target = ledger.target[order.id]
             local held = ledger.stock[order.id] or 0
-            local spare = target and not ledger.isHideout and math.floor(held - target * cfg().exportAbove) or 0
             ---@type integer
-            local take = math.min(spare, need)
+            local take = math.min(spareIn(ledger, order.id), need)
             if take > 0 then
                 ledger.stock[order.id] = held - take
                 need = need - take

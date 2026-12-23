@@ -317,11 +317,11 @@ end
 local REGIONAL_BY_ITEM = {
     FrostReach = {
         ["Water"] = 0.78, ["Hydrogen"] = 0.80, ["Helium"] = 0.82,
-        ["Deuterium Slip-Cell"] = 0.82, ["Helium-3 Singularity Core"] = 0.84,
+        ["Deuterium Slip-Cell"] = 0.82,
         ["Steel"] = 1.24, ["Titanium"] = 1.26, ["Hull Scrap"] = 1.22,
     },
     DyingStar = {
-        ["Radioactive Isotopes"] = 0.80, ["Helium-3 Singularity Core"] = 0.82,
+        ["Radioactive Isotopes"] = 0.80,
         ["Quantum Chips"] = 0.85, ["Aegis Flux Cartridge"] = 0.84,
         ["Water"] = 1.32, ["Hydrogen"] = 1.28, ["Deuterium Slip-Cell"] = 1.26,
     },
@@ -329,7 +329,6 @@ local REGIONAL_BY_ITEM = {
         ["Iron Ore"] = 0.78, ["Titanium Ore"] = 0.80, ["Steel"] = 0.82,
         ["Titanium"] = 0.84, ["Hull Scrap"] = 0.80,
         ["Aether Survey Probe"] = 1.26, ["Aegis Flux Cartridge"] = 1.25,
-        ["Helium-3 Singularity Core"] = 1.28,
     },
     GiantsHarbour = {
         ["Hydrogen"] = 0.78, ["Helium"] = 0.78, ["Deuterium Slip-Cell"] = 0.80,

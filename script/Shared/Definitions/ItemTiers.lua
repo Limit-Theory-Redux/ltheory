@@ -312,7 +312,10 @@ function ItemTiers.describe(itemOrId)
                 badge = string.format("%s · Tool", size)
             else
                 badge = string.format("%s · Weapon", size)
-                local typeName = fit.weaponId and weaponName(fit.weaponId)
+                -- (a gun made from another is of that gun's kind)
+                local gunId = fit.weaponId
+                local gun = gunId and require("Shared.Registries.WeaponRegistry"):get(gunId)
+                local typeName = gunId and weaponName(gun and gun.baseWeaponId or gunId)
                 if typeName then
                     stats[#stats + 1] = { label = "Weapon Class", value = typeName, tone = "normal" }
                 end

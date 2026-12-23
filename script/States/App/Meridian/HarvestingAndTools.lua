@@ -17,6 +17,7 @@ return function(MeridianClass, D)
     local MiningBeam = D.MiningBeam
     local SalvageSites = D.SalvageSites
     local ResourceZones = D.ResourceZones
+    local Rifts = require("Modules.Exploration.Managers.Rifts")
     local WeaponSystem = D.WeaponSystem
     local PlayerCargo = D.PlayerCargo
     local PlayerFleet = D.PlayerFleet
@@ -84,6 +85,7 @@ local HarvestState = {
     SalvageCanister = "salvage_canister",
     Scoop           = "scoop",
     Collector       = "collector",
+    Harrow          = "harrow",
 }
 
 local HARVEST_TRANSITIONS = {
@@ -95,6 +97,7 @@ local HARVEST_TRANSITIONS = {
         [HarvestState.SalvageCanister] = true,
         [HarvestState.Scoop]           = true,
         [HarvestState.Collector]       = true,
+        [HarvestState.Harrow]          = true,
     },
     [HarvestState.Mining]          = { [HarvestState.Idle] = true },
     [HarvestState.Carving]         = { [HarvestState.Idle] = true },
@@ -105,6 +108,7 @@ local HARVEST_TRANSITIONS = {
     [HarvestState.SalvageCanister] = { [HarvestState.Idle] = true },
     [HarvestState.Scoop]           = { [HarvestState.Idle] = true },
     [HarvestState.Collector]       = { [HarvestState.Idle] = true },
+    [HarvestState.Harrow]          = { [HarvestState.Idle] = true },
 }
 
 ---@class (exact) HarvestJob
@@ -120,6 +124,7 @@ local HARVEST_TRANSITIONS = {
 ---@field hulk? SalvageHulk
 ---@field canister? LootCanister
 ---@field zone? ResourceZone
+---@field reverse? boolean a harrow run in reverse, closing the rift
 ---@field label? string
 ---@field cycle? number
 
@@ -177,6 +182,12 @@ end
 ---@return boolean
 function Meridian:isCollecting()
     return self:harvestState() == HarvestState.Collector
+end
+
+--- Active Rift Harrow job payload, or nil when none runs.
+---@return HarvestJob|nil
+function Meridian:harrowJobInfo()
+    return self:harvestState() == HarvestState.Harrow and self._harvestJob or nil
 end
 
 --- Active mining/carving/lance job payload, or nil when not mining.
@@ -1349,14 +1360,17 @@ function Meridian:updateSalvage(dt)
     SalvageSites:salvageCycle(self, hulk, def.tool.units or 1)
     local extracted = math.max(0, before - hulk.charges)
     job.gained = (job.gained or 0) + extracted
-    if extracted > 0 then FeedbackCue.emit("salvage_cycle") end
+    if extracted > 0 then
+        FeedbackCue.emit("salvage_cycle")
+        require("Modules.Constructs.Systems.ModuleTraits").onSalvage(self.playerShip, extracted)
+    end
     if hulk.charges < 1 then
         self:stopSalvage("Wreck stripped clean.", { 0.45, 0.95, 0.65 })
     end
 end
 
 ------------------------------------------------------------------------------
--- Gas Scooping & Cosmic Radiation Collection (ResourceZones.lua)
+-- Gas scooping, radiation collection (ResourceZones.lua) & rifts (Rifts.lua)
 ------------------------------------------------------------------------------
 
 ---@param kind string
@@ -1459,15 +1473,89 @@ function Meridian:stopCollector(why, color)
     self:stopAllHarvesting({ why = why, color = color })
 end
 
+--- Start or stop raking the rift the ship is at, or with `reverse` closing
+--- it.
+---@param mountId string?
+---@param reverse boolean|nil
+function Meridian:toggleHarrow(mountId, reverse)
+    local def, id = self:toolMountOfKind("harrow", mountId)
+    local label = (def and def.displayName) or "Rift Harrow"
+    local job = self:harrowJobInfo()
+    if job and (job.reverse == true) == (reverse == true) then
+        self:stopAllHarvesting({ why = label .. " lifted clear." })
+        return
+    end
+    if self.docked then
+        self:blocked("Undock first.")
+        return
+    end
+    if not def then
+        self:blocked("No Rift Harrow fitted.")
+        return
+    end
+    local zone = Rifts.at(self:shipPosition())
+    if not zone then
+        self:blocked("Fly up to a rift to use the " .. label .. ".")
+        return
+    end
+    if not self:beginHarvestState(HarvestState.Harrow, {
+        mountId = id,
+        zone = zone,
+        progress = 0,
+        label = label,
+        reverse = reverse == true,
+    }, reverse and "harrow reversed" or "harrow started") then
+        return
+    end
+    FeedbackCue.emit("harrow_engage")
+    self:notify(reverse and string.format("%s in reverse: closing %s.", label, zone.name)
+        or string.format("%s raking %s. The closer to the tear, the more it brings in, and the more it stirs.",
+            label, zone.name), zone.color)
+end
+
+--- A step of the running harrow.
+---@param job HarvestJob
+---@param dt number
+function Meridian:updateHarrow(job, dt)
+    local def = self:toolMountOfKind("harrow", job.mountId)
+    local label = (def and def.displayName) or job.label or "Rift Harrow"
+    local zone, depth = Rifts.at(self:shipPosition())
+    if not def then
+        self:stopAllHarvesting({ why = label .. " removed." })
+        return
+    elseif not zone then
+        self:stopAllHarvesting({ why = label .. " stopped: too far from the rift." })
+        return
+    end
+    job.zone = zone
+    ---@type number
+    local cycle = job.reverse and Rifts.closeTime(zone)
+        or (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
+    job.cycle = cycle
+    job.progress = (job.progress or 0) + dt
+    if job.progress < cycle then return end
+    job.progress = 0
+    if job.reverse then
+        Rifts.close(self, zone)
+        self:stopAllHarvesting()
+        return
+    end
+    local ok, took = Rifts.rake(self, zone, def.tool, depth)
+    job.gained = (job.gained or 0) + took
+    if took > 0 then FeedbackCue.emit("harrow_cycle") end
+    if not ok then self:stopAllHarvesting() end
+end
+
 ---@param dt number
 function Meridian:updateResourceHarvesting(dt)
     if not self:isTravelGame() then return end
     ResourceZones:update(self, dt)
+    Rifts.update(self, dt)
     require("Modules.Exploration.Managers.UnstableAnomalies"):update(self, dt)
     -- Too close to the star burns
     require("Modules.Exploration.Managers.StarHazard"):update(self, dt)
     if self:shouldAbortHarvesting() then
-        if self:isScooping() or self:isCollecting() then
+        if self:isScooping() or self:isCollecting() or self:harrowJobInfo() then
             self:stopAllHarvesting()
         end
         return
@@ -1478,8 +1566,10 @@ function Meridian:updateResourceHarvesting(dt)
     local shipPos = self:shipPosition()
     local rate = math.max(0.1, self:fitStat("miningRate", 1))
 
+    if state == HarvestState.Harrow then
+        self:updateHarrow(job, dt)
     -- Nebula Siphon job
-    if state == HarvestState.Scoop then
+    elseif state == HarvestState.Scoop then
         local def = self:toolMountOfKind("scoop", job.mountId)
         local label = (def and def.displayName) or job.label or "Nebula Siphon"
         local zone = ResourceZones:activeGasZone(shipPos)
@@ -1630,6 +1720,24 @@ function Meridian:harvestStatus()
             }
         end
         return nil
+    elseif state == HarvestState.Harrow then
+        local zone = job.zone
+        if zone then
+            local cyc = job.cycle or 1
+            local progress = job.progress or 0
+            return {
+                kind = "RIFT",
+                source = job.reverse and "Closing" or Rifts.state(self, zone),
+                item = zone.primaryItem or "Raw Remnant",
+                left = math.floor(zone.remaining),
+                sourceFrac = zone.remaining / math.max(1, zone.capacity),
+                cycle = math.min(1, progress / cyc),
+                remaining = math.max(0, cyc - progress),
+                gained = math.floor(job.gained or 0),
+                color = { 0.80, 0.66, 1.0 },
+            }
+        end
+        return nil
     elseif state == HarvestState.Scoop or state == HarvestState.Collector then
         local zone = job.zone
         if zone then
@@ -1764,6 +1872,15 @@ function Meridian:actionSlot(index)
             local running = state == HarvestState.Scoop and job ~= nil and job.mountId == where
             ---@type number
             local cyc = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
+            local progress = (running and job) and (job.progress or 0) or 0
+            return fillActionSlot(
+                self, index, ref, def.displayName, "tool", icon, true, running,
+                running and math.min(1, progress / cyc) or 0,
+                running and math.max(0, cyc - progress) or 0
+            )
+        elseif def.tool and def.tool.kind == "harrow" then
+            local running = state == HarvestState.Harrow and job ~= nil and job.mountId == where
+            local cyc = running and job and job.cycle or def.tool.cycle
             local progress = (running and job) and (job.progress or 0) or 0
             return fillActionSlot(
                 self, index, ref, def.displayName, "tool", icon, true, running,
@@ -1990,7 +2107,7 @@ function Meridian:weaponMounts()
             local groupOn = self.weaponGroupEnabled[gIdx] ~= false
             ---@type string
             local state
-            if not groupOn then
+            if not groupOn or turret.silenced then
                 state = "disabled"
             elseif firing then
                 state = "firing"
@@ -2183,6 +2300,10 @@ function Meridian:useAction(index)
             self:toggleScoop(where)
         elseif def and def.tool and def.tool.kind == "collector" then
             self:toggleCollector(where)
+        elseif def and def.tool and def.tool.kind == "harrow" then
+            -- (closing it, the same button stops)
+            local job = self:harrowJobInfo()
+            self:toggleHarrow(where, job and job.reverse)
         else
             self:toggleMining(where)
         end

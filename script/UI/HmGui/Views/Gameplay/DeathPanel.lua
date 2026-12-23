@@ -109,9 +109,13 @@ local function beginCard(dead, fade)
     ledger("WAITING", C.teal, string.format("%s at %s", dead.hullReplaced
         and string.format("Your insured %s", dead.newHull or "hull")
         or string.format("A basic %s", dead.newHull or "ship"), station), fade)
+    if (dead.sentHome or 0) > 0 then
+        ledger("SENT HOME", C.teal, string.format("%d unit%s of cargo, to your storage there", dead.sentHome,
+            dead.sentHome == 1 and "" or "s"), fade)
+    end
     if (dead.wreckItems or 0) > 0 then
-        ledger("WRECK", C.hostile, string.format("%d stack%s of cargo and fittings", dead.wreckItems,
-            dead.wreckItems == 1 and "" or "s"), fade)
+        ledger("WRECK", C.hostile, string.format("%d stack%s of %s", dead.wreckItems,
+            dead.wreckItems == 1 and "" or "s", dead.sentHome and "fittings" or "cargo and fittings"), fade)
     end
     if (dead.lostVouchers or 0) > 0 then
         ledger("LOST", C.hostile, string.format("%d bounty voucher%s", dead.lostVouchers,

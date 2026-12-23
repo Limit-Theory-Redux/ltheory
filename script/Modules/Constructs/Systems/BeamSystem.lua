@@ -8,8 +8,11 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local RenderingComponents = require("Modules.Rendering.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
+local ModuleTraits = require("Modules.Constructs.Systems.ModuleTraits")
 local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
 local WeaponClassData = require("Shared.Data.WeaponClassData")
+local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local ffi = require("ffi")
 
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
@@ -257,9 +260,45 @@ local function validateBeam(state, sourceBody, targetBody, sourcePosition, targe
         targetPoint)
 end
 
+--- A beam that grows (`ramp`): how many times its damage it does by now. Each
+--- mount keeps count from its first hit on a target; another target, or a gap
+--- of more than a missed shot, starts it over.
+---@param state WeaponBattery
+---@param beam WeaponBeam
+---@param target Entity
+---@param weapon WeaponDefinition
+---@return number
+local function rampScale(state, beam, target, weapon)
+    local ramp, rampTime = weapon.ramp, weapon.rampTime
+    if not ramp or not rampTime or rampTime <= 0 then return 1 end
+    local clock = state.beamClock or 0
+    state.beamRamps = state.beamRamps or {}
+    local held = state.beamRamps[beam.mountId]
+    if not held or held.target ~= target or clock - held.last > weapon.cooldown * 2.5 then
+        held = { target = target, since = clock, last = clock }
+        state.beamRamps[beam.mountId] = held
+    end
+    held.last = clock
+    return 1 + (ramp - 1) * math.min(1, (clock - held.since) / rampTime)
+end
+
+--- Cut the ship's engines while a gun that anchors it is firing.
+---@param state WeaponBattery
+local function holdStill(state)
+    local flight = state.ship and state.ship:isValid() and state.ship:get(ConstructComponents.ShipFlightControl)
+    if not flight then return end
+    local anchored = false
+    for _, beam in ipairs(state.beams) do
+        local weapon = beam.weaponId and WeaponRegistry:get(beam.weaponId)
+        if weapon and weapon.anchors then anchored = true end
+    end
+    flight.anchored = anchored or nil
+end
+
 ---@param state WeaponBattery
 ---@param dt number
 function BeamSystem:update(state, dt)
+    state.beamClock = (state.beamClock or 0) + dt
     ---@type table<Entity, boolean>
     local destroyedTargets = {}
     ---@type Entity[]
@@ -350,7 +389,12 @@ function BeamSystem:update(state, dt)
                 * playerVanguardDamageMult(sourceShip)
                 * (srcFlight and srcFlight.weaponOverclockDmg or 1.0)
                 * (tgtFlight and tgtFlight.damageBarrierMult or 1.0)
-            local rawDamage = component.damagePerSecond * damageDuration * (component._rpgMult or 1.0) * dmgScale
+                * (tgtFlight and tgtFlight.rooted or 1.0)
+                * FlightModifierHelper.curse(sourceShip)
+            local weapon = beam.weaponId and WeaponRegistry:get(beam.weaponId)
+            if weapon then dmgScale = dmgScale * rampScale(state, beam, target, weapon) end
+            local thrown = component.damagePerSecond * damageDuration * (component._rpgMult or 1.0) * dmgScale
+            local rawDamage = ModuleTraits.incoming(target, thrown, profile and profile.key)
             local hullDamage = rawDamage
             local absorbed = 0
             if defense then
@@ -361,6 +405,7 @@ function BeamSystem:update(state, dt)
             if hullDamage > 0 then
                 targetHealth:setCurrentHealth(targetHealth:getCurrentHealth() - hullDamage)
             end
+            ModuleTraits.struck(target, sourceShip, thrown)
             -- Who hit what, and whether this tick was the killing blow (CombatLog)
             if state.reportDamage then
                 state:reportDamage(target, rawDamage, hullDamage, targetHealth:isDestroyed(),
@@ -394,6 +439,7 @@ function BeamSystem:update(state, dt)
             state:removeBeam(index)
         end
     end
+    holdStill(state)
     if state.onTargetDestroyed then
         for _, target in ipairs(destroyedTargetOrder) do
             state:onTargetDestroyed(target)

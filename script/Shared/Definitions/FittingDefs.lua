@@ -31,8 +31,9 @@ local FIELDS = { "id", "name", "item", "slot", "description", "weapon", "size", 
 -- A module's size class (EVE's S/M/L/capital): it fits a hull of that class
 -- or bigger (Shared/Definitions/HullDefs.lua); a C module only a capital
 local CLASSES = { S = true, M = true, L = true, C = true }
-local TOOL_KINDS = { mining = true, moon = true, planet = true, salvage = true, scoop = true, collector = true, carve = true }
-local TOOL_FIELDS = { "kind", "cycle", "units" }
+local TOOL_KINDS = { mining = true, moon = true, planet = true, salvage = true, scoop = true, collector = true, carve = true,
+    harrow = true }
+local TOOL_FIELDS = { "kind", "cycle", "units", "wake" }
 local EFFECTS_FIELDS = { "add", "scale" }
 local ABILITY_FIELDS = { "key", "cooldown", "duration", "magnitude" }
 
@@ -129,6 +130,7 @@ for _, f in ipairs(Fields.of(file, "modules.toml"):subList("module", "module", F
                 kind = kind,
                 cycle = cycle,
                 units = units,
+                wake = tool:optNum("wake"),
             }
         else
             def.weaponId = Weapon.Type[f:oneOf("weapon", Weapon.Type)]

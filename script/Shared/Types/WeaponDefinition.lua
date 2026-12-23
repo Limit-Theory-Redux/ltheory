@@ -49,7 +49,10 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 ---@field capacityPolicy table<integer, { id: integer }>|nil
 ---@field ai WeaponAI
 ---@field effect ProjectileDefinition|BeamDefinition
----@field baseWeaponId integer|nil a generated weapon: the registry weapon it was made from
+---@field baseWeaponId integer|nil a generated weapon or a variant: the registry weapon it was made from
+---@field ramp number|nil a beam's damage grows to this many times over `rampTime` seconds on one target
+---@field rampTime number|nil
+---@field anchors boolean|nil the ship's engines cut out while it fires
 ---@field family string|nil a generated weapon's Enums.Weapon.Family
 ---@field variant string|nil a generated weapon's Enums.Weapon.Variant
 ---@field fingerprint string|nil a generated weapon's stats, as a key

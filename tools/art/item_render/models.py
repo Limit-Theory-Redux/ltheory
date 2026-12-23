@@ -1043,6 +1043,40 @@ def collector(seed, line=None, mk2=False):
     return scene([(panels, m), (hub, bm)], cam=(0, 1.5, 3.2))
 
 
+def rod(P, a, b, r):
+    """A round bar from a to b."""
+    ab = b - a
+    t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)[:, None]
+    return sphere(P - a - t * ab, r)
+
+
+def harrow(seed, line=None, mk2=False, rows=1):
+    """Long hooked tines on a yoke; `rows` 2 for the pair of them."""
+    bm, tm, _ = housing_mats(line, mk2)
+    M = rot('y', -38) @ rot('z', 14)
+    at = [0.0] if rows == 1 else [-0.17, 0.17]
+    xs = [-0.42, -0.21, 0.0, 0.21, 0.42]
+
+    def body(P):
+        Q = xf(P, M)
+        return smin(cyl(along_z(Q + c(0, 0, 0.62)), 0.17, 0.2, 0.05), box(Q + c(0, 0, 0.36), (0.13, 0.12, 0.14), 0.04), 0.05)
+
+    def yoke(P):
+        Q = xf(P, M)
+        return np.minimum.reduce([box(Q - c(0, y, -0.2), (0.52, 0.055, 0.06), 0.03) for y in at])
+
+    def tines(P):
+        Q = xf(P, M)
+        return np.minimum.reduce([f for y in at for x in xs for f in (
+            rod(Q, c(x, y, -0.18), c(x, y + 0.05, 0.52), 0.026),
+            rod(Q, c(x, y + 0.05, 0.52), c(x, y - 0.12, 0.70), 0.018))])
+
+    def tips(P):
+        Q = xf(P, M)
+        return np.minimum.reduce([sphere(Q - c(x, y + 0.05, 0.52), 0.036) for y in at for x in xs])
+    return scene([(body, bm), (yoke, metal(GUNMETAL, 0.3)), (tines, tm), (tips, glow((1.5, 0.9, 2.8), 1.2))], glow_=1.2)
+
+
 def thruster(seed, line=None, mk2=False, flame=(2.4, 1.1, 0.35), nozzles=1, big=False):
     """A bell nozzle (or a cluster) on a housing, its throat glowing."""
     bm, tm, gl = housing_mats(line, mk2)

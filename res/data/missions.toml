@@ -13,7 +13,8 @@ warnAt            = 90
 nemesisPostChance = 0.5
 time              = { base = 900, perTier = 180 }
 wander            = { interval = 300, chance = 0.35 }
-requisitionPrice  = { module = 4, weaponM = 6, weaponL = 10, weaponC = 16, tool = 4 }
+# (`named...`: a gun with a name of its own, not a Mk II)
+requisitionPrice  = { module = 4, moduleL = 14, keystone = 30, weaponM = 6, weaponL = 10, weaponC = 16, tool = 4, namedM = 9, namedL = 15, namedC = 24 }
 
 [bounties.revenge]
 minHostility = 2

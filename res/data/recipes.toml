@@ -461,7 +461,7 @@ duration = 300
 inputs = [
     { item = "Energy Cell", count = 2 },
     { item = "Glassiron", count = 1 },
-    { item = "Steel", count = 2 },
+    { item = "Gravewrought Steel", count = 1 },
 ]
 outputs = [
     { item = "Gravewrought Plating", count = 1 },
@@ -2884,17 +2884,15 @@ outputs = [
 
 [[recipe]]
 id = 187
-name = "Helium-3 Singularity Core"
+name = "Void Ember"
 class = "Factory"
-duration = 260
+duration = 360
 inputs = [
-    { item = "Energy Cell", count = 10 },
-    { item = "Helium", count = 10 },
-    { item = "Radioactive Isotopes", count = 3 },
+    { item = "Gatefire", count = 10 },
+    { item = "Refined Remnant", count = 1 },
 ]
 outputs = [
-    { item = "Helium-3 Singularity Core", count = 4 },
-    { item = "Radioactive Residue", count = 2 },
+    { item = "Void Ember", count = 2 },
 ]
 
 [[recipe]]
@@ -2958,4 +2956,990 @@ outputs = [
     { item = "Radioactive Residue", count = 4 },
 ]
 
-# The next free recipe id: 192
+[[recipe]]
+id = 192
+name = "Umbrite Fission Pile"
+class = "Powerplant"
+duration = 40
+inputs = [
+    { item = "Umbrite", count = 3 },
+    { item = "Water", count = 2 },
+]
+outputs = [
+    { item = "Energy Cell", count = 24 },
+    { item = "Radioactive Residue", count = 2 },
+]
+
+[[recipe]]
+id = 193
+name = "Rhenite Armor Alloy"
+class = "Refinery"
+duration = 110
+inputs = [
+    { item = "Rhenite", count = 3 },
+    { item = "Carbon", count = 3 },
+    { item = "Energy Cell", count = 5 },
+]
+outputs = [
+    { item = "Carbon-Titanium Alloy", count = 4 },
+]
+
+[[recipe]]
+id = 194
+name = "Metallic Hydrogen Injector Press"
+class = "Factory"
+duration = 100
+inputs = [
+    { item = "Metallic Hydrogen", count = 4 },
+    { item = "Polymer Composite", count = 4 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Plasma Injector", count = 5 },
+]
+
+[[recipe]]
+id = 195
+name = "Tenebrite Weaving"
+class = "Refinery"
+duration = 90
+inputs = [
+    { item = "Tenebrite", count = 3 },
+    { item = "Carbon", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Fullerene Nanoweave", count = 6 },
+]
+
+[[recipe]]
+id = 196
+name = "Saintglass Lens Grinding"
+class = "Factory"
+duration = 40
+inputs = [
+    { item = "Saintglass", count = 4 },
+    { item = "Silicon", count = 2 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Optics Matrix", count = 2 },
+]
+
+[[recipe]]
+id = 197
+name = "Marrowgold Coil Winding"
+class = "Factory"
+duration = 80
+inputs = [
+    { item = "Marrowgold", count = 4 },
+    { item = "Copper", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Superconductor Coil", count = 4 },
+]
+
+[[recipe]]
+id = 198
+name = "Ossuine Ceramic Firing"
+class = "Factory"
+duration = 75
+inputs = [
+    { item = "Ossuine", count = 8 },
+    { item = "Steel", count = 2 },
+    { item = "Energy Cell", count = 5 },
+]
+outputs = [
+    { item = "Reinforced Bulkhead", count = 2 },
+]
+
+[[recipe]]
+id = 199
+name = "Abyssal Wax Polymerization"
+class = "Refinery"
+duration = 35
+inputs = [
+    { item = "Abyssal Wax", count = 4 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Polymer Composite", count = 13 },
+]
+
+[[recipe]]
+id = 200
+name = "Censer Resin Rendering"
+class = "Refinery"
+duration = 40
+inputs = [
+    { item = "Censer Resin", count = 5 },
+    { item = "Energy Cell", count = 2 },
+]
+outputs = [
+    { item = "Polymer Composite", count = 8 },
+    { item = "Biomass", count = 10 },
+]
+
+[[recipe]]
+id = 201
+name = "Gallowstone Sintering"
+class = "Refinery"
+duration = 15
+inputs = [
+    { item = "Gallowstone", count = 4 },
+    { item = "Energy Cell", count = 1 },
+]
+outputs = [
+    { item = "Silicon", count = 2 },
+    { item = "Boron", count = 1 },
+    { item = "Industrial Waste", count = 4 },
+]
+
+[[recipe]]
+id = 202
+name = "Gravewrought Steel Quenching"
+class = "Refinery"
+duration = 35
+inputs = [
+    { item = "Duskiron", count = 4 },
+    { item = "Gallowstone", count = 4 },
+    { item = "Carbon", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Gravewrought Steel", count = 2 },
+    { item = "Anodized Slag", count = 1 },
+]
+
+[[recipe]]
+id = 203
+name = "Gravewrought Bulkhead Forging"
+class = "Factory"
+duration = 60
+inputs = [
+    { item = "Gravewrought Steel", count = 4 },
+    { item = "Carbon", count = 2 },
+    { item = "Micronite", count = 1 },
+    { item = "Energy Cell", count = 5 },
+]
+outputs = [
+    { item = "Reinforced Bulkhead", count = 2 },
+]
+
+[[recipe]]
+id = 204
+name = "Sapstone Capacitor Growth"
+class = "Factory"
+duration = 45
+inputs = [
+    { item = "Sapstone", count = 5 },
+    { item = "Lithium", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Capacitor Cell", count = 7 },
+]
+
+[[recipe]]
+id = 205
+name = "Cinderspar Injector Casting"
+class = "Factory"
+duration = 45
+inputs = [
+    { item = "Cinderspar", count = 5 },
+    { item = "Polymer Composite", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Plasma Injector", count = 2 },
+]
+
+[[recipe]]
+id = 206
+name = "Mournsilver Cupellation"
+class = "Refinery"
+duration = 45
+inputs = [
+    { item = "Mournsilver", count = 4 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Silver", count = 5 },
+    { item = "Optics Matrix", count = 1 },
+]
+
+[[recipe]]
+id = 207
+name = "Sintered Weave"
+class = "Factory"
+duration = 70
+inputs = [
+    { item = "Saintglass", count = 4 },
+    { item = "Mournsilver", count = 4 },
+    { item = "Energy Cell", count = 5 },
+]
+outputs = [
+    { item = "Sintered Weave", count = 2 },
+]
+
+[[recipe]]
+id = 208
+name = "Sintered Emitter Matrix Assembly"
+class = "Factory"
+duration = 75
+inputs = [
+    { item = "Sintered Weave", count = 2 },
+    { item = "Capacitor Cell", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Shield Emitter Matrix", count = 1 },
+    { item = "Industrial Waste", count = 4 },
+]
+
+[[recipe]]
+id = 209
+name = "Ichorite Gel Rendering"
+class = "Factory"
+duration = 90
+inputs = [
+    { item = "Ichorite", count = 3 },
+    { item = "Nitrogen", count = 6 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Aegis Flux Cartridge", count = 7 },
+]
+
+[[recipe]]
+id = 210
+name = "Nightglass Optics"
+class = "Factory"
+duration = 100
+inputs = [
+    { item = "Nightglass", count = 6 },
+    { item = "Boron", count = 3 },
+    { item = "Energy Cell", count = 5 },
+]
+outputs = [
+    { item = "Optics Matrix", count = 6 },
+]
+
+[[recipe]]
+id = 211
+name = "Starmarrow Lattice"
+class = "Factory"
+duration = 300
+inputs = [
+    { item = "Starmarrow", count = 4 },
+    { item = "Iridium", count = 2 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Quantum Core Lattice", count = 3 },
+    { item = "Radioactive Residue", count = 4 },
+]
+
+[[recipe]]
+id = 212
+name = "Miasmite Propellant"
+class = "Refinery"
+duration = 14
+inputs = [
+    { item = "Miasmite", count = 7 },
+    { item = "Energy Cell", count = 2 },
+]
+outputs = [
+    { item = "Cryo-Propellant", count = 2 },
+]
+
+[[recipe]]
+id = 213
+name = "Blackwater Coil Cooling"
+class = "Factory"
+duration = 55
+inputs = [
+    { item = "Blackwater", count = 5 },
+    { item = "Copper", count = 4 },
+    { item = "Silver", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Superconductor Coil", count = 3 },
+]
+
+[[recipe]]
+id = 214
+name = "Aether Lamp Sealing"
+class = "Factory"
+duration = 85
+inputs = [
+    { item = "Glowing Aether", count = 5 },
+    { item = "Glassiron", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Optics Matrix", count = 5 },
+]
+
+[[recipe]]
+id = 215
+name = "Wraithmist Spinning"
+class = "Refinery"
+duration = 50
+inputs = [
+    { item = "Wraithmist", count = 3 },
+    { item = "Carbon", count = 2 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Fullerene Nanoweave", count = 4 },
+]
+
+[[recipe]]
+id = 216
+name = "Palefire Injector Charging"
+class = "Factory"
+duration = 70
+inputs = [
+    { item = "Palefire", count = 3 },
+    { item = "Polymer Composite", count = 4 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Plasma Injector", count = 4 },
+]
+
+[[recipe]]
+id = 217
+name = "Gravemoss Culture"
+class = "Refinery"
+duration = 16
+inputs = [
+    { item = "Gravemoss", count = 4 },
+    { item = "Water", count = 1 },
+    { item = "Energy Cell", count = 1 },
+]
+outputs = [
+    { item = "Biomass", count = 4 },
+    { item = "Oxygen", count = 3 },
+]
+
+[[recipe]]
+id = 218
+name = "Weepvine Distillation"
+class = "Factory"
+duration = 90
+inputs = [
+    { item = "Weepvine", count = 5 },
+    { item = "Water", count = 4 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Combat Stims", count = 5 },
+]
+
+[[recipe]]
+id = 219
+name = "Hollow Amber Memory Cutting"
+class = "Factory"
+duration = 120
+inputs = [
+    { item = "Hollow Amber", count = 3 },
+    { item = "Gold", count = 2 },
+    { item = "Energy Cell", count = 5 },
+]
+outputs = [
+    { item = "Quantum Entangler", count = 9 },
+]
+
+[[recipe]]
+id = 220
+name = "Rimefrost Projector"
+class = "Factory"
+duration = 900
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Blackwater", count = 4 },
+    { item = "Glassiron", count = 2 },
+    { item = "Steel", count = 5 },
+    { item = "Optics Matrix", count = 1 },
+]
+outputs = [
+    { item = "Rimefrost Projector", count = 1 },
+    { item = "Industrial Waste", count = 45 },
+]
+
+[[recipe]]
+id = 221
+name = "Stormbreaker"
+class = "Factory"
+duration = 860
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Sapstone", count = 4 },
+    { item = "Capacitor Cell", count = 3 },
+    { item = "Steel", count = 5 },
+    { item = "Quantum Entangler", count = 1 },
+]
+outputs = [
+    { item = "Stormbreaker", count = 1 },
+    { item = "Industrial Waste", count = 60 },
+]
+
+[[recipe]]
+id = 222
+name = "Duskdrinker"
+class = "Factory"
+duration = 1500
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Nightglass", count = 3 },
+    { item = "Optics Matrix", count = 3 },
+    { item = "Steel", count = 5 },
+    { item = "Capacitor Cell", count = 3 },
+]
+outputs = [
+    { item = "Duskdrinker", count = 1 },
+    { item = "Industrial Waste", count = 60 },
+]
+
+[[recipe]]
+id = 223
+name = "Cinderlash"
+class = "Factory"
+duration = 1000
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Cinderspar", count = 6 },
+    { item = "Plasma Injector", count = 2 },
+    { item = "Steel", count = 4 },
+]
+outputs = [
+    { item = "Cinderlash", count = 1 },
+    { item = "Industrial Waste", count = 50 },
+]
+
+[[recipe]]
+id = 224
+name = "Emberswarm Pod"
+class = "Factory"
+duration = 860
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Miasmite", count = 12 },
+    { item = "Guidance Chip", count = 2 },
+    { item = "Aluminum", count = 6 },
+    { item = "Steel", count = 5 },
+]
+outputs = [
+    { item = "Emberswarm Pod", count = 1 },
+    { item = "Industrial Waste", count = 50 },
+]
+
+[[recipe]]
+id = 225
+name = "Ravenflight Launcher"
+class = "Factory"
+duration = 1150
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Miasmite", count = 16 },
+    { item = "Guidance Chip", count = 3 },
+    { item = "Gravewrought Steel", count = 3 },
+    { item = "Steel", count = 6 },
+]
+outputs = [
+    { item = "Ravenflight Launcher", count = 1 },
+    { item = "Industrial Waste", count = 60 },
+]
+
+[[recipe]]
+id = 226
+name = "Ribsplitter"
+class = "Factory"
+duration = 1900
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Rhenite", count = 3 },
+    { item = "Superconductor Coil", count = 3 },
+    { item = "Gravewrought Steel", count = 5 },
+    { item = "Steel", count = 8 },
+]
+outputs = [
+    { item = "Ribsplitter", count = 1 },
+    { item = "Industrial Waste", count = 220 },
+]
+
+[[recipe]]
+id = 227
+name = "Nail Driver"
+class = "Factory"
+duration = 2000
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Wolframite", count = 10 },
+    { item = "Superconductor Coil", count = 6 },
+    { item = "Capacitor Cell", count = 6 },
+    { item = "Gravewrought Steel", count = 6 },
+]
+outputs = [
+    { item = "Nail Driver", count = 1 },
+    { item = "Industrial Waste", count = 220 },
+]
+
+[[recipe]]
+id = 228
+name = "Nightmare Spur"
+class = "Factory"
+duration = 820
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Plasma Injector", count = 2 },
+    { item = "Gravewrought Steel", count = 4 },
+    { item = "Duskiron", count = 12 },
+]
+outputs = [
+    { item = "Nightmare Spur", count = 1 },
+    { item = "Industrial Waste", count = 30 },
+]
+
+[[recipe]]
+id = 229
+name = "Gravewalk Drive"
+class = "Factory"
+duration = 760
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Superconductor Coil", count = 2 },
+    { item = "Rhenite", count = 1 },
+    { item = "Gravewrought Steel", count = 2 },
+]
+outputs = [
+    { item = "Gravewalk Drive", count = 1 },
+    { item = "Industrial Waste", count = 30 },
+]
+
+[[recipe]]
+id = 230
+name = "Barrow Anchor"
+class = "Factory"
+duration = 1500
+inputs = [
+    { item = "Energy Cell", count = 14 },
+    { item = "Gravewrought Steel", count = 12 },
+    { item = "Superconductor Coil", count = 3 },
+    { item = "Gallowstone", count = 20 },
+]
+outputs = [
+    { item = "Barrow Anchor", count = 1 },
+    { item = "Industrial Waste", count = 60 },
+]
+
+[[recipe]]
+id = 231
+name = "Thornward"
+class = "Factory"
+duration = 1000
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Sapstone", count = 10 },
+    { item = "Capacitor Cell", count = 6 },
+    { item = "Gravewrought Steel", count = 3 },
+]
+outputs = [
+    { item = "Thornward", count = 1 },
+    { item = "Industrial Waste", count = 40 },
+]
+
+[[recipe]]
+id = 232
+name = "Bloodprice Covenant"
+class = "Factory"
+duration = 1100
+inputs = [
+    { item = "Energy Cell", count = 12 },
+    { item = "Capacitor Cell", count = 6 },
+    { item = "Ichorite", count = 3 },
+    { item = "Marrowgold", count = 2 },
+]
+outputs = [
+    { item = "Bloodprice Covenant", count = 1 },
+    { item = "Industrial Waste", count = 40 },
+]
+
+[[recipe]]
+id = 233
+name = "Penitent Plating"
+class = "Factory"
+duration = 1350
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Gravewrought Steel", count = 10 },
+    { item = "Marrowgold", count = 3 },
+    { item = "Titanite", count = 6 },
+]
+outputs = [
+    { item = "Penitent Plating", count = 1 },
+    { item = "Industrial Waste", count = 70 },
+]
+
+[[recipe]]
+id = 234
+name = "Ossuary Bulkheads"
+class = "Factory"
+duration = 1450
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Ossuine", count = 22 },
+    { item = "Gravewrought Steel", count = 7 },
+    { item = "Fullerene Nanoweave", count = 2 },
+]
+outputs = [
+    { item = "Ossuary Bulkheads", count = 1 },
+    { item = "Industrial Waste", count = 70 },
+]
+
+[[recipe]]
+id = 235
+name = "Baleful Eye"
+class = "Factory"
+duration = 2800
+inputs = [
+    { item = "Energy Cell", count = 40 },
+    { item = "Nightglass", count = 14 },
+    { item = "Optics Matrix", count = 8 },
+    { item = "Avionics & Sensor Suite", count = 3 },
+    { item = "Carbon-Titanium Alloy", count = 10 },
+]
+outputs = [
+    { item = "Baleful Eye", count = 1 },
+]
+
+[[recipe]]
+id = 236
+name = "Vow Engine"
+class = "Factory"
+duration = 11500
+inputs = [
+    { item = "Energy Cell", count = 100 },
+    { item = "Carbon-Titanium Alloy", count = 46 },
+    { item = "Optics Matrix", count = 20 },
+    { item = "Quantum Core Lattice", count = 11 },
+    { item = "Marrowgold", count = 30 },
+    { item = "Xeno Relics", count = 11 },
+]
+outputs = [
+    { item = "Vow Engine", count = 1 },
+]
+
+[[recipe]]
+id = 237
+name = "Hollow Crown"
+class = "Factory"
+duration = 12000
+inputs = [
+    { item = "Energy Cell", count = 100 },
+    { item = "Carbon-Titanium Alloy", count = 48 },
+    { item = "Shield Emitter Matrix", count = 7 },
+    { item = "Quantum Core Lattice", count = 11 },
+    { item = "Tenebrite", count = 12 },
+    { item = "Xeno Relics", count = 11 },
+]
+outputs = [
+    { item = "Hollow Crown", count = 1 },
+]
+
+[[recipe]]
+id = 238
+name = "Foundry Heart"
+class = "Factory"
+duration = 12600
+inputs = [
+    { item = "Energy Cell", count = 105 },
+    { item = "Carbon-Titanium Alloy", count = 50 },
+    { item = "Fusion Reactor Core", count = 11 },
+    { item = "Quantum Core Lattice", count = 11 },
+    { item = "Cinderspar", count = 60 },
+    { item = "Xeno Relics", count = 11 },
+]
+outputs = [
+    { item = "Foundry Heart", count = 1 },
+]
+
+[[recipe]]
+id = 239
+name = "Crowsight Array"
+class = "Factory"
+duration = 1000
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Optics Matrix", count = 2 },
+    { item = "Nightglass", count = 4 },
+    { item = "Duskiron", count = 10 },
+]
+outputs = [
+    { item = "Crowsight Array", count = 1 },
+    { item = "Industrial Waste", count = 30 },
+]
+
+[[recipe]]
+id = 240
+name = "Warpscent Tracker"
+class = "Factory"
+duration = 950
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Superconductor Coil", count = 2 },
+    { item = "Wraithmist", count = 4 },
+    { item = "Gravewrought Steel", count = 1 },
+]
+outputs = [
+    { item = "Warpscent Tracker", count = 1 },
+    { item = "Industrial Waste", count = 30 },
+]
+
+[[recipe]]
+id = 241
+name = "Silence Engine"
+class = "Factory"
+duration = 2900
+inputs = [
+    { item = "Energy Cell", count = 40 },
+    { item = "Nightglass", count = 16 },
+    { item = "Superconductor Coil", count = 10 },
+    { item = "Avionics & Sensor Suite", count = 3 },
+    { item = "Carbon-Titanium Alloy", count = 9 },
+]
+outputs = [
+    { item = "Silence Engine", count = 1 },
+]
+
+[[recipe]]
+id = 242
+name = "Conjoined Fate"
+class = "Factory"
+duration = 1550
+inputs = [
+    { item = "Energy Cell", count = 14 },
+    { item = "Superconductor Coil", count = 4 },
+    { item = "Gravewrought Steel", count = 6 },
+    { item = "Mournsilver", count = 6 },
+]
+outputs = [
+    { item = "Conjoined Fate", count = 1 },
+    { item = "Industrial Waste", count = 60 },
+]
+
+[[recipe]]
+id = 243
+name = "Censer Array"
+class = "Factory"
+duration = 850
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Censer Resin", count = 10 },
+    { item = "Capacitor Cell", count = 4 },
+    { item = "Marrowgold", count = 2 },
+]
+outputs = [
+    { item = "Censer Array", count = 1 },
+    { item = "Industrial Waste", count = 30 },
+]
+
+[[recipe]]
+id = 244
+name = "Vesper Bell"
+class = "Factory"
+duration = 900
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Mournsilver", count = 8 },
+    { item = "Optics Matrix", count = 2 },
+    { item = "Gravewrought Steel", count = 2 },
+]
+outputs = [
+    { item = "Vesper Bell", count = 1 },
+    { item = "Industrial Waste", count = 30 },
+]
+
+[[recipe]]
+id = 245
+name = "Dead Man's Covenant"
+class = "Factory"
+duration = 950
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Capacitor Cell", count = 7 },
+    { item = "Gravewrought Steel", count = 4 },
+    { item = "Gallowstone", count = 24 },
+]
+outputs = [
+    { item = "Dead Man's Covenant", count = 1 },
+    { item = "Industrial Waste", count = 30 },
+]
+
+[[recipe]]
+id = 246
+name = "Runed Lattice"
+class = "Factory"
+duration = 420
+inputs = [
+    { item = "Voidpearl", count = 1 },
+    { item = "Marrowgold", count = 2 },
+    { item = "Silicon", count = 6 },
+]
+outputs = [
+    { item = "Runed Lattice", count = 2 },
+]
+
+[[recipe]]
+id = 247
+name = "Rift Harrow"
+class = "Factory"
+duration = 760
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Wolframite", count = 24 },
+    { item = "Gravewrought Steel", count = 4 },
+    { item = "Quantum Entangler", count = 1 },
+    { item = "Gold", count = 2 },
+]
+outputs = [
+    { item = "Rift Harrow", count = 1 },
+    { item = "Industrial Waste", count = 60 },
+]
+
+[[recipe]]
+id = 248
+name = "Twinned Harrow"
+class = "Factory"
+duration = 2200
+inputs = [
+    { item = "Energy Cell", count = 30 },
+    { item = "Wolframite", count = 60 },
+    { item = "Gravewrought Steel", count = 24 },
+    { item = "Runed Lattice", count = 4 },
+    { item = "Avionics & Sensor Suite", count = 1 },
+]
+outputs = [
+    { item = "Twinned Harrow", count = 1 },
+]
+
+[[recipe]]
+id = 249
+name = "Shrouded Hold"
+class = "Factory"
+duration = 950
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Gravewrought Steel", count = 6 },
+    { item = "Nightglass", count = 3 },
+    { item = "Sintered Weave", count = 1 },
+]
+outputs = [
+    { item = "Shrouded Hold", count = 1 },
+    { item = "Industrial Waste", count = 30 },
+]
+
+[[recipe]]
+id = 250
+name = "Rift Flux Spectrometer"
+class = "Factory"
+duration = 1300
+inputs = [
+    { item = "Energy Cell", count = 14 },
+    { item = "Optics Matrix", count = 2 },
+    { item = "Mournsilver", count = 8 },
+    { item = "Runed Lattice", count = 1 },
+]
+outputs = [
+    { item = "Rift Flux Spectrometer", count = 1 },
+    { item = "Industrial Waste", count = 30 },
+]
+
+[[recipe]]
+id = 251
+name = "Overdue Clock"
+class = "Factory"
+duration = 8400
+inputs = [
+    { item = "Energy Cell", count = 60 },
+    { item = "Stilled Hour", count = 24 },
+    { item = "Runed Lattice", count = 14 },
+    { item = "Quantum Core Lattice", count = 2 },
+    { item = "Higgs Condensate", count = 10 },
+]
+outputs = [
+    { item = "Overdue Clock", count = 1 },
+]
+
+[[recipe]]
+id = 252
+name = "Gatefire"
+class = "Factory"
+duration = 360
+inputs = [
+    { item = "Refined Remnant", count = 1 },
+    { item = "Energy Cell", count = 10 },
+    { item = "Hydrogen", count = 20 },
+]
+outputs = [
+    { item = "Gatefire", count = 20 },
+]
+
+[[recipe]]
+id = 253
+name = "Hallowed Remnant"
+class = "Factory"
+duration = 200
+inputs = [
+    { item = "Refined Remnant", count = 1 },
+    { item = "Censer Resin", count = 1 },
+]
+outputs = [
+    { item = "Hallowed Remnant", count = 1 },
+]
+
+[[recipe]]
+id = 254
+name = "Hallowed Ember"
+class = "Factory"
+duration = 450
+inputs = [
+    { item = "Gatefire", count = 10 },
+    { item = "Hallowed Remnant", count = 1 },
+]
+outputs = [
+    { item = "Hallowed Ember", count = 2 },
+]
+
+[[recipe]]
+id = 255
+name = "Quieting Draught"
+class = "Factory"
+duration = 120
+inputs = [
+    { item = "Weepvine", count = 3 },
+    { item = "Stillwater", count = 4 },
+]
+outputs = [
+    { item = "Quieting Draught", count = 3 },
+]
+
+[[recipe]]
+id = 256
+name = "Navigator's Cradle"
+class = "Factory"
+duration = 1500
+inputs = [
+    { item = "Sintered Weave", count = 7 },
+    { item = "Runed Lattice", count = 2 },
+    { item = "Mournsilver", count = 8 },
+]
+outputs = [
+    { item = "Navigator's Cradle", count = 1 },
+]
+
+# The next free recipe id: 257

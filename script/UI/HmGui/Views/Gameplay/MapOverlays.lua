@@ -24,6 +24,9 @@ local Factions            = require("Modules.NPC.Factions")
 local SystemSurveyLog     = require("Modules.Exploration.Managers.SystemSurveyLog")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local GalaxyMap           = require("Modules.Navigation.Systems.GalaxyMap")
+local Gatefire            = require("Modules.Navigation.Managers.Gatefire")
+local Navigators          = require("Modules.Navigation.Managers.Navigators")
+local PlayerWallet        = require("Modules.Economy.Managers.PlayerWallet")
 local E                   = require("UI.HmGui.Styles.EdgeStyle")
 local C                   = E.color
 
@@ -747,6 +750,15 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
             if worstLevel and worstLevel.name and #route > 1 then
                 kvRow("Worst stop", worstLevel.name, w, worstLevel.color and E.rgb(worstLevel.color, 1) or C.text)
             end
+            -- What the gates on the way ask of the ship you fly
+            local pilot = Meridian
+            local tolls, refusedAt = Gatefire.routeTolls(state.currentId, route,
+                pilot and pilot.playerHullClass and pilot:playerHullClass() or nil, Navigators.licensed())
+            kvRow("Tolls", tolls > 0 and PlayerWallet.format(tolls) or "None", w)
+            if refusedAt and systems[refusedAt] then
+                E.cell("The gate at " .. systems[refusedAt].name .. " won't take you now", w, E.font(12), C.gold,
+                    AlignHorizontal.Left)
+            end
         end
         kvRow("Gate links", tostring(#system.links), w)
 
@@ -816,7 +828,6 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
     end
     if canClaim then
         local PlayerFaction = require("Modules.NPC.PlayerFaction")
-        local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
         local claimLbl = string.format("CLAIM SYSTEM  (%s)", PlayerWallet.format(PlayerFaction:claimCost(id)))
         Gui:beginStackContainer()
         Gui:setFixedWidth(innerW)

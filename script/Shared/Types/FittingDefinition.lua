@@ -50,7 +50,7 @@ local fittingClass = Class("FittingDefinition")
 ---@field weaponId integer|nil the weapon it mounts (Enums.Weapon.Type)
 ---@field effects { add?: table<string, number>, scale?: table<string, number> }|nil
 ---@field ability FittingAbility|nil
----@field tool { kind: string, cycle: number, units: integer }|nil a mounted tool (not a gun)
+---@field tool ToolSpec|nil a mounted tool (not a gun)
 ---@field prize boolean|nil
 ---@field blackMarket boolean|nil
 ---@field line string|nil faction gear: its line (Config.game.factionGear.lines)
@@ -96,8 +96,38 @@ FittingDefinition.Stat = {
     WeaponRange = "weaponRange",       -- scale: weapon optimal & falloff range multiplier
     ShieldResist = "shieldResist",     -- add: flat shield damage resistance (0..0.65)
     WarpSpool = "warpSpool",           -- scale: jump gate / jump drive spool speed multiplier
+    Cradle = "cradle",                 -- add: how much faster jumps spool with a navigator aboard
+    -- What a module does beyond a plain stat (Modules/Constructs/Systems/ModuleTraits.lua)
+    HullThrust = "hullThrust",         -- add: thrust gained as the hull fails, all of it at no hull
+    WellThrust = "wellThrust",         -- add: thrust gained in a gravity well, all of it at the bottom
+    ExposedArmor = "exposedArmor",     -- add: armor on top while the shield is down
+    LearnedResist = "learnedResist",   -- add: most resistance to whatever weapon keeps hitting
+    Thorns = "thorns",                 -- add: share of a hit returned to an attacker within 25 km
+    Mournveil = "mournveil",           -- add: above 0, swallows one huge hit and then goes dark
+    SalvageHull = "salvageHull",       -- add: share of the hull repaired by each unit salvaged
+    KillShield = "killShield",         -- add: share of the shield a kill restores
+    Warhorn = "warhorn",               -- add: tracking allies nearby gain for a while after a kill
+    ShieldLoan = "shieldLoan",         -- add: above 0, escorts nearby draw on this ship's shield
+    Vow = "vow",                       -- add: above 0, only the largest gun fires
+    -- What it does to who sees whom, and to a ship's last moments (Modules/Constructs/Systems/Deception.lua)
+    LastStand = "lastStand",           -- add: above 0, survives one killing blow between stations
+    Crowsight = "crowsight",           -- add: above 0, wrecks and ships that are fighting show system-wide
+    Warpscent = "warpscent",           -- add: above 0, follows a locked ship through warp
+    Dread = "dread",                   -- add: above 0, weaker enemies may run once hurt
+    Ledger = "ledger",                 -- add: above 0, reads the locked ship's cargo worth and bounty
+    Hush = "hush",                     -- add: above 0, no distress call nearby gets out
+    Covenant = "covenant",             -- add: share of the cargo sent home when the ship is lost
+    RiftSight = "riftSight",           -- add: above 0, reads rifts closely and charts them from further off
+    ShroudedHold = "shroudedHold",     -- add: above 0, Raw Remnant aboard doesn't crumble in gravity
     FleetAura = "fleetAura",           -- add: passive combat bonus aura for nearby player fleet (0..0.5)
 }
+
+--- What a mounted tool does (modules.toml `tool`).
+---@class (exact) ToolSpec
+---@field kind string
+---@field cycle number seconds a pass takes
+---@field units integer taken each pass
+---@field wake number|nil a harrow: how much it stirs a rift, next to the Rift Harrow
 
 ---@class (exact) FittingDefinitionArgs
 ---@field id integer
@@ -111,7 +141,7 @@ FittingDefinition.Stat = {
 ---@field weaponId? integer
 ---@field effects? { add?: table<string, number>, scale?: table<string, number> }
 ---@field ability? FittingAbility
----@field tool? { kind: string, cycle: number, units: integer }
+---@field tool? ToolSpec
 ---@field prize? boolean
 ---@field blackMarket? boolean
 ---@field line? string
@@ -197,6 +227,7 @@ FittingDefinition.STATS = {
     { key = "thrust",            label = "Thrust" },
     { key = "turn",              label = "Turn Rate" },
     { key = "warpSpool",         label = "Warp Spool" },
+    { key = "cradle",            label = "Jump Spool, Navigator Aboard", percent = true },
     { key = "cargoMass",         label = "Cargo Hold",     unit = " m³", thousands = true },
     { key = "hiddenCargo",       label = "Hidden Hold",    unit = " m³", thousands = true },
     { key = "miningRate",        label = "Mining Speed" },
@@ -206,6 +237,15 @@ FittingDefinition.STATS = {
     { key = "marketReach",       label = "Market Reach",   unit = " jumps" },
     { key = "jumpRange",         label = "Jump Range",     percent = true, unit = " of galaxy radius" },
     { key = "fleetAura",         label = "Fleet Aura",     percent = true },
+    { key = "hullThrust",        label = "Thrust as Hull Fails",    percent = true },
+    { key = "wellThrust",        label = "Thrust Near Planets",     percent = true },
+    { key = "exposedArmor",      label = "Armor, Shield Down" },
+    { key = "learnedResist",     label = "Learned Resistance",      percent = true },
+    { key = "thorns",            label = "Damage Returned",         percent = true },
+    { key = "salvageHull",       label = "Hull per Salvage",        percent = true },
+    { key = "killShield",        label = "Shield per Kill",         percent = true },
+    { key = "warhorn",           label = "Allied Tracking on Kill", percent = true },
+    { key = "covenant",          label = "Cargo Saved on Loss",     percent = true },
 }
 
 --- Active abilities: their name, and what one use does from its magnitude
@@ -330,6 +370,95 @@ FittingDefinition.ABILITIES = {
             return string.format("engages stealth cloak (+%gs charge)", a.duration or 15)
         end,
     },
+    barrowAnchor = {
+        name = "Barrow Anchor",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("-%d%% damage taken for %gs, engines cut", math.floor((a.magnitude or 0) * 100 + 0.5), a.duration or 0)
+        end,
+    },
+    bloodprice = {
+        name = "Bloodprice",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("trades %d%% of the shield for twice that share of the capacitor", math.floor((a.magnitude or 0) * 100 + 0.5))
+        end,
+    },
+    balefulEye = {
+        name = "Baleful Eye",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("-%d%% target gun damage for %gs", math.floor((a.magnitude or 0) * 100 + 0.5), a.duration or 0)
+        end,
+    },
+    overdueClock = {
+        name = "Overdue Clock",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("shield and hull as they were %gs ago", a.magnitude or 0)
+        end,
+    },
+    foundryHeart = {
+        name = "Foundry Heart",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("burns ore for %d%% of hull and a full capacitor", math.floor((a.magnitude or 0) * 100 + 0.5))
+        end,
+    },
+    falseFace = {
+        name = "Falseface Beacon",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("passes for another ship for %gs, or until you fire", a.duration or 0)
+        end,
+    },
+    silence = {
+        name = "Silence Engine",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("halves every sensor within 60 km for %gs, yours too", a.duration or 0)
+        end,
+    },
+    conjoinedFate = {
+        name = "Conjoined Fate",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("neither you nor the target can warp for %gs", a.duration or 0)
+        end,
+    },
+    censer = {
+        name = "Censer Array",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("burns 1 Censer Resin: seen from %d%% less far for %gs", math.floor((a.magnitude or 0) * 100 + 0.5), a.duration or 0)
+        end,
+    },
+    vesperBell = {
+        name = "Vesper Bell",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("names every ship within 300 km for %gs, and is heard by them", a.magnitude or 0)
+        end,
+    },
+    cuttingStill = {
+        name = "Cutting Still",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("cuts 3 Raw Remnant and 3 Anodized Slag into 4 Cut Remnant, %d%% chance to go wrong",
+                math.floor((a.magnitude or 0) * 100 + 0.5))
+        end,
+    },
     onboardRefine = {
         name = "Onboard Refinery",
         ---@param a { magnitude?: number, duration?: number }
@@ -359,6 +488,11 @@ end
 ---@field label string
 ---@field value string
 ---@field tone "good"|"warn"|"normal" better, worse, or neither
+
+--- Stats that are on or off (`FittingDefinition.Stat`)
+---@type table<string, boolean>
+local SWITCHES = { mournveil = true, shieldLoan = true, vow = true, lastStand = true, crowsight = true,
+    warpscent = true, dread = true, ledger = true, hush = true, riftSight = true, shroudedHold = true }
 
 --- What this fitting does, one line per attribute, for tooltips and the
 --- refit screen: its stat changes (a scale as a percentage), the ability
@@ -404,8 +538,11 @@ function FittingDefinition:attributes()
         table.sort(keys)
         for _, k in ipairs(keys) do
             local v = t[k]
-            out[#out + 1] = { label = k, value = kind == "add" and string.format("%+g", v)
-                or string.format("×%.2f", v), tone = "normal" }
+            -- (a switch, not an amount: the description says what it does)
+            if not SWITCHES[k] then
+                out[#out + 1] = { label = k, value = kind == "add" and string.format("%+g", v)
+                    or string.format("×%.2f", v), tone = "normal" }
+            end
         end
     end
     local ability = self.ability

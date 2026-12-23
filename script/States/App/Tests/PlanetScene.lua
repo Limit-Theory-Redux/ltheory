@@ -344,7 +344,7 @@ function PlanetScene:createMoons(seed, numMoons)
 
         -- Moon
         local mesh = Primitive.IcoSphere(5)
-        local recipe = PlanetRecipes.moon(moonRNG:choose({ "Titanite", "Neodymite", "Cryonite", "Helium-3" }), moonRNG)
+        local recipe = PlanetRecipes.moon(moonRNG:choose({ "Titanite", "Neodymite", "Cryonite", "Helium-3", "Mournsilver" }), moonRNG)
         local matPlanet = Materials.PlanetBaked:instance()
         PlanetMaterials.baked(matPlanet, nil, PlanetBake.bake(recipe, moonRNG, 1024), recipe.look, 1.03, true)
 

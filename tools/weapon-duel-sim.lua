@@ -145,6 +145,7 @@ local DUEL_ABILITIES = {
 ---@field totalDmg number
 ---@field attackAction NpcAttack|nil
 ---@field npcRecord NpcRecord|nil
+---@field rampFrom number|nil when a growing beam first hit
 
 ---@class (exact) FleetShipState
 ---@field entity Entity
@@ -185,6 +186,17 @@ local WEAPON_CATALOG_RAW = {
     { key = "MissileTorpedo", short = "Torp",   size = "l", enumId = Enums.Weapon.Type.MissileTorpedo },
     { key = "CapitalBeam",    short = "Sunspr", size = "c", enumId = Enums.Weapon.Type.CapitalBeam },
 }
+-- --guns: the guns made from those (weapons.toml [variants]) as well
+for i = 1, #arg do
+    if arg[i] == "--guns" then
+        for _, v in ipairs(WeaponClassData.variants()) do
+            local def = assert(WeaponRegistry:get(v.id))
+            WEAPON_CATALOG_RAW[#WEAPON_CATALOG_RAW + 1] = {
+                key = def.name:gsub("[^%w]", ""), short = def.name:gsub("[^%a]", ""):sub(1, 6),
+                size = assert(def.mountSizeClass), enumId = v.id }
+        end
+    end
+end
 ---@type DuelWeaponEntry[]
 local WEAPON_CATALOG = {}
 
@@ -529,6 +541,11 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU, opts
             if hit then
                 att.hits = att.hits + 1
                 local raw = att.wep.shotDamage * mult * overclockMult
+                local ramp, rampTime = att.wep.def.ramp, att.wep.def.rampTime
+                if ramp and rampTime then -- a beam that grows on one target (BeamSystem)
+                    att.rampFrom = att.rampFrom or t
+                    raw = raw * (1 + (ramp - 1) * math.min(1, (t - att.rampFrom) / rampTime))
+                end
                 if travelDelay > 0 then
                     pendingShots[#pendingShots + 1] = {
                         impactTime = t + travelDelay,

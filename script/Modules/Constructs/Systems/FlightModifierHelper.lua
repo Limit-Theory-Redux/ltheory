@@ -6,6 +6,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 --- Allocation-free: safe to invoke every tick for every active ship.
 ---@class (exact) FlightModifierHelper
 ---@field abilitySpeedMultiplier fun(shipEntity: Entity|nil, now?: number): number
+---@field curse fun(ship: Entity|nil): number
 local FlightModifierHelper = {}
 
 local BRACE_SPEED_MULT = 0.85
@@ -14,6 +15,8 @@ local BRACE_SPEED_MULT = 0.85
 ---   - `gravTetherScale` (expired and cleared once `now > gravTetherUntil`)
 ---   - `damageBarrierMult` brace slowdown (`0.85`)
 ---   - `abilityThrustScale` (e.g., afterburner boost)
+---   - `anchored` (0: a Worldscar Lance cuts the engines while it fires)
+---   - `rooted` (0: a Barrow Anchor is down)
 ---
 --- Returns `1` when `shipEntity` is nil or has no `ShipFlightControl`.
 ---@param shipEntity Entity|nil
@@ -23,6 +26,7 @@ function FlightModifierHelper.abilitySpeedMultiplier(shipEntity, now)
     if not shipEntity then return 1 end
     local flightCtrl = shipEntity:get(ConstructComponents.ShipFlightControl)
     if not flightCtrl then return 1 end
+    if flightCtrl.anchored or flightCtrl.rooted then return 0 end
     local tether = 1
     if flightCtrl.gravTetherScale then
         local currentTime = now
@@ -38,6 +42,20 @@ function FlightModifierHelper.abilitySpeedMultiplier(shipEntity, now)
     end
     local brace = flightCtrl.damageBarrierMult and BRACE_SPEED_MULT or 1
     return (flightCtrl.abilityThrustScale or 1) * tether * brace
+end
+
+--- What a Baleful Eye leaves of a ship's gun damage (1 with none on it).
+---@param ship Entity|nil
+---@return number
+function FlightModifierHelper.curse(ship)
+    local flightCtrl = ship and ship.get and ship:get(ConstructComponents.ShipFlightControl)
+    if not flightCtrl or not flightCtrl.curseMult then return 1 end
+    if Engine:getTime() > (flightCtrl.curseUntil or 0) then
+        flightCtrl.curseMult = nil
+        flightCtrl.curseUntil = nil
+        return 1
+    end
+    return flightCtrl.curseMult
 end
 
 return FlightModifierHelper

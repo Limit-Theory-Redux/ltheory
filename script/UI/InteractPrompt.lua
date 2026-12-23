@@ -104,7 +104,7 @@ function InteractPrompt.draw(game, w, h)
         x, y = w / 2, h * 0.84
     else
         -- Under the thing's own marker (its icon, name and distance)
-        y = y + 34 * s
+        y = y + (34 + (it.drop or 0)) * s
     end
 
     local alpha = (it.enabled == false and it.kind ~= "spooling") and 0.6 or 1

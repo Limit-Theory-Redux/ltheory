@@ -224,17 +224,43 @@ Config.game = {
 
     -- The jump drive (a capital's C module, res/data/modules.toml): from the
     -- galaxy map, to any system within its reach (the fit's jumpRange, in
-    -- shares of the galaxy's radius), gate or no gate. It charges for
-    -- `spoolTime` seconds (docking calls it off), burns `fuelPerRadius` of
-    -- the fuel item per galaxy radius jumped (at least `minFuel`) from the
-    -- hold, and needs `cooldown` seconds before it can jump again. The ship
-    -- arrives in the system's open space, not at a gate.
+    -- shares of the galaxy's radius), gate or no gate, with a navigator
+    -- aboard (`navigators` below). It charges for `spoolTime` seconds
+    -- (docking calls it off) and burns one of the `embers` in the hold, the
+    -- first of them there is; the navigator then rests for `cooldown`
+    -- seconds, times the ember's `rest`, and times `restless` more unless
+    -- they drink a `draught` before the crossing. `tear`: the chance that
+    -- the ember leaves a rift where the ship was, which stays open for
+    -- `tearLasts` seconds. The ship arrives in the system's open space, not
+    -- at a gate.
     jumpDrive = {
         spoolTime     = 10,
         cooldown      = 120,
-        fuelItem      = "Helium-3 Singularity Core",
-        fuelPerRadius = 18,   -- [ratio]
-        minFuel       = 2,
+        embers = {
+            { item = "Hallowed Ember", rest = 0.5, tear = 0 },
+            { item = "Void Ember",     rest = 1,   tear = 0 },
+            { item = "Cut Ember",      rest = 1,   tear = 0.3 },
+        },
+        draught       = "Quieting Draught",
+        restless      = 2.5,
+        tearLasts     = 5400,
+    },
+
+    -- Licensed navigators (Modules/Navigation/Managers/Navigators.lua), leased
+    -- from the Vesperate at lawful stations: `fee` once and `perHour` after,
+    -- how fast they take a ship into a jump (`spool`) and how long they rest
+    -- after one (`rest`). With one aboard, gate tolls are cut by `tollCut`,
+    -- and a guttering gate takes a capital ship for `passage` credits. One
+    -- lost with the ship is replaced after `insuredWait` seconds.
+    navigators = {
+        grades = {
+            { rank = "Second Hand", text = "Steady, and slow to wake", fee = 12000, perHour = 1500, spool = 1, rest = 1 },
+            { rank = "Helm", text = "Quick into a jump, soon ready for the next", fee = 40000, perHour = 4000,
+                spool = 1.25, rest = 0.6 },
+        },
+        tollCut     = 0.25,
+        passage     = 5000,
+        insuredWait = 1200,
     },
 
     -- Jump gates in the played system, one per link of its node.
@@ -559,7 +585,7 @@ Config.game = {
         -- Seconds the anchor takes to let go once the lance stops: until
         -- then the ship stays held, nose on the body
         releaseSeconds = 4.0,
-        minerals = { "Helium-3", "Cryonite", "Titanite", "Neodymite" },
+        minerals = { "Helium-3", "Cryonite", "Titanite", "Neodymite", "Mournsilver" },
         -- A realm holding at least `minRealmSystems` systems runs one moon
         -- mining operation in its capital (Modules/Economy/Managers/LunarOps.lua):
         -- a Bakunawa anchored off a moon there, and the capital's trade hub
@@ -576,6 +602,64 @@ Config.game = {
         },
     },
 
+    -- What gates burn (Modules/Navigation/Managers/Gatefire.lua). A gate's
+    -- tank holds `tank` units; it burns `burnPerHour` all the time and
+    -- `perPassage` for each ship, by hull class. Under `guttering` of a tank
+    -- it gutters; empty, it is down to its embers: `emberTraffic` of the
+    -- freight still moves, and large ships queue for `queue` seconds.
+    gatefire = {
+        tank         = 120,
+        burnPerHour  = 5,
+        perPassage   = { S = 0.05, M = 0.1, L = 0.25, C = 2.5 },
+        guttering    = 0.3,
+        emberTraffic = 0.25,
+        queue        = 40,
+        -- Credits a passage, by hull class; `gutteringToll` times that when
+        -- the gate is not bright, and capital ships are refused then
+        toll          = { S = 0, M = 100, L = 400, C = 2500 },
+        gutteringToll = 2,
+        -- The most the Vesperate gets into one tank in an hour, and how
+        -- often the live system's gates are seen to, seconds (long enough
+        -- for a whole unit)
+        fillPerHour  = 40,
+        tick         = 100,
+        -- The share of an attacker's border pressure that comes through a
+        -- gate in each state
+        war = { bright = 1, guttering = 0.6, ember = 0.4, dark = 0 },
+        -- A station's fuel contract: what it pays over the price, and the
+        -- most units it asks for
+        contract = { premium = { 1.6, 2.2 }, units = 60 },
+        -- The chance that a hauler with remnant or gatefire is robbed on the
+        -- way, by the hostility of the system it runs for (off-screen)
+        convoyLoss = { 0, 0, 0.04, 0.08, 0.15, 0.25 },
+        -- Raids on gates between systems at war (GateRaids): seconds between
+        -- them, the share of a tank left in a drained one, and how often one
+        -- is put out instead, and for how long
+        raids = {
+            every      = { 7200, 10800 },
+            drainTo    = 0.1,
+            darkChance = 0.3,
+            darkFor    = { 1800, 5400 },
+            relight    = { units = 20, pay = 12000 },
+        },
+    },
+
+    -- Remnant in the economy (Modules/Economy/Managers/RemnantOps.lua). A
+    -- system whose rifts hold at least `minUnits` between them refines Raw
+    -- Remnant at its trade hub, and its miners rake the rifts for it. The
+    -- crust of a rift grows back by `regrowPerHour` of all it can hold. A
+    -- miner takes `timePerUnit` seconds a unit, leaves `keepShare` of the
+    -- crust where it is, only sets out for `minLoad` units or more, and
+    -- keeps away from a rift stirred past `leaveAt` (0..1).
+    remnant = {
+        minUnits      = 10,
+        regrowPerHour = 0.5,
+        timePerUnit   = 12.0,
+        keepShare     = 0.35,
+        minLoad       = 2,
+        leaveAt       = 0.6,
+    },
+
     -- Planets (Modules/CelestialObjects/Managers/Planets.lua): one deposit
     -- each, by the planet's type (res/data/ores.toml [composition.planet_*]).
     -- Only a Planetary Lance (tool kind "planet") on a hull with a planet
@@ -588,7 +672,11 @@ Config.game = {
         units      = 2400,  -- units a planet's deposit holds untouched
         regrowPerSecond = 0.25,
         lanceRange = Units.km(4000),
-        minerals   = { "Diamond", "Resonant Quartz", "Lumen Spore" },
+        minerals   = {
+            "Diamond", "Resonant Quartz", "Lumen Spore", "Umbrite", "Metallic Hydrogen",
+            "Saintglass", "Marrowgold", "Abyssal Wax", "Censer Resin", "Sapstone", "Cinderspar",
+            "Ichorite", "Nightglass", "Blackwater", "Palefire", "Weepvine", "Hollow Amber",
+        },
     },
 
     -- Credits (Modules/Economy/Managers/PlayerWallet.lua): bounties and repairs.
@@ -633,6 +721,11 @@ Config.game = {
         budget             = { 12000, 28000 },
         maxLines           = 8,
         maxLineBudgetShare = 0.5,
+        -- Never carried between systems (it crumbles on the way)
+        homeOnly           = { "Raw Remnant" },
+        -- Only from a neighbouring system with some to spare: the markets
+        -- beyond the galaxy have none
+        neighboursOnly     = { "Refined Remnant", "Gatefire" },
     },
 
     -- What the goods are for (Modules/Economy/Managers/Demand.lua). Every
@@ -930,13 +1023,14 @@ Config.game = {
         contrabandBuy  = 1.0,
         contrabandMinSpread = 0.10,
         -- Contraband items fences stock for sale (Xeno Relics remain contraband for scans/buybacks only)
-        contrabandForSale = { "Combat Stims", "Unlicensed Arms", "Cut Remnant" },
+        contrabandForSale = { "Combat Stims", "Unlicensed Arms", "Cut Remnant", "Cut Ember" },
         -- Deterministic per-system, per-item contraband demand multiplier bounds and hostility shift
         contrabandDemand = { min = 0.75, max = 1.35, hostilityBias = 0.04 },
         -- Finite per-hideout, per-item contraband stock cap and restock interval (seconds per unit)
         contrabandStock = { cap = 20, restockEvery = 600 },
         -- Smugglers' fittings the fence sells (into the hangar; blackMarket in modules.toml)
-        fittings       = { "Shadow Hold", "Enhanced Shadow Hold" },
+        fittings       = { "Shadow Hold", "Enhanced Shadow Hold", "Reliquary Hold", "Falseface Beacon",
+            "Black Ledger", "Hushbox", "Cutting Still" },
         bribeFactor    = 2.0,
         -- Finding one (Modules/Sensors/SignalTracker.lua): a station scanned
         -- (analysed) within `analyseRange` gives itself away if it is the
@@ -1291,9 +1385,11 @@ Config.game = {
         stockCeiling   = 1.5,  -- a line stops once its outputs pile past this many targets
                                -- (at 3 what a station makes sat at the glut price for good)
         maxLineInputValue = 18000, -- credits' worth of input per run a station can keep up with
-        -- Goods too scarce to keep a station's line fed: wrecks are the only
-        -- source of remnant. Recipes that take them are the player's to run.
-        noStationLines = { "Raw Remnant", "Refined Remnant" },
+        -- Goods too scarce to keep a station's line fed: they come out of
+        -- wrecks and closed rifts. Recipes that take them are the player's
+        -- to run. (Raw Remnant: but for a hub its system's miners supply,
+        -- RemnantOps.)
+        noStationLines = { "Raw Remnant", "Voidpearl", "Stilled Hour", "Runed Lattice" },
         -- Hands. A line runs only when it has `workersPerLine` of them: a
         -- station's own standing crew plus the workers docked there
         -- (Jobs/Work). A Lawless system spawns none, so its factories stand

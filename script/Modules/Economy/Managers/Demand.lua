@@ -140,6 +140,27 @@ local function note(site, id, units, hours)
     site.rate[id] = (site.rate[id] or 0) * (1 - k) + (units / math.max(hours, 1e-6)) * k
 end
 
+--- Take goods off a station's shelves for the system's own use (the gates'
+--- fuel: Gatefire): whole units, up to what it has.
+---@param station StationEntity
+---@param id integer
+---@param units number
+---@return integer taken
+function Demand:draw(station, id, units)
+    local stock = usable(station) and station:get(Economy.Stock)
+    local whole = math.min(math.floor(units), stock and stock:count(id) or 0)
+    return stock and whole > 0 and stock:remove(id, whole) or 0
+end
+
+--- Count a use toward what a station keeps, whether or not it had any.
+---@param station StationEntity
+---@param id integer
+---@param units number used over `hours`
+---@param hours number
+function Demand:note(station, id, units, hours)
+    if usable(station) then note(self:site(station), id, units, hours) end
+end
+
 --- Units of an item the station wants on top of its usual target: the
 --- hours of its use it keeps, and what its expansion still needs.
 ---@param station StationEntity

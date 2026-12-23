@@ -128,6 +128,10 @@ function TravelDriveSystem.sayInterdicted(who, pulledOut)
     }
     if now - interdictSaid < 3 and not pulledOut then return end
     interdictSaid = now
+    if require("Modules.Constructs.Systems.Deception").tethered(Meridian) then
+        Meridian:notify(string.format("You are tied to %s: neither ship can warp.", who), { 1.0, 0.5, 0.3 })
+        return
+    end
     local zone = GravityWellSystem.deepZone
     local where = zone and zone.parentName and (zone.parentName .. "'s well") or "this gravity well"
     Meridian:notify(string.format(pulledOut and "Pulled out of warp: %s interdicted you in %s."

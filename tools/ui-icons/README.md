@@ -46,7 +46,7 @@ reader.
 
 The icons for places on the system map and over the game world (star,
 planet, moon, station, gate, belt, asteroid, anomaly, gas, radiation,
-salvage, cache, signal, and the ship markers ship-small, ship-medium,
+salvage, cache, signal, rift, and the ship markers ship-small, ship-medium,
 ship-large and ship-capital) are in `poi-icons.svg`: one group per icon, each on a
 24-unit grid with 1.75 strokes, one every 32 units along the row.
 `make_poi_icons.py` renders them to `res/tex2d/poi-icon/<name>.png`, 128 x 128

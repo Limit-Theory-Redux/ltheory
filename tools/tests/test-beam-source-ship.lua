@@ -412,6 +412,78 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- 3d. Beams that grow on one target, and beams that cut the engines
+-- ---------------------------------------------------------------------------
+do
+    local origRandom = math.random
+    rawset(math, "random", function() return 0.40 end)
+    local still = makeBody(Position(3, 0, 0), Vec3f(0, 0, 0))
+    local mountBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0)) --[[@as RigidBody]]
+    local flight = {} ---@type { anchored: boolean|nil }
+    local ship = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return mountBody end },
+        [COMP.Targetable] = makeTargetable("capital"),
+        [COMP.ShipFlightControl] = flight,
+    })
+    local effect = assert(BeamRegistry:get(Enums.Weapon.Beam.Laser))
+    local beams = {} ---@type WeaponBeam[]
+    local state = { ship = ship, beams = beams,
+        removeBeam = function(self, idx) table.remove(self.beams, idx) end }
+
+    --- One beam lit for 0.1 s on a fresh target; what it did.
+    ---@param weaponId integer
+    ---@param target Entity
+    ---@param health TestBeamHealth
+    ---@return number
+    local function pulse(weaponId, target, health)
+        local before = health:getCurrentHealth()
+        local cmp = BeamComponent(ship, target, effect, 100, 0.1, Position(3, 0, 0))
+        beams[1] = { entity = makeEntity(), component = cmp, sourceBody = mountBody,
+            weaponId = weaponId, mountId = "nose", shotSerial = 1 }
+        BeamSystem:update(state --[[@as WeaponBattery]], 0.1)
+        return before - health:getCurrentHealth()
+    end
+
+    ---@return Entity, TestBeamHealth
+    local function victim()
+        local health = makeHealth(1e6)
+        return makeEntity({
+            [COMP.RigidBody] = { getRigidBody = function() return still end },
+            [COMP.Health] = health,
+            [COMP.Targetable] = makeTargetable("capital"),
+        }), health
+    end
+
+    local widow = assert(WeaponRegistry:get(Enums.Weapon.Type.WidowsLance))
+    local first, firstHealth = victim()
+    local start = pulse(widow.id, first, firstHealth)
+    local grown = 0
+    for _ = 1, math.ceil(assert(widow.rampTime) / 3) + 1 do
+        BeamSystem:update(state --[[@as WeaponBattery]], 2.9) -- the wait between shots
+        grown = pulse(widow.id, first, firstHealth)
+    end
+    check(approx(grown, start * assert(widow.ramp), 1e-3),
+        string.format("Widow's Lance grows to %.1f times on one target, got %.2f", widow.ramp, grown / start))
+    local other, otherHealth = victim()
+    check(approx(pulse(widow.id, other, otherHealth), start, 1e-3), "a new target starts it over")
+
+    check(flight.anchored == nil, "a Widow's Lance leaves the engines alone")
+    local scar = assert(WeaponRegistry:get(Enums.Weapon.Type.Worldscar))
+    beams[1] = { entity = makeEntity(), component = BeamComponent(ship, other, effect, 100, 1.0, Position(3, 0, 0)),
+        sourceBody = mountBody, weaponId = scar.id, mountId = "nose", shotSerial = 2 }
+    BeamSystem:update(state --[[@as WeaponBattery]], 0.1)
+    check(flight.anchored == true, "a Worldscar Lance cuts the engines while it fires")
+    BeamSystem:update(state --[[@as WeaponBattery]], 1.0)
+    check(flight.anchored == nil, "and gives them back when it stops")
+
+    -- A variant's reach moves its best range with it
+    local rail = assert(WeaponClassData.forWeaponId(Enums.Weapon.Type.Railgun))
+    local needle = assert(WeaponClassData.forWeaponId(Enums.Weapon.Type.Wraithneedle))
+    check(approx(needle.optimal, rail.optimal * 1.4, 1e-6), "Wraithneedle's best range is 1.4 times a railgun's")
+    rawset(math, "random", origRandom)
+end
+
+-- ---------------------------------------------------------------------------
 -- 4. Capital tracking (0.55 vs medium 1.05) in BeamSystem -> TurretHitModel.roll
 -- ---------------------------------------------------------------------------
 do

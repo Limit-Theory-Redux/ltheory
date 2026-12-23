@@ -63,6 +63,11 @@ FeedbackCue.EVENTS = {
     scoop_cycle           = { sfx = "scoop_cycle",           minGap = 0.50 },
     collector_engage      = { sfx = "collector_engage",      minGap = 0.25 },
     collector_cycle       = { sfx = "collector_cycle",       minGap = 0.50 },
+    harrow_engage         = { sfx = "harrow_engage",         minGap = 0.25 },
+    harrow_cycle          = { sfx = "harrow_cycle",          minGap = 0.50 },
+    rift_stir             = { sfx = "rift_stir",             minGap = 0.60 },
+    rift_close            = { sfx = "rift_close",            minGap = 0.60 },
+    rift_open             = { sfx = "rift_open",             minGap = 0.80 },
 
     -- Exploration, progression, & economy
     discovery_salvage     = { sfx = "discovery_salvage",     minGap = 0.60 },

@@ -29,6 +29,13 @@ return function(MeridianClass, D)
     local FactionRanks = require("Modules.NPC.FactionRanks")
     local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
     local Copy = require("Shared.Copy")
+    local Gatefire = require("Modules.Navigation.Managers.Gatefire")
+    local Navigators = require("Modules.Navigation.Managers.Navigators")
+
+    --- What a gate's prompt says of its fire: nothing while it is bright.
+    ---@type table<string, string>
+    local GATE_STATE = { guttering = "  ·  Gate guttering", ember = "  ·  Gate down to embers",
+        dark = "  ·  Gate out" }
 
 --- Docked at a realm's or clan's dock: the faction gear it owes the player,
 --- into the hangar here. One notice for all of it, unless `quiet` (the
@@ -79,11 +86,13 @@ function Meridian:updatePlayerVisibility()
     local well = 1 - Config.game.gravityWells.masking * GravityWellSystem.depth
     -- Just arrived and holding still: nothing sees the ship yet (arrival grace)
     local unseen = self.docked ~= nil or self.arrivalGrace ~= nil
-    self.npcs:setPlayerVisibility(unseen, (cloaked and Config.game.cloak.detection or 1) * well)
+    local Deception = require("Modules.Constructs.Systems.Deception")
+    self.npcs:setPlayerVisibility(unseen, (cloaked and Config.game.cloak.detection or 1) * well
+        * Deception.signature(self), Deception.masked(self))
 end
 
 ---@class (exact) MeridianInteraction
----@field kind string "undock", "dock", "refused", "gate", "slow" (in reach, too fast) or "anomaly"
+---@field kind string "undock", "dock", "refused", "gate", "slow" (in reach, too fast), "anomaly", "relight" (a gate that is out) or "closeRift"
 ---@field hold boolean|nil F is held to do it (`Config.ui.general.holdToConfirm`), not tapped
 ---@field key string the key that does it
 ---@field label string what it does
@@ -92,13 +101,15 @@ end
 ---@field sub2 string|nil a third line
 ---@field sub2Color number[]|nil its colour
 ---@field position Position|NpcPoint|nil where to pin the prompt (nil: undocking)
+---@field drop number|nil how much further under the thing to pin it (px at 1080p)
 ---@field enabled boolean|nil false: shown, but F does not do it (says why)
 ---@field dock StationDock|nil
 ---@field gate JumpGatePlacement|nil
 ---@field anomaly UnstableAnomaly|nil an unstable anomaly (UnstableAnomalies)
 
 --- What the interact key (F) does now, nearest purpose first: undock; jump
---- through a gate in range; enter an unstable anomaly; dock. nil: nothing.
+--- through a gate in range; enter an unstable anomaly; close a rift; dock.
+--- nil: nothing.
 ---@return MeridianInteraction|nil
 function Meridian:interaction()
     if self.docked then
@@ -116,19 +127,41 @@ function Meridian:interaction()
         local level = levels[dest.hostility] or levels[1]
         local held, heldColor = require("Modules.NPC.Polities"):describe(dest.id)
         local slow = self:slowEnoughForGate()
+        local toll = Gatefire.toll(self.currentSystemId or 1, dest.id, self:playerHullClass(), Navigators.licensed())
         local it = {
             kind = spool and "spooling" or (slow and "gate" or "slow"), key = "F", gate = gate,
             position = gate.position,
             label = spool and string.format("Entering %s in %.1fs", dest.name, math.max(0, spool.left))
                 or ((slow and "Hold to jump to " or "Jump to ") .. dest.name),
             hold = slow and not spool,
-            sub = level.name .. " space",
+            sub = level.name .. " space" .. (GATE_STATE[Gatefire.state(self.currentSystemId or 1, dest.id)] or ""),
             subColor = level.color,
             sub2 = held,
             sub2Color = heldColor,
             enabled = slow and not spool,
         }
-        if not slow and not spool then
+        if toll and toll > 0 then
+            local booked = self:playerHullClass() == "C" and Gatefire.state(self.currentSystemId or 1, dest.id) ~= "bright"
+            it.sub = it.sub .. (booked and "  ·  Passage " or "  ·  Toll ") .. PlayerWallet.format(toll)
+        end
+        local GateRaids = require("Modules.Navigation.Managers.GateRaids")
+        local relit = GateRaids.relitIn(self, gate)
+        if relit and not spool then
+            local relight = Config.game.gatefire.raids.relight
+            local ready = PlayerCargo:get():count(Gatefire.itemId()) >= relight.units
+            it.kind, it.hold, it.enabled = ready and "relight" or "refused", ready or nil, ready
+            it.label = ready and ("Hold to light the gate to " .. dest.name) or ("The gate to " .. dest.name .. " is out")
+            it.sub = string.format("The Vesperate lights it in about %d min", math.max(1, math.ceil(relit / 60)))
+            it.sub2 = string.format("%d Gatefire lights it now: pays %s", relight.units, PlayerWallet.format(relight.pay))
+            it.sub2Color = { 1.0, 0.75, 0.35 }
+        elseif not toll and not spool then
+            it.kind, it.hold, it.enabled = "refused", nil, false
+            it.label = "Jump to " .. dest.name
+            it.sub2 = Gatefire.toll(self.currentSystemId or 1, dest.id, self:playerHullClass(), true)
+                and "Too low on gatefire for a capital ship without a licensed navigator"
+                or "Too low on gatefire for a capital ship"
+            it.sub2Color = { 1.0, 0.45, 0.35 }
+        elseif not slow and not spool then
             it.sub2, it.sub2Color = "Drop out of warp and slow down first", { 1.0, 0.75, 0.35 }
         end
         return it
@@ -139,6 +172,16 @@ function Meridian:interaction()
         return { kind = "anomaly", key = "F", anomaly = anom, position = anom.position, hold = true,
             label = "Hold to enter the anomaly", sub = string.format("To %s  ·  %s space", anom.destName, anom.destHostilityName),
             subColor = { 0.68, 0.50, 1.00 } }
+    end
+    local Rifts = require("Modules.Exploration.Managers.Rifts")
+    local rift = Rifts.at(self:shipPosition())
+    local harrow = self:harrowJobInfo()
+    if rift and self:toolMountOfKind("harrow") and not (harrow and harrow.reverse) then
+        return { kind = "closeRift", key = "F", position = rift.position, hold = true,
+            drop = 44, -- (clear of what its label says of the harrow)
+            label = "Hold to close the rift", sub = "The Vesperate pays "
+                .. PlayerWallet.format(Rifts.payFor(rift)),
+            subColor = { 0.80, 0.66, 1.00 } }
     end
     local dock, refused, viaBerth = self:dockInRange()
     if dock then
@@ -175,9 +218,15 @@ function Meridian:interact()
         self:notify("Too fast for the gate: drop out of warp speed and slow down.", { 1.0, 0.75, 0.35 })
     elseif it.kind == "anomaly" and it.anomaly then
         require("Modules.Exploration.Managers.UnstableAnomalies"):enter(self, it.anomaly)
+    elseif it.kind == "relight" and it.gate then
+        require("Modules.Navigation.Managers.GateRaids").relightWith(self, it.gate)
+    elseif it.kind == "closeRift" then
+        self:toggleHarrow(nil, true)
     elseif it.kind == "dock" and it.dock then
         self:dockPlayer(it.dock)
         self:autosave()
+    elseif it.kind == "refused" and it.gate then
+        self:spoolGate(it.gate) -- (says why not)
     elseif it.kind == "refused" and it.dock then
         self:notify(self:dockRefusal(it.dock) or "Docking refused.", { 1.0, 0.4, 0.3 })
         ShipVoice.play("docking_denied")
@@ -291,6 +340,7 @@ function Meridian:completeDockPlayer(dock)
     if defense then defense:setCurrentShield(defense:getMaxShield()) end
 
     self.docked = dock
+    require("Modules.Constructs.Systems.Deception").rearm(self)
     require("Modules.NPC.Renown"):resetStreak()
     -- What was picked up out there stays out there: the loot cards close
     require("UI.HmGui.Views.Gameplay.AckAlertsPanel").clear()

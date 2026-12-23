@@ -1,4 +1,4 @@
-# Resource Zones: Gas Fields and Pulsar / Cosmic Radiation Anomalies
+# Resource Zones: Gas Fields, Pulsar / Cosmic Radiation Anomalies and Rifts
 # (loaded by script/Shared/Data/ExplorationData.lua).
 #
 # Security / hostility tiers (matching Config.game.hostility.levels):
@@ -78,6 +78,24 @@ accent = [1, 0.7, 0.96]
 weight = 0.24
 min_hostility = 4
 
+[[gas.types]]
+name = "Miasma Drift"
+item = "Miasmite"
+secondary = "Nitrogen"
+color = [0.62, 0.74, 0.2]
+accent = [0.9, 0.96, 0.55]
+weight = 0.2
+min_hostility = 1
+
+[[gas.types]]
+name = "Wraithmist Bank"
+item = "Wraithmist"
+secondary = "Helium"
+color = [0.5, 0.56, 0.66]
+accent = [0.88, 0.92, 1]
+weight = 0.16
+min_hostility = 3
+
 [radiation]
 per_system = [1, 2]
 radius = [2.4, 3.8]
@@ -120,3 +138,69 @@ secondary = "Neutron Flux"
 color = [0.55, 0.85, 1]
 weight = 0.3
 min_hostility = 4
+
+[[radiation.types]]
+name = "Aether Jet"
+item = "Glowing Aether"
+secondary = "Energy Cell"
+color = [0.45, 1, 0.8]
+weight = 0.3
+min_hostility = 2
+
+[[radiation.types]]
+name = "Dead Star Ember"
+item = "Starmarrow"
+secondary = "Neutron Flux"
+color = [1, 0.36, 0.22]
+weight = 0.18
+min_hostility = 4
+
+# Tears in deep space, crusted with Raw Remnant (Modules/Exploration/Managers/
+# Rifts.lua). Small and poor in safe systems, rich in dangerous ones.
+[rift]
+per_system = [1, 2]
+extra_from = 3
+radius = [2.0, 3.6]
+clearance = 1500000
+lifetime = [5400, 10800]
+depth_yield = 1.5
+wake_share = 1.1
+settle_after = 6
+settle_time = 240
+close_time = 12
+close_pay = 260
+open_hull = 0.35
+crumble = 0.15
+spectrometer_reach = 5
+
+[[rift.types]]
+name = "Hairline Rift"
+item = "Raw Remnant"
+color = [0.62, 0.55, 0.95]
+weight = 1
+min_hostility = 0
+max_hostility = 2
+capacity = [4, 9]
+bounty = 1500
+relics = 0.04
+
+[[rift.types]]
+name = "Open Rift"
+item = "Raw Remnant"
+color = [0.72, 0.52, 1]
+weight = 0.6
+min_hostility = 2
+capacity = [12, 22]
+bounty = 4000
+relics = 0.22
+
+[[rift.types]]
+name = "Deep Rift"
+item = "Raw Remnant"
+color = [0.84, 0.5, 1]
+weight = 0.6
+min_hostility = 3
+capacity = [26, 44]
+bounty = 9000
+relics = 0.5
+names = ["The Long Wound", "Maren's Regret", "The Patient Door", "Hollow Smile", "The Low Window", "Where Orrin Stood", "The Eleventh Minute", "Unhealing"]

@@ -736,6 +736,11 @@ local moonPalettes = {
         high = Vec3f(0.165, 0.190, 0.198), patch = Vec3f(0.205, 0.215, 0.215),
         basin = Vec3f(0.070, 0.120, 0.135), stain = Vec3f(0.085, 0.155, 0.160), crack = Vec3f(0.035, 0.070, 0.085),
     },
+    -- Tarnished silver: pale ice, sooty hollows, bright metal seams
+    ["Mournsilver"] = {
+        high = Vec3f(0.150, 0.152, 0.164), patch = Vec3f(0.108, 0.106, 0.120),
+        basin = Vec3f(0.044, 0.042, 0.054), stain = Vec3f(0.215, 0.215, 0.230), crack = Vec3f(0.026, 0.024, 0.034),
+    },
     -- Dust that has soaked up the star's wind for ages: gold over pale ice
     ["Helium-3"] = {
         high = Vec3f(0.180, 0.172, 0.150), patch = Vec3f(0.165, 0.168, 0.170),

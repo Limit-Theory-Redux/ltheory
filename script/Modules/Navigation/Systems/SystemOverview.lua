@@ -2,9 +2,13 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local Factions = require("Modules.NPC.Factions")
+local Gatefire = require("Modules.Navigation.Managers.Gatefire")
 local Moons = require("Modules.CelestialObjects.Managers.Moons")
 local Planets = require("Modules.CelestialObjects.Managers.Planets")
 local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
+
+-- What the overview calls a gate by how its fuel stands (see Gatefire)
+local GATE_KIND = { guttering = "Gate, guttering", ember = "Gate, embers", dark = "Gate, out" }
 
 --- What is in the star system, nearest first: the list the overview panel
 --- shows (UI/HmGui/Views/Gameplay/OverviewPanel.lua).
@@ -508,7 +512,8 @@ function SystemOverview:refresh(game)
     for _, gate in ipairs(game.jumpGates or {}) do
         local pos, radius = placeOf(gate.entity)
         local name = gate.destination and ("Gate to " .. gate.destination.name) or "Jump Gate"
-        add({ entity = gate.entity, name = name, kind = "Gate",
+        local fire = gate.destination and Gatefire.state(game.currentSystemId or 1, gate.destination.id)
+        add({ entity = gate.entity, name = name, kind = GATE_KIND[fire or ""] or "Gate",
             category = "gate", radius = radius or gate.radius, gate = gate }, pos)
     end
 

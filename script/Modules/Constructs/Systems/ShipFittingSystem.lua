@@ -4,6 +4,7 @@ local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
 local Copy = require("Shared.Copy")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
+local ModuleTraits = require("Modules.Constructs.Systems.ModuleTraits")
 
 --- Fitting a ship out: taking a weapon or a module out of a hangar and
 --- bolting it on, taking it off again, and working out what the ship is
@@ -174,6 +175,7 @@ function ShipFittingSystem:apply(ship)
         defense:setShieldRegen(stats[Stat.ShieldRegen])
         defense:setArmor(stats[Stat.Armor])
         defense:setShieldResist(stats[Stat.ShieldResist] or 0)
+        defense:setExposedArmor(stats[Stat.ExposedArmor] or 0)
     end
     local health = ship:get(CoreComponents.Health)
     if health then
@@ -195,8 +197,10 @@ function ShipFittingSystem:apply(ship)
     local WeaponRegistry = canRender and require("Shared.Registries.WeaponRegistry") or nil
     local WeaponModels = canRender and require("Shared.Gen.Models.WeaponModels") or nil
 
+    local sworn = ModuleTraits.swornMount(loadout)
     for _, mount in ipairs(self:mounts(ship)) do
         local def = loadout:getWeapon(mount.mountId)
+        mount.turret.silenced = sworn ~= nil and mount.mountId ~= sworn or nil
         if def and def.weaponId then
             mount.turret.weaponId = def.weaponId
             mount.turret.weaponRef = nil

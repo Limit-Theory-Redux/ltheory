@@ -6,6 +6,7 @@ local Component = require("Core.ECS.Component")
 ---@field _maxShield number
 ---@field _currentShield number
 ---@field _armor number
+---@field _exposedArmor number armor on top while the shield is down
 ---@field _shieldRegen number
 ---@field _shieldResist number
 ---@field _shieldRegenDelay number
@@ -27,6 +28,7 @@ local DefenseComponent = Subclass("DefenseComponent", Component, function(
     self._currentShield = self._maxShield
 
     self._armor = armor or 0
+    self._exposedArmor = 0
     self._shieldRegen = shieldRegen or 0
     self._shieldResist = 0
     self._shieldRegenDelay = 0
@@ -80,6 +82,11 @@ end
 ---@param value number
 function DefenseComponent:setArmor(value)
     self._armor = value
+end
+
+---@param value number armor on top while the shield is down
+function DefenseComponent:setExposedArmor(value)
+    self._exposedArmor = math.max(0, value or 0)
 end
 
 ---@param value number
@@ -159,7 +166,9 @@ function DefenseComponent:applyDamage(damage, profile, targetSizeClass)
     local resist = 1.0 - math.max(0, math.min(0.65, self._shieldResist or 0))
     local absorbed = 0
     local remaining = damage
-    if self._currentShield > 0 then
+    -- (a hit that breaks the shield still meets the plating as it was)
+    local exposed = self._currentShield <= 0
+    if not exposed then
         local shieldDmg = damage * sMult * resist
         absorbed = math.min(self._currentShield, shieldDmg)
         self:setCurrentShield(self._currentShield - absorbed)
@@ -172,7 +181,7 @@ function DefenseComponent:applyDamage(damage, profile, targetSizeClass)
     if remaining <= 0 then
         return 0, absorbed
     end
-    local armor = math.max(0, self._armor or 0)
+    local armor = math.max(0, (self._armor or 0) + (exposed and self._exposedArmor or 0))
     local sizePen = DefenseComponent.sizeArmorPenetration(profile and profile.sizeClass, targetSizeClass, armor)
     local hullDamage = remaining * aMult * sizePen * (10 / (10 + armor))
     return hullDamage, absorbed

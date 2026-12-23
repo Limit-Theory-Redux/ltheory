@@ -29,6 +29,9 @@ return function(MeridianClass, D)
     local Polities = D.Polities
     local JumpGateGenerator = D.JumpGateGenerator
     local JumpGateSystem = D.JumpGateSystem
+    local Gatefire = require("Modules.Navigation.Managers.Gatefire")
+    local Navigators = require("Modules.Navigation.Managers.Navigators")
+    local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
     local CombatLog = D.CombatLog
     local PlayerCargo = D.PlayerCargo
     local GalaxyEconomy = D.GalaxyEconomy
@@ -154,7 +157,7 @@ function Meridian:assignHostility()
             self:alert("CLAIM READY", string.format(PlayerFaction:isPirate()
                 and "%s will bend the knee to %s for %s. Claim it from the galaxy map or the Factions tab."
                 or "The council of %s will accept the charter of %s for %s. Claim it from the galaxy map or the Factions tab.",
-                name, PlayerFaction.name, require("Modules.Economy.Managers.PlayerWallet").format(PlayerFaction:claimCost(systemId))),
+                name, PlayerFaction.name, PlayerWallet.format(PlayerFaction:claimCost(systemId))),
                 PlayerFaction:color())
         else
             self:alert("CLAIM READY", string.format("Your goodwill now leads in %s. Found a faction to claim it.", name), { 1.0, 0.82, 0.3 })
@@ -189,6 +192,12 @@ function Meridian:continueCourse()
     if not self.course or #self.course == 0 or not self.gateWatch then
         self.course = nil
         return
+    end
+    local here = self.currentSystemId or 1
+    local size = self:playerHullClass()
+    if self.galaxy and not Gatefire.toll(here, self.course[1], size, Navigators.licensed()) then
+        -- That gate has run low since the course was set: another way round
+        self.course = Gatefire.route(self.galaxy, here, self.course[#self.course], size, Navigators.licensed()) or self.course
     end
     local gate = JumpGateSystem:gateTo(self.gateWatch, self.course[1])
     if not gate then
@@ -331,13 +340,40 @@ function Meridian:updateJumps(dt)
     end
 end
 
+--- The class of the hull the player flies: "S", "M", "L" or "C".
+---@return string
+function Meridian:playerHullClass()
+    local loadout = self.playerShip and self.playerShip:get(ConstructComponents.Loadout)
+    return loadout and loadout.hullClass or "S"
+end
+
 --- The gate takes the ship: a moment's spool-up, then the jump.
 ---@param gate JumpGatePlacement
 function Meridian:spoolGate(gate)
     local fsm = jumpFsm(self)
     if not fsm:can(JumpPhase.GateSpool) then return end
-    local spoolScale = math.max(0.25, self:fitStat("warpSpool", 1))
+    if not Gatefire.toll(self.currentSystemId or 1, gate.destination.id, self:playerHullClass(), Navigators.licensed()) then
+        -- (a course would ask again every step)
+        if (self.simTime or 0) >= (self.gateRefusedUntil or 0) then
+            self.gateRefusedUntil = (self.simTime or 0) + 12
+            self:notify(Gatefire.state(self.currentSystemId or 1, gate.destination.id) == "dark"
+                and "The gate is out. Light it with gatefire, wait for the Vesperate, or take another way."
+                or "The gate is too low on gatefire for a capital ship. Bring it fuel, or take another way."
+                    .. (Gatefire.toll(self.currentSystemId or 1, gate.destination.id, self:playerHullClass(), true)
+                        and " A licensed navigator could book you a passage." or ""),
+                { 1.0, 0.45, 0.35 })
+        end
+        return
+    end
+    local spoolScale = math.max(0.25, self:fitStat("warpSpool", 1)) * Navigators.spool(self)
     local time = (Config.game.jumpGates.spoolTime or 1.5) / spoolScale + math.max(0, self.warpSettle or 0)
+    -- Down to its embers, a gate takes large ships one at a time
+    local queue = Gatefire.queueFor(self.currentSystemId or 1, gate.destination.id, self:playerHullClass())
+    if queue > 0 then
+        self:notify(string.format("The gate is down to its embers. Large ships wait their turn: %ds.", queue),
+            { 1.0, 0.75, 0.35 })
+        time = time + queue
+    end
     if time <= 0 then
         self:startJump(gate)
         return
@@ -384,14 +420,15 @@ function Meridian:galaxyDistance(targetId)
     return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) / galaxy.radius
 end
 
---- The fuel a jump to a system takes.
----@param targetId integer
----@return integer units, ItemDefinition|nil fuel
-function Meridian:jumpDriveFuel(targetId)
-    local cfg = Config.game.jumpDrive
-    local fuel = Items:getByName(cfg.fuelItem)
-    local d = self:galaxyDistance(targetId) or 0
-    return math.max(cfg.minFuel or 0, math.ceil(d * cfg.fuelPerRadius)), fuel
+--- The ember the next jump burns: the best there is in the hold.
+---@return { item: string, rest: number, tear: number }|nil ember
+---@return ItemDefinition|nil def
+function Meridian:jumpEmber()
+    for _, ember in ipairs(Config.game.jumpDrive.embers) do
+        local def = Items:getByName(ember.item)
+        if def and PlayerCargo:get():count(def.id) >= 1 then return ember, def end
+    end
+    return nil, nil
 end
 
 --- Whether the drive can jump to a system now, and if not, why.
@@ -411,11 +448,11 @@ function Meridian:canDriveJump(targetId)
         return false, string.format("out of reach (%.0f%% of the drive's range)", 100 * d / reach)
     end
     local left = (self.jumpDriveReady or 0) - (self.simTime or 0)
-    if left > 0 then return false, string.format("the drive is cooling down: %ds", math.ceil(left)) end
-    local units, fuel = self:jumpDriveFuel(targetId)
-    if not fuel or PlayerCargo:get():count(fuel.id) < units then
-        return false, string.format("needs %d %s in the hold", units, Config.game.jumpDrive.fuelItem)
+    if not Navigators.aboard() then
+        return false, "needs a navigator aboard (Crew tab at a lawful station)"
     end
+    if left > 0 then return false, string.format("your navigator is resting: %ds", math.ceil(left)) end
+    if not self:jumpEmber() then return false, "needs a Void Ember in the hold" end
     return true
 end
 
@@ -429,8 +466,8 @@ function Meridian:jumpDriveLine(targetId)
     end
     local ok, reason = self:canDriveJump(targetId)
     if ok then
-        local units = self:jumpDriveFuel(targetId)
-        return string.format("J: jump drive (%d %s)", units, Config.game.jumpDrive.fuelItem), { 0.4, 1.0, 0.6 }
+        local ember = self:jumpEmber()
+        return "J: jump drive (burns 1 " .. (ember and ember.item or "Void Ember") .. ")", { 0.4, 1.0, 0.6 }
     end
     return "Jump drive: " .. reason, { 1.0, 0.6, 0.4 }
 end
@@ -451,7 +488,7 @@ function Meridian:engageJumpDrive(targetId)
         self:notify("Jump drive: " .. reason, { 1.0, 0.6, 0.4 })
         return
     end
-    local spoolScale = math.max(0.25, self:fitStat("warpSpool", 1))
+    local spoolScale = math.max(0.25, self:fitStat("warpSpool", 1)) * Navigators.spool(self)
     local spoolTime = Config.game.jumpDrive.spoolTime / spoolScale
     if fsm:to(JumpPhase.DriveSpool, self.galaxy.systems[targetId].name) then
         self.driveJump = { to = targetId, time = spoolTime }
@@ -459,6 +496,31 @@ function Meridian:engageJumpDrive(targetId)
             spoolTime), { 0.6, 0.9, 1.0 })
         FeedbackCue.emit("jump_drive_spool")
         ShipVoice.play("jump_initiating", { skipCue = true })
+    end
+end
+
+--- An ember burns down for the crossing. How long the navigator rests after
+--- it is up to the ember, to them, and to a cup of Quieting Draught; a cut
+--- ember may leave a rift where the ship was.
+function Meridian:burnEmber()
+    local cfg = Config.game.jumpDrive
+    local ember, def = self:jumpEmber()
+    if not ember or not def then return end
+    local hold = PlayerCargo:get()
+    hold:remove(def.id, 1)
+    local rest = cfg.cooldown * ember.rest * Navigators.rest()
+    local draught = Items:getByName(cfg.draught)
+    if draught and hold:count(draught.id) >= 1 then
+        hold:remove(draught.id, 1)
+    else
+        rest = rest * cfg.restless
+        self:logMessage("There was no Quieting Draught aboard. Your navigator will need a long rest.", { 1.0, 0.75, 0.35 })
+    end
+    self.jumpDriveReady = (self.simTime or 0) + rest
+    local pos = self:shipPosition()
+    if pos and math.random() < ember.tear then
+        require("Modules.Exploration.Managers.ResourceZones"):tear(self.currentSystemId or 1, pos, cfg.tearLasts)
+        self:notify("The ember burned through. You have left a rift behind you.", { 0.80, 0.66, 1.00 })
     end
 end
 
@@ -484,9 +546,7 @@ function Meridian:updateJumpDrive(dt)
         ShipVoice.play("jump_aborted")
         return
     end
-    local units, fuel = self:jumpDriveFuel(charge.to)
-    if fuel then PlayerCargo:get():remove(fuel.id, units) end
-    self.jumpDriveReady = (self.simTime or 0) + Config.game.jumpDrive.cooldown
+    self:burnEmber()
     self:startJump({ destination = self.galaxy.systems[charge.to] }, true)
 end
 
@@ -506,6 +566,16 @@ function Meridian:startJump(gate, drive)
     ShipVoice.play("jump_initiating", { skipCue = true })
     local from = assert(self.currentSystemId, "a jump starts from a system")
     local to = gate.destination.id
+    if not drive then
+        -- The toll: whoever can't pay it all pays what they have, so nobody
+        -- is stranded
+        local toll = math.min(Gatefire.toll(from, to, self:playerHullClass(), Navigators.licensed()) or 0, PlayerWallet:get())
+        if toll > 0 then
+            PlayerWallet:remove(toll, "gate toll")
+            self:notify(string.format("Gate toll paid: %s", PlayerWallet.format(toll)), { 0.75, 0.8, 0.85 })
+        end
+        Gatefire.passage(from, to, self:playerHullClass())
+    end
     Log.Info("Jump: %s -> %s", self.galaxy.systems[from].name, gate.destination.name)
     Repro.fact("system", string.format("jumped to %s (%s)", gate.destination.name, tostring(to)))
 
@@ -720,6 +790,14 @@ function Meridian:setPlayerTargetable(targetable)
     if t then t:setEnabled(targetable) end
 end
 
+--- Whether something already hides the player's ship from other ships' guns.
+---@return boolean
+function Meridian:unseen()
+    return self.docked ~= nil or self.playerDead ~= nil or self.arrivalGrace ~= nil
+        or (self.cloak ~= nil and self.cloak.active == true)
+        or require("Modules.Constructs.Systems.Deception").masked(self)
+end
+
 --- The arrival grace runs down; it ends early once the ship moves or fires.
 ---@param dt number
 function Meridian:updateArrivalGrace(dt)
@@ -742,7 +820,7 @@ function Meridian:updateArrivalGrace(dt)
         if jumpFsm(self):is(JumpPhase.Arriving) then
             jumpFsm(self):to(JumpPhase.Idle, "arrival grace ended")
         end
-        self:setPlayerTargetable(not (self.cloak and self.cloak.active))
+        self:setPlayerTargetable(not self:unseen())
         if not self.docked and not self.playerDead then
             self:notify(grace.left <= 0 and "Arrival cover gone: you can be seen."
                 or "On the move: arrival cover gone.", { 0.7, 0.7, 1.0 })
@@ -845,6 +923,7 @@ function Meridian:enterDeath()
     dead.system = system and system.name or nil
     dead.recorder = require("Modules.Constructs.Systems.FlightRecorder"):summary(self.simTime or 0)
     if lostShip then PlayerFleet:record(ship) end
+    Navigators.lost(self)
     local insuredHull = require("Modules.Economy.Managers.ShipInsurance"):claim(lostShip)
 
     -- The wreck keeps all of it: the cargo and every fitting
@@ -852,7 +931,9 @@ function Meridian:enterDeath()
     if deathPos then
         ---@type { id: integer, units: integer, name: string }[]
         local drops = {}
-        for _, entry in ipairs(PlayerCargo:list()) do
+        -- (a Dead Man's Covenant has sent its share home and scuttled the rest)
+        dead.sentHome = require("Modules.Constructs.Systems.Deception").sendHome(self, self:respawnDock())
+        for _, entry in ipairs(dead.sentHome and {} or PlayerCargo:list()) do
             local units = math.floor(entry.units or 0)
             if entry.item and units > 0 then
                 drops[#drops + 1] = { id = entry.item.id, units = units, name = entry.item.displayName }

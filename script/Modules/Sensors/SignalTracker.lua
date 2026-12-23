@@ -792,6 +792,11 @@ function SignalTracker:analyse(game, t)
                 string.format("remaining: %d%%", math.floor(100 * subject.remaining / math.max(1, subject.capacity) + 0.5)),
             }
             if subject.kind == "radiation" then lines[#lines + 1] = "hazard: radiation burns shields, then hull" end
+            if subject.kind == "rift" then
+                for _, line in ipairs(require("Modules.Exploration.Managers.Rifts").readings(game, subject.key)) do
+                    lines[#lines + 1] = line
+                end
+            end
         end
     end
     t.readout = lines

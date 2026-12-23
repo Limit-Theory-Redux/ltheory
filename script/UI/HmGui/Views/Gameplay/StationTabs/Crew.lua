@@ -3,6 +3,7 @@ local PlayerWallet = S.PlayerWallet
 local PlayerStations = S.PlayerStations
 local PlayerForces = S.PlayerForces
 local PlayerFactories = S.PlayerFactories
+local Navigators = require("Modules.Navigation.Managers.Navigators")
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt = StationFrame.px, StationFrame.txt
@@ -66,6 +67,56 @@ local function nextBaseFor(unit, bases)
     return nil
 end
 
+--- One line of the recruiting list.
+---@class (exact) CrewRecruitRow
+---@field isDrone boolean|nil
+---@field kind string|nil
+---@field label string
+---@field desc string
+---@field costTop string
+---@field costSub string
+---@field canAct boolean
+---@field icon string
+---@field actionLabel string
+---@field onAct fun()
+
+--- The navigator the player leases, or at a lawful station those on offer.
+---@param entries CrewRecruitRow[]
+---@param g Meridian
+---@param key string
+---@param owned boolean
+local function addNavigators(entries, g, key, owned)
+    local held = Navigators.held
+    if held then
+        local grade = Config.game.navigators.grades[held.grade]
+        local wait = held.replacedAt and math.max(0, held.replacedAt - (g.simTime or 0))
+        entries[#entries + 1] = {
+            label = wait and "Navigator lost" or held.name,
+            desc = wait and string.format("Imre-Dask sends another in %d min", math.ceil(wait / 60))
+                or ("Your navigator. " .. grade.text),
+            costTop = "LEASED", costSub = StationFrame.creditsPerHour(Navigators.perHour()),
+            canAct = true, icon = "gate", actionLabel = "DISMISS",
+            onAct = function() Navigators.dismiss(g) end,
+        }
+        return
+    end
+    if owned or (g.docked and g.docked.hideout) then return end
+    local refused = Navigators.refusal()
+    for _, offer in ipairs(Navigators.offers(key)) do
+        local grade = Config.game.navigators.grades[offer.grade]
+        entries[#entries + 1] = {
+            label = offer.name,
+            desc = refused or ("Jumps without gates, lower tolls. " .. grade.text),
+            costTop = StationFrame.credits(grade.fee), costSub = StationFrame.creditsPerHour(grade.perHour),
+            canAct = not refused and PlayerWallet:has(grade.fee), icon = "gate", actionLabel = "LEASE",
+            onAct = function()
+                local ok, reason = Navigators.lease(g, offer)
+                if not ok and reason then g:notify(reason, { 1.0, 0.6, 0.4 }) end
+            end,
+        }
+    end
+end
+
 ---@param _station Entity
 ---@param W number
 ---@param H number
@@ -84,7 +135,8 @@ local function drawCrew(_station, W, H)
     local maxBerths = PlayerForces.maxPerBase()
     local room = PlayerForces:room(key)
     local used = maxBerths - room
-    local wageBill = PlayerForces:wageBill()
+    local lease = Navigators.perHour()
+    local wageBill = PlayerForces:wageBill() + lease
     local bases = g:availableBases()
 
     local gap = 24
@@ -118,8 +170,9 @@ local function drawCrew(_station, W, H)
     })
 
     -- Build recruitable rows (Assault Drone at player outposts + all hireable crew)
-    ---@type { isDrone?: boolean, kind?: string, label: string, desc: string, costTop: string, costSub: string, canAct: boolean, icon: string, actionLabel: string, onAct: fun() }[]
+    ---@type CrewRecruitRow[]
     local entries = {}
+    if Navigators.held then addNavigators(entries, g, key, owned) end
     if owned then
         local droneDef, hangarStock = g:droneStock()
         local drones = droneDef and hangarStock and hangarStock:count(droneDef.id) or 0
@@ -164,6 +217,8 @@ local function drawCrew(_station, W, H)
         }
     end
 
+    if not Navigators.held then addNavigators(entries, g, key, owned) end
+
     local rowH = StationFrame.CARD
     local visL = math.max(4, math.floor((H - 180) / (rowH + 1)))
     local firstL, lastL = StationFrame.list("crewRecruit", #entries, visL, rowH + 1)
@@ -191,7 +246,7 @@ local function drawCrew(_station, W, H)
     StationFrame.more(#entries, lastL, 20)
 
     local simNow = g.simTime or 0
-    local netHr = math.floor(PlayerForces:fleetNetPerHour(simNow) + 0.5)
+    local netHr = math.floor(PlayerForces:fleetNetPerHour(simNow) - lease + 0.5)
     local footerVal = wageBill > 0
         and string.format("%s  ·  NET %s", StationFrame.creditsPerHour(wageBill), StationFrame.creditsPerHourSigned(netHr))
         or StationFrame.creditsPerHour(0)

@@ -74,6 +74,21 @@ return function(_npc, _ctx)
                 }
             end
         end
+        -- A rift first, where the system refines remnant: it is worth more
+        -- than any ore
+        local rift, refinery = system:riftWork(miner)
+        if rift and refinery then
+            rift.claimed = miner
+            miner.rock = rift
+            return {
+                Actions.MoveTo(rift.position, rift.radius * 1.5 + 0.1, "Flying to a rift"),
+                Actions.MineAt(rift, Config.game.remnant.timePerUnit),
+                Actions.DockAt(refinery),
+                Actions.Wait(Config.game.mining.sellTime, "Selling remnant"),
+                SellCargo(),
+                Actions.Undock(),
+            }
+        end
         -- Only ores a station still wants: none, and the job ends (Think
         -- finds it hauling work instead)
         local wanted = system:oreWanted(miner)

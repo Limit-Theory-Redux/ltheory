@@ -445,7 +445,7 @@ function Meridian:setCloak(active)
     local wasActive = self.cloak.active == true
     self.cloak.active = active
     local targetable = self.playerShip and self.playerShip:get(ConstructComponents.Targetable)
-    if targetable then targetable:setEnabled(not active) end
+    if targetable then targetable:setEnabled(not self:unseen()) end
     if self.playerBattery then self.playerBattery:setAIActive(not active) end
     self:updatePlayerVisibility()
     if active ~= wasActive and not self.docked and not self.playerDead then
@@ -604,7 +604,8 @@ function Meridian:mapNpcs()
     local here = self:shipPosition()
     if not here then return entries end
     local cfg = Config.game.sensors
-    local scan = self:fitStat("scanRange", 1)
+    local Deception = require("Modules.Constructs.Systems.Deception")
+    local scan = self:fitStat("scanRange", 1) * Deception.sensorScale(self)
     local reach = self:fitStat("signatureRange", 1)
     local accuracy = math.max(0.1, self:fitStat("signatureAccuracy", 1))
     local now = self.simTime or 0
@@ -626,7 +627,7 @@ function Meridian:mapNpcs()
         local detectAt = cfg.detectRange * scan * reach * (0.25 + loud)
         local key = SignalTracker.shipKey(npc.entity)
         local reveal = Config.game.debug and Config.game.debug.revealShips
-        if reveal or npc.faction == Factions.Player or d <= identifyAt
+        if reveal or npc.faction == Factions.Player or d <= identifyAt or Deception.revealed(self, record)
             or (d <= detectAt and SignalTracker:isIdentified(key)) then
             if contract then
                 contract.shownOffset = nil
@@ -704,6 +705,9 @@ function Meridian:mapNpcs()
     end
     for _, a in ipairs(require("Modules.Exploration.Managers.UnstableAnomalies"):mapEntries(self)) do
         out[#out + 1] = a --[[@as MeridianMapEntry]]
+    end
+    for _, ghost in ipairs(require("Modules.Exploration.Managers.Rifts").falseContacts(self)) do
+        out[#out + 1] = ghost
     end
     return out
 end

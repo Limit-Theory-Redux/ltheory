@@ -84,31 +84,13 @@ In order: each step builds on the one before.
 8. **The Vesperate, remnant and rifts.** Gates burn a fuel made from remnant, remnant is mined
    from rifts in deep space, only a navigator can take a ship between stars without a gate, and
    things come out of the rifts. One pull request per step, each leaving the game playable:
-   - [ ] **Resources.** The other new ores, gases and refined goods, each with a source and at
-         least one use, and Stillwater on icy moons. Goods with no use before gates, navigators
-         or rifts exist (Gatefire, Void Embers, Hallowed Remnant, Quieting Draught, Heliophos, what
-         rifts leave behind) come with those.
-   - [ ] **Guns.** 16 new guns, each a variant of one of the eight weapon classes, with no
-         special effects except on a few large and capital ones.
-   - [ ] **Modules that change numbers** or reuse an ability the game has.
-   - [ ] **Modules with new behaviour.** Those that need rifts, gates or navigators come with
-         those systems instead.
+   - [ ] **Goods that wait for their system.** Heliophos comes with the Apophis, and what
+         entities leave behind with the entities.
+   - [ ] **Riftmaw Projector and Anathema Torpedo**, with the first entities. The Worldscar Lance
+         is meant to crack stations too: nothing can shoot a station yet.
+   - [ ] **Modules that wait for their system.** Unbound Familiar and Carrion Drones with
+         drones that fly.
    - [ ] **Small and medium hulls**, then **large hulls**. Pictures approved before each batch.
-   - [ ] **Rifts.** Deep-space sites that never open near a star, planet or moon: small and poor
-         in secure systems, rich in contested and lawless ones. Built on `UnstableAnomalies`.
-   - [ ] **Rift Harrow.** Raking remnant, the rift waking, and closing it with the harrow in
-         reverse. Raw remnant crumbles in gravity wells.
-   - [ ] **Remnant economy.** NPC rift miners and remnant haulers, on screen and off. Then drop
-         remnant from `Config.game.production.noStationLines`.
-   - [ ] **Gatefire.** Gates hold and burn fuel: Bright, Guttering, Ember, Dark, with the
-         Vesperate's reserve keeping about a quarter of freight moving. Only once
-         `economy-sim` shows a steady remnant supply.
-   - [ ] **Tolls and the capital limit.** Tolls by hull size; a guttering gate refuses capitals;
-         gate state on the map, the HUD and in routes.
-   - [ ] **Fighting over fuel.** Fuel contracts, raids on remnant convoys, sabotage.
-   - [ ] **The Vesperate.** Licensed navigators to lease; a capital jump needs the drive, a
-         navigator and a Void Ember, which replaces the Helium-3 Singularity Core. A licensed
-         navigator lost with the ship is replaced by insurance after a wait.
    - [ ] **Strays and Proctors.** Unlicensed navigators anyone but a lawful NPC faction can
          hire, lost for good with the ship, and the hunters who come for them.
    - [ ] **First entities**, then **the ones that hunt**. Rare, destroyable, weak in gravity wells.

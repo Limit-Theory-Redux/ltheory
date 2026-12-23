@@ -139,3 +139,149 @@ VanguardPulseMk2    = "pulse_rifle"
 ReaverFlakMk2       = "flak"
 ShadeRailMk2        = "railgun"
 CorsairBeamMk2      = "laser"
+
+# Guns made from another gun: `base` is the weapon (Enums.Weapon.Type) it starts
+# as, and `class` the weapon class it fights as. The rest is what differs, as
+# multiples of the base's and the class's figures (1 when left out):
+#   damage, cooldown, capacitor   per shot
+#   range                         reach, best range and falloff together
+#   tracking, shield, armor       the class's tracking and damage multipliers
+#   sig_min, sig_max              guided weapons: the damage against the smallest
+#                                 and the largest hulls
+# and, for beams:
+#   beam, wait                    seconds lit, and seconds from one shot to the next
+#   ramp, ramp_time               damage grows to `ramp` times over `ramp_time`
+#                                 seconds of staying on one target
+#   anchors                       true: the engines cut out while it fires
+
+[variants.Rimefrost]
+name = "Rimefrost Projector"
+base = "LaserBolt"
+class = "laser_bolt"
+damage = 1.95
+cooldown = 2
+capacitor = 2.2
+range = 0.78
+
+[variants.Stormbreaker]
+name = "Stormbreaker"
+base = "FlakCannon"
+class = "flak"
+damage = 3.5
+cooldown = 2.6
+capacitor = 2.8
+tracking = 0.85
+
+[variants.Duskdrinker]
+name = "Duskdrinker"
+base = "LaserViolet"
+class = "laser"
+damage = 3.5
+beam = 0.8
+wait = 3.6
+capacitor = 46.875
+
+[variants.Cinderlash]
+name = "Cinderlash"
+base = "Plasma"
+class = "pulse_rifle"
+damage = 1.45
+cooldown = 0.95
+capacitor = 1.9
+range = 0.8
+
+[variants.DirgeCannon]
+name = "Dirge Cannon"
+base = "Plasma"
+class = "pulse_rifle"
+damage = 4.5
+cooldown = 3.2
+capacitor = 3.4
+tracking = 0.7
+
+[variants.Emberswarm]
+name = "Emberswarm Pod"
+base = "MissileRocket"
+class = "rocket"
+damage = 0.46
+cooldown = 0.4
+capacitor = 0.42
+range = 0.85
+
+[variants.Ravenflight]
+name = "Ravenflight Launcher"
+base = "MissileRocket"
+class = "rocket"
+damage = 3.1
+cooldown = 3
+capacitor = 3
+range = 1.3
+
+[variants.Ribsplitter]
+name = "Ribsplitter"
+base = "Railgun"
+class = "railgun"
+damage = 0.82
+cooldown = 0.85
+capacitor = 0.9
+range = 0.9
+tracking = 1.1
+
+[variants.Wraithneedle]
+name = "Wraithneedle"
+base = "Railgun"
+class = "railgun"
+damage = 2.7
+cooldown = 2.5
+capacitor = 2.3
+range = 1.4
+tracking = 0.8
+
+[variants.NailDriver]
+name = "Nail Driver"
+base = "Railgun"
+class = "railgun"
+damage = 0.24
+cooldown = 0.3
+capacitor = 0.32
+range = 0.75
+tracking = 1.35
+
+[variants.Oathbreaker]
+name = "Oathbreaker"
+base = "Railgun"
+class = "railgun"
+damage = 2.3
+cooldown = 1.9
+capacitor = 2.1
+shield = 0.7
+armor = 1.15
+
+[variants.Kingsbane]
+name = "Kingsbane Torpedo"
+base = "MissileTorpedo"
+class = "torpedo"
+damage = 1.55
+cooldown = 1.3
+capacitor = 1.35
+sig_max = 1.35
+sig_min = 0.6
+
+[variants.Worldscar]
+name = "Worldscar Lance"
+base = "CapitalBeam"
+class = "capital_beam"
+damage = 1.9
+beam = 2
+wait = 6.4
+capacitor = 1.5
+anchors = true
+
+[variants.WidowsLance]
+name = "Widow's Lance"
+base = "CapitalBeam"
+class = "capital_beam"
+damage = 0.42
+capacitor = 1
+ramp = 2.6
+ramp_time = 25

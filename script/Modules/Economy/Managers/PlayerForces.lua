@@ -2,6 +2,7 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Items = require("Shared.Registries.Items")
 local OreData = require("Shared.Data.OreData")
 local LunarOps = require("Modules.Economy.Managers.LunarOps")
+local Gatefire = require("Modules.Navigation.Managers.Gatefire")
 local Copy = require("Shared.Copy")
 
 --- The ships and crew that work for the player:
@@ -654,8 +655,11 @@ function PlayerForces.harvestableIn(systemId)
     -- (a zone type names its yields: ExplorationData.zones)
     for _, zone in ipairs(require("Shared.Data.ExplorationData").survey(seed, systemId, h)) do
         if zone.kind == "gas" then gas = true end
-        if zone.type.item then add(Items:getByName(zone.type.item)) end
-        if zone.type.secondary then add(Items:getByName(zone.type.secondary)) end
+        -- (a harvester has no harrow)
+        if zone.kind ~= "rift" then
+            if zone.type.item then add(Items:getByName(zone.type.item)) end
+            if zone.type.secondary then add(Items:getByName(zone.type.secondary)) end
+        end
     end
     for _, name in ipairs(HARVEST_POOL_BY_TIER[math.max(0, math.min(4, h))] or HARVEST_POOL_BY_TIER[1]) do
         if SALVAGE[name] then add(Items:getByName(name)) end
@@ -673,8 +677,10 @@ function PlayerForces.around(systemId, jumps)
     for _, link in pairs(PlayerForces.galaxy and PlayerForces.galaxy.links or {}) do
         links[link.a] = links[link.a] or {}
         links[link.b] = links[link.b] or {}
-        table.insert(links[link.a], link.b)
-        table.insert(links[link.b], link.a)
+        if Gatefire.linkState(link) ~= "dark" then
+            table.insert(links[link.a], link.b)
+            table.insert(links[link.b], link.a)
+        end
     end
     local out, seen, head = { { id = systemId, jumps = 0 } }, { [systemId] = true }, 1
     while head <= #out do

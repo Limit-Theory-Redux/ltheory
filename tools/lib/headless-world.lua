@@ -37,6 +37,7 @@ local HeadlessWorld = {}
 ---@field getScale fun(self: HeadlessRigidBody): number
 ---@field setVelocity fun(self: HeadlessRigidBody, v: { x: number, y: number, z: number })
 ---@field getVelocity fun(self: HeadlessRigidBody): Vec3f
+---@field setVelocityA fun(self: HeadlessRigidBody, v: { x: number, y: number, z: number })
 ---@field getVelocityA fun(self: HeadlessRigidBody): Vec3f
 ---@field getAngularVelocity fun(self: HeadlessRigidBody): Vec3f
 ---@field setMass fun(self: HeadlessRigidBody, m: number)
@@ -123,6 +124,7 @@ function HeadlessWorld.makeRigidBody(pos, radius)
         ---@param v { x: number, y: number, z: number }
         setVelocity = function(self, v) self._vel = Vec3f(v.x, v.y, v.z) end,
         getVelocity = function(self) return self._vel end,
+        setVelocityA = function(self, v) self._angVel = Vec3f(v.x, v.y, v.z) end,
         getVelocityA = function(self) return self._angVel end,
         getAngularVelocity = function(self) return self._angVel end,
         setMass = function(self, m) self._mass = m end,

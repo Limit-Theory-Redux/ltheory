@@ -50,6 +50,7 @@ PoiIcons.COLORS = {
     anomaly = { 0.80, 0.72, 0.95 },
     gas = { 0.68, 0.91, 0.81 },
     radiation = { 0.95, 0.89, 0.62 },
+    rift = { 0.80, 0.72, 0.95 },
     salvage = { 0.66, 0.89, 0.85 },
     cache = { 0.95, 0.75, 0.82 },
     signal = { 0.91, 0.85, 0.66 },
@@ -146,7 +147,9 @@ end
 function PoiIcons.kindOfEntry(e)
     if e.anomaly then return "anomaly" end
     local zoneKind = e.zoneKind or (type(e.resourceZone) == "table" and e.resourceZone.kind) or nil
-    if e.resourceZone or zoneKind then return zoneKind == "gas" and "gas" or "radiation" end
+    if e.resourceZone or zoneKind then
+        return (zoneKind == "gas" or zoneKind == "rift") and zoneKind or "radiation"
+    end
     if e.salvageCache or e.lootCanister then return "cache" end
     if e.salvage or e.salvageSite or e.salvageHulk then return "salvage" end
     if e.signature then return "signal" end

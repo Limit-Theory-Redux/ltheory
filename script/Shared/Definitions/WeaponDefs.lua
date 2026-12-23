@@ -472,3 +472,27 @@ for _, v in ipairs(FACTION_GUNS) do
         WeaponDefinition(spec)
     end
 end
+
+-- Guns made from another gun (res/data/weapons.toml [variants])
+for _, v in ipairs(require("Shared.Data.WeaponClassData").variants()) do
+    local base = assert(WeaponRegistry:get(v.baseId), "the gun a variant starts from")
+    ---@class (exact) WeaponDefinitionConstructor
+    local spec = {}
+    for k, value in pairs(base) do
+        rawset(spec, k, value)
+    end
+    spec.id = v.id
+    spec.baseWeaponId = v.baseId
+    spec.name = v.name
+    spec.damage = (base.damage or 0) * v.damage
+    if base.damagePerSecond then spec.damagePerSecond = base.damagePerSecond * v.damage end
+    spec.beamDuration = v.beam or base.beamDuration
+    spec.cooldown = v.wait or (base.cooldown * v.cooldown)
+    spec.capacitorCost = base.capacitorCost * v.capacitor
+    spec.range = base.range * v.range
+    spec.ramp = v.ramp
+    spec.rampTime = v.rampTime
+    spec.anchors = v.anchors
+    spec.ai = { activeByDefault = base.ai.activeByDefault }
+    WeaponDefinition(spec)
+end

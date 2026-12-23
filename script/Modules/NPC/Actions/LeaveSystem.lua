@@ -18,6 +18,8 @@ end
 function LeaveSystem:onUpdate(npc, ctx, _dt)
     npc.pilot:setGoal(self.gate.position, self.gate.radius * 0.5)
     if ctx:distance(npc, self.gate.position) <= self.gate.radius * 0.8 then
+        -- A capital ship waits here while the gate is too low to take it
+        if ctx.gateRefuses and ctx:gateRefuses(npc, self.gate) then return end
         if ctx.markLeaving then
             ctx:markLeaving(npc, self.gate)
         else

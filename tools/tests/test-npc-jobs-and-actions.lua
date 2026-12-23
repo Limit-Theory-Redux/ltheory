@@ -187,6 +187,7 @@ local function makeCtx(overrides)
         findHostile = function() return nil end,
         findShip = function() return nil end,
         oreWanted = function() return {} end,
+        riftWork = function() return nil end,
         oreDemand = function() return {} end,
         sellDock = function() return nil end,
         mining = { findRock = function() return nil end },
@@ -303,6 +304,7 @@ do
     local miner, minerPilot = makeNpc("Miner-1", { x = 0, y = 0, z = 0 })
     local miningCtx = makeCtx({
         oreWanted = function() return { [ore.id] = true } end,
+        riftWork = function() return nil end,
         oreDemand = function() return { [ore.id] = 100 } end,
         sellDock = function() return dock end,
         mining = { findRock = function() return rock end },

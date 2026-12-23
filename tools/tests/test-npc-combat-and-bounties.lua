@@ -424,9 +424,9 @@ do
 
     -- Visibility / cloaking
     check(npcs:canSee(rec1, playerShip), "NPC sees visible nearby player")
-    npcs:setPlayerVisibility(true, 1.0)
+    npcs:setPlayerVisibility(true, 1.0, false)
     check(not npcs:canSee(rec1, playerShip), "NPC cannot see hidden (docked) player")
-    npcs:setPlayerVisibility(false, 1.0)
+    npcs:setPlayerVisibility(false, 1.0, false)
 
     -- Transition 1: alive -> dead (health = 0) -> wreck timer -> removed
     assert(npcShip1:get(CoreComponents.Health)):setCurrentHealth(0)

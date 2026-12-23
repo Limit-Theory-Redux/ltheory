@@ -15,7 +15,7 @@ local StationTabs = {}
 -- BOUNTY BOARD
 --
 -- Left: the open bounties (difficulty, target, last seen, reward), then
--- your contracts beside the requisitions (Mk II fittings for
+-- your contracts beside the requisitions (prize fittings for
 -- commendations). Right: the one picked, its bundle and the way to take it.
 -- Along the top: your vouchers to cash, commendations and renown.
 
@@ -232,7 +232,7 @@ function StationTabs.bounties(_station, W, H)
     StationFrame.more(#contracts, cl, 16)
     StationFrame.endPanel()
 
-    -- Requisitions: Mk II fittings for commendations, into the hangar here
+    -- Requisitions: prize fittings for commendations, into the hangar here
     local pool = BountyBoard.prizePool()
     StationFrame.panel(halfW, bottomH)
     StationFrame.titleBar("REQUISITIONS", StationFrame.plural(BountyBoard.commendations, "commendation"), nil, 17)
@@ -350,8 +350,8 @@ function StationTabs.bounties(_station, W, H)
     pair("Security standing", string.format("+%.2f", t.standing), C.GAIN)
     pair("Commendations", string.format("+%d", t.commendations), C.VALUE)
     local prize = t.prize or 0
-    pair("Prize in its wreck", prize >= 1 and string.format("a Mk II fitting%s", prize > 1 and string.format(", %d%% a second", math.floor((prize - 1) * 100)) or "")
-        or string.format("%d%% chance of a Mk II fitting", math.floor(prize * 100)), C.TEXT)
+    pair("Prize in its wreck", prize >= 1 and string.format("a prize fitting%s", prize > 1 and string.format(", %d%% a second", math.floor((prize - 1) * 100)) or "")
+        or string.format("%d%% chance of a prize fitting", math.floor(prize * 100)), C.TEXT)
     Gui:endContainer()
     rule()
 

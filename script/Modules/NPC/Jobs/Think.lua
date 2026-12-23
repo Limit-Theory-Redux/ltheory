@@ -77,6 +77,14 @@ end
 ---@field fromOrderBook boolean
 ---@field score number
 
+--- One of the system's gates that is lit, at random; nil when there is none.
+---@param ctx NpcSystem
+---@return JumpGatePlacement|nil
+local function pickGate(ctx)
+    local gates = ctx.openGates and ctx:openGates() or ctx.places.gates
+    return #gates > 0 and gates[ctx.rng:getInt(1, #gates)] or nil
+end
+
 --- Pick a real profitable (or Attrition-urgent) cargo run between two stations
 --- in the current system. Returns `{ srcStop, dstStop, label }` or nil.
 ---@param _npc NpcRecord
@@ -214,7 +222,7 @@ end
 ---@param docks StationDock[]
 ---@return NpcAction|nil
 local function blockadeRunJob(npc, ctx, docks)
-    local places, rng = ctx.places, ctx.rng
+    local rng = ctx.rng
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
     local Attrition = Loaded.get("Modules.Economy.Managers.Attrition")
     local Economy = require("Modules.Economy.Components")
@@ -300,7 +308,7 @@ local function blockadeRunJob(npc, ctx, docks)
         stop.load = { { id = bestOutId, units = bestOutQty } }
     end
 
-    local exitGate = #places.gates > 0 and places.gates[rng:getInt(1, #places.gates)] or nil
+    local exitGate = pickGate(ctx)
     local label = bestInName and ("Blockade run: " .. bestInName) or "Blockade running"
     return Transport({ stop }, exitGate, label)
 end
@@ -328,7 +336,8 @@ local function exportJob(ctx, docks)
     if not station or not orders then return nil end
     local dock = dockOf[station --[[@as Entity]]]
     if not dock then return nil end
-    local gate = places.gates[rng:getInt(1, #places.gates)]
+    local gate = pickGate(ctx)
+    if not gate then return nil end
     return Transport({ { dock = dock, load = orders } }, gate, "Exporting goods")
 end
 
@@ -343,13 +352,12 @@ end
 ---@param exportFirst boolean
 ---@return NpcAction|nil
 local function freightJob(npc, ctx, docks, exportFirst)
-    local places, rng = ctx.places, ctx.rng
+    local rng = ctx.rng
     local exportRun = exportJob(ctx, docks)
     if exportRun and exportFirst then return exportRun end
     local route, label = pickTradeRoute(npc, ctx, docks)
     if route then
-        local exitGate = #places.gates > 0 and rng:getUniform() < 0.35
-            and places.gates[rng:getInt(1, #places.gates)] or nil
+        local exitGate = rng:getUniform() < 0.35 and pickGate(ctx) or nil
         return Transport(route, exitGate, label)
     end
     return exportRun
@@ -371,8 +379,8 @@ local function minerHaulJob(npc, ctx)
         end
         local run = freightJob(npc, ctx, dockable, true)
         if run then return run end
-        local gates = ctx.places.gates
-        if #gates > 0 then return Actions.LeaveSystem(gates[ctx.rng:getInt(1, #gates)]) end
+        local gate = pickGate(ctx)
+        if gate then return Actions.LeaveSystem(gate) end
     end
     return Actions.Wait(ctx.rng:getUniformRange(20, 40), "Standing by")
 end
@@ -447,8 +455,7 @@ local function transportJob(npc, ctx)
     local stops = shuffled(rng, pool)
     while #stops > (hideout and 1 or 2) do table.remove(stops) end
     if hideout then table.insert(stops, rng:getInt(1, #stops + 1), hideout) end
-    local exitGate = #places.gates > 0 and rng:getUniform() < 0.5
-        and places.gates[rng:getInt(1, #places.gates)] or nil
+    local exitGate = rng:getUniform() < 0.5 and pickGate(ctx) or nil
     if #stops == 0 and not exitGate then return nil end
     return Transport(stops, exitGate, stats.stops == "hideouts" and "Smuggling" or "Hauling cargo")
 end
@@ -553,8 +560,9 @@ function Think.chooseJob(npc, ctx)
         -- A Bakunawa anchored off its moon holds its post
         return Actions.Wait(60, "Lance on the surface")
     elseif stats.job == "mine" then
-        -- Mining while a station wants the ore; hauling when none does
-        if next(ctx:oreWanted(npc)) == nil then return minerHaulJob(npc, ctx) end
+        -- Mining while a station wants the ore, or there is a rift to rake
+        -- for one; hauling when neither
+        if next(ctx:oreWanted(npc)) == nil and not ctx:riftWork(npc) then return minerHaulJob(npc, ctx) end
         return Mining(npc, ctx)
     elseif stats.job == "work" then
         return Work(npc, ctx)

@@ -761,7 +761,7 @@ local function pickHarvestTarget(npc, ctx, unit)
     local zonesMod = Loaded.get("Modules.Exploration.Managers.ResourceZones")
     if zonesMod and zonesMod.zones then
         for _, z in ipairs(zonesMod.zones) do
-            if z.position and (z.remaining or 0) > 0 then
+            if z.position and (z.remaining or 0) > 0 and z.kind ~= "rift" then
                 local zoneItemName = (z --[[@as { itemName?: string }]]).itemName
                 local def = zoneItemName and Items:getByName(zoneItemName) or pickTierHarvest(h, seed)
                 targets[#targets + 1] = {

@@ -92,6 +92,7 @@ end
 ---@field depositKey string|nil a moon's or planet's deposit: what it is saved under
 ---@field regrowRate number|nil a moon's or planet's deposit: units it grows back a second
 ---@field icy boolean|nil a moon's deposit: an icy moon's
+---@field rift ResourceZone|nil a rift, as a miner rakes it (Rifts.rockOf)
 
 --- Where a belt's rock data is measured from: the parent body when there is
 --- one (rings), else the belt itself.
@@ -335,6 +336,7 @@ end
 ---@param rock MiningRock
 ---@return boolean
 function MiningField:take(rock)
+    if rock.rift then return require("Modules.Exploration.Managers.Rifts").takeFrom(rock) end
     if rock.yield < 1 then return false end
     rock.yield = rock.yield - 1
     MiningField.note(rock)

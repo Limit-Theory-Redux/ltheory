@@ -27,7 +27,7 @@ OUT = os.path.join(HERE, '..', '..', 'res', 'tex2d', 'poi-icon')
 SIZE, GRID, STEP, FILL = 128, 24, 32, 120
 
 ICONS = ['star', 'planet', 'moon', 'station', 'gate', 'belt', 'asteroid', 'ship-small', 'anomaly', 'gas',
-         'radiation', 'salvage', 'cache', 'signal', 'ship-medium', 'ship-large', 'ship-capital']
+         'radiation', 'salvage', 'cache', 'signal', 'ship-medium', 'ship-large', 'ship-capital', 'rift']
 
 # The planet icons in planet-icons.svg, laid out the same way: each family's frame alone, then each type's
 # frame with its glyph (PoiIcons.planetKind)

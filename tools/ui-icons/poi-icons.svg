@@ -3,7 +3,7 @@
      32 units along the row in the order of ICONS in make_poi_icons.py: 1.75 strokes, round caps and joins.
      The design canvas they were drawn on: https://claude.ai/artifact/8zevznHPsw3DtVuVF8F5X5; moon, station, gate,
      anomaly, salvage and cache since simplified to plain shapes for the schematic system map. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="544" height="24" viewBox="0 0 544 24">
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="24" viewBox="0 0 576 24">
   <g fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
     <g id="star">
       <path fill="#ffffff" stroke="none" d="M12 2C12.6 8.2 15.8 11.4 22 12C15.8 12.6 12.6 15.8 12 22C11.4 15.8 8.2 12.6 2 12C8.2 11.4 11.4 8.2 12 2Z"/>
@@ -75,6 +75,10 @@
       <path stroke-linejoin="miter" stroke-width="1.1" d="M12.00 2.32L21.68 12.00L12.00 21.68L2.32 12.00Z"/>
       <path stroke-linejoin="miter" stroke-width="0.8" opacity="0.7" d="M12.00 4.08L19.92 12.00L12.00 19.92L4.08 12.00Z"/>
       <path fill="#ffffff" stroke="none" fill-rule="evenodd" d="M16.55 16.55Q12.00 12.64 7.45 16.55Q11.36 12.00 7.45 7.45Q12.00 11.36 16.55 7.45Q12.64 12.00 16.55 16.55ZM12.99 12.00A0.99 0.99 0 1 0 11.01 12.00A0.99 0.99 0 1 0 12.99 12.00Z"/>
+    </g>
+    <g id="rift" transform="translate(544 0)">
+      <path fill="#ffffff" stroke="none" d="M13.6 1.6L11.9 6.4L15.3 9.4L13.9 13.2L15.2 16.2L10.6 22.4L11.4 17.6L8.6 14.4L10.1 10.6L8.9 7.2Z"/>
+      <path d="M5.4 8.2L4 12L5.4 15.8M18.6 8.2L20 12L18.6 15.8"/>
     </g>
   </g>
 </svg>

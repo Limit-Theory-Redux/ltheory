@@ -2351,12 +2351,12 @@ description = "Pressurized deuterium fuel cell for in-system warp drives. Consum
 
 [[item]]
 id = 270
-name = "Helium-3 Singularity Core"
+name = "Void Ember"
 group = "Consumable"
 mass = 4
 volume = 5.0
-price = 950
-description = "Stabilized helium-3 and isotope containment core consumed by capital Starfold Jump Drives to fold space between star systems."
+price = 5000
+description = "A coal of gatefire sealed in remnant. A navigator watches it burn down once per capital jump. Watch it until it dies. That is the whole of the training."
 
 [[item]]
 id = 271
@@ -2412,4 +2412,760 @@ volume = 1.1
 price = 70
 description = "Ice so pure it won't ring when struck, cut from icy worlds and belts. The only thing known to wash raw remnant quiet."
 
-# The next free item id: 277
+[[item]]
+id = 277
+name = "Umbrite"
+group = "Ore"
+mass = 8
+volume = 4.4
+price = 110
+description = "A black fission ore from rocky, iron and barren worlds. Burned in reactor piles. Glows in stories. Kills in silence."
+
+[[item]]
+id = 278
+name = "Rhenite"
+group = "Ore"
+mass = 12
+volume = 4.0
+price = 620
+description = "Superdense metal ore from metallic belts and iron worlds, alloyed into capital armor. So dense that thieves are caught by their fuel bills."
+
+[[item]]
+id = 279
+name = "Metallic Hydrogen"
+group = "Raw Materials"
+mass = 3
+volume = 1.2
+price = 540
+description = "Hydrogen crushed to metal in the depths of gas giants. Drives plasma injectors. Stable until it isn't, and priced to match."
+
+[[item]]
+id = 280
+name = "Tenebrite"
+group = "Ore"
+mass = 6
+volume = 3.3
+price = 760
+description = "A light-drinking ore from the dark belts of lawless space, woven into stealth plating. Miners count the crew before and after."
+
+[[item]]
+id = 281
+name = "Saintglass"
+group = "Ore"
+mass = 3
+volume = 1.7
+price = 190
+description = "Natural glass from lava and desert worlds, ground into lenses. Every pane has a face in it, if you are tired enough."
+
+[[item]]
+id = 282
+name = "Marrowgold"
+group = "Ore"
+mass = 5
+volume = 2.8
+price = 430
+description = "Gold that grew. It branches like a lung through the bedrock of living worlds, and carries current without loss."
+
+[[item]]
+id = 283
+name = "Ossuine"
+group = "Ore"
+mass = 4
+volume = 2.2
+price = 130
+description = "Pale ceramic ore from shattered worlds and old belts, fired into armor. Chemically it is bone. The Conclave says the volume rules out bodies."
+
+[[item]]
+id = 284
+name = "Abyssal Wax"
+group = "Raw Materials"
+mass = 2
+volume = 1.2
+price = 150
+description = "Raised from the floors of ocean and hycean worlds. Makes seals, polymers and candles. It burns lower when someone in the room is lying."
+
+[[item]]
+id = 285
+name = "Censer Resin"
+group = "Raw Materials"
+mass = 2
+volume = 1.2
+price = 160
+description = "Amber sap from living and toxic worlds, used in life-support filters. Smells of a home you haven't been to."
+
+[[item]]
+id = 286
+name = "Gallowstone"
+group = "Ore"
+mass = 7
+volume = 3.9
+price = 25
+description = "Common gray rock from rocky belts, used for foundations and cheap armor. The first thing cut on any new claim, and the last thing owed on it."
+
+[[item]]
+id = 287
+name = "Duskiron"
+group = "Ore"
+mass = 6
+volume = 3.3
+price = 35
+description = "Dark iron from the cold outer belts. Iron that never saw a sunrise. It takes an edge and keeps it."
+
+[[item]]
+id = 288
+name = "Sapstone"
+group = "Ore"
+mass = 3
+volume = 1.7
+price = 170
+description = "A porous mineral from toxic worlds that holds charge like a battery. It grows back in the seam if you leave a little."
+
+[[item]]
+id = 289
+name = "Cinderspar"
+group = "Ore"
+mass = 4
+volume = 2.2
+price = 180
+description = "Heat-soaked crystal from lava worlds, used in heat sinks and plasma weapons. Still warm after a century in the hold."
+
+[[item]]
+id = 290
+name = "Mournsilver"
+group = "Ore"
+mass = 5
+volume = 2.8
+price = 240
+description = "Dark silver from icy moons, prized for sensors and shield wards. It tarnishes the day before a death. Nobody sells it in hospitals."
+
+[[item]]
+id = 291
+name = "Ichorite"
+group = "Ore"
+mass = 4
+volume = 2.2
+price = 520
+description = "A living mineral from living worlds, rendered into self-sealing gel. Cut it and it seeps. Leave it and it closes."
+
+[[item]]
+id = 292
+name = "Nightglass"
+group = "Ore"
+mass = 3
+volume = 1.7
+price = 480
+description = "Black glass from shattered worlds, ground into beam optics and stealth lenses. Light goes in and is not seen again."
+
+[[item]]
+id = 293
+name = "Starmarrow"
+group = "Raw Materials"
+mass = 20
+volume = 1.0
+price = 1500
+description = "Matter from the heart of a dead star, held in a magnetic flask. Feeds capital reactors. A thimble outweighs a freighter."
+
+[[item]]
+id = 294
+name = "Miasmite"
+group = "Gases"
+mass = 1
+volume = 2
+price = 22
+description = "Corrosive gas from toxic clouds and from lava and toxic worlds. Makes propellant and munitions. Every shell fired in anger began as someone's bad air."
+
+[[item]]
+id = 295
+name = "Blackwater"
+group = "Raw Materials"
+mass = 3
+volume = 2.0
+price = 140
+description = "Coolant drawn from the deep trenches of ocean worlds, below where the light stops. It does not freeze."
+
+[[item]]
+id = 296
+name = "Glowing Aether"
+group = "Raw Materials"
+mass = 1
+volume = 1.1
+price = 380
+description = "Luminous gas from pulsar jets, sealed in signal lamps and lasers. It glows brighter as the tank empties."
+
+[[item]]
+id = 297
+name = "Wraithmist"
+group = "Raw Materials"
+mass = 1
+volume = 1.1
+price = 540
+description = "Sensor-blind vapor from deep nebulae, spun into cloaks and decoys. Collectors work in pairs, tied together."
+
+[[item]]
+id = 298
+name = "Palefire"
+group = "Raw Materials"
+mass = 2
+volume = 1.1
+price = 650
+description = "Plasma skimmed from hot Jupiters for burners and plasma weapons. Burns white and gives no warmth."
+
+[[item]]
+id = 299
+name = "Gravemoss"
+group = "Raw Materials"
+mass = 1
+volume = 1.2
+price = 45
+description = "Gray moss scraped from old wrecks. Cleans air and heals burns. It only takes root where a crew has died."
+
+[[item]]
+id = 300
+name = "Weepvine"
+group = "Raw Materials"
+mass = 1
+volume = 1.1
+price = 260
+description = "Vine from living worlds, boiled down for painkillers. The sap brings sleep without dreams, which is the point."
+
+[[item]]
+id = 301
+name = "Hollow Amber"
+group = "Raw Materials"
+mass = 2
+volume = 1.1
+price = 880
+description = "Fossil resin from shattered worlds that once held life, cut into memory cores. There is always something inside, and it is always curled up."
+
+[[item]]
+id = 302
+name = "Gravewrought Steel"
+group = "Refined Materials"
+mass = 8
+volume = 3.0
+price = 300
+description = "Duskiron and Gallowstone quenched in the dark, by smiths who won't say why. The heart of heavy armor."
+
+[[item]]
+id = 303
+name = "Sintered Weave"
+group = "Refined Materials"
+mass = 3
+volume = 1.4
+price = 1200
+description = "Saintglass fibers fused with Mournsilver, used in shield emitters. Frays before the shield does, and that is the warning."
+
+[[item]]
+id = 304
+name = "Rimefrost Projector"
+group = "Weapon"
+mass = 38
+volume = 47.5
+price = 4800
+description = "A bolt laser cooled by Blackwater until the housing frosts over. Keep your gloves on."
+
+[[item]]
+id = 305
+name = "Stormbreaker"
+group = "Weapon"
+mass = 31
+volume = 38.8
+price = 4600
+description = "Throws an arc instead of a shell. It finds the nearest thing that is warmer than space."
+
+[[item]]
+id = 306
+name = "Duskdrinker"
+group = "Weapon"
+mass = 44
+volume = 55
+price = 8200
+description = "A Nightglass laser. The target's lights go first, then its air. Gunners are taught not to watch the windows."
+
+[[item]]
+id = 307
+name = "Cinderlash"
+group = "Weapon"
+mass = 34
+volume = 42.5
+price = 5600
+description = "A Cinderspar plasma gun. Lava miners built the first to clear a tunnel. The tunnel was occupied."
+
+[[item]]
+id = 308
+name = "Dirge Cannon"
+group = "Weapon"
+mass = 48
+volume = 60
+price = 9400
+description = "You can hear it through the hull, long and low, before it lands."
+
+[[item]]
+id = 309
+name = "Emberswarm Pod"
+group = "Weapon"
+mass = 30
+volume = 37.5
+price = 5200
+description = "A rack of small guided rockets. They grow restless if you wait too long."
+
+[[item]]
+id = 310
+name = "Ravenflight Launcher"
+group = "Weapon"
+mass = 42
+volume = 52.5
+price = 6900
+description = "One heavy guided rocket at a time. They remember faces."
+
+[[item]]
+id = 311
+name = "Ribsplitter"
+group = "Weapon"
+mass = 330
+volume = 412.5
+price = 11200
+description = "Aim for the third frame from the bow. Every yard builds it thin."
+
+[[item]]
+id = 312
+name = "Wraithneedle"
+group = "Weapon"
+mass = 380
+volume = 475
+price = 20500
+description = "The hole is no wider than a finger. It goes all the way through."
+
+[[item]]
+id = 313
+name = "Nail Driver"
+group = "Weapon"
+mass = 300
+volume = 375
+price = 12400
+description = "Rift miners swear by it. Drive in all you have."
+
+[[item]]
+id = 314
+name = "Oathbreaker"
+group = "Weapon"
+mass = 410
+volume = 512.5
+price = 22500
+description = "Made for a siege that both sides had sworn not to begin."
+
+[[item]]
+id = 315
+name = "Kingsbane Torpedo"
+group = "Weapon"
+mass = 290
+volume = 362.5
+price = 24000
+description = "Six are known to have been fired. There are six fewer kings."
+
+[[item]]
+id = 316
+name = "Worldscar Lance"
+group = "Weapon"
+mass = 260
+volume = 325
+price = 46000
+description = "It was tested once on a moon, and the maps were redrawn."
+
+[[item]]
+id = 317
+name = "Widow's Lance"
+group = "Weapon"
+mass = 215
+volume = 268.8
+price = 41000
+description = "Ashkavar's best seller, and the only one sold in black."
+
+[[item]]
+id = 318
+name = "Nightmare Spur"
+group = "Module"
+mass = 40
+volume = 50
+price = 5200
+description = "It was built for retreats. It is used for the opposite."
+
+[[item]]
+id = 319
+name = "Gravewalk Drive"
+group = "Module"
+mass = 40
+volume = 50
+price = 4600
+description = "It pulls toward the nearest large thing, and always has."
+
+[[item]]
+id = 320
+name = "Barrow Anchor"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 9800
+description = "Drop it only where you are willing to stay."
+
+[[item]]
+id = 321
+name = "Mournveil"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 21500
+description = "Worn once per battle, like its namesake."
+
+[[item]]
+id = 322
+name = "Thornward"
+group = "Module"
+mass = 40
+volume = 50
+price = 6400
+description = "Bruises the hand that strikes it."
+
+[[item]]
+id = 323
+name = "Ashen Mantle"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 18800
+description = "It learns. It has never been known to forget."
+
+[[item]]
+id = 324
+name = "Bloodprice Covenant"
+group = "Module"
+mass = 40
+volume = 50
+price = 7200
+description = "The exchange rate is fair, which should worry you."
+
+[[item]]
+id = 325
+name = "Penitent Plating"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 8600
+description = "The Assay blesses it unshielded, under fire, with the crew aboard."
+
+[[item]]
+id = 326
+name = "Ossuary Bulkheads"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 9400
+description = "Grown from Ossuine. It prefers its own kind."
+
+[[item]]
+id = 327
+name = "Reliquary Hold"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 14800
+description = "Lined with Tenebrite, with a small bench and a blanket."
+
+[[item]]
+id = 328
+name = "Baleful Eye"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 44000
+description = "Crews swear they can feel it turn toward them."
+
+[[item]]
+id = 329
+name = "Warhorn Array"
+group = "Module"
+mass = 260
+volume = 325
+price = 92000
+description = "It was silent for a century. Then the realms remembered how to use it."
+
+[[item]]
+id = 330
+name = "Vow Engine"
+group = "Module"
+mass = 240
+volume = 300
+price = 190000
+description = "Swear to one blade and it will answer."
+
+[[item]]
+id = 331
+name = "Famine Heart"
+group = "Module"
+mass = 240
+volume = 300
+price = 225000
+description = "It is only quiet when fed."
+
+[[item]]
+id = 332
+name = "Hollow Crown"
+group = "Module"
+mass = 240
+volume = 300
+price = 200000
+description = "Heavy, cold, and always one size too small."
+
+[[item]]
+id = 333
+name = "Overdue Clock"
+group = "Module"
+mass = 240
+volume = 300
+price = 240000
+description = "Salvaged from a ship lost in the Answering. It still keeps that hour."
+
+[[item]]
+id = 334
+name = "Foundry Heart"
+group = "Module"
+mass = 240
+volume = 300
+price = 215000
+description = "A furnace that is never allowed to go out, by contract."
+
+[[item]]
+id = 335
+name = "Deathless Bulkhead"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 24500
+description = "The ship lives. Read the fitting notes about the crew."
+
+[[item]]
+id = 336
+name = "Crowsight Array"
+group = "Module"
+mass = 40
+volume = 50
+price = 6800
+description = "Follow the crows and you'll never starve."
+
+[[item]]
+id = 337
+name = "Warpscent Tracker"
+group = "Module"
+mass = 40
+volume = 50
+price = 6200
+description = "Fear leaves a stronger trail."
+
+[[item]]
+id = 338
+name = "Falseface Beacon"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 16500
+description = "The names come from the lost list. No one has complained."
+
+[[item]]
+id = 339
+name = "Silence Engine"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 47000
+description = "Both sides go in. The patient one comes out."
+
+[[item]]
+id = 340
+name = "Conjoined Fate"
+group = "Module"
+mass = 90
+volume = 112.5
+price = 10400
+description = "A promise between two ships."
+
+[[item]]
+id = 341
+name = "Dread Standard"
+group = "Module"
+mass = 260
+volume = 325
+price = 96000
+description = "Fly it only if you've earned it. They will check."
+
+[[item]]
+id = 342
+name = "Censer Array"
+group = "Module"
+mass = 40
+volume = 50
+price = 5600
+description = "Licensed as a religious fitting, so customs can't remove it."
+
+[[item]]
+id = 343
+name = "Vesper Bell"
+group = "Module"
+mass = 40
+volume = 50
+price = 5900
+description = "If something rings back, leave."
+
+[[item]]
+id = 344
+name = "Black Ledger"
+group = "Module"
+mass = 40
+volume = 50
+price = 7800
+description = "Imre-Dask denies selling it. The denial includes a price."
+
+[[item]]
+id = 345
+name = "Hushbox"
+group = "Module"
+mass = 40
+volume = 50
+price = 8200
+description = "Pirates use it so no patrol comes. Miners use it so they can sleep."
+
+[[item]]
+id = 346
+name = "Dead Man's Covenant"
+group = "Module"
+mass = 40
+volume = 50
+price = 6400
+description = "Signed in triplicate. The third copy is for the wreck."
+
+[[item]]
+id = 347
+name = "Voidpearl"
+group = "Raw Materials"
+mass = 3
+volume = 1.0
+price = 2600
+description = "Found where a rift has closed. A scar left in the dark, hard enough to hold."
+
+[[item]]
+id = 348
+name = "Stilled Hour"
+group = "Raw Materials"
+mass = 1
+volume = 1.0
+price = 3400
+description = "Left by a rift closed with the harrow. A sliver of a moment that never finished."
+
+[[item]]
+id = 349
+name = "Runed Lattice"
+group = "Components"
+mass = 3
+volume = 2.0
+price = 3000
+description = "The runes are circuit traces. The smiths still say the words."
+
+[[item]]
+id = 350
+name = "Rift Harrow"
+group = "Weapon"
+mass = 52
+volume = 65
+price = 5200
+description = "Long tines that drag remnant loose from the edge of a rift. Mining lasers only seal the crust."
+
+[[item]]
+id = 351
+name = "Twinned Harrow"
+group = "Weapon"
+mass = 240
+volume = 300
+price = 38500
+description = "For crews in a hurry, and there is only one reason to hurry."
+
+[[item]]
+id = 352
+name = "Shrouded Hold"
+group = "Module"
+mass = 40
+volume = 50
+price = 6900
+description = "Weigh it before and after. Don't discuss the difference."
+
+[[item]]
+id = 353
+name = "Rift Flux Spectrometer"
+group = "Module"
+mass = 40
+volume = 50
+price = 10500
+description = "One peak on the trace means Motes. The manual stops at seven."
+
+[[item]]
+id = 354
+name = "Cutting Still"
+group = "Module"
+mass = 40
+volume = 50
+price = 7800
+description = "Three things can go wrong. Two are fire."
+
+[[item]]
+id = 355
+name = "Gatefire"
+group = "Consumable"
+mass = 1
+volume = 1.0
+price = 320
+description = "Slow white flame, fed day and night to keep a gate open. Never look for the shape in it."
+
+[[item]]
+id = 356
+name = "Hallowed Remnant"
+group = "Refined Materials"
+mass = 4
+volume = 1.6
+price = 5000
+description = "Refined Remnant, blessed by the Rite and cooled as slowly as the Rite is long. It hums a little near the frightened."
+
+[[item]]
+id = 357
+name = "Hallowed Ember"
+group = "Consumable"
+mass = 4
+volume = 5.0
+price = 6700
+description = "A Void Ember in hallowed remnant. It burns evenly, tears nothing behind it, and leaves the navigator rested."
+
+[[item]]
+id = 358
+name = "Cut Ember"
+group = "Contraband"
+mass = 4
+volume = 5.0
+price = 2900
+description = "A Void Ember sealed in cut remnant. Cheap. It spits, and sometimes what it burns through does not close."
+
+[[item]]
+id = 359
+name = "Quieting Draught"
+group = "Consumable"
+mass = 0.2
+volume = 0.2
+price = 520
+description = "Weepvine and Stillwater. One cup before the crossing. Two, and they don't wake."
+
+[[item]]
+id = 360
+name = "Navigator's Cradle"
+group = "Module"
+mass = 90
+volume = 120
+price = 26000
+description = "Straps on the inside, lock on the outside."
+
+# The next free item id: 361

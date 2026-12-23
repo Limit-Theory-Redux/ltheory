@@ -37,7 +37,7 @@ local SUPPLIES = {
     { item = "Deuterium Slip-Cell", label = "Warp cells", always = true },
     { item = "Aegis Flux Cartridge", label = "Shield cartridges", always = false },
     { item = "Aether Survey Probe", label = "Probes", always = false },
-    { item = "Helium-3 Singularity Core", label = "Jump cores", always = false },
+    { item = "Void Ember", label = "Void Embers", always = false },
 }
 
 local C = E.color

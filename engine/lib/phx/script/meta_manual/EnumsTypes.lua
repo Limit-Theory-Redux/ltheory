@@ -283,6 +283,20 @@
 ---@field ReaverFlakMk2 27
 ---@field ShadeRailMk2 28
 ---@field CorsairBeamMk2 29
+---@field Rimefrost 30
+---@field Stormbreaker 31
+---@field Duskdrinker 32
+---@field Cinderlash 33
+---@field DirgeCannon 34
+---@field Emberswarm 35
+---@field Ravenflight 36
+---@field Ribsplitter 37
+---@field Wraithneedle 38
+---@field NailDriver 39
+---@field Oathbreaker 40
+---@field Kingsbane 41
+---@field Worldscar 42
+---@field WidowsLance 43
 
 ---@class (exact) EnumsWeaponLaserFamily
 ---@field Red 1
