@@ -982,9 +982,9 @@ function RenderCoreSystem:buildPassLists(dt)
             local index = t.index
             local meshes = rend:getMeshes()
             -- A hull with levels of detail draws the one its size on screen asks for (`lodOf`), and leaves
-            -- out what is only detail (`detail`: a big ship's cargo) while it draws a coarser one.
+            -- out what is only detail (`detail`: a big ship's cargo) while it draws the coarsest.
             local hullMesh = rend.lods and t.scale > 0 and self:lodOf(rend, meshes[1].mesh, t) or nil
-            local coarse = hullMesh ~= nil and hullMesh ~= meshes[1].mesh
+            local coarse = hullMesh ~= nil and hullMesh == rend.lods[#rend.lods]
             for mi = 1, #meshes do
                 local meshmat = meshes[mi]
                 if not (coarse and meshmat.detail) then
@@ -1002,8 +1002,8 @@ function RenderCoreSystem:buildPassLists(dt)
 end
 
 --- The mesh a hull with levels of detail (`RenderComponent:setLods`) draws: its own while its radius
---- covers `Config.render.lods.px[1]` pixels or more, else the coarsest level whose threshold it still
---- covers. A level is kept until the size passes its threshold by the hysteresis share either way, so a
+--- covers its first threshold's pixels or more (its own, else `Config.render.lods.px`), else the coarsest level
+--- whose threshold it still covers. A level is kept until the size passes its threshold by the hysteresis share either way, so a
 --- hull at the threshold doesn't flicker between them.
 ---@param rend RenderComponent
 ---@param mesh Mesh the finest
@@ -1014,7 +1014,7 @@ function RenderCoreSystem:lodOf(rend, mesh, t)
     if not cfg or not ppu then return mesh end
     local d = math.sqrt(t.cx * t.cx + t.cy * t.cy + t.cz * t.cz)
     local px = d > 0 and mesh:getRadius() * t.scale / d * ppu or math.huge
-    local levels, thresholds, at = rend.lods, cfg.px, rend.lodAt or 0
+    local levels, thresholds, at = rend.lods, rend.lodPx or cfg.px, rend.lodAt or 0
     local want = 0
     for k = 1, math.min(#levels, #thresholds) do
         if px < thresholds[k] then want = k end

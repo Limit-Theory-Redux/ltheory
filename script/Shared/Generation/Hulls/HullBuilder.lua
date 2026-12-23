@@ -24,7 +24,6 @@ local MIRROR_TOLERANCE = 0.002
 -- ones (`HullRays.clearOver`), in the hull's radius.
 local CLEAR_OVER = 0.1
 
----True when `n` {x, y, z} is a facing: near unit length, a number.
 -- Lets the frame go on in a long build (`FrameScheduler:checkpoint`, in a task on the main thread);
 -- nothing on a hull worker, where the scheduler isn't loaded.
 local function checkpoint()
@@ -32,6 +31,7 @@ local function checkpoint()
     if scheduler then scheduler:checkpoint() end
 end
 
+---True when `n` {x, y, z} is a facing: near unit length, a number.
 local function unitLength(n)
     local l = n[1] * n[1] + n[2] * n[2] + n[3] * n[3]
     return l > 0.25 and l < 4
@@ -66,11 +66,21 @@ local HullBuilder = Class("HullBuilder", function(self)
     self.mountAxis = nil
 end)
 
+-- `checkpoint`, for a generator's own long loops.
+HullBuilder.checkpoint = checkpoint
+
 -- What a part is, for the hull material (the second texture coordinate): the main body (where
 -- windows go), a bridge, a canopy, an inlay (in the accent colour), an engine nozzle (its faces
 -- looking back glow), a wing that carries mounts (they snap onto it), or anything else (nacelles,
 -- fittings).
 HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3, Inlay = 4, Engine = 5, Wing = 6, Light = 8 }
+
+-- A face whose plating is modelled (`HullSkin`): `Base` and its tone, times `Step`. The hull material draws no
+-- plates over it, only fine seams: hull paint, dark structure, light plating, dark panels, a black recess and the
+-- accent colour; and what glows: windows, light lines, and for a far level a lit run of windows (`Glazed`: as
+-- bright as its panes are together). `Far` more: the tone on a far level, whose plates the material draws.
+HullBuilder.Fitted = { Base = 9, Step = 0.05, Hull = 0, Dark = 1, Light = 2, Panel = 3, Void = 4, Accent = 5,
+    Window = 6, Line = 7, Glazed = 8, Far = 10 }
 
 -- A light's pattern, added to `Tag.Light` (the hull shader's `navLight`): steady in the hull's glow, a
 -- bright white work light, a dim red and a dim amber lamp (steady), red and amber beacons, a white
@@ -107,7 +117,7 @@ end
 ---where it is built.
 ---@param pivot number[] {x, y, z} where it turns about
 ---@param axis number[] {x, y, z} what it turns about (unit)
----@param info table|nil kept with it (e.g. how fast it turns)
+---@param info table|nil kept with it (e.g. how fast it turns; `slide`, how far it runs, is scaled with the hull)
 ---@param build fun()|nil what to build into it now (more later with `inPart`)
 ---@return integer index the part's, for `inPart`
 function HullBuilder:part(pivot, axis, info, build)
@@ -325,6 +335,29 @@ function HullBuilder:socket(socket)
     self.sockets[#self.sockets + 1] = socket
 end
 
+---Where the hull built so far has its middle and how far it reaches from there, as `finish` moves and scales it.
+---@param center table|nil {x, y, z}: its middle where given (the middle of its box on an axis not given)
+---@return table {x, y, z, far, low, high, long}: `low` and `high` its ends along y, `long` its length along z
+function HullBuilder:extent(center)
+    local minX, minY, minZ, maxX, maxY, maxZ = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
+    for i, v in ipairs(self.vertices) do
+        if i % 4096 == 0 then checkpoint() end
+        minX, maxX = math.min(minX, v[1]), math.max(maxX, v[1])
+        minY, maxY = math.min(minY, v[2]), math.max(maxY, v[2])
+        minZ, maxZ = math.min(minZ, v[3]), math.max(maxZ, v[3])
+    end
+    local cx, cy, cz = (minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2
+    if center then cx, cy, cz = center.x or cx, center.y or cy, center.z or cz end
+    local far = 0
+    for i, v in ipairs(self.vertices) do
+        if i % 4096 == 0 then checkpoint() end
+        local dx, dy, dz = v[1] - cx, v[2] - cy, v[3] - cz
+        far = math.max(far, dx * dx + dy * dy + dz * dz)
+    end
+    return { x = cx, y = cy, z = cz, far = math.sqrt(far), low = minY, high = maxY,
+        long = maxZ - minZ }
+end
+
 ---Centres the hull and scales it to `radius`, and writes the mesh: every triangle its own vertices
 ---(`flat`, the default), each corner's normal its face's, or with `smoothAngle` (degrees) the average of
 ---the faces sharing that corner within that angle of its own (hard edges stay sharp, shallow curves
@@ -341,22 +374,9 @@ end
 function HullBuilder:finish(radius, flat, smoothAngle, center)
     radius = radius or 1
     if flat == nil then flat = true end
-    local minX, minY, minZ, maxX, maxY, maxZ = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
-    for i, v in ipairs(self.vertices) do
-        if i % 4096 == 0 then checkpoint() end
-        minX, maxX = math.min(minX, v[1]), math.max(maxX, v[1])
-        minY, maxY = math.min(minY, v[2]), math.max(maxY, v[2])
-        minZ, maxZ = math.min(minZ, v[3]), math.max(maxZ, v[3])
-    end
-    local cx, cy, cz = (minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2
-    if center then cx, cy, cz = center.x or cx, center.y or cy, center.z or cz end
-    local far = 0
-    for i, v in ipairs(self.vertices) do
-        if i % 4096 == 0 then checkpoint() end
-        local dx, dy, dz = v[1] - cx, v[2] - cy, v[3] - cz
-        far = math.max(far, dx * dx + dy * dy + dz * dz)
-    end
-    local s = (center and center.s) or radius / math.max(math.sqrt(far), 1e-9)
+    local extent = self:extent(center)
+    local cx, cy, cz = extent.x, extent.y, extent.z
+    local s = (center and center.s) or radius / math.max(extent.far, 1e-9)
     -- How the hull was moved and scaled, for what a generator placed by it (cargo slots).
     self.finishedTransform = { cx = cx, cy = cy, cz = cz, s = s }
 
@@ -395,6 +415,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
             end
         end
         local limit = smoothAngle and math.cos(math.rad(smoothAngle)) or 2
+        local welded, corner = {}, {}
         for i, t in ipairs(self.tris) do
             -- Smoothing walks each corner's faces: the heaviest of these loops.
             if i % 256 == 0 then checkpoint() end
@@ -418,11 +439,19 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
                         local l = math.max(math.sqrt(nx * nx + ny * ny + nz * nz), 1e-12)
                         nx, ny, nz = nx / l, ny / l, nz / l
                     end
-                    target.mesh:addVertex((v[1] - cx) * s - o[1], (v[2] - cy) * s - o[2], (v[3] - cz) * s - o[3],
-                        nx, ny, nz, v[4], v[5])
+                    -- With `weld`, corners of one vertex and one normal are one vertex of the mesh.
+                    local key = self.weld and t[k] * 262144 + math.floor(nx * 31.5 + 32) * 4096
+                        + math.floor(ny * 31.5 + 32) * 64 + math.floor(nz * 31.5 + 32)
+                    corner[k] = key and welded[key]
+                    if not corner[k] then
+                        target.mesh:addVertex((v[1] - cx) * s - o[1], (v[2] - cy) * s - o[2],
+                            (v[3] - cz) * s - o[3], nx, ny, nz, v[4], v[5])
+                        corner[k] = target.n
+                        target.n = target.n + 1
+                        if key then welded[key] = corner[k] end
+                    end
                 end
-                target.mesh:addTri(target.n, target.n + 1, target.n + 2)
-                target.n = target.n + 3
+                target.mesh:addTri(corner[1], corner[2], corner[3])
             end
         end
     elseif #self.parts == 0 then
@@ -473,12 +502,19 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         local o = pivots[k]
         self.finishedParts[k] = { mesh = partMeshes[k].mesh, pivot = { x = o[1], y = o[2], z = o[3] },
             axis = { x = part.axis[1], y = part.axis[2], z = part.axis[3] }, info = part.info }
+        -- How far it runs is a length of the hull's: scaled with it.
+        if part.info.slide then
+            local info = {}
+            for key, value in pairs(part.info) do info[key] = value end
+            info.slide = info.slide * s
+            self.finishedParts[k].info = info
+        end
     end
 
     -- A socket's zone by where it ends up, as mount discovery judges it: past 0.15 of the hull's
     -- half-length toward +z is "fore", toward -z "aft", between "mid". (Discovery counts +z as fore;
     -- the engine flies along -z, where these hulls have their nose.)
-    local halfLength = math.max((maxZ - minZ) * 0.5 * s, 1e-9)
+    local halfLength = math.max(extent.long * 0.5 * s, 1e-9)
     -- Mid wherever discovery takes mid (up to 0.35), so no socket sits on a boundary.
     local function zoneAt(z)
         local n = z / halfLength
@@ -491,7 +527,8 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
     local function snapAt(socket, p, n)
         local x = (p[1] - cx) * s
         if socket.side == Enums.Weapon.MountSide.Port then x = -x end
-        return self:snap(math.abs(x), (p[2] - cy) * s, (p[3] - cz) * s, { math.abs(n[1]), n[2], n[3] }, cx, cy, cz, s, socket.onTag)
+        return self:snap(math.abs(x), (p[2] - cy) * s, (p[3] - cz) * s, { math.abs(n[1]), n[2], n[3] }, cx, cy, cz, s,
+            socket.onTag)
     end
     local function placed(socket)
         local twin = nil
@@ -634,7 +671,8 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
     end
     self.finishedPorts = {}
     for i, p in ipairs(self.ports) do
-        self.finishedPorts[i] = { x = (p[1] - cx) * s, y = (p[2] - cy) * s, z = (p[3] - cz) * s, dx = p[4], dy = p[5], dz = p[6] }
+        self.finishedPorts[i] = { x = (p[1] - cx) * s, y = (p[2] - cy) * s, z = (p[3] - cz) * s, dx = p[4], dy = p[5],
+            dz = p[6] }
     end
     self.finishedExhausts = {}
     for i, e in ipairs(self.exhausts) do

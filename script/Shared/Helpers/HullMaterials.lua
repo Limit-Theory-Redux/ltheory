@@ -2,6 +2,7 @@
 ---colours and the features its seed rolls from the generation's `features` rules (a ship-generation
 ---ruleset's, `Config/Gen/ShipRulesets`). Ships and stations share it, so a faction's hulls match.
 local Materials     = require("Shared.Registries.Materials")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 
 local HullMaterials = {}
@@ -20,6 +21,7 @@ local albedos = setmetatable({}, { __mode = "k" })
 ---@param factor number
 function HullMaterials.scaleAlbedo(mesh, factor)
     for i = 0, mesh:getVertexCount() - 1 do
+        if i % 16384 == 16383 then FrameScheduler:checkpoint() end
         local vertex = mesh:getVertex(i)
         vertex.uvx = vertex.uvx * factor
     end
@@ -27,23 +29,26 @@ function HullMaterials.scaleAlbedo(mesh, factor)
 end
 
 ---The mean of `mesh`'s occlusion-and-albedo channel (the first texture coordinate) over its surface, each face
----weighing by its area: how light the hull looks from afar. A coarser level of a hull scaled to its hull's
+---weighing by its area and by how open it lies: how light the hull looks from afar. A face that others cover (a
+---plate's underside) is dark but never seen, and so hardly counts. A coarser level of a hull scaled to its hull's
 ---mean doesn't brighten or darken when it takes over.
 ---@param mesh Mesh
 ---@return number
 function HullMaterials.meanShade(mesh)
-    local sum, area = 0, 0
+    local sum, seen = 0, 0
     for i = 0, mesh:getIndexCount() - 3, 3 do
+        if i % 24576 == 24573 then FrameScheduler:checkpoint() end
         local a, b, c = mesh:getVertex(mesh:getIndex(i)), mesh:getVertex(mesh:getIndex(i + 1)),
             mesh:getVertex(mesh:getIndex(i + 2))
         local ux, uy, uz = b.px - a.px, b.py - a.py, b.pz - a.pz
         local wx, wy, wz = c.px - a.px, c.py - a.py, c.pz - a.pz
         local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
         local w = math.sqrt(nx * nx + ny * ny + nz * nz)
-        sum = sum + w * (a.uvx + b.uvx + c.uvx) / 3
-        area = area + w
+        local shade = (a.uvx + b.uvx + c.uvx) / 3
+        sum = sum + w * shade * shade
+        seen = seen + w * shade
     end
-    return area > 0 and sum / area or 1
+    return seen > 0 and sum / seen or 1
 end
 
 ---The albedo `mesh` was scaled by (`scaleAlbedo`): 1 when never.
@@ -88,8 +93,8 @@ end
 ---colours (fields of the shader's `MaterialParams`, each `{x, y, z, w}`), with the design's rolled
 ---features turning windows, markings, bridge bands and canopy glass on or off. Nil without a
 ---`material` or before the material types exist. The generation's `detailScale` (1 by default)
----draws plates, windows and decks that many times larger; with `station`, windows run in decks along
----the design's axis and its engine-tagged parts glow as lights.
+---draws plates that many times larger; with `station`, windows run in decks along the design's axis, at
+---their true size, and its engine-tagged parts glow as lights.
 ---@param seed integer
 ---@param generation table|nil
 ---@return Material|nil
@@ -107,10 +112,11 @@ function HullMaterials.of(seed, generation)
         field.x, field.y, field.z, field.w = v[1], v[2], v[3], v[4]
     end
     p.panel.w = (seed % 997) * 0.731
-    -- A design far larger than a ship (a station) draws its plates, windows and decks larger.
+    -- A design far larger than a ship (a station) draws its plates larger.
     p.pattern.z = generation.detailScale or 1
     -- A station's windows: decks stacked along its axis; its engine-tagged parts are its lights.
-    p.pattern.w = generation.station and 1 or 0
+    -- A gate's paint goes round its ring.
+    p.pattern.w = generation.station and 1 or generation.id == "gate" and -1 or 0
     local features = HullMaterials.featuresOf(seed, generation.features)
     -- Its own paint within its style: brighter or darker (`tone`), warmer or cooler (`warmth`); and its
     -- plates larger or smaller (`plateScale`).
