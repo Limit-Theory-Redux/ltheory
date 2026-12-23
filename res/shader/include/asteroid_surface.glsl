@@ -155,6 +155,13 @@ float asStoneCell(float metres) {
   return min(0.08, 150.0 / max(metres, 1.0));
 }
 
+// A field's rock differs from the others of its variant by its own number `own` (-1 to 1): the stretch of the
+// pattern on it, and its tint, by `tint` of it.
+void asOwn(inout vec4 surfA, inout vec4 surfB, float own, float tint) {
+  surfA.y += 37.0 * (own + 1.0);
+  surfB.rgb *= 1.0 + tint * own * vec3(1.0, 0.8, 0.6);
+}
+
 /* The surface at p, whose mesh normal is n, for a rock `metres` in radius: `px`, `py` how far p moves
    from one pixel to the next, `view` the way from there to the eye,
    `away` how far off that is (object units). `stones` is the widest cell of stones

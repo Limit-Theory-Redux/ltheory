@@ -327,6 +327,8 @@ the GPU's float clock (time modulo the cycle) and the physics' agree indefinitel
 - A rock that becomes an entity near the player gets a `Spin` that its field system drives
   (`Spin.driven`, `AsteroidFieldSystem:updatePositions`), so its collider turns exactly as its drawn
   rock did. `AsteroidSpinSystem:update` turns the others.
+- It keeps its ground: a belt rock's own number (`AsteroidSpinSystem.ownOf`) picks its craters, stones, dust and
+  tint in both materials (`asOwn` in `asteroid_surface.glsl`), so nothing on it changes when it is swapped.
 
 ## Performance and caching
 

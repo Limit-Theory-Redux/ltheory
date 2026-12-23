@@ -48,6 +48,7 @@ MaterialType {
         surfD = Vec4f(0.5, 0.3, 0.5, 10000),
         surfE = Vec4f(0.4, 0.4, 0.6, 0.35),
         veinXform = Vec4f(0, 0, 0, 0),
+        own = Vec4f(0, 0, 0, 0),
     },
     textures = {
         texNoise   = { sampler = Samplers.LinearMipRepeat }, -- as texVeins

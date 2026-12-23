@@ -328,7 +328,7 @@ end
 
 --- The static instance texture of `list` (indices into asteroidData): 5 RGBA32F
 --- texels per rock (W = 4095, a multiple of 5, so a rock never straddles a row):
----   0..2  rotScale columns at spin time 0; w: tint jitter, ore look (AsteroidOre,
+---   0..2  rotScale columns at spin time 0; w: its own number (`AsteroidSpinSystem.ownOf`), ore look (AsteroidOre,
 ---         index + 1; 0 none), richness
 ---   3     position xyz, scale
 ---   4     spin axis xyz (the body's axes), rate (rad/s; AsteroidSpinSystem)
@@ -346,7 +346,7 @@ local function buildStaticTex(asteroidData, list)
         local sx, sy, sz, rate = AsteroidSpinSystem.spinOf(a.rotSeed, a.scale)
         local look = a.ore and AsteroidOre.lookOf(a.ore)
         local b = (k - 1) * 20
-        f[b + 0], f[b + 1], f[b + 2], f[b + 3] = m.m[0], m.m[1], m.m[2], rng:getUniform() * 2 - 1
+        f[b + 0], f[b + 1], f[b + 2], f[b + 3] = m.m[0], m.m[1], m.m[2], AsteroidSpinSystem.ownOf(rng)
         f[b + 4], f[b + 5], f[b + 6], f[b + 7] = m.m[4], m.m[5], m.m[6], look and look.index + 1 or 0
         f[b + 8], f[b + 9], f[b + 10], f[b + 11] = m.m[8], m.m[9], m.m[10], a.richness or 0
         f[b + 12], f[b + 13], f[b + 14], f[b + 15] = a.px, a.py, a.pz, a.scale

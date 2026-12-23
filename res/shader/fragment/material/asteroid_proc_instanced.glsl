@@ -14,10 +14,10 @@ uniform sampler3D texNoise;   // GroundNoise
 #include asteroid_surface
 
 in float vertScale;
-in float vertJitter;
+flat in float vertJitter;
 in vec3 vertView;
 in vec2 vertOre;
-in vec4 vSurfA;
+flat in vec4 vSurfA;
 in vec4 vSurfB;
 in vec4 vSurfC;
 in vec4 vVeinXform;
@@ -33,11 +33,8 @@ void main() {
   vec3 px = dFdx(vertPos), py = dFdy(vertPos);
   vec3 wx = dFdx(pos), wy = dFdy(pos);
 
-  vec4 sB = vSurfB;
-  sB.rgb *= 1.0 + 0.12 * vertJitter * vec3(1.0, 0.8, 0.6);
-  // Each rock its own stretch of the variant's pattern
-  vec4 sA = vSurfA;
-  sA.y += 37.0 * (vertJitter + 1.0);
+  vec4 sA = vSurfA, sB = vSurfB;
+  asOwn(sA, sB, vertJitter, 0.12);
 
   // Its ore, in the variant's veins (AsteroidProcMesh.bakeVeins)
   int oreIdx = int(vertOre.x + 0.5) - 1;

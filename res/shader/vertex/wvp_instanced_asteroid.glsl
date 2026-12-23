@@ -24,11 +24,11 @@ layout(location = 10) in uint instanceIndex;
 
 out vec3 objPos;
 out float vertScale;
-out float vertJitter;
+flat out float vertJitter;
 // From here to the eye, in the axes of the mesh (any length)
 out vec3 vertView;
 out vec2 vertOre;
-out vec4 vSurfA;
+flat out vec4 vSurfA;
 out vec4 vSurfB;
 out vec4 vSurfC;
 out vec4 vVeinXform;

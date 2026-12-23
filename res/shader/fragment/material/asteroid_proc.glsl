@@ -22,6 +22,7 @@ layout(std140) uniform MaterialParams {
   vec4 oreC;
   vec4 oreD;
   vec4 veinXform;   // the mesh in its vein volume: xyz centre, w scale (0: no veins)
+  vec4 own;         // x its own number (asOwn), where y is 1: a field's rock
 };
 uniform sampler3D texVeins;   // AsteroidProcMesh.bakeVeins
 uniform sampler3D texNoise;   // GroundNoise
@@ -38,8 +39,11 @@ void main() {
   AsOre ore = AsOre(oreA, oreB, oreC, oreD, veinXform);
   vec3 view = normalize(transpose(mat3(mWorld)) * (eye - pos));
   vec4 sA = vec4(drawUser[0].x, surfA.yzw);  // how fine, by the setting now
+  vec4 sB = surfB;
+  // As the field drew it before it was a mesh of its own
+  if (own.y > 0.5) asOwn(sA, sB, own.x, 0.12);
   float away = length(eye - pos) / scale;
-  AsSurface s = asteroidSurface(vertPos, n, px, py, view, away, metres, ao, sA, surfB, surfC, surfD, surfE, ore,
+  AsSurface s = asteroidSurface(vertPos, n, px, py, view, away, metres, ao, sA, sB, surfC, surfD, surfE, ore,
                                 asStoneCell(metres), 7);
   // Debug (oreB.z, LTHEORY_ASTEROID_VEINDEBUG): red the closeness to a vein, blue in it
   if (oreB.z > 0.5 && veinXform.w > 0.0) {
