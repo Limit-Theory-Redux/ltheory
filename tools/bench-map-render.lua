@@ -1,7 +1,7 @@
 --[[----------------------------------------------------------------------------
   bench-map-render: repeatable headless LuaJIT benchmark measuring frame time
   and Lua GC allocation delta for:
-    1. GalaxyMap hover preview (drawInfo), drawContextMenu, and MapLabels.draw
+    1. GalaxyMap hover preview (resolveInfoTarget), buildContextMenuEntries, and MapLabels.draw
        on a 26-system Large galaxy.
     2. SystemMap dense star system label layout (MapLabels.draw with ~60
        celestial/station/fleet labels + reserved player marker).
@@ -127,11 +127,8 @@ end)
 HeadlessEnv.setPreload("UI.MapFrame", function()
     return {
         barHeight = 40,
-        ---@param right number
-        ---@param _y number
-        ---@param _h number
-        ---@return number, number
-        sidePanel = function(right, _y, _h) return right - 320, 300 end,
+        topBarHeight = function() return 64 end,
+        bottomBarHeight = function() return 56 end,
     }
 end)
 
@@ -357,9 +354,9 @@ io.write(string.format("=== Map Render Benchmark (%d frames, 26-system galaxy, 6
 
 routeCalls = 0
 fontGetSizeCalls = 0
-measure("GalaxyMap: drawInfo + contextMenu", FRAMES, function()
-    GalaxyMap:drawInfo(gState, 1920, 80)
-    GalaxyMap:drawContextMenu(gState)
+measure("GalaxyMap: resolveInfoTarget + contextMenu", FRAMES, function()
+    GalaxyMap:resolveInfoTarget(gState)
+    GalaxyMap:buildContextMenuEntries(gState)
 end)
 local galaxyRouteCalls = routeCalls
 

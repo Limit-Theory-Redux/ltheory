@@ -1,7 +1,7 @@
 --[[----------------------------------------------------------------------------
   test-map-route-cache-and-labels: headless LuaJIT unit test verifying:
     1. GalaxyMap preview route caching on GalaxyMapState across 60 consecutive
-       frames in drawInfo and drawContextMenu (reachable, unreachable, self).
+       frames in resolveInfoTarget and buildContextMenuEntries (reachable, unreachable, self).
     2. Cache invalidation when hoveredId, currentId, or galaxy changes, and
        when GalaxyMap:open or GalaxyMap:reset is called.
     3. Cached route arrays are not mutated when handed to callers such as
@@ -201,11 +201,8 @@ end)
 HeadlessEnv.setPreload("UI.MapFrame", function()
     return {
         barHeight = 40,
-        ---@param right number
-        ---@param _y number
-        ---@param _h number
-        ---@return number, number
-        sidePanel = function(right, _y, _h) return right - 320, 300 end,
+        topBarHeight = function() return 64 end,
+        bottomBarHeight = function() return 56 end,
     }
 end)
 HeadlessEnv.setPreload("Modules.Economy.Managers.BountyBoard", function()
@@ -343,11 +340,16 @@ do
     -- 1a. Hovering reachable system 25 for 60 frames invokes route once
     routeCalls = 0
     state.hoveredId = 25
+    ---@type integer|nil
+    local resolvedId = nil
+    ---@type integer[]|nil
+    local resolvedRoute = nil
     for _ = 1, 60 do
-        GalaxyMap:drawInfo(state, 1920, 80)
+        local id, _, _, route = GalaxyMap:resolveInfoTarget(state)
+        resolvedId, resolvedRoute = id, route
     end
     check(routeCalls == 1, "hovering system 25 for 60 frames calls route once (got " .. routeCalls .. ")")
-    check(state.destBtnRect ~= nil and state.destBtnRect.id == 25, "destBtnRect populated for reachable hover")
+    check(resolvedId == 25 and resolvedRoute ~= nil and #resolvedRoute > 0, "resolveInfoTarget populated route for reachable hover")
     local expectedRoute25 = origRoute(GalaxyGenerator, galaxyA, 1, 25)
     check(
         state.previewRoute ~= nil and expectedRoute25 ~= nil and #state.previewRoute == #expectedRoute25,
@@ -358,24 +360,25 @@ do
     routeCalls = 0
     state.hoveredId = 26
     for _ = 1, 60 do
-        GalaxyMap:drawInfo(state, 1920, 80)
+        local _, _, _, route = GalaxyMap:resolveInfoTarget(state)
+        resolvedRoute = route
     end
     check(routeCalls == 1, "hovering unreachable system 26 for 60 frames calls route once (got " .. routeCalls .. ")")
     check(state.previewRoute == nil, "cached previewRoute is nil for unreachable system")
-    check(state.destBtnRect == nil, "destBtnRect is nil for unreachable system")
+    check(resolvedRoute == nil, "resolved route is nil for unreachable system")
 
     -- 1c. Hovering currentId does not invoke route
     routeCalls = 0
     state.hoveredId = 1
     for _ = 1, 10 do
-        GalaxyMap:drawInfo(state, 1920, 80)
+        GalaxyMap:resolveInfoTarget(state)
     end
     check(routeCalls == 0, "hovering currentId calls route 0 times (got " .. routeCalls .. ")")
 
     -- 1d. Moving cursor to another system updates immediately
     routeCalls = 0
     state.hoveredId = 10
-    GalaxyMap:drawInfo(state, 1920, 80)
+    GalaxyMap:resolveInfoTarget(state)
     check(routeCalls == 1, "moving hover to system 10 recomputes route")
     local expectedRoute10 = origRoute(GalaxyGenerator, galaxyA, 1, 10)
     check(
@@ -388,7 +391,7 @@ do
     -- 1e. Changing currentId invalidates cache immediately
     routeCalls = 0
     state.currentId = 5
-    GalaxyMap:drawInfo(state, 1920, 80)
+    GalaxyMap:resolveInfoTarget(state)
     check(routeCalls == 1, "changing currentId invalidates preview route cache")
     local expected5to10 = origRoute(GalaxyGenerator, galaxyA, 5, 10)
     check(
@@ -401,29 +404,32 @@ do
     check(state.previewRoute == nil and state.previewRouteTo == nil, "GalaxyMap:open clears preview route cache")
     routeCalls = 0
     state.hoveredId = 10
-    GalaxyMap:drawInfo(state, 1920, 80)
+    GalaxyMap:resolveInfoTarget(state)
     check(routeCalls == 1, "reopening GalaxyMap recomputes route on next hover")
 
     -- 1g. Switching galaxy invalidates cache immediately
     routeCalls = 0
     state.galaxy = galaxyB
-    GalaxyMap:drawInfo(state, 1920, 80)
+    GalaxyMap:resolveInfoTarget(state)
     check(routeCalls == 1, "changing state.galaxy invalidates preview route cache")
 
     -- 1h. Context menu reuses cached preview route across frames
     routeCalls = 0
     state.contextMenu = { systemId = 10, x = 800, y = 400 }
     for _ = 1, 60 do
-        GalaxyMap:drawContextMenu(state)
+        GalaxyMap:buildContextMenuEntries(state)
     end
-    check(routeCalls == 0, "drawContextMenu reuses already-cached route for system 10 (got " .. routeCalls .. ")")
+    check(routeCalls == 0, "buildContextMenuEntries reuses already-cached route for system 10 (got " .. routeCalls .. ")")
 
     routeCalls = 0
     state.contextMenu = { systemId = 12, x = 800, y = 400 }
+    ---@type GalaxyMapContextEntry[]|nil
+    local entries = nil
     for _ = 1, 60 do
-        GalaxyMap:drawContextMenu(state)
+        local _, built = GalaxyMap:buildContextMenuEntries(state)
+        entries = built
     end
-    check(routeCalls == 1, "drawContextMenu caches new target 12 across 60 frames (got " .. routeCalls .. ")")
+    check(routeCalls == 1, "buildContextMenuEntries caches new target 12 across 60 frames (got " .. routeCalls .. ")")
 
     -- 1i. setDestination and Inspect System do not mutate cached previewRoute
     ---@type integer[]
@@ -432,9 +438,9 @@ do
     for i = 1, #state.previewRoute do
         cachedBefore[i] = state.previewRoute[i]
     end
-    assert(state.menuItems ~= nil and #state.menuItems >= 1, "context menu items populated")
+    assert(entries ~= nil and #entries >= 1, "context menu entries populated")
     -- First menu item is "Set Destination"
-    state.menuItems[1].action()
+    entries[1].action()
     check(mockMeridian.course ~= nil, "Set Destination passed course to Meridian:setCourse")
     check(mockMeridian.course ~= state.previewRoute, "Meridian.course is a copy, not aliased to previewRoute")
     -- Simulate TravelAndJump mutating course as the player jumps
@@ -448,9 +454,9 @@ do
 
     -- Re-open context menu and trigger Inspect System (second item when canJump=false)
     state.contextMenu = { systemId = 12, x = 800, y = 400 }
-    GalaxyMap:drawContextMenu(state)
-    assert(state.menuItems ~= nil and #state.menuItems >= 2, "Inspect System item present")
-    state.menuItems[2].action()
+    local _, entries2 = GalaxyMap:buildContextMenuEntries(state)
+    assert(entries2 ~= nil and #entries2 >= 2, "Inspect System item present")
+    entries2[2].action()
     check(state.route ~= nil and state.route ~= state.previewRoute, "Inspect System copies route instead of aliasing")
     table.remove(state.route, 1)
     check(#state.previewRoute == #cachedBefore, "mutating state.route does not mutate cached previewRoute")

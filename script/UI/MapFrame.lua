@@ -109,26 +109,6 @@ local function fadeBand(x, y, w, h, fromBottom)
     end
 end
 
---- The dark band a map's selection sits on, against the right edge: solid
---- under the text, fading out to the left. Returns where the text starts and
---- how wide it may be.
----@param right number the map's right edge
----@param y number
----@param h number
----@return number x
----@return number w
-function MapFrame.sidePanel(right, y, h)
-    local w, solid = 400, 300
-    local x0 = right - w
-    local steps = 16
-    local fadeW = (w - solid) / steps
-    for i = 0, steps - 1 do
-        DrawEx.SimpleRect(x0 + i * fadeW, y, math.ceil(fadeW), h, Color(0.016, 0.024, 0.04, 0.85 * (i + 1) / steps))
-    end
-    DrawEx.SimpleRect(x0 + w - solid, y, solid, h, Color(0.016, 0.024, 0.04, 0.85))
-    return right - 44 - 250, 250
-end
-
 ---@param mode integer 1 = system, 2 = galaxy
 ---@param mapCount integer how many maps M cycles through (no galaxy map without a galaxy)
 ---@param x number

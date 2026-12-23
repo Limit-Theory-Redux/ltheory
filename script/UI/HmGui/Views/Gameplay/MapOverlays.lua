@@ -1,5 +1,7 @@
 --- HmGui overlay panels for the Galaxy Map and System Map:
---- - Galaxy Map: bottom-left search & filter bar + right-edge scrollable system info card
+--- - Galaxy Map: top-left territory/hostility legend + top-center fleet strip +
+---   bottom-left search & filter bar + right-edge scrollable system info card +
+---   top-most right-click context menu
 --- - System Map: top-left system legend + right-edge auto-sized/scrollable selected info card
 ---
 --- All panels use EdgeStyle frosted glass chrome, Gui:setClipping(true),
@@ -17,6 +19,7 @@ local Sfx                 = require("Shared.Audio.Sfx")
 local ItemTiers           = require("Shared.Definitions.ItemTiers")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Polities            = require("Modules.NPC.Polities")
+local PlayerArmy          = require("Modules.NPC.PlayerArmy")
 local Factions            = require("Modules.NPC.Factions")
 local SystemSurveyLog     = require("Modules.Exploration.Managers.SystemSurveyLog")
 local PhysicsComponents   = require("Modules.Physics.Components")
@@ -26,19 +29,32 @@ local C                   = E.color
 
 local MapOverlays = {}
 
-local PANEL_BG       = E.alpha(C.panel, 0.92)
-local PILL_SEL_BG    = E.alpha(C.teal, 0.28)
-local PILL_HOV_BG    = E.alpha(C.teal, 0.14)
-local CLAIM_BG       = E.alpha(C.gold, 0.20)
-local CLAIM_HOV_BG   = E.alpha(C.gold, 0.34)
-local CLAIM_BORDER   = E.alpha(C.gold, 0.85)
-local SEARCH_SELECT  = E.alpha(C.teal, 0.30)
+local PANEL_BG           = E.alpha(C.panel, 0.92)
+local PILL_SEL_BG        = E.alpha(C.teal, 0.28)
+local PILL_HOV_BG        = E.alpha(C.teal, 0.14)
+local FLEET_SEL_BG       = E.alpha(C.teal, 0.22)
+local FLEET_HOV_BG       = E.alpha(C.teal, 0.14)
+local FLEET_BORDER       = E.alpha(C.teal, 0.45)
+local FLEET_HOST_SEL_BG  = E.alpha(C.hostile, 0.22)
+local FLEET_HOST_HOV_BG  = E.alpha(C.hostile, 0.14)
+local FLEET_HOST_BORDER  = E.alpha(C.hostile, 0.48)
+local CLAIM_BG           = E.alpha(C.gold, 0.20)
+local CLAIM_HOV_BG       = E.alpha(C.gold, 0.34)
+local CLAIM_BORDER       = E.alpha(C.gold, 0.85)
+local SEARCH_SELECT      = E.alpha(C.teal, 0.30)
 
-local GALAXY_INFO_W  = 320
-local SYSTEM_INFO_W  = 300
-local LEGEND_W       = 204
-local PANEL_PAD_X    = 16
-local PANEL_PAD_Y    = 14
+local GALAXY_INFO_W      = 320
+local SYSTEM_INFO_W      = 300
+local LEGEND_W           = 204
+local CONTEXT_MENU_W     = 248
+local FLEET_PILL_MAX_W   = 220
+local FLEET_PILL_MIN_W   = 148
+local FLEET_PILL_H       = 28
+local FLEET_PILL_GAP     = 8
+local FLEET_MAX_PILLS    = 3
+local PANEL_PAD_X        = 16
+local PANEL_PAD_Y        = 14
+local PANEL_GAP          = 16
 
 local ARCHETYPE_LABEL = {
     tradeHub = "Trade Hub",
@@ -199,6 +215,314 @@ end
 ------------------------------------------------------------------------------
 -- Galaxy Map Overlays
 ------------------------------------------------------------------------------
+
+--- Top-left Galaxy Map territory & hostility legend with height cap so it never
+--- collides with the bottom-left search & filter panel.
+---@param state GalaxyMapState
+---@param maxH number maximum total panel height in design pixels
+---@param rects { x: number, y: number, w: number, h: number }[]
+---@return boolean over
+local function drawGalaxyLegend(state, maxH, rects)
+    ---@type Polity[]
+    local powers = {}
+    for _, p in ipairs(Polities.list) do
+        if Polities:heldBy(p.id) > 0 then powers[#powers + 1] = p end
+    end
+
+    ---@type table<integer, { name: string, color: number[] }>
+    local levels = Config.game.hostility.levels
+    local first = 1
+    if levels[0] and state.galaxy then
+        for _, system in ipairs(state.galaxy.systems) do
+            if system.hostility == 0 then
+                first = 0
+                break
+            end
+        end
+    end
+    local hostCount = #levels - first + 1
+
+    local innerW = LEGEND_W - PANEL_PAD_X * 2
+    local chromeOverhead = 2 + PANEL_PAD_Y * 2
+    local maxBodyH = math.max(60, maxH - chromeOverhead)
+    local estBodyH = (#powers > 0 and (20 + #powers * 24 + 13) or 0) + (20 + hostCount * 24)
+    local measureKey = "galaxyLegend:" .. tostring(#powers) .. ":" .. tostring(hostCount)
+    local targetBodyH = measuredBodyH[measureKey] or estBodyH
+    local bodyH = math.max(48, math.min(maxBodyH, targetBodyH))
+
+    local over = beginPanel(LEGEND_W, AlignHorizontal.Left, AlignVertical.Top)
+
+    local needY, paneScale = E.scrollPane("galaxyMapLegend", bodyH, function()
+        if #powers > 0 then
+            E.label("TERRITORY", C.teal)
+            local countW = 36
+            local nameW = math.max(40, innerW - 8 - 8 - countW - 6)
+            for _, p in ipairs(powers) do
+                Gui:beginHorizontalContainer()
+                Gui:setFixedSize(innerW, 20)
+                Gui:setSpacing(8)
+                Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                Gui:beginStackContainer()
+                Gui:setFixedSize(8, 8)
+                Gui:setBackgroundColor(E.rgb(p.color, 1))
+                Gui:endContainer()
+                E.cell(p.short, nameW, E.font(12), C.sub, AlignHorizontal.Left)
+                E.cell(tostring(Polities:heldBy(p.id)), countW, E.mono(12), C.text, AlignHorizontal.Right)
+                Gui:endContainer()
+            end
+            E.gap(1, 2)
+            E.hairline(innerW)
+            E.gap(1, 2)
+        end
+
+        E.label("HOSTILITY", C.dim)
+        local levelNameW = math.max(40, innerW - 8 - 8)
+        for i = first, #levels do
+            local level = levels[i]
+            Gui:beginHorizontalContainer()
+            Gui:setFixedSize(innerW, 20)
+            Gui:setSpacing(8)
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:beginStackContainer()
+            Gui:setFixedSize(8, 8)
+            Gui:setBackgroundColor(E.rgb(level.color, 1))
+            Gui:endContainer()
+            E.cell(level.name, levelNameW, E.font(12), C.sub, AlignHorizontal.Left)
+            Gui:endContainer()
+        end
+    end, {
+        width = innerW,
+        spacing = 4,
+        over = over,
+        resetKey = measureKey,
+    })
+    recordBodyHeight(measureKey, needY, paneScale)
+
+    endPanel(rects)
+    return over
+end
+
+--- Top-center live fleet telemetry strip positioned strictly inside the safe
+--- horizontal space between the top-left legend and the right info card.
+---@param state GalaxyMapState
+---@param safeW number available horizontal design width between legend and info card
+---@param leftOffset number left padding in design pixels clearing the legend
+---@param rightOffset number right padding in design pixels clearing the info card
+---@param interactive boolean
+---@param rects { x: number, y: number, w: number, h: number }[]
+---@return boolean over
+local function drawGalaxyFleetStrip(state, safeW, leftOffset, rightOffset, interactive, rects)
+    if safeW < 80 then return false end
+    ---@type ArmyFleet[]
+    local active = {}
+    for _, f in ipairs(PlayerArmy.fleets) do
+        if #f.ships > 0 then active[#active + 1] = f end
+    end
+    if #active == 0 then return false end
+
+    local pillFont = E.mono(E.type.mono)
+    local maxCandidate = math.min(FLEET_MAX_PILLS, #active)
+    local shown = 1
+    local pillW = math.min(FLEET_PILL_MAX_W, safeW)
+    ---@type string|nil
+    local overflowText = nil
+    local overflowW = 0
+
+    for k = maxCandidate, 1, -1 do
+        local hidden = #active - k
+        local ovTxt = hidden > 0 and string.format("+%d", hidden) or nil
+        local ovW = ovTxt and math.max(38, math.ceil(pillFont:getSize(ovTxt).z) + 18) or 0
+        local reserve = ovW > 0 and (ovW + FLEET_PILL_GAP) or 0
+        local avail = safeW - reserve - (k - 1) * FLEET_PILL_GAP
+        if avail >= k * FLEET_PILL_MIN_W or k == 1 then
+            shown = k
+            pillW = math.max(64, math.min(FLEET_PILL_MAX_W, math.floor(avail / k)))
+            overflowText = ovTxt
+            overflowW = ovW
+            break
+        end
+    end
+
+    local galaxy = state.galaxy
+    local selected = PlayerArmy:selectedFleet()
+    ---@type integer|nil
+    local clickedFleetId = nil
+
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setPaddingEx(leftOffset, 0, rightOffset, 0)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Top)
+
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(FLEET_PILL_GAP)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    local over = Gui:isMouseOver(FocusType.Scroll)
+
+    for i = 1, shown do
+        local f = active[i]
+        local isSel = selected ~= nil and selected.id == f.id
+        local hostile = (f.order == "invade" or f.order == "raid")
+
+        local destId = (f.route and #f.route > 0) and (f.targetSystemId or f.route[#f.route]) or f.systemId
+        local sName = galaxy and galaxy.systems[destId] and galaxy.systems[destId].name or ("Sys " .. tostring(destId))
+        local eta = ""
+        if f.route and #f.route > 0 then
+            local secs = math.max(1, math.floor((#f.route - (f.legProgress or 0)) * PlayerArmy.JUMP_TIME + 0.5))
+            eta = string.format(" (%ds)", secs)
+        end
+        local rawLbl = string.format("%s · %s %s%s", f.name, f.order:upper(), sName, eta)
+        local lbl = E.truncate(rawLbl, pillFont, math.max(24, pillW - 16))
+
+        Gui:beginStackContainer()
+        Gui:setFixedSize(pillW, FLEET_PILL_H)
+        Gui:setPadding(8, 0)
+        Gui:setClipping(true)
+        Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        local hover = interactive and Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
+        if hostile then
+            Gui:setBackgroundColor(isSel and FLEET_HOST_SEL_BG or (hover and FLEET_HOST_HOV_BG or PANEL_BG))
+            Gui:setBorderColor(isSel and C.hostile or (hover and C.hostile or FLEET_HOST_BORDER))
+        else
+            Gui:setBackgroundColor(isSel and FLEET_SEL_BG or (hover and FLEET_HOV_BG or PANEL_BG))
+            Gui:setBorderColor(isSel and C.teal or (hover and C.teal or FLEET_BORDER))
+        end
+        E.frost()
+        Gui:setBorderWidth(1)
+        Gui:text(lbl, pillFont, isSel and C.text or (hostile and C.hostile or C.teal))
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:endContainer()
+
+        if hover and Input:mouse():isPressed(MouseControl.Left) then
+            clickedFleetId = f.id
+        end
+    end
+
+    if overflowText and overflowW > 0 then
+        Gui:beginStackContainer()
+        Gui:setFixedSize(overflowW, FLEET_PILL_H)
+        Gui:setPadding(8, 0)
+        Gui:setClipping(true)
+        Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:setBackgroundColor(PANEL_BG)
+        E.frost()
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(C.edge)
+        Gui:text(overflowText, pillFont, C.sub)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:endContainer()
+    end
+
+    recordCurrentContainer(rects)
+    Gui:endContainer() -- horizontal pill strip
+    Gui:endContainer() -- safe-zone centering wrapper
+
+    if clickedFleetId then
+        Sfx.play("ui_click", 0.65)
+        PlayerArmy.selectedFleetId = clickedFleetId
+    end
+    return over
+end
+
+--- Top-most Galaxy Map right-click context menu rendered in its own HmGui layer
+--- clamped to the viewport so it always paints above all other map overlays.
+---@param state GalaxyMapState
+---@param s number HUD scale
+---@param interactive boolean
+---@param rects { x: number, y: number, w: number, h: number }[]
+---@return boolean over
+local function drawGalaxyContextMenu(state, s, interactive, rects)
+    local menu = state.contextMenu
+    if not menu then return false end
+    local title, entries = GalaxyMap:buildContextMenuEntries(state)
+    if not title or not entries then return false end
+
+    local headerH = 26
+    local itemH = 26
+    local padX = 6
+    local padY = 6
+    local menuW = CONTEXT_MENU_W
+    local estH = (2 + padY * 2 + headerH + 7 + #entries * itemH) * s
+    local winW, winH = Window:width(), Window:height()
+    local mx = math.max(8, math.min(winW - menuW * s - 8, menu.x + 4))
+    local my = math.max(8, math.min(winH - estH - 8, menu.y + 4))
+
+    local headerFont = E.font(13, "medium")
+    local itemFont = E.font(12, "medium")
+    ---@type GalaxyMapContextEntry|nil
+    local clickedEntry = nil
+
+    Gui:beginLayerAtPos(Vec2f(mx, my))
+    Gui:beginVerticalContainer()
+    Gui:setScale(s)
+    Gui:setFixedWidth(menuW)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    local over = Gui:isMouseOver(FocusType.Scroll)
+    Gui:setBackgroundColor(C.bgSolid)
+    E.frost()
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(C.edgeBright)
+    Gui:setClipping(true)
+
+    -- 2px teal top accent bar matching other map overlays
+    Gui:beginStackContainer()
+    Gui:setFixedHeight(2)
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setBackgroundColor(C.teal)
+    Gui:endContainer()
+
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    Gui:setPadding(padX, padY)
+    Gui:setSpacing(2)
+
+    local rowW = menuW - padX * 2
+    Gui:beginStackContainer()
+    Gui:setFixedSize(rowW, headerH)
+    Gui:setPadding(6, 0)
+    Gui:setClipping(true)
+    Gui:text(E.truncate(title, headerFont, math.max(24, rowW - 12)), headerFont, C.teal)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+
+    E.hairline(rowW)
+
+    for _, entry in ipairs(entries) do
+        Gui:beginStackContainer()
+        Gui:setFixedSize(rowW, itemH)
+        Gui:setPadding(6, 0)
+        Gui:setClipping(true)
+        local hover = interactive and entry.enabled and Gui:isMouseOver(FocusType.Mouse)
+        Gui:setBackgroundColor(hover and PILL_SEL_BG or C.none)
+        Gui:text(
+            E.truncate(entry.label, itemFont, math.max(24, rowW - 12)),
+            itemFont,
+            entry.enabled and (hover and C.textBright or C.text) or C.disabled
+        )
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:endContainer()
+        if hover and Input:mouse():isPressed(MouseControl.Left) then
+            clickedEntry = entry
+        end
+    end
+
+    Gui:endContainer() -- inner padded container
+    recordCurrentContainer(rects)
+    Gui:endContainer() -- outer context menu container
+    Gui:endLayer()
+
+    local mouse = Input:mouse()
+    if clickedEntry then
+        state.contextMenu = nil
+        clickedEntry.action()
+    elseif interactive and not over
+        and (mouse:isPressed(MouseControl.Left) or mouse:isPressed(MouseControl.Right))
+    then
+        state.contextMenu = nil
+    end
+
+    return over
+end
 
 --- Unified search box + filter pills panel anchored bottom-left above MapFrame controls.
 ---@param state GalaxyMapState
@@ -702,14 +1026,29 @@ function MapOverlays.render()
     if mode == 2 then
         local state = game.galaxyMapState
         if state and state.enabled then
-            local maxSearchInnerW = math.max(260, math.floor(winW / s) - sidePad * 2 - GALAXY_INFO_W - 24 - PANEL_PAD_X * 2)
-            if drawGalaxySearchAndFilters(state, s, maxSearchInnerW, interactive, rects) then
+            local innerWinW = math.floor(winW / s) - sidePad * 2
+            local panelInteractive = interactive and (state.contextMenu == nil)
+            local maxSearchInnerW = math.max(260, innerWinW - GALAXY_INFO_W - 24 - PANEL_PAD_X * 2)
+            local pillRows = wrappedFilterPillRows(E.font(12, "medium", s), maxSearchInnerW, s, 6)
+            local searchReserveH = (2 + PANEL_PAD_Y * 2) + 26 + 6
+                + #pillRows * 26 + math.max(0, #pillRows - 1) * 6 + PANEL_GAP
+            local maxLegendH = math.max(100, availH - searchReserveH)
+            local fleetLeftOffset = LEGEND_W + PANEL_GAP
+            local fleetRightOffset = GALAXY_INFO_W + PANEL_GAP
+            local safeFleetW = math.max(0, innerWinW - fleetLeftOffset - fleetRightOffset)
+
+            if drawGalaxyLegend(state, maxLegendH, rects) then
                 anyOver = true
             end
-            if drawGalaxyInfoPanel(state, availH, interactive, rects) then
+            if drawGalaxyFleetStrip(state, safeFleetW, fleetLeftOffset, fleetRightOffset, panelInteractive, rects) then
                 anyOver = true
             end
-            setOverlayRects(state, rects)
+            if drawGalaxySearchAndFilters(state, s, maxSearchInnerW, panelInteractive, rects) then
+                anyOver = true
+            end
+            if drawGalaxyInfoPanel(state, availH, panelInteractive, rects) then
+                anyOver = true
+            end
         end
     elseif mode == 1 then
         local state = game.mapState
@@ -726,6 +1065,18 @@ function MapOverlays.render()
 
     Gui:endContainer()
     Gui:endLayer()
+
+    -- Dedicated top-most layer for the Galaxy Map right-click context menu so
+    -- it always paints above the legend, fleet strip, search bar, and info card.
+    if mode == 2 then
+        local state = game.galaxyMapState
+        if state and state.enabled then
+            if drawGalaxyContextMenu(state, s, interactive, rects) then
+                anyOver = true
+            end
+            setOverlayRects(state, rects)
+        end
+    end
 
     if anyOver then UIMouse.claim() end
 end
