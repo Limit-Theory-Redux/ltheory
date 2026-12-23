@@ -23,9 +23,6 @@ local PlanetDrainage = require('Modules.CelestialObjects.PlanetDrainage')
 local PlanetHeightTest = Subclass('PlanetHeightTest', Application)
 
 local SIZE = tonumber(os.getenv('LTHEORY_PLANET_HEIGHT_SIZE')) or 64
--- A half float's step over the heights of land (`h` from 0.5 to 1): how far apart the two may round a carved world's,
--- whose valleys and lakes are more arithmetic than the terrain itself.
-local HALF_STEP = 2 ^ -11
 -- A footprint far past every detail octave's wavelength: the bake's surface.
 local NO_DETAIL = 1e9
 -- A close patch: its size over the face's uv, its texels and their footprint (radians).
@@ -245,7 +242,7 @@ end
 
 ---Where a valley runs into a lake its floor, with none of the ground's detail, ends by the shore: most of the ground
 ---most of the way to the lake's cell has its detail. And no such floor lies under the lake's water on the way there: it
----would be a pool with straight sides.
+---would be a pool with straight sides. (A floor is two places side by side: the detail may come to nothing at one.)
 function PlanetHeightTest:checkMouths(look, map)
     local grid, n = PlanetDrainage.grid(map.n), map.n
     local links, bare, seen, sunk, places = {}, 0, 0, 0, 0
@@ -270,9 +267,10 @@ function PlanetHeightTest:checkMouths(look, map)
         end
         for _, at in ipairs(MOUTH_WAY) do
             local way = read(at)
+            local function floor(k) return way.water[k] > 0 and way.heights[k] == way.base[k] end
             for k = 1, way and MOUTH_N * MOUTH_N or 0 do
                 places = places + 1
-                if way.water[k] > 0 and way.heights[k] == way.base[k] then sunk = sunk + 1 end
+                if k % MOUTH_N ~= 0 and floor(k) and floor(k + 1) then sunk = sunk + 1 end
             end
         end
         local patch = read(MOUTH_AT)
@@ -304,7 +302,7 @@ function PlanetHeightTest:onInput(data)
                 self:checkMouths(look, map)
             end
             local dh, dv, where = self:compareBake(look)
-            self:check(dh <= (look.rain and HALF_STEP or 0) and dv == 0,
+            self:check(dh == 0 and dv == 0,
                 "%s: the patch over each face is the bake, texel for texel (height %.3g, variation %.3g: %s)",
                 look.name, dh, dv, where)
             self:checkDetail(look)
