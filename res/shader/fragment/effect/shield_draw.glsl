@@ -150,7 +150,7 @@ void main() {
     float r = length(d);
     float fade = 1.0 - age;
     faint = max(faint, fade * fade * exp(-r * r / (BUBBLE_M * BUBBLE_M)));
-    float reach = patchM * min(force, 1.0);
+    float reach = patchM * force;
     if (r >= reach) continue;
     close = true;
     float patch = 1.0 - smoothstep(reach * 0.45, reach, r);
