@@ -1008,7 +1008,7 @@ class NoUnknown(unittest.TestCase):
         with mock.patch("sys.stdout", buf):
             diags = lc.confirm_no_unknown(
                 {
-                    "tools/test-camera-impulse.lua": [self._diag("tools/test-camera-impulse.lua", 40)],
+                    "tools/tests/test-camera-impulse.lua": [self._diag("tools/tests/test-camera-impulse.lua", 40)],
                     "script/A.lua": [self._diag("script/A.lua", 10)],
                 },
                 target_set=None,
@@ -1017,13 +1017,13 @@ class NoUnknown(unittest.TestCase):
 
         self.assertEqual(diags, [])
         self.assertEqual(len(logged_before_rerun), 1)
-        self.assertIn("script/A.lua, tools/test-camera-impulse.lua", logged_before_rerun[0])
+        self.assertIn("script/A.lua, tools/tests/test-camera-impulse.lua", logged_before_rerun[0])
         self.assertIn("Re-running lua-language-server once to confirm no-unknown findings...", logged_before_rerun[0])
 
     def test_confirm_no_unknown_scoped_ignores_untouched_flakes_without_rerun(self):
         # Untouched file has findings while touched file is clean:
         # must pass without triggering rerun_luals.
-        untouched = "tools/test-camera-impulse.lua"
+        untouched = "tools/tests/test-camera-impulse.lua"
         touched = "script/Touched.lua"
         by_file = {
             untouched: [self._diag(untouched, i) for i in range(1, 7)],
@@ -1047,7 +1047,7 @@ class NoUnknown(unittest.TestCase):
         rerun.assert_not_called()
 
     def test_confirm_no_unknown_scoped_catches_touched_regression(self):
-        untouched = "tools/test-camera-impulse.lua"
+        untouched = "tools/tests/test-camera-impulse.lua"
         touched = "script/Touched.lua"
         touched_diag = self._diag(touched, 12)
         by_file = {
@@ -1088,7 +1088,7 @@ class NoUnknown(unittest.TestCase):
             lc.resolve_no_unknown_targets("changed", "all", {"script/A.lua"}, "abc", changed_fn)
 
     def test_main_mode_all_with_changed_no_unknown_scope_skips_rerun_on_untouched_flake(self):
-        untouched = "tools/test-camera-impulse.lua"
+        untouched = "tools/tests/test-camera-impulse.lua"
         touched = "script/Touched.lua"
         luals_call_targets: list[set[str] | None] = []
 
@@ -1488,7 +1488,7 @@ class RuntimeCasts(unittest.TestCase):
             "---@cast mock -nil",
         ])
         self.assertEqual(
-            [(h.kind, h.line) for h in lc.runtime_casts.scan(tools_src, "tools/test-foo.lua")],
+            [(h.kind, h.line) for h in lc.runtime_casts.scan(tools_src, "tools/tests/test-foo.lua")],
             [("broad-as", 2), ("broad-as", 3), ("cast", 4)],
         )
 

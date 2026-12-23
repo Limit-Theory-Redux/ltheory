@@ -6,7 +6,7 @@
   engine shims: Shared.Audio.Sfx, ComponentStub, SeedStub, ItemDefs/Items,
   ProductionDefs/Productions, and the core Economy components.
 
-  Used by tools/economy-sim.lua and tools/bench-market-update.lua so both tools
+  Used by tools/economy-sim.lua and tools/benchmarks/bench-market-update.lua so both tools
   stay aligned with live-game modules without duplicating stubs.
 ----------------------------------------------------------------------------]]
 

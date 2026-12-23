@@ -32,7 +32,7 @@ local ALLOWED = {
     ["script/Core/LuaExtensions/TypeEx.lua"] = true,
     ["script/Core/ECS/Registry.lua"] = true,
     ["script/Shared/Save/SaveCodec.lua"] = true, -- asks __type itself: it runs without the class library
-    ["tools/save-worker-test.lua"] = true, -- intentionally tests __type rejection alongside SaveCodec
+    ["tools/tests/save-worker-test.lua"] = true, -- intentionally tests __type rejection alongside SaveCodec
     ["tools/code-check.lua"] = true,
 }
 

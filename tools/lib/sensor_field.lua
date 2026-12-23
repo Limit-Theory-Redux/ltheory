@@ -2,7 +2,7 @@
   sensor_field: a plain Lua `SensorField` for headless LuaJIT runs, with the
   rules of the engine's (engine/lib/phx/src/physics/sensor_field.rs) and none
   of its speed. SensorModelTest checks the same numbers against either: this
-  one in CI (tools/test-sensor-model.lua), the engine's in the game.
+  one in CI (tools/tests/test-sensor-model.lua), the engine's in the game.
 ----------------------------------------------------------------------------]]
 
 local PLANET, ASTEROID, STAR = 1, 2, 3

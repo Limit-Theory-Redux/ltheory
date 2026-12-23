@@ -12,7 +12,7 @@ on:
             - "script/**/*.lua"
             - "tools/data-check.lua"
             - "tools/data-rename.lua"
-            - "tools/bench-market-update.lua"
+            - "tools/benchmarks/bench-market-update.lua"
             - "tools/economy-sim.lua"
             - "tools/economy-scenarios/**"
             - "tools/polity-sim.lua"
@@ -30,7 +30,7 @@ on:
             - "script/**/*.lua"
             - "tools/data-check.lua"
             - "tools/data-rename.lua"
-            - "tools/bench-market-update.lua"
+            - "tools/benchmarks/bench-market-update.lua"
             - "tools/economy-sim.lua"
             - "tools/economy-scenarios/**"
             - "tools/polity-sim.lua"
@@ -103,7 +103,7 @@ jobs:
             - name: Headless LuaJIT test suites
               run: python3 tools/ci/run_lua_tests.py
             - name: Market update benchmark smoke run
-              run: timeout 30 luajit tools/bench-market-update.lua
+              run: timeout 30 luajit tools/benchmarks/bench-market-update.lua
             - name: Economy sim self-test (all career plugins)
               run: timeout 30 luajit tools/economy-sim.lua --selftest
             - name: Polity sim smoke run

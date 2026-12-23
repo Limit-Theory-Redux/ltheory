@@ -76,7 +76,7 @@ python3 tools/ci/lua_check.py --mode all --checklevel Warning
 Pass `--no-unknown-scope changed` (optionally with `--base-ref <ref>`) only for faster local iteration or manual `workflow_dispatch` runs.
 To run the optional 30-iteration save-worker latency benchmark locally, pass `--bench`:
 ```bash
-luajit tools/save-worker-test.lua --bench
+luajit tools/tests/save-worker-test.lua --bench
 ```
 
 ### Game Data and Headless Simulation Checks (`.github/workflows/data-check.yaml`, `.githooks/pre-push`)
@@ -88,7 +88,7 @@ python3 tools/ci/config_check.py
 Headless LuaJIT test suites and simulation smoke tests:
 ```bash
 python3 tools/ci/run_lua_tests.py
-luajit tools/bench-market-update.lua
+luajit tools/benchmarks/bench-market-update.lua
 luajit tools/economy-sim.lua --selftest
 luajit tools/polity-sim.lua --hours 12 --galaxies 10
 luajit tools/weapon-duel-sim.lua --hull M --trials 5
@@ -113,8 +113,8 @@ python3 tools/ci/test_bump_version.py
 python3 tools/ci/test_resource_check.py
 python3 tools/ci/test_run_lua_tests.py
 python3 tools/render_validation/test_supervisor_runner.py
-python3 tools/test_data_editor.py
-python3 tools/test_headless_coverage.py
+python3 tools/tests/test_data_editor.py
+python3 tools/tests/test_headless_coverage.py
 ```
 Check GitHub Actions workflow pinning and hardening:
 ```bash

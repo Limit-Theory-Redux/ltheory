@@ -15,14 +15,14 @@ import run_lua_tests  # noqa: E402
 
 ANCHOR_REPO_SUITES = (
     "tools/ci/test_save_file.lua",
-    "tools/save-worker-test.lua",
-    "tools/test-registry-iter.lua",
+    "tools/tests/save-worker-test.lua",
+    "tools/tests/test-registry-iter.lua",
 )
 
 EXCLUDED_REPO_SCRIPTS = [
-    "tools/bench-market-update.lua",
-    "tools/bench-registry-iter.lua",
-    "tools/bench-weapon-combat.lua",
+    "tools/benchmarks/bench-market-update.lua",
+    "tools/benchmarks/bench-registry-iter.lua",
+    "tools/benchmarks/bench-weapon-combat.lua",
     "tools/code-check.lua",
     "tools/data-check.lua",
     "tools/data-rename.lua",
@@ -73,21 +73,23 @@ def test_pattern_matching_in_temp_tree():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         tools_dir = root / "tools"
+        (tools_dir / "benchmarks").mkdir(parents=True)
         (tools_dir / "ci").mkdir(parents=True)
         (tools_dir / "lib").mkdir(parents=True)
+        (tools_dir / "tests").mkdir(parents=True)
 
         files = [
-            "tools/test_alpha.lua",
-            "tools/test-beta.lua",
-            "tools/gamma-test.lua",
+            "tools/tests/test_alpha.lua",
+            "tools/tests/test-beta.lua",
+            "tools/tests/gamma-test.lua",
             "tools/ci/test_delta.lua",
-            "tools/bench-speed.lua",
+            "tools/benchmarks/bench-speed.lua",
             "tools/code-check.lua",
             "tools/data-check.lua",
             "tools/data-rename.lua",
             "tools/economy-sim.lua",
             "tools/lib/helper.lua",
-            "tools/test_not_lua.py",
+            "tools/tests/test_not_lua.py",
         ]
         for rel in files:
             (root / rel).write_text("-- stub\n", encoding="utf-8")
@@ -98,9 +100,9 @@ def test_pattern_matching_in_temp_tree():
         ]
         assert discovered == [
             "tools/ci/test_delta.lua",
-            "tools/gamma-test.lua",
-            "tools/test-beta.lua",
-            "tools/test_alpha.lua",
+            "tools/tests/gamma-test.lua",
+            "tools/tests/test-beta.lua",
+            "tools/tests/test_alpha.lua",
         ], f"Unexpected discovery result: {discovered}"
 
 

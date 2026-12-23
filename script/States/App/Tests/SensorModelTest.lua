@@ -23,7 +23,7 @@ Run it from the repository root:
 Exit code 0 and "SensorModelTest: passed" = passed. A failure stops the game
 with its error and traceback and exit code 1 (`Core.Call`).
 
-CI runs it without the engine: `luajit tools/test-sensor-model.lua`.
+CI runs it without the engine: `luajit tools/tests/test-sensor-model.lua`.
 ]]
 
 local Application = require('States.Application')

@@ -2,7 +2,7 @@
 """Discovers and runs all headless LuaJIT test suites under `tools/`.
 
 Matches filenames `test_*.lua`, `test-*.lua`, and `*-test.lua` across `tools/`
-(including `tools/ci/`) in sorted POSIX relative-path order. Non-test Lua
+(including `tools/tests/` and `tools/ci/`) in sorted POSIX relative-path order. Non-test Lua
 scripts (benchmarks, linters, data checks, and simulation smoke tests) are
 excluded by filename pattern.
 

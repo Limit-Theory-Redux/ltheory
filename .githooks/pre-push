@@ -120,7 +120,7 @@ if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.
 fi
 
 # Data and simulation checks: res/data/, Lua scripts, or data/sim tools changed.
-if echo "$CHANGED_FILES" | grep -qE '^(res/data/|script/.*\.lua$|tools/data-check\.lua$|tools/data-rename\.lua$|tools/bench-market-update\.lua$|tools/economy-sim\.lua$|tools/economy-scenarios/|tools/polity-sim\.lua$|tools/weapon-duel-sim\.lua$|tools/lib/.*\.lua$)'; then
+if echo "$CHANGED_FILES" | grep -qE '^(res/data/|script/.*\.lua$|tools/data-check\.lua$|tools/data-rename\.lua$|tools/benchmarks/bench-market-update\.lua$|tools/economy-sim\.lua$|tools/economy-scenarios/|tools/polity-sim\.lua$|tools/weapon-duel-sim\.lua$|tools/lib/.*\.lua$)'; then
     if [ "$RAN_CONFIG_CHECK" -eq 0 ]; then
         echo "==> [pre-push] Checking the game config (distance units, dead settings)..."
         "$PY_BIN" tools/ci/config_check.py
@@ -146,7 +146,7 @@ if echo "$CHANGED_FILES" | grep -qE '^(res/data/|script/.*\.lua$|tools/data-chec
         fi
 
         echo "==> [pre-push] Running headless simulation smoke tests..."
-        luajit tools/bench-market-update.lua
+        luajit tools/benchmarks/bench-market-update.lua
         luajit tools/economy-sim.lua --selftest
         luajit tools/polity-sim.lua --hours 12 --galaxies 10
         luajit tools/weapon-duel-sim.lua --hull M --trials 5
