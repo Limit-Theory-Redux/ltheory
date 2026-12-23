@@ -2356,12 +2356,8 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label, tr
     p.fieldRange.x, p.fieldRange.y = HullField.LOW, HullField.SPAN
     local residual = Config.render.travelFx.sheath.volume.residual
     p.march.w, p.fieldRange.z = residual.length, residual.density
-    -- The structure of space the drive trails light up, anchored to the world: the eye's place in
-    -- its cells, wrapped to the noise texture's period (in double precision here, so it holds
-    -- anywhere in a system).
-    local cell = Config.render.travelFx.sheath.paths.cell
-    p.space.x, p.space.y, p.space.z = (eye.x / cell) % 64, (eye.y / cell) % 64, (eye.z / cell) % 64
-    p.space.w = 1 / cell
+    local paths = Config.render.travelFx.sheath.paths
+    p.filaments.x, p.filaments.y = paths.filament, paths.drawnOut
     pass:drawFullscreen()
     pass:finish()
 

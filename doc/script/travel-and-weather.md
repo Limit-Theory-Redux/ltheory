@@ -116,7 +116,7 @@ quality: none on `low`) are gas in a volume pass of their own, before the ships'
 `trailResolution` times coarser than it (soft gas without fine detail; the same depth-aware
 upsample), the trails in it sharing one space so trails crossing mix: each its stretch of
 `nearWindow` radii round its point nearest the eye, a soft tube round the line marched in at most
-`nearSteps`, the structure of space in it from the noise texture anchored to the world; they hand
+`nearSteps`, its filaments from the noise texture in the path's own frame; they hand
 over to the ribbons below toward `near`. The trails and the ships' gas are put over the picture in
 one pass (`fragment/light/drive_gas_apply.glsl`): the trails, soft, with a tent of four filtered
 reads, the ships' gas with the depth-aware upsample. `high` has two trail volumes, `medium` one,
@@ -127,13 +127,12 @@ reads, the ships' gas with the depth-aware upsample. `high` has two trail volume
 the picture, one quad
 each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`): a soft ribbon facing
 the eye all along its length, placed at the path's point nearest the eye and reaching `window` of
-the ship's radii each way. On it the structure of space there glows: warped value noise whose
-lattice is anchored to the world (cells of `cell`, the eye's cell sent in double precision), so a
-place always shows the same filaments, broken into wisps and clumps, white-hot where thickest. It
-behaves as gas in vacuum: nothing blows it about; it expands outward from the path at a steady
-speed (`width`, widening by `spread` over its life), its filaments and clumps swelling with it; a
-few eddies the ship stirred up, scattered along it at places of their own, wind the gas into
-spirals, turning ever slower as their gas spreads, so each winds a little and settles; its wisps
+the ship's radii each way. On it the gas glows in filaments drawn out along the way it was laid
+(`filament` radii wide, `drawnOut` times as long): warped value noise in the path's own frame,
+measured from where the drive engaged, so a place on it always shows the same ones, broken into
+wisps and clumps, white-hot where thickest. It behaves as gas in vacuum: nothing stirs it or holds
+it, so there are no eddies; every part flies straight out from the path at a steady speed (`width`,
+widening by `spread` over its life) and the whole pattern widens with it, keeping its shape; its wisps
 erode into ever sparser threads and it fades out. In the drive's
 colours in empty space, it brightens and takes the colour of a local dust cloud
 (`NebulaCloudSystem`) it runs through, sampled at its ends and middle. Each noise scale gives way to
