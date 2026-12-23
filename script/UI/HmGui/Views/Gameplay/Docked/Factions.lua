@@ -371,7 +371,7 @@ local function drawDues(ctx)
         Gui:beginHorizontalContainer()
         Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-        local what = due.factor == 1 and "owed" or string.format("bounty, paid off at ×%.1f", due.factor)
+        local what = due.factor == 1 and "owed" or string.format("bounty ×%.1f", due.factor)
         Style.cutText(string.format("%s · %s", due.name, what), 12,
             (due.status == "wanted" or due.status == "hunted") and C.DownInk or C.Warn, F.Regular)
         Style.gap(12, 1)
