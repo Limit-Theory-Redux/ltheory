@@ -359,6 +359,7 @@ local function setColumn(m, i, v, k) m[i], m[i + 1], m[i + 2], m[i + 3] = v.x * 
 local function render(self, blendMode)
     if blendMode ~= BlendMode.Additive then return end
     local WeatherSystem = require("Modules.Weather.Systems.WeatherSystem")
+    if not WeatherSystem.enabled then return end
     local pass, eye
     local function begin()
         if pass then return end
