@@ -177,6 +177,9 @@ files["script/UI/HmGui/Views/Gameplay/OverviewPanel.lua"] = {
 files["script/UI/HmGui/Views/Gameplay/WindowsPanel.lua"] = {
     read_globals = { Meridian = { other_fields = true, fields = { drawerTab = { read_only = false } } } },
 }
+files["script/UI/HmGui/Views/MainMenu/Newgame.lua"] = {
+    read_globals = { Meridian = { other_fields = true, fields = { newGameProblem = { read_only = false } } } },
+}
 files["script/Shared/Audio/MusicPlayer.lua"] = {
     read_globals = {
         Enums = {

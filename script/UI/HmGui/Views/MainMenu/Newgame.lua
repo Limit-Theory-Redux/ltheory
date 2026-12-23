@@ -114,6 +114,8 @@ end
 local FIELD_W, FIELD_H = 340, 40
 -- The panel, and Back and Start along its foot
 local PANEL_W, PANEL_H = 1508, 1018
+local DESC_PAD = 48
+local DESC_W = PANEL_W - 665 - DESC_PAD
 local BUTTON_W, BUTTON_GAP = 200, 24
 
 -- What the two fields hold (TextEntry keeps the boxes)
@@ -132,17 +134,25 @@ local function rollSeed()
     seedText = seedToText(rng:get64())
 end
 
+local function clearNewGameProblem()
+    if Meridian then
+        Meridian.newGameProblem = nil
+    end
+end
+
 -- A new random seed each time the view opens, so the player can see (and note
 -- down or share) the seed of the game they start.
 function NewgameView:onInput() end
 function NewgameView:onUpdate(_dt) end
 function NewgameView:onViewOpen(_isPageOpen)
     MenuDropdown.closeAll()
+    clearNewGameProblem()
     rollSeed()
 end
 function NewgameView:onViewClose(_isPageClose)
     TextEntry.blur()
     MenuDropdown.closeAll()
+    clearNewGameProblem()
 end
 
 local function switchToMainScreen()
@@ -167,21 +177,35 @@ end
 
 ---A text field at a row of the panel.
 ---@param y number
----@param draw fun() draws the field's TextEntry box
+---@param id string
+---@param getText fun(): string
+---@param setText fun(t: string)
+---@param placeholder string|nil
 ---@return MenuWidget
-local function field(y, draw)
+local function field(y, id, getText, setText, placeholder)
+    local focused = false
+    local hoverText = false
     return UIComponent.MenuRaw {
         x = 305, y = y, w = FIELD_W, h = FIELD_H,
         fn = function(_ctx)
             local C = MenuStyle.color
-            Gui:setBackgroundColor(C.field)
+            local hover = Gui:isMouseOver(FocusType.Mouse) or hoverText
+            Gui:setBackgroundColor(hover and C.fieldHover or C.field)
             Gui:setBorderWidth(2)
-            Gui:setBorderColor(C.fieldBorder)
+            Gui:setBorderColor(focused and C.fieldFocus or C.fieldBorder)
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setMarginEx(10, 0, 0, 0)
-            draw()
+            TextEntry.text(id, getText(), FIELD_STYLE, setText):render()
+            focused = Gui:hasFocus()
+            hoverText = Gui:isMouseOver(FocusType.Mouse)
             Gui:endContainer()
+            -- Draw placeholder after TextEntry (always a widget) so sibling order stays stable
+            if placeholder then
+                Gui:text(getText() == "" and placeholder or "", MenuStyle.fontOf("regular", FIELD_STYLE.size or 24), C.dim)
+                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                Gui:setMarginEx(11, 0, 0, 0)
+            end
         end
     }
 end
@@ -199,9 +223,13 @@ NewgameView:addContent(UIComponent.MenuScreen {
             x = 432, y = 52, w = PANEL_W, h = PANEL_H,
             contents = {
                 UIComponent.MenuLabel { x = 100, y = 128, h = 40, text = "Pilot Name" },
-                field(128, function()
-                    TextEntry.text("newgame:name", pilotName, FIELD_STYLE, function(t) pilotName = t end):render()
-                end),
+                field(128, "newgame:name",
+                    function() return pilotName end,
+                    function(t)
+                        pilotName = t
+                        clearNewGameProblem()
+                    end,
+                    "Enter pilot name"),
                 UIComponent.MenuLabel { x = 100, y = 202, h = 40, text = "Mode" },
                 UIComponent.MenuSegmented {
                     x = 305, y = 200, w = 510,
@@ -214,16 +242,17 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     end
                 },
                 UIComponent.MenuLabel {
-                    x = 305, y = 252, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                    x = 305, y = 248, w = PANEL_W - 305 - DESC_PAD, h = 48, size = 19, font = "regular", wrap = true,
+                    color = MenuStyle.color.dim,
                     text = function()
                         return isCustom() and "Pick your home system, the galaxy, its danger and your start below."
                             or Scenarios.default.description or ""
                     end
                 },
                 UIComponent.MenuLabel { x = 100, y = 308, h = 40, text = "Universe Seed" },
-                field(308, function()
-                    TextEntry.text("newgame:seed", seedText, FIELD_STYLE, function(t) seedText = t end):render()
-                end),
+                field(308, "newgame:seed",
+                    function() return seedText end,
+                    function(t) seedText = t end),
                 UIComponent.MenuButton {
                     x = 665, y = 307, w = 150, h = 42, size = 26, uppercase = false, title = "New Seed",
                     toolTip = "Picks a new random seed.\nYou can also type a number, or any text.",
@@ -258,7 +287,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
                             setIndex = function(index) custom.system = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 434, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 424, w = DESC_W, h = 48, size = 19, font = "regular", wrap = true,
+                            color = MenuStyle.color.dim,
                             text = function() return Custom.systems[custom.system].description end
                         },
                         UIComponent.MenuLabel { x = 100, y = 484, h = 40, text = "Galaxy Size" },
@@ -270,7 +300,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
                             setIndex = function(index) custom.galaxy = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 490, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 480, w = DESC_W, h = 48, size = 19, font = "regular", wrap = true,
+                            color = MenuStyle.color.dim,
                             text = function() return Custom.galaxySizes[custom.galaxy].description end
                         },
                         UIComponent.MenuLabel { x = 100, y = 540, h = 40, text = "Pirates" },
@@ -282,7 +313,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
                             setIndex = function(index) custom.pirates = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 546, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 536, w = DESC_W, h = 48, size = 19, font = "regular", wrap = true,
+                            color = MenuStyle.color.dim,
                             text = function() return Custom.pirateActivity[custom.pirates].description end
                         },
                         UIComponent.MenuLabel { x = 100, y = 596, h = 40, text = "Home Danger" },
@@ -294,7 +326,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
                             setIndex = function(index) custom.homeLevel = index - 1 end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 602, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 592, w = DESC_W, h = 48, size = 19, font = "regular", wrap = true,
+                            color = MenuStyle.color.dim,
                             text = function()
                                 local levels = Config.game.hostility.levels --[[@as table<integer, { name: string, description?: string }>]]
                                 local level = levels[custom.homeLevel]
@@ -311,7 +344,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
                             setIndex = function(index) custom.hull = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 710, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 700, w = DESC_W, h = 48, size = 19, font = "regular", wrap = true,
+                            color = MenuStyle.color.dim,
                             text = shipDescription
                         },
                         UIComponent.MenuSlider {

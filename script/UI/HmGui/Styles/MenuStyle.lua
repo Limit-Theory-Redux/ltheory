@@ -48,6 +48,7 @@ MenuStyle.color = {
     field        = EdgeStyle.alpha(EC.white, 0.04),
     fieldHover   = EdgeStyle.alpha(EC.white, 0.07),
     fieldBorder  = EC.edge,
+    fieldFocus   = EC.teal,
     arrowBox     = EdgeStyle.alpha(EC.white, 0.04),
     arrow        = EC.sub,
     listHover    = EC.hover,
@@ -72,6 +73,7 @@ MenuStyle.color = {
 ---@field s number the UI scale: window pixels per design pixel (for what HmGui reports in window pixels, like the mouse)
 ---@field ox number x of the current parent's design origin, in design pixels
 ---@field oy number y of the current parent's design origin, in design pixels
+---@field w? number content width of the current parent in design pixels, when bounded (e.g. inside `MenuPanel`)
 
 ---The context of a full screen: the design area is scaled to fit the window and
 ---centred in it (on a 16:9 window it fills it). `MenuScreen` scales everything in
@@ -88,11 +90,12 @@ function MenuStyle.context()
 end
 
 ---The context for the children of a widget placed in `ctx`: they are placed
----relative to its top left corner.
+---relative to its top left corner, bounded to `w` when given.
 ---@param ctx MenuContext
+---@param w? number content width of the parent, in design pixels
 ---@return MenuContext
-function MenuStyle.inside(ctx)
-    return { s = ctx.s, ox = 0, oy = 0 }
+function MenuStyle.inside(ctx, w)
+    return { s = ctx.s, ox = 0, oy = 0, w = w }
 end
 
 ---A font at a design size (HmGui draws it at the UI scale).

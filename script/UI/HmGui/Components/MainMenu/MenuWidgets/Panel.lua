@@ -12,6 +12,7 @@ local renderChildren, widget = Common.renderChildren, Common.widget
 local function Panel(args)
     return widget(function(_self, ctx)
         MenuStyle.beginAt(ctx, args.x, args.y, args.w, args.h)
+        Gui:setClipping(true)
         Gui:setBackgroundColor(C.panel)
         Gui:setBorderWidth(2)
         Gui:setBorderColor(C.panelBorder)
@@ -25,7 +26,7 @@ local function Panel(args)
             Gui:setFixedSize(args.w, MenuStyle.line(1, ctx.s))
             Gui:setBackgroundColor(C.bandRule)
         end
-        renderChildren(args.contents, MenuStyle.inside(ctx))
+        renderChildren(args.contents, MenuStyle.inside(ctx, args.w))
         Gui:endContainer()
     end)
 end
