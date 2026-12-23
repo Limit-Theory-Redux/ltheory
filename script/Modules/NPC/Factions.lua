@@ -1,3 +1,5 @@
+local ShipNames = require("Shared.Generation.ShipNames")
+
 --- Factions: who is hostile to whom. A faction is also the ship's Targetable
 --- team, so the weapon batteries use the same names (a battery engages the
 --- teams its faction is hostile to; see WeaponBattery's `hostileTeams`).
@@ -41,7 +43,7 @@
 ---@field motto fun(faction: string|nil): string|nil
 ---@field ethos fun(faction: string|nil): string|nil
 ---@field origin fun(faction: string|nil): string|nil
----@field shipLabel fun(faction: string, roleLabel: string): string
+---@field shipLabel fun(faction: string, roleLabel: string, seed?: string): string
 ---@field titleCase fun(text: string): string
 local Factions = {
     Player = "player",
@@ -228,11 +230,16 @@ function Factions.origin(faction)
 end
 
 --- A ship's label: its role's (`roleLabel`), under its realm or clan, e.g.
---- "Thalvane Warden", "Sable Fang scout".
+--- "Thalvane Warden", "Sable Fang Scout". With a `seed`, one of the words for
+--- that role (ShipNames): not every trader in sight is a Trader.
 ---@param faction string
 ---@param roleLabel string
+---@param seed? string tells the ships of a role apart
 ---@return string
-function Factions.shipLabel(faction, roleLabel)
+function Factions.shipLabel(faction, roleLabel, seed)
+    -- A realm's own name for its troopers is the commonest of its patrols'
+    local trooper = not seed or #seed == 0 or (seed:byte(-1) or 0) % 2 == 0
+    if seed then roleLabel = ShipNames.trade(roleLabel, seed) end
     local polity = Factions.polity(faction)
     if not polity then
         -- The merchants' guild's ships (traders, miners, workers, their
@@ -244,7 +251,7 @@ function Factions.shipLabel(faction, roleLabel)
         return Factions.titleCase(roleLabel)
     end
     if polity.kind == Factions.Security then
-        return polity.short .. " " .. Factions.titleCase(polity.trooper or roleLabel)
+        return polity.short .. " " .. Factions.titleCase(trooper and polity.trooper or roleLabel)
     end
     local rest = roleLabel:lower():gsub("^pirate%s*", "")
     return polity.short .. " " .. Factions.titleCase(rest ~= "" and rest or "raider")

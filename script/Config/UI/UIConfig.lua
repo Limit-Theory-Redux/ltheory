@@ -11,7 +11,7 @@ Config.ui.general = {
 
     drawHud                          = true, -- HUD shown when a game starts (V toggles it in game)
 
-    -- The overview (O): the categories it lists, comma separated, and the
+    -- The overview (R): the categories it lists, comma separated, and the
     -- column it sorts by (distance, name or type)
     overviewFilters                  = "celestial,station,gate,ship,asteroid,salvage,resource",
     overviewSort                     = "distance",

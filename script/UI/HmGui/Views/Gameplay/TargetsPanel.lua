@@ -173,7 +173,7 @@ local function actionsFor(game, entry)
         elseif not game:isHostileFaction(entry.faction) then
             add("Attack", function() game:attackTarget(entry.entity, entry.name, entry.faction) end)
         end
-        -- Orbit at optimal: what the O key does for the locked target
+        -- Orbit at optimal: what the V key does for the locked target
         local orbitKey = ControlsHelp.keyOf(GeneralActions.OrbitTarget)
         if game:isOrbitingEntity(entry.entity) then
             add("Stop orbiting", function() game:orbitAtOptimal(entry.entity) end, orbitKey)

@@ -114,7 +114,8 @@ GameState.ui = {
     mapSystemPanSpeed                = 0.5,
     mapSystemZoomSpeed               = 0.1,
 
-    backgroundClockEnabled           = false
+    backgroundClockEnabled           = false,
+    backgroundMuted                  = false, -- the screensaver is silent
 }
 
 GameState.player = {

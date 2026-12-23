@@ -1,5 +1,6 @@
 ---@class MusicPlayer
 ---@field volume number
+---@field silenced boolean|nil the music is off for now, whatever the settings say
 ---@field lastVolume number
 ---@field _initialized boolean|nil
 ---@field _eventsRegistered boolean|nil
@@ -41,10 +42,10 @@ function MusicPlayer:registerEvents()
 end
 
 ---The volume music plays at: the music volume scaled by the master volume, or
----0 with the sound off.
+---0 with the sound off or the music silenced.
 ---@return number
 function MusicPlayer:getEffectiveVolume()
-    if not GameState.audio.soundEnabled then
+    if self.silenced or not GameState.audio.soundEnabled then
         return 0
     end
     return GameState.audio.musicVolume * (GameState.audio.masterVolume or 1)
@@ -74,6 +75,14 @@ function MusicPlayer:setGlobalVolume()
     for _, soundObject in ipairs(self.trackList) do
         soundObject:setVolume(actualVolume, 0)
     end
+end
+
+---Silence the music for a while without touching the player's sound settings
+---(the screensaver's Mute).
+---@param silenced boolean
+function MusicPlayer:setSilenced(silenced)
+    self.silenced = silenced
+    self:setGlobalVolume()
 end
 
 function MusicPlayer:onPreRender(_dt)

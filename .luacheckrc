@@ -312,7 +312,7 @@ files["script/UI/HmGui/Views/MainMenu/Background.lua"] = {
     read_globals = {
         GameState = {
             other_fields = true,
-            fields = { ui = { other_fields = true, fields = { backgroundClockEnabled = { read_only = false } } } },
+            fields = { ui = { other_fields = true, fields = { backgroundClockEnabled = { read_only = false }, backgroundMuted = { read_only = false } } } },
         },
     },
 }

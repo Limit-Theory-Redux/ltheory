@@ -2046,7 +2046,7 @@ Config.game = {
         flatten       = 0.4,  -- vertical spread, as a fraction of the radius
     },
 
-    -- The overview (O): what is in the system, nearest first
+    -- The overview (R): what is in the system, nearest first
     -- (Modules/Navigation/Systems/SystemOverview.lua,
     -- UI/HmGui/Views/Gameplay/OverviewPanel.lua).
     overview = {

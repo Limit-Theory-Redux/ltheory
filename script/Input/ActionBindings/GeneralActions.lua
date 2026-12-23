@@ -25,7 +25,7 @@ local GeneralActions = {
     ---@type ActionBinding
     OrbitTarget = ActionBinding({
         label = "Orbit target at optimal range (again to stop)", group = "Flight",
-        keyboard = { Control.Single(Button.KeyboardO) },
+        keyboard = { Control.Single(Button.KeyboardV) },
     }),
 
     ---@type ActionBinding

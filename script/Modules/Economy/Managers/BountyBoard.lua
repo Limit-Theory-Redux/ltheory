@@ -3,6 +3,7 @@ local Comms = require("Modules.NPC.Comms")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Reputation = require("Modules.NPC.Reputation")
 local Copy = require("Shared.Copy")
+local ShipNames = require("Shared.Generation.ShipNames")
 
 --- Bounty contracts (Config.game.bounties).
 ---
@@ -162,29 +163,6 @@ local BountyBoard = {
     refillAt = 0,        -- sim time before which an emptied slot is not refilled
 }
 
--- Callsign words: an adjective and an animal, tool or omen. Big pools, and a
--- new callsign avoids words a live one already uses (see newCallsign).
-local ADJECTIVES = {
-    "Grim", "Rusty", "Silent", "Crooked", "Black", "Hollow", "Red", "Lucky",
-    "Ragged", "Cold", "Sly", "Mad", "Iron", "Pale", "Wicked", "Lame",
-    "Ashen", "Bitter", "Bleak", "Blind", "Bloody", "Brazen", "Broken", "Burnt",
-    "Cinder", "Cracked", "Cruel", "Cursed", "Dead", "Dire", "Dusty", "Feral",
-    "Fickle", "Gaunt", "Gilded", "Greasy", "Grey", "Hungry", "Jagged", "Lean",
-    "Limping", "Lonely", "Mangy", "Mean", "Murky", "Nasty", "Old", "One-Eyed",
-    "Patchy", "Restless", "Rotten", "Salty", "Savage", "Scarred", "Shabby", "Sharp",
-    "Smiling", "Sour", "Starved", "Stray", "Sullen", "Tarnished", "Twitchy", "Vile",
-}
-local NOUNS = {
-    "Kestrel", "Jackal", "Magpie", "Viper", "Hound", "Crow", "Moth", "Lamprey",
-    "Shrike", "Weasel", "Gull", "Stoat", "Pike", "Wasp", "Rook", "Eel",
-    "Adder", "Badger", "Barracuda", "Buzzard", "Cobra", "Cormorant", "Coyote", "Cutlass",
-    "Dingo", "Ferret", "Gannet", "Gar", "Grackle", "Hatchet", "Hornet", "Hyena",
-    "Jay", "Krait", "Lynx", "Mako", "Marten", "Mink", "Mongrel", "Mosquito",
-    "Nettle", "Ocelot", "Piranha", "Polecat", "Raptor", "Ratchet", "Raven", "Scorpion",
-    "Shiv", "Skua", "Spider", "Starling", "Stingray", "Tick", "Toad", "Vulture",
-    "Wolverine", "Wraith", "Wrench", "Barb", "Cleaver", "Grub", "Leech", "Locust",
-}
-
 --- The tiers' colours, Petty (dim) to Dreadnought (mythic)
 local TIER_COLORS = {
     { 0.70, 0.74, 0.80 }, { 0.55, 0.85, 0.55 }, { 0.40, 0.75, 1.00 },
@@ -320,7 +298,7 @@ local function newCallsign(self)
     for _, c in ipairs(self.contracts) do note(c.callsign) end
 
     local function draw()
-        return ADJECTIVES[random():getInt(1, #ADJECTIVES)] .. " " .. NOUNS[random():getInt(1, #NOUNS)]
+        return ShipNames.outlaw(random())
     end
     -- First: no word shared with a live callsign; then: only not the same name
     for _ = 1, 40 do

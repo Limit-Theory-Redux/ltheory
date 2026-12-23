@@ -9,6 +9,7 @@ local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local Cache = require("Render.Cache")
 local CursorManager = require("Input.CursorManager")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local MusicPlayer = require("Shared.Audio.MusicPlayer")
 
 local lastMousePos = Vec2f(0, 0)
 local lastMoved = TimeStamp.Now()
@@ -71,11 +72,13 @@ function BackgroundView:onUpdate(_dt) end
 
 function BackgroundView:onViewOpen(_isPageOpen)
     lastMoved = TimeStamp.Now()
+    MusicPlayer:setSilenced(GameState.ui.backgroundMuted == true)
 end
 
 function BackgroundView:onViewClose(_isPageClose)
     menuVisible = true
     CursorManager:free() -- reset
+    MusicPlayer:setSilenced(false)
 end
 
 local function getMenuVisible()
@@ -108,8 +111,21 @@ BackgroundView:addContent(UIComponent.MenuScreen {
                             get = isClockEnabled,
                             set = function(v) GameState.ui.backgroundClockEnabled = v end
                         },
+                        UIComponent.MenuLabel {
+                            x = 24, y = 312, w = 225, h = 40,
+                            text = "Mute"
+                        },
+                        UIComponent.MenuCheckbox {
+                            x = 269, y = 312,
+                            toolTip = "Silence the screensaver. The menu and the game keep their sound.",
+                            get = function() return GameState.ui.backgroundMuted == true end,
+                            set = function(v)
+                                GameState.ui.backgroundMuted = v
+                                MusicPlayer:setSilenced(v)
+                            end
+                        },
                         UIComponent.MenuButton {
-                            x = 24, y = 332, w = 285, h = 52, size = 23,
+                            x = 24, y = 384, w = 285, h = 52, size = 23,
                             title = "Back to Main Menu",
                             callback = switchToMainScreen
                         },

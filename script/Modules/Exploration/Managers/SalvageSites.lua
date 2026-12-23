@@ -15,6 +15,7 @@ local Comms = require("Modules.NPC.Comms")
 local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 local Copy = require("Shared.Copy")
 local Units = require("Shared.Units")
+local ShipNames = require("Shared.Generation.ShipNames")
 
 --- Salvage Sites: hidden points of interest (ship wrecks, derelict vessels,
 --- abandoned stations) scattered across each star system.
@@ -192,19 +193,6 @@ local NAME_POOLS = {
     station  = { prefixes = STATION_PREFIXES,  nouns = STATION_NOUNS,  numbered = true },
     capital  = { prefixes = CAPITAL_PREFIXES,  nouns = CAPITAL_NOUNS,  numbered = false },
 }
-local CALLSIGNS = {
-    "Harrow", "Vesper", "Aethel", "Sable", "Kestrel", "Orpheus",
-    "Cinder", "Talon", "Merrow", "Vigil", "Halcyon", "Bramble",
-    "Solstice", "Warden", "Nadir", "Caldera", "Dusk", "Osprey",
-    "Albatross", "Anvil", "Arbiter", "Ardent", "Aurora", "Bastion",
-    "Beacon", "Borealis", "Calyx", "Cassia", "Corsair", "Covenant",
-    "Daybreak", "Dirge", "Ember", "Equinox", "Fathom", "Fidelity",
-    "Galleon", "Gossamer", "Hearth", "Heron", "Ibis", "Jubilee",
-    "Lantern", "Larkspur", "Lodestar", "Magnolia", "Marrow", "Marigold",
-    "Nocturne", "Oriole", "Paragon", "Pilgrim", "Quarry", "Requiem",
-    "Reverie", "Salvo", "Sentinel", "Sparrow", "Tempest", "Thistle",
-    "Tidewater", "Umbra", "Valiant", "Wayfarer", "Whitecap", "Zenith",
-}
 
 local cacheModelCache = nil
 
@@ -372,12 +360,26 @@ local function pickArchetype(rng, hostility)
     return eligible[1].key, eligible[1].cfg
 end
 
+--- The hull names already on a system's sites.
+---@param sites SalvageSite[]
+---@return table<string, boolean>
+local function hullNamesIn(sites)
+    ---@type table<string, boolean>
+    local used = {}
+    for _, site in ipairs(sites) do
+        local quoted = site.name:match("'(.+)'$")
+        if quoted then used[quoted:gsub("%-%d+$", "")] = true end
+    end
+    return used
+end
+
 ---@param archCfg SalvageArchetype
 ---@param rng RNG
 ---@param index integer
+---@param used table<string, boolean> hull names taken in this system
 ---@return string
-local function generateSiteName(archCfg, rng, index)
-    local callsign = CALLSIGNS[rng:getInt(1, #CALLSIGNS)]
+local function generateSiteName(archCfg, rng, index, used)
+    local callsign = ShipNames.hull(rng, used)
     local pool = NAME_POOLS[archCfg.namePool] or NAME_POOLS.wreck
     local pre = pool.prefixes[rng:getInt(1, #pool.prefixes)]
     local noun = pool.nouns[rng:getInt(1, #pool.nouns)]
@@ -640,7 +642,7 @@ function SalvageSites:buildSite(game, rng, baseSeed, i, key, saved, gen, hostili
         archetype = archetype,
         archetypeLabel = battle and "Battle wreckage" or archCfg.label,
         tier = archCfg.tier,
-        name = generateSiteName(archCfg, rng, i),
+        name = generateSiteName(archCfg, rng, i, hullNamesIn(self.sites)),
         gen = gen,
         clearedAt = saved and saved.clearedAt or nil,
         battle = battle ~= nil or nil,
@@ -1242,14 +1244,15 @@ function SalvageSites:spawnPlayerWreck(game, pos, shipName, drops)
         inWorld = true
     end
 
-    local labelName = string.format("Your Wreck (%s)", shipName or "Ship")
+    -- (what lists it adds " Wreck" to the label: "Your Imp Wreck")
+    local labelName = "Your " .. (shipName or "Ship")
     ---@type SalvageSite
     local site = {
         transient = true,
         archetype = "wreck",
         archetypeLabel = labelName,
         tier = 2,
-        name = labelName,
+        name = labelName .. " Wreck",
         hulks = {},
         caches = {},
     }

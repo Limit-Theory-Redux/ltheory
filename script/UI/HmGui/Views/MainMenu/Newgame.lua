@@ -12,6 +12,7 @@ local Custom = require("Config.Scenarios.Custom")
 local Hulls = require("Shared.Registries.Hulls")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
 local MenuDropdown = require("UI.HmGui.Components.MainMenu.MenuWidgets.Dropdown")
+local ShipNames = require("Shared.Generation.ShipNames")
 ---@type RNG
 local rng = RNG.FromTime()
 
@@ -140,13 +141,20 @@ local function clearNewGameProblem()
     end
 end
 
--- A new random seed each time the view opens, so the player can see (and note
+local function rollName()
+    pilotName = ShipNames.pilot(rng)
+    clearNewGameProblem()
+end
+
+-- A name to start with, unless the player gave one, and
+-- a new random seed each time the view opens, so the player can see (and note
 -- down or share) the seed of the game they start.
 function NewgameView:onInput() end
 function NewgameView:onUpdate(_dt) end
 function NewgameView:onViewOpen(_isPageOpen)
     MenuDropdown.closeAll()
     clearNewGameProblem()
+    if not pilotName:find("%S") then rollName() end
     rollSeed()
 end
 function NewgameView:onViewClose(_isPageClose)
@@ -230,6 +238,11 @@ NewgameView:addContent(UIComponent.MenuScreen {
                         clearNewGameProblem()
                     end,
                     "Enter pilot name"),
+                UIComponent.MenuButton {
+                    x = 665, y = 127, w = 150, h = 42, size = 26, uppercase = false, title = "New Name",
+                    toolTip = "Picks another name.\nYou can also type your own.",
+                    callback = rollName
+                },
                 UIComponent.MenuLabel { x = 100, y = 202, h = 40, text = "Mode" },
                 UIComponent.MenuSegmented {
                     x = 305, y = 200, w = 510,

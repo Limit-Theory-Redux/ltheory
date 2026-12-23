@@ -251,7 +251,7 @@ function Meridian:isOrbitingEntity(entity)
 end
 
 --- Orbit `entity` (nil: the locked target) at optimal weapon range, or stop
---- if already orbiting it: the O key and the right-click "Orbit at optimal".
+--- if already orbiting it: the V key and the right-click "Orbit at optimal".
 ---@param entity Entity|nil
 function Meridian:orbitAtOptimal(entity)
     local ship = self.playerShip
@@ -272,7 +272,7 @@ function Meridian:orbitAtOptimal(entity)
     AutoPilotSystem:engageOrbit(ship, entity, range)
     local key = require("Input.ControlsHelp").keyOf(require("Input.ActionBindings.GeneralActions").OrbitTarget)
     local distance = require("Config.Gen.UniverseScaleConfig"):formatDistance(range)
-    self:notify(string.format("Orbiting at %s (%s to stop).", distance, key or "O"),
+    self:notify(string.format("Orbiting at %s (%s to stop).", distance, key or "V"),
         AUTOPILOT_MESSAGE_COLOR)
 end
 
