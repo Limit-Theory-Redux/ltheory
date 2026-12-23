@@ -82,6 +82,10 @@ vec4 hexCell(vec2 p) {
   return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? vec4(h.xy, c.xy) : vec4(h.zw, c.zw + 0.5);
 }
 
+// How far from where it struck a hit lights the shell (metres): a heavier hit's force (its direction's length)
+// spreads it wider.
+float reachOf(vec4 hit, float patchM) { return patchM * length(hit.xyz); }
+
 // How far a hit's first ripple has run `age` into its life, in a patch `reach` metres wide.
 float rippleFront(float age, float reach) { return reach * 1.3 * age; }
 
@@ -150,7 +154,7 @@ void main() {
     float r = length(d);
     float fade = 1.0 - age;
     faint = max(faint, fade * fade * exp(-r * r / (BUBBLE_M * BUBBLE_M)));
-    float reach = patchM * force;
+    float reach = reachOf(hit, patchM);
     if (r >= reach) continue;
     close = true;
     float patch = 1.0 - smoothstep(reach * 0.45, reach, r);
@@ -241,7 +245,7 @@ void main() {
         vec4 hit = drawUser[2 + j];
         if (hit.w >= 1.0) continue;
         float r = length(centre - normalize(hit.xyz) * extents / metre);
-        float reach = patchM * min(length(hit.xyz), 1.0);
+        float reach = reachOf(hit, patchM);
         if (r >= reach) continue;
         float fade = 1.0 - hit.w;
         float passed = rippleFront(hit.w, reach) - r + 1.5;
