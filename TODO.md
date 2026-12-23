@@ -105,8 +105,7 @@ In order: each step builds on the one before.
 - [ ] **Distribution sampling** is O(n); use the alias method (`script/Core/Util/Distribution.lua`).
 - [ ] **glam `scalar-math`:** check whether SIMD can be turned on without breaking the Lua FFI
       struct layouts (introduce 4-byte-aligned FFI wrapper structs for `Vec4`/`Mat4`/`Quat`).
-- [ ] **Rust hot-path allocations & locks:** replace `Metric` `Mutex` with `[AtomicU64; 9]`
-      (`engine/lib/phx/src/system/metric.rs`), index `Profiler` scopes by ID
+- [ ] **Rust hot-path allocations & locks:** index `Profiler` scopes by ID
       (`engine/lib/phx/src/system/profiler.rs`), share `EventBus` `Payload` via `Arc` and index
       entity-targeted subscribers + replace `Vec::insert(0)`
       (`engine/lib/phx/src/engine/event_bus/bus.rs`), replace `FrameTimer` `HashMap` with fixed
@@ -131,7 +130,7 @@ In order: each step builds on the one before.
       the panic hook in `engine/lib/phx/src/engine/engine.rs` (`process::exit(1)` skips log
       flush). Return `Result`s; `engine/lib/phx/src/render/mesh.rs` asks for an error enum.
 - [ ] **Remove `#[allow(unsafe_code)]`** where marked `TODO: remove`:
-      `engine/lib/phx/src/physics/rigid_body.rs`, `engine/lib/phx/src/physics/trigger.rs`,
+      `engine/lib/phx/src/physics/rigid_body.rs`,
       `engine/lib/phx/src/render/mesh.rs` (`get_vertex` aliasing UB),
       `engine/lib/phx/src/render/gpu/render_pass.rs` (`RenderPass_Alloc` raw `*mut u8`
       use-after-flush), `engine/lib/phx/src/system/mem_pool.rs`,
@@ -149,7 +148,6 @@ In order: each step builds on the one before.
       non-transitive comparator; `File::close` doesn't close FD and `write_str` ignores partial writes
       (`engine/lib/phx/src/system/file.rs`).
 - [ ] **EventBus:** clean up `frame_stage_requests`/`current_message_request` on Lua error.
-- [ ] **Trigger offsets** go stale when a child moves (`engine/lib/phx/src/physics/trigger.rs`).
 - [ ] **Unimplemented window and touch events** in `engine/lib/phx/src/engine/main_loop.rs`
       (`ScaleFactorChanged` doesn't notify renderer, `Resized` `try_resize` can drop final resize).
 - [ ] **Window position:** `Automatic` and `Centered` do not work (`engine/lib/phx/src/window/mod.rs`).
@@ -268,8 +266,7 @@ Replace the planet and moon looks with one modular, realistic generator. The con
 - [ ] **Generator TODOs:** enum `repr` from `#[repr(...)]`, copyable-type marking, the
       `OUT_DIR` workaround (`engine/lib/luajit-ffi-gen/src/`).
 - [ ] **HmGui tests** are disabled on Windows and macOS (`engine/lib/phx/src/ui/hmgui/mod.rs`).
-- [ ] **Split large files:** `engine/lib/phx/src/render/bsp.rs`,
-      `engine/lib/phx/src/ui/hmgui/gui.rs`, the wgpu executor.
+- [ ] **Split large files:** `engine/lib/phx/src/ui/hmgui/gui.rs`, the wgpu executor.
 
 ## 6. Lua & Gameplay Correctness
 
@@ -281,8 +278,7 @@ Replace the planet and moon looks with one modular, realistic generator. The con
       planets/rings (`script/Modules/Navigation/Managers/JumpGateGenerator.lua`,
       `script/Modules/CelestialObjects/Systems/OrbitalSystem.lua`).
 - [ ] **Settings & core Lua utils:** fix `IOEx` `io.mkdir` (`script/Core/LuaExtensions/IOEx.lua`)
-      and `InitFiles:writeUserInits` (`script/Core/Util/InitFiles.lua`); remove/hide dead
-      `script/UI/HmGui/Views/MainMenu/Settings.lua` HUD/Cursor dropdowns and throttle
+      and `InitFiles:writeUserInits` (`script/Core/Util/InitFiles.lua`); throttle
       `MemoryReporter` logging (`script/Modules/Profiling/MemoryReporter.lua`).
 - [ ] `PlanetaryRingMotionComponent` and `CloudMotionComponent` subscribe to events themselves;
       move that logic into a system (`script/Modules/CelestialObjects/Components/Simulation/`).
