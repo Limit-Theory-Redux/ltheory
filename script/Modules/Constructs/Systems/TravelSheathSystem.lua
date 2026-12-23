@@ -326,13 +326,6 @@ function TravelSheathSystem:renderPaths()
     local lifeS = Config.game.travelDrive.traces.lifeS
     local eye = CameraManager:getEye()
     local pass
-    local cell = cfg.cell
-    local now = Engine:getTime() % 1000
-    -- The eye in space cells: its cell (wrapped well within a float's whole numbers) and its place in it.
-    local cx, cy, cz = math.floor(eye.x / cell), math.floor(eye.y / cell), math.floor(eye.z / cell)
-    local fx, fy, fz = eye.x / cell - cx, eye.y / cell - cy, eye.z / cell - cz
-    local wrap = 4194304
-    cx, cy, cz = cx % wrap, cy % wrap, cz % wrap
     for _, t in ipairs(traces) do
         local r = t.radius
         if r > 0 then
@@ -379,8 +372,14 @@ function TravelSheathSystem:renderPaths()
                 local u = d0.drawUser
                 u[0], u[1], u[2], u[3] = back, on, half, strength
                 u[4], u[5], u[6], u[7] = ageBack, ageOn, taperBack, taperOn
-                u[8], u[9], u[10], u[11] = cx, cy, cz, cell
-                u[12], u[13], u[14], u[15] = fx, fy, fz, now
+                -- How far along it that point is, in filaments: whole hundreds and the rest, so the
+                -- shader's floats hold it exactly far along a long path.
+                local filament = cfg.filament * r
+                local length = filament * cfg.drawnOut
+                local along = k * l / length
+                local whole = math.floor(along / 100) * 100
+                u[8], u[9], u[10], u[11] = whole, along - whole, length, filament
+                u[12], u[13], u[14], u[15] = t.shipId % 997, 0, 0, 0
                 for j = 0, 2 do
                     local along = -back + span * j * 0.5
                     local nr, ng, nb, na = nebulaAt(dx + ax * along, dy + ay * along, dz + az * along)
