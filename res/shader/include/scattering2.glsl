@@ -122,12 +122,17 @@ vec2 airColumn(float r, float mu, vec2 sh, vec2 density) {
   return max(chord - up, vec2(0.0));
 }
 
+// The share of the dust's `g` that light keeps once it has met dust before.
+const float kSpreadGlow = 0.2;
+
 // The air along the ray from `ro` toward `rd` (unit) as far as `tMax`, or to the sphere of radius `rClip`
 // if it reaches that first (the ground, where the ray's end is not given): x, y, z the light it scatters
 // toward `ro`, w its opacity (the mean of `trans`), and `trans` what it lets through of the light from
 // behind, by colour. Lengths in the planet's radii (its centre the origin), the air's density measured from
 // its sea level (radius 1). Of the light the dust meets it scatters the share `dust` on, by colour, and takes in the
 // rest.
+// Light that has crossed much dust has turned in it more than once: it is scattered on more evenly
+// (`kSpreadGlow`), so a dusty horizon under the star is a wide pale glow.
 // The samples crowd toward the ray's lowest point, where the air is densest: the eye's end looking up, the
 // ground's looking down from high up, the middle along the limb. The star's light reaches each through the
 // air's column toward it (`airColumn`), so a low star reddens.
@@ -162,6 +167,7 @@ vec4 atmosphereSpan(
   vec2 sh = vec2(shRlh, shMie);
   vec3 totalRlh = vec3(0.0);
   vec3 totalMie = vec3(0.0);
+  vec3 straightMie = vec3(0.0);  // the part of it whose light met no other dust on its way
   vec2 passed = vec2(0.0);
   // The samples even in the square root of their distance from the lowest point, either way.
   float lowest = clamp(-dot(ro, rd), tAtmo.x, tAtmo.y);
@@ -185,14 +191,17 @@ vec4 atmosphereSpan(
     vec3 attn = exp(-(kRlh * way.x + kMie * way.y));
     totalRlh += here.x * attn;
     totalMie += here.y * attn;
+    straightMie += here.y * attn * exp(-kMie * way.y);
     passed += here;
     t0 = t1;
   }
 
   float pRlh = phaseHG(rd, dSun, 0.0);
   float pMie = phaseHG(rd, dSun, g);
+  float pSpread = phaseHG(rd, dSun, kSpreadGlow * g);
   trans = exp(-(kRlh * passed.x + kMie * passed.y));
-  return vec4(iSun * (pRlh * kRlh * totalRlh + pMie * kMie * dust * totalMie), avg(1.0 - trans));
+  vec3 mie = pMie * straightMie + pSpread * (totalMie - straightMie);
+  return vec4(iSun * (pRlh * kRlh * totalRlh + kMie * dust * mie), avg(1.0 - trans));
 }
 
 vec4 atmosphere(

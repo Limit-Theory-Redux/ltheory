@@ -113,6 +113,9 @@ local function draw(look, face, rect, n, foot, format)
     local shader = Cache.Shader('fullscreen_ndc', 'gen/planet_height')
     paramsType = paramsType or shader:blockType('Params')
     local tex = Tex2D.Create(n, n, format or TexFormat.RGBA32F)
+    -- Before the pass: the first use uploads a texture, and an upload between `alloc` and the draw would flush the
+    -- block early.
+    local drainage, carve = PlanetChannelMap.of(look)
     local desc = RenderPassDesc.Create("PlanetHeight")
     desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
     local pass = Renderer:beginPass(desc)
@@ -126,8 +129,7 @@ local function draw(look, face, rect, n, foot, format)
     p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
     p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
     p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
-    local drainage, carve = PlanetChannelMap.of(look)
-    p.carve = carve
+    p.lava, p.carve, p.texels = look.lava or 0, carve, n
     pass:setInput(0, drainage:view(), Samplers.Point)
     pass:drawFullscreen()
     pass:clearInput(0)
@@ -135,18 +137,19 @@ local function draw(look, face, rect, n, foot, format)
     return tex
 end
 
----The texels read back: for each, its height with detail, its terrain's height with none, its variation.
+---The texels read back: for each, its height with detail, its terrain's height with none, its variation and the depth
+---of its lake's water over it (`h`; below 0 for none).
 ---@param bytes Bytes RGBA32F texels
 ---@param n integer
----@return { heights: number[], base: number[], variation: number[], n: integer }
+---@return { heights: number[], base: number[], variation: number[], water: number[], n: integer }
 local function unpack(bytes, n)
-    local out = { heights = {}, base = {}, variation = {}, n = n }
+    local out = { heights = {}, base = {}, variation = {}, water = {}, n = n }
     bytes:rewind()
     for i = 1, n * n do
         out.heights[i] = bytes:readF32()
         out.base[i] = bytes:readF32()
         out.variation[i] = bytes:readF32()
-        bytes:readF32()
+        out.water[i] = bytes:readF32()
     end
     return out
 end

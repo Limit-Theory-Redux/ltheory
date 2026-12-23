@@ -5,7 +5,8 @@
    What gives a planet's clouds their shape close up (include/planet_weather), baked once into a tiling volume
    (`CloudNoise`) of `size`^3 texels:
      x  billows: smooth noise swollen by cells (Schneider and Vos 2015's Perlin-Worley), `cells` a side;
-     y  finer cells, for the edges' wisps, `4 * cells` a side and twice that.
+     y  finer cells, for the edges' wisps, `4 * cells` a side and twice that;
+     w  the smooth noise alone, for what the winds draw out (fronts, high cloud).
 ----------------------------------------------------------------------------- */
 
 #group 2
@@ -53,5 +54,5 @@ void main() {
   float s = clamp(0.5 + 0.9 * smooth0, 0.0, 1.0);
   float x = clamp((s - (billow - 1.0)) / (2.0 - billow), 0.0, 1.0);
   float y = 0.65 * cellTile(p * c * 4.0, c * 4.0, salt + 6u) + 0.35 * cellTile(p * c * 8.0, c * 8.0, salt + 7u);
-  outColor = vec4(x, y, billow, 1.0);
+  outColor = vec4(x, y, billow, s);
 }
