@@ -48,8 +48,11 @@ layout(std140) uniform MaterialParams {
 const float kStar = 2.6;
 
 // It is shown as a telescope's filter shows it, or its surface would be a plain white disc: its light's
-// differences over it raised to this power, its colour to that.
-const float kDeep = 1.9, kTint = 1.5;
+// differences over it raised to this power, its colour to that (less on a hot star, whose blue is deep already).
+const float kDeep = 1.9, kTint = 2.0, kTintHot = 1.1;
+
+// How many of its network's cells lie along a radian.
+const float NETWORK = 19.0;
 
 // The share of a pixel at `depth` the space haze leaves seen (`light/composite`): a star always lies where
 // the haze is at its thickest, or past half the far plane, where it only softens the backdrop.
@@ -80,6 +83,10 @@ void main() {
       float amp = contrast * (1.0 - smoothstep(0.15, 0.5, s.x));
       if (amp > 0.0) T *= 1.0 + 2.2 * amp * granuleHeat(Q, cells, time * 0.05, salt, foot);
       T *= 1.0 + 0.25 * contrast * surfaceFbm(Q * cells * 0.13, 3, salt + 70u);
+      // The network: field swept to the rims of flows some thirty granules wide, which glow, more so and
+      // closed into bright plage round its spot groups
+      float web = networkAt(Q, NETWORK, salt + 71u, foot);
+      T *= 1.0 + contrast * (0.65 * (web - 0.3) + (0.4 + activity) * s.y * s.y * (0.35 + 1.5 * web)) * (1.0 - s.x);
     } else if (contrast > 0.0) {
       // A few huge cells of unequal size, soft, with a finer unevenness in them
       vec3 q = Q * cells + 0.5 * vec3(surfaceFbm(Q * 2.1, 3, salt + 1u), surfaceFbm(Q * 2.1 + 7.0, 3, salt + 1u),
@@ -103,14 +110,18 @@ void main() {
     float off = abs(dot(P, pole));
     float cap = smoothstep(0.80, 0.97, off + 0.06 * surfaceFbm(P * 7.0, 4, salt + 5u));
     vec3 c = P * 2.6 + 0.12 * surfaceWarp(P * 6.0, salt + 2u);
-    float crack = 1.0 / (1.0 + sq(70.0 * gradNoise(c, salt + 3u))) + 0.6 / (1.0 + sq(60.0 * gradNoise(c * 2.1 + 4.0, salt + 4u)));
+    float crack = 1.0 / (1.0 + sq(70.0 * gradNoise(c, salt + 3u)))
+      + 0.6 / (1.0 + sq(60.0 * gradNoise(c * 2.1 + 4.0, salt + 4u)));
     float quake = crack * smoothstep(0.75, 0.95, sin(time * 1.7 + 6.0 * P.x)) * detailFade(foot, 30.0);
     gain = 0.45 + 0.25 * surfaceFbm(P * 4.0, 5, salt + 7u) + 1.6 * cap * cap + 0.8 * flares * quake;
   }
   T *= limbTemp(mu, limb);
 
   vec3 light = lightAt(kelvin * T, kelvin, color) * gain;
-  if (style < 0.5) light = pow(color, vec3(kTint)) * pow(light / max(color, vec3(1e-3)), vec3(kDeep));
+  if (style < 0.5) {
+    float tint = mix(kTint, kTintHot, smoothstep(7000.0, 12000.0, kelvin));
+    light = pow(color, vec3(tint)) * pow(light / max(color, vec3(1e-3)), vec3(kDeep));
+  }
   if (style > 0.5 && style < 1.5) {
     // Sodium and potassium in its air take the yellow and green out of its light
     light *= vec3(1.0, 0.62, 1.0);

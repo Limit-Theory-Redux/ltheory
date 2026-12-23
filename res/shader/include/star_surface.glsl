@@ -71,6 +71,18 @@ float granuleHeat(vec3 P, float freq, float t, uint salt, float foot) {
   return seen * (0.45 * dome - 0.18 - 0.85 * lane * lane + 0.45 * each * dome + 0.30 * grain);
 }
 
+// The bright network between wide, shallow flows, `freq` of them a radian: 0 in their middles .. 1 on their
+// torn rims.
+float networkAt(vec3 P, float freq, uint salt, float foot) {
+  vec3 q = P * freq + 0.6 * surfaceWarp(P * freq * 0.45, salt);
+  float ridge = abs(gradNoise(q, salt + 3u) + 0.45 * gradNoise(q * 2.3 + 5.0, salt + 4u));
+  // In grains, not lines
+  float grains = 0.9 * gradNoise(q * 4.3, salt + 5u) * detailFade(foot, freq * 4.3)
+    + 0.8 * gradNoise(q * 11.0, salt + 6u) * detailFade(foot, freq * 11.0);
+  float rim = 1.0 - smoothstep(0.0, 0.5, ridge + 0.25 * grains);
+  return mix(0.3, rim * max(0.75 + grains, 0.0), detailFade(foot, freq * 1.6));
+}
+
 const int kSpotGroups = 14;
 const int kSpotsInGroup = 7;
 
@@ -103,7 +115,8 @@ vec2 spotGroups(vec3 P, float count, float size, uint salt, float foot) {
       if (l > 1.6 || l < 1e-5) continue;
       vec2 ring = s / l;
       float which = float(i * kSpotsInGroup + k);
-      l += 0.16 * gradNoise(vec3(ring * 1.6, which), salt + 31u) + 0.07 * gradNoise(vec3(ring * 5.0, which), salt + 32u);
+      l += 0.16 * gradNoise(vec3(ring * 1.6, which), salt + 31u)
+        + 0.07 * gradNoise(vec3(ring * 5.0, which), salt + 32u);
       if (k > 1) {
         dark = max(dark, 0.85 * (1.0 - smoothstep(0.7, 1.1, l)));
         continue;
@@ -125,7 +138,8 @@ vec2 spotGroups(vec3 P, float count, float size, uint salt, float foot) {
 float dwarfClouds(vec3 P, float bands, float t, uint salt) {
   float wave = 0.055 * surfaceFbm(P * vec3(2.2, 5.0, 2.2) + vec3(t * 0.01, 0.0, 0.0), 4, salt + 2u);
   float y = P.y + wave;
-  float band = gradNoise(vec3(0.3, y * bands * 0.6, 0.7), salt + 3u) + 0.6 * gradNoise(vec3(4.3, y * bands * 1.45, 0.7), salt + 4u);
+  float band = gradNoise(vec3(0.3, y * bands * 0.6, 0.7), salt + 3u)
+    + 0.6 * gradNoise(vec3(4.3, y * bands * 1.45, 0.7), salt + 4u);
   float torn = surfaceFbm(P * vec3(7.0, 34.0, 7.0) + vec3(0.0, 3.0 * wave, 0.0), 5, salt + 5u);
   float mottled = surfaceFbm(P * 9.0, 5, salt + 6u);
   float cloud = smoothstep(-0.55, 0.55, mix(band + 0.55 * torn, 1.4 * mottled, smoothstep(0.55, 0.85, abs(y))));
