@@ -17,18 +17,18 @@
 ---@field LoadInject fun(...): ...
 local Namespace = {}
 
----@type table<table<string, TableVal>, table<string, string>>
+---@type table<ModuleTable, table<string, string>>
 local keySource = {}
 
----@param namespace table<string, TableVal>
+---@param namespace ModuleTable
 ---@param name string
 function Namespace.Inline(namespace, name)
     Namespace.Inject(_G, '_G', namespace, name)
 end
 
----@param dst table<string, TableVal>
+---@param dst ModuleTable
 ---@param _dstName string
----@param src table<string, TableVal>
+---@param src ModuleTable
 ---@param srcName string
 function Namespace.Inject(dst, _dstName, src, srcName)
     keySource[dst] = keySource[dst] or {}
@@ -44,7 +44,7 @@ function Namespace.Inject(dst, _dstName, src, srcName)
 end
 
 ---@param path string
----@return table<string, TableVal>
+---@return ModuleTable
 function Namespace.Load(path)
     local self = requireAll(path)
     rawset(_G, path, self)
@@ -52,18 +52,18 @@ function Namespace.Load(path)
 end
 
 ---@param path string
----@return table<string, TableVal>
+---@return ModuleTable
 function Namespace.LoadInline(path)
     local self = Namespace.Load(path)
     Namespace.Inject(_G, '_G', self, path)
     return self
 end
 
----@param dst table<string, TableVal>
+---@param dst ModuleTable
 ---@param dstName string
 ---@param path string
 ---@param srcName string
----@return table<string, TableVal>
+---@return ModuleTable
 function Namespace.LoadInject(dst, dstName, path, srcName)
     local self = Namespace.Load(path)
     Namespace.Inject(dst, dstName, self, srcName)

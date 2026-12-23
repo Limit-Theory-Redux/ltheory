@@ -290,7 +290,7 @@ function InitFiles:writeUserInits()
     local function pairsByKeys(t, f)
         ---@type string[]
         local a = {}
-        for n in pairs(t --[[@as table<string, TableVal>]]) do table.insert(a, n) end
+        for n in pairs(t) do table.insert(a, n) end
         table.sort(a, f)
         local i = 0             -- iterator variable
         local iter = function() -- iterator function

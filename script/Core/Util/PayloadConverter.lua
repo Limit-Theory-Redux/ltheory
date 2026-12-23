@@ -1,10 +1,12 @@
+---@alias PayloadValue boolean|number|int64|uint64|string|Payload|PayloadValue[]|table<string, PayloadValue>
+
 ---@class (exact) PayloadArrayInfo
 ---@field getter string|nil
 ---@field ctype string|nil
 ---@field convert? "bool"|"number"
 
 ---@class (exact) PayloadConverter
----@field Cache table<integer, TableVal>
+---@field Cache table<integer, PayloadValue>
 ---@field CacheIndex integer
 ---@field ArrayTypes table<PayloadType, PayloadArrayInfo>|nil
 ---@field __index PayloadConverter
@@ -50,7 +52,7 @@ end
 -- Returns the element kind ("boolean" | "number" | "string") and the length for a proper non-empty
 -- sequence (keys are exactly 1..n, all elements of the same kind), "mixed" for a sequence with
 -- mixed/unsupported element types and nil for anything else (empty or has other keys).
----@param value table<TableKey, TableVal>
+---@param value PayloadValue[]|table<string, PayloadValue>
 ---@return string? kind
 ---@return integer? count
 function PayloadConverter.SequenceKind(value)
@@ -79,7 +81,7 @@ function PayloadConverter.SequenceKind(value)
 end
 
 -- Convert Lua table into payload one
----@param value table<string, TableVal>
+---@param value table<string, PayloadValue>
 ---@return PayloadTable
 function PayloadConverter:valueToPayloadTable(value)
     local result = PayloadTable.Create()
@@ -93,7 +95,7 @@ function PayloadConverter:valueToPayloadTable(value)
 end
 
 -- Convert Lua value into payload
----@param value TableVal|nil
+---@param value PayloadValue|nil
 ---@param rustPayload boolean
 ---@return Payload?
 function PayloadConverter:valueToPayload(value, rustPayload)
@@ -113,7 +115,7 @@ function PayloadConverter:valueToPayload(value, rustPayload)
         end
 
         if rawtype(value) == "table" then
-            local tbl = value --[[@as table<TableKey, TableVal>]]
+            local tbl = value --[[@as PayloadValue[]|table<string, PayloadValue>]]
             local kind, count = PayloadConverter.SequenceKind(tbl)
             if kind == "boolean" and count then
                 local array = ffi.new("bool[?]", count, tbl)
@@ -132,7 +134,7 @@ function PayloadConverter:valueToPayload(value, rustPayload)
                 return nil
             end
             -- kind == nil: not a sequence (empty or has other keys): send as a table
-            return Payload.FromTable(self:valueToPayloadTable(tbl --[[@as table<string, TableVal>]]))
+            return Payload.FromTable(self:valueToPayloadTable(tbl --[[@as table<string, PayloadValue>]]))
         end
 
         -- TODO: ffi.istype(Payload, value)
@@ -152,9 +154,9 @@ end
 
 -- Convert payload table into Lua one.
 ---@param payloadTable PayloadTable
----@return table<string, TableVal> fields the payload's fields, by name
+---@return table<string, PayloadValue> fields the payload's fields, by name
 function PayloadConverter:tablePayloadToValue(payloadTable)
-    ---@type table<string, TableVal>
+    ---@type table<string, PayloadValue>
     local result = {}
     local fieldsCount = tonumber(payloadTable:len())
     for index = 0, fieldsCount - 1 do
@@ -168,7 +170,7 @@ end
 
 -- Convert payload into the lua value.
 ---@param payload Payload?
----@return TableVal|nil value whatever the payload holds (a cached Lua payload: any Lua value)
+---@return PayloadValue|nil value whatever the payload holds (a cached Lua payload: any Lua value)
 function PayloadConverter:payloadToValue(payload)
     if payload == nil then
         return nil

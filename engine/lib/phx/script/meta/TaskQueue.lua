@@ -42,7 +42,7 @@ function TaskQueue:tasksReady(workerId) end
 
 -- Send a task to the Lua worker.
 -- The Lua wrapper takes a nil worker id (a worker that did not start) and returns nil.
----@overload fun(self: table, workerId: integer?, data: Payload|boolean|integer|number|string|table<TableKey, TableVal>): integer?
+---@overload fun(self: table, workerId: integer?, data: PayloadValue|nil): integer?
 function TaskQueue:sendTask(workerId, data) end
 
 -- Returns next result of the finished worker task if any.

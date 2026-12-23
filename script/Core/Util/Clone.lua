@@ -1,11 +1,10 @@
 --- Return a shallow copy of a table, preserving its metatable.
----@generic T
+---@generic T: table
 ---@param obj T
 ---@return T
 function ShallowClone(obj)
-    ---@type table<TableKey, TableVal>
     local copy = {}
-    for key, value in pairs(obj --[[@as table<TableKey, TableVal>]]) do
+    for key, value in pairs(obj) do
         copy[key] = value
     end
 
@@ -15,29 +14,27 @@ function ShallowClone(obj)
     return copy
 end
 
----@generic T
+---@generic T, K, V
 ---@param obj T
----@param seen table<table<TableKey, TableVal>, table<TableKey, TableVal>>?
+---@param seen table<table<K, V>, table<K, V>>?
 ---@return T
 function DeepClone(obj, seen)
     if rawtype(obj) ~= "table" then
         return obj
     end
 
-    local tbl = obj --[[@as table<TableKey, TableVal>]]
-    if seen and seen[tbl] then
-        return seen[tbl] -- Handle circular references
+    if seen and seen[obj] then
+        return seen[obj] -- Handle circular references
     end
 
-    ---@type table<TableKey, TableVal>
     local copy = {}
     seen = seen or {}
-    seen[tbl] = copy
+    seen[obj] = copy
 
-    for key, value in pairs(tbl) do
+    for key, value in pairs(obj) do
         copy[DeepClone(key, seen)] = DeepClone(value, seen)
     end
 
-    setmetatable(copy, getmetatable(tbl)) -- Preserve metatable
+    setmetatable(copy, getmetatable(obj)) -- Preserve metatable
     return copy
 end

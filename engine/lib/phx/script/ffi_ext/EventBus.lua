@@ -55,11 +55,11 @@ function onDef_EventBus_t(_t, mt)
     -- TODO: should return a handler
     ---@class (exact) EventBus
     ---@field register fun(self: EventBus, event: Event|integer, eventName: string, frameStage: FrameStage<integer>, rustPayload: boolean|nil)
-    ---@field subscribe fun(self: EventBus, event: Event|integer, ctxTable: table<TableKey, TableVal>|nil, callback: fun(ctx: unknown, ...: unknown)): integer
+    ---@field subscribe fun(self: EventBus, event: Event|integer, ctxTable: EventBusContext|nil, callback: fun(ctx: unknown, ...: unknown)): integer
     ---@field unsubscribe fun(self: EventBus, tunnelId: integer)
-    ---@field send fun(self: EventBus, event: Event|integer, ctxTable: table<TableKey, TableVal>|nil, payload: Payload|number|boolean|string|nil)
+    ---@field send fun(self: EventBus, event: Event|integer, ctxTable: EventBusContext|nil, payload: Payload|number|boolean|string|nil)
     ---@field dispatch fun(self: EventBus, event: Event|integer, payload: Payload|nil)
-    ---@field nextEvent fun(self: EventBus): (EventData?, TableVal?)
+    ---@field nextEvent fun(self: EventBus): (EventData?, PayloadValue?)
     ---@field addEvents fun(self: EventBus, newEvents: string[]): table<string, integer> new event ids, by name
 
     -- Add the scripts' own events after the engine's: each name goes into

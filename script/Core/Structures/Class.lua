@@ -24,9 +24,12 @@
 ----------------------------------------------------------------------------]]
 --
 
+---@alias ClassDef table<string, unknown>
+
 -- This function takes the class instance `self` and generates a string representation of it in
 -- the form: ClassName{field1: 0, field2: 0}.
----@param self table<TableKey, TableVal> an instance
+---@generic K, V
+---@param self table<K, V> an instance
 ---@return string
 local function defaulttostring(self)
     local result = {}
@@ -41,7 +44,7 @@ end
 --- Define a new OOP class with an optional constructor.
 ---@param name string
 ---@param ctor? fun(...)
----@return table<string, TableVal>
+---@return ClassDef
 function Class(name, ctor)
     -- Define the class.
     local cls = {}
@@ -75,20 +78,20 @@ end
 ---@param name string
 ---@param base T
 ---@param ctor? fun(...)
----@return table<string, TableVal>
+---@return ClassDef
 function Subclass(name, base, ctor)
     -- Define the class.
     local cls = {}
     cls.__index = cls
     cls.__type = cls
     cls.__base = base -- for isInstance
-    cls.__tostring = (base --[[@as { __tostring?: fun(self: unknown): string }]]).__tostring or defaulttostring
+    cls.__tostring = (base --[[@as { __tostring?: fun(self: ClassDef): string }]]).__tostring or defaulttostring
 
     -- Define the default constructor.
     -- This just invokes ctor on an instance of base() if it is not nil.
     function cls.new(...)
-        ---@type table<string, unknown>
-        local self = (base --[[@as fun(): table<string, unknown>]])()
+        ---@type ClassDef
+        local self = (base --[[@as fun(): ClassDef]])()
         setmetatable(self, cls)
         if ctor then ctor(self, ...) end
         return self
@@ -117,8 +120,9 @@ end
 --------------------------------------------------------------------------------
 
 --- The class a value is an instance of, or nil (a plain table, or not a table).
----@param v TableVal|nil
----@return table<string, TableVal>|nil
+---@generic T
+---@param v T
+---@return ClassDef|nil
 function classOf(v)
     if rawtype(v) ~= "table" then return nil end
     local mt = getmetatable(v)
@@ -126,9 +130,9 @@ function classOf(v)
 end
 
 --- Whether a value is an instance of `cls` or of a subclass of it.
----@generic T: table
----@param v TableVal|nil
----@param cls T a class made by Class or Subclass
+---@generic T, C: table
+---@param v T
+---@param cls C a class made by Class or Subclass
 ---@return boolean
 function isInstance(v, cls)
     local c = classOf(v)
@@ -141,7 +145,8 @@ end
 
 --- Whether a value is a plain table: data, not an object. What walks into
 --- tables (copies, merges, savers, writers) walks only into these.
----@param v TableVal|nil
+---@generic T
+---@param v T
 ---@return boolean
 function isPlainTable(v)
     return rawtype(v) == "table" and classOf(v) == nil

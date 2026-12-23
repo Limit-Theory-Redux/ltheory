@@ -129,7 +129,8 @@ end
 --- Not `type(v) == ...` and not duck-typing on its methods: a position, a
 --- plain table or an entity of another kind must not pass, and must not be
 --- indexed to find out (a cdata Position errors on a missing field).
----@param v TableVal|nil
+---@generic T
+---@param v T
 ---@return boolean
 function Entity.is(v)
     return isInstance(v, Entity)
@@ -169,7 +170,7 @@ function Registry:destroyEntity(entity, mode)
     -- after full teardown below.
     ---@type Component[]
     local destroyHooks = {}
-    for componentArchetype in pairs(entityComponentIndex --[[@as table<TableVal, true>]]) do
+    for componentArchetype in pairs(entityComponentIndex) do
         local store = self.components[componentArchetype]
         local comp = store and store.sparse[entityId]
         if comp and type(comp.onDestroy) == "function" then
@@ -203,7 +204,7 @@ function Registry:destroyEntity(entity, mode)
         self:remove(entity, ChildrenComponent)
     end
 
-    for componentArchetype in pairs(entityComponentIndex --[[@as table<TableVal, true>]]) do
+    for componentArchetype in pairs(entityComponentIndex) do
         local store = self.components[componentArchetype]
         if store then
             local sparse    = store.sparse
@@ -358,7 +359,7 @@ function Registry:add(entity, component)
     -- A component class given where an instance belongs (`add(Empty)` for
     -- `add(Empty())`): made into one, as was meant
     local inst = component
-    if rawtype(inst) == "table" and rawget(inst --[[@as table<string, TableVal>]], "__type") == inst then
+    if rawtype(inst) == "table" and rawget(inst --[[@as ClassDef]], "__type") == inst then
         inst = (inst --[[@as fun(): Component]])()
     end
     local archetype = classOf(inst)
@@ -458,7 +459,7 @@ function Registry:iterComponents(entity)
     end
 
     local components = {}
-    for componentType in pairs(entityComponentIndex --[[@as table<TableVal, true>]]) do
+    for componentType in pairs(entityComponentIndex) do
         local comp = self.components[componentType]
         if comp then
             table.insert(components, comp.sparse[entity.id])
@@ -766,7 +767,7 @@ end
 ---@return integer
 function Registry:getComponentCount()
     local count = 0
-    for _, store in pairs(self.components --[[@as table<TableVal, ComponentStorage>]]) do
+    for _, store in pairs(self.components) do
         count = count + #store.dense
     end
     return count

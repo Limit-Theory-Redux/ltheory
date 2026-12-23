@@ -21,7 +21,7 @@ This file is the single source of truth for repository conventions, planning doc
   ```
 
 ### Lua Type Ratchets and Preload Limits
-- `tools/ci/lua_check.py` enforces strict zero-tolerance checks for `loose_tables`, `any_annotations`, `bare_functions`, and `no_unknown`, plus per-file ratchets for `untyped_params`, `catchall_aliases`, `explicit_unknown`, `exact_classes`, and `runtime_casts` (baselines live in `tools/ci/*.json`). For ratcheted checks, you may lower or keep existing counts, never raise them; refresh baselines after reducing findings with `--update-untyped-baseline`, `--update-catchall-alias-baseline`, `--update-explicit-unknown-baseline`, `--update-exact-class-baseline`, or `--update-cast-baseline`.
+- `tools/ci/lua_check.py` enforces strict zero-tolerance checks for `loose_tables`, `any_annotations`, `catchall_aliases`, `bare_functions`, and `no_unknown`, plus per-file ratchets for `untyped_params`, `explicit_unknown`, `exact_classes`, and `runtime_casts` (baselines live in `tools/ci/*.json`). For ratcheted checks, you may lower or keep existing counts, never raise them; refresh baselines after reducing findings with `--update-untyped-baseline`, `--update-explicit-unknown-baseline`, `--update-exact-class-baseline`, or `--update-cast-baseline`.
 - Keep `.luarc.json` (`Lua.workspace.preloadFileSize` and `Lua.workspace.maxPreload`) in sync with `LUALS_PRELOAD_FILE_KB` and `LUALS_MAX_PRELOAD` in `tools/ci/lua_check.py`, which fails closed if files approach or exceed those limits.
 
 ### Rust Formatting and Lints

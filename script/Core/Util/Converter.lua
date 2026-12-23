@@ -17,7 +17,8 @@ function Converter.ToValuePtr(value, type)
     return valuePtr
 end
 
----@param tbl TableVal|nil
+---@generic T
+---@param tbl T
 ---@param indent? integer
 ---@return string
 function Converter.TableToString(tbl, indent)
@@ -28,7 +29,7 @@ function Converter.TableToString(tbl, indent)
     ---@type string[]
     local parts = { "{\r\n" }
     indent = indent + 2
-    for k, v in pairs(tbl --[[@as table<TableKey, TableVal>]]) do
+    for k, v in pairs(tbl) do
         parts[#parts + 1] = string.rep(" ", indent)
         if (type(k) == "number") then
             parts[#parts + 1] = "[" .. tostring(k) .. "] = "

@@ -6,7 +6,10 @@
 ---@field declareType fun(): integer, string
 ---@field defineType? fun()
 
----@type table<string, table<string, TableVal>>
+---@alias ModuleValue ModuleTable|GeneratedTypeLoader|ClassDef|fun(...): ...|string|number|boolean|ffi.cdata*
+---@alias ModuleTable table<string, ModuleValue>
+
+---@type table<string, ModuleTable>
 local requireAllCache = {}
 
 --- Load Lua modules from the path recursively.
@@ -15,7 +18,7 @@ local requireAllCache = {}
 ---@overload fun(path: 'Core.Util'): CoreUtilNamespace
 ---@overload fun(path: 'UI'): UINamespace
 ---@param path string
----@return table<string, TableVal>
+---@return ModuleTable
 function requireAll(path)
     -- NOTE : It may be more idiomatic to use package.searchers to handle this
     if requireAllCache[path] then return requireAllCache[path] end
@@ -27,7 +30,7 @@ end
 
 --- Loads generated Lua modules from the path recursively. Calls `declareType` function of each module loader.
 ---@param path string
----@return table<string, TableVal> results path to subfolder or module loader table
+---@return ModuleTable results path to subfolder or module loader table
 ---@return table<string, GeneratedTypeLoader>? genFiles Lua file path to loader table, used for later calling of `defineType` functions
 ---@return string[]? opaques array of opaque type names
 ---@return string[]? structs array of struct/transparent type names
@@ -72,9 +75,9 @@ end
 -- Returns:
 -- @results - folder's hierarchical results
 ---@param path string
----@param processFile fun(fileName: string, filePath: string): TableVal
----@param processResults fun(path: string, results: table<string, TableVal>)
----@return table<string, TableVal>
+---@param processFile fun(fileName: string, filePath: string): ModuleValue
+---@param processResults fun(path: string, results: ModuleTable)
+---@return ModuleTable
 function collectAllLuaFiles(path, processFile, processResults)
     local pathWithSlashes = path:gsub('%.', '/')
 
@@ -97,7 +100,7 @@ function collectAllLuaFiles(path, processFile, processResults)
     end
     if not dir then print('Failed to open directory', path) end
 
-    ---@type table<string, TableVal>
+    ---@type ModuleTable
     local results = {}
     local files, dirs = io.listdirex(dir --[[@as string]])
     for i = 1, #dirs do

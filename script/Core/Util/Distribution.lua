@@ -8,21 +8,23 @@
   TODO : Implement Alias Method for O(1) sampling. Sampling is currently O(n).
 ----------------------------------------------------------------------------]]
 
----@class (exact) Distribution
----@field values TableVal[]
+---@class (exact) Distribution<T>
+---@field values T[]
 ---@field weights number[]
 ---@field cdf number[]|nil
 ---@field totalWeight number|nil
----@overload fun(): Distribution
+---@overload fun<T>(): Distribution<T>
 local Distribution = Class("Distribution", function(self)
     self.values = {}
     self.weights = {}
 end)
 
 -- Add a single value, weight pair to the distribution
----@param value TableVal
+---@generic T
+---@param self Distribution<T>
+---@param value T
 ---@param weight number
----@return Distribution
+---@return Distribution<T>
 function Distribution:add(value, weight)
     insert(self.values, value)
     insert(self.weights, weight)
@@ -33,8 +35,10 @@ end
 
 -- Add an entire table of value, weight pairs to the distribution
 -- The table must be in the form { value1 = weight1, value2 = weight2, ... }
----@param weightTable table<TableVal, number>
----@return Distribution
+---@generic T
+---@param self Distribution<T>
+---@param weightTable table<T, number>
+---@return Distribution<T>
 function Distribution:addTable(weightTable)
     for value, weight in pairs(weightTable) do
         self:add(value, weight)
@@ -42,7 +46,8 @@ function Distribution:addTable(weightTable)
     return self
 end
 
----@param self Distribution
+---@generic T
+---@param self Distribution<T>
 function Distribution:refresh()
     ---@type number[]
     local weights = self.weights
@@ -65,8 +70,10 @@ function Distribution:refresh()
     self.totalWeight = totalWeight
 end
 
+---@generic T
+---@param self Distribution<T>
 ---@param rng RNG
----@return TableVal
+---@return T
 function Distribution:sample(rng)
     if not self.cdf then self:refresh() end
     local y = rng:getUniform()

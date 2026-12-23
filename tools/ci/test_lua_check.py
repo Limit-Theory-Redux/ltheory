@@ -693,30 +693,26 @@ class CatchallAliases(unittest.TestCase):
         ])
         self.assertEqual(self.scan(src), [])
 
-    def test_check_and_update_catchall_alias_baseline(self):
-        hit = lc.catchall_aliases.CatchallAlias(1, 15, "param", "---@param x TableVal")
-        diags = lc.check_catchall_aliases(
-            None,
-            found={"script/Over.lua": [hit, hit], "script/New.lua": [hit], "script/Under.lua": [hit]},
-            baseline={"script/Over.lua": 1, "script/Under.lua": 2, "script/Cleared.lua": 1},
-        )
+    def test_check_catchall_aliases_reports_all_findings_in_scope(self):
+        findings = {
+            "script/A.lua": [
+                lc.catchall_aliases.CatchallAlias(7, 15, "param", "---@param a TableVal"),
+                lc.catchall_aliases.CatchallAlias(9, 15, "return", "---@return TableKey"),
+            ],
+            "script/B.lua": [
+                lc.catchall_aliases.CatchallAlias(3, 15, "type", "---@type TableValue"),
+            ],
+        }
+        with mock.patch.object(lc, "scan_catchall_aliases", return_value=findings):
+            diags = lc.check_catchall_aliases(None)
         self.assertEqual([(d.file, d.line, d.code) for d in diags], [
-            ("script/New.lua", 1, "catchall-alias"),
-            ("script/Over.lua", 1, "catchall-alias"),
-            ("script/Over.lua", 1, "catchall-alias"),
-            ("script/Cleared.lua", 1, "catchall-alias-baseline"),
-            ("script/Under.lua", 1, "catchall-alias-baseline"),
+            ("script/A.lua", 7, "catchall-alias"),
+            ("script/A.lua", 9, "catchall-alias"),
+            ("script/B.lua", 3, "catchall-alias"),
         ])
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path = Path(tmpdir) / "catchall_aliases.json"
-            self.assertEqual(lc.update_catchall_alias_baseline({"script/A.lua": [hit, hit]}, baseline_path=path), 0)
-            self.assertEqual(lc.catchall_aliases.load_baseline(path), {"script/A.lua": 2})
-            self.assertEqual(
-                lc.update_catchall_alias_baseline({"script/A.lua": [hit, hit], "script/New.lua": [hit]}, baseline_path=path),
-                1,
-            )
-            self.assertEqual(lc.update_catchall_alias_baseline({"script/A.lua": [hit]}, baseline_path=path), 0)
-            self.assertEqual(lc.catchall_aliases.load_baseline(path), {"script/A.lua": 1})
+        self.assertIn("`---@param`", diags[0].message)
+        scoped = lc.check_catchall_aliases({"script/B.lua"}, found=findings)
+        self.assertEqual([(d.file, d.line, d.code) for d in scoped], [("script/B.lua", 3, "catchall-alias")])
 
 
 class ExplicitUnknown(unittest.TestCase):

@@ -26,24 +26,24 @@ function Map.__index(t, k)
 end
 
 -- Return a shallow copy of the map
----@generic K: TableKey, V: TableVal
+---@generic K, V
 ---@param self MapInstance<K, V>
 ---@return MapInstance<K, V>
 function Map:clone()
     local clone = Map(self.__ctor)
-    for k, v in pairs(self --[[@as table<TableKey, TableVal>]]) do
-        (clone --[[@as table<TableKey, TableVal>]])[k] = v
+    for k, v in pairs(self) do
+        clone[k] = v
     end
     return clone
 end
 
----@generic K: TableKey, V: TableVal
+---@generic K, V
 ---@param self MapInstance<K, V>
 ---@param other table<K, V>
 ---@return MapInstance<K, V>
 function Map:iMerge(other)
-    for k, v in pairs(other --[[@as table<TableKey, TableVal>]]) do
-        (self --[[@as table<TableKey, TableVal>]])[k] = v
+    for k, v in pairs(other) do
+        self[k] = v
     end
     return self
 end

@@ -1,4 +1,5 @@
----@param tbl table<TableKey, TableVal>
+---@generic K, V
+---@param tbl table<K, V>
 ---@return integer
 local function countKeys(tbl)
     local count = 0

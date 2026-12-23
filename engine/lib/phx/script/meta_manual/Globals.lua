@@ -603,7 +603,8 @@ EventTunnelNames = {}
 --- Application shutdown hook populated by script/Main.lua.
 function AppClose() end
 --- Engine error handler hook populated by script/Main.lua.
----@param err string|TableVal|nil
+---@generic T
+---@param err T
 function HandleEngineError(err) end
 --- Worker entry hook populated by worker scripts via WorkerFunction.Create.
 ---@type (fun(payload: number): string?)?

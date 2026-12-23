@@ -457,52 +457,20 @@ def scan_catchall_aliases() -> dict[str, list[catchall_aliases.CatchallAlias]]:
 def check_catchall_aliases(
     target_set: set[str] | None,
     found: dict[str, list[catchall_aliases.CatchallAlias]] | None = None,
-    baseline: dict[str, int] | None = None,
 ) -> list[Diagnostic]:
-    """The ratchet (catchall_aliases.py): a file over its allowance fails with
-    its findings; a file under it fails until the allowance is lowered."""
+    """Strict zero-tolerance check (catchall_aliases.py): every catch-all alias fails."""
     hits_by_file = scan_catchall_aliases() if found is None else found
-    counts = catchall_aliases.count_by_file(hits_by_file)
-    base = catchall_aliases.load_baseline() if baseline is None else baseline
-    result = catchall_aliases.ratchet(counts, base, target_set)
     diags: list[Diagnostic] = []
-    for rel, (n, allowed) in result.over.items():
-        for hit in hits_by_file.get(rel, []):
+    for rel in sorted(hits_by_file):
+        if target_set is not None and rel not in target_set:
+            continue
+        for hit in hits_by_file[rel]:
             tag_label = "--[[@as ...]]" if hit.tag == "as" else f"---@{hit.tag}"
             diags.append(Diagnostic(
                 "catchall-aliases", rel, hit.line, hit.col, "error", "catchall-alias",
                 f"catch-all alias (`TableVal`/`TableKey`/`TableValue`) in `{tag_label}` disables LuaLS "
-                f"field, nil, and argument checks: use a concrete `---@class`, union, or `---@generic`; "
-                f"this file may have {allowed} such, it has {n}"))
-    for rel, (n, allowed) in result.stale.items():
-        diags.append(Diagnostic(
-            "catchall-aliases", rel, 1, 1, "error", "catchall-alias-baseline",
-            f"{n} catch-all alias annotation(s), down from {allowed}: lower the allowance with "
-            "`python3 tools/ci/lua_check.py --update-catchall-alias-baseline`"))
+                "field, nil, and argument checks: use a concrete `---@class`, union, or `---@generic`"))
     return diags
-
-
-def update_catchall_alias_baseline(
-    found: dict[str, list[catchall_aliases.CatchallAlias]],
-    baseline_path: Path = catchall_aliases.BASELINE_PATH,
-) -> int:
-    """Rewrite catchall_aliases.json from current findings, never raising an existing file's count."""
-    counts = catchall_aliases.count_by_file(found)
-    if baseline_path.exists():
-        old = catchall_aliases.load_baseline(baseline_path)
-        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if n > old.get(f, 0)}
-        if raised:
-            for f, (n, allowed) in sorted(raised.items()):
-                print(f"{f}: {n} catch-all alias annotation(s), allowed {allowed}", file=sys.stderr)
-            print(
-                "The allowance only goes down: replace `TableVal`/`TableKey`/`TableValue` with "
-                "concrete `---@class` records, unions, or `---@generic` parameters.",
-                file=sys.stderr,
-            )
-            return 1
-    catchall_aliases.write_baseline(counts, baseline_path)
-    print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
-    return 0
 
 
 # --------------------------------------------------------------------------- explicit unknown
@@ -1473,11 +1441,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Rewrite tools/ci/untyped_params.json from today's findings, never raising a file's count, and exit",
     )
     parser.add_argument(
-        "--update-catchall-alias-baseline",
-        action="store_true",
-        help="Rewrite tools/ci/catchall_aliases.json from today's findings, never raising a file's count, and exit",
-    )
-    parser.add_argument(
         "--update-explicit-unknown-baseline",
         action="store_true",
         help="Rewrite tools/ci/explicit_unknown.json from today's findings, never raising a file's count, and exit",
@@ -1516,8 +1479,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         untyped_params.write_baseline(counts)
         print(f"Wrote {untyped_params.BASELINE_PATH.name}: {sum(counts.values())} in {len(counts)} file(s).")
         return 0
-    if args.update_catchall_alias_baseline:
-        return update_catchall_alias_baseline(scan_catchall_aliases())
     if args.update_explicit_unknown_baseline:
         return update_explicit_unknown_baseline(scan_explicit_unknown())
     if args.update_exact_class_baseline:
@@ -1662,7 +1623,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         catchall_alias_diags = check_catchall_aliases(target_set)
         for d in catchall_alias_diags:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-        print(f"found {len(catchall_alias_diags)} issue(s) over the allowance (tools/ci/catchall_aliases.json).")
+        print(f"found {len(catchall_alias_diags)} catch-all alias annotation(s).")
 
         print("\n=== explicit unknown ===")
         explicit_unknown_diags = check_explicit_unknown(target_set)
