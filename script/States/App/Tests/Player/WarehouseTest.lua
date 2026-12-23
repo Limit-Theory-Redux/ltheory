@@ -10,10 +10,13 @@
 --   warehouse never trade with each other;
 -- - a haul contract pays for what the warehouse sells to the station, as the estimate says, and not
 --   for a sale into the ship's own bid;
+-- - a mission's delivery counts what the warehouse at its station sells, and not another one's;
 -- - the net worth counts its goods;
--- - leaving the system keeps the goods and the fee going, and the return finds the station again; a
---   station that isn't there any more, or is destroyed, takes the goods with it;
--- - a save and a load keep the goods, the fee owed and the station.
+-- - leaving the system keeps the goods and the fee going, and the return finds the station again; when
+--   it isn't there any more the goods are at another station, of its faction when there is one; with none,
+--   or when it is destroyed, they are lost;
+-- - a save and a load keep the goods, the fee owed and the station, and find one for a warehouse whose
+--   station didn't load.
 local Application = require("States.Application")
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
@@ -27,12 +30,14 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local Marketplace = require("Modules.Economy.Systems.MarketplaceSystem")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local Missions = require("Modules.Missions")
 local Player = require("Modules.Player.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerWarehouse = require("Modules.Player.Managers.PlayerWarehouse")
 local Finances = require("Modules.Player.Systems.PlayerFinancesSystem")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+local MissionDefs = require("Shared.Definitions.MissionDefs")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local Items = require("Shared.Registries.Items")
 -- Listens for the stations lost.
@@ -47,6 +52,12 @@ local SHIP, PORT, OWN = 3001, 3002, 3003
 local SYSTEM = 7
 local CREDITS, HOLD = 1000, 120
 local HOUR = 3600
+
+MissionDefs.register({
+    id = "WarehouseTestDelivery", source = "lead", title = "Deliver to {buyer}",
+    roles = { { name = "buyer", select = { kind = "station" } } },
+    steps = { { kind = "Deliver", role = "buyer", item = Items.RefinedMaterials.Iron.id, units = 10 } },
+})
 
 function WarehouseTest:check(ok, what, ...)
     if ok then
@@ -297,6 +308,30 @@ function WarehouseTest:checkContract()
         "the contract pays for what the station buys (%d sold, %g shown, %g paid)", sold, shown, fees - data.escrow)
 end
 
+---A mission to deliver 10 units to the port, with goods in the warehouse there and in another.
+function WarehouseTest:checkMission()
+    self:beginWorld()
+    self:stock(30)
+    self:stock(30, self.own)
+    local mission = Missions.Sources:offer("WarehouseTest", { kind = "WarehouseTestDelivery", key = "delivery",
+        given = { buyer = self.port } })
+    if not self:check(mission ~= nil, "a mission to deliver to the port is offered") then return end
+    Missions.System:listen()
+    local data = Missions.Manager:dataOf(mission)
+    local step = data.steps[1]
+    Marketplace:postBid(self.own, self.own, self.item, 5, 50)
+    local elsewhere = PlayerTrade:sell(self.own, self.item, 5, "warehouse")
+    self:check(elsewhere == 5 and (step.delivered or 0) == 0, "a sale out of another station's warehouse doesn't count")
+    Marketplace:postBid(self.port, self.port, self.item, 6, 50)
+    PlayerTrade:sell(self.port, self.item, 6, "warehouse")
+    self:check(step.delivered == 6 and data.status == "active", "one out of the warehouse there does (%s of 10)",
+        tostring(step.delivered))
+    Marketplace:postBid(self.port, self.port, self.item, 4, 50)
+    PlayerTrade:place(self.port, self.item, "sell", 4, 50, nil, "warehouse")
+    self:check(data.status == "complete", "and an order out of it completes the delivery (%s)", data.status)
+    Missions.System:clear()
+end
+
 function WarehouseTest:checkJump()
     self:beginWorld()
     self:stock(100)
@@ -316,15 +351,40 @@ function WarehouseTest:checkJump()
     self.port = makeStation("Port Test", PORT)
     PlayerWarehouse:enter(SYSTEM)
     self:check(PlayerWarehouse:at(self.port) == warehouse and stored(self) == 100, "back, it finds its station")
-    -- Gone on the next return.
+    -- Gone on the next return, with a warehouse at the only other station: none to take the goods.
+    self:stock(10, self.own)
     PlayerWarehouse:leave(SYSTEM)
     Registry:destroyEntity(self.port)
     PlayerWarehouse:enter(SYSTEM)
-    self:check(#PlayerWarehouse:all() == 0, "a station that is gone takes the goods with it")
+    self:check(#PlayerWarehouse:all() == 1 and stored(self, self.own) == 10,
+        "a station that is gone with no other to take them takes the goods with it")
+    PlayerWarehouse:close(PlayerWarehouse:at(self.own))
     -- Destroyed while the player is there.
     self:stock(10, self.own)
     WorldEvents:report("StationLost", { station = self.own })
     self:check(#PlayerWarehouse:all() == 0, "and so does one that is destroyed")
+end
+
+---The goods of a station that is gone on the player's return, though nothing happened to it: at another of
+---its faction, else at any other.
+function WarehouseTest:checkRehoused()
+    self:beginWorld()
+    local faction = FactionManager:create({ type = Enums.FactionType.Kingdom, name = "Holders", seed = 5 })
+    local leader = FactionManager:createMember(faction, "Leader")
+    self.port:add(Economy.Ownership(leader.id))
+    self:stock(40)
+    local warehouse = PlayerWarehouse:at(self.port)
+    PlayerWarehouse:leave(SYSTEM)
+    Registry:destroyEntity(self.port)
+    local other = makeStation("Port Renamed", 3021, leader.id)
+    PlayerWarehouse:enter(SYSTEM)
+    self:check(PlayerWarehouse:at(other) == warehouse and stored(self, other) == 40,
+        "the goods of a station that is gone are at another of its faction (%s)",
+        warehouse:get(Player.Warehouse).stationName)
+    PlayerWarehouse:leave(SYSTEM)
+    Registry:destroyEntity(other)
+    PlayerWarehouse:enter(SYSTEM)
+    self:check(stored(self, self.own) == 40, "with none of its faction, at any other in the system")
 end
 
 function WarehouseTest:checkSave()
@@ -353,14 +413,21 @@ function WarehouseTest:checkSave()
     self:check(near(after.owed, owed) and near(after.billAt, billAt) and near(after.rate, rate),
         "and what is owed (%g, %g)", after.owed, owed)
     self:check(PlayerWarehouse:take(self.port, self.item, 60) > 0, "and the goods come out")
+    -- A station the load doesn't bring back leaves its warehouse with neither station nor system. What the
+    -- hold had no room for is still in it.
+    local left = stored(self)
+    after.station = nil
+    PlayerWarehouse:enter(SYSTEM)
+    self:check(left > 0 and PlayerWarehouse:at(self.port) == warehouse and stored(self) == left,
+        "a warehouse whose station didn't load finds one, with its goods (%d)", left)
 end
 
 function WarehouseTest:onInit()
     self.passed, self.failed = 0, 0
     self.billS = PlayerWarehouse.billS
     SaveGame.loadSchemas()
-    local checks = { "checkMoves", "checkRates", "checkFee", "checkUnpaid", "checkTrade", "checkContract", "checkJump",
-        "checkSave" }
+    local checks = { "checkMoves", "checkRates", "checkFee", "checkUnpaid", "checkTrade", "checkContract",
+        "checkMission", "checkJump", "checkRehoused", "checkSave" }
     for _, name in ipairs(checks) do
         local ok, err = xpcall(function() self[name](self) end, debug.traceback)
         if not ok then self:check(false, "%s ran: %s", name, tostring(err)) end

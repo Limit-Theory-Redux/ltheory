@@ -10,6 +10,7 @@ local Component = require("Core.ECS.Component")
 ---@field system integer|nil The galaxy system it is in, while the player is in another
 ---@field key string|nil The station's key in that system's atlas (`Atlas:keyOf`)
 ---@field stationName string
+---@field faction string|nil The name of the station's faction: whose other station takes the goods when it is gone
 ---@field rate number Credits a unit and hour
 ---@field owed number Credits, with the part of a credit not yet due
 ---@field accruedTo number The economy's time `owed` is worked out to
@@ -21,6 +22,7 @@ local WarehouseComponent = Subclass("WarehouseComponent", Component, function(se
     self.station = station
     self.system, self.key = nil, nil
     self.stationName = stationName or ""
+    self.faction = nil
     self.rate, self.owed, self.accruedTo, self.billAt = 0, 0, 0, 0
 end)
 

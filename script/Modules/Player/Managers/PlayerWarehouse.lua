@@ -27,8 +27,9 @@ local EntityName = require("Shared.Helpers.EntityName")
 ---
 ---A warehouse is a child of the player's entity, so it goes through a jump and into a save with
 ---them. While the player is in another system the fee goes on, paid to no one (the station is not
----there); back in the system the warehouse finds its station again (`leave`, `enter`). A station that
----is destroyed, or no longer there on the return, takes the goods with it.
+---there); back in the system the warehouse finds its station again (`leave`, `enter`). When the station
+---is no longer there, its goods are at another one of its faction, or of the system (`rehouse`). A
+---station destroyed while the player is in its system takes the goods with it.
 ---@class PlayerWarehouse
 local PlayerWarehouse = Class("PlayerWarehouse", function(self)
     -- The most mass a warehouse holds.
@@ -195,7 +196,8 @@ function PlayerWarehouse:owedAt(warehouse, now)
     return cmp.owed + math.max(0, now - cmp.accruedTo) / 3600 * cmp.rate * self:unitsOf(warehouse)
 end
 
----Adds the fee for what is stored, up to `now`; from then on it costs what the station asks now.
+---Adds the fee for what is stored, up to `now`; from then on it costs what the station asks now, and
+---the station's faction is the one noted.
 ---Called before the player moves goods, so each unit is charged for the time it was there; one sold is
 ---charged until the last `update` before its sale.
 ---@param warehouse Entity
@@ -204,7 +206,9 @@ function PlayerWarehouse:accrue(warehouse, now)
     local cmp = warehouse:get(Player.Warehouse)
     cmp.owed, cmp.accruedTo = self:owedAt(warehouse, now), now
     local station = Registry:alive(cmp.station)
-    if station then cmp.rate = self:rateAt(station) end
+    if station then
+        cmp.rate, cmp.faction = self:rateAt(station), EntityName.of(FactionManager:factionOf(station), nil)
+    end
 end
 
 ---Has the player pay what a warehouse owes, or what they have of it: to its station, or to no one
@@ -328,23 +332,69 @@ end
 
 ---Finds the stations of the warehouses in the system the player enters, once its stations are built
 ---and the atlas has keyed them: by key, else by name (a station built since the player last arrived
----had no key when they left).
----@param systemId integer
+---had no key when they left). A warehouse whose station isn't found goes to another (`rehouse`). After a
+---load, it does so for a warehouse here whose station the save didn't bring back: that one names no
+---system either.
+---@param systemId integer|nil
 function PlayerWarehouse:enter(systemId)
     local byKey, byName = liveStations()
-    local now = MarketplaceSystem:now()
+    local astray = {}
     for _, warehouse in ipairs(self:all()) do
         local cmp = warehouse:get(Player.Warehouse)
-        if cmp.system == systemId then
+        if not cmp.station and (cmp.system == nil or cmp.system == systemId) then
             local station = cmp.key and byKey[cmp.key] or byName[cmp.stationName]
-            if station then
-                cmp.station, cmp.system, cmp.key = station.id, nil, nil
-                cmp.stationName = EntityName.of(station, cmp.stationName)
-                self:accrue(warehouse, now)
+            if station and not self:at(station) then
+                self:settle(warehouse, station)
             else
-                self:lose(warehouse)
+                astray[#astray + 1] = warehouse
             end
         end
+    end
+    -- Once the others have theirs: a station holds one warehouse.
+    for _, warehouse in ipairs(astray) do self:rehouse(warehouse) end
+end
+
+---Puts a warehouse at a station.
+---@param warehouse Entity
+---@param station Entity
+function PlayerWarehouse:settle(warehouse, station)
+    local cmp = warehouse:get(Player.Warehouse)
+    cmp.station, cmp.system, cmp.key = station.id, nil, nil
+    cmp.stationName = EntityName.of(station, cmp.stationName)
+    self:accrue(warehouse, MarketplaceSystem:now())
+end
+
+---The station that takes in the goods of one that is gone: with a market and without a warehouse of the
+---player's, of the same faction when there is one, and rather one that lets the player dock.
+---@param faction string|nil The name of the faction of the one that is gone
+---@return Entity|nil
+function PlayerWarehouse:shelterFor(faction)
+    local Reputation = require("Modules.Factions.Managers.Reputation")
+    local best, bestRank
+    for station in Registry:view(require("Modules.Constructs.Components").SpaceStation) do
+        if station:get(Economy.Marketplace) and not self:at(station) then
+            local same = faction ~= nil and EntityName.of(FactionManager:factionOf(station), nil) == faction
+            local rank = (same and 2 or 0) + (Reputation:refusal(station) and 0 or 1)
+            if not best or rank > bestRank or (rank == bestRank and station.id < best.id) then
+                best, bestRank = station, rank
+            end
+        end
+    end
+    return best
+end
+
+---Moves a warehouse whose station isn't there any more to another in the system, and tells the player;
+---with none to take it (`shelterFor`), it is lost. A system's stations are made anew from its history on
+---every arrival, so one may be missing, or have another name, though nothing happened to it.
+---@param warehouse Entity
+function PlayerWarehouse:rehouse(warehouse)
+    local cmp, units = warehouse:get(Player.Warehouse), self:unitsOf(warehouse)
+    local from, station = cmp.stationName, self:shelterFor(cmp.faction)
+    if not station then return self:lose(warehouse) end
+    self:settle(warehouse, station)
+    Log.Info("PlayerWarehouse: %s is gone, its %d units of the player's are at %s", from, units, cmp.stationName)
+    if units > 0 then
+        notice("%s is gone: the %d units in your warehouse are at %s now", from, units, cmp.stationName)
     end
 end
 

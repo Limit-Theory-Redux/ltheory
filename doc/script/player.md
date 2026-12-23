@@ -194,8 +194,14 @@ is made when the first goods go in and is gone once it is empty and paid for. It
 - **Jumps.** A jump destroys the station and keeps the warehouse, as it is the player's child. `leave`
   first cancels its orders there and notes the station's key in the atlas (`Atlas:keyOf`); `enter` finds
   the station by that key when the player is back. Meanwhile the fee goes on, paid to no one.
-- **Losing it.** A station that is destroyed, or that isn't there any more on the player's return, takes
-  the goods with it, and the player is told.
+- **A station that isn't there any more.** A system's stations are made anew from its history on every
+  arrival, so one may be gone, or have another name, on the player's return. The goods are then at
+  another station (`rehouse`): of the same faction when there is one, else any with a market, and rather
+  one that lets the player dock. A warehouse whose station a load doesn't bring back goes the same way.
+  The player is told. A station destroyed while the player is in its system takes the goods with it, as
+  does one that is gone with no other to take them.
+- **When the station turns the player away** (doc/script/law.md, "Docking"), the goods stay and the fee
+  goes on: the player gets at them once it lets them dock again.
 - **Saving.** The warehouse is saved with the player's entity: its goods, its station and what is owed.
 
 ## Mining
@@ -573,8 +579,9 @@ works docked.
 
 `Tests/Player/WarehouseTest` moves goods in and out of a warehouse in a small world, and checks its room,
 the fee by whose station it is, its bill, a player who can't pay, sales out of the warehouse (at once
-and by an order, and none to the player's own ship), a haul contract's fee for them, the net worth, a
-system left and entered again, a lost station, and a save and a load.
+and by an order, and none to the player's own ship), a haul contract's fee and a mission's delivery for
+them, the net worth, a system left and entered again, goods moved to another station when theirs is gone,
+a lost station, and a save and a load.
 
 `Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
 laser takes ore while the player keeps the controls, more on a vein than off one, that an empty

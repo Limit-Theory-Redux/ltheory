@@ -34,8 +34,8 @@ SaveSchema.component(Player.FleetGroup, { version = 1, fields = { mask = "number
 SaveSchema.component(Player.Warehouse, {
     version = 1,
     fields = {
-        station = "entityId", system = "number", key = "string", stationName = "string", rate = "number",
-        owed = "number", accruedTo = "number", billAt = "number",
+        station = "entityId", system = "number", key = "string", stationName = "string", faction = "string",
+        rate = "number", owed = "number", accruedTo = "number", billAt = "number",
     },
 })
 
