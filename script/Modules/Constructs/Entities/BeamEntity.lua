@@ -91,9 +91,12 @@ local function render(entity, blendMode)
     pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
     local d = pass:alloc(DrawBlock)
     ffi.copy(d.mWorld, matrix, 64)
+    local seedCmp = entity:get(Core.Seed)
+    local rawSeed = seedCmp and seedCmp:getSeed() or 0
+    local seed = ((tonumber(rawSeed % 1000) or 0) * 1.37) % 100
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = color.r, color.g, color.b, 1.0 -- color, alpha
-    user[4], user[5], user[6] = visual.beamWidth or 0.008, length, 0.0  -- size, seed
+    user[4], user[5], user[6] = visual.beamWidth or 0.008, length, seed -- size, seed
     pass:drawMesh(beamMesh)
 end
 

@@ -15,7 +15,7 @@ void main() {
   a += exp(-sqrt(128.0 * r));
   a *= 4.0;
   vec3 c = color;
-  c *= c / avg(c);
+  c *= c / max(avg(c), 1e-3);
   outColor = vec4(a * alpha * c, 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }

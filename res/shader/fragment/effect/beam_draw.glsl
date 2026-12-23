@@ -23,9 +23,9 @@ void main() {
 
   float noiseScale = max(4.0, min(48.0, size.y * 2.0));
   float broadNoise = fSmoothNoise(
-      vec2(travel * noiseScale + seed * 7.0, seed + 19.0), 3, 1.7);
+      vec2(travel * noiseScale - shaderTime * 6.0 + seed * 7.0, seed + 19.0), 3, 1.7);
   float fineNoise = fSmoothNoise(
-      vec2(travel * noiseScale * 2.7 - seed * 11.0, seed * 3.0 + 5.0), 2, 2.1);
+      vec2(travel * noiseScale * 2.7 - shaderTime * 14.0 - seed * 11.0, seed * 3.0 + 5.0), 2, 2.1);
   float variation = mix(0.82, 1.18, broadNoise);
   variation *= mix(0.92, 1.08, fineNoise);
 

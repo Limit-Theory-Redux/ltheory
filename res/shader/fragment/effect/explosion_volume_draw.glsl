@@ -400,16 +400,12 @@ void main() {
 
   vec3 combined = accum + shockCol * (0.45 + 0.55 * trans) + debrisCol + flashCore;
 
-  // Filmic ALU tone map with HDR headroom preserved for bloom
-  vec3 outc = max(combined - 0.003, 0.0);
-  outc = (outc * (6.2 * outc + 0.5)) / (outc * (6.2 * outc + 1.7) + 0.06);
-
-  // Keep rich fiery saturation without washing out into cream
-  float shade = 1.0 - 0.30 * clamp(accum.r * 1.25, 0.0, 1.0);
-  outc *= mix(vec3(1.0), vec3(1.05, 0.66, 0.38), 1.0 - shade);
-
-  // Re-inject a touch of HDR highlight on the ignition core & shockwave edge
-  outc += (flashCore * 0.35 + shockCol * 0.18) * (1.0 - smoothstep(0.15, 0.65, u));
+  // Linear HDR output with a hue-preserving peak soft-shoulder so ignition cores
+  // stay above the bloom threshold while dark embers remain linear for scene tonemapping.
+  const float PEAK = 4.0;
+  vec3 outc = max(combined, vec3(0.0));
+  float peak = max(max(outc.r, outc.g), outc.b);
+  outc *= 1.0 / (1.0 + peak / PEAK);
 
   outColor = vec4(outc, 1.0);
   FRAGMENT_CORRECT_DEPTH;
