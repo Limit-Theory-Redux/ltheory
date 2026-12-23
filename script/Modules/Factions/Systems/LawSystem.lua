@@ -60,14 +60,15 @@ end
 local LawSystem = Class("LawSystem", function(self)
     self:clear()
     self.tickS = 10
-    self.lastTick = nil
     -- Witnesses a report keeps at most.
     self.maxWitnesses = 8
     self:registerEvents()
 end)
 
----Forgets the system's offences and its own ledger (a new world, or the player left the system).
+---Forgets the system's offences and its own ledger (a new world, or the player left the system). The
+---next frame ticks.
 function LawSystem:clear()
+    self.lastTick = nil
     self.watch = LawLedger.newWatch()
     self.localLedger = LawLedger.new()
     ---@type table<integer, integer> Station id -> the root attacker that hit it last
@@ -148,20 +149,30 @@ function LawSystem:realmOf(victim)
     return realm, LawLedger.lawFor(kind), history > 0 and history or ("live:" .. realm.id)
 end
 
----Whether attacking the victim is a crime for the attacker now: not when their sides are already
----enemies or the attacker's faction hunts the victim's owner, unless the attacker is a marauder. Two
----walks up to the factions and a relation lookup, and while anyone is hunted a team lookup; no strings
----are made.
+---@param ship Entity
+---@return integer|nil
+local function ownerIdOf(ship)
+    local ownership = ship:get(Economy.Ownership)
+    return ownership and ownership:getOwner()
+end
+
+---Whether attacking the victim is a crime for the attacker now: not on their own side (the same owner's
+---or faction's), nor when their sides are already enemies or the attacker's faction hunts the victim's
+---owner, unless the attacker is a marauder. Two walks up to the factions and a relation lookup, and
+---while anyone is hunted a team lookup; no strings are made.
 ---@param attacker Entity
 ---@param victim Entity
 ---@return boolean
 function LawSystem:isCrime(attacker, victim)
-    local faction = FactionManager:factionOf(attacker)
+    local faction, victimFaction = FactionManager:factionOf(attacker), FactionManager:factionOf(victim)
+    if faction and victimFaction and faction.id == victimFaction.id then return false end
+    local owner = ownerIdOf(attacker)
+    if owner and owner == ownerIdOf(victim) then return false end
     if FactionManager:isMarauders(faction) then return true end
     if next(FactionManager.hunts) ~= nil and FactionManager:hunting(faction, FactionManager:teamOf(victim)) then
         return false
     end
-    return not FactionManager:isHostile(faction, FactionManager:factionOf(victim))
+    return not FactionManager:isHostile(faction, victimFaction)
 end
 
 ---Whether the realm's law reaches a victim: everywhere in the realm, or at its own stations only (a
@@ -349,7 +360,8 @@ function LawSystem:onPreSim(e)
         for _, offence in ipairs(reported) do self:commit(offence) end
         if silenced > 0 then Log.Debug("[Law] %d offences died with their witnesses", silenced) end
     end
-    if self.lastTick and now - self.lastTick < self.tickS then return end
+    -- A loaded world's clock may be behind the last one's: that is due too.
+    if self.lastTick and now >= self.lastTick and now - self.lastTick < self.tickS then return end
     self.lastTick = now
     local lawOf = function(realm) return self:lawOfRealm(realm) end
     LawLedger.tick(self.localLedger, lawOf, now)
@@ -382,16 +394,17 @@ function LawSystem:realmName(realm)
     return known and known.name or "an unknown realm"
 end
 
----The weapons' teams of an offender's ships here.
+---The weapons' teams of an offender's ships here, and its own faction (which does not hunt it).
 ---@param owner string
----@return string[]
+---@return string[] teams
+---@return Entity|nil faction
 function LawSystem:teamsOf(owner)
     if owner == "player" then
         local teams = { FactionManager.PLAYER_TEAM, FactionManager.PLAYER_FLEET_TEAM }
         local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
         local faction = player and FactionManager:factionOf(player)
         if faction then teams[3] = faction:get(Factions.Faction):getTeam() end
-        return teams
+        return teams, faction
     end
     local history = tonumber(owner:match("^faction:(%d+)$"))
     local entity
@@ -402,11 +415,12 @@ function LawSystem:teamsOf(owner)
         entity = Registry:alive(tonumber(owner:match("^live:(%d+)$")))
     end
     local faction = entity and FactionManager:factionOf(entity)
-    return faction and { faction:get(Factions.Faction):getTeam() } or {}
+    return faction and { faction:get(Factions.Faction):getTeam() } or {}, faction
 end
 
 ---Makes the hunts again from the books: each wanted offender's teams, hunted by the factions here of
----the realm that wants it; and the player's notice. A realm newly hunting the player shows a card.
+---the realm that wants it (but never by its own); and the player's notice. A realm newly hunting the
+---player shows a card.
 function LawSystem:refreshHunts()
     local hunts, huntedBy, lines = {}, {}, {}
     local all = FactionManager:all()
@@ -418,11 +432,15 @@ function LawSystem:refreshHunts()
             if status == "wanted" or status == "hunted" then
                 local realm = self:realmEntity(row.realm)
                 if realm then
-                    for _, team in ipairs(self:teamsOf(row.owner)) do
+                    local teams, own = self:teamsOf(row.owner)
+                    local ownId = own and own.id
+                    for _, team in ipairs(teams) do
                         local set = hunts[team] or {}
                         hunts[team] = set
                         for _, faction in ipairs(all) do
-                            if FactionManager:sameRealm(faction, realm) then set[faction.id] = true end
+                            if faction.id ~= ownId and FactionManager:sameRealm(faction, realm) then
+                                set[faction.id] = true
+                            end
                         end
                     end
                 end

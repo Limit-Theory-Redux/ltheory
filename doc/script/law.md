@@ -155,19 +155,26 @@ owner's ships as enemies, whatever the factions' relations.
 
 - **An owner-level override.** `LawSystem` makes `FactionManager.hunts` from the books when a row changes
   (and every `tickS`): each wanted offender's weapons' teams, hunted by the realm's factions in the
-  system (the realm and those sworn to it). `teamsHostile` reads it first, one table lookup per team
-  pair, inside the weapons' per-frame memo.
+  system (the realm and those sworn to it, but never the offender's own faction). `teamsHostile` reads it
+  first, one table lookup per team pair, inside the weapons' per-frame memo.
 - **The player's teams.** An independent player's ships have teams of their own so the hunt can single
   them out: `PLAYER_TEAM` for the ship they fly, `PLAYER_FLEET_TEAM` for the rest. The flown ship is a
   target (it gets a `Targetable` as a chartered player's ship does), but only of those hunting the
   player; the fleet's ships stay an independent's (marauders' enemies). A chartered player's ships fly
-  their faction's team.
+  their faction's team. A load gives the player's ships their teams, as targets and as shooters, once it
+  is known who the player is (`FactionManager:enlistAll`).
+- **Enemy or target.** `teamsHostile` says who is an enemy, which is what a ship in the line of fire is
+  asked (marauders shoot past the player's ship, a neutral realm holds its fire); `teamsEngage` says whom
+  a weapon picks as its target, and spares the player's ship but from its hunters. That ship's missiles
+  have a team of their own (`PLAYER_SHOT_TEAM`), any faction's point defense takes them, and its drones
+  fly for the fleet's.
 - **Patrols and guards engage through the code they already run.** `CombatAgentSystem` picks and keeps
   enemies by `FactionManager:engages` (a faction's enemy, or an owner it hunts); a target no longer an
   enemy is let go at its next decision, so a paid bounty stops the chase. Far ships (`DormantShipSystem`)
   ask the same.
-- **No crime in the chase.** A hunter's hits on the hunted are no crime (`LawSystem:isCrime`); the
-  hunted firing back is.
+- **No crime in the chase.** A hunter's hits on the hunted are no crime (`LawSystem:isCrime`) and don't
+  sour the two factions (`FactionSystem:onHit`), so a paid bounty ends it; the hunted firing back is a
+  crime. Fire between ships of one owner or one faction never is.
 - **Paying.** A fine is paid at the realm's stations, which hail the player on docking: "X hails you:
   you owe it 300 cr". Everything owed there (a fine, a bounty short of wanted) is settled at its sum. A
   bounty is paid off at a station outside the realm at the realm's `payoffFactor`. The docked Factions
@@ -179,6 +186,8 @@ owner's ships as enemies, whatever the factions' relations.
 `Factions/PoliceResponseTest` checks it in a Galaxy game: a guild's patrol leaves the player alone,
 a fine for hitting its hauler, a bounty for destroying it, the patrol engaging, and the pay-off that
 ends it.
+`Factions/LawTeamsTest` checks who is whose enemy and target, the teams after a load, and a chartered
+player whose liege hunts them.
 
 ## Next steps
 
