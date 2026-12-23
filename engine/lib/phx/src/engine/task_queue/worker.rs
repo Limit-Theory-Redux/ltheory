@@ -267,7 +267,7 @@ mod tests {
         let mut worker: Worker<String, String> =
             Worker::new_native("TestWorker", 1, move |in_data| {
                 let _ = started_tx.send(());
-                let _ = release_rx.recv();
+                let _ = release_rx.recv_timeout(Duration::from_secs(5));
                 in_data
             });
 
@@ -291,7 +291,18 @@ mod tests {
         assert_eq!(1, worker.tasks_in_progress(), "Tasks in progress");
         assert_eq!(0, worker.tasks_ready(), "Tasks ready");
 
+        // Releasing task 1 lets the single worker finish task 1 (queuing its output)
+        // and block on task 2, so task 1 is deterministically ready while task 2 is in progress.
         release_tx.send(()).expect("Cannot release task 1");
+        started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("Worker did not start task 2");
+
+        assert_eq!(2, worker.tasks_in_work(), "Tasks in work");
+        assert_eq!(0, worker.tasks_waiting(), "Tasks waiting");
+        assert_eq!(1, worker.tasks_in_progress(), "Tasks in progress");
+        assert_eq!(1, worker.tasks_ready(), "Tasks ready");
+
         let (result_task_id, result_data) = worker
             .recv_timeout(Duration::from_secs(5))
             .expect("Cannot receive task 1 result")
@@ -300,9 +311,6 @@ mod tests {
         assert_eq!(task_id_1, result_task_id, "Task 1 id is different");
         assert_eq!("TestData1", result_data, "Task 1 result data");
 
-        started_rx
-            .recv_timeout(Duration::from_secs(5))
-            .expect("Worker did not start task 2");
         release_tx.send(()).expect("Cannot release task 2");
         let (result_task_id_2, result_data_2) = worker
             .recv_timeout(Duration::from_secs(5))
