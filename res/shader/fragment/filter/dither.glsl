@@ -1,4 +1,5 @@
 #version 330
+#include dither
 
 #group 2
 layout(std140) uniform Params {
@@ -9,14 +10,14 @@ uniform sampler2D src;
 in vec2 uv;
 out vec4 outColor;
 
-// Simple triangular blue noise approximation (no texture needed)
-float triangularNoise(vec2 n) {
-    float t = fract(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)));
-    return fract(t * (t * 3.14 + 1.0));
+// Remap uniform [0, 1] Interleaved Gradient Noise to a triangular PDF in [-1, 1]
+float triangularDither(vec2 fragCoord) {
+    float orig = ditherAt(fragCoord) * 2.0 - 1.0;
+    return sign(orig) * (1.0 - sqrt(max(0.0, 1.0 - abs(orig))));
 }
 
 void main() {
     vec3 color = texture(src, uv).rgb;
-    float noise = (triangularNoise(uv) - 0.5) * strength / 256.0;  // small offset
-    outColor = vec4(color + noise, 1.0);
+    float noise = triangularDither(gl_FragCoord.xy) * (strength / 255.0);
+    outColor = vec4(clamp(color + noise, 0.0, 1.0), 1.0);
 }

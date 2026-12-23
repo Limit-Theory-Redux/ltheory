@@ -87,7 +87,7 @@ Config.render.postFx = {
     },
     dither = {
         enable   = true,
-        strength = 0.3
+        strength = 1.0
     },
     film = {
         enable = true,

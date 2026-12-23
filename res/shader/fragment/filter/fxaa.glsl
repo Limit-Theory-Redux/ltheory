@@ -30,6 +30,11 @@ vec3 FxaaPixelShader(vec2 pos, vec2 rcpFrame) {
     float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
     float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
 
+    float lumaRange = lumaMax - lumaMin;
+    if (lumaRange < max(fxaaQualityEdgeThresholdMin, lumaMax * fxaaQualityEdgeThreshold)) {
+        return rgbM;
+    }
+
     vec2 dir;
     dir.x = -((lumaNW + lumaNE) - (lumaSW + lumaSE));
     dir.y =  ((lumaNW + lumaSW) - (lumaNE + lumaSE));
@@ -46,8 +51,8 @@ vec3 FxaaPixelShader(vec2 pos, vec2 rcpFrame) {
         texture(src, pos + dir *  0.5).rgb);
 
     float lumaB = dot(rgbB, luma);
-    if ((lumaB < lumaMin) || (lumaB > lumaMax)) return rgbA;
-    return rgbB;
+    vec3 rgbEdge = ((lumaB < lumaMin) || (lumaB > lumaMax)) ? rgbA : rgbB;
+    return mix(rgbM, rgbEdge, clamp(fxaaQualitySubpix, 0.0, 1.0));
 }
 
 void main() {

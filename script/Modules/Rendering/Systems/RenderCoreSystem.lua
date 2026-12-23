@@ -411,7 +411,6 @@ function RenderCoreSystem:warmPostShaders()
     for i = 1, #POST_FILTERS do
         Pipelines.get(Cache.Shader('fullscreen_ndc', 'filter/' .. POST_FILTERS[i]), FullscreenState)
     end
-    Pipelines.get(Cache.Shader('fullscreen_ndc', 'ui/composite'), FullscreenState)
     Profiler.End()
 end
 
@@ -476,10 +475,6 @@ function RenderCoreSystem:registerPasses()
 
     pass(Enums.RenderingPasses.Alpha,
         { Enums.BufferName.buffer0, Enums.BufferName.zBuffer })
-
-    pass(Enums.RenderingPasses.UI,
-        { Enums.BufferName.buffer1, Enums.BufferName.zBuffer },
-        { color = { 0, 0, 0, 0 } })
 
     -- The window: one backbuffer pass that draws the final image.
     self.presentDesc = RenderPassDesc.Create('Present')
@@ -613,33 +608,6 @@ function RenderCoreSystem:render(data)
     local scene, st = self.scene, self.cullStats
     st.submitted, st.visible, st.culled = scene:getSubmitted(), scene:getVisible(), scene:getCulled()
     st.dotted, st.dots = scene:getDottedCount(), scene:getDotCount()
-
-    -- UI Pass
-    Profiler.Begin('Render.UI')
-    self.currentPass = Enums.RenderingPasses.UI
-    self:beginScenePass(self.currentPass):finish()
-    Profiler.End() -- Render.UI
-
-    -- Manual UI Composite: buffer0 (scene) + buffer1 (UI) → buffer2
-    Profiler.Begin('Render.UI.Composite')
-    do
-        local buffer2 = self.buffers[Enums.BufferName.buffer2]
-        local pass = Renderer:beginPass(self:colorPassDesc('UI.Composite', buffer2, 0, true))
-
-        local shader = Cache.Shader('fullscreen_ndc', 'ui/composite')
-        pass:setPipeline(Pipelines.get(shader, FullscreenState))
-        pass:setInputs(
-            self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.LinearClamp, -- srcBottom
-            self.buffers[Enums.BufferName.buffer1]:mipView(0), Samplers.LinearClamp) -- srcTop
-        pass:drawFullscreen()
-
-        pass:finish()
-
-        -- Swap: make composited result the new main buffer
-        self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer2] =
-            self.buffers[Enums.BufferName.buffer2], self.buffers[Enums.BufferName.buffer0]
-    end
-    Profiler.End() -- Render.UI.Composite
 
     -- Post-processing chain
     -- HDR passes (linear scene-referred light)
