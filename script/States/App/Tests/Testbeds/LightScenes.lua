@@ -8,7 +8,7 @@
 --   LTHEORY_LIGHT_SHOT=station-lit   the nearest station from the star's side
 --   LTHEORY_LIGHT_SHOT=station-dark  the nearest station from the side turned away from the star
 --   LTHEORY_LIGHT_SHOT=asteroid      the nearest asteroid, half lit
---   LTHEORY_LIGHT_SHOT=fighter-cloud the player's ship moved into the nearest local nebula cloud's
+--   LTHEORY_LIGHT_SHOT=fighter-cloud the player's ship moved into the nearest dust cloud
 --                                    densest gas, from the side turned away from the star
 --
 --   LTHEORY_LIGHT_DIST=<k>           the camera's distance, in the target's radii
@@ -87,29 +87,23 @@ local function nearest(game, component)
     return best
 end
 
----Moves the player's ship into the densest gas of the local nebula cloud nearest it (its strongest
----blob, half way out from its middle toward the star), held still there.
+---Moves the player's ship into the dust cloud nearest it (half way out from its middle toward the star,
+---by its body's smallest radius), held still there.
 local function intoCloud(game)
     local CelestialComponents = require('Modules.CelestialObjects.Components')
     local cloud = nearest(game, CelestialComponents.NebulaCloud)
     if not cloud then
-        Log.Warn("[LightScenes] fighter-cloud: no nebula cloud in this system")
+        Log.Warn("[LightScenes] fighter-cloud: no dust cloud in this system")
         return
     end
-    local cmp = cloud:get(CelestialComponents.NebulaCloud)
-    local best, bestWeight = nil, -math.huge
-    for _, b in ipairs(cmp:getBlobs()) do
-        local weight = b.density * b.radii.x * b.radii.y * b.radii.z
-        if b.density > 0 and weight > bestWeight then best, bestWeight = b, weight end
-    end
+    local shape = cloud:get(CelestialComponents.NebulaCloud):getShape()
     local c = cloud:get(PhysicsComponents.Transform):getPos()
     local sun = CameraManager:getStarDir()
-    local r = best and math.min(best.radii.x, best.radii.y, best.radii.z) or 0
-    local o = best and best.offset or { x = 0, y = 0, z = 0 }
+    local r = shape.size * math.min(shape.body.x, shape.body.y, shape.body.z)
     local body = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
-    body:setPos(Position(c.x + o.x - sun.x * 0.5 * r, c.y + o.y - sun.y * 0.5 * r, c.z + o.z - sun.z * 0.5 * r))
+    body:setPos(Position(c.x + sun.x * 0.5 * r, c.y + sun.y * 0.5 * r, c.z + sun.z * 0.5 * r))
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
-    Log.Info("[LightScenes] fighter-cloud: in cloud %d, blob radius %.1f", cloud.id, r)
+    Log.Info("[LightScenes] fighter-cloud: in cloud %d, radius %.1f", cloud.id, r)
 end
 
 ---Moves the player's ship over the day side of the planet nearest it, half a planet's radius up, held still there,

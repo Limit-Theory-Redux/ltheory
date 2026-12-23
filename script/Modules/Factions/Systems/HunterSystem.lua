@@ -29,7 +29,7 @@ local function PlayerManager() return require("Modules.Player.Managers.PlayerMan
 ---
 ---It ends when the bounty is paid off (or decays below `huntedBounty`): the wing stands down. It also
 ---ends when the hunters the realm lost are worth more than the bounty it began for: the realm gives the
----bounty up (`LawSystem:forgive`). Live wings are found again after a load by their `wingKey`
+---bounty up (`LawSystem:giveUp`). Live wings are found again after a load by their `wingKey`
 ---("hunt:<hunt key>:<wave>"). Runs every `tickS` economy seconds at PreSim.
 ---@class HunterSystem
 local HunterSystem = Class("HunterSystem", function(self)
@@ -350,28 +350,37 @@ end
 ---@param hunt Hunt
 ---@param books table
 function HunterSystem:giveUp(key, hunt, books)
-    LawSystem():forgive(hunt.owner, hunt.realm, "given up")
+    LawSystem():giveUp(hunt.owner, hunt.realm)
     self:callOff(key, books, "given up")
     require("Modules.Player.Managers.PlayerFaction"):notify("hunters", "HUNT GIVEN UP", LawSystem():realmName(hunt.realm),
         "It lost more hunters than your bounty was worth, and gave the bounty up.")
 end
 
----A hunter lost: its realm's losses grow, and past the bounty it gives up.
+---A hunt's wing is lost to the last ship: the next wave musters at home after `waveIntervalS`.
+---@param hunt Hunt
+---@param now number
+function HunterSystem:musterNext(hunt, now)
+    hunt.state, hunt.at, hunt.nextAt, hunt.ships = "muster", self:homeOf(hunt.realm), now + self.waveIntervalS, nil
+    Log.Info("[Hunters] %s's wave %d is lost; the next musters", tostring(hunt.realm), hunt.wave)
+end
+
+---A hunter lost: its realm's losses grow. Past the bounty it gives up, at the next step's `tick`: by
+---then the law has seen this kill too, so it is forgiven with the rest.
 ---@param e table The `ShipLost` event
 function HunterSystem:onShipLost(e)
     local ship = e.ship
     local agent = ship and Registry:hasEntity(ship) and ship:get(Factions.CombatAgent)
     local key = agent and agent.wingKey and agent.wingKey:match("^hunt:(.+):%d+$")
     if not key then return end
-    local hunt, books = self:huntOf(key)
+    local hunt = self:huntOf(key)
     if not hunt then return end
     hunt.losses = hunt.losses + HunterWaveDefs.worthOf(e.record and e.record.kind)
     Log.Info("[Hunters] %s lost a hunter: %d of %d", tostring(hunt.realm), hunt.losses, math.floor(hunt.against))
-    if hunt.losses > hunt.against then self:giveUp(key, hunt, books) end
+    if hunt.losses > hunt.against then self.lastTick = nil end
 end
 
 ---The player jumps from `from` to `to`: each hunt's wing here follows through the same gate,
----`followS` behind; the system's wings go with it.
+---`followS` behind; one with no ship left musters its next wave. The system's wings go with it.
 ---@param from integer
 ---@param to integer|nil
 function HunterSystem:leave(from, to)
@@ -385,6 +394,8 @@ function HunterSystem:leave(from, to)
                 hunt.state, hunt.ships, hunt.from, hunt.to, hunt.arriveAt = "travel", kinds, from, to, now + self.followS
                 Log.Info("[Hunters] %s's wing (%d ships) follows the player from %s to %s", tostring(hunt.realm), #kinds,
                     tostring(from), tostring(to))
+            elseif #kinds == 0 then
+                self:musterNext(hunt, now)
             else
                 hunt.state = "lost"
             end
@@ -415,6 +426,8 @@ function HunterSystem:tick(now)
         local key, hunt, row = item.key, item.hunt, hunted[item.key]
         if not row then
             self:callOff(key, item.books, "the bounty is no hunt's now")
+        elseif hunt.losses > hunt.against then
+            self:giveUp(key, hunt, item.books)
         elseif hunt.state == "muster" then
             if now >= (hunt.nextAt or now) then
                 hunt.wave = hunt.wave + 1
@@ -442,8 +455,7 @@ function HunterSystem:tick(now)
             if hunt.at ~= here then
                 hunt.state = "lost"
             elseif #wing == 0 then
-                hunt.state, hunt.at, hunt.nextAt, hunt.ships = "muster", self:homeOf(hunt.realm), now + self.waveIntervalS, nil
-                Log.Info("[Hunters] %s's wave %d is lost; the next musters", tostring(hunt.realm), hunt.wave)
+                self:musterNext(hunt, now)
             else
                 -- Whatever ship the player flies now.
                 local target = PlayerManager():getShip()

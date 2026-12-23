@@ -76,7 +76,7 @@ void main() {
     c += vec3(0.8, 0.9, 1.5) * exp(-lanePortal.z * 3.0) * 5.0 * exp(-max(rimAt, 0.0) / (throat * 0.6 + 0.02));
   }
   // The flash as the throat tears open.
-  if (t < 3.0) c += vec3(0.7, 0.85, 1.3) * exp(-t * 5.0) * 6.0 * exp(-theta * 2.0);
+  if (t < 3.0) c += vec3(0.7, 0.85, 1.3) * exp(-t * 5.5) * 6.0 * exp(-theta * 4.5);
 
   setAlbedo(c);
   setAlpha(1.0);
