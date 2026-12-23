@@ -218,6 +218,13 @@ function PlanetWeatherTest:run()
     end
     self:check(edge < 0.2 and clear > 0.95, "mist from over it lets through %.3f of the sky at the horizon, and %.3f "
         .. "or more past a third of the way up to level", edge, clear)
+    -- From within it, land that has none itself: hidden by the mist before it.
+    local land, shown = probe(wet, 4, 0.7), 0
+    for _ = 1, WIDTH do
+        shown = math.max(shown, land:readF32())
+        for _ = 1, 3 do land:readF32() end
+    end
+    self:check(shown < 0.7, "from within it, it lets through %.3f at most of clear land 1 km off and farther", shown)
 
     local giant = materialOf(world({ style = PlanetLook.Styles.Bands, bands = 8, ocean = 0, clouds = 0.1 }))
     local planet = { isValid = function() return true end }
