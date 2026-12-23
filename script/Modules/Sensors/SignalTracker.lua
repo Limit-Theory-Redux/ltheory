@@ -247,7 +247,13 @@ function SignalTracker:observe(o)
     if t.refined and t.truth then
         t.refined = t.refined + distance(t.truth, o.pos)
     end
-    t.truth = { x = o.pos.x, y = o.pos.y, z = o.pos.z }
+    local truth = t.truth
+    if truth then
+        truth.x, truth.y, truth.z = o.pos.x, o.pos.y, o.pos.z
+    else
+        truth = { x = o.pos.x, y = o.pos.y, z = o.pos.z }
+        t.truth = truth
+    end
     t.distance = distance(o.here, o.pos)
     t.passive = o.noise
     t.sigma = math.min(t.passive, t.refined or math.huge)
@@ -255,9 +261,12 @@ function SignalTracker:observe(o)
     -- there (not yet identified), rule out that empty spot and pull the estimate
     -- closer to the real position instead of letting the marker jitter on the nose.
     if not t.identified and t.sigma > 0.04 then
-        local off = SignalTracker.offsetOf(t)
-        local est = { x = t.truth.x + off.x, y = t.truth.y + off.y, z = t.truth.z + off.z }
-        if distance(o.here, est) < math.max(0.25, t.sigma * 0.45) then
+        local s = (t.shownSigma or t.sigma) * 0.6
+        local dx = o.here.x - (truth.x + t.dir.x * s)
+        local dy = o.here.y - (truth.y + t.dir.y * s)
+        local dz = o.here.z - (truth.z + t.dir.z * s)
+        local thresh = math.max(0.25, t.sigma * 0.45)
+        if dx * dx + dy * dy + dz * dz < thresh * thresh then
             t.refined = math.min(t.refined or t.passive, math.max(0.03, t.sigma * 0.30))
             t.sigma = math.min(t.passive, t.refined)
         end

@@ -103,6 +103,8 @@ end
 ---@field neighbourhood number a planet neighbourhood's map radius
 ---@field planetMap table<SystemMapEntry, number[]>|nil where each planet is on the map this frame
 
+---@alias SystemMapNpcEntry { entity: Entity, label: string, color?: ColorLike, bounty?: boolean, faction?: string, signature?: boolean, offset?: Vec3f }
+
 ---The system map's view and contents (SystemMap:create).
 ---@class (exact) SystemMapState
 ---@field enabled boolean
@@ -128,6 +130,7 @@ end
 ---@field _entityListBuilt boolean|nil false: walk the system again on the next collectEntities
 ---@field _staticCount integer|nil entries before the sensor contacts
 ---@field _npcEntries table<Entity, SystemMapEntry>|nil
+---@field _lastNpcEntries SystemMapNpcEntry[]|nil
 ---@field _planetIdx integer|nil
 ---@field _planetEntries table<Entity, SystemMapEntry>|nil
 ---@field overlayRects { x: number, y: number, w: number, h: number }[]|nil screen-space HmGui overlay bounds recorded each frame
@@ -364,8 +367,9 @@ end
 ---@param state SystemMapState
 ---@param rootEntity Entity
 ---@param shipEntity Entity|nil
----@param npcEntries { entity: Entity, label: string, color?: ColorLike, bounty?: boolean, faction?: string, signature?: boolean, offset?: Vec3f }[]|nil the NPC ships ({entity, label, color}), refreshed every call
+---@param npcEntries SystemMapNpcEntry[]|nil the NPC ships ({entity, label, color}), refreshed when the snapshot changes
 function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
+    local rebuiltStatic = false
     -- Full tree walk only on first call or explicit invalidation
     if not state._entityListBuilt then
         state.entities = {}
@@ -376,7 +380,7 @@ function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
         self:_buildLayout(state)
 
         -- Add ship
-        if shipEntity then
+        if shipEntity and shipEntity:isValid() then
             local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
             if rbCmp and rbCmp:getRigidBody() then
                 local pos = rbCmp:getRigidBody():getPos()
@@ -393,79 +397,88 @@ function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
         state._entityListBuilt = true
         state._staticCount = #state.entities
         state._npcEntries = {}
+        state._lastNpcEntries = nil
+        rebuiltStatic = true
     end
 
     -- The sensor entries come and go: after the static entries, refreshed
-    -- every call. Only the main ones: sites found by scanning and bounty
-    -- targets, not every ship or signal. Each keeps its entry table, so a
-    -- selection of it holds; a selected one that is gone is deselected.
-    for i = #state.entities, (state._staticCount or #state.entities) + 1, -1 do
-        state.entities[i] = nil
-    end
-    ---@type table<Entity, SystemMapEntry>
-    local live = {}
-    for _, npc in ipairs(npcEntries or {}) do
-        local kind = PoiIcons.kindOfEntry(npc)
-        local isShip = kind == nil or kind == "signal" or kind:find("^ship%-") ~= nil
-        if isShip and not npc.bounty then goto next_npc end
-        local entry = state._npcEntries[npc.entity]
-        if not entry then
-            entry = { entity = npc.entity, isNpc = true, size = 4, labelPriority = 30, pos = Position(), scale = 0, color = { 1, 1, 1 } }
-            state._npcEntries[npc.entity] = entry
+    -- whenever the sensor snapshot changes (or static entries were rebuilt).
+    -- Only the main ones: sites found by scanning and bounty targets, not
+    -- every ship or signal. Each keeps its entry table, so a selection of it
+    -- holds; a selected one that is gone is deselected.
+    if rebuiltStatic or npcEntries ~= state._lastNpcEntries then
+        for i = #state.entities, (state._staticCount or #state.entities) + 1, -1 do
+            state.entities[i] = nil
         end
-        local rbCmp = npc.entity:get(PhysicsComponents.RigidBody)
-        local body = rbCmp and rbCmp:getRigidBody()
-        if body then
-            entry.label = npc.label
-            entry.color = npc.color or entry.color
-            entry.poi = kind
-            -- Testing (debug.revealShips): hostiles big, red, always named
-            local game = Meridian
-            local hostile = not npc.signature and game and game.isHostileFaction and game:isHostileFaction(npc.faction)
-            if Config.game.debug and Config.game.debug.revealShips and hostile then
-                entry.color = { 1.0, 0.25, 0.2 }
-                entry.size = 10
-                entry.labelPriority = 90
-                entry.alwaysLabel = true
-            else
-                entry.size = 4
-                entry.labelPriority = 30
-                entry.alwaysLabel = nil
+        ---@type table<Entity, SystemMapEntry>
+        local live = {}
+        for _, npc in ipairs(npcEntries or {}) do
+            if not npc.entity or not npc.entity:isValid() then goto next_npc end
+            local kind = PoiIcons.kindOfEntry(npc)
+            local isShip = kind == nil or kind == "signal" or kind:find("^ship%-") ~= nil
+            if isShip and not npc.bounty then goto next_npc end
+            local entry = state._npcEntries[npc.entity]
+            if not entry then
+                entry = { entity = npc.entity, isNpc = true, size = 4, labelPriority = 30, pos = Position(), scale = 0, color = { 1, 1, 1 } }
+                state._npcEntries[npc.entity] = entry
             end
-            entry.pos = body:getPos()
-            -- A signature is drawn where the sensors put it, not where it is
-            entry.offset = npc.offset
-            if npc.offset then
-                local p = entry.pos
-                entry.pos = Position(p.x + npc.offset.x, p.y + npc.offset.y, p.z + npc.offset.z)
+            local rbCmp = npc.entity:get(PhysicsComponents.RigidBody)
+            local body = rbCmp and rbCmp:getRigidBody()
+            if body then
+                entry.label = npc.label
+                entry.color = npc.color or entry.color
+                entry.poi = kind
+                -- Testing (debug.revealShips): hostiles big, red, always named
+                local game = Meridian
+                local hostile = not npc.signature and game and game.isHostileFaction and game:isHostileFaction(npc.faction)
+                if Config.game.debug and Config.game.debug.revealShips and hostile then
+                    entry.color = { 1.0, 0.25, 0.2 }
+                    entry.size = 10
+                    entry.labelPriority = 90
+                    entry.alwaysLabel = true
+                else
+                    entry.size = 4
+                    entry.labelPriority = 30
+                    entry.alwaysLabel = nil
+                end
+                entry.pos = body:getPos()
+                -- A signature is drawn where the sensors put it, not where it is
+                entry.offset = npc.offset
+                if npc.offset then
+                    local p = entry.pos
+                    entry.pos = Position(p.x + npc.offset.x, p.y + npc.offset.y, p.z + npc.offset.z)
+                end
+                entry.scale = body:getBoundingRadius()
+                live[npc.entity] = entry
+                table.insert(state.entities, entry)
             end
-            entry.scale = body:getBoundingRadius()
-            live[npc.entity] = entry
-            table.insert(state.entities, entry)
+            ::next_npc::
         end
-        ::next_npc::
-    end
-    for entity in pairs(state._npcEntries) do
-        if not live[entity] then state._npcEntries[entity] = nil end
-    end
-    if state.selected and state.selected.isNpc and not live[state.selected.entity] then
-        state.selected = nil
+        for entity in pairs(state._npcEntries) do
+            if not live[entity] then state._npcEntries[entity] = nil end
+        end
+        if state.selected and state.selected.isNpc and not live[state.selected.entity] then
+            state.selected = nil
+        end
+        state._lastNpcEntries = npcEntries
     end
 
     -- Cheap per-frame position update (no tree walk)
     for _, entry in ipairs(state.entities) do
-        local rbCmp = entry.entity:get(PhysicsComponents.RigidBody)
-        if rbCmp and rbCmp:getRigidBody() then
-            entry.pos = rbCmp:getRigidBody():getPos()
-            -- A signature stays where the sensors put it
-            local o = entry.offset
-            if o then entry.pos = Position(entry.pos.x + o.x, entry.pos.y + o.y, entry.pos.z + o.z) end
-        elseif not entry.isBelt then
-            local transform = entry.entity:get(PhysicsComponents.Transform)
-            if transform then entry.pos = transform:getPos() end
+        if entry.entity and entry.entity:isValid() then
+            local rbCmp = entry.entity:get(PhysicsComponents.RigidBody)
+            if rbCmp and rbCmp:getRigidBody() then
+                entry.pos = rbCmp:getRigidBody():getPos()
+                -- A signature stays where the sensors put it
+                local o = entry.offset
+                if o then entry.pos = Position(entry.pos.x + o.x, entry.pos.y + o.y, entry.pos.z + o.z) end
+            elseif not entry.isBelt then
+                local transform = entry.entity:get(PhysicsComponents.Transform)
+                if transform then entry.pos = transform:getPos() end
+            end
         end
         -- Update parent position too (for rings/moons)
-        if entry.parentPos and entry._parentEntity then
+        if entry.parentPos and entry._parentEntity and entry._parentEntity:isValid() then
             local pRb = entry._parentEntity:get(PhysicsComponents.RigidBody)
             if pRb and pRb:getRigidBody() then
                 entry.parentPos = pRb:getRigidBody():getPos()

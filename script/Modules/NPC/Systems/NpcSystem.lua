@@ -27,6 +27,9 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 local NpcLifecycle = require("Modules.NPC.NpcLifecycle")
 local NpcLifecycleState = NpcLifecycle.State
 
+---@type table<string, number>
+local SIZE_CLASS_LOUDNESS = { small = 0.3, medium = 0.5, large = 0.7, capital = 0.9 }
+
 --- A station a ship can dock at. Meridian makes one for each of the
 --- system's stations, and one for each of the player's outposts.
 ---@class StationDock
@@ -1195,7 +1198,7 @@ end
 ---@return number loudness, boolean hiding
 function NpcSystem:loudness(record)
     local stats = record.pilot.stats
-    local loud = ({ small = 0.3, medium = 0.5, large = 0.7, capital = 0.9 })[stats.sizeClass or "medium"] or 0.5
+    local loud = SIZE_CLASS_LOUDNESS[stats.sizeClass or "medium"] or 0.5
     local activity = record.pilot:getActivity() or ""
     local battery = record.battery
     if battery and battery:isFiring() then

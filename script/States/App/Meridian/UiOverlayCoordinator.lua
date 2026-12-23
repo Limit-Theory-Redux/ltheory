@@ -599,7 +599,7 @@ function UiOverlayCoordinator:openSystemMap()
     if game.mapState then
         game.mapState.enabled = true
         game.mapState._entityListBuilt = false
-        SystemMap:collectEntities(game.mapState, game.universe, game.playerShip, game:mapNpcs())
+        SystemMap:collectEntities(game.mapState, game.universe, game.playerShip, game:refreshMapNpcs())
     end
     if game.galaxyMapState then
         game.galaxyMapState.enabled = false

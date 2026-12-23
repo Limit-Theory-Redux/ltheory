@@ -218,6 +218,7 @@ function Meridian:resetGalaxy()
     require("Modules.NPC.Managers.MiningField").reset()
     require("Modules.Exploration.Managers.UnstableAnomalies"):reset()
     require("Modules.Sensors.SignalTracker"):reset()
+    self._cachedMapNpcs = nil
     require("Modules.Sensors.PirateIntel"):reset()
     require("Modules.Exploration.Managers.AsteroidFields"):clear()
     require("Modules.Progression.ProfessionTracks"):reset()
@@ -309,7 +310,7 @@ function Meridian:collectSceneSystems()
     self.orbiters, self.followers = OrbitalSystem:collectOrbiters(self.universe)
     GravityWellSystem:collectZones(self.universe)
     self.mapState._entityListBuilt = false
-    SystemMap:collectEntities(self.mapState, self.universe, self.playerShip, self:mapNpcs())
+    SystemMap:collectEntities(self.mapState, self.universe, self.playerShip, self:refreshMapNpcs())
 end
 
 --- Generate the universe through UniverseManager + SolarSystemVisualizer.
@@ -490,6 +491,7 @@ function Meridian:destroyScene(keepShip)
     if self.npcs then
         self.npcs:clear()
     end
+    self._cachedMapNpcs = nil
     self.forceRecords = {}
     -- The board's offers are the system's; the contracts go on (their
     -- targets remembered above)

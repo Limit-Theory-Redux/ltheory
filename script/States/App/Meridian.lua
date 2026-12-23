@@ -147,6 +147,7 @@
 ---@field public scanNoticeAt number|nil
 ---@field public scenario Scenario|nil
 ---@field public sensorTimer number|nil
+---@field public _cachedMapNpcs MeridianMapEntry[]|nil
 ---@field public skybox Entity|nil
 ---@field public startScenarioId string|nil
 ---@field public startSettings CustomSettings|nil
@@ -1340,7 +1341,7 @@ function Meridian:onRender(data)
                     self.mapState.autopilotPos = nil
                     self.mapState.autopilotTargetPos = nil
                 end
-                SystemMap:collectEntities(self.mapState, self.universe, self.playerShip, self:mapNpcs())
+                SystemMap:collectEntities(self.mapState, self.universe, self.playerShip, self:cachedMapNpcs())
                 SystemMap:draw(self.mapState, 0, 0, Window:width(), Window:height())
             end
             Profiler.Begin('UI.Gui')

@@ -705,6 +705,23 @@ function Meridian:mapNpcs()
     return out
 end
 
+--- Refresh and cache the sensor snapshot used by the system map.
+---@return MeridianMapEntry[]
+function Meridian:refreshMapNpcs()
+    local entries = self:mapNpcs()
+    self._cachedMapNpcs = entries
+    return entries
+end
+
+--- The latest cached sensor snapshot for the system map, populated on demand.
+---@return MeridianMapEntry[]
+function Meridian:cachedMapNpcs()
+    if not self._cachedMapNpcs then
+        return self:refreshMapNpcs()
+    end
+    return self._cachedMapNpcs
+end
+
 --- Where the system's undiscovered salvage, zones and anomalies roughly
 --- are: wide circles on the system map (MapAreas).
 ---@return MapArea[]
