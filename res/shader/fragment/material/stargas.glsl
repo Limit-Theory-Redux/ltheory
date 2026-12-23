@@ -40,6 +40,7 @@ uniform sampler3D gasVolume;  // gen/star_gas
 uniform sampler3D fogNoise;   // gen/fog_noise: r smooth, g ridged, b billows, a smooth, tiling every 8 cells
 
 const float kRing = 0.12;      // where a pulsar's wind stops, reaches
+const int kParts = 10;          // the pieces of a ray through the gas its steps are shared out over
 const float kDiscReach = 0.24; // a young star's disc's radius, reaches
 
 // The noise volume at `p` (its cells), read as coarsely as a pixel `foot` there needs: each about -0.5..0.5.
@@ -63,7 +64,7 @@ vec3 pulsarWind(vec3 o, vec3 d, float tEnd, float px, uint salt, float jitter) {
   s.y = min(s.y, tEnd / kRing);
   if (s.y <= s.x) return vec3(0.0);
   float near = -dot(ow, d);
-  int steps = int(mix(28.0, 72.0, quality));
+  int steps = int(mix(24.0, 48.0, quality));
   vec3 sum = vec3(0.0), own = cellHash(vec3(1.0, 2.0, 3.0), salt) * 8.0;
   for (int i = 0; i < steps; ++i) {
     // Steps crowd round the star, where the ring and the jets are thin
@@ -249,14 +250,35 @@ void main() {
   if (s.y > s.x) {
     // As many steps as its size on the screen can show
     float wide = 1.0 / max(pixelTurn * max(near, 0.6), 1e-6);  // its reach in pixels
-    int steps = int(mix(20.0, mix(48.0, 110.0, quality), smoothstep(20.0, 320.0, wide)));
-    float dt = (s.y - s.x) / float(steps);
-    float level = max(log2(max(dt * 0.2, pixelTurn * s.x) * 80.0), 0.0);
+    int steps = int(mix(14.0, mix(28.0, 68.0, quality), smoothstep(20.0, 320.0, wide)));
+    // ... shared out to where the gas is: what each part of the way holds is read once, coarsely, and an empty
+    // part gets a few steps too, so nothing is skipped outright
+    float part[kParts];
+    float wayPart = (s.y - s.x) / float(kParts), most = 0.0, total = 0.0;
+    for (int k = 0; k < kParts; ++k) {
+      vec3 p = o + d * (s.x + (float(k) + 0.5) * wayPart);
+      vec4 g = unpackGas(textureLod(gasVolume, p / box * 0.5 + 0.5, 3.5), kind);
+      part[k] = sqrt(max(g.r + g.g + g.b + g.a, 0.0));
+      // A young star's jets, in the thin gas along its axis
+      if (kind == GAS_CLOUD && dot(p.xz, p.xz) < 0.06) part[k] += 0.4;
+      most = max(most, part[k]);
+    }
+    for (int k = 0; k < kParts; ++k) { part[k] += 0.15 * most + 1e-3; total += part[k]; }
+    int at = 0;
+    float before = 0.0;
     vec3 own = cellHash(vec3(1.0, 5.0, 3.0), salt) * 8.0;
     float front = fract(time * 0.055 + seed) * 1.6;  // how far a magnetar's last flare's light has run
     const vec3 kCloud = vec3(0.80, 1.0, 1.20), kDust = vec3(0.80, 1.10, 1.50);
     for (int i = 0; i < steps; ++i) {
-      float t = s.x + (float(i) + jitter) * dt;
+      float share = (float(i) + jitter) / float(steps) * total;
+      for (int k = 0; k < kParts; ++k) {
+        if (at >= kParts - 1 || share < before + part[at]) break;
+        before += part[at];
+        ++at;
+      }
+      float t = s.x + (float(at) + (share - before) / part[at]) * wayPart;
+      float dt = total / (float(steps) * part[at]) * wayPart;
+      float level = max(log2(max(dt * 0.2, pixelTurn * t) * 80.0), 0.0);
       if (!passedMid && t > midAt) { passedMid = true; col += through * midLight; through *= midThrough; }
       if (!passedStar && t > near) { passedStar = true; col += through * star * point; }
       vec3 p = o + d * t;

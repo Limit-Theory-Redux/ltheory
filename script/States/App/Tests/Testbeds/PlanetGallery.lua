@@ -599,7 +599,7 @@ function PlanetGalleryTestbed:setBare(bare)
     self.bare = bare
     local post = RenderCoreSystem.postSettings
     self.postAsSet = self.postAsSet or {}
-    for _, name in ipairs({ "bloom", "vignette", "aberration" }) do
+    for _, name in ipairs({ "bloom", "streak", "vignette", "aberration" }) do
         local settings = post[name]
         if settings then
             if self.postAsSet[name] == nil then self.postAsSet[name] = settings.enable end

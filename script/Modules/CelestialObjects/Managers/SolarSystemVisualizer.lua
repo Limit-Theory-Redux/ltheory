@@ -228,8 +228,10 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
             if not entity:isValid() then return end
             local gas = Materials.StarGas:instance()
             PlanetMaterials.starGas(gas, look, volume, noise)
-            meshes[#meshes + 1] = { mesh = haloSphere(look.halo), material = gas }
-            renderCmp:setMeshes(meshes)
+            -- A list of its own: how far the star reaches, for culling, is worked out once a list
+            local withGas = { unpack(meshes) }
+            withGas[#withGas + 1] = { mesh = haloSphere(look.halo), material = gas }
+            renderCmp:setMeshes(withGas)
         end)
     end
 
