@@ -68,6 +68,8 @@ local Polities = {
     ledger = {},
     ---@type fun(systemId: integer)|nil told when the player's share first leads a system
     onPlayerLead = nil,
+    ---@type fun()|nil told when diplomacy stances or current-system ownership change
+    onHostilityChange = nil,
     ---@type table<string, number> share the player took from each polity lately (fading each round)
     taken = {},
     ---@type table<string, DiplomacyRelation> pairwise bilateral diplomacy keyed by canonical "a|b"
@@ -298,6 +300,7 @@ function Polities:claimForPlayer(systemId, share)
     end
     local fromTxt = prev and prev.id ~= PLAYER_POLITY_ID and (" from " .. prev.name) or ""
     self:say(string.format("%s now holds %s%s.", player.name, sysName, fromTxt), player.color, systemId, true)
+    if self.onHostilityChange then self.onHostilityChange() end
     return true
 end
 
@@ -766,6 +769,7 @@ function Polities:setStance(a, b, stance, truceUntil)
         truceUntil = stance == "truce" and truceUntil or nil,
         since = self.rounds,
     }
+    if self.onHostilityChange then self.onHostilityChange() end
 end
 
 --- Rounds remaining on an active truce between `a` and `b` (0 if none).
@@ -1047,6 +1051,7 @@ function Polities:updateDiplomacy(rng)
     for k in pairs(self.diplomacy) do keys[#keys + 1] = k end
     table.sort(keys)
 
+    local stanceChanged = false
     for _, key in ipairs(keys) do
         local aId, bId = key:match("^([^|]+)|(.+)$")
         ---@cast aId string|nil
@@ -1054,6 +1059,7 @@ function Polities:updateDiplomacy(rng)
         local pa, pb = aId and self.byId[aId] or nil, bId and self.byId[bId] or nil
         local rel = self.diplomacy[key]
         if aId and bId and pa and pb and rel then
+            local prevStance = rel.stance
             if rel.stance == "truce" then
                 if rel.truceUntil and self.rounds >= rel.truceUntil then
                     rel.stance = "rivalry"
@@ -1117,7 +1123,13 @@ function Polities:updateDiplomacy(rng)
                     end
                 end
             end
+            if rel.stance ~= prevStance then
+                stanceChanged = true
+            end
         end
+    end
+    if stanceChanged and self.onHostilityChange then
+        self.onHostilityChange()
     end
 end
 
@@ -1696,6 +1708,9 @@ function Polities:transfer(systemId, to)
         self:addExhaustion(from.id, dc.exhaustionTransferLoser)
     end
     self:say(headline, to.color, systemId)
+    if systemId == self.currentId and self.onHostilityChange then
+        self.onHostilityChange()
+    end
 end
 
 --- The strongest neighbour matching `filter` round a system, and the total

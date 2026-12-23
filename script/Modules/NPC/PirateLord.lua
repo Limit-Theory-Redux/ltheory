@@ -382,6 +382,7 @@ function PirateLord:seize(game, key, systemId, clan, label)
     require("Modules.NPC.Infamy"):add(c.storm.infamy)
     local dock = dockOf(game, key)
     if dock then dock.faction = Polities.PLAYER end
+    if game.refreshHostilities then game:refreshHostilities() end
     local clanName = Factions.name(clan)
     local sysName = game.galaxy and game.galaxy.systems[systemId] and game.galaxy.systems[systemId].name
         or ("system " .. tostring(systemId))

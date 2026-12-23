@@ -161,6 +161,9 @@ function Meridian:assignHostility()
         end
         FeedbackCue.emit("alert_chime")
     end
+    Polities.onHostilityChange = function()
+        self:refreshHostilities()
+    end
     Polities:generate(self.galaxy, assert(self.seed, "the galaxy is taken on after the game's seed is set") + 11,
         start and start.homeLevel or nil, self.currentSystemId or 1)
     for _, polity in ipairs(Polities.list) do

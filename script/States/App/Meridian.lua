@@ -868,23 +868,57 @@ function Meridian:onWantedChanged(systemId, old, new)
     end
 end
 
---- Who shoots whom, after a standing or the law changed.
+---@param team string
+---@return table<string, boolean>
+local function hostileTeamSet(team)
+    ---@type table<string, boolean>
+    local set = {}
+    for _, hostile in ipairs(Factions.hostileTeams(team)) do
+        set[hostile] = true
+    end
+    return set
+end
+
+--- Who shoots whom, after a standing, law, diplomacy, or ownership change.
 function Meridian:refreshHostilities()
     if self.npcs then self.npcs:refreshHostility() end
     if self.playerBattery then
-        ---@type table<string, boolean>
-        local set = {}
-        for _, team in ipairs(Factions.hostileTeams(Factions.Player)) do set[team] = true end
-        self.playerBattery.hostileTeams = set
+        self.playerBattery.hostileTeams = hostileTeamSet(Factions.Player)
     end
     -- The outposts' guns engage whom the player is hostile to
     for _, entry in ipairs(self.playerStationEntities or {}) do
         local battery = entry.defense and entry.defense.battery
         if battery then
-            ---@type table<string, boolean>
-            local set = {}
-            for _, team in ipairs(Factions.hostileTeams(Factions.Player)) do set[team] = true end
-            battery.hostileTeams = set
+            battery.hostileTeams = hostileTeamSet(Factions.Player)
+        end
+    end
+    ---@type table<Entity, StationDock>|nil
+    local dockByEntity = nil
+    local docks = self.npcs and self.npcs.places and self.npcs.places.docks
+    if docks then
+        dockByEntity = {}
+        for _, dock in ipairs(docks) do
+            if dock.entity then
+                dockByEntity[dock.entity] = dock
+            end
+        end
+    end
+    for index, station in ipairs(self.stations or {}) do
+        if station and station:isValid() then
+            local team = self:resolveStationTeam(station, index)
+            local targetable = station:get(ConstructComponents.Targetable)
+            if targetable then
+                targetable:setTeam(team)
+            end
+            local battery = station.weaponBattery
+            if battery then
+                battery.team = team
+                battery.hostileTeams = hostileTeamSet(team)
+            end
+            local dock = dockByEntity and dockByEntity[station] or nil
+            if dock then
+                dock.faction = (team == Factions.Player) and Polities.PLAYER or team
+            end
         end
     end
 end
