@@ -63,16 +63,17 @@ docker build .
 python3 tools/ci/run_lua_tests.py
 python3 tools/headless-coverage.py --min-coverage 40.0
 luajit tools/code-check.lua
-luacheck script tools --config .luacheckrc --no-color --codes
+luacheck script tools engine/lib/phx/script/ffi_ext --config .luacheckrc --no-color --codes
 python3 tools/ci/lua_check.py --mode all --checklevel Warning --skip-luacheck
 python3 tools/ci/config_check.py
 python3 tools/ci/resource_check.py
 python3 tools/ci/save_schema.py
 ```
-Omit `--skip-luacheck` on `tools/ci/lua_check.py` to run `luacheck` and `lua-language-server` concurrently in a single command (pass `--skip-luacheck` when running `luacheck` separately or when `luacheck` is not installed locally). To match pull-request CI—checking all diagnostics repository-wide while scoping the `no-unknown` ratchet to changed Lua files—pass `--no-unknown-scope changed` (optionally with `--base-ref <ref>`):
+Omit `--skip-luacheck` on `tools/ci/lua_check.py` to run `luacheck` and `lua-language-server` concurrently in a single command (pass `--skip-luacheck` when running `luacheck` separately or when `luacheck` is not installed locally). With `--mode all`, `--no-unknown-scope` defaults to `all`, matching pull-request CI and `.githooks/pre-push`:
 ```bash
-python3 tools/ci/lua_check.py --mode all --no-unknown-scope changed --checklevel Warning
+python3 tools/ci/lua_check.py --mode all --checklevel Warning
 ```
+Pass `--no-unknown-scope changed` (optionally with `--base-ref <ref>`) only for faster local iteration or manual `workflow_dispatch` runs.
 To run the optional 30-iteration save-worker latency benchmark locally, pass `--bench`:
 ```bash
 luajit tools/save-worker-test.lua --bench

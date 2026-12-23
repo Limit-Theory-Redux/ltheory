@@ -1524,11 +1524,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.mode == "all" and no_unknown_scope == "changed":
         assert no_unknown_target_set is not None
         if no_unknown_target_set:
-            print(f"Scoping no-unknown ratchet to {len(no_unknown_target_set)} changed Lua file(s):")
+            print(f"Scoping no-unknown check to {len(no_unknown_target_set)} changed Lua file(s):")
             for f in sorted(no_unknown_target_set):
                 print(f"  - {f}")
         else:
-            print("Scoping no-unknown ratchet to 0 changed Lua file(s).")
+            print("Scoping no-unknown check to 0 changed Lua file(s).")
 
     luals_bin: str | None = None
     if not args.skip_luals:
