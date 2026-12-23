@@ -1,0 +1,16 @@
+# rendering/auto-exposure
+
+| Picture | Taken | Game commit | Changes since | PR |
+|---|---|---|---|---|
+| [12-star-veryclose.jpg](12-star-veryclose.jpg)<br><img src="12-star-veryclose.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [11-night-side-orbit.jpg](11-night-side-orbit.jpg)<br><img src="11-night-side-orbit.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [10-terminator-orbit.jpg](10-terminator-orbit.jpg)<br><img src="10-terminator-orbit.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [09-terminator-400km.jpg](09-terminator-400km.jpg)<br><img src="09-terminator-400km.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [08-planet-night-ground.jpg](08-planet-night-ground.jpg)<br><img src="08-planet-night-ground.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [07-planet-night-2m.jpg](07-planet-night-2m.jpg)<br><img src="07-planet-night-2m.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [06-planet-twilight-2m.jpg](06-planet-twilight-2m.jpg)<br><img src="06-planet-twilight-2m.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [05-planet-day-2m.jpg](05-planet-day-2m.jpg)<br><img src="05-planet-day-2m.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [04-planet-day-orbit.jpg](04-planet-day-orbit.jpg)<br><img src="04-planet-day-orbit.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [03-combat.jpg](03-combat.jpg)<br><img src="03-combat.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [02-station.jpg](02-station.jpg)<br><img src="02-station.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [01-space-fighter.jpg](01-space-fighter.jpg)<br><img src="01-space-fighter.jpg" width="360"> | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 28 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
