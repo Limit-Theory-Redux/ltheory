@@ -10,11 +10,11 @@
 --- `frac` is how far down the list is scrolled (0 the top, 1 the bottom),
 --- `shown` the share of the list in view (0..1).
 ---@class (exact) ScrollBar
----@field drag fun(id: string, x: number, y: number, w: number, h: number, frac: number, shown: number): number|nil
+---@field drag fun(id: string, x: number, y: number, w: number, h: number, frac: number, shown: number, across?: boolean|nil): number|nil
 ---@field dragging fun(id: string): boolean
 ---@field hovered fun(id: string): boolean
 ---@field anyHovered fun(): boolean
----@field draw fun(width: number, height: number, frac: number, shown: number, bright?: boolean|nil, hover?: boolean|nil)
+---@field draw fun(width: number, height: number, frac: number, shown: number, bright?: boolean|nil, hover?: boolean|nil, across?: boolean|nil)
 local ScrollBar = {}
 
 local Motion = require("UI.HmGui.Components.Motion")
@@ -71,12 +71,16 @@ end
 ---@param h number
 ---@param frac number
 ---@param shown number
+---@param across boolean|nil the bar lies along the bottom of a row, and moves it sideways
 ---@return number|nil
-function ScrollBar.drag(id, x, y, w, h, frac, shown)
+function ScrollBar.drag(id, x, y, w, h, frac, shown, across)
     local mouse = Input:mouse()
     local m = mouse:position()
-    local thumb = thumbLength(h, shown)
-    local travel = h - thumb
+    -- How far along the track the mouse and the track's start are
+    local at, start, long = m.y, y, h
+    if across then at, start, long = m.x, x, w end
+    local thumb = thumbLength(long, shown)
+    local travel = long - thumb
     if travel <= 0 then
         held[id] = nil
         return nil
@@ -89,13 +93,13 @@ function ScrollBar.drag(id, x, y, w, h, frac, shown)
     if held[id] == nil then
         if not mouse:isPressed(MouseControl.Left) then return nil end
         if not inside then return nil end
-        local top = y + travel * math.max(0, math.min(1, frac))
-        held[id] = (m.y >= top and m.y <= top + thumb) and (m.y - top) or thumb / 2
+        local top = start + travel * math.max(0, math.min(1, frac))
+        held[id] = (at >= top and at <= top + thumb) and (at - top) or thumb / 2
     elseif not mouse:isDown(MouseControl.Left) then
         held[id] = nil
         return nil
     end
-    return math.max(0, math.min(1, (m.y - y - held[id]) / travel))
+    return math.max(0, math.min(1, (at - start - held[id]) / travel))
 end
 
 --- Whether the bar `id` is being dragged.
@@ -130,18 +134,21 @@ end
 ---@param shown number
 ---@param bright boolean|nil the thumb lit (held)
 ---@param hover boolean|nil the mouse on it: the track and thumb brighter
-function ScrollBar.draw(width, height, frac, shown, bright, hover)
+---@param across boolean|nil lying down: the thumb runs left to right
+function ScrollBar.draw(width, height, frac, shown, bright, hover, across)
     ensureColors()
-    local thumb = thumbLength(height, shown)
-    local top = math.floor((height - thumb) * math.max(0, math.min(1, frac)) + 0.5)
+    local long = across and width or height
+    local thumb = thumbLength(long, shown)
+    local top = math.floor((long - thumb) * math.max(0, math.min(1, frac)) + 0.5)
     Gui:beginStackContainer()
     Gui:setFixedSize(width, height)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
+    Gui:setAlignment(across and AlignHorizontal.Left or AlignHorizontal.Right,
+        across and AlignVertical.Bottom or AlignVertical.Top)
     Gui:setBackgroundColor((hover and TRACK_HOVER or TRACK) --[[@as Color]])
     Gui:beginStackContainer()
-    Gui:setFixedSize(width, thumb)
+    Gui:setFixedSize(across and thumb or width, across and height or thumb)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-    Gui:setMarginEx(0, top, 0, 0)
+    Gui:setMarginEx(across and top or 0, across and 0 or top, 0, 0)
     Gui:setBackgroundColor((bright and THUMB_HELD or (hover and THUMB_HOVER or THUMB)) --[[@as Color]])
     Gui:endContainer()
     Gui:endContainer()

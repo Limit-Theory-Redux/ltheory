@@ -3,8 +3,8 @@
 --- it is done to: the key in a keycap box, then what it does, and a second
 --- line where there is more to say (the destination's danger, a refusal).
 ---
---- What is held rather than tapped (a jump) has a ring round its key that
---- fills while F is down.
+--- What is held rather than tapped (a jump) has its key fill up while F
+--- is down.
 ---
 --- Off the screen or behind the camera, the prompt sits low in the middle of
 --- the view instead, so it is never lost.
@@ -24,7 +24,7 @@ local TEXT = { 0.89, 0.91, 0.93 }
 local DIM = { 0.58, 0.62, 0.67 }
 local CAP_EDGE = { 0.89, 0.91, 0.93 }
 local CAP_FILL = { 0.03, 0.04, 0.055 }
-local RING = { 0.25, 0.82, 0.75 }
+local HELD = { 0.25, 0.82, 0.75 }
 
 ---@param size number
 ---@param s number
@@ -67,13 +67,18 @@ end
 ---@param y number
 ---@param s number
 ---@param alpha number
+---@param held number|nil how far it is held, 0..1: it fills up from the bottom
 ---@return number
-function InteractPrompt.keycap(key, x, y, s, alpha)
+function InteractPrompt.keycap(key, x, y, s, alpha, held)
     local size = px(12, s)
     local capH = math.floor(20 * s + 0.5)
     local capW = math.max(capH, math.floor(measure(MONO, key, size) + 12 * s + 0.5))
     local top = math.floor(y - capH / 2 + 0.5)
     DrawEx.SimpleRect(x, top, capW, capH, Color(CAP_FILL[1], CAP_FILL[2], CAP_FILL[3], 0.72 * alpha))
+    if held and held > 0 then
+        local h = (capH - 2) * math.min(1, held)
+        DrawEx.SimpleRect(x + 1, top + capH - 1 - h, capW - 2, h, Color(HELD[1], HELD[2], HELD[3], 0.45 * alpha))
+    end
     DrawEx.SimpleBorder(1, x, top, capW, capH, Color(CAP_EDGE[1], CAP_EDGE[2], CAP_EDGE[3], 0.55 * alpha))
     -- The key's bottom edge a little heavier, as a cap has
     DrawEx.SimpleRect(x + 1, top + capH - 2, capW - 2, 1, Color(CAP_EDGE[1], CAP_EDGE[2], CAP_EDGE[3], 0.25 * alpha))
@@ -116,18 +121,8 @@ function InteractPrompt.draw(game, w, h)
     DrawEx.SimpleRect(left - 8 * s, y - lineH / 2 - 5 * s, total + 16 * s, rows * lineH + 10 * s,
         Color(0.02, 0.03, 0.04, 0.35 * alpha))
 
-    InteractPrompt.keycap(it.key, left, y, s, alpha)
-    if it.hold then
-        -- the hold ring round the key: its track, and how far F is held,
-        -- growing from the top both ways
-        local r = math.max(capW, 20 * s) * 0.5 + 6 * s
-        local mx = left + capW / 2
-        DrawEx.Wedge(mx, y, r - 1.5 * s, r, 0.25, 1.0, Color(1, 1, 1, 1), 0.10 * alpha)
-        local held = (game.interactHold or 0) / Config.ui.general.holdToConfirm
-        if held > 0 then
-            DrawEx.Wedge(mx, y, r - 2 * s, r, 0.25, math.min(1, held), Color(RING[1], RING[2], RING[3], 1), 0.9 * alpha)
-        end
-    end
+    InteractPrompt.keycap(it.key, left, y, s, alpha,
+        it.hold and (game.interactHold or 0) / Config.ui.general.holdToConfirm or nil)
     local tx = left + capW + gap
     local c = (it.enabled == false and it.kind ~= "spooling") and DIM or TEXT
     DrawEx.TextAlpha(FONT, it.label, labelSize, tx, y - lineH / 2, labelW + 4, lineH,

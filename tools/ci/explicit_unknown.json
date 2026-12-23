@@ -61,7 +61,6 @@
     "script/UI/HmGui/Components/MainMenu/MenuWidgets/Common.lua": 5,
     "script/UI/HmGui/UICore/ComponentFactory.lua": 3,
     "script/UI/HmGui/Views/Gameplay/ActionBarPanel.lua": 1,
-    "script/UI/HmGui/Views/Gameplay/StationTabs/Fitting.lua": 1,
     "script/UI/HmGui/Views/Gameplay/StationTabs/Logistics.lua": 1,
     "script/UI/HmGui/Views/Gameplay/StationTabs/Nearby.lua": 2,
     "script/UI/HmGui/Views/Gameplay/WeaponsPanel.lua": 1,

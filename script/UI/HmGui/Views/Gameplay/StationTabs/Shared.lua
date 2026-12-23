@@ -54,6 +54,16 @@ local Shared = {
     UIJuice = UIJuice,
 }
 
+---@class (exact) StationFittingState
+---@field slot? string the slot being changed
+---@field pick? integer the part being weighed up for it (a fitting's id)
+---@field saved boolean the saved fits show in place of the parts
+---@field presetName string
+---@field history FittingChange[] what undo steps back through
+
+---@type StationFittingState
+local fitting = { saved = false, presetName = "", history = {} }
+
 -- What each tab has picked, kept while the screen is open
 Shared.state = {
     storage = {
@@ -74,10 +84,7 @@ Shared.state = {
         shoppingOnly = false,
         topSection = nil --[[@as string|nil]],
     },
-    fitting = {
-        slot = nil --[[@as string|integer|nil]],
-        filter = "slot",
-    },
+    fitting = fitting,
     bounty = { index = 1 },
     contracts = { index = 1 },
     cartographics = { index = 1, offerIndex = 1, filter = "unsubmitted", focus = "ledger" },

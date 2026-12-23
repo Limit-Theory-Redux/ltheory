@@ -185,6 +185,93 @@ do
 end
 
 --------------------------------------------------------------------------------
+-- 1b. The Refit tab's preview: what a swap would come to, before it is made
+--------------------------------------------------------------------------------
+print("Test 1b: refit preview matches the refit, and reads right")
+do
+    local FitPreview = require("UI.HmGui.Views.Gameplay.StationTabs.FitPreview")
+    local HullOutline = require("Shared.Gen.Models.HullOutline")
+    local gun = findFitting(function(def) return def:isWeapon() and not def:isTool() and def.sizeClass == "s" end)
+    ---@type FittingDefinition[]
+    local modules = {}
+    for _, def in ipairs(Fittings:getAll()) do
+        if def.slot == FittingDefinition.Slot.Module and (def.moduleClass or "S") == "S" and def.effects then
+            modules[#modules + 1] = def
+        end
+    end
+    check(gun ~= nil and #modules > 2, "found a gun and small modules to preview")
+    if gun then
+        local ship = env.makeMockShip({
+            name = "PreviewShip", hullClass = "S", moduleSlots = 2, health = 500, shield = 200, shieldRegen = 8, armor = 25,
+            mounts = { { mountId = "bow_s", sizeClass = "s", weaponId = tostring(gun.weaponId) } },
+        })
+        local store = EconomyComponents.Stock(100000)
+        for _, def in ipairs(modules) do store:add(def.itemId, 2) end
+        ShipFittingSystem:fitModule(ship, store, 1, modules[1])
+        local loadout = assert(ship:get(ConstructComponents.Loadout))
+        local same = true
+        for _, def in ipairs(modules) do
+            local parts = loadout:listAll()
+            for i = #parts, 1, -1 do if parts[i] == loadout:getModule(2) then table.remove(parts, i) break end end
+            parts[#parts + 1] = def
+            local trial = ShipFittingSystem:computeStats(ship, parts)
+            check(ShipFittingSystem:fitModule(ship, store, 2, def), "fitted " .. def.displayName)
+            for stat, value in pairs(ShipFittingSystem:computeStats(ship)) do
+                if not approx(trial[stat] or 0, value) then same = false end
+            end
+        end
+        check(same, "a previewed fit comes to what fitting it does, for every small module")
+
+        local base = ShipFittingSystem:computeStats(ship, {})
+        local none = FitPreview.figures(base, {}, 500)
+        local armed = FitPreview.figures(base, { gun, gun }, 500)
+        check(none.dps == 0 and none.range == 0 and none.tracking == 0, "no guns: no DPS, range or tracking")
+        check(armed.dps > 0 and approx(armed.dps, 2 * FitPreview.figures(base, { gun }, 500).dps), "two guns: twice the DPS")
+        check(armed.cargo == 500, "the hold is what it was given")
+    end
+
+    ---@param key string
+    ---@param before number
+    ---@param after number
+    ---@return FitRow|nil
+    local function row(key, before, after)
+        for _, f in ipairs(FitPreview.FIGURES) do
+            if f.key == key then return FitPreview.row(f, before, after) end
+        end
+        return nil
+    end
+    local up, down, still = row("maxShield", 1000, 1250), row("thrust", 1, 0.94), row("armor", 5, 5)
+    check(up ~= nil and up.sign == 1 and up.change == "+25%" and up.after == "1,250", "a gain reads +25%")
+    check(down ~= nil and down.sign == -1 and down.change == "-6%", "a loss reads -6%")
+    check(still ~= nil and still.sign == 0 and still.change == "", "no change says nothing")
+    local fresh, resist = row("dps", 0, 72), row("shieldResist", 0.1, 0.15)
+    check(fresh ~= nil and fresh.change == "new", "a figure up from nothing reads new")
+    check(resist ~= nil and resist.change == "+5 pts", "a share changes in points")
+    check(FittingDefinition.percentChange(0.94) == -6 and FittingDefinition.percentChange(1.25) == 25
+        and FittingDefinition.percentChange(0.70) == -30, "a scale's percentage is rounded, not one too many")
+
+    local zero = FitPreview.figures({}, {}, 0)
+    ---@type table<string, number>
+    local other = {}
+    for k, v in pairs(zero) do other[k] = v end
+    zero.maxShield, zero.maxHealth, zero.armor, zero.shieldRegen, zero.thrust = 100, 100, 100, 100, 1
+    other.maxShield, other.maxHealth, other.armor, other.shieldRegen, other.thrust = 110, 150, 120, 130, 0.5
+    local gains, costs = FitPreview.changes(zero, other, 3)
+    check(#gains == 3 and gains[1].label == "Hull Integrity" and gains[3].label == "Armor", "the three biggest gains, biggest first")
+    check(#costs == 1 and costs[1].label == "Thrust", "and the costs apart from them")
+
+    -- A 2 x 10 box with a 6-wide tail from z = 5 on
+    ---@type table<integer, number>
+    local xs = { [0] = -1, 1, 1, -1, -3, 3, 3, -3 }
+    ---@type table<integer, number>
+    local zs = { [0] = -5, -5, 5, 5, 5, 5, 10, 10 }
+    local plan = HullOutline.plan(xs, zs, { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 }, 15)
+    check(plan ~= nil and plan.length == 15 and plan.bow == -5 and plan.halfBeam == 3, "hull plan takes the hull's length and beam")
+    check(plan ~= nil and approx(plan.halfWidths[2], 1) and approx(plan.halfWidths[14], 3), "hull plan is narrow at the bow, wide at the tail")
+    check(HullOutline.plan({}, {}, {}, 10) == nil, "a mesh with nothing in it has no plan")
+end
+
+--------------------------------------------------------------------------------
 -- 2. PlayerFleet: commissioning, parking, switching, strip, decommission, restore
 --------------------------------------------------------------------------------
 print("Test 2: PlayerFleet commissioning, parking, switching, and restore flows")

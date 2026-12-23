@@ -1534,7 +1534,7 @@ function Meridian:onInput(data)
     end
 
     -- F: whatever is in reach (Meridian:interaction; its prompt is pinned on
-    -- it). A jump is held for a moment, not tapped (its prompt's ring fills).
+    -- it). A jump is held for a moment, not tapped (its prompt's key fills up).
     local fDown = GeneralActions.Interact:isDown()
     if not fDown then self.interactHold, self.interactHeld = nil, nil end
     if self:isTravelGame() and not self:isMapOpen() then

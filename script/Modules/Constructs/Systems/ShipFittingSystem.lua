@@ -55,8 +55,9 @@ end
 
 --- What the hull and everything on it come to.
 ---@param ship Entity
+---@param parts? FittingDefinition[] what to work out in place of what is fitted (a refit being weighed up)
 ---@return table<string, number> stats
-function ShipFittingSystem:computeStats(ship)
+function ShipFittingSystem:computeStats(ship, parts)
     local loadout = ship:get(ConstructComponents.Loadout)
     if not loadout then return {} end
     local base = baseStats(ship, loadout)
@@ -95,7 +96,7 @@ function ShipFittingSystem:computeStats(ship)
     local addPos = {} ---@type table<string, number[]>
     local scalePos = {} ---@type table<string, number[]>
 
-    local fitted = loadout:listAll()
+    local fitted = parts or loadout:listAll()
     for _, def in ipairs(fitted) do
         local addEffects = def.effects and def.effects.add
         if addEffects then

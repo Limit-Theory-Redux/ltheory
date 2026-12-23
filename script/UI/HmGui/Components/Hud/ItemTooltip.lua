@@ -9,12 +9,28 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local TooltipFrame = require("UI.HmGui.Components.Hud.TooltipFrame")
 local C = E.color
 
+---@class (exact) ItemCardBand
+---@field label string
+---@field fill Color
+---@field ink Color
+
+---@class (exact) ItemCardOpts
+---@field scale number screen pixels to a design pixel
+---@field width number design pixels
+---@field height number design pixels
+---@field fill Color
+---@field border Color
+---@field count? integer how many there are, shown on the picture when more than one
+---@field note? string a line under the attributes
+---@field band? ItemCardBand a bar along the bottom: what state the card is in
+
 ---@class (exact) ItemTooltip
 ---@field linkHeldMouse fun(): boolean
 ---@field hover fun(itemOrId: ItemRef|nil)
 ---@field link fun(itemOrId: ItemRef|nil, opts?: { font?: string, size?: integer, maxChars?: integer, width?: number, brackets?: boolean }|nil)
 ---@field renderTextWithLinks fun(text: string, fontName?: string|nil, size?: integer|nil, baseColor?: Color|nil)
 ---@field openOnMarket fun(item: ItemDefinition)
+---@field card fun(target: ItemRef, opts: ItemCardOpts): boolean
 ---@field renderOverlay fun()
 local ItemTooltip = {}
 
@@ -366,6 +382,231 @@ local function textLines(lines, font, color)
     Gui:endContainer()
 end
 
+--- The head of the card, washed in the tier's colour: the item's picture,
+--- its name and group beside it, and the tier tag on the corner above them.
+---@param target ItemRef
+---@param L ItemTooltipLayout
+---@param style ItemTierStyle
+---@param cardW number
+---@param headW number
+---@param s number
+---@param count? integer how many there are, on the picture when more than one
+local function header(target, L, style, cardW, headW, s, count)
+    local nameFont = TooltipFrame.font(NAME_SIZE, NAME_WEIGHT, s)
+    local tagFont = TooltipFrame.font(TAG_SIZE, TAG_WEIGHT, s)
+    local smallFont = TooltipFrame.font(SMALL_SIZE, SMALL_WEIGHT, s)
+    local valueFont = TooltipFrame.font(SMALL_SIZE, VALUE_WEIGHT, s)
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(cardW - 3)
+    Gui:setClipping(true)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedWidth(cardW - 3)
+    Gui:setPadding(11, 8)
+    Gui:setSpacing(9)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setBackgroundColor(style.headerTint)
+
+    local item = ItemTiers.resolveItem(target)
+    local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
+    Gui:beginStackContainer()
+    Gui:setFixedSize(ICON, ICON)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(style.border)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    local tex = StationFrame.itemTexture(item)
+    if tex then
+        Gui:image(tex)
+        Gui:setFixedSize(ICON - 2, ICON - 2)
+    else
+        require("UI.HmGui.Components.LineIcon").draw(StationFrame.iconKind(item), ICON - 12, style.color)
+    end
+    if count and count > 1 then
+        Gui:beginStackContainer()
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Bottom)
+        Gui:setPadding(3, 0)
+        Gui:setBackgroundColor(CARD_BG)
+        Gui:text("×" .. count, smallFont, DESC_COL)
+        Gui:endContainer()
+    end
+    Gui:endContainer()
+
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(headW)
+    Gui:setSpacing(3)
+
+    -- Row 1: Item Name
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(headW)
+    Gui:setClipping(true)
+    Gui:text(L.name, nameFont, style.color)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+
+    -- Row 2: Group + optional Slot/Class Badge
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(headW)
+    Gui:setClipping(true)
+    Gui:text(L.group, smallFont, LABEL_COL)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    if L.badge then
+        Gui:text(L.badge, valueFont, LABEL_COL)
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    end
+    Gui:endContainer()
+
+    Gui:endContainer() -- name and group
+    Gui:endContainer() -- picture and text
+
+    -- Tier tag: a solid block in the tier colour, its lower-left edge cut
+    -- on a slant (strips stepping down to it). The fade, past its edge, is for
+    -- having no shadow: the strips' would add up to a black box.
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    for i = 1, TAG_SLANT do
+        Gui:beginStackContainer()
+        Gui:setFixedSize(1, L.tagH * i / (TAG_SLANT + 1))
+        Gui:setBackgroundColor(style.color)
+        Gui:setBackgroundFade("left", L.tagW, 0)
+        Gui:endContainer()
+    end
+    Gui:beginStackContainer()
+    Gui:setPadding(TAG_PAD_X, TAG_PAD_Y)
+    Gui:setBackgroundColor(style.color)
+    Gui:setBackgroundFade("left", L.tagW, 0)
+    Gui:text(L.tag, tagFont, CARD_BG)
+    Gui:endContainer()
+    Gui:endContainer()
+    Gui:endContainer() -- header
+end
+
+--- One attribute: its label on the left, its value on the right (or on a
+--- line of its own under it, when it is too long).
+---@param row ItemTooltipStatRow
+---@param innerW number
+---@param s number
+local function statRow(row, innerW, s)
+    local smallFont = TooltipFrame.font(SMALL_SIZE, SMALL_WEIGHT, s)
+    local valueFont = TooltipFrame.font(SMALL_SIZE, VALUE_WEIGHT, s)
+    local vCol = row.tone == "good" and GOOD_COL or (row.tone == "warn" and WARN_COL or VALUE_COL)
+    if row.below then
+        Gui:beginVerticalContainer()
+        Gui:setFixedWidth(innerW)
+        Gui:setSpacing(0)
+        Gui:text(row.label, smallFont, LABEL_COL)
+        Gui:text(row.below, valueFont, vCol)
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:endContainer()
+    else
+        Gui:beginStackContainer()
+        Gui:setFixedWidth(innerW)
+        Gui:text(row.label, smallFont, LABEL_COL)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:text(row.value, valueFont, vCol)
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:endContainer()
+    end
+end
+
+--- The active ability's callout.
+---@param ability string[]
+---@param innerW number
+---@param s number
+local function abilityBox(ability, innerW, s)
+    local abilFont = TooltipFrame.font(SMALL_SIZE, ABIL_WEIGHT, s)
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(innerW)
+    Gui:setPadding(7, 5)
+    Gui:setBackgroundColor(ABIL_BG)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(ABIL_BORDER)
+    textLines(ability, abilFont, ABIL_TEXT)
+    Gui:endContainer()
+end
+
+local BAND_H = 24 -- a card's bar along the bottom
+local CARD_PAD = 7
+
+--- An item as a card on a page: the tooltip's head and attributes, without
+--- its description and footer, at a fixed size so a row of them lines up.
+--- Attributes that don't fit are left for the tooltip, which then shows on
+--- hover. Returns whether the mouse is over it.
+---@param target ItemRef
+---@param opts ItemCardOpts
+---@return boolean hover
+function ItemTooltip.card(target, opts)
+    local s, cardW = opts.scale, opts.width
+    local data = ItemTiers.describe(target)
+    Gui:beginStackContainer()
+    Gui:setScale(s)
+    Gui:setFixedSize(cardW, opts.height)
+    Gui:setClipping(true)
+    Gui:setBackgroundColor(opts.fill)
+    local hover = Gui:isMouseOver(FocusType.Mouse)
+    if data then
+        local style = data.style
+        local innerW = cardW - 27
+        local headW = innerW - ICON - 9
+        local L = layout(data, style, s, innerW, headW)
+        Gui:beginStackContainer()
+        Gui:setFixedWidth(5)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
+        Gui:setBackgroundColor(style.color)
+        Gui:endContainer()
+
+        Gui:beginVerticalContainer()
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
+        Gui:setFixedWidth(cardW - 5)
+        header(target, L, style, cardW - 2, headW, s, opts.count)
+        Gui:beginVerticalContainer()
+        Gui:setFixedWidth(cardW - 5)
+        Gui:setPadding(11, CARD_PAD)
+        Gui:setSpacing(3)
+        -- Room for the attributes, down to the bar
+        local smallFont = TooltipFrame.font(SMALL_SIZE, SMALL_WEIGHT, s)
+        local line = math.max(TooltipFrame.lineHeight(smallFont),
+            TooltipFrame.lineHeight(TooltipFrame.font(SMALL_SIZE, VALUE_WEIGHT, s)))
+        local nameH = TooltipFrame.lineHeight(TooltipFrame.font(NAME_SIZE, NAME_WEIGHT, s))
+        local room = opts.height - 16 - math.max(ICON, nameH + 3 + line) - 2 * CARD_PAD - BAND_H - 2
+        if L.ability then room = room - (#L.ability * line + 13) end
+        if opts.note then room = room - (line + 3) end
+        local cut = false
+        for _, row in ipairs(L.stats) do
+            local h = row.below and 2 * line or line
+            if room < h then
+                cut = true
+                break
+            end
+            room = room - h - 3
+            statRow(row, innerW, s)
+        end
+        if L.ability then abilityBox(L.ability, innerW, s) end
+        if opts.note then Gui:text(E.truncate(opts.note, smallFont, innerW), smallFont, C.gold) end
+        Gui:endContainer()
+        Gui:endContainer()
+        if cut and hover then ItemTooltip.hover(target) end
+    end
+    local band = opts.band
+    if band then
+        Gui:beginStackContainer()
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
+        Gui:setFixedHeight(BAND_H)
+        Gui:setPadding(12, 0)
+        Gui:setBackgroundColor(band.fill)
+        Gui:text(band.label, TooltipFrame.font(SMALL_SIZE, VALUE_WEIGHT, s), band.ink)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:endContainer()
+    end
+    -- The border last, over the stripe and the bar
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setBorderWidth(2)
+    Gui:setBorderColor(opts.border)
+    Gui:endContainer()
+    Gui:endContainer()
+    return hover
+end
+
 --- Render the floating Meridian Hybrid item tooltip right beside the mouse cursor
 --- if any `[Item]` link or item row was hovered this frame. Uses `beginLayerAtPos`
 --- so positioning is in exact window pixels (never drifted by parent layout or scale)
@@ -436,11 +677,8 @@ function ItemTooltip.renderOverlay()
     })
     if not opened then return end
 
-    local nameFont = TooltipFrame.font(NAME_SIZE, NAME_WEIGHT, s)
-    local tagFont = TooltipFrame.font(TAG_SIZE, TAG_WEIGHT, s)
     local smallFont = TooltipFrame.font(SMALL_SIZE, SMALL_WEIGHT, s)
     local valueFont = TooltipFrame.font(SMALL_SIZE, VALUE_WEIGHT, s)
-    local abilFont = TooltipFrame.font(SMALL_SIZE, ABIL_WEIGHT, s)
 
     -- 3 px tier-colored left accent stripe
     Gui:beginStackContainer()
@@ -453,79 +691,7 @@ function ItemTooltip.renderOverlay()
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(cardW - 3)
 
-    -- Header band with tier-tinted wash: the item's picture, then its name
-    -- and group beside it, and the tier tag on the corner above them
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(cardW - 3)
-    Gui:setClipping(true)
-    Gui:beginHorizontalContainer()
-    Gui:setFixedWidth(cardW - 3)
-    Gui:setPadding(11, 8)
-    Gui:setSpacing(9)
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setBackgroundColor(style.headerTint)
-
-    local item = ItemTiers.resolveItem(target)
-    local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
-    Gui:beginStackContainer()
-    Gui:setFixedSize(ICON, ICON)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(style.border)
-    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    local tex = StationFrame.itemTexture(item)
-    if tex then
-        Gui:image(tex)
-        Gui:setFixedSize(ICON - 2, ICON - 2)
-    else
-        require("UI.HmGui.Components.LineIcon").draw(StationFrame.iconKind(item), ICON - 12, style.color)
-    end
-    Gui:endContainer()
-
-    Gui:beginVerticalContainer()
-    Gui:setFixedWidth(headW)
-    Gui:setSpacing(3)
-
-    -- Row 1: Item Name
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(headW)
-    Gui:setClipping(true)
-    Gui:text(L.name, nameFont, style.color)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:endContainer()
-
-    -- Row 2: Group + optional Slot/Class Badge
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(headW)
-    Gui:setClipping(true)
-    Gui:text(L.group, smallFont, LABEL_COL)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    if L.badge then
-        Gui:text(L.badge, valueFont, LABEL_COL)
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    end
-    Gui:endContainer()
-
-    Gui:endContainer() -- name and group
-    Gui:endContainer() -- picture and text
-
-    -- Tier tag: a solid block in the tier colour, its lower-left edge cut
-    -- on a slant (strips stepping down to it)
-    Gui:beginHorizontalContainer()
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
-    for i = 1, TAG_SLANT do
-        Gui:beginStackContainer()
-        Gui:setFixedSize(1, L.tagH * i / (TAG_SLANT + 1))
-        Gui:setBackgroundColor(style.color)
-        Gui:endContainer()
-    end
-    Gui:beginStackContainer()
-    Gui:setPadding(TAG_PAD_X, TAG_PAD_Y)
-    Gui:setBackgroundColor(style.color)
-    Gui:text(L.tag, tagFont, CARD_BG)
-    Gui:endContainer()
-    Gui:endContainer()
-    Gui:endContainer() -- header
+    header(target, L, style, cardW, headW, s)
 
     -- Divider
     Gui:beginStackContainer()
@@ -540,40 +706,8 @@ function ItemTooltip.renderOverlay()
     Gui:setSpacing(5)
     Gui:setClipping(true)
 
-    -- Stats
-    for _, row in ipairs(L.stats) do
-        local vCol = row.tone == "good" and GOOD_COL or (row.tone == "warn" and WARN_COL or VALUE_COL)
-        if row.below then
-            Gui:beginVerticalContainer()
-            Gui:setFixedWidth(innerW)
-            Gui:setSpacing(0)
-            Gui:text(row.label, smallFont, LABEL_COL)
-            Gui:text(row.below, valueFont, vCol)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            Gui:endContainer()
-        else
-            Gui:beginStackContainer()
-            Gui:setFixedWidth(innerW)
-            Gui:text(row.label, smallFont, LABEL_COL)
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:text(row.value, valueFont, vCol)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            Gui:endContainer()
-        end
-    end
-
-    -- Active ability callout
-    local ability = L.ability
-    if ability then
-        Gui:beginStackContainer()
-        Gui:setFixedWidth(innerW)
-        Gui:setPadding(7, 5)
-        Gui:setBackgroundColor(ABIL_BG)
-        Gui:setBorderWidth(1)
-        Gui:setBorderColor(ABIL_BORDER)
-        textLines(ability, abilFont, ABIL_TEXT)
-        Gui:endContainer()
-    end
+    for _, row in ipairs(L.stats) do statRow(row, innerW, s) end
+    if L.ability then abilityBox(L.ability, innerW, s) end
 
     -- Description
     local description = L.description

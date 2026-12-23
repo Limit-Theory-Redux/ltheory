@@ -501,7 +501,7 @@ like anything else, and the whole of the above economy is what supplies them.
 | Working a fit out and applying it | `script/Modules/Constructs/Systems/ShipFittingSystem.lua` |
 | Modules that fire on a key | `script/Modules/Constructs/Systems/AbilitySystem.lua` |
 | The ships the player owns, and their fits | `Modules/Constructs/Managers/PlayerFleet.lua` |
-| The screen you refit on | `script/UI/HmGui/Views/Gameplay/Station.lua` (the Refit tab) |
+| The screen you refit on | `script/UI/HmGui/Views/Gameplay/Station.lua` (the Fitting tab: `StationTabs/Fitting.lua`) |
 
 **A hull** is defined in **`res/data/hulls.toml`** and loaded by
 `script/Shared/Definitions/HullDefs.lua` into `Shared/Registries/Hulls.lua`. Rather than copying
@@ -561,9 +561,12 @@ Two of them change what the player can *know* rather than what the ship can do:
   identifies the rock too: cut it and you have seen what comes out. What is read stays read for
   that rock.
 
-**Refitting** happens docked, out of that station's hangar, for free: the Refit tab lists the mounts
-and slots, and what in the hangar will go in them. A part fitted comes out of the hangar; a part
-removed goes back into it.
+**Refitting** happens docked, out of that station's hangar, for free: the Fitting tab
+draws the ship from above with its mounts and slots around it, and lists along the bottom the parts
+in the hangar that go in the chosen one. Selecting a part shows what it would change, before and
+after, in the figures either side of the ship (`StationTabs/FitPreview.lua`, from
+`ShipFittingSystem:computeStats` with the part in place); nothing moves until it is fitted. A part
+fitted comes out of the hangar; a part removed goes back into it; Undo takes back the last swap.
 
 **A fit belongs to its ship, not to the player.** The player owns a *fleet*
 (`Modules/Constructs/Managers/PlayerFleet.lua`): each ship has an id, a hull, a name, its own guns
@@ -574,7 +577,7 @@ two ships, and switching between them costs nothing but the walk across the hang
 - **Commissioning**: a hull is a good until you fit it out. "Fit out and fly" spends the hull item
   from the hangar and makes a ship with *nothing* in it; the ship you were flying stays at that
   station, fitted as it is.
-- **Flying another**: the refit screen lists your ships parked here, each with its hull and its fit.
+- **Flying another**: the Hangar tab lists your ships parked here, each with its hull and its fit.
   One button takes it; the one you arrived in stays behind.
 - **Stripping**: one button per ship empties its mounts and slots into this station's hangar — the
   ship you are in, or any of yours parked here. A part the hangar has no room for stays on the ship

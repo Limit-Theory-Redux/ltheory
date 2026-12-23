@@ -1,6 +1,7 @@
 --[[----------------------------------------------------------------------------
   test-station-frame: headless regression tests for StationFrame.sentence
-  casing normalization and StationFrame.button danger styling / hold guards.
+  casing normalization, StationFrame.button danger styling / hold guards, and
+  StationFrame.strip scrolling (wheel and arrows).
 
   Usage:
       luajit tools/test-station-frame.lua
@@ -63,8 +64,8 @@ HeadlessEnv.setGlobal("Window", {
 
 HeadlessEnv.setGlobal("AlignHorizontal", { Left = 1, Center = 2, Right = 3, Stretch = 4 })
 HeadlessEnv.setGlobal("AlignVertical", { Top = 1, Center = 2, Bottom = 3, Stretch = 4 })
-HeadlessEnv.setGlobal("FocusType", { Mouse = 1 })
-HeadlessEnv.setGlobal("MouseControl", { Left = 1 })
+HeadlessEnv.setGlobal("FocusType", { Mouse = 1, Scroll = 2 })
+HeadlessEnv.setGlobal("MouseControl", { Left = 1, ScrollX = 8, ScrollY = 9 })
 HeadlessEnv.setGlobal("Button", {
     KeyboardUp = 1,
     KeyboardDown = 2,
@@ -77,16 +78,19 @@ HeadlessEnv.setGlobal("Button", {
     KeyboardTab = 9,
     KeyboardQ = 10,
     KeyboardE = 11,
+    KeyboardLeft = 12,
+    KeyboardRight = 13,
 })
 
 -- Controllable input and Gui capture mocks
-local mouseState = { hover = false, pressed = false, down = false }
+local mouseState = { hover = false, pressed = false, down = false, scrollOver = false, wheel = 0, swipe = 0 }
 HeadlessEnv.setGlobal("Input", {
     mouse = function()
         return {
             isPressed = function(_, btn) return btn == 1 and mouseState.pressed end,
             isDown = function(_, btn) return btn == 1 and mouseState.down end,
             position = function() return { x = 0, y = 0 } end,
+            value = function(_, control) return control == 9 and mouseState.wheel or mouseState.swipe end,
         }
     end,
     isPressed = function() return false end,
@@ -114,6 +118,7 @@ HeadlessEnv.setGlobal("Gui", {
     setFixedWidth = function() end,
     setFixedHeight = function() end,
     setFixedSize = function() end,
+    setPosition = function() end,
     setPadding = function() end,
     setPaddingEx = function() end,
     setMarginEx = function() end,
@@ -138,7 +143,16 @@ HeadlessEnv.setGlobal("Gui", {
             sweepDeg = sweepDeg,
         }
     end,
-    isMouseOver = function() return mouseState.hover end,
+    ---@param focus integer
+    isMouseOver = function(_, focus)
+        if focus == 2 then return mouseState.scrollOver end
+        return mouseState.hover
+    end,
+    setClipping = function() end,
+    triangle = function() end,
+    containerPos = function() return { x = 0, y = 0 } end,
+    containerSize = function() return { x = 1000, y = 200 } end,
+    containerScale = function() return 1 end,
 })
 
 -- Preload UI and gameplay dependencies needed by StationFrame.lua
@@ -211,7 +225,13 @@ HeadlessEnv.setPreload("UI.HmGui.Components.Hud.UIJuice", function()
     }
 end)
 HeadlessEnv.setPreload("UI.HmGui.Components.ScrollBar", function()
-    return { anyHovered = function() return false end }
+    return {
+        anyHovered = function() return false end,
+        hovered = function() return false end,
+        dragging = function() return false end,
+        drag = function() return nil end,
+        draw = function() end,
+    }
 end)
 HeadlessEnv.setPreload("UI.HmGui.Styles.EdgeStyle", function()
     return {
@@ -357,6 +377,7 @@ checkEq(StationFrame.sentence(""), "", "empty string untouched")
 
 -- 7. StationFrame.button danger styling (enabled idle, enabled hover, disabled)
 local C = StationFrame.C
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
 resetDrawLog()
 mouseState.hover, mouseState.pressed, mouseState.down = false, false, false
@@ -408,19 +429,25 @@ mouseState.hover, mouseState.pressed, mouseState.down = true, false, false
 local firedOnTap = StationFrame.button("DISBAND FLEET", { kind = "danger", hold = true })
 check(not firedOnTap, "hold danger button does not fire on early release")
 
--- Start a fresh hold, advance halfway to verify C.ERROR progress arc, then complete hold
+-- Start a fresh hold, advance halfway to verify the C.ERROR fill, then complete hold
 -- Note: holdState keys by (buttonNo .. "|" .. label), so we use keyHeld to verify the
--- progress arc color directly and test press+hold across matching button indices via
+-- fill color directly and test press+hold across matching button indices via
 -- a fresh StationFrame.screen frame or matching index.
 resetDrawLog()
 mouseState.hover, mouseState.pressed, mouseState.down = false, false, false
 StationFrame.button("STRIP ALL", { kind = "danger", hold = true, keyHeld = 0.5 })
-check(#drawLog.arcs == 2, "hold danger button renders track and progress arcs when held")
-check(colorClose(drawLog.arcs[2].color, C.ERROR), "danger hold progress arc uses C.ERROR")
+check(#drawLog.arcs == 0, "hold button draws no ring")
+check(#drawLog.bg == 2 and colorClose(drawLog.bg[2], EdgeStyle.alpha(C.ERROR, 0.45)), "held danger button fills with C.ERROR")
 
 resetDrawLog()
 StationFrame.button("CONFIRM", { kind = "primary", hold = true, keyHeld = 0.5 })
-check(#drawLog.arcs == 2 and colorClose(drawLog.arcs[2].color, C.ACCENT_HI), "non-danger hold progress arc keeps C.ACCENT_HI")
+check(#drawLog.bg == 2 and colorClose(drawLog.bg[2], EdgeStyle.alpha(C.ACCENT_HI, 0.45)), "held button fills with C.ACCENT_HI")
+resetDrawLog()
+StationFrame.button("UNDOCK", { hold = true, key = "F", keyHeld = 0.5 })
+check(colorClose(drawLog.bg[2], EdgeStyle.alpha(C.ACCENT_HI, 0.45)), "with a key, the key cap fills instead")
+resetDrawLog()
+StationFrame.button("UNDOCK", { hold = true, key = "F" })
+check(#drawLog.bg == 1, "nothing fills until it is held")
 
 -- 9. StationFrame.button outline styling (enabled idle, enabled hover, disabled, vs plain)
 resetDrawLog()
@@ -558,6 +585,62 @@ StationFrame.draw({
 check(not hasTextRange(bodyStart, bodyEnd, "Hold to confirm"), "hold button without popupHold does not inject inline Hold to confirm into row")
 check(hasTextRange(bodyEnd + 1, #drawLog.texts, "Hold to confirm"), "hold button without popupHold defaults to floating holdPopup")
 check(not hasText(drawLog.texts, "unexpected"), "sanity helper check")
+
+-- A row of cards wider than the page: the wheel and the arrows move it
+do
+    local first, last = 0, 0
+    ---@param total integer
+    ---@param arrow? integer press this one of its arrows (1 back, 2 on)
+    local function frame(total, arrow)
+        resetDrawLog()
+        mouseState.hover = false
+        nowClock = nowClock + 0.05
+        StationFrame.draw({
+            title = "Test Station",
+            body = function()
+                bodyStart = #drawLog.texts + 1
+                mouseState.hover, mouseState.pressed = arrow == 1, arrow ~= nil
+                first, last = StationFrame.strip("cards", total, 100, 1000, 200, 10)
+                mouseState.hover = arrow == 2
+                StationFrame.endStrip(200)
+                mouseState.hover, mouseState.pressed = false, false
+                bodyEnd = #drawLog.texts
+            end,
+        })
+        mouseState.wheel, mouseState.swipe = 0, 0
+    end
+    frame(9)
+    check(first == 1 and last == 9, "strip shows every card when they fit")
+    check(not hasTextRange(bodyStart, bodyEnd, "more"), "strip that fits has no arrows")
+    frame(20)
+    check(first == 1 and last >= 7 and last <= 8, "strip starts at the first card, with room for its arrows")
+    check(hasTextRange(bodyStart, bodyEnd, "more") and hasTextRange(bodyStart, bodyEnd, "13"), "arrow says how many cards are past the end")
+    mouseState.wheel = -1
+    frame(20)
+    check(first == 1, "wheel elsewhere leaves the strip alone")
+    mouseState.scrollOver, mouseState.wheel = true, -1
+    frame(20)
+    check(first == 4, "wheel down over the strip moves it on three cards")
+    mouseState.wheel = 1
+    frame(20)
+    check(first == 1, "wheel up moves it back")
+    mouseState.swipe = 1
+    frame(20)
+    check(first == 4, "a sideways swipe moves it on")
+    for _ = 1, 10 do
+        mouseState.wheel = -1
+        frame(20)
+    end
+    check(first == 14 and last == 20, "wheel stops at the last card")
+    check(hasTextRange(bodyStart, bodyEnd, "13"), "at the end the back arrow counts the cards before")
+    frame(20, 1)
+    frame(20)
+    check(first == 7, "back arrow moves it a page")
+    frame(20, 2)
+    frame(20)
+    check(first == 14, "forward arrow moves it a page")
+    mouseState.scrollOver = false
+end
 
 if failed > 0 then
     io.stderr:write(string.format("\ntest-station-frame: %d passed, %d FAILED\n", passed, failed))

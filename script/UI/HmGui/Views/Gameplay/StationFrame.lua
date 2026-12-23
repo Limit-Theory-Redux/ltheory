@@ -186,6 +186,7 @@ local function resolveFont(name, size)
     local design = math.max(StationFrame.type.caption, base)
     return Cache.Font(name, math.max(StationFrame.MIN_EFFECTIVE_PX, px(design)))
 end
+StationFrame.font = resolveFont
 
 --- Truncate `s` to fit within `width` design pixels in `fontName` at `size`
 --- (or semantic role from `StationFrame.type`), appending "…" when truncated.
@@ -390,16 +391,35 @@ end
 local TEXT_SORT = { name = true, kind = true, item = true, target = true, where = true, request = true,
     station = true, role = true }
 
+--- How far a hold has come, as a fill over part of the current container
+--- (sized as laid out last frame).
+---@param progress number 0..1
+---@param color Color
+---@param up boolean it rises from the bottom, else it runs left to right
+local function holdFill(progress, color, up)
+    local size = Gui:containerSize()
+    local w, h = size.x / Gui:containerScale(), size.y / Gui:containerScale()
+    Gui:beginStackContainer()
+    Gui:setFixedSize(up and w or w * progress, up and h * progress or h)
+    Gui:setPosition(0, up and h * (1 - progress) or 0)
+    Gui:setBackgroundColor(color)
+    Gui:endContainer()
+end
+
 --- A key cap: `key` in mono in a hairline box (the shortcut beside what it
---- does)
+--- does). It fills up as the key is held (`progress`, 0..1).
 ---@param key string
 ---@param size number|nil
-function StationFrame.keycap(key, size)
+---@param progress number|nil
+---@param fill Color|nil
+function StationFrame.keycap(key, size, progress, fill)
+    local held = (progress or 0) > 0
     Gui:beginStackContainer()
     Gui:setPadding(px(5), px(1))
     Gui:setBorderWidth(1)
-    Gui:setBorderColor(C.DASH)
-    txt(key, F.MONO, size or StationFrame.type.mono, C.DIM)
+    Gui:setBorderColor(held and (fill or C.ACCENT) or C.DASH)
+    if held then holdFill(progress or 0, EdgeStyle.alpha(fill or C.ACCENT, 0.45), true) end
+    txt(key, F.MONO, size or StationFrame.type.mono, held and C.TEXT or C.DIM)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
 end
@@ -414,6 +434,7 @@ end
 ---@field list string|nil the list with the keys
 ---@field cursor table<string, integer> each list's cursor row
 ---@field delta integer rows to move this frame
+---@field side integer cards to move this frame, in a row of them (left and right)
 ---@field page integer pages to move this frame
 ---@field enter boolean
 ---@field tab integer tabs to step this frame
@@ -424,7 +445,7 @@ end
 ---@field my number|nil
 ---@field held integer|nil the key repeating
 ---@field repeatAt number
-local nav = { cursor = {}, delta = 0, page = 0, enter = false, tab = 0, cycle = 0, shown = false,
+local nav = { cursor = {}, delta = 0, side = 0, page = 0, enter = false, tab = 0, cycle = 0, shown = false,
     mouseMoved = false, repeatAt = 0 }
 -- Scrolling lists: each list's first row shown
 ---@type table<string, integer>
@@ -439,7 +460,7 @@ local scrollResetKeys = {}
 ---@field visible integer
 ---@field first integer
 ---@field maxFirst integer
----@field height number
+---@field length number
 ---@field keyed boolean
 ---@field cursor integer
 ---@field row integer
@@ -454,7 +475,7 @@ local listsLast = {}
 --- Read the keys, once a frame, before the tab draws.
 local function readNav()
     listsLast, listsNow = listsNow, {}
-    nav.delta, nav.page, nav.enter, nav.tab, nav.cycle = 0, 0, false, 0, 0
+    nav.delta, nav.side, nav.page, nav.enter, nav.tab, nav.cycle = 0, 0, 0, false, 0, 0
     local m = Input:mouse():position()
     nav.mouseMoved = nav.mx ~= nil and (math.abs(m.x - nav.mx) + math.abs(m.y - (nav.my or 0))) > 3
     nav.mx, nav.my = m.x, m.y
@@ -487,6 +508,7 @@ local function readNav()
         return 0
     end
     nav.delta = step(Button.KeyboardUp, -1) + step(Button.KeyboardDown, 1)
+    nav.side = step(Button.KeyboardLeft, -1) + step(Button.KeyboardRight, 1)
     nav.page = step(Button.KeyboardPageUp, -1) + step(Button.KeyboardPageDown, 1)
     if Input:isPressed(Button.KeyboardHome) then nav.delta = -1e6 end
     if Input:isPressed(Button.KeyboardEnd) then nav.delta = 1e6 end
@@ -495,7 +517,7 @@ local function readNav()
         and not Input:isKeyboardAltDown()
     if Input:isPressed(Button.KeyboardTab) then nav.cycle = Input:isKeyboardShiftDown() and -1 or 1 end
     nav.tab = (Input:isPressed(Button.KeyboardQ) and -1 or 0) + (Input:isPressed(Button.KeyboardE) and 1 or 0)
-    if nav.delta ~= 0 or nav.page ~= 0 or nav.cycle ~= 0 or (nav.enter and nav.list) then nav.shown = true end
+    if nav.delta ~= 0 or nav.side ~= 0 or nav.page ~= 0 or nav.cycle ~= 0 or (nav.enter and nav.list) then nav.shown = true end
     -- Tab: the next list (of those drawn last frame) has the keys
     if nav.cycle ~= 0 and #listsLast > 0 then
         local at = 0
@@ -620,7 +642,7 @@ local lastActiveTab = nil
 --- A button. opts: kind "primary" (accent fill), "outline" (accent edge),
 --- "on" (selected: accent on slate), "danger" (destructive: error red),
 --- else plain; width, height, size,
---- enabled; hold (held for a moment to go off, a ring filling: for what
+--- enabled; hold (held for a moment to go off, filling up: for what
 --- is hard to take back); popupHold (show hold hint as a floating popup
 --- instead of shifting adjacent controls; defaults to true when `hold` is
 --- enabled unless explicitly set to false). Returns whether it was clicked
@@ -686,38 +708,40 @@ function StationFrame.button(label, opts)
         Gui:setBorderColor(Motion.mix((on and enabled) and C.ACCENT or C.DASH, PRESS_EDGE, glow))
         color = not enabled and C.DIM or (on and C.ACCENT or C.TEXT)
     end
+    ---@param size number
+    local function labelText(size)
+        local font = opts.font or F.BODY_SEMI
+        if opts.plain then
+            Gui:text(label, Cache.Font(font, math.max(StationFrame.MIN_EFFECTIVE_PX, px(size))), color)
+        else
+            txt(StationFrame.sentence(label), font, size, color)
+        end
+    end
     ---@type number
     local progress = 0
     local fired, tapped = false, false
     if opts.hold and enabled then
         progress, fired, tapped = holdState(index .. "|" .. label, hover)
-        -- Held on the keyboard instead (its key): the ring shows that too
+        -- Held on the keyboard instead (its key): that shows too
         if opts.keyHeld then progress = math.max(progress, opts.keyHeld) end
     end
-    if opts.hold or opts.key then
-        -- the label, its key cap, and the hold ring after them: a faint
-        -- track, and how far it is held
+    -- How far it is held: its key cap fills up, or without one the button
+    local holdColor = opts.kind == "danger" and C.ERROR or C.ACCENT_HI
+    if progress > 0 and not opts.key then
+        holdFill(progress, EdgeStyle.alpha(holdColor, 0.45), false)
+        color = C.TEXT -- (it reads over the fill)
+    end
+    if opts.key then
+        -- the label, and its key cap after it
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setSpacing(px(8))
-        txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(StationFrame.type.caption, opts.size or StationFrame.type.body), color)
-        if opts.key then StationFrame.keycap(opts.key, StationFrame.type.mono) end
-        if opts.hold then
-            local d = px(12)
-            Gui:beginStackContainer()
-            Gui:setFixedSize(d, d)
-            Gui:arc(enabled and C.DASH or C.RULE, math.max(1, px(1.5)), 0, 360)
-            Gui:setFixedSize(d, d)
-            if progress > 0 then
-                Gui:arc(opts.kind == "danger" and C.ERROR or C.ACCENT_HI, math.max(1.5, px(2)), 0, 360 * progress)
-                Gui:setFixedSize(d, d)
-            end
-            Gui:endContainer()
-        end
+        labelText(math.max(StationFrame.type.caption, opts.size or StationFrame.type.body))
+        StationFrame.keycap(opts.key, StationFrame.type.mono, progress, holdColor)
         Gui:endContainer()
     else
-        txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
+        labelText(math.max(12, opts.size or 13))
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
     Gui:endContainer()
@@ -1418,6 +1442,66 @@ end
 -- Scrolling lists: the first row each list shows, moved by the wheel while
 -- the cursor is over it or by dragging the scroll bar on its right edge.
 local BAR_W, BAR_HIT = 4, 16 -- the scroll bar's width, and how wide a strip takes a press
+local STRIP_WHEEL = 3 -- how many cards a notch of the wheel moves a row of them
+
+--- Open a scrolling list in the container just begun: its wheel, keys and
+--- scroll bar. `length` is its height (a row's width) in pixels; `across`
+--- for a row of cards, which the left and right keys move along too.
+--- `over`: the mouse is where the wheel moves it.
+---@param id string
+---@param total integer
+---@param visible integer
+---@param length number
+---@param over boolean
+---@param across? boolean
+---@return integer first
+local function openList(id, total, visible, length, over, across)
+    local state = { first = scrolls[id] or 1 }
+    local maxFirst = math.max(1, total - visible + 1)
+    if over then
+        local wheel = Input:mouse():value(MouseControl.ScrollY)
+        -- (a trackpad's sideways swipe moves a row too)
+        if across and math.abs(wheel) <= 0.01 then wheel = -Input:mouse():value(MouseControl.ScrollX) end
+        if math.abs(wheel) > 0.01 then
+            local by = math.max(1, math.floor(math.abs(wheel))) * (across and math.min(STRIP_WHEEL, visible) or 1)
+            state.first = state.first - (wheel > 0 and 1 or -1) * by
+        end
+    end
+    -- The keys: the first list drawn has them unless another does, and the
+    -- mouse moving over one gives them to it
+    listsNow[#listsNow + 1] = id
+    if not nav.list or (over and nav.mouseMoved) then nav.list = id end
+    local keyed = nav.list == id
+    local cursorState = { cursor = nav.cursor[id] or state.first }
+    local delta = across and nav.delta + nav.side or nav.delta
+    if keyed and total > 0 then
+        local before = cursorState.cursor
+        cursorState.cursor = math.max(1, math.min(total, cursorState.cursor + delta + nav.page * visible))
+        if cursorState.cursor ~= before then Sfx.play("ui_hover", 0.5, 0.03) end
+        -- keep it in view
+        if nav.shown and (delta ~= 0 or nav.page ~= 0) then
+            if cursorState.cursor < state.first then state.first = cursorState.cursor end
+            if cursorState.cursor > state.first + visible - 1 then state.first = cursorState.cursor - visible + 1 end
+        end
+    end
+    local cursor = math.max(1, math.min(math.max(1, total), cursorState.cursor))
+    nav.cursor[id] = cursor
+    local first = math.max(1, math.min(state.first, maxFirst))
+    if maxFirst > 1 then
+        local pos, size = Gui:containerPos(), Gui:containerSize()
+        local hit = px(BAR_HIT) * Gui:containerScale()
+        local x, y, w, h = pos.x + size.x - hit, pos.y, hit, size.y
+        if across then x, y, w, h = pos.x, pos.y + size.y - hit, size.x, hit end
+        local f = ScrollBar.drag("station:" .. id, x, y, w, h,
+            (first - 1) / (maxFirst - 1), visible / total, across)
+        if f then first = 1 + math.floor(f * (maxFirst - 1) + 0.5) end
+    end
+    scrolls[id] = first
+    openLists[#openLists + 1] = { id = id, total = total, visible = visible, first = first, maxFirst = maxFirst,
+        length = length, keyed = keyed, cursor = cursor, row = first - 1 }
+    return first
+end
+
 --- Begin a list `visible` rows high (of `rowHeight`); returns the first and
 --- last index to draw. End it with `endList`. With more rows than fit, a
 --- scroll bar shows on its right edge.
@@ -1432,57 +1516,112 @@ function StationFrame.list(id, total, visible, rowHeight, resetKey)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     local height = px(visible * rowHeight)
     Gui:setFixedHeight(height)
-    local over = Gui:isMouseOver(FocusType.Scroll)
     if resetKey ~= nil and scrollResetKeys[id] ~= resetKey then
         scrollResetKeys[id] = resetKey
         scrolls[id] = 1
         nav.cursor[id] = 1
     end
-    local state = { first = scrolls[id] or 1 }
-    local maxFirst = math.max(1, total - visible + 1)
-    if over then
-        local wheel = Input:mouse():value(MouseControl.ScrollY)
-        if math.abs(wheel) > 0.01 then state.first = state.first - (wheel > 0 and 1 or -1) * math.max(1, math.floor(math.abs(wheel))) end
-    end
-    -- The keys: the first list drawn has them unless another does, and the
-    -- mouse moving over one gives them to it
-    listsNow[#listsNow + 1] = id
-    if not nav.list or (over and nav.mouseMoved) then nav.list = id end
-    local keyed = nav.list == id
-    local cursorState = { cursor = nav.cursor[id] or state.first }
-    if keyed and total > 0 then
-        local before = cursorState.cursor
-        cursorState.cursor = math.max(1, math.min(total, cursorState.cursor + nav.delta + nav.page * visible))
-        if cursorState.cursor ~= before then Sfx.play("ui_hover", 0.5, 0.03) end
-        -- keep it in view
-        if nav.shown and (nav.delta ~= 0 or nav.page ~= 0) then
-            if cursorState.cursor < state.first then state.first = cursorState.cursor end
-            if cursorState.cursor > state.first + visible - 1 then state.first = cursorState.cursor - visible + 1 end
-        end
-    end
-    local cursor = math.max(1, math.min(math.max(1, total), cursorState.cursor))
-    nav.cursor[id] = cursor
-    local first = math.max(1, math.min(state.first, maxFirst))
-    if maxFirst > 1 then
-        local pos, size = Gui:containerPos(), Gui:containerSize()
-        local hit = px(BAR_HIT) * Gui:containerScale()
-        local f = ScrollBar.drag("station:" .. id, pos.x + size.x - hit, pos.y, hit, size.y,
-            (first - 1) / (maxFirst - 1), visible / total)
-        if f then first = 1 + math.floor(f * (maxFirst - 1) + 0.5) end
-    end
-    scrolls[id] = first
-    openLists[#openLists + 1] = { id = id, total = total, visible = visible, first = first, maxFirst = maxFirst,
-        height = height, keyed = keyed, cursor = cursor, row = first - 1 }
+    local first = openList(id, total, visible, height, Gui:isMouseOver(FocusType.Scroll))
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     return first, math.min(total, first + visible - 1)
 end
+
+local ARROW_W, ARROW_GAP = 64, 10 -- a card row's arrows, and the space to its cards
+
+--- One end's arrow of a row of cards: which way it goes and how many cards
+--- are past that end (dim, when there are none). Clicking it moves the row
+--- by a page.
+---@param id string the row's
+---@param way integer -1 back, 1 on
+---@param hidden integer how many cards are past this end
+---@param page integer how many it moves by
+---@param height number design px
+local function stripArrow(id, way, hidden, page, height)
+    local live = hidden > 0
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(ARROW_W), px(height))
+    local hover = live and Gui:isMouseOver(FocusType.Mouse)
+    Gui:setBackgroundColor(hover and EdgeStyle.alpha(EC.teal, 0.34) or (live and EdgeStyle.alpha(EC.teal, 0.16) or C.NONE))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(live and C.ACCENT or C.RULE)
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:setSpacing(px(8))
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(22), px(32))
+    local x, tip = way < 0 and 1 or 0, way < 0 and 0 or 1
+    Gui:triangle(live and C.ACCENT_HI or C.RULE, x, 0, tip, 0.5, x, 1, false)
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:endContainer()
+    if live then
+        txt(hidden, F.BODY_SEMI, 18, C.TEXT)
+        txt("more", F.BODY, 13, C.SUB)
+    end
+    Gui:endContainer()
+    Gui:endContainer()
+    if clicked(hover) then
+        Sfx.play("ui_click", 0.6)
+        scrolls[id] = math.max(1, (scrolls[id] or 1) + way * page) -- (openList keeps it in range)
+    end
+end
+
+--- Begin a row of cards `cardW` wide across `width`; returns the first and
+--- last index to draw. The wheel moves it, and where more cards than fit,
+--- an arrow at each end says how many are past it and a scroll bar runs
+--- along the bottom. Each card calls `navSlot`. End it with `endStrip`.
+---@param id string
+---@param total integer
+---@param cardW number
+---@param width number
+---@param height number
+---@param gap number
+---@return integer first, integer last
+function StationFrame.strip(id, total, cardW, width, height, gap)
+    ---@type integer
+    local visible = math.max(1, math.floor((width + gap) / (cardW + gap)))
+    local inner = width
+    local arrows = total > visible
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(px(ARROW_GAP))
+    local over = Gui:isMouseOver(FocusType.Scroll) -- (the arrows too)
+    if arrows then
+        inner = width - 2 * (ARROW_W + ARROW_GAP)
+        visible = math.max(1, math.floor((inner + gap) / (cardW + gap)))
+        stripArrow(id, -1, math.min(scrolls[id] or 1, total - visible + 1) - 1, visible, height)
+    end
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(inner), px(height))
+    Gui:setClipping(true)
+    local first = openList(id, total, visible, px(inner), over, true)
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    Gui:setSpacing(px(gap))
+    -- (with one more, cut at the edge, where there is room for some of it)
+    local part = inner - visible * (cardW + gap) > 24 and 1 or 0
+    return first, math.min(total, first + visible - 1 + part)
+end
+
+---@param height number design px, as `strip` was given
+function StationFrame.endStrip(height)
+    Gui:endContainer()
+    local l = table.remove(openLists)
+    if l and l.maxFirst > 1 then
+        ScrollBar.draw(l.length, px(BAR_W), (l.first - 1) / (l.maxFirst - 1), l.visible / l.total,
+            ScrollBar.dragging("station:" .. l.id), ScrollBar.hovered("station:" .. l.id), true)
+    end
+    Gui:endContainer()
+    if l and l.maxFirst > 1 then stripArrow(l.id, 1, l.maxFirst - l.first, l.visible, height) end
+    Gui:endContainer()
+end
+
 --- End a list begun with `list`, with its scroll bar if it has more rows than fit.
 function StationFrame.endList()
     Gui:endContainer()
     local l = table.remove(openLists)
     if l and l.maxFirst > 1 then
-        ScrollBar.draw(px(BAR_W), l.height, (l.first - 1) / (l.maxFirst - 1), l.visible / l.total,
+        ScrollBar.draw(px(BAR_W), l.length, (l.first - 1) / (l.maxFirst - 1), l.visible / l.total,
             ScrollBar.dragging("station:" .. l.id), ScrollBar.hovered("station:" .. l.id))
     end
     Gui:endContainer()
@@ -1983,11 +2122,11 @@ local function header(args)
     end)
     if args.onSetHome then
         local homeLabel = args.isHome and "HOME STATION" or "SET HOME"
-        if button(homeLabel, { height = 44, size = 12, pad = 16, kind = args.isHome and "on" or nil }) then
+        if button(homeLabel, { height = 36, size = 13, pad = 14, kind = args.isHome and "on" or nil }) then
             args.onSetHome()
         end
     end
-    if button("UNDOCK", { height = 44, size = 13, pad = 26, hold = true, popupHold = true,
+    if button("UNDOCK", { height = 36, size = 13, pad = 14, hold = true, popupHold = true,
         key = args.undockKey, keyHeld = args.undockHeld }) and args.onUndock then
         args.onUndock()
     end

@@ -61,6 +61,7 @@ local fittingClass = Class("FittingDefinition")
 ---@field Stat table<string, string>
 ---@field STATS FittingStatDescriptor[]
 ---@field ABILITIES table<string, FittingAbilityDescriptor>
+---@field percentChange fun(scale: number): integer
 ---@field new? fun(args: FittingDefinitionArgs): FittingDefinition
 ---@overload fun(args: FittingDefinitionArgs): FittingDefinition
 local FittingDefinition = fittingClass
@@ -347,6 +348,13 @@ local function grouped(n)
     return (str:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
 end
 
+--- What a scale changes, as whole percent: 1.25 is 25, 0.94 is -6.
+---@param scale number
+---@return integer
+function FittingDefinition.percentChange(scale)
+    return math.floor((scale - 1) * 100 + 0.5)
+end
+
 ---@class (exact) FittingAttribute
 ---@field label string
 ---@field value string
@@ -379,7 +387,7 @@ function FittingDefinition:attributes()
         end
         local m = scale[stat.key]
         if type(m) == "number" and math.abs(m - 1) > 1e-4 then
-            local pct = math.floor((m - 1) * 100 + (m >= 1 and 0.5 or -0.5))
+            local pct = FittingDefinition.percentChange(m)
             out[#out + 1] = { label = stat.label, value = string.format("%+d%%", pct),
                 tone = pct > 0 and "good" or "warn" }
         end

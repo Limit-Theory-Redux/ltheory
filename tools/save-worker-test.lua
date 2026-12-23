@@ -22,9 +22,9 @@ end
 local isWindows = ffi.os == "Windows"
 if isWindows then
     ffi.cdef[[
-        int _mkdir(const char *dirname);
-        int _rmdir(const char *dirname);
-        int _getpid(void);
+        int CreateDirectoryA(const char *path, void *security);
+        int RemoveDirectoryA(const char *path);
+        uint32_t GetCurrentProcessId(void);
     ]]
 else
     ffi.cdef[[
@@ -38,7 +38,7 @@ end
 ---@return boolean
 local function mkdirOne(dirPath)
     if isWindows then
-        return ffi.C._mkdir(dirPath) == 0
+        return ffi.C.CreateDirectoryA(dirPath, nil) ~= 0
     end
     return ffi.C.mkdir(dirPath, 448) == 0 -- 0700
 end
@@ -47,7 +47,7 @@ end
 ---@return boolean
 local function rmdirOne(dirPath)
     if isWindows then
-        return ffi.C._rmdir(dirPath) == 0
+        return ffi.C.RemoveDirectoryA(dirPath) ~= 0
     end
     return ffi.C.rmdir(dirPath) == 0
 end
@@ -57,7 +57,7 @@ local function createTempDir()
         and (os.getenv("TEMP") or os.getenv("TMP") or ".")
         or (os.getenv("TMPDIR") or "/tmp")):gsub("[/\\]+$", "")
     ---@type integer
-    local pid = isWindows and ffi.C._getpid() or ffi.C.getpid()
+    local pid = isWindows and ffi.C.GetCurrentProcessId() or ffi.C.getpid()
     local stamp = os.time()
     for attempt = 1, 100 do
         local dir = string.format("%s/ltr_save_worker_test_%d_%d_%d", base, pid, stamp, attempt)

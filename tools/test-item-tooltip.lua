@@ -146,9 +146,11 @@ HeadlessEnv.setGlobal("Gui", {
     setAlignment = function() end,
     setChildrenAlignment = function() end,
     setBackgroundColor = function() end,
+    setBackgroundFade = function() end,
     setBorderWidth = function() end,
     setBorderColor = function() end,
     setFixedWidth = function() end,
+    setFixedHeight = function() end,
     setFixedSize = function() end,
     setClipping = function() end,
     setPadding = function() end,
@@ -731,6 +733,34 @@ if layerPos and layerScale then
     checkNear(layerPos.y, expectedY, 1e-4, "scaled bottom-edge y clamp matches 12px card height")
     local expectedX = mousePos.x - CARD_W * expectedScale - 12
     checkNear(layerPos.x, expectedX, 1e-4, "right-edge x flips to left of cursor")
+end
+
+-- An item as a card on a page: its attributes without the description, a
+-- count when there is more than one, and its state along the bottom
+do
+    itemDescriptions["card_item"] = {
+        name = "Card Gun", group = "Weapon", badge = "Mid · Weapon",
+        stats = { { label = "DPS", value = "72.0" }, { label = "Range", value = "60 km" } },
+        description = "Words for the tooltip only.",
+        massText = "1 t", priceText = "10 cr", origin = "Market", style = DEFAULT_STYLE,
+    }
+    ---@param count integer
+    ---@param height number
+    local function card(count, height)
+        resetCapture()
+        ItemTooltip.card("card_item", {
+            scale = 1, width = 264, height = height, fill = VALUE_COL, border = VALUE_COL, count = count,
+            band = { label = "Fitted now", fill = VALUE_COL, ink = LABEL_COL },
+        })
+    end
+    card(1, 260)
+    check(findDrawn("Card Gun") ~= nil and findDrawn("DPS") ~= nil and findDrawn("60 km") ~= nil, "card shows the name and attributes")
+    check(findDrawn("Fitted now") ~= nil, "card shows its state")
+    check(findDrawn("Words for the tooltip only.") == nil and findDrawn("×1") == nil, "card leaves out the description and a count of one")
+    card(3, 260)
+    check(findDrawn("×3") ~= nil, "card counts more than one")
+    card(1, 125)
+    check(findDrawn("DPS") ~= nil and findDrawn("Range") == nil, "a short card leaves out what doesn't fit")
 end
 
 if failed > 0 then

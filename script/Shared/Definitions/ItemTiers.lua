@@ -95,6 +95,7 @@ ItemTiers.STYLES = {
 }
 
 local Fittings = require("Shared.Registries.Fittings")
+local FittingDefinition = require("Shared.Types.FittingDefinition")
 
 ---@type table<string, ItemDefinition>|nil
 local nameIndex = nil
@@ -324,7 +325,7 @@ function ItemTiers.describe(itemOrId)
                     if isBeam then
                         local dps = WeaponRegistry:getDamagePerSecond(w)
                         stats[#stats + 1] = {
-                            label = "Beam DPS",
+                            label = "DPS",
                             value = string.format("%.0f", dps),
                             tone = "good",
                         }
@@ -361,7 +362,7 @@ function ItemTiers.describe(itemOrId)
                     local profile = WeaponClassData.forWeaponId(fit.weaponId)
                     if profile then
                         if profile.shieldMult and math.abs(profile.shieldMult - 1.0) > 0.01 then
-                            local pct = math.floor((profile.shieldMult - 1.0) * 100 + (profile.shieldMult >= 1 and 0.5 or -0.5))
+                            local pct = FittingDefinition.percentChange(profile.shieldMult)
                             stats[#stats + 1] = {
                                 label = "vs Shield",
                                 value = string.format("%+d%%", pct),
@@ -369,15 +370,12 @@ function ItemTiers.describe(itemOrId)
                             }
                         end
                         if profile.armorMult and math.abs(profile.armorMult - 1.0) > 0.01 then
-                            local pct = math.floor((profile.armorMult - 1.0) * 100 + (profile.armorMult >= 1 and 0.5 or -0.5))
+                            local pct = FittingDefinition.percentChange(profile.armorMult)
                             stats[#stats + 1] = {
                                 label = "vs Armor",
                                 value = string.format("%+d%%", pct),
                                 tone = pct > 0 and "good" or "warn",
                             }
-                        end
-                        if profile.guided then
-                            stats[#stats + 1] = { label = "Guidance", value = "Homing", tone = "good" }
                         end
                     end
                     if w.capacitorCost and w.capacitorCost > 0 then

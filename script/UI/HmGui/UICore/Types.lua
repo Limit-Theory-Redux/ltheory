@@ -41,6 +41,7 @@
 
 --- Options for `StationFrame.button`.
 ---@class (exact) UIStationButtonOpts
+---@field plain? boolean the label holds a name: no link in it, which would take the click
 ---@field kind? "primary"|"outline"|"on"|"danger"
 ---@field width? number
 ---@field height? number
