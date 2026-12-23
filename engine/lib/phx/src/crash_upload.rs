@@ -29,6 +29,11 @@ use tracing::{debug, info, warn};
 const PREF_ORG: &str = "Meridian";
 const PREF_APP: &str = "Meridian";
 
+/// The settings folder (made if it isn't there).
+pub(crate) fn pref_dir() -> Option<PathBuf> {
+    crate::system::Directory::get_pref_path(PREF_ORG, PREF_APP).map(PathBuf::from)
+}
+
 /// The upload thread, while it may still be going.
 static UPLOAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 /// How long the game waits at exit for an upload still going: a game that
@@ -64,25 +69,24 @@ fn endpoint() -> Option<(String, String)> {
 /// background thread, unless the player turned crash reports off.
 pub fn upload_at_launch() {
     // Whether or not anything is sent, old reports must not fill the drive
-    let dir = Path::new("crash");
-    for folder in [dir.to_path_buf(), dir.join("sent"), dir.join("rejected")] {
+    let dir = crate::crash::crash_dir();
+    for folder in [dir.clone(), dir.join("sent"), dir.join("rejected")] {
         prune(&folder, KEPT_PER_FOLDER);
     }
     let Some((url, key)) = endpoint() else {
         info!("Crash upload: no relay configured, nothing sent");
         return;
     };
-    let Some(pref_dir) = crate::system::Directory::get_pref_path(PREF_ORG, PREF_APP) else {
+    let Some(pref_dir) = pref_dir() else {
         warn!("Crash upload: no settings folder, nothing sent");
         return;
     };
-    let pref_dir = PathBuf::from(pref_dir);
     let settings = std::fs::read_to_string(pref_dir.join("user.ini")).unwrap_or_default();
     if !reports_allowed(&settings) {
         info!("Crash upload: turned off in settings, nothing sent");
         return;
     }
-    let pending = pending_reports(dir);
+    let pending = pending_reports(&dir);
     if pending.is_empty() {
         info!("Crash upload: no reports waiting");
         return;

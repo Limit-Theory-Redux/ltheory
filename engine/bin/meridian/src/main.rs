@@ -38,7 +38,12 @@ pub static NvOptimusEnablement: std::os::raw::c_ulong = 0x00000001;
 pub static AmdPowerXpressRequestHighPerformance: std::os::raw::c_int = 1;
 
 const BUILD_TIME: &str = build_time::build_time_utc!("%Y-%m-%d / %H:%M:%S UTC");
-const GIT_VERSION: &str = git_version::git_version!(args = ["--tags", "--always", "--dirty=M"]);
+// "unknown" in a source tree without git history (GitHub's "Download ZIP"),
+// where asking git fails and would otherwise stop the build
+const GIT_VERSION: &str = git_version::git_version!(
+    args = ["--tags", "--always", "--dirty=M"],
+    fallback = "unknown"
+);
 
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]

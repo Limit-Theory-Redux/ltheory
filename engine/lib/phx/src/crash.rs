@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// Lines of log kept for the report.
@@ -177,6 +177,30 @@ fn repro_command(facts: &BTreeMap<String, String>) -> Option<String> {
     Some(cmd)
 }
 
+/// Whether this executable is the one inside a macOS app
+/// (`Meridian.app/Contents/MacOS/meridian`).
+fn in_app_bundle(exe: &Path) -> bool {
+    exe.parent()
+        .is_some_and(|dir| dir.ends_with("Contents/MacOS"))
+}
+
+/// The folder `log/` and `crash/` go in: the working directory (""), except
+/// for a macOS app, which must not write inside itself (it breaks the app's
+/// signature, and a freshly downloaded app runs from a read-only copy). There
+/// it is the folder that holds the settings and saves.
+pub(crate) fn output_dir() -> PathBuf {
+    let bundled = std::env::current_exe().is_ok_and(|exe| in_app_bundle(&exe));
+    bundled
+        .then(crate::crash_upload::pref_dir)
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// Where crash reports are written.
+pub(crate) fn crash_dir() -> PathBuf {
+    output_dir().join("crash")
+}
+
 /// Write the crash report (once a run: later calls return the same path).
 /// `lua_trace` is the Lua traceback, "" when there is none.
 pub fn write_report(message: &str, lua_trace: &str) -> Option<PathBuf> {
@@ -240,7 +264,7 @@ pub fn write_report(message: &str, lua_trace: &str) -> Option<PathBuf> {
         }
     }
 
-    let dir = PathBuf::from("crash");
+    let dir = crash_dir();
     let path = dir.join(format!("crash-{}.txt", now.format("%Y%m%d-%H%M%S")));
     let written = std::fs::create_dir_all(&dir)
         .and_then(|_| std::fs::File::create(&path))
@@ -311,6 +335,15 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for TailWriter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_macos_app_writes_outside_the_working_directory() {
+        assert!(in_app_bundle(Path::new(
+            "/Applications/Meridian.app/Contents/MacOS/meridian"
+        )));
+        assert!(!in_app_bundle(Path::new("/home/me/meridian/bin/meridian")));
+        assert_eq!(crash_dir(), PathBuf::from("crash"));
+    }
 
     #[test]
     fn trims_std_frames_and_keeps_engine_ones() {

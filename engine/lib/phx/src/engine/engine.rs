@@ -260,15 +260,13 @@ impl Engine {
     }
 
     pub fn entry(settings: &'static EngineSettings) {
-        // Keep log till the end of the execution
-        let _log = init_log(settings);
-
+        // Before the log starts: macOS launches an app with "/" as its working
+        // directory, which is read-only.
         if !settings.entry_point.exists() {
             // If we can't find it, set the current dir to one above the executable path and try that instead.
             let mut dir = std::env::current_exe().expect("Cannot get the path to the executable");
             dir.pop();
             dir.pop();
-            debug!("Changing working directory to {:?}", dir);
             std::env::set_current_dir(dir).expect("Cannot change folder to parent");
 
             if !settings.entry_point.exists() {
@@ -278,6 +276,9 @@ impl Engine {
                 );
             }
         }
+
+        // Keep log till the end of the execution
+        let _log = init_log(settings);
 
         // Reports from earlier runs go out before any script runs, so a game
         // that dies while starting up still sends them (not headless: a sim

@@ -108,6 +108,8 @@ Now, you can download the repository:
 
 - `git clone https://github.com/modulated/limit_theory_redux.git`
 
+GitHub's **Download ZIP** also builds, but `git pull` can't update it, and crash reports from it say `git unknown`.
+
 ## Set up libphx
 
 Next, we will need to get the engine ready to run Lua applications. There are two options, downloading a precompiled binary package, or compiling libphx manually.
