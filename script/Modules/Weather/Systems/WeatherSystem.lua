@@ -15,6 +15,8 @@ local StormLightningSystem = require("Modules.Weather.Systems.StormLightningSyst
 
 -- How far a strike lights the ships round it, as a share of the storm's radius.
 local STRIKE_LIGHT = 0.25
+-- ... and how brightly at a strike's peak.
+local STRIKE_INTENSITY = 6
 
 ---Space weather (Config.game.weather): ion storms form in the open space between pairs of the
 ---system's stations, rage for a while and die down, and the sky stays clear of them for a time
@@ -38,7 +40,7 @@ end)
 
 function WeatherSystem:registerVars()
     ---@type { entity: Entity, storm: StormComponent, shape: StormShape,
-    ---        x: number, y: number, z: number, light: Entity|nil }[]
+    ---        x: number, y: number, z: number, light: Entity|nil, rng: RNG }[]
     self.storms = {}
     -- The stations the storms were placed for: a new scene starts over.
     self.sceneKey = nil
@@ -162,13 +164,18 @@ function WeatherSystem:formStorm(x, y, z, radius, severity, life)
         life = life or rng:getUniformRange(cfg.lifeS[1], cfg.lifeS[2]),
     })
     entity:add(storm)
-    storm.nextStrike = rng:getUniform() * cfg.strikeEveryS[2]
+    -- Its strikes' own generator: drawn from the storms' one, they would move the storms after it
+    local strikes = RNG.Create(storm.seed + 1)
+    storm.nextStrike = strikes:getUniform() * cfg.strikeEveryS[2]
     local look = StormShape.roll(storm.seed)
     local l = look.palette.bolt
     local light = Entity.Create("StormStrikeLight", Physics.Transform(),
-        Rendering.PointLight(Color(l[1], l[2], l[3], 1), radius * STRIKE_LIGHT, 0))
+        Rendering.PointLight(Color(l[1], l[2], l[3], 1), radius * STRIKE_LIGHT, STRIKE_INTENSITY))
+    -- A strike may pass right by a hull
+    light:get(Rendering.PointLight):setLimited(true)
+    light:get(Rendering.PointLight):setDim(0)
     light:get(Physics.Transform):setPos(Position(x, y, z))
-    local record = { entity = entity, storm = storm, shape = look, x = x, y = y, z = z, light = light }
+    local record = { entity = entity, storm = storm, shape = look, x = x, y = y, z = z, light = light, rng = strikes }
     self.storms[#self.storms + 1] = record
     StormLightningSystem:plan(record)
     Log.Info("[Weather] an ion storm forms: %s, radius %.0f, severity %.2f, life %.0f s", look.form, radius, severity,
@@ -188,6 +195,10 @@ function WeatherSystem:clear()
     StormLightningSystem:clear()
     for i = #self.storms, 1, -1 do self:endStorm(i) end
     self.calm = {}
+    -- The renderer's too: it draws on through a jump, which holds the frames that would tell it
+    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
+    RenderCoreSystem:setStorms({}, Position())
+    RenderCoreSystem.motionFx.interference, RenderCoreSystem.motionFx.interferenceFlash = 0, 0
 end
 
 ---Starts over when the scene's stations changed (a new game, a regenerated system).
@@ -271,7 +282,7 @@ end
 ---@param dt number
 function WeatherSystem:advanceLightning(s, dt)
     local cfg = Config.game.weather
-    local storm, rng = s.storm, self.rng
+    local storm, rng = s.storm, s.rng
     local strike = storm.strike
     strike.age = strike.age + dt
     storm.nextStrike = storm.nextStrike - dt
@@ -287,7 +298,7 @@ function WeatherSystem:advanceLightning(s, dt)
         end
     end
     if s.light and Registry:hasEntity(s.light) then
-        s.light:get(Rendering.PointLight):setIntensity(self:flashOf(storm) * 6)
+        s.light:get(Rendering.PointLight):setDim(self:flashOf(storm))
     end
 end
 
