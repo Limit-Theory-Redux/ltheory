@@ -6,7 +6,9 @@
 -- colours by temperature (hot stars bluer, cool ones redder); names with their class ("G2 yellow
 -- dwarf"); every generated star with its type, temperature, look and a scale by its radius, the same
 -- twice for a seed; and a galaxy's systems built with the first star the galaxy knows of them
--- (`StarLook.primary`). Logs each failed check and ends with a failure exit code.
+-- (`StarLook.primary`); and a star's light full up to an Earth's distance, then dimming a little with
+-- distance and never below its least (`CelestialLightingSystem.dimming`). Logs each failed check and ends with a
+-- failure exit code.
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Gen/StarTypesTest
 local Application = require("States.Application")
@@ -23,6 +25,7 @@ local StarLook = require("Modules.CelestialObjects.StarLook")
 local StarBodies = require("Config.Gen.Rulesets.Shared.StarBodies")
 local StarTypes = require("Config.UI.StarTypes")
 local Blackbody = require("Shared.Rendering.Blackbody")
+local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
 local Rulesets = require("Config.Gen.Rulesets")
 
 ---@class GenStarTypesTest: Application
@@ -279,12 +282,28 @@ function StarTypesTest:checkGalaxy()
         same, built)
 end
 
+function StarTypesTest:checkDimming()
+    local dimming = CelestialLightingSystem.dimming
+    local least = Config.render.spaceLight.starDimming.least
+    self:check(dimming(100) == 1 and dimming(1) == 1, "a star's light full where it is an Earth's or more")
+    local last, falling = 1, true
+    for _, au in ipairs({ 2, 5, 10, 20 }) do
+        local light = dimming(1 / (au * au))
+        falling = falling and light < last
+        last = light
+    end
+    self:check(falling, "a star's light dimmer with distance")
+    self:check(last >= least and dimming(1e-9) == least and dimming(0) == least,
+        "a star's light never below its least (%.2f at 20 AU)", last)
+end
+
 function StarTypesTest:onInit()
     self.passed, self.failed = 0, 0
     self:checkRules()
     self:checkBodies()
     self:checkGenerated()
     self:checkGalaxy()
+    self:checkDimming()
     Log.Info("GenStarTypesTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

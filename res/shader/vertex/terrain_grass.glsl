@@ -18,6 +18,7 @@
      drawUser[4]  xyz: the centre's direction in the planet's frame; w: the patch's salt for its blades
      drawUser[5]  x: world units a metre; yzw: the patch's centre (metres, planet frame) wrapped to a few
                   kilometres, where the wind's gusts are
+     drawUser[6]  y: the planet's radius (metres), for material/planet_grass
 ----------------------------------------------------------------------------- */
 
 #include vertex_scene

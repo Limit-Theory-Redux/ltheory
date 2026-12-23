@@ -17,11 +17,14 @@
 #include scattering2
 #include draw_block
 #include space_fog
-#include planet_light
 #include planet_material
 #include planet_detail
 #include planet_shade
+#include planet_height
+#include planet_climate
+#include planet_weather
 
+#define radiusM (drawUser[5].y)
 #define cloudTime (drawUser[6].x) // the time its ash drifts by
 
 // Gradient noise of wavelength `metres` over the stone, faded out as a pixel (`footM`) comes to span it: x its
@@ -58,21 +61,33 @@ void main() {
   albedo = mix(albedo, vec3(0.8, 0.82, 0.85), snow);
 
   float shadow = planetSunShadow(pos, up, L);
-  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * planetNebulaTint(L) * ringTransmittance(pos - mWorld[3].xyz, L);
+  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringTransmittance(pos - mWorld[3].xyz, L);
+  mat3 toLocal = transpose(mat3(mWorldIT));
+  vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
   if (volcanoes > 0.0) {
-    mat3 toLocal = transpose(mat3(mWorldIT));
-    vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
     float toward = ashAt(normalize(nP + 0.01 * normalize(toLocal * L)), cloudTime, 0.0).x;
     shadow *= ashShade(ashAt(nP, cloudTime, 0.0), toward);
   }
   float upL = dot(up, L);
   vec3 beamT = sunThroughAir(pos - mWorld[3].xyz, L, drawScale.x, drawScale.x * atmoScale, sky, haze, air);
   float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);
+  // The clouds over it: their shade, and the light an overcast sky sends down.
+  float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
+  vec2 over = cloudsOver(nP, normalize(toLocal * L), upL, radiusM, groundM);
+  // Only air carries weather.
+  Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  if (air > 0.0) w = weatherAt(nP, groundM, upL);
+  vec2 misted = mistLight(w.mist, upL);
+  shadow *= over.x * misted.x;
   vec3 beam = sun * beamT * (shadow * terminator);
   // The sky over it and the ground under it: less of the sky low between the rock and the ground.
   float open = mix(0.6, 1.0, smoothstep(-0.05, 0.5, above));
   float skyView = (0.5 + 0.5 * facing) * open;
-  vec3 skyLit = air > 0.0 ? sun * planetSkyShare(upL, beamT) : vec3(0.0);
+  vec3 skyLit = vec3(0.0);
+  if (air > 0.0) {
+    vec3 level = beamT * max(upL, 0.0);
+    skyLit = sun * (cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y);
+  }
   vec3 ground = mix(colorHigh, vec3(0.8), snowAt);
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
   vec3 color = albedo * (beam * max(dot(N, L), 0.0) + skyLit * skyView
@@ -83,6 +98,11 @@ void main() {
   vec4 atmo = atmospherePlanetSpan(V, eye - mWorld[3].xyz, length(pos - eye), 0.0, drawScale.x,
                                    drawScale.x * atmoScale, sky, haze, air, trans);
   color = atmo.xyz + color * trans;
+  // The haze its weather puts before it, as over the ground.
+  float distM = length(pos - eye) / drawScale.x * radiusM;
+  vec3 eyeP = toLocal * (eye - mWorld[3].xyz);
+  color = throughHaze(color, w, normalize(toLocal * V), distM, eyeP, radiusM, normalize(toLocal * L),
+                      kExposure * (ubo_starLight.xyz / 1.5), beamT, plants > 0.0 ? dryColor : colorHigh);
 
   FRAGMENT_CORRECT_DEPTH;
 

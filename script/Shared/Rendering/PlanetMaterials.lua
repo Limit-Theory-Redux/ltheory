@@ -6,6 +6,7 @@ local PlanetMaterials = {}
 
 local Cache     = require("Render.Cache")
 local Pipelines = require("Render.Pipelines")
+local CloudNoise = require("Shared.Rendering.CloudNoise")
 local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
 
 -- A ring's seed as the float its shaders read the bits of (`floatBitsToUint`). The seed may be a 64-bit integer
@@ -125,6 +126,21 @@ local function pollSkyLights()
     end
 end
 
+-- The air's material drawn with each planet's surface material.
+local airOf = setmetatable({}, { __mode = "k" })
+-- And the size its weather was last given: { its radius, its relief } (metres).
+local sizeOf = setmetatable({}, { __mode = "k" })
+
+-- How fast the weather's two layers turn (radians a second): about 22 and 13 m/s at most on an Earth. Each turns
+-- as a whole, so its clouds keep their shapes however long it has.
+local WEATHER_TURNS = { 3.5e-6, 2.0e-6 }
+
+---How often a look's world has rain, dust storms and mist, against the usual: a world of the usual without them set.
+---@return Vec3f
+local function weatherOften(look)
+    return Vec3f(look.rainy or 1, look.dusty or 0, look.misty or 1)
+end
+
 ---Gives a planet's material the light its sky casts on its level ground, by its star's height (gen/planet_sky_light):
 ---made once for each air over each land, at the land's mean height (its material's `surface`), and read back a few
 ---frames later, so a material made in the meantime waits for it (its shader estimates it until then:
@@ -196,10 +212,13 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.plantColor = look.plantColor or Vec3f(0, 0, 0)
     p.atmoScale = look.atmoScale
     p.plants, p.dryColor = look.plants or 0, look.dry or look.high
+    local often = weatherOften(look)
+    p.weatherOften = often
+    p.weatherTurn = Vec4f(1, 0, 1, 0)
+    matPlanet:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
     skyLight(matPlanet, look)
     if not matPlanet.textures.climate then
         matPlanet:setTexture("climate", emptyClimate())
-        matPlanet:setTexture("climateWind", emptyClimate())
         p.hasClimate = 0
     end
     if not matPlanet.textures.cityData then
@@ -213,7 +232,17 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     if matAtmo then
         local a = matAtmo:params()
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
+        a.cloudColor, a.clouds, a.ocean = look.cloudColor, look.clouds, look.ocean
+        a.dustColor = (look.plants or 0) > 0 and look.dry or look.high
+        a.weatherOften = often
+        a.weatherTurn = Vec4f(1, 0, 1, 0)
+        a.hasClimate, a.season, a.radiusM, a.reliefM = 0, p.season, 0, 0
+        -- (Their mips are made already.)
+        matAtmo:setTexture("surface", matPlanet.textures.surface, nil, false)
+        matAtmo:setTexture("climate", matPlanet.textures.climate, nil, false)
+        matAtmo:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
         matAtmo:commit()
+        airOf[matPlanet], sizeOf[matPlanet] = matAtmo, nil
     end
 end
 
@@ -221,14 +250,54 @@ end
 --- clouds by its climate.
 ---@param matPlanet Material the planet's `PlanetSurface` instance
 ---@param climate TexCube its temperatures and rain
----@param wind TexCube its winds
 ---@param relief number m of height per unit of its surface map's (`ClimateMap.relief`)
-function PlanetMaterials.climate(matPlanet, climate, wind, relief)
+function PlanetMaterials.climate(matPlanet, climate, relief)
     matPlanet:setTexture("climate", climate)
-    matPlanet:setTexture("climateWind", wind)
     local p = matPlanet:params()
     p.hasClimate, p.climateRelief = 1, relief
     matPlanet:commit()
+    local matAtmo = airOf[matPlanet]
+    if matAtmo then
+        local a = matAtmo:params()
+        matAtmo:setTexture("climate", climate)
+        a.hasClimate, a.season = 1, p.season
+        matAtmo:commit()
+    end
+end
+
+--- A terrain world's size and its ground under the eye, for its weather close up (include/planet_weather): without
+--- them its sky shows none.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param radiusM number its radius (metres)
+---@param reliefM number metres of height per unit of its surface map's
+---@param groundM number the height of its ground under the eye (metres over its sea)
+function PlanetMaterials.weather(matPlanet, radiusM, reliefM, groundM)
+    local matAtmo = airOf[matPlanet]
+    local size = sizeOf[matPlanet]
+    if not matAtmo then return end
+    if size and size[1] == radiusM and size[2] == reliefM and math.abs(size[3] - groundM) < 0.05 then return end
+    sizeOf[matPlanet] = { radiusM, reliefM, groundM }
+    local a = matAtmo:params()
+    a.radiusM, a.reliefM, a.eyeGroundM = radiusM, reliefM, groundM
+    matAtmo:commit()
+    matPlanet:params().eyeGroundM = groundM
+    matPlanet:commit()
+end
+
+--- Where a world's weather stands at `time`: how far its layers have turned (include/planet_weather). The turns are
+--- made here, in doubles, so a clock that has run for years moves the clouds as smoothly as a new one.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param time number seconds
+function PlanetMaterials.weatherTime(matPlanet, time)
+    local a, b = time * WEATHER_TURNS[1], time * WEATHER_TURNS[2]
+    local turn = Vec4f(math.cos(a), math.sin(a), math.cos(b), math.sin(b))
+    matPlanet:params().weatherTurn = turn
+    matPlanet:commit()
+    local matAtmo = airOf[matPlanet]
+    if matAtmo then
+        matAtmo:params().weatherTurn = turn
+        matAtmo:commit()
+    end
 end
 
 --- A planet's settlements (`Settlements.plan`), the highways between them (`Settlements.roads`) and
