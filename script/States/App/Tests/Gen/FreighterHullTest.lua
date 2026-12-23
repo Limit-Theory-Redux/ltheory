@@ -167,6 +167,17 @@ local function farthest(mesh, x, y, z)
     return math.sqrt(far)
 end
 
+---How far a mesh reaches along z, and across it.
+---@return table {along, across}
+local function reach(mesh)
+    local along, across = 0, 0
+    for i = 0, mesh:getVertexCount() - 1 do
+        local v = mesh:getVertex(i)
+        along, across = math.max(along, math.abs(v.pz)), math.max(across, v.px * v.px + v.py * v.py)
+    end
+    return { along = along, across = math.sqrt(across) }
+end
+
 function FreighterHullTest:checkDesigns()
     local freighter = HullGenerators:get("freighter")
     local list = designs()
@@ -213,7 +224,15 @@ function FreighterHullTest:checkDesigns()
                     "%s: the envelope lines up with the hull (centres %.3f apart, radius %.3f)", key, off,
                     envelope:getRadius())
             end
-            local again = HullGenerators:generate("freighter", seed, d.generation.params)
+            -- Once more with its params laid over others, as a ship's are (`ShipGenerator`): the same hull, and its
+            -- middle level as broad and as long as it is.
+            local laid = setmetatable({ hull = 1 }, { __index = d.generation.params })
+            local again = HullGenerators:generate("freighter", seed, laid)
+            local whole, middle = reach(again.mesh), again.lods and #again.lods > 1 and reach(again.lods[1])
+            self:check(middle and math.abs(middle.across / whole.across - 1) < 0.1
+                and math.abs(middle.along / whole.along - 1) < 0.05,
+                "%s: its middle level is as broad and long as the hull (%.2f and %.2f of it)", key,
+                middle and middle.across / whole.across or 0, middle and middle.along / whole.along or 0)
             local digest = MeshDigest.digest(result)
             self:check(MeshDigest.digest(again) == digest, "%s: the same seed builds the same hull", key)
             if DUMP then

@@ -443,8 +443,8 @@ function FreighterHull:generate(seed, params)
     -- Centred on its axis along its length, so the cargo slots' rolls stay about the axis.
     local mesh, sockets = builder:finish(1, true, 32, { x = 0, y = 0 })
     local t = builder.finishedTransform
-    local plain = { coarse = { x = t.cx, y = t.cy, z = t.cz, s = t.s } }
-    for k, v in pairs(params) do plain[k] = v end
+    -- Over the params, not a copy of them: what a caller laid over others (a metatable's `__index`) is not in `pairs`.
+    local plain = setmetatable({ coarse = { x = t.cx, y = t.cy, z = t.cz, s = t.s } }, { __index = params })
     local shape = self:generate(seed, plain).mesh
 
     -- The envelope: the same zones as blocks and tubes of few sides, a few hundred triangles. It draws
