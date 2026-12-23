@@ -1,5 +1,5 @@
 {
-  "schema": 32,
+  "schema": 33,
   "functions": {
     "Modules/Constructs/Managers/PlayerFleet.lua:PlayerFleet:restore": "bacf81dd754f3b32",
     "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "1aae443f59ab9afc",
@@ -39,8 +39,8 @@
     "Modules/Exploration/Managers/SalvageSites.lua:SalvageSites:save": "c8259ea0fb3a7b78",
     "Modules/Exploration/Managers/SystemSurveyLog.lua:SystemSurveyLog:restore": "d352a8f542b7fa8f",
     "Modules/Exploration/Managers/SystemSurveyLog.lua:SystemSurveyLog:snapshot": "62947c4f34064e2b",
-    "Modules/Exploration/Managers/UnstableAnomalies.lua:UnstableAnomalies:restore": "ac3d7331a0c98d42",
-    "Modules/Exploration/Managers/UnstableAnomalies.lua:UnstableAnomalies:save": "ce2cdf53ea609f6c",
+    "Modules/Exploration/Managers/UnstableAnomalies.lua:UnstableAnomalies:restore": "5707d34d840a3177",
+    "Modules/Exploration/Managers/UnstableAnomalies.lua:UnstableAnomalies:save": "1cd57aa3096768d5",
     "Modules/NPC/FactionRanks.lua:FactionRanks:restore": "62fccf0e1eb51c96",
     "Modules/NPC/FactionRanks.lua:FactionRanks:snapshot": "75ff2fae7a457189",
     "Modules/NPC/Managers/MiningField.lua:MiningField.restore": "55a680fc640b6976",

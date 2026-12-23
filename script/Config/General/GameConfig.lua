@@ -1603,15 +1603,18 @@ Config.game = {
     -- `quietLoudness` the rest of the time. It is heard further, scanned
     -- faster and pulsed better while loud. Going through one with less
     -- than `riskBelow` seconds left risks a rough transit, at most
-    -- `maxRisk` of the time, that takes `damage` of the hull.
+    -- `maxRisk` of the time, that takes `damage` of the hull. After a
+    -- wormhole pair collapses, it waits `respawnCooldown` seconds before
+    -- being pruned and replaced by a new galaxy-wide pair.
     anomalies = {
-        period        = 70,
-        periodSpread  = 50,
-        loudShare     = 0.4,
-        quietLoudness = 0.12,
-        riskBelow     = 900,
-        maxRisk       = 0.6,
-        damage        = 0.3,
+        period          = 70,
+        periodSpread    = 50,
+        loudShare       = 0.4,
+        quietLoudness   = 0.12,
+        riskBelow       = 900,
+        maxRisk         = 0.6,
+        damage          = 0.3,
+        respawnCooldown = 300,
     },
 
     -- Testing aids. revealShips: every NPC ship is identified whatever the

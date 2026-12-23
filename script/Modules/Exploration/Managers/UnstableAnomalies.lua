@@ -24,8 +24,10 @@ local Copy = require("Shared.Copy")
 --- Jump (or "Enter Anomaly" in Overview).
 --- A wormhole to another system that collapses after a while.
 ---@class UnstableAnomaly
----@field id integer its index in the system
----@field key string "sysId:id", the persisted state's key
+---@field id integer its pair id
+---@field pairId integer the backing galaxy wormhole pair id
+---@field isSideA boolean true when materialized in pair.sysA, false for pair.sysB
+---@field key string "sysId:pairId", the persisted state's key
 ---@field seed GameSeed
 ---@field position { x: number, y: number, z: number }
 ---@field destId integer the system it leads to
@@ -35,15 +37,36 @@ local Copy = require("Shared.Copy")
 ---@field discovered boolean
 ---@field analysed boolean|nil scanned for its stability and far side
 ---@field collapsed boolean
----@field anchorEntity Entity
----@field anchorBody RigidBody
+---@field anchorEntity Entity|nil
+---@field anchorBody RigidBody|nil
 ---@field visualEntity Entity|nil
+
+---@class (exact) WormholePair
+---@field id integer unique pair identifier
+---@field sysA integer first linked system id
+---@field sysB integer second linked system id
+---@field seedA integer deterministic placement/signal seed for sysA endpoint
+---@field seedB integer deterministic placement/signal seed for sysB endpoint
+---@field remaining number shared seconds remaining until collapse
+---@field discoveredA boolean whether sysA endpoint has been discovered
+---@field discoveredB boolean whether sysB endpoint has been discovered
+---@field analysedA boolean whether sysA endpoint has been analysed
+---@field analysedB boolean whether sysB endpoint has been analysed
+---@field collapsed boolean whether the pair has collapsed
+---@field respawnRemaining number|nil seconds left after collapse before pruning and replacement
 
 ---@class UnstableAnomalyPersisted
 ---@field discovered boolean
 ---@field analysed boolean
 ---@field remaining number
 ---@field collapsed boolean
+
+---@class (exact) UnstableAnomaliesSave
+---@field version integer
+---@field epoch integer
+---@field nextId integer
+---@field lastSimTime number|nil
+---@field pairs WormholePair[]
 
 ---@class UnstableAnomalyMapEntry
 ---@field entity Entity
@@ -63,8 +86,16 @@ local Copy = require("Shared.Copy")
 local UnstableAnomalies = {
     ---@type UnstableAnomaly[] anomalies in the current star system
     anomalies = {},
+    ---@type WormholePair[] galaxy-wide wormhole pairs
+    pairs = {},
     ---@type table<string, UnstableAnomalyPersisted> persisted discovery/stability state keyed by "sysId:id"
     persisted = {},
+    ---@type integer
+    epoch = 0,
+    ---@type integer
+    nextId = 1,
+    ---@type number|nil
+    lastSimTime = nil,
     ---@type integer|nil
     currentSystemId = nil,
     ---@type number
@@ -96,6 +127,50 @@ local beamMesh
 ---@return string
 local function anomKey(sysId, id)
     return string.format("%d:%d", sysId or 1, id or 1)
+end
+
+---@param sysA integer
+---@param sysB integer
+---@return string
+local function pairEdgeKey(sysA, sysB)
+    if sysA > sysB then sysA, sysB = sysB, sysA end
+    return string.format("%d:%d", sysA, sysB)
+end
+
+---@param hA integer
+---@param hB integer
+---@return boolean
+local function isOppositeTier(hA, hB)
+    return (hA <= 2 and hB >= 3) or (hA >= 3 and hB <= 2)
+end
+
+---@param sys GalaxySystem|nil
+---@param totalSystems integer
+---@return integer
+local function targetDegree(sys, totalSystems)
+    local h = sys and sys.hostility or 1
+    local want = h >= 3 and 2 or 1
+    return math.min(want, math.max(0, totalSystems - 1))
+end
+
+---@param list integer[]
+---@param rng RNG
+local function shuffleInts(list, rng)
+    for i = #list, 2, -1 do
+        local j = rng:getInt(1, i)
+        list[i], list[j] = list[j], list[i]
+    end
+end
+
+---@param seed GameSeed|nil
+---@return integer
+local function seedNumber(seed)
+    if seed == nil then return 42 end
+    if type(seed) == "number" then
+        return math.floor(math.abs(seed) % 2147483647)
+    end
+    local n = tonumber(seed % 2147483647)
+    return n and math.floor(n) or 42
 end
 
 ---@param a Position|{ x: number, y: number, z: number }
@@ -205,8 +280,14 @@ end
 
 function UnstableAnomalies:reset()
     self:clear()
+    self.pairs = {}
     self.persisted = {}
+    self.epoch = 0
+    self.nextId = 1
+    self.lastSimTime = nil
     self.currentSystemId = nil
+    self.clock = 0
+    self.scanTimer = 0
 end
 
 function UnstableAnomalies:clear()
@@ -219,19 +300,58 @@ function UnstableAnomalies:clear()
                 Registry:destroyEntity(a.anchorEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
             end
         end
-        a.visualEntity, a.anchorEntity = nil, nil
+        a.visualEntity, a.anchorEntity, a.anchorBody = nil, nil, nil
     end
     self.anomalies = {}
 end
 
+---@param pairId integer
+---@return WormholePair|nil
+function UnstableAnomalies:findPair(pairId)
+    for _, p in ipairs(self.pairs) do
+        if p.id == pairId then return p end
+    end
+    return nil
+end
+
+---@param pair WormholePair
+function UnstableAnomalies:syncPairPersisted(pair)
+    self.persisted[anomKey(pair.sysA, pair.id)] = {
+        discovered = pair.discoveredA == true,
+        analysed = pair.analysedA == true,
+        remaining = pair.remaining,
+        collapsed = pair.collapsed == true,
+    }
+    self.persisted[anomKey(pair.sysB, pair.id)] = {
+        discovered = pair.discoveredB == true,
+        analysed = pair.analysedB == true,
+        remaining = pair.remaining,
+        collapsed = pair.collapsed == true,
+    }
+end
+
 ---@param anom UnstableAnomaly
 function UnstableAnomalies:syncPersisted(anom)
-    self.persisted[anom.key] = {
-        discovered = anom.discovered,
-        analysed = anom.analysed == true,
-        remaining = anom.remaining,
-        collapsed = anom.collapsed,
-    }
+    local pair = self:findPair(anom.pairId)
+    if pair then
+        if anom.isSideA then
+            pair.discoveredA = anom.discovered == true
+            pair.analysedA = anom.analysed == true
+        else
+            pair.discoveredB = anom.discovered == true
+            pair.analysedB = anom.analysed == true
+        end
+        pair.remaining = anom.remaining
+        pair.collapsed = anom.collapsed == true
+        self:syncPairPersisted(pair)
+    else
+        self.persisted[anom.key] = {
+            discovered = anom.discovered,
+            analysed = anom.analysed == true,
+            remaining = anom.remaining,
+            collapsed = anom.collapsed,
+        }
+    end
 end
 
 --- How loud its signal is now, 0..1: it swells and fades on a cycle of its
@@ -314,8 +434,335 @@ function UnstableAnomalies:revealOne(game)
     return nil
 end
 
---- Populate 1 (or 2 in Contested/Lawless) Unstable Anomaly in the current system,
---- preferring a shortcut linking opposite security tiers across the galaxy.
+--- Materialize one active endpoint of `pair` in `game.currentSystemId`.
+---@param game Meridian
+---@param pair WormholePair
+---@return UnstableAnomaly|nil
+function UnstableAnomalies:materializePair(game, pair)
+    if pair.collapsed then return nil end
+    local sysId = self.currentSystemId or game.currentSystemId or 1
+    local isSideA = (pair.sysA == sysId)
+    if not isSideA and pair.sysB ~= sysId then return nil end
+
+    for _, existing in ipairs(self.anomalies) do
+        if existing.pairId == pair.id and not existing.collapsed then
+            return existing
+        end
+    end
+
+    local systems = game.galaxy and game.galaxy.systems or {}
+    local destId = isSideA and pair.sysB or pair.sysA
+    local destSys = systems[destId]
+    if not destSys then return nil end
+
+    ---@type table<integer, { name: string }>
+    local levels = Config.game.hostility.levels
+    local destLevel = levels[destSys.hostility or 1] or levels[1]
+    local seed = isSideA and pair.seedA or pair.seedB
+    local rng = RNG.Create(seed)
+    local AU = Units.au(1)
+    local r = AU * (1.4 + rng:getUniform() * 3.8)
+    local ang = rng:getUniform() * math.pi * 2
+    local y = (rng:getUniform() * 2 - 1) * AU * 0.14
+    local pos = StarHazard.keepOut(game, { x = math.cos(ang) * r, y = y, z = math.sin(ang) * r })
+    local key = anomKey(sysId, pair.id)
+
+    local entity = PhysicalEntity("UnstableAnomaly", seed, PhysicsComponents.RigidBody())
+    local rb = RigidBody.CreateSphere()
+    rb:setKinematic(true)
+    rb:setCollidable(false)
+    rb:setPos(Position(pos.x, pos.y, pos.z))
+    rb:setScale(0.35)
+    entity:get(PhysicsComponents.RigidBody):setRigidBody(rb)
+    local tr = entity:get(PhysicsComponents.Transform)
+    if tr then
+        tr:setPos(Position(pos.x, pos.y, pos.z))
+        tr:setScale(0.35)
+    end
+
+    ---@type UnstableAnomaly
+    local anom = {
+        id = pair.id,
+        pairId = pair.id,
+        isSideA = isSideA,
+        key = key,
+        seed = seed,
+        position = pos,
+        destId = destId,
+        destName = destSys.name or ("System " .. destId),
+        destHostilityName = destLevel.name or "Unknown",
+        remaining = pair.remaining,
+        discovered = isSideA and pair.discoveredA == true or pair.discoveredB == true,
+        analysed = isSideA and pair.analysedA == true or pair.analysedB == true,
+        collapsed = false,
+        anchorEntity = entity,
+        anchorBody = rb,
+        visualEntity = nil,
+    }
+    self.anomalies[#self.anomalies + 1] = anom
+    self:syncPairPersisted(pair)
+    return anom
+end
+
+--- Populate galaxy-wide wormhole pairs so every system has at least one active
+--- link (up to 2 in Contested/Lawless), preferring opposite security tiers and
+--- forbidding duplicate `(sysA, sysB)` edges within an epoch.
+---@param game Meridian
+---@return WormholePair[]
+function UnstableAnomalies:spawnReplacementPairs(game)
+    ---@type WormholePair[]
+    local spawned = {}
+    local systems = game and game.galaxy and game.galaxy.systems or nil
+    if not systems or #systems < 2 then return spawned end
+
+    local n = #systems
+    ---@type table<integer, integer>
+    local degree = {}
+    ---@type table<string, boolean>
+    local activeEdges = {}
+    for id = 1, n do degree[id] = 0 end
+
+    for _, p in ipairs(self.pairs) do
+        if not p.collapsed and p.sysA ~= p.sysB and systems[p.sysA] and systems[p.sysB] then
+            degree[p.sysA] = (degree[p.sysA] or 0) + 1
+            degree[p.sysB] = (degree[p.sysB] or 0) + 1
+            activeEdges[pairEdgeKey(p.sysA, p.sysB)] = true
+        end
+    end
+
+    local rngSeed = (seedNumber(game.seed) + 773191 + self.epoch * 7919 + self.nextId * 4993) % 2147483647
+    local rng = RNG.Create(rngSeed)
+
+    ---@param sysA integer
+    ---@return integer|nil
+    local function pickPartner(sysA)
+        local hA = systems[sysA].hostility or 1
+        ---@type integer[]
+        local oppZero, oppUnder, oppAny = {}, {}, {}
+        ---@type integer[]
+        local sameZero, sameUnder, sameAny = {}, {}, {}
+        local oppMinDeg, sameMinDeg = math.huge, math.huge
+
+        for sysB = 1, n do
+            if sysB ~= sysA and not activeEdges[pairEdgeKey(sysA, sysB)] then
+                local hB = systems[sysB].hostility or 1
+                local degB = degree[sysB] or 0
+                local tgtB = targetDegree(systems[sysB], n)
+                if isOppositeTier(hA, hB) then
+                    if degB == 0 then
+                        oppZero[#oppZero + 1] = sysB
+                    elseif degB < tgtB then
+                        oppUnder[#oppUnder + 1] = sysB
+                    end
+                    if degB < oppMinDeg then
+                        oppMinDeg = degB
+                        oppAny = { sysB }
+                    elseif degB == oppMinDeg then
+                        oppAny[#oppAny + 1] = sysB
+                    end
+                else
+                    if degB == 0 then
+                        sameZero[#sameZero + 1] = sysB
+                    elseif degB < tgtB then
+                        sameUnder[#sameUnder + 1] = sysB
+                    end
+                    if degB < sameMinDeg then
+                        sameMinDeg = degB
+                        sameAny = { sysB }
+                    elseif degB == sameMinDeg then
+                        sameAny[#sameAny + 1] = sysB
+                    end
+                end
+            end
+        end
+
+        local pool = (#oppZero > 0 and oppZero)
+            or (#oppUnder > 0 and oppUnder)
+            or (#oppAny > 0 and oppAny)
+            or (#sameZero > 0 and sameZero)
+            or (#sameUnder > 0 and sameUnder)
+            or (#sameAny > 0 and sameAny)
+            or nil
+        if not pool or #pool == 0 then return nil end
+        return pool[rng:getInt(1, #pool)]
+    end
+
+    ---@param sysA integer
+    ---@param sysB integer
+    local function addPair(sysA, sysB)
+        local id = self.nextId
+        self.nextId = id + 1
+        ---@type WormholePair
+        local pair = {
+            id = id,
+            sysA = sysA,
+            sysB = sysB,
+            seedA = rng:getInt(1, 2147483646),
+            seedB = rng:getInt(1, 2147483646),
+            remaining = BASE_LIFETIME,
+            discoveredA = false,
+            discoveredB = false,
+            analysedA = false,
+            analysedB = false,
+            collapsed = false,
+            respawnRemaining = nil,
+        }
+        self.pairs[#self.pairs + 1] = pair
+        spawned[#spawned + 1] = pair
+        degree[sysA] = (degree[sysA] or 0) + 1
+        degree[sysB] = (degree[sysB] or 0) + 1
+        activeEdges[pairEdgeKey(sysA, sysB)] = true
+        self:syncPairPersisted(pair)
+    end
+
+    -- Phase 1: guarantee every system has at least one active wormhole pair
+    ---@type integer[]
+    local orphans = {}
+    for id = 1, n do
+        if degree[id] == 0 then orphans[#orphans + 1] = id end
+    end
+    shuffleInts(orphans, rng)
+    for _, sysA in ipairs(orphans) do
+        if degree[sysA] == 0 then
+            local sysB = pickPartner(sysA)
+            if sysB then addPair(sysA, sysB) end
+        end
+    end
+
+    -- Phase 2: fill Contested/Lawless systems up to their target degree (2)
+    ---@type integer[]
+    local under = {}
+    for id = 1, n do
+        if degree[id] < targetDegree(systems[id], n) then
+            under[#under + 1] = id
+        end
+    end
+    shuffleInts(under, rng)
+    for _, sysA in ipairs(under) do
+        local tgt = targetDegree(systems[sysA], n)
+        while degree[sysA] < tgt do
+            local sysB = pickPartner(sysA)
+            if not sysB then break end
+            addPair(sysA, sysB)
+        end
+    end
+
+    return spawned
+end
+
+--- Advance all galaxy wormhole pair timers globally via `game.simTime` (with `dt`
+--- fallback), collapsing expired pairs, destroying their anchors, and pruning &
+--- replacing pairs whose respawn cooldown has elapsed.
+---@param game Meridian
+---@param dt number
+---@param materializeNew boolean
+function UnstableAnomalies:advancePairs(game, dt, materializeNew)
+    local now = game.simTime
+    local elapsed = dt or 0
+    if now ~= nil then
+        if self.lastSimTime ~= nil and now > self.lastSimTime then
+            elapsed = now - self.lastSimTime
+        end
+        self.lastSimTime = now
+    end
+    if elapsed < 0 then elapsed = 0 end
+
+    -- Sync any direct external mutation on materialized anomalies back to their pair
+    ---@type table<integer, UnstableAnomaly>
+    local matByPair = {}
+    for _, a in ipairs(self.anomalies) do
+        if not a.collapsed then
+            matByPair[a.pairId] = a
+            local pair = self:findPair(a.pairId)
+            if pair and not pair.collapsed and a.remaining ~= pair.remaining then
+                pair.remaining = a.remaining
+            end
+        end
+    end
+
+    local cooldown = Config.game.anomalies.respawnCooldown
+    local prunedAny = false
+    ---@type WormholePair[]
+    local kept = {}
+
+    for _, pair in ipairs(self.pairs) do
+        local mat = matByPair[pair.id]
+        if not pair.collapsed then
+            pair.remaining = pair.remaining - elapsed
+            if pair.remaining <= 0 then
+                local overage = -pair.remaining
+                pair.remaining = 0
+                pair.collapsed = true
+                pair.respawnRemaining = math.max(0, cooldown - overage)
+                if mat then
+                    mat.remaining = 0
+                    mat.collapsed = true
+                    if mat.visualEntity and mat.visualEntity:isValid() then
+                        Registry:destroyEntity(mat.visualEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+                    end
+                    if mat.anchorEntity and mat.anchorEntity:isValid() then
+                        Registry:destroyEntity(mat.anchorEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+                    end
+                    mat.visualEntity, mat.anchorEntity, mat.anchorBody = nil, nil, nil
+                    local trackKey = "anomaly:" .. mat.key
+                    SignalTracker.tracks[trackKey] = nil
+                    if SignalTracker.selected == trackKey then
+                        SignalTracker.selected = nil
+                        SignalTracker.scanning = false
+                    end
+                    if mat.discovered then
+                        game:alert("ANOMALY", "Unstable Anomaly to " .. mat.destName .. " has collapsed.",
+                            { 0.75, 0.55, 0.95 })
+                        ShipVoice.play("anomaly_collapsed")
+                    end
+                end
+                self:syncPairPersisted(pair)
+            elseif mat then
+                mat.remaining = pair.remaining
+            end
+        else
+            pair.respawnRemaining = (pair.respawnRemaining or cooldown) - elapsed
+        end
+
+        if pair.collapsed and (pair.respawnRemaining or 0) <= 0 then
+            prunedAny = true
+            self.persisted[anomKey(pair.sysA, pair.id)] = nil
+            self.persisted[anomKey(pair.sysB, pair.id)] = nil
+        else
+            kept[#kept + 1] = pair
+        end
+    end
+
+    self.pairs = kept
+
+    -- Drop collapsed stubs from the active in-system list
+    local writeIdx = 1
+    for readIdx = 1, #self.anomalies do
+        local a = self.anomalies[readIdx]
+        if not a.collapsed then
+            self.anomalies[writeIdx] = a
+            writeIdx = writeIdx + 1
+        end
+    end
+    for i = writeIdx, #self.anomalies do
+        self.anomalies[i] = nil
+    end
+
+    if prunedAny or #self.pairs == 0 then
+        self.epoch = self.epoch + 1
+        local spawned = self:spawnReplacementPairs(game)
+        if materializeNew and self.currentSystemId then
+            for _, pair in ipairs(spawned) do
+                if pair.sysA == self.currentSystemId or pair.sysB == self.currentSystemId then
+                    self:materializePair(game, pair)
+                end
+            end
+        end
+    end
+end
+
+--- Materialize only active galaxy wormhole pairs touching `game.currentSystemId`,
+--- generating or rotating the galaxy network as needed.
 ---@param game Meridian
 function UnstableAnomalies:enterSystem(game)
     self:clear()
@@ -324,73 +771,17 @@ function UnstableAnomalies:enterSystem(game)
     if #systems < 2 then return end
 
     self.currentSystemId = game.currentSystemId or 1
-    local curSys = systems[self.currentSystemId]
-    local curH = curSys and curSys.hostility or 1
-    local baseSeed = (curSys and curSys.seed or game.seed or 42) + 773191 + self.currentSystemId * 4993
-    local rng = RNG.Create(baseSeed)
 
-    -- Prefer linking Secure/Guarded (0..2) <-> Contested/Lawless (3..4)
-    ---@type integer[]
-    local preferred = {}
-    ---@type integer[]
-    local fallback = {}
-    for id, sys in ipairs(systems) do
-        if id ~= self.currentSystemId then
-            local h = sys.hostility or 1
-            local opposite = (curH <= 2 and h >= 3) or (curH >= 3 and h <= 2)
-            if opposite then preferred[#preferred + 1] = id else fallback[#fallback + 1] = id end
-        end
+    if #self.pairs == 0 then
+        self.epoch = self.epoch + 1
+        self:spawnReplacementPairs(game)
     end
-    local pool = #preferred > 0 and preferred or fallback
-    if #pool == 0 then return end
+    self:advancePairs(game, 0, false)
 
-    ---@type table<integer, { name: string }>
-    local levels = Config.game.hostility.levels
-    local count = curH >= 3 and 2 or 1
-    local AU = 1.5e7
-
-    for i = 1, math.min(count, #pool) do
-        local destId = pool[rng:getInt(1, #pool)]
-        local destSys = systems[destId]
-        local destLevel = levels[destSys.hostility or 1] or levels[1]
-        local r = AU * (1.4 + rng:getUniform() * 3.8)
-        local ang = rng:getUniform() * math.pi * 2
-        local y = (rng:getUniform() * 2 - 1) * AU * 0.14
-        local pos = StarHazard.keepOut(game, { x = math.cos(ang) * r, y = y, z = math.sin(ang) * r })
-        local key = anomKey(self.currentSystemId, i)
-        local saved = self.persisted[key]
-
-        local entity = PhysicalEntity("UnstableAnomaly", baseSeed + i * 31, PhysicsComponents.RigidBody())
-        local rb = RigidBody.CreateSphere()
-        rb:setKinematic(true)
-        rb:setCollidable(false)
-        rb:setPos(Position(pos.x, pos.y, pos.z))
-        rb:setScale(0.35)
-        entity:get(PhysicsComponents.RigidBody):setRigidBody(rb)
-        local tr = entity:get(PhysicsComponents.Transform)
-        if tr then
-            tr:setPos(Position(pos.x, pos.y, pos.z))
-            tr:setScale(0.35)
+    for _, pair in ipairs(self.pairs) do
+        if not pair.collapsed and (pair.sysA == self.currentSystemId or pair.sysB == self.currentSystemId) then
+            self:materializePair(game, pair)
         end
-
-        ---@type UnstableAnomaly
-        local anom = {
-            id = i,
-            key = key,
-            seed = baseSeed + i * 31,
-            position = pos,
-            destId = destId,
-            destName = destSys.name or ("System " .. destId),
-            destHostilityName = destLevel.name or "Unknown",
-            remaining = saved and saved.remaining or BASE_LIFETIME,
-            discovered = saved and saved.discovered == true or false,
-            analysed = saved and saved.analysed == true or false,
-            collapsed = saved and saved.collapsed == true or false,
-            anchorEntity = entity,
-            anchorBody = rb,
-            visualEntity = nil,
-        }
-        self.anomalies[#self.anomalies + 1] = anom
     end
 end
 
@@ -442,28 +833,13 @@ end
 ---@param game Meridian|nil
 ---@param dt number
 function UnstableAnomalies:update(game, dt)
-    if not game or not game:isTravelGame() or #self.anomalies == 0 then return end
+    if not game or not game:isTravelGame() then return end
     self.clock = self.clock + (dt or 0)
+    self:advancePairs(game, dt or 0, true)
+
+    if #self.anomalies == 0 then return end
     local shipPos = game:shipPosition()
     if not shipPos then return end
-
-    for _, a in ipairs(self.anomalies) do
-        if not a.collapsed then
-            a.remaining = a.remaining - dt
-            if a.remaining <= 0 then
-                a.collapsed = true
-                if a.visualEntity and a.visualEntity:isValid() then
-                    Registry:destroyEntity(a.visualEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
-                    a.visualEntity = nil
-                end
-                self:syncPersisted(a)
-                if a.discovered then
-                    game:alert("ANOMALY", "Unstable Anomaly to " .. a.destName .. " has collapsed.", { 0.75, 0.55, 0.95 })
-                    ShipVoice.play("anomaly_collapsed")
-                end
-            end
-        end
-    end
 
     self.scanTimer = self.scanTimer - dt
     if self.scanTimer > 0 then return end
@@ -589,24 +965,81 @@ function UnstableAnomalies:overviewEntries(shipPos)
     return out
 end
 
----@return table<string, UnstableAnomalyPersisted>
+---@return UnstableAnomaliesSave
 function UnstableAnomalies:save()
-    ---@type table<string, UnstableAnomalyPersisted>
-    local out = {}
-    for k, v in pairs(self.persisted) do
-        out[k] = { discovered = v.discovered == true, analysed = v.analysed == true, remaining = v.remaining,
-            collapsed = v.collapsed == true }
+    ---@type WormholePair[]
+    local pairsOut = {}
+    for _, p in ipairs(self.pairs) do
+        pairsOut[#pairsOut + 1] = {
+            id = p.id,
+            sysA = p.sysA,
+            sysB = p.sysB,
+            seedA = p.seedA,
+            seedB = p.seedB,
+            remaining = p.remaining,
+            discoveredA = p.discoveredA == true,
+            discoveredB = p.discoveredB == true,
+            analysedA = p.analysedA == true,
+            analysedB = p.analysedB == true,
+            collapsed = p.collapsed == true,
+            respawnRemaining = p.respawnRemaining,
+        }
     end
-    return out
+    return {
+        version = 2,
+        epoch = self.epoch,
+        nextId = self.nextId,
+        lastSimTime = self.lastSimTime,
+        pairs = pairsOut,
+    }
 end
 
----@param data table<string, { discovered: boolean, analysed: boolean, remaining: number|nil, collapsed: boolean }>
+---@param data UnstableAnomaliesSave|table<string, UnstableAnomalyPersisted>|nil
 function UnstableAnomalies:restore(data)
+    self.pairs = {}
     self.persisted = {}
-    for k, v in pairs(data) do
-        self.persisted[k] = { discovered = v.discovered, analysed = v.analysed,
-            remaining = v.remaining, collapsed = v.collapsed }
+    self.epoch = 0
+    self.nextId = 1
+    self.lastSimTime = nil
+    if type(data) ~= "table" then return end
+
+    -- New galaxy-wide wormhole pair layout (version 2); legacy per-system saves
+    -- omit `pairs` and fall back cleanly to generating a fresh network on enterSystem.
+    local savedPairs = data.pairs
+    if type(savedPairs) ~= "table" then return end
+
+    local savedEpoch = data.epoch
+    local savedNextId = data.nextId
+    local savedLastSimTime = data.lastSimTime
+    self.epoch = type(savedEpoch) == "number" and math.floor(savedEpoch) or 0
+    self.nextId = type(savedNextId) == "number" and math.floor(savedNextId) or 1
+    self.lastSimTime = type(savedLastSimTime) == "number" and savedLastSimTime or nil
+
+    local maxId = 0
+    for _, p in ipairs(savedPairs) do
+        if type(p) == "table" and type(p.sysA) == "number" and type(p.sysB) == "number" and p.sysA ~= p.sysB then
+            local id = type(p.id) == "number" and math.floor(p.id) or (maxId + 1)
+            if id > maxId then maxId = id end
+            ---@type WormholePair
+            local pair = {
+                id = id,
+                sysA = math.floor(p.sysA),
+                sysB = math.floor(p.sysB),
+                seedA = type(p.seedA) == "number" and math.floor(p.seedA) or (id * 31 + 1),
+                seedB = type(p.seedB) == "number" and math.floor(p.seedB) or (id * 31 + 2),
+                remaining = type(p.remaining) == "number" and p.remaining or BASE_LIFETIME,
+                discoveredA = p.discoveredA == true,
+                discoveredB = p.discoveredB == true,
+                analysedA = p.analysedA == true,
+                analysedB = p.analysedB == true,
+                collapsed = p.collapsed == true,
+                respawnRemaining = type(p.respawnRemaining) == "number" and p.respawnRemaining or nil,
+            }
+            self.pairs[#self.pairs + 1] = pair
+            self:syncPairPersisted(pair)
+        end
     end
+    if self.nextId <= maxId then self.nextId = maxId + 1 end
 end
 
 return UnstableAnomalies

@@ -106,6 +106,12 @@ local SignalTracker = {
 
 local function cfg() return Config.game.sensors end
 
+---@param t SignalTrack|nil
+---@return boolean
+local function isCollapsedAnomaly(t)
+    return t ~= nil and t.kind == "anomaly" and (t.subject == nil or t.subject.collapsed == true)
+end
+
 ---@param a NpcPoint|Position
 ---@param b NpcPoint|Position
 ---@return number
@@ -303,7 +309,7 @@ function SignalTracker:trackOf(game, entity)
     end
     local UnstableAnomalies = require("Modules.Exploration.Managers.UnstableAnomalies")
     for _, a in ipairs(UnstableAnomalies.anomalies) do
-        if same(a.anchorEntity, entity) then
+        if not a.collapsed and same(a.anchorEntity, entity) then
             local t = self:ensure("anomaly:" .. a.key, "anomaly", entity, a.seed)
             t.subject = a
             t.label = "Unstable wormhole to " .. a.destName
@@ -346,8 +352,15 @@ function SignalTracker:subject(game)
     if self.selected then
         ---@type SignalTrack|nil
         local t = self.tracks[self.selected]
-        if t and t.entity and t.entity:isValid() then return t end
-        self.selected = nil
+        if isCollapsedAnomaly(t) then
+            self.tracks[self.selected] = nil
+            self.selected = nil
+            self.scanning = false
+        elseif t and t.entity and t.entity:isValid() then
+            return t
+        else
+            self.selected = nil
+        end
     end
     if game.target and game.target:isValid() then
         return self:trackOf(game, game.target)
@@ -402,7 +415,8 @@ function SignalTracker:heard(now)
     ---@type SignalTrack[]
     local list = {}
     for _, t in pairs(self.tracks) do
-        if not t.identified and t.truth and now - t.seenAt <= 1.0 and t.entity:isValid() then
+        if not t.identified and t.truth and now - t.seenAt <= 1.0 and t.entity:isValid()
+            and not isCollapsedAnomaly(t) then
             list[#list + 1] = t
         end
     end
@@ -544,6 +558,13 @@ function SignalTracker:update(game, dt)
     self:updateApproach(game, dt)
     local t = self:subject(game)
     if not t then
+        self.scanning = false
+        return
+    end
+    if isCollapsedAnomaly(t) then
+        self.tracks[t.key] = nil
+        if self.selected == t.key then self.selected = nil end
+        if self.scanning then self.status = "Signal lost" end
         self.scanning = false
         return
     end
