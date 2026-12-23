@@ -10,8 +10,11 @@ local Moons = require("Modules.CelestialObjects.Managers.Moons")
 --- shadow (`eclipse()` in res/shader/include/eclipse.glsl). Ships cast none:
 --- they are far too small to see from a planet's distance, and a shadow
 --- map for them would cost every frame.
+---@type table<Entity, { ring: Entity, inner: number, outer: number, strength: number }>
+local rings = setmetatable({}, { __mode = "k" })
+
 local Eclipses = {
-    rings = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, { ring: Entity, inner: number, outer: number, strength: number }>]],
+    rings = rings,
 }
 
 --- The most shadow casters one body's draw takes (drawUser slots)
@@ -45,7 +48,8 @@ local candidates = {}
 
 -- Each planet's moons, listed from its children once (and again when its
 -- children come or go), not walked for every draw
-local moonLists = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, EclipseMoonList>]]
+---@type table<Entity, EclipseMoonList>
+local moonLists = setmetatable({}, { __mode = "k" })
 
 --- A planet's moons.
 ---@param planet Entity

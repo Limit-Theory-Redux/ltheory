@@ -1,5 +1,12 @@
 local Component = require("Core.ECS.Component")
 
+---@param self CameraDataComponent
+local function initCameraDataComponent(self)
+    self:setComponentName("RenderingCameraData")
+
+    self:init()
+end
+
 ---@class (exact) CameraDataComponent: Component
 ---@field zNear number
 ---@field zFar number
@@ -8,12 +15,7 @@ local Component = require("Core.ECS.Component")
 ---@field viewInverse Matrix
 ---@field projectionInverse Matrix
 ---@field controller CameraController|nil
-local CameraDataComponent = Subclass("CameraDataComponent", Component, function(self)
-    ---@cast self CameraDataComponent
-    self:setComponentName("RenderingCameraData")
-
-    self:init()
-end)
+local CameraDataComponent = Subclass("CameraDataComponent", Component, initCameraDataComponent)
 
 ---@class (exact) CameraDataComponent
 ---@overload fun(self: CameraDataComponent): CameraDataComponent subclass internal

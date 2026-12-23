@@ -187,7 +187,7 @@ local function fillTransform(list, rb, scale, eye, fade)
     else
         t.cx, t.cy, t.cz = 0, 0, 0
         t.scale = -1
-        local m = t.world.m --[[@as table<integer, number>]]
+        local m = t.world.m
         m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     end
     t.fade = fade
@@ -368,7 +368,9 @@ function RenderCoreSystem:registerVars()
     self.buffers         = {}
     -- Single-color-attachment pass descriptors, cached per texture (weak, so
     -- a resized-away buffer takes its descriptors with it); see `colorPassDesc`.
-    self.passDescCache   = setmetatable({}, { __mode = 'k' }) --[[@as table<Tex2D, table<string, table<integer, RenderPassDesc>>>]]
+    ---@type table<Tex2D, table<string, table<integer, RenderPassDesc>>>
+    local passDescCache = setmetatable({}, { __mode = 'k' })
+    self.passDescCache   = passDescCache
     self:initializeBuffers()
     self.passes = {}
     self.level = 0

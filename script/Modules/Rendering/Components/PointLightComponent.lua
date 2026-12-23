@@ -8,18 +8,12 @@ local Component = require("Core.ECS.Component")
 ---@field intensity? number
 ---@field color? ColorLike
 
----@class (exact) PointLightComponent: Component
----@field color Color
----@field radius number
----@field intensity number
----@field enabled boolean
----@field sources PointLightSource[]|nil
-local PointLightComponent = Subclass("PointLightComponent", Component, function(self, color, radius, intensity, enabled)
-    ---@cast self PointLightComponent
-    ---@cast color ColorLike|nil
-    ---@cast radius number
-    ---@cast intensity number
-    ---@cast enabled boolean|nil
+---@param self PointLightComponent
+---@param color ColorLike|nil
+---@param radius number
+---@param intensity number
+---@param enabled boolean|nil
+local function initPointLightComponent(self, color, radius, intensity, enabled)
     self:setComponentName("PointLight")
     self.color = color and Color.from(color) or Color(0, 0, 0, 1)
     self.radius = radius or 0
@@ -28,7 +22,15 @@ local PointLightComponent = Subclass("PointLightComponent", Component, function(
     -- Optional bounded samples used by elongated effects such as beams. The
     -- normal single-source case remains driven by the owning entity transform.
     self.sources = nil
-end)
+end
+
+---@class (exact) PointLightComponent: Component
+---@field color Color
+---@field radius number
+---@field intensity number
+---@field enabled boolean
+---@field sources PointLightSource[]|nil
+local PointLightComponent = Subclass("PointLightComponent", Component, initPointLightComponent)
 
 ---@class (exact) PointLightComponent
 ---@overload fun(color: ColorLike|nil, radius: number, intensity: number, enabled?: boolean): PointLightComponent

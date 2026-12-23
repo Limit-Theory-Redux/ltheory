@@ -524,7 +524,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh, beltEntity)
                 local groupOrder = bk.groupOrder
                 local seenLod = bk.seenLod
                 for k = 0, libphx.InstanceField_GetLodOrderLen(field) - 1 do
-                    local lod = libphx.InstanceField_GetLodOrder(field, k) --[[@as integer]]
+                    local lod = libphx.InstanceField_GetLodOrder(field, k)
                     if not seenLod[lod] then
                         seenLod[lod] = true
                         groupOrder[#groupOrder + 1] = lod

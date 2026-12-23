@@ -210,9 +210,8 @@ function CameraManager:setActiveCamera(name)
         local prevCamera = self.cameras[self.activeCamera]
         if prevCamera and prevCamera:isValid() then
             local prevCamData = prevCamera:get(Cameras.CameraData)
-            if prevCamData and prevCamData:hasController() then
-                local prevController = prevCamData:getController()
-                ---@cast prevController CameraController
+            local prevController = prevCamData and prevCamData:getController()
+            if prevController then
                 prevController:disable()
             end
         end
@@ -225,9 +224,8 @@ function CameraManager:setActiveCamera(name)
     self.activeCameraTransform = camTransform
 
     -- activate controller
-    if self.activeCameraData:hasController() then
-        local controller = self.activeCameraData:getController()
-        ---@cast controller CameraController
+    local controller = self.activeCameraData:getController()
+    if controller then
         controller:enable()
     end
 

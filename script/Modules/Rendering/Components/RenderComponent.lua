@@ -7,6 +7,19 @@ local Component = require("Core.ECS.Component")
 
 ---@alias RenderComponentFn fun(entity: Entity, blendMode: BlendMode)
 
+---@param self RenderComponent
+---@param meshesOrRenderFn? MeshWithMaterial[]|RenderComponentFn
+local function initRenderComponent(self, meshesOrRenderFn)
+    self:setComponentName("RenderComponent")
+
+    if type(meshesOrRenderFn) == "function" then
+        self:setRenderFn(meshesOrRenderFn)
+    elseif meshesOrRenderFn then
+        self:setMeshes(meshesOrRenderFn)
+    end
+    self:setVisible(true)
+end
+
 ---@class (exact) RenderComponent: Component
 ---@field meshes MeshWithMaterial[]|nil
 ---@field renderFn RenderComponentFn|nil
@@ -15,18 +28,7 @@ local Component = require("Core.ECS.Component")
 ---@field atOnce boolean|nil
 ---@overload fun(self: RenderComponent, meshesOrRenderFn?: MeshWithMaterial[]|RenderComponentFn): RenderComponent subclass internal
 ---@overload fun(meshesOrRenderFn?: MeshWithMaterial[]|RenderComponentFn): RenderComponent subclass external
-local RenderComponent = Subclass("RenderComponent", Component, function(self, meshesOrRenderFn)
-    self:setComponentName("RenderComponent")
-
-    if rawtype(meshesOrRenderFn) == 'function' then
-        ---@cast meshesOrRenderFn RenderComponentFn
-        self:setRenderFn(meshesOrRenderFn)
-    else
-        ---@cast meshesOrRenderFn MeshWithMaterial[]
-        self:setMeshes(meshesOrRenderFn)
-    end
-    self:setVisible(true)
-end)
+local RenderComponent = Subclass("RenderComponent", Component, initRenderComponent)
 
 ---@param meshes MeshWithMaterial[]
 function RenderComponent:setMeshes(meshes)

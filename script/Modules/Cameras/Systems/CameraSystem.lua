@@ -22,13 +22,11 @@ function CameraSystem:onInput(e)
             goto continue
         end
 
-        -- check if has controller
-        if not component:hasController() then
+        local controller = component:getController()
+        if not controller then
             goto continue
         end
 
-        local controller = component:getController()
-        ---@cast controller CameraController
         -- update controller
         if controller:isEnabled() then
             controller:onInput(dt)
@@ -46,13 +44,11 @@ function CameraSystem:onPreRender(e)
             goto continue
         end
 
-        -- check if has controller
-        if not component:hasController() then
+        local controller = component:getController()
+        if not controller then
             goto continue
         end
 
-        local controller = component:getController()
-        ---@cast controller CameraController
         -- update controller
         if controller:isEnabled() then
             controller:onPreRender(dt)

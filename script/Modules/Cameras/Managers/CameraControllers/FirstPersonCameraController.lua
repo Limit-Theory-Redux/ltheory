@@ -12,26 +12,10 @@ local FreeLook = require("Modules.Cameras.FreeLook")
 ---@field smoothing? number
 ---@field followRotation? boolean
 
----@class (exact) FirstPersonCameraController : CameraController
----@field target Entity|nil The entity to attach to
----@field eyeOffset Vec3f Offset from target position (eye height)
----@field mouseSensitivity number Mouse look sensitivity
----@field yaw number Current yaw angle in radians
----@field pitch number Current pitch angle in radians
----@field minPitch number Minimum pitch angle in radians
----@field maxPitch number Maximum pitch angle in radians
----@field smoothing number Camera smoothing factor
----@field currentYaw number Smoothed yaw
----@field currentPitch number Smoothed pitch
----@field mouseCaptured boolean Whether the mouse is currently captured
----@field lastMousePos Vec2f|nil Last mouse position when captured
----@field justCaptured boolean Whether the mouse was just captured this frame
----@field wasCapturedLastFrame boolean Whether the mouse was captured last frame
----@field followRotation boolean Whether to follow target's rotation
----@overload fun(entity: Entity, config?: FirstPersonCameraConfig): FirstPersonCameraController
-local FirstPersonCameraController = Subclass("FirstPersonCameraController", CameraController, function(self, entity, config)
-    ---@cast self FirstPersonCameraController
-    ---@cast entity Entity
+---@param self FirstPersonCameraController
+---@param entity Entity
+---@param config? FirstPersonCameraConfig
+local function initFirstPersonCameraController(self, entity, config)
     self:initController(entity)
 
     Input:setCursorVisible(false)
@@ -67,7 +51,26 @@ local FirstPersonCameraController = Subclass("FirstPersonCameraController", Came
     self.lastMousePos = nil
     self.justCaptured = false
     self.wasCapturedLastFrame = false
-end)
+end
+
+---@class (exact) FirstPersonCameraController : CameraController
+---@field target Entity|nil The entity to attach to
+---@field eyeOffset Vec3f|number Offset from target position (eye height)
+---@field mouseSensitivity number Mouse look sensitivity
+---@field yaw number Current yaw angle in radians
+---@field pitch number Current pitch angle in radians
+---@field minPitch number Minimum pitch angle in radians
+---@field maxPitch number Maximum pitch angle in radians
+---@field smoothing number Camera smoothing factor
+---@field currentYaw number Smoothed yaw
+---@field currentPitch number Smoothed pitch
+---@field mouseCaptured boolean Whether the mouse is currently captured
+---@field lastMousePos Vec2f|nil Last mouse position when captured
+---@field justCaptured boolean Whether the mouse was just captured this frame
+---@field wasCapturedLastFrame boolean Whether the mouse was captured last frame
+---@field followRotation boolean Whether to follow target's rotation
+---@overload fun(entity: Entity, config?: FirstPersonCameraConfig): FirstPersonCameraController
+local FirstPersonCameraController = Subclass("FirstPersonCameraController", CameraController, initFirstPersonCameraController)
 
 ---Set the target entity to attach to
 ---@param target Entity The entity to follow

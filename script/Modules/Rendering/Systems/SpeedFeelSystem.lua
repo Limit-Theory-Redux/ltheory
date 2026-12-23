@@ -24,6 +24,15 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 --- see SETTING_KEYS), read every frame. It writes
 --- only to the camera manager (field of view offset, shake) and to
 --- RenderCoreSystem.motionFx, and puts everything back on `disable()`.
+---@param self SpeedFeelSystem
+local function initSpeedFeelSystem(self)
+    self.settingsCues = {} -- reused: the cues as Settings has them this frame
+    self.game = nil
+    self.subscription = nil
+    self.flightAudioActive = false
+    self:resetState()
+end
+
 ---@class (exact) SpeedFeelSystem
 ---@overload fun(): SpeedFeelSystem
 ---@field settingsCues table<string, boolean>
@@ -47,14 +56,7 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 ---@field boostEaseRate number
 ---@field boostKickEnv number
 ---@field travelWasActive boolean
-local SpeedFeelSystem = Class("SpeedFeelSystem", function(self)
-    ---@cast self SpeedFeelSystem
-    self.settingsCues = {} -- reused: the cues as Settings has them this frame
-    self.game = nil
-    self.subscription = nil
-    self.flightAudioActive = false
-    self:resetState()
-end)
+local SpeedFeelSystem = Class("SpeedFeelSystem", initSpeedFeelSystem)
 
 function SpeedFeelSystem:resetState()
     self:resetEasing()
@@ -319,7 +321,8 @@ function SpeedFeelSystem:readShip(ship)
     -- The ship's max speed, as the HUD's speed tape has it: the ship's flight
     -- profile where there is one (the navigation work replaces
     -- Config.game.shipFlight with per-ship profiles), else the config
-    local profile = (ConstructComponents --[[@as { FlightProfile?: { ProfileOf: fun(ship: Entity): { maxSpeed: number } } }]]).FlightProfile
+    ---@type { ProfileOf: fun(ship: Entity): { maxSpeed: number } }|nil
+    local profile = rawget(ConstructComponents, "FlightProfile")
     d.maxSpeed = profile and profile.ProfileOf(ship).maxSpeed or Config.game.shipFlight.maxSpeedGame
     d.speed = ShipFlightSystem:getSpeed(ship)
 

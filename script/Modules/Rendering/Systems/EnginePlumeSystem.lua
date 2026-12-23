@@ -152,27 +152,27 @@ local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
 
 -- Each hull's lamps and nozzles, listed once (ShipPoints, Rust), placed into
 -- the world each frame in one call
----@type table<ShipDataComponent, HullPointsEntry>
+---@type table<Entity, HullPointsEntry>
 local hullPoints = setmetatable({}, { __mode = "k" })
 
 --- The hull's lamps and engines, placed for where the ship is now: the
 --- lamps are points 0..#lamps-1, the engines the ones after.
----@param shipData ShipDataComponent
+---@param entity Entity
 ---@param lamps HullLampPoint[]|nil
 ---@param engines HullEnginePoint[]|nil
 ---@param pos Position the ship's
 ---@param rot Quat
 ---@param scale number
 ---@return ShipPoints
-local function placeHullPoints(shipData, lamps, engines, pos, rot, scale)
-    local entry = hullPoints[shipData]
+local function placeHullPoints(entity, lamps, engines, pos, rot, scale)
+    local entry = hullPoints[entity]
     if not entry or entry.lamps ~= lamps or entry.engines ~= engines then
         local points = entry and entry.points or ShipPoints.Create()
         points:clear()
         for _, lamp in ipairs(lamps or {}) do points:add(lamp.x, lamp.y, lamp.z) end
         for _, e in ipairs(engines or {}) do points:add(e.x, e.y, e.z) end
         entry = { lamps = lamps, engines = engines, points = points }
-        hullPoints[shipData] = entry
+        hullPoints[entity] = entry
     end
     entry.points:place(pos, rot, scale)
     return entry.points
@@ -272,7 +272,7 @@ function EnginePlumeSystem:update(dt, ships)
             local render = entity:get(RenderingComponents.Render)
             local rbCmp = entity:get(PhysicsComponents.RigidBody)
             local rb = rbCmp and rbCmp:getRigidBody()
-            if rb and not (render and render.isVisible and not render:isVisible()) then
+            if rbCmp and rb and not (render and render.isVisible and not render:isVisible()) then
                 local key = entity.id
                 local st = state[key]
                 local pos = rb:getPos()
@@ -338,11 +338,13 @@ function EnginePlumeSystem:update(dt, ships)
                 local engines = shipData and shipData:getGeneratedEngines()
                 if lamps and #lamps == 0 then lamps = nil end
                 if engines and #engines == 0 then engines = nil end
-                ---@cast rbCmp RigidBodyComponent
                 local scale = rbCmp:getScale()
                 -- Every lamp and nozzle into the world at once (the hull's own
                 -- space, as the turrets go: RigidBodyComponent:toWorldScaled)
-                local points = (lamps or engines) and placeHullPoints(shipData --[[@as ShipDataComponent]], lamps, engines, pos, rot, scale)
+                local points = nil
+                if lamps or engines then
+                    points = placeHullPoints(entity, lamps, engines, pos, rot, scale)
+                end
                 if lamps and points then
                     for li, lamp in ipairs(lamps) do
                         nLights = nLights + 1
@@ -385,7 +387,7 @@ function EnginePlumeSystem:update(dt, ships)
                     -- Each ship's exhaust leans a little off its team's
                     -- colour (each channel up to ~10% either way, kept by
                     -- the ship's id), so a fleet is not one flat colour.
-                    local idNum = type(key) == "number" and (key --[[@as number]]) or (tonumber(key) or 0)
+                    local idNum = tonumber(key) or 0
                     local r = clamp(color[1] * (0.9 + 0.2 * ((idNum * 0.618) % 1)), 0, 1)
                     local g = clamp(color[2] * (0.9 + 0.2 * ((idNum * 0.414) % 1)), 0, 1)
                     local b = clamp(color[3] * (0.9 + 0.2 * ((idNum * 0.732) % 1)), 0, 1)

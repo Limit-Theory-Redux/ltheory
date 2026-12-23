@@ -90,7 +90,8 @@ end
 
 -- Each belt's rocks in a grid (RockIndex, Rust): built once per rock list,
 -- at the rocks' resting places relative to the belt's origin
-local rockIndexes = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, RockIndexEntry>]]
+---@type table<Entity, RockIndexEntry>
+local rockIndexes = setmetatable({}, { __mode = "k" })
 
 --- The grid of a belt's rocks.
 ---@param beltEntity Entity
@@ -789,7 +790,7 @@ local function spawnAsteroid(beltEntity, idx, physicsWorld)
     if mesh then
         -- Its mineral tint from the same seed the far rock's shader used
         local material = Materials.Asteroid:instance()
-        ;(material:params() --[[@as { tintSeed: number }]]).tintSeed = AsteroidMotion.of(a).phase / (2 * math.pi)
+        material:params().tintSeed = AsteroidMotion.of(a).phase / (2 * math.pi)
         material:commit()
         local render = entity:add(RenderComp({ { mesh = mesh, material = material } }))
         -- It takes the place of the rock the field drew: no fade in

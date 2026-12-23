@@ -122,8 +122,6 @@ end
 function PositionCalculator.trinaryStarPositions(mass1, mass2, mass3, innerSeparation, outerSeparation)
     -- Inner binary around their barycenter
     local pos1, pos2 = PositionCalculator.binaryStarPositions(mass1, mass2, innerSeparation)
-    ---@cast pos1 Position
-    ---@cast pos2 Position
 
     -- Outer star relative to inner binary barycenter
     local innerMass = mass1 + mass2

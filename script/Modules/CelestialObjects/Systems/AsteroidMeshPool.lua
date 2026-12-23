@@ -71,7 +71,7 @@ function AsteroidMeshPool:init(count, baseSeed)
         else
             -- Generate and save
             Log.Info("  Variant %d: generating (first run)...", i)
-            local seed = (baseSeed + i * 7919) --[[@as integer]]
+            local seed = math.floor(baseSeed + i * 7919)
             local GenerateAsteroidMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidMesh")
             pool[i] = GenerateAsteroidMesh(seed, LOD_RANGES)
 

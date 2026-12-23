@@ -196,7 +196,6 @@ function PointLightSystem:collect()
             and component:isEnabled()
             or component.enabled == true
         if enabled then
-            ---@cast component PointLightComponent
             local sources = component.getSources and component:getSources() or nil
             if sources and #sources > 0 then
                 local sourceCount = #sources

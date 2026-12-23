@@ -1,7 +1,39 @@
+---@class (exact) CombinedSubCondition
+---@field type integer
+---@field min number
+---@field max number
+---@field types? table<string|integer, boolean>
+
+---@class (exact) CombinedCriterion
+---@field conditions CombinedSubCondition[]
+---@field weights? table<RuleKey, number>
+---@field value? RuleValue
+
 ---@class (exact) RuleEvaluator
 ---@field evaluate fun(rng: RNG, rule: Rule, context: GenerationContext, ruleLabel?: string|nil): RuleValue|nil
+---@field evaluateNumber fun(rng: RNG, rule: Rule, context: GenerationContext, ruleLabel?: string|nil): number|nil
+---@field evaluateInteger fun(rng: RNG, rule: Rule, context: GenerationContext, ruleLabel?: string|nil): integer|nil
+---@field evaluateString fun(rng: RNG, rule: Rule, context: GenerationContext, ruleLabel?: string|nil): string|nil
+---@field evaluateComposition fun(rng: RNG, rule: Rule, context: GenerationContext, ruleLabel?: string|nil): RuleCompositionEntry[]|nil
 ---@field evaluateWeighted fun(rng: RNG, values: { value: RuleValue, weight: number }[], overrideWeights?: table<RuleKey, number>|nil): RuleValue|nil
 local RuleEvaluator = {}
+
+---@param val RuleValue
+---@return RuleKey|nil
+local function weightedKey(val)
+    if type(val) == "table" then
+        ---@type RuleKey|nil
+        local t = rawget(val, "type")
+        return t
+    end
+    if type(val) == "string" then
+        return val
+    end
+    if type(val) == "number" then
+        return math.floor(val)
+    end
+    return nil
+end
 
 ---@type table<integer, fun(rng: RNG, rule: Rule, context: GenerationContext): RuleValue|nil>
 local conditionHandlers = {
@@ -128,11 +160,11 @@ local conditionHandlers = {
         local systemMetallicity = context:get("systemMetallicity") or 0.01
         for _, range in ipairs(rule.condition.ranges) do
             if systemMetallicity >= range.min and systemMetallicity <= range.max then
-                ---@type { value: unknown, weight: number }[]
+                ---@type { value: RuleValue, weight: number }[]
                 local weights = {}
                 for _, v in ipairs(rule.values) do
-                    local key = type(v.value) == "table" and v.value.type or v.value
-                    local adjustedWeight = v.weight * (range.weights[key] or 1.0)
+                    local key = weightedKey(v.value)
+                    local adjustedWeight = v.weight * (key ~= nil and range.weights[key] or 1.0)
                     table.insert(weights, { value = v.value, weight = adjustedWeight })
                 end
                 return RuleEvaluator.evaluateWeighted(rng, weights, nil)
@@ -151,7 +183,9 @@ local conditionHandlers = {
         return nil
     end,
     [Enums.Gen.Condition.Combined] = function(rng, rule, context)
-        local criteria = rule.condition.criteria --[[@as { conditions: { type: integer, min: number, max: number, types?: table<string|integer, boolean> }[], weights?: table<integer, number>, value?: unknown }[] ]]
+        ---@type CombinedCriterion[]|nil
+        local criteria = rule.condition.criteria
+        if not criteria then return nil end
         for _, criterion in ipairs(criteria) do
             local allConditionsMet = true
             for _, cond in ipairs(criterion.conditions) do
@@ -319,7 +353,59 @@ function RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
     return rule.default or 0
 end
 
----@generic T
+---@param rng RNG
+---@param rule Rule
+---@param context GenerationContext
+---@param ruleLabel? string|nil
+---@return number|nil
+function RuleEvaluator.evaluateNumber(rng, rule, context, ruleLabel)
+    local val = RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
+    if type(val) == "number" then return val end
+    return nil
+end
+
+---@param rng RNG
+---@param rule Rule
+---@param context GenerationContext
+---@param ruleLabel? string|nil
+---@return integer|nil
+function RuleEvaluator.evaluateInteger(rng, rule, context, ruleLabel)
+    local val = RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
+    if type(val) == "number" then return math.floor(val) end
+    return nil
+end
+
+---@param rng RNG
+---@param rule Rule
+---@param context GenerationContext
+---@param ruleLabel? string|nil
+---@return string|nil
+function RuleEvaluator.evaluateString(rng, rule, context, ruleLabel)
+    local val = RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
+    if type(val) == "string" then return val end
+    return nil
+end
+
+---@param rng RNG
+---@param rule Rule
+---@param context GenerationContext
+---@param ruleLabel? string|nil
+---@return RuleCompositionEntry[]|nil
+function RuleEvaluator.evaluateComposition(rng, rule, context, ruleLabel)
+    local val = RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
+    if type(val) ~= "table" then return nil end
+    ---@type RuleCompositionEntry[]
+    local out = {}
+    for i = 1, #val do
+        local entry = val[i]
+        if type(entry) == "table" then
+            out[#out + 1] = entry
+        end
+    end
+    return out
+end
+
+---@generic T: RuleValue
 ---@param rng RNG
 ---@param values { value: T, weight: number }[]
 ---@param overrideWeights table<RuleKey, number>|nil
@@ -332,8 +418,8 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
 
     local totalWeight = 0
     for _, v in ipairs(values) do
-        local key = type(v.value) == "table" and (v.value --[[@as { type?: RuleKey }]]).type or v.value
-        totalWeight = totalWeight + (overrideWeights and overrideWeights[key] or v.weight)
+        local key = weightedKey(v.value)
+        totalWeight = totalWeight + (overrideWeights and key ~= nil and overrideWeights[key] or v.weight)
     end
     if totalWeight == 0 then
         Log.Error("Weighted rule has zero total weight")
@@ -342,8 +428,8 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local r = rng:getUniformRange(0, totalWeight)
     local current = 0
     for _, v in ipairs(values) do
-        local key = type(v.value) == "table" and (v.value --[[@as { type?: RuleKey }]]).type or v.value
-        current = current + (overrideWeights and overrideWeights[key] or v.weight)
+        local key = weightedKey(v.value)
+        current = current + (overrideWeights and key ~= nil and overrideWeights[key] or v.weight)
         if r <= current then
             return v.value
         end

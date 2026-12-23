@@ -20,26 +20,10 @@ local ShipFraming       = require("Modules.Cameras.ShipFraming")
 ---@field maxPitch? number
 ---@field smoothing? number
 
----@class (exact) OrbitCameraController : CameraController
----@field target Entity|nil
----@field targetOffset Vec3f
----@field distance number
----@field minDistance number
----@field maxDistance number
----@field zoomSpeed number
----@field zoomRatio number|nil
----@field mouseSensitivity number
----@field yaw number
----@field pitch number
----@field minPitch number
----@field maxPitch number
----@field smoothing number
----@field currentDistance number
----@field dragging boolean
----@overload fun(entity: Entity, config?: OrbitCameraConfig): OrbitCameraController
-local OrbitCameraController = Subclass("OrbitCameraController", CameraController, function(self, entity, config)
-    ---@cast self OrbitCameraController
-    ---@cast entity Entity
+---@param self OrbitCameraController
+---@param entity Entity
+---@param config? OrbitCameraConfig
+local function initOrbitCameraController(self, entity, config)
     self:initController(entity)
 
     config = config or {}
@@ -67,7 +51,26 @@ local OrbitCameraController = Subclass("OrbitCameraController", CameraController
     -- Right mouse held: the cursor is hidden and held in the window, so the
     -- drag can't wander off it (or out of the window)
     self.dragging = false
-end)
+end
+
+---@class (exact) OrbitCameraController : CameraController
+---@field target Entity|nil
+---@field targetOffset Vec3f
+---@field distance number
+---@field minDistance number
+---@field maxDistance number
+---@field zoomSpeed number
+---@field zoomRatio number|nil
+---@field mouseSensitivity number
+---@field yaw number
+---@field pitch number
+---@field minPitch number
+---@field maxPitch number
+---@field smoothing number
+---@field currentDistance number
+---@field dragging boolean
+---@overload fun(entity: Entity, config?: OrbitCameraConfig): OrbitCameraController
+local OrbitCameraController = Subclass("OrbitCameraController", CameraController, initOrbitCameraController)
 
 ---@param target Entity|nil
 function OrbitCameraController:setTarget(target)

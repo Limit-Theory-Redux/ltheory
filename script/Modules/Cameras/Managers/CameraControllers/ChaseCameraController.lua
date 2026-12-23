@@ -34,29 +34,10 @@ end
 ---@field maxRadius? number
 ---@field zoomSpeed? number
 
---- Chase camera — follows behind the ship, smoothly interpolating.
---- Direct port of Legacy CameraChase into ECS controller pattern.
----@class (exact) ChaseCameraController : CameraController
----@field target Entity|nil
----@field posRel Vec3f
----@field lookAtRel Vec3f
----@field radius number
----@field radiusT number
----@field minRadius number
----@field maxRadius number
----@field zoomSpeed number
----@field offsetSmooth { x: number, y: number, z: number }
----@field posT Position
----@field rotT Quat
----@field posSmooth Position
----@field warpPull number
----@field rotSmooth Quat
----@field initialized boolean
----@field reportedBadShip? boolean
----@overload fun(entity: Entity, config?: ChaseCameraConfig): ChaseCameraController
-local ChaseCameraController = Subclass("ChaseCameraController", CameraController, function(self, entity, config)
-    ---@cast self ChaseCameraController
-    ---@cast entity Entity
+---@param self ChaseCameraController
+---@param entity Entity
+---@param config? ChaseCameraConfig
+local function initChaseCameraController(self, entity, config)
     self:initController(entity)
 
     config = config or {}
@@ -81,7 +62,29 @@ local ChaseCameraController = Subclass("ChaseCameraController", CameraController
     self.warpPull = 0
     self.rotSmooth = Quat.Identity()
     self.initialized = false
-end)
+end
+
+--- Chase camera — follows behind the ship, smoothly interpolating.
+--- Direct port of Legacy CameraChase into ECS controller pattern.
+---@class (exact) ChaseCameraController : CameraController
+---@field target Entity|nil
+---@field posRel Vec3f
+---@field lookAtRel Vec3f
+---@field radius number
+---@field radiusT number
+---@field minRadius number
+---@field maxRadius number
+---@field zoomSpeed number
+---@field offsetSmooth { x: number, y: number, z: number }
+---@field posT Position
+---@field rotT Quat
+---@field posSmooth Position
+---@field warpPull number
+---@field rotSmooth Quat
+---@field initialized boolean
+---@field reportedBadShip? boolean
+---@overload fun(entity: Entity, config?: ChaseCameraConfig): ChaseCameraController
+local ChaseCameraController = Subclass("ChaseCameraController", CameraController, initChaseCameraController)
 
 ---@param target Entity
 function ChaseCameraController:setTarget(target)

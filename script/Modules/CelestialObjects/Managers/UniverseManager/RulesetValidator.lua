@@ -4,6 +4,23 @@
 ---@field evaluateWeighted fun(rng: RNG, values: { value: RuleValue, weight: number }[], overrideWeights?: table<RuleKey, number>|nil): RuleValue|nil
 local RuleEvaluator = {}
 
+---@param val RuleValue
+---@return RuleKey|nil
+local function weightedKey(val)
+    if type(val) == "table" then
+        ---@type RuleKey|nil
+        local t = rawget(val, "type")
+        return t
+    end
+    if type(val) == "string" then
+        return val
+    end
+    if type(val) == "number" then
+        return math.floor(val)
+    end
+    return nil
+end
+
 ---@type table<integer, fun(rng: RNG, rule: Rule, context: GenerationContext): RuleValue|nil>
 local conditionHandlers = {
     [Enums.Gen.Condition.OrbitRadius] = function(rng, rule, context)
@@ -129,11 +146,11 @@ local conditionHandlers = {
         local systemMetallicity = context:get("systemMetallicity") or 0.01
         for _, range in ipairs(rule.condition.ranges) do
             if systemMetallicity >= range.min and systemMetallicity <= range.max then
-                ---@type { value: unknown, weight: number }[]
+                ---@type { value: RuleValue, weight: number }[]
                 local weights = {}
                 for _, v in ipairs(rule.values) do
-                    local key = type(v.value) == "table" and v.value.type or v.value
-                    local adjustedWeight = v.weight * (range.weights[key] or 1.0)
+                    local key = weightedKey(v.value)
+                    local adjustedWeight = v.weight * (key ~= nil and range.weights[key] or 1.0)
                     table.insert(weights, { value = v.value, weight = adjustedWeight })
                 end
                 return RuleEvaluator.evaluateWeighted(rng, weights, nil)
@@ -152,7 +169,9 @@ local conditionHandlers = {
         return nil
     end,
     [Enums.Gen.Condition.Combined] = function(rng, rule, context)
-        local criteria = rule.condition.criteria --[[@as { conditions: { type: integer, min: number, max: number, types?: table<string|integer, boolean> }[], weights?: table<integer, number>, value?: unknown }[] ]]
+        ---@type CombinedCriterion[]|nil
+        local criteria = rule.condition.criteria
+        if not criteria then return nil end
         for _, criterion in ipairs(criteria) do
             local allConditionsMet = true
             for _, cond in ipairs(criterion.conditions) do
@@ -298,7 +317,8 @@ function RuleEvaluator.evaluate(rng, rule, context)
             Log.Error("ByType rule requires a 'types' table")
             return false
         end
-        local ruleTypes = rule.types --[[@as table<string|integer, { id?: string, weight?: number }[]>]]
+        ---@type table<string|integer, { id?: string|integer, weight?: number }[]>
+        local ruleTypes = rule.types
         for typeKey, values in pairs(ruleTypes) do
             if type(values) ~= "table" or #values == 0 then
                 Log.Error("ByType rule '%s' has invalid values for type '%s'", tostring(rule.name), tostring(typeKey))
@@ -324,7 +344,7 @@ function RuleEvaluator.evaluate(rng, rule, context)
     return rule.default or 0
 end
 
----@generic T
+---@generic T: RuleValue
 ---@param rng RNG
 ---@param values { value: T, weight: number }[]
 ---@param overrideWeights table<RuleKey, number>|nil
@@ -338,8 +358,8 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local totalWeight = 0
     for _, v in ipairs(values) do
         -- Handle both table values (with .type) and direct enum values
-        local key = type(v.value) == "table" and (v.value --[[@as { type?: RuleKey }]]).type or v.value
-        local weight = overrideWeights and overrideWeights[key] or v.weight
+        local key = weightedKey(v.value)
+        local weight = overrideWeights and key ~= nil and overrideWeights[key] or v.weight
         totalWeight = totalWeight + weight
     end
 
@@ -352,8 +372,8 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local current = 0
     for _, v in ipairs(values) do
         -- Handle both table values (with .type) and direct enum values
-        local key = type(v.value) == "table" and (v.value --[[@as { type?: RuleKey }]]).type or v.value
-        local weight = overrideWeights and overrideWeights[key] or v.weight
+        local key = weightedKey(v.value)
+        local weight = overrideWeights and key ~= nil and overrideWeights[key] or v.weight
         current = current + weight
         if r <= current then
             return v.value
