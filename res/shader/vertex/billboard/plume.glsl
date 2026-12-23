@@ -67,14 +67,23 @@ void main() {
   vec3 side = cross(back, normalize(-(a + b)));
   float turned = length(side);
   side = turned > 1e-3 ? side / turned : normalize(ortho(toEyeA));
+  // The outline of the two round ends and all between them, as sizes on the view's sphere: the nozzle's `ra`,
+  // the wide tip's `rb` (a round end stands a little outside its own radius, more so close by), `apart` them.
+  float da = length(a), db = length(b);
+  float ra = width * vRoot / da, rb = width / db;
+  ra *= inversesqrt(max(1.0 - ra * ra, 0.2));
+  rb *= inversesqrt(max(1.0 - rb * rb, 0.2));
+  float apart = length(toEyeA - toEyeB);
+  // The quad's sides touch both: they lean by the outline's own angle, up to a limit past which a wide tip
+  // seen nearly end on would draw them out to nowhere.
+  float lean = clamp((rb - ra) / max(apart, 1e-9), -0.7, 0.7);
+  float past = max(ra, rb - apart);
+  float at = max(ra, rb - apart * lean);
   bool far = uv.y > 0.0;
+  float beyond = far ? max(rb, ra - apart) : past;
+  float half_ = (at + (far ? apart + beyond : -beyond) * lean) * inversesqrt(1.0 - lean * lean);
   vec3 outward = far ? cross(toEyeB, side) : -cross(toEyeA, side);
-  // The outline of a round end stands a little outside its own radius, more so close by.
-  vec3 end = far ? b : a;
-  // Seen from its end the jet's wide tip stands out all round its nozzle.
-  float wide = far ? width : max(width * vRoot, width - len * turned);
-  float reach = wide * inversesqrt(max(1.0 - wide * wide / dot(end, end), 0.2));
-  pos = eye + end + (side * uv.x + outward) * reach;
+  pos = eye + (far ? b : a) + (side * (uv.x * half_) + outward * beyond) * (far ? db : da);
   vFog = fogTo(pos).a;
   gl_Position = mProj * (mView * vec4(pos, 1.0));
   VS_INSTANCED_END
