@@ -152,7 +152,8 @@ void main() {
   // Its last remains are too thin to see; the end of its life takes what is left.
   float left = 1.0 - smoothstep(0.72, 1.0, share);
   light *= flash * left * brightness;
-  float coverage = saturate((1.0 - through) / 0.98) * left;
+  // Dimmed, it is thinner too: no dark puff over what it struck.
+  float coverage = saturate((1.0 - through) / 0.98) * left * min(brightness, 1.0);
   if (max(light.r, max(light.g, light.b)) + coverage < 1e-4) discard;
   outColor = applyFogPremult(vec4(light, coverage), pos);
   FRAGMENT_CORRECT_DEPTH;

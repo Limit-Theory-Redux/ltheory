@@ -7,6 +7,7 @@ local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
+local ImpactLightBudget = require("Shared.Helpers.ImpactLightBudget")
 local HullSide = require("Shared.Helpers.HullSide")
 local VacuumBlast = require("Shared.Helpers.VacuumBlast")
 local Registry = require("Core.ECS.Registry")
@@ -115,6 +116,9 @@ return function(seed, config)
     if own then
         radius, intensity = radius * ImpactGlare.OWN_REACH, intensity * ImpactGlare.OWN_LIGHT
     end
+    -- What it throws off flies on after its light, unless enough of its target's do
+    local life = math.max(duration * FLIGHT, FLIGHT_MIN_S)
+    if not ImpactLightBudget.claimBurst(config.targetId, life, Engine:getTime()) then life = duration end
     local entity = Entity.CreateKind(
         "ImpactEffectEntity",
         Core.Seed(seed or 0),
@@ -124,7 +128,7 @@ return function(seed, config)
             radius,
             intensity),
         Rendering.LightEffect(
-            math.max(duration * FLIGHT, FLIGHT_MIN_S),
+            life,
             duration,
             "transient"),
         Rendering.Render(render))

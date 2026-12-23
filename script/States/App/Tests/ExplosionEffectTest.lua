@@ -104,7 +104,7 @@ function ExplosionEffectTest:onSim(data)
 
     -- Contract 1b: while effects live, their lights appear in the render
     -- core snapshot; shader compile proof is the ShaderWatcher
-    -- 'billboard:effect/explosion_volume' registration line in the log.
+    -- 'billboard:effect/vacuum_blast' registration line in the log.
     if not self.renderVerdictSent and self.elapsed > 1.5 then
         self.renderVerdictSent = true
         local lights = LightManager:getPointLights()
