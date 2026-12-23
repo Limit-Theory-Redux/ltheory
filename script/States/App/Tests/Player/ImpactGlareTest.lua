@@ -68,6 +68,8 @@ function ImpactGlareTest:onInit()
     Game.onInit(self)
     -- No storm: its lightning would light the calm picture and the fire's alike, at chance moments.
     WeatherSystem.enabled = false
+    -- No HUD either: a notice that comes or goes would count as a hit that shows.
+    self.hudHidden = true
     -- The picture is read back after each frame (`captureTick`), at the capture size.
     self.captureMode = true
 end
@@ -139,6 +141,9 @@ function ImpactGlareTest:captureTick()
     if self.sampleFrame % SAMPLE_EVERY ~= 0 then return end
     if Window:width() < 2 or Window:height() < 2 then return end
     local mean, blown, brighter = measure(phase.shield == nil)
+    if SHOTS and phase.shield ~= nil and brighter > (phase.shows or 0) then
+        self:captureSave(SHOTS .. "/glare-" .. phase.name .. "-most.png")
+    end
     phase.shows = math.max(phase.shows or 0, brighter)
     phase.sum, phase.count = (phase.sum or 0) + mean, (phase.count or 0) + 1
     if SHOTS and blown > (phase.blown or 0) and blown > 0.005 then
