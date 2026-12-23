@@ -1,7 +1,7 @@
 /* -- Loose rocks on a planet's terrain (vertex/terrain_rock) -------------------------------------------
    Lit as the ground they lie on (include/planet_surface): the star's light in its shadow map
-   (include/planet_sun_shadow), its sky's, what the ground round them sends back, the nebula's, and the air
-   between them and the eye.
+   (include/planet_sun_shadow) and under its ring and its volcanoes' ash (include/planet_shade), its sky's, what
+   the ground round them sends back, the nebula's, and the air between them and the eye.
    - Colour: the bare rock of its world's palette, each rock a little its own, speckled and stained; dust of
      the ground's colour on its tops and round its foot; snow on its tops where it lies on the ground.
    - Shape: grain and pits down to centimetres turn the light, each until its size is a pixel's.
@@ -20,6 +20,9 @@
 #include planet_light
 #include planet_material
 #include planet_detail
+#include planet_shade
+
+#define cloudTime (drawUser[6].x) // the time its ash drifts by
 
 // Gradient noise of wavelength `metres` over the stone, faded out as a pixel (`footM`) comes to span it: x its
 // value, yzw its gradient times the wavelength.
@@ -55,7 +58,13 @@ void main() {
   albedo = mix(albedo, vec3(0.8, 0.82, 0.85), snow);
 
   float shadow = planetSunShadow(pos, up, L);
-  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * planetNebulaTint(L);
+  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * planetNebulaTint(L) * ringTransmittance(pos - mWorld[3].xyz, L);
+  if (volcanoes > 0.0) {
+    mat3 toLocal = transpose(mat3(mWorldIT));
+    vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
+    float toward = ashAt(normalize(nP + 0.01 * normalize(toLocal * L)), cloudTime, 0.0).x;
+    shadow *= ashShade(ashAt(nP, cloudTime, 0.0), toward);
+  }
   float upL = dot(up, L);
   vec3 beamT = sunThroughAir(pos - mWorld[3].xyz, L, drawScale.x, drawScale.x * atmoScale, sky, haze, air);
   float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);

@@ -527,9 +527,10 @@ function PlanetTerrain:walk(rb, resY)
     return all
 end
 
----Its material's climate map once it has one (`PlanetMaterials.climate`), else false: what its grass grows by.
+---Its material's climate map once it has one (`PlanetMaterials.climate`), else false: what its grass grows by, and
+---the snow lies by on its rocks.
 ---@return TexCube|false
-function PlanetTerrain:grassClimate()
+function PlanetTerrain:groundClimate()
     local mat = self.material
     local climate = mat and mat.textures.climate
     local mp = climate and mat:params()
@@ -548,7 +549,7 @@ function PlanetTerrain:wantGrass(r, maxLevel)
     if (self.look.plants or 0) <= 0 then return end
     local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
     local drawn = self.drawn
-    local climate = self:grassClimate()
+    local climate = self:groundClimate()
     for k = 1, drawn.n do
         local d = drawn[k]
         if d.level == maxLevel and d.near * radiusM < GRASS_FAR_M then
@@ -583,7 +584,7 @@ function PlanetTerrain:makeGrass()
     pass:setInput(0, groundNoise():view(), Samplers.LinearMipRepeat)
     pass:setInput(1, atlas:view(), Samplers.Point)
     -- Its climate, as its material has it (`PlanetMaterials.climate`), else none yet.
-    local climate = self:grassClimate()
+    local climate = self:groundClimate()
     local mp = self.material and self.material:params()
     pass:setInput(2, (climate or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
     local made = 0
@@ -901,7 +902,6 @@ local function patchCentre(d, f)
     local cx, cy, cz = rotate(f.rot, d.dx * f.r, d.dy * f.r, d.dz * f.r)
     return f.px + cx, f.py + cy, f.pz + cz
 end
-PlanetTerrain.patchCentre = patchCentre
 
 -- The draw block of patch `d`: vertex/terrain's per-draw values, in the frame `f` (`PlanetTerrain:draw`'s).
 local function fillPatch(b, d, f)
