@@ -3,8 +3,9 @@
 -- any). The HUD is hidden. Checks, logged as `[StationLife]` lines and a summary, on every moving part
 -- of every station:
 --   - it sits on its station's pivot (the station's body placed at its pivot);
---   - between two samples it turned by the rate that pulls its gravity at its rim (`rateOf`), about the
---     station's own axis, relative to the station;
+--   - between two samples it turned by the rate that pulls its gravity at its rim (`rateOf`), about its
+--     own axis, relative to the station; one that swings turned to and fro no farther than its swing, and
+--     one on rails is no farther along its axis than its run (`slide`), and moved;
 -- and of the drones (`StationDroneSystem`) round the station in view, except from far off: some are flying,
 -- none farther out than their arcs swing.
 --
@@ -111,6 +112,15 @@ local function turnOf(part, station)
     return 2 * math.atan2(s, q.w), lean
 end
 
+---How far along its axis a part is from its pivot (the station mesh's units).
+local function runOf(entity, station)
+    local part, body = entity:get(ConstructComponents.StationPart), bodyOf(station)
+    local s, p, q = body:getScale(), body:getPos(), bodyOf(entity):getPos()
+    local a, v = body:getRot():mulV(part.axis), part.pivot
+    local at = body:getRot():mulV(Vec3f(v.x * s, v.y * s, v.z * s))
+    return ((q.x - p.x - at.x) * a.x + (q.y - p.y - at.y) * a.y + (q.z - p.z - at.z) * a.z) / s
+end
+
 local function wrap(a)
     return (a + math.pi) % (2 * math.pi) - math.pi
 end
@@ -206,17 +216,26 @@ scenario.update = function(game, dt)
         for i, entity in ipairs(data.parts) do
             local part = entity:get(ConstructComponents.StationPart)
             local turn, lean = turnOf(entity, data.station)
+            local along = runOf(entity, data.station)
             check(data, lean <= 1e-3, "part %d turns about its station's axis alone: leans %.4f", i, lean)
             if data.frames == SAMPLE_A then
-                part.sampled = { t = t, turn = turn }
+                part.sampled = { t = t, turn = turn, along = along }
                 local p = stationBody:getPos()
                 local at = stationBody:getRot():mulV(Vec3f(part.pivot.x * scale, part.pivot.y * scale,
                     part.pivot.z * scale))
                 local q = bodyOf(entity):getPos()
                 local off = math.sqrt((q.x - p.x - at.x) ^ 2 + (q.y - p.y - at.y) ^ 2 + (q.z - p.z - at.z) ^ 2)
+                -- One on rails is off its pivot by what it has run
+                if part.slide then off = math.abs(off - math.abs(along) * scale) end
                 local radius = stationBody:getBoundingRadius()
                 check(data, off <= PLACE_TOLERANCE * radius, "part %d on its pivot: off by %.4f radii", i,
                     off / radius)
+            elseif part.swing then
+                check(data, math.abs(turn) <= part.swing + ANGLE_TOLERANCE and turn ~= part.sampled.turn,
+                    "part %d swings %.2f rad either way: at %.3f, then %.3f", i, part.swing, part.sampled.turn, turn)
+            elseif part.slide then
+                check(data, math.abs(along) <= part.slide * 1.01 and along ~= part.sampled.along,
+                    "part %d runs %.3f either way: at %.3f, then %.3f", i, part.slide, part.sampled.along, along)
             else
                 local rate = StationMotionSystem.rateOf(part, scale)
                 local expected = part.sign * rate * (t - part.sampled.t)

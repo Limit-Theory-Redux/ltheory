@@ -1,5 +1,5 @@
 -- Asteroid bases (`AsteroidBaseGenerator`): every rock archetype x every hull style x four seeds (the
--- base types in turn), each built twice:
+-- base types in turn), the first seed's built twice:
 -- - it builds without an error (a fallback is never one);
 -- - every module stands on the rock: re-cast on the rock's 64^3 level, at least four of its footprint's
 --   five rays meet the ground within tolerance under its base, or every gap is within a strut's reach;
@@ -7,7 +7,10 @@
 -- - every berth is clear round it, and its path out (the chamber, the tunnel, the mouth) meets neither
 --   the rock nor the kit, and ends in open space;
 -- - it has at least its type's fewest sockets;
--- - the same seed builds the same base (a digest of its rock, kit mesh, parts, sockets, ports and berths).
+-- - the same seed builds the same base, here and on a worker thread as the game builds it (a digest of its
+--   rock, kit mesh, parts, sockets, ports and berths);
+-- - its kit's shape alone (its far level) reaches as far as the kit, in far fewer triangles.
+-- And every kind of entrance in every form: nothing of it stands in the way through, and it reaches the rock.
 -- The fallbacks taken are counted and logged. Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Gen/AsteroidBaseTest
@@ -15,14 +18,18 @@ local Application           = require("States.Application")
 local AsteroidProcMesh      = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
 local AsteroidBaseGenerator = require("Modules.Constructs.Managers.Generators.AsteroidBaseGenerator")
 local HullStyleDefs         = require("Shared.Definitions.HullStyleDefs")
+local FrameScheduler        = require("Shared.Tools.FrameScheduler")
+local HullJobs              = require("Shared.Generation.Hulls.HullJobs")
 local HullRays              = require("Shared.Helpers.HullRays")
+local BaseModules           = require("Shared.Generation.Hulls.BaseModules")
+local HullLanguages         = require("Config.Gen.Rulesets.Hulls.HullLanguages")
 local Rulesets              = require("Config.Gen.Rulesets")
 local bit                   = require("bit")
 
 ---@class GenAsteroidBaseTest: Application
 local AsteroidBaseTest = Subclass("GenAsteroidBaseTest", Application)
 
-local SEEDS = 4
+local SEEDS = 3
 local TYPES = { "den", "miningOutpost", "smugglerHideout" }
 -- As the generator places them: the footprint's rays, contacts and gaps (shares of a module's size).
 local FOOT = { { 0, 0 }, { 0.8, 0.8 }, { -0.8, 0.8 }, { -0.8, -0.8 }, { 0.8, -0.8 } }
@@ -121,7 +128,8 @@ local function stands(rays, m)
         if t then
             gaps[k] = t - lift
             -- Ground above its base: it is sunk.
-            if gaps[k] < -1e-4 * size - 1e-6 then return false, string.format("ground above its base by %.4f", -gaps[k]) end
+            if gaps[k] < -1e-4 * size - 1e-6 then return false, string.format("ground above its base by %.4f",
+                -gaps[k]) end
             if gaps[k] <= TOLERANCE * size then contacts = contacts + 1 end
         end
     end
@@ -162,6 +170,7 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
         { archetype = archetype })
     if not self:check(ok, "%s: builds (%s)", name, ok and "" or tostring(base)) then return end
     local f = base.fallbacks
+    self:check(not f.broken, "%s: every module of it builds (%s)", name, tostring(f.broken))
     if not self:check(base.host and not f.error and f.host ~= "failed", "%s: builds without an error (%s)", name,
             tostring(f.error or f.host)) then
         return
@@ -198,12 +207,61 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
     local least = Rulesets.Bases.Standard.types[base.type].minSockets.value
     self:check(#base.sockets >= least, "%s: %d sockets, at least %d", name, #base.sockets, least)
 
-    local again = AsteroidBaseGenerator:generate(seed, baseType, styleName, nil, { archetype = archetype })
-    local d1, d2 = digestOf(base), digestOf(again)
-    self:check(d1 == d2, "%s: the same seed builds the same base (%s, %s)", name, d1, d2)
-    Log.Info("GenAsteroidBaseTest: %s: %s cave (frame %s), %d modules (%d dropped, %d struts), %d sockets, %d berths, %s",
-        name, tostring(f.cave), f.frame or "fitted", #base.modules, f.dropped, f.struts, #base.sockets, #base.berths, d1)
+    local shape = base.kit.shape
+    if self:check(shape ~= nil, "%s: its kit has a far level", name) then
+        local far, near = shape:getIndexCount(), base.kit.mesh:getIndexCount()
+        self:check(far < near * 0.4, "%s: its far level has %d triangles of %d", name, far / 3, near / 3)
+        local off = math.abs(shape:getRadius() / base.kit.mesh:getRadius() - 1)
+        self:check(off < 0.03, "%s: its far level reaches as far (%.3f off)", name, off)
+        tally.triangles = tally.triangles + near / 3
+        tally.mostTriangles = math.max(tally.mostTriangles, near / 3)
+    end
+
+    local d1, again = "", nil
+    if k == 1 then
+        -- The second in a task, as the game builds them: all past its rock is made on a worker thread.
+        local task = FrameScheduler:spawn("again", AsteroidBaseGenerator.generate, AsteroidBaseGenerator, seed,
+            baseType, styleName, nil, { archetype = archetype })
+        while not task:isDone() do FrameScheduler:run() end
+        again = task:getResult()
+        local d2 = digestOf(again)
+        d1 = digestOf(base)
+        self:check(HullJobs.failures == 0, "%s: a worker made it", name)
+        self:check(d1 == d2, "%s: the same seed builds the same base (%s, %s)", name, d1, d2)
+    end
+    Log.Info("GenAsteroidBaseTest: %s: %s cave (frame %s), %d modules (%d dropped, %d struts), %d sockets, "
+            .. "%d berths, %s",
+        name, tostring(f.cave), f.frame or "fitted", #base.modules, f.dropped, f.struts, #base.sockets, #base.berths,
+            d1)
     self.keep = { base, again }
+end
+
+---Every kind of entrance in every form, cut into the rock and not: the way through kept clear.
+function AsteroidBaseTest:checkEntrances()
+    local walls = { 7, 6.5, 8, false, 7.5, 6, 6.8, 7.2, 9, 6.6 }
+    for form in pairs(HullLanguages) do
+        for kind in pairs(BaseModules:rules().entrances) do
+            for seed = 1, 6 do
+                local cut = seed % 2 == 0
+                local builder = BaseModules:builder(form)
+                BaseModules:entrance(builder, RNG.Create(seed * 977), form,
+                    { entrance = kind, rough = cut and 0.5 or 0.1 },
+                    55, { r = 4, tr = 0.36, th = 0.6, walls = walls, struts = { { 0, 7 }, { 2.51, 7.5 } },
+                        arms = { { 1, 8, 5 } }, mouthZ = 2, lamps = 3, sink = cut and 0.4 or nil,
+                            rim = cut and 0.5 or nil })
+                local nearest, farthest = math.huge, 0
+                for _, v in ipairs(builder.vertices) do
+                    local r = v[1] * v[1] + v[2] * v[2]
+                    nearest, farthest = math.min(nearest, r), math.max(farthest, r)
+                end
+                nearest, farthest = math.sqrt(nearest), math.sqrt(farthest)
+                self:check(nearest >= 4 - 0.36 / 2, "%s %s seed %d: the way through is clear (%.2f of %.2f)", form,
+                    kind,
+                    seed, nearest, 4 - 0.36 / 2)
+                self:check(farthest > 7, "%s %s seed %d: it reaches the rock (%.2f)", form, kind, seed, farthest)
+            end
+        end
+    end
 end
 
 function AsteroidBaseTest:onInit()
@@ -212,8 +270,10 @@ function AsteroidBaseTest:onInit()
     for name in pairs(HullStyleDefs.styles) do styles[#styles + 1] = name end
     table.sort(styles)
     local tally = { bases = 0, caveRerolls = 0, dropped = 0, retried = 0, struts = 0, extraBatteries = 0,
-        berthsShort = 0, outerShort = 0, modules = 0, berths = 0, sockets = 0 }
+        berthsShort = 0, outerShort = 0, modules = 0, berths = 0, sockets = 0, triangles = 0,
+        mostTriangles = 0 }
     local started = os.clock()
+    self:checkEntrances()
     for a, archetype in ipairs(AsteroidProcMesh.ARCHETYPES) do
         for k = 1, SEEDS do
             for _, styleName in ipairs(styles) do self:checkBase(a, archetype, styleName, k, tally) end

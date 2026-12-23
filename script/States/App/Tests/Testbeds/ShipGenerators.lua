@@ -22,6 +22,7 @@
 -- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look;
 -- LTHEORY_GALLERY_COLUMNS=<n> designs a row (5 by default): fewer is a closer look. The gallery is lit
 -- like a studio: the star behind and above the camera as the key, point lights as fill and rim.
+-- LTHEORY_GALLERY_SKY=neutral shows them in white light before a dark sky, to judge their own colours.
 -- Design: doc/script/ship-generators.md
 
 local Application             = require("States.Application")
@@ -50,6 +51,8 @@ local ScreenProjection        = require("Shared.Helpers.ScreenProjection")
 local FittingComponents       = require("Modules.Fitting.Components")
 local SlotLayout              = require("Modules.Fitting.SlotLayout")
 local StudioLights            = require("States.App.Tests.Support.StudioLights")
+local WeatherSystem           = require("Modules.Weather.Systems.WeatherSystem")
+local CelestialComponents     = require("Modules.CelestialObjects.Components")
 
 ---@class ShipGeneratorsTestbed: Application
 local ShipGeneratorsTestbed = Subclass("ShipGeneratorsTestbed", Application)
@@ -92,6 +95,8 @@ local SHOT = os.getenv("LTHEORY_GALLERY_SHOT")
 -- The fill's and the rim's light at the gallery's centre (`StudioLights`): the star, the key, is about 1.5.
 local STUDIO_FILL, STUDIO_RIM = 0.4, 0.5
 
+local NEUTRAL = os.getenv("LTHEORY_GALLERY_SKY") == "neutral"
+
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
 
@@ -119,7 +124,7 @@ function ShipGeneratorsTestbed:onInit()
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
     -- A bright nebula behind the ships, to see their silhouettes against it.
-    GameState.gen.nebulaBrightnessScale = 9.5
+    GameState.gen.nebulaBrightnessScale = NEUTRAL and 0.4 or 9.5
     self.skybox = Skybox.Create(SEED, true) -- the star below lights the scene
 
     local star = CelestialEntities.Star(SEED)
@@ -130,8 +135,11 @@ function ShipGeneratorsTestbed:onInit()
     transform:setPos(Position(d * 0.45, d * 0.55, d * 0.7))
     SolarSystemVisualizer:materializeEntity(star, self.world)
     self.star = star
+    if NEUTRAL then star:get(CelestialComponents.Gen.Star).look.color = Vec3f(1, 1, 1) end
 
     self.constructs = ConstructManager(Registry, self.world)
+    -- Ion storms form between close stations and gates: none in the gallery.
+    WeatherSystem.enabled = false
     -- Each row: a label and the generation of each column's design.
     self.rows = {}
     if os.getenv("LTHEORY_GALLERY_STYLES") == "1" then
@@ -319,9 +327,10 @@ function ShipGeneratorsTestbed:onInit()
     CameraManager:setActiveCamera(CAMERA_NAME)
     self.camera:enable()
     -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape.
+    local white = Color(1, 1, 1, 1)
     StudioLights.add(SPACING * math.max(COLUMNS, rowCount), {
-        { offset = { -1, -0.3, 0.8 }, color = Color(0.55, 0.7, 1.0, 1.0), level = STUDIO_FILL },
-        { offset = { 0.2, 0.6, -1.2 }, color = Color(1.0, 0.8, 0.6, 1.0), level = STUDIO_RIM },
+        { offset = { -1, -0.3, 0.8 }, color = NEUTRAL and white or Color(0.55, 0.7, 1.0, 1.0), level = STUDIO_FILL },
+        { offset = { 0.2, 0.6, -1.2 }, color = NEUTRAL and white or Color(1.0, 0.8, 0.6, 1.0), level = STUDIO_RIM },
     })
     -- What the camera orbits: the gallery's centre.
     self.focus = Registry:createEntity()
