@@ -260,7 +260,7 @@ local function getCacheModel()
     return cacheModelCache
 end
 
----@param wreckStyle string
+---@param wreckStyle SalvageWreckStyle
 ---@param seed GameSeed
 ---@return MeshWithMaterial[] meshes { mesh, material } each
 local function buildHulkMesh(wreckStyle, seed)
@@ -274,6 +274,20 @@ local function buildHulkMesh(wreckStyle, seed)
     mesh:scale(2.2, 0.8, 1.2)
     local mat = Materials.Metal and Materials.Metal:instance() or Materials.DebugColor:instance()
     return { { mesh = mesh, material = mat } }
+end
+
+--- What a lost ship leaves: its own hull broken up, at the size it was.
+---@param ship Entity|nil
+---@param seed GameSeed
+---@param scale number the wreck's scale if the ship has no body to take it from
+---@return MeshWithMaterial[] meshes
+---@return number scale
+local function wreckOf(ship, seed, scale)
+    local parts = ship and ship._baseRenderMeshes
+    if not (ship and parts) then return buildHulkMesh("ship_wreck", seed), scale end
+    local cmp = ship:get(PhysicsComponents.RigidBody)
+    local body = cmp and cmp:getRigidBody()
+    return require("Shared.Gen.Models.HullWreck").of(parts, seed), body and body:getScale() or scale
 end
 
 ---@param name string
@@ -1155,7 +1169,9 @@ function SalvageSites:spawnShipWreck(game, pos, record, rng)
 
     local shipLabel = (record and (record.label or record.role)) or "Ship"
     local seed = (self.currentSystemId or 1) * 10007 + self.wreckSeq * 313 + math.floor((game.simTime or 0) * 10)
-    local meshes = buildHulkMesh("ship_wreck", seed)
+    ---@type MeshWithMaterial[]
+    local meshes
+    meshes, scale = wreckOf(record and record.entity, seed, scale)
     local wreckPos = { x = pos.x, y = pos.y, z = pos.z }
     local entity, body = createStaticEntity(
         "SalvageHulk",
@@ -1233,9 +1249,8 @@ function SalvageSites:spawnPlayerWreck(game, pos, shipName, drops)
     self.wreckSeq = (self.wreckSeq or 0) + 1
 
     local seed = (self.currentSystemId or 1) * 13337 + self.wreckSeq * 419 + math.floor((game.simTime or 0) * 10)
-    local meshes = buildHulkMesh("ship_wreck", seed)
+    local meshes, scale = wreckOf(game.playerShip, seed, 0.042)
     local wreckPos = { x = pos.x, y = pos.y, z = pos.z }
-    local scale = 0.042
     local entity, body = createStaticEntity(
         "SalvageHulk", seed, wreckPos, scale, meshes, nil, nil, nil, true)
     local inWorld = false
