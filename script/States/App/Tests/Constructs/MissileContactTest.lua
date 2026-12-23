@@ -47,6 +47,9 @@ MissileContactTest.autostartSeed = 7
 -- off), and seconds the shots fly before the other checks (time, not frames: on a busy machine a few slow
 -- frames fly the shots to their end).
 local SETTLE_FRAMES, WARN_S, FLY_S = 120, 0.33, 1.5
+-- The longest step the shots take: in one slow frame they would fly for seconds, past what the HUD's feed,
+-- a frame behind them, still tells.
+local MAX_STEP_S = 1 / 30
 
 local function metres(m)
     return ScaleConfig:toGameUnits(m, "starSystem")
@@ -230,7 +233,7 @@ function MissileContactTest:onInput(data)
     end
     if self.frames <= SETTLE_FRAMES then return end
     -- The stand-in batteries' shots after each batch step, as WeaponCombatSystem does for a ship's.
-    local dt = data:deltaTime()
+    local dt = math.min(data:deltaTime(), MAX_STEP_S)
     ProjectileSystem:update(self.batteryA, dt)
     ProjectileSystem:update(self.batteryB, dt)
     self.flown = (self.flown or 0) + dt
