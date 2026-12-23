@@ -8,6 +8,9 @@
 ---     list:draw(pass, mesh)
 local ffi = require('ffi')
 
+-- The most instances of one draw: they have to fit in one chunk of the vertex ring (1 MiB).
+local PER_DRAW = math.floor(1024 * 1024 / ffi.sizeof('InstanceData'))
+
 ---@class InstanceList
 ---@field count integer
 ---@overload fun(): InstanceList
@@ -37,11 +40,13 @@ function InstanceList:add()
     return instance.model_matrix, instance.color
 end
 
---- Draws them all with the pipeline that is set.
+--- Draws them all with the pipeline that is set, in as many draws as they need.
 ---@param pass RenderPass
 ---@param mesh Mesh
 function InstanceList:draw(pass, mesh)
-    if self.count > 0 then pass:drawMeshInstanced(mesh, self.instances, self.count) end
+    for first = 0, self.count - 1, PER_DRAW do
+        pass:drawMeshInstanced(mesh, self.instances + first, math.min(PER_DRAW, self.count - first))
+    end
 end
 
 return InstanceList
