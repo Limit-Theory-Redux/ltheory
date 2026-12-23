@@ -364,7 +364,8 @@ return function(MapView)
         return MIN_PX.asteroid * MapStyle.scale * (1 + math.max(0, math.min(1, math.log(radius * 20) / 3.47)))
     end
 
-    ---Writes the rocks in view (`findRocks`) and the selected one into the system's buffer from `at` on.
+    ---Writes the rocks in view (`findRocks`) and the selected one into the system's buffer from `at` on,
+    ---and those large enough on screen into the renderer's meshes.
     ---@param buf ffi.cdata*
     ---@param at integer
     ---@param selected table|nil The selected rock's entry
@@ -375,22 +376,18 @@ return function(MapView)
         local rocks, c, k = self.rocks, MapView.NATURAL.asteroid, self.sysScale
         -- Over the rendered scene a rock's mark gives way to the rock, as a ship's does.
         strength = strength * (1 + (view.glyphs - 1) * worldA)
-        local function write(x, y, z, radius, px, alpha, index, highlight, lx, ly, lz)
+        local function write(field, index, x, y, z, radius, px, alpha, highlight, lx, ly, lz)
             if worldA > 0 then alpha = alpha * (1 - worldA * smoothstep(24, 60, px)) end
-            local minPx = MapView.rockMinPx(radius / k)
+            -- Large, it is its mesh (`addRockMesh`), and its mark goes.
+            alpha = alpha * (1 - self:addRockMesh(field, index, x, y, z, radius, px, alpha, lx, ly, lz, highlight == 1))
             buf[at], buf[at + 1], buf[at + 2], buf[at + 3] = x, y, z, radius
             buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7] = c[1], c[2], c[3], alpha
-            buf[at + 8], buf[at + 9], buf[at + 10], buf[at + 11] = KIND.asteroid, minPx, index % 97 / 97, highlight
+            buf[at + 8], buf[at + 9], buf[at + 10], buf[at + 11] = KIND.asteroid, MapView.rockMinPx(radius / k), index % 97 / 97, highlight
             buf[at + 12], buf[at + 13], buf[at + 14], buf[at + 15] = lx, ly, lz, 0
             at = at + 16
         end
         local hov = self.hovered and self.hovered.entry
         hov = hov and hov.kind == "asteroid" and hov or nil
-        for i = 1, rocks and rocks.count or 0 do
-            local over = hov and rocks.index[i] == hov.index and same(rocks.field[i], hov.field)
-            write(rocks.x[i], rocks.y[i], rocks.z[i], rocks.radius[i], rocks.px[i], rocks.alpha[i] * strength,
-                rocks.index[i], over and 0.6 or 0, rocks.lx[i], rocks.ly[i], rocks.lz[i])
-        end
         for i = 1, 2 do
             -- Where the labels, the reticles and the panel read them.
             local e = i == 1 and selected or hov
@@ -400,15 +397,21 @@ return function(MapView)
                 e.wx, e.wy, e.wz = p.x, p.y, p.z
             end
         end
+        -- The selected one first: of the rocks drawn as meshes there are only so many.
         if selected then
             local cam, o = self.camera, self.originPos
             local eye = cam.eye
             local x, y, z = selected.mx - eye[1], selected.my - eye[2], selected.mz - eye[3]
             local depth = math.max(math.sqrt(x * x + y * y + z * z), 1e-30)
-            local radius = selected.radius * self.sysScale
+            local radius = selected.radius * k
             local lx, ly, lz = o.x - selected.wx, o.y - selected.wy, o.z - selected.wz
             local ll = math.max(math.sqrt(lx * lx + ly * ly + lz * lz), 1e-30)
-            write(x, y, z, radius, cam:pixels(radius, depth), 1.2 * strength, selected.index, 1, lx / ll, ly / ll, lz / ll)
+            write(selected.field, selected.index, x, y, z, radius, cam:pixels(radius, depth), 1.2 * strength, 1, lx / ll, ly / ll, lz / ll)
+        end
+        for i = 1, rocks and rocks.count or 0 do
+            local over = hov and rocks.index[i] == hov.index and same(rocks.field[i], hov.field)
+            write(rocks.field[i], rocks.index[i], rocks.x[i], rocks.y[i], rocks.z[i], rocks.radius[i], rocks.px[i],
+                rocks.alpha[i] * strength, over and 0.6 or 0, rocks.lx[i], rocks.ly[i], rocks.lz[i])
         end
     end
 end

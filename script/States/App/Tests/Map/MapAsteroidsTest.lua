@@ -18,7 +18,7 @@
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Map/MapAsteroidsTest
---   LTHEORY_ASTEROID_SHOTS   a folder: the ring at three zooms, a selected rock and the ship beside it
+--   LTHEORY_ASTEROID_SHOTS   a folder: the ring at three zooms, a selected rock (in each view) and the ship beside it
 
 local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
@@ -26,6 +26,7 @@ local CelestialComponents = require('Modules.CelestialObjects.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local Economy = require('Modules.Economy.Components')
+local RenderingComponents = require('Modules.Rendering.Components')
 local Entity = require('Core.ECS.Entity')
 local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AutoPilotSystem = require('Modules.Constructs.Systems.AutoPilotSystem')
@@ -192,6 +193,14 @@ local function drawn(map, index)
     end
 end
 
+---Whether a mesh is one of a rock's own (at any level of detail).
+local function isMeshOf(field, index, mesh)
+    for _, m in ipairs(AsteroidFieldSystem.rockShape(field, index) or {}) do
+        if m == mesh then return true end
+    end
+    return false
+end
+
 ---How many rocks of a field are in view, of all it has, and how many of them the map does not show. (Not
 ---counting those about as far off the focus as rocks are drawn, where they fade out.)
 local function rocksMissing(map, field)
@@ -310,6 +319,8 @@ local function flyThere(what, spawnsLater)
         if not self:check(entity ~= nil, "%s: the rock is an entity now", what) then return self:finish() end
         local fr = entity:get(CelestialComponents.FieldRock)
         self:check(fr:getIndex() == self.index and fr:getField().id == self.field.id, "%s: that same rock", what)
+        local drawnAs = entity:get(RenderingComponents.Render):getMeshes()[1].mesh
+        self:check(isMeshOf(self.field, self.index, drawnAs), "%s: with the mesh the map shows", what)
         -- As the sensors and the labels in space list it.
         local listed
         for _, item in ipairs(AsteroidFieldSystem:getSpawnedEntities()) do
@@ -465,8 +476,24 @@ add(function(self)
     local px = map.camera:pixels(e.radius * map.sysScale, depth)
     self:check(math.abs(x - map.camera.w / 2) < 3 and math.abs(y - map.camera.h / 2) < 3 and px > 40,
         "F brings the rock to the middle, %.0f px in radius", px)
+    -- As a hologram it is the very mesh the game draws for it, not a stand-in.
+    local mesh = map.mapRenderer.rocks.count > 0 and map.mapRenderer.rocks.list[1].mesh
+    self:check(mesh and isMeshOf(self.field, self.index, mesh), "it is drawn as its real mesh")
     shotOf(self, "rock-selected")
     return true
+end)
+-- The same view over the rendered scene, where the scene draws the rock.
+for i, name in ipairs({ "rock-selected-overlay", "rock-selected-rendered" }) do
+    add(function(self, n)
+        if n == 1 then self:map():setView(i + 1) end
+        if n < 60 then return end
+        shotOf(self, name)
+        return true
+    end)
+end
+add(function(self, n)
+    if n == 1 then self:map():setView(1) end
+    return n > 5
 end)
 flyThere("far rock", true)
 add(function(self)
@@ -626,6 +653,20 @@ add(function(self, n)
     local zooms = 40
     if n == 1 then
         self.mostLooked, self.mostDrawn, self.slowest, self.sumMs, self.views = 0, 0, 0, 0, 0
+        -- What writing the rocks takes, their meshes among them (`MapView:writeRocks`), and drawing those.
+        self.mostMeshes, self.writes = 0, { sum = 0, most = 0, count = 0 }
+        local ms, w, write, draw = 0, self.writes, map.writeRocks, map.mapRenderer.drawRocks
+        map.writeRocks = function(...)
+            local at = Engine:getTime()
+            write(...)
+            ms = (Engine:getTime() - at) * 1000
+        end
+        map.mapRenderer.drawRocks = function(...)
+            local at = Engine:getTime()
+            draw(...)
+            ms = ms + (Engine:getTime() - at) * 1000
+            w.sum, w.most, w.count, ms = w.sum + ms, math.max(w.most, ms), w.count + 1, 0
+        end
         cursor = { x = 5, y = 5 }
     end
     -- A few frames at each: its buckets are put in order as they come into view.
@@ -636,6 +677,9 @@ add(function(self, n)
             self:check(self.mostDrawn <= self.mostLooked and self.mostDrawn > 100, "at most %d drawn", self.mostDrawn)
             Log.Info("MapAsteroidsTest: finding the rocks takes %.3f ms on average, %.3f ms at most (%d views)",
                 self.sumMs / self.views, self.slowest, self.views)
+            self:check(self.mostMeshes > 0 and self.mostMeshes <= 32, "at most %d of them as meshes", self.mostMeshes)
+            Log.Info("MapAsteroidsTest: writing them and drawing the meshes takes %.3f ms a frame on average, %.3f ms at most (%d frames)",
+                self.writes.sum / self.writes.count, self.writes.most, self.writes.count)
             self:finish()
             return true
         end
@@ -649,6 +693,7 @@ add(function(self, n)
     self.slowest, self.sumMs, self.views = math.max(self.slowest, ms), self.sumMs + ms, self.views + 1
     self.mostLooked = math.max(self.mostLooked, map.rocks.looked)
     self.mostDrawn = math.max(self.mostDrawn, map.rocks.count)
+    self.mostMeshes = math.max(self.mostMeshes, map.mapRenderer.rocks.count)
 end)
 
 function MapAsteroidsTest:onInput(data)

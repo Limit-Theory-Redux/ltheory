@@ -95,7 +95,9 @@ hologram, and the scene fades in as the system does.
 ## Drawing
 
 Everything is drawn into the UI pass, additively (light over a dark field), so draw order does not
-matter and no depth buffer is needed. There is one mesh, a unit quad, drawn instanced
+matter and no depth buffer is needed. The rocks of belts and rings seen up close are the exception:
+their meshes are drawn into a layer of their own that has depth (`MapRenderer:drawRocks`, before the UI
+pass), which is then added like the rest. For all else there is one mesh, a unit quad, drawn instanced
 (`pass:drawInstancedIndices`): an instance's index picks its data from a data texture
 (`RGBA32F`, read with `texelFetch`).
 
@@ -113,6 +115,7 @@ matter and no depth buffer is needed. There is one mesh, a unit quad, drawn inst
 | drop lines | per body | `map/stalk` | from a body down to its system's plane |
 | orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines |
 | bodies | per body | `map/body` | stars with a corona, planets as hologram spheres (lit side, rim, latitude lines), stations and ships as glyphs |
+| rocks up close | per rock, at most 32 a frame | `map/rock`, then `map/rock_layer` | the rock's own mesh and turning (`AsteroidFieldSystem.rockShape`): lit from the star, a bright rim, level lines once it is large; the layer is made when rocks first come into view |
 
 A star, planet or moon is a sphere in perspective, not a disc: its quad is the screen's box round
 its outline, and the fragment shader casts the eye's ray at it. Off the view's axis a sphere's
@@ -235,7 +238,10 @@ The map scans its bodies again when the player's knowledge changes (`Knowledge.v
   The rocks are drawn and picked from the field's data (`AsteroidBeltDataComponent`): the map makes no
   entities, and those near the player's ship (`AsteroidFieldSystem`) do not depend on where the map
   looks. Each frame looks at no more than `MapView.ROCKS_LOOKED` rocks, however many a field holds: of
-  its angular buckets only those in view, in each the largest first. A rock is its field and its index
+  its angular buckets only those in view, in each the largest first. Large enough on screen (from about
+  ten pixels in radius) a rock is no longer a mark but the mesh the game draws for it, as a hologram in
+  every view, turned as it is there (`MapView:addRockMesh`); over the rendered scene it gives way to the
+  scene's own as it grows. A rock is its field and its index
   there, so it stays selected while it goes along with its planet, becomes an entity and stops being
   one; a cleared rock is let go.
 - **Wrecks and drifting cargo** show as contacts, like ships: within contact range of the player's ship
@@ -390,7 +396,8 @@ stay there through the wheel's steps in the three cameras, the wheel closes on a
 along with a selected ship, and F and the map's opening centre the player's ship.
 
 `Map/MapAsteroidsTest` closes in on a ring and on a belt of 100,000 rocks, checks how many rocks the map
-looks at, selects single ones and flies the ship to them with the autopilot while the planet moves:
+looks at and that a large one is drawn as the game's own mesh of it, selects single ones and flies the
+ship to them with the autopilot while the planet moves:
 one far from the ship, one near it, one mined empty, one cleared on the way; and to a wreck.
 
 `Map/RealmsMapTest` opens the map in the Realms mode in a Galaxy game with its history, in a system

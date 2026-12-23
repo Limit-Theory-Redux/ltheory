@@ -11,7 +11,11 @@ local Registry = require("Core.ECS.Registry")
 local CoreComponents = require("Modules.Core.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
+local AsteroidMeshPool = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local AsteroidSpinSystem = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
 local AutoPilotPlaces = require("Modules.Constructs.Managers.AutoPilotPlaces")
+local PhysicsComponents = require("Modules.Physics.Components")
+local MapStyle = require("Modules.Map.MapStyle")
 
 -- The most rocks looked at in a frame (and so the most drawn).
 local LOOKED = 1600
@@ -26,6 +30,9 @@ local RANK_FADE = 0.3
 local SORTS_PER_FRAME = 4
 -- Below this height scale the map is flat, seen from above.
 local FLAT = 0.5
+-- A rock turns from a mark into its mesh as its radius grows from the first to the second of these
+-- (pixels, times the map's scale), and at most so many rocks are meshes in a frame.
+local MESH_FROM, MESH_FULL, MESHES = 7, 12, 32
 -- Entries' stand-in ids: whole numbers below every ore field's (-1, -2, ...).
 local FIELD_IDS, ROCKS_PER_FIELD = 1000, 1000000
 
@@ -266,6 +273,60 @@ return function(MapView)
         end
         found.count = n
         return looked, sorted, shown
+    end
+
+    -- The meshes and the turning of the rocks seen up close, by their field's data and their index.
+    local shapes = setmetatable({}, { __mode = "k" })
+    local function shapeOf(field, index)
+        local data = field:get(CelestialComponents.AsteroidBeltData)
+        local ofField = shapes[data]
+        if not ofField then
+            ofField = {}
+            shapes[data] = ofField
+        end
+        local shape = ofField[index]
+        if shape == nil then
+            local lods, spin = AsteroidFieldSystem.rockShape(field, index)
+            shape = lods and { lods = lods, spin = spin } or false
+            ofField[index] = shape
+        end
+        return shape
+    end
+
+    ---Adds a rock to the frame's meshes when it is large enough on screen to show its shape: the mesh the
+    ---game draws for it, turned as it is there (a rock that is an entity now, as that one is, and as large).
+    ---@param field Entity
+    ---@param index integer
+    ---@param x number Relative to the eye, in the map's frame
+    ---@param y number
+    ---@param z number
+    ---@param radius number In the map's frame
+    ---@param px number On screen
+    ---@param alpha number
+    ---@param lx number The way to the star
+    ---@param ly number
+    ---@param lz number
+    ---@param finest boolean|nil It may take the finest mesh (the selected rock)
+    ---@return number share How much of it the mesh shows (0: none); the rest is its mark's
+    function MapView:addRockMesh(field, index, x, y, z, radius, px, alpha, lx, ly, lz, finest)
+        local k = MapStyle.scale
+        local share = smoothstep(MESH_FROM * k, MESH_FULL * k, px)
+        local r = self.mapRenderer
+        if share <= 0 or alpha <= 0 or r.rocks.count >= MESHES then return 0 end
+        local shape = shapeOf(field, index)
+        if not shape then return 0 end
+        local rock = AsteroidFieldSystem:rockEntity(field, index)
+        local body = rock and rock:get(PhysicsComponents.RigidBody)
+        body = body and body:getRigidBody()
+        local rot = body and body:getRot() or shape.spin:rotationAt(AsteroidSpinSystem.clock())
+        if body then radius = body:getScale() * self.sysScale end
+        -- As fine as the game's own rocks of that size on screen (measured at 720 lines).
+        local cells = 2 * px * 720 / self.camera.h / (Config.gen.asteroids.lodPixelsPerCell or 1.5)
+        local lod = AsteroidMeshPool.lodFor(cells, #shape.lods)
+        if not finest then lod = math.max(lod, 2) end
+        r:addRock(shape.lods[lod], Matrix.FromPosRotScale(Vec3f(x, y, z), rot, radius), MapView.NATURAL.asteroid,
+            alpha * share, px, lx, ly, lz)
+        return share
     end
 
     ---The rock under a pixel, of those drawn, nearer to it than `bestD` (squared pixels).

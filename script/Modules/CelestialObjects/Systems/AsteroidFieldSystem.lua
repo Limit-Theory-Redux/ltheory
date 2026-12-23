@@ -795,6 +795,19 @@ function AsteroidFieldSystem:rockEntity(beltEntity, index)
     return entity and Registry:hasEntity(entity) and entity or nil
 end
 
+--- The mesh a rock of a field shows, by level of detail (1 the finest), as its field's draw and its entity
+--- pick it, and how it turns.
+---@param beltEntity Entity
+---@param index integer
+---@return Mesh[]|nil lods Nil as in `rockOf`, or when the field draws from no variants
+---@return SpinComponent|nil spin
+function AsteroidFieldSystem.rockShape(beltEntity, index)
+    local a = AsteroidFieldSystem.rockOf(beltEntity, index)
+    local set = a and beltEntity:get(CelestialComponents.AsteroidBeltData):getLodMesh()
+    if type(set) ~= "table" or not set.variants then return nil end
+    return lodsOf(set:pick(a.rotSeed, a.scale, a.ore).lodMesh), AsteroidSpinSystem.spinFor(a.rotSeed, a.scale)
+end
+
 --- What a rock of a field is called.
 ---@param index integer
 ---@return string

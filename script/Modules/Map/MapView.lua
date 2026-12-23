@@ -87,6 +87,8 @@ local RESCAN_SECONDS = 1.0
 local PICK_PX = 16
 -- The closest the view comes to a point it does not follow, game units (about a small ship's length).
 local NEAREST_UNITS = 0.005
+-- The nearest a rock's mesh is drawn to the eye, of the camera's distance to its focus.
+local ROCKS_NEAREST = 0.005
 -- How close the view comes to a followed body, in its radii (outside its hull).
 local NEAREST_RADII = 1.4
 -- What has a hull or a surface to stay outside of: the radius of anything else (an ore field, a search
@@ -1125,9 +1127,11 @@ function MapView:prepare(dt)
     self.sysAlpha = self:systemAlpha()
     self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = 0, 0, 0, 0
     self:findRocks(self.sysAlpha)
+    r:beginRocks()
     if self.sysAlpha > 0.001 then
         self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.sysAlpha)
     end
+    r:drawRocks(cam.view, cam.proj, w, h, cam.dist * ROCKS_NEAREST, self.time, self.rocks.count > 0)
     -- The labels' layout, the galaxy's projection and picking run only when they could change: the
     -- view moved (then at most every third frame: text placement need not keep up with every frame,
     -- the labels' anchors are projected live), the styles, selection or hover changed, or (with the
