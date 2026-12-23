@@ -69,7 +69,9 @@ vec3 fxaa(vec2 pos, vec2 px) {
     bool isBefore = abs(before - M) >= abs(after - M);
     vec2 across = (isLevel ? vec2(0.0, px.y) : vec2(px.x, 0.0)) * (isBefore ? -1.0 : 1.0);
     vec2 along = isLevel ? vec2(px.x, 0.0) : vec2(0.0, px.y);
-    float middle = 0.5 * (M + (isBefore ? before : after));
+    // The search reads halfway between the two sides, where the sampler averages their light, not its root.
+    float X = isBefore ? before : after;
+    float middle = sqrt(0.5 * (M * M + X * X));
     float enough = 0.25 * max(abs(before - M), abs(after - M));
 
     vec2 back = edgeEnd(pos + 0.5 * across, -along, middle, enough);
