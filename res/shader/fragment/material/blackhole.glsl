@@ -39,7 +39,8 @@ const float kInner = 3.0;     // the last orbit gas keeps, horizon radii
 const float kLight = 1.1;     // the disc's brightest gas, as a star's surface is drawn
 const float kLife = 26.0;     // turns the gas winds up over before it is laid down anew (radians, inner edge)
 const float kTint = 1.35;    // its light's differences and colour, raised to this power, as a telescope's filter does
-const float kThick = 0.03;   // half the disc's thickness, of its distance from the hole
+const float kThick = 0.05;   // half the disc's thickness, horizon radii: as thick at its cool outer edge as at its
+                             // hot inner one, so from the side the edge doesn't hide the light behind it
 const float kShift = 0.12;    // how much of the light's shift from the gas's motion shows
 
 // The disc's gas at the radius `r` and angle `a`, `age` (radians the inner edge has turned) after it was laid
@@ -142,7 +143,7 @@ void main() {
     }
     float s0 = dot(prev, n), s1 = dot(p, n);
     bool cross_ = s0 * s1 < 0.0;
-    float thick = kThick * r;
+    float thick = kThick;
     if (!cross_ && min(abs(s0), abs(s1)) > 2.2 * thick) continue;
     vec3 q = mix(prev, p, cross_ ? s0 / (s0 - s1) : 0.5);
     float rq = length(q);
@@ -163,7 +164,8 @@ void main() {
     float shift = sqrt(max(1.0 - 1.5 / rq, 0.0)) / (1.0 + sqrt(0.5 / (rq * rq * rq)) * dot(L, n));
     float T = max(kelvin * heat * pow(gas, 0.13) * mix(1.0, shift, kShift), 400.0);
     float edge = smoothstep(kInner, kInner * 1.06, rq) * smoothstep(rOuter, rOuter * 0.5, rq);
-    float o = 1.0 - exp(-(1.2 + 3.2 * disc) * gas * edge * way);
+    // It thins out outward: seen flat its outer gas is a veil, and from the side the light behind shines through
+    float o = 1.0 - exp(-(1.2 + 3.2 * disc) * gas * edge * way * min(1.0, 2.0 * x * x));
     vec3 glow = planck(T) / hottest.g * vec3(0.596, 1.0, 2.314);
     light += through * o * pow(glow, vec3(kTint)) * kLight * (0.5 + 0.5 * disc);
     through *= 1.0 - o;
