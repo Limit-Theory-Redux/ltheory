@@ -37,6 +37,7 @@ Weapons, shields, explosions, exhausts, travel effects, dust and storms
 | [shields-lights](effects/shields-lights) | 1 | 2026-12-23 | 2026-12-23 | ~[`b32cc4941`](https://github.com/Limit-Theory-Redux/ltheory/commit/b32cc4941) | 4 | [#1124](https://github.com/Limit-Theory-Redux/ltheory/issues/1124) |
 | [shields](effects/shields) | 3 | 2026-12-23 | 2026-12-23 | [`b774e2560`](https://github.com/Limit-Theory-Redux/ltheory/commit/b774e2560) | 2 to 4 | [#1124](https://github.com/Limit-Theory-Redux/ltheory/issues/1124) |
 | [space-dust](effects/space-dust) | 1 | 2026-12-23 | 2026-12-23 | ~[`06f2a3d68`](https://github.com/Limit-Theory-Redux/ltheory/commit/06f2a3d68) | 3 | [#1122](https://github.com/Limit-Theory-Redux/ltheory/issues/1122) |
+| [weapons](effects/weapons) | 1 | 2026-12-23 | 2026-12-23 | [`3588c53b5`](https://github.com/Limit-Theory-Redux/ltheory/commit/3588c53b5) | 2 | [#1137](https://github.com/Limit-Theory-Redux/ltheory/issues/1137) |
 
 ## rendering
 
