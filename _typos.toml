@@ -27,6 +27,8 @@ toi = "toi"
 mis = "mis"
 # A made-up faction name in examples.
 varn = "varn"
+# An author, as cited: Messager et al. 2016.
+messager = "messager"
 # Short variable names.
 ba = "ba"
 cpy = "cpy"
