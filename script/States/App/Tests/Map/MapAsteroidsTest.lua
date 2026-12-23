@@ -192,6 +192,26 @@ local function drawn(map, index)
     end
 end
 
+---How many rocks of a field are in view, of all it has, and how many of them the map does not show. (Not
+---counting those about as far off the focus as rocks are drawn, where they fade out.)
+local function rocksMissing(map, field)
+    local shown, cam = {}, map.camera
+    for i = 1, map.rocks.count do shown[map.rocks.index[i]] = true end
+    local inView, missing = 0, 0
+    for i, a in ipairs(field:get(CelestialComponents.AsteroidBeltData):getAsteroidData()) do
+        local f, x, y, z = cam.focus, math.huge, math.huge, math.huge
+        if not a.cleared then x, y, z = map:toMap(AsteroidFieldSystem.rockPosition(field, i)) end
+        if (x - f[1]) ^ 2 + (y - f[2]) ^ 2 + (z - f[3]) ^ 2 < (cam.dist * 1.4) ^ 2 then
+            local sx, sy = cam:project(x, y, z)
+            if sx and sx > 1 and sx < cam.w - 1 and sy > 1 and sy < cam.h - 1 then
+                inView = inView + 1
+                if not shown[i] then missing = missing + 1 end
+            end
+        end
+    end
+    return inView, missing
+end
+
 local steps = {}
 local function add(step) steps[#steps + 1] = step end
 
@@ -387,6 +407,10 @@ for i, zoom in ipairs({ { 0.12, "ring-near" }, { 0.02, "ring-close" } }) do
         for _, a in ipairs(data) do all = all + a.scale end
         self:check(sum / math.max(r.count, 1) >= all / #data * 0.95, "zoom %d: the large ones first (mean radius %.3f, the ring's %.3f)", i,
             sum / math.max(r.count, 1), all / #data)
+        if i == 2 then
+            local inView, missing = rocksMissing(map, self.ring)
+            self:check(inView > 0 and missing == 0, "zoom %d: of %d rocks in view %d are not shown", i, inView, missing)
+        end
         shotOf(self, zoom[2])
         return true
     end)
@@ -396,14 +420,16 @@ add(function(self, n)
     local map = self:map()
     if n == 1 then
         look(map, self.ring, self.index, self.R * 0.3)
-        map:letGo()
         cursor = { x = map.camera.w * 0.55, y = map.camera.h * 0.45 }
     elseif n > 5 and n <= 45 then
+        -- Let go only as the wheel starts: the planet carries the ring on at once.
+        if n == 8 then map:letGo() end
         if n % 4 == 0 then wheel = 1 end
     elseif n == 120 then
         self:check(map.follow ~= nil and map.follow.field ~= nil and map.follow.field.id == self.ring.id,
             "the wheel over the ring goes along with it")
-        self:check(map.rocks.count > 20, "and brings its rocks (%d)", map.rocks.count)
+        local inView, missing = rocksMissing(map, self.ring)
+        self:check(inView > 0 and missing == 0, "and brings its rocks: of %d in view %d are not shown", inView, missing)
         self.held = map:bandUnder(cursor.x, cursor.y)
     elseif n == 180 then
         local x, y = map:worldToScreen(self.held.where())
