@@ -155,6 +155,10 @@ Config.render.spaceLight = {
         -- (`RingOptics`) against an icy ring's 0.6
         albedo    = 0.6,
     },
+    -- How the star's light dims with distance (CelestialLightingSystem): full where it is an Earth's (flux 1) or
+    -- more, below that by its flux to the power `power`, no dimmer than `least`. An eye adapts to most of the
+    -- true fall, a thousandfold and more across a system.
+    starDimming = { power = 0.06, least = 0.65 },
     -- Light shafts from the star past whatever stands in front of it. The march averages the scene
     -- round the star (its disc, its corona, the haze it lights) and the rays add that on top of the
     -- same scene, so near the star they lift its own glow by up to `strength` times `sourceCap`.

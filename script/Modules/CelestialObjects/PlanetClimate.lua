@@ -1,8 +1,8 @@
 --- A drawn world's climate map (`ClimateMap`) for its surface's shading: its heights read back from the
 --- GPU (`PlanetHeight`), its cells' land and heights found a face a frame, its seasons, winds and rain
---- solved on a worker (`ClimateWorker.lua`), then its cubes given to its material (`PlanetSurface`'s
---- `climate` and `climateWind`, `PlanetMaterials.climate`). Until they come, and for a world without a
---- map, its material shades it without one.
+--- solved on a worker (`ClimateWorker.lua`), then its temperatures and rain given to its material
+--- (`PlanetSurface`'s `climate`, `PlanetMaterials.climate`; the winds' cube stays with its climate).
+--- Until they come, and for a world without a map, its material shades it without one.
 ---
 --- A world has a map when it has a climate (`CelestialComponents.Climate`: a planet with a surface) and
 --- a terrain; a tidally locked world's waits until its drawing faces its star the way its map does. Its
@@ -50,7 +50,7 @@ end
 ---Gives a world's material its cubes.
 local function give(material, climate, look)
     local cubes = climate.cubes
-    PlanetMaterials.climate(material, cubes.climate, cubes.wind,
+    PlanetMaterials.climate(material, cubes.climate,
         ClimateMap.relief(look, climate:getInputs().radius))
 end
 

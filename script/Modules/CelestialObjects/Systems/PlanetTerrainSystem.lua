@@ -4,6 +4,10 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
+local PlanetWeather       = require("Modules.CelestialObjects.PlanetWeather")
+local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
+local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 ---The terrain of the planets and moons whose ground is terrain (`PlanetTerrain`): each is drawn as its far
 ---body (the sphere and its baked map) while it is small on screen, and as terrain geometry once its
@@ -15,6 +19,9 @@ local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 ---they lack; in the opaque pass each draws its patches (a render function of an entity of its own), and
 ---into the star's shadow map its ground's shadow (the entity's shadow function).
 ---
+---A world's weather runs on the economy's clock (`MarketplaceSystem:now`): simulated seconds, kept in a save, so
+---it stands still in a paused game and a place's weather goes on from where it was left.
+---
 ---`LTHEORY_TERRAIN=0` keeps every body its far sphere.
 ---Design: doc/script/planets.md
 ---@class PlanetTerrainSystem
@@ -23,15 +30,38 @@ local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetTerrainSystem = Class("PlanetTerrainSystem", function(self)
     self.subscribed = false
     ---@type { planet: Entity, terrain: PlanetTerrain, drawer: Entity, meshes: table, sansSurface: table,
-    ---  active: boolean, showing: boolean }[]
+    ---  weather: PlanetWeather, weatherAt: number|nil, active: boolean, showing: boolean }[]
     self.bodies = {}
+    -- Those without ground whose clouds drift (a giant's, a cloud deck's).
+    ---@type { planet: Entity, material: Material, weatherAt: number|nil }[]
+    self.skies = {}
 end)
 
 -- The planet's radius on screen (pixels) the terrain takes over at, and gives back below. The far body and the
 -- terrain shade their relief alike at any height (include/planet_height's planetReliefShare).
 local ACTIVE_PX = 220
 local INACTIVE_PX = 180
+-- How long the ground's height under the eye takes to follow (seconds).
+local GROUND_EASE = 0.2
 local ENABLED = os.getenv("LTHEORY_TERRAIN") ~= "0"
+
+---Moves the clouds of `planet`, a body whose ground is no terrain, by the same winds and clock as the others'.
+---@param planet Entity
+---@param look PlanetLookValues
+---@param material Material its surface material
+function PlanetTerrainSystem:drift(planet, look, material)
+    if (look.air or 0) <= 0 or (look.clouds or 0) <= 0 then return end
+    self:subscribe()
+    self.skies[#self.skies + 1] = { planet = planet, material = material }
+end
+
+---Follows the frames, from the first body on.
+---@private
+function PlanetTerrainSystem:subscribe()
+    if self.subscribed then return end
+    EventBus:subscribe(Event.PreRender, self, self.onPreRender)
+    self.subscribed = true
+end
 
 ---Gives `planet` (a body whose ground is terrain) its terrain, drawn with its surface material.
 ---@param planet Entity
@@ -40,21 +70,26 @@ local ENABLED = os.getenv("LTHEORY_TERRAIN") ~= "0"
 ---@param meshes table its render meshes, the surface's first
 function PlanetTerrainSystem:attach(planet, look, material, meshes)
     if not ENABLED then return end
-    if not self.subscribed then
-        EventBus:subscribe(Event.PreRender, self, self.onPreRender)
-        self.subscribed = true
-    end
+    self:subscribe()
     local body = {
         planet = planet,
         terrain = PlanetTerrain(look, material),
+        weather = PlanetWeather(look),
         meshes = meshes,
         sansSurface = { table.unpack(meshes, 2) },
+        weatherAt = nil,
         active = false,
         showing = false,
     }
     local drawer = Registry:createEntity()
     drawer:add(RenderComp(function(_, blendMode)
-        if blendMode ~= BlendMode.Disabled or not body.showing then return end
+        if not body.showing then return end
+        if blendMode == BlendMode.Alpha then
+            local clouds = planet:isValid() and planet:get(CelestialComponents.Simulation.CloudMotion)
+            body.weather:draw(body.terrain, clouds and clouds:getTime() or 0)
+            return
+        end
+        if blendMode ~= BlendMode.Disabled then return end
         local rbc = planet:isValid() and planet:get(PhysicsComponents.RigidBody)
         local rb = rbc and rbc:getRigidBody()
         if not rb then return end
@@ -107,8 +142,32 @@ local function show(body, showing)
     if rend then rend:setMeshes(showing and body.sansSurface or body.meshes) end
 end
 
-function PlanetTerrainSystem:onPreRender()
+---The ground's altitude under the eye (planet radii), followed smoothly from one patch's heights to the next's.
+---@param body table
+---@param dt number seconds since the last frame
+---@return number
+local function eyeGround(body, dt)
+    local ground = PlanetWeather.groundUnderEye(body.terrain)
+    if ground then
+        local last = body.eyeGround or ground
+        body.eyeGround = last + (ground - last) * (1 - math.exp(-dt / GROUND_EASE))
+    end
+    return body.eyeGround or 0
+end
+
+---@param data EventData
+function PlanetTerrainSystem:onPreRender(data)
     local bodies = self.bodies
+    local now = MarketplaceSystem:now()
+    for i = #self.skies, 1, -1 do
+        local body = self.skies[i]
+        if not body.planet:isValid() then
+            table.remove(self.skies, i)
+        elseif body.weatherAt ~= now then
+            body.weatherAt = now
+            PlanetMaterials.weatherTime(body.material, now)
+        end
+    end
     local eye = CameraManager:getEye()
     if not eye then return end
     local resY = Window:height()
@@ -121,6 +180,10 @@ function PlanetTerrainSystem:onPreRender()
             if body.drawer:isValid() then Registry:destroyEntity(body.drawer) end
             table.remove(bodies, i)
         else
+            if body.weatherAt ~= now and body.weather:any() then
+                body.weatherAt = now
+                PlanetMaterials.weatherTime(body.terrain.material, now)
+            end
             local rbc = body.planet:get(PhysicsComponents.RigidBody)
             local rb = rbc and rbc:getRigidBody()
             if rb then
@@ -137,9 +200,15 @@ function PlanetTerrainSystem:onPreRender()
                     body.terrain.cpu.generate = body.terrain.cpu.generate
                         + started:getDifference(TimeStamp.Now()) * 1000
                     body.terrain:makeGrass()
+                    body.terrain:makeRocks()
                     body.terrain:prepareDraw()
+                    local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
+                    PlanetMaterials.weather(body.terrain.material, radiusM, body.terrain.relief * radiusM,
+                        eyeGround(body, data:deltaTime()) * radiusM)
+                    body.weather:update(body.terrain, data:deltaTime())
                     show(body, ready)
                 else
+                    body.eyeGround = nil
                     show(body, false)
                 end
             end

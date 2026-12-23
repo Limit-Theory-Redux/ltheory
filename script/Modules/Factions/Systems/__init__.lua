@@ -4,4 +4,5 @@ return {
     CombatTactics = require("Modules.Factions.Systems.CombatTacticsSystem"),
     Faction = require("Modules.Factions.Systems.FactionSystem"),
     Law = require("Modules.Factions.Systems.LawSystem"),
+    Hunter = require("Modules.Factions.Systems.HunterSystem"),
 }
