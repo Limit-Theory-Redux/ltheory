@@ -24,28 +24,8 @@ local HeadlessCombat = require("lib.headless-combat")
 local combat = HeadlessCombat.setup({ repoRoot = repoRoot, quietWarn = true })
 local HeadlessEnv = combat.HeadlessEnv --[[@as HeadlessEnv]]
 
--- Stub engine SensorField spatial evaluator for headless LuaJIT runs
-HeadlessEnv.setGlobal("SensorField", {
-    Create = function()
-        local count = 0
-        return {
-            clear = function() count = 0 end,
-            add = function()
-                local idx = count
-                count = count + 1
-                return idx
-            end,
-            evaluate = function() end,
-            isBlocked = function() return false end,
-            getEm = function() return 1 end,
-            getHeat = function() return 1 end,
-            getLight = function() return 1 end,
-            getBy = function() return 0 end,
-            getRocks = function() return 0 end,
-            getPlanetsBehind = function() return 0 end,
-        }
-    end,
-})
+-- The engine's SensorField, in plain Lua
+HeadlessEnv.setGlobal("SensorField", require("lib.sensor_field"))
 
 -- Stub UI/Input modules required by MeridianSensors that need no renderer
 local pulsePressed = false
