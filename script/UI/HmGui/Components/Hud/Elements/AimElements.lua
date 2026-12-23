@@ -95,7 +95,7 @@ HudElement.define {
         function element:hasNews() return weapons ~= nil and weapons.charge ~= nil and weapons.charge < 1 end
         function element:draw(view)
             if not weapons or not weapons.charge then return end
-            painter.begin(view.s * view.size, view.alpha)
+            painter.beginFrame(view.s * view.size, view.alpha)
             painter.anchor(view.x, view.y)
             Gui:beginStackContainer()
             Gui:setClipping(false)
@@ -147,7 +147,7 @@ HudElement.define {
         end
         function element:draw(view)
             if not missiles then return end
-            painter.begin(view.s * view.size, view.alpha)
+            painter.beginFrame(view.s * view.size, view.alpha)
             painter.anchor(view.x, view.y)
             Gui:beginStackContainer()
             Gui:setClipping(false)
@@ -178,7 +178,7 @@ HudElement.define {
         end
         function element:draw(view)
             if not weapons then return end
-            painter.begin(view.s * view.size, view.alpha)
+            painter.beginFrame(view.s * view.size, view.alpha)
             painter.anchor(view.x, view.y)
             Gui:beginStackContainer()
             Gui:setClipping(false)
