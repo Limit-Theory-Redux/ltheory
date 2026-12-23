@@ -274,6 +274,17 @@ function WeaponCombatSystem.setHostility(hostile, target)
     hostileMemo, targetMemo = {}, {}
 end
 
+-- The contacts a ship's battery engages whatever their team: those it defends itself against.
+---@type (fun(shipId: integer): table<integer, boolean>|nil)|nil
+local attackersOf = nil
+
+---Sets the rule for single ships: the ids of the contacts a ship's battery picks as targets besides its
+---team's enemies (nil: none).
+---@param attackers (fun(shipId: integer): table<integer, boolean>|nil)|nil
+function WeaponCombatSystem.setDefence(attackers)
+    attackersOf = attackers
+end
+
 ---@param memo table
 ---@param rule fun(own: string|nil, other: string|nil): boolean
 ---@param own string|nil
@@ -342,7 +353,8 @@ local function engagesMunitions(battery)
     return false
 end
 
----The contacts one battery may engage: the hostile live targets within its engagement range, looked
+---The contacts one battery may engage: the hostile live targets, and those its ship defends itself
+---against (`setDefence`), within its engagement range, looked
 ---up in the cells of `grid` (cells of `size`, at least that range) round its ship. Missiles in flight
 ---only for a battery that engages them (`engagesMunitions`).
 ---@param battery WeaponBattery
@@ -356,6 +368,7 @@ local function selectCandidates(battery, grid, size)
     local origin = battery.shipBody:getPos()
     local rangeSquared = battery.engagementRange * battery.engagementRange
     local shipId = battery.ship.id
+    local attackers = attackersOf and attackersOf(battery.defendsWith or shipId)
     -- A battery held to armed contacts (a raider's hold-up) leaves the unarmed alone.
     local armedOnly = battery.control:isArmedOnly()
     -- Whether it takes missiles, found on the first one met.
@@ -371,8 +384,9 @@ local function selectCandidates(battery, grid, size)
                         local cell = row[iz]
                         if cell then
                             for _, record in ipairs(cell) do
-                                local take = record.id ~= shipId and targetTeams(battery.team, record.team)
-                                    and (record.armed or not armedOnly)
+                                local take = record.id ~= shipId and ((targetTeams(battery.team, record.team)
+                                    and (record.armed or not armedOnly))
+                                    or (attackers ~= nil and attackers[record.id] == true))
                                 if take and record.sizeClass == MUNITION then
                                     if munitions == nil then munitions = engagesMunitions(battery) end
                                     take = munitions

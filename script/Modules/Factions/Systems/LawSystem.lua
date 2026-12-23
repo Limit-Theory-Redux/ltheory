@@ -160,7 +160,8 @@ end
 
 ---Whether attacking the victim is a crime for the attacker now: not on their own side (the same owner's
 ---or faction's), nor when their sides are already enemies or the attacker's faction hunts the victim's
----owner, unless the attacker is a marauder. Two walks up to the factions and a relation lookup, and
+---owner, unless the attacker is a marauder; nor when the attacker defends itself against the victim
+---(`FactionManager:defends`). Two walks up to the factions and a relation lookup, and
 ---while anyone is hunted a team lookup; no strings are made.
 ---@param attacker Entity
 ---@param victim Entity
@@ -171,6 +172,7 @@ function LawSystem:isCrime(attacker, victim)
     local owner = ownerIdOf(attacker)
     if owner and owner == ownerIdOf(victim) then return false end
     if FactionManager:isMarauders(faction) then return true end
+    if FactionManager:defends(attacker, victim) then return false end
     if next(FactionManager.hunts) ~= nil and FactionManager:hunting(faction, FactionManager:teamOf(victim)) then
         return false
     end

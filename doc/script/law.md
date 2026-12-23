@@ -58,6 +58,8 @@ stations. Marauders, and space nobody governs, enforce nothing.
   - The report goes in after `reportDelayS`.
   - If every witness is dead by then, nothing is written: killing the witnesses works.
   - An offence nobody saw is never written.
+- **Self-defence** is none: a ship under fire, and those that stand by it, may fire at the attacker
+  (factions.md). They do so past the same tolerance.
 - **Cost**: a hit between enemies, most hits of a battle, costs two table lookups (is the pair watched)
   and the walk up to both factions, and makes nothing. A crime's hits cost a lookup of the realm and
   its law, and count in a table the pair keeps. One query per offence. Nothing per ship per frame.
