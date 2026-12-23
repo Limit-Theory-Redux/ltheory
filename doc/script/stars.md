@@ -22,7 +22,7 @@ colour for its disc, the light it casts, the maps and the UI.
 | Blue giant | a young massive star | 12000 to 30000 | 6 to 20 |
 | Supergiant | a red supergiant near its end | 3400 to 4200 | 25 to 38 |
 | White dwarf | a dead star's tiny hot core | 8000 to 40000 | 0.008 to 0.02 |
-| Brown dwarf | too small to shine: dim, red, banded | 700 to 2200 | 0.08 to 0.12 |
+| Brown dwarf | too small to shine: a dull glow, orange-red to magenta brown, banded | 700 to 2200 | 0.08 to 0.12 |
 | Protostar | still forming, wrapped in its dusty disc | 3500 to 5000 | 2 to 4 |
 | Wolf-Rayet | a massive star blowing off its outer layers into a nebula | 40000 to 120000 | 1 to 4 |
 | Pulsar | a spinning neutron star that flashes, in the remnant of what it was | 300000 to 1000000 | 0.004 to 0.006 |

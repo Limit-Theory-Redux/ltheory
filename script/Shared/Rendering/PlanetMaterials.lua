@@ -332,11 +332,18 @@ function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius,
     matPlanet:commit()
 end
 
+-- A brown dwarf's brightness at 1500 K, on that scale, and the least one has.
+local DWARF_GLOW, DWARF_GLOW_MIN = 0.2, 0.1
+
 --- A star's surface brightness by its temperature (T^4, the Sun's 1), on a log scale so a red dwarf glows
 --- dimmer and a blue star brighter without either leaving the picture's range.
 ---@param look StarLookValues
 ---@return number
 function PlanetMaterials.starGlow(look)
+    -- A brown dwarf's clouds glow far more dimly than any star
+    if look.style == 1 then
+        return Math.Clamp(DWARF_GLOW * ((look.temperature or 1500) / 1500) ^ 1.2, DWARF_GLOW_MIN, 1)
+    end
     return Math.Clamp(1 + 0.4 * math.log10((look.temperature or 5772) / 5772), 0.45, 1.25)
 end
 

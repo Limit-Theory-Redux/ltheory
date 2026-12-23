@@ -125,9 +125,12 @@ void main() {
     light = pow(color, vec3(tint)) * pow(light / max(color, vec3(1e-3)), vec3(kDeep));
   }
   if (style > 0.5 && style < 1.5) {
-    // Sodium and potassium in its air take the yellow and green out of its light
-    light *= vec3(1.0, 0.62, 1.0);
-    light.b += 0.06 * light.r;
+    // Sodium and potassium in its air take the yellow and green out of its light, more the cooler it is: from a
+    // dull orange-red to a magenta brown, never a pure red
+    float cool = 1.0 - smoothstep(1100.0, 2100.0, kelvin);
+    light *= vec3(1.0, mix(0.52, 0.7, cool), 1.0);
+    light.b += mix(0.01, 0.035, cool) * light.r;
+    light = mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), light, mix(0.85, 0.62, cool));
   }
   if (envelope > 0.0) {
     // Its edge gives way to its thin outer layers (which `starcorona` draws on past it)
