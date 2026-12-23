@@ -8,7 +8,7 @@
 //   x  height: 0.5 is the sea's level (terrain, include/planet_height); a band's place in its belt
 //      (bands); the deck's swirl (deck)
 //   y  variation: moisture and rock (terrain); storms (bands); the deck's finer swirl
-//   z  the cloud field (a weather field: fronts, storm cells, latitude bands); the bands' streaks
+//   z  the cloud field (a weather field: fronts, storm cells, latitude bands)
 //   w  the share of water (0..1) of a world with drainage's lakes and rivers, below 0 (to -1) its playas; else
 //      crack lines (an icy crust's cracks); on a lava world, the signed distance to its molten lava
 //      (hundredths of a radian over the surface, below 0 within it: its edges stay sharp however close)
@@ -31,6 +31,7 @@ layout(std140) uniform Params {
     float lava;     // 0..1: how much of a cracked crust's lava shows (cracks open, lakes, seas)
     float volcanoes; // 0..1: the share of its volcanoes that are active (include/volcano)
     float lowlands; // 0..1: how far its continents are worn down (include/planet_height)
+    float earthRadii; // its radius in Earth radii
     float carve;    // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
 };
 
@@ -56,17 +57,24 @@ vec4 giantBands(vec3 p, vec3 so) {
   float b = y + 0.1 * turb * (0.4 + 1.6 * (1.0 - edge)) / max(1.0, bands * 0.25);
   float band = 0.5 + 0.5 * sin(b * bands * 0.5 * PI + 3.0 * so.x);
   // Each band's own shade: some belts darker, some zones paler.
-  band = mix(band, smoothNoise(vec3(floor(b * bands * 0.5) * 3.7, so.y, 0.0)), 0.35);
+  float at = b * bands * 0.5, own = floor(at);
+  band = mix(band, mix(smoothNoise(vec3(own * 3.7, so.y, 0.0)), smoothNoise(vec3((own + 1.0) * 3.7, so.y, 0.0)),
+                       smoothstep(0.75, 1.0, at - own)), 0.35);
   // Storm ovals: one great spot at a mid latitude, small ones along the bands.
   float lon = atan(p.z, p.x);
   float spotLat = 0.35 * (so.z > 40.0 ? 1.0 : -1.0), spotLon = so.y;
   float dl = atan(sin(lon - spotLon), cos(lon - spotLon));
-  float spot = exp(-pow2(dl / 0.22) - pow2((lat - spotLat) / 0.08));
+  // The great spot turns: its clouds wound round its middle, a pale collar round it.
+  vec2 l = vec2(dl / 0.26, (lat - spotLat) / 0.095);
+  float reach = length(l), wind = 5.0 * exp(-reach * reach);
+  vec2 wound = vec2(cos(wind) * l.x - sin(wind) * l.y, sin(wind) * l.x + cos(wind) * l.y);
+  float swirl = planetFbm(vec3(wound * vec2(1.2, 2.4), so.x), 5, 0.6);
+  float ragged = reach + 0.5 * (swirl - 0.5);
+  float spot = (1.0 - smoothstep(0.6, 1.05, ragged)) * saturate(0.65 + 2.2 * (swirl - 0.5));
+  band = mix(band, 0.95, 0.6 * storms * smoothstep(0.7, 1.05, ragged) * (1.0 - smoothstep(1.1, 1.7, ragged)));
   float cells = 1.0 - smoothstep(0.0, 0.18, cellNoise(vec3(lon * 3.0, lat * 12.0, so.x), so.z));
   float stormField = storms * max(spot, 0.6 * cells * smoothstep(0.3, 0.9, planetFbm(q * 2.0 + 50.0, 2, 0.5)));
-  // Streaks along the flow.
-  float streaks = planetFbm(vec3(p.x * 3.0, p.y * 60.0, p.z * 3.0) + so, 4, 0.5);
-  return vec4(clamp(band, 0.0, 1.0), stormField, streaks, 0.0);
+  return vec4(clamp(band, 0.0, 1.0), stormField, 0.0, 0.0);
 }
 
 // A cloud deck: broad swirls sheared by latitude (no surface seen).
@@ -139,18 +147,20 @@ void main() {
     o = giantBands(p, so);
   } else {
     // The terrain and its volcanoes (include/planet_height), with no detail: the far body's.
-    vec3 base = planetBaseHeight(p, PlanetSurface(seed, ocean, craters, maria, volcanoes, 0.0, lowlands, 1.0));
+    PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, 0.0, lowlands, earthRadii, lava);
+    vec3 base = planetBaseHeight(p, s);
     float plain;  // the far body has no finer detail to fade
     ChannelLake lake;
     ChannelRiver river;
     base.x = planetChanneled(base.x, planetPoint(p), carve, plain, lake, river);
     base.x = channelPlaya(base.x, lake);
+    LavaPlace molten = planetLava(planetPoint(p), s);
+    base.x = lavaGround(base.x, base.x, molten);
     o = vec4(base.x, base.z, 0.0, 0.0);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
-    if (volcanoes > 0.0) {
-      if (lava > 0.0) o.w = 100.0 * min(lavaField(p, so, o.x, lava), base.y);
-    } else if (lava > 0.0) {
-      o.w = 100.0 * lavaField(p, so, o.x, lava);
+    if (lava > 0.0) {
+      o.w = 100.0 * min(molten.flow, molten.pool);
+      if (ocean > 0.0) o.w = min(o.w, 100.0 * lavaSea(o.x));
     }
     if (lava <= 0.0 && cracks > 0.0) o.w = crackLines(p, so);
     // Its lakes, and its rivers and their beds by the share of a texel and a half they take, so every texel round one

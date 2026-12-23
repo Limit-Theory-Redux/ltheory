@@ -93,7 +93,7 @@ void main() {
   float patchy = 0.6 * groundNoiseValue(pp, 40.0, radiusM, 0.0, salt) + 0.4 * m1;
   float rough = groundNoiseValue(pp, 2.2, radiusM, 0.0, salt + 2u);
   // Plants where its climate is warm and wet enough, as its material has them (include/planet_surface).
-  PlanetSurface sand = PlanetSurface(seed, 0.0, 0.0, 0.0, 0.0, dunes, 0.0, earthRadii);
+  PlanetSurface sand = PlanetSurface(seed, 0.0, 0.0, 0.0, 0.0, dunes, 0.0, earthRadii, 0.0);
   float cover = plants * (1.0 - planetSandCover(dir, h, sand));
   if (hasClimate > 0.5) {
     PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * climateRelief, season);

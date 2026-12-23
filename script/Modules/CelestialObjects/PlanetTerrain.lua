@@ -748,7 +748,7 @@ function PlanetTerrain:generate()
         p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
         p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
         p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
-        p.carve = carve
+        p.lava, p.carve = look.lava or 0, carve
         pass:drawFullscreen()
         self.tiles[q.key] = { slot = slot, used = self.frame, face = q.face, level = q.level, ix = q.ix, iy = q.iy }
         if q.level == self.colliderLevel and not self.colliders[q.key] then reads[#reads + 1] = q.key end

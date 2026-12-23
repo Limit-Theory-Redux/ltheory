@@ -147,9 +147,10 @@ local sizeOf = setmetatable({}, { __mode = "k" })
 local WEATHER_TURNS = { 3.5e-6, 2.0e-6 }
 
 ---How often a look's world has rain, dust storms and mist, against the usual: a world of the usual without them set.
+---No rain on a lava world: its seas are molten rock.
 ---@return Vec3f
 local function weatherOften(look)
-    return Vec3f(look.rainy or 1, look.dusty or 0, look.misty or 1)
+    return Vec3f((look.lava or 0) > 0 and 0 or look.rainy or 1, look.dusty or 0, look.misty or 1)
 end
 
 ---Gives a planet's material the light its sky casts on its level ground, by its star's height (gen/planet_sky_light):
@@ -244,7 +245,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     if matAtmo then
         local a = matAtmo:params()
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
-        a.clouds, a.ocean = look.clouds, look.ocean
+        a.clouds, a.ocean = look.clouds, require("Modules.CelestialObjects.PlanetLook").water(look)
         a.dustColor = (look.plants or 0) > 0 and look.dry or look.high
         a.weatherOften, a.seed = often, look.seed or 0
         a.weatherTurn = Vec4f(1, 0, 1, 0)

@@ -129,7 +129,7 @@ local function draw(look, face, rect, n, foot, format)
     p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
     p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
     p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
-    p.carve, p.texels = carve, n
+    p.lava, p.carve, p.texels = look.lava or 0, carve, n
     pass:setInput(0, drainage:view(), Samplers.Point)
     pass:drawFullscreen()
     pass:clearInput(0)

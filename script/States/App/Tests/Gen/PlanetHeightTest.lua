@@ -34,6 +34,8 @@ local CLOSE_SPAN, CLOSE_N, CLOSE_FOOT = 0.002, 32, 1e-6
 -- the last (the last's texels a few metres on an Earth), and the most the ground may climb from one to the next there
 -- (metres on an Earth).
 local SHORES, SHORE_N, SHORE_LOOKS, SHORE_STEP_M = 48, 64, 3, 20
+-- How many of a face's lowest places, and of its highest, the detail is looked at on.
+local PLACES = 4
 -- The valleys' mouths looked at: how far of the way to its lake's cell, how much of its valley's half-width across, and
 -- the texels a side.
 local MOUTH_AT, MOUTH_SPAN, MOUTH_N = 0.85, 0.2, 16
@@ -49,13 +51,14 @@ local function world(name, over)
     return look
 end
 
--- Worlds that exercise every part of the terrain: seas and mountains, craters and maria, volcanoes.
+-- Worlds that exercise every part of the terrain: seas and mountains, craters and maria, volcanoes, lava.
 local WORLDS = {
     world("Terran", { seed = 0.21, ocean = 0.62 }),
     world("Cratered", { seed = 0.58, craters = 0.9, maria = 0.6 }),
     world("Volcanic", { seed = 0.83, craters = 0.2, volcanoes = 0.7 }),
     world("Rivers", { seed = 0.21, ocean = 0.62, lowlands = 1, rain = 1, evaporation = 0.8, erodibility = 1 }),
     world("Playas", { seed = 0.21, ocean = 0.4, lowlands = 1, rain = 0.35, evaporation = 1.6, erodibility = 1 }),
+    world("Molten", { seed = 0.47, ocean = 0.12, lava = 0.45, volcanoes = 0.6 }),
 }
 
 local function mean(list)
@@ -124,15 +127,17 @@ end
 function PlanetHeightTest:checkDetail(look)
     local coarse = PlanetHeight.readNow(look, 1, { x = 0, y = 0, w = 1, h = 1 }, 16, NO_DETAIL)
     if not self:check(coarse ~= false, "%s: a coarse patch reads back", look.name) then return end
-    -- The lowest and the highest land of a coarse look over one face.
-    local low, high
+    -- The lowest and the highest places of a coarse look over one face's land: some of each, as how rough the land is
+    -- varies by region as well.
+    local land = {}
     for i, h in ipairs(coarse.heights) do
-        if h > 0.52 and (not low or h < coarse.heights[low]) then low = i end
-        if not high or h > coarse.heights[high] then high = i end
+        if h > 0.52 then land[#land + 1] = i end
     end
-    if not self:check(low ~= nil and high ~= nil, "%s: the face has land", look.name) then return end
-    local spread = {}
-    for _, at in ipairs({ low, high }) do
+    table.sort(land, function(a, b) return coarse.heights[a] < coarse.heights[b] end)
+    if not self:check(#land >= 2 * PLACES, "%s: the face has land", look.name) then return end
+    local spread = { 0, 0 }
+    for place = 1, 2 * PLACES do
+        local at = place <= PLACES and land[place] or land[#land + PLACES + 1 - place]
         local i, j = (at - 1) % 16, math.floor((at - 1) / 16)
         local rect = { x = (i + 0.5) / 16 - CLOSE_SPAN / 2, y = (j + 0.5) / 16 - CLOSE_SPAN / 2,
             w = CLOSE_SPAN, h = CLOSE_SPAN }
@@ -152,7 +157,8 @@ function PlanetHeightTest:checkDetail(look)
         local sq = {}
         for k, d in ipairs(detail) do sq[k] = (d - m) ^ 2 end
         local sd = math.sqrt(mean(sq))
-        spread[#spread + 1] = sd
+        local side = place <= PLACES and 1 or 2
+        spread[side] = spread[side] + sd / PLACES
         self:check(sd > 1e-5, "%s: close up the detail adds relief (spread %.2e)", look.name, sd)
     end
     self:check(spread[2] >= spread[1], "%s: high ground is rougher than low (%.2e >= %.2e)", look.name,

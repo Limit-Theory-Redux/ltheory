@@ -27,6 +27,7 @@ layout(std140) uniform Params {
   float dunes;
   float lowlands;
   float earthRadii; // its radius in Earth radii (its detail's sizes in metres, `PlanetSurface.size`)
+  float lava;     // how much of its lava shows
   float carve;    // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
   float texels;   // the patch's texels a side
 };
@@ -45,7 +46,8 @@ vec3 faceDir(vec2 f) {
 
 void main() {
   vec3 p = faceDir(rect.xy + planetTexel(uv, texels) * rect.zw);
-  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii,
+                                  lava);
   vec3 base = planetBaseHeight(p, s);
   float plain;
   ChannelLake lake;
@@ -54,6 +56,9 @@ void main() {
   float h = channelRimDetail(base.x, (1.0 - plain) * planetDetail(p, base.x, foot, s), lake, plain);
   h = channelPlaya(h, lake);
   base.x = channelPlaya(base.x, lake);
+  LavaPlace molten = planetLava(planetPoint(p), s);
+  h = lavaGround(h, base.x, molten);
+  base.x = lavaGround(base.x, base.x, molten);
   // Its lake's water over it (`h`; below 0: none).
   outColor = vec4(h, base.x, base.z, channelLakeDepth(h, lake));
 }

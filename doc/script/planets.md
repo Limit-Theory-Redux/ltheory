@@ -15,7 +15,7 @@ colour, so a ruleset alone can retune a type or add one.
 | Rocky | mixed terrain, seas when it is warm enough, ice caps when it is cold |
 | Desert | dunes, dry basins and dust, no sea, thin dusty air |
 | Barren | airless grey rock, cratered |
-| Lava | close to its star: a dark crust in plates, glowing cracks, lakes and seas; volcanoes and ash |
+| Lava | close to its star: a dark crust of old flows, glowing fissures, calderas and seas; volcanoes and ash |
 | Toxic | a thick yellow-brown cloud deck hides the surface |
 | Icy | white and blue ice crossed by reddish cracks |
 | Ice giant | blue-green, faint bands |
@@ -79,7 +79,7 @@ its temperature.
 |---|---|
 | `style` | 0 terrain (a surface seen through its air); 1 bands (a giant's belts); 2 deck (a cloud deck) |
 | `palette` | low, high and peak colours (lowlands, highlands, peaks; belts, zones, storms; the deck's shades) |
-| `ocean`, `oceanColor` | the share of the surface under the sea, and the deep sea's colour |
+| `ocean`, `oceanColor` | the share of the surface under the sea (of lava on a lava world), and the deep sea's colour |
 | `ice` | how far the polar caps reach (snow on high ground with them, on a world with seas) |
 | `cracks` | lines across an icy crust |
 | `lava`, `lavaHeat` | how much of a cracked crust's lava shows, and its hottest lava's temperature (K) |
@@ -139,7 +139,7 @@ Each type's body is `moons.bodies[type]`, else the shared `Config/Gen/Rulesets/S
   - `lumpy`: how far its shape is from a sphere.
 
 A lumpy moon's mesh is its own (`Primitive.LumpySphere`, by its seed): stretched and pushed in and
-out by a few broad bumps, and it collides with its convex hull. `Config/UI/PlanetTypes` holds the
+out by a few broad bumps, and it collides with a coarser one's convex hull. `Config/UI/PlanetTypes` holds the
 moon types' names and colours on the maps as well.
 
 ## The surface: baked once, shaded per pixel
@@ -148,29 +148,33 @@ moon types' names and colours on the maps as well.
 texel holds:
 - **x**, for terrain: the height, 0.5 at the sea's level.
   - Continents are a domain-warped field, with broad basins and steep shelves.
-  - Ridged mountain chains run along the boundaries of low-frequency plates, on land only.
+  - Mountain belts run along the boundaries of low-frequency plates, on land only (`planetBelt`): chains side by
+    side, each a few hundred kilometres long, in a belt that swells, narrows and ends along its length, with a lower
+    range that leaves it and joins it again. Bodies much smaller than Mars have none.
   - Craters come at two scales: a bowl and a raised rim, each of its own size.
 - **x**, for the other styles: a band's place in its belt, or the deck's swirl.
 - **y**: the terrain's variation, a giant's storms (a great spot and small ovals), or the deck's
   finer swirl.
 - **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
-  sixtieth parallels, less at the thirtieth. For giants, the streaks along the flow. For a body
-  with ray craters (and so no clouds), the rays.
+  sixtieth parallels, less at the thirtieth. For a body with ray craters (and so no clouds), the rays.
 - **w**: crack lines across an icy crust. On a world with drainage, the share of the texel under its lakes and
   rivers, just over 0 along a dry bed and below 0 on a playa. On a world with lava, the signed distance (hundredths of
-  a radian) to its molten lava, below 0 within it (`lavaField`, `volcanoField`, in
-  `include/lava_field`):
-  - the crust's plates are the cells of a warped cellular field; each border between two plates
-    opens to its own width and narrows along its length, and the more lava shows, the more
-    borders open;
-  - thinner cracks, the borders of smaller cells, branch off the open ones and taper out within
-    the plates;
-  - lakes pool along the open borders, and seas fill the lowest ground on the most molten worlds;
+  a radian) to its molten lava, below 0 within it (`lavaPlace` and
+  `lavaSea`, in `include/lava_field`):
+  - volcanic provinces lie between old, quiet crust: more of them the more lava shows;
+  - in them fissures open along the zero lines of a warped noise, each to its own width, winding and tapering out,
+    with thinner cracks beside them;
+  - calderas a few tens to a few hundred kilometres wide (on an Earth) hold lakes, as Io's paterae do;
+  - seas of lava fill the lowest ground (`ocean`), as water does on other worlds, their shores its own;
   - each active volcano (`include/volcano`) raises a shield in the height, with a lava lake in its
     caldera and flows winding down its flanks.
   A distance, not a mask: the material finds the lava's edge between texels. Close up, where a
   texel spans several pixels, it evaluates the same field again at each pixel near the lava, so
   cracks narrower than a texel stay sharp as well.
+  The lava is part of the ground (`lavaGround`, the last step of `planetHeight`), so the terrain's mesh, what lands on
+  it and the rocks all find it: seas and caldera lakes lie level, a lake a little under the lowest ground round
+  it with walls down to it, and a flow runs smooth in its bed. `PlanetLook.water` is the sea's share that is
+  water, for the climate and the weather: none here.
 
 ### One height function
 
@@ -183,8 +187,8 @@ everything that needs the ground:
   scales. Each octave keeps 0.6 of the last's height at about twice its frequency, so slopes steepen
   toward the smaller scales as eroded land's do: hills on the plains, crags in the mountains. Below a
   couple of hundred metres the octaves fall off faster (soil and scree smooth the ground). Its relief
-  grows with the ground's height and varies by region, plains beside broken country; it is 0 on the
-  sea floor. Each octave averages 0, so the detail roughens the ground
+  grows with the ground's height and varies by region, plains beside broken country (mountains are broken
+  wherever they stand); it is 0 on the sea floor. Each octave averages 0, so the detail roughens the ground
   without lifting it, and fading it in or out leaves the ground's mean where it was. Each octave fades
   out where it is finer than the given footprint (the size, in radians, of what one sample covers),
   so a sample taken from afar sees only the map's terrain and nothing aliases.
@@ -472,22 +476,31 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - Lowlands, highlands and peaks follow the height and its variation, with bare rock on steep
   slopes.
 - On a lava world, detail finer than the map (`include/planet_detail`): rough ground whose bumps
-  turn the light, and flows of their own ages as darker and paler lobes. Each octave fades out where a pixel
+  turn the light, and flows of their own ages as darker and paler lobes (`lavaFlowAge`). What its vents breathe out
+  settles pale round them. Each octave fades out where a pixel
   would cover it, so a body seen from afar pays for none of it and nothing shimmers.
 - The sea darkens with depth (light absorbed on its way down and up) and shows the sun's glint.
 - Polar caps reach further over high ground, and over the sea as well.
 - Lava is a black body (`include/blackbody`), its emission in HDR:
   - across a crack its temperature climbs from about 950 K at the edge to the look's `lavaHeat`
-    at the middle of its widest openings, and its brightness with it (T^4): deep red edges,
-    white-yellow middles that bloom;
+    at the middle of its widest openings, and its brightness with it: deep red edges, white-yellow middles that
+    bloom;
   - the crust beside it is darker, glows dull red as it cools, and is broken by cooling joints
     that glow where it is still hot; levees line the cracks and the cracks sink into the ground;
-  - narrow cracks crust over in places; slabs of their own sizes float on the lakes, the seams
-    between them molten or crusted over again, finer cracks across each slab;
+  - a lake or a sea lies level under a dark crust: it glows along a broken rim, in the joined seams between the
+    plates the drifting crust breaks into, and where the crust has sunk (Kilauea's lakes, and Io's hot-rimmed ones).
+    The plates come at eight scales, from ~150 km across down to ~10 m on an Earth, each drawn while the pixel
+    shows, the light of the finer seams together. The finer ones' noise bends the wider seams, which zigzag and keep
+    their width along their length; one wide enough to look into is hottest along its middle, where the lava wells
+    up, under the thin plates it skins over with. Where the crust grinds on a shore its plates lie apart on open
+    lava, closer together farther out. That rim narrows with the pixel (its narrow side) down to a few metres.
+  - its glow is a black body's, and falls with its temperature as the light one sees does (`kLavaFade`), not as its
+    heat: lava a fifth cooler than the hottest is orange, a third cooler a dim red (as USGS reads lava's colours).
+    Lava too bright for its temperature clips to pink on the screen.
   - the molten lava churns slowly;
-  - it glows the same by day and by night, so on the night side the plates' network shows.
+  - it glows the same by day and by night, so on the night side its fissures and lakes show.
   The edges are smoothed over the pixel's footprint and follow the rock's detail close up; the
-  slabs, joints and churn fade out where a pixel would cover them, so none of it aliases.
+  cracks, joints and churn fade out where a pixel would cover them, so none of it aliases.
 - Active volcanoes (`ashAt`) pour out ash:
   - under air, a column over the vent that the wind blows into a plume, which widens and billows
     as it drifts and shades the ground beneath;
@@ -498,6 +511,11 @@ Within a few hundred metres, the ground's own material takes over from the far b
   is lit evenly to the limb, and brighter still opposite the star (the opposition surge).
 - The clouds drift in two layers, each its own way, and shade the ground beneath them.
 - A giant's bands each drift their own way.
+- A deck's and a giant's cloud tops have the clouds' own structure (`deckTops`), drawn out along the winds, its broad
+  swirls standing out: it tints them and lights them by their shape. A giant's drifts at one pace, since its bands'
+  winds would wind so fine a structure up. Its bright high clouds (`giantClouds`) are soft threads along its
+  latitudes, in groups round the middle ones, its equator and poles quiet, as Neptune's. Its great spot is wound
+  round its middle, with a pale collar.
 - Over it all, its air (`atmospherePlanet`) scatters by its `sky`, `haze` and `air`. The
   atmosphere shell (`material/atmosphere`) draws the same air round the limb.
   - Its height is real: it thins over its scale height, RT / Mg, from its temperature, its gravity and what it

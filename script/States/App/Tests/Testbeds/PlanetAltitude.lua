@@ -25,6 +25,7 @@
 --   share of its mouth's water (0.3: well down its course; 1 its mouth), wherever on the world it is.
 --   LTHEORY_ALTITUDE_LAKE=<n> stands on the shore of the world's nth largest lake, looking over it;
 --   LTHEORY_ALTITUDE_LAKE=dry on its largest closed lake's.
+--   LTHEORY_ALTITUDE_LAVA=1 stands on the shore of the world's broadest lava, looking over it.
 --   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it;
 --   LTHEORY_ALTITUDE_VALLEY=gorge over the one with the steepest walls.
 --   LTHEORY_ALTITUDE_ALONG=<x,y,z> turns the world so the camera looks along that direction (in the planet's
@@ -131,6 +132,7 @@ function PlanetAltitudeTestbed:onInit()
     if river then self:findRiver(river) end
     local lake = os.getenv("LTHEORY_ALTITUDE_LAKE")
     if lake then self:findLake(lake) end
+    if os.getenv("LTHEORY_ALTITUDE_LAVA") == "1" then self:findLava() end
     local valley = os.getenv("LTHEORY_ALTITUDE_VALLEY")
     if valley == "1" or valley == "gorge" then self:findValley(valley == "gorge") end
     self:placePlanet()
@@ -245,6 +247,40 @@ function PlanetAltitudeTestbed:findLake(which)
     ALONG = (middle - SITE):normalize()
     Log.Info("PlanetAltitude: by a %s lake of %d cells, one of %d (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
         chosen.lake.closed and "closed" or "open", chosen.lake.cells, #map.lakes, SITE.x, SITE.y, SITE.z)
+end
+
+---Moves `SITE` to the shore of the world's broadest lava (its map's `w`: the distance to it, below 0 within it) and
+---turns the camera toward its middle.
+function PlanetAltitudeTestbed:findLava()
+    local n = 256
+    local cube = PlanetLook.bake(self:drawLook(), n)
+    local deepest, middle, shores = 0, nil, {}
+    for face = 1, 6 do
+        local f = PlanetHeight.FACES[face]
+        local right = f.up:cross(f.look):normalize()
+        local map = Renderer:readSync(cube:faceMipView(face - 1, 0), 0, 0, n, n, TexFormat.RGBA32F)
+        if map:isEmpty() then return end
+        map:rewind()
+        for k = 0, n * n - 1 do
+            for _ = 1, 3 do map:readF32() end
+            local w = map:readF32()
+            if w < deepest or (w > 0 and w < 0.4) then
+                local fx, fy = (k % n + 0.5) / n * 2 - 1, (math.floor(k / n) + 0.5) / n * 2 - 1
+                local at = Vec3f(f.look.x + right.x * fx - f.up.x * fy, f.look.y + right.y * fx - f.up.y * fy,
+                    f.look.z + right.z * fx - f.up.z * fy):normalize()
+                if w < deepest then deepest, middle = w, at else shores[#shores + 1] = at end
+            end
+        end
+    end
+    if not middle then
+        Log.Warn("PlanetAltitude: this %s world has no lava", self.planetType)
+        return
+    end
+    table.sort(shores, function(a, b) return a:dot(middle) > b:dot(middle) end)
+    if not shores[1] then return end
+    SITE, ALONG = shores[1], (middle - shores[1]):normalize()
+    Log.Info("PlanetAltitude: by lava (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f LTHEORY_ALTITUDE_ALONG=%.6f,%.6f,%.6f)",
+        SITE.x, SITE.y, SITE.z, ALONG.x, ALONG.y, ALONG.z)
 end
 
 ---Moves `SITE` over the largest river's course where it carries `share` of the water at its mouth: up from its
@@ -362,7 +398,7 @@ local function climateOf(body, look, seed, planetType, context, air)
     local inputs = {
         flux = 1361 * (284 / 287) ^ 4, albedo = draw("albedo", 0.3), day = draw("day", 24),
         tilt = draw("tilt", 0), pressure = air and draw("pressure", 1) or 0,
-        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = look.ocean or 0, year = 8766,
+        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = PlanetLook.water(look), year = 8766,
         eccentricity = 0, radius = size * 6.371e6, gravity = 9.81 * size * density / 5514, locked = false,
     }
     return CelestialComponents.Climate(inputs, Climate.solve(inputs))

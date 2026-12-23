@@ -132,15 +132,17 @@ local function climateOf(draw, look, size, density, air, temperature)
     local inputs = {
         flux = 1361 * (temperature / 287) ^ 4, albedo = draw("albedo", 0.3), day = draw("day", 24),
         tilt = draw("tilt", 0), pressure = air and draw("pressure", 1) or 0,
-        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = look.ocean or 0, year = 8766,
+        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = PlanetLook.water(look), year = 8766,
         eccentricity = 0, radius = size * 6.371e6, gravity = 9.81 * size * density / 5514, locked = false,
     }
     return CelestialComponents.Climate(inputs, Climate.solve(inputs))
 end
 
 ---A planet of `planetType` at `seed` (a moon of that type with `moon`): its look drawn by its type's
----rules (its air by its body's atmosphere chance), and a planet's climate, materialized at `pos`.
-function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
+---rules (its air by its body's atmosphere chance and size), and a planet's climate, materialized at `pos`. A moon with
+---`asLarge` is as large as its rules make it; every other body is drawn as large as the Earth, its ground too.
+---@return number radius (game units)
+function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon, asLarge)
     local rng = RNG.Create(seed * 7919 + #planetType)
     local body = moon and PlanetLook.moonBody(nil, planetType) or PlanetLook.body(nil, planetType)
     local context = GenerationContext()
@@ -158,9 +160,15 @@ function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
         if v == nil then return default end
         return v
     end
-    local size, density = draw("size", 1), draw("density", 5500)
+    local size, density = draw("size", moon and 0.27 or 1), draw("density", 5500)
     sized(look, size, density, temperature)
     if not air then PlanetLook.withoutAir(look) end
+    local radius = RADIUS
+    if not moon then
+        look.earthRadii = 1
+    elseif asLarge then
+        radius = RADIUS * look.earthRadii
+    end
 
     local entity = moon and CelestialEntities.Moon(seed) or CelestialEntities.Planet(seed)
     entity:add(CoreComponents.Type(planetType))
@@ -171,12 +179,13 @@ function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
     end
     local t = entity:get(PhysicsComponents.Transform)
     t:setPos(pos)
-    t:setScale(RADIUS)
+    t:setScale(radius)
     local saved = Config.game.planetTexRes
     Config.game.planetTexRes = res
     SolarSystemVisualizer:materializeEntity(entity, self.world)
     Config.game.planetTexRes = saved
     self.shown[#self.shown + 1] = entity
+    return radius
 end
 
 ---A star of `starType` at `seed`: its temperature and look drawn by its type's rules, materialized at
@@ -381,9 +390,9 @@ end
 function PlanetGalleryTestbed:showClose(planetType, moon, yaw, pitch, distance)
     self:clearScene()
     self.view, self.planetType, self.moon = "close", planetType, moon
-    self:place(planetType, self.firstSeed, Position(0, 0, 0), CLOSE_RES, moon)
+    local radius = self:place(planetType, self.firstSeed, Position(0, 0, 0), CLOSE_RES, moon, true)
     self.camera:setAngles(yaw or tonumber(os.getenv("LTHEORY_PLANET_YAW")) or 0.45, pitch or 0.2)
-    self.camera:setDistances({ distance = RADIUS * (distance or 2.1), minDistance = RADIUS * 1.02,
+    self.camera:setDistances({ distance = radius * (distance or 2.1), minDistance = radius * 1.02,
         maxDistance = FARTHEST, zoomRatio = 0.15 })
 end
 
@@ -440,7 +449,7 @@ local TOUR_SIDES = {
     { name = "day", yaw = -0.5, pitch = 0.2, distance = 2.1 },
     { name = "terminator", yaw = 0.45, pitch = 0.2, distance = 2.1 },
     { name = "night", yaw = 2.2, pitch = 0.2, distance = 2.1 },
-    { name = "low", yaw = 0.9, pitch = 0.05, distance = 1.12 },
+    { name = "low", yaw = 0.2, pitch = 0.05, distance = 1.12 },
 }
 
 ---Whether `name` is a moon type (`Enums.Gen.MoonTypes`) and no planet type.

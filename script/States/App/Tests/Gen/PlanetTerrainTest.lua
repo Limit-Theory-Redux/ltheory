@@ -43,6 +43,7 @@ local WORLDS = {
     world("Cratered", { seed = 0.58, craters = 0.9, maria = 0.6 }),
     world("Volcanic", { seed = 0.83, craters = 0.2, volcanoes = 0.7 }),
     world("Rivers", { seed = 0.21, ocean = 0.62, lowlands = 1, rain = 1, evaporation = 0.8, erodibility = 1 }),
+    world("Molten", { seed = 0.47, ocean = 0.12, lava = 0.45, volcanoes = 0.6 }),
 }
 -- Every this many of the root patch's vertices is read back.
 local READ_STRIDE = 97

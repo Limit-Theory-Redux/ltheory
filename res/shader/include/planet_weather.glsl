@@ -199,10 +199,14 @@ float paintNoise(vec3 p, float tile, float footprint) {
 // How the winds sweep the clouds' structure round at `p` (a direction): along the level lines of smooth noise at two
 // sizes, so they wind it without gathering it into rings. Its slopes are computed rather than read from the volume,
 // whose values' steps would shear the clouds along flat cuts.
-vec3 cloudSweep(vec3 p) {
+vec3 cloudSlopes(vec3 p, float fine) {
   vec3 a = p * 4.4, b = p * 9.7 + 31.3;
   vec3 ca = floor(a), cb = floor(b);
-  return cross(p, 0.14 * gradNoiseDAt(ca, a - ca, 3170u).yzw + 0.045 * gradNoiseDAt(cb, b - cb, 3171u).yzw);
+  return 0.14 * gradNoiseDAt(ca, a - ca, 3170u).yzw + fine * gradNoiseDAt(cb, b - cb, 3171u).yzw;
+}
+
+vec3 cloudSweep(vec3 p) {
+  return cross(p, cloudSlopes(p, 0.045));
 }
 
 struct CloudPaint {
@@ -231,6 +235,51 @@ CloudPaint cloudPaint(CloudPlace at, float amount, float footprint) {
   if (d > 0.0) own = max(own, -1.1 * d - 0.1);
   float deep = d + own;
   return CloudPaint(smoothstep(-0.05, 0.11, deep) * smoothstep(0.0, 0.05, amount), deep);
+}
+
+// A closed deck's billows: how high each size stands and how far it is swept, up the slopes, so it gathers into swirls.
+const float kDeckDeep[7] = float[7](0.045, 0.04, 0.032, 0.027, 0.027, 0.028, 0.024);
+const float kDeckSweep[7] = float[7](0.3, 0.4, 0.42, 0.18, 0.12, 0.06, 0.03);
+
+// A closed deck's tops at `n` (a cloud deck, a giant's bands): x how high they stand against their mean (about -1 to
+// 1), y how much of the star's light toward `star` they take by their shape (about 1). The clouds' own structure,
+// drawn out `drawn` times along the winds round the axis and swept by its broadest billows; as fine as `footprint`
+// (radians).
+vec2 deckTops(vec3 n, vec3 star, float drawn, float footprint) {
+  vec3 along = vec3(1.0, drawn, 1.0);
+  vec3 p = n * along;
+  vec3 ahead = normalize(n + star * max(0.003, 1.5 * footprint)) * along;
+  vec3 sweep = cloudSlopes(p, 0.07);
+  float here = 0.0, there = 0.0, share = 1.0;
+  for (int k = 0; k < kPaintSizes; ++k) {
+    if (footprint > kPaintTile[k]) break;
+    vec3 swept = kDeckSweep[k] * sweep;
+    here += share * kDeckDeep[k] * paintNoise(p + swept, kPaintTile[k], footprint);
+    there += share * kDeckDeep[k] * paintNoise(ahead + swept, kPaintTile[k], footprint);
+    share *= 0.7;  // a deck's great swirls stand out of its billows
+  }
+  float scale = 8.0 / kPaintSpread;
+  return vec2(clamp(scale * here, -1.0, 1.0), clamp(1.0 + 0.5 * scale * (here - there), 0.7, 1.2));
+}
+
+// A giant's bright high clouds at `n`, where they cover `amount` of it, as fine as `footprint` (radians): soft threads
+// drawn out along its latitudes, 100 km wide or so on a Neptune, gathered in groups round its middle latitudes; its
+// equator and poles lie quiet (as on Neptune: Smith et al. 1989).
+CloudPaint giantClouds(vec3 n, float amount, float footprint) {
+  if (amount <= 0.0) return CloudPaint(0.0, -0.3);
+  vec3 p = turned(n, weatherTurn.xy);
+  float lat = abs(p.y);
+  float belt = smoothstep(0.15, 0.4, lat) * (1.0 - smoothstep(0.7, 0.9, lat));
+  float group = paintNoise(p + vec3(0.41, 0.17, 0.66), 2.3, footprint) / kPaintSpread;
+  // The threads bend gently, and each group's a little aslant.
+  p.y += 0.05 * paintNoise(p * vec3(1.0, 2.0, 1.0), 1.7, footprint);
+  vec3 s = p * vec3(1.0, 14.0, 1.0);
+  float across = 8.0 * footprint;
+  float threads = (0.62 * paintNoise(s, 1.9, across) + 0.3 * paintNoise(s + 0.37, 0.7, across)
+                   + 0.16 * paintNoise(s + 0.71, 0.23, across)) / kPaintSpread;
+  float deep = 0.6 * threads + 0.75 * group + 1.4 * (belt - 0.6) - normalLevel(1.0 - amount);
+  float cover = smoothstep(-0.1, 1.7, deep);
+  return CloudPaint(0.9 * cover, 0.35 * cover);
 }
 
 // How thick a cloud seen from far over it is (its optical depth), `deep` into it: a thin veil at its edges.

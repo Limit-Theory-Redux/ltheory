@@ -213,12 +213,16 @@ return {
         look = {
             style = fixed(0),
             palette = palettes {
-                -- fresh basalt crust, dark grey-brown
-                { low = { 0.02, 0.019, 0.016 }, high = { 0.043, 0.041, 0.035 }, peak = { 0.08, 0.076, 0.066 } },
+                -- (peak: its heights, and the ash and salts its vents breathe out)
+                -- fresh basalt crust, dark grey-brown, its ash grey
+                { low = { 0.02, 0.019, 0.016 }, high = { 0.043, 0.041, 0.035 }, peak = { 0.1, 0.092, 0.078 } },
                 -- older crust stained by sulphur
-                { low = { 0.03, 0.028, 0.024 }, high = { 0.06, 0.055, 0.045 }, peak = { 0.11, 0.1, 0.075 } },
+                { low = { 0.03, 0.028, 0.024 }, high = { 0.06, 0.055, 0.045 }, peak = { 0.19, 0.16, 0.085 } },
+                -- crust rusted by hot steam
+                { low = { 0.026, 0.02, 0.016 }, high = { 0.066, 0.043, 0.031 }, peak = { 0.15, 0.09, 0.055 } },
             },
-            ocean = NO, oceanColor = DEEP_WATER, ice = NO,
+            -- Seas of lava on its low ground.
+            ocean = range(0.04, 0.22), oceanColor = DEEP_WATER, ice = NO,
             lava = range(0.25, 0.6),
             -- Hotter than real basalt lava (about 1400 K), so its glow reads yellow-white at its middle.
             lavaHeat = range(1900, 2500),

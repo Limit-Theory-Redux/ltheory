@@ -35,6 +35,7 @@ layout(std140) uniform Params {
   float dunes;
   float lowlands;
   float earthRadii; // its radius in Earth radii (its detail's sizes in metres, `PlanetSurface.size`)
+  float lava;      // how much of its lava shows
   float carve;     // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
 };
 
@@ -50,14 +51,16 @@ const float kDryM = -200.0;
 // The terrain's altitude (planet radii above the sphere) at `p` for footprint `foot`, and with the
 // band between it and `coarseFoot` taken away: x fine, y coarse; `waterM` the water over it (`outWater`).
 vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot, out float waterM) {
-  float h = planetBaseHeight(pp, s).x;
+  vec2 coarser;
+  float h = planetBaseHeight(pp, s, vec2(foot, coarseFoot), coarser).x;
   float plain;
   ChannelLake lake;
   ChannelRiver river;
   h = planetChanneled(h, pp, carve, plain, lake, river);
   float keep = 1.0 - plain;
-  float fine = h + keep * planetDetailBand(pp, h, foot, 1e30, s);
-  float coarse = fine - keep * planetDetailBand(pp, h, foot, coarseFoot, s);
+  float detail = planetDetailBand(pp, h, foot, 1e30, s);
+  float fine = h + keep * (detail + coarser.x);
+  float coarse = h + keep * (detail - planetDetailBand(pp, h, foot, coarseFoot, s) + coarser.y);
   float metres = relief.x * earthRadii * 6.371e6;  // a unit of `h`'s
   waterM = kDryM;
   if (carve > 0.0) {
@@ -78,6 +81,13 @@ vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot, ou
     if (depth > 0.0) fine = lake.level;
     if (channelLakeDepth(coarse, lake) > 0.0) coarse = lake.level;
   }
+  // Lava lies as a lake does, level in a caldera; its depth beside it, as its shores slope.
+  if (s.lava > 0.0) {
+    LavaPlace molten = planetLava(pp, s);
+    fine = lavaGround(fine, h, molten);
+    coarse = lavaGround(coarse, h, molten);
+    waterM = max(-kLavaShoreSlope * min(molten.flow, molten.pool) * earthRadii * 6.371e6, kDryM);
+  }
   return (vec2(fine, coarse) - 0.5) * relief.x;
 }
 
@@ -86,7 +96,8 @@ void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(int(relief.y + 0.5));
   vec3 p;
   vec3 d = terrainOffset(int(face.x), patchRect.xy, patchRect.z, patchRect.w, ij, p);
-  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii,
+                                  lava);
   // The detail from the centre and the small offset from it: precise on any patch, however fine.
   float waterM;
   vec2 a = altitudes(PlanetPoint(centreHi.xyz, centreLo.xyz + d), s, relief.z, relief.w, waterM);
