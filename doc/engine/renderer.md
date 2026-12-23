@@ -344,7 +344,8 @@ Materials drawn after the composite (rings, atmospheres, effects) fog themselves
 The scene is exposed between the scene passes and the post-processing, like a camera's sensor gain: what comes
 after (bloom, FXAA, the colour grade, the tonemap's own `exposure`) sees an exposed image, and the HUD, drawn to
 the window after `RenderCoreSystem:render`, is never exposed. `Modules/Rendering/Managers/ExposureManager` runs
-four small passes after the god rays and depth of field (shared layout in `include/exposure.glsl`):
+four small passes after the god rays and depth of field, and a fifth for the local exposure (shared layout in
+`include/exposure.glsl`):
 
 | Pass | Shader | Target | What it does |
 |---|---|---|---|
@@ -352,8 +353,11 @@ four small passes after the god rays and depth of field (shared layout in `inclu
 | `Exposure.histogram` | `filter/exposure_histogram` | 65 × bands, `RGBA32F` | A 64-bin log2 histogram of the cells, per band of rows: everything in view, and the surfaces alone, each with its log2 luminance summed (a bin meters at its own mean, not its centre); the last column holds the totals |
 | `Exposure.reduce` | `filter/exposure_reduce` | 65 × 1, `RGBA32F` | The bands summed into one row: each pass's loop stays short, the work spread over many pixels |
 | `Exposure.adapt` | `filter/exposure_adapt` | 2 × 1, `RGBA32F`, two by turns | The metered level, the EV it asks for, and the exposure adapted toward it from the frame before |
+| `Exposure.local` | `filter/exposure_local` | the meter's grid, `RGBA32F`, two by turns | Per cell: the EV its surfaces and its backdrop are exposed by off the frame's, from each layer's luminance blurred over 5 × 5 cells, and each layer's weight |
 
-`UI.Composite` (`ui/composite`) reads the state texel: it scales the scene by `exp2(ev)` and applies the night look.
+`UI.Composite` (`ui/composite`) reads the state texel and the local exposure: it scales each pixel by
+`exp2(ev + local)`, `local` taken from the four cells round it of the pixel's own layer (surface or backdrop, by
+`zBufferL`), and applies the night look.
 Nothing is read back to the CPU.
 
 How the EV is chosen (`Config.render.postFx.autoExposure`):
@@ -367,21 +371,37 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
   goes from `coverageLo` to `coverageHi`. Space (the backdrop, the stars, glows over them, ships and their
   explosions in a small part of the view) keeps the tonemap's own exposure: the black of space is no dark scene,
   and a fireball in it no bright one.
-- Of a brightening the eye manages `darkAdaptation` (a night stays darker than a day).
+- Of a brightening the eye manages all while the surfaces in view are bright enough for the cones
+  (`photopicLuminance` cd/m^2 and over: a dusk, a shadowed valley), down to `darkAdaptation` of it once they are as
+  dim as `dimLuminance` (a night stays darker than a day); the night look comes in only as dim. Scene luminance is
+  put in cd/m^2 by `luminance` (the Sun's light 1.5 is 128 klx over the air). The backdrop is left out of it: a
+  night sky's glow lights no ground. A night side's ground sits near 3 cd/m^2, so the ramp starts above it (CIE
+  191:2010 has the cones seeing fully from 5).
+- The local exposure (`localExposure`), after the bilateral grid's base layer (Chen, Paris & Durand 2007) and
+  Unreal Engine's local exposure, with the depth buffer's surface/backdrop split as its range: a cell's base
+  sitting more than `headroom` EV off the metered level has the excess scaled by `highlightContrast` above it and
+  `shadowContrast` below it, at most `maxDrop` EV darker and `maxLift` brighter. The backdrop is only darkened, it
+  fades out with the coverage as the meter does, and it follows the view over `tau` seconds. The highlights cap
+  the exposure that much later, and that much of the brightening skips `darkAdaptation`: a twilight sky over dark
+  ground is exposed for the ground while the sky by the star stays about as bright as without it. A view whose
+  bases all sit within the headroom (a high star, snow, a world from orbit) is exposed as by one exposure.
 - The result is clamped to `evMin`..`evMax`, and the scene's compensation is added. It adapts with time constant
   `tauBright` toward a brighter view and the longer `tauDark` toward a darker one.
 - The night look (the Purkinje shift): as the adapted level goes from `nightLo` to `nightHi` EV, dim pixels take the
   rods' luminance (blue brighter, red darker) in `nightTint`, without colour; pixels bright enough for the cones
   (`coneLo`..`coneHi`) keep theirs.
 
-Switches: it is on (`autoExposure.enable`), and a look may set its values (`Config.render.looks`; a look switch
+Switches: it is on (`autoExposure.enable`; the local exposure `autoExposure.localExposure.enable`, the player's
+Settings > Graphics > Local Exposure), and a look may set its values (`Config.render.looks`; a look switch
 exposes the next frame at once). `LTHEORY_AUTO_EXPOSURE=0` turns it off for a run, and captures (`LTHEORY_CAPTURE`)
 have it off unless `LTHEORY_AUTO_EXPOSURE=1`. `ExposureManager:setCompensation(ev)` sets a scene's bias;
 `ExposureManager:reset()` exposes the next frame at once (a cut); a gap of half a second and several presented
 frames without the scene does the same (a single long frame does not, and one frame adapts by at most a quarter
 of a second). `RenderCoreSystem:adaptToStar` is not applied while it is on: the star's disc is a surface, and
 the meter darkens for it. Diagnostics: `LTHEORY_EXPOSURE_LOG=<seconds>` logs the state,
-`LTHEORY_EXPOSURE_AB=<frames>` turns it on and off by turns and logs the GPU frame time of each.
+`LTHEORY_EXPOSURE_AB=<frames>` turns it on and off by turns and logs the GPU frame time of each (with
+`LTHEORY_EXPOSURE_AB_LOCAL=1` only the local exposure), `LTHEORY_LOCAL_EXPOSURE=0|1` sets the local exposure off
+or on for a run.
 
 ## Debugging
 
