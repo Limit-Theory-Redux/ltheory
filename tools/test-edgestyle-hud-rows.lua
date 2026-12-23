@@ -133,7 +133,10 @@ local function pushContainer(kind)
     nodeStack[#nodeStack + 1] = node
 end
 
-HeadlessEnv.setGlobal("Gui", {
+---@type number|nil
+local mockContainerScale = nil
+
+local mockGui = {
     beginHorizontalContainer = function() pushContainer("hbox") end,
     beginVerticalContainer = function() pushContainer("vbox") end,
     beginStackContainer = function() pushContainer("stack") end,
@@ -177,7 +180,8 @@ HeadlessEnv.setGlobal("Gui", {
             }
         end
     end,
-})
+}
+HeadlessEnv.setGlobal("Gui", mockGui)
 
 local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
@@ -198,6 +202,65 @@ for _, scale in ipairs({ 0.7, 1.0, 1.3 }) do
         eff12 >= EdgeStyle.MIN_DESIGN_PX and eff12 * scale >= EdgeStyle.MIN_EFFECTIVE_PX - 1e-6,
         string.format("eff12=%d onScreen=%.2f", eff12, eff12 * scale)
     )
+end
+
+--------------------------------------------------------------------------------
+-- 1b. Omitted scale resolves from active Gui:containerScale() before hudScale()
+--------------------------------------------------------------------------------
+do
+    viewport.w, viewport.h = 1920, 1080
+    gameStateUi.hudScale = 0.5
+
+    -- Without Gui:containerScale, falls back to EdgeStyle.hudScale() (0.5 -> 22px)
+    rawset(mockGui, "containerScale", nil)
+    check("effectiveSize(12) falls back to hudScale when containerScale unavailable",
+        EdgeStyle.effectiveSize(12) == 22,
+        string.format("got=%d", EdgeStyle.effectiveSize(12)))
+    check("textBoost() falls back to hudScale when containerScale unavailable",
+        math.abs(EdgeStyle.textBoost() - (11 / 0.5 / 12)) < 1e-6,
+        string.format("got=%.4f", EdgeStyle.textBoost()))
+
+    rawset(mockGui, "containerScale", function() return mockContainerScale or 0 end)
+
+    -- Inside a screenScale() (1.0) container at 0.5x HUD scale, text stays at 12px
+    mockContainerScale = EdgeStyle.screenScale()
+    check("effectiveSize(12) in screenScale container returns 12 at 0.5x hudScale",
+        EdgeStyle.effectiveSize(12) == 12,
+        string.format("got=%d", EdgeStyle.effectiveSize(12)))
+    check("textBoost() in screenScale container returns 1 at 0.5x hudScale",
+        EdgeStyle.textBoost() == 1,
+        string.format("got=%.4f", EdgeStyle.textBoost()))
+
+    -- Explicit scale argument takes precedence over containerScale
+    check("effectiveSize(12, 0.5) overrides screenScale container",
+        EdgeStyle.effectiveSize(12, 0.5) == 22,
+        string.format("got=%d", EdgeStyle.effectiveSize(12, 0.5)))
+
+    -- Inside a hudScale() (0.5) container, 11px effective floor is preserved (22px)
+    mockContainerScale = EdgeStyle.hudScale()
+    check("effectiveSize(12) in hudScale container returns 22 at 0.5x hudScale",
+        EdgeStyle.effectiveSize(12) == 22,
+        string.format("got=%d", EdgeStyle.effectiveSize(12)))
+    check("textBoost() in hudScale container boosts at 0.5x hudScale",
+        math.abs(EdgeStyle.textBoost() - (11 / 0.5 / 12)) < 1e-6,
+        string.format("got=%.4f", EdgeStyle.textBoost()))
+
+    -- EdgeStyle.withScale takes precedence over containerScale
+    EdgeStyle.withScale(1.0, function()
+        check("withScale(1.0) overrides hudScale containerScale",
+            EdgeStyle.effectiveSize(12) == 12,
+            string.format("got=%d", EdgeStyle.effectiveSize(12)))
+    end)
+
+    -- Non-positive containerScale falls back to hudScale()
+    mockContainerScale = 0
+    check("non-positive containerScale falls back to hudScale",
+        EdgeStyle.effectiveSize(12) == 22,
+        string.format("got=%d", EdgeStyle.effectiveSize(12)))
+
+    mockContainerScale = nil
+    rawset(mockGui, "containerScale", nil)
+    gameStateUi.hudScale = 1.0
 end
 
 --------------------------------------------------------------------------------

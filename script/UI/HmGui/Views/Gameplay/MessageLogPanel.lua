@@ -149,7 +149,7 @@ function MessageLogPanel.render()
     local lineH = E.fitWidth(LINE_H, s)
     local headerH = E.fitWidth(HEADER_H, s)
     local textW = math.max(120, WIDTH - 10 - stampW - 8)
-    local font = E.font(FONT_SIZE)
+    local font = E.font(FONT_SIZE, nil, s)
     RichText.refresh()
     local log = game.messageLog or EMPTY_LOG
     local logVersion = game.messageLogVersion or 0
