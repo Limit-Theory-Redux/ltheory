@@ -10,12 +10,14 @@
      - lightRadius (light falloff radius; 0 = no falloff)
      - lightColor (RGB color, pre-multiplied by intensity)
      - lightIntensity (light intensity multiplier)
+     - lightLimited (whether it lights a surface up to a limit, however near)
 ----------------------------------------------------------------------------- */
 
 #group 2
 layout(std140) uniform PointLight {
     vec4 positionRadius;    // xyz = position, w = radius
     vec4 colorIntensity;    // rgb = color, w = intensity
+    vec4 flags;             // x = 1 a light with a limit, 0 one without
 };
 
 // Convenience accessors
@@ -23,3 +25,4 @@ layout(std140) uniform PointLight {
 #define lightRadius positionRadius.w
 #define lightColor (colorIntensity.rgb * colorIntensity.w)
 #define lightIntensity colorIntensity.w
+#define lightLimited (flags.x > 0.5)

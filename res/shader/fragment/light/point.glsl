@@ -13,8 +13,9 @@ uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
 
 const float kMinDistance = 0.0001;
-// The light a surface takes at most, whatever its distance: next to a fire it is lit by a ball of a
-// size, not by a point, so it never gets brighter than the fire. It eases there from `EASE_FROM` on.
+// The light a surface takes at most from a light with a limit (`lightLimited`): next to a fire it is lit
+// by a ball of a size, not by a point, so it never gets brighter than the fire. It eases there from
+// `EASE_FROM` on.
 const float MOST_LIGHT = 0.2, EASE_FROM = 0.08;  // before `kPointLightMult`
 const float kPointLightMult = 16.0;
 
@@ -42,7 +43,7 @@ void main () {
 
   vec3 arriving = lightColor * Lmag;
   float level = max3(arriving.r, arriving.g, arriving.b), over = level - EASE_FROM;
-  if (over > 0.0) arriving *= (EASE_FROM + over / (1.0 + over / (MOST_LIGHT - EASE_FROM))) / level;
+  if (lightLimited && over > 0.0) arriving *= (EASE_FROM + over / (1.0 + over / (MOST_LIGHT - EASE_FROM))) / level;
 
   vec3 light = vec3(0.0);
   if (mat == Material_Metal) {

@@ -79,6 +79,10 @@ deterministic identity in `ProceduralCatalog`.
   A burst dims once it covers much of the screen, and a hit on the ship the
   camera follows bursts smaller and dimmer and lights little of the hull
   (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.
+- **Point lights**: the lights of shots, beams, muzzle flashes, hits and explosions light a surface up
+  to a limit, however near it is (`PointLightComponent:setLimited`, `light/point.glsl`): a hit lights the
+  plates round it and never burns the ship white. Lights put in place (gates, chambers, docks, fires,
+  storms) have no limit.
 - **Shields**: `ShieldSystem` lights the shield bubble round the hull where it
   is hit (`effect/shield_draw.glsl`): a wave runs out from the hit through a hexagonal lattice,
   cell by cell, wider for a harder hit, and loads the panels round it (large groups of cells)

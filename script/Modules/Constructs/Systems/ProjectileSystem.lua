@@ -312,7 +312,7 @@ function ProjectileSystem:appendLights(lights, append)
         local record = shots[i]
         local light = record.light
         if light.color then
-            append(lights, record.shotSerial or 0, record.pos, light.color, light.radius, light.intensity, 1, 1)
+            append(lights, record.shotSerial or 0, record.pos, light.color, light.radius, light.intensity, true, 1, 1)
         end
     end
 end
