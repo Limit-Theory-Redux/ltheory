@@ -326,6 +326,14 @@ cargo run -p ltr -- SensorModelTest
 It exits 0 and logs `SensorModelTest: passed`. After changing a constant on
 purpose, update the reference values in the test with it.
 
+`SensorTargetTest` checks, in a bare world without a game, that the player's ship's sensor targets what
+the player targets (a thing it has no signature of too), lets go of a target that is gone, leaves a
+scenario its own target, and that the target panel draws only while there is a target:
+
+```sh
+cargo run -p ltr -- SensorTargetTest
+```
+
 `SensorSetupsTest` goes through every setup of the testbed with every hull and
 checks the readings that make each one's point (and a pulse, a scan, who hears
 you, and that a frigate classes every hull size and knows it):
