@@ -20,8 +20,10 @@
 -- from the day side, across the terminator, from the night side and from low over its surface
 -- (<type>_seeds.png, <type>_day.png, <type>_terminator.png, <type>_night.png, <type>_low.png).
 -- LTHEORY_PLANET_TOUR_VIEWS=stars saves only the star views: each star type (those of
--- LTHEORY_PLANET_TOUR_TYPES, if given) from every distance (approach_<type>_<distance>.png) and the
--- occlusion's steps (occlusion_<step>.png).
+-- LTHEORY_PLANET_TOUR_TYPES, if given) close up at each seed of LTHEORY_STAR_SEEDS=<n>,<n>...
+-- (star_<type>_close_<seed>.png) and without what the lens lays over it (.._bare.png: no flare, bloom,
+-- vignette or aberration), from every distance (approach_<type>_<distance>.png) and the occlusion's steps
+-- (occlusion_<step>.png); LTHEORY_STAR_CLOSE=1 the close-ups alone. LTHEORY_PLANET_LABELS=0: no text.
 -- LTHEORY_PLANET_TOUR_VIEWS=rings saves a gas giant at its true size with a ring (materialized as the
 -- game does: its band, its rocks and their far dust) of each class in LTHEORY_RING_CLASSES (`RingOptics`;
 -- default dense,faint) from `RING_VIEWS`' sides (ring_<class>_<side>.png), each also without the ring
@@ -67,6 +69,7 @@ local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
 local PlanetTypes             = require("Config.UI.PlanetTypes")
 local StarTypes               = require("Config.UI.StarTypes")
 local LensFlareSystem         = require("Modules.Rendering.Systems.LensFlareSystem")
+local StarGasVolumes          = require("Modules.Rendering.Systems.StarGasVolumes")
 
 ---@class PlanetGalleryTestbed: Application
 local PlanetGalleryTestbed = Subclass("PlanetGalleryTestbed", Application)
@@ -191,8 +194,8 @@ function PlanetGalleryTestbed:placeStar(starType, seed, pos, physical)
     entity:add(CelestialComponents.Temperature(kelvin))
     entity:add(CelestialComponents.Gen.Star(look))
     -- A star with a halo larger than a corona's (a pulsar's beams, a black hole's disc) shown smaller,
-    -- its halo as large as a corona round the others; a wind's nebula, which fills more of it, smaller still.
-    local scale = RADIUS * math.min(1, 4 / look.halo) * (look.wind > 0 and 0.6 or 1)
+    -- its halo as large as a corona round the others.
+    local scale = RADIUS * math.min(1, 4 / look.halo)
     if physical then
         -- Its radius and luminosity by its body's rules (an RNG of their own: its look stays the same).
         local bodyRng = RNG.Create(seed * 104729 + #starType)
@@ -230,10 +233,12 @@ function PlanetGalleryTestbed:showStars(seed)
 end
 
 ---A star close up; `inside`: from within its halo (a Wolf-Rayet star's nebula round the eye).
-function PlanetGalleryTestbed:showStar(starType, inside)
+function PlanetGalleryTestbed:showStar(starType, inside, seed)
     self:clearScene()
+    seed = seed or self.firstSeed
     self.view, self.planetType, self.moon, self.starView = "close", starType, false, true
-    local kelvin, scale, halo = self:placeStar(starType, self.firstSeed, Position(0, 0, 0))
+    local kelvin, scale, halo = self:placeStar(starType, seed, Position(0, 0, 0))
+    self.flareStars = { self.shown[#self.shown] }
     self.starLabels = { string.format("%s %d K", StarTypes.label(starType, kelvin), kelvin) }
     self.camera:setAngles(0.3, 0.15)
     -- Close to its surface, or, for a star with a halo (its beams, wind, disc), far enough to see it.
@@ -500,10 +505,19 @@ function PlanetGalleryTestbed:onInit()
             if #types == 0 then
                 for _, shown in ipairs(StarTypes.order) do types[#types + 1] = shown.type end
             end
-            for _, starType in ipairs(types) do
-                for i = 1, #APPROACH do self.tour[#self.tour + 1] = { view = "approach", type = starType, at = i } end
+            local seeds = {}
+            for seed in (os.getenv("LTHEORY_STAR_SEEDS") or tostring(self.firstSeed)):gmatch("%d+") do
+                seeds[#seeds + 1] = tonumber(seed)
             end
-            for i = 1, #COVER_STEPS do self.tour[#self.tour + 1] = { view = "occlusion", at = i } end
+            local closeOnly = os.getenv("LTHEORY_STAR_CLOSE") == "1"
+            for _, starType in ipairs(types) do
+                for _, seed in ipairs(seeds) do
+                    self.tour[#self.tour + 1] = { view = "star", type = starType, seed = seed }
+                    self.tour[#self.tour + 1] = { view = "star", type = starType, seed = seed, bare = true }
+                end
+                for i = 1, closeOnly and 0 or #APPROACH do self.tour[#self.tour + 1] = { view = "approach", type = starType, at = i } end
+            end
+            for i = 1, closeOnly and 0 or #COVER_STEPS do self.tour[#self.tour + 1] = { view = "occlusion", at = i } end
             self.tourStep = 0
             self:nextTourStep()
             return
@@ -561,10 +575,11 @@ function PlanetGalleryTestbed:nextTourStep()
         return
     end
     self.tourFrame = 0
+    self:setBare(step.bare and step.view == "star")
     if step.view == "grid" then self:showGrid(step.seed)
     elseif step.view == "moons" then self:showMoons(step.seed)
     elseif step.view == "stars" then self:showStars(step.seed)
-    elseif step.view == "star" then self:showStar(step.type, step.inside)
+    elseif step.view == "star" then self:showStar(step.type, step.inside, step.seed)
     elseif step.view == "approach" then self:showApproach(step.type, step.at)
     elseif step.view == "occlusion" then self:showOcclusion(step.at)
     elseif step.view == "seeds" then self:showSeeds(step.type)
@@ -572,6 +587,22 @@ function PlanetGalleryTestbed:nextTourStep()
     elseif step.side then
         self:showClose(step.type, step.moon, step.side.yaw, step.side.pitch, step.side.distance)
     else self:showClose(step.type, step.moon) end
+end
+
+---Takes what the lens and the grade lay over the picture off it (`bare`: the flare, bloom, vignette, aberration)
+---or puts it back; the tone curve stays.
+---@param bare boolean|nil
+function PlanetGalleryTestbed:setBare(bare)
+    self.bare = bare
+    local post = RenderCoreSystem.postSettings
+    self.postAsSet = self.postAsSet or {}
+    for _, name in ipairs({ "bloom", "vignette", "aberration" }) do
+        local settings = post[name]
+        if settings then
+            if self.postAsSet[name] == nil then self.postAsSet[name] = settings.enable end
+            settings.enable = not bare and self.postAsSet[name]
+        end
+    end
 end
 
 ---The type `offset` places on from the one shown, in the gallery's order.
@@ -643,10 +674,10 @@ function PlanetGalleryTestbed:onRender(data)
             or string.format("seed %d", self.firstSeed)) }
     end
     self:immediateUI(function()
-        if os.getenv("LTHEORY_PLANET_FLARE") ~= "0" then
+        if os.getenv("LTHEORY_PLANET_FLARE") ~= "0" and not self.bare then
             for _, star in ipairs(self.flareStars or {}) do LensFlareSystem:drawStar(star, self.occluders) end
         end
-        for i, line in ipairs(lines) do
+        for i, line in ipairs(os.getenv("LTHEORY_PLANET_LABELS") ~= "0" and lines or {}) do
             DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y + (i - 1) * HUD_LINE, 40, 20,
                 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
         end
@@ -659,7 +690,7 @@ function PlanetGalleryTestbed:onPostRender(data)
     if not self.tour then return end
     self.tourFrame = self.tourFrame + 1
     -- Saved once its worlds' climate maps have come (`PlanetClimate`), or after a while without them.
-    local waiting = PlanetClimate.busy() and self.tourFrame < TOUR_CLIMATE_FRAMES
+    local waiting = (PlanetClimate.busy() or StarGasVolumes:busy()) and self.tourFrame < TOUR_CLIMATE_FRAMES
     -- Each view is a still, not a flight: its exposure is the one the eye settles on for it
     if self.tourFrame < TOUR_FRAMES or waiting then ExposureManager:reset() end
     if self.tourFrame >= TOUR_FRAMES and not waiting then
@@ -667,7 +698,8 @@ function PlanetGalleryTestbed:onPostRender(data)
         local name = step.view == "grid" and string.format("grid_%d", step.seed)
             or step.view == "moons" and string.format("moons_%d", step.seed)
             or step.view == "stars" and "stars"
-            or step.view == "star" and string.format("star_%s_%s", step.type, step.inside and "inside" or "close")
+            or step.view == "star" and string.format("star_%s_%s%s%s", step.type, step.inside and "inside" or "close",
+                step.seed and "_" .. step.seed or "", step.bare and "_bare" or "")
             or step.view == "ring"
                 and string.format("ring_%s_%s%s", step.class, step.side.name, step.bare and "_bare" or "")
             or step.side and string.format("%s_%s", step.type, step.side.name)

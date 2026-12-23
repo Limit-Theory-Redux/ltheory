@@ -26,6 +26,7 @@ local PlanetTerrainSystem = require("Modules.CelestialObjects.Systems.PlanetTerr
 local RuleEvaluator       = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext   = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+local StarGasVolumes      = require("Modules.Rendering.Systems.StarGasVolumes")
 
 ---@class SolarSystemVisualizer
 local SolarSystemVisualizer = {}
@@ -59,7 +60,22 @@ end
 
 local function detailedSphere() return Primitive.IcoSphere(5) end
 
--- A star's halo: a shell `scale` of its radii round it (its corona, beams, wind, disc), seen from
+-- The corona's shell of a star whose gas has a larger one, in its radii.
+local CORONA_HALO = 4
+
+-- A star's surface: a sphere, or for one that turns fast enough to bulge, one with its poles `oblate` (a
+-- share, in whole hundredths) closer.
+local function starSphere(oblate)
+    if oblate <= 0 then return sphere("detailed", detailedSphere) end
+    return sphere("oblate" .. oblate, function()
+        local m = detailedSphere()
+        m:scale(1, 1 - oblate, 1)
+        m:computeNormals()
+        return m
+    end)
+end
+
+-- A star's halo: a shell `scale` of its radii round it (its corona, its gas, a black hole's disc), seen from
 -- outside or inside.
 local function haloSphere(scale)
     return sphere("halo" .. scale, function()
@@ -180,25 +196,41 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     end
     local look = genCmp:getLook()
 
-    -- Its surface, and a shell round it, `halo` of its radii, for its corona, beams, wind or disc; a black
-    -- hole's horizon, disc and the sky it bends are all drawn on its shell.
-    local hole = look.style == 2
-    local material = not hole and Materials.Star:instance() or nil
-    local shell = (hole and Materials.BlackHole
-        or (look.activity > 0 or look.beams > 0 or look.wind > 0 or look.disc > 0 or (look.prominences or 0) > 0)
-            and Materials.StarCorona
-        or nil)
-    shell = shell and shell:instance() or nil
-    PlanetMaterials.star(material, shell, look)
+    -- Its surface, and a shell round it for what stands over its limb; a black hole's horizon, disc and the sky
+    -- it bends are all drawn on its shell.
     local meshes = {}
-    if material then meshes[#meshes + 1] = { mesh = mesh, material = material } end
-    if shell then meshes[#meshes + 1] = { mesh = haloSphere(look.halo), material = shell } end
+    if look.style == 2 then
+        local hole = Materials.BlackHole:instance()
+        PlanetMaterials.star(nil, nil, hole, look)
+        meshes[1] = { mesh = haloSphere(look.halo), material = hole }
+    else
+        local surface = Materials.Star:instance()
+        meshes[1] = { mesh = starSphere(look.oblate), material = surface }
+        local corona, halo
+        if look.activity > 0 or look.prominences > 0 or look.envelope > 0 then
+            -- A star with gas round it has that on a larger shell of its own
+            halo = look.gas > 0 and CORONA_HALO or look.halo
+            corona = Materials.StarCorona:instance()
+            meshes[2] = { mesh = haloSphere(halo), material = corona }
+        end
+        PlanetMaterials.star(surface, corona, nil, look, halo)
+    end
 
     local renderCmp = entity:get(RenderComp)
     if renderCmp then
         renderCmp:setMeshes(meshes)
     else
-        entity:add(RenderComp(meshes))
+        renderCmp = RenderComp(meshes)
+        entity:add(renderCmp)
+    end
+    if look.gas > 0 then
+        StarGasVolumes:request(look, function(volume, noise)
+            if not entity:isValid() then return end
+            local gas = Materials.StarGas:instance()
+            PlanetMaterials.starGas(gas, look, volume, noise)
+            meshes[#meshes + 1] = { mesh = haloSphere(look.halo), material = gas }
+            renderCmp:setMeshes(meshes)
+        end)
     end
 
     -- Create kinematic rigid body for raycasting/interaction
