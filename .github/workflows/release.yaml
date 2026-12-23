@@ -167,6 +167,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Artifacts lose their file permissions on the way here. Without
+          # this macOS refuses to open the app.
+          for program in \
+            meridian-macos/Meridian.app/Contents/MacOS/meridian \
+            dev-binaries-macos/meridian \
+            meridian-linux/bin/meridian \
+            dev-binaries-linux/meridian; do
+            if [[ -f "${program}" ]]; then
+              chmod +x "${program}"
+            elif [[ -d "${program%%/*}" ]]; then
+              echo "${program} is missing from its artifact." >&2
+              exit 1
+            fi
+          done
           for directory in */; do
             archive="${directory%/}.zip"
             (cd "${directory}" && zip -r "../${archive}" .)

@@ -4,7 +4,7 @@ use internal::EngineSettings;
 use regex::Regex;
 pub use tracing::{error, info, warn};
 use tracing_appender::non_blocking::WorkerGuard;
-use tracing_appender::rolling::RollingFileAppender;
+use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::prelude::*;
 
@@ -181,9 +181,20 @@ pub fn init_log(settings: &EngineSettings) -> Option<WorkerGuard> {
         .with_target(false)
         .with_writer(crate::crash::TailWriter);
 
-    let (file_layer, guard) = if !settings.log_dir.is_empty() {
-        // Create a log files in the specified directory with the 'ltr' prefix
-        let file_appender = tracing_appender::rolling::daily(&settings.log_dir, "ltr");
+    // Log files in the specified directory with the 'ltr' prefix. A game that
+    // cannot write its log (a read-only folder) still runs, without one.
+    let file_appender = if settings.log_dir.is_empty() {
+        None
+    } else {
+        let dir = crate::crash::output_dir().join(&settings.log_dir);
+        RollingFileAppender::builder()
+            .rotation(Rotation::DAILY)
+            .filename_prefix("ltr")
+            .build(&dir)
+            .inspect_err(|e| eprintln!("No log file: cannot write to {}: {e}", dir.display()))
+            .ok()
+    };
+    let (file_layer, guard) = if let Some(file_appender) = file_appender {
         // Remove ASCII coloring commands from the message (used to color text in the console) before writing it to the file
         let message_cleaner = MessageCleaner::new(file_appender);
         // Do not block main thread while generating and writing log messages

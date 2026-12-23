@@ -117,6 +117,18 @@ jobs:
             fi
           done
           codesign --verify --deep --strict --verbose=2 bin/Meridian.app
+      # As macOS starts an app: from "/", which is read-only
+      - name: Start the app
+        shell: bash
+        env:
+          MERIDIAN_CRASH_URL: http://127.0.0.1:9
+        run: |
+          set -euo pipefail
+          app="${PWD}/bin/Meridian.app"
+          cd /
+          "${app}/Contents/MacOS/meridian" --headless --frames 60
+          # Nothing written into the app: that would break its signature
+          codesign --verify --deep --strict "${app}"
       - name: Upload development binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

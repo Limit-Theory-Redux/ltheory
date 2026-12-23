@@ -97,6 +97,10 @@ script.
 
 - The log is written to `log/` by default (`--log-dir ""` for none), as well
   as the console.
+- `log/` and `crash/` are in the working directory. The macOS app keeps them
+  with its settings and saves instead, in
+  `~/Library/Application Support/Meridian.Meridian/`: writing inside the app
+  would break its signature.
 - Colour codes only go to a terminal (not with `--no-color`, `NO_COLOR` set,
   or output piped to a file).
 - A message repeated more than 5 times in 10 s is held back, and a line says
