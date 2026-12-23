@@ -59,13 +59,13 @@ end
 ---@param fade number
 local function ledger(tag, tagColor, text, fade)
     Gui:beginHorizontalContainer()
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:beginStackContainer()
     Gui:setFixedWidth(TAG_W)
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:text(tag, E.font(12, "medium"), faded(tagColor, fade))
     Gui:endContainer()
-    Gui:text(text, E.font(15), faded(C.text, fade))
+    E.para(text, E.font(15), faded(C.text, fade), CARD_W - TAG_W)
     Gui:endContainer()
 end
 
@@ -76,6 +76,7 @@ end
 local function beginCard(dead, fade)
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(CARD_W)
+    Gui:setClipping(true)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setSpacing(0)
     Gui:text("SIGNAL LOST", E.font(13, "medium"), faded(C.hostile, fade))
@@ -83,32 +84,23 @@ local function beginCard(dead, fade)
     Gui:text("Ship destroyed", E.font(56, "light"), faded(C.textBright, fade))
     E.gap(1, 8)
     -- by Crooked Nettle · Susenace · Imp
-    Gui:beginHorizontalContainer()
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    local first = true
-    local function sep()
-        if not first then Gui:text("  ·  ", E.font(15), faded(C.dim, fade)) end
-        first = false
-    end
+    ---@type string[]
+    local subtitleParts = {}
     if dead.killer then
-        sep()
-        Gui:text("by ", E.font(15), faded(C.sub, fade))
         -- Plain, as in the recorder and the nemesis line (the HUD quotes callsigns)
-        Gui:text((dead.killer:gsub("^'(.*)'$", "%1")), E.font(15, "medium"), faded(C.textBright, fade))
+        subtitleParts[#subtitleParts + 1] = "by " .. (dead.killer:gsub("^'(.*)'$", "%1"))
     elseif dead.cause then
-        sep()
-        Gui:text("by ", E.font(15), faded(C.sub, fade))
-        Gui:text(dead.cause:lower(), E.font(15, "medium"), faded(C.textBright, fade))
+        subtitleParts[#subtitleParts + 1] = "by " .. dead.cause:lower()
     end
     if dead.system then
-        sep()
-        Gui:text(dead.system, E.font(15), faded(C.sub, fade))
+        subtitleParts[#subtitleParts + 1] = dead.system
     end
     if dead.hull then
-        sep()
-        Gui:text(dead.hull, E.font(15), faded(C.sub, fade))
+        subtitleParts[#subtitleParts + 1] = dead.hull
     end
-    Gui:endContainer()
+    if #subtitleParts > 0 then
+        E.para(table.concat(subtitleParts, " · "), E.font(15), faded(C.sub, fade), CARD_W)
+    end
 
     E.gap(1, 28)
     Gui:beginVerticalContainer()
@@ -129,7 +121,7 @@ local function beginCard(dead, fade)
     -- Without the recorder the nemesis line has nowhere else to go
     if dead.nemesis and not dead.recorder then
         E.gap(1, 12)
-        Gui:text("! " .. dead.nemesis, E.font(14), faded(C.hostile, fade))
+        E.para("! " .. dead.nemesis, E.font(14), faded(C.hostile, fade), CARD_W)
     end
 end
 
@@ -139,6 +131,7 @@ end
 local function recorder(dead, rec, fade)
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(RECORDER_W)
+    Gui:setClipping(true)
     Gui:setPadding(24, 22)
     Gui:setSpacing(14)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
@@ -158,10 +151,12 @@ local function recorder(dead, rec, fade)
         Gui:text(l.t > -0.05 and "0.0" or string.format("−%.1f", -l.t), E.mono(12),
             faded(l.final and C.hostile or C.dim, fade))
         Gui:endContainer()
-        Gui:text(l.text, E.font(14), faded(l.final and C.hostile or C.text, fade))
-        if l.detail then
-            Gui:text("  " .. l.detail, E.font(14), faded(C.dim, fade))
-        end
+        E.splitRow(RECORDER_W - 48 - 58, l.text, l.detail, {
+            leftFont = E.font(14),
+            leftColor = faded(l.final and C.hostile or C.text, fade),
+            rightFont = E.font(14),
+            rightColor = faded(C.dim, fade),
+        })
         Gui:endContainer()
     end
     Gui:endContainer()
@@ -186,7 +181,7 @@ local function recorder(dead, rec, fade)
     Gui:endContainer()
 
     if dead.nemesis then
-        Gui:text("! " .. dead.nemesis, E.font(13), faded(C.hostile, fade))
+        E.para("! " .. dead.nemesis, E.font(13), faded(C.hostile, fade), RECORDER_W - 48)
     end
     Gui:endContainer()
 end
