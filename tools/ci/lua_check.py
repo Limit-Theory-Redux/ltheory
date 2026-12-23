@@ -586,51 +586,19 @@ def scan_exact_classes() -> dict[str, list[exact_classes.NonExactClass]]:
 def check_exact_classes(
     target_set: set[str] | None,
     found: dict[str, list[exact_classes.NonExactClass]] | None = None,
-    baseline: dict[str, int] | None = None,
 ) -> list[Diagnostic]:
-    """The ratchet (exact_classes.py): a file over its allowance fails with
-    its findings; a file under it fails until the allowance is lowered."""
+    """Strict zero-tolerance check (exact_classes.py): every non-exact `---@class` fails."""
     hits_by_file = scan_exact_classes() if found is None else found
-    counts = exact_classes.count_by_file(hits_by_file)
-    base = exact_classes.load_baseline() if baseline is None else baseline
-    result = exact_classes.ratchet(counts, base, target_set)
     diags: list[Diagnostic] = []
-    for rel, (n, allowed) in result.over.items():
-        for hit in hits_by_file.get(rel, []):
+    for rel in sorted(hits_by_file):
+        if target_set is not None and rel not in target_set:
+            continue
+        for hit in hits_by_file[rel]:
             diags.append(Diagnostic(
                 "exact-classes", rel, hit.line, hit.col, "error", "exact-class",
                 f"`---@class {hit.name}` omits `(exact)`, disabling LuaLS `inject-field` checks: "
-                f"mark closed classes `---@class (exact) {hit.name}` or declare a typed `[K]` dynamic indexer; "
-                f"this file may have {allowed} such, it has {n}"))
-    for rel, (n, allowed) in result.stale.items():
-        diags.append(Diagnostic(
-            "exact-classes", rel, 1, 1, "error", "exact-class-baseline",
-            f"{n} non-exact `---@class` declaration(s), down from {allowed}: lower the allowance with "
-            "`python3 tools/ci/lua_check.py --update-exact-class-baseline`"))
+                f"mark closed classes `---@class (exact) {hit.name}` or declare a typed `[K]` dynamic indexer"))
     return diags
-
-
-def update_exact_class_baseline(
-    found: dict[str, list[exact_classes.NonExactClass]],
-    baseline_path: Path = exact_classes.BASELINE_PATH,
-) -> int:
-    """Rewrite exact_classes.json from current findings, never raising an existing file's count."""
-    counts = exact_classes.count_by_file(found)
-    if baseline_path.exists():
-        old = exact_classes.load_baseline(baseline_path)
-        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if n > old.get(f, 0)}
-        if raised:
-            for f, (n, allowed) in sorted(raised.items()):
-                print(f"{f}: {n} non-exact `---@class` declaration(s), allowed {allowed}", file=sys.stderr)
-            print(
-                "The allowance only goes down: mark closed classes `---@class (exact)` "
-                "or declare a typed `[K]` dynamic indexer.",
-                file=sys.stderr,
-            )
-            return 1
-    exact_classes.write_baseline(counts, baseline_path)
-    print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
-    return 0
 
 
 # --------------------------------------------------------------------------- runtime casts
@@ -1437,11 +1405,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Rewrite tools/ci/explicit_unknown.json from today's findings, never raising a file's count, and exit",
     )
     parser.add_argument(
-        "--update-exact-class-baseline",
-        action="store_true",
-        help="Rewrite tools/ci/exact_classes.json from today's findings, never raising a file's count, and exit",
-    )
-    parser.add_argument(
         "--update-cast-baseline",
         action="store_true",
         help="Rewrite tools/ci/runtime_casts.json from today's findings, never raising a file's count, and exit",
@@ -1460,8 +1423,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.update_explicit_unknown_baseline:
         return update_explicit_unknown_baseline(scan_explicit_unknown())
-    if args.update_exact_class_baseline:
-        return update_exact_class_baseline(scan_exact_classes())
     if args.update_cast_baseline:
         return update_cast_baseline(scan_runtime_casts())
     luals_dir = args.luals_dir or default_luals_dir()
@@ -1620,7 +1581,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         exact_class_diags = check_exact_classes(target_set)
         for d in exact_class_diags:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-        print(f"found {len(exact_class_diags)} issue(s) over the allowance (tools/ci/exact_classes.json).")
+        print(f"found {len(exact_class_diags)} non-exact `---@class` annotation(s).")
 
         print("\n=== runtime casts ===")
         runtime_cast_diags = check_runtime_casts(target_set)

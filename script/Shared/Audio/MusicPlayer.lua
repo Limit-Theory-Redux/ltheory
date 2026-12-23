@@ -1,4 +1,4 @@
----@class MusicPlayer
+---@class (exact) MusicPlayer
 ---@field volume number
 ---@field silenced boolean|nil the music is off for now, whatever the settings say
 ---@field lastVolume number

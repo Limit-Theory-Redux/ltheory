@@ -1,6 +1,0 @@
-{
-  "_comment": "Non-exact `---@class` declarations per file, from before the rule (tools/ci/exact_classes.py). Counts only go down: mark closed classes `---@class (exact)` (or declare a typed `[K]` dynamic indexer for open maps), then run python3 tools/ci/lua_check.py --update-exact-class-baseline",
-  "files": {
-    "script/Shared/Audio/MusicPlayer.lua": 1
-  }
-}

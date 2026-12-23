@@ -13,33 +13,13 @@ flagging every `---@class` declaration that lacks the `exact` attribute unless
 its consecutive `---@field` block declares a dynamic `[K]` indexer (such as
 `---@field [string] V` or `---@field [integer] V`).
 
-Existing non-exact classes are tracked per file in `exact_classes.json` as a
-downward-only ratchet: a file may not gain any, an unlisted file may have none,
-and a file whose count drops must have its baseline lowered with
-`python3 tools/ci/lua_check.py --update-exact-class-baseline`.
+Every finding is enforced strictly with zero allowance.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import Path
-
-from _lua_ratchet import (
-    RatchetResult,
-    count_by_file,
-    load_baseline as _load_baseline,
-    ratchet,
-    write_baseline as _write_baseline,
-)
-
-BASELINE_PATH = Path(__file__).resolve().parent / "exact_classes.json"
-_BASELINE_COMMENT = (
-    "Non-exact `---@class` declarations per file, from before the rule "
-    "(tools/ci/exact_classes.py). Counts only go down: mark closed classes "
-    "`---@class (exact)` (or declare a typed `[K]` dynamic indexer for open maps), "
-    "then run python3 tools/ci/lua_check.py --update-exact-class-baseline"
-)
 
 _CLASS_RE = re.compile(r"^(\s*)---@class\b(.*)$")
 _ATTR_RE = re.compile(r"^\s*\(([^)]*)\)\s*(.*)$")
@@ -112,21 +92,7 @@ def scan(text: str) -> list[NonExactClass]:
     return found
 
 
-def load_baseline(path: Path = BASELINE_PATH) -> dict[str, int]:
-    return _load_baseline(path)
-
-
-def write_baseline(counts: dict[str, int], path: Path = BASELINE_PATH) -> None:
-    _write_baseline(counts, path, _BASELINE_COMMENT)
-
-
 __all__ = [
-    "BASELINE_PATH",
     "NonExactClass",
-    "RatchetResult",
-    "count_by_file",
-    "load_baseline",
-    "ratchet",
     "scan",
-    "write_baseline",
 ]
