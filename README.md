@@ -29,7 +29,7 @@ Weapons, shields, explosions, exhausts, travel effects, dust and storms
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
-| [dust-clouds](effects/dust-clouds) | 2 | 2026-12-23 | 2026-12-23 | ~[`6bd6417d5`](https://github.com/Limit-Theory-Redux/ltheory/commit/6bd6417d5) | 2 | [#1134](https://github.com/Limit-Theory-Redux/ltheory/issues/1134) |
+| [dust-clouds](effects/dust-clouds) | 2 | 2026-12-23 | 2026-12-23 | [`6bd6417d5`](https://github.com/Limit-Theory-Redux/ltheory/commit/6bd6417d5) | 2 | [#1134](https://github.com/Limit-Theory-Redux/ltheory/issues/1134) |
 | [ion-storms](effects/ion-storms) | 1 | 2026-12-23 | 2026-12-23 | ~[`a52ccd0c1`](https://github.com/Limit-Theory-Redux/ltheory/commit/a52ccd0c1) | 2 | [#1140](https://github.com/Limit-Theory-Redux/ltheory/issues/1140) |
 | [jump](effects/jump) | 2 | 2026-12-23 | 2026-12-23 | ~[`5a6650018`](https://github.com/Limit-Theory-Redux/ltheory/commit/5a6650018) | 2 | [#1125](https://github.com/Limit-Theory-Redux/ltheory/issues/1125) |
 | [shields-glare](effects/shields-glare) | 1 | 2026-12-23 | 2026-12-23 | ~[`b9e35a1a0`](https://github.com/Limit-Theory-Redux/ltheory/commit/b9e35a1a0) | 1 | [#1124](https://github.com/Limit-Theory-Redux/ltheory/issues/1124) |
