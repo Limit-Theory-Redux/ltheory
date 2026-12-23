@@ -540,7 +540,7 @@ local function bodyDist(s, x, y, z)
     end
     for _, pl in ipairs(s.planes) do d = math.max(d, x * pl[1] + y * pl[2] + z * pl[3] - pl[4]) end
     for _, h in ipairs(s.holes) do
-        d = math.max(d, h[4] * 1.2 - segDist(x, y, z, h[1], h[2], h[3], h[5], h[6], h[7]))
+        d = math.max(d, h[4] * 1.4 - segDist(x, y, z, h[1], h[2], h[3], h[5], h[6], h[7]))
     end
     for i, c in ipairs(s.craterList) do
         local dx, dy, dz = x - c[1], y - c[2], z - c[3]
@@ -772,7 +772,7 @@ local function rollCarve(seed, s, o, reach, edge)
     local keep = o.chamberR[2] * (1 + o.noise) + o.wall + rel
     for i = #s.holes, 1, -1 do
         local h = s.holes[i]
-        if segDist(cx, cy, cz, h[1], h[2], h[3], h[5], h[6], h[7]) < keep + h[4] * 1.2 then
+        if segDist(cx, cy, cz, h[1], h[2], h[3], h[5], h[6], h[7]) < keep + h[4] * 1.4 then
             table.remove(s.holes, i)
         end
     end

@@ -46,7 +46,7 @@ layout(std140) uniform Params {
     vec4 broken;      // x how deep the lobes' broken faces cut (a share of them), y how far blocks of the
                       // surface step in and out, z blocks per unit
     vec4 crag;        // x crest height, y frequency, z octaves, w sharpness
-    vec4 holes[MAX_HOLES * 2];       // per cave: xyz one end, w radius; xyz the other end
+    vec4 holes[MAX_HOLES * 2];       // per cave: xyz one end, w radius (half its width, about); xyz the other end
     vec4 planes[MAX_PLANES];         // xyz normal, w distance from the centre
     vec4 rubble[MAX_RUBBLE];         // xyz centre, w radius (of the ball round it)
     vec4 craters[MAX_CRATERS];       // xyz centre (on the surface), w radius
@@ -303,14 +303,19 @@ float density(vec3 p) {
   int nHoles = int(ridgeA.w);
   for (int i = 0; i < MAX_HOLES; i++) {
     if (i >= nHoles) break;
-    // A tunnel between two points, its wall wandering by a good part of its radius
+    // A cleft between two points, longer along one crack than across it, its walls the flat faces rock
+    // breaks along, wandering a little
     vec4 a = holes[i * 2];
-    vec3 b = holes[i * 2 + 1].xyz;
-    vec3 ab = b - a.xyz;
+    vec3 ab = holes[i * 2 + 1].xyz - a.xyz;
     float t = clamp(dot(q - a.xyz, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
-    float wob = a.w * (0.7 * (vnoise(q * 5.0 + float(i) * 4.3) - 0.5) + 0.35 * (vnoise(q * 11.0 + float(i) * 1.7) - 0.5));
-    float r = a.w * (0.75 + 0.5 * sin(t * 3.14159)) + wob;
-    d = smax(d, -(length(q - a.xyz - ab * t) - r), 0.03);
+    float wob = 0.5 * (vnoise(q * 5.0 + float(i) * 4.3) - 0.5) + 0.3 * (vnoise(q * 13.0 + float(i) * 1.7) - 0.5);
+    float r = a.w * (0.85 + 0.55 * sin(t * PI) + wob);
+    vec3 h = hash33(vec3(float(i) * 3.7 + 1.9, float(i) + 6.1, fract(seed * 0.137) * 9.0 + 2.3));
+    vec3 along = normalize(ab + vec3(1e-4));
+    vec3 u = normalize(cross(along, h * 2.0 - 1.0 + vec3(1e-3)));
+    vec3 o = q - a.xyz - ab * t;
+    vec3 k = vec3(dot(o, u) / 1.35, dot(o, cross(along, u)) / mix(0.5, 0.75, h.x), dot(o, along)) / r;
+    d = smax(d, -0.55 * r * blockLevel(k, 0.4, h.y * 9.0), 0.012);
   }
 
   // Rubble: broken lumps stuck together into the body
@@ -340,7 +345,15 @@ float density(vec3 p) {
     vec4 b = chips[i * 2 + 1];
     vec3 rel = q - a.xyz;
     float above = dot(rel, b.xyz) + b.w;   // > 0 above the scar's plane
-    float inside = a.w - length(rel);      // > 0 within its reach
+    // > 0 within its reach, whose walls are flat faces too: a deep scar is an angular notch, no round hole
+    float inside = a.w - length(rel);
+    if (inside > -0.5 * a.w) {
+      float id = float(i) + fract(seed * 0.137) * 9.0;
+      vec3 h = hash33(vec3(id * 1.9 + 4.1, id + 3.3, id * 0.7 + 8.9));
+      vec3 u = normalize(cross(b.xyz, h * 2.0 - 1.0 + vec3(1e-3)));
+      vec3 k = vec3(dot(rel, u) / 1.45, dot(rel, cross(b.xyz, u)) / mix(0.8, 1.15, h.x), dot(rel, b.xyz)) / a.w;
+      inside = -0.6 * a.w * blockLevel(k, 0.35, id);
+    }
     d = smax(d, min(above, inside), strataB.z);
   }
 

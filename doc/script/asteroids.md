@@ -25,11 +25,13 @@ from its radius: below 0.8, from 2.5), then the shape family (archetype) by the 
 class, then a composition by the archetype's weights, then everything else from the seed. Each
 archetype is a recipe (`shapes.<name>`) that fills the shape: lobes (turned ellipsoids joined with a
 smooth union), planar cuts, chips, strata, caves, rubble, craters, boulders, broken blocks and noise.
+Rock breaks along flat faces, so chips and caves have those for walls: a deep one is an angular notch or a
+cleft, never a round hole.
 
 | Archetype | Shape |
 |---|---|
 | `chunk` | A broken block, the original game's look: one lobe cut by deep planes and chipped edges. Leads at every size |
-| `crag` | A ridged mass of several lobes with caves (capsule tunnels) and sharp ridges. Grows with size |
+| `crag` | A ridged mass of several lobes with caves (clefts with flat walls) and sharp ridges. Grows with size |
 | `slab` | A broken plate: a chunk's faces on a body much thinner than it is wide, sometimes with bedding ledges (strata) |
 | `rubble` | A loose aggregate: a core with lumps of every size stuck on |
 | `binary` | A contact binary: two bodies resting on each other at a neck, often bent, sometimes with a third lump |
