@@ -18,6 +18,9 @@ local ExplosionEffectSystem = Class("ExplosionEffectSystem", function() end)
 -- How fast a fireball loses the speed of the ship it was, per second (the gas spreads and slows).
 local VELOCITY_DECAY = 0.4
 
+-- The last share of an explosion's life its light goes out over.
+local LIGHT_OUT = 0.3
+
 function ExplosionEffectSystem:update(dt)
     if not dt or dt <= 0 then
         return
@@ -44,9 +47,10 @@ function ExplosionEffectSystem:update(dt)
 
             local light = entity:get(Rendering.PointLight)
             if light then
-                -- Same life envelope the shader applies visually.
-                local fade = math.exp(-1.1 * math.max(0, effect.age))
-                light:setIntensity(effect.lightIntensity * fade)
+                -- Same life envelope the shader applies visually, and out by the end of it.
+                local left = (effect.duration - effect.age) / (LIGHT_OUT * effect.duration)
+                local fade = math.exp(-1.1 * math.max(0, effect.age)) * math.max(0, math.min(1, left))
+                light:setDim(fade)
             end
 
             if not effect.frozen and effect.age >= effect.duration then
