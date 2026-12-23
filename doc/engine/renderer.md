@@ -362,7 +362,9 @@ Nothing is read back to the CPU.
 
 How the EV is chosen (`Config.render.postFx.autoExposure`):
 - The meter takes the mean log2 luminance of the surfaces (the backdrop at `skyWeight`) without the darkest `lowCut`
-  and brightest `highCut`, and asks for `key - mean`.
+  and brightest `highCut`, and asks for `key - mean`. Between the key and the light of a white surface (`white` EV over
+  it) a view is darkened by only `whiteShare` of that, so snow, salt and cloud tops in the sun look white and not grey:
+  the eye anchors to white, not to a mid-grey (Krawczyk et al. 2005), as a photographer overexposes snow.
 - The brightest `highlightShare` of everything in view, backdrop included, caps it at `headroom` EV over the key. A
   day side next to the night side, or a twilight sky over dark ground, is exposed for the bright part; the dark part
   stays dark, as in a photo from orbit. A brightening takes them to the key at most: it makes a dark view

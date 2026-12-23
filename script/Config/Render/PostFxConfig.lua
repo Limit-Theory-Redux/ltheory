@@ -89,6 +89,10 @@ Config.render.postFx = {
         -- 0.28 under the surfaces' light (1.5 x albedo, `kExposure` in material/planet), so a sunlit day
         -- keeps the exposure the art is tuned at. Moves with that light scale.
         key            = -1.25,
+        -- Snow, salt and cloud tops in the sun look white: a view up to a white surface's light (albedo 0.9: this
+        -- many EV over the key) is darkened by this share of what would bring it to the key
+        white          = 1.7,
+        whiteShare     = 0.3,
         lowCut         = 0.05,  -- the darkest share of the histogram the mean leaves out
         highCut        = 0.03,  -- the brightest share it leaves out
         highlightShare = 0.08,  -- the brightest share of the view (backdrop and all) that caps the exposure..
