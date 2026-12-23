@@ -150,8 +150,8 @@ steps[#steps + 1] = function(self)
     -- Their hulls are built anew by the load, and their wear worked out again.
     local worn = { hauler = wearOf(PlayerFleet:ownShips()[1]), flown = wearOf(self.playerShip) }
     for _, which in ipairs({ "hauler", "flown" }) do
-        self:check(worn[which] == self.worn[which], "loaded: the ship (%s) looks as worn as before its new name (%s, %s)",
-            which, worn[which], self.worn[which])
+        self:check(worn[which] == self.worn[which],
+            "loaded: the ship (%s) looks as worn as before its new name (%s, %s)", which, worn[which], self.worn[which])
     end
     self:finish()
     return true

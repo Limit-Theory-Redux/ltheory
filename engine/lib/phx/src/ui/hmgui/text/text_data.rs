@@ -49,6 +49,13 @@ pub struct TextData {
     texture_stale: bool,
 }
 
+/// What an edit did to the text: how many bytes it removed and added, and where.
+struct TextChange {
+    pos: usize,
+    removed: usize,
+    added: usize,
+}
+
 impl PartialEq for TextData {
     fn eq(&self, other: &Self) -> bool {
         self.text == other.text
@@ -419,8 +426,28 @@ impl TextData {
     }
 
     fn process_text_edit(&mut self, input: &Input, clipboard: &mut String) {
-        let mut text_changed = false;
+        let typed_text = self.typed_text(input, clipboard);
+        *clipboard = "".into();
 
+        let change = if typed_text.is_empty() {
+            self.delete_text(input, clipboard)
+        } else {
+            Some(self.insert_text(&typed_text))
+        };
+
+        if let Some(change) = change {
+            if !self.section_style.is_empty() {
+                self.section_style
+                    .update(change.pos, change.removed, change.added);
+            }
+
+            self.text_changed = true;
+            self.invalidate_layout();
+        }
+    }
+
+    /// The text the user types or pastes in this frame, as much of it as fits.
+    fn typed_text(&self, input: &Input, clipboard: &str) -> String {
         // remove backspace, del and new line characters from the text input
         // TODO: remove all non-printable characters
         let chars_to_remove: &[char] = if self.multiline {
@@ -446,124 +473,100 @@ impl TextData {
             typed_text = clipboard.replace(chars_to_remove, "");
         }
 
-        *clipboard = "".into();
-
         if self.max_length > 0 {
             typed_text.truncate(self.fitting(&typed_text));
         }
 
-        // information about change: Some((pos, removed, added))
-        // pos - position in a text where change happened
-        // removed - how much of a text was removed
-        // added - how much of a text was added
-        let mut change = None;
+        typed_text
+    }
 
-        if !typed_text.is_empty() {
-            match &mut self.selection {
-                TextSelection::Cursor(pos) => {
-                    let mut added = 0;
+    /// Put `typed_text` at the cursor, or in the place of the selected text.
+    fn insert_text(&mut self, typed_text: &str) -> TextChange {
+        match &mut self.selection {
+            TextSelection::Cursor(cursor) => {
+                let pos = *cursor;
+                let mut added = typed_text.len();
 
-                    if *pos >= self.text.len() {
-                        if typed_text == "\n" && !self.text.ends_with('\n') {
-                            self.text += "\n";
-                            added += 1;
-                        }
-
-                        self.text += &typed_text;
-                    } else {
-                        self.text.insert_str(*pos, &typed_text);
+                if pos >= self.text.len() {
+                    if typed_text == "\n" && !self.text.ends_with('\n') {
+                        self.text += "\n";
+                        added += 1;
                     }
 
-                    added += typed_text.len();
-
-                    if !self.section_style.is_empty() {
-                        change = Some((*pos, 0, added));
-                    }
-
-                    *pos += typed_text.len();
+                    self.text += typed_text;
+                } else {
+                    self.text.insert_str(pos, typed_text);
                 }
-                TextSelection::Selection(range) => {
-                    let (start, end) = if range.start < range.end {
-                        (range.start, range.end)
-                    } else {
-                        (range.end, range.start)
-                    };
 
-                    self.text.replace_range(start..end, &typed_text);
-                    self.selection = TextSelection::Cursor(start + typed_text.len());
+                *cursor += typed_text.len();
 
-                    if !self.section_style.is_empty() {
-                        change = Some((start, end - start, typed_text.len()));
-                    }
+                TextChange {
+                    pos,
+                    removed: 0,
+                    added,
                 }
             }
+            TextSelection::Selection(range) => {
+                let (start, end) = (range.start.min(range.end), range.start.max(range.end));
 
-            text_changed = true;
-        } else {
-            let cut_to_clipboard =
-                input.is_keyboard_ctrl_down() && input.is_pressed(Button::KeyboardX);
-            let copy_to_clipboard =
-                input.is_keyboard_ctrl_down() && input.is_pressed(Button::KeyboardC);
+                self.text.replace_range(start..end, typed_text);
+                self.selection = TextSelection::Cursor(start + typed_text.len());
 
-            if input.is_pressed(Button::KeyboardBackspace)
-                || input.is_pressed(Button::KeyboardDelete)
-                || cut_to_clipboard
-                || copy_to_clipboard
-            {
-                match &mut self.selection {
-                    TextSelection::Cursor(pos) => {
-                        if input.is_pressed(Button::KeyboardBackspace) {
-                            if *pos > 0 {
-                                *pos = prev_char_pos(&self.text, *pos);
-                                let removed = self.text.remove(*pos).len_utf8();
-                                text_changed = true;
-
-                                if !self.section_style.is_empty() {
-                                    change = Some((*pos, removed, 0));
-                                }
-                            }
-                        } else if input.is_pressed(Button::KeyboardDelete) && *pos < self.text.len()
-                        {
-                            let removed = self.text.remove(*pos).len_utf8();
-                            text_changed = true;
-
-                            if !self.section_style.is_empty() {
-                                change = Some((*pos, removed, 0));
-                            }
-                        }
-                    }
-                    TextSelection::Selection(range) => {
-                        let (start, end) = if range.start < range.end {
-                            (range.start, range.end)
-                        } else {
-                            (range.end, range.start)
-                        };
-
-                        if cut_to_clipboard || copy_to_clipboard {
-                            *clipboard = self.text[start..end].into();
-                        }
-
-                        if !copy_to_clipboard {
-                            self.text.replace_range(start..end, "");
-                            self.selection = TextSelection::Cursor(start);
-                            text_changed = true;
-
-                            if !self.section_style.is_empty() {
-                                change = Some((start, end - start, 0));
-                            }
-                        }
-                    }
+                TextChange {
+                    pos: start,
+                    removed: end - start,
+                    added: typed_text.len(),
                 }
             }
         }
+    }
 
-        if let Some((pos, removed, added)) = change {
-            self.section_style.update(pos, removed, added);
+    /// Remove what Backspace, Delete or a cut removes: the selected text, or the character on that
+    /// side of the cursor. A cut or a copy puts the selected text into `clipboard`.
+    fn delete_text(&mut self, input: &Input, clipboard: &mut String) -> Option<TextChange> {
+        let backspace = input.is_pressed(Button::KeyboardBackspace);
+        let delete = input.is_pressed(Button::KeyboardDelete);
+        let cut = input.is_keyboard_ctrl_down() && input.is_pressed(Button::KeyboardX);
+        let copy = input.is_keyboard_ctrl_down() && input.is_pressed(Button::KeyboardC);
+
+        if !(backspace || delete || cut || copy) {
+            return None;
         }
 
-        if text_changed {
-            self.text_changed = true;
-            self.invalidate_layout();
+        match &mut self.selection {
+            TextSelection::Cursor(pos) => {
+                if backspace && *pos > 0 {
+                    *pos = prev_char_pos(&self.text, *pos);
+                } else if backspace || !delete || *pos >= self.text.len() {
+                    return None;
+                }
+
+                Some(TextChange {
+                    pos: *pos,
+                    removed: self.text.remove(*pos).len_utf8(),
+                    added: 0,
+                })
+            }
+            TextSelection::Selection(range) => {
+                let (start, end) = (range.start.min(range.end), range.start.max(range.end));
+
+                if cut || copy {
+                    *clipboard = self.text[start..end].into();
+                }
+
+                if copy {
+                    return None;
+                }
+
+                self.text.replace_range(start..end, "");
+                self.selection = TextSelection::Cursor(start);
+
+                Some(TextChange {
+                    pos: start,
+                    removed: end - start,
+                    added: 0,
+                })
+            }
         }
     }
 
