@@ -472,9 +472,12 @@ void main() {
                 vec4 wide = groundNoise(pp, 60.0, terrainRadiusM, foot, snowSalt);
                 vec4 small = groundNoise(pp, 7.0, terrainRadiusM, foot, snowSalt + 1u);
                 vec4 crust = groundNoise(pp, 0.6, terrainRadiusM, foot, snowSalt + 2u);
+                // Ripples some 15 cm apart, where the wind lays them (Filhol & Sturm 2015).
+                vec4 ripples = groundNoise(pp, 0.15, terrainRadiusM, foot, snowSalt + 3u);
                 lump += groundNear * (0.45 * wide.x + 0.3 * small.x);
                 float deep = min(pack.depth, 0.6);
-                drifts = groundNear * (deep * (0.45 * wide.yzw + 0.3 * small.yzw) + min(0.012, 0.1 * deep) * crust.yzw)
+                drifts = groundNear * (deep * (0.45 * wide.yzw + 0.3 * small.yzw) + min(0.025, 0.1 * deep) * crust.yzw
+                                        + min(0.004, 0.02 * deep) * smoothstep(-0.2, 0.3, small.x) * ripples.yzw)
                        / terrainRadiusM;
                 drifts -= n0 * dot(drifts, n0);
                 rough = mix(rough, pg.rough, groundNear);

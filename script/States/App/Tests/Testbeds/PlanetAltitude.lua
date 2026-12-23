@@ -28,6 +28,7 @@
 --   LTHEORY_ALTITUDE_COLD=<C> stands on wet land that is as warm at this time of its year (by its climate's map):
 --   about 0 the edge of its snow, -15 deep in it; with LTHEORY_ALTITUDE_SEA=1 on the sea, with
 --   LTHEORY_ALTITUDE_LAKE=cold on the shore of the lake nearest that.
+--   LTHEORY_ALTITUDE_SNOW=<m> stands on wet land where the year's snow lies nearest that deep now (0.1: patches of it).
 --   LTHEORY_ALTITUDE_LAVA=1 stands on the shore of the world's broadest lava, looking over it.
 --   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it;
 --   LTHEORY_ALTITUDE_VALLEY=gorge over the one with the steepest walls.
@@ -156,7 +157,9 @@ function PlanetAltitudeTestbed:onInit()
     if river then self:findRiver(river) end
     local lake = os.getenv("LTHEORY_ALTITUDE_LAKE")
     local cold = tonumber(os.getenv("LTHEORY_ALTITUDE_COLD"))
+    local snow = tonumber(os.getenv("LTHEORY_ALTITUDE_SNOW"))
     if lake then self:findLake(lake, cold) elseif cold then self:findCold(cold) end
+    if snow then self:findSnow(snow) end
     if os.getenv("LTHEORY_ALTITUDE_LAVA") == "1" then self:findLava() end
     local valley = os.getenv("LTHEORY_ALTITUDE_VALLEY")
     if valley == "1" or valley == "gorge" then self:findValley(valley == "gorge") end
@@ -288,6 +291,49 @@ function PlanetAltitudeTestbed:findCold(celsius)
     SITE = Vec3f(grid.x[best], grid.y[best], grid.z[best]):normalize()
     Log.Info("PlanetAltitude: at %.1f C, %.0f mm of rain and snow a year (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
         bestAt, map.rain[best], SITE.x, SITE.y, SITE.z)
+end
+
+---How deep (m) the year's snow lies now where it is `air(phase)` C at each phase of the year and `rain` mm fall: as
+---include/planet_climate's `snowPack` gives it.
+---@param air fun(phase: number): number
+---@param rain number
+---@return number
+local function snowDepth(air, rain)
+    local water, gain = 0, 0
+    for i = 0, 11 do
+        local t = air(-(11.5 - i) / 12)
+        local s = Math.Saturate((t + 5) / 12)
+        local melt = 30.4 * 3 * 2.3 * math.log(1 + math.exp(math.min(t / 2.3, 40)))
+        local change = rain / 12 * (1 - s * s * (3 - 2 * s)) - melt
+        gain, water = gain + change, math.max(water + change, 0)
+    end
+    local s = Math.Saturate((air(0) + 8) / 11)
+    return (water + 20 * math.max(gain, 0)) / (180 + 140 * s * s * (3 - 2 * s))
+end
+
+---Moves `SITE` to the wet land where the year's snow lies nearest `depth` metres deep now.
+---@param depth number
+function PlanetAltitudeTestbed:findSnow(depth)
+    local map = self:climateMap()
+    local look, grid = self:drawLook(), ClimateMap.grid(ClimateMap.N)
+    local relief = ClimateMap.relief(look, self.radii * 6.371e6)
+    local best, bestOff, bestDepth, bestAir = nil, math.huge, 0, 0
+    for k = 1, grid.count do
+        if map.rain[k] > 400 and map.land[k] > 0.97 and map.mean[k] < 290 then
+            local h = PlanetHeight.heightNow(look, grid.x[k], grid.y[k], grid.z[k], 1e-6) or 0.5
+            local function air(phase)
+                return ClimateMap.at(map, k, phase) - 0.0065 * math.max((h - 0.5) * relief, 0) - 273.15
+            end
+            local lies = snowDepth(air, map.rain[k])
+            if h > 0.5 and math.abs(lies - depth) < bestOff then
+                best, bestOff, bestDepth, bestAir = k, math.abs(lies - depth), lies, air(0)
+            end
+        end
+    end
+    if not best then return end
+    SITE = Vec3f(grid.x[best], grid.y[best], grid.z[best]):normalize()
+    Log.Info("PlanetAltitude: %.2f m of snow at %.1f C, %.0f mm a year (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
+        bestDepth, bestAir, map.rain[best], SITE.x, SITE.y, SITE.z)
 end
 
 ---Moves `SITE` over a lake's shore: the lake's cell nearest one of its neighbours on land, looking toward its middle.
