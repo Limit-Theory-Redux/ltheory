@@ -3,9 +3,10 @@
 --- Owns:
 ---   1. Exclusive top-level UI modes (`flight`, `system_map`, `galaxy_map`,
 ---      `station`, `paused`, `controls`, `settings`) via `Shared.Helpers.StateMachine`.
----   2. Registered flight overlays (`debug_menu`, `confirmation`, `overview_menu`,
----      `targets_menu`, `context_menu`, `show_info`, `drawer_tab`, `overview`,
----      `message_log`) with one authoritative query and dismissal order.
+---   2. Registered flight overlays (`debug_menu`, `confirmation`,
+---      `fleet_order_wheel`, `overview_menu`, `targets_menu`, `context_menu`,
+---      `show_info`, `drawer_tab`, `overview`, `message_log`) with one
+---      authoritative query and dismissal order.
 ---   3. Single Escape dispatcher across all modes and overlays.
 ---   4. Centralized, transition-driven cursor ownership policy (no per-frame
 ---      `CursorManager:free()` polling and no `mapClosedFrame` deferral).
@@ -148,6 +149,24 @@ local function buildOverlayRegistry()
             ---@return boolean
             holdsCursor = function(self)
                 return self.game:confirmationShowing()
+            end,
+        },
+        {
+            id = "fleet_order_wheel",
+            ---@param _self UiOverlayCoordinator
+            ---@return boolean
+            isOpen = function(_self)
+                return require("UI.HmGui.Components.Hud.FleetOrderWheel").isOpen()
+            end,
+            ---@param _self UiOverlayCoordinator
+            ---@return boolean
+            close = function(_self)
+                return require("UI.HmGui.Components.Hud.FleetOrderWheel").cancel()
+            end,
+            ---@param _self UiOverlayCoordinator
+            ---@return boolean
+            holdsCursor = function(_self)
+                return false
             end,
         },
         {
@@ -738,6 +757,7 @@ function UiOverlayCoordinator:reset()
     self.overviewShown = false
     game.confirmation = nil
 
+    require("UI.HmGui.Components.Hud.FleetOrderWheel").reset()
     require("UI.HmGui.Views.Gameplay.OverviewPanel").closeMenu()
     require("UI.HmGui.Views.Gameplay.TargetsPanel").closeMenu()
     ContextMenu.close()

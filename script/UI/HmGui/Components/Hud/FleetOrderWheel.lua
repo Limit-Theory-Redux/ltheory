@@ -40,6 +40,7 @@ local state = {
     hovered = nil,
     prevHovered = nil,
     wasDown = false,
+    suppressedUntilRelease = false,
 }
 
 ---@param rgb Color
@@ -242,13 +243,16 @@ end
 ---@param size number
 ---@param color Color
 local function drawTextCentered(cx, cy, text, font, size, color)
-    local estW = #text * size * 0.62 + 12
-    local estH = size + 6
-    Gui:beginHorizontalContainer()
-    Gui:setFixedSize(estW, estH)
-    Gui:setPosition(cx - estW * 0.5, cy - estH * 0.5)
+    local fontObj = Cache.Font(font, size)
+    local boxW = fontObj:getSize2(text).x + 12
+    local boxH = size + 6
+    local haloAlpha = C.halo.a * math.max(0, math.min(1, color.a))
+    Gui:beginStackContainer()
+    Gui:setClipping(false)
+    Gui:setFixedSize(boxW, boxH)
+    Gui:setPosition(cx - boxW * 0.5, cy - boxH * 0.5)
+    Gui:textOutlined(text, fontObj, color, C.none, E.alpha(C.halo, haloAlpha))
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    Gui:text(text, Cache.Font(font, size), color)
     Gui:endContainer()
 end
 
@@ -256,12 +260,28 @@ end
 function FleetOrderWheel.reset()
     closeWheel()
     state.wasDown = isMiddleDown()
+    state.suppressedUntilRelease = false
+end
+
+--- Cancel an open wheel without executing an order.
+--- Keeps the wheel closed until Middle Mouse is released if currently held.
+---@return boolean cancelled
+function FleetOrderWheel.cancel()
+    if not state.open then return false end
+    closeWheel()
+    local down = isMiddleDown()
+    state.suppressedUntilRelease = down
+    state.wasDown = down
+    return true
 end
 
 --- Update input and draw the Fleet Order Wheel (called every frame from InGame HUD).
 function FleetOrderWheel.render()
     local down = isMiddleDown()
-    local justPressed = down and not state.wasDown
+    if not down then
+        state.suppressedUntilRelease = false
+    end
+    local justPressed = down and not state.wasDown and not state.suppressedUntilRelease
     state.wasDown = down
 
     local game = Meridian
@@ -293,6 +313,10 @@ function FleetOrderWheel.render()
     UIMouse.claim()
 
     local mouse = Input:mouse()
+    if mouse and mouse:isPressed(MouseControl.Right) then
+        FleetOrderWheel.cancel()
+        return
+    end
     local pos = mouse and mouse:position() or nil
     local mx = pos and pos.x or (Window:width() * 0.5)
     local my = pos and pos.y or (Window:height() * 0.5)
@@ -339,8 +363,12 @@ function FleetOrderWheel.render()
     Gui:setFixedSize(2 * outerR, 2 * outerR)
     Gui:setPosition(cx - outerR, cy - outerR)
 
-    -- Subtle inner & outer boundary rings
+    -- Dark translucent hub scrim & subtle inner boundary ring
     local innerR = (WHEEL_RADIUS - ARC_WIDTH * 0.5 - 6) * s
+    Gui:circle(E.alpha(C.bgSolid, 0.72), false)
+    Gui:setFixedSize(2 * innerR, 2 * innerR)
+    Gui:setPosition(cx - innerR, cy - innerR)
+
     Gui:arc(E.alpha(C.sub, 0.28), RING_WIDTH * s, 0, 360)
     Gui:setFixedSize(2 * innerR, 2 * innerR)
     Gui:setPosition(cx - innerR, cy - innerR)
@@ -362,7 +390,7 @@ function FleetOrderWheel.render()
         local lx = cx + math.sin(rad) * outerR
         local ly = cy - math.cos(rad) * outerR
         local labelColor = isAvail and (isHot and C.white or col(sec.color, 0.78)) or C.disabled
-        local subColor = isAvail and E.alpha(C.sub, isHot and 0.95 or 0.58) or E.alpha(C.disabled, 0.70)
+        local subColor = isAvail and (isHot and C.sub or C.muted) or C.disabled
         drawTextCentered(lx, ly - sectorLabelOff, sec.label, "RobotoMedium", labelSize, labelColor)
         drawTextCentered(lx, ly + sectorSubOff, sec.sub, "RobotoMedium", subSize, subColor)
     end
@@ -380,10 +408,10 @@ function FleetOrderWheel.render()
     else
         hubSub = "Release to order"
     end
+    local hubSubColor = hovered and C.sub or ((hasUnits and not pointed) and C.muted or C.disabled)
     drawTextCentered(cx, cy - hubTitleOff, hubTitle, "RobotoMedium", labelSize,
         hasUnits and E.alpha(C.text, 0.92) or C.disabled)
-    drawTextCentered(cx, cy + hubSubOff, hubSub, "RobotoMedium", subSize,
-        (hovered or (hasUnits and not pointed)) and E.alpha(C.dim, 0.82) or C.disabled)
+    drawTextCentered(cx, cy + hubSubOff, hubSub, "RobotoMedium", subSize, hubSubColor)
 end
 
 --- Whether the Fleet Order Wheel is currently open (used to suppress conflicting actions).
