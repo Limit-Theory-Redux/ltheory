@@ -19,7 +19,9 @@
 //     of them lit (emissive: no shading), the others dark glass; or round glowing pores on a grown hull;
 //   * bridge: long window bands, deck over deck, on the faces of the parts tagged as a bridge;
 //   * canopy: dark, glossy glass on the parts tagged as a canopy;
-//   * engines: the nozzles' faces that look back glow (emissive);
+//   * engines: down each nozzle a hot throat in the drive's colour, its bell's wall glowing dull red as it
+//     warms, its rim dark metal (`nozzleGlow`); brighter with the thrust, cold with the drives off
+//     (per draw: drawUser[4].x how hard they burn, .y how hot the bells are, 0..1);
 //   * burnt out (a wreck's hulk, per draw: drawUser[0].x 1, .y seconds since): sooted all over,
 //     charred black in patches gathering at the seams, embers in a few hot zones (seam fragments and
 //     cracks in the char) that flicker and cool over half a minute; windows dark, engines cold.
@@ -65,6 +67,8 @@
 #define TAG_BODY 3.0
 #define TAG_INLAY 4.0
 #define TAG_ENGINE 5.0
+// How far a nozzle's faces lean toward its axis at its rim (`HullBuilder:nozzle`): what tells a pixel's place in it.
+#define NOZZLE_LEAN 1.2
 #define TAG_CUT 7.0
 // A light (a station's, a base's): 8 plus a twentieth per pattern, 0..9 (`navLight`).
 #define TAG_LIGHT 8.0
@@ -241,6 +245,27 @@ float liveryMask(vec3 pm, bool fitted) {
   }
   if (far >= 1.0) return 0.5;
   return mix(liveryPattern(pm, kind, size), 0.5, far);
+}
+
+// The light out of a nozzle at `q` across its mouth (0 its axis, 1 its rim), seen along `v` (from the hull to the
+// eye, the mesh's axes, +z aft). The throat lies half a radius down the bell, so it moves behind the rim as the
+// eye moves round. Where the nozzle is a few pixels across, its throat is as wide as a pixel and as much fainter.
+vec3 nozzleGlow(vec2 q, vec3 v, float burn, float heat) {
+  float s = length(q);
+  float px = min(fwidth(s), 1.0);
+  float rim = 1.0 - smoothstep(0.86 - px, 0.9 + px, s);
+  vec2 deep = q - v.xy / max(v.z, 0.35) * 0.5;
+  float spread = 0.075 + px * px;
+  float throat = exp(-dot(deep, deep) / spread) * 0.075 / spread;
+  // The wall: hottest by the throat, ribbed with the pipes that cool it.
+  float wall = clamp(1.0 - s / 0.9, 0.0, 1.0);
+  float ribs = 1.0 - 0.3 * step(0.5, fract(atan(q.y, q.x) * 36.0 / 6.2831853))
+    * (1.0 - smoothstep(0.15, 0.5, 36.0 * px / (6.2831853 * max(s, 0.1))));
+  float hot = heat * (0.2 + 0.8 * wall);
+  vec3 metal = mix(vec3(0.8, 0.07, 0.015), vec3(1.0, 0.36, 0.09), hot) * hot * hot * 0.6 * ribs;
+  vec3 drive = engine.xyz * engine.w;
+  vec3 flame = drive * (throat * 1.1 + wall * wall * 0.12 * ribs) + vec3(engine.w * 0.7 * throat * throat * throat);
+  return (metal + flame * burn) * rim;
 }
 
 void main() {
@@ -728,10 +753,25 @@ void main() {
     }
   }
 
-  // Engines: the nozzles' faces looking back glow (a station's lights: all their faces).
-  if (!burnt && abs(tag - TAG_ENGINE) < 0.5 && (station || Nm.z > 0.5)) {
-    c = engine.xyz * engine.w;
-    material = Material_NoShade;
+  // Engines: a station's and a gate's engine-tagged parts are lights, glowing evenly; a ship's are its nozzles.
+  if (abs(tag - TAG_ENGINE) < 0.5 && (station || Nm.z > 0.5)) {
+    if (station || pattern.w < -0.5) {
+      if (!burnt) {
+        c = engine.xyz * engine.w;
+        material = Material_NoShade;
+      }
+    } else {
+      vec2 q = -Nm.xy / (Nm.z * NOZZLE_LEAN);
+      // Down the bell the metal is sooted dark; its rim is bare.
+      c *= mix(0.3, 1.0, smoothstep(0.82, 0.92, length(q)));
+      gloss = 0.7;
+      vec3 v = normalize((transpose(mWorld) * vec4(eye - pos, 0.0)).xyz);
+      vec3 glow = burnt ? vec3(0.0) : nozzleGlow(q, v, drawUser[4].x, drawUser[4].y);
+      if (max(glow.x, max(glow.y, glow.z)) > 0.02) {
+        c = glow;
+        material = Material_NoShade;
+      }
+    }
   }
   // Lights: all their faces glow, in the pattern their tag picks (`navLight`).
   if (!burnt && abs(tag - TAG_LIGHT) < 0.5) {

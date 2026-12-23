@@ -211,7 +211,7 @@ function ShipParts.engine(body, x, y, z, r, long, o)
             end
             builder:loft(rings)
         end)
-        if not skin.plainOnly then builder:exhaust(c[1], y, z + r * 0.32, r * 0.82) end
+        builder[skin.plainOnly and "nozzle" or "exhaust"](builder, c[1], y, z + r * 0.32, r * 0.82)
     end
 end
 

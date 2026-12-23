@@ -471,7 +471,7 @@ function CargoKit:processStack(ctx, x, y, z, w, h, columns, flare)
         local side = rng:getUniform() < 0.5 and -1 or 1
         local tip = { x + side * (w + h * 0.8), y + h * 0.9, z }
         beam(builder, { x + side * w * 0.5, y + h * 0.3, z }, tip, W * 0.18, W * 0.18)
-        builder:tagged(builder.Tag.Engine, function()
+        builder:tagged(builder.Tag.Light, function()
             column(ctx, tip[1], tip[2], tip[3], tip[2] + W * 0.8, W * 0.35)
         end)
     end

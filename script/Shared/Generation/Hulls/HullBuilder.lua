@@ -50,12 +50,16 @@ end
 ---@overload fun(): HullBuilder class external
 -- `snap`'s grid of the faces: about this many faces a cube, and at most this many cubes along a side.
 local GRID_FACES, GRID_MOST = 8, 48
+-- How far a nozzle's faces lean at its rim, sideways to aft (`nozzle`).
+local NOZZLE_LEAN = 1.2
 local HullBuilder = Class("HullBuilder", function(self)
     self.vertices = {}
     self.tris = {}
     self.sockets = {}
     -- Engine exhausts: where a nozzle's flame leaves, {x, y, z, radius}, the flame going +z.
     self.exhausts = {}
+    -- Its nozzles' mouths {x, y, z, radius}, a coarse level's too: their faces lean toward their axis (`nozzle`).
+    self.nozzles = {}
     -- Docking ports: a bay's mouth {x, y, z} and the way out of it {dx, dy, dz}.
     self.ports = {}
     -- Moving parts (`part`): each its pivot {x, y, z}, axis {x, y, z} and what the caller says of it.
@@ -389,6 +393,18 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         pivots[k] = { (p[1] - cx) * s, (p[2] - cy) * s, (p[3] - cz) * s }
     end
     local main, origin = { mesh = mesh, n = 0 }, { 0, 0, 0 }
+    -- The nozzle a face glowing aft is of, the nearest across the tail: nil for any other face.
+    local function nozzleAt(a, b, c, normal)
+        if #self.nozzles == 0 or a[5] ~= HullBuilder.Tag.Engine or normal[3] < 0.5 then return nil end
+        local x, y = (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3
+        local nearest, least = nil, math.huge
+        for _, n in ipairs(self.nozzles) do
+            local dx, dy = x - n[1], y - n[2]
+            local apart = dx * dx + dy * dy
+            if apart < least then nearest, least = n, apart end
+        end
+        return nearest
+    end
     if flat then
         local vs = self.vertices
         -- The faces' unit normals, and the faces at each vertex (for the auto-smoothing).
@@ -423,12 +439,19 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
             if fn then
                 -- A moving part's face goes into its own mesh, about its pivot.
                 local part = vs[t[1] + 1][6]
+                local nozzle = nozzleAt(vs[t[1] + 1], vs[t[2] + 1], vs[t[3] + 1], fn)
                 local target, o = main, origin
                 if part then target, o = partMeshes[part], pivots[part] end
                 for k = 1, 3 do
                     local v = vs[t[k] + 1]
                     local nx, ny, nz = fn[1], fn[2], fn[3]
-                    if smoothAngle then
+                    if nozzle then
+                        -- Leaning in by how far off the axis it is: the hull's shader reads its place in the bell.
+                        local lean = NOZZLE_LEAN / nozzle[4]
+                        nx, ny = (nozzle[1] - v[1]) * lean, (nozzle[2] - v[2]) * lean
+                        nz = 1 / math.sqrt(nx * nx + ny * ny + 1)
+                        nx, ny = nx * nz, ny * nz
+                    elseif smoothAngle then
                         nx, ny, nz = 0, 0, 0
                         for _, j in ipairs(facesAt[t[k]]) do
                             local on = normals[j]
@@ -688,6 +711,18 @@ end
 ---@param radius number
 function HullBuilder:exhaust(x, y, z, radius)
     self.exhausts[#self.exhausts + 1] = { x, y, z, radius }
+    self:nozzle(x, y, z, radius)
+end
+
+---Marks a nozzle's mouth for its look alone, on a coarse level no flame is told of. The normals of its faces
+---(tagged `Engine`, looking +z) lean toward its axis by how far off it they are, `NOZZLE_LEAN` at `radius`: the
+---hull's shader draws the hot throat and the dark rim by that (`shiphull.glsl`, its `NOZZLE_LEAN` the same).
+---@param x number
+---@param y number
+---@param z number
+---@param radius number
+function HullBuilder:nozzle(x, y, z, radius)
+    self.nozzles[#self.nozzles + 1] = { x, y, z, radius }
 end
 
 ---Marks a docking bay's mouth and the way out of it (unit), for a station's docking ports.

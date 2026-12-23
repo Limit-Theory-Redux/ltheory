@@ -169,6 +169,10 @@ local function bindModules()
     FactionManager = require("Modules.Factions.Managers.FactionManager")
 end
 
+-- How hard a drive burns with no thrust asked of it (0..1), and the seconds its flame takes to follow the thrust
+-- and its bell to warm and to cool.
+local DRIVE_IDLE, BURN_S, WARM_S, COOL_S = 0.12, 0.15, 1.5, 5
+
 -- A Park-Miller step (exact in a double: 48271 x 2^31 is under 2^53) and the uniform 0..1 it gives.
 local function nextHash(h) return (h * 48271) % 2147483647 end
 local function uniform(h) return h / 2147483647 end
@@ -255,6 +259,35 @@ function HullMaterials.wearOf(entity)
     end
     if render then render.materialState = state end
     return state[1], state[2], state[3], state[4]
+end
+
+---How a hull's drives look (`Materials.ShipHull`'s `drawUser[4]`): how hard they burn, by its forward thrust,
+---idling at `DRIVE_IDLE`, and how hot their bells are, which follows within seconds. Both 0 for a hull with no
+---controls (a station, a turret, a ship asleep, which shows no flame either). Kept with its wear (`wearOf`, which
+---comes first).
+---@param entity Entity
+---@param now number Simulated seconds
+---@return number burn 0..1
+---@return number heat 0..1
+function HullMaterials.drivesOf(entity, now)
+    local render = entity:get(Rendering.Render)
+    local state = render and render.materialState
+    if not state or state.ship then return 0, 0 end
+    local input = entity:get(Constructs.ControlInput)
+    if not input and not state.burnAt then return 0, 0 end
+    local thrust = input and math.max(0, math.min(1, input:getThrustForward() or 0))
+    local target = thrust and DRIVE_IDLE + (1 - DRIVE_IDLE) * thrust or 0
+    local dt = state.burnAt and now - state.burnAt or -1
+    state.burnAt = now
+    if dt < 0 then
+        -- First drawn, or a clock set back: as it has long burnt.
+        state.burn, state.heat = target, target
+    elseif dt > 0 then
+        state.burn = state.burn + (target - state.burn) * (1 - math.exp(-dt / BURN_S))
+        local follow = target > state.heat and WARM_S or COOL_S
+        state.heat = state.heat + (target - state.heat) * (1 - math.exp(-dt / follow))
+    end
+    return state.burn, state.heat
 end
 
 ---Sets a hull's age and upkeep (a testbed's, or a hull just repaired), its seed kept; its turrets

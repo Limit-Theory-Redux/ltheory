@@ -148,6 +148,12 @@ how many are lit, decks, bridge windows, canopy, markings, weathering, scratches
 Generators tag what they build in the vertices' second texture coordinate (`HullBuilder.Tag`): the
 main body (windows go there and nowhere else), a bridge, a canopy, inlays and engine nozzles.
 
+A nozzle glows as a hot throat in the drive's colour, down a bell whose wall warms to a dull red, inside a
+dark metal rim. The shader finds a pixel's place in the bell from its normal: `HullBuilder:exhaust` (and
+`HullBuilder:nozzle`, for a coarse level) marks the mouth, and `finish` leans the nozzle's faces toward its
+axis by how far off it they are. The throat follows the ship's forward thrust and the bell warms and cools
+over seconds (`HullMaterials.drivesOf`). A wreck's nozzles, and those of a ship asleep, are cold.
+
 ## Turrets
 
 A turret is its weapon type's look built in its hull style's form (`Shared/Generation/Hulls/TurretLooks`),

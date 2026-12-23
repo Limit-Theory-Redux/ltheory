@@ -7,6 +7,7 @@
 local Application = require('States.Application')
 local ArmamentRecipes = require('Shared.Definitions.ArmamentRecipeDefs')
 local GateHull = require('Shared.Generation.Hulls.Generators.GateHull')
+local HullBuilder = require('Shared.Generation.Hulls.HullBuilder')
 local HullCutter = require('Shared.Generation.Hulls.HullCutter')
 local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGenerators')
 local HullJobs = require('Shared.Generation.Hulls.HullJobs')
@@ -81,6 +82,21 @@ function HullBodyTest:checkHull(class, name, result)
         coarse, mesh:getRadius(), far:getRadius())
 end
 
+---The least and the most a mesh's nozzle faces lean toward their axis, by the rim's (`HullBuilder:nozzle`): what the
+---hull's shader draws their throats and rims by.
+---@return number least, number most
+local function leans(mesh)
+    local least, most = math.huge, 0
+    for i = 0, mesh:getVertexCount() - 1 do
+        local v = mesh:getVertex(i)
+        if math.abs(v.uvy - HullBuilder.Tag.Engine) < 0.01 and v.nz > 0.5 then
+            local lean = math.sqrt(v.nx * v.nx + v.ny * v.ny) / (v.nz * 1.2)
+            least, most = math.min(least, lean), math.max(most, lean)
+        end
+    end
+    return least, most
+end
+
 ---How far apart the silhouettes of `results`' hulls are on average.
 local function apart(meshes)
     local shapes, sum, count = {}, 0, 0
@@ -107,6 +123,12 @@ function HullBodyTest:checkShips()
                 local armed = #(generation.params.hardpoints or {}) > 0
                 self:check(#result.exhausts >= ShipBodies.kinds[kind].engines.min and #result.sockets > 0 == armed,
                     "%s: %d drives, %d mounts", name, #result.exhausts, #result.sockets)
+                local inner, rim = leans(result.mesh)
+                local farInner, farRim = leans(result.lods[#result.lods])
+                local throats = inner < 0.75 and farInner < 0.75
+                self:check(throats and rim > 0.9 and rim < 1.3 and farRim > 0.9 and farRim < 1.3,
+                    "%s: its nozzles from throat to rim %.2f to %.2f, far %.2f to %.2f", name, inner, rim, farInner,
+                    farRim)
                 if i == 1 then
                     local again = HullGenerators:generate(generation.id, seed, generation.params)
                     self:check(digest(result.mesh) == digest(again.mesh), "%s: built the same twice", name)

@@ -7,6 +7,7 @@
 -- Camera: right mouse turns, the wheel zooms. LTHEORY_GALLERY_ZOOM, _PITCH and _YAW set where it starts;
 -- LTHEORY_GALLERY_TURN turns the ships; LTHEORY_GALLERY_BURNT shows them burnt out;
 -- LTHEORY_GALLERY_BREAKUP breaks them up; LTHEORY_GALLERY_FIRE sets them burning;
+-- LTHEORY_GALLERY_THRUST=<0..1|ramp> burns their drives that hard (ramp: idle to full along a row; else cold);
 -- LTHEORY_GALLERY_SHIELD strikes their shields; LTHEORY_GALLERY_STATIONS=1 shows the styles' stations;
 -- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
 -- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
@@ -76,6 +77,9 @@ local BURNT = tonumber(os.getenv("LTHEORY_GALLERY_BURNT"))
 local BREAKUP = os.getenv("LTHEORY_GALLERY_BREAKUP") == "1"
 -- Set the hulls burning for that many seconds: LTHEORY_GALLERY_FIRE=<seconds>.
 local FIRE = tonumber(os.getenv("LTHEORY_GALLERY_FIRE"))
+-- Their forward thrust: a number 0..1, or "ramp" for none to full along each row. Without it they have no
+-- controls, and their drives are cold.
+local THRUST = os.getenv("LTHEORY_GALLERY_THRUST")
 -- The big ships' cargo fill: a number 0..1, or "ramp" for empty to full along each row.
 local FILL = os.getenv("LTHEORY_GALLERY_FILL")
 local WORK = os.getenv("LTHEORY_GALLERY_WORK") == "1"
@@ -289,6 +293,12 @@ function ShipGeneratorsTestbed:onInit()
                 if FILL then
                     local fill = FILL == "ramp" and (column - 1) / math.max(COLUMNS - 1, 1) or tonumber(FILL) or 0
                     require("Modules.Constructs.Managers.CargoLook"):show(handle.root, fill)
+                end
+                if THRUST then
+                    local ControlInput = require("Modules.Constructs.Components").ControlInput
+                    if not handle.root:get(ControlInput) then handle.root:add(ControlInput()) end
+                    local thrust = THRUST == "ramp" and (column - 1) / math.max(COLUMNS - 1, 1) or tonumber(THRUST) or 0
+                    handle.root:get(ControlInput):setThrustForward(thrust)
                 end
                 -- Burnt out, as a wreck's hulk is, that many seconds ago.
                 if BURNT then
