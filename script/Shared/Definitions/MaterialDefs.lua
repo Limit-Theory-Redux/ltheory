@@ -33,22 +33,31 @@ MaterialType {
 
 ---@class Materials
 ---@field AsteroidProc MaterialType
--- A procedural asteroid (AsteroidProcMesh): surfA..C per variant, written by
--- AsteroidProcMesh.writeSurface (the defaults are a plain S-type rock).
+-- A procedural asteroid (AsteroidProcMesh): surfA..E per variant, written by
+-- AsteroidProcMesh.writeSurface (the defaults are a plain S-type rock). Per draw: drawUser[0].x
+-- how fine its ground is, by the Asteroid Detail setting.
+local UserSettings
 MaterialType {
     name     = "AsteroidProc",
     shader   = { "wvp", "material/asteroid_proc" },
     state    = { blend = BlendMode.Disabled },
     defaults = {
         surfA = Vec4f(1.0, 0.0, 0.5, 0.0),
-        surfB = Vec4f(0.62, 0.52, 0.40, 0.9),
-        surfC = Vec4f(0.70, 0.60, 0.47, 0.0),
+        surfB = Vec4f(0.178, 0.157, 0.133, 0.9),
+        surfC = Vec4f(0.196, 0.169, 0.139, 0.0),
+        surfD = Vec4f(0.5, 0.3, 0.5, 10000),
+        surfE = Vec4f(0.4, 0.4, 0.6, 0.35),
         veinXform = Vec4f(0, 0, 0, 0),
+        own = Vec4f(0, 0, 0, 0),
     },
     textures = {
-        texDiffuse = { tex = Cache.Texture('rock') },
+        texNoise   = { sampler = Samplers.LinearMipRepeat }, -- as texVeins
         texVeins   = { sampler = Samplers.LinearClamp }, -- AsteroidOre.writeMaterial sets it
     },
+    perDraw = function(_, user)
+        UserSettings = UserSettings or require("Shared.UserSettings")
+        user[0].x = UserSettings.asteroidGround()
+    end,
 }
 
 ---@class Materials

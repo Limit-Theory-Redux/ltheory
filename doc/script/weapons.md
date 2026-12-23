@@ -88,7 +88,9 @@ deterministic identity in `ProceduralCatalog`.
   (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy
   (metal boiled off in a jet), kinetic (a flash and molten drops), shield (thin plasma;
   the bubble shows the hit), ion (glowing gas and arcs, `effect/ion_arcs.glsl`) or blast
-  (a warhead). What struck a rock throws off dust and chips the star lights.
+  (a warhead). What struck a rock throws off dust and chips the star lights. Each starts with a flash
+  (`effect/impact_flash.glsl`), a point of glare over in a tenth of a second and never smaller than a
+  few pixels, so a pilot sees far shots land without the hull round them being lit.
   A burst dims once it covers much of the screen, and a hit on the ship the
   camera follows bursts a little smaller and brighter and lights the hull far less
   (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.

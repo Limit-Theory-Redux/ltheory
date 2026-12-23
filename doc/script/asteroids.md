@@ -24,12 +24,14 @@ A rock's spec comes from `AsteroidProcMesh.roll(seed, opts)`: the size class (sm
 from its radius: below 0.8, from 2.5), then the shape family (archetype) by the weights of that size
 class, then a composition by the archetype's weights, then everything else from the seed. Each
 archetype is a recipe (`shapes.<name>`) that fills the shape: lobes (turned ellipsoids joined with a
-smooth union), planar cuts, chips, strata, caves, rubble, craters, boulders and noise.
+smooth union), planar cuts, chips, strata, caves, rubble, craters, boulders, broken blocks and noise.
+Rock breaks along flat faces, so chips and caves have those for walls: a deep one is an angular notch or a
+cleft, never a round hole.
 
 | Archetype | Shape |
 |---|---|
 | `chunk` | A broken block, the original game's look: one lobe cut by deep planes and chipped edges. Leads at every size |
-| `crag` | A ridged mass of several lobes with caves (capsule tunnels) and sharp ridges. Grows with size |
+| `crag` | A ridged mass of several lobes with caves (clefts with flat walls) and sharp ridges. Grows with size |
 | `slab` | A broken plate: a chunk's faces on a body much thinner than it is wide, sometimes with bedding ledges (strata) |
 | `rubble` | A loose aggregate: a core with lumps of every size stuck on |
 | `binary` | A contact binary: two bodies resting on each other at a neck, often bent, sometimes with a third lump |
@@ -43,12 +45,25 @@ ones to crags and cratered bodies. `big` (the size class, 0..1) makes large bodi
 more cratered; `detail` scales chips and strata per size class (0.35 for small rocks, where they read
 as noise).
 
+How broken a rock is (`brokenBy`: how deep its lobes' faces cut, how far the blocks of its surface step
+in and out, blocks per unit) rolls on a random stream of its own, after everything else. So do two
+repairs: boulders and rubble that a cut left hanging in the open are pulled in until they lie on the
+rock, and the lobes of a chain (`elongated`) that do not reach each other get necks between them, so a
+rock is one piece. The lobes, planes and craters stay as rolled: veins and caves are laid out over them.
+What the caves, chips and ridges still leave loose is dropped from each level's volume before it is meshed
+(`SDF:dropLoose`): every piece under a fiftieth of the largest.
+
 ### From spec to mesh
 
 `AsteroidProcMesh.generate(spec, lodRanges, cacheDir)` writes the spec into a density shader
 (`res/shader/fragment/sdf/asteroid_proc.glsl`) and renders it into a 3D texture
-(`TexGen.Volume`). The shader applies, in order: a domain warp, the lobes, a deformation fbm, ridges
-(crag), caves, rubble, planar cuts, chips, strata, craters, boulders, fractures and bumps. The volume
+(`TexGen.Volume`). The shader applies, in order: a domain warp, the lobes (each an ellipsoid cut by
+flats all round, so it reads as broken rock, not a ball), a deformation fbm, ridges (crag), caves,
+rubble, planar cuts, chips, strata, craters, boulders, then the blocks the surface broke into,
+fractures, ridges and bumps. Rubble and boulders are angular blocks inside the ball they were rolled
+as. The last group only roughens the surface and is skipped in texels far from it, which keeps the
+work per texel short. A large crater's rim is lower for its size: one that stood off a rock no bigger
+than itself would be a thin shell. The volume
 becomes a distance field (`SDF.FromTex3D`), the field a mesh (`toMesh`, surface nets), and the mesh
 gets ambient occlusion baked into its vertices (`computeOcclusion`, in `uv.x`). Every mesh is scaled
 to a bounding radius of 1 (`radius`), so an instance's scale is its radius, as the sphere colliders
@@ -114,25 +129,83 @@ one's matches its golden value. It logs how many caves fell back.
 ## Surface and albedo
 
 The material is `AsteroidProc` (`res/shader/fragment/material/asteroid_proc.glsl`; belts use
-`asteroid_proc_instanced.glsl`); both share `res/shader/include/asteroid_surface.glsl`. The rock
-texture is blended triplanar, with regolith, flecks and, for icy bodies, ice patches by composition:
+`asteroid_proc_instanced.glsl`, the small rocks round the camera `asteroid_debris.glsl`). All share
+`res/shader/include/asteroid_surface.glsl`: it takes a point of the rock and gives its normal, colour,
+roughness and material. There is no texture. Everything is made from the rock's own coordinates, its
+seed and its true size in metres, so a stone is as large on a small rock as on a large one.
+
+What spacecraft saw is the model: Bennu and Ryugu (dark, packed with angular blocks of every size,
+each of its own brightness), Itokawa and Eros (stony, with smooth ponds of fine dust in the lows and
+boulders standing out of them), and the ice of comet 67P (small bright patches in shade, never
+sheets). The layers (`include/asteroid_ground.glsl`):
+
+| Layer | What it is | Sized by |
+|---|---|---|
+| Craters | Three sizes: a bowl, a raised crest, a thrown-out blanket. Old ones are worn and floored with dust, young ones lay fresh rock open. Few on small rocks | The rock |
+| Dust | On gentle ground, in hollows and on crater floors, by the regolith amount | The rock |
+| Blocks and cracks | Bare, steep ground: blocks turned the way the rock breaks, with long cracks across | The rock |
+| Stones | Up to seven sizes, each about a third of the last and covering as much ground or more (the power law counted on real asteroids). Angular, lying on their widest side, buried where the dust is deep | The metre |
+| Grit | Octaves of noise at the size of the pixels: creased on rock, soft in dust | The pixel |
+
+**Detail and distance.** A layer fades out as its cells shrink to a few pixels (`asSeen`) and is then
+skipped, and so is each octave of noise (`asFbm`). So nothing shimmers when the camera moves, and a
+far rock pays for its broad colour and little else. The normal goes from the rock's axes to the
+world's through the change of position across the pixel (`asToWorld`), so one function serves entities,
+belts and debris however they are turned and scaled. The function itself takes no derivatives.
+
+**Slanted ground.** A stone is drawn where the line of sight meets it (`asStones`, `view`), not where it
+stands on the ground, so stones stand up and hide what lies behind them on ground seen at a slant. They have
+no outline against the sky and cast no shadow: the boulders of the mesh do.
+On ground seen almost along it, a stone can lean no farther and would be drawn out flat: stones sink into the
+ground there, and blocks fade.
+
+Rock takes the star's light as rough, dusty ground does (`roughDiffuse`, include/pbr.glsl): grains shade one
+another, so a slope lit from the far side is about half as bright as smooth paint would be, and does not gleam.
+
+Stones stand on the rock's own slope or on the stone under them, not on that of a crack or a small crater, and one
+near the eye stands no taller than about half the way to it. A block is the ground itself: it is not lifted.
+The direction to the eye comes from the transform (`vertView`), not from screen derivatives, whose rounding
+would move the stones from pixel to pixel. A stone's side seen almost along it holds more ground per pixel than
+the rock under it (`AsGround.squeeze`): what lies on it fades out by that larger footprint.
+
+**Cost.** Noise is read from a small tiling volume (`GroundNoise`, which planet terrain shares): one filtered
+read an octave, its value and its gradient, in place of the eight hashed corners of a lattice. So the layers of
+cells are the dear part, and only a rock that fills much of the screen shows them all. A layer looks at the
+eight cells round a point with one cheap hash each, and works out only the two stones whose middles are nearest
+for their size (`asStone`). What breaks the straight edges is a few sines (`asBend`). Cracks and frost stop
+early where there can be none.
+
+How many layers show follows from the size on screen, not from the number of rocks. For a rock of 1 km radius,
+with each sort counted as craters + blocks + stones (blocks only on bare ground):
+
+| View (1080 lines) | High | Medium | Off, Low |
+|---|---|---|---|
+| Its ground from 40 m up | 3 + 3 + 6 | 3 + 3 + 5 | 3 + 3 + 3 |
+| Filling the screen | 3 + 3 + 2 | 3 + 3 + 2 | 3 + 2 + 1 |
+| 200 pixels across | 2 + 2 + 1 | 2 + 1 + 0 | 1 + 0 + 0 |
+| 64 pixels across | 1 + 1 + 0 | 1 + 0 + 0 | none |
+| 20 pixels across, most of a belt | none | none | none |
+
+**Settings > Graphics > Asteroid Detail** (`UserSettings.asteroidDetails`, `ground`) sets this through `surfA.x`:
+a lower one needs up to four times the pixels before a layer shows, and has fewer sizes of stones. Grit, which
+costs the same everywhere, takes the place of what is left out.
+
+**Composition** (`compositions`) sets the colours and how the ground takes light:
 
 | Composition | Rock | Extra |
 |---|---|---|
-| C, carbonaceous | Dark grey | Thick regolith |
-| S, silicate | Tan | Some regolith |
-| M, metallic | Grey | Little regolith; reflective |
-| D, icy primitive | Dark red-brown crust | Ice patches |
+| C, carbonaceous | Near black, neutral | Stones differ most in brightness |
+| S, silicate | Grey, a little warm | Fresh rock is much brighter; streaks down steep ground |
+| M, metallic | Neutral grey | Little dust; bare metal on steep faces, crater walls and some stones |
+| D, icy primitive | Darkest, a little red | Frost in shaded hollows, between stones |
 
-The albedos are kept near real asteroids' (C ~0.05–0.1, S ~0.15–0.25, M ~0.2), so rocks read dark
+The albedos are real asteroids' (C ~0.04-0.08, S ~0.15-0.2, M ~0.15, D ~0.05), so rocks read dark
 against the sky rather than as bright props. Each variant jitters its composition's tints by
-`jitter` and scales its brightness by `albedo` (0.70–0.88); a field profile's `albedo` scales them
-again. The rock texture's own brightness is divided by its average, so the composition decides how
-bright a rock is, not the texture.
+`jitter` and scales its brightness by `albedo`; a field profile's `albedo` scales them again.
 
-Up close the fragment shader adds detail (relief from noise, used as a bump in screen space); with
-distance it fades out (`near`, from the derivative of the position), so far rocks cost no more than
-plain ones.
+**Archetype** (`grounds`) sets what lies on it: how much stones cover, how many craters and how deep,
+how much of the bare ground is jointed rock rather than rubble, and how dusty it is. `rollSurface`
+draws a rock's own values from both, and `writeSurface` puts them into the shaders' `surfA` to `surfE`.
 
 ## Field profiles and rulesets
 
@@ -202,14 +275,18 @@ The veins are fractures filled with mineral, as real ones are (`AsteroidProcMesh
 The surface shader reads the volume where the surface cuts a sheet (`asOre` in
 `asteroid_surface.glsl`):
 
-- The lookup point is noise-warped, so veins meander below their baked path.
-- A broad noise field makes each vein swell to full strength in some patches and pinch out into the
-  rock in others.
-- The edge blends into the rock rather than stopping at a line.
-- Around the vein lies the ore's oxidation stain (rust round iron, malachite green round copper).
-- In the vein, the ore mineral mixes with pale gangue, more gangue in poorer rock.
+- The lookup point is noise-warped, so veins meander below their baked path, and shifted per block of
+  rock, so a seam steps aside at the cracks.
+- A broad noise field makes each vein swell to a lens in some places and pinch out in others, and its
+  edges are broken at every scale the pixels show.
+- Dust covers most of a seam where it lies deep; stones lie over it, and some near it are ore.
+- Around the vein the ground is broken and barer of dust: stained in patches by the ore's oxidation (rust
+  round iron, malachite round copper), with ore strewn through it in specks. The belt is wider about the
+  lenses and in a richer rock. It is what tells an ore rock while the seams are finer than a pixel; seams
+  themselves are never drawn thinner than one, but fainter.
+- In the vein, the ore mineral lies in blebs through pale gangue, more gangue in poorer rock.
 - Metallic ores shine (`Material_Metal`).
-- A vein cut at a grazing angle fades out (`asVeinCut`).
+- A vein cut at a grazing angle fades out, so a sheet along a face leaves no smear.
 
 The vein colours per ore are `ore.looks` (speck, gangue, stain); the instanced shader holds the same
 tables as constants, indexed by `index`.
@@ -250,6 +327,8 @@ the GPU's float clock (time modulo the cycle) and the physics' agree indefinitel
 - A rock that becomes an entity near the player gets a `Spin` that its field system drives
   (`Spin.driven`, `AsteroidFieldSystem:updatePositions`), so its collider turns exactly as its drawn
   rock did. `AsteroidSpinSystem:update` turns the others.
+- It keeps its ground: a belt rock's own number (`AsteroidSpinSystem.ownOf`) picks its craters, stones, dust and
+  tint in both materials (`asOwn` in `asteroid_surface.glsl`), so nothing on it changes when it is swapped.
 
 ## Performance and caching
 
@@ -263,9 +342,6 @@ the GPU's float clock (time modulo the cycle) and the physics' agree indefinitel
 - **Belts.** Belts draw instanced: one `InstanceField` (the Rust culler) per variant group, each
   rock's position, scale, rotation, spin, ore and richness in a static RGBA32F data texture (5 texels
   a rock). Draw calls grow with the palette, not with the rock count.
-- **Measured** (`Tests/Benchmark`, a 100k-rock ring, M1 Air, before the veins): legacy 28.4 ms a
-  frame, procedural 35.5 ms. The procedural belt draws fewer vertices than the legacy one, in 167 draw
-  calls against 35.
 
 Round the camera inside a field, small rocks, gravel and dust made from the field's own small
 variants fill the space between its rocks: [Asteroid debris](asteroid-debris.md).
@@ -278,13 +354,16 @@ variants fill the space between its rocks: [Asteroid debris](asteroid-debris.md)
   - `grid`: a row per archetype, a column per seed (small, small, medium, medium, large, large).
   - `turntable`: one rock from six sides.
   - `close`: one rock filling the frame.
+  - `surface`: the ground of one rock from `LTHEORY_ASTEROID_DIST` metres off, at a slant.
   - `ores`: one rock in each of the six ores (silicate, iron, copper, aluminium, beryllium, thorium).
   - `palette`: a field profile's palette (`LTHEORY_ASTEROID_PROFILE`).
   - `belt`: the grid inside a small belt of that profile, drawn by the belt renderer (numpad Enter
     turns it on and off).
 
-  Other variables: `LTHEORY_ASTEROID_ROCK=<row>,<col>`, `_SEED`, `_COLUMNS`, `_ORE=<item>`,
+  Other variables: `LTHEORY_ASTEROID_ROCK=<row>,<col>`, `_RADIUS=<m>` (every rock's true radius, which
+  its stones are sized against), `_SEED`, `_COLUMNS`, `_ORE=<item>`,
   `_CAM=<yaw,pitch>`, `_KEY=<x,y,z>` (key light direction), `_FILL=<fill,rim>` (0 turns them off),
   `_SKY` (nebula brightness), `_VEINDEBUG=1` (red: near a vein, blue: inside one),
   `_CARVE=1` (every rock large with a carved cave; the close-up looks into its mouth) and
   `_TOUR=<dir>` (saves a turntable and a close-up of every rock, then quits).
+  `_SHOTS="<view> <row> <col> [<yaw> <pitch> [<dist>]]; ..."` saves those views into `_SHOTDIR` and quits.

@@ -12,6 +12,7 @@ local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSp
 local AsteroidPockets     = require("Modules.CelestialObjects.Systems.AsteroidPockets")
 local UserSettings        = require("Shared.UserSettings")
 local Pipelines           = require("Render.Pipelines")
+local GroundNoise         = require("Modules.CelestialObjects.GroundNoise")
 local StreakStrips        = require("Shared.Helpers.StreakStrips")
 
 ---Asteroid debris: the small rocks, gravel and motes round the camera inside an
@@ -148,10 +149,8 @@ local function ensureShaders()
     placeDebugShader = Cache.Shader("fullscreen_ndc", "gen/asteroid_debris_place_debug")
     ParamsType = rockShader:blockType("DebrisParams")
     PlaceType = placeShader:blockType("DebrisParams")
-    local rockTex = Cache.Texture('rock')
-    rockTex:genMipmap()
     local g = BindGroupDesc.Create(rockShader, 1)
-    g:texture('texDiffuse', rockTex:view(), Samplers.LinearMipRepeatAniso)
+    g:texture('texNoise', GroundNoise.volume():view(), Samplers.LinearMipRepeat)
     rockMatGroup = Renderer:createBindGroup(g)
 end
 

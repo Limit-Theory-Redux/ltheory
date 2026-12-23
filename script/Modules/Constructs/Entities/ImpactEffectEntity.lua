@@ -13,7 +13,8 @@ local VacuumBlast = require("Shared.Helpers.VacuumBlast")
 local Registry = require("Core.ECS.Registry")
 local Celestial = require("Modules.CelestialObjects.Components")
 
-local arcMesh, arcShader, ArcBlock
+local quadMesh
+local quadShaders = {}
 
 -- The burst's least half size on screen, as a share of its distance (a few pixels at 1080p).
 local MIN_ANGULAR_SIZE = 0.004
@@ -26,41 +27,66 @@ local SIZE_DAMAGE, SIZE_MIN, SIZE_MAX = 20, 0.6, 3
 -- Its fire's size in that half size (`VacuumBlast`), and how much longer than its light it flies on:
 -- its sparks cool and scatter after the flash is over.
 local FIRE_SIZE, FLIGHT, FLIGHT_MIN_S = 1.3, 4, 0.8
+-- The flash as it strikes: vapour at some 5000 K for a moment, then the glow of its cooling droplets, as
+-- impacts on the Moon are seen to flash. Its brightness at first; the seconds its two parts take to fall to
+-- 1/e, and the second part's share; how long it is drawn.
+local FLASH, FLASH_S, GLOW_S, GLOW_SHARE, FLASH_END_S = 9, 0.06, 0.18, 0.35, 0.6
+-- Its half size, in the burst's, and the least on screen, as a share of its distance (some 8 pixels at 1080p): a
+-- light this bright is a point of glare from afar. Grown to that, it dims, by the square root of how much.
+local FLASH_SIZE, FLASH_MIN_ANGULAR = 1.4, 0.011
 
--- What each kind of hit throws off (`VacuumBlast.Kind`), and whether its gas shines in the weapon's
--- own colour.
+-- What each kind of hit throws off (`VacuumBlast.Kind`), whether its gas and its flash shine in the weapon's
+-- own colour, and how bright its flash is of a gun's on a hull (on a shield, the shield's light shows it too).
 local KINDS = {
-    energy  = { blast = "energy", tinted = true },
-    kinetic = { blast = "kinetic" },
-    shield  = { blast = "shield", tinted = true },
-    ion     = { blast = "ion", tinted = true, arcs = true },
-    blast   = { blast = "warhead" },
-    rock    = { blast = "rock" },
+    energy  = { blast = "energy", tinted = true, flash = 1 },
+    kinetic = { blast = "kinetic", flash = 1 },
+    shield  = { blast = "shield", tinted = true, flash = 0.6 },
+    ion     = { blast = "ion", tinted = true, arcs = true, flash = 1 },
+    blast   = { blast = "warhead", flash = 1 },
+    rock    = { blast = "rock", flash = 0.6 },
 }
+-- The colour of a flash that isn't the weapon's own: hot metal vapour.
+local HOT = { 1, 0.78, 0.5 }
 
----The arcs an ion bolt leaves on what it strikes (res/shader/fragment/effect/ion_arcs.glsl), over the
----light's own life.
-local function drawArcs(effect, dx, dy, dz, halfSize, brightness)
-    local progress = (effect.duration - effect.remaining) / math.max(effect.lightS, 0.001)
-    if progress >= 1 then return end
-    if not arcMesh then
-        arcMesh = Primitive.Billboard(-1, -1, 1, 1)
-        arcShader = Cache.Shader("billboard/quad_draw", "effect/ion_arcs")
-        ArcBlock = arcShader:blockType("DrawBlock")
+---A camera-facing quad at dx, dy, dz from the eye, its light added, drawn by res/shader/fragment/effect/`name`.
+local function drawQuad(name, dx, dy, dz, halfSize, color, brightness, progress, seed)
+    quadMesh = quadMesh or Primitive.Billboard(-1, -1, 1, 1)
+    local shader = quadShaders[name]
+    if not shader then
+        shader = Cache.Shader("billboard/quad_draw", "effect/" .. name)
+        quadShaders[name] = shader
     end
     local pass = Renderer:currentPass()
-    pass:setPipeline(Pipelines.get(arcShader, Pipelines.Additive))
-    local d = pass:alloc(ArcBlock)
+    pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
+    local d = pass:alloc(shader:blockType("DrawBlock"))
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     m[12], m[13], m[14] = dx, dy, dz
-    local user, color = d.drawUser, effect.impactColor
+    local user = d.drawUser
     user[0], user[1], user[2], user[3] = color[1], color[2], color[3], brightness
-    user[4], user[5], user[6], user[7] = halfSize, 0, progress, effect.impactSeed
-    pass:drawMesh(arcMesh)
+    user[4], user[5], user[6], user[7] = halfSize, 0, progress, seed
+    pass:drawMesh(quadMesh)
 end
 
----Render callback, run by RenderCoreSystem in every scene pass: what the hit throws off
+---The arcs an ion bolt leaves on what it strikes, over the light's own life.
+local function drawArcs(effect, dx, dy, dz, halfSize, brightness)
+    local progress = (effect.duration - effect.remaining) / math.max(effect.lightS, 0.001)
+    if progress >= 1 then return end
+    drawQuad("ion_arcs", dx, dy, dz, halfSize, effect.impactColor, brightness, progress, effect.impactSeed)
+end
+
+---The flash as it strikes.
+local function drawFlash(effect, dx, dy, dz, distance, burstSize, brightness)
+    local age, kind = effect.duration - effect.remaining, effect.impactKind
+    if age >= FLASH_END_S then return end
+    local size = burstSize * FLASH_SIZE
+    local shown = math.max(size, distance * FLASH_MIN_ANGULAR)
+    local left = (1 - GLOW_SHARE) * math.exp(-age / FLASH_S) + GLOW_SHARE * math.exp(-age / GLOW_S)
+    drawQuad("impact_flash", dx, dy, dz, shown, kind.tinted and effect.impactColor or HOT,
+        FLASH * kind.flash * left * math.sqrt(size / shown) * brightness, 0, 0)
+end
+
+---Render callback, run by RenderCoreSystem in every scene pass: the flash, what the hit throws off
 ---(`VacuumBlast`), and an ion bolt's arcs.
 local spec = {}
 local function render(entity, blendMode)
@@ -74,7 +100,8 @@ local function render(entity, blendMode)
     local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
     local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
     local radius = light:getRadius() > 0 and light:getRadius() or ScaleConfig:toGameUnits(40, "starSystem")
-    local halfSize = math.max(radius * SIZE_PER_RADIUS * effect.impactScale, distance * MIN_ANGULAR_SIZE)
+    local burstSize = radius * SIZE_PER_RADIUS * effect.impactScale
+    local halfSize = math.max(burstSize, distance * MIN_ANGULAR_SIZE)
     -- Dimmer the more of the screen it covers (`ImpactGlare`), and a hit on the camera's own ship dimmer.
     local brightness = effect.impactAlpha * ImpactGlare.burstDim(halfSize, distance)
     local kind = effect.impactKind
@@ -83,7 +110,9 @@ local function render(entity, blendMode)
     spec.size, spec.seed, spec.way = halfSize * FIRE_SIZE, effect.impactSeed, effect.impactWay
     spec.brightness, spec.color = brightness, kind.tinted and effect.impactColor or nil
     VacuumBlast.draw(blendMode, spec)
-    if kind.arcs and blendMode == BlendMode.Additive then drawArcs(effect, dx, dy, dz, halfSize, brightness) end
+    if blendMode == BlendMode.Alpha then return end
+    if kind.arcs then drawArcs(effect, dx, dy, dz, halfSize, brightness) end
+    drawFlash(effect, dx, dy, dz, distance, burstSize, brightness)
 end
 
 ---A colour's hue, its brightest channel 1. Colours may be Color (r, g, b) or Vec3f (x, y, z).
