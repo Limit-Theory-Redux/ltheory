@@ -57,8 +57,6 @@ float ringTransmittance(vec3 p, vec3 L) {
   return exp(-tau / sqrt(Ln * Ln + 0.04));
 }
 
-// Albedo to the light the planet's pixels are drawn at, under its star's full light.
-const float kExposure = 1.5;
 const vec3 kIce = vec3(0.78, 0.8, 0.84);
 
 // The share of a roughly normal field below its level: where a cover's edge sits (as gen/planet).
@@ -530,15 +528,15 @@ void main() {
     // The star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
     vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT * planetNebulaTint(L);
     // What the air leaves of it here: a low star's light reddened.
-    sun *= sunThroughAir(pos - origin, L, rPlanet, rAtmo, sky, haze, air);
-    vec3 color = albedo * lit * shadow * sun;
-    // The sky's light: the air over the day side, lit by the star, lights the ground from all it sees of it
-    // (shadowed ground blue under an Earth's sky).
+    vec3 beamT = sunThroughAir(pos - origin, L, rPlanet, rAtmo, sky, haze, air);
+    vec3 color = albedo * lit * shadow * sun * beamT;
+    // The sky's light, as bright and as blue as the sky drawn over the ground (gen/planet_sky_light, by the star's
+    // height), on as much of the sky as the ground faces; after sunset it fades with the air still lit overhead.
+    // Shadowed ground is lit by it alone, so it is blue.
     if (air > 0.0 && skyView > 0.0) {
-        vec3 skyTint = kRayleigh * sky / max(kRayleigh.z * max(sky.z, 1e-3), 1e-3);
-        float day = smoothstep(-0.1, 0.25, dot(n0, Lp));
-        color += albedo * sun * (0.12 * min(air, 1.0) * day * skyView) * skyTint * (1.0 - sea);
+        color += albedo * sun * planetSkyShare(dot(n0, Lp), beamT) * skyView * (1.0 - sea);
     }
+    sun *= beamT;
 
     // The sun's glint on the sea.
     if (sea > 0.0 && !terrainMesh) {
