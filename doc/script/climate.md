@@ -213,7 +213,8 @@ round them:
 - **Ice and snow.** On a world with seas, whose water snow needs:
   - ice sheets where even the warmest season stays below freezing (Köppen's EF) and any snow falls;
   - snow lying where it is freezing at the season and 30 mm a year or more falls;
-  - sea ice where the sea's surface is below −1.8 °C, sea water's freezing point.
+  - sea ice where the sea's surface is below −1.8 °C, sea water's freezing point: white under snow, bare and
+    blue-grey where less than some 250 mm a year fall.
 
   A dry world keeps its look's polar caps.
 - **Clouds.** The look's cover is weighted by the rain: from 0.45 of it where it is driest to 1.4

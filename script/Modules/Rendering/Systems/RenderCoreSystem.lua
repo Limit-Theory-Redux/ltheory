@@ -247,6 +247,9 @@ function RenderCoreSystem:registerVars()
     -- depth (optical depth across the middle), seed, flash (0..1), sx, sy, sz (world: the flash's
     -- centre), reach }. `fogVolumeTint` is their own glow, `fogVolumeFlash` the flashes' colour.
     self.fogVolumes      = {}
+    -- What is drawn over the lit scene in passes of its own, before its transparent things: set by a render
+    -- function in the opaque pass (`setOverLit`), for that frame alone.
+    self.overLit         = nil
     -- The travel drive's glow round the ships under way (light/travel_volume), set every frame by
     -- whoever has them (TravelSheathSystem); at most 8 are drawn. Each: { x, y, z (world, the
     -- origin of the hull's mesh), scale (the mesh's), fx, fy, fz (forward), ux, uy, uz (up), seed,
@@ -515,6 +518,14 @@ function RenderCoreSystem:scenePassDesc(spec)
     return desc
 end
 
+---Has `fn` called once this frame between the lighting and the transparent things, outside any pass: what it
+---draws covers the ground and the ships, and lies behind every effect (a planet's clouds). One a frame: the
+---last to ask, in the opaque pass.
+---@param fn fun()
+function RenderCoreSystem:setOverLit(fn)
+    self.overLit = fn
+end
+
 --- Begin a scene pass on the current buffers.
 ---@param name RenderingPassName
 ---@return RenderPass
@@ -584,6 +595,15 @@ function RenderCoreSystem:render(data)
         Profiler.End() -- Render.Lighting.Deferred
     end
     SubscriberProfile:mark("render: lighting", t) t = Engine:getTime()
+
+    local overLit = self.overLit
+    if overLit then
+        self.overLit = nil
+        Profiler.Begin('Render.OverLit')
+        overLit()
+        Profiler.End()
+        SubscriberProfile:mark("render: over the lit scene", t) t = Engine:getTime()
+    end
 
     -- Additive Pass
     Profiler.Begin('Render.Additive')
@@ -1617,6 +1637,7 @@ function RenderCoreSystem:deferredLighting()
                 p.positionRadius.w = radius
                 p.colorIntensity.x, p.colorIntensity.y, p.colorIntensity.z = light.color.x, light.color.y, light.color.z
                 p.colorIntensity.w = light.intensity or 1.0
+                p.flags.x = light.limited or 0
                 pass:drawFullscreen()
             end
         end

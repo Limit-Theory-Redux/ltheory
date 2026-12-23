@@ -4,6 +4,7 @@ local Pipelines     = require("Render.Pipelines")
 local PlanetHeight  = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetTerrain = require("Modules.CelestialObjects.PlanetTerrain")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
+local PlanetLook    = require("Modules.CelestialObjects.PlanetLook")
 
 -- The drops drawn round the eye at most, the side of the box they fill (metres), and the height over its sea the
 -- eye is under for them to be drawn at all (metres: over any world's clouds).
@@ -52,7 +53,7 @@ end
 ---@return boolean
 function PlanetWeather:falls()
     local look = self.look
-    return (look.air or 0) > 0 and ((look.clouds or 0) > 0 and (look.ocean or 0) > 0 or (look.dusty or 0) > 0)
+    return (look.air or 0) > 0 and ((look.clouds or 0) > 0 and PlanetLook.water(look) > 0 or (look.dusty or 0) > 0)
 end
 
 ---Follows the eye over the ground, once a frame.
