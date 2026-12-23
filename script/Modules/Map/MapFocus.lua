@@ -63,17 +63,39 @@ return function(MapView)
         self.follow, self.followAt = nil, nil
     end
 
+    ---Stops going along with a rock but stays with its belt or ring, which moves with its planet; lets go
+    ---of anything else. Whether the view still goes along with a field.
+    ---@return boolean
+    function MapView:stayWithField()
+        local e = self.follow
+        if not (e and e.field) then
+            self:letGo()
+            return false
+        end
+        if e.kind ~= "point" then
+            local p = posOf(e)
+            self.follow = self:fieldPoint(e.field, p.x, p.y, p.z)
+            if self.followAt then self.followAt.id = self.follow.entity.id end
+        end
+        return true
+    end
+
     ---Follows a newly selected target when it is something to follow, else lets go.
     ---@param target table|nil
     function MapView:followSelected(target)
         local e = target and target.entry
-        if canFollow(e) then self:followEntry(e, true) else self:letGo() end
+        if canFollow(e) then
+            self:followEntry(e, true)
+        elseif target then
+            self:letGo()
+        else
+            self:stayWithField()
+        end
     end
 
     ---Pans the view (`MapCamera:pan`), which lets go of what it followed.
     function MapView:panView(right, forward)
-        self:letGo()
-        self.toPlane = true
+        self.toPlane = not self:stayWithField()
         self.camera:pan(right, forward)
     end
 
@@ -82,6 +104,8 @@ return function(MapView)
     ---@param entries table[]
     function MapView:refreshFocus(entries)
         local function fresh(old)
+            -- A rock, or a point of a field, is none of the scan's.
+            if old.field then return old end
             for _, e in ipairs(entries) do
                 if same(e.entity, old.entity) then return e end
             end
@@ -175,8 +199,18 @@ return function(MapView)
         if selection then
             -- Panned away from, it is followed again.
             if canFollow(e) then self:followEntry(e, true) end
-        elseif not (e and self.follow and same(self.follow.entity, e.entity)) then
-            self:letGo()
+        else
+            -- Over a belt or ring the view goes along with it: its planet would carry it off.
+            local band = e and e.field and self:fieldPoint(e.field, posOf(e).x, posOf(e).y, posOf(e).z)
+            if not target then
+                band = self:bandUnder(px, py)
+                e = band
+            end
+            if band then
+                self:followEntry(band, true)
+            elseif not (e and self.follow and same(self.follow.entity, e.entity)) then
+                self:letGo()
+            end
         end
         local x, y, z
         if e then

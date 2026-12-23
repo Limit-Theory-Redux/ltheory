@@ -55,11 +55,13 @@ local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 
 
 -- Smallest size of each kind, pixels.
-local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2, field = 9 }
+local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2, field = 9,
+    asteroid = 1.7, wreck = 3.4, cargo = 2.8 }
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
-    field = { 0.86, 0.72, 0.5 },
+    field = { 0.86, 0.72, 0.5 }, asteroid = { 0.86, 0.76, 0.6 }, wreck = { 0.66, 0.69, 0.74 },
+    cargo = { 1.0, 0.8, 0.36 },
 }
 -- The player's own ships and stations (`PlayerAssets`), whatever their faction's colour.
 local OWN = { 0.31, 0.84, 0.72 }
@@ -118,6 +120,8 @@ end
 ---@field targetName fun(): string the autopilot's target as the HUD names it
 ---@field engage fun(entity: Entity) fly to an entity (through a gate, which jumps)
 ---@field engagePoint fun(pos: Position) fly to a point of the system (a discovery mark's)
+---@field engagePlace fun(place: AutoPilotPlace) fly to a point beside a belt's rock or a wreck
+---@field placeKey fun(): string|nil the key of the place the autopilot flies to (nil for anything else)
 ---@field cancel fun() hand the controls back
 ---@field drive fun(): string|nil, boolean the travel drive's state (nil: none), and whether the player can toggle it
 ---@field toggleDrive fun() engage or stop the travel drive
@@ -323,8 +327,13 @@ local function same(a, b)
     return a ~= nil and b ~= nil and a.id == b.id
 end
 
----An entry's position (a `Position`, in doubles): its body's, or a discovery mark's own.
+---An entry's position (a `Position`, in doubles): its body's, or a discovery mark's own, or what its
+---`where` gives (a rock's, a wreck's: where it was last, once it is gone).
 local function posOf(e)
+    if e.where then
+        e.last = e.where() or e.last or Position(0, 0, 0)
+        return e.last
+    end
     if e.pos then return e.pos end
     if e.rb then return e.rb:getPos() end
     return e.transform:getPos()
@@ -407,6 +416,7 @@ function MapView:scanBodies()
             end
         end
     end
+    if layers.traffic then self:addWreckage(add) end
     -- The ore fields (`SpawnerSystem.fields`): a mark at the middle of each, its extent a dashed ring,
     -- and what its rocks hold.
     if layers.asteroids then
@@ -531,7 +541,8 @@ function MapView:scanBodies()
             if r and r > 0 then
                 orbits[#orbits + 1] = {
                     kind = "belt", parent = parent, entity = entity, radius = r, width = beltData:getWidth() or 0,
-                    u = { 1, 0, 0 }, v = { 0, 0, 1 },
+                    -- Tilted as its rocks are laid (turned about +x by its inclination).
+                    u = { 1, 0, 0 }, v = { 0, -math.sin(beltData:getInclination()), math.cos(beltData:getInclination()) },
                 }
             end
         end
@@ -588,6 +599,7 @@ function MapView:scanBodies()
     self.rescanIn = RESCAN_SECONDS
     -- The selection and the follow move to the fresh entries of their entities.
     if self.selected and self.selected.entry then self:selectEntity(self.selected.entry.entity, true) end
+    self:refreshRockFields(orbits)
     self:refreshFocus(entries)
 end
 
@@ -623,6 +635,11 @@ function MapView:knownOnly(entries, orbits, reach)
         elseif e.kind == "player" or e.kind == "gate" or e.own then
             -- The gates are charted: every traveller knows where they are.
             ok = true
+        elseif e.kind == "wreck" or e.kind == "cargo" then
+            -- Contacts, like ships; a signal's site keeps its secret until the signal is located.
+            local p = posOf(e)
+            ok = here ~= nil and (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2 <= contact * contact
+                and (not e.signal or Knowledge:entityLevel(e.signal) >= DiscoveryDefs.Level.Located)
         else
             local level = Knowledge:entityLevel(e.entity)
             ok = level >= DiscoveryDefs.Level.Located
@@ -641,7 +658,7 @@ function MapView:knownOnly(entries, orbits, reach)
     end
     local keptOrbits = {}
     for _, o in ipairs(orbits) do
-        local of = o.body and o.body.entity or o.parent
+        local of = o.body and o.body.entity or (o.kind == "belt" and MapView.bodyAbove(o.entity) or nil)
         if not of or keep[of.id] then keptOrbits[#keptOrbits + 1] = o end
     end
     self.knowledgeVersion = Knowledge.version
@@ -666,6 +683,26 @@ function MapView:historyFactionColors()
         end
     end
     return colors, ids
+end
+
+---Adds the wrecks and the drifting cargo of the system (`WreckSystem`, `CanisterSystem`): single things
+---with no orbit and no faction.
+---@param add fun(e: table)
+function MapView:addWreckage(add)
+    local Salvage = require("Modules.Salvage.Components")
+    local SitePiece = require("Modules.Sites.Components").SitePiece
+    local sites = require("Modules.Sites.Systems.SiteSystem").sites or {}
+    local function entry(entity, kind, name)
+        local piece = entity:get(SitePiece)
+        local site = piece and sites[piece.site]
+        add({
+            entity = entity, kind = kind, label = nameOf(entity) or name, color = NATURAL[kind],
+            radius = NEAREST_UNITS, signal = site and site.signal,
+            where = function() return Registry:hasEntity(entity) and QueryKinds.positionOf(entity) or nil end,
+        })
+    end
+    for entity in Registry:view(Salvage.Wreck) do entry(entity, "wreck", "Wreck") end
+    for entity in Registry:view(Salvage.Canister) do entry(entity, "cargo", "Drifting cargo") end
 end
 
 ---An entity's position from its rigid body or transform.
@@ -801,6 +838,10 @@ end
 function MapView:selectedEntity()
     local s = self.selected
     if s and s.entry and (s.entry.mark or s.entry.kind == "field") then return nil end
+    -- A rock: its entity while it is one (near the player's ship).
+    if s and s.entry and s.entry.kind == "asteroid" then
+        return require("Modules.CelestialObjects.Systems.AsteroidFieldSystem"):rockEntity(s.entry.field, s.entry.index)
+    end
     return s and s.entry and s.entry.entity or nil
 end
 
@@ -872,8 +913,10 @@ function MapView:pilotAction()
     local pilot = self.pilot
     if not pilot then return nil end
     if self:pilotPoint() then return "engage" end
-    local entity = self:pilotTarget()
     local active = pilot.active()
+    local place = self:pilotPlace()
+    if place then return active and pilot.placeKey() == place.key and "cancel" or "engage" end
+    local entity = self:pilotTarget()
     if entity and not same(entity, self.playerShip) and not (active and same(entity, pilot.target())) then
         return "engage"
     end
@@ -883,9 +926,11 @@ end
 ---Does what the autopilot's key or button does now (`pilotAction`).
 function MapView:runPilotAction()
     local action = self:pilotAction()
-    local point = self:pilotPoint()
+    local point, place = self:pilotPoint(), self:pilotPlace()
     if action == "engage" and point then
         self.pilot.engagePoint(point)
+    elseif action == "engage" and place then
+        self.pilot.engagePlace(place)
     elseif action == "engage" then
         -- A system beyond the next: the journey, gate after gate.
         local route = self:selectedRoute()
@@ -948,7 +993,7 @@ function MapView:flyTo(target)
             if same(o.parent, e.entity) then around = math.max(around, o.radius + (o.width or 0)) end
         end
         -- Ships and stations fill about half the view; bodies show what orbits them as well.
-        local radii = (e.kind == "ship" or e.kind == "player" or e.kind == "station") and 5 or 8
+        local radii = (e.kind == "ship" or e.kind == "player" or e.kind == "station" or e.kind == "asteroid") and 5 or 8
         local radius = math.max(e.radius * radii, around * 1.6) * self.sysScale
         if e.kind == "star" then radius = self.sysRadius * 2.4 end
         cam:flyTo(x, y, z, math.max(radius, NEAREST_UNITS * self.sysScale), 1.3)
@@ -969,7 +1014,8 @@ end
 ---small ship's length from the focus.
 function MapView:nearest()
     local anchor = self.camera.anchor
-    local e = self.follow or anchor and anchor.entry
+    local e = self.follow
+    if not e or e.kind == "point" then e = anchor and anchor.entry or e end
     local units = e and math.max(e.radius * NEAREST_RADII * self:nearness(e), NEAREST_UNITS) or NEAREST_UNITS
     return units * (self.sysScale or 1)
 end
@@ -1041,6 +1087,7 @@ function MapView:prepare(dt)
     r:advance(dt)
     self.originPos = self.originEntry and posOf(self.originEntry) or Position(0, 0, 0)
 
+    self:dropLostRocks()
     self:trackFocus()
     local cam = self.camera
     cam:setRange(self:nearest(), cam.maxDist)
@@ -1055,6 +1102,7 @@ function MapView:prepare(dt)
     self.camera:update(dt, w, h)
     self.sysAlpha = self:systemAlpha()
     self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = 0, 0, 0, 0
+    self:findRocks(self.sysAlpha)
     if self.sysAlpha > 0.001 then
         self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.sysAlpha)
     end
@@ -1154,6 +1202,9 @@ function MapView:pick()
             end
         end
         if bestMark then best = { entry = self:markEntry(bestMark) } end
+        -- The rocks give way to all of these.
+        local rock = not best and self:pickRock(mx, my, bestD)
+        if rock then best = { entry = rock } end
     end
     if not best and self.sysAlpha < 0.6 then
         local sc = self.screen
@@ -1249,11 +1300,13 @@ end
 MapView.VIEWS = VIEWS
 MapView.LAYERS = LAYERS
 MapView.MIN_PX = MIN_PX
+MapView.NATURAL = NATURAL
 MapView.same = same
 MapView.sameTarget = sameTarget
 MapView.posOf = posOf
 MapView.smoothstep = smoothstep
 
+require("Modules.Map.MapRocks")(MapView)
 require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)

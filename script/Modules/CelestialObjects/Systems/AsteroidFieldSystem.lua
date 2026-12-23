@@ -558,7 +558,7 @@ function AsteroidFieldSystem:getSpawnedEntities()
                 if a then
                     table.insert(result, {
                         entity = entity,
-                        label = "Asteroid " .. idx,
+                        label = AsteroidFieldSystem.rockName(idx),
                         pos = Position(bx + a.px, by + a.py, bz + a.pz),
                         scale = a.scale,
                     })
@@ -762,6 +762,60 @@ local function spawnedOf(beltEntity)
         if field.id == beltEntity.id then return spawned end
     end
     return {}
+end
+
+--- A rock's entry in its field's data by its index (it keeps it), whether or not it is an entity now.
+---@param beltEntity Entity
+---@param index integer
+---@return table|nil rock Nil when the field is gone or the rock was cleared
+function AsteroidFieldSystem.rockOf(beltEntity, index)
+    local beltCmp = Registry:hasEntity(beltEntity) and beltEntity:get(CelestialComponents.AsteroidBeltData)
+    local a = beltCmp and beltCmp:getAsteroidData()[index]
+    return a and not a.cleared and a or nil
+end
+
+--- Where a rock of a field is now (it goes along with the field's planet).
+---@param beltEntity Entity
+---@param index integer
+---@return Position|nil Nil as in `rockOf`
+function AsteroidFieldSystem.rockPosition(beltEntity, index)
+    local a = AsteroidFieldSystem.rockOf(beltEntity, index)
+    if not a then return nil end
+    local x, y, z = AsteroidFieldSystem.originOf(beltEntity)
+    return Position(x + a.px, y + a.py, z + a.pz)
+end
+
+--- The entity a rock of a field is now, while the player is near it.
+---@param beltEntity Entity
+---@param index integer
+---@return Entity|nil
+function AsteroidFieldSystem:rockEntity(beltEntity, index)
+    local entity = spawnedOf(beltEntity)[index]
+    return entity and Registry:hasEntity(entity) and entity or nil
+end
+
+--- What a rock of a field is called.
+---@param index integer
+---@return string
+function AsteroidFieldSystem.rockName(index)
+    return "Asteroid " .. index
+end
+
+--- The planet or moon a ring goes along with; nil for a belt round the star, which stands still.
+---@param beltEntity Entity
+---@return Entity|nil
+function AsteroidFieldSystem.carrierOf(beltEntity)
+    local entity = beltEntity
+    for _ = 1, 4 do
+        local parent = entity:get(CoreComponents.Parent)
+        entity = parent and parent:getParent()
+        if not entity then return nil end
+        if entity:get(CelestialComponents.Planet) or entity:get(CelestialComponents.Moon) then
+            local rb = entity:get(PhysicsComponents.RigidBody)
+            return rb and rb:getRigidBody() and entity or nil
+        end
+    end
+    return nil
 end
 
 --- Clears the rocks of a field whose surface comes within `radius` of `centre` (world): they are

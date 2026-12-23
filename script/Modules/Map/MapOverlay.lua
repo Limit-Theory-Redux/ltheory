@@ -475,6 +475,16 @@ function MapOverlay:drawBodyLabels(alpha)
             order[n] = item
         end
     end
+    -- Of the rocks only the selected one and the one under the cursor are named.
+    for i = 1, 2 do
+        local e = i == 1 and sel or hov
+        if e and e.kind == "asteroid" and not (i == 2 and sel and view.same(sel.entity, e.entity)) then
+            n = n + 1
+            local item = order[n] or {}
+            item[1], item[2] = e, 0
+            order[n] = item
+        end
+    end
     for i = n + 1, #order do order[i] = nil end
     self.bodyOrder = order
     table.sort(order, function(a, b)
@@ -642,6 +652,10 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             local _, closed = GateEntrySystem:describe(e.entity)
             lines[#lines + 1] = closed and { "Crossing", "No: " .. closed, color = C.DownInk }
                 or { "Crossing", "Open: fly through the ring", color = C.UpInk }
+        elseif e.kind == "asteroid" then
+            lines = view:rockLines(e)
+        elseif e.kind == "wreck" or e.kind == "cargo" then
+            lines[#lines + 1] = { "Found", e.kind == "wreck" and "Fly close to salvage it" or "Fly close to take it aboard" }
         elseif e.kind == "field" and (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
             -- An ore field: what it yields, how many rocks, how much of their ore is left.
             lines[#lines + 1] = { "Ore", e.itemName or "Unknown", color = e.color }

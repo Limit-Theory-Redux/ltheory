@@ -221,7 +221,19 @@ The map scans its bodies again when the player's knowledge changes (`Knowledge.v
   field's middle and its extent as a dashed ring on its plane. Selected, the panel gives the ore,
   the rocks counted round it, how much of their ore is left and the extent; the autopilot flies to
   its middle. A field shows once located, like the bodies.
-- **Belts and rings** stay soft bands round their parents.
+- **Belts and rings** are soft bands round their parents, tilted as their rocks lie, and shown once
+  the planet they go round is known. Closing in on one brings its **single rocks** (`MapRocks`), the
+  large ones first and all of them close by. A rock can be hovered, selected, followed (F) and flown
+  to. Its panel names it and tells its radius, and its ore only while the player's prospecting marks
+  it. The wheel over a band closes on the band, and the view then goes along with it.
+  The rocks are drawn and picked from the field's data (`AsteroidBeltDataComponent`): the map makes no
+  entities, and those near the player's ship (`AsteroidFieldSystem`) do not depend on where the map
+  looks. Each frame looks at no more than `MapView.ROCKS_LOOKED` rocks, however many a field holds: of
+  its angular buckets only those in view, in each the largest first. A rock is its field and its index
+  there, so it stays selected while it goes along with its planet, becomes an entity and stops being
+  one; a cleared rock is let go.
+- **Wrecks and drifting cargo** show as contacts, like ships: within contact range of the player's ship
+  (one at a signal's site only once the signal is located), with the other ships' layer.
 - **The player's own ships and stations** (`PlayerAssets`) are drawn in their own colour (`OWN`),
   named where there is room and shown wherever they are. Their panel adds what they do, their
   orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
@@ -341,6 +353,9 @@ again when the map scans its bodies, not every frame.
 | N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md) |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
 
+To a belt's or ring's rock, or a wreck, the autopilot flies to a point beside it
+(`AutoPilotSystem:engagePlace`, doc/script/nav/navigation.md).
+
 The flight strip (bottom right) shows the autopilot's target, or Off, with a button that cancels it,
 and the travel drive's state with a button that engages or stops it. The autopilot's route draws
 over the system: the legs it has left, the part flown, and the target. A click on the map is not a
@@ -365,6 +380,10 @@ layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
 `Map/MapFocusTest` works the map with a mouse and keys of its own: a mark and a point under the cursor
 stay there through the wheel's steps in the three cameras, the wheel closes on a selection, the view goes
 along with a selected ship, and F and the map's opening centre the player's ship.
+
+`Map/MapAsteroidsTest` closes in on a ring and on a belt of 100,000 rocks, checks how many rocks the map
+looks at, selects single ones and flies the ship to them with the autopilot while the planet moves:
+one far from the ship, one near it, one mined empty, one cleared on the way; and to a wreck.
 
 `Map/RealmsMapTest` opens the map in the Realms mode in a Galaxy game with its history, in a system
 with planets governed apart, and checks the realms' legend, filters, rings and panels, and the

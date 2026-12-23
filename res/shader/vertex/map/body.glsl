@@ -1,7 +1,7 @@
 #include common
 #include map_params
 
-/* Stars, planets, moons, stations, ships, gates and ore fields of the map's star system (`Modules/Map/Render/MapRenderer`):
+/* Stars, planets, moons, stations, ships, gates, ore fields, rocks, wrecks and cargo of the map's star system (`Modules/Map/Render/MapRenderer`):
    a unit quad each, instanced by index, its data from the system's texture (texels i*4 .. i*4+3: the
    position relative to the eye and the radius; colour and intensity; kind, smallest size in pixels,
    seed, highlight; the direction to the star). A body is as large as it is on screen, but never
@@ -54,7 +54,8 @@ void main() {
   // A sphere whose centre is at or behind the eye's plane fills the screen: as large as it gets.
   float projected = dist > 0.0 ? pr.w * pixelsPerUnit / dist : mapScreen.y;
   // A glyph grows with its body up to the largest a glyph gets.
-  float glyphMaxPx = 24.0;
+  // (a rock of a belt or ring is drawn as large as it is).
+  float glyphMaxPx = kind.x > 8.5 && kind.x < 9.5 ? mapScreen.y : 24.0;
   float px = sphere ? max(projected, kind.y) : clamp(projected, kind.y, max(kind.y, glyphMaxPx));
   // A sphere is drawn at its smallest size by growing it to that size where it is.
   float radius = max(pr.w, kind.y * dist / pixelsPerUnit);

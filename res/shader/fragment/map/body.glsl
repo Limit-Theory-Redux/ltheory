@@ -99,6 +99,29 @@ void main() {
     vec2 p = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
     float d = abs(p.x) + abs(p.y) - 1.0;
     col = base * (band(d, 0.09) * 1.2 + (1.0 - smoothstep(0.0, 0.35, r)) * 0.9 + exp(-r * r * 1.2) * 0.25);
+  } else if (kind > 10.5) {
+    // Drifting cargo: a crate, its lid across it.
+    vec2 p = abs(q);
+    float box = max(p.x, p.y * 1.25) - 0.9;
+    col = base * (band(box, 0.1) * 1.1 + band(q.y - 0.25, 0.07) * step(p.x, 0.9) * 0.7 + exp(-r * r * 1.4) * 0.25);
+  } else if (kind > 9.5) {
+    // A wreck: a ship's dart broken across, its halves apart.
+    vec2 p = q * vec2(1.0, -1.0);
+    float side = sign(p.x * 0.5 + p.y + 0.05);
+    p -= vec2(0.16, 0.1) * side;
+    float body = max(abs(p.x) * 1.7 + p.y * 0.6 - 0.9, -p.y - 0.75);
+    float gap = 0.12 - abs(q.x * 0.5 - q.y + 0.05);
+    col = base * (1.0 - smoothstep(-0.05, 0.08, max(body, gap))) * 0.95 + base * exp(-r * r * 1.2) * 0.12;
+  } else if (kind > 8.5) {
+    // A rock of a belt or ring: a lump lit from the star's side; a few pixels across, a dot.
+    float a = atan(q.y, q.x) + seed * 6.28;
+    float edge = 0.86 + 0.09 * sin(a * 3.0 + seed * 20.0) + 0.05 * sin(a * 7.0 + seed * 50.0);
+    float inside = 1.0 - smoothstep(edge - 1.5 / max(px, 2.0), edge, r);
+    vec3 up = vec3(q / edge, sqrt(max(1.0 - r * r / (edge * edge), 0.0)));
+    float grain = 0.85 + 0.15 * sin(q.x * 9.0 + seed * 30.0) * sin(q.y * 8.0 + seed * 40.0);
+    float lit = 0.16 + 0.9 * max(dot(up, normalize(vLight)), 0.0);
+    float small = 1.0 - smoothstep(3.0, 7.0, px);
+    col = base * mix(inside * lit * grain, (1.0 - smoothstep(0.4, 1.0, r)) * 0.8, small);
   } else if (kind > 7.5) {
     // An ore field: five rocks of different sizes round its middle, in a faint ring.
     float rocks = 0.0;
