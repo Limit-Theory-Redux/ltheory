@@ -51,6 +51,7 @@ function TerrainRocksTest:check(ok, fmt, ...)
         self.failed = self.failed + 1
         Log.Warn("TerrainRocksTest: FAILED: %s", text)
     end
+    return ok
 end
 
 ---Places the rocks of all the patches that wait for them; returns how many waited at first.
