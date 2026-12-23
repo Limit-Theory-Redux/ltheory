@@ -93,18 +93,19 @@ end
 
 -- ROWS
 
----A checkbox with its label right-aligned to the left of it.
+---A checkbox with its label right-aligned to the left of it (both clickable).
 ---@param labelRight number the label's right edge
 ---@param y number
 ---@param label string
 ---@param toolTip string|nil
 ---@param get fun(): boolean
 ---@param set fun(value: boolean)
----@return MenuWidget[]
+---@return MenuWidget
 local function checkRow(labelRight, y, label, toolTip, get, set)
-    return {
-        UIComponent.MenuLabel { x = labelRight, y = y, h = 40, align = "right", text = label },
-        UIComponent.MenuCheckbox { x = labelRight + 18, y = y, toolTip = toolTip, get = get, set = set },
+    return UIComponent.MenuCheckbox {
+        x = labelRight + 18, y = y,
+        label = label, labelGap = 18,
+        toolTip = toolTip, get = get, set = set,
     }
 end
 
@@ -184,7 +185,7 @@ end
 ---@param label string
 ---@param key string
 ---@param toolTip string
----@return MenuWidget[]
+---@return MenuWidget
 local function speedRow(y, label, key, toolTip)
     return checkRow(972, y, label, toolTip,
         function() return GameState.render[key] == true end,

@@ -1,7 +1,8 @@
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
-local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widget
+local value, makeToolTip, widget, isEnabled, checkHover, fieldBorder =
+    Common.value, Common.makeToolTip, Common.widget, Common.isEnabled, Common.hover, Common.fieldBorder
 
 ---A dropdown: the choice in a field, a dark box with a white triangle at its
 ---right end, and the list below it when open. Only one dropdown's list is open
@@ -34,14 +35,14 @@ local function newDropdown(_, args)
         Gui:setPadding(0, 4)
         Gui:setBackgroundColor(C.panel)
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(C.fieldBorder)
+        Gui:setBorderColor(C.fieldFocus)
         ---@type integer|nil
         local picked
         for i, name in ipairs(selections) do
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
             Gui:setFixedHeight(ROW_H)
-            local hover = Gui:isMouseOver(FocusType.Mouse)
+            local hover = checkHover(true)
             if hover then
                 Gui:setBackgroundColor(C.listHover)
             elseif i == index then
@@ -69,17 +70,17 @@ local function newDropdown(_, args)
     end
 
     return widget(function(self, ctx)
-        local enabled = not args.enabled or args.enabled()
+        local enabled = isEnabled(args.enabled)
         local selections = (value(args.selections) or {}) --[[@as string[] ]]
         local index = args.getIndex()
         local w = args.w
         local open = openDropdown == self
 
         MenuStyle.beginAt(ctx, args.x, args.y, w, H)
-        local hoverField = enabled and Gui:isMouseOver(FocusType.Mouse)
-        Gui:setBackgroundColor(hoverField and C.fieldHover or C.field)
+        local hoverField = checkHover(enabled)
+        Gui:setBackgroundColor((hoverField or open) and C.fieldHover or C.field)
         Gui:setBorderWidth(2)
-        Gui:setBorderColor(C.fieldBorder)
+        Gui:setBorderColor(fieldBorder(enabled, open, hoverField))
         Gui:text(selections[index] or "", MenuStyle.fontOf("light", 26), enabled and C.text or C.disabled)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setMarginEx(10, 0, 0, 0)
@@ -88,7 +89,12 @@ local function newDropdown(_, args)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Stretch)
         Gui:setFixedWidth(38)
         Gui:setBackgroundColor(C.arrowBox)
-        Gui:triangle(enabled and C.arrow or C.disabled, 0, 0, 1, 0, 0.5, 1, false)
+        local arrowColor = (not enabled and C.disabled) or ((open or hoverField) and C.textHover or C.arrow)
+        if open then
+            Gui:triangle(arrowColor, 0, 1, 1, 1, 0.5, 0, false)
+        else
+            Gui:triangle(arrowColor, 0, 0, 1, 0, 0.5, 1, false)
+        end
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:setFixedSize(22, 17)
         Gui:setMarginEx(0, 0, 8, 0)

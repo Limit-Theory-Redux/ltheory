@@ -552,6 +552,7 @@ UICore = {}
 ---@field MenuSegmented fun(args: MenuSegmentedArgs): MenuWidget
 ---@field MenuSidebar fun(args: MenuSidebarArgs): MenuWidget
 ---@field MenuSlider fun(args: MenuSliderArgs): MenuWidget
+---@field MenuTextField fun(args: MenuTextFieldArgs): MenuWidget
 ---@field MenuVersion fun(): MenuWidget
 ---@field Point fun(args: UIComponentRoundShapeConstructor): UIComponentShape|nil
 ---@field ProgressBar UIComponentProgressBarFactory

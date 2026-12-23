@@ -122,15 +122,6 @@ local BUTTON_W, BUTTON_GAP = 200, 24
 -- What the two fields hold (TextEntry keeps the boxes)
 local seedText, pilotName = "", ""
 
----@type TextEntryOptions
-local FIELD_STYLE = {
-    width = FIELD_W - 20,
-    size = 24,
-    family = MenuStyle.font.regular,
-    color = MenuStyle.color.fieldText,
-    selection = MenuStyle.color.selection,
-}
-
 local function rollSeed()
     seedText = seedToText(rng:get64())
 end
@@ -183,41 +174,6 @@ local function startNewGame()
     end
 end
 
----A text field at a row of the panel.
----@param y number
----@param id string
----@param getText fun(): string
----@param setText fun(t: string)
----@param placeholder string|nil
----@return MenuWidget
-local function field(y, id, getText, setText, placeholder)
-    local focused = false
-    local hoverText = false
-    return UIComponent.MenuRaw {
-        x = 305, y = y, w = FIELD_W, h = FIELD_H,
-        fn = function(_ctx)
-            local C = MenuStyle.color
-            local hover = Gui:isMouseOver(FocusType.Mouse) or hoverText
-            Gui:setBackgroundColor(hover and C.fieldHover or C.field)
-            Gui:setBorderWidth(2)
-            Gui:setBorderColor(focused and C.fieldFocus or C.fieldBorder)
-            Gui:beginStackContainer()
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:setMarginEx(10, 0, 0, 0)
-            TextEntry.text(id, getText(), FIELD_STYLE, setText):render()
-            focused = Gui:hasFocus()
-            hoverText = Gui:isMouseOver(FocusType.Mouse)
-            Gui:endContainer()
-            -- Draw placeholder after TextEntry (always a widget) so sibling order stays stable
-            if placeholder then
-                Gui:text(getText() == "" and placeholder or "", MenuStyle.fontOf("regular", FIELD_STYLE.size or 24), C.dim)
-                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                Gui:setMarginEx(11, 0, 0, 0)
-            end
-        end
-    }
-end
-
 NewgameView:addContent(UIComponent.MenuScreen {
     contents = {
         UIComponent.MenuSidebar {
@@ -231,13 +187,16 @@ NewgameView:addContent(UIComponent.MenuScreen {
             x = 432, y = 52, w = PANEL_W, h = PANEL_H,
             contents = {
                 UIComponent.MenuLabel { x = 100, y = 128, h = 40, text = "Pilot Name" },
-                field(128, "newgame:name",
-                    function() return pilotName end,
-                    function(t)
+                UIComponent.MenuTextField {
+                    x = 305, y = 128, w = FIELD_W, h = FIELD_H,
+                    id = "newgame:name",
+                    placeholder = "Enter pilot name",
+                    get = function() return pilotName end,
+                    set = function(t)
                         pilotName = t
                         clearNewGameProblem()
                     end,
-                    "Enter pilot name"),
+                },
                 UIComponent.MenuButton {
                     x = 665, y = 127, w = 150, h = 42, size = 26, uppercase = false, title = "New Name",
                     toolTip = "Picks another name.\nYou can also type your own.",
@@ -263,9 +222,12 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     end
                 },
                 UIComponent.MenuLabel { x = 100, y = 308, h = 40, text = "Universe Seed" },
-                field(308, "newgame:seed",
-                    function() return seedText end,
-                    function(t) seedText = t end),
+                UIComponent.MenuTextField {
+                    x = 305, y = 308, w = FIELD_W, h = FIELD_H,
+                    id = "newgame:seed",
+                    get = function() return seedText end,
+                    set = function(t) seedText = t end,
+                },
                 UIComponent.MenuButton {
                     x = 665, y = 307, w = 150, h = 42, size = 26, uppercase = false, title = "New Seed",
                     toolTip = "Picks a new random seed.\nYou can also type a number, or any text.",

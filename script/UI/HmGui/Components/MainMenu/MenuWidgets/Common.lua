@@ -9,7 +9,51 @@
 ---
 --- Values are read every frame through `get`/`getIndex` functions and changed
 --- through `set`/`setIndex`, so a widget can be made once and kept.
+local CursorManager = require("Input.CursorManager")
+local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+
 local Common = {}
+
+---Evaluate an optional `enabled` predicate (nil means enabled).
+---@param enabled (fun(): boolean)|nil
+---@return boolean
+function Common.isEnabled(enabled)
+    return not enabled or enabled()
+end
+
+---Check whether the current container is hovered while enabled, and request
+---the interaction cursor (`"interact"` by default).
+---@param enabled boolean|nil
+---@param cursor "interact"|"target"|"text"|nil
+---@return boolean
+function Common.hover(enabled, cursor)
+    if enabled == false then
+        return false
+    end
+    if Gui:isMouseOver(FocusType.Mouse) then
+        CursorManager:want(cursor or "interact")
+        return true
+    end
+    return false
+end
+
+---Shared border color for field-style controls (dropdowns, checkboxes,
+---sliders, text fields): disabled < normal < hover < active (focused/open/dragging).
+---@param enabled boolean
+---@param active boolean|nil
+---@param hover boolean|nil
+---@return Color
+function Common.fieldBorder(enabled, active, hover)
+    local C = MenuStyle.color
+    if not enabled then
+        return C.fieldBorderDisabled
+    elseif active then
+        return C.fieldFocus
+    elseif hover then
+        return C.fieldBorderHover
+    end
+    return C.fieldBorder
+end
 
 ---Read a value that may be given as a function.
 ---@overload fun(v: string|(fun(...): string), ...: unknown): string

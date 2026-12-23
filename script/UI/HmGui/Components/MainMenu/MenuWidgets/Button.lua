@@ -2,7 +2,8 @@ local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
-local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widget
+local value, makeToolTip, widget, isEnabled, checkHover =
+    Common.value, Common.makeToolTip, Common.widget, Common.isEnabled, Common.hover
 
 ---@alias MenuButtonArgs { x: number, y: number, w: number, h: number, title: string|(fun(): string), size: number|nil, style: string|(fun(): string|nil)|nil, uppercase: boolean|nil, enabled: (fun(): boolean)|nil, toolTip: string|(fun(): string)|nil, callback: fun() }
 
@@ -13,9 +14,9 @@ local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widg
 local function Button(args)
     local toolTip = makeToolTip(args.toolTip)
     return widget(function(_self, ctx)
-        local enabled = not args.enabled or args.enabled()
+        local enabled = isEnabled(args.enabled)
         MenuStyle.beginAt(ctx, args.x, args.y, args.w, args.h)
-        local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+        local hover = checkHover(enabled)
         local rawStyle = args.style
         ---@type string|nil
         local style
@@ -26,7 +27,16 @@ local function Button(args)
         end
         local go = style == "go"
         local danger = style == "danger"
-        if go then
+        if not enabled then
+            if go then
+                Gui:setBackgroundColor(EdgeStyle.alpha(C.go, 0.35))
+            elseif danger then
+                Gui:setBackgroundColor(EdgeStyle.alpha(C.error, 0.12))
+            else
+                Gui:setBackgroundColor(C.button)
+            end
+            Gui:setBorderColor(C.buttonBorderDisabled)
+        elseif go then
             Gui:setBackgroundColor(hover and C.goHover or C.go)
             Gui:setBorderColor(C.goBorder)
         elseif danger then

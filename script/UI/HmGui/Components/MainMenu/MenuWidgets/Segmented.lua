@@ -1,7 +1,7 @@
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
-local makeToolTip, widget = Common.makeToolTip, Common.widget
+local makeToolTip, widget, checkHover = Common.makeToolTip, Common.widget, Common.hover
 
 ---A row of choices in one field, side by side; the chosen one is filled blue.
 ---Click one to choose it. For a few short choices that all fit (a dropdown
@@ -27,14 +27,15 @@ local function Segmented(args)
         -- follows each, as only the widget under the mouse is hovered
         for i, choice in ipairs(args.choices) do
             MenuStyle.beginAt(ctx, args.x + (i - 1) * cell + 2, args.y + 2, cell - 4, h - 4)
-            local hover = Gui:isMouseOver(FocusType.Mouse)
+            local hover = checkHover(true)
             local active = i == chosen
             if active then
                 Gui:setBackgroundColor(hover and C.fillHover or C.fill)
             elseif hover then
                 Gui:setBackgroundColor(C.fieldHover)
             end
-            Gui:text(choice, MenuStyle.fontOf(active and "medium" or "light", args.size or 23), active and C.ink or C.text)
+            Gui:text(choice, MenuStyle.fontOf(active and "medium" or "light", args.size or 23),
+                active and C.ink or (hover and C.textHover or C.text))
             Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
             Gui:endContainer()
             if toolTip then toolTip:render() end

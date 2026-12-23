@@ -161,6 +161,10 @@ end
 
 ---@type table<string, string>
 local searches = {}
+---@type table<string, boolean>
+local searchFocus = {}
+---@type table<string, boolean>
+local searchCrossHover = {}
 
 ---@class (exact) TextEntrySearchOptions
 ---@field width number pixels
@@ -180,13 +184,19 @@ local searches = {}
 ---@return string
 function TextEntry.search(id, o)
     local value = searches[id] or ""
+    local focused = searchFocus[id] == true
+    local overCrossLast = value ~= "" and searchCrossHover[id] == true
     local c = o.colors
     local crossW = o.height
     Gui:beginStackContainer()
     Gui:setFixedSize(o.width, o.height)
+    local hoverOuter = Gui:isMouseOver(FocusType.Mouse)
+    if hoverOuter and not overCrossLast then
+        CursorManager:want("text")
+    end
     Gui:setBackgroundColor(c.box)
     Gui:setBorderWidth(1)
-    Gui:setBorderColor(value ~= "" and c.edgeOn or c.edge)
+    Gui:setBorderColor((focused or value ~= "") and c.edgeOn or c.edge)
 
     -- The field first, so it keeps its place whatever is drawn after it
     Gui:beginStackContainer()
@@ -194,6 +204,7 @@ function TextEntry.search(id, o)
     Gui:setPaddingEx(o.pad, 0, o.pad, 0)
     TextEntry.text("search:" .. id, value, {
         width = o.width - crossW - o.pad * 2,
+        height = o.height,
         size = o.size,
         color = c.text,
         selection = c.select,
@@ -201,6 +212,10 @@ function TextEntry.search(id, o)
         searches[id] = typed
         if o.onTyped then o.onTyped() end
     end):render()
+    if hoverOuter and not overCrossLast and Input:mouse():isPressed(MouseControl.Left) then
+        Gui:setFocus(true)
+    end
+    searchFocus[id] = Gui:hasFocus()
     Gui:endContainer()
 
     -- The hint, over the empty field (always a widget: "" while typed in)
@@ -216,6 +231,7 @@ function TextEntry.search(id, o)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     if value ~= "" then
         local over = Gui:isMouseOver(FocusType.Mouse)
+        searchCrossHover[id] = over
         if over then CursorManager:want("interact") end
         LineIcon.draw("close", math.floor(o.height * 0.42), over and c.crossOn or c.cross,
             math.max(1.5, o.height / 14))
@@ -223,6 +239,8 @@ function TextEntry.search(id, o)
             searches[id] = ""
             if o.onTyped then o.onTyped() end
         end
+    else
+        searchCrossHover[id] = false
     end
     Gui:endContainer()
 
@@ -241,6 +259,8 @@ end
 ---@param id string
 function TextEntry.clearSearch(id)
     searches[id] = ""
+    searchFocus[id] = false
+    searchCrossHover[id] = false
 end
 
 return TextEntry
