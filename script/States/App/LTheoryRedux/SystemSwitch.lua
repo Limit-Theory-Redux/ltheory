@@ -173,6 +173,8 @@ return function(LimitTheoryRedux)
         job.started, job.holdingSim, job.holdingScene = true, true, true
         GameState:HoldSim("jump")
         GameState:HoldScene("jump")
+        -- A storm the ship left from stays behind at once, not when its system is torn down some frames on.
+        WeatherSystem:clear()
         FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
         UIRouter:setCurrentPage("Jump_Transit")
         self.lane = LaneScene()
