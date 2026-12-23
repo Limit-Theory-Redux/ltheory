@@ -168,6 +168,16 @@ function LawLedgerTest:witnesses()
     reported, silenced = LawLedger.due(watch, law.reportDelayS, alive)
     self:check(#reported == 1 and reported[1].crime == "murder", "a crime with a witness left alive is reported")
     self:check(silenced == 1 and #watch.pending == 0, "a crime whose only witness was killed is never reported")
+    for realm = 7, 8 do
+        for _, owner in ipairs({ "player", "faction:9" }) do
+            LawLedger.witnessed(watch, { owner = owner, realm = realm, crime = "murder", at = 0 }, { 12 }, law.reportDelayS)
+        end
+    end
+    LawLedger.drop(watch, "player", 7)
+    reported = LawLedger.due(watch, law.reportDelayS, alive)
+    local dropped = #reported == 3
+    for _, offence in ipairs(reported) do dropped = dropped and not (offence.owner == "player" and offence.realm == 7) end
+    self:check(dropped, "a realm that lets an offender off forgets what is still to be reported of it, and no more")
 end
 
 function LawLedgerTest:saving()

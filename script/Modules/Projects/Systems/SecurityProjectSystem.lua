@@ -232,8 +232,9 @@ function SecurityProjectSystem:check()
 end
 
 ---Opens a bounty on each offender a realm here wants and that flies a ship here (`LawSystem:wantedHere`),
----funded by the realm with the bounty; moves an open one to the ship the offender flies now; and ends
----those whose offender is no longer wanted here or is gone.
+---funded by the realm with the bounty; tops an open one up as the bounty grows and moves it to the
+---ship the offender flies now; and ends those whose offender is no longer wanted here or is gone. One
+---whose target was just destroyed is left as it is until it has paid.
 ---@param now number
 function SecurityProjectSystem:openWanted(now)
     local LawSystem = require("Modules.Factions.Systems.LawSystem")
@@ -251,10 +252,14 @@ function SecurityProjectSystem:openWanted(now)
         open[key] = nil
         if project then
             local data = ProjectManager:dataOf(project)
-            if data.target.entity ~= wanted.ship.id then
-                data.target.entity = wanted.ship.id
-                data.condition = def.done(data.target)
-                if data.contract then data.contract.entity = wanted.ship.id end
+            if Registry:alive(data.target.entity) then
+                if data.target.entity ~= wanted.ship.id then
+                    data.target.entity = wanted.ship.id
+                    data.condition = def.done(data.target)
+                    if data.contract then data.contract.entity = wanted.ship.id end
+                end
+                local short = math.floor(wanted.bounty) - data.escrow
+                if short > 0 then ProjectManager:fund(project, short) end
             end
         else
             ProjectManager:create({ kind = "Destroy", ownerId = wanted.payer.id, budget = math.floor(wanted.bounty),

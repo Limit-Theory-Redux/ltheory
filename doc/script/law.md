@@ -198,11 +198,13 @@ A bounty is money on an offender's head, paid to those who destroy the ship it f
 
 - **Owner-keyed bounties.** `SecurityProjectSystem` opens a Destroy project for each offender a realm
   here wants (`LawSystem:wantedHere`): the player, a pirate captain, a raiding faction. Its target is
-  the ship the offender flies here: the player's own ship, else the ship of its last reported offence.
-  The realm's leader funds it with the bounty, as far as its credits go. It has no time limit and moves
-  to the offender's new ship when the offender changes ships. It ends, the escrow going back, when the
+  the ship the offender flies here: the player's own ship, else the ship whose offence made it wanted,
+  as long as that lives. The realm's leader funds it with the bounty, as far as its credits go, and tops
+  it up as the bounty grows. It has no time limit and moves to the offender's new ship when the offender
+  changes ships; a target just destroyed stays until its bounty is paid. It ends, the escrow going back, when the
   bounty is paid off, decays or is given up, or when the offender is no longer here. The job board
-  shows it like any bounty, so captains and the player take it.
+  shows it like any bounty, so captains and the player take it; the player isn't shown the one on
+  themself.
 - **Pay by damage share.** Every Destroy project's target, a hotspot attacker's too, has its hits
   counted (`SecurityProjectSystem:sharesOf`): the damage each ship did in the last `shareS` (60 s) before
   the kill. The escrow is split by those shares among the ships that may take it; the player gets a card
@@ -218,13 +220,14 @@ A bounty is money on an offender's head, paid to those who destroy the ship it f
     visits, as a war front's enemy does. A card says "Its hunters have entered the system".
   - When the player jumps away from it, its survivors follow through the same gate `followS` later. In a
     system without the player it waits until the player is seen again (a new offence) or comes back.
-  - A wing lost to the last ship: the next wave musters after `waveIntervalS`.
+  - A wing lost to the last ship: the next wave musters after `waveIntervalS`, also when the player
+    jumps away at once.
   - Until it reaches the player's system, a hunt is a few numbers, checked every `tickS`.
 - **Ending a hunt.** Paying the bounty off (outside the realm, at `payoffFactor`), or its decay below
   `huntedBounty`, calls the wing off: it stops chasing and stays a plain patrol of the realm's, which the
   cleared hunt (L3) no longer turns on the player. The realm also **gives up** once the hunters it lost
-  are worth more (`HunterWaveDefs.worth`) than the bounty it began for. Then it forgives the bounty and
-  calls the wing off.
+  are worth more (`HunterWaveDefs.worth`) than the bounty it began for. Then it forgives the bounty, with
+  the offences its witnesses have yet to report, and calls the wing off.
 
 `Factions/BountyHuntersTest` checks it in a Galaxy game:
 - killing a realm's ships raises the bounty past `huntedBounty`;
