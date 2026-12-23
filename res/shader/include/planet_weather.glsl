@@ -211,12 +211,14 @@ vec3 cloudSlopes(vec3 p, float fine) {
 // strong in some regions and still in others, so no two regions share a wave. Under the still air of the highs between
 // them the clouds close to decks of cells.
 vec4 cloudWinds(vec3 p) {
+  uint salt = 3170u + floatBitsToUint(seed);
   vec3 a = p * 2.1 + 7.7, b = p * 5.3 + 31.3, c = p * 12.1 + 59.9;
   vec3 ca = floor(a), cb = floor(b), cc = floor(c);
-  vec4 broad = gradNoiseDAt(ca, a - ca, 3170u), middle = gradNoiseDAt(cb, b - cb, 3171u);
+  vec4 broad = gradNoiseDAt(ca, a - ca, salt), middle = gradNoiseDAt(cb, b - cb, salt + 1u);
   float blows = smoothstep(-0.3, 0.35, broad.x);
-  vec3 slopes = 0.3 * broad.yzw + 0.13 * blows * middle.yzw
-              + 0.05 * smoothstep(-0.05, 0.4, middle.x) * gradNoiseDAt(cc, c - cc, 3172u).yzw;
+  // (Swept farther by the finer ones, a band of cloud would fold over itself, again and again.)
+  vec3 slopes = 0.3 * broad.yzw + 0.085 * blows * middle.yzw
+              + 0.02 * smoothstep(-0.05, 0.4, middle.x) * gradNoiseDAt(cc, c - cc, salt + 2u).yzw;
   return vec4(cross(p, slopes), blows);
 }
 
