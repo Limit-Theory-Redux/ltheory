@@ -13,6 +13,10 @@ local Component = require("Core.ECS.Component")
 ---@field damageBarrierMult number|nil
 ---@field curseMult number|nil what a Baleful Eye leaves of the ship's gun damage
 ---@field curseUntil number|nil
+---@field gazeMult number|nil what a Gorgon's beams leave of its speed and turning
+---@field gazeUntil number|nil
+---@field jamMult number|nil what a Banshee's wail leaves of its accuracy
+---@field jamUntil number|nil
 ---@field rooted number|nil a Barrow Anchor is down: what it lets through of a hit
 ---@field shieldPatron Entity|nil the flagship whose Hollow Crown lends this ship its shield
 ---@field anchored boolean|nil a gun firing has cut the engines (BeamSystem)

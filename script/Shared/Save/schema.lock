@@ -1,7 +1,7 @@
 {
-  "schema": 38,
+  "schema": 39,
   "functions": {
-    "Modules/Constructs/Managers/PlayerFleet.lua:PlayerFleet:restore": "bacf81dd754f3b32",
+    "Modules/Constructs/Managers/PlayerFleet.lua:PlayerFleet:restore": "fd7e99ff7d59546f",
     "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "1aae443f59ab9afc",
     "Modules/Economy/Managers/BountyBoard.lua:BountyBoard:restore": "45be2ecca5740f87",
     "Modules/Economy/Managers/BountyBoard.lua:BountyBoard:snapshot": "4fbbae69fb6f6530",

@@ -3168,4 +3168,52 @@ volume = 120
 price = 26000
 description = "Straps on the inside, lock on the outside."
 
-# The next free item id: 361
+[[item]]
+id = 361
+name = "Wisp Hull"
+group = "Ship Hull"
+mass = 12000
+volume = 15600.0
+price = 43165
+
+[[item]]
+id = 362
+name = "Banshee Hull"
+group = "Ship Hull"
+mass = 30000
+volume = 39000.0
+price = 57240
+
+[[item]]
+id = 363
+name = "Gargoyle Hull"
+group = "Ship Hull"
+mass = 34000
+volume = 44200.0
+price = 51795
+
+[[item]]
+id = 364
+name = "Gorgon Hull"
+group = "Ship Hull"
+mass = 98000
+volume = 127400.0
+price = 158800
+
+[[item]]
+id = 365
+name = "Selkie Hull"
+group = "Ship Hull"
+mass = 82000
+volume = 106600.0
+price = 136280
+
+[[item]]
+id = 366
+name = "Chimera Hull"
+group = "Ship Hull"
+mass = 96000
+volume = 124800.0
+price = 170555
+
+# The next free item id: 367

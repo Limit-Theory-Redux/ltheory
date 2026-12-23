@@ -281,10 +281,10 @@ local function buildCampaignSave(iter)
         credits = 1245800 + n * 1000,
         ship = "Valiant Frigate",
         gameVersion = "0.7.1",
-        schema = 38,
+        schema = 39,
     }
     local state = {
-        schema = 38,
+        schema = 39,
         game = {
             scenario = "standard",
             seed = { hi = 123456, lo = 789012 },

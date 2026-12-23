@@ -211,6 +211,7 @@ Enums.Weapon = {
     MountSide = {
         Port = "port",
         Starboard = "starboard",
+        Center = "center", -- a lone mount on the centreline
     },
     MountSurfaceBand = {
         Top = "top",

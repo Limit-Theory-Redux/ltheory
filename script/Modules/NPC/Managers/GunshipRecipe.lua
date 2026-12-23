@@ -117,6 +117,12 @@ local HULL_ARCHETYPE_BY_ID = {
     [14] = "minotaur",
     [15] = "bakunawa",
     [16] = "jormungandr",
+    [17] = "wisp",
+    [18] = "banshee",
+    [19] = "gargoyle",
+    [20] = "gorgon",
+    [21] = "selkie",
+    [22] = "chimera",
 }
 
 --- What a gunship is built to: its durability, and what picks its look.

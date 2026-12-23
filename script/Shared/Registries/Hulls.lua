@@ -10,6 +10,7 @@ local Copy = require("Shared.Copy")
 ---@field private byName table<string, HullDefinition>
 ---@field private byItem table<integer, HullDefinition>
 ---@field private all HullDefinition[]
+---@field mountsOf fun(socket: HullSocketSpec): integer
 ---@field mountCount fun(def: HullDefinition): integer
 ---@field describe fun(def: HullDefinition): string
 local Hulls = {}
@@ -34,6 +35,7 @@ Hulls.all = {}
 ---@field mountRole string
 ---@field z? number
 ---@field xFactor? number
+---@field centre? boolean one mount on the centreline in place of a pair
 
 --- A hull as `HullDefs.lua` writes it.
 ---@class (exact) HullSpec
@@ -55,6 +57,7 @@ Hulls.all = {}
 ---@field bonuses? table<string, number> built-in role multipliers (miningRate, scanRange, warpSpool, etc.)
 ---@field lanceFrame? boolean the hull can anchor and power a Lunar Lance (tool kind "moon")
 ---@field planetFrame? boolean the hull can anchor and power a Planetary Lance (tool kind "planet")
+---@field traits? FittingDefinition[] what the hull itself does; with more than one, the ship runs one at a time, chosen at a station
 
 --- A registered hull.
 ---@class (exact) HullDefinition: HullSpec
@@ -96,6 +99,7 @@ function Hulls:add(def)
         bonuses = def.bonuses,
         lanceFrame = def.lanceFrame,
         planetFrame = def.planetFrame,
+        traits = def.traits,
     }
     self.byId[hull.id] = hull
     self.byName[hull.name] = hull
@@ -129,11 +133,20 @@ function Hulls:getAll()
     return self.all
 end
 
---- How many mounts a hull has: every socket is a mirrored pair, so two each.
+--- How many mounts a socket makes: a mirrored pair, or one on the centreline.
+---@param socket HullSocketSpec
+---@return integer
+function Hulls.mountsOf(socket)
+    return socket.centre and 1 or 2
+end
+
+--- How many mounts a hull has.
 ---@param def HullDefinition
 ---@return integer
 function Hulls.mountCount(def)
-    return #def.sockets * 2
+    local count = 0
+    for _, socket in ipairs(def.sockets) do count = count + Hulls.mountsOf(socket) end
+    return count
 end
 
 --- A hull in one line, for a shipyard's list.
@@ -144,7 +157,7 @@ function Hulls.describe(def)
     local sizes = {}
     for _, socket in ipairs(def.sockets) do
         local size = tostring(socket.mountSizeClass):upper()
-        sizes[size] = (sizes[size] or 0) + 2
+        sizes[size] = (sizes[size] or 0) + Hulls.mountsOf(socket)
     end
     ---@type string[]
     local parts = {}

@@ -106,6 +106,17 @@ function Meridian:fireFitting(index, ref)
     end
 end
 
+--- Rig the ship for another of its hull's roles (a Chimera, docked).
+---@param role integer which of the hull's traits
+function Meridian:setShipRole(role)
+    local ship = PlayerFleet:active()
+    local loadout = self.playerShip and self.playerShip:isValid() and self.playerShip:get(ConstructComponents.Loadout)
+    if not ship or not loadout then return end
+    ship.role = role
+    loadout.trait = PlayerFleet.traitOf(ship)
+    require("Modules.Constructs.Systems.ShipFittingSystem"):apply(self.playerShip)
+end
+
 --- What the fit changes beyond the ship's own components: the hold's
 --- capacity, which lives with the player, not the hull.
 function Meridian:applyFitToShip()

@@ -57,7 +57,7 @@ local fittingClass = Class("FittingDefinition")
 ---@field rank integer|nil faction gear: the rank that awards it, 1..4
 ---@field pattern string|nil a Mk II pattern: the fitting it is reverse-engineered from
 ---@field keystone boolean|nil true for Large/Capital Keystone (K) capstone modules
----@field Slot { Weapon: string, Module: string, Auxiliary: string, Keystone: string }
+---@field Slot { Weapon: string, Module: string, Auxiliary: string, Keystone: string, Hull: string }
 ---@field Stat table<string, string>
 ---@field STATS FittingStatDescriptor[]
 ---@field ABILITIES table<string, FittingAbilityDescriptor>
@@ -72,6 +72,7 @@ FittingDefinition.Slot = {
     Module    = "module",    -- a hull's standard module slot
     Auxiliary = "auxiliary", -- a hull's dedicated Auxiliary (A) slot
     Keystone  = "keystone",  -- a Capital hull's dedicated Keystone (K) core slot
+    Hull      = "hull",      -- in no slot: what a hull does by itself (hulls.toml `traits`)
 }
 
 --- The stats a module can change. `add` is summed over the fit, `scale`
@@ -119,6 +120,8 @@ FittingDefinition.Stat = {
     Covenant = "covenant",             -- add: share of the cargo sent home when the ship is lost
     RiftSight = "riftSight",           -- add: above 0, reads rifts closely and charts them from further off
     ShroudedHold = "shroudedHold",     -- add: above 0, Raw Remnant aboard doesn't crumble in gravity
+    Screen = "screen",                 -- add: above 0, a ship nearly at rest shoots down missiles for those around it
+    Gaze = "gaze",                     -- add: share of its speed and turning a ship held in the beams can lose
     FleetAura = "fleetAura",           -- add: passive combat bonus aura for nearby player fleet (0..0.5)
 }
 
@@ -156,8 +159,9 @@ function FittingDefinition.new(args)
     assert(args.itemName, "fitting '" .. args.name .. "' needs the item it is")
     local s = args.slot
     assert(s == FittingDefinition.Slot.Weapon or s == FittingDefinition.Slot.Module
-        or s == FittingDefinition.Slot.Auxiliary or s == FittingDefinition.Slot.Keystone,
-        "fitting '" .. args.name .. "' needs a slot of 'weapon', 'module', 'auxiliary', or 'keystone'")
+        or s == FittingDefinition.Slot.Auxiliary or s == FittingDefinition.Slot.Keystone
+        or s == FittingDefinition.Slot.Hull,
+        "fitting '" .. args.name .. "' needs a slot of 'weapon', 'module', 'auxiliary', 'keystone', or 'hull'")
     ---@class (exact) FittingDefinition
     local self = setmetatable({}, fittingClass)
     self.id = args.id
@@ -245,6 +249,7 @@ FittingDefinition.STATS = {
     { key = "salvageHull",       label = "Hull per Salvage",        percent = true },
     { key = "killShield",        label = "Shield per Kill",         percent = true },
     { key = "warhorn",           label = "Allied Tracking on Kill", percent = true },
+    { key = "gaze",              label = "Beam Slow, at Most",      percent = true },
     { key = "covenant",          label = "Cargo Saved on Loss",     percent = true },
 }
 
@@ -410,6 +415,24 @@ FittingDefinition.ABILITIES = {
             return string.format("burns ore for %d%% of hull and a full capacitor", math.floor((a.magnitude or 0) * 100 + 0.5))
         end,
     },
+    wail = {
+        name = "Keening Array",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("-%d%% enemy accuracy within 60 km for %gs",
+                math.floor((a.magnitude or 0.5) * 100 + 0.5), a.duration or 0)
+        end,
+    },
+    mend = {
+        name = "Repair Gantry",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("repairs %d%% of hull, on this ship and friends within 30 km",
+                math.floor((a.magnitude or 0.2) * 100 + 0.5))
+        end,
+    },
     falseFace = {
         name = "Falseface Beacon",
         ---@param a { magnitude?: number, duration?: number }
@@ -492,7 +515,7 @@ end
 --- Stats that are on or off (`FittingDefinition.Stat`)
 ---@type table<string, boolean>
 local SWITCHES = { mournveil = true, shieldLoan = true, vow = true, lastStand = true, crowsight = true,
-    warpscent = true, dread = true, ledger = true, hush = true, riftSight = true, shroudedHold = true }
+    warpscent = true, dread = true, ledger = true, hush = true, riftSight = true, shroudedHold = true, screen = true }
 
 --- What this fitting does, one line per attribute, for tooltips and the
 --- refit screen: its stat changes (a scale as a percentage), the ability

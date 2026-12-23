@@ -455,6 +455,7 @@
 ---@class (exact) EnumsWeaponMountSide
 ---@field Port "port"
 ---@field Starboard "starboard"
+---@field Center "center"
 
 ---@class (exact) EnumsWeaponMountSurfaceBand
 ---@field Top "top"

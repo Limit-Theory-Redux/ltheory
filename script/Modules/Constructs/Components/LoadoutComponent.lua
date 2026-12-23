@@ -15,6 +15,7 @@ local Fittings = require("Shared.Registries.Fittings")
 ---@field auxiliarySlots integer
 ---@field keystones table<integer, integer> keystone slot -> fitting id
 ---@field keystoneSlots integer
+---@field trait FittingDefinition|nil what the hull itself does (Hulls `traits`)
 ---@field stats table<string, number>
 ---@field base table<string, number>|nil
 ---@field baseCargoMass number|nil
@@ -217,7 +218,8 @@ function LoadoutComponent:listAll()
     return all
 end
 
---- The modules, auxiliaries, and keystones that do something on command.
+--- The modules, auxiliaries, and keystones that do something on command, then
+--- the hull itself.
 ---@return FittedModule[]
 function LoadoutComponent:listAbilities()
     ---@type FittedModule[]
@@ -231,6 +233,7 @@ function LoadoutComponent:listAbilities()
     for _, row in ipairs(self:listKeystones()) do
         if row.fitting:isActive() then rows[#rows + 1] = row end
     end
+    if self.trait and self.trait:isActive() then rows[#rows + 1] = { slot = 1, fitting = self.trait } end
     return rows
 end
 

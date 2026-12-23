@@ -38,6 +38,7 @@ local ShipFittingSystem = require("Modules.Constructs.Systems.ShipFittingSystem"
 ---@field nextId integer the id the next commissioned ship gets
 ---@field activeId integer|nil the ship being flown
 ---@field hullOf fun(ship: PlayerShip|nil): HullDefinition|nil
+---@field traitOf fun(ship: PlayerShip|nil): FittingDefinition|nil
 ---@field fittingCount fun(ship: PlayerShip|LoadoutComponent|nil): integer
 ---@field fittingIds fun(ship: PlayerShip|LoadoutComponent|nil): integer[]
 ---@field recordMountSizes fun(ship: PlayerShip, entity: Entity)
@@ -64,6 +65,7 @@ local PlayerFleet = {
 ---@field keystones table<integer, integer>|nil keystone slot -> fitting id
 ---@field pendingWeapons table<string, integer>|nil
 ---@field lastStandSpent boolean|nil its Deathless Bulkhead has gone since it last docked
+---@field role integer|nil which of its hull's traits it runs, when there is a choice
 ---@field actionBar table<integer, string>|nil the ability bar: key -> ref (ActionBar)
 
 ------------------------------------------------------------------------------
@@ -124,6 +126,14 @@ end
 ---@return HullDefinition|nil
 function PlayerFleet.hullOf(ship)
     return ship and Hulls:get(ship.hullId) or nil
+end
+
+--- What a ship's hull does by itself: the one it has, or the role it runs.
+---@param ship PlayerShip|nil
+---@return FittingDefinition|nil
+function PlayerFleet.traitOf(ship)
+    local hull = PlayerFleet.hullOf(ship)
+    return ship and hull and hull.traits and (hull.traits[ship.role or 1] or hull.traits[1]) or nil
 end
 
 --- Every ship, by id.
@@ -373,6 +383,7 @@ function PlayerFleet:restore(entity, turrets, spare)
     loadout:setKeystoneSlots(keystoneSlots)
     -- What size of module the hull takes (S, M, L, C)
     loadout.hullClass = hull and hull.class or nil
+    loadout.trait = PlayerFleet.traitOf(ship)
     local targetable = entity:get(ConstructComponents.Targetable)
     if targetable then
         targetable:setSizeClass(HullSizeClass.forHull(hull))
@@ -519,7 +530,7 @@ function PlayerFleet.describe(ship)
     if hull and hull.sockets then
         for _, socket in ipairs(hull.sockets) do
             local size = tostring(socket.mountSizeClass):upper()
-            slots[size] = (slots[size] or 0) + 2
+            slots[size] = (slots[size] or 0) + Hulls.mountsOf(socket)
         end
     end
     for mountId in pairs(ship.weapons or {}) do

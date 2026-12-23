@@ -105,7 +105,11 @@ function ShipFittingSystem:computeStats(ship, parts)
     local addPos = {} ---@type table<string, number[]>
     local scalePos = {} ---@type table<string, number[]>
 
-    local fitted = parts or loadout:listAll()
+    ---@type FittingDefinition[]
+    local fitted = {}
+    for i, def in ipairs(parts or loadout:listAll()) do fitted[i] = def end
+    -- What the hull does by itself goes with whatever is fitted
+    if loadout.trait then fitted[#fitted + 1] = loadout.trait end
     for _, def in ipairs(fitted) do
         local addEffects = def.effects and def.effects.add
         if addEffects then

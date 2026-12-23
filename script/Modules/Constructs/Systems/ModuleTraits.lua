@@ -27,8 +27,11 @@ local Units = require("Shared.Units")
 ---@field WARHORN_REACH number
 ---@field WARHORN_TIME number
 ---@field HISTORY integer
+---@field GAZE_TIME number
+---@field GAZE_LINGER number
 ---@field incoming fun(target: Entity, damage: number, classKey: string|nil): number
 ---@field struck fun(target: Entity, source: Entity|nil, damage: number)
+---@field gaze fun(target: Entity, source: Entity|nil, held: number)
 ---@field thrustScale fun(ship: Entity, depth: number): number
 ---@field onKill fun(ship: Entity, game: Meridian)
 ---@field onSalvage fun(ship: Entity, units: integer)
@@ -53,6 +56,10 @@ ModuleTraits.WARHORN_REACH = Units.km(30)
 ModuleTraits.WARHORN_TIME = 12
 --- Overdue Clock: how many seconds back the ship's state is remembered.
 ModuleTraits.HISTORY = 12
+--- A Gorgon's stare: how long in the beams takes everything it can, and how
+--- long a ship stays slowed once out of them.
+ModuleTraits.GAZE_TIME = 3
+ModuleTraits.GAZE_LINGER = 3
 
 ---@param ship Entity|nil
 ---@return LoadoutComponent|nil
@@ -164,6 +171,22 @@ function ModuleTraits.struck(target, source, damage)
     local targetable = target:get(ConstructComponents.Targetable)
     CombatLog:report(target, targetable and targetable:getTeam() or nil, source, back, hull, health:isDestroyed(),
         nil, "Thornward")
+end
+
+--- A Gorgon's beams: the longer they hold a ship, the less it can fly or turn.
+---@param target Entity
+---@param source Entity|nil
+---@param held number seconds of beam this hit stands for
+function ModuleTraits.gaze(target, source, held)
+    local loadout = loadoutOf(source)
+    local most = loadout and loadout:getStat("gaze", 0) or 0
+    if most <= 0 or held <= 0 or source == target then return end
+    local flight = target.get and target:get(ConstructComponents.ShipFlightControl)
+    if not flight then return end
+    local now = Engine:getTime()
+    local left = flight.gazeMult and now <= (flight.gazeUntil or 0) and flight.gazeMult or 1
+    flight.gazeMult = math.max(1 - most, left - most * held / ModuleTraits.GAZE_TIME)
+    flight.gazeUntil = now + ModuleTraits.GAZE_LINGER
 end
 
 --- What a ship's own passive modules make of its thrust this moment.

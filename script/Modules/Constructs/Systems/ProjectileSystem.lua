@@ -8,6 +8,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
 local ModuleTraits = require("Modules.Constructs.Systems.ModuleTraits")
+local Units = require("Shared.Units")
 local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
 local WeaponClassData = require("Shared.Data.WeaponClassData")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
@@ -75,6 +76,7 @@ end
 ---@field mountCount integer
 ---@field rangeGU number
 ---@field cooldowns number[]
+---@field vigil boolean|nil a Gargoyle nearly at rest: it shoots down what is meant for others too
 ---@field _pdGen integer
 
 ---@class (exact) ProjectileContact
@@ -149,6 +151,11 @@ end)
 local EPSILON = 0.000001
 local PD_RANGE_GU = 2.8 -- 28 km flak point-defense screen envelope
 local PD_COOLDOWN = 1.6 -- seconds between intercept attempts per flak mount
+-- A Gargoyle nearly at rest (`screen`): further, faster and surer, and for its friends
+local VIGIL_RANGE_GU = Units.km(45)
+local VIGIL_SPEED = Units.km(1.5) -- a second; any faster and it is only a ship with flak
+local VIGIL_COOLDOWN = 0.8
+local VIGIL_CHANCE = 0.85
 local PD_INTERCEPT_CHANCE = 0.45 -- per ready flak mount attempt against guided ordnance
 
 ProjectileSystem.PD_CONFIG = {
@@ -746,6 +753,33 @@ local function resolveMountWeapon(battery, mountIndex, mount)
     return WeaponRegistry:resolveIdentity(weaponId, weaponRef)
 end
 
+--- Whether a ship is a Gargoyle standing watch: nearly at rest, its guns free
+--- for whatever is thrown at the ships around it.
+---@param ship Entity
+---@return boolean
+local function keepsVigil(ship)
+    local loadout = ship.get and ship:get(getConstructComponents().Loadout)
+    if not loadout or loadout:getStat("screen", 0) <= 0 then return false end
+    local rigid = ship:get(PhysicsComponents.RigidBody)
+    local body = rigid and rigid:getRigidBody()
+    if not body then return false end
+    local v = body:getVelocity()
+    return v.x * v.x + v.y * v.y + v.z * v.z <= VIGIL_SPEED * VIGIL_SPEED
+end
+
+--- Whether a missile is this ship's business: flown at it, or by an enemy of it.
+---@param def PointDefenseDefender
+---@param record WeaponProjectile
+---@return boolean
+local function guardsAgainst(def, record)
+    if record._tgtKey == def.key then return true end
+    local Targetable = getConstructComponents().Targetable
+    local mine = def.entity and def.entity:get(Targetable)
+    local source = record.sourceShip
+    local theirs = source and source.isValid and source:isValid() and source:get(Targetable)
+    return mine ~= nil and theirs and require("Modules.NPC.Factions").isHostile(mine:getTeam(), theirs:getTeam()) or false
+end
+
 ---Indexes active `antiSwarm` (point-defense) mounts per living ship battery.
 ---@param batteries WeaponBattery[]|nil
 function ProjectileSystem:refreshPointDefense(batteries)
@@ -804,7 +838,8 @@ function ProjectileSystem:refreshPointDefense(batteries)
                         local key = entityKey(ship)
                         if key ~= nil then
                             local def = defenders[key]
-                            local rangeGU = maxRangeGU > 0 and maxRangeGU or PD_RANGE_GU
+                            local vigil = keepsVigil(ship)
+                            local rangeGU = vigil and VIGIL_RANGE_GU or maxRangeGU > 0 and maxRangeGU or PD_RANGE_GU
                             if not def then
                                 local cds = cooldowns[key]
                                 if not cds then
@@ -821,6 +856,7 @@ function ProjectileSystem:refreshPointDefense(batteries)
                                     mountCount = mountCount,
                                     rangeGU = rangeGU,
                                     cooldowns = cds,
+                                    vigil = vigil,
                                     _pdGen = gen,
                                 }
                                 defenders[key] = def
@@ -835,6 +871,7 @@ function ProjectileSystem:refreshPointDefense(batteries)
                                 def.entity = ship
                                 def.mountCount = mountCount
                                 def.rangeGU = rangeGU
+                                def.vigil = vigil
                                 if def._pdGen ~= gen then
                                     def._pdGen = gen
                                     nextCount = nextCount + 1
@@ -1138,7 +1175,24 @@ function ProjectileSystem:runPointDefense(dt)
             ---@type PointDefenseDefender|nil
             local chosenDef = nil
 
-            if tgtKey ~= nil and tgtKey ~= srcKey and defenders[tgtKey] then
+            -- A Gargoyle on watch first, if one has a gun ready
+            for di = 1, defCount do
+                local def = defList[di]
+                if def.vigil and def.key ~= srcKey and guardsAgainst(def, record) then
+                    local ready = false
+                    for m = 1, def.mountCount do ready = ready or def.cooldowns[m] <= 0 end
+                    local dPos = ready and defenderKinematics(def.entity, byId) or nil
+                    if dPos then
+                        local dx, dy, dz = sx - dPos.x, sy - dPos.y, sz - dPos.z
+                        if dx * dx + dy * dy + dz * dz <= def.rangeGU * def.rangeGU then
+                            chosenDef = def
+                            break
+                        end
+                    end
+                end
+            end
+
+            if not chosenDef and tgtKey ~= nil and tgtKey ~= srcKey and defenders[tgtKey] then
                 local def = defenders[tgtKey]
                 local dPos, dRad = defenderKinematics(def.entity, byId)
                 if dPos then
@@ -1148,11 +1202,12 @@ function ProjectileSystem:runPointDefense(dt)
                         chosenDef = def
                     end
                 end
-            else
+            elseif not chosenDef then
                 local bestDistSq = math.huge
                 for di = 1, defCount do
                     local def = defList[di]
-                    if def.key ~= srcKey then
+                    -- (one on watch has had its say above)
+                    if def.key ~= srcKey and not def.vigil then
                         local dPos, dRad = defenderKinematics(def.entity, byId)
                         if dPos then
                             local dx, dy, dz = sx - dPos.x, sy - dPos.y, sz - dPos.z
@@ -1178,8 +1233,8 @@ function ProjectileSystem:runPointDefense(dt)
                 end
                 if readyIdx then
                     record._pdChecked = true
-                    cds[readyIdx] = PD_COOLDOWN
-                    if math.random() < PD_INTERCEPT_CHANCE then
+                    cds[readyIdx] = chosenDef.vigil and VIGIL_COOLDOWN or PD_COOLDOWN
+                    if math.random() < (chosenDef.vigil and VIGIL_CHANCE or PD_INTERCEPT_CHANCE) then
                         interceptCount = interceptCount + 1
                         interceptRecords[interceptCount] = record
                         interceptX[interceptCount] = sx

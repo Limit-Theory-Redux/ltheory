@@ -163,6 +163,7 @@ local function applySteering(shipEntity, rb, pitch, yaw, roll, dt, rateScale)
     local hullScale = hullTurnScale(shipEntity)
     local _, cargoTurnMult = cargoWeightScale(shipEntity)
     local maxRate = (cfg.maxTurnRate or 1.8) * hullScale * cargoTurnMult * (rateScale or 1)
+        * FlightModifierHelper.gaze(shipEntity)
     local rollRate = maxRate * (cfg.rollRateShare or 0.6)
     local gain = cfg.turnRateGain or 6.0
     local step = math.max(dt or 0, 1e-4)

@@ -3,7 +3,7 @@
     1. HullSizeClass shared resolver maps S/M/L/C (case-insensitive) and full
        names to Enums.Target.SizeClass values, with safe Medium (or custom)
        fallbacks for nil/unknown inputs.
-    2. All 16 flyable hulls in res/data/hulls.toml synchronize Targetable
+    2. All 22 flyable hulls in res/data/hulls.toml synchronize Targetable
        sizeClass via PlayerFleet:restore, match LoadoutComponent.hullClass,
        and produce matching PoiIcons.shipKind icons.
     3. Starter Harpy resolves to "small", hull swaps update existing Targetable
@@ -113,12 +113,12 @@ do
 end
 
 --------------------------------------------------------------------------------
--- 2. All 16 hulls in res/data/hulls.toml: PlayerFleet:restore + PoiIcons
+-- 2. All 22 hulls in res/data/hulls.toml: PlayerFleet:restore + PoiIcons
 --------------------------------------------------------------------------------
-print("Test 2: All 16 hulls sync Targetable sizeClass and PoiIcons.shipKind")
+print("Test 2: All 22 hulls sync Targetable sizeClass and PoiIcons.shipKind")
 do
     local allHulls = Hulls:getAll()
-    check(#allHulls == 16, string.format("hulls.toml defines 16 flyable hulls (got %d)", #allHulls))
+    check(#allHulls == 22, string.format("hulls.toml defines 22 flyable hulls (got %d)", #allHulls))
 
     -- Starter Harpy
     PlayerFleet:reset("Harpy")

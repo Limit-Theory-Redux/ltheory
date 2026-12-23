@@ -646,5 +646,54 @@ do
     end
 end
 
+--------------------------------------------------------------------------------
+-- Test 4: a Gargoyle at rest shoots down what is fired at its friends
+--------------------------------------------------------------------------------
+print("Test 4: Gargoyle on watch")
+do
+    ProjectileSystem:clear()
+    Registry:clear()
+    local Factions = require("Modules.NPC.Factions")
+    local origRandom = math.random
+    rawset(math, "random", function() return 0.80 end) -- more than plain flak manages
+
+    local guardBat, guard = makeArmedShip("Guard", 0, 0, 0, { flakDef })
+    local friendBat, friend = makeArmedShip("Friend", 3.5, 0, 0, { flakDef })
+    local foeBat, foe = makeArmedShip("Foe", 8, 0, 0, { plasmaDef })
+    for entity, team in pairs({ [guard] = Factions.Security, [friend] = Factions.Security, [foe] = Factions.Pirate }) do
+        assert(entity:get(ConstructComponents.Targetable)):setTeam(team)
+    end
+    local loadout = assert(guard:add(ConstructComponents.Loadout(0, 0, 0)))
+    local batteries = { guardBat, friendBat, foeBat }
+
+    --- One missile from `from` at `to`, passing 40 km from the guard: whether it is shot down.
+    ---@param from Entity
+    ---@param battery WeaponBattery
+    ---@param to Entity
+    ---@return boolean
+    local function shotDown(from, battery, to)
+        ProjectileSystem:clear()
+        local torp = ProjectileSystem:newShot({ source = from, sourceShip = from, targetEntity = to,
+            position = Position(4, 0, 0), velocity = Vec3f(-1, 0, 0), damage = 374, lifetime = 5.0, weaponId = torpId })
+        ProjectileSystem:launch(battery, torp)
+        ProjectileSystem:refreshContacts(batteries)
+        ProjectileSystem:refreshPointDefense(batteries)
+        return ProjectileSystem:runPointDefense(0.05) == 1
+    end
+    check(not shotDown(foe, foeBat, friend), "a plain ship leaves it to the friend's own flak, which misses")
+    loadout:setStats({ screen = 1 })
+    check(shotDown(foe, foeBat, friend), "a Gargoyle at rest shoots it down from 40 km")
+    check(not shotDown(friend, friendBat, foe), "but not a friend's own missile")
+    local v = assert(assert(guard:get(PhysicsComponents.RigidBody)):getRigidBody()):getVelocity()
+    v.x = 0.5
+    check(not shotDown(foe, foeBat, friend), "nor anything while it is moving")
+
+    ProjectileSystem:clear()
+    rawset(math, "random", origRandom)
+    for _, e in ipairs({ guard, friend, foe }) do
+        Registry:destroyEntity(e, Registry.DESTROY_MODE.DESTROY_CHILDREN)
+    end
+end
+
 print(string.format("\ntest-projectile-pd-pooling: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

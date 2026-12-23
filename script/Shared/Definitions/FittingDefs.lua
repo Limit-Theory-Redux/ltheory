@@ -6,6 +6,7 @@ require("Shared.Definitions.ItemDefs")
 local Items = require("Shared.Registries.Items")
 local Toml = require("Shared.Data.Toml")
 local Fields = require("Shared.Data.Fields")
+local EffectFields = require("Shared.Data.EffectFields")
 
 -- What a ship can be fitted with: the weapons that go in its mounts and the
 -- modules that go in its slots. Every one of them is an item you buy or make
@@ -22,7 +23,6 @@ local Fields = require("Shared.Data.Fields")
 -- `ability` when they do something on command.
 
 local Slot = FittingDefinition.Slot
-local Stat = FittingDefinition.Stat
 local Weapon = Enums.Weapon
 local Size = Weapon.MountSizeClass
 
@@ -34,33 +34,6 @@ local CLASSES = { S = true, M = true, L = true, C = true }
 local TOOL_KINDS = { mining = true, moon = true, planet = true, salvage = true, scoop = true, collector = true, carve = true,
     harrow = true }
 local TOOL_FIELDS = { "kind", "cycle", "units", "wake" }
-local EFFECTS_FIELDS = { "add", "scale" }
-local ABILITY_FIELDS = { "key", "cooldown", "duration", "magnitude" }
-
--- The stats a module may name, as their values in FittingDefinition.Stat
----@type table<string, boolean>
-local STATS = {}
-for _, value in pairs(Stat) do STATS[value] = true end
-
---- A module's `effects.add` or `effects.scale`, checked.
----@param f Fields
----@param effects Fields the TOML's `effects`
----@param kind string "add" or "scale"
----@return table<string, number>|nil by FittingDefinition.Stat
-local function statTable(f, effects, kind)
-    local out = effects:optNumMap(kind)
-    if out == nil then return nil end
-    for stat in pairs(out) do
-        if not STATS[stat] then
-            ---@type string[]
-            local names = {}
-            for name in pairs(STATS) do names[#names + 1] = name end
-            table.sort(names)
-            f:fail("effects.%s names no stat '%s' (stats: %s)", kind, tostring(stat), table.concat(names, ", "))
-        end
-    end
-    return out
-end
 
 local file = Toml.load("modules.toml")
 if type(file.module) ~= "table" or #file.module == 0 then
@@ -144,19 +117,8 @@ for _, f in ipairs(Fields.of(file, "modules.toml"):subList("module", "module", F
             f:fail("a keystone module must be class 'C' (Capital-only)")
         end
         def.keystone = f:optBool("keystone")
-        local effects = f:optSub("effects", EFFECTS_FIELDS)
-        if effects then
-            def.effects = { add = statTable(f, effects, "add"), scale = statTable(f, effects, "scale") }
-        end
-        local ability = f:optSub("ability", ABILITY_FIELDS)
-        if ability then
-            def.ability = {
-                key = ability:str("key"),
-                cooldown = ability:num("cooldown", 0),
-                duration = ability:optNum("duration"),
-                magnitude = ability:optNum("magnitude"),
-            }
-        end
+        def.effects = EffectFields.effects(f)
+        def.ability = EffectFields.ability(f)
     end
     Fittings:add(FittingDefinition(def), item.id)
 end

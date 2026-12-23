@@ -5,6 +5,8 @@ local ConstructComponents = require("Modules.Constructs.Components")
 ---
 --- Allocation-free: safe to invoke every tick for every active ship.
 ---@class (exact) FlightModifierHelper
+---@field gaze fun(ship: Entity|nil): number
+---@field jam fun(ship: Entity|nil): number
 ---@field abilitySpeedMultiplier fun(shipEntity: Entity|nil, now?: number): number
 ---@field curse fun(ship: Entity|nil): number
 local FlightModifierHelper = {}
@@ -41,7 +43,35 @@ function FlightModifierHelper.abilitySpeedMultiplier(shipEntity, now)
         end
     end
     local brace = flightCtrl.damageBarrierMult and BRACE_SPEED_MULT or 1
-    return (flightCtrl.abilityThrustScale or 1) * tether * brace
+    return (flightCtrl.abilityThrustScale or 1) * tether * brace * FlightModifierHelper.gaze(shipEntity)
+end
+
+--- What a Gorgon's beams leave of a ship's speed and turning (1 with none on it).
+---@param ship Entity|nil
+---@return number
+function FlightModifierHelper.gaze(ship)
+    local flightCtrl = ship and ship.get and ship:get(ConstructComponents.ShipFlightControl)
+    if not flightCtrl or not flightCtrl.gazeMult then return 1 end
+    if Engine:getTime() > (flightCtrl.gazeUntil or 0) then
+        flightCtrl.gazeMult = nil
+        flightCtrl.gazeUntil = nil
+        return 1
+    end
+    return flightCtrl.gazeMult
+end
+
+--- What a Banshee's wail leaves of a ship's accuracy (1 out of earshot).
+---@param ship Entity|nil
+---@return number
+function FlightModifierHelper.jam(ship)
+    local flightCtrl = ship and ship.get and ship:get(ConstructComponents.ShipFlightControl)
+    if not flightCtrl or not flightCtrl.jamMult then return 1 end
+    if Engine:getTime() > (flightCtrl.jamUntil or 0) then
+        flightCtrl.jamMult = nil
+        flightCtrl.jamUntil = nil
+        return 1
+    end
+    return flightCtrl.jamMult
 end
 
 --- What a Baleful Eye leaves of a ship's gun damage (1 with none on it).

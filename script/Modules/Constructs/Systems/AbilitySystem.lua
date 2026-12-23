@@ -4,6 +4,7 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 local ModuleTraits = require("Modules.Constructs.Systems.ModuleTraits")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local Units = require("Shared.Units")
+local Factions = require("Modules.NPC.Factions")
 
 --- The modules that do something on command.
 ---
@@ -40,6 +41,8 @@ AbilitySystem.state = {}
 ---@type table<integer|string, number>
 AbilitySystem._npcNotifyAt = {}
 
+local WAIL_REACH = Units.km(60)
+local MEND_REACH = Units.km(30)
 local NPC_NOTIFY_RANGE_GU = 6.0 -- 60 km nearby hostile tactical cue radius
 local NPC_NOTIFY_COOLDOWN = 4.0 -- minimum seconds between HUD notifications per NPC
 
@@ -792,7 +795,58 @@ local function shipsWithin(game, reach)
     return near
 end
 
---- Falseface Beacon: the ship passes for another. No use once someone has
+--- Banshee: the wail. Every enemy in earshot shoots worse for a while.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
+HANDLERS.wail = function(ship, fitting, game)
+    local cut, lasts = fitting.ability.magnitude or 0.5, fitting.ability.duration or 10
+    local count = 0
+    for _, record in ipairs(shipsWithin(game, WAIL_REACH)) do
+        local flight = record.entity:get(ConstructComponents.ShipFlightControl)
+        -- (npc.unit: one of the player's own escorts)
+        if flight and not record.unit and (Factions.isHostile(Factions.Player, record.faction)
+            or game.npcs:isAttacking(record, ship)) then
+            flight.jamMult = 1 - cut
+            flight.jamUntil = Engine:getTime() + lasts
+            count = count + 1
+        end
+    end
+    if count == 0 then return false, "no enemies within 60 km" end
+    emitAbilityFeedback(ship, game, string.format("%s: -%d%% accuracy for %gs on %d ship%s", fitting.displayName,
+        math.floor(cut * 100 + 0.5), lasts, count, count == 1 and "" or "s"), { 0.75, 0.55, 1.0 })
+    return true
+end
+
+--- Chimera, rigged for repair: welds this ship and the friends beside it.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
+HANDLERS.mend = function(ship, fitting, game)
+    ---@type Entity[]
+    local patients = { ship }
+    for _, ally in ipairs(CombatStatusHelper.findNearbyAllies(ship, game, MEND_REACH)) do
+        patients[#patients + 1] = ally.entity
+    end
+    local mended = 0
+    for _, patient in ipairs(patients) do
+        local health = patient:get(CoreComponents.Health)
+        if health and health:getCurrentHealth() < health:getMaxHealth() then
+            health:setCurrentHealth(math.min(health:getMaxHealth(),
+                health:getCurrentHealth() + health:getMaxHealth() * (fitting.ability.magnitude or 0.2)))
+            mended = mended + 1
+        end
+    end
+    if mended == 0 then return false, "no one here needs repair" end
+    emitAbilityFeedback(ship, game, string.format("%s: +%d%% hull on %d ship%s", fitting.displayName,
+        math.floor((fitting.ability.magnitude or 0.2) * 100 + 0.5), mended, mended == 1 and "" or "s"),
+        { 0.6, 0.9, 1.0 })
+    return true
+end
+
+--- Falseface Beacon and a Selkie's skin: the ship passes for another. No use once someone has
 --- already picked it out, and gone the moment its guns fire (Deception).
 ---@param ship Entity
 ---@param fitting FittingDefinition
@@ -806,8 +860,8 @@ HANDLERS.falseFace = function(ship, fitting, game)
         end
     end
     game:setPlayerTargetable(false)
-    emitAbilityFeedback(ship, game, string.format("Falseface Beacon: you pass for another ship for %gs, or until you fire",
-        fitting.ability.duration or 0), { 0.75, 0.55, 1.0 })
+    emitAbilityFeedback(ship, game, string.format("%s: you pass for another ship for %gs, or until you fire",
+        fitting.displayName, fitting.ability.duration or 0), { 0.75, 0.55, 1.0 })
     return true
 end
 
@@ -953,6 +1007,8 @@ local ABILITY_CUES = {
     overdueClock    = "ability_shield_boost",
     foundryHeart    = "ability_onboard_refine",
     falseFace       = "ability_cloak_field",
+    wail            = "ability_interdict_pulse",
+    mend            = "ability_repair_drone",
     silence         = "ability_interdict_pulse",
     conjoinedFate   = "ability_grav_tether",
     censer          = "ability_chaff",

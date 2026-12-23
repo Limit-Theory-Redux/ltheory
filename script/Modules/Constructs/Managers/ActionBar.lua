@@ -1,6 +1,7 @@
 --- The action bar: the number keys 1..`slots` (Config.game.actionBar), each
 --- holding one thing the ship can do on command -- an active fitting in a
 --- module ("m:<slot>"), auxiliary ("a:<slot>") or keystone ("k:<slot>") slot,
+--- the hull itself ("h:1"),
 --- or a tool on a weapon mount ("w:<mountId>"), such as the mining laser.
 ---
 --- Each ship keeps its own bar (`ship.actionBar`, slot -> ref, on the
@@ -42,9 +43,10 @@ local SLOT_KIND = {
     [string.byte("m")] = "module",
     [string.byte("a")] = "auxiliary",
     [string.byte("k")] = "keystone",
+    [string.byte("h")] = "hull",
 }
 
---- What a ref points at: "module", "auxiliary" or "keystone" and the slot, or
+--- What a ref points at: "module", "auxiliary", "keystone" or "hull" and the slot, or
 --- "mount" and the mountId.
 ---@param ref string
 ---@return string|nil kind, integer|string|nil where
@@ -81,6 +83,7 @@ function ActionBar.fitting(loadout, ref)
     if kind == "module" then return loadout:getModule(where) end
     if kind == "auxiliary" then return loadout:getAuxiliary(where) end
     if kind == "keystone" then return loadout:getKeystone(where) end
+    if kind == "hull" then return loadout.trait end
     return nil
 end
 
@@ -111,6 +114,7 @@ function ActionBar.refs(loadout)
     addActive("m", loadout:getModuleSlots())
     addActive("a", loadout:getAuxiliarySlots())
     addActive("k", loadout:getKeystoneSlots())
+    addActive("h", 1)
     return refs
 end
 

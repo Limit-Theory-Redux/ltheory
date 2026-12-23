@@ -10,6 +10,9 @@
 #   surfaceBand: Top | Bottom
 #   mountSizeClass: S | M | L | C
 #   mountRole: Line | Heavy | PointDefense
+#   centre: true for one mount on the centreline in place of a pair
+# `traits`: what the hull does by itself, in no slot. `effects` and `ability` as in
+#   modules.toml. With more than one, the ship runs one, chosen at a station.
 
 [[hull]]
 id = 1
@@ -306,4 +309,133 @@ sockets = [
     { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.3, xFactor = 0.62 },
 ]
 
-# The next free hull id: 17
+[[hull]]
+id = 17
+name = "Wisp"
+class = "S"
+role = "Courier"
+description = "The fastest hull there is, with room for one crate and one gun. Pilots are chosen young and light, and retired at thirty if they reach it."
+item = "Wisp Hull"
+moduleSlots = 3
+auxiliarySlots = 1
+cargoCapacity = 700
+bonuses = { warpSpool = 1.6 }
+scale = 0.011
+stats = { maxHealth = 380, maxShield = 150, shieldRegen = 9 }
+capacitor = { maxCharge = 28, chargeRate = 20 }
+sockets = [
+    { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = 0.55, xFactor = 0, centre = true },
+]
+traits = [
+    { name = "Featherweight Drives", description = "Half as fast again as any other hull, and quicker to turn.", effects = { scale = { thrust = 1.5, turn = 1.2 } } },
+]
+
+[[hull]]
+id = 18
+name = "Banshee"
+class = "S"
+role = "Signal Warfare"
+description = "Jams targeting and drowns out distress calls. You hear it before you see it. Then you hear nothing."
+item = "Banshee Hull"
+moduleSlots = 4
+auxiliarySlots = 2
+cargoCapacity = 1300
+bonuses = { scanRange = 1.2 }
+scale = 0.014
+stats = { maxHealth = 620, maxShield = 260, shieldRegen = 10 }
+capacitor = { maxCharge = 46, chargeRate = 30 }
+sockets = [
+    { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "S", mountRole = "Line", z = 0.5, xFactor = 0.45 },
+]
+traits = [
+    { name = "Keening Array", description = "No distress call within 60 km gets out. On command, every enemy that close loses half its aim.", effects = { add = { hush = 1 } }, ability = { key = "wail", cooldown = 36, duration = 12, magnitude = 0.5 } },
+]
+
+[[hull]]
+id = 19
+name = "Gargoyle"
+class = "S"
+role = "Point Defense"
+description = "Sits still beside a larger ship and shoots down missiles and drones. Assigned in pairs. When one is lost, the other is scrapped."
+item = "Gargoyle Hull"
+moduleSlots = 4
+auxiliarySlots = 1
+cargoCapacity = 900
+scale = 0.014
+stats = { maxHealth = 980, maxShield = 280, shieldRegen = 9, armor = 4 }
+capacitor = { maxCharge = 38, chargeRate = 26 }
+sockets = [
+    { pairId = "ForePdOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = 0.45, xFactor = 0.5 },
+    { pairId = "AftPd", zone = "Aft", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.45, xFactor = 0.5 },
+]
+traits = [
+    { name = "Stone Vigil", description = "Nearly at rest, its flak guns shoot down missiles fired at any friend within 45 km, faster and surer than on other hulls.", effects = { add = { screen = 1 }, scale = { thrust = 0.8, weaponTracking = 1.25 } } },
+]
+
+[[hull]]
+id = 20
+name = "Gorgon"
+class = "M"
+role = "Beam Cruiser"
+description = "Slows whatever it holds in its beams until it can't turn. Its crews are forbidden to look at the target through glass."
+item = "Gorgon Hull"
+moduleSlots = 6
+auxiliarySlots = 1
+cargoCapacity = 1900
+scale = 0.024
+stats = { maxHealth = 2400, maxShield = 880, shieldRegen = 20 }
+capacitor = { maxCharge = 100, chargeRate = 56 }
+sockets = [
+    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Heavy", z = 0.9, xFactor = 0.42 },
+    { pairId = "MidOuter", zone = "Mid", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = -0.35, xFactor = 0.55 },
+]
+traits = [
+    { name = "Stilling Gaze", description = "A ship held in its beams for 3 seconds loses up to 85% of its speed and turning.", effects = { add = { gaze = 0.85 } } },
+]
+
+[[hull]]
+id = 21
+name = "Selkie"
+class = "M"
+role = "Blockade Runner"
+description = "Wears a false hull that fools scans until it opens fire. Sheds its skin once. After that, everyone knows its face."
+item = "Selkie Hull"
+moduleSlots = 6
+auxiliarySlots = 2
+cargoCapacity = 5200
+bonuses = { warpSpool = 1.35 }
+scale = 0.022
+stats = { maxHealth = 1700, maxShield = 820, shieldRegen = 18 }
+capacitor = { maxCharge = 84, chargeRate = 48 }
+sockets = [
+    { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = 0.6, xFactor = 0.44 },
+    { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.4, xFactor = 0.52 },
+]
+traits = [
+    { name = "False Skin", description = "Hides 1,200 m³ of its hold from scans. On command, it passes for another ship until it fires.", effects = { add = { hiddenCargo = 1200 } }, ability = { key = "falseFace", cooldown = 120, duration = 240 } },
+]
+
+[[hull]]
+id = 22
+name = "Chimera"
+class = "M"
+role = "Adaptable Cruiser"
+description = "Swaps its role at a station: gunship, hauler or repair ship. Built from three failed designs that wouldn't stay dead."
+item = "Chimera Hull"
+moduleSlots = 6
+auxiliarySlots = 1
+cargoCapacity = 2400
+scale = 0.024
+stats = { maxHealth = 2300, maxShield = 780, shieldRegen = 17 }
+capacitor = { maxCharge = 80, chargeRate = 46 }
+sockets = [
+    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Heavy", z = 0.75, xFactor = 0.42 },
+    { pairId = "MidOuter", zone = "Mid", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = -0.4, xFactor = 0.55 },
+]
+traits = [
+    { name = "Gunship", description = "Its guns hit harder and it turns faster.", effects = { scale = { weaponDamage = 1.15, turn = 1.15 } } },
+    { name = "Hauler", description = "Room for 6,000 m³ more cargo, and slower for it.", effects = { add = { cargoMass = 6000 }, scale = { thrust = 0.85 } } },
+    { name = "Repair Ship", description = "On command, repairs 20% of the hull of this ship and of every friend within 30 km.", effects = { scale = { shieldRegen = 1.2, weaponDamage = 0.85 } }, ability = { key = "mend", cooldown = 30, magnitude = 0.2 } },
+]
+
+# The next free hull id: 23

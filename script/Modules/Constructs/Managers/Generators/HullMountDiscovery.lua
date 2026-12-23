@@ -459,9 +459,10 @@ local function validateStructuralSocketRecords(structuralSockets)
         assert(not socketIds[socket.socketId],
             "strict structural socket records must not duplicate socketId " .. socket.socketId)
         socketIds[socket.socketId] = true
-        assert(socket.side == MountSide.Port or socket.side == MountSide.Starboard,
+        assert(socket.side == MountSide.Port or socket.side == MountSide.Starboard
+            or (socket.side == MountSide.Center and socket.pairId == nil),
             "strict structural socket record " .. tostring(index)
-                .. " requires a port or starboard side")
+                .. " requires a port or starboard side, or the center and no pair")
         if socket.pairId ~= nil then
             local pairSide = tostring(socket.pairId) .. "|" .. socket.side
             assert(not pairSides[pairSide],
@@ -483,9 +484,10 @@ local function validatePairSpecifications(mountSpecs, requireStructuralSockets)
                 or (type(spec.pairId) == "string" and #spec.pairId > 0),
                 "strict structural hull mount " .. tostring(spec.mountId)
                     .. " requires a non-empty socketId or pairId")
-            assert(spec.side == MountSide.Port or spec.side == MountSide.Starboard,
+            assert(spec.side == MountSide.Port or spec.side == MountSide.Starboard
+                or (spec.side == MountSide.Center and spec.pairId == nil),
                 "strict structural hull mount " .. tostring(spec.mountId)
-                    .. " requires a port or starboard side")
+                    .. " requires a port or starboard side, or the center and no pair")
         end
         local pairId = spec.pairId
         if pairId then

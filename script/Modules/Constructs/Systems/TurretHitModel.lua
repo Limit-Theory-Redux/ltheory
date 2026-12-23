@@ -1,6 +1,7 @@
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local WeaponClassData = require("Shared.Data.WeaponClassData")
+local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
 
 --- Tactical turret hit & damage-quality calculation.
 ---
@@ -148,6 +149,8 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     local tgtFlight = targetEntity and targetEntity:get(ConstructComponents.ShipFlightControl)
     local shroudMult = (tgtFlight and tgtFlight.chaffStrength)
         and math.max(0.25, 1.0 - tgtFlight.chaffStrength) or 1.0
+    -- A Banshee's wail on the shooter does the same from its end
+    shroudMult = shroudMult * FlightModifierHelper.jam(sourceShip)
 
     -- Tangential (orbit) speed -> used by both guided speed-damping and turret angular tracking
     local ux, uy, uz = dx / dist, dy / dist, dz / dist

@@ -4,6 +4,8 @@ local Items = require("Shared.Registries.Items")
 local Hulls = require("Shared.Registries.Hulls")
 local Toml = require("Shared.Data.Toml")
 local Fields = require("Shared.Data.Fields")
+local EffectFields = require("Shared.Data.EffectFields")
+local FittingDefinition = require("Shared.Types.FittingDefinition")
 
 -- The hulls the player can fly come from res/data/hulls.toml.
 -- Ids are permanent: a saved game records which hull is being flown.
@@ -19,8 +21,9 @@ local FIELDS = {
     "id", "name", "class", "role", "description", "item",
     "moduleSlots", "auxiliarySlots", "keystoneSlots", "cargoCapacity",
     "bonuses", "lanceFrame", "planetFrame", "scale",
-    "stats", "capacitor", "sockets",
+    "stats", "capacitor", "sockets", "traits",
 }
+local TRAIT_FIELDS = { "name", "description", "effects", "ability" }
 
 local file = Toml.load("hulls.toml")
 if type(file.hull) ~= "table" or #file.hull == 0 then
@@ -63,7 +66,23 @@ for _, f in ipairs(Fields.of(file, "hulls.toml"):subList("hull", "hull", FIELDS)
             mountRole = needEnum(Role, sf:str("mountRole"), "socket mountRole", f),
             z = sf:optNum("z") or 0,
             xFactor = sf:optNum("xFactor") or 0.5,
+            centre = sf:optBool("centre") or nil,
         }
+    end
+    -- What the hull itself does: a fitting that is part of it, in no slot
+    ---@type FittingDefinition[]
+    local traits = {}
+    for _, tf in ipairs(f:optSubList("traits", "trait", TRAIT_FIELDS) or {}) do
+        traits[#traits + 1] = FittingDefinition({
+            id = 0,
+            name = tf:str("name"),
+            description = tf:str("description"),
+            slot = FittingDefinition.Slot.Hull,
+            itemName = itemName,
+            effects = EffectFields.effects(tf),
+            ability = EffectFields.ability(tf),
+        })
+        traits[#traits].itemId = itemDef and itemDef.id
     end
     local statsSub = f:sub("stats")
     local capSub = f:sub("capacitor")
@@ -93,6 +112,7 @@ for _, f in ipairs(Fields.of(file, "hulls.toml"):subList("hull", "hull", FIELDS)
             chargeRate = capSub:num("chargeRate"),
         },
         sockets = sockets,
+        traits = #traits > 0 and traits or nil,
     })
 end
 

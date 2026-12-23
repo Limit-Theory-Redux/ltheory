@@ -204,7 +204,8 @@ end
 ---@param flying PlayerShip
 ---@param class string
 ---@param W number
-local function shipBar(flying, class, W)
+---@param refresh fun() writes the ship's record and works its stats out again
+local function shipBar(flying, class, W, refresh)
     local st = state.fitting
     Gui:beginStackContainer()
     Gui:setFixedSize(px(W), px(BAR_H))
@@ -215,6 +216,19 @@ local function shipBar(flying, class, W)
     txt(flying.name, F.HEAD, 24, C.TEXT)
     local hull = PlayerFleet.hullOf(flying)
     txt(ItemTiers.classLabel(class) .. (hull and hull.role and "  ·  " .. hull.role or ""), F.BODY, 14, C.SUB)
+    -- What the hull does by itself; a Chimera is rigged for one of several
+    local running = PlayerFleet.traitOf(flying)
+    local traits = hull and hull.traits or {}
+    for i, trait in ipairs(traits) do
+        if #traits == 1 then
+            txt(trait.displayName, F.BODY_SEMI, 14, C.ACCENT_HI)
+        elseif button(trait.displayName, { kind = trait == running and "on" or nil }) and trait ~= running then
+            game():setShipRole(i)
+            refresh()
+            notify(string.format("Rigged as a %s", trait.displayName:lower()))
+        end
+    end
+    if running then txt(running.description, F.BODY, 13, C.SUB) end
     Gui:endContainer()
     Gui:beginHorizontalContainer()
     Gui:setAlignment(RIGHT, MIDDLE)
@@ -407,7 +421,7 @@ function StationTabs.fitting(_station, W, H)
     Gui:beginVerticalContainer()
     Gui:setFixedSize(px(W), px(H))
     Gui:setSpacing(px(GAP))
-    shipBar(flying, class, W)
+    shipBar(flying, class, W, refresh)
 
     -- The ship, and its figures either side
     local mainH = H - BAR_H - PARTS_H - 3 * GAP
