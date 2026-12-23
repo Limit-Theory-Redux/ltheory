@@ -769,8 +769,6 @@ function Meridian:placeShipAtArrival(fromId)
 
     self:respawnPlayerShip(position, facing)
 
-    -- Where and by which gate the ship arrived (for JumpTest)
-    self.lastArrival = { position = position, gate = gate }
     JumpGateSystem:reset(self.gateWatch)
 end
 

@@ -346,7 +346,6 @@
     "script/States/App/Tests/HmGuiSpeedTape.lua": 1,
     "script/States/App/Tests/HmGuiStrokes.lua": 1,
     "script/States/App/Tests/InputTest.lua": 2,
-    "script/States/App/Tests/JumpTest.lua": 2,
     "script/States/App/Tests/MenuSmokeTest.lua": 1,
     "script/States/App/Tests/Physics/TransformTest.lua": 1,
     "script/States/App/Tests/PlanetScene.lua": 2,

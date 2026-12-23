@@ -312,6 +312,11 @@ function GunshipRecipe.build(seed, faction, stats, hull)
                     when = { mountRole = MountRole.PointDefense },
                     entry = { generatedKey = ProceduralKey.FastBolt },
                 },
+                -- The beam is an M gun: a small socket takes the S one, the bolt
+                {
+                    when = { mountSizeClass = MountSizeClass.S },
+                    entry = { generatedKey = ProceduralKey.FastBolt },
+                },
                 {
                     when = { mountRole = MountRole.Line },
                     entry = { generatedKey = laser.key },
