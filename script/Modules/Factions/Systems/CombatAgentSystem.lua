@@ -30,7 +30,7 @@ local People = require("Modules.People.Components")
 ---faction's den to sell, or, without one, fenced at once for part of its value), raises the threat at the victim's stations, turns the victim's
 ---faction against the raider, and sends it off to find another. A raider that a hostile patrol comes
 ---close to breaks off. An escort follows its ward and engages hostile ships within `guardRange` of
----it. A ship that defends itself against an attacker (`FactionManager:defends`) engages it as an enemy; a
+---it. A ship that defends itself against an attacker (`FactionManager:attackersOf`) engages it as an enemy; a
 ---raider only turns its guns on it, and keeps to its raid. The decisions are made every `scanS`; the
 ---flights are navigation orders (Patrol, Follow). The ships that patrol one station fly it as a wing (`FormationSystem`): the
 ---most experienced captain leads and flies the route, the others hold their slots, and an engagement
@@ -261,6 +261,8 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range)
     return best
 end
 
+local NO_ATTACKERS = {}
+
 ---The nearest of the attackers a ship defends itself against, or nil.
 ---@param ship Entity
 ---@param from Position
@@ -303,7 +305,7 @@ function CombatAgentSystem:decide(ship, agent, now)
     -- Any other target no longer an enemy (a peace made, a bounty paid) is let go; a raider's prey
     -- stays prey.
     if target and not forced and agent.task ~= Task.Raid and not FactionManager:engages(own, target)
-        and not FactionManager:defends(ship, target) then
+        and not (FactionManager:attackersOf(ship.id) or NO_ATTACKERS)[target.id] then
         target = nil
     end
 
