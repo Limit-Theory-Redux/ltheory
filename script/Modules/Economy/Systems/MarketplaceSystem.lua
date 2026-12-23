@@ -495,7 +495,8 @@ function MarketplaceSystem:levyTax(marketplace, trader, value)
     if not stationId or trader.id == stationId then return end
     local station = Registry:getEntityById(stationId)
     if not station then return end
-    local tax = value * self:taxPercentFor(marketplace, trader) / 100
+    local percent = self:taxPercentFor(marketplace, trader)
+    local tax = value * (percent + self:standingPercentFor(marketplace, trader, percent)) / 100
     if tax <= 0 then return end
     local levy, governor = self:levyFor(station)
     if levy > 0 then
@@ -535,6 +536,24 @@ function MarketplaceSystem:taxPercentFor(market, trader)
     local percent = marketplace:getTax() or self.defaultTaxPercent
     if not FactionManager:sameRealm(own, theirs) then percent = percent * self.foreignTaxFactor end
     return percent
+end
+
+---What the player's standing with a market's realm adds to its tax for them and their fleet, in
+---percent (negative: a discount), on top of `taxPercentFor`: the tax times the standing level's factor
+---less one (`Reputation:taxFactor`). Anyone else's is 0, so the market's prices stay the same for all.
+---@param market Entity|MarketplaceComponent
+---@param trader Entity
+---@param base number|nil `taxPercentFor`'s, when known
+---@return number percent
+function MarketplaceSystem:standingPercentFor(market, trader, base)
+    local Reputation = require("Modules.Factions.Managers.Reputation")
+    if not Reputation:isPlayers(trader) then return 0 end
+    base = base or self:taxPercentFor(market, trader)
+    if base <= 0 then return 0 end
+    local station = Registry:getEntityById(marketplaceOf(market):getEntityId())
+    if not station then return 0 end
+    local factor = require("Modules.Factions.Managers.Reputation"):taxFactor(station, trader)
+    return base * (factor - 1)
 end
 
 ---@param bidPrice integer

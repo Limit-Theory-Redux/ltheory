@@ -14,6 +14,7 @@ local NAMES = {
     provisions = "Provisions", defense = "Defense", exploration = "Exploration data", charter = "Charter fee",
     levy = "Levy", equipment = "Equipment", ["far fleet"] = "Fleets elsewhere", war = "War chest",
     contract = "Contract pay", bounty = "Bounties", contractors = "Paid to contractors",
+    fines = "Fines and bounties",
 }
 
 ---@param category string

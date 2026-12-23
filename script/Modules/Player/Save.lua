@@ -90,6 +90,11 @@ SaveGame.section {
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         PlayerManager.player = ctx:entityOf(data.player)
         PlayerManager.ship = ctx:entityOf(data.ship)
+        -- The player's ships load before anyone knows whose they are: their teams, as targets and as
+        -- shooters, follow from the player and the ship they fly.
+        if PlayerManager.player then
+            require("Modules.Factions.Managers.FactionManager"):enlistAll(PlayerManager.player)
+        end
         require("Modules.Player.Systems.PlayerDockingSystem"):setCourse(ctx:entityOf(data.course))
     end,
 }

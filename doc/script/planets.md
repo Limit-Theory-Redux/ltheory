@@ -85,11 +85,13 @@ its temperature.
 | `lava`, `lavaHeat` | how much of a cracked crust's lava shows, and its hottest lava's temperature (K) |
 | `volcanoes` | the share of its eight volcano sites that are active (0 none) |
 | `clouds`, `cloudColor` | cloud cover, and the clouds' colour |
+| `airMass` | what its air is made of (grams a mole, 29 without it): how high it reaches |
 | `air`, `sky`, `haze` | its air's thickness, its Rayleigh scattering by colour (Earth's 1, 1, 1), its dust |
 | `relief`, `craters` | the terrain's shading depth, and how cratered it is |
 | `dunes` | its sand's supply (0 none): sand seas on its low ground, their dunes from scattered crescents to ridges |
 | `lowlands` | continents worn to low plains (Terran, Ocean 1; Rocky 1, below 250 K 0.3; Desert 0.4; others 0) |
 | `bands`, `storms` | a giant's belts, and its storms |
+| `rocks`, `rocksRough` | the share of its ground under loose rocks, on open plains and on its roughest ground |
 | `plants` | how much of its ground plants cover where it is warm and wet enough (Terran, Ocean: 1) |
 
 A world without air draws its look without sky, haze, clouds or dunes (`PlanetLook.withoutAir`).
@@ -287,6 +289,14 @@ Its air, clouds and shading stay the same material's.
   coarsest first. A patch whose tile is not made yet is drawn by its parent. The coarsest levels
   stay made; the others are evicted least recently used first, and never one in use this frame or
   the last.
+- **Sky seen.** A tile is made with eight more texels round its border, and `gen/terrain_sky` finds how much
+  of the sky each vertex sees past the ground round it: the highest the ground rises along eight directions
+  within eight vertices, the planet's curve taken away. A patch takes the share its parent's tile found for
+  the ground beyond where that is smaller, so a fine patch sees the large valleys its coarse ones do. The
+  share rides in the morph's low 5 bits (a few millimetres on a morph of kilometres); what a tile keeps for
+  its children lies in a carry texture beside the atlas, read only while tiles are made. `gen/terrain_copy`
+  moves the finished tile into the atlas. The ground's sky light and bounce light take it (**Bounce light**
+  below): a hollow sees less sky and more of its sunlit sides.
 - **Bounds.** Each tile's lowest and highest altitudes are read back a few frames later
   (`gen/terrain_range`). Its bounding sphere and the horizon test come from them, so a valley
   splits no earlier than it needs to and a mountain is not culled while it shows. Until they are
@@ -336,7 +346,16 @@ Within a few hundred metres, the ground's own material takes over from the far b
   fall.
 - **Light.** Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
   under an Earth's air (shadowed ground blue). The star's light itself is what the air leaves of it
-  on its way down (`sunThroughAir`), so a low sun lights the land red and orange.
+  on its way down (`sunThroughAir`), so a low sun lights the land red and orange. The sky's light is found for
+  the land's mean height (`gen/planet_sky_light`), and the far body's ground is lit, and seen through the air, at
+  the height its map gives it: ground two kilometres up lies over most of a dusty world's haze, and looks the same
+  before and after the terrain takes over from the far body.
+- **Bounce light.** A slope sees the sky over (1 + cos tilt) / 2 of its view and ground over the rest. That
+  ground, taken as bright as the slope and lit as level ground, lights it in turn: a shadowed slope is lit by the
+  sunlit ground before it, strongly over snow, ice and sand, and an airless world's shadows get it as their only
+  light. Under air, the ground and the air trade light: the air sends back its spherical albedo of what the
+  ground sends up (`planetAirAlbedo`, about 3% of red to 12% of blue under an Earth's air), so bright ground gets
+  more of the sky's light.
 - **Grass.** On the finest patches within about 70 m, `gen/terrain_scatter` makes a tile of tufts for
   each, half a metre or so apart: each on the patch's own ground, as tall as the plants layer there
   allows (none on rock, sand or bare patches), tinted as the ground's plants are. `vertex/terrain_grass`
@@ -345,6 +364,24 @@ Within a few hundred metres, the ground's own material takes over from the far b
   wide, and the grass thins out with distance into the ground's own plants. `material/planet_grass`
   lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
   light through a blade when the star is behind it.
+- **Rocks.** `TerrainRocks` scatters loose rocks near the eye in three ranges of size, each on patches as wide
+  as it is seen far: stones of 0.1 to 0.35 m to 55 m, rocks to 1 m to 160 m, boulders to 5 m to 650 m.
+  - `gen/terrain_rocks` places a patch's once, a tile of an atlas, one rock a cell at most. How many of each
+    size follows counts on Mars and the Moon: rocks of `D` metres and more cover k exp(-q D) of the ground,
+    q = 1.79 + 0.152 / k (Golombek and Rapp 1997). k is the look's `rocks` on open plains and `rocksRough` on
+    scree and blocky country; clusters gather and thin them, sand and sheer walls have next to none.
+  - None lies on molten lava, nor on a patch under the sea. A patch's rocks are placed again once its world's
+    climate map comes, for their snow.
+  - The atlas keeps a rock's place in its cell, its size and its snow, and round each patch's cells a border of its
+    neighbours' rocks, whose shade falls on it. Each patch drawn draws the rocks on it and
+    stands them on its own ground, morph and all: the ground of a coarser patch lies metres off a finer one's on
+    steep land, where a rock kept at one height would float.
+  - `include/terrain_rock` makes each a block of its own: a ball stretched and cut by random planes, turned and
+    partly buried. It shrinks away before it is a pixel wide. `material/planet_rock` lights it as the ground.
+  - The ground works out the shade of the rocks on it itself (`include/terrain_rock_shade`): each pixel reads the
+    rocks in the four cells toward the star from the same tiles and takes each for a flattened ball on the plane of
+    the ground there, for a shadow and for the sky it hides at its foot. A texel of the star's shadow map spans
+    several rocks, so they do not cast into it, and no rock shades another. Nothing collides with any of them.
 - **Sea.** On the mesh the sea is where the ground lies at its level, so the coastline is the mesh's
   own. Close up its surface has waves at three scales drifting with the wind, a Fresnel reflection of
   the sky along the reflected ray (`atmospherePlanetSpan`), the light scattered back from beneath,
@@ -389,6 +426,16 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - A giant's bands each drift their own way.
 - Over it all, its air (`atmospherePlanet`) scatters by its `sky`, `haze` and `air`. The
   atmosphere shell (`material/atmosphere`) draws the same air round the limb.
+  - Its height is real: it thins over its scale height, RT / Mg, from its temperature, its gravity and what it
+    is made of (`airMass`; `PlanetLook.setAir`). An Earth's is about 8 km, so far hills fade into it within
+    tens of kilometres, and from orbit it is a thin line. A cold, light air on a small moon stands high.
+  - `air` and `haze` set its optical depth straight up, whatever its height, so a world's disc from orbit does not
+    depend on it. Haze lies lower than the air. Its depth goes by the square of `haze`: clean air's 0.004 at 0, a
+    clear world's 0.02 at 0.2, a dusty desert's 0.1 to 0.3 at 0.5 to 0.9. Thick haze spreads the star's glow wider,
+    and keeps the `sky`'s colour, which it has by the light it takes in.
+    Haze is also what lights a desert's shaded slopes: clean thin air leaves them near black.
+  - The star's light reaches each sample through the air's column toward it in closed form
+    (`airColumn`, a Chapman function), not by a march of its own.
 
 ## Checking it
 

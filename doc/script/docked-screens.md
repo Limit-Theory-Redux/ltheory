@@ -188,14 +188,15 @@ operation's log.
   here (`PlayerMining:fit`). Read only otherwise: modules and weapons can't be changed yet.
 - **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`): the factions as realms, each
   sub-faction under its liege with its loyalty, each with its kind, stations, ships, what it governs
-  here and its levy, its stance toward the player (or the player's faction) and its wars. **Your
-  faction**: the charter (its fee, the governor here and its levy, a button) or, once chartered, the
-  liege, loyalty, the levy of earnings and the levy paid, the standing toward the liege, and what
-  declaring independence would bring (war or a cold split, a button). And the relations of the
-  station owner's faction, -1 to 1. Each faction's colonies here and their people, and a
-  **Colonies** panel (`ColonyInfo`): each colony's planet, size, people, owner, port and needs. The
-  factions, the colonies (three at a time) and the relations show as many as fit, and the wheel
-  scrolls the rest; a long faction name is cut at its column's edge.
+  here and its levy, its stance toward the player (or the player's faction), the player's standing
+  and legal status with its realm ([law.md](law.md)) and its wars. **Your faction**: the charter
+  (its fee, the governor here and its levy, a button) or, once chartered, the liege, loyalty, the
+  levy of earnings and the levy paid, the standing toward the liege, and what declaring independence
+  would bring (war or a cold split, a button). And the relations of the station owner's faction, -1
+  to 1. Each faction's colonies here and their people, and a **Colonies** panel (`ColonyInfo`): each
+  colony's planet, size, people, owner, port and needs. The factions, the colonies (three at a time)
+  and the relations show as many as fit, and the wheel scrolls the rest; a long faction name is cut
+  at its column's edge.
 - **Finances** has two views. **Overview** (`PlayerFinancesSystem`): four tiles (credits with the
   change this session, the goods in the hold and warehouses at the best bids known, what the open
   orders hold, and the net worth, their sum, with its change over 7 days); the net worth over the last

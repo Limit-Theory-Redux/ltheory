@@ -32,19 +32,20 @@ void main() {
   vec3 N = normalize(normal);
   vec3 V = normalize(pos - eye);
   vec3 ro = eye - origin;
+  // The light the air scatters in full, and as bright an air hides the stars beyond it, as an eye used to
+  // daylight sees them. The ground below the eye's own height is its end (where the eye stands under the
+  // sea-level sphere, over ground below it).
+  float rClip = min(rPlanet, length(ro) * (1.0 - 1e-7));
+  vec3 trans;
+  vec4 atmo = atmospherePlanetSpan(V, ro, 1e30, rClip, rPlanet, rAtmo, sky, haze, air, trans);
+  float lum = dot(atmo.xyz, vec3(0.2126, 0.7152, 0.0722));
+  float a = max(atmo.w, saturate(lum * 15.0));
   vec4 c;
   if (outside) {
-    c = atmospherePlanet(V, ro, rPlanet, rAtmo, sky, haze, air);
+    c = vec4(atmo.xyz / max(a, 1e-4), a);
   } else {
-    // From within: the sky, the ground below the eye's own height its end (where the eye stands under the
-    // sea-level sphere, over ground below it). The light it scatters in full, and as bright a sky hides
-    // the stars beyond it, as an eye used to daylight sees them. The space fog lies beyond the air as well:
-    // its light shows only through what the sky lets through, as the stars' does.
-    float rClip = min(rPlanet, length(ro) * (1.0 - 1e-7));
-    vec3 trans;
-    vec4 atmo = atmospherePlanetSpan(V, ro, 1e30, rClip, rPlanet, rAtmo, sky, haze, air, trans);
-    float lum = dot(atmo.xyz, vec3(0.2126, 0.7152, 0.0722));
-    float a = max(atmo.w, saturate(lum * 15.0));
+    // From within, the space fog lies beyond the air as well: its light shows only through what the sky lets
+    // through, as the stars' does.
     vec4 fog = fogTo(pos);
     float through = 1.0 - a;
     float cover = 1.0 - through * fog.a;

@@ -148,6 +148,9 @@ end
 ---@field limit integer|nil The limit price
 ---@field taxPercent number
 ---@field tax number The market tax on all of it
+---@field standingPercent number What standing with the market's realm adds to the tax (negative: takes off)
+---@field standingTax number That on all of it (`Reputation`)
+---@field standing string The standing level with the market's realm
 ---@field fee number The contract fees on what sells at once
 ---@field total number What the player's account changes by when all of it trades: negative for a purchase
 ---@field cap string|nil What keeps the quantity below the one asked for: "credits", "room" (the
@@ -306,7 +309,7 @@ end
 ---@return PlayerTradeEstimate
 function PlayerTrade:estimate(station, itemId, side, quantity, limit, from)
     local estimate = { quantity = 0, now = 0, nowValue = 0, rest = 0, restValue = 0, value = 0, taxPercent = 0,
-        tax = 0, fee = 0, total = 0 }
+        tax = 0, standingPercent = 0, standingTax = 0, fee = 0, total = 0 }
     local ship = PlayerManager:getShip()
     local inventory = ship and ship:get(Economy.Inventory)
     local market = station and Registry:hasEntity(station) and station:get(Economy.Marketplace)
@@ -314,6 +317,8 @@ function PlayerTrade:estimate(station, itemId, side, quantity, limit, from)
     limit = math.floor(limit)
     estimate.limit = limit
     estimate.taxPercent = MarketplaceSystem:taxPercentFor(station, ship)
+    estimate.standingPercent = MarketplaceSystem:standingPercentFor(station, ship)
+    estimate.standing = require("Modules.Factions.Managers.Reputation"):levelAt(station).name
 
     local q = math.max(0, math.floor(quantity))
     local caps
@@ -355,11 +360,14 @@ function PlayerTrade:estimate(station, itemId, side, quantity, limit, from)
     estimate.restValue = left * limit
     estimate.value = estimate.nowValue + estimate.restValue
     estimate.tax = math.floor(estimate.value * estimate.taxPercent / 100)
+    -- The standing markup or discount, a line of its own (it is levied with the tax).
+    local levied = estimate.taxPercent + estimate.standingPercent
+    estimate.standingTax = math.floor(estimate.value * levied / 100) - estimate.tax
     if side == "buy" then
-        estimate.total = -(estimate.value + estimate.tax)
+        estimate.total = -(estimate.value + estimate.tax + estimate.standingTax)
     else
         estimate.fee = contractFees(ship, station, itemId, estimate.now)
-        estimate.total = estimate.value - estimate.tax + estimate.fee
+        estimate.total = estimate.value - estimate.tax - estimate.standingTax + estimate.fee
     end
     return estimate
 end

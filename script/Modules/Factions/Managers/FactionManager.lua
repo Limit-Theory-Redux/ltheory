@@ -26,7 +26,14 @@ local SUFFIXED = { [Enums.FactionType.Corporation] = true, [Enums.FactionType.Tr
 ---Marauders are everyone's enemy: their baseline with every faction is -1.
 ---
 ---An independent (a ship its own captain owns, who belongs to no faction) has no faction: it is
----neutral to the factions and hostile to marauders, and its weapons' team is `INDEPENDENT_TEAM`.
+---neutral to the factions and hostile to marauders, and its weapons' team is `INDEPENDENT_TEAM`. The
+---independent player's ships have teams of their own, so the law can single them out: the ship they
+---fly `PLAYER_TEAM` (no one's target but those hunting the player: `teamsEngage`), the rest
+---`PLAYER_FLEET_TEAM` (an independent's), and that ship's missiles `PLAYER_SHOT_TEAM` (any faction's
+---point defense takes them).
+---
+---**Hunts** (`setHunts`, by `LawSystem`): an owner a realm wants is its ships' enemy, whatever the
+---factions' relations: an owner-level override of `teamsHostile`, one table lookup per team pair.
 ---@class FactionManager
 ---@overload fun(self: FactionManager): FactionManager class internal
 ---@overload fun(): FactionManager class external
@@ -35,6 +42,13 @@ local FactionManager = Class("FactionManager", function(self) end)
 -- The weapons' team of everything owned outside the factions (a constant of the class, so code in
 -- this file and the instance's users read the same).
 FactionManager.INDEPENDENT_TEAM = "independent"
+-- The independent player's flown ship, and their other ships.
+FactionManager.PLAYER_TEAM = "player"
+FactionManager.PLAYER_FLEET_TEAM = "player-fleet"
+-- The missiles of the independent player's flown ship.
+FactionManager.PLAYER_SHOT_TEAM = "player-shot"
+---@type table<string, table<integer, boolean>> An offender's team -> the ids of the factions hunting it
+FactionManager.hunts = {}
 
 ---@return Entity[] factions Every faction there is
 function FactionManager:all()
@@ -182,35 +196,96 @@ function FactionManager:isMarauders(faction)
 end
 
 ---@param entityOrId Entity|integer|nil
----@return string|nil team The weapons' team of the entity's faction; `INDEPENDENT_TEAM` for one owned
----outside the factions; nil for an unowned one
+---@return string|nil team The weapons' team of the entity's faction; for one owned outside the
+---factions `INDEPENDENT_TEAM`, or the independent player's (`PLAYER_TEAM` for the ship they fly, else
+---`PLAYER_FLEET_TEAM`); nil for an unowned one
 function FactionManager:teamOf(entityOrId)
     local faction = FactionManager:factionOf(entityOrId)
     if faction then return faction:get(Factions.Faction):getTeam() end
     local entity = Registry:alive(entityOrId)
-    local ownership = entity and entity:get(Economy.Ownership)
-    if ownership and Registry:alive(ownership:getOwner()) then return FactionManager.INDEPENDENT_TEAM end
-    return nil
+    if not entity then return nil end
+    local players = require("Modules.Player.Managers.PlayerManager")
+    local player = players:getPlayer()
+    if player and entity == player then return FactionManager.PLAYER_FLEET_TEAM end
+    local ownership = entity:get(Economy.Ownership)
+    local owner = ownership and Registry:alive(ownership:getOwner())
+    if not owner then return nil end
+    if player and owner == player then
+        return entity == players:getShip() and FactionManager.PLAYER_TEAM or FactionManager.PLAYER_FLEET_TEAM
+    end
+    return FactionManager.INDEPENDENT_TEAM
 end
 
----Makes the ship (or station) a target the weapons know by its faction's team.
+---Makes the ship (or station) a target the weapons know by its faction's team, and its own weapons
+---fire for that team.
 ---@param entity Entity
 function FactionManager:enlist(entity)
     local team = FactionManager:teamOf(entity)
     if not team then return end
     local targetable = entity:get(ConstructComponents.Targetable)
     if targetable then targetable:setTeam(team) else entity:add(ConstructComponents.Targetable(team, "small")) end
+    local Presence = require("Modules.Presence")
+    local dormant = entity:get(Presence.Components.Dormant)
+    local battery = dormant and dormant.battery or Presence.DormantShips:batteryOf(entity)
+    if battery then battery.team = team end
 end
 
----The weapons' rule: a faction team engages the teams of factions it is hostile to; independents and
----marauders engage each other, and independents no one else; a team that is no faction's engages
----and is engaged as any other team (a different team is an enemy).
+---Enlists every ship and station an owner has; a warehouse is no target.
+---@param owner Entity
+function FactionManager:enlistAll(owner)
+    local Warehouse = require("Modules.Player.Components").Warehouse
+    for entity, ownership in Registry:view(Economy.Ownership) do
+        if ownership:getOwner() == owner.id and not entity:get(Warehouse) then FactionManager:enlist(entity) end
+    end
+end
+
+---The team of a missile fired by a ship of a team (its `Targetable`'s).
+---@param team string|nil
+---@return string
+function FactionManager:shotTeam(team)
+    return team == FactionManager.PLAYER_TEAM and FactionManager.PLAYER_SHOT_TEAM or team or "neutral"
+end
+
+---Whether two teams are enemies, for the weapons: a faction team is one of the factions it is hostile
+---to; independents and marauders are each other's, and independents no one else's; a team that is no
+---faction's is any other team's. Whom a weapon picks as its target is `teamsEngage`.
 ---@param own string|nil
 ---@param other string|nil
 ---@return boolean
 function FactionManager:teamsHostile(own, other)
     local ownId = own and tonumber(own:match("^faction:(%d+)$"))
     local otherId = other and tonumber(other:match("^faction:(%d+)$"))
+    -- A realm hunting an owner, and the hunted fighting back.
+    local hunted = self.hunts[other]
+    if hunted and ownId and hunted[ownId] then return true end
+    hunted = self.hunts[own]
+    if hunted and otherId and hunted[otherId] then return true end
+    -- The player's missiles are any faction's to shoot down.
+    if other == FactionManager.PLAYER_SHOT_TEAM then return own == nil or ownId ~= nil end
+    local fleet, flown = FactionManager.PLAYER_FLEET_TEAM, FactionManager.PLAYER_TEAM
+    return self:baseHostile(own == fleet and FactionManager.INDEPENDENT_TEAM or own,
+        (other == fleet or other == flown) and FactionManager.INDEPENDENT_TEAM or other, ownId, otherId)
+end
+
+---Whether a team's weapons pick a ship of another as their target: an enemy's (`teamsHostile`), but the
+---ship the independent player flies only for those hunting them.
+---@param own string|nil
+---@param other string|nil
+---@return boolean
+function FactionManager:teamsEngage(own, other)
+    if other == FactionManager.PLAYER_TEAM then
+        local ownId, hunted = own and tonumber(own:match("^faction:(%d+)$")), self.hunts[other]
+        return hunted ~= nil and ownId ~= nil and hunted[ownId] == true
+    end
+    return self:teamsHostile(own, other)
+end
+
+---@param own string|nil
+---@param other string|nil
+---@param ownId integer|nil
+---@param otherId integer|nil
+---@return boolean
+function FactionManager:baseHostile(own, other, ownId, otherId)
     if ownId and otherId then return FactionManager:isHostile(Registry:alive(ownId), Registry:alive(otherId)) end
     local independent = FactionManager.INDEPENDENT_TEAM
     if own == independent or other == independent then
@@ -219,6 +294,38 @@ function FactionManager:teamsHostile(own, other)
         return factionId ~= nil and FactionManager:isMarauders(Registry:alive(factionId))
     end
     return own == nil or other ~= own
+end
+
+---Whether the faction hunts the team's owner (`hunts`).
+---@param faction Entity|nil
+---@param team string|nil
+---@return boolean
+function FactionManager:hunting(faction, team)
+    local hunted = faction and team and self.hunts[team]
+    return hunted ~= nil and hunted[faction.id] == true
+end
+
+---Sets who hunts whom (`LawSystem`, when a row's status changes).
+---@param hunts table<string, table<integer, boolean>>
+function FactionManager:setHunts(hunts)
+    FactionManager.hunts = hunts
+end
+
+---Whether a faction's ships fight an entity (`CombatAgentSystem`, `DormantShipSystem`): its side is the
+---faction's enemy, or the faction hunts its owner. The ship the independent player flies is a target
+---of its hunters only.
+---@param own Entity|nil
+---@param other Entity
+---@return boolean
+function FactionManager:engages(own, other)
+    local faction = self:factionOf(other)
+    if faction then
+        return self:isHostile(own, faction) or self:hunting(own, faction:get(Factions.Faction):getTeam())
+    end
+    -- Factionless: an independent's (an enemy of marauders), or the player's.
+    local team = self:teamOf(other)
+    if self:hunting(own, team) then return true end
+    return team ~= FactionManager.PLAYER_TEAM and self:isHostile(own, nil)
 end
 
 return FactionManager()

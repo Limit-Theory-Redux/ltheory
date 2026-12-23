@@ -171,8 +171,19 @@ local function fillsText(e)
     return string.format("%s now  ·  %s rest in book", Style.thousands(e.now), Style.thousands(e.rest))
 end
 
----What the order comes to: what fills now, its total, tax and fees, the account after it, and a note
----on what keeps it down or waits.
+---What the player's standing with the market's realm adds to its tax, or takes off it; nothing when neither.
+---@param e PlayerTradeEstimate
+local function standingLine(e)
+    if e.standingPercent == 0 then return end
+    local up = e.standingPercent > 0
+    formLine(string.format("Standing %s %s%.1f %% (%s)", up and "markup" or "discount", up and "+" or "-",
+        math.abs(e.standingPercent), e.standing or ""), function()
+        Style.money(e.standingTax, 13, up and C.Warn or C.Ink2)
+    end)
+end
+
+---What the order comes to: what fills now, its total, tax, standing and fees, the account after it, and a
+---note on what keeps it down or waits.
 ---@param e PlayerTradeEstimate
 ---@param chosen CommoditiesChoice
 ---@param from PlayerStore
@@ -181,6 +192,7 @@ local function drawOutcome(e, chosen, from)
     formLine("Fills now", fillsText(e), short and C.Warn or C.Ink)
     formLine("Est. total", function() Style.money(e.value, 13, C.Ink) end)
     formLine(string.format("Market tax %s%%", tostring(e.taxPercent)), function() Style.money(e.tax, 13, C.Ink2) end)
+    standingLine(e)
     if e.fee > 0 then formLine("Contract fees", function() Style.money(e.fee, 13, C.Warn) end) end
     formLine("Account after", function()
         local after = PlayerManager:credits() + e.total

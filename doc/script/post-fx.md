@@ -16,7 +16,7 @@ In order, on the HDR scene:
 2. downsample;
 3. chromatic aberration (`aberration`);
 4. bloom (`bloom`);
-5. FXAA and sharpening (`fxaa`, `sharpen`);
+5. FXAA and sharpening (`fxaa`, `sharpen`): the sharpening spares strong edges, so it does not undo the FXAA;
 6. the HDR colour grade (`colorgrade`), still before the tonemap;
 7. the tonemap (`tonemap`);
 8. the travel-drive and interference effects, dither, vignette, radial blur and film grain.
@@ -51,7 +51,8 @@ their passes, like every other value a look sets.
 The rules for a look's fields (`Looks` warns and skips a field that breaks them):
 - it may set only fields the config files have, so that switching can put them back;
 - it may not set a player setting's field: `tonemap.exposure` (Brightness), `bloom.enable`, `fxaa.enable`,
-  `film.enable` (Film Grain) and `spaceLight.haze` (Space Haze);
+  `film.enable` (Film Grain), `autoExposure.localExposure.enable` (Local Exposure) and `spaceLight.haze` (Space
+  Haze);
 - it may not set a field that sizes render targets: `autoExposure.grid` and `autoExposure.bands`;
 - a list (a colour, a curve's points) is one value: a look replaces it whole.
 
