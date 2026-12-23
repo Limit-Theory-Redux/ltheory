@@ -26,7 +26,32 @@ local SensorModel = {}
 
 local DEG = math.pi / 180
 
----@class SensorConstants
+---@class (exact) SensorConstants
+---@field noise number the noise floor: a signal is heard once it beats this (SNR 1)
+---@field reference number strengths are given at this distance (10 km)
+---@field sizeReference number light, pulse echoes and background are reckoned per 20 m
+---@field emPerMw number EM given off = 0.1 x power draw
+---@field heatPerMw number heat given off = 0.05 x power draw x (1 + 3 x how hot it runs)
+---@field hotHeat number
+---@field light number light reflected = 0.04 x reflects x (size / 20 m)^2
+---@field classCells number T2: the object fills one resolution cell
+---@field identifyCells number T3: it fills five, and its light alone beats the noise
+---@field scanFactor number
+---@field scanT3Snr number scan echo SNR that reads T3
+---@field scanT4Snr number and T4
+---@field pulseFactor number
+---@field pulseEchoTime number seconds a pulse echo stays on the contacts
+---@field heatUp number own heat per second while scanning
+---@field heatDown number and cooling per second after
+---@field bloom number own heat from which scanning shows as a thermal bloom
+---@field shipHeatUp number a ship's heat per second while thrusting, firing or cloaked
+---@field shipHeatDown number and cooling per second otherwise
+---@field cloakReflects number a cloak keeps this share of what a ship reflects, and hides its light
+---@field glare number degrees around a star where its glare hides heat and light
+---@field glareMinDistance number
+---@field rockDistance number closer than this to an asteroid, a target shares its background
+---@field background table<string, number> Background per resolution cell, per 20 m of cell
+---@field wellBackground number Deep in a gravity well (`o.wellDepth`): this much more, at full depth
 local M = {
     noise = 0.2,            -- the noise floor: a signal is heard once it beats this (SNR 1)
     reference = 1e4,        -- strengths are given at this distance (10 km)
@@ -69,7 +94,7 @@ SensorModel.kinds = {
     anomaly = { name = "Anomaly", reflects = 0.2 },
 }
 
----@class SensorDials
+---@class (exact) SensorDials
 ---@field sensitivity number how faint a signal it still hears (x4 hears twice as far)
 ---@field resolution number degrees per resolution cell
 ---@field heatBand boolean hears heat as well as power draw
@@ -101,13 +126,13 @@ SensorModel.resolutionRules = { "background", "dim" }
 SensorModel.activities = { "idle", "thrust", "firing", "cloak" }
 SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Firing", cloak = "Cloaked" }
 
----@class SensorVec
+---@class (exact) SensorVec
 ---@field x number
 ---@field y number
 ---@field z number
 
 --- What sensors can pick up of a thing, wherever it is.
----@class SensorSignature
+---@class (exact) SensorSignature
 ---@field kind string a key of `SensorModel.kinds`
 ---@field label string
 ---@field radius number metres
@@ -131,10 +156,10 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field wellDepth number|nil how deep in a gravity well it sits, 0..1 (the body masks it)
 
 --- A signature as one sensor sees it: placed relative to that sensor.
----@class SensorObject: SensorSignature
+---@class (exact) SensorObject: SensorSignature
 ---@field pos SensorVec metres from the sensor
 
----@class SensorState
+---@class (exact) SensorState
 ---@field dials SensorDials
 ---@field objects SensorObject[] everything it could sense, positions relative to it
 ---@field surroundings string a key of `SensorModel.surroundingsNames`
@@ -158,7 +183,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 --- tier it reached (passive or by scan), and how old that is. It keeps what it
 --- learned when the object fades or goes out of contact: a fighter it
 --- identified stays a fighter.
----@class SensorMemory
+---@class (exact) SensorMemory
 ---@field tier integer the best tier it has had: 1 heard, 2 classed, 3 identified, 4 read in full
 ---@field age number seconds since it last sensed that much of it (or a scan could read that much)
 ---@field lost number seconds since it last heard the object at all (0 while it does)
@@ -269,7 +294,7 @@ function SensorModel.shipClass(o)
     return 3
 end
 
----@class SensorEmissions
+---@class (exact) SensorEmissions
 ---@field em number
 ---@field heat number
 ---@field light number reflected light, plus its own glow
@@ -295,7 +320,7 @@ function SensorModel.giveOff(o)
     }
 end
 
----@class SensorSurroundings
+---@class (exact) SensorSurroundings
 ---@field em number what reaches the sensor of each channel, 0 or 1
 ---@field heat number
 ---@field light number
@@ -323,7 +348,7 @@ local BY_TEXT = { [1] = "an asteroid blocks EM and heat", [2] = "the star's glar
 local COS_GLARE = math.cos(M.glare * DEG)
 local ROCK_DIST = M.rockDistance
 
----@class SensorFieldIndex
+---@class (exact) SensorFieldIndex
 ---@field field SensorField
 ---@field index table<SensorObject, integer> 0-based, objects with a place
 
@@ -411,7 +436,7 @@ function SensorModel.surroundings(state, o)
     return e
 end
 
----@class SensorPassive
+---@class (exact) SensorPassive
 ---@field emissions SensorEmissions
 ---@field surroundings SensorSurroundings
 ---@field distance number metres (at least 1)
@@ -480,7 +505,7 @@ function SensorModel.passive(state, o, dials, open)
     }
 end
 
----@class SensorScanEcho
+---@class (exact) SensorScanEcho
 ---@field fit number the share of the beam that lands on the target
 ---@field echo number
 ---@field snr number
@@ -537,7 +562,7 @@ function SensorModel.heardWithin(mw)
     return SensorModel.heardAt(M.emPerMw * mw)
 end
 
----@class SensorResult
+---@class (exact) SensorResult
 ---@field tier integer 0 (not seen) to 4
 ---@field why string
 ---@field count integer signals merged into this contact (1 for one object)
@@ -670,7 +695,7 @@ function SensorModel.maxRange(test)
     return 10 ^ lo
 end
 
----@class SensorRanges
+---@class (exact) SensorRanges
 ---@field detect number T1, heard
 ---@field classify number T2
 ---@field identify number T3 by sight

@@ -14,13 +14,15 @@ local Pipelines      = require("Render.Pipelines")
 local PlayerFleet    = require("Modules.Constructs.Managers.PlayerFleet")
 local Primitive      = require("Shared.Gen.Primitive")
 
----@class CapitalBerths
+---@class (exact) CapitalBerths
+---@field berths CapitalBerthRecord[]
+---@field byDock table<StationDock, CapitalBerthRecord>
+---@field visualEntity Entity|nil
+---@field isCapitalHull fun(): boolean
+---@field berthForDock fun(dock: StationDock): CapitalBerthRecord|nil
 local CapitalBerths = {
-    ---@type CapitalBerthRecord[]
     berths = {},       -- array of berth records for the current system
-    ---@type table<StationDock, CapitalBerthRecord>
     byDock = {},       -- [dock] = berth
-    ---@type Entity|nil
     visualEntity = nil,
 }
 
@@ -124,7 +126,7 @@ function CapitalBerths.isCapitalHull()
     return false
 end
 
----@class CapitalBerthRecord
+---@class (exact) CapitalBerthRecord
 ---@field dock StationDock
 ---@field position Position
 ---@field airlock Position

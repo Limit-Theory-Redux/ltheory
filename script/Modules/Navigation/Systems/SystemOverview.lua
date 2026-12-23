@@ -31,38 +31,45 @@ local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 ---
 --- Distances are to the object's surface (its bounding radius), so a planet
 --- reads as how far its ground is rather than its centre.
----@class SystemOverview
+---@class (exact) SystemOverview
+---@field filters table<string, boolean> which categories are listed
+---@field filterOrder string[] the filter buttons' order, as the player dragged them (loadSettings)
+---@field entries OverviewEntry[] everything found at the last refresh, nearest first
+---@field counts table<string, integer> how many of each category the last refresh found
+---@field selected Entity|nil the row the player last clicked
+---@field sortKey string the column the list is sorted by ("distance", "name", "type")
+---@field sortDescending boolean
+---@field settingsLoaded boolean
+---@field refreshTimer number
+---@field _visibleCache OverviewEntry[]|nil
+---@field _visibleEntriesRef OverviewEntry[]|nil
+---@field _visibleSig string|nil
+---@field _visibleAt number|nil
+---@field statics { entity: Entity, name: string, kind: string }[]|nil the celestials, walked once per system
+---@field staticsRoot Entity|nil the system root the statics were walked from
+---@field CATEGORIES string[]
+---@field CATEGORY_NAMES table<string, string>
+---@field SORTS table<string, boolean>
+---@field same fun(a: Entity|nil, b: Entity|nil): boolean
 local SystemOverview = {
-    ---@type table<string, boolean> which categories are listed
     filters = { celestial = true, station = true, gate = true, ship = true, asteroid = true, salvage = true, resource = true },
-    ---@type string[] the filter buttons' order, as the player dragged them (loadSettings)
     filterOrder = {},
-    ---@type OverviewEntry[] everything found at the last refresh, nearest first
     entries = {},
-    ---@type table<string, integer> how many of each category the last refresh found
     counts = {},
-    ---@type Entity|nil the row the player last clicked
     selected = nil,
-    ---@type string the column the list is sorted by ("distance", "name", "type")
     sortKey = "distance",
     sortDescending = false,
     settingsLoaded = false,
     refreshTimer = 0,
-    ---@type OverviewEntry[]|nil
     _visibleCache = nil,
-    ---@type OverviewEntry[]|nil
     _visibleEntriesRef = nil,
-    ---@type string|nil
     _visibleSig = nil,
-    ---@type number|nil
     _visibleAt = nil,
-    ---@type { entity: Entity, name: string, kind: string }[]|nil the celestials, walked once per system
     statics = nil,
-    ---@type Entity|nil the system root the statics were walked from
     staticsRoot = nil,
 }
 
----@class OverviewEntry
+---@class (exact) OverviewEntry
 ---@field entity Entity
 ---@field name string
 ---@field kind string what it is, for the Type column ("Planet", "Station"...)

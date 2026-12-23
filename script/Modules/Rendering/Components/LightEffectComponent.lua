@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class LightEffectComponent: Component
+---@class (exact) LightEffectComponent: Component
 ---@field duration number
 ---@field remaining number
 ---@field fadeOutDuration number

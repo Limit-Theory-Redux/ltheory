@@ -1,4 +1,4 @@
----@class PointLightData
+---@class (exact) PointLightData
 ---@field pos Position
 ---@field color Vec3f
 ---@field radius number
@@ -13,9 +13,10 @@
 ---Holds the point-light list shared between simulation and rendering.
 ---PointLightSystem publishes the collected lights each update; RenderCoreSystem
 ---and the weapon testbed read them back through getPointLights().
----@class LightManager
+---@class (exact) LightManager
 ---@field pointLights PointLightData[]
 ---@field sourceLights table<string, PointLightData[]>
+---@field diagnosticsEnabled boolean
 ---@overload fun(): LightManager
 local LightManager = Class("LightManager", function(self)
     self.pointLights = {}

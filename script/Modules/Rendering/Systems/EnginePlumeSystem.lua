@@ -29,7 +29,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 
----@class EnginePlumeState
+---@class (exact) EnginePlumeState
 ---@field throttle number
 ---@field aperture number
 ---@field heat number
@@ -39,7 +39,7 @@ local LightManager = require("Modules.Rendering.Managers.LightManager")
 ---@field lastSpeed number
 ---@field lastTick integer
 
----@class EnginePlumeSystem
+---@class (exact) EnginePlumeSystem
 ---@field ships { entity: Entity, team?: string }[]
 ---@field state table<EntityId, EnginePlumeState>
 ---@field stateKeys EntityId[]
@@ -126,7 +126,7 @@ end
 ---@return number
 local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
 
----@class HullLampPoint
+---@class (exact) HullLampPoint
 ---@field x number
 ---@field y number
 ---@field z number
@@ -135,7 +135,7 @@ local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
 ---@field b number
 ---@field size number
 
----@class HullEnginePoint
+---@class (exact) HullEnginePoint
 ---@field x number
 ---@field y number
 ---@field z number
@@ -144,7 +144,7 @@ local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
 ---@field jetLength? number
 ---@field plume? string
 
----@class HullPointsEntry
+---@class (exact) HullPointsEntry
 ---@field lamps HullLampPoint[]|nil the hull's lamps it was listed from
 ---@field engines HullEnginePoint[]|nil the hull's engines it was listed from
 ---@field points ShipPoints the lamps, then the engines
@@ -499,7 +499,7 @@ end
 
 local PLUME_PIPELINE = { blend = BlendMode.Additive, cull = CullFace.Front, depthTest = true, depthWrite = false }
 
----@class EnginePlume
+---@class (exact) EnginePlume
 ---@field x number
 ---@field y number
 ---@field z number

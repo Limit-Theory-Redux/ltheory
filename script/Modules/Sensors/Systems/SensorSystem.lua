@@ -23,7 +23,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 --- where the sensor last had it as a contact (`seenAt`), and that place
 --- relative to the sensor now (`lastPos`, metres): a contact it loses stays
 --- where it was last seen.
----@class SensorSystem
+---@class (exact) SensorSystem
 local SensorSystem = {}
 
 -- Module-level scratch list and entry pool for `SensorSystem:update`, reused tick to tick.

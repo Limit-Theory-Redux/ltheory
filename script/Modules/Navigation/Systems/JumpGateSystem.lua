@@ -6,13 +6,13 @@
 --- found (between the last position and this one, so a fast ship that
 --- passes the plane between two steps still counts) and checked against the
 --- ring's opening.
----@class JumpGateSystem
+---@class (exact) JumpGateSystem
 local JumpGateSystem = {}
 
 -- The opening, as a fraction of the ring radius: inside the tube and clamps
 local OPENING = 0.85
 
----@class JumpGateWatch
+---@class (exact) JumpGateWatch
 ---@field gates JumpGatePlacement[]
 ---@field sides number[] the ship's side of each gate's plane last step
 ---@field lastPos Position|nil

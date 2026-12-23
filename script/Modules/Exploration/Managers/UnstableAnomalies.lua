@@ -23,7 +23,7 @@ local Copy = require("Shared.Copy")
 --- swirling accretion disk (shader/fragment/effect/blackhole_draw.glsl), and traversable by approaching within `transitRange` and pressing
 --- Jump (or "Enter Anomaly" in Overview).
 --- A wormhole to another system that collapses after a while.
----@class UnstableAnomaly
+---@class (exact) UnstableAnomaly
 ---@field id integer its pair id
 ---@field pairId integer the backing galaxy wormhole pair id
 ---@field isSideA boolean true when materialized in pair.sysA, false for pair.sysB
@@ -55,7 +55,7 @@ local Copy = require("Shared.Copy")
 ---@field collapsed boolean whether the pair has collapsed
 ---@field respawnRemaining number|nil seconds left after collapse before pruning and replacement
 
----@class UnstableAnomalyPersisted
+---@class (exact) UnstableAnomalyPersisted
 ---@field discovered boolean
 ---@field analysed boolean
 ---@field remaining number
@@ -68,7 +68,7 @@ local Copy = require("Shared.Copy")
 ---@field lastSimTime number|nil
 ---@field pairs WormholePair[]
 
----@class UnstableAnomalyMapEntry
+---@class (exact) UnstableAnomalyMapEntry
 ---@field entity Entity
 ---@field position { x: number, y: number, z: number }
 ---@field label string
@@ -82,25 +82,27 @@ local Copy = require("Shared.Copy")
 ---@field uncertainty number|nil
 ---@field trackKey string|nil
 
----@class UnstableAnomalies
+---@class (exact) UnstableAnomalies
+---@field anomalies UnstableAnomaly[] anomalies in the current star system
+---@field pairs WormholePair[] galaxy-wide wormhole pairs
+---@field persisted table<string, UnstableAnomalyPersisted> persisted discovery/stability state keyed by "sysId:id"
+---@field epoch integer
+---@field nextId integer
+---@field lastSimTime number|nil
+---@field currentSystemId integer|nil
+---@field clock number
+---@field scanTimer number
+---@field IDENTIFY_RANGE number
+---@field transitRisk fun(anom: UnstableAnomaly): number
 local UnstableAnomalies = {
-    ---@type UnstableAnomaly[] anomalies in the current star system
     anomalies = {},
-    ---@type WormholePair[] galaxy-wide wormhole pairs
     pairs = {},
-    ---@type table<string, UnstableAnomalyPersisted> persisted discovery/stability state keyed by "sysId:id"
     persisted = {},
-    ---@type integer
     epoch = 0,
-    ---@type integer
     nextId = 1,
-    ---@type number|nil
     lastSimTime = nil,
-    ---@type integer|nil
     currentSystemId = nil,
-    ---@type number
     clock = 0,
-    ---@type number
     scanTimer = 0,
 }
 

@@ -96,7 +96,7 @@ local function colorOf(color)
     return nil
 end
 
----@class PointLightSystem
+---@class (exact) PointLightSystem
 ---@field UNBOUNDED_REACH gameunit
 ---@overload fun(): PointLightSystem
 local PointLightSystem = Class("PointLightSystem", function() end)

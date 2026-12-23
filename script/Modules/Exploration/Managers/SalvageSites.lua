@@ -36,7 +36,7 @@ local Units = require("Shared.Units")
 ---   * Higher-tier sites may be guarded by pirate scavengers.
 --- One wreck at a salvage site: stripped a charge at a time with a
 --- Tractor Beam Mk I.
----@class SalvageHulk
+---@class (exact) SalvageHulk
 ---@field index integer its place in the site's list
 ---@field seed GameSeed
 ---@field offset { x: number, y: number, z: number } from the site's centre
@@ -61,7 +61,7 @@ local Units = require("Shared.Units")
 ---@field lifetime number|nil max seconds before vanishing (transient combat wrecks)
 
 --- A cargo cache at a salvage site, opened by holding position near it.
----@class SalvageCache
+---@class (exact) SalvageCache
 ---@field index integer
 ---@field seed GameSeed
 ---@field offset { x: number, y: number, z: number }
@@ -74,7 +74,7 @@ local Units = require("Shared.Units")
 
 --- A salvage site: a seeded system site, or the one-hulk site of a ship
 --- wreck (`transient`, with only the fields the loot rolls need).
----@class SalvageSite
+---@class (exact) SalvageSite
 ---@field transient boolean|nil a ship wreck's: not saved, not on the map
 ---@field id integer|nil
 ---@field key string|nil "sysId:siteId"
@@ -102,7 +102,7 @@ local Units = require("Shared.Units")
 ---@field caches SalvageCache[]
 
 --- What is kept of a site between visits (and saved).
----@class SalvageSitePersisted
+---@class (exact) SalvageSitePersisted
 ---@field discovered boolean|nil
 ---@field cleared boolean|nil
 ---@field guardsSpawned boolean|nil
@@ -113,23 +113,23 @@ local Units = require("Shared.Units")
 
 --- Wreckage a strike in the border war left in a system the player was not
 --- in: a site of its own until it is cleared or drifts off.
----@class SalvageBattle
+---@class (exact) SalvageBattle
 ---@field systemId integer
 ---@field id integer the site's id in its system (BATTLE_ID_BASE and up)
 ---@field seed integer
 ---@field at number the game clock when the fighting was
 ---@field archetype string "wreck" or "derelict"
 
----@class SalvageDrop
+---@class (exact) SalvageDrop
 ---@field id integer
 ---@field units integer
 ---@field name string|nil
 
----@class SalvageBlueprintDrop
+---@class (exact) SalvageBlueprintDrop
 ---@field name string
 ---@field runs integer
 
----@class SalvageVanishing
+---@class (exact) SalvageVanishing
 ---@field entity Entity
 ---@field body RigidBody|nil
 ---@field scale number
@@ -137,7 +137,7 @@ local Units = require("Shared.Units")
 ---@field light PointLightComponent|nil
 ---@field intensity number
 
----@class SalvageMapEntry
+---@class (exact) SalvageMapEntry
 ---@field entity Entity
 ---@field position { x: number, y: number, z: number }
 ---@field label string
@@ -152,27 +152,27 @@ local Units = require("Shared.Units")
 ---@field trackKey string|nil
 ---@field site SalvageSite
 
----@class SalvageSites
+---@class (exact) SalvageSites
+---@field sites SalvageSite[] sites in the current star system
+---@field shipWrecks SalvageHulk[] transient combat ship wrecks in the current system
+---@field vanishing SalvageVanishing[] stripped wrecks / opened caches shrinking away
+---@field wreckSeq integer
+---@field persisted table<string, SalvageSitePersisted> per-site state keyed by "sysId:siteId"
+---@field battles SalvageBattle[] wreckage the border war has left, every system's
+---@field battleSeq integer the last battle site's id
+---@field currentSystemId integer|nil
+---@field world Physics|nil
+---@field scanTimer number
 local SalvageSites = {
-    ---@type SalvageSite[] sites in the current star system
     sites = {},
-    ---@type SalvageHulk[] transient combat ship wrecks in the current system
     shipWrecks = {},
-    ---@type SalvageVanishing[] stripped wrecks / opened caches shrinking away
     vanishing = {},
-    ---@type integer
     wreckSeq = 0,
-    ---@type table<string, SalvageSitePersisted> per-site state keyed by "sysId:siteId"
     persisted = {},
-    ---@type SalvageBattle[] wreckage the border war has left, every system's
     battles = {},
-    ---@type integer the last battle site's id
     battleSeq = 0,
-    ---@type integer|nil
     currentSystemId = nil,
-    ---@type Physics|nil
     world = nil,
-    ---@type number
     scanTimer = 0,
 }
 

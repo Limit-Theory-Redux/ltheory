@@ -5,7 +5,7 @@
 --- opened (its offset comes from the thing's seed).
 local Units = require("Shared.Units")
 
----@class MapArea
+---@class (exact) MapArea
 ---@field x number the circle's centre
 ---@field y number
 ---@field z number

@@ -14,7 +14,7 @@ local PropModels = require("Shared.Gen.Models.PropModels")
 --- through it along Z) with faceted structural rings, 8 radial pylons, 4 outer
 --- projector arms, dual inner field rings, and approach chevron beacons. The
 --- ring is turned to face the direction of the system it leads to.
----@class JumpGateGenerator
+---@class (exact) JumpGateGenerator
 local JumpGateGenerator = {}
 
 --- The placeholder gate model, at unit size.
@@ -24,7 +24,7 @@ function JumpGateGenerator:createModel()
     return PropModels.buildJumpGateModel()
 end
 
----@class JumpGateGenConfig
+---@class (exact) JumpGateGenConfig
 ---@field planetDistance number
 ---@field beltDistance number
 ---@field starDistance number
@@ -34,7 +34,7 @@ end
 ---@field gateRadius number|nil
 ---@field ringRadius number|nil
 
----@class JumpGatePoi
+---@class (exact) JumpGatePoi
 ---@field entity Entity
 ---@field label string
 ---@field position Position
@@ -152,7 +152,7 @@ function JumpGateGenerator:createGate(seed, gateCmp, position, facing, radius, m
     return gate
 end
 
----@class JumpGatePlacement
+---@class (exact) JumpGatePlacement
 ---@field entity Entity the gate
 ---@field poi string the point of interest it stands at
 ---@field destination GalaxySystem

@@ -14,7 +14,7 @@ local LOG_STEPS = 10 -- steps per factor of ten on a log dial
 --- A dial's setting: a number, or on/off for a toggle.
 ---@alias SensorDialValue number|boolean
 
----@class SensorDialSpec
+---@class (exact) SensorDialSpec
 ---@field key string the dial's key in `SensorDials`
 ---@field name string
 ---@field min number|nil

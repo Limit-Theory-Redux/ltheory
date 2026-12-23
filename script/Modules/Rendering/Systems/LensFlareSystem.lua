@@ -18,15 +18,15 @@ local DEFAULT_COLOR = Color(1.0, 0.9, 0.7, 1.0)
 --- entity-bound wrapper over it.
 local warnedNaN = false
 
----@class LensFlareSmoothing
+---@class (exact) LensFlareSmoothing
 ---@field time TimeStamp the last frame it was drawn or hidden
 ---@field intensity number
 
----@class LensFlareSystem
+---@class (exact) LensFlareSystem
 ---@field _smoothing table<string, LensFlareSmoothing> per `opts.key`
 local LensFlareSystem = { _smoothing = {} }
 
----@class LensFlareOptions
+---@class (exact) LensFlareOptions
 ---@field color ColorLike|nil tint (default 1.0, 0.9, 0.7)
 ---@field intensity number|nil multiplier on the computed intensity (default 1)
 ---@field maxDist number|nil no flare beyond this distance (default 5000000)

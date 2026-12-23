@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class PointLightSource
+---@class (exact) PointLightSource
 ---@field position? Position
 ---@field pos? Position
 ---@field enabled? boolean

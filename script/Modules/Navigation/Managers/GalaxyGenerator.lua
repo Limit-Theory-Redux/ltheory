@@ -19,10 +19,10 @@ local PositionCalculator = require("Modules.CelestialObjects.Managers.UniverseMa
 ---
 --- Everything is a function of the seed, so a seed always gives the same
 --- galaxy.
----@class GalaxyGenerator
+---@class (exact) GalaxyGenerator
 local GalaxyGenerator = {}
 
----@class GalaxySystem
+---@class (exact) GalaxySystem
 ---@field id integer index in `Galaxy.systems`; 1 is the played system
 ---@field name string
 ---@field seed GameSeed the seed its star system is generated from
@@ -31,14 +31,14 @@ local GalaxyGenerator = {}
 ---@field hostility integer|nil its Config.game.hostility level, set when the game takes the galaxy on
 ---@field ruleset Ruleset|nil what its star system is generated from, set when the game takes the galaxy on
 
----@class GalaxyLink
+---@class (exact) GalaxyLink
 ---@field id integer index in `Galaxy.links`
 ---@field a integer system id
 ---@field b integer system id
 ---@field distance number
 ---@field inTree boolean part of the spanning tree (removing it would split the galaxy)
 
----@class Galaxy
+---@class (exact) Galaxy
 ---@field systems GalaxySystem[]
 ---@field links GalaxyLink[]
 ---@field radius number the universe radius the systems were placed in
@@ -51,13 +51,13 @@ local function distance(p, q)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
----@class GalaxyUniverseScale
+---@class (exact) GalaxyUniverseScale
 ---@field distributionType string
 ---@field radius number
 ---@field gridSpacing number|nil
 ---@field gridJitter number|nil
 
----@class GalaxyGenConfig
+---@class (exact) GalaxyGenConfig
 ---@field systemCount { min: integer, max: integer }
 ---@field minSeparation number|nil
 ---@field placementTries integer|nil

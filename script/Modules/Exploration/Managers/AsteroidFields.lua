@@ -9,9 +9,9 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 --- overview can list a field and the autopilot can fly to it. The rocks
 --- themselves are the belt's (AsteroidBeltRenderer.generateBeltAsteroids);
 --- AsteroidFieldSystem makes the near ones real as the ship arrives.
----@class AsteroidFields
+---@class (exact) AsteroidFields
+---@field places { anchor: Entity, field: AsteroidField, belt: Entity, name: string, position: Position }[]
 local AsteroidFields = {
-    ---@type { anchor: Entity, field: AsteroidField, belt: Entity, name: string, position: Position }[]
     places = {},
 }
 

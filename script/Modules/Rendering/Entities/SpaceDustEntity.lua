@@ -22,7 +22,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 ---static in the world; a driver that caps the dust's speed (travel mode is far
 ---too fast for specks to be seen) adds the difference to it.
 
----@class SpaceDustLayer
+---@class (exact) SpaceDustLayer
 ---@field cell number cube size (game units)
 ---@field count integer specks
 ---@field widthPx number streak width in pixels at 1080 lines
@@ -37,7 +37,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 ---@field offsetZ number
 ---@field mesh Mesh
 
----@class SpaceDustBubble
+---@class (exact) SpaceDustBubble
 ---@field x number the ship on screen, NDC (-1..1, y up)
 ---@field y number
 ---@field radius number fraction of the screen height
@@ -47,7 +47,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 ---streaks converge on the ship instead of where it's heading)
 ---@field shiftY number
 
----@class SpaceDustState
+---@class (exact) SpaceDustState
 ---@field layers SpaceDustLayer[]
 ---@field bubble SpaceDustBubble
 

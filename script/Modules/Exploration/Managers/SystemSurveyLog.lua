@@ -10,27 +10,27 @@
 
 local Items = require("Shared.Registries.Items")
 
----@class SystemResourceEntry
+---@class (exact) SystemResourceEntry
 ---@field itemId integer
 ---@field kind string "ore"|"gas"|"solar"|"salvage"
 ---@field count integer total units obtained (0 if surveyed only)
 ---@field firstSeen number simTime
 
----@class SystemStationEntry
+---@class (exact) SystemStationEntry
 ---@field key string
 ---@field name string
 ---@field archetype string|nil
 ---@field faction string|nil
 ---@field hideout boolean|nil
 
----@class SystemAnomalyEntry
+---@class (exact) SystemAnomalyEntry
 ---@field key string
 ---@field destId integer|nil
 ---@field destName string
 ---@field destHostility string|nil
 ---@field firstSeen number simTime
 
----@class SystemSalvageSiteEntry
+---@class (exact) SystemSalvageSiteEntry
 ---@field key string
 ---@field siteId integer|nil
 ---@field name string
@@ -44,7 +44,7 @@ local Items = require("Shared.Registries.Items")
 ---@field paidBase integer highest baseCredits already paid by this faction
 ---@field lastSoldAt number simTime of the most recent submission
 
----@class SystemSurveyRecord
+---@class (exact) SystemSurveyRecord
 ---@field visited boolean
 ---@field firstVisited number
 ---@field resources table<integer, SystemResourceEntry>
@@ -54,7 +54,7 @@ local Items = require("Shared.Registries.Items")
 ---@field salvageSites table<string, SystemSalvageSiteEntry>
 ---@field soldTo table<string, SystemSurveySaleRecord|number> factionId -> sale watermark record (or legacy simTime)
 
----@class SystemSurveyAppraisal
+---@class (exact) SystemSurveyAppraisal
 ---@field systemId integer
 ---@field baseCredits integer
 ---@field totalBaseCredits integer
@@ -75,9 +75,10 @@ local Items = require("Shared.Registries.Items")
 
 ---@alias SystemSurveySave table<integer, SystemSurveyRecord>
 
----@class SystemSurveyLog
+---@class (exact) SystemSurveyLog
+---@field systems table<integer, SystemSurveyRecord>
+---@field version integer
 local SystemSurveyLog = {
-    ---@type table<integer, SystemSurveyRecord>
     systems = {},
     version = 0,
 }

@@ -32,7 +32,9 @@ local SPLIT_TONE_FIELDS = {
     { "grade3", "grade3u", "grade3v", "grade3d" },
 }
 
----@class SplitToneGrade
+---@class (exact) SplitToneGrade
+---@field enable boolean|nil
+---@field strength number|nil
 ---@field points number[][]
 ---@field across number[][]
 ---@field up number[][]
@@ -95,13 +97,13 @@ local function timedPassesOn()
     return Config.render.debug.timedPasses == true
 end
 
----@class RenderCorePassSpec
+---@class (exact) RenderCorePassSpec
 ---@field name string
 ---@field bufferOrder BufferName[]
 ---@field clear { color?: number[], depth?: number }
 ---@field descs { textures: Tex2D[], desc: RenderPassDesc }[]
 
----@class RenderCoreRenderFnEntry
+---@class (exact) RenderCoreRenderFnEntry
 ---@field fn fun(entity: Entity, blendMode: BlendMode)
 ---@field entity Entity
 ---@field last boolean drawn after the pass's meshes (RenderComponent:drawLast)
@@ -110,7 +112,7 @@ end
 ---@field n integer
 ---@field [integer] RenderCoreRenderFnEntry
 
----@class RenderCoreLightRect
+---@class (exact) RenderCoreLightRect
 ---@field light PointLightData
 ---@field rx number
 ---@field ry number
@@ -121,12 +123,12 @@ end
 ---@field h integer|nil
 ---@field near number
 
----@class ColorLutEntry
+---@class (exact) ColorLutEntry
 ---@field tex Tex3D
 ---@field size integer
 
 --- A scene pass of its own for one material type's draws (profiling).
----@class RenderCoreTimedList
+---@class (exact) RenderCoreTimedList
 ---@field list SceneList
 ---@field blend BlendMode   the bucket it draws in
 ---@field spec RenderCorePassSpec its scene pass spec (the bucket pass's attachments, kept contents)
@@ -192,7 +194,58 @@ local MOTION_ABERRATION_SPLIT = 0.016 -- red/blue split, share of the distance f
 local BACKDROP_BLUR_RADIUS = 10
 local BACKDROP_BLUR_WIDTH = 6
 
----@class RenderCoreSystem
+---@class (exact) RenderCorePostSettings
+---@field aberration { enable: boolean, strength: number }
+---@field bloom { enable: boolean, radius: number, threshold: number, knee: number, spread: number, haze: number, glow: number, glowTint: number[] }
+---@field sharpen { enable: boolean, strength: number }
+---@field radialblur { enable: boolean, strength: number, scanlines: number, center: number[] }
+---@field tonemap { enable: boolean, mode: string, exposure: number, autoExpose: { enable: boolean, speedUp: number, speedDown: number, minTarget: number, maxTarget: number }, limitTheory: { k: number, power: number, scale: number, black: number, toe: number, keepHue: number }, lut: { file: string, strength: number }, splitTone: SplitToneGrade }
+---@field vignette { enable: boolean, strength: number, hardness: number, beforeCurve: boolean }
+---@field fxaa { enable: boolean, strength: number, edgeThreshold: number, edgeThresholdMin: number }
+---@field dither { enable: boolean, strength: number }
+---@field colorgrade { enable: boolean, mode: string, preExposure: number, temperature: number, tint: number, saturation: number, contrast: number, brightness: number, vibrance: number, lift: number[], gamma: number[], gain: number[] }
+---@field film { enable: boolean, grain: number }
+
+---@class (exact) RenderCoreMotionFx
+---@field aberration number
+---@field vignette number
+---@field radialBlur number
+---@field blurCenterX number
+---@field blurCenterY number
+---@field blurClearX number
+---@field blurClearY number
+---@field blurClearRadius number
+---@field travelDrive number
+---@field driveSpeed number
+---@field ringX number
+---@field ringY number
+---@field ringRadius number
+---@field travelFlash number
+---@field ringDistance number
+
+---@class (exact) RenderCoreSystem
+---@field profiler QuickProfiler
+---@field settings { downSampleRate: number, showBuffers: boolean, cullFace: boolean, deferredLighting: boolean, frustumCulling: boolean }
+---@field scene SceneList
+---@field timedLists table<string, RenderCoreTimedList>
+---@field cullStats { submitted: integer, visible: integer, culled: integer, dotted: integer, dots: integer }
+---@field postSettings RenderCorePostSettings
+---@field motionFx RenderCoreMotionFx
+---@field autoExposure { current: number, target: number, ticket: ReadbackTicket|nil, ticketAge: integer|nil }
+---@field ds integer
+---@field buffers table<BufferName, Tex2D>
+---@field backdropBuffers Tex2D[]
+---@field presentDesc RenderPassDesc
+---@field level integer
+---@field frameHistoryLength integer
+---@field currentFPS number
+---@field currentFrameTime number
+---@field smoothFPS number
+---@field smoothFrameTime number
+---@field smoothFactor number
+---@field currentPass RenderingPassName|nil
+---@field directionalLights { dir: Vec3f, color: Vec3f }[]|nil
+---@field debugPhysics Physics|nil
 ---@field frameCounter integer|nil
 ---@field resX integer
 ---@field resY integer

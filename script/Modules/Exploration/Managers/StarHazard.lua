@@ -7,14 +7,15 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 --- `outer` of its radius its radiation drains the shields, then the hull,
 --- harder the closer, and near `inner` nothing lasts long. It is what stops
 --- a course straight at the star from being a short cut.
----@class StarHazard
+---@class (exact) StarHazard
+---@field warnTimer number
+---@field bannered string|nil The warning shown as a banner this time in the heat: "high", "critical" or nil
+---@field heat number how hard it is burning now, 0..1 (the HUD may read it)
+---@field heatAt fun(game: Meridian, pos: Position|nil): number, number
+---@field keepOut fun(game: Meridian|nil, pos: { x: number, y: number, z: number }): { x: number, y: number, z: number }
 local StarHazard = {
     warnTimer = 0,
-    -- The warning shown as a banner this time in the heat: "high", "critical"
-    -- or nil (again, the warnings go to the log only)
-    ---@type string|nil
     bannered = nil,
-    ---@type number how hard it is burning now, 0..1 (the HUD may read it)
     heat = 0,
 }
 

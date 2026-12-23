@@ -16,24 +16,26 @@ local PlayerWallet        = require("Modules.Economy.Managers.PlayerWallet")
 --- tells.
 ---
 --- Both are the current system's: a jump forgets them.
----@class PirateIntel
+---@class (exact) PirateIntel
+---@field crumbs IonCrumb[]
+---@field dropTimer number
+---@field noticedAt number sim time the last trail was announced
+---@field leads table<string, HideoutLead> by the hideout's dock key
+---@field hiddenHideout fun(game: Meridian): StationDock|nil
 local PirateIntel = {
-    ---@type IonCrumb[]
     crumbs = {},
     dropTimer = 0,
-    ---@type number sim time the last trail was announced
     noticedAt = -math.huge,
-    ---@type table<string, HideoutLead> by the hideout's dock key
     leads = {},
 }
 
----@class IonCrumb
+---@class (exact) IonCrumb
 ---@field x number
 ---@field y number
 ---@field z number
 ---@field t number sim time it was left
 
----@class HideoutLead
+---@class (exact) HideoutLead
 ---@field dockKey string
 ---@field sigma number how far off the estimate may be, game units
 ---@field dir NpcPoint the estimate's direction from the hideout (fixed)

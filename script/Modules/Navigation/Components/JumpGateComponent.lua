@@ -2,7 +2,7 @@ local Component = require("Core.ECS.Component")
 
 --- A jump gate's place in the galaxy's gate network: the link it is one end
 --- of, and the star system at the other end (see GalaxyGenerator).
----@class JumpGateComponent: Component
+---@class (exact) JumpGateComponent: Component
 ---@field linkId integer
 ---@field systemId integer
 ---@field destinationId integer

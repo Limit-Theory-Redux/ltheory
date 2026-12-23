@@ -1,12 +1,17 @@
 local Component = require("Core.ECS.Component")
 
----@class MeshWithMaterial
+---@class (exact) MeshWithMaterial
 ---@field mesh Mesh
 ---@field material MaterialInstance
 
 ---@alias RenderComponentFn fun(entity: Entity, blendMode: BlendMode)
 
----@class RenderComponent: Component
+---@class (exact) RenderComponent: Component
+---@field meshes MeshWithMaterial[]|nil
+---@field renderFn RenderComponentFn|nil
+---@field visibleMesh boolean
+---@field last boolean|nil
+---@field atOnce boolean|nil
 ---@overload fun(self: RenderComponent, meshesOrRenderFn?: MeshWithMaterial[]|RenderComponentFn): RenderComponent subclass internal
 ---@overload fun(meshesOrRenderFn?: MeshWithMaterial[]|RenderComponentFn): RenderComponent subclass external
 local RenderComponent = Subclass("RenderComponent", Component, function(self, meshesOrRenderFn)

@@ -32,36 +32,44 @@ local SHOWN_HALF_LIFE = 1.2
 --- target panel). It stops by itself at each step. The pulse (Z,
 --- Config.game.sensors.pulse) narrows every signal at once, and two from
 --- places far enough apart triangulate -- but the pirates hear it.
----@class SignalTracker
+---@class (exact) SignalTracker
+---@field tracks table<string, SignalTrack>
+---@field selected string|nil the selected track: what G scans when no ship is locked
+---@field scanning boolean
+---@field scanTime number seconds into the scan running now
+---@field status string|nil what the scan is doing, for the target panel
+---@field pulseReady number sim time the next pulse can go
+---@field approaching string|nil the signal the autopilot is flying to
+---@field approachPos Position|nil where the autopilot was last sent
+---@field reaimTimer number
+---@field shipKey fun(entity: Entity): string
+---@field offsetOf fun(t: SignalTrack): NpcPoint
+---@field estimateOf fun(t: SignalTrack): NpcPoint|nil
+---@field locatedSigma fun(t: SignalTrack): number
+---@field Stage { Signal: string, Located: string, Identified: string, Analysed: string }
+---@field stageOf fun(t: SignalTrack): string, number
 local SignalTracker = {
-    ---@type table<string, SignalTrack>
     tracks = {},
-    ---@type string|nil the selected track: what G scans when no ship is locked
     selected = nil,
     scanning = false,
-    ---@type number seconds into the scan running now
     scanTime = 0,
-    ---@type string|nil what the scan is doing, for the target panel
     status = nil,
-    ---@type number sim time the next pulse can go
     pulseReady = 0,
-    ---@type string|nil the signal the autopilot is flying to
     approaching = nil,
-    ---@type Position|nil where the autopilot was last sent
     approachPos = nil,
     reaimTimer = 0,
 }
 
 ---@alias SignalKind "ship"|"station"|"anomaly"|"salvage"|"zone"
 
----@class SignalFix
+---@class (exact) SignalFix
 ---@field x number
 ---@field y number
 ---@field z number
 ---@field t number sim time
 
 --- What the sensors make of one thing.
----@class SignalTrack
+---@class (exact) SignalTrack
 ---@field stageFsm StateMachine|nil
 ---@field key string
 ---@field kind SignalKind
@@ -89,7 +97,7 @@ local SignalTracker = {
 
 --- One look at a signal, from the code that lists it (Meridian:mapNpcs,
 --- the exploration managers' mapEntries).
----@class SignalObservation
+---@class (exact) SignalObservation
 ---@field key string
 ---@field kind SignalKind
 ---@field entity Entity

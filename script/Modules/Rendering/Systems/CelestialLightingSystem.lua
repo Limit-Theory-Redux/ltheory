@@ -5,7 +5,7 @@ local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
 
 --- CelestialLightingSystem — finds the star entity and configures
 --- directional lighting for the render pipeline.
----@class CelestialLightingSystem
+---@class (exact) CelestialLightingSystem
 local CelestialLightingSystem = {}
 
 --- Star type to light color mapping

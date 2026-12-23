@@ -11,7 +11,7 @@ local SensorPicture = {}
 local DEG = math.pi / 180
 local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 
----@class SensorContact
+---@class (exact) SensorContact
 ---@field object SensorObject
 ---@field reading SensorResult
 ---@field bearing number degrees clockwise from the ship's nose, in its plane
@@ -27,7 +27,7 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field echo number seconds of pulse echo left (0 = none)
 ---@field heardPulse boolean a ship or station within earshot of the last pulse, while it's recent
 
----@class SensorTargetScan
+---@class (exact) SensorTargetScan
 ---@field contact SensorContact
 ---@field echo SensorScanEcho
 ---@field read integer the best tier a scan has read (0 = none)
@@ -35,7 +35,7 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field reading boolean a scan is reading a tier now
 ---@field ranges SensorRanges where it would reach each tier, in open space
 
----@class SensorPictureData
+---@class (exact) SensorPictureData
 ---@field dials SensorDials
 ---@field scanning boolean
 ---@field heat number own heat, 0 to 1

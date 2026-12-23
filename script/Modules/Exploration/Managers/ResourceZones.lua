@@ -25,13 +25,13 @@ local Primitive = require("Shared.Gen.Primitive")
 ---     sharply closer to the core. The outer band is harmless (anyone can
 ---     harvest there); only the hot core drains shields (and scorches hull if
 ---     shields fail), for the better yield.
----@class ResourceZonePersisted
+---@class (exact) ResourceZonePersisted
 ---@field discovered boolean
 ---@field remaining number
 ---@field spentAt number|nil
 ---@field gen integer
 
----@class ResourceZone
+---@class (exact) ResourceZone
 ---@field id integer
 ---@field key string
 ---@field systemId integer
@@ -65,7 +65,7 @@ local Primitive = require("Shared.Gen.Primitive")
 ---@field lightIntensity number|nil
 ---@field fade number|nil
 
----@class ResourceZoneMapEntry
+---@class (exact) ResourceZoneMapEntry
 ---@field entity Entity
 ---@field position { x: number, y: number, z: number }
 ---@field label string
@@ -80,23 +80,24 @@ local Primitive = require("Shared.Gen.Primitive")
 ---@field trackKey string|nil
 ---@field zone ResourceZone
 
----@class ResourceZones
+---@class (exact) ResourceZones
+---@field zones ResourceZone[] zones in the current star system
+---@field persisted table<string, ResourceZonePersisted> persisted state keyed by "sysId:zoneId"
+---@field currentSystemId integer|nil
+---@field scanTimer number
+---@field clock number
+---@field radWarnTimer number
+---@field radSafeSaid boolean whether the "outer band is safe" note was given since entering
+---@field siphonVisualEntity Entity|nil
+---@field gasVisualParams fun(entity: Entity): number, number, number, number
 local ResourceZones = {
-    ---@type ResourceZone[] zones in the current star system
     zones = {},
-    ---@type table<string, ResourceZonePersisted> persisted state keyed by "sysId:zoneId"
     persisted = {},
-    ---@type integer|nil
     currentSystemId = nil,
-    ---@type number
     scanTimer = 0,
-    ---@type number
     clock = 0,
-    ---@type number
     radWarnTimer = 0,
-    ---@type boolean whether the "outer band is safe" note was given since entering
     radSafeSaid = false,
-    ---@type Entity|nil
     siphonVisualEntity = nil,
 }
 

@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class SensorSignatureArgs
+---@class (exact) SensorSignatureArgs
 ---@field kind string a key of `SensorModel.kinds`
 ---@field label string
 ---@field radius number|nil metres; nil = the entity's bounding radius

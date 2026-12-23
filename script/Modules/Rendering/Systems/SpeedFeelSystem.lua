@@ -24,7 +24,7 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 --- see SETTING_KEYS), read every frame. It writes
 --- only to the camera manager (field of view offset, shake) and to
 --- RenderCoreSystem.motionFx, and puts everything back on `disable()`.
----@class SpeedFeelSystem
+---@class (exact) SpeedFeelSystem
 ---@overload fun(): SpeedFeelSystem
 ---@field settingsCues table<string, boolean>
 ---@field game Meridian|nil
@@ -33,6 +33,20 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 ---@field dust SpaceDustState|nil
 ---@field travelOverlaySmooth number
 ---@field flightAudioActive boolean
+---@field lastBoosting number
+---@field wellEase number
+---@field lastDriveState string
+---@field exitT number|nil
+---@field exitOverlay number
+---@field exitTravel number|nil
+---@field drive { speed: number, maxSpeed: number, flight: number, boost: number, boosting: number, charge: number, travel: number, well: number, state: string, multiplier: number }
+---@field fovOffset number
+---@field fovRate number
+---@field fovKick number
+---@field boostEase number
+---@field boostEaseRate number
+---@field boostKickEnv number
+---@field travelWasActive boolean
 local SpeedFeelSystem = Class("SpeedFeelSystem", function(self)
     ---@cast self SpeedFeelSystem
     self.settingsCues = {} -- reused: the cues as Settings has them this frame

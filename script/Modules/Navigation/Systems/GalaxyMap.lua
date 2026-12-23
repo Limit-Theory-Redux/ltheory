@@ -25,28 +25,28 @@ local SEARCH_ID = "galaxyMap"
 --- inspect its factions, stations, and logged resources; right-click for
 --- navigation actions (Set Destination, Jump Drive, Clear Course).
 ---A clickable rectangle the map drew this frame.
----@class GalaxyMapRect
+---@class (exact) GalaxyMapRect
 ---@field x number
 ---@field y number
 ---@field w number
 ---@field h number
 
----@class GalaxyMapButton: GalaxyMapRect
+---@class (exact) GalaxyMapButton: GalaxyMapRect
 ---@field id integer the system it acts on
 ---@field route integer[]|nil (SET DESTINATION) the route to it
 
----@class GalaxyMapPill: GalaxyMapRect
+---@class (exact) GalaxyMapPill: GalaxyMapRect
 ---@field id string the filter's id
 
----@class GalaxyMapFleetPill: GalaxyMapRect
+---@class (exact) GalaxyMapFleetPill: GalaxyMapRect
 ---@field fleetId integer
 
----@class GalaxyMapMenuItem: GalaxyMapRect
+---@class (exact) GalaxyMapMenuItem: GalaxyMapRect
 ---@field enabled boolean
 ---@field action fun()
 
 ---The galaxy map's view (GalaxyMap:create).
----@class GalaxyMapState
+---@class (exact) GalaxyMapState
 ---@field enabled boolean
 ---@field galaxy Galaxy|nil
 ---@field currentId integer the system the ship is in
@@ -88,7 +88,9 @@ local SEARCH_ID = "galaxyMap"
 ---@field lastMouseX number
 ---@field lastMouseY number
 
----@class GalaxyMap
+---@class (exact) GalaxyMap
+---@field SEARCH_ID string
+---@field FILTER_PILLS { id: string, label: string }[]
 local GalaxyMap = {}
 
 local PICK_RADIUS = 18 -- pixels
