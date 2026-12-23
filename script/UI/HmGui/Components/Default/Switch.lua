@@ -2,27 +2,16 @@ local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 local C = require("UI.HmGui.Styles.EdgeStyle").color
 
----@class UIComponentSwitchFactory
+---@class (exact) UIComponentSwitchFactory: metatable
+---@field new fun(self: UIComponentSwitchFactory, args: UIComponentSwitchConstructor): UIComponentSwitch
 ---@overload fun(args: UIComponentSwitchConstructor): UIComponentSwitch
 local Switch = setmetatable({}, ComponentFactory.meta)
 Switch.__index = Switch
 
----@class UIComponentSwitch: UIComponent
----@field visible boolean
----@field title string
----@field width number
----@field height number
----@field size ResponsiveSize -- if size is defined it will overwrite width, height
----@field sound SFXObject|nil
----@field color UIComponentSwitchColors
----@field borderWidth number
----@field borderColor Color
----@field font UIComponentFont
----@field toolTip UIComponentToolTip
----@field callback fun(value: boolean)
+---@class (exact) UIComponentSwitch: UIComponent
 ---@field render fun(self: UIComponentSwitch) renders the button
 
----@class UIComponentSwitchConstructor
+---@class (exact) UIComponentSwitchConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field title? string|(fun(): string)
 ---@field width? number|(fun(): number)
@@ -41,7 +30,7 @@ Switch.__index = Switch
 ---@field currentValue? boolean|(fun(): boolean)
 ---@field callback? fun(value: boolean)
 
----@class UIComponentSwitchColors
+---@class (exact) UIComponentSwitchColors
 ---@field text Color|nil
 ---@field background Color|nil
 ---@field highlight Color|nil
@@ -53,9 +42,7 @@ Switch.__index = Switch
 function Switch.new(_, args)
     assert(args, "Switch needs its arguments")
 
-    ---@class UIComponentSwitch
-    local newSwitch = {}
-    newSwitch.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         title = args.title,
         width = args.width or 40,
@@ -80,7 +67,8 @@ function Switch.new(_, args)
         callback = args.callback or function() Log.Warn("undefined switch callback function: " .. tostring(args.title)) end
     }
 
-    newSwitch.render = function(self)
+    ---@param self UIComponentSwitch
+    local function render(self)
         if not self.state.visible() then
             return
         end
@@ -152,6 +140,8 @@ function Switch.new(_, args)
         end
     end
 
+    ---@type UIComponentSwitch
+    local newSwitch = { state = state, render = render }
     return newSwitch
 end
 

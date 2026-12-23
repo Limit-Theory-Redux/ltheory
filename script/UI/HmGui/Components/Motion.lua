@@ -15,7 +15,7 @@ Motion.APPEAR = 0.12
 --- How long a changed figure stays lit, seconds.
 Motion.FLASH = 0.6
 
----@class MotionState
+---@class (exact) MotionState
 ---@field v number the eased value
 ---@field seen number when it was last drawn (Motion clock)
 ---@field born number when it was first drawn in this run

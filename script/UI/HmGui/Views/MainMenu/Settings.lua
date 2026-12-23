@@ -1,4 +1,4 @@
----@class SettingsView: UIView
+---@class (exact) SettingsView: UIView
 ---@field exit fun()|nil
 ---@field back fun()|nil
 local SettingsView = UICore.View {

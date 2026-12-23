@@ -68,7 +68,7 @@ MenuStyle.color = {
     error        = EC.error,
 }
 
----@class MenuContext
+---@class (exact) MenuContext
 ---@field s number the UI scale: window pixels per design pixel (for what HmGui reports in window pixels, like the mouse)
 ---@field ox number x of the current parent's design origin, in design pixels
 ---@field oy number y of the current parent's design origin, in design pixels

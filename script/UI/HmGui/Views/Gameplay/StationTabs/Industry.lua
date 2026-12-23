@@ -21,7 +21,7 @@ local StationTabs = {}
 -- Industry: Direct Ore Reprocessing, Blueprint Library (with Mastery & BPCs),
 -- live material checklist with one-click "Buy Missing", and Active Jobs.
 
----@class IndustryRecipeRow
+---@class (exact) IndustryRecipeRow
 ---@field recipe ProductionDefinition
 ---@field canRuns integer
 ---@field profit number

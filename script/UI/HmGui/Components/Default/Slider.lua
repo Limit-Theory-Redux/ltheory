@@ -4,23 +4,16 @@ local Sfx = require("Shared.Audio.Sfx")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 local C = require("UI.HmGui.Styles.EdgeStyle").color
 
----@class UIComponentSliderFactory
+---@class (exact) UIComponentSliderFactory: metatable
+---@field new fun(self: UIComponentSliderFactory, args: UIComponentSliderConstructor): UIComponentSlider
 ---@overload fun(args: UIComponentSliderConstructor): UIComponentSlider
 local Slider = setmetatable({}, ComponentFactory.meta)
 Slider.__index = Slider
 
----@class UIComponentSlider: UIComponent
----@field visible boolean
----@field title string
----@field width number
----@field height number
----@field size ResponsiveSize -- if size is defined it will overwrite width, height
----@field sound SFXObject|nil
----@field color UIComponentSliderColors
----@field callback fun(value: number)
+---@class (exact) UIComponentSlider: UIComponent
 ---@field render fun(self: UIComponentSlider) renders the button
 
----@class UIComponentSliderConstructor
+---@class (exact) UIComponentSliderConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field title? string|(fun(): string)
 ---@field width? number|(fun(): number)
@@ -43,7 +36,7 @@ Slider.__index = Slider
 ---@field sound? SFXObject|(fun(): SFXObject)
 ---@field callback? fun(value: number)
 
----@class UIComponentSliderColors
+---@class (exact) UIComponentSliderColors
 ---@field text Color|nil
 ---@field background Color|nil
 ---@field borderWidth number
@@ -57,9 +50,7 @@ Slider.__index = Slider
 function Slider.new(_, args)
     assert(args, "Slider needs its arguments")
 
-    ---@class UIComponentSlider
-    local newSlider = {}
-    newSlider.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         title = args.title,
         width = args.width,
@@ -91,7 +82,8 @@ function Slider.new(_, args)
     ---@type number|nil
     local lastValue
 
-    newSlider.render = function(self)
+    ---@param self UIComponentSlider
+    local function render(self)
         if not self.state.visible() then
             return
         end
@@ -263,6 +255,8 @@ function Slider.new(_, args)
         end
     end
 
+    ---@type UIComponentSlider
+    local newSlider = { state = state, render = render }
     return newSlider
 end
 

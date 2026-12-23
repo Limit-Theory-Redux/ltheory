@@ -16,7 +16,9 @@ local LootSystem = require("Modules.Economy.Systems.LootSystem")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Sfx = require("Shared.Audio.Sfx")
 
----@class ItemActions
+---@class (exact) ItemActions
+---@field list fun(item: ItemDefinition, where: "storage"|"hold"|"link"): ContextMenuAction[]
+---@field open fun(item: ItemDefinition, where: "storage"|"hold"|"link", units?: integer|nil)
 local ItemActions = {}
 
 ---@return Entity|nil station, string|nil key

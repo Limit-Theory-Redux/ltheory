@@ -6,7 +6,36 @@
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
 
----@class HudLanes
+---@class (exact) HudLanes
+---@field scale fun(scale?: number): number
+---@field toWindowPx fun(designPx: number, scale?: number): number
+---@field toDesignPx fun(windowPx: number, scale?: number): number
+---@field fromBottomWindowY fun(bottomMarginDesignPx: number, scale?: number, winH?: number): number
+---@field toBottomDesignPx fun(windowY: number, scale?: number, winH?: number): number
+---@field beginFrame fun()
+---@field reserveTopCenter fun(bottomY: number)
+---@field topCenterBottom fun(): number|nil
+---@field topCenterNextY fun(defaultDesignY: number, gapDesignPx?: number, scale?: number): number
+---@field reserveTopRight fun(bottomY: number)
+---@field topRightBottom fun(): number|nil
+---@field reserveBottomRight fun(topY: number)
+---@field bottomRightTop fun(): number|nil
+---@field rightEdgeAvailableHeight fun(topDesignY: number, gapDesignPx?: number, defaultBottomMarginDesignPx?: number, scale?: number, winH?: number): number
+---@field reserveBottomCenter fun(leftX: number, rightX: number)
+---@field bottomCenterBounds fun(): number|nil, number|nil
+---@field bottomLeftMaxWidth fun(leftMarginDesignPx: number, gapDesignPx?: number, scale?: number, winW?: number): number
+---@field reserveBottomLeft fun(topY: number)
+---@field bottomLeftTop fun(): number|nil
+---@field bottomLeftNextBottom fun(defaultBottomDesignPx: number, gapDesignPx?: number, scale?: number, winH?: number): number
+---@field reserveCenterRadialTop fun(topY: number)
+---@field centerRadialTop fun(): number|nil
+---@field reserveCenterRadialBottom fun(bottomY: number)
+---@field centerRadialBottom fun(): number|nil
+---@field reserveBottomCenterTop fun(topY: number)
+---@field bottomCenterTop fun(): number|nil
+---@field reserveRightEdge fun(leftX: number)
+---@field rightEdgeLeft fun(): number|nil
+---@field rightCenterAvailableWidth fun(centerClearanceDesignPx: number, gapDesignPx?: number, defaultRightMarginDesignPx?: number, scale?: number, winW?: number): number, number
 local HudLanes = {}
 
 --- Lowest reserved y (pixels from top) in the top-center lane, or nil.

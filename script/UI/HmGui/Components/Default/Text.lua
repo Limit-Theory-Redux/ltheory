@@ -2,7 +2,10 @@ local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 local C = require("UI.HmGui.Styles.EdgeStyle").color
 
----@class UIComponentTextFactory
+---@class (exact) UIComponentTextFactory: metatable
+---@field OutlineMinSize number
+---@field addOutlined fun(text: string, font: Font, size: number, color: Color, glow?: Color|nil)
+---@field new fun(self: UIComponentTextFactory, args: UIComponentTextConstructor): UIComponentText
 ---@overload fun(args: UIComponentTextConstructor): UIComponentText
 local Text = setmetatable({}, ComponentFactory.meta)
 Text.__index = Text
@@ -47,19 +50,10 @@ function Text.addOutlined(text, font, size, color, glow)
     end
 end
 
----@class UIComponentText: UIComponent
----@field visible boolean
----@field font string
----@field size number
----@field color Color
----@field text string
----@field width number|nil
----@field height number|nil
----@field widthInLayout number
----@field heightInLayout number
+---@class (exact) UIComponentText: UIComponent
 ---@field render fun(self: UIComponentText) renders the text
 
----@class UIComponentTextConstructor
+---@class (exact) UIComponentTextConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field font? string|(fun(): string)
 ---@field size? number|(fun(): number)
@@ -84,9 +78,7 @@ end
 function Text.new(_, args)
     assert(args, "Text needs its arguments")
 
-    ---@class UIComponentText
-    local newText = {}
-    newText.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         font = args.font or "RobotoMedium",
         size = args.size or 14,
@@ -106,7 +98,8 @@ function Text.new(_, args)
         textAlign = args.textAlign
     }
 
-    newText.render = function(self)
+    ---@param self UIComponentText
+    local function render(self)
         if not self.state.visible() then
             return
         end
@@ -142,6 +135,8 @@ function Text.new(_, args)
         Gui:endContainer()
     end
 
+    ---@type UIComponentText
+    local newText = { state = state, render = render }
     return newText
 end
 

@@ -10,12 +10,12 @@ local Items = require("Shared.Registries.Items")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
----@class AckAlertItem
+---@class (exact) AckAlertItem
 ---@field id integer
 ---@field units integer
 ---@field name string
 
----@class AckAlert
+---@class (exact) AckAlert
 ---@field id integer
 ---@field kind string "loot"
 ---@field kicker string
@@ -24,7 +24,10 @@ local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 ---@field extra string|nil
 ---@field age number
 
----@class AckAlertsPanel
+---@class (exact) AckAlertsPanel
+---@field clear fun()
+---@field pushItems fun(kicker: string, items: { id: integer, units: integer, name?: string|nil }[], extra?: string|nil, color?: number[]|nil)
+---@field render fun()
 local AckAlertsPanel = {}
 
 local C = E.color

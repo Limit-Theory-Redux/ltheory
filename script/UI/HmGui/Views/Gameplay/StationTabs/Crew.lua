@@ -22,7 +22,7 @@ local game, stationKey = S.game, S.stationKey
 ---                  reassign home base, or dismiss/recall.
 
 
----@class CrewBaseOption
+---@class (exact) CrewBaseOption
 ---@field key string
 ---@field name string
 ---@field room integer

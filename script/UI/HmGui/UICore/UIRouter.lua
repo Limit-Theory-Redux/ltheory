@@ -1,4 +1,7 @@
----@class UIRouter
+---@class (exact) UIRouter
+---@field pages table<string, UIPage>
+---@field currentPage UIPage|nil
+---@field lastPage UIPage|nil
 local UIRouter = Class("UIRouter")
 local Darken = require("UI.HmGui.UICore.Darken")
 local Motion = require("UI.HmGui.Components.Motion")

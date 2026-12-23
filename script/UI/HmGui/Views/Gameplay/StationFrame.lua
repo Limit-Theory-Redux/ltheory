@@ -379,7 +379,7 @@ end
 -- Home and End to the ends, and Enter does what a click on the row does.
 -- Q and E step through the tabs. The cursor shows once a key moves it and
 -- hides when the mouse moves.
----@class StationNav
+---@class (exact) StationNav
 ---@field list string|nil the list with the keys
 ---@field cursor table<string, integer> each list's cursor row
 ---@field delta integer rows to move this frame
@@ -400,7 +400,7 @@ local nav = { cursor = {}, delta = 0, page = 0, enter = false, tab = 0, cycle = 
 local scrolls = {}
 -- The lists begun and not yet ended (innermost last), for `endList` (and
 -- for `row`, which counts its rows)
----@class StationOpenList
+---@class (exact) StationOpenList
 ---@field id string
 ---@field total integer
 ---@field visible integer
@@ -725,7 +725,7 @@ local button = StationFrame.button
 --- A segmented switch: the options side by side in one hairline frame,
 --- the current one lit. Returns the id clicked (not the current one), if
 --- any. In place of a button that names its state ("MODE: DEPOSIT").
----@class StationOptionItem
+---@class (exact) StationOptionItem
 ---@field id string
 ---@field label string
 
@@ -1128,7 +1128,7 @@ end
 -- list for the session, so a list keeps its order between visits.
 ------------------------------------------------------------------------------
 
----@class StationSort: UISortState
+---@class (exact) StationSort: UISortState
 ---@field key string the column sorted on
 ---@field asc boolean
 
@@ -2032,7 +2032,7 @@ function StationFrame.area()
     return math.floor(sw - 2 * PAD), math.floor(sh - HEADER_H - TABS_H - 2 - 36 - 32)
 end
 
----@class StationDrawArgs: UIStationHeaderArgs, UIStationTabStripArgs
+---@class (exact) StationDrawArgs: UIStationHeaderArgs, UIStationTabStripArgs
 ---@field body? fun(width: number, height: number)
 
 --- Draw the docked screen.

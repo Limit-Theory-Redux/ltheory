@@ -9,7 +9,7 @@ local DEFAULT_GAMEPAD_W = 200
 local DEFAULT_COL_GAP = 20
 local DEFAULT_SCROLLBAR_PAD = 20
 
----@class KeybindingsTableOpts
+---@class (exact) KeybindingsTableOpts
 ---@field id string unique scrollPane id
 ---@field groups ControlsHelpGroup[] cached control groups to render
 ---@field height number fixed scroll pane height in design pixels

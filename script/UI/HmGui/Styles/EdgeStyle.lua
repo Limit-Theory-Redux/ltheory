@@ -656,7 +656,7 @@ function EdgeStyle.keycap(key)
     Gui:endContainer()
 end
 
----@class EdgeScrollPaneOpts
+---@class (exact) EdgeScrollPaneOpts
 ---@field width number|nil fixed width (default: stretch horizontally)
 ---@field paddingX number|nil inner horizontal padding (default 0)
 ---@field paddingY number|nil inner vertical padding (default 0)

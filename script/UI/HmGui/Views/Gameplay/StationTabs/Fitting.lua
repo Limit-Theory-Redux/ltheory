@@ -18,7 +18,7 @@ local FIT_FILTERS = {
     { id = "slot", label = "COMPATIBLE" }, -- what the selected slot takes
     { id = "all", label = "ALL" },
 }
----@class FittingSlotRow
+---@class (exact) FittingSlotRow
 ---@field kind "mount"|"module"|"auxiliary"|"keystone"
 ---@field id string
 ---@field mountId? string
@@ -26,7 +26,7 @@ local FIT_FILTERS = {
 ---@field slot? integer
 ---@field fitted? FittingDefinition
 
----@class FittingSlotGroup
+---@class (exact) FittingSlotGroup
 ---@field key string
 ---@field label string
 ---@field color Color

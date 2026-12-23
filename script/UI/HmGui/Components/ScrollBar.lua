@@ -9,7 +9,12 @@
 ---
 --- `frac` is how far down the list is scrolled (0 the top, 1 the bottom),
 --- `shown` the share of the list in view (0..1).
----@class ScrollBar
+---@class (exact) ScrollBar
+---@field drag fun(id: string, x: number, y: number, w: number, h: number, frac: number, shown: number): number|nil
+---@field dragging fun(id: string): boolean
+---@field hovered fun(id: string): boolean
+---@field anyHovered fun(): boolean
+---@field draw fun(width: number, height: number, frac: number, shown: number, bright?: boolean|nil, hover?: boolean|nil)
 local ScrollBar = {}
 
 local Motion = require("UI.HmGui.Components.Motion")

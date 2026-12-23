@@ -361,7 +361,7 @@ function Shared.ownerName(order)
 end
 
 --- A card on a station's ship list (the Hangar tab, Fitting's Hangar card).
----@class StationShipCard
+---@class (exact) StationShipCard
 ---@field name string
 ---@field sub string|nil under the name: the ship's class
 ---@field line string

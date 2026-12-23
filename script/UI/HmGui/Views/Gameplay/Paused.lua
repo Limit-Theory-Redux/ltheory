@@ -1,4 +1,5 @@
----@class PausedView: UIView
+---@class (exact) PausedView: UIView
+---@field focus integer
 local Paused = UICore.View {
     name = "Paused"
 }

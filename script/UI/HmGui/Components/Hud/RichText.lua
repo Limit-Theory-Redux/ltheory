@@ -13,10 +13,22 @@ local C = E.color
 --- economy has a ledger for, every item), rebuilt when any of that changes.
 --- A name matches as a whole word, case and all, the longest first ("Rodole
 --- Market" before "Rodole"). An item may also be written `[Item Name]`.
----@class RichText
+---@class (exact) RichText
+---@field version integer
+---@field refresh fun()
+---@field parse fun(text: string): RichToken[]
+---@field colorOf fun(ref: RichRef, base: Color): Color
+---@field renderLink fun(tok: RichToken, font: Font, base: Color)
+---@field actions fun(ref: RichRef): ContextMenuAction[]
+---@field openMenu fun(ref: RichRef)
+---@field text fun(value: string|number, font: Font, color: Color)
+---@field wrap fun(tokens: RichToken[], font: Font, width: number): RichToken[][]
+---@field renderLine fun(line: RichToken[], font: Font, color: Color)
+---@field layout fun(holder: RichTextHolder, text: string, font: Font, width: number): RichToken[][]
+---@field paragraph fun(text: string, fontName: string, size: number, color: Color, width: number, holder?: RichTextHolder|nil)
 local RichText = {}
 
----@class RichRef
+---@class (exact) RichRef
 ---@field kind string "system" | "faction" | "station" | "item" (or "ship", for ShowInfo)
 ---@field id integer|string|nil a system id, a polity id, an item id
 ---@field key string|nil a station's key
@@ -24,7 +36,7 @@ local RichText = {}
 ---@field name string what the text said
 ---@field entity Entity|nil a ship's (kind "ship": ShowInfo)
 
----@class RichToken
+---@class (exact) RichToken
 ---@field text string
 ---@field ref RichRef|nil
 ---@field space boolean whitespace before it in the text
@@ -487,7 +499,7 @@ function RichText.renderLine(line, font, color)
     Gui:endContainer()
 end
 
----@class RichTextCache
+---@class (exact) RichTextCache
 ---@field version integer
 ---@field width number
 ---@field font Font

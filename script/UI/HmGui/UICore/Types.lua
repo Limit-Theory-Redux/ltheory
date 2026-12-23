@@ -17,7 +17,7 @@
 ---@alias UISensorFrame { forward: SensorVec, right: SensorVec, up: SensorVec }
 
 --- Sort state shared by StationFrame column headers and row sorters.
----@class UISortState
+---@class (exact) UISortState
 ---@field key string
 ---@field asc boolean
 
@@ -25,7 +25,7 @@
 ---@alias UIStationColumnDef { [1]: number, [2]: string, [3]?: AlignHorizontal, [4]?: string }
 
 --- Options for `StationFrame.panel`.
----@class UIStationPanelOpts
+---@class (exact) UIStationPanelOpts
 ---@field fill? Color
 ---@field accent? boolean
 ---@field pad? number
@@ -33,14 +33,14 @@
 ---@field spacing? number
 
 --- Options for `StationFrame.activeShip`.
----@class UIStationActiveShipOpts
+---@class (exact) UIStationActiveShipOpts
 ---@field station? Entity
 ---@field selected? integer
 ---@field onPick? fun(itemId: integer)
 ---@field rows? integer
 
 --- Options for `StationFrame.button`.
----@class UIStationButtonOpts
+---@class (exact) UIStationButtonOpts
 ---@field kind? "primary"|"outline"|"on"|"danger"
 ---@field width? number
 ---@field height? number
@@ -54,13 +54,13 @@
 ---@field keyHeld? number
 
 --- Single metadata fact shown in the docked station header.
----@class UIStationHeaderFact
+---@class (exact) UIStationHeaderFact
 ---@field label string
 ---@field value string
 ---@field color? Color
 
 --- Arguments for the docked station header bar.
----@class UIStationHeaderArgs
+---@class (exact) UIStationHeaderArgs
 ---@field title? string
 ---@field facts? UIStationHeaderFact[]
 ---@field onSetHome? fun()
@@ -70,20 +70,20 @@
 ---@field onUndock? fun()
 
 --- Single tab entry in the docked station tab strip.
----@class UIStationTabEntry
+---@class (exact) UIStationTabEntry
 ---@field id string
 ---@field label string
 ---@field divider? boolean
 
 --- Action button shown on the right side of the docked station tab strip.
----@class UIStationTabAction
+---@class (exact) UIStationTabAction
 ---@field label string
 ---@field enabled? boolean
 ---@field key? string
 ---@field callback? fun()
 
 --- Arguments for the docked station tab strip.
----@class UIStationTabStripArgs
+---@class (exact) UIStationTabStripArgs
 ---@field tabs? UIStationTabEntry[]
 ---@field active? string
 ---@field onTab? fun(id: string)

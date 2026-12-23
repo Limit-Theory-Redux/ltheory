@@ -9,7 +9,13 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local TooltipFrame = require("UI.HmGui.Components.Hud.TooltipFrame")
 local C = E.color
 
----@class ItemTooltip
+---@class (exact) ItemTooltip
+---@field linkHeldMouse fun(): boolean
+---@field hover fun(itemOrId: ItemRef|nil)
+---@field link fun(itemOrId: ItemRef|nil, opts?: { font?: string, size?: integer, maxChars?: integer, width?: number, brackets?: boolean }|nil)
+---@field renderTextWithLinks fun(text: string, fontName?: string|nil, size?: integer|nil, baseColor?: Color|nil)
+---@field openOnMarket fun(item: ItemDefinition)
+---@field renderOverlay fun()
 local ItemTooltip = {}
 
 local CARD_BG     = C.bgSolid
@@ -220,13 +226,13 @@ local COLUMN_GAP               = 10 -- least room between a row's left and right
 local DESC_MAX_LINES           = 5
 local ABIL_MAX_LINES           = 3
 
----@class ItemTooltipStatRow
+---@class (exact) ItemTooltipStatRow
 ---@field tone? string
 ---@field label string
 ---@field value? string
 ---@field below? string
 
----@class ItemTooltipLayout
+---@class (exact) ItemTooltipLayout
 ---@field name string
 ---@field tag string
 ---@field tagW number

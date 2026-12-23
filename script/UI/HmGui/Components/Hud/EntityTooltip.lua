@@ -8,7 +8,10 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local TooltipFrame = require("UI.HmGui.Components.Hud.TooltipFrame")
 local C = E.color
 
----@class EntityTooltip
+---@class (exact) EntityTooltip
+---@field hover fun(ref: RichRef)
+---@field describe fun(ref: RichRef): EntityCard|nil
+---@field renderOverlay fun()
 local EntityTooltip = {}
 
 local CARD_BG     = C.bgSolid
@@ -62,7 +65,7 @@ local function systemName(systemId)
     return s and s.name or "?"
 end
 
----@class EntityCard
+---@class (exact) EntityCard
 ---@field title string
 ---@field color Color
 ---@field pill string

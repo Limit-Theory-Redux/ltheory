@@ -3,7 +3,12 @@ local CursorManager = require("Input.CursorManager")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 local C = require("UI.HmGui.Styles.EdgeStyle").color
 
----@class UIComponentTextViewFactory
+---@class (exact) UIComponentTextViewFactory: metatable
+---@field focusedAt number
+---@field new fun(self: UIComponentTextViewFactory, args: UIComponentTextViewConstructor): UIComponentTextView
+---@field typing fun(): boolean
+---@field grouped fun(n: number|nil): string
+---@field number fun(view: UIComponentTextView): integer|nil
 ---@overload fun(args: UIComponentTextViewConstructor): UIComponentTextView
 local TextView = setmetatable({}, ComponentFactory.meta)
 
@@ -14,23 +19,10 @@ local TextView = setmetatable({}, ComponentFactory.meta)
 TextView.focusedAt = -math.huge
 TextView.__index = TextView
 
----@class UIComponentTextView: UIComponent
----@field visible boolean
----@field textData TextData
----@field editable boolean
----@field backgroundColor Color
----@field widthInLayout number
----@field heightInLayout number
----@field margin { [1]: number, [2]: number }
----@field borderWidth number
----@field borderColor Color
----@field width number
----@field height number
----@field align UIAlign
+---@class (exact) UIComponentTextView: UIComponent
 ---@field render fun(self: UIComponentTextView) renders the text
----@field showContainer boolean
 
----@class UIComponentTextViewConstructor
+---@class (exact) UIComponentTextViewConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field text? string|(string|UIComponentTextViewStyledText)[] a string, or sections: a string, or `{ text, style }`
 ---@field editable? boolean|(fun(): boolean)
@@ -49,13 +41,13 @@ TextView.__index = TextView
 ---@field showContainer? boolean|(fun(): boolean)
 ---@field callback? fun(self: UIComponentTextViewConstructor)
 
----@class UIComponentTextViewSection
+---@class (exact) UIComponentTextViewSection
 ---@field text string
 ---@field style UIComponentTextViewStyle
 
 ---@alias UIComponentTextViewStyledText { [1]: string, [2]: UIComponentTextViewStyle }
 
----@class UIComponentTextViewStyle
+---@class (exact) UIComponentTextViewStyle
 ---@field font? UIComponentTextViewFont
 ---@field locale? string
 ---@field brush? Color
@@ -67,14 +59,14 @@ TextView.__index = TextView
 ---@field underline boolean|UIComponentTextViewDecoration|nil
 ---@field strikethrough boolean|UIComponentTextViewDecoration|nil
 
----@class UIComponentTextViewFont
+---@class (exact) UIComponentTextViewFont
 ---@field family string
 ---@field size number
 ---@field stretch? number
 ---@field italic? boolean
 ---@field weight? number
 
----@class UIComponentTextViewDecoration
+---@class (exact) UIComponentTextViewDecoration
 ---@field offset number|nil
 ---@field size number|nil
 ---@field brush Color|nil
@@ -257,9 +249,7 @@ end
 function TextView.new(_, args)
     assert(args, "TextView needs its arguments")
 
-    ---@class UIComponentTextView
-    local newTextView = {}
-    newTextView.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         textData = buildTextData(args),
         editable = args.editable or false,
@@ -277,7 +267,8 @@ function TextView.new(_, args)
         callback = args.callback,
     }
 
-    newTextView.render = function(self)
+    ---@param self UIComponentTextView
+    local function render(self)
         if not self.state.visible() then
             return
         end
@@ -311,6 +302,8 @@ function TextView.new(_, args)
         end
     end
 
+    ---@type UIComponentTextView
+    local newTextView = { state = state, render = render }
     return newTextView
 end
 

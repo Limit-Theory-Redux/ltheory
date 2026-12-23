@@ -70,15 +70,16 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 
----@class UIComponentSensorHud: UIComponent
+---@class (exact) UIComponentSensorHud: UIComponent
 ---@field state UIComponentState
 ---@field update fun(self: UIComponentSensorHud, picture: SensorPictureData|nil, dt: number|nil) takes this frame's picture; nil hides the HUD
 ---@field render fun(self: UIComponentSensorHud) renders the markers, the radar and the target panel
 ---@field setFocused fun(self: UIComponentSensorHud, focused: boolean) the radar focused (big, near top-down, icons) or compact
 ---@field toggleFocus fun(self: UIComponentSensorHud) focuses the radar, or puts it back
 ---@field isFocused fun(self: UIComponentSensorHud): boolean whether the radar is focused (or on its way)
+---@field targetHolo? { object: SensorObject, holo: Hologram, turned: number, at: number, hitAt: number, hull?: number, attitude?: number[] }
 
----@class UIComponentSensorHudConstructor
+---@class (exact) UIComponentSensorHudConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field scale? number|(fun(): number) sizes relative to 1080p; default window height / 1080
 ---@field focusKey? string the focus key's name, shown on the button beside the radar; nil: no button
@@ -511,10 +512,7 @@ end
 local function new(_, args)
     assert(args, "SensorHud needs its arguments")
 
-    ---@class UIComponentSensorHud
-    ---@field targetHolo? { object: SensorObject, holo: Hologram, turned: number, at: number, hitAt: number, hull?: number, attitude?: number[] }
-    local hud = {}
-    hud.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         scale = args.scale or function() return Window:height() / 1080 end,
     }
@@ -555,22 +553,28 @@ local function new(_, args)
         hideRadar = args.showRadar == false,
     }
 
+    ---@param _self UIComponentSensorHud
     ---@param newPicture SensorPictureData|nil
     ---@param dt? number
-    function hud:update(newPicture, dt)
+    local function update(_self, newPicture, dt)
         picture = newPicture
         clock = clock + (dt or 0)
         focus.at = clamp(focus.at + (focus.on and 1 or -1) * (dt or 0) / FOCUS.time, 0, 1)
     end
 
+    ---@param _self UIComponentSensorHud
     ---@param on boolean
-    function hud:setFocused(on) focus.on = on == true end
+    local function setFocused(_self, on) focus.on = on == true end
 
-    function hud:toggleFocus() focus.on = not focus.on end
+    ---@param _self UIComponentSensorHud
+    local function toggleFocus(_self) focus.on = not focus.on end
 
-    function hud:isFocused() return focus.on end
+    ---@param _self UIComponentSensorHud
+    ---@return boolean
+    local function isFocused(_self) return focus.on end
 
-    function hud:render()
+    ---@param self UIComponentSensorHud
+    local function render(self)
         if not picture or not self.state.visible() then return end
 
         local style = UIComponent.SensorHud.style
@@ -1508,10 +1512,19 @@ local function new(_, args)
         Gui:setPercentSize(100, 100)
     end
 
+    ---@type UIComponentSensorHud
+    local hud = {
+        state = state,
+        update = update,
+        setFocused = setFocused,
+        toggleFocus = toggleFocus,
+        isFocused = isFocused,
+        render = render,
+    }
     return hud
 end
 
----@class UIComponentSensorHudFactory
+---@class (exact) UIComponentSensorHudFactory
 ---@overload fun(args: UIComponentSensorHudConstructor): UIComponentSensorHud
 local Factory = setmetatable({ style = STYLE }, { __call = new })
 UIComponent.SensorHud = Factory

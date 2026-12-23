@@ -9,7 +9,7 @@
 --- degrees (0 up, clockwise) through `sweep`.
 local LineIcon = {}
 
----@class LineIconShape
+---@class (exact) LineIconShape
 ---@field lines number[][]
 ---@field arcs number[][]
 

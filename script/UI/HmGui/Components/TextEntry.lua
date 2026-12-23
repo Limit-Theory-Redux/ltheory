@@ -26,7 +26,7 @@ local C = E.color
 
 local TextEntry = {}
 
----@class TextEntryOptions
+---@class (exact) TextEntryOptions
 ---@field width number pixels
 ---@field height number|nil pixels
 ---@field size number|nil font size (default 13)
@@ -36,7 +36,7 @@ local TextEntry = {}
 ---@field background Color|nil
 ---@field align { [1]: AlignHorizontal, [2]: AlignVertical }|nil
 
----@class TextEntryField
+---@class (exact) TextEntryField
 ---@field value string|number the value the box last showed or was typed
 ---@field view UIComponentTextView
 ---@field render fun(self: TextEntryField)
@@ -162,7 +162,7 @@ end
 ---@type table<string, string>
 local searches = {}
 
----@class TextEntrySearchOptions
+---@class (exact) TextEntrySearchOptions
 ---@field width number pixels
 ---@field height number pixels
 ---@field hint string|nil (default "Search")

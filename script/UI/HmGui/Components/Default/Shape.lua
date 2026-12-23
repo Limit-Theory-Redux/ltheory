@@ -32,15 +32,15 @@ local C = require("UI.HmGui.Styles.EdgeStyle").color
 --
 -- Every argument may also be a function returning the value (read every frame).
 
----@class UIComponentShape: UIComponent
+---@class (exact) UIComponentShape: UIComponent
 ---@field render fun(self: UIComponentShape) renders the shape
 
----@class UIComponentShapeFade
+---@class (exact) UIComponentShapeFade
 ---@field centre number degrees, 0 = up, clockwise
 ---@field visible number fully drawn within this many degrees of `centre`
 ---@field gone number not drawn beyond this many degrees of `centre`
 
----@class UIComponentShapeConstructor
+---@class (exact) UIComponentShapeConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field size? number|{ [1]: number, [2]: number }|(fun(): number|{ [1]: number, [2]: number }) widget size in pixels: a square, or { width, height }
 ---@field color? Color|(fun(): Color) default white
@@ -48,30 +48,30 @@ local C = require("UI.HmGui.Styles.EdgeStyle").color
 ---@field align? UIAlign|(fun(): UIAlign)
 ---@field margin? { [1]: number, [2]: number }|(fun(): { [1]: number, [2]: number })
 
----@class UIComponentRoundShapeConstructor: UIComponentShapeConstructor
+---@class (exact) UIComponentRoundShapeConstructor: UIComponentShapeConstructor
 ---@field fade UIComponentShapeFade|nil fade out by direction, measured from the shape's centre
 
----@class UIComponentBandConstructor: UIComponentRoundShapeConstructor
+---@class (exact) UIComponentBandConstructor: UIComponentRoundShapeConstructor
 ---@field thickness number band width in pixels, from the widget's edge inwards (nothing drawn at 0)
 
----@class UIComponentWedgeConstructor: UIComponentBandConstructor
+---@class (exact) UIComponentWedgeConstructor: UIComponentBandConstructor
 ---@field start number degrees, 0 = up, clockwise (like CSS conic-gradient)
 ---@field sweep number degrees from `start` (negative = counter-clockwise; nothing drawn at 0)
 
----@class UIComponentTriangleConstructor: UIComponentShapeConstructor
+---@class (exact) UIComponentTriangleConstructor: UIComponentShapeConstructor
 ---@field points number[] { x1, y1, x2, y2, x3, y3 }, fractions of the widget
 
----@class UIComponentLineConstructor: UIComponentShapeConstructor
+---@class (exact) UIComponentLineConstructor: UIComponentShapeConstructor
 ---@field from { [1]: number, [2]: number } fractions of the widget
 ---@field to { [1]: number, [2]: number } fractions of the widget
 
----@class UIComponentStrokeFade
+---@class (exact) UIComponentStrokeFade
 ---@field centre number pixels along the stroke from its start
 ---@field visible number fully drawn within this many pixels of `centre`
 ---@field gone number not drawn beyond this many pixels of `centre`
 
 -- Also on Annulus, Ring, Wedge and Line, which are drawn as strokes.
----@class UIComponentStrokeOptions
+---@class (exact) UIComponentStrokeOptions
 ---@field look string|nil a named look (`UICore.Look.define`); default: the plain `stroke` look
 ---@field lookParams table<string, number>|nil single look values for this widget, on top of its look
 ---@field dash { [1]: number, [2]: number, [3]: number|nil }|nil { dash, gap, phase } in pixels along the stroke
@@ -79,7 +79,7 @@ local C = require("UI.HmGui.Styles.EdgeStyle").color
 ---@field cornerRadius number|nil rounds the corners of flat ends (and dashes), in pixels; wedges have 2
 ---@field strokeFade UIComponentStrokeFade|nil fade along the length (replaces `fade`)
 
----@class UIComponentArcConstructor: UIComponentRoundShapeConstructor, UIComponentStrokeOptions
+---@class (exact) UIComponentArcConstructor: UIComponentRoundShapeConstructor, UIComponentStrokeOptions
 ---@field thickness number stroke width in pixels, around its middle line on the widget's inscribed circle
 ---@field start number degrees, 0 = up, clockwise
 ---@field sweep number degrees from `start` (negative = counter-clockwise; 360 = full circle)
@@ -94,9 +94,7 @@ local function newShape(args, draw)
         return
     end
 
-    ---@class UIComponentShape
-    local shape = {}
-    shape.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         size = args.size or 20,
         color = args.color or C.white,
@@ -118,7 +116,8 @@ local function newShape(args, draw)
         strokeFade = args.strokeFade,
     }
 
-    shape.render = function(self)
+    ---@param self UIComponentShape
+    local function render(self)
         if not self.state.visible() then
             return
         end
@@ -176,6 +175,8 @@ local function newShape(args, draw)
         end
     end
 
+    ---@type UIComponentShape
+    local shape = { state = state, render = render }
     return shape
 end
 

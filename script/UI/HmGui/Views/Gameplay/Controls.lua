@@ -1,4 +1,5 @@
----@class ControlsView: UIView
+---@class (exact) ControlsView: UIView
+---@field groups ControlsHelpGroup[]
 local Controls = UICore.View {
     name = "Controls"
 }

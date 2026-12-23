@@ -21,17 +21,17 @@ local SensorText = require("Modules.Sensors.SensorText")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 
----@class SensorTuningView
+---@class (exact) SensorTuningView
 ---@field sensor SensorComponent
 ---@field hull string the hull whose dials the sensor started from (a key of `SensorModel.hulls`)
 ---@field selected integer the selected dial, an index into `SensorTuning.dials`
 
----@class UIComponentSensorTuningPanel: UIComponent
+---@class (exact) UIComponentSensorTuningPanel: UIComponent
 ---@field state UIComponentState
 ---@field update fun(self: UIComponentSensorTuningPanel, view: SensorTuningView|nil) nil hides the panel
 ---@field render fun(self: UIComponentSensorTuningPanel)
 
----@class UIComponentSensorTuningPanelConstructor
+---@class (exact) UIComponentSensorTuningPanelConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field scale? number|(fun(): number) sizes relative to 1080p; default window height / 1080
 
@@ -82,9 +82,7 @@ local function color(c, alpha) return E.rgb(c, alpha or 1) end
 local function new(_, args)
     assert(args, "SensorTuningPanel needs its arguments")
 
-    ---@class UIComponentSensorTuningPanel
-    local panel = {}
-    panel.state = UICore.ComponentState {
+    local panelState = UICore.ComponentState {
         visible = args.visible,
         scale = args.scale or function() return Window:height() / 1080 end,
     }
@@ -92,12 +90,14 @@ local function new(_, args)
     ---@type SensorTuningView|nil
     local view
 
+    ---@param _self UIComponentSensorTuningPanel
     ---@param newView SensorTuningView|nil
-    function panel:update(newView)
+    local function update(_self, newView)
         view = newView
     end
 
-    function panel:render()
+    ---@param self UIComponentSensorTuningPanel
+    local function render(self)
         if not view or not self.state.visible() then return end
 
         ---@type number
@@ -340,10 +340,12 @@ local function new(_, args)
         Gui:setPercentSize(100, 100)
     end
 
+    ---@type UIComponentSensorTuningPanel
+    local panel = { state = panelState, update = update, render = render }
     return panel
 end
 
----@class UIComponentSensorTuningPanelFactory
+---@class (exact) UIComponentSensorTuningPanelFactory
 ---@overload fun(args: UIComponentSensorTuningPanelConstructor): UIComponentSensorTuningPanel
 local Factory = setmetatable({ style = STYLE }, { __call = new })
 UIComponent.SensorTuningPanel = Factory

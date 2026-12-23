@@ -1,33 +1,19 @@
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
----@class UIComponentContainerFactory
+---@class (exact) UIComponentContainerFactory: metatable
+---@field new fun(self: UIComponentContainerFactory, args: UIComponentContainerConstructor): UIComponentContainer
 ---@overload fun(args: UIComponentContainerConstructor): UIComponentContainer
 local Container = setmetatable({}, ComponentFactory.meta)
 Container.__index = Container
 
----@class UIComponent
+---@class (exact) UIComponent
 ---@field state? UIComponentState the component's constructor arguments as getters (a few components, such as Spacer, have none)
 ---@field render fun(self: UIComponent)
 
----@class UIComponentContainer: UIComponent
----@field visible boolean
----@field align UIAlign
----@field childrenAlign UIAlign
----@field width number|string|nil `"fill"` (the default: the parent's width), `"fit"` (as wide as the contents), a number of pixels (fixed), or a percentage of the parent's width such as `"50%"`
----@field height number|string|nil the same for the height
----@field scale number|nil a UI scale for the container and everything in it (Gui:setScale): their sizes, paddings, margins and font sizes are design pixels, this many screen pixels each
----@field widthInLayout number
----@field heightInLayout number
----@field padding { [1]: number, [2]: number }|nil
----@field margin { [1]: number, [2]: number }|nil
----@field spacing number
----@field layoutType GuiLayoutType
----@field color UIComponentContainerColors
+---@class (exact) UIComponentContainer: UIComponent
 ---@field render fun(self: UIComponentContainer)
----@field contents UIComponent[]
----@field showContainer boolean
 
----@class UIComponentContainerConstructor
+---@class (exact) UIComponentContainerConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field align? UIAlign|(fun(): UIAlign)
 ---@field childrenAlign? UIAlign|(fun(): UIAlign)
@@ -44,7 +30,7 @@ Container.__index = Container
 ---@field contents UIComponent[]|(fun(): UIComponent[])
 ---@field showContainer? boolean|(fun(): boolean)
 
----@class UIComponentContainerColors
+---@class (exact) UIComponentContainerColors
 ---@field background Color|nil
 
 ---What a `width` or `height` asks for: "fit" (no size set: as big as the
@@ -77,9 +63,7 @@ end
 function Container.new(_, args)
     assert(args, "Container needs its arguments")
 
-    ---@class UIComponentContainer
-    local newContainer = {}
-    newContainer.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         childrenAlign = args.childrenAlign or { AlignHorizontal.Default, AlignVertical.Default },
@@ -100,7 +84,8 @@ function Container.new(_, args)
         showContainerColor = Color((math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, .4)
     }
 
-    newContainer.render = function(self)
+    ---@param self UIComponentContainer
+    local function render(self)
         if not self.state.visible() then
             return
         end
@@ -168,6 +153,8 @@ function Container.new(_, args)
         Gui:endContainer()
     end
 
+    ---@type UIComponentContainer
+    local newContainer = { state = state, render = render }
     return newContainer
 end
 

@@ -22,7 +22,14 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
----@class ShowInfo
+---@class (exact) ShowInfo
+---@field over boolean
+---@field open fun(ref: RichRef)
+---@field close fun(): boolean
+---@field isOpen fun(): boolean
+---@field action fun(ref: RichRef): ContextMenuAction
+---@field roleLabel fun(role: string): string
+---@field render fun()
 local ShowInfo = {}
 
 local WIDTH = 380

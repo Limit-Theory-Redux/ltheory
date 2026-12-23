@@ -2,22 +2,17 @@ local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 local C = require("UI.HmGui.Styles.EdgeStyle").color
 
----@class UIComponentProgressBarFactory
+---@class (exact) UIComponentProgressBarFactory: metatable
+---@field currentValue? number
+---@field new fun(self: UIComponentProgressBarFactory, args: UIComponentProgressBarConstructor): UIComponentProgressBar
 ---@overload fun(args: UIComponentProgressBarConstructor): UIComponentProgressBar
 local ProgressBar = setmetatable({}, ComponentFactory.meta)
 ProgressBar.__index = ProgressBar
 
----@class UIComponentProgressBar: UIComponent
----@field visible boolean
----@field title string
----@field width number
----@field height number
----@field size ResponsiveSize -- if size is defined it will overwrite width, height
----@field color UIComponentProgressBarColors
----@field callback fun()
+---@class (exact) UIComponentProgressBar: UIComponent
 ---@field render fun(self: UIComponentProgressBar) renders the button
 
----@class UIComponentProgressBarConstructor
+---@class (exact) UIComponentProgressBarConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field title? string|(fun(): string)
 ---@field width? number|(fun(): number)
@@ -36,7 +31,7 @@ ProgressBar.__index = ProgressBar
 ---@field maxValue? number|(fun(): number)
 ---@field currentValue? number|(fun(): number)
 
----@class UIComponentProgressBarColors
+---@class (exact) UIComponentProgressBarColors
 ---@field text Color|nil
 ---@field background Color|nil
 ---@field borderWidth number
@@ -50,9 +45,7 @@ ProgressBar.__index = ProgressBar
 function ProgressBar.new(_, args)
     assert(args, "ProgressBar needs its arguments")
 
-    ---@class UIComponentProgressBar
-    local newProgressBar = {}
-    newProgressBar.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         title = args.title,
         width = args.width,
@@ -76,7 +69,8 @@ function ProgressBar.new(_, args)
         currentValue = args.currentValue or 50,
     }
 
-    newProgressBar.render = function(self)
+    ---@param self UIComponentProgressBar
+    local function render(self)
         if not self.state.visible() then
             return
         end
@@ -154,6 +148,8 @@ function ProgressBar.new(_, args)
         Gui:endContainer()
     end
 
+    ---@type UIComponentProgressBar
+    local newProgressBar = { state = state, render = render }
     return newProgressBar
 end
 

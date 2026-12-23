@@ -2,24 +2,16 @@ local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 local C = require("UI.HmGui.Styles.EdgeStyle").color
 
----@class UIComponentButtonFactory
+---@class (exact) UIComponentButtonFactory: metatable
+---@field new fun(self: UIComponentButtonFactory, args: UIComponentButtonConstructor): UIComponentButton
 ---@overload fun(args: UIComponentButtonConstructor): UIComponentButton
 local Button = setmetatable({}, ComponentFactory.meta)
 Button.__index = Button
 
----@class UIComponentButton: UIComponent
----@field visible boolean
----@field title string
----@field width number
----@field height number
----@field size ResponsiveSize -- if size is defined it will overwrite width, height
----@field sound SFXObject|nil
----@field color UIComponentButtonColors
----@field font UIComponentFont
----@field toolTip UIComponentToolTip
+---@class (exact) UIComponentButton: UIComponent
 ---@field render fun(self: UIComponentButton) renders the button
 
----@class UIComponentButtonConstructor
+---@class (exact) UIComponentButtonConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field title string|(fun(): string)
 ---@field width? number|(fun(): number)
@@ -35,12 +27,12 @@ Button.__index = Button
 ---@field sound? SFXObject|(fun(): SFXObject)
 ---@field callback? fun()
 
----@class UIComponentButtonColors
+---@class (exact) UIComponentButtonColors
 ---@field text Color|nil
 ---@field background Color|nil
 ---@field highlight Color|nil
 
----@class UIComponentFont
+---@class (exact) UIComponentFont
 ---@field name string
 ---@field size number
 
@@ -50,9 +42,7 @@ Button.__index = Button
 function Button.new(_, args)
     assert(args, "Button needs its arguments")
 
-    ---@class UIComponentButton
-    local newButton = {}
-    newButton.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         title = args.title,
         width = args.width,
@@ -73,7 +63,8 @@ function Button.new(_, args)
         callback = args.callback or function() Log.Warn("undefined button callback function: " .. tostring(args.title)) end
     }
 
-    newButton.render = function(self)
+    ---@param self UIComponentButton
+    local function render(self)
         if not self.state.visible() then
             return
         end
@@ -118,6 +109,8 @@ function Button.new(_, args)
         end
     end
 
+    ---@type UIComponentButton
+    local newButton = { state = state, render = render }
     return newButton
 end
 

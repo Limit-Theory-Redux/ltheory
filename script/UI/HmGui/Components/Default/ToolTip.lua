@@ -2,7 +2,8 @@ local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 local C = require("UI.HmGui.Styles.EdgeStyle").color
 
----@class UIComponentToolTipFactory
+---@class (exact) UIComponentToolTipFactory: metatable
+---@field new fun(self: UIComponentToolTipFactory, args: UIComponentToolTipConstructor): UIComponentToolTip
 ---@overload fun(args: UIComponentToolTipConstructor): UIComponentToolTip
 local ToolTip = setmetatable({}, ComponentFactory.meta)
 ToolTip.__index = ToolTip
@@ -12,19 +13,10 @@ local CURSOR_OFFSET_X, CURSOR_OFFSET_Y = 15, 20
 -- Gap between the cursor and a tool tip moved to its left or above it.
 local FLIPPED_GAP = 4
 
----@class UIComponentToolTip: UIComponent
----@field visible boolean
----@field text string
----@field font string
----@field size number
----@field color Color
----@field padding { [1]: number, [2]: number }
----@field backgroundColor Color
----@field borderWidth number
----@field borderColor Color
+---@class (exact) UIComponentToolTip: UIComponent
 ---@field render fun(self: UIComponentToolTip) renders the text
 
----@class UIComponentToolTipConstructor
+---@class (exact) UIComponentToolTipConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field text? string|(fun(): string)
 ---@field font? string|(fun(): string)
@@ -47,9 +39,7 @@ local FLIPPED_GAP = 4
 function ToolTip.new(_, args)
     assert(args, "ToolTip needs its arguments")
 
-    ---@class UIComponentToolTip
-    local newToolTip = {}
-    newToolTip.state = UICore.ComponentState {
+    local state = UICore.ComponentState {
         visible = args.visible,
         text = args.text or nil,
         font = args.font or "RobotoBold",
@@ -62,7 +52,8 @@ function ToolTip.new(_, args)
         align = args.align or { AlignHorizontal.Center, AlignVertical.Center }
     }
 
-    newToolTip.render = function(self)
+    ---@param self UIComponentToolTip
+    local function render(self)
         if not self.state.visible() or not self.state.text or not Gui:isMouseOver(FocusType.Mouse) then
             return
         end
@@ -124,6 +115,8 @@ function ToolTip.new(_, args)
         Gui:endLayer()
     end
 
+    ---@type UIComponentToolTip
+    local newToolTip = { state = state, render = render }
     return newToolTip
 end
 

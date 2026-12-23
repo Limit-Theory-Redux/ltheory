@@ -36,14 +36,14 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 
----@class SpeedTapeInput
+---@class (exact) SpeedTapeInput
 ---@field speed number current speed, game units per second
 ---@field maxSpeed number top speed in normal flight
 ---@field boostSpeed number top speed while boosting
 ---@field travelSpeed number top speed in travel mode in the current zone
 ---@field travel boolean the travel drive is active (or slowing down from it)
 
----@class SpeedTapeTagStyle
+---@class (exact) SpeedTapeTagStyle
 ---@field stopped Color
 ---@field slow Color
 ---@field atMax Color
@@ -61,13 +61,13 @@ local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 ---@field looks table<string, table<string, number>>
 ---@field [string] unknown
 
----@class UIComponentSpeedTape: UIComponent
+---@class (exact) UIComponentSpeedTape: UIComponent
 ---@field state UIComponentState
 ---@field style table<string, unknown>|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
 ---@field update fun(self: UIComponentSpeedTape, input: SpeedTapeInput, dt: number|nil) takes this frame's values; dt nil = no blending
 ---@field render fun(self: UIComponentSpeedTape) renders the tape
 
----@class UIComponentSpeedTapeConstructor
+---@class (exact) UIComponentSpeedTapeConstructor
 ---@field visible? boolean|(fun(): boolean)
 ---@field centre? (fun(): number, number) the reticle's screen position; default the window's centre
 ---@field scale? number|(fun(): number) sizes relative to 1080p; default window height / 1080
@@ -170,11 +170,11 @@ local function merged(base, own)
     return result
 end
 
----@class SpeedTapeTickSize
+---@class (exact) SpeedTapeTickSize
 ---@field length number
 ---@field width number
 
----@class SpeedTapePiece
+---@class (exact) SpeedTapePiece
 ---@field color Color
 ---@field width number
 ---@field from number
@@ -241,14 +241,13 @@ end
 local function new(_, args)
     assert(args, "SpeedTape needs its arguments")
 
-    ---@class UIComponentSpeedTape
-    local tape = {}
-    tape.state = UICore.ComponentState {
+    ---@type UIComponentSpeedTape
+    local tape
+    local state = UICore.ComponentState {
         visible = args.visible,
         scale = args.scale or function() return Window:height() / 1080 end,
     }
     local centreOf = args.centre or function() return 0.5 * Window:width(), 0.5 * Window:height() end
-    tape.style = args.style
 
     tapeCount = tapeCount + 1
     local lookPrefix = string.format("speedTape%d.", tapeCount)
@@ -292,9 +291,10 @@ local function new(_, args)
     ---@type UIRgbColor|nil, number|nil, number|nil
     local color, glow, logTravelTop -- blended
 
+    ---@param _self UIComponentSpeedTape
     ---@param newInput SpeedTapeInput
     ---@param dt number|nil
-    function tape:update(newInput, dt)
+    local function update(_self, newInput, dt)
         if not (newInput.maxSpeed and newInput.maxSpeed > 0) then
             input = nil
             return
@@ -337,7 +337,8 @@ local function new(_, args)
         return LENGTH_NORMAL + LENGTH_BOOST + LENGTH_TRAVEL * math.min(1, t)
     end
 
-    function tape:render()
+    ---@param self UIComponentSpeedTape
+    local function render(self)
         if not input or not self.state.visible() then
             return
         end
@@ -513,10 +514,16 @@ local function new(_, args)
         Gui:setPercentSize(100, 100)
     end
 
+    tape = {
+        state = state,
+        style = args.style,
+        update = update,
+        render = render,
+    }
     return tape
 end
 
----@class UIComponentSpeedTapeFactory
+---@class (exact) UIComponentSpeedTapeFactory
 ---@overload fun(args: UIComponentSpeedTapeConstructor): UIComponentSpeedTape
 ---@field style SpeedTapeStyle the shared colours and looks; a tape's own `style` goes on top
 local Factory = setmetatable({ style = STYLE }, { __call = new })

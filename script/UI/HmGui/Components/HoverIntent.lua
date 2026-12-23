@@ -27,7 +27,7 @@ HoverIntent.FADE_OUT = 0.1
 --- When any card was last up (Motion clock).
 local lastShown = -math.huge
 
----@class HoverIntentState<T>
+---@class (exact) HoverIntentState<T>
 ---@field shown T|nil the target whose card is drawn, or nil
 ---@field shownKey string|nil
 ---@field pendingKey string|nil hovered, waiting out the delay

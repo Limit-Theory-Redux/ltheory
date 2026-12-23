@@ -13,20 +13,25 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
 local C = E.color
 
----@class ContextMenuAction
+---@class (exact) ContextMenuAction
 ---@field label string
 ---@field enabled boolean|nil (default true)
 ---@field run fun(qty: integer)
 ---@field key string|nil the key that does it too: a key cap at the row's right
 
----@class ContextMenuOptions
+---@class (exact) ContextMenuOptions
 ---@field x number|nil screen pixels (default: the cursor)
 ---@field y number|nil
 ---@field qty integer|nil how many there are: the menu asks how many (all, by default)
 ---@field alive (fun(): boolean)|nil the menu closes once this is false
 ---@field info RichRef|nil what it is about: "Show info" is added for it (ShowInfo)
 
----@class ContextMenu
+---@class (exact) ContextMenu
+---@field over boolean
+---@field open fun(title: string, actions: (fun(): ContextMenuAction[])|ContextMenuAction[], opts?: ContextMenuOptions|nil)
+---@field close fun(): boolean
+---@field isOpen fun(): boolean
+---@field render fun()
 local ContextMenu = {}
 
 local WIDTH = 220
@@ -34,7 +39,7 @@ local ROW_H = 24
 -- Near opaque: it opens over buttons and rows
 local MENU_BG = C.bgSolid
 
----@class ContextMenuState
+---@class (exact) ContextMenuState
 ---@field title string
 ---@field build (fun(): ContextMenuAction[])|ContextMenuAction[]
 ---@field x number

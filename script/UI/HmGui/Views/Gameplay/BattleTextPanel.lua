@@ -40,7 +40,7 @@ local function amount(n)
     return string.format("%.1f", n)
 end
 
----@class BattleLogEntry
+---@class (exact) BattleLogEntry
 ---@field key? string
 ---@field born? number
 ---@field kill? boolean

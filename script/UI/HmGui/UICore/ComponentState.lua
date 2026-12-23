@@ -1,6 +1,6 @@
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
----@class UIComponentStateFactory
+---@class (exact) UIComponentStateFactory: metatable
 ---@overload fun(args: UIComponentStateConstructor): UIComponentState
 local ComponentState = setmetatable({}, ComponentFactory.meta)
 ComponentState.__index = ComponentState
@@ -102,6 +102,8 @@ ComponentState.__index = ComponentState
 ---@field color? Color|(fun(): Color)|table<string, Color|{ border: Color, checked: Color, notChecked: Color }|nil>
 ---@field [string] UIComponentStateValue|nil
 
+---@alias UIComponentStateMap table<string, fun(...: UIComponentCallbackArg): UIComponentStateValue|nil>
+
 ---returns a text object
 ---@param args UIComponentStateConstructor
 ---@return UIComponentState
@@ -113,7 +115,7 @@ function ComponentState:new(args)
         args.visible = true
     end
 
-    ---@class UIComponentState
+    ---@type UIComponentState|UIComponentStateMap
     local newState = {}
     for index, arg in pairs(args) do
         newState[index] = function(...)
@@ -125,6 +127,7 @@ function ComponentState:new(args)
         end
     end
 
+    ---@cast newState -UIComponentStateMap
     return newState
 end
 

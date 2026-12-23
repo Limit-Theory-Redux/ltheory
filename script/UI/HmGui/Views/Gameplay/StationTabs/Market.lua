@@ -35,7 +35,7 @@ local EMPTY_SHOP_REQ = {
     totalMissingTypes = 0,
 }
 
----@class MarketQuoteView
+---@class (exact) MarketQuoteView
 ---@field bid number|nil
 ---@field ask number|nil
 ---@field last number|nil
@@ -367,7 +367,7 @@ local function historyPanel(_station, item, W, H)
     StationFrame.endPanel()
 end
 
----@class MarketRow
+---@class (exact) MarketRow
 ---@field item ItemDefinition
 ---@field bid number|nil
 ---@field ask number|nil
@@ -381,12 +381,12 @@ end
 ---@field header? nil
 ---@field count? nil
 
----@class MarketHeaderLine
+---@class (exact) MarketHeaderLine
 ---@field header string
 ---@field count integer
 ---@field section? nil
 
----@class MarketTabCache
+---@class (exact) MarketTabCache
 ---@field station Entity|nil
 ---@field book OrderBookComponent|nil
 ---@field bookVersion integer

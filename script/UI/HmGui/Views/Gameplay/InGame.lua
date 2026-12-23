@@ -1,4 +1,4 @@
----@class InGameView: UIView
+---@class (exact) InGameView: UIView
 ---@field hudShown boolean
 ---@field overlayLines string[]|(fun(): string[]|nil)|nil
 ---@field player PlayerController|nil

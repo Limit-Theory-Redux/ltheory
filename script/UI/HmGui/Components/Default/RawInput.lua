@@ -1,16 +1,15 @@
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
----@class UIRawInputFactory
+---@class (exact) UIRawInputFactory: metatable
+---@field new fun(self: UIRawInputFactory, args: UIRawInputConstructor): UIRawInput
 ---@overload fun(args: UIRawInputConstructor): UIRawInput
 local RawInput = setmetatable({}, ComponentFactory.meta)
 RawInput.__index = RawInput
 
----@class UIRawInput: UIComponent
----@field widthInLayout number
----@field heightInLayout number
+---@class (exact) UIRawInput: UIComponent
 ---@field render fun(self: UIRawInput) draws the raw content
 
----@class UIRawInputConstructor
+---@class (exact) UIRawInputConstructor
 ---@field widthInLayout? number|(fun(): number)
 ---@field heightInLayout? number|(fun(): number)
 ---@field fn fun() draws the raw HmGui content
@@ -21,16 +20,16 @@ RawInput.__index = RawInput
 function RawInput.new(_, args)
     assert(args, "RawInput needs its arguments")
 
-    ---@class UIRawInput
-    local newRawInput = {}
-    newRawInput.state = UICore.ComponentState {
-        widthInLayout = args.widthInLayout,
-        heightInLayout = args.heightInLayout
+    ---@type UIRawInput
+    local newRawInput = {
+        state = UICore.ComponentState {
+            widthInLayout = args.widthInLayout,
+            heightInLayout = args.heightInLayout
+        },
+        render = function(_self)
+            args.fn()
+        end,
     }
-
-    newRawInput.render = function(_self)
-        args.fn()
-    end
 
     return newRawInput
 end

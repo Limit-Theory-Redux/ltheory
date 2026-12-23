@@ -1,4 +1,4 @@
----@class StationView: UIView
+---@class (exact) StationView: UIView
 ---@field tab string
 local Station = UICore.View {
     name = "Station"

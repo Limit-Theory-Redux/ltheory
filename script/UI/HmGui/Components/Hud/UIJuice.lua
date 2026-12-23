@@ -10,7 +10,7 @@
 ---
 --- Rendered via `UIJuice.renderOverlay()` in Station.lua and InGame.lua.
 
----@class UIJuiceGain
+---@class (exact) UIJuiceGain
 ---@field key string what merges into it
 ---@field kind string
 ---@field color number[]
@@ -26,7 +26,7 @@
 ---@field flash number seconds since it last gained (the flash and the sheen)
 ---@field y number|nil its place on screen, easing to its slot
 
----@class UIJuiceBanner
+---@class (exact) UIJuiceBanner
 ---@field kicker string
 ---@field detail string
 ---@field t number
@@ -40,7 +40,14 @@ local Sfx = require("Shared.Audio.Sfx")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
----@class UIJuice
+---@class (exact) UIJuice
+---@field COLORS table<string, number[]>
+---@field gain fun(kind: string, opts: { key: string|nil, amount: number|nil, unit: string|nil, title: string|nil, label: string|nil, note: string|nil })
+---@field banner fun(kicker: string, detail?: string|nil, kindOrRgb?: string|ColorLike|nil, duration?: number|nil)
+---@field walletDisplay fun(actual: number): integer, Color|nil, string|nil, Color|nil
+---@field renderGains fun(dt: number, s: number, winW: number, winH: number)
+---@field renderBanners fun(dt: number, s: number, winW: number)
+---@field renderOverlay fun()
 local UIJuice = {}
 
 UIJuice.COLORS = {

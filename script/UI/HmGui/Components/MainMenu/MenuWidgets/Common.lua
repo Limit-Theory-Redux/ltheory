@@ -61,7 +61,7 @@ end
 
 ---A main-menu widget, drawn inside its parent's `MenuContext`. Only a
 ---`MenuScreen` goes at the top of a view (it makes the context for the rest).
----@class MenuWidget
+---@class (exact) MenuWidget
 ---@field render fun(self: MenuWidget, ctx: MenuContext)
 
 ---@param render fun(self: MenuWidget, ctx: MenuContext)
