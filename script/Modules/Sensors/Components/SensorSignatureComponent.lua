@@ -15,15 +15,9 @@ local Component = require("Core.ECS.Component")
 ---@field shield number|nil its shields, 0 to 1, as a T3 read shows them; nil for none
 ---@field standing string|nil owned, friendly, neutral (default) or hostile; known once the object is classed (T2)
 
---- What sensors can pick up of an entity: the sensor model's three facts
---- (what it gives off, what it reflects, its size) and what a scan reads.
---- Holds a `SensorSignature` (an object without a position): each sensor sees it from its
---- own place (see SensorSystem).
----@class (exact) SensorSignatureComponent: Component
----@field object SensorSignature
-local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component, function(self, args)
-    ---@cast self SensorSignatureComponent
-    ---@cast args SensorSignatureArgs
+---@param self SensorSignatureComponent
+---@param args SensorSignatureArgs
+local function initSensorSignatureComponent(self, args)
     self:setComponentName("SensorSignature")
     self.object = {
         kind = args.kind,
@@ -41,7 +35,15 @@ local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component,
         shield = args.shield,
         standing = args.standing or "neutral",
     }
-end)
+end
+
+--- What sensors can pick up of an entity: the sensor model's three facts
+--- (what it gives off, what it reflects, its size) and what a scan reads.
+--- Holds a `SensorSignature` (an object without a position): each sensor sees it from its
+--- own place (see SensorSystem).
+---@class (exact) SensorSignatureComponent: Component
+---@field object SensorSignature
+local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component, initSensorSignatureComponent)
 
 ---@class (exact) SensorSignatureComponent
 ---@overload fun(args: SensorSignatureArgs): SensorSignatureComponent

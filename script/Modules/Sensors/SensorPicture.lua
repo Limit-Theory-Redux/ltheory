@@ -83,19 +83,20 @@ function SensorPicture.build(sensor, forward, right, up, out)
     local readings = sensor:getReadings()
     local dials = state.dials
 
-    local pic = out or {}
-    local objects = pic.objects
-    if not objects then
-        objects = {}
-        pic.objects = objects
+    ---@type SensorContact[]
+    local objects = out and out.objects or {}
+    if out and not out.objects then
+        out.objects = objects
     end
-    local contactPool = out and pic._contactPool or nil
+    ---@type SensorContact[]|nil
+    local contactPool = out and out._contactPool or nil
     if out and not contactPool then
         contactPool = {}
-        pic._contactPool = contactPool
+        out._contactPool = contactPool
     end
 
     local count = 0
+    ---@type SensorContact|nil
     local targetContact = nil
     local pulseHeardWithin = SensorModel.heardWithin(dials.power)
     local pulseRecent = state.pulseAge < PULSE_HEARD_TIME
@@ -106,38 +107,54 @@ function SensorPicture.build(sensor, forward, right, up, out)
             local ghost = r.tier == 0 and m ~= nil and m.tier >= 2 and o.lastPos ~= nil
             local bearing, elevation, distance = place(ghost and o.lastPos or o.pos, forward, right, up)
             count = count + 1
+            local world = ghost and o.seenAt or o.world
+            local echo = state.echoes[o] or 0
+            local known = m and m.tier or 0
+            local age = m and m.age or 0
+            local stale = r.tier >= 1 and m ~= nil and m.tier > r.sensed and m.age > 0
+            local lost = m and m.lost or 0
+            local heardPulse = not ghost and pulseRecent and (o.kind == "ship" or o.kind == "station")
+                and distance <= pulseHeardWithin
+            local pooled = contactPool and (contactPool[count] or objects[count]) or nil
             ---@type SensorContact
             local c
-            if contactPool then
-                local pooled = contactPool[count] or objects[count]
-                if pooled then
-                    c = pooled
-                else
-                    local fresh = {}
-                    ---@cast fresh SensorContact
-                    c = fresh
-                end
-                contactPool[count] = c
+            if pooled then
+                pooled.object = o
+                pooled.reading = r
+                pooled.bearing = bearing
+                pooled.elevation = elevation
+                pooled.distance = distance
+                pooled.world = world
+                pooled.index = i
+                pooled.echo = echo
+                pooled.known = known
+                pooled.age = age
+                pooled.stale = stale
+                pooled.ghost = ghost
+                pooled.lost = lost
+                pooled.heardPulse = heardPulse
+                c = pooled
             else
-                local fresh = {}
-                ---@cast fresh SensorContact
-                c = fresh
+                c = {
+                    object = o,
+                    reading = r,
+                    bearing = bearing,
+                    elevation = elevation,
+                    distance = distance,
+                    world = world,
+                    index = i,
+                    echo = echo,
+                    known = known,
+                    age = age,
+                    stale = stale,
+                    ghost = ghost,
+                    lost = lost,
+                    heardPulse = heardPulse,
+                }
             end
-            c.object = o
-            c.reading = r
-            c.bearing = bearing
-            c.elevation = elevation
-            c.distance = distance
-            c.world = ghost and o.seenAt or o.world
-            c.index = i
-            c.echo = state.echoes[o] or 0
-            c.known = m and m.tier or 0
-            c.age = m and m.age or 0
-            c.stale = r.tier >= 1 and m ~= nil and m.tier > r.sensed and m.age > 0
-            c.ghost = ghost
-            c.lost = m and m.lost or 0
-            c.heardPulse = not ghost and pulseRecent and (o.kind == "ship" or o.kind == "station")
-                and distance <= pulseHeardWithin
+            if contactPool then
+                contactPool[count] = c
+            end
             objects[count] = c
             if o == state.target then targetContact = c end
         end
@@ -152,6 +169,7 @@ function SensorPicture.build(sensor, forward, right, up, out)
         objects[i] = nil
     end
 
+    ---@type SensorTargetScan|nil
     local target = nil
     if targetContact then
         local o = targetContact.object
@@ -163,22 +181,34 @@ function SensorPicture.build(sensor, forward, right, up, out)
             state._rangesCache = cache
         end
         local echo = SensorModel.scanEcho(state, targetContact.reading.passive)
+        ---@type integer
         local read = state.reads[o] or 0
-        ---@cast read integer
-        if out then
-            target = pic._targetScratch or pic.target or {}
-            pic._targetScratch = target
+        local progress = state.progress[o] or 0
+        local reading = state.scanning and targetContact.reading.tier >= 1 and echo.level > read
+        local pooledTarget = out and (out._targetScratch or out.target) or nil
+        if pooledTarget then
+            pooledTarget.contact = targetContact
+            pooledTarget.echo = echo
+            pooledTarget.read = read
+            pooledTarget.progress = progress
+            pooledTarget.reading = reading
+            pooledTarget.ranges = cache.ranges
+            target = pooledTarget
         else
-            target = {}
+            target = {
+                contact = targetContact,
+                echo = echo,
+                read = read,
+                progress = progress,
+                reading = reading,
+                ranges = cache.ranges,
+            }
         end
-        target.contact = targetContact
-        target.echo = echo
-        target.read = read
-        target.progress = state.progress[o] or 0
-        target.reading = state.scanning and targetContact.reading.tier >= 1 and echo.level > read
-        target.ranges = cache.ranges
+        if out then
+            out._targetScratch = target
+        end
     elseif out then
-        local t = pic._targetScratch
+        local t = out._targetScratch
         if t then
             rawset(t, "contact", nil)
             rawset(t, "echo", nil)
@@ -186,14 +216,13 @@ function SensorPicture.build(sensor, forward, right, up, out)
         end
     end
 
-    local frame = pic.frame
+    local frame = out and out.frame or nil
     if not frame then
         frame = {
             forward = { x = forward.x, y = forward.y, z = forward.z },
             right = { x = right.x, y = right.y, z = right.z },
             up = { x = up.x, y = up.y, z = up.z },
         }
-        pic.frame = frame
     else
         local fwd, rgt, upv = frame.forward, frame.right, frame.up
         if not fwd then
@@ -216,18 +245,33 @@ function SensorPicture.build(sensor, forward, right, up, out)
         end
     end
 
-    pic.dials = dials
-    pic.scanning = state.scanning
-    pic.heat = state.heat
-    pic.bloom = state.heat >= SensorModel.constants.bloom
-    pic.heardWithin = SensorModel.heardWithin(dials.ownMw)
-    pic.pulseAge = state.pulseAge
-    pic.pulseHeardWithin = pulseHeardWithin
-    pic.objects = objects
-    pic.target = target
-    pic.frame = frame
-    ---@cast pic SensorPictureData
-    return pic
+    local bloom = state.heat >= SensorModel.constants.bloom
+    local heardWithin = SensorModel.heardWithin(dials.ownMw)
+    if out then
+        out.dials = dials
+        out.scanning = state.scanning
+        out.heat = state.heat
+        out.bloom = bloom
+        out.heardWithin = heardWithin
+        out.pulseAge = state.pulseAge
+        out.pulseHeardWithin = pulseHeardWithin
+        out.objects = objects
+        out.target = target
+        out.frame = frame
+        return out
+    end
+    return {
+        dials = dials,
+        scanning = state.scanning,
+        heat = state.heat,
+        bloom = bloom,
+        heardWithin = heardWithin,
+        pulseAge = state.pulseAge,
+        pulseHeardWithin = pulseHeardWithin,
+        objects = objects,
+        target = target,
+        frame = frame,
+    }
 end
 
 return SensorPicture

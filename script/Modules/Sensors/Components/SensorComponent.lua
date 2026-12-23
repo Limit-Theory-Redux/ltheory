@@ -1,6 +1,18 @@
 local Component = require("Core.ECS.Component")
 local SensorModel = require("Modules.Sensors.SensorModel")
 
+---@param self SensorComponent
+---@param dials SensorDials
+local function initSensorComponent(self, dials)
+    self:setComponentName("Sensor")
+    self.state = SensorModel.newState(SensorModel.copyDials(dials))
+    ---@type table<SensorSignatureComponent, SensorObject>
+    self.views = {}
+    ---@type table<SensorObject, SensorResult>
+    self.readings = {}
+    self.pulseRequested = false
+end
+
 --- A ship's sensor system: its dials and what it has made of its
 --- surroundings. The state (`SensorState`) holds the dials, the objects as
 --- this sensor sees them, pulse echoes, scan reads and its own heat; the
@@ -17,17 +29,7 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 ---@field pendingDt number|nil seconds since the model last ran (SensorSystem)
 ---@field evaluatedTarget SensorObject|nil the target when the model last ran
 ---@field _seen table<SensorObject, boolean>|nil scratch map reused per update (SensorSystem)
-local SensorComponent = Subclass("SensorComponent", Component, function(self, dials)
-    ---@cast self SensorComponent
-    ---@cast dials SensorDials
-    self:setComponentName("Sensor")
-    self.state = SensorModel.newState(SensorModel.copyDials(dials))
-    ---@type table<SensorSignatureComponent, SensorObject>
-    self.views = {}
-    ---@type table<SensorObject, SensorResult>
-    self.readings = {}
-    self.pulseRequested = false
-end)
+local SensorComponent = Subclass("SensorComponent", Component, initSensorComponent)
 
 ---@class (exact) SensorComponent
 ---@overload fun(dials: SensorDials): SensorComponent

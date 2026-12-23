@@ -72,6 +72,7 @@ local SignalTracker = {
 }
 
 ---@alias SignalKind "ship"|"station"|"anomaly"|"salvage"|"zone"
+---@alias SignalSubject NpcRecord|StationDock|UnstableAnomaly|SalvageSite|ResourceZone
 
 ---@class (exact) SignalFix
 ---@field x number
@@ -85,7 +86,7 @@ local SignalTracker = {
 ---@field key string
 ---@field kind SignalKind
 ---@field entity Entity what it is: its true place
----@field subject NpcRecord|StationDock|UnstableAnomaly|SalvageSite|ResourceZone|table<string, unknown> the manager's record of it: an NPC record, a dock, an anomaly, a site or a zone
+---@field subject SignalSubject|nil the manager's record of it: an NPC record, a dock, an anomaly, a site or a zone
 ---@field dir NpcPoint the estimate's direction from the truth (fixed)
 ---@field passive number what listening gives, game units
 ---@field refined number|nil what scans and pulses narrowed it to
@@ -112,7 +113,7 @@ local SignalTracker = {
 ---@field key string
 ---@field kind SignalKind
 ---@field entity Entity
----@field subject NpcRecord|StationDock|UnstableAnomaly|SalvageSite|ResourceZone|table<string, unknown>
+---@field subject SignalSubject|nil
 ---@field pos NpcPoint|Position its true place
 ---@field here Position|NpcPoint the player's ship
 ---@field noise number what listening gives (game units)
@@ -128,7 +129,11 @@ local function cfg() return Config.game.sensors end
 ---@param t SignalTrack|nil
 ---@return boolean
 local function isCollapsedAnomaly(t)
-    return t ~= nil and t.kind == "anomaly" and (t.subject == nil or t.subject.collapsed == true)
+    if t == nil or t.kind ~= "anomaly" then return false end
+    local subject = t.subject
+    if subject == nil then return true end
+    ---@cast subject -NpcRecord, -StationDock, -SalvageSite, -ResourceZone
+    return subject.collapsed == true
 end
 
 ---@param a NpcPoint|Position
@@ -234,7 +239,7 @@ function SignalTracker:ensure(key, kind, entity, seed)
     local t = self.tracks[key]
     if not t then
         t = {
-            key = key, kind = kind, entity = entity, subject = {}, dir = dirFromSeed(seed),
+            key = key, kind = kind, entity = entity, subject = nil, dir = dirFromSeed(seed),
             passive = 0, sigma = 0, distance = 0, identifyAt = 1, loudness = 1, label = "Signal",
             progress = 0, analysis = 0, identified = false, analysed = false, readout = {}, seenAt = 0,
         }
@@ -420,7 +425,10 @@ function SignalTracker:selectEntity(game, entity)
     if t.kind == "ship" then
         -- A ship is scanned through the lock
         local record = t.subject
-        game:lockTarget(entity, record.label, record.faction)
+        if record then
+            ---@cast record -StationDock, -UnstableAnomaly, -SalvageSite, -ResourceZone
+            game:lockTarget(entity, record.label, record.faction)
+        end
         self.selected = nil
     else
         self:select(game, t.key)
@@ -607,8 +615,11 @@ function SignalTracker:update(game, dt)
         t.truth = { x = truth.x, y = truth.y, z = truth.z }
         t.distance = distance(here, truth)
         if t.kind == "anomaly" then
-            t.loudness = require("Modules.Exploration.Managers.UnstableAnomalies")
-                :loudnessOf(t.subject --[[@as UnstableAnomaly]])
+            local anomaly = t.subject
+            if anomaly then
+                ---@cast anomaly -NpcRecord, -StationDock, -SalvageSite, -ResourceZone
+                t.loudness = require("Modules.Exploration.Managers.UnstableAnomalies"):loudnessOf(anomaly)
+            end
         end
     elseif now - t.seenAt > 3 then
         if self.scanning then self.status = "Signal lost" end
@@ -637,7 +648,11 @@ function SignalTracker:update(game, dt)
     -- A hostile ship notices a beam held on it
     if t.kind == "ship" and not t.noticed and self.scanTime >= sc.noticeAfter then
         t.noticed = true
-        self:alert(game, t.subject --[[@as NpcRecord]], here)
+        local record = t.subject
+        if record then
+            ---@cast record -StationDock, -UnstableAnomaly, -SalvageSite, -ResourceZone
+            self:alert(game, record, here)
+        end
     end
 
     if not t.identified then
@@ -709,17 +724,23 @@ function SignalTracker:identify(game, t)
     t.progress = 1
     require("Modules.Progression.Academy"):note("signal")
     local subject = t.subject
-    if t.kind == "ship" then
-        game:lockTarget(t.entity, subject.label, subject.faction)
-    elseif t.kind == "anomaly" then
-        require("Modules.Exploration.Managers.UnstableAnomalies"):discover(subject --[[@as UnstableAnomaly]], game, false)
-        t.label = Copy.anomalyDestinationLabel(subject.destName)
-    elseif t.kind == "salvage" then
-        require("Modules.Exploration.Managers.SalvageSites"):discoverSite(subject --[[@as SalvageSite]], game, false)
-        t.label = subject.name
-    elseif t.kind == "zone" then
-        require("Modules.Exploration.Managers.ResourceZones"):discoverZone(subject --[[@as ResourceZone]], game, false)
-        t.label = subject.name
+    if subject then
+        if t.kind == "ship" then
+            ---@cast subject -StationDock, -UnstableAnomaly, -SalvageSite, -ResourceZone
+            game:lockTarget(t.entity, subject.label, subject.faction)
+        elseif t.kind == "anomaly" then
+            ---@cast subject -NpcRecord, -StationDock, -SalvageSite, -ResourceZone
+            require("Modules.Exploration.Managers.UnstableAnomalies"):discover(subject, game, false)
+            t.label = Copy.anomalyDestinationLabel(subject.destName)
+        elseif t.kind == "salvage" then
+            ---@cast subject -NpcRecord, -StationDock, -UnstableAnomaly, -ResourceZone
+            require("Modules.Exploration.Managers.SalvageSites"):discoverSite(subject, game, false)
+            t.label = subject.name
+        elseif t.kind == "zone" then
+            ---@cast subject -NpcRecord, -StationDock, -UnstableAnomaly, -SalvageSite
+            require("Modules.Exploration.Managers.ResourceZones"):discoverZone(subject, game, false)
+            t.label = subject.name
+        end
     end
     require("Modules.Progression.ProfessionTracks"):addXp("explorer", 5, game)
     if t.kind ~= "ship" then require("Modules.NPC.Influence").chart() end
@@ -745,26 +766,33 @@ function SignalTracker:analyse(game, t)
     t.analysis = 1
     local lines = {}
     local subject = t.subject
-    if t.kind == "ship" then
-        lines = self:readShip(game, subject --[[@as NpcRecord]])
-    elseif t.kind == "station" then
-        lines = self:readStation(game, subject --[[@as StationDock]])
-    elseif t.kind == "anomaly" then
-        lines = require("Modules.Exploration.Managers.UnstableAnomalies"):analyse(subject --[[@as UnstableAnomaly]], game)
-    elseif t.kind == "salvage" then
-        lines = {
-            "site: " .. (subject.archetypeLabel or "Wreckage"),
-            string.format("hulks: %d", #(subject.hulks or {})),
-            string.format("cargo caches: %d", #(subject.caches or {})),
-            "guards: " .. ((subject.hasGuards and not subject.guardsSpawned)
-                and string.format("%d lying in wait", subject.guardCount) or "none read"),
-        }
-    elseif t.kind == "zone" then
-        lines = {
-            "yields: " .. tostring(subject.primaryItem) .. (subject.secondaryItem and (", " .. subject.secondaryItem) or ""),
-            string.format("remaining: %d%%", math.floor(100 * subject.remaining / math.max(1, subject.capacity) + 0.5)),
-        }
-        if subject.kind == "radiation" then lines[#lines + 1] = "hazard: radiation burns shields, then hull" end
+    if subject then
+        if t.kind == "ship" then
+            ---@cast subject -StationDock, -UnstableAnomaly, -SalvageSite, -ResourceZone
+            lines = self:readShip(game, subject)
+        elseif t.kind == "station" then
+            ---@cast subject -NpcRecord, -UnstableAnomaly, -SalvageSite, -ResourceZone
+            lines = self:readStation(game, subject)
+        elseif t.kind == "anomaly" then
+            ---@cast subject -NpcRecord, -StationDock, -SalvageSite, -ResourceZone
+            lines = require("Modules.Exploration.Managers.UnstableAnomalies"):analyse(subject, game)
+        elseif t.kind == "salvage" then
+            ---@cast subject -NpcRecord, -StationDock, -UnstableAnomaly, -ResourceZone
+            lines = {
+                "site: " .. (subject.archetypeLabel or "Wreckage"),
+                string.format("hulks: %d", #(subject.hulks or {})),
+                string.format("cargo caches: %d", #(subject.caches or {})),
+                "guards: " .. ((subject.hasGuards and not subject.guardsSpawned)
+                    and string.format("%d lying in wait", subject.guardCount) or "none read"),
+            }
+        elseif t.kind == "zone" then
+            ---@cast subject -NpcRecord, -StationDock, -UnstableAnomaly, -SalvageSite
+            lines = {
+                "yields: " .. tostring(subject.primaryItem) .. (subject.secondaryItem and (", " .. subject.secondaryItem) or ""),
+                string.format("remaining: %d%%", math.floor(100 * subject.remaining / math.max(1, subject.capacity) + 0.5)),
+            }
+            if subject.kind == "radiation" then lines[#lines + 1] = "hazard: radiation burns shields, then hull" end
+        end
     end
     t.readout = lines
     require("Modules.Progression.ProfessionTracks"):addXp("explorer", 8, game)

@@ -62,7 +62,6 @@ end
 function SensorSystem:update(dt)
     local count = 0
     for entity, signature in Registry:view(SensorComponents.SensorSignature) do
-        ---@cast signature SensorSignatureComponent
         if signature:getRadius() == nil then
             signature:setRadius(self:radiusOf(entity))
         end
@@ -87,7 +86,6 @@ function SensorSystem:update(dt)
     end
 
     for entity, sensor in Registry:view(SensorComponents.Sensor) do
-        ---@cast sensor SensorComponent
         self:updateSensor(entity, sensor, signaturesScratch, dt)
     end
 

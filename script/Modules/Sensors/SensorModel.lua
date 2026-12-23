@@ -214,10 +214,14 @@ end
 ---@param dials SensorDials
 ---@return SensorDials
 function SensorModel.copyDials(dials)
-    ---@type table<string, number|boolean>
-    local copy = {}
-    for key, value in pairs(dials --[[@as table<string, number|boolean>]]) do copy[key] = value end
-    return copy --[[@as SensorDials]]
+    return {
+        sensitivity = dials.sensitivity,
+        resolution = dials.resolution,
+        heatBand = dials.heatBand,
+        power = dials.power,
+        scanTime = dials.scanTime,
+        ownMw = dials.ownMw,
+    }
 end
 
 --- A view of an object with a position of its own: every other field reads
@@ -227,8 +231,8 @@ end
 ---@param pos SensorVec
 ---@return SensorObject
 function SensorModel.viewOf(o, pos)
+    ---@class (exact) SensorObject
     local view = setmetatable({ pos = pos }, { __index = o })
-    ---@cast view SensorObject
     return view
 end
 

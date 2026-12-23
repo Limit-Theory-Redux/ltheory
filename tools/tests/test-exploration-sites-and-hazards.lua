@@ -350,11 +350,12 @@ do
     local game = makeExploreGame(playerShip, 755)
     game.simTime = 10.0
 
+    local mockSubject = { discovered = false }
     local _, track = SignalTracker:observe({
         key = "salvage:1:1",
         kind = "salvage",
         entity = targetEnt,
-        subject = { discovered = false },
+        subject = mockSubject --[[@as SalvageSite]],
         pos = { x = 100, y = 0, z = 0 },
         here = Position(0, 0, 0),
         noise = 20.0,
@@ -388,7 +389,7 @@ do
         key = "salvage:1:1",
         kind = "salvage",
         entity = targetEnt,
-        subject = { discovered = false },
+        subject = mockSubject --[[@as SalvageSite]],
         pos = { x = 100, y = 0, z = 0 },
         here = vantage2,
         noise = 20.0,

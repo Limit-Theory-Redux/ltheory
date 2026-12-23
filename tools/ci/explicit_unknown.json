@@ -39,7 +39,6 @@
     "script/Modules/NPC/Systems/NpcSystem.lua": 2,
     "script/Modules/Navigation/Systems/GalaxyMap.lua": 2,
     "script/Modules/Profiling/MemoryReporter.lua": 1,
-    "script/Modules/Sensors/SignalTracker.lua": 2,
     "script/Shared/Content/WeaponGenerator.lua": 2,
     "script/Shared/Gen/Models/ShipModels.lua": 1,
     "script/Shared/Generation/Generator.lua": 3,

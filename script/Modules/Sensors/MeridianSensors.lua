@@ -111,13 +111,29 @@ local function standingFor(game, faction)
     if not faction then return "neutral" end
     if faction == Factions.Player then return "owned" end
     if game.isHostileFaction and game:isHostileFaction(faction) then return "hostile" end
-    local factions = Factions --[[@as { areHostile?: (fun(a: string, b: string): boolean), standing?: (fun(f: string): number|nil) }]]
-    if factions.areHostile and factions.areHostile(Factions.Player, faction) then return "hostile" end
-    if factions.standing then
-        local rep = factions.standing(faction)
-        if rep and rep >= 0.25 then return "friendly" end
-    end
+    if Factions.isHostile(Factions.Player, faction) then return "hostile" end
     return "neutral"
+end
+
+---@param entity Entity|nil
+---@return string|nil
+local function entityName(entity)
+    if not entity or not entity:isValid() then return nil end
+    local nameCmp = entity:get(CoreComponents.Name)
+    return nameCmp and nameCmp:getName() or nil
+end
+
+---@param game Meridian
+---@param entity Entity
+---@return string|nil
+local function stationFaction(game, entity)
+    local places = game.npcs and game.npcs.places
+    for _, dock in ipairs(places and places.docks or {}) do
+        if dock.entity and dock.entity.id == entity.id then
+            return dock.faction
+        end
+    end
+    return nil
 end
 
 --- Shield fraction (0..1) from DefenseComponent, or nil if unshielded.
@@ -165,11 +181,11 @@ local function syncSignatures(game)
 
     -- Star (strong glow across the whole system; causes star glare)
     if game.starEntity and game.starEntity:isValid() then
-        local starSys = game.starSystem --[[@as { name?: string }|nil]]
+        local sysName = entityName(game.starSystem) or "System"
         local obj = ensureSignature(game.starEntity, {
             kind = "star",
             label = "Star",
-            name = (starSys and starSys.name or "System") .. " Star",
+            name = sysName .. " Star",
             glow = 1e20,
             standing = "neutral",
         })
@@ -190,7 +206,7 @@ local function syncSignatures(game)
     -- Planets and moons (act as real line-of-sight sensor occluders)
     for _, planet in ipairs(game.planets or {}) do
         if planet and planet:isValid() then
-            local pName = (planet --[[@as { name?: string }]]).name or "Planet"
+            local pName = entityName(planet) or "Planet"
             ensureSignature(planet, {
                 kind = "planet",
                 label = pName,
@@ -203,19 +219,19 @@ local function syncSignatures(game)
     -- Stations
     for _, st in ipairs(game.stations or {}) do
         if st and st:isValid() then
-            local stMeta = st --[[@as { name?: string, faction?: string }]]
-            local name = (game.contactName and game:contactName(st)) or stMeta.name or "Station"
+            local name = (game.contactName and game:contactName(st)) or entityName(st) or "Station"
+            local stStanding = standingFor(game, stationFaction(game, st))
             local obj = ensureSignature(st, {
                 kind = "station",
                 label = name,
                 name = name,
                 mw = 220,
-                standing = standingFor(game, stMeta.faction),
+                standing = stStanding,
             })
             if obj then
                 obj.name = name
                 obj.label = name
-                obj.standing = standingFor(game, stMeta.faction)
+                obj.standing = stStanding
                 obj.shield = shieldFractionOf(st) or 1.0
             end
         end
