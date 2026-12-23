@@ -7,7 +7,8 @@ float getFog() {
 }
 
 vec3 getFogColor(vec3 V) {
-  return textureLod(irMap, V, 3.0).xyz;
+  float irMaxMip = log2(max(float(textureSize(irMap, 0).x), 1.0));
+  return textureLod(irMap, V, irMaxMip * (3.0 / 11.0)).xyz;
 }
 
 vec3 applyFog(vec3 c, vec3 V) {

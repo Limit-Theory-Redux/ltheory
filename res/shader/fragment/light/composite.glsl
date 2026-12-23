@@ -29,7 +29,8 @@ void main() {
   fog *= fogScale;
   //fog *= 0.0;
 
-  vec3 bg = linear(textureLod(irMap, worldDir, 3.0 + 6.0 * (1.0 - fog)).xyz);
+  float irMaxMip = log2(max(float(textureSize(irMap, 0).x), 1.0));
+  vec3 bg = linear(textureLod(irMap, worldDir, irMaxMip * ((3.0 + 6.0 * (1.0 - fog)) / 11.0)).xyz);
   c = mix(c, bg, fog);
 
   c += ambientLighting;

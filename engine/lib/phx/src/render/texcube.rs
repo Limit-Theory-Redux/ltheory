@@ -352,20 +352,28 @@ impl TexCube {
 
     #[bind(name = "GenIRMap", meta = false)]
     pub fn gen_ir_map(&mut self, r: &mut Renderer, sample_count: i32) -> TexCube {
-        let mut size = self.get_size();
+        const MAX_IR_MAP_SIZE: i32 = 256;
+
+        let src_size = self.get_size().max(1);
+        let mut src_mip = 0;
+        let mut size = src_size;
+        while size > MAX_IR_MAP_SIZE {
+            size /= 2;
+            src_mip += 1;
+        }
         let pf = self.get_format();
         let sample_count = sample_count.max(1);
 
-        // Ensure the source cubemap has a valid mip chain for filtered
-        // importance sampling in `irmap.glsl`.
+        // Ensure the source cubemap has a valid mip chain for both the level 0
+        // copy and filtered importance sampling in `irmap.glsl`.
         self.gen_mipmap(r);
 
-        // Level 0 is a straight copy of this cube (a blit per face); levels
-        // 1..N are convolved below.
+        // Level 0 is a straight copy of the matching mip level of this cube
+        // (a blit per face); levels 1..N are convolved below.
         let result = TexCube::new_desc(r, size, pf, 0, 0);
         for face in CUBE_FACES {
             r.copy_texture(
-                self.face_view(face),
+                self.face_mip_view(face, src_mip),
                 result.face_view(face),
                 [size as u32, size as u32, 1],
             );
@@ -418,7 +426,7 @@ impl TexCube {
             i /= 2;
         }
 
-        let src_size = size.max(1) as u32;
+        let src_size = src_size as u32;
         let mut level = 0;
         while size > 1 {
             size /= 2;
