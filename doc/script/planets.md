@@ -230,12 +230,13 @@ centres:
   face, each way's slope lessened by chance (always the same for a cell). By slope alone, rivers on a plain run
   side by side in straight lines and never meet (Fairfield & Leymarie 1991). The flood's order puts every cell
   after the one it flows to, so each cell's drainage area and discharge are summed in one pass back through it.
-- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake; smaller ones are
-  flats the rivers cross, as sediment fills such pits on Earth. A lake's catchment's runoff meets its surface's
-  evaporation. An open lake fills to its spill point and passes on what it does not evaporate. A closed
-  (endorheic) lake stands over its lowest ground where the two balance and passes on nothing; the flat floor
-  just above its water is a playa or salt flat. A world without seas ends in a closed lake round its lowest
-  cell.
+- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake, on a world with seas the
+  steepest of them up to 2.5 % of its land (Earth's lakes cover 1.8 %, Messager et al. 2016); shallower ones have
+  filled with sediment, and those and smaller ones are flats the rivers cross, as sediment fills such pits on Earth. A
+  lake's catchment's runoff meets its surface's evaporation. An open lake fills to its spill point and passes on what
+  it does not evaporate. A closed (endorheic) lake stands over its lowest ground where the two balance and passes on
+  nothing; the flat floor just above its water is a playa or salt flat. A world without seas ends in a closed lake
+  round its lowest cell.
 - Closed lakes' water is where a next pass of the flood ends, so their basins drain over the ground into them
   rather than across a fill to a spill point the water never reaches; a lake that then fills opens again and
   stays open. The passes go on until no lake closes or opens.
@@ -257,30 +258,31 @@ too small for a lake is raised to the next, the ground sloping down from it as s
 stands at least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth, but
 never above the filled ground, so none runs on a dike. On a world with seas no valley cuts its land below them.
 
-A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge
-to the power 0.5), ~250 m across a small channel's half on an Earth and ~15 km for an Amazon's, and wider where
-it is deep, its walls standing at most 0.4 rise over run. Every reader of the terrain's height carves the same
-valleys from a texture of the map's channels (`PlanetChannelMap`, include/planet_channels): the far body's bake,
-the terrain's patches and the CPU's readback, so colliders, cities and the far body see the same ground. A point
-looks for channels in the cells round it, each channel the segment from its cell's centre to the next's (as
-Génevaux et al. 2013's river primitives: a skeleton and a profile across it). Within a valley's half-width the
-ground is replaced by its profile: a flat floor on the bed and walls rising to the ground as it stands, never above
-it, so the valley ends where its walls meet the ground, with no seam at the cells' or faces' edges. The floor is
-a floodplain: the ground's finer detail fades out across it and up the foot of its walls, as sediment buries it, so
-a trunk river's valley reads from the air as a flat band between rough slopes, and a floor near its sea's level
-never dips under it. The channels
-bend between the cells' centres by noise, so rivers meander instead of running the grid's eight ways, and still
-pass through every centre the map was solved at. The map is solved from the ground as it stands, before its valleys.
+A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge to the
+power 0.5), ~250 m across a small channel's half on an Earth and ~15 km for an Amazon's, and wider where it is deep,
+its walls standing at most 0.4 rise over run. Every reader of the terrain's height carves the same valleys from a
+texture of the map's channels (`PlanetChannelMap`, include/planet_channels): the far body's bake, the terrain's
+patches and the CPU's readback, so colliders, cities and the far body see the same ground. A point looks for channels
+in the cells round it, each channel the segment from its cell's centre to the next's (as Génevaux et al. 2013's river
+primitives: a skeleton and a profile across it). Within a valley's half-width the ground is replaced by its profile: a
+flat floor on the bed and walls rising to the ground as it stands, never above it, so the valley ends where its walls
+meet the ground, with no seam at the cells' or faces' edges. The floor is a floodplain: the ground's finer detail
+fades out across it and up the foot of its walls, as sediment buries it, so a trunk river's valley reads from the air
+as a flat band between rough slopes, and a floor near its sea's level never dips under it. The channels bend between
+the cells' centres by noise, long bends and shorter ones, so rivers meander instead of running the grid's eight ways,
+and still pass through every centre the map was solved at. The map is solved from the ground as it stands, before its
+valleys.
 
 Water fills what the map says holds it. A second half of the map's texture keeps, a cell, its lake's level, the level
 its floor reaches where it dries, and the half-widths of its river and of the bed its floods sweep:
 - **Lakes.** A lake's water stands at its one level wherever the ground, detail and all, is below it, so its shore is
-  the ground's own, with bays and islands. The map knows a lake by its coarse cells alone: a fifth of a cell out from
-  them a low rim holds the ground over the water, open where a river's valley passes, and between two lakes at
-  different levels the ground stands over the higher one. No valley is carved under a lake: a river's lays its floor out
-  just over the water by the shore, its even floor giving way to the ground's own relief, which holds the lake's bays
-  and islands, and the river narrows away there. Where a closed lake dries, the ground just above its water flattens
-  into a pale playa.
+  the ground's own, with bays and islands. The map knows a lake by its coarse cells alone, whose ground it only just
+  covers, so its floor sinks from the shore inward: a lake is one body with a ragged shore, and only its highest hills
+  stand out of it as islands. A fifth of a cell out from its cells a low rim holds the ground over the water, open
+  where a river's valley passes, and between two lakes at different levels the ground stands over the higher one. No
+  valley is carved under a lake: a river's lays its floor out just over the water by the shore, its even floor giving
+  way to the ground's own relief, which holds the lake's bays and islands, and the river narrows away there. Where a
+  closed lake dries, the ground just above its water flattens into a pale playa.
 - **Rivers.** A river is as wide as its discharge makes it, 7.2 m times its square root in cubic metres a second
   (Andreadis et al. 2013's bankfull width), at most a tenth of its valley. It bends within its valley's floor by noise
   at six lengths, each only where it is several times as long as the river is wide; the shorter ones fray its banks. Dry
@@ -296,7 +298,9 @@ its floor reaches where it dries, and the half-widths of its river and of the be
 - Inland water is shaded as the sea is, by its depth: rivers a little silty, lakes clear, both frozen where their own
   climate freezes them. Their ice (`floatingIce`) is clear and dark in some places and white with bubbles in others,
   crossed by the pale ridges of refrozen cracks; snow lies over it whole where much falls, and on a dry world in a few
-  drifts strung out along the wind. No rock and no grass stands in it.
+  drifts strung out along the wind. No rock and no grass stands in it. The sea's ice (`packIce`) is white even where
+  no snow lies on it, and lies in plates and floes with sharp edges, leads of open water between them that close up as
+  it freezes; from afar they run together into one calm tone.
 
 A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
 in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
@@ -431,8 +435,11 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - Within the field, clouds have a structure of their own (`cloudPaint`): a baked noise volume (`CloudNoise`, 128
     texels a side) at seven sizes, its sides from 0.9 of a radian to 0.00032 (from 5,700 km to 2 on an Earth). The
     great sizes read its smooth noise, drawn out along the latitudes, and make fronts and streaks; the small ones read
-    its billows and make puffs. The same smooth winds wind each size round, each by its own distance, so clouds bend
-    without breaking. Each size shows as far as a pixel resolves it, and they close up deep in a weather system.
+    its billows and make puffs. Smooth winds wind them round (`cloudWinds`), the great sizes farthest, so clouds bend
+    without breaking. The winds have three wavelengths of their own, each strong in some regions and still in others,
+    so no wave repeats over a world. In still air the clouds close to decks of cells tens of kilometres wide, as the
+    low cloud under a sea's highs does. Each size shows as far as a pixel resolves it, and they close up deep in a
+    weather system.
   - Fourteen cyclones a world (`cyclones`), placed by its seed along a storm track in each hemisphere, gather the
     field into one broad spiral band each, with a slot of dry air beside it: against the clock in the north, with it
     in the south. The band's shape is the mean of 200 Atlantic storms' (Dacre et al. 2012). Their winds turn the
@@ -487,8 +494,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - across a crack its temperature climbs from about 950 K at the edge to the look's `lavaHeat`
     at the middle of its widest openings, and its brightness with it: deep red edges, white-yellow middles that
     bloom;
-  - the crust beside it is darker, glows dull red as it cools, and is broken by cooling joints
-    that glow where it is still hot; levees line the cracks and the cracks sink into the ground;
+  - the crust beside it is darker, glows dull red as it cools, and is broken by cooling joints that glow where it is
+    still hot; from near by that dull glow shows in winding cracks and thin patches, its skin dark; levees line the
+    cracks and the cracks sink into the ground;
   - a lake or a sea lies level under a dark crust: it glows along a broken rim, in the joined seams between the
     plates the drifting crust breaks into, and where the crust has sunk (Kilauea's lakes, and Io's hot-rimmed ones).
     The plates come at eight scales, from ~150 km across down to ~10 m on an Earth, each drawn while the pixel
