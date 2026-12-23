@@ -577,6 +577,7 @@ end
 ---their tiles of the terrain atlas (after this frame's tiles are made).
 function PlanetTerrain:makeGrass()
     local q = self.grassQueue
+    self.stats.grass = math.min(GRASS_PER_FRAME, q.n)
     if q.n == 0 or not atlas then return end
     local tex = grassAtlasTex()
     local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_scatter')
@@ -592,8 +593,7 @@ function PlanetTerrain:makeGrass()
     local climate = self:groundClimate()
     local mp = self.material and self.material:params()
     pass:setInput(2, (climate or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
-    local made = 0
-    for k = 1, math.min(GRASS_PER_FRAME, q.n) do
+    for k = 1, self.stats.grass do
         local d = q[k]
         local slot = claimGrassSlot(d.tile)
         if not slot then break end
@@ -613,14 +613,12 @@ function PlanetTerrain:makeGrass()
         p.climateRelief, p.season = mp and mp.climateRelief or 0, mp and mp.season or 0
         p.dunes, p.earthRadii = look.dunes or 0, look.earthRadii or 1
         pass:drawFullscreen()
-        made = made + 1
     end
     pass:clearInput(0)
     pass:clearInput(1)
     pass:clearInput(2)
     pass:finish()
     q.n = 0
-    self.stats.grass = made
 end
 
 ---Places the rocks the patches drawn near the eye still lack (`TerrainRocks`), after this frame's tiles are made.
