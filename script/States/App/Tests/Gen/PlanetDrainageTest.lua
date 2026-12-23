@@ -10,6 +10,7 @@
 --   a coarse grid's four or five orders sit at the low end) and, on wet worlds, Hack's law (main stream length
 --   ~ area^0.45..0.65; Hack 1957, Mueller 1973, Rigon et al. 1996);
 -- - lakes held open (their inflow about their loss) stay a few;
+-- - valleys are wide on flat land and narrow between hills;
 -- - a river that runs keeps its water down its course: it does not thin where a dry valley joins it;
 -- - a wet world's lakes cover a few hundredths of its land, and a dry one ends in many closed basins;
 -- - a world without rain (Barren, Lava) has no drainage;
@@ -25,6 +26,8 @@ local PlanetChannelMap = require('Modules.CelestialObjects.PlanetChannelMap')
 local GenerationContext = require('Modules.CelestialObjects.Managers.UniverseManager.GenerationContext')
 local ffi               = require('ffi')
 
+-- How many times as wide a valley on flat land is, at least, as one between hills that drains as much.
+local WIDER = 1.5
 -- How far (`h`) a bed may stand over its filled ground: the centimetre a cell it climbs across a plain, some 10 m
 -- over a whole continent's.
 local DIKE = 1.5e-4
@@ -344,6 +347,20 @@ function PlanetDrainageTest:checkWorld(name, seed, look, map, wet, humid)
     end
     self:check(thinner <= 0.01 * running, "%s: rivers keep their water down their course (%d of %d links thin)", label,
         thinner, running)
+    -- On flat land a valley is wide for the ground it drains, between hills narrow.
+    local wide, counted = { 0, 0 }, { 0, 0 }
+    for c = 0, map.count - 1 do
+        local side = map.flat[c] >= 0.75 and 1 or map.flat[c] == 0 and 2
+        if map.channelTo[c] >= 0 and side and map.depth[c] >= 0 then
+            wide[side] = wide[side] + map.halfWidth[c] / math.sqrt(map.area[c])
+            counted[side] = counted[side] + 1
+        end
+    end
+    if counted[1] > 50 and counted[2] > 50 then
+        local more = wide[1] / counted[1] / (wide[2] / counted[2])
+        self:check(more >= WIDER, "%s: valleys are wider on flat land than between hills (%.1f times, %d and %d cells)",
+            label, more, counted[1], counted[2])
+    end
     local net = network(map, g)
     local w = waters(map, g)
     local orders = {}
