@@ -29,6 +29,7 @@ local Economy = require('Modules.Economy.Components')
 local Entity = require('Core.ECS.Entity')
 local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AutoPilotSystem = require('Modules.Constructs.Systems.AutoPilotSystem')
+local MiningEffectsSystem = require('Modules.Economy.Systems.MiningEffectsSystem')
 local MapView = require('Modules.Map.MapView')
 local Game = require('States.App.LTheoryRedux')
 
@@ -297,8 +298,14 @@ local function flyThere(what, spawnsLater)
         self:check(listed ~= nil and listed.label == map.selected.entry.label, "%s: under the name it was picked by (%s)", what,
             listed and listed.label or "none")
         local at, size = bodyOf(entity):getPos(), bodyOf(entity):getScale()
-        self:check(at:distance(p) < 0.01 and math.abs(size - rock.scale) < rock.scale * 0.01,
-            "%s: where the map has it, and as large (%.4f units off, scale %.3f of %.3f)", what, at:distance(p), size, rock.scale)
+        self:check(at:distance(p) < 0.01, "%s: where the map has it (%.4f units off)", what, at:distance(p))
+        -- A rock mined out is drawn a little smaller, whatever its field's data says.
+        local yield, left = entity:get(Economy.Yield), entity:get(Economy.Quantity)
+        local share = yield and yield:getMaxQuantity() > 0 and left:getQuantity() / yield:getMaxQuantity() or 1
+        local least = MiningEffectsSystem.minRockScale
+        local expected = rock.scale * (least + (1 - least) * share)
+        self:check(math.abs(size - expected) < rock.scale * 0.01, "%s: as large as what is left of it makes it (%.3f of %.3f, with %.2f of its ore left)",
+            what, size, rock.scale, share)
         self:check(not self.mismatch, "%s: the target was the entity whenever there was one", what)
         self.mismatch = nil
         self.restFrom, self.letGoAt = nil, Engine:getTime()
