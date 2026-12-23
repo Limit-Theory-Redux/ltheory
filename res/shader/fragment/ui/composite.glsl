@@ -27,11 +27,8 @@ uniform sampler2D depth;         // the scene's linear depth: a surface's over 0
 
 // The local exposure's EV at the pixel: of its layer (surface or backdrop, as the meter tells them apart), from
 // the four cells round it, each by how much of that layer it holds, so the ground's never bleeds into the sky's
-float localEv(vec2 p) {
-  ivec2 size = textureSize(localExposure, 0);
-  ivec2 dsize = textureSize(depth, 0);
-  float z = texelFetch(depth, clamp(ivec2(p * vec2(dsize)), ivec2(0), dsize - 1), 0).x;
-  bool surface = z > 0.0 && z < 0.5 * farPlane;
+// (.x), and how much of that layer the cells hold (.y)
+vec2 layerEv(vec2 p, ivec2 size, bool surface) {
   vec2 g = p * vec2(size) - 0.5;
   ivec2 c0 = ivec2(floor(g));
   vec2 f = g - vec2(c0);
@@ -45,7 +42,20 @@ float localEv(vec2 p) {
       weight += w;
     }
   }
-  return weight > 1e-6 ? sum / weight : 0.0;
+  return vec2(weight > 1e-6 ? sum / weight : 0.0, weight);
+}
+
+// A small bright surface in the sky (a star's disc, which has a depth) is darkened no more than the sky it stands
+// in: by its own cells alone it would go grey inside its glow.
+float localEv(vec2 p) {
+  ivec2 size = textureSize(localExposure, 0);
+  ivec2 dsize = textureSize(depth, 0);
+  float z = texelFetch(depth, clamp(ivec2(p * vec2(dsize)), ivec2(0), dsize - 1), 0).x;
+  bool surface = z > 0.0 && z < 0.5 * farPlane;
+  vec2 own = layerEv(p, size, surface);
+  if (!surface || own.x >= 0.0) return own.x;
+  float sky = layerEv(p, size, false).x;
+  return mix(max(own.x, sky), own.x, smoothstep(0.1, 0.4, own.y));
 }
 
 void main() {
