@@ -18,14 +18,15 @@ uniform sampler2D glyph;
 
 void main() {
   vec4 t = texture(glyph, uv);
-  float fill = sqrt(t.r) * color.w;
+  float cover = sqrt(t.r);
+  float fill = cover * color.w;
   float outline = t.g * outlineColor.w;
   float halo = t.b * haloColor.w;
   float glow = t.a * glowColor.w;
 
   /* Back to front: the glow, the halo over it, the outline, the text on top.
      `ink` is the colour laid down so far, `clear` how much of what is behind
-     still shows. The text lays down its colour times fill squared, as
+     still shows. The text lays down its colour times cover times fill, as
      `text.glsl` does under the alpha blend, so it looks exactly like plain
      text. */
   vec3 ink = glowColor.xyz * glow;
@@ -34,7 +35,7 @@ void main() {
   clear *= 1.0 - halo;
   ink = outlineColor.xyz * outline + ink * (1.0 - outline);
   clear *= 1.0 - outline;
-  ink = color.xyz * fill * fill + ink * (1.0 - fill);
+  ink = color.xyz * cover * fill + ink * (1.0 - fill);
   clear *= 1.0 - fill;
 
   /* The alpha blend gives src.rgb * src.a + dst * (1 - src.a). */
