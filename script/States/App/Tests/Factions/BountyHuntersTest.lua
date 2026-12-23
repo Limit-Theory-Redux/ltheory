@@ -8,7 +8,7 @@
 --   holds and leaves its target;
 -- - the player's kills of the realm's ships raise their bounty, the first kill and then the rest, past
 --   `huntedBounty`: the realm hunts the player, and a bounty is on the player's own ship, topped up
---   with each kill and not offered to the player;
+--   with each kill and not offered to the player, but never past what stays with the realm's leader;
 -- - its hunters come out of a gate as one wing of the realm's ships and designs, their weapons on the
 --   player's ship, and close in;
 -- - the player jumps through that gate: the wing's survivors follow and come out of the gate the
@@ -33,6 +33,7 @@ local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local Reputation = require('Modules.Factions.Managers.Reputation')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local ProjectManager = require('Modules.Projects.Managers.ProjectManager')
+local SecurityProjectSystem = require('Modules.Projects.Systems.SecurityProjectSystem')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local DamageEvents = require('Shared.Helpers.DamageEvents')
 local EntityPosition = require('Shared.Helpers.EntityPosition')
@@ -66,6 +67,23 @@ scenario.historyYears = 100
 scenario.economyDensity = 1
 BountyHuntersTest.autostartScenario = scenario
 BountyHuntersTest.autostartSeed = 7
+
+---A realm short of credits keeps what it has: a grown bounty takes no more than stays in the account.
+---@param row table The player's row in the realm's books
+---@param held ProjectComponent
+function BountyHuntersTest:checkPoorRealm(row, held)
+    local leader, before = Registry:alive(held.ownerId), held.escrow
+    local account = AccountManager:accountOf(leader)
+    local taken = AccountManager:balanceOf(leader) - (before + 1000)
+    AccountManager:withdraw(account, taken, "test")
+    row.bounty = row.bounty + 1e6
+    for _ = 1, 20 do SecurityProjectSystem:openWanted(MarketplaceSystem:now()) end
+    row.bounty = row.bounty - 1e6
+    local left = AccountManager:balanceOf(leader)
+    self:check(held.escrow > before and left >= held.escrow, "a bounty never holds more than its realm keeps (%d, %d left)",
+        held.escrow, left)
+    AccountManager:deposit(account, taken, "test")
+end
 
 function BountyHuntersTest:check(ok, what, ...)
     if ok then
@@ -318,6 +336,7 @@ function BountyHuntersTest:onPreSim(data)
         local _, bounty = bountyOn("player")
         self:check(bounty ~= nil and bounty.target.entity == self.playerShip.id,
             "a bounty is on the player's own ship (%s)", bounty and bounty.escrow or "none")
+        self:checkPoorRealm(row, held)
         self:go("travel")
     elseif step == "travel" then
         local hunt = self:hunt()

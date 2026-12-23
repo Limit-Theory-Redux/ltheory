@@ -138,9 +138,10 @@ end
 ---@param team string|nil The carrier's weapons team
 ---@return integer[] ids
 local function hostilesNear(carrier, from, range, team, max)
+    local attackers = FactionManager:attackersOf(carrier.id)
     local found = ContactIndex:within(from, range, function(row)
         return row.enabled and row.source == "body" and not row.destroyed
-            and (FactionManager:teamsEngage(team, row.team) or FactionManager:defends(carrier, row.entity))
+            and (FactionManager:teamsEngage(team, row.team) or (attackers ~= nil and attackers[row.entity.id] == true))
     end, max)
     local ids = {}
     for i = 1, #found do ids[i] = found[i].id end
