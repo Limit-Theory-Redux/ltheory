@@ -26,6 +26,10 @@ was never added took down every new game and every load).
 6. Every entry in `POST_FILTERS` in RenderCoreSystem.lua has at least one
    runtime call outside `warmPostShaders()`.
 
+7. No banned zero-reference font files (`TitilliumWeb*`, `Ubuntu*`,
+   `Montserrat*`, `OpenSans*`, `Lato*` `.ttf`/`.otf` files or `UFL.txt`)
+   exist under res/font/.
+
 Files are the ones git tracks, so a file that exists only on your machine
 does not satisfy a reference.
 
@@ -44,6 +48,10 @@ REPO = Path(__file__).resolve().parents[2]
 LUA_DIRS = ("script", "engine/lib/phx/script")
 RUST_DIRS = ("engine/lib/phx/src",)
 SHADER_DIR = "res/shader"
+FONT_DIR = "res/font"
+BANNED_FONT_FAMILIES = ("TitilliumWeb", "Ubuntu", "Montserrat", "OpenSans", "Lato")
+BANNED_FONT_EXTS = (".ttf", ".otf")
+BANNED_FONT_FILES = frozenset({"ufl.txt"})
 RENDER_CORE_SYSTEM = "script/Modules/Rendering/Systems/RenderCoreSystem.lua"
 
 # kind -> (folder under res/, the extensions the engine tries, in its order)
@@ -307,6 +315,32 @@ def shader_reachability_problems(
     return out
 
 
+def banned_font_problems(paths: list[str]) -> list[str]:
+    """Banned zero-reference font binaries and license files under res/font/."""
+    font_prefix = FONT_DIR + "/"
+    out: list[str] = []
+    for path in sorted(paths):
+        if not path.startswith(font_prefix):
+            continue
+        filename = path.rsplit("/", 1)[-1]
+        lower_name = filename.lower()
+        if lower_name in BANNED_FONT_FILES:
+            out.append(
+                f"{path}: Ubuntu font license file belongs to a banned font family "
+                f"and must be removed from {FONT_DIR}/"
+            )
+            continue
+        if lower_name.endswith(BANNED_FONT_EXTS):
+            for family in BANNED_FONT_FAMILIES:
+                if lower_name.startswith(family.lower()):
+                    out.append(
+                        f"{path}: font family '{family}' is banned "
+                        f"and must be removed from {FONT_DIR}/"
+                    )
+                    break
+    return out
+
+
 def problems(paths: list[str], read: Callable[[str], str] = _default_read) -> list[str]:
     files = set(paths)
     by_lower = {path.lower(): path for path in paths}
@@ -327,7 +361,7 @@ def problems(paths: list[str], read: Callable[[str], str] = _default_read) -> li
 
 def main() -> int:
     files = tracked_files()
-    found = problems(files) + shader_reachability_problems(files)
+    found = problems(files) + shader_reachability_problems(files) + banned_font_problems(files)
     for p in found:
         print(p)
     if found:
