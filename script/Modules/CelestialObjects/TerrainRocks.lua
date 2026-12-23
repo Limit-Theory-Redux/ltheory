@@ -232,7 +232,6 @@ function TerrainRocks:make(terrain, terrainAtlas)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
     pass:setInput(0, terrainAtlas:view(), Samplers.Point)
     pass:setInput(1, (climate or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
-    pass:setInput(2, (mat and mat.textures.surface or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
     local split = terrain.split
     for k = 1, math.min(PER_FRAME, queue.n) do
         local s = queue[k]
