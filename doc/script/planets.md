@@ -15,7 +15,7 @@ colour, so a ruleset alone can retune a type or add one.
 | Rocky | mixed terrain, seas when it is warm enough, ice caps when it is cold |
 | Desert | dunes, dry basins and dust, no sea, thin dusty air |
 | Barren | airless grey rock, cratered |
-| Lava | close to its star: a dark crust in plates, glowing cracks, lakes and seas; volcanoes and ash |
+| Lava | close to its star: a dark crust of old flows, glowing fissures, calderas and seas; volcanoes and ash |
 | Toxic | a thick yellow-brown cloud deck hides the surface |
 | Icy | white and blue ice crossed by reddish cracks |
 | Ice giant | blue-green, faint bands |
@@ -79,7 +79,7 @@ its temperature.
 |---|---|
 | `style` | 0 terrain (a surface seen through its air); 1 bands (a giant's belts); 2 deck (a cloud deck) |
 | `palette` | low, high and peak colours (lowlands, highlands, peaks; belts, zones, storms; the deck's shades) |
-| `ocean`, `oceanColor` | the share of the surface under the sea, and the deep sea's colour |
+| `ocean`, `oceanColor` | the share of the surface under the sea (of lava on a lava world), and the deep sea's colour |
 | `ice` | how far the polar caps reach (snow on high ground with them, on a world with seas) |
 | `cracks` | lines across an icy crust |
 | `lava`, `lavaHeat` | how much of a cracked crust's lava shows, and its hottest lava's temperature (K) |
@@ -139,7 +139,7 @@ Each type's body is `moons.bodies[type]`, else the shared `Config/Gen/Rulesets/S
   - `lumpy`: how far its shape is from a sphere.
 
 A lumpy moon's mesh is its own (`Primitive.LumpySphere`, by its seed): stretched and pushed in and
-out by a few broad bumps, and it collides with its convex hull. `Config/UI/PlanetTypes` holds the
+out by a few broad bumps, and it collides with a coarser one's convex hull. `Config/UI/PlanetTypes` holds the
 moon types' names and colours on the maps as well.
 
 ## The surface: baked once, shaded per pixel
@@ -148,28 +148,33 @@ moon types' names and colours on the maps as well.
 texel holds:
 - **x**, for terrain: the height, 0.5 at the sea's level.
   - Continents are a domain-warped field, with broad basins and steep shelves.
-  - Ridged mountain chains run along the boundaries of low-frequency plates, on land only.
+  - Mountain belts run along the boundaries of low-frequency plates, on land only (`planetBelt`): chains side by
+    side, each a few hundred kilometres long, in a belt that swells, narrows and ends along its length, with a lower
+    range that leaves it and joins it again. Bodies much smaller than Mars have none.
   - Craters come at two scales: a bowl and a raised rim, each of its own size.
 - **x**, for the other styles: a band's place in its belt, or the deck's swirl.
 - **y**: the terrain's variation, a giant's storms (a great spot and small ovals), or the deck's
   finer swirl.
 - **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
-  sixtieth parallels, less at the thirtieth. For giants, the streaks along the flow. For a body
-  with ray craters (and so no clouds), the rays.
-- **w**: crack lines across an icy crust. On a world with lava, the signed distance (hundredths of
-  a radian) to its molten lava, below 0 within it (`lavaField`, `volcanoField`, in
-  `include/lava_field`):
-  - the crust's plates are the cells of a warped cellular field; each border between two plates
-    opens to its own width and narrows along its length, and the more lava shows, the more
-    borders open;
-  - thinner cracks, the borders of smaller cells, branch off the open ones and taper out within
-    the plates;
-  - lakes pool along the open borders, and seas fill the lowest ground on the most molten worlds;
+  sixtieth parallels, less at the thirtieth. For a body with ray craters (and so no clouds), the rays.
+- **w**: crack lines across an icy crust. On a world with drainage, the share of the texel under its lakes and
+  rivers, just over 0 along a dry bed and below 0 on a playa. On a world with lava, the signed distance (hundredths of
+  a radian) to its molten lava, below 0 within it (`lavaPlace` and
+  `lavaSea`, in `include/lava_field`):
+  - volcanic provinces lie between old, quiet crust: more of them the more lava shows;
+  - in them fissures open along the zero lines of a warped noise, each to its own width, winding and tapering out,
+    with thinner cracks beside them;
+  - calderas a few tens to a few hundred kilometres wide (on an Earth) hold lakes, as Io's paterae do;
+  - seas of lava fill the lowest ground (`ocean`), as water does on other worlds, their shores its own;
   - each active volcano (`include/volcano`) raises a shield in the height, with a lava lake in its
     caldera and flows winding down its flanks.
   A distance, not a mask: the material finds the lava's edge between texels. Close up, where a
   texel spans several pixels, it evaluates the same field again at each pixel near the lava, so
   cracks narrower than a texel stay sharp as well.
+  The lava is part of the ground (`lavaGround`, the last step of `planetHeight`), so the terrain's mesh, what lands on
+  it and the rocks all find it: seas and caldera lakes lie level, a lake a little under the lowest ground round
+  it with walls down to it, and a flow runs smooth in its bed. `PlanetLook.water` is the sea's share that is
+  water, for the climate and the weather: none here.
 
 ### One height function
 
@@ -182,8 +187,8 @@ everything that needs the ground:
   scales. Each octave keeps 0.6 of the last's height at about twice its frequency, so slopes steepen
   toward the smaller scales as eroded land's do: hills on the plains, crags in the mountains. Below a
   couple of hundred metres the octaves fall off faster (soil and scree smooth the ground). Its relief
-  grows with the ground's height and varies by region, plains beside broken country; it is 0 on the
-  sea floor. Each octave averages 0, so the detail roughens the ground
+  grows with the ground's height and varies by region, plains beside broken country (mountains are broken
+  wherever they stand); it is 0 on the sea floor. Each octave averages 0, so the detail roughens the ground
   without lifting it, and fading it in or out leaves the ground's mean where it was. Each octave fades
   out where it is finer than the given footprint (the size, in radians, of what one sample covers),
   so a sample taken from afar sees only the map's terrain and nothing aliases.
@@ -222,14 +227,16 @@ centres:
   and filled basins drain toward their outlets (Priority-Flood, Barnes, Lehman & Mulla 2014). The flood
   starts from the sea's coasts, or on a world without seas from its lowest cell.
 - Each cell flows to its steepest neighbour of eight over the filled ground, across the cube's edges as on a
-  face. The flood's order puts every cell after the one it flows to, so each cell's drainage area and
-  discharge are summed in one pass back through it.
-- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake; smaller ones are
-  flats the rivers cross, as sediment fills such pits on Earth. A lake's catchment's runoff meets its surface's
-  evaporation. An open lake fills to its spill point and passes on what it does not evaporate. A closed
-  (endorheic) lake stands over its lowest ground where the two balance and passes on nothing; the flat floor
-  just above its water is a playa or salt flat. A world without seas ends in a closed lake round its lowest
-  cell.
+  face, each way's slope lessened by chance (always the same for a cell). By slope alone, rivers on a plain run
+  side by side in straight lines and never meet (Fairfield & Leymarie 1991). The flood's order puts every cell
+  after the one it flows to, so each cell's drainage area and discharge are summed in one pass back through it.
+- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake, on a world with seas the
+  steepest of them up to 2.5 % of its land (Earth's lakes cover 1.8 %, Messager et al. 2016); shallower ones have
+  filled with sediment, and those and smaller ones are flats the rivers cross, as sediment fills such pits on Earth. A
+  lake's catchment's runoff meets its surface's evaporation. An open lake fills to its spill point and passes on what
+  it does not evaporate. A closed (endorheic) lake stands over its lowest ground where the two balance and passes on
+  nothing; the flat floor just above its water is a playa or salt flat. A world without seas ends in a closed lake
+  round its lowest cell.
 - Closed lakes' water is where a next pass of the flood ends, so their basins drain over the ground into them
   rather than across a fill to a spill point the water never reaches; a lake that then fills opens again and
   stays open. The passes go on until no lake closes or opens.
@@ -247,24 +254,60 @@ eases with that area (Flint's law). Nothing lifts the ground back up, so a big r
 height above its sea: a valley takes at most half the relief round it (its ground's span over the cells two out),
 so lowland rivers stay shallow and gorges stay in high ground, up to ~1.3 km on an Earth. The look's
 `erodibility` scales the cutting (soft desert ground cuts deeper). Beds fall down every channel: one in a hollow
-too small for a lake is raised to the next, its valley's floor filling the hollow as sediment would, and each
-stands at least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth. On
-a world with seas no valley cuts its land below them.
+too small for a lake is raised to the next, the ground sloping down from it as sediment would fill it, and each
+stands at least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth, but
+never above the filled ground, so none runs on a dike. On a world with seas no valley cuts its land below them.
 
-A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge
-to the power 0.5), ~250 m across a small channel's half on an Earth and ~15 km for an Amazon's, and wider where
-it is deep, its walls standing at most 0.4 rise over run. Every reader of the terrain's height carves the same
-valleys from a texture of the map's channels (`PlanetChannelMap`, include/planet_channels): the far body's bake,
-the terrain's patches and the CPU's readback, so colliders, cities and the far body see the same ground. A point
-looks for channels in the cells round it, each channel the segment from its cell's centre to the next's (as
-Génevaux et al. 2013's river primitives: a skeleton and a profile across it). Within a valley's half-width the
-ground is replaced by its profile: a flat floor on the bed and walls rising to the ground as it stands, never above
-it, so the valley ends where its walls meet the ground, with no seam at the cells' or faces' edges. The floor is
-a floodplain: the ground's finer detail fades out across it and up the foot of its walls, as sediment buries it, so
-a trunk river's valley reads from the air as a flat band between rough slopes, and a floor near its sea's level
-never dips under it. The channels
-bend between the cells' centres by noise, so rivers meander instead of running the grid's eight ways, and still
-pass through every centre the map was solved at. The map is solved from the ground as it stands, before its valleys.
+A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge to the
+power 0.5), ~250 m across a small channel's half on an Earth, and wider where it is deep, its walls standing at most
+0.4 rise over run. On flat land (little relief round the channel, the sea's floor counted at its level) it is up to
+four times as wide, its walls at most 0.12 steep: room for the whole belt of its river's bends. Every reader of the
+terrain's height carves the same valleys from a texture of the map's channels (`PlanetChannelMap`,
+include/planet_channels): the far body's bake, the terrain's patches and the CPU's readback, so colliders, cities and
+the far body see the same ground. A point looks for channels in the cells round it, each channel the segment from its
+cell's centre to the next's (as Génevaux et al. 2013's river primitives: a skeleton and a profile across it). Within a
+valley's half-width the ground is replaced by its profile: a flat floor on the bed and walls rising to the ground as
+it stands, never above it, so the valley ends where its walls meet the ground, with no seam at the cells' or faces'
+edges. Its sides run out in spurs and in again in bays by noise, and its width and its flatness go over from one
+cell's to the next's. The floor is a floodplain, a fifth of a narrow valley and two fifths of a wide one: the ground's
+finer detail fades out across it and up the foot of its walls, as sediment buries it, so a trunk river's valley reads
+from the air as a flat band between rough slopes, and a floor near its sea's level never dips under it. A wide floor
+away from its river keeps some of the ground's own relief. Toward the sea a floor slopes down to the coast and ends
+there, at bays on its way too, but by the river itself, whose estuary runs on into the sea. The channels bend between
+the cells' centres by noise, long bends and shorter ones, so rivers meander instead of running the grid's eight ways,
+and still pass through every centre the map was solved at. The map is solved from the ground as it stands, before its
+valleys.
+
+Water fills what the map says holds it. A second half of the map's texture keeps, a cell, its lake's level, the level
+its floor reaches where it dries, and the half-widths of its river and of the bed its floods sweep:
+- **Lakes.** A lake's water stands at its one level wherever the ground, detail and all, is below it, so its shore is
+  the ground's own, with bays and islands. The map knows a lake by its coarse cells alone, whose ground it only just
+  covers, so its floor sinks from the shore inward: a lake is one body with a ragged shore, and only its highest hills
+  stand out of it as islands. A fifth of a cell out from its cells a low rim holds the ground over the water, open
+  where a river's valley passes, and between two lakes at different levels the ground stands over the higher one. No
+  valley is carved under a lake: a river's lays its floor out just over the water by the shore, its even floor giving
+  way to the ground's own relief, which holds the lake's bays and islands, and the river narrows away there. Where a
+  closed lake dries, the ground just above its water flattens into a pale playa.
+- **Rivers.** A river is as wide as its discharge makes it, 7.2 m times its square root in cubic metres a second
+  (Andreadis et al. 2013's bankfull width), at most a tenth of its valley. It meanders within its valley's floor
+  (`channelMeander`): a round bend every thirteen of its widths, turning on two widths at its tightest, and long
+  swings of five such, their belt up to 16 widths across (Williams 1986), each reach's bends wider or tighter by
+  chance; a narrow valley leaves it little room and it runs nearly straight. The bends lie along the channel's line,
+  so a river never breaks off or crosses itself; noise at six lengths frays its banks. Dry country's own channels are
+  sandy beds as wide as their floods; a river from wetter ground runs on through it with the water it brings. The
+  bed's edge is ragged, bare in the middle and grown over by its rim; the ground beside running water is damp, darker,
+  and carries plants even in a desert, where the summers are warm enough.
+- **Close up and far off.** On the terrain's mesh a pixel looks for the river itself where the far
+  body's map has one within a few texels, and a river thinner than a pixel
+  takes its share of it, so none flickers or vanishes. A patch fine enough to hold a river's banks also cuts its bed
+  and sets its surface a little below the floor. The far body's map keeps each texel's share of water (**w**, on a
+  world with drainage).
+- Inland water is shaded as the sea is, by its depth: rivers a little silty, lakes clear, both frozen where their own
+  climate freezes them. Their ice (`floatingIce`) is clear and dark in some places and white with bubbles in others,
+  crossed by the pale ridges of refrozen cracks; snow lies over it whole where much falls, and on a dry world in a few
+  drifts strung out along the wind. No rock and no grass stands in it. The sea's ice (`packIce`) is white even where
+  no snow lies on it, and lies in plates and floes with sharp edges, leads of open water between them that close up as
+  it freezes; from afar they run together into one calm tone.
 
 A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
 in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
@@ -294,7 +337,8 @@ Its air, clouds and shading stay the same material's.
   of the sky each vertex sees past the ground round it: the highest the ground rises along eight directions
   within eight vertices, the planet's curve taken away. A patch takes the share its parent's tile found for
   the ground beyond where that is smaller, so a fine patch sees the large valleys its coarse ones do. The
-  share rides in the morph's low 5 bits (a few millimetres on a morph of kilometres); what a tile keeps for
+  share rides in the morph's low 5 bits, and the depth of the water over the vertex in the 11 above them
+  (`terrainPack`), which leaves the morph itself to 1 part in 256; what a tile keeps for
   its children lies in a carry texture beside the atlas, read only while tiles are made. `gen/terrain_copy`
   moves the finished tile into the atlas. The ground's sky light and bounce light take it (**Bounce light**
   below): a hollow sees less sky and more of its sunlit sides.
@@ -395,13 +439,32 @@ Within a few hundred metres, the ground's own material takes over from the far b
     hour. So rain is always under cloud and a wet coast sees more of it than a steppe. It falls as snow below
     freezing. Dust storms have a field of their own in dry lands, mist one in wet cool ones, thickest at a low star.
     The look's `rainy`, `dusty` and `misty` scale how often each comes.
-  - From below 60 km the clouds stand over the ground: a layer 1.3 to 3.2 km up, its shape a baked noise volume's
-    (`CloudNoise`). A ray crosses clear air in steps as long as the billows still fall short of a cloud's surface, so
-    no thin cloud is missed; where one lands in cloud its surface is found by halving the way back, and short steps
-    go on from there, with two samples toward the star at each: 128 steps in all at most. The sky
-    (`material/atmosphere`) marches them behind the horizon's line, the ground only where a ray to it crosses them.
-    From higher they are the painted layer over the ground. They shade the ground by their own shape, and under
-    an overcast the sky's light is white and even.
+  - Within the field, clouds have a structure of their own (`cloudPaint`): a baked noise volume (`CloudNoise`, 128
+    texels a side) at seven sizes, its sides from 0.9 of a radian to 0.00032 (from 5,700 km to 2 on an Earth). The
+    great sizes read its smooth noise, drawn out along the latitudes, and make fronts and streaks; the small ones read
+    its billows and make puffs. Smooth winds wind them round (`cloudWinds`), the great sizes farthest, so clouds bend
+    without breaking. The winds have three wavelengths of their own, each strong in some regions and still in others,
+    so no wave repeats over a world. In still air the clouds close to decks of cells tens of kilometres wide, as the
+    low cloud under a sea's highs does. Each size shows as far as a pixel resolves it, and they close up deep in a
+    weather system.
+  - Fourteen cyclones a world (`cyclones`), placed by its seed along a storm track in each hemisphere, gather the
+    field into one broad spiral band each, with a slot of dry air beside it: against the clock in the north, with it
+    in the south. The band's shape is the mean of 200 Atlantic storms' (Dacre et al. 2012). Their winds turn the
+    clouds only a little, so an arm is made of puffs, not of threads.
+  - From higher than 30 km the clouds are painted on the ground with that structure: denser toward its middle, thin at
+    its edges, brighter where it falls off toward the star, and casting their shadow away from it. From orbit they
+    hide the ground by their thickness (`cloudThick`): thin ones are veils, and only the thickest are white.
+  - From lower they stand over the ground, crossing over between 30 and 15 km: a layer 1.3 to 3.2 km up, its cover the
+    structure's broad part, its shape the same volume's. A ray crosses clear air in steps as long as the billows still
+    fall short of a cloud's surface, so no thin cloud is missed; where one lands in cloud its surface is found by
+    halving the way back, and short steps go on from there, with two samples toward the star at each: 128 steps in all
+    at most. Where they close up they stand on an unbroken layer, so the hollows between the billows show cloud, not
+    holes. They shade the ground by their own shape, and under an overcast the sky's light is white and even.
+  - `PlanetClouds` marches them once a frame for the sky and the ground alike, a ray for each block of 2 x 2 pixels
+    (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:setOverLit`). They
+    are then put over the ground and the ships on it (`light/clouds_apply`), each pixel taking the rays round it that
+    ended as far off as it lies, so a ridge or a hull keeps its edge; the air's shell takes them over the sky as it
+    draws, under every effect in front of them.
   - Rain, dust and mist are haze over the ground in closed form: rain's extinction 0.12 R^0.81 a kilometre at R mm
     an hour, dust to a few hundred metres' sight, mist lying 70 m deep. The eye's height over the ground is measured
     from the terrain's own heights under it (`PlanetWeather.groundUnderEye`), the same for the ground, the sky, the
@@ -429,22 +492,32 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - Lowlands, highlands and peaks follow the height and its variation, with bare rock on steep
   slopes.
 - On a lava world, detail finer than the map (`include/planet_detail`): rough ground whose bumps
-  turn the light, and flows of their own ages as darker and paler lobes. Each octave fades out where a pixel
+  turn the light, and flows of their own ages as darker and paler lobes (`lavaFlowAge`). What its vents breathe out
+  settles pale round them. Each octave fades out where a pixel
   would cover it, so a body seen from afar pays for none of it and nothing shimmers.
 - The sea darkens with depth (light absorbed on its way down and up) and shows the sun's glint.
 - Polar caps reach further over high ground, and over the sea as well.
 - Lava is a black body (`include/blackbody`), its emission in HDR:
   - across a crack its temperature climbs from about 950 K at the edge to the look's `lavaHeat`
-    at the middle of its widest openings, and its brightness with it (T^4): deep red edges,
-    white-yellow middles that bloom;
-  - the crust beside it is darker, glows dull red as it cools, and is broken by cooling joints
-    that glow where it is still hot; levees line the cracks and the cracks sink into the ground;
-  - narrow cracks crust over in places; slabs of their own sizes float on the lakes, the seams
-    between them molten or crusted over again, finer cracks across each slab;
+    at the middle of its widest openings, and its brightness with it: deep red edges, white-yellow middles that
+    bloom;
+  - the crust beside it is darker, glows dull red as it cools, and is broken by cooling joints that glow where it is
+    still hot; from near by that dull glow shows in winding cracks and thin patches, its skin dark; levees line the
+    cracks and the cracks sink into the ground;
+  - a lake or a sea lies level under a dark crust: it glows along a broken rim, in the joined seams between the
+    plates the drifting crust breaks into, and where the crust has sunk (Kilauea's lakes, and Io's hot-rimmed ones).
+    The plates come at eight scales, from ~150 km across down to ~10 m on an Earth, each drawn while the pixel
+    shows, the light of the finer seams together. The finer ones' noise bends the wider seams, which zigzag and keep
+    their width along their length; one wide enough to look into is hottest along its middle, where the lava wells
+    up, under the thin plates it skins over with. Where the crust grinds on a shore its plates lie apart on open
+    lava, closer together farther out. That rim narrows with the pixel (its narrow side) down to a few metres.
+  - its glow is a black body's, and falls with its temperature as the light one sees does (`kLavaFade`), not as its
+    heat: lava a fifth cooler than the hottest is orange, a third cooler a dim red (as USGS reads lava's colours).
+    Lava too bright for its temperature clips to pink on the screen.
   - the molten lava churns slowly;
-  - it glows the same by day and by night, so on the night side the plates' network shows.
+  - it glows the same by day and by night, so on the night side its fissures and lakes show.
   The edges are smoothed over the pixel's footprint and follow the rock's detail close up; the
-  slabs, joints and churn fade out where a pixel would cover them, so none of it aliases.
+  cracks, joints and churn fade out where a pixel would cover them, so none of it aliases.
 - Active volcanoes (`ashAt`) pour out ash:
   - under air, a column over the vent that the wind blows into a plume, which widens and billows
     as it drifts and shades the ground beneath;
@@ -455,6 +528,11 @@ Within a few hundred metres, the ground's own material takes over from the far b
   is lit evenly to the limb, and brighter still opposite the star (the opposition surge).
 - The clouds drift in two layers, each its own way, and shade the ground beneath them.
 - A giant's bands each drift their own way.
+- A deck's and a giant's cloud tops have the clouds' own structure (`deckTops`), drawn out along the winds, its broad
+  swirls standing out: it tints them and lights them by their shape. A giant's drifts at one pace, since its bands'
+  winds would wind so fine a structure up. Its bright high clouds (`giantClouds`) are soft threads along its
+  latitudes, in groups round the middle ones, its equator and poles quiet, as Neptune's. Its great spot is wound
+  round its middle, with a pale collar.
 - Over it all, its air (`atmospherePlanet`) scatters by its `sky`, `haze` and `air`. The
   atmosphere shell (`material/atmosphere`) draws the same air round the limb.
   - Its height is real: it thins over its scale height, RT / Mg, from its temperature, its gravity and what it
@@ -463,7 +541,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - `air` and `haze` set its optical depth straight up, whatever its height, so a world's disc from orbit does not
     depend on it. Haze lies lower than the air. Its depth goes by the square of `haze`: clean air's 0.004 at 0, a
     clear world's 0.02 at 0.2, a dusty desert's 0.1 to 0.3 at 0.5 to 0.9. Thick haze spreads the star's glow wider,
-    and keeps the `sky`'s colour, which it has by the light it takes in.
+    and more so along the horizon, where the light has met dust on its way already; it keeps the `sky`'s colour, which
+    it has by the light it takes in.
     Haze is also what lights a desert's shaded slopes: clean thin air leaves them near black.
   - The star's light reaches each sample through the air's column toward it in closed form
     (`airColumn`, a Chapman function), not by a march of its own.
@@ -476,14 +555,15 @@ Within a few hundred metres, the ground's own material takes over from the far b
     put it, with bodies that fit their type and looks within their bounds;
   - that a seed gives the same planets, moons and looks twice.
 - `Gen/PlanetHeightTest` checks that a patch over a whole face, with no detail, is the baked face
-  texel for texel on several worlds; that the detail is there close up and not at the bake's
-  footprint, about 0 on average and rougher on high ground; and that a request read later gives
-  the heights read at once.
+  texel for texel on several worlds (both take a texel's exact middle, `planetTexel`); that the detail
+  is there close up and not at the bake's footprint, about 0 on average and rougher on high ground; and
+  that a request read later gives the heights read at once.
 - `Gen/PlanetTerrainTest` makes terrain tiles on several worlds and checks that:
   - neighbouring patches share their edge's vertices, on a face and across a cube's edge;
   - a patch's vertices morph onto its parent's ground;
   - each tile's range read back is its vertices' lowest and highest;
-  - the ground stays within the terrain's relief.
+  - the ground stays within the terrain's relief;
+  - a lake lies flat at its level across two patches.
 - `Gen/PlanetDrainageTest` solves the drainage of several worlds of each type and checks that every land cell
   drains to the sea or a closed basin without cycles; that lakes lie at or below their spill points and close
   only where their inflow fails, a few held open where it about meets their loss; that rivers cross the cube's
@@ -491,7 +571,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
   (Strahler order 4 and up), averaged over a type's worlds, follow Horton's bifurcation ratio (2.7..5, Earth's
   3..5 with a coarse grid's few orders at the low end) and, on wet worlds, Hack's law (exponent 0.45..0.65; a
   dry world's rivers end spreading on fans and playas); that wet worlds' lakes are few and dry worlds end in
-  many closed basins; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
+  many closed basins; that the ground read back is carved by each cell's depth and its lakes stand at their level over
+  their own cells alone; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
   type's map as an equirectangular image.
 - `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
   low ahead, with the terrain's patches, tiles and level of detail on screen;

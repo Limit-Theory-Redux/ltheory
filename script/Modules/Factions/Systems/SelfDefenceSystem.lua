@@ -1,0 +1,369 @@
+local Registry = require("Core.ECS.Registry")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local Nav = require("Modules.Navigation")
+local PhysicsComponents = require("Modules.Physics.Components")
+local ConstructComponents = require("Modules.Constructs.Components")
+local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
+local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+local Economy = require("Modules.Economy.Components")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local Factions = require("Modules.Factions.Components")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
+local Reputation = require("Modules.Factions.Managers.Reputation")
+local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local DamageEvents = require("Shared.Helpers.DamageEvents")
+local LawLedger = require("Shared.Law.LawLedger")
+
+-- Design: doc/script/factions.md (self-defence)
+
+local function LawSystem() return require("Modules.Factions.Systems.LawSystem") end
+local function PlayerManager() return require("Modules.Player.Managers.PlayerManager") end
+
+---Ships under fire defend themselves, whatever the factions' relations. Hits on a ship by one that is
+---no enemy are forgiven as the law forgives them (`LawLedger.hit`: the same `toleranceHits` within
+---`toleranceS`; none for a marauder's ship). One more starts a **fight** between the attacker and the
+---ship's **defenders**: the ship itself, its wing, and the escorts of it or of the ship it escorts, as
+---far as they are armed. Each defender takes the attacker as an enemy (`FactionManager:attackersOf`, read
+---by the weapons, `CombatAgentSystem` and the drone bays); the rest of its faction stays out of it, and a
+---defender's fire is neither a crime nor sours the factions (`FactionManager:defends`). That holds for the
+---ship the player flies too, whose guns stay the player's.
+---
+---An attacker that the player's ships fire back at fires at them in turn, until `calmS` after their last
+---hit on it: strays may have started the fight. It began it, so its fire stays a crime.
+---
+---An unarmed ship runs, and calls for help: the nearest `maxHelpers` patrols of its faction within
+---`helpM` join its defenders. It runs from an enemy's fire too, at the first hit. A ship on its way into
+---a port keeps to it.
+---
+---A fight ends `calmS` after the attacker's last hit on any of its defenders, or once the attacker is
+---`giveUpM` from all of them. Fights are not saved.
+---
+---A hit costs a few table lookups, and nothing is done per ship: `update` walks the fights every `tickS`.
+---@class SelfDefenceSystem
+local SelfDefenceSystem = Class("SelfDefenceSystem", function(self)
+    self:registerVars()
+    self:clear()
+    self:registerEvents()
+end)
+
+---@class DefenceFight
+---@field attacker integer The attacking ship's entity id
+---@field weapons table<integer, boolean> What of it is fired at: the ship, and its drones that hit a defender
+---@field victim integer The ship it attacked first
+---@field defenders table<integer, boolean>
+---@field lastHit number Economy seconds
+---@field answered table<integer, boolean>|nil What of the player's fires back at the attacker: ships and their drones
+---@field answeredAt number|nil When one of them hit it last
+---@field flight Entity|nil The order the victim runs by
+---@field flightAt number|nil When it was given
+
+function SelfDefenceSystem:registerVars()
+    self.tickS = 1
+    self.calmS = 60
+    self.giveUpM = 60e3
+    self.helpM = 40e3
+    self.maxHelpers = 2
+    -- How far a running ship flies at a time, and the least seconds between two such orders.
+    self.runM = 150e3
+    self.runAgainS = 10
+end
+
+---Forgets every fight, for a new world.
+function SelfDefenceSystem:clear()
+    self.watch = LawLedger.newWatch()
+    ---@type table<integer, table<integer, DefenceFight>> Attacker id -> victim or defender id -> the fight
+    self.fights = {}
+    ---@type DefenceFight[]
+    self.list = {}
+    self.untilTick = 0
+    FactionManager:setDefences({}, {})
+end
+
+function SelfDefenceSystem:registerEvents()
+    EventBus:subscribe(Event.PreSim, self, self.onPreSim)
+    DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
+end
+
+---@param entity Entity|nil
+---@return Position|nil
+local function positionOf(entity)
+    local component = entity and entity:get(PhysicsComponents.RigidBody)
+    local body = component and component:getRigidBody()
+    return body and body:getPos() or nil
+end
+
+---@param ship Entity
+---@return boolean
+local function isArmed(ship)
+    return ship:get(ConstructComponents.WeaponControl) ~= nil
+end
+
+---Whether two ships are on one side: the same owner's, or of one faction.
+---@param a Entity
+---@param b Entity
+---@return boolean
+local function sameSide(a, b)
+    local ownA, ownB = a:get(Economy.Ownership), b:get(Economy.Ownership)
+    if ownA and ownB and ownA:getOwner() == ownB:getOwner() then return true end
+    local faction, other = FactionManager:factionOf(a), FactionManager:factionOf(b)
+    return faction ~= nil and other ~= nil and faction.id == other.id
+end
+
+---The ship a drone was launched from, or the entity itself.
+---@param entity Entity
+---@return Entity|nil
+local function launcherOf(entity)
+    local drone = entity:get(require("Modules.Drones.Components").Drone)
+    if not drone then return entity end
+    return Registry:alive(drone.carrierId)
+end
+
+---@param victim Entity
+---@param source Entity|nil The ship or drone whose weapon hit it
+function SelfDefenceSystem:onHit(victim, source)
+    if not source or not Registry:hasEntity(source) then return end
+    local attacker = launcherOf(source)
+    local ship = DamageEvents:rootOf(victim)
+    if not attacker or not ship or ship.id == attacker.id then return end
+    local now = MarketplaceSystem:now()
+    local fight = self.fights[attacker.id] and self.fights[attacker.id][ship.id]
+    if fight then
+        fight.lastHit = now
+        if not fight.weapons[source.id] then
+            fight.weapons[source.id] = true
+            self:publish()
+        end
+        return
+    end
+    -- Ships only: a station's defence is the law's matter, and a drone is its carrier's.
+    if not ship:get(Economy.Ownership) or ship:get(Economy.Marketplace) or not positionOf(ship) then return end
+    if sameSide(ship, attacker) then return end
+    if FactionManager:defends(attacker, ship) then return self:answer(ship, attacker, source, now) end
+    if require("Modules.Presence").DormantShips:isDormant(ship) then return end
+
+    local faction = FactionManager:factionOf(ship)
+    if FactionManager:engages(faction, attacker) then
+        -- Enemies fight as they are; only the unarmed has something to do about it.
+        if isArmed(ship) then return end
+    elseif not FactionManager:isMarauders(faction) then
+        local _, law = LawSystem():realmOf(ship)
+        if not LawLedger.hit(self.watch, law, attacker.id, ship.id, now) then return end
+    end
+    self:begin(ship, attacker, source, now)
+end
+
+---A defender hit the attacker of its fight. If the defender is the player's, the attacker fires back.
+---@param ship Entity The attacker of the fight
+---@param defender Entity
+---@param source Entity What of the defender's hit it: itself or its drone
+---@param now number
+function SelfDefenceSystem:answer(ship, defender, source, now)
+    local fight = self.fights[ship.id] and self.fights[ship.id][defender.id]
+    if not fight or not Reputation:isPlayers(defender) then return end
+    fight.answeredAt = now
+    local answered = fight.answered or {}
+    fight.answered = answered
+    if answered[defender.id] and answered[source.id] then return end
+    answered[defender.id], answered[source.id] = true, true
+    self:publish()
+end
+
+---The armed ships that stand by a ship under fire: itself, its wing, and the escorts of it or of the
+---ship it escorts.
+---@param ship Entity
+---@param attacker Entity
+---@return table<integer, boolean> ids
+function SelfDefenceSystem:defendersOf(ship, attacker)
+    local ids = {}
+    local function take(other)
+        if other and other.id ~= attacker.id and isArmed(other) and not sameSide(other, attacker) then
+            ids[other.id] = true
+        end
+    end
+    take(ship)
+    local wing = FormationSystem:formationOf(ship)
+    if wing and Registry:hasEntity(wing) then
+        local members = wing:get(require("Modules.Formations.Components").Formation):getMembers()
+        for _, id in ipairs(members) do take(Registry:alive(id)) end
+    end
+    local agent = ship:get(Factions.CombatAgent)
+    local ward = agent and agent.task == Enums.CombatTask.Escort and agent.ward or ship.id
+    for escort, combat in Registry:view(Factions.CombatAgent) do
+        if combat.task == Enums.CombatTask.Escort and combat.ward == ward then take(escort) end
+    end
+    return ids
+end
+
+---@param ship Entity
+---@param attacker Entity
+---@param source Entity What of the attacker's hit it: itself or its drone
+---@param now number
+function SelfDefenceSystem:begin(ship, attacker, source, now)
+    local fight = {
+        attacker = attacker.id, victim = ship.id, weapons = { [attacker.id] = true, [source.id] = true },
+        defenders = self:defendersOf(ship, attacker), lastHit = now,
+    }
+    local helpers = 0
+    if not isArmed(ship) then
+        helpers = self:callForHelp(fight, ship, attacker)
+        self:run(fight, now)
+    end
+    self.list[#self.list + 1] = fight
+    self:publish()
+    -- Its hits are the fight's now: once that is over, the tolerance counts from the start.
+    local hits = self.watch.hits[attacker.id]
+    if hits then hits[ship.id] = nil end
+    local count = 0
+    for _ in pairs(fight.defenders) do count = count + 1 end
+    Log.Info("[Defence] %s is attacked by %s: %d ships may fire back, %d of them came to help", tostring(ship),
+        tostring(attacker), count, helpers)
+end
+
+---The nearest patrols of the ship's faction join its defenders.
+---@param fight DefenceFight
+---@param ship Entity
+---@param attacker Entity
+---@return integer helpers
+function SelfDefenceSystem:callForHelp(fight, ship, attacker)
+    local faction = FactionManager:factionOf(ship)
+    if not faction then return 0 end
+    local flown = PlayerManager():getShip()
+    local found = ContactIndex:within(positionOf(ship), ScaleConfig:toGameUnits(self.helpM, "starSystem"), function(row)
+        local other = row.entity
+        if row.source ~= "body" or not row.enabled or row.destroyed or other.id == attacker.id then return false end
+        if fight.defenders[other.id] or (flown and other.id == flown.id) or not isArmed(other) then return false end
+        local agent = other:get(Factions.CombatAgent)
+        if not agent or agent.task ~= Enums.CombatTask.Patrol or agent.target then return false end
+        local own = FactionManager:factionOf(other)
+        return own ~= nil and own.id == faction.id
+    end, self.maxHelpers)
+    for i = 1, #found do fight.defenders[found[i].id] = true end
+    return #found
+end
+
+---Makes the fight's victim run from its attacker, if it is free to: not the ship the player flies, one
+---under its owner's direct order, or one in or on its way into a port.
+---@param fight DefenceFight
+---@param now number
+function SelfDefenceSystem:run(fight, now)
+    local ship, attacker = Registry:alive(fight.victim), Registry:alive(fight.attacker)
+    local from, at = positionOf(attacker), positionOf(ship)
+    if not ship or not from or not at then return end
+    local flown = PlayerManager():getShip()
+    if (flown and flown.id == ship.id) or DockingSystem:phaseOf(ship) ~= nil then return end
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    if agent and agent.command then return end
+    -- A miner leaves its rock with what it has: its run holds the ship's controls. The run's end is its
+    -- captain's to take note of, who goes on with the ore.
+    local mining = ship:get(Economy.Mining)
+    if mining then
+        local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
+        if not agent then
+            MiningSystem:finish(ship)
+        elseif not mining:isDone() then
+            MiningSystem:stop(ship, mining)
+        end
+    end
+    local dx, dy, dz = at.x - from.x, at.y - from.y, at.z - from.z
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if d < 1e-9 then dx, dy, dz, d = 0, 0, 1, 1 end
+    local far = ScaleConfig:toGameUnits(self.runM, "starSystem") / d
+    Nav.cancelAndRelease(fight.flight)
+    fight.flight = Nav.order(ship, Nav.Orders.MoveTo {
+        target = Position(at.x + dx * far, at.y + dy * far, at.z + dz * far), priority = Nav.Priority.Combat })
+    fight.flightAt = now
+end
+
+---Whether the attacker is still within `giveUpM` of anyone in the fight.
+---@param fight DefenceFight
+---@param attacker Entity
+---@return boolean
+function SelfDefenceSystem:inReach(fight, attacker)
+    local from = positionOf(attacker)
+    if not from then return false end
+    local reach = ScaleConfig:toGameUnits(self.giveUpM, "starSystem")
+    local function near(id)
+        local at = positionOf(Registry:alive(id))
+        if not at then return false end
+        local dx, dy, dz = at.x - from.x, at.y - from.y, at.z - from.z
+        return dx * dx + dy * dy + dz * dz <= reach * reach
+    end
+    if near(fight.victim) then return true end
+    for id in pairs(fight.defenders) do
+        if near(id) then return true end
+    end
+    return false
+end
+
+---@param e EventData
+function SelfDefenceSystem:onPreSim(e)
+    local dt = e:deltaTime()
+    if dt <= 0 then return end
+    self.untilTick = self.untilTick - dt
+    if self.untilTick > 0 then return end
+    self.untilTick = self.tickS
+    self:update(MarketplaceSystem:now())
+end
+
+---Ends the fights that are over, and keeps the ships that run running.
+---@param now number
+function SelfDefenceSystem:update(now)
+    LawLedger.due(self.watch, now, function(id) return Registry:alive(id) ~= nil end)
+    local changed = false
+    for i = #self.list, 1, -1 do
+        local fight = self.list[i]
+        local attacker = Registry:alive(fight.attacker)
+        if not attacker or now - fight.lastHit > self.calmS or now < fight.lastHit
+            or not self:inReach(fight, attacker) then
+            Nav.cancelAndRelease(fight.flight)
+            table.remove(self.list, i)
+            changed = true
+            Log.Info("[Defence] the fight of %d with %d is over", fight.victim, fight.attacker)
+        elseif fight.flight and now - fight.flightAt >= self.runAgainS
+            and (not Registry:hasEntity(fight.flight) or FormationSystem:hasEnded(fight.flight)) then
+            self:run(fight, now)
+        end
+        if fight.answered and now - fight.answeredAt > self.calmS then
+            fight.answered, fight.answeredAt = nil, nil
+            changed = true
+        end
+    end
+    if changed then self:publish() end
+end
+
+---Makes the lookups again from the fights: who is in a fight with whom, for the hits, whom each defender
+---may fire at, for the law, and whom each ship in a fight fires at, for the weapons
+---(`FactionManager:setDefences`).
+function SelfDefenceSystem:publish()
+    local fights, foes = {}, {}
+    for _, fight in ipairs(self.list) do
+        local by = fights[fight.attacker] or {}
+        fights[fight.attacker] = by
+        by[fight.victim] = fight
+        for id in pairs(fight.defenders) do
+            by[id] = by[id] or fight
+            local set = foes[id] or {}
+            foes[id] = set
+            for weapon in pairs(fight.weapons) do set[weapon] = true end
+        end
+    end
+    self.fights = fights
+    -- An attacker that fires back takes its targets without a defender's right to.
+    local targets = foes
+    for _, fight in ipairs(self.list) do
+        if fight.answered then
+            if targets == foes then
+                targets = {}
+                for id, set in pairs(foes) do targets[id] = set end
+            end
+            local set = {}
+            for id in pairs(targets[fight.attacker] or {}) do set[id] = true end
+            for id in pairs(fight.answered) do set[id] = true end
+            targets[fight.attacker] = set
+        end
+    end
+    FactionManager:setDefences(foes, targets)
+end
+
+return SelfDefenceSystem()

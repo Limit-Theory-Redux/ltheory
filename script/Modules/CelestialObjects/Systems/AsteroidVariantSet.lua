@@ -67,11 +67,17 @@ end
 ---@param variant table
 ---@param ore integer|nil the ore's item id
 ---@param richness number|nil
+---@param own number|nil a field rock's own number (`AsteroidSpinSystem.ownOf`): its ground is then the one its
+---instance shows
 ---@return Material
-function AsteroidVariantSet:material(variant, ore, richness)
+function AsteroidVariantSet:material(variant, ore, richness, own)
     local mat = Materials.AsteroidProc:instance()
     require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh").writeSurface(mat:params(), variant.spec)
     AsteroidOre.writeMaterial(mat, ore, richness, variant.veins)
+    if own then
+        local p = mat:params()
+        p.own.x, p.own.y = own, 1
+    end
     mat:commit()
     return mat
 end

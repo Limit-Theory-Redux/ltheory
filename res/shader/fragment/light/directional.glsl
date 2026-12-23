@@ -153,7 +153,8 @@ void main () {
     // Planetshine is light from a large part of the sky: occluded like the ambient. The highlight is
     // in the surface's specular colour (a metal's own, white off paint, rock and ice).
     vec3 albedo = texture(texAlbedo, uv).xyz;
-    light += tintedLight * (albedo * (NdotL * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth))
+    float lit = mat == Material_Diffuse ? roughDiffuse(N, normalize(eye - p), L) : NdotL;
+    light += tintedLight * (albedo * (lit * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth))
       + specularColor(albedo, mat) * glint * vis);
   }
 

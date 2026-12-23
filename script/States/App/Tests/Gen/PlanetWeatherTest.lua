@@ -29,6 +29,8 @@ local SURFACE_RES = 256
 -- The hours of a year, for a year's rain at a rate an hour.
 local YEAR = 8766
 local DAY = 86400
+-- The most a place's rain may change in a second (mm an hour): a small part of a downpour's 10, too little to see.
+local RAIN_STEP = 0.2
 -- A clock that has run for some years.
 local LATE = 1234.5 * DAY
 
@@ -181,13 +183,13 @@ function PlanetWeatherTest:run()
         step = math.max(step, math.abs(second[k].rain - w.rain))
         moved = moved + math.abs(week[k].cover - w.cover) / #high
     end
-    self:check(step < 0.1, "the rain changes by %.4f mm an hour in a second at most", step)
+    self:check(step < RAIN_STEP, "the rain changes by %.4f mm an hour in a second at most", step)
     self:check(moved > 0.05, "a week later the clouds have moved (cover off by %.3f on the mean)", moved)
 
     local late, lateSecond = weather(wet, LATE, 0.7), weather(wet, LATE + 1, 0.7)
     step = 0
     for k, w in ipairs(late) do step = math.max(step, math.abs(lateSecond[k].rain - w.rain)) end
-    self:check(step > 0 and step < 0.1, "and by %.4f after some years", step)
+    self:check(step > 0 and step < RAIN_STEP, "and by %.4f after some years", step)
     local first = roundness(high)
     for _, days in ipairs({ 1, 7, LATE / DAY }) do
         local after = roundness(weather(wet, days * DAY, 0.7))

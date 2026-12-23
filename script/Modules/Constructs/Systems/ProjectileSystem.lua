@@ -151,7 +151,7 @@ function ProjectileSystem:newShot(config)
             color = visual.lightColor,
             radius = visual.lightRadius or 0,
             intensity = visual.lightIntensity or 1,
-            base = visual.lightIntensity or 1,
+            dim = 1,
         },
         mountId = config.mountId,
         shotSerial = config.shotSerial,
@@ -312,7 +312,8 @@ function ProjectileSystem:appendLights(lights, append)
         local record = shots[i]
         local light = record.light
         if light.color then
-            append(lights, record.shotSerial or 0, record.pos, light.color, light.radius, light.intensity, 1, 1)
+            append(lights, record.shotSerial or 0, record.pos, light.color, light.radius, light.intensity, true, light.dim,
+                1, 1)
         end
     end
 end
@@ -399,7 +400,7 @@ local function strike(self, field, i, record, entity)
         if absorbed > 0 then Shields:absorbed(entity.id) end
     end
     local remaining = (totalDamage - absorbed / shieldMultiplier) * (component.hullMultiplier or 1)
-    if remaining > 0 then self:applyDamage(component, impactHealth, remaining) end
+    self:applyDamage(component, impactHealth, remaining, absorbed)
     -- Impact effect: shield shimmer or hull strike, from the projectile visual's impact def.
     local battery = record.battery
     self:spawnImpactEffect(battery, component.visual, hitPosition, defense and absorbed > 0, entity.id, totalDamage)
@@ -475,7 +476,7 @@ function ProjectileSystem:update(state, dt)
             -- Its head and its light fade with it (`ProjectileRenderSystem`, `appendLights`).
             component.fade = fraction
             local light = projectile.light
-            light.intensity = light.base * fraction
+            light.dim = fraction
             if projectile.dissipationRemaining <= 0 then state:removeProjectile(index) end
         elseif projectile.slot and field and destroyedMunition(projectile) then
             -- A missile shot down (a beam's, after the batch step) bursts where it is.
@@ -558,15 +559,14 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
         return
     end
     -- A shield hit lights the target's shield bubble.
-    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position) end
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return
     end
     -- A target lights a few impacts at once, the more lit the dimmer (`ImpactLightBudget`).
-    local intensity = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.intensity,
-        preset.duration, Engine:getTime())
-    if not intensity then
+    local share = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.duration, Engine:getTime())
+    if not share then
         return
     end
     local ImpactEffectEntity =
@@ -575,7 +575,8 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
     local entity = ImpactEffectEntity(self.impactSerial, {
         position = Position(position.x, position.y, position.z),
         color = preset.color,
-        intensity = intensity,
+        intensity = preset.intensity,
+        dim = share,
         radius = preset.radius,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
@@ -587,21 +588,22 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
 end
 
 
+---Apply damage to health. `amount` overrides the projectile's own damage
+---(used when a shield absorbed part of the hit). The hit is reported (`DamageEvents`) with what the
+---shield absorbed: a shot a shield stopped is a hit too, as a beam's is.
 ---@param projectile Shot
 ---@param health HealthComponent
+---@param amount number|nil
+---@param absorbed number|nil
 ---@return boolean
----Apply damage to health. `amount` overrides the projectile's own damage
----(used when a shield absorbed part of the hit).
-function ProjectileSystem:applyDamage(projectile, health, amount)
+function ProjectileSystem:applyDamage(projectile, health, amount, absorbed)
     if not projectile or not health or health:isDestroyed() then
         return false
     end
-    local damage = amount or projectile:getDamage()
-    if damage <= 0 then
-        return true
-    end
-    health:setCurrentHealth(health:getCurrentHealth() - damage)
-    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), projectile:getSource(), damage)
+    local damage = math.max(amount or projectile:getDamage(), 0)
+    if damage > 0 then health:setCurrentHealth(health:getCurrentHealth() - damage) end
+    -- Nothing done is no hit (`report` leaves it out).
+    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), projectile:getSource(), damage + (absorbed or 0))
     return true
 end
 

@@ -28,7 +28,7 @@ local Contracts = {}
 -- Each kind's chip, and how it pays the player.
 local KINDS = {
     haul = { "DELIVERY", C.Holo, "Sell the item to that station's bid: the fee comes on top, a unit." },
-    bounty = { "BOUNTY", C.DownInk, "Destroy the ship: paid to whoever hits it last." },
+    bounty = { "BOUNTY", C.DownInk, "Destroy the ship: the pay is split by the damage each did in its last minute." },
     patrol = { "PATROL", C.Warn, "Take it, then stay by the station for its duration.", true },
     sweep = { "SWEEP", C.Warn, "Take it, then stay at the hotspot for its duration.", true },
     escort = { "ESCORT", C.Warn, "Take it, then keep by the ship until it arrives.", true },
