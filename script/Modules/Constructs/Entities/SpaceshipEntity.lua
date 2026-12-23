@@ -5,19 +5,19 @@ local Constructs = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local Core = require("Modules.Core.Components")
 
----@class ShipStats
+---@class (exact) ShipStats
 ---@field maxHealth number
 ---@field engine ShipStatsEngine
 ---@field defense ShipStatsDefense
 
----@class ShipStatsEngine
+---@class (exact) ShipStatsEngine
 ---@field exhaustScale number
 ---@field thrustPower number
 ---@field afterburnerPower number
 ---@field afterburnerFuel number
 ---@field fuelRegenRate number
 
----@class ShipStatsDefense
+---@class (exact) ShipStatsDefense
 ---@field maxHealth number
 ---@field maxShield number
 ---@field armor number

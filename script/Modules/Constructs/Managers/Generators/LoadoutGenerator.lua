@@ -6,38 +6,38 @@
 ---quotas, and returns the loadout keyed by mount id.
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
 
----@class LoadoutGenerator
+---@class (exact) LoadoutGenerator
 ---@overload fun(): LoadoutGenerator
 local LoadoutGenerator = Class("LoadoutGenerator", function() end)
 
 
 
----@class WeaponIdentity
+---@class (exact) WeaponIdentity
 ---@field weaponId? integer
 ---@field weaponRef? ProceduralContentRef
 
----@class LoadoutEntry: WeaponIdentity
+---@class (exact) LoadoutEntry: WeaponIdentity
 ---@field mountId? string
 ---@field generatedKey? string
 ---@field weapon? WeaponDefinition
 
----@class ResolvedLoadoutEntry: LoadoutEntry
+---@class (exact) ResolvedLoadoutEntry: LoadoutEntry
 ---@field mountId string
 ---@field weapon WeaponDefinition
 
----@class LoadoutPolicyRule
+---@class (exact) LoadoutPolicyRule
 ---@field when? table<string, string|number|boolean>
 ---@field selector? table<string, string|number|boolean>
 ---@field entry? LoadoutEntry
 ---@field assignment? LoadoutEntry
 
----@class LoadoutPolicyQuota
+---@class (exact) LoadoutPolicyQuota
 ---@field allowUnpaired? boolean
 ---@field generatedKey? string
 ---@field minimumPairs? integer
 ---@field minimumUnits? integer
 
----@class LoadoutPolicy
+---@class (exact) LoadoutPolicy
 ---@field rules? LoadoutPolicyRule[]
 ---@field sizeClassAssignments? table<string, LoadoutEntry[]>
 ---@field byMountSizeClass? table<string, LoadoutEntry[]>
@@ -46,7 +46,7 @@ local LoadoutGenerator = Class("LoadoutGenerator", function() end)
 ---@field allowAsymmetricOverrides? boolean
 ---@field quotas? table<string, LoadoutPolicyQuota>
 
----@class LoadoutPlan
+---@class (exact) LoadoutPlan
 ---@field loadoutByMount table<string, ResolvedLoadoutEntry>
 ---@field loadout ResolvedLoadoutEntry[]
 ---@field rawLoadoutByMount table<string, LoadoutEntry>

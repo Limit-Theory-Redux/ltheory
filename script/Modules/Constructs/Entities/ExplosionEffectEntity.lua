@@ -95,7 +95,7 @@ local function render(entity, blendMode)
     pass:drawMesh(explosionMesh)
 end
 
----@class ExplosionEffectConfig
+---@class (exact) ExplosionEffectConfig
 ---@field position? Position
 ---@field size? number
 ---@field duration? number

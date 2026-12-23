@@ -7,7 +7,9 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 --- spinning habitat rings, rotating radar dishes) about its parent station's
 --- local axes in closed form. Respects pause, skips far stations once placed,
 --- and cleans up orphans when a station is destroyed.
----@class StationMotionSystem
+---@class (exact) StationMotionSystem
+---@field simTime number
+---@field subscribed boolean
 local StationMotionSystem = {
     simTime = 0,
     subscribed = false,

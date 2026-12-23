@@ -5,14 +5,14 @@ local Constructs = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local Core = require("Modules.Core.Components")
 
----@class StationTurretHardpoint
+---@class (exact) StationTurretHardpoint
 ---@field mountId string
 ---@field localPosition Position
 ---@field surfaceNormal Vec3f
 ---@field mountSizeClass string
 ---@field mountRole string
 
----@class StationStats
+---@class (exact) StationStats
 ---@field maxHealth number
 ---@field defense ShipStatsDefense
 ---@field team string|nil

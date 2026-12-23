@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class ExplosionEffectComponentConfig
+---@class (exact) ExplosionEffectComponentConfig
 ---@field seed? GameSeed|number
 ---@field size? number
 ---@field duration? number

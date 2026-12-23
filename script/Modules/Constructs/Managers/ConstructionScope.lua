@@ -21,7 +21,7 @@ local function initConstructionScope(self, registry, physicsWorld)
     self.closed = false
 end
 
----@class ConstructionScope
+---@class (exact) ConstructionScope
 ---@field registry Registry
 ---@field physicsWorld Physics|nil
 ---@field entities Entity[]
@@ -30,6 +30,7 @@ end
 ---@field rigidBodyIds table<RigidBody, boolean>
 ---@field root Entity|nil
 ---@field closed boolean
+---@field committed boolean|nil
 ---@overload fun(registry?: Registry, physicsWorld?: Physics): ConstructionScope
 local ConstructionScope = Class("ConstructionScope", initConstructionScope)
 

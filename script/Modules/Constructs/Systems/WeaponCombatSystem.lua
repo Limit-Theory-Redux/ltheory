@@ -161,7 +161,7 @@ local function createContactIndex()
     return createFallbackContactIndex()
 end
 
----@class TurretRider
+---@class (exact) TurretRider
 ---@field shipBody RigidBody
 ---@field shipBodyComponent RigidBodyComponent
 ---@field root Entity
@@ -190,7 +190,7 @@ local function initWeaponCombatSystem(self, world)
     self.explosionCount = 0 -- for each explosion's seed
 end
 
----@class WeaponCombatSystem
+---@class (exact) WeaponCombatSystem
 ---@field world Physics
 ---@field batteries WeaponBattery[]
 ---@field batteryCount integer

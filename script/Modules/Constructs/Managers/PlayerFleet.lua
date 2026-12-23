@@ -32,7 +32,16 @@ local ShipFittingSystem = require("Modules.Constructs.Systems.ShipFittingSystem"
 ---
 --- Ids are sequential and permanent: a saved game records which ship is being
 --- flown and what is in each one.
----@class PlayerFleet
+---@class (exact) PlayerFleet
+---@field ships table<integer, PlayerShip>
+---@field presets table<integer, FittingPreset[]>
+---@field nextId integer the id the next commissioned ship gets
+---@field activeId integer|nil the ship being flown
+---@field hullOf fun(ship: PlayerShip|nil): HullDefinition|nil
+---@field fittingCount fun(ship: PlayerShip|nil): integer
+---@field recordMountSizes fun(ship: PlayerShip, entity: Entity)
+---@field describe fun(ship: PlayerShip|nil): string
+---@field classLine fun(ship: PlayerShip|nil): string
 local PlayerFleet = {
     ---@type table<integer, PlayerShip>
     ships = {},
@@ -42,7 +51,7 @@ local PlayerFleet = {
     activeId = nil,
 }
 
----@class PlayerShip
+---@class (exact) PlayerShip
 ---@field id integer
 ---@field hullId integer
 ---@field name string what the refit screen calls it: its hull's name
@@ -534,7 +543,7 @@ end
 -- Named per-hull fitting presets
 ------------------------------------------------------------------------------
 
----@class FittingPreset
+---@class (exact) FittingPreset
 ---@field name string
 ---@field hullId integer
 ---@field weapons table<string, integer>

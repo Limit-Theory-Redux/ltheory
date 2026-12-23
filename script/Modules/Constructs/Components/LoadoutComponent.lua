@@ -155,7 +155,7 @@ function LoadoutComponent:setWeapon(mountId, def)
 end
 
 --- A fitted module and the slot it is in.
----@class FittedModule
+---@class (exact) FittedModule
 ---@field slot integer
 ---@field fitting FittingDefinition
 

@@ -14,7 +14,7 @@ local function initWeaponTrackingComponent(self, config)
     self.confidence = 0
 end
 
----@class WeaponTrackingComponent: Component
+---@class (exact) WeaponTrackingComponent: Component
 ---@field moduleRef ProceduralContentRef|nil
 ---@field moduleStats table<string, number>
 ---@field track ContactTrack|nil

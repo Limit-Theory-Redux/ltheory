@@ -5,7 +5,7 @@
 ---generator}. The sockets are the contract HullMountDiscovery validates
 ---against when placing mounts. Deterministic: each recipe section draws from
 ---its own child RNG stream.
----@class CapitalHullGenerator
+---@class (exact) CapitalHullGenerator
 local CapitalHullGenerator = {}
 
 local MeshBuilder = require("Shared.Gen.Models.MeshBuilder")
@@ -96,7 +96,7 @@ local MOUNT_IDS_BY_PAIR = {
     },
 }
 
----@class CapitalHullSocketDescriptor
+---@class (exact) CapitalHullSocketDescriptor
 ---@field pairId? string
 ---@field socketId? string
 ---@field zone? string
@@ -112,12 +112,12 @@ local MOUNT_IDS_BY_PAIR = {
 ---@field forwardClearance? number
 ---@field clearanceHeight? number
 
----@class CapitalHullDimensions : ShipDims
+---@class (exact) CapitalHullDimensions : ShipDims
 ---@field length number
 ---@field beam number
 ---@field height number
 
----@class CapitalHullMountDecks
+---@class (exact) CapitalHullMountDecks
 ---@field sockets? CapitalHullSocketDescriptor[]
 ---@field jitter? number
 
@@ -403,7 +403,7 @@ local function addStructuralSockets(hull, dimensions, mountDecks)
     return sockets
 end
 
----@class CapitalHullRecipe
+---@class (exact) CapitalHullRecipe
 ---@field id? integer
 ---@field archetype? string
 ---@field dimensions? { length?: number, beam?: number, height?: number }

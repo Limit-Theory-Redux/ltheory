@@ -8,7 +8,15 @@
 --- arranges it by dragging one slot onto another (`move`); what is newly
 --- fitted goes into the first free slot (`sync`), and what is no longer
 --- fitted leaves it.
----@class ActionBar
+---@class (exact) ActionBar
+---@field slots fun(): integer
+---@field moduleRef fun(slot: integer): string
+---@field mountRef fun(mountId: string): string
+---@field parse fun(ref: string): string|nil, integer|string|nil
+---@field of fun(ship: PlayerShip): table<integer, string>
+---@field sync fun(ship: PlayerShip, refs: string[]): boolean
+---@field move fun(ship: PlayerShip, from: integer, to: integer): boolean
+---@field slotOf fun(ship: PlayerShip, ref: string): integer|nil
 local ActionBar = {}
 
 ---@return integer

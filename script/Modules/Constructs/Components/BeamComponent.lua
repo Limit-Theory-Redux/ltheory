@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class BeamSwayBasis
+---@class (exact) BeamSwayBasis
 ---@field distance? number
 ---@field lookX? number
 ---@field lookY? number
@@ -12,7 +12,7 @@ local Component = require("Core.ECS.Component")
 ---@field upY number
 ---@field upZ number
 
----@class BeamVisual
+---@class (exact) BeamVisual
 ---@field bodyColor? Color
 ---@field beamWidth? number
 ---@field lightColor? Color
@@ -53,7 +53,7 @@ local function initBeamComponent(self, source, target, effect, damagePerSecond, 
     self.nextTick = tickInterval and tickInterval > 0 and tickInterval or 0
 end
 
----@class BeamComponent: Component
+---@class (exact) BeamComponent: Component
 ---@field source Entity
 ---@field sourceShip Entity|nil
 ---@field target Entity

@@ -13,7 +13,7 @@ local TurretLoadoutGenerator = require("Modules.Constructs.Managers.Generators.T
 local WeaponResolver = require("Shared.Content.WeaponResolver")
 
 ---An installed turret as the weapon systems drive it: its mount on the hull and its turret entity.
----@class WeaponMount
+---@class (exact) WeaponMount
 ---@field mountId string
 ---@field entity Entity the turret
 ---@field component TurretComponent
@@ -33,7 +33,7 @@ local WeaponResolver = require("Shared.Content.WeaponResolver")
 ---@field weaponRef ProceduralContentRef|nil
 ---@field minimumTurretScale? number
 
----@class ShipArmamentManager
+---@class (exact) ShipArmamentManager
 ---@field mountDiscovery HullMountDiscovery
 ---@field loadoutGenerator LoadoutGenerator
 ---@field turretGenerator TurretLoadoutGenerator
@@ -44,7 +44,7 @@ local ShipArmamentManager = Class("ShipArmamentManager", function(self)
     self.turretGenerator = TurretLoadoutGenerator
 end)
 
----@class ArmamentHandle
+---@class (exact) ArmamentHandle
 ---@field mounts DiscoveredHullMount[]
 ---@field mountIds string[]
 ---@field loadout ResolvedLoadoutEntry[]

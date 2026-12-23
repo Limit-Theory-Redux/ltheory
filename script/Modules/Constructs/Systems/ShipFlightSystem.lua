@@ -7,7 +7,8 @@ local UserSettings         = require("Shared.UserSettings")
 --- Ship flight system — direct port of Legacy ThrustController into ECS.
 --- Raw input -> forces/torques each frame. Physics handles the rest.
 --- Per-ship FPS aiming state stored in ShipFlightControlComponent.
----@class ShipFlightSystem
+---@class (exact) ShipFlightSystem
+---@field _wasFocused boolean|nil
 local ShipFlightSystem = {}
 
 -- Chase steering: the cursor's offset from the screen centre, as a fraction

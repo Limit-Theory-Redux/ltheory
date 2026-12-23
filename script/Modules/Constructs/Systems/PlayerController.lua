@@ -17,14 +17,14 @@ local CursorManager           = require("Input.CursorManager")
 local GeneralActions           = require("Input.ActionBindings.GeneralActions")
 local ShipFraming             = require("Modules.Cameras.ShipFraming")
 
----@class OrbitDistances
+---@class (exact) OrbitDistances
 ---@field distance number
 ---@field minDistance number
 ---@field maxDistance number
 ---@field zoomSpeed? number
 ---@field zoomRatio? number
 
----@class PlayerControllerConfig
+---@class (exact) PlayerControllerConfig
 ---@field cycleModes? integer[]
 ---@field chase? { posRel?: Vec3f, lookAtRel?: Vec3f }
 ---@field firstPerson? table<string, number>
@@ -59,7 +59,7 @@ local function initPlayerController(self, shipEntity, config)
     self:setMode(self.mode)
 end
 
----@class PlayerController
+---@class (exact) PlayerController
 ---@field public ship Entity
 ---@field public mode integer
 ---@field public controllers table<integer, CameraController> by Enums.CameraMode
@@ -76,6 +76,9 @@ end
 ---@field public shipOrbitDistances OrbitDistances
 ---@field public orbitTarget Entity|nil
 ---@field public uiCursorHoldCheck (fun(): boolean)|nil
+---@field public inputBlocked boolean|nil
+---@field public mouseSteeringOff boolean|nil
+---@field public freeCursorHeld boolean|nil
 ---@overload fun(shipEntity: Entity, config?: PlayerControllerConfig): PlayerController
 local PlayerController = Class("PlayerController", initPlayerController)
 

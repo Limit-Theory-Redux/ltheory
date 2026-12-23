@@ -43,13 +43,13 @@ local function playerVanguardDamageMult(sourceShip)
     return 1.0
 end
 
----@class ProjectileLight
+---@class (exact) ProjectileLight
 ---@field color Vec3f
 ---@field pos Position
 ---@field radius? number
 ---@field intensity? number
 
----@class ProjectileShotConfig
+---@class (exact) ProjectileShotConfig
 ---@field source Entity|nil
 ---@field sourceShip Entity|nil
 ---@field position Position|Vec3f|nil
@@ -67,7 +67,7 @@ end
 ---@field effect? Pulse
 ---@field shaderKey? string|nil
 
----@class PointDefenseDefender
+---@class (exact) PointDefenseDefender
 ---@field key integer|string
 ---@field entity Entity|nil
 ---@field mountCount integer
@@ -81,7 +81,7 @@ end
 ---@field radius number
 ---@field health HealthComponent|nil
 
----@class ProjectileSystem
+---@class (exact) ProjectileSystem
 ---@field shots WeaponProjectile[]
 ---@field lights ProjectileLight[]
 ---@field shotField ShotField|nil
@@ -110,6 +110,9 @@ end
 ---@field _pdInterceptX number[]
 ---@field _pdInterceptY number[]
 ---@field _pdInterceptZ number[]
+---@field PD_CONFIG { rangeGU: number, cooldown: number, interceptChance: number }
+---@field impactDiagCount integer|nil
+---@field impactSerial integer|nil
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function(self)
     self.shots = {}

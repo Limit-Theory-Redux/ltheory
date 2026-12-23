@@ -41,7 +41,8 @@ local function playerVanguardDamageMult(sourceShip)
     return 1.0
 end
 
----@class BeamSystem
+---@class (exact) BeamSystem
+---@field impactSerial integer|nil
 ---@overload fun(): BeamSystem
 local BeamSystem = Class("BeamSystem", function() end)
 

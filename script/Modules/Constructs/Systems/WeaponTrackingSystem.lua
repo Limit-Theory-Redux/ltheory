@@ -9,7 +9,7 @@ local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 local ffi = require("ffi")
 
----@class WeaponTrackingSystem
+---@class (exact) WeaponTrackingSystem
 ---@field time number|nil
 ---@field frame integer|nil
 ---@field shared table<string, table<string, ContactTrack>>|nil
@@ -68,7 +68,7 @@ local EMPTY = {}
 local identityQuat = nil
 
 ---A contact's filtered motion (`Intercept.StepTrack`), kept per battery or shared by filter settings.
----@class ContactTrack
+---@class (exact) ContactTrack
 ---@field position Position
 ---@field velocity Vec3f
 ---@field acceleration Vec3f
@@ -82,7 +82,7 @@ local identityQuat = nil
 ---@field frame integer|nil the weapons' frame it last stepped on (shared tracks)
 
 ---A turret's tracking settings: its weapon's, overridden by its tracking module's and its component's.
----@class WeaponTrackingConfig
+---@class (exact) WeaponTrackingConfig
 ---@field sampleRate number
 ---@field velocityResponse number
 ---@field accelerationResponse number
@@ -96,14 +96,14 @@ local identityQuat = nil
 ---@field filterKey string|nil its filter settings as one key (filterKeyOf)
 
 ---Where a shot meets its target (`WeaponTrackingSystem:solveIntercept`).
----@class WeaponIntercept
+---@class (exact) WeaponIntercept
 ---@field time number
 ---@field position Position
 ---@field confidence number
 ---@field model string
 
 ---Where a mount's next shot goes: the intercept with the weapon's spread, and a beam's sway.
----@class WeaponFireSolution
+---@class (exact) WeaponFireSolution
 ---@field time number seconds to the intercept
 ---@field position Position the aimed point, spread applied
 ---@field aimOffset Vec3f the spread's offset
@@ -117,7 +117,7 @@ local identityQuat = nil
 ---@field model string how it was solved (WeaponIntercept.model)
 
 ---A mount's last intercept time, to start the next solve from.
----@class WeaponInterceptWarm
+---@class (exact) WeaponInterceptWarm
 ---@field time number|nil
 
 -- (x, y, z) turned by the unit quaternion (qx, qy, qz, qw).

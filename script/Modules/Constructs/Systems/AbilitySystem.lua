@@ -19,13 +19,14 @@ local Units = require("Shared.Units")
 ---
 --- Mining is not here: it is held down rather than triggered, so the state's
 --- own mining loop reads the fitted laser directly.
----@class AbilityTimerEntry
+---@class (exact) AbilityTimerEntry
 ---@field timer number
 ---@field active number
 
----@class AbilitySystem
+---@class (exact) AbilitySystem
 ---@field state table<integer|string, table<string, AbilityTimerEntry>>
 ---@field _npcNotifyAt table<integer|string, number>
+---@field CUES table<string, string>
 local AbilitySystem = {}
 
 --- ship id -> (ability key -> { timer = seconds left of cooldown, active = seconds left of effect })

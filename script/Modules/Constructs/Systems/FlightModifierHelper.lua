@@ -4,7 +4,8 @@ local ConstructComponents = require("Modules.Constructs.Components")
 --- and NPC (`NpcSystem`) flight loops.
 ---
 --- Allocation-free: safe to invoke every tick for every active ship.
----@class FlightModifierHelper
+---@class (exact) FlightModifierHelper
+---@field abilitySpeedMultiplier fun(shipEntity: Entity|nil, now?: number): number
 local FlightModifierHelper = {}
 
 local BRACE_SPEED_MULT = 0.85

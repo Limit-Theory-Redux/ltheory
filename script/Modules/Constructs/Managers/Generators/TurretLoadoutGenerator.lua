@@ -9,11 +9,11 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local ConstructEntities = require("Modules.Constructs.Entities")
 local WeaponModels = require("Shared.Gen.Models.WeaponModels")
 
----@class TurretLoadoutGenerator
+---@class (exact) TurretLoadoutGenerator
 ---@overload fun(): TurretLoadoutGenerator
 local TurretLoadoutGenerator = Class("TurretLoadoutGenerator", function() end)
 
----@class GeneratedTurretMount
+---@class (exact) GeneratedTurretMount
 ---@field mountId string
 ---@field entity Entity
 ---@field component TurretComponent

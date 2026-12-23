@@ -4,13 +4,13 @@ local ffi = require('ffi')
 -- has loaded the Legacy namespace, and the menu loads this file for every app.
 local Primitive = require('Shared.Gen.Primitive')
 
----@class PulseRenderState
+---@class (exact) PulseRenderState
 ---@field mode BlendMode
 ---@field eye Position
 ---@field headSize? number
 ---@field tailWidth? number
 ---@field tailLength? number
----@class Pulse : CFFIType
+---@class (exact) Pulse : CFFIType
 ---@field source integer
 ---@field type integer
 ---@field pos Position

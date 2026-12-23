@@ -15,9 +15,8 @@ local ShipModels = require("Shared.Gen.Models.ShipModels")
 
 local Materials = require("Shared.Registries.Materials")
 
----@class ShipGenerator
+---@class (exact) ShipGenerator
 ---@overload fun(): ShipGenerator
----@class ShipGenerator
 ---@field meshVariants integer how many cached meshes each kind of ship has
 local ShipGenerator = Class("ShipGenerator", function()
     -- hello world
@@ -34,7 +33,7 @@ local SHIP_MESH_VARIANTS = 6
 local shipMeshCache = {}
 ShipGenerator.meshVariants = SHIP_MESH_VARIANTS
 
----@class ShipGenConfig: FighterGenConfig
+---@class (exact) ShipGenConfig: FighterGenConfig
 ---@field archetype? string
 ---@field role? string
 ---@field faction? string
@@ -137,7 +136,7 @@ local function generateShipMesh(seed, shipType, hull, config)
 end
 
 --- What a ship generator that builds more than a mesh returns.
----@class GeneratedShipGeometry
+---@class (exact) GeneratedShipGeometry
 ---@field mesh Mesh the hull's collision and render mesh
 ---@field meshes MeshWithMaterial[]|nil its render parts, each with its material
 ---@field sockets ShipMountSocket[]|nil weapon mount sockets
@@ -236,7 +235,7 @@ local function setupShipPhysics(entity, mesh, config, seed, shipType)
     end
 end
 
----@class FighterGenConfig
+---@class (exact) FighterGenConfig
 ---@field material MaterialInstance|nil
 ---@field hull integer|nil hull variant
 ---@field position Position|nil

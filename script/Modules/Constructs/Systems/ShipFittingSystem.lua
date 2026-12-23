@@ -22,7 +22,9 @@ local CoreComponents = require("Modules.Core.Components")
 ---    time either changes: `add` effects summed, `scale` effects multiplied,
 ---    then written to the ship's components. Nothing else writes those, so a
 ---    refit can be undone exactly.
----@class ShipFittingSystem
+---@class (exact) ShipFittingSystem
+---@field CLASS_NAMES table<string, string>
+---@field formatMountName fun(mountId: string|nil): string
 local ShipFittingSystem = {}
 
 local Stat = FittingDefinition.Stat

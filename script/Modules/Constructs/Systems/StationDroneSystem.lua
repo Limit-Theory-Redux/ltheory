@@ -10,7 +10,7 @@ local MeshBuilder = require("Shared.Gen.Models.MeshBuilder")
 --- StationDroneSystem — pooled ambient utility drones that fly smooth closed-form
 --- logistics lanes around nearby stations (`SpaceStationEntity`). Purely visual
 --- (no physics, no AI, zero heap churn per frame).
----@class StationDroneSystem
+---@class (exact) StationDroneSystem
 ---@field drones Entity[]
 ---@field stations { entity: Entity, first: integer, count: integer }[]
 ---@field untilPick number

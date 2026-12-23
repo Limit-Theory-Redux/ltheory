@@ -16,7 +16,7 @@ local Registry = require("Core.ECS.Registry")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 
----@class AIWeaponSystem
+---@class (exact) AIWeaponSystem
 local AIWeaponSystem = {}
 
 ---@param entity Entity|nil
@@ -33,7 +33,7 @@ local function isValidTarget(entity)
         and (not health or not health:isDestroyed())
 end
 
----@class AITargetRecord
+---@class (exact) AITargetRecord
 ---@field id EntityId
 ---@field entity Entity
 ---@field body RigidBody

@@ -26,7 +26,7 @@ local function normalizeSupportedSizes(value)
 end
 
 --- One bank of a ship's capacitor: charge its weapons draw on.
----@class CapacitorBank
+---@class (exact) CapacitorBank
 ---@field id string
 ---@field groupId integer|nil Enums.Weapon.CapacitorGroup: the weapons it prefers
 ---@field supportedSizeClasses string[]|nil the mount sizes it feeds (nil: any)
@@ -36,18 +36,18 @@ end
 ---@field declarationIndex integer
 
 --- A volley or sequence's shots, by mount id, in firing order.
----@class WeaponFirePlan
+---@class (exact) WeaponFirePlan
 ---@field shots string[]
 ---@field nextIndex integer|nil where a sequence goes on from
 ---@field startIndex integer|nil
 ---@field denied string[]|nil the shots the capacitor could not fund
 
----@class CapacitorAllocation
+---@class (exact) CapacitorAllocation
 ---@field mountId string
 ---@field bankId string
 ---@field amount number
 
----@class CapacitorCandidate
+---@class (exact) CapacitorCandidate
 ---@field bank CapacitorBank
 ---@field bankId string|nil
 ---@field exact integer 0: the bank feeds just this size
@@ -55,7 +55,7 @@ end
 ---@field flexibility number how many sizes it feeds
 ---@field declarationIndex integer
 
----@class CapacitorDemand
+---@class (exact) CapacitorDemand
 ---@field mountId string
 ---@field amount number
 ---@field order integer
@@ -66,7 +66,7 @@ end
 ---@field remaining number
 
 --- Charge set aside for a fire plan until it is fired or released.
----@class CapacitorReservation
+---@class (exact) CapacitorReservation
 ---@field requestId string|nil
 ---@field ownerKey string|nil
 ---@field storageKey string|nil
@@ -137,7 +137,7 @@ local function initWeaponCapacitorComponent(self, config)
     self.policies = config.policies or {}
 end
 
----@class WeaponCapacitorComponent: Component
+---@class (exact) WeaponCapacitorComponent: Component
 ---@field banks CapacitorBank[]
 ---@field banksById table<string, CapacitorBank>
 ---@field banksByGroup table<integer, CapacitorBank[]>

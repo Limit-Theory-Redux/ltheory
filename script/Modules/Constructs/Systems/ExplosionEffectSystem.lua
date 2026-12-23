@@ -5,7 +5,7 @@ local LensFlareSystem = require("Modules.Rendering.Systems.LensFlareSystem")
 local ExplosionEffectComponent =
     require("Modules.Constructs.Components.ExplosionEffectComponent")
 
----@class ExplosionEffectSystem
+---@class (exact) ExplosionEffectSystem
 ---Advances explosion effect lifetime. Non-looping effects are destroyed when
 ---their duration elapses; looping effects restart their age each cycle so a
 ---single persistent entity serves repeating visuals without spawn/destroy

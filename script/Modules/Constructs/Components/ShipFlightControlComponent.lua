@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class ShipFlightControlComponent: Component
+---@class (exact) ShipFlightControlComponent: Component
 ---@field _targetYaw number
 ---@field _targetPitch number
 ---@field abilityThrustScale number|nil

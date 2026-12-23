@@ -8,13 +8,18 @@ local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 --- Operates on the TravelDriveComponent attached to ship entities.
 ---
 --- States: Idle -> Charging -> Active -> Decelerating -> Idle
----@class TravelDriveBody
+---@class (exact) TravelDriveBody
 ---@field entity Entity
 ---@field kind string
 
----@class TravelDriveSystem
+---@class (exact) TravelDriveSystem
 ---@field bodies TravelDriveBody[]
 ---@field interdictBanner { who: string, pulledOut: boolean, untilTime: number }|nil
+---@field warpOf fun(shipEntity: Entity|nil): boolean, Position|nil
+---@field bodyPlace fun(entity: Entity): Position|nil, number
+---@field sayInterdicted fun(who: string, pulledOut: boolean)
+---@field activeInterdiction fun(): { who: string, pulledOut: boolean }|nil
+---@field slipSpeedMult fun(shipEntity: Entity|nil): number
 local TravelDriveSystem = {
     --- The large bodies the drive will not fly into: { entity, kind }.
     bodies = {},

@@ -9,7 +9,10 @@ local function initTargetingComponent(self, range)
     self.autoAcquire = false
 end
 
----@class TargetingComponent: Component
+---@class (exact) TargetingComponent: Component
+---@field target Entity|nil
+---@field range number
+---@field autoAcquire boolean
 ---@overload fun(range?: number): TargetingComponent
 local TargetingComponent = Subclass("TargetingComponent", Component, initTargetingComponent)
 

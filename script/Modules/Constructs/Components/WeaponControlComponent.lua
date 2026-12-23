@@ -21,7 +21,7 @@ local function initWeaponControlComponent(self, mode, sequence)
     self.shotSerial = 0
 end
 
----@class WeaponControlComponent: Component
+---@class (exact) WeaponControlComponent: Component
 ---@field mode integer
 ---@field sequence string[]
 ---@field sequenceIndex integer

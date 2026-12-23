@@ -5,7 +5,7 @@
 ---and inside their longitudinal zone. Returns mount records (local position,
 ---surface normal, rotation, socket id) consumed by LoadoutGenerator and
 ---ShipArmamentManager.
----@class HullMountDiscovery
+---@class (exact) HullMountDiscovery
 ---@overload fun(): HullMountDiscovery
 local HullMountDiscovery = Class("HullMountDiscovery", function() end)
 
@@ -18,7 +18,7 @@ local MountSide = Enums.Weapon.MountSide
 local MountZone = Enums.Weapon.MountZone
 local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 
----@class HullMountSpec
+---@class (exact) HullMountSpec
 ---@field mountId string
 ---@field socketId? string
 ---@field pairId? string
@@ -32,7 +32,7 @@ local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 ---@field allowedSizeClasses? string[]
 ---@field mountRole? string
 
----@class HullStructuralSocket
+---@class (exact) HullStructuralSocket
 ---@field socketId string
 ---@field pairId? string
 ---@field zone? string
@@ -49,7 +49,7 @@ local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 ---@field forwardClearance? number
 ---@field clearanceHeight? number
 
----@class HullMeshGeometry
+---@class (exact) HullMeshGeometry
 ---@field n integer
 ---@field vx number[]
 ---@field vy number[]
@@ -62,7 +62,7 @@ local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 ---@field nz number[]
 ---@field len number[]
 
----@class HullSurfaceCandidate
+---@class (exact) HullSurfaceCandidate
 ---@field position Vec3f
 ---@field surfaceNormal Vec3f
 ---@field triangle? Vec3f[]
@@ -70,7 +70,7 @@ local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 ---@field forwardClearance? number
 ---@field socketId? string
 
----@class HullMountDiscoveryOptions
+---@class (exact) HullMountDiscoveryOptions
 ---@field maxAttempts? integer
 ---@field minNormalDot? number
 ---@field minimumFootprintRadius? number
@@ -82,7 +82,7 @@ local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 ---@field requireStructuralSockets? boolean
 ---@field structuralSockets? (HullStructuralSocket|ShipMountSocket)[]
 
----@class DiscoveredHullMount: HullMountSpec
+---@class (exact) DiscoveredHullMount: HullMountSpec
 ---@field localPosition Position
 ---@field bodyLocalPosition? Position
 ---@field position? Position

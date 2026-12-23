@@ -7,7 +7,8 @@
 ---Shots are handed to the host state through its spawnProjectile/spawnBeam
 ---callbacks, which must run ProjectileSystem/BeamSystem afterwards (tick
 ---order is owned by the host state; see AIWeaponSystem.lua).
----@class WeaponSystem
+---@class (exact) WeaponSystem
+---@field _accuracyRng RNG|nil
 ---@overload fun(): WeaponSystem
 local WeaponSystem = Class("WeaponSystem", function() end)
 
@@ -107,7 +108,19 @@ end
 
 
 --- What the WeaponSystem/ sub-files share.
----@class WeaponSystemDeps
+---@class (exact) WeaponSystemDeps
+---@field ffi ffilib
+---@field WeaponRegistry WeaponRegistry
+---@field WeaponResolver WeaponResolver
+---@field PointLightEffectEntity fun(seed: GameSeed, config: PointLightEffectConfig|nil): Entity
+---@field PhysicsComponents { Density: DensityComponent, Mass: MassComponent, RigidBody: RigidBodyComponent, Transform: TransformComponent }
+---@field RaycastHelper RaycastHelper
+---@field WeaponMountSizing WeaponMountSizing
+---@field NULL_RIGID_BODY ffi.cdata*
+---@field ROOT_EPSILON number
+---@field clamp fun(value: number, minimum: number, maximum: number): number
+---@field wrapAngle fun(angle: number): number
+---@field stepAngle fun(current: number, target: number, maximumDelta: number): number
 local Deps = {
     ffi = ffi,
     WeaponRegistry = WeaponRegistry,

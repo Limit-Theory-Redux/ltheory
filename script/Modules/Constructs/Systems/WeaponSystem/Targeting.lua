@@ -5,7 +5,7 @@
 ---@param D WeaponSystemDeps
 return function(WeaponSystemClass, D)
     -- Declared here so the methods below extend the class
-    ---@class WeaponSystem
+    ---@class (exact) WeaponSystem
     local WeaponSystem = WeaponSystemClass
     local ROOT_EPSILON = D.ROOT_EPSILON
     local clamp = D.clamp
@@ -78,12 +78,12 @@ function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex, outP
     return plan
 end
 
----@class WeaponAIConfig
+---@class (exact) WeaponAIConfig
 ---@field targetRange number|nil
 ---@field defaultMode integer|nil
 ---@field modeBySizeClass table<string, integer>|nil
 
----@class TurretAimResult
+---@class (exact) TurretAimResult
 ---@field yaw number
 ---@field pitch number
 ---@field desiredYaw number

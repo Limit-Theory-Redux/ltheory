@@ -11,7 +11,7 @@ local ConstructionScope = require("Modules.Constructs.Managers.ConstructionScope
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
 local TargetGenerator = require("Modules.Constructs.Managers.Generators.TargetGenerator")
 
----@class ConstructHandle
+---@class (exact) ConstructHandle
 ---@field root Entity
 ---@field bodyComponent RigidBodyComponent|nil
 ---@field rigidBody RigidBody
@@ -38,7 +38,7 @@ local function initConstructManager(self, registry, physicsWorld)
     self.handles = {}
 end
 
----@class ConstructManager
+---@class (exact) ConstructManager
 ---@field registry Registry
 ---@field physicsWorld Physics|nil
 ---@field handles ConstructHandle[]
@@ -92,7 +92,7 @@ function ConstructManager:createShip(args)
     return result
 end
 
----@class ConstructTargetArgs: TargetGenConfig
+---@class (exact) ConstructTargetArgs: TargetGenConfig
 ---@field seed GameSeed
 
 ---@param args ConstructTargetArgs

@@ -17,7 +17,7 @@ local ffi = require("ffi")
 ---
 --- The module is the player's beam; `MiningBeam.new()` makes another, each
 --- with its own entity (the NPC Bakunawas' lances: Meridian:updateLunarBeams).
----@class MiningBeamState
+---@class (exact) MiningBeamState
 ---@field ship Entity
 ---@field rock Entity
 ---@field style string
@@ -28,9 +28,10 @@ local ffi = require("ffi")
 ---@field t number
 ---@field seed? number
 
----@class MiningBeam
+---@class (exact) MiningBeam
 ---@field entity Entity|nil
 ---@field state MiningBeamState|nil
+---@field new fun(): MiningBeam
 local MiningBeam = {
     entity = nil,
     state = nil,

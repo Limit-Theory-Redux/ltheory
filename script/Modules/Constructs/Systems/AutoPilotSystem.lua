@@ -34,8 +34,10 @@ end
 
 --- AutoPilot System — steers a ship toward a target entity or position.
 --- Operates on the AutoPilotComponent attached to ship entities.
----@class AutoPilotSystem
+---@class (exact) AutoPilotSystem
 ---@field arrived Entity|nil the ship whose autopilot just got where it was going
+---@field driveRanges fun(stopRef: number, baseSpeed: number): number, number
+---@field estimateTime fun(t: AutoPilotTrip): number
 local AutoPilotSystem = {}
 
 --- Engage autopilot to fly toward an entity
@@ -500,7 +502,7 @@ function AutoPilotSystem:clearAhead(ap, rb, targetEntity, vx, vy, vz, dt)
         vz * ahead + ap._avoidZ * side
 end
 
----@class AutoPilotTrip
+---@class (exact) AutoPilotTrip
 ---@field dist number to the target
 ---@field closing number speed toward the target now
 ---@field stopRef number the arrival (or orbit) range

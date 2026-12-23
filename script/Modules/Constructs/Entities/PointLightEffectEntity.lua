@@ -3,7 +3,7 @@ local Core = require("Modules.Core.Components")
 local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 
----@class PointLightEffectConfig
+---@class (exact) PointLightEffectConfig
 ---@field position? Position
 ---@field pointLight? { color?: ColorLike, radius?: number, intensity?: number, duration?: number, fadeOutDuration?: number }
 ---@field color? ColorLike

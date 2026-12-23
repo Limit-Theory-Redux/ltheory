@@ -5,7 +5,7 @@
 ---@param D WeaponSystemDeps
 return function(WeaponSystemClass, D)
     -- Declared here so the methods below extend the class
-    ---@class WeaponSystem
+    ---@class (exact) WeaponSystem
     local WeaponSystem = WeaponSystemClass
     local WeaponMountSizing = D.WeaponMountSizing
     local ROOT_EPSILON = D.ROOT_EPSILON

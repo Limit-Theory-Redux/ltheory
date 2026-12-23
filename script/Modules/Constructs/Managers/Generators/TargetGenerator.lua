@@ -8,11 +8,11 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
 
----@class TargetGenerator
+---@class (exact) TargetGenerator
 ---@overload fun(): TargetGenerator
 local TargetGenerator = Class("TargetGenerator", function() end)
 
----@class TargetGenConfig
+---@class (exact) TargetGenConfig
 ---@field shipType ShipType
 ---@field hull integer|nil Legacy generator hull index (1..6); required for Fighter/Basic types.
 ---@field position Position|nil

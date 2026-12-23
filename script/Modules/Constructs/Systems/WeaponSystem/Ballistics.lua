@@ -5,7 +5,7 @@
 ---@param D WeaponSystemDeps
 return function(WeaponSystemClass, D)
     -- Declared here so the methods below extend the class
-    ---@class WeaponSystem
+    ---@class (exact) WeaponSystem
     local WeaponSystem = WeaponSystemClass
     local ffi = D.ffi
     local RaycastHelper = D.RaycastHelper
@@ -45,14 +45,14 @@ local DEFAULT_MOTION_AMPLITUDE = 0.05
 local DEFAULT_MOTION_FREQUENCY = 0.5
 local EMPTY = {}
 
----@class TargetPointSampleOptions
+---@class (exact) TargetPointSampleOptions
 ---@field motionAmplitude number|nil
 ---@field motionFrequency number|nil
 ---@field viewDirection Vec3f|nil
 ---@field view Vec3f|nil
 ---@field minFacingDot number|nil
 
----@class TargetPointSample
+---@class (exact) TargetPointSample
 ---@field position Vec3f
 ---@field normal Vec3f
 ---@field triangleIndex integer
@@ -156,7 +156,7 @@ end
 --- Something a line of sight is tested against besides the target: a hull
 --- (`kind = "hull"`) is a sphere the shot may leave, at `position` (else the
 --- body's) with `radius` (else the body's bounding radius).
----@class LineOfSightObstacle
+---@class (exact) LineOfSightObstacle
 ---@field body RigidBody
 ---@field kind "hull"|nil
 ---@field position Position|nil

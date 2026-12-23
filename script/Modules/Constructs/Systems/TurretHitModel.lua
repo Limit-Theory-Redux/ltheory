@@ -12,7 +12,13 @@ local WeaponClassData = require("Shared.Data.WeaponClassData")
 --- Returns a hit boolean and damage quality multiplier:
 ---   Miss (0.0x) | Glancing (0.65x) | Hit (1.0x) | Penetrating (1.20x) | Critical (1.50x)
 
----@class TurretHitModel
+---@class (exact) TurretHitModel
+---@field PD_MITIGATION_PER_MOUNT number
+---@field PD_MITIGATION_MAX number
+---@field rangeBand fun(dist: number, profile: WeaponClassProfile|nil, fallbackRange: number|nil): string
+---@field hitChance fun(sourceShip: Entity|nil, targetEntity: Entity|nil, weaponRange: number|nil, trackingSpeed: number|nil, profile: WeaponClassProfile|nil): number, number, string, string
+---@field evasionVs fun(defenderShip: Entity|nil, attackerShip: Entity|nil): number
+---@field roll fun(sourceShip: Entity|nil, targetEntity: Entity|nil, weaponRange: number|nil, trackingSpeed: number|nil, profile: WeaponClassProfile|nil): boolean, number, string
 local TurretHitModel = {}
 
 local SIZE_PROFILE = {

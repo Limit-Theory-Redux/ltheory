@@ -29,7 +29,7 @@ local TrackingModuleGenerator = require("Shared.Content.TrackingModuleGenerator"
 local WeaponGenerator = require("Shared.Content.WeaponGenerator")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 
----@class ArmedShipConstruction
+---@class (exact) ArmedShipConstruction
 ---@field seed GameSeed
 ---@field streams { master: RNG, content: RNG, target: RNG } RNG streams from the seed
 ---@field shipHandle ConstructHandle ConstructManager handle of the ship
@@ -56,7 +56,7 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 ---@field beamMountCount integer
 ---@field projectileMountCount integer
 
----@class ArmedShipBuilder
+---@class (exact) ArmedShipBuilder
 ---@overload fun(): ArmedShipBuilder
 local ArmedShipBuilder = Class("ArmedShipBuilder", function() end)
 
@@ -88,12 +88,12 @@ local function createSeedStreams(seed)
     }
 end
 
----@class ArmedShipSeedStreams
+---@class (exact) ArmedShipSeedStreams
 ---@field master RNG
 ---@field content RNG
 ---@field target RNG
 
----@class ProceduralWeaponGeneratorArgs
+---@class (exact) ProceduralWeaponGeneratorArgs
 ---@field universeSeed? GameSeed
 ---@field contentSeed? GameSeed
 ---@field family string|integer
@@ -119,7 +119,7 @@ end
 ---@field burstCount? integer
 ---@field burstInterval? number
 
----@class TrackingModuleGeneratorArgs
+---@class (exact) TrackingModuleGeneratorArgs
 ---@field universeSeed? GameSeed
 ---@field contentSeed? GameSeed
 ---@field generatorId? string
@@ -128,25 +128,25 @@ end
 ---@field tier? integer
 ---@field manufacturerBias? number
 
----@class TrackingModuleRecord
+---@class (exact) TrackingModuleRecord
 ---@field ref ProceduralContentRef
 ---@field stats? table<string, number>
 
----@class CapacitorBankConfig
+---@class (exact) CapacitorBankConfig
 ---@field id? string
 ---@field groupId? string|integer
 ---@field supportedSizeClasses? string[]
 ---@field maxCharge? number
 ---@field chargeRate? number
 
----@class ArmedShipCapacitorsConfig
+---@class (exact) ArmedShipCapacitorsConfig
 ---@field banks? CapacitorBankConfig[]
 
----@class ProceduralWeaponRecipeEntry
+---@class (exact) ProceduralWeaponRecipeEntry
 ---@field key string
 ---@field args ProceduralWeaponGeneratorArgs
 
----@class ArmedShipRecipe
+---@class (exact) ArmedShipRecipe
 ---@field seed GameSeed
 ---@field ship? { shipType: ShipType, config?: ShipGenConfig, stats?: ShipStats }
 ---@field mountDiscovery? { specifications?: HullMountSpec[], options?: HullMountDiscoveryOptions }

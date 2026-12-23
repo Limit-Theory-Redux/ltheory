@@ -5,7 +5,7 @@ local Repro = require("Shared.Tools.Repro")
 -- Model Generator
 local StationModels = require('Shared.Gen.Models.StationModels')
 
----@class StationGenerator
+---@class (exact) StationGenerator
 ---@overload fun(): StationGenerator
 local StationGenerator = Class("StationGenerator", function()
     -- Station generator initialization
@@ -50,7 +50,7 @@ local function generateStationModel(seed, config)
     return result
 end
 
----@class StationGenConfig
+---@class (exact) StationGenConfig
 ---@field archetype string|nil "tradeHub"|"refinery"|"shipyard"|"outpost"|"hideout"
 ---@field material MaterialInstance|nil
 ---@field paintColor number[]|Color|nil

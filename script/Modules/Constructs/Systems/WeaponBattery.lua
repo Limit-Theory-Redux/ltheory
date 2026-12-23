@@ -65,7 +65,7 @@ local function releasePulse(pulse)
     end
 end
 
----@class WeaponBatteryOptions
+---@class (exact) WeaponBatteryOptions
 ---@field name string|nil shown in logs and overlays (default: "battery")
 ---@field team string|nil contacts of this Targetable team are not engaged
 ---@field hostileTeams string[]|nil when set, only contacts of these Targetable teams are engaged (factions)
@@ -77,7 +77,7 @@ end
 
 ---A live contact as WeaponCombatSystem:refreshTargets keeps it (one record per entity, kept while
 ---it lives, so the weapon systems can compare records across frames).
----@class WeaponContact
+---@class (exact) WeaponContact
 ---@field id EntityId
 ---@field trackKey string|nil cached tostring(id)
 ---@field entity Entity
@@ -98,7 +98,7 @@ end
 ---@field _aiSeenStamp integer|nil internal AI deduplication stamp
 ---@field _assignStamp integer|nil internal assignTargets candidate membership stamp
 
----@class ProjectileGuidance
+---@class (exact) ProjectileGuidance
 ---@field kind? string
 ---@field fuelLifetime? number
 ---@field turnRate? number
@@ -115,7 +115,7 @@ end
 ---@field maximumSpeed? number
 ---@field seekerLeadTime? number
 
----@class ProjectileVisual
+---@class (exact) ProjectileVisual
 ---@field bodyColor? Color
 ---@field headSize? number
 ---@field tailWidth? number
@@ -129,7 +129,7 @@ end
 ---@field impact? { shield?: { color?: Color, intensity?: number, radius?: number, duration?: number }, hull?: { color?: Color, intensity?: number, radius?: number, duration?: number } }
 
 ---A shot in flight (WeaponBattery:spawnProjectile), flown by ProjectileSystem and drawn by Pulse.Render.
----@class WeaponProjectile
+---@class (exact) WeaponProjectile
 ---@field source Entity|nil
 ---@field sourceShip Entity|nil
 ---@field position Position
@@ -184,7 +184,7 @@ end
 ---@field setRemainingLifetime fun(self: WeaponProjectile, lifetime: number)
 
 ---A lit beam (WeaponBattery:spawnBeam), run by BeamSystem.
----@class WeaponBeam
+---@class (exact) WeaponBeam
 ---@field entity Entity
 ---@field component BeamComponent
 ---@field sourceBody RigidBody
@@ -193,7 +193,7 @@ end
 ---@field weaponId integer|nil
 ---@field shotSerial integer
 
----@class WeaponTrackingBuffers
+---@class (exact) WeaponTrackingBuffers
 ---@field capacity integer
 ---@field active boolean
 ---@field generation integer
@@ -355,7 +355,7 @@ local function initWeaponBattery(self, construction, options)
     end
 end
 
----@class WeaponBattery
+---@class (exact) WeaponBattery
 ---@field name string
 ---@field construction ArmedShipConstruction
 ---@field ship Entity

@@ -4,7 +4,7 @@ local Component = require("Core.ECS.Component")
 --- drawn as its own entity, turned about the station's local axes. Its rotation
 --- at time t is the station's turned by `sign * rate * t + phase` about `axis`.
 --- `StationMotionSystem` updates every active part in closed form.
----@class StationPartComponent: Component
+---@class (exact) StationPartComponent: Component
 ---@field station Entity the station it belongs to
 ---@field pivot Vec3f pivot point in the station mesh's local units
 ---@field axis Vec3f unit rotation axis in the station's local frame

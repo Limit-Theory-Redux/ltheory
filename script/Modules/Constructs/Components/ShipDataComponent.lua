@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class ShipMountSocket
+---@class (exact) ShipMountSocket
 ---@field id? string
 ---@field socketId? string
 ---@field mountId? string
@@ -23,7 +23,7 @@ local Component = require("Core.ECS.Component")
 ---@field footprintRadius? number
 ---@field forwardClearance? number
 
----@class ShipDataComponent: Component
+---@class (exact) ShipDataComponent: Component
 ---@field _shipType ShipType
 ---@field _hull integer|nil hull variant the mesh was made from
 ---@field _variant string|nil

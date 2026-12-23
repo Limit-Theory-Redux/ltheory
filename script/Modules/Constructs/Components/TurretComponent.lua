@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class TurretConfig
+---@class (exact) TurretConfig
 ---@field localRotation? Quat
 ---@field weaponId? integer
 ---@field weaponRef? ProceduralContentRef
@@ -56,7 +56,7 @@ local function initTurretComponent(self, mountId, localPosition, config)
     self.ready = false
 end
 
----@class TurretComponent: Component
+---@class (exact) TurretComponent: Component
 ---@field mountId string
 ---@field localPosition Position
 ---@field localRotation Quat

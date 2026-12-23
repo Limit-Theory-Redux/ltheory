@@ -5,7 +5,9 @@ local Factions = require("Modules.NPC.Factions")
 
 --- Shared combat-status helper for interdiction checks and allied-target
 --- queries across `AbilitySystem`, `NpcSystem`, and `NpcWarp`.
----@class CombatStatusHelper
+---@class (exact) CombatStatusHelper
+---@field isInterdicted fun(record: NpcRecord|nil, now?: number): boolean
+---@field findNearbyAllies fun(ship: Entity|nil, game: Meridian|nil, radius: number): NpcRecord[]
 local CombatStatusHelper = {}
 
 --- Resolve the faction identity of `ship` (player, NPC record, or Targetable team).

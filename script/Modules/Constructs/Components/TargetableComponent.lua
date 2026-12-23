@@ -10,7 +10,10 @@ local function initTargetableComponent(self, team, sizeClass)
     self.sizeClass = sizeClass or "small"
 end
 
----@class TargetableComponent: Component
+---@class (exact) TargetableComponent: Component
+---@field enabled boolean
+---@field team string
+---@field sizeClass string
 ---@overload fun(team?: string, sizeClass?: string): TargetableComponent
 local TargetableComponent = Subclass("TargetableComponent", Component, initTargetableComponent)
 

@@ -140,7 +140,7 @@ local function render(entity, blendMode)
     if shield then renderShield(pass, shield, color, fade, eye) end
 end
 
----@class ImpactEffectConfig
+---@class (exact) ImpactEffectConfig
 ---@field position? Position
 ---@field color? ColorLike
 ---@field intensity? number
