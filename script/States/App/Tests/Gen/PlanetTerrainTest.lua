@@ -7,7 +7,8 @@
 -- - a patch's vertices are the ground the CPU reads back (`PlanetHeight`) at their directions, on a world carved by
 --   its drainage's valleys (`PlanetDrainage`) as closely as on the others;
 -- - a carved valley's wall climbs evenly at the finest spacing, without steps: hardly rougher from vertex to vertex
---   than the ground it was cut from.
+--   than the ground it was cut from;
+-- - a lake lies flat at its level, on one patch as on the next, and its water is as deep as its texels say.
 -- Vertices are paired by their direction, worked out in double precision from the patches' places.
 local Application   = require('States.Application')
 local PlanetTerrain = require('Modules.CelestialObjects.PlanetTerrain')
@@ -21,8 +22,11 @@ local PlanetTerrainTest = Subclass('PlanetTerrainTest', Application)
 local SEAM = 2e-9
 -- The most a morph target may miss its parent's ground: the two are different sums of the same octaves
 -- (the child's ground less the band between the two footprints, the parent's ground), so they agree to
--- their rounding, a few centimetres on an Earth-sized world, where the vertices are hundreds of metres apart.
-local MORPH = 8e-9
+-- their rounding, a few centimetres on an Earth-sized world, where the vertices are hundreds of metres apart; and a
+-- texel keeps a morph to one part in 256 (include/terrain_grid's `terrainPack`).
+local MORPH, MORPH_STEP = 8e-9, 1 / 256
+-- The most a lake's surface may stand off its level (planet radii): a texel's rounding.
+local LEVEL = 2e-9
 local EARTH_M = 6371e3
 
 local function world(name, over)
@@ -39,6 +43,7 @@ local WORLDS = {
     world("Cratered", { seed = 0.58, craters = 0.9, maria = 0.6 }),
     world("Volcanic", { seed = 0.83, craters = 0.2, volcanoes = 0.7 }),
     world("Rivers", { seed = 0.21, ocean = 0.62, lowlands = 1, rain = 1, evaporation = 0.8, erodibility = 1 }),
+    world("Molten", { seed = 0.47, ocean = 0.12, lava = 0.45, volcanoes = 0.6 }),
 }
 -- Every this many of the root patch's vertices is read back.
 local READ_STRIDE = 97
@@ -89,6 +94,35 @@ local function wallPatch(look)
         math.floor((d:dot(right) / ahead + 1) * 0.5 * tiles), math.floor((-d:dot(face.up) / ahead + 1) * 0.5 * tiles) }
 end
 
+---Two patches side by side over the middle of `look`'s largest lake: round a cell of it whose neighbours are all its
+---own.
+---@return table|nil left as `PATCHES`'
+---@return table|nil right
+---@return PlanetDrainageLake|nil lake
+local function lakePatches(look)
+    local map = PlanetDrainage.prepare(look)
+    if not map then return nil end
+    local n = map.n
+    local largest
+    for i, l in ipairs(map.lakes) do
+        if not largest or l.cells > map.lakes[largest].cells then largest = i end
+    end
+    for c = 0, map.count - 1 do
+        local x, y = c % n, math.floor(c / n) % n
+        if map.lake[c] == largest and x > 0 and x < n - 1 and y > 0 and y < n - 1 then
+            local whole = true
+            for dy = -1, 1 do
+                for dx = -1, 1 do whole = whole and map.lake[c + dy * n + dx] == largest end
+            end
+            if whole then
+                -- Four of its patches a cell: the two in its first row.
+                local face, level = math.floor(c / (n * n)) + 1, math.floor(math.log(2 * n) / math.log(2) + 0.5)
+                return { face, level, 2 * x, 2 * y }, { face, level, 2 * x + 1, 2 * y }, map.lakes[largest]
+            end
+        end
+    end
+end
+
 function PlanetTerrainTest:onInit()
     self.passed, self.failed = 0, 0
     self.frame = 0
@@ -126,8 +160,8 @@ local function vertices(tile, evenOnly)
 end
 
 ---The vertices of `a` that `b` has as well (by direction): how many, and the largest difference of
----`value(a)` from `b`'s altitude there.
-local function compare(a, b, value)
+---`value(a)` from `b`'s altitude there, beyond the share `slack` of `a`'s morph.
+local function compare(a, b, value, slack)
     local byDir = {}
     for _, v in ipairs(b) do byDir[v.key] = v end
     local count, worst, at = 0, 0, nil
@@ -135,7 +169,7 @@ local function compare(a, b, value)
         local w = byDir[v.key]
         if w then
             count = count + 1
-            local diff = math.abs(value(v) - w.altitude)
+            local diff = math.max(math.abs(value(v) - w.altitude) - (slack or 0) * math.abs(v.morph), 0)
             if diff ~= diff then diff = math.huge end
             if diff > worst then worst, at = diff, string.format("%.9g vs %.9g", value(v), w.altitude) end
         end
@@ -161,8 +195,14 @@ function PlanetTerrainTest:makeAll()
             terrain:queueTile(wall[1], wall[2], wall[3], wall[4], 0)
             keys.wall = PlanetTerrain.keyOf(wall[1], wall[2], wall[3], wall[4])
         end
+        local lakeLeft, lakeRight, lake
+        if look.rain then lakeLeft, lakeRight, lake = lakePatches(look) end
+        for name, p in pairs({ lakeLeft = lakeLeft, lakeRight = lakeRight }) do
+            terrain:queueTile(p[1], p[2], p[3], p[4], 0)
+            keys[name] = PlanetTerrain.keyOf(p[1], p[2], p[3], p[4])
+        end
         terrain:generate()
-        local entry = { look = look, terrain = terrain, keys = keys }
+        local entry = { look = look, terrain = terrain, keys = keys, lake = lake }
         if wall then
             -- The same world without its rain, so without valleys.
             entry.uncarved = PlanetTerrain(world(look.name .. " uncarved", { seed = look.seed, ocean = look.ocean,
@@ -193,7 +233,7 @@ function PlanetTerrainTest:checkTiles(entry)
         "%s: neighbours across the cube's edge share %d vertices (largest gap %.2g radii, %.3g m on Earth: %s)",
         name, count, worst, worst * EARTH_M, at)
 
-    count, worst, at = compare(vertices(tiles.child, true), vertices(tiles.left), morphTarget)
+    count, worst, at = compare(vertices(tiles.child, true), vertices(tiles.left), morphTarget, MORPH_STEP)
     local half = n / 2 + 1
     self:check(count == half * half and worst <= MORPH,
         "%s: a child's %d even vertices morph to its parent's ground (largest gap %.2g radii, %.3g m: %s)",
@@ -241,6 +281,28 @@ function PlanetTerrainTest:checkWall(entry)
         entry.look.name, bend / math.max(climb, 1e-30), own / math.max(climb, 1e-30))
 end
 
+---A lake's water over two patches of it.
+function PlanetTerrainTest:checkLake(entry)
+    local name, terrain, keys = entry.look.name, entry.terrain, entry.keys
+    if not self:check(entry.lake ~= nil, "%s: a world with rain has a lake", name) then return end
+    local surface = (entry.lake.level - 0.5) * PlanetTerrain.reliefOf(entry.look)
+    local wet, all, worst, deepest = 0, 0, 0, 0
+    for _, key in ipairs({ keys.lakeLeft, keys.lakeRight }) do
+        local tile = terrain:readTile(key)
+        if not self:check(tile ~= nil, "%s: a patch over its lake is made", name) then return end
+        for k, water in ipairs(tile.water) do
+            all = all + 1
+            if water > 0 then
+                wet = wet + 1
+                worst = math.max(worst, math.abs(tile.altitude[k] - surface))
+                deepest = math.max(deepest, water)
+            end
+        end
+    end
+    self:check(wet > 0.2 * all and worst <= LEVEL, "%s: its lake is flat over %.2f of two patches (off by %.2g radii), "
+        .. "%.0f m deep at most", name, wet / all, worst, deepest)
+end
+
 ---The largest gap (radii) between the root patch's vertices and the ground read back at their directions.
 function PlanetTerrainTest:readGap(entry)
     local tile = entry.terrain:readTile(entry.keys.root)
@@ -284,7 +346,10 @@ function PlanetTerrainTest:onInput(data)
         local uncarved, carved = 0, nil
         for _, entry in ipairs(self.terrains) do
             self:checkTiles(entry)
-            if entry.look.rain then self:checkWall(entry) end
+            if entry.look.rain then
+                self:checkWall(entry)
+                self:checkLake(entry)
+            end
             local gap = self:readGap(entry)
             Log.Info("PlanetTerrainTest: %s: the patch and the read-back ground differ by up to %.3g radii (%.3g m)",
                 entry.look.name, gap, gap * EARTH_M)

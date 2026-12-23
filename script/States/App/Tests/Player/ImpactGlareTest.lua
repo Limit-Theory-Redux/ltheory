@@ -8,6 +8,8 @@
 -- - The hits still show: some of the picture is clearly brighter under fire than the same pixels were
 --   without it (the ship and the camera hold still).
 -- - A hit on another ship at a fighting distance bursts as bright as ever (`ImpactGlare`).
+-- - Slow, steady fire on the shield (a hit every 0.8 s, so older hits stay in its list past their glow): an old
+--   hit is never drawn as the shield breaking.
 -- - Rocks striking the ship (`DebrisImpact.strike`, as a rubble pocket's do, #992) are held to the same
 --   limits as a weapon's hits; the ship's shield and hull are topped up after each, so it lives.
 --
@@ -21,6 +23,7 @@ local ProjectileSystem = require('Modules.Constructs.Systems.ProjectileSystem')
 local ShieldSystem = require('Modules.Constructs.Systems.ShieldSystem')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local ImpactGlare = require('Shared.Helpers.ImpactGlare')
+local WeatherSystem = require('Modules.Weather.Systems.WeatherSystem')
 local DebrisImpact = require('Shared.Helpers.DebrisImpact')
 local Constructs = require('Modules.Constructs.Components')
 local CoreComponents = require('Modules.Core.Components')
@@ -35,6 +38,8 @@ local SETTLE_S = 2.0
 local PHASE_S = 3.0
 -- Hits a second: a few fighters' guns on the ship.
 local HITS_PER_S = 20
+-- And of the slow fire, and how long it lasts: long enough for its list of hits to fill.
+local SLOW_HITS_PER_S, SLOW_S = 1.25, 6.0
 -- The picture is read every this many frames, every this many pixels across and down.
 local SAMPLE_EVERY, PIXEL_STEP = 3, 4
 -- A pixel this bright (luma) is blown out.
@@ -61,6 +66,10 @@ ImpactGlareTest.autostartSeed = 7
 
 function ImpactGlareTest:onInit()
     Game.onInit(self)
+    -- No storm: its lightning would light the calm picture and the fire's alike, at chance moments.
+    WeatherSystem.enabled = false
+    -- No HUD either: a notice that comes or goes would count as a hit that shows.
+    self.hudHidden = true
     -- The picture is read back after each frame (`captureTick`), at the capture size.
     self.captureMode = true
 end
@@ -132,6 +141,9 @@ function ImpactGlareTest:captureTick()
     if self.sampleFrame % SAMPLE_EVERY ~= 0 then return end
     if Window:width() < 2 or Window:height() < 2 then return end
     local mean, blown, brighter = measure(phase.shield == nil)
+    if SHOTS and phase.shield ~= nil and brighter > (phase.shows or 0) then
+        self:captureSave(SHOTS .. "/glare-" .. phase.name .. "-most.png")
+    end
     phase.shows = math.max(phase.shows or 0, brighter)
     phase.sum, phase.count = (phase.sum or 0) + mean, (phase.count or 0) + 1
     if SHOTS and blown > (phase.blown or 0) and blown > 0.005 then
@@ -179,6 +191,7 @@ end
 local PHASES = {
     { name = "calm" },
     { name = "shield", shield = true },
+    { name = "slow", shield = true, rate = SLOW_HITS_PER_S, lasts = SLOW_S },
     { name = "hull", shield = false },
     { name = "rock", shield = false, rock = true },
 }
@@ -207,6 +220,11 @@ function ImpactGlareTest:report(phase)
         BLOWN_MAX * 100, (phase.blown or 0) * 100)
     self:check((phase.shows or 0) >= SHOWS, "%s: the hits show (%.2f%% of the picture brighter at most)", phase.name,
         (phase.shows or 0) * 100)
+    if phase.rate then
+        self:check((phase.kept or 0) > 2.4 and phase.oldest <= 1,
+            "%s: a hit kept %.1f s counts as faded, not as the shield breaking (age %.2f)", phase.name, phase.kept or 0,
+            phase.oldest or 0)
+    end
 end
 
 function ImpactGlareTest:onInput(data)
@@ -237,7 +255,7 @@ function ImpactGlareTest:onInput(data)
     local age = now - self.phaseAt
     phase.measuring = age >= SETTLE_S
     if phase.measuring and phase.shield ~= nil then
-        self.owed = (self.owed or 0) + data:deltaTime() * HITS_PER_S
+        self.owed = (self.owed or 0) + data:deltaTime() * (phase.rate or HITS_PER_S)
         while self.owed >= 1 do
             self.owed = self.owed - 1
             self:hit(phase.shield)
@@ -247,7 +265,13 @@ function ImpactGlareTest:onInput(data)
         phase.snapped = true
         self.shot = SHOTS .. "/glare-" .. phase.name .. ".png"
     end
-    if age >= SETTLE_S + PHASE_S then
+    if phase.rate and phase.measuring then
+        for _, hit in ipairs(ShieldSystem.hits[self.playerShip.id] or {}) do
+            phase.oldest = math.max(phase.oldest or 0, ShieldSystem.ageOf(hit.at, now))
+            phase.kept = math.max(phase.kept or 0, now - hit.at)
+        end
+    end
+    if age >= SETTLE_S + (phase.lasts or PHASE_S) then
         phase.measuring = false
         self:report(phase)
         self.phaseIndex = self.phaseIndex + 1
