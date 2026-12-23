@@ -11,12 +11,10 @@
    its centre, for light/fog_integrate to accumulate along the view rays.
 
    - the global haze: spaceFogDensity, thicker and thinner with the nebula's wisps
-   - the local nebulae (NebulaCloudSystem): glowing gas and dark dust inside soft
-     ellipsoids cut by carving blobs. The gas is folded into filaments and sheets
-     and glows by itself, hottest where the star's light falls on it hard (a
-     bright rim facing the star, a deeper colour shielded from it); the dust
-     runs through it in lanes, dims what lies behind and scatters a little of the
-     star's light
+   - the dust clouds (NebulaCloudSystem, include/dust_cloud): real dust, baked into
+     a volume of its own per cloud, that glows nowhere and is lit by the star
+   - the blobs (include/nebula): soft ellipsoids of glowing gas folded into filaments
+     and sheets, or of dust lit as the clouds' is (an asteroid field's rubble pockets)
    - the ion storms (Modules/Weather, include/storm): billowing lumps whose
      skins glow in their own colour over dark cores, streaks of charge in the
      lightning's, a ragged edge, lit by the star on their sunward side and by
@@ -84,7 +82,7 @@ layout(std140) uniform Params {
     vec4 nebulaLook;      // x the gas's glow, y its opacity, z the dust's opacity, w how much dust
     vec4 occluders[8];    // camera-relative centre, radius: the bodies that shadow the star
     int occluderCount;
-    int blobCount;        // local nebula and dust clouds
+    int blobCount;        // soft ellipsoids of gas or dust
     int stormCount;       // ion storms
     float blobScatter;    // share of the star's light the nebulae's dust scatters
     float blobAmbient;    // share of the nebula's light it scatters
@@ -93,7 +91,7 @@ layout(std140) uniform Params {
     float stormSun;       // how much of the star's light the storms' lumps catch
     vec4 blobPos[16];     // camera-relative centre, w: signed density (< 0 carves)
     vec4 blobRadii[16];   // xyz radii, world units
-    vec4 blobColor[16];   // the gas's glow shielded from the star (deep)
+    vec4 blobColor[16];   // the gas's glow shielded from the star (deep), w 1 where it is dust
     vec4 blobGlow[16];    // its glow in the star's full light (hot)
     vec4 storms[4];       // camera-relative centre, radius
     vec4 stormLook[4];    // x optical depth across the middle, y seed, z the flash (0..1)
@@ -119,6 +117,15 @@ layout(std140) uniform Params {
     // xyz the eye's move since (world units); w how much of its froxels to keep (0: none)
     vec4 prevViewProj[4];
     vec4 eyeMove;
+    // The dust clouds (include/dust_cloud)
+    vec4 dustPos[4];
+    vec4 dustX[4];
+    vec4 dustY[4];
+    vec4 dustZ[4];
+    vec4 dustSun[4];
+    vec4 dustSeed[4];
+    vec4 dustLook[4];
+    int dustCount;
 };
 
 #group 3
@@ -126,8 +133,11 @@ uniform sampler2D texShadow;      // light/shadow_depth
 uniform sampler2D historyMedia;   // the previous frame's outColor (this pass's)
 uniform sampler2D historyHaze;    // the previous frame's outHaze
 uniform sampler3D fogNoise;       // fragment/gen/fog_noise: r smooth, g ridged, b billows, a smooth
+uniform sampler3D dustDensity;    // fragment/gen/dust_cloud
+uniform sampler3D dustLight;      // fragment/gen/dust_cloud_light
 
 #include nebula
+#include dust_cloud
 #include storm
 
 // --- The global haze -----------------------------------------------------------------
@@ -266,6 +276,26 @@ void main() {
     sigma += nebSigma;
   }
 
+  // The dust clouds, as fine as they are baked (light/fog_detail adds what is finer)
+  vec3 sunLight = vec3(0.0), sky = vec3(0.0);
+  bool lit = false;
+  for (int k = 0; k < 4; k++) {
+    if (k >= dustCount) break;
+    vec3 u = dustLocal(k, p);
+    float dens = dustBaked(k, u, footprint / dustPos[k].w);
+    if (dens <= 0.0) continue;
+    if (!lit) {
+      sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
+      sky = spaceFogColor(V);
+      lit = true;
+    }
+    float s = dens * dustDepth(k) / dustPos[k].w;
+    vec3 even;
+    light += s * dustGlow(k, u, dens, V, sunLight * vis, sky, even);
+    iso += s * even;
+    sigma += s;
+  }
+
   // The rings' and belts' dust round the eye: only within the shadow map's reach
   // (past it a ring keeps its own look; the dust would turn it into a wall)
   if (dustFieldCount > 0 && shaftDust > 0.0 && t < 1.5 * dustReach) {
@@ -275,9 +305,10 @@ void main() {
       // looking toward the star doesn't flood the view
       const float g = 0.3;
       float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), dustPhaseMax);
-      vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
-      light += dens * (sunLight * (phase * vis) + spaceFogColor(V) * dustAmbient);
-      iso += dens * (sunLight * vis + spaceFogColor(V) * dustAmbient);
+      // The grains' share of the star's light, spread over the sphere (include/dust_cloud)
+      vec3 grains = 0.25 * dustGrain * lightColor * nebulaLightTint(lightDir, spaceLightTint);
+      light += dens * (grains * (phase * vis) + spaceFogColor(V) * dustAmbient);
+      iso += dens * (grains * vis + spaceFogColor(V) * dustAmbient);
       sigma += dens;
     }
   }

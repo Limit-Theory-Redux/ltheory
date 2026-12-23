@@ -4,17 +4,19 @@
 #include space_fog
 #include fog_grid
 
-/* -- The nebulae's and the storms' detail, per pixel -------------------------------
-   The froxel grid holds the nebulae and the ion storms as soft as a froxel.
-   This pass marches the nebulae along each pixel's ray (at the fog quality's
-   detail resolution, or sparsely: one pixel of each 2x2 of it a frame, a
+/* -- The clouds' and the storms' detail, per pixel ----------------------------------
+   The froxel grid holds the dust clouds, the blobs and the ion storms as soft as a
+   froxel. This pass marches the clouds and blobs along each pixel's ray (at the fog
+   quality's detail resolution, or sparsely: one pixel of each 2x2 of it a frame, a
    different one each frame, light/fog_detail_resolve filling in the rest; `steps`
-   through the span the blobs cover, up to the surface, placed where their envelope
-   holds gas: guideSteps), and each storm through
-   its sphere alike, twice over: with their noise at the
-   pixel's size and at the froxel's, under the same light. The difference is the
-   detail the grid can't hold: the filaments, the sharp rims, the dark lanes, the
-   storms' wisps and lump edges.
+   through the span they cover, up to the surface, placed where they hold the most:
+   guideSteps), and each storm through its sphere alike, twice over: with their
+   noise at the pixel's size and at the froxel's, under the same light. The
+   difference is the detail the grid can't hold: the threads, the filaments, the
+   sharp rims, the dark lanes, the storms' wisps and lump edges.
+   The pixel's march also dims a cloud's light on its way to the eye colour by
+   colour (dust stops blue light more than red), where the grid has one extinction
+   for all; and past the grid's far end, which holds nothing, it is the whole cloud.
    light/fog_detail_resolve averages it over the frames, and the lighting
    composite adds it to what the grid gives (light/composite).
    Whatever stands in the fog in front of the nebula (a storm) hides the detail
@@ -43,7 +45,7 @@ in vec3 worldDir;
 #group 2
 layout(std140) uniform Params {
     vec3 lightDir;        // toward the star
-    int steps;            // samples through the nebulae's span (the fog quality's, up to 32; 0: none)
+    int steps;            // samples through the clouds' and blobs' span (the fog quality's, up to 32; 0: none)
     vec3 lightColor;
     int blobCount;
     vec4 grid;            // xy froxels across the screen (the sky atlas's tiles), z the frame
@@ -62,7 +64,7 @@ layout(std140) uniform Params {
     float stormSun;       // how much of the star's light the storms' lumps catch
     vec4 blobPos[16];     // camera-relative centre, w: signed density (< 0 carves)
     vec4 blobRadii[16];   // xyz radii, world units
-    vec4 blobColor[16];   // the gas's glow shielded from the star (deep)
+    vec4 blobColor[16];   // the gas's glow shielded from the star (deep), w 1 where it is dust
     vec4 blobGlow[16];    // its glow in the star's full light (hot)
     vec4 storms[4];       // camera-relative centre, radius
     vec4 stormLook[4];    // x optical depth across the middle, y seed, z the flash (0..1)
@@ -82,22 +84,47 @@ layout(std140) uniform Params {
     float bandAmbient;    // share of the nebula's light the bands' dust scatters
     float bandPhaseMax;   // the most its forward lobe brightens it toward the star (x its mean)
     float bandMaxDepth;   // the most a band hides along any ray
+    // The dust clouds (include/dust_cloud)
+    vec4 dustPos[4];
+    vec4 dustX[4];
+    vec4 dustY[4];
+    vec4 dustZ[4];
+    vec4 dustSun[4];
+    vec4 dustSeed[4];
+    vec4 dustLook[4];
+    int dustCount;
 };
 
 #group 3
 uniform sampler2D texDepth;   // linear depth
 uniform sampler2D texSky;     // light/fog_integrate's outSky
 uniform sampler3D fogNoise;   // fragment/gen/fog_noise
+uniform sampler3D dustDensity;    // fragment/gen/dust_cloud
+uniform sampler3D dustLight;      // fragment/gen/dust_cloud_light
 
 #include nebula
+#include dust_cloud
 #include storm
 #include fog
 #include field_band
 
-// Where the ray from the eye along V is inside the blobs: (enter, leave), enter >
-// leave where it misses them all.
-vec2 blobSpan(vec3 V) {
+// Where the ray from the eye along V is inside the clouds' boxes and the blobs: (enter,
+// leave), enter > leave where it misses them all.
+vec2 mediaSpan(vec3 V) {
   vec2 span = vec2(1e30, -1e30);
+  for (int k = 0; k < 4; k++) {
+    if (k >= dustCount) break;
+    vec3 h = vec3(dustX[k].w, dustY[k].w, dustZ[k].w);
+    vec3 o = dustLocal(k, vec3(0.0));
+    vec3 d = vec3(dot(V, dustX[k].xyz), dot(V, dustY[k].xyz), dot(V, dustZ[k].xyz));
+    // An axis the ray runs across: never parallel to a side
+    d = mix(d, vec3(1e-6), lessThan(abs(d), vec3(1e-6)));
+    vec3 a = (-h - o) / d, b = (h - o) / d;
+    vec3 lo = min(a, b), hi = max(a, b);
+    float enter = max(lo.x, max(lo.y, lo.z)), leave = min(hi.x, min(hi.y, hi.z));
+    if (leave <= max(enter, 0.0)) continue;
+    span = vec2(min(span.x, enter * dustPos[k].w), max(span.y, leave * dustPos[k].w));
+  }
   for (int i = 0; i < 16; i++) {
     if (i >= blobCount) break;
     if (blobPos[i].w <= 0.0) continue;
@@ -123,18 +150,29 @@ vec2 spanStep(int k, int n, float len, float jitter, bool fromEye) {
   return vec2(x * x * len, len * float(2 * k + 1) / float(n * n));
 }
 
-/* -- Where the nebulae's steps go --------------------------------------------------
-   The span through the blobs is mostly thin or empty: between blobs, in the carved
-   hollows, in their faint outer shells. Spread evenly, most steps land there and the
-   filaments between them are missed. So the span is cut into GUIDE pieces (as
-   spanStep cuts it), the blobs' envelope (nebulaEnvelope, no noise) is read at each
-   piece's middle, and the steps are placed by it: each piece gets steps in proportion
-   to its envelope times its length (a little for an empty one, so no gas is skipped
-   outright), and near the eye more, as a pixel there covers more of the cloud. Each
-   step's length is what it stands for, so the march adds up as an even one would. */
+/* -- Where the steps go ------------------------------------------------------------
+   The span through the clouds is mostly thin or empty: between them, in their hollows,
+   in their faint outskirts. Spread evenly, most steps land there and the threads
+   between them are missed. So the span is cut into GUIDE pieces (as spanStep cuts
+   it), what each holds is read once at its middle, coarsely (mediaEnvelope), and the
+   steps are placed by it: each piece gets steps in proportion to what it holds times
+   its length (a little for an empty one, so nothing is skipped outright), and near
+   the eye more, as a pixel there covers more of the cloud. Each step's length is what
+   it stands for, so the march adds up as an even one would. */
 const int GUIDE = 16;
 float guideEnd[GUIDE + 1];   // where each piece ends, from the span's start
 float guideCdf[GUIDE + 1];   // the steps' share up to the end of each piece (0..1)
+
+// How much the clouds and blobs hold at camera-relative p, over `across`: their extinction,
+// about (the blobs' without their noise, the clouds' at a coarse level).
+float mediaEnvelope(vec3 p, float across) {
+  float e = blobCount > 0 ? spaceFogDensity * nebulaEnvelope(p) : 0.0;
+  for (int k = 0; k < 4; k++) {
+    if (k >= dustCount) break;
+    e += dustBaked(k, dustLocal(k, p), across / dustPos[k].w) * dustDepth(k) / dustPos[k].w;
+  }
+  return e;
+}
 
 // Reads the envelope along the span from t0, `len` long, and sets the pieces' shares.
 void guideSteps(vec3 V, float t0, float len, bool fromEye) {
@@ -146,7 +184,7 @@ void guideSteps(vec3 V, float t0, float len, bool fromEye) {
   for (int i = 0; i < GUIDE; i++) {
     vec2 st = spanStep(i, GUIDE, len, 0.5, fromEye);
     guideEnd[i + 1] = spanStep(i + 1, GUIDE, len, 0.0, fromEye).x;
-    float e = nebulaEnvelope(V * (t0 + st.x));
+    float e = mediaEnvelope(V * (t0 + st.x), st.y);
     peak = max(peak, e);
     // Near the eye a piece spans more pixels: its steps count for more there
     float near = fromEye ? 1.0 / (1.0 + 4.0 * st.x / len) : 1.0;
@@ -232,45 +270,81 @@ void main() {
   // A pixel and a froxel, across, per unit of distance
   float pixel = 2.0 / (grid.w * mProj[1][1]);
   float froxel = 2.0 / (grid.y * mProj[1][1]);
-  if (blobCount > 0 && steps > 0) {
-    vec2 span = blobSpan(V);
+  if ((blobCount > 0 || dustCount > 0) && steps > 0) {
+    vec2 span = mediaSpan(V);
     float t0 = max(span.x, 0.0);
     float t1 = backdrop ? span.y : min(span.y, depth);
     if (t1 > t0) {
       bool fromEye = span.x <= 0.0;
       guideSteps(V, t0, t1 - t0, fromEye);
-      vec3 Sf = vec3(0.0), Sc = vec3(0.0);
-      float Tf = 1.0, Tc = 1.0;
+      vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
+      vec3 skyLight = spaceFogColor(V);
+      vec3 Sf = vec3(0.0), Sc = vec3(0.0), Tf = vec3(1.0);
+      float Tc = 1.0;
       for (int k = 0; k < MAX_STEPS; k++) {
-        if (k >= steps || max(Tf, Tc) < 0.01) break;
+        if (k >= steps || max(Tf.r, Tc) < 0.01) break;
         vec2 st = guidedStep(k, steps, jitter);
         float t = t0 + st.x, dt = st.y;
         vec3 p = V * t;
+        // The same point twice: at the pixel's size and at the froxel's, under the same
+        // shade toward the star
+        vec3 lf = vec3(0.0), lc = vec3(0.0), sf = vec3(0.0);
+        float sc = 0.0;
+        float vis = -1.0;
+        for (int c = 0; c < 4; c++) {
+          if (c >= dustCount) break;
+          float unit = dustPos[c].w;
+          vec3 u = dustLocal(c, p);
+          float base = dustBaked(c, u, t * pixel / unit);
+          float coarse = dustBaked(c, u, t * froxel / unit);
+          if (max(base, coarse) <= 1e-4) continue;
+          if (vis < 0.0) vis = bodyShadow(p);
+          float fine = base * dustFine(c, u, t * pixel / unit);
+          vec3 even;
+          vec3 glow = dustGlow(c, u, base, V, sunLight * vis, skyLight, even);
+          float s = dustDepth(c) / unit;
+          lf += s * fine * dustStops * glow;
+          sf += s * fine * dustStops;
+          lc += s * coarse * glow;
+          sc += s * coarse;
+        }
         float env, tSun;
-        vec3 deep, hot;
-        if (!nebulaBlobs(p, env, tSun, deep, hot)) continue;
-        float vis = bodyShadow(p);
-        // The same point twice: its noise at the pixel's size and at the froxel's,
-        // under the same shade toward the star
-        float probe = nebulaGas(p + lightDir * nebulaDetail.w * 0.6, env, t * froxel).x;
-        vec3 lf, lc;
-        float sf, sc;
-        nebulaShade(V, nebulaGas(p, env, t * pixel), probe, tSun, vis, deep, hot, lf, sf);
-        nebulaShade(V, nebulaGas(p, env, t * froxel), probe, tSun, vis, deep, hot, lc, sc);
-        float af = exp(-sf * dt), ac = exp(-sc * dt);
-        Sf += Tf * lf * (sf > 1e-9 ? (1.0 - af) / sf : dt);
+        vec4 deep;
+        vec3 hot;
+        if (blobCount > 0 && nebulaBlobs(p, env, tSun, deep, hot)) {
+          if (vis < 0.0) vis = bodyShadow(p);
+          float probe = nebulaGas(p + lightDir * nebulaDetail.w * 0.6, env, t * froxel).x;
+          vec3 l;
+          float s;
+          nebulaShade(V, nebulaGas(p, env, t * pixel), probe, tSun, vis, deep, hot, l, s);
+          lf += l;
+          sf += vec3(s);
+          nebulaShade(V, nebulaGas(p, env, t * froxel), probe, tSun, vis, deep, hot, l, s);
+          lc += l;
+          sc += s;
+        }
+        if (vis < 0.0) continue;
+        // Past its far end the grid holds nothing: all of it is this march's
+        bool past = t > fogGridFar;
+        if (past) {
+          lc = vec3(0.0);
+          sc = 0.0;
+        }
+        vec3 af = exp(-sf * dt);
+        float ac = exp(-sc * dt);
+        Sf += Tf * lf * mix((1.0 - af) / max(sf, vec3(1e-12)), vec3(dt), lessThan(sf, vec3(1e-9)));
         Sc += Tc * lc * (sc > 1e-9 ? (1.0 - ac) / sc : dt);
-        float w = Tc * dot(lc, vec3(1.0)) * dt + 1e-30;
+        float w = dot(past ? Tf * lf : Tc * lc, vec3(1.0)) * dt + 1e-30;
         wSum += w;
         wtSum += w * t;
         Tf *= af;
         Tc *= ac;
       }
-      // What stands in front of the nebula hides its detail
+      // What stands in front of the clouds hides their detail
       float hazeT = max(exp(-spaceFogDensity * t0), 1.0 - spaceFogMax);
       float front = clamp(fogAt(at, t0).a / hazeT, 0.0, 1.0);
       dS = (Sf - Sc) * front;
-      ratio = mix(1.0, clamp(Tf / max(Tc, 1e-3), 0.0, 4.0), front);
+      ratio = mix(1.0, clamp(Tf.g / max(Tc, 1e-3), 0.0, 4.0), front);
     }
   }
 
@@ -345,7 +419,7 @@ void main() {
     // The grid's dust's milder forward lobe (Henyey-Greenstein, mean 1)
     const float g = 0.3;
     float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), bandPhaseMax);
-    vec3 sun = lightColor * nebulaLightTint(lightDir, spaceLightTint) * (phase * bandLook[i].z);
+    vec3 sun = lightColor * nebulaLightTint(lightDir, spaceLightTint) * (0.25 * phase * bandLook[i].z);
     vec3 ambient = spaceFogColor(V) * bandAmbient;
     vec3 S = vec3(0.0);
     float tau = 0.0;
