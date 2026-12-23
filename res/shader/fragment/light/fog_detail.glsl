@@ -114,16 +114,8 @@ vec2 mediaSpan(vec3 V) {
   vec2 span = vec2(1e30, -1e30);
   for (int k = 0; k < 4; k++) {
     if (k >= dustCount) break;
-    vec3 h = vec3(dustX[k].w, dustY[k].w, dustZ[k].w);
-    vec3 o = dustLocal(k, vec3(0.0));
     vec3 d = vec3(dot(V, dustX[k].xyz), dot(V, dustY[k].xyz), dot(V, dustZ[k].xyz));
-    // An axis the ray runs across: never parallel to a side
-    d = mix(d, vec3(1e-6), lessThan(abs(d), vec3(1e-6)));
-    vec3 a = (-h - o) / d, b = (h - o) / d;
-    vec3 lo = min(a, b), hi = max(a, b);
-    float enter = max(lo.x, max(lo.y, lo.z)), leave = min(hi.x, min(hi.y, hi.z));
-    if (leave <= max(enter, 0.0)) continue;
-    span = vec2(min(span.x, enter * dustPos[k].w), max(span.y, leave * dustPos[k].w));
+    span = withBox(span, dustLocal(k, vec3(0.0)), d, vec3(dustX[k].w, dustY[k].w, dustZ[k].w), dustPos[k].w);
   }
   for (int i = 0; i < 16; i++) {
     if (i >= blobCount) break;
@@ -155,10 +147,12 @@ vec2 spanStep(int k, int n, float len, float jitter, bool fromEye) {
    in their faint outskirts. Spread evenly, most steps land there and the threads
    between them are missed. So the span is cut into GUIDE pieces (as spanStep cuts
    it), what each holds is read once at its middle, coarsely (mediaEnvelope), and the
-   steps are placed by it: each piece gets steps in proportion to what it holds times
-   its length (a little for an empty one, so nothing is skipped outright), and near
-   the eye more, as a pixel there covers more of the cloud. Each step's length is what
-   it stands for, so the march adds up as an even one would. */
+   steps are placed by it: each piece gets steps in proportion to how much of the light
+   from behind it stops before the eye (what it holds, dimmed by what lies in front of
+   it: in thick dust the steps go where it is seen, not into its depth; a little for an
+   empty one, so nothing is skipped outright), and near the eye more, as a pixel there
+   covers more of the cloud. Each step's length is what it stands for, so the march adds
+   up as an even one would. */
 const int GUIDE = 16;
 float guideEnd[GUIDE + 1];   // where each piece ends, from the span's start
 float guideCdf[GUIDE + 1];   // the steps' share up to the end of each piece (0..1)
@@ -180,18 +174,21 @@ void guideSteps(vec3 V, float t0, float len, bool fromEye) {
   guideCdf[0] = 0.0;
   float total = 0.0;
   float w[GUIDE];
-  float peak = 0.0;
+  float most = 0.0;
+  float through = 1.0;   // how much of a piece's light reaches the eye
   for (int i = 0; i < GUIDE; i++) {
     vec2 st = spanStep(i, GUIDE, len, 0.5, fromEye);
     guideEnd[i + 1] = spanStep(i + 1, GUIDE, len, 0.0, fromEye).x;
     float e = mediaEnvelope(V * (t0 + st.x), st.y);
-    peak = max(peak, e);
     // Near the eye a piece spans more pixels: its steps count for more there
     float near = fromEye ? 1.0 / (1.0 + 4.0 * st.x / len) : 1.0;
-    w[i] = e * st.y * near;
+    float a = exp(-e * st.y);
+    w[i] = through * (1.0 - a) * near;
+    through *= a;
+    most = max(most, w[i]);
   }
-  // An empty piece keeps a twentieth of an even share
-  float floorShare = 0.05 * peak * len / float(GUIDE);
+  // An empty piece keeps a twentieth of the fullest one's
+  float floorShare = 0.05 * most;
   for (int i = 0; i < GUIDE; i++) {
     total += w[i] + floorShare;
     guideCdf[i + 1] = total;

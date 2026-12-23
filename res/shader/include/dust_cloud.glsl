@@ -45,6 +45,18 @@ float dustPhase(float c, float g) {
 // the haze's strength, as all the dust.
 float dustDepth(int k) { return dustLook[k].x * spaceHaze; }
 
+// `span` widened by where the ray from o along d (in a box's own unit and axes, `unit` world units
+// long) is inside the box of half size h; as it is where the ray misses the box.
+vec2 withBox(vec2 span, vec3 o, vec3 d, vec3 h, float unit) {
+  // An axis the ray runs across: never parallel to a side
+  d = mix(d, vec3(1e-6), lessThan(abs(d), vec3(1e-6)));
+  vec3 a = (-h - o) / d, b = (h - o) / d;
+  vec3 lo = min(a, b), hi = max(a, b);
+  float enter = max(lo.x, max(lo.y, lo.z)), leave = min(hi.x, min(hi.y, hi.z));
+  if (leave <= max(enter, 0.0)) return span;
+  return vec2(min(span.x, enter * unit), max(span.y, leave * unit));
+}
+
 // Camera-relative p in cloud k's box, in the cloud's unit from the box's middle.
 vec3 dustLocal(int k, vec3 p) {
   vec3 d = p - dustPos[k].xyz;
@@ -57,7 +69,9 @@ float dustBaked(int k, vec3 u, float across) {
   vec3 w = u / h * 0.5 + 0.5;
   if (any(lessThan(w, vec3(0.0))) || any(greaterThan(w, vec3(1.0)))) return 0.0;
   float lod = clamp(log2(max(across * DUST_CELLS.x / (2.0 * h.x), 1.0)), 0.0, 3.0);
-  w.z = (dustSun[k].w + w.z) / DUST_SLABS;
+  // Never across the slab's end: the next one may hold no cloud yet, and what its texels are is undefined
+  float edge = 0.5 * exp2(ceil(lod)) / DUST_CELLS.z;
+  w.z = (dustSun[k].w + clamp(w.z, edge, 1.0 - edge)) / DUST_SLABS;
   return textureLod(dustDensity, w, lod).r;
 }
 
@@ -101,7 +115,8 @@ vec3 dustGlow(int k, vec3 u, float dens, vec3 V, vec3 sun, vec3 sky, out vec3 is
   vec2 shade = dustShade(k, u);
   // The near side of a wisp against its lee, finer than the light's grid holds it
   const float probe = 0.0318;
-  vec3 L = vec3(dot(dustSun[k].xyz, dustX[k].xyz), dot(dustSun[k].xyz, dustY[k].xyz), dot(dustSun[k].xyz, dustZ[k].xyz));
+  vec3 L = dustSun[k].xyz;
+  L = vec3(dot(L, dustX[k].xyz), dot(L, dustY[k].xyz), dot(L, dustZ[k].xyz));
   float tau = depth * (shade.x + max(dustBaked(k, u + L * probe, 0.0) - 0.5 * dens, 0.0) * probe);
   float around = depth * shade.y;
   float more = 0.31 * (1.0 - exp(-1.2 * around));

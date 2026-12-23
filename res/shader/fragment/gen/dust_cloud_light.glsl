@@ -15,7 +15,8 @@ layout(std140) uniform Params {
     vec4 cells;    // xyz the grid's cells, w the slice
     vec4 half_;    // xyz half the box
     vec4 sun;      // xyz toward the star, in the cloud's axes
-    vec4 slab;     // x the cloud's slab in the volume, y how many slabs it has, z texels of the density per side x
+    vec4 slab;     // x the cloud's slab in the volume, y how many slabs it has, z texels of the density per side x,
+                   // w per side z
 };
 
 #group 3
@@ -24,8 +25,11 @@ uniform sampler3D dustDensity;   // gen/dust_cloud
 float densityAt(vec3 p, float across) {
   vec3 w = p / half_.xyz * 0.5 + 0.5;
   if (any(lessThan(w, vec3(0.0))) || any(greaterThan(w, vec3(1.0)))) return 0.0;
-  w.z = (slab.x + w.z) / slab.y;
-  return textureLod(dustDensity, w, clamp(log2(max(across * slab.z / (2.0 * half_.x), 1.0)), 0.0, 3.0)).r;
+  float lod = clamp(log2(max(across * slab.z / (2.0 * half_.x), 1.0)), 0.0, 3.0);
+  // Within its own slab, as include/dust_cloud's dustBaked
+  float edge = 0.5 * exp2(ceil(lod)) / slab.w;
+  w.z = (slab.x + clamp(w.z, edge, 1.0 - edge)) / slab.y;
+  return textureLod(dustDensity, w, lod).r;
 }
 
 void main() {

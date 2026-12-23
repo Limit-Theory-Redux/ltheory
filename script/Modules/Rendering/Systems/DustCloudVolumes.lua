@@ -139,7 +139,7 @@ function DustCloudVolumes:_bakeLight(slab, sun)
         set(p.cells, LIGHT_CELLS[1], LIGHT_CELLS[2], LIGHT_CELLS[3], z)
         set(p.half_, slab.half.x, slab.half.y, slab.half.z, 0)
         set(p.sun, sun.x, sun.y, sun.z, 0)
-        set(p.slab, slab.index, SLABS, CELLS[1], 0)
+        set(p.slab, slab.index, SLABS, CELLS[1], CELLS[3])
         pass:drawFullscreen()
         pass:finish()
         if (z + 1) % SLICES_PER_FRAME == 0 then coroutine.yield() end

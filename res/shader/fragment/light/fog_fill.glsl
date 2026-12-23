@@ -220,6 +220,8 @@ bool history(vec3 V, float t0, float t1, vec2 cells, out vec4 hm, out vec4 hh) {
   return all(equal(hm, hm)) && all(equal(hh, hh));
 }
 
+const int WITHIN = 4;   // looks at a cloud along a slice
+
 void main() {
   // This froxel: its tile is its slice, its place in the tile its place on screen.
   vec2 cells = grid.xy;
@@ -250,15 +252,18 @@ void main() {
   // dims from frame to frame; apart, the froxels' errors are grain the history and
   // the grid's filtering average out
   float own = fract(52.9829189 * fract(dot(texel, vec2(0.06711056, 0.00583715))));
-  float t = mix(t0, t1, fract(grid.z + own));
+  float offset = fract(grid.z + own);
+  float t = mix(t0, t1, offset);
   vec3 p = V * t;
   // The froxel's size across (one froxel of the screen at t): finer noise is its
   // mean. Along its slice the jitter and the history average it.
-  float footprint = t * 2.0 / (cells.y * mProj[1][1]);
+  float froxel = 2.0 / (cells.y * mProj[1][1]);
+  float footprint = t * froxel;
 
   // The star's light here
   float vis = bodyShadow(p);
-  if (vis > 0.0) vis *= casterShadow(p);
+  float cast = casterShadow(p);
+  vis *= cast;
 
   float sigmaHaze = spaceFogDensity * hazeMedium(p, footprint);
 
@@ -276,24 +281,36 @@ void main() {
     sigma += nebSigma;
   }
 
-  // The dust clouds, as fine as they are baked (light/fog_detail adds what is finer)
+  // The dust clouds, as fine as they are baked (light/fog_detail adds what is finer). A slice is
+  // much deeper than a froxel is wide, and a cloud differs along it: one look at it anywhere would
+  // be a gamble, and the froxel would brighten and dim from frame to frame. So the part of the
+  // slice inside the cloud's box is looked at in WITHIN places, evenly apart.
   vec3 sunLight = vec3(0.0), sky = vec3(0.0);
   bool lit = false;
   for (int k = 0; k < 4; k++) {
     if (k >= dustCount) break;
-    vec3 u = dustLocal(k, p);
-    float dens = dustBaked(k, u, footprint / dustPos[k].w);
-    if (dens <= 0.0) continue;
+    vec3 along = vec3(dot(V, dustX[k].xyz), dot(V, dustY[k].xyz), dot(V, dustZ[k].xyz));
+    vec2 inside = withBox(vec2(1e30, -1e30), dustLocal(k, vec3(0.0)), along,
+                          vec3(dustX[k].w, dustY[k].w, dustZ[k].w), dustPos[k].w);
+    inside = vec2(max(inside.x, t0), min(inside.y, t1));
+    if (inside.y <= inside.x) continue;
     if (!lit) {
       sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
       sky = spaceFogColor(V);
       lit = true;
     }
-    float s = dens * dustDepth(k) / dustPos[k].w;
-    vec3 even;
-    light += s * dustGlow(k, u, dens, V, sunLight * vis, sky, even);
-    iso += s * even;
-    sigma += s;
+    float share = (inside.y - inside.x) / ((t1 - t0) * float(WITHIN));
+    for (int i = 0; i < WITHIN; i++) {
+      float at = mix(inside.x, inside.y, (float(i) + offset) / float(WITHIN));
+      vec3 u = dustLocal(k, V * at);
+      float dens = dustBaked(k, u, at * froxel / dustPos[k].w);
+      if (dens <= 0.0) continue;
+      float s = share * dens * dustDepth(k) / dustPos[k].w;
+      vec3 even;
+      light += s * dustGlow(k, u, dens, V, sunLight * (cast * bodyShadow(V * at)), sky, even);
+      iso += s * even;
+      sigma += s;
+    }
   }
 
   // The rings' and belts' dust round the eye: only within the shadow map's reach
