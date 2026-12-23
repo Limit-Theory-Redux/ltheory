@@ -82,8 +82,34 @@ function WeatherTest:checkLightning(s)
     self:check(WeatherSystem:flashOf(storm) > 0.5, "a strike flashes")
     local inside = storm.strike.x ^ 2 + storm.strike.y ^ 2 + storm.strike.z ^ 2 <= storm.radius ^ 2
     self:check(inside, "a strike is inside the storm")
+    self:check(storm.nextStrike >= Config.game.weather.strikeEveryS[1], "the next strike is a good while off")
+    local d = s.discharge
+    self:check(d ~= nil and #d.path == 18 and #d.light == 6, "a strike has a channel that lights the gas")
     storm.strike.age = Config.game.weather.flashS
     self:check(WeatherSystem:flashOf(storm) == 0, "the flash is over after its time")
+end
+
+---A storm's look comes from its seed alone, and storms differ.
+function WeatherTest:checkShapes()
+    local StormShape = require("Modules.Weather.Managers.StormShape")
+    local a, b = StormShape.roll(12), StormShape.roll(12)
+    self:check(a.form == b.form and a.wind == b.wind and a.palette == b.palette and near(a.z.x, b.z.x),
+        "the same seed gives the same storm")
+    local forms, palettes = {}, {}
+    for seed = 1, 60 do
+        local s = StormShape.roll(seed)
+        forms[s.form], palettes[s.palette] = true, true
+        local x, y, z = s:axes(100)
+        if not near(x:dot(y), 0, 1e-5) or not near(x:dot(z), 0, 1e-5) or not near(x:dot(x), 1, 1e-5) then
+            self:check(false, "a turned storm keeps its axes square")
+        end
+        local tx, ty, tz = s:along(0.4, 0.2, 0.1)
+        if not near(tx * tx + ty * ty + tz * tz, 1, 1e-6) then self:check(false, "a way along the gas is a unit") end
+    end
+    self:check(forms.arms and forms.rope and forms.eye, "every form comes up")
+    local n = 0
+    for _ in pairs(palettes) do n = n + 1 end
+    self:check(n == 3, "every colour comes up")
 end
 
 ---A station near a storm pays the premium on its inputs wherever the line it feeds can afford it.
@@ -138,6 +164,7 @@ function WeatherTest:onInit()
     self:checkVirtualJumps()
     self:checkZone(entity)
     self:checkLightning(s)
+    self:checkShapes()
     WeatherSystem:clear()
     self:check(not Registry:hasEntity(entity), "a storm that ends leaves no zone")
     Log.Info("WeatherTest: %d passed, %d failed", self.passed, self.failed)

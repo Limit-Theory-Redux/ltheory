@@ -39,6 +39,7 @@ additive	billboard/beam	effect/beam_arc_draw	1	0	T	F	-	-	-
 additive	billboard/beam	effect/beam_draw	1	0	T	F	-	-	-
 additive	billboard/quad_draw	effect/gas_shell_draw	1	0	T	F	-	-	-
 additive	billboard/quad_draw	effect/impact_burst	1	0	T	F	-	-	-
+additive	storm_bolt	effect/storm_bolt	1	0	T	F	-	-	-
 additive	wvp	effect/gate_guide	1	0	T	F	-	-	-
 additive	wvp	effect/gate_horizon	1	0	T	F	-	-	-
 additive	wvp	effect/shield_draw	1	0	T	F	-	-	-

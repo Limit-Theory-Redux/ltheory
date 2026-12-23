@@ -8,15 +8,21 @@ local SpatialComponents = require("Modules.Spatial.Components")
 local SpatialEntities = require("Modules.Spatial.Entities")
 local NavigationComponents = require("Modules.Navigation.Components")
 local StormComponent = require("Modules.Weather.Components.StormComponent")
+local StormShape = require("Modules.Weather.Managers.StormShape")
+local StormLightningSystem = require("Modules.Weather.Systems.StormLightningSystem")
 
 -- Design: Config/General/WeatherConfig.lua
+
+-- How far a strike lights the ships round it, as a share of the storm's radius.
+local STRIKE_LIGHT = 0.25
 
 ---Space weather (Config.game.weather): ion storms form in the open space between pairs of the
 ---system's stations, rage for a while and die down, and the sky stays clear of them for a time
 ---before the next forms elsewhere. A storm is a sphere zone with a path cost, so navigation plans
----round it, and a `Storm` component; its lightning is a point light that jumps to each strike and
----flashes. Each frame the storms are also handed to the renderer (`RenderCoreSystem.fogVolumes`)
----and the interference at the eye to the post filters.
+---round it, and a `Storm` component. What it looks like comes from its seed (`StormShape`). Now and
+---then a discharge runs through it (`StormLightningSystem`), and round an eye inside it small ones do.
+---Each frame the storms are also handed to the renderer (`RenderCoreSystem:setStorms`) and the
+---interference at the eye to the post filters.
 ---
 ---The queries answer for a point or a straight leg, each a loop over the handful of storms:
 ---`severityAt`, `driveCapAt` and `deflectionAt` (a travel drive inside one), `slowdownAlong` (how much
@@ -31,13 +37,18 @@ local WeatherSystem = Class("WeatherSystem", function(self)
 end)
 
 function WeatherSystem:registerVars()
-    ---@type { entity: Entity, storm: StormComponent, x: number, y: number, z: number, light: Entity|nil }[]
+    ---@type { entity: Entity, storm: StormComponent, shape: StormShape,
+    ---        x: number, y: number, z: number, light: Entity|nil }[]
     self.storms = {}
     -- The stations the storms were placed for: a new scene starts over.
     self.sceneKey = nil
     self.rng = nil
+    -- The sparks' own: they depend on where the eye is, which must not shift the storms to come
+    self.sparkRng = nil
     -- Simulated seconds until the next storm may form, per free slot.
     self.calm = {}
+    -- Simulated seconds until the next small discharge near an eye inside a storm.
+    self.nextSpark = 0
     self.enabled = os.getenv("LTHEORY_NO_WEATHER") == nil
 end
 
@@ -46,47 +57,32 @@ function WeatherSystem:registerEvents()
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
----Hands the storms to the space fog (RenderCoreSystem.fogVolumes), nearest the eye first.
+---Hands the storms to the space fog (`RenderCoreSystem:setStorms`) and the interference at the eye to
+---the post filters.
 function WeatherSystem:onPreRender()
     local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
-    local volumes = RenderCoreSystem.fogVolumes
-    local n = 0
-    if self.enabled then
-        local cfg = Config.game.weather
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    -- No camera (a start still behind its loading view): no eye.
+    local eye = CameraManager:getActiveCameraEntity() ~= nil and CameraManager:getEye() or nil
+    local shown = {}
+    if self.enabled and eye then
         for _, s in ipairs(self.storms) do
             local storm = s.storm
             if storm.strength > 0 and Registry:hasEntity(s.entity) then
-                n = n + 1
-                local v = volumes[n] or {}
-                volumes[n] = v
-                v.x, v.y, v.z, v.radius = s.x, s.y, s.z, storm.radius
-                v.depth = cfg.density * storm.strength * math.sqrt(storm.severity)
-                v.seed = storm.seed % 64
-                v.flash = self:flashOf(storm)
-                local k = storm.strike
-                v.sx, v.sy, v.sz, v.reach = s.x + k.x, s.y + k.y, s.z + k.z, storm.radius * 0.4
+                local d2 = (s.x - eye.x) ^ 2 + (s.y - eye.y) ^ 2 + (s.z - eye.z) ^ 2
+                shown[#shown + 1] = {
+                    shape = s.shape, x = s.x, y = s.y, z = s.z, radius = storm.radius, age = storm.age,
+                    -- A milder storm is thinner
+                    strength = storm.strength * (0.6 + 0.4 * storm.severity),
+                    strike = StormLightningSystem:lightOf(s, self:flashOf(storm), d2 < storm.radius ^ 2),
+                }
             end
         end
-        local t, l = cfg.tint, cfg.lightning
-        RenderCoreSystem.fogVolumeTint[1], RenderCoreSystem.fogVolumeTint[2], RenderCoreSystem.fogVolumeTint[3] = t[1], t[2], t[3]
-        RenderCoreSystem.fogVolumeFlash[1], RenderCoreSystem.fogVolumeFlash[2], RenderCoreSystem.fogVolumeFlash[3] = l[1], l[2], l[3]
     end
-    for i = #volumes, n + 1, -1 do volumes[i] = nil end
-    -- Sensors and the HUD at the eye. No camera (a start still behind its loading view): no eye.
+    if eye then RenderCoreSystem:setStorms(shown, eye) end
     local fx = RenderCoreSystem.motionFx
-    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
-    local hasEye = CameraManager:getActiveCameraEntity() ~= nil
-    if self.enabled and n > 0 and hasEye then
-        local eye = CameraManager:getEye()
-        fx.interference, fx.interferenceFlash = self:interferenceAt(eye)
-    else
-        fx.interference, fx.interferenceFlash = 0, 0
-    end
-    if n > 4 and hasEye then
-        local eye = CameraManager:getEye()
-        local function d2(v) return (v.x - eye.x) ^ 2 + (v.y - eye.y) ^ 2 + (v.z - eye.z) ^ 2 end
-        table.sort(volumes, function(a, b) return d2(a) < d2(b) end)
-    end
+    fx.interference, fx.interferenceFlash = 0, 0
+    if #shown > 0 then fx.interference, fx.interferenceFlash = self:interferenceAt(eye) end
 end
 
 ---The stations and where they are.
@@ -166,12 +162,17 @@ function WeatherSystem:formStorm(x, y, z, radius, severity, life)
         life = life or rng:getUniformRange(cfg.lifeS[1], cfg.lifeS[2]),
     })
     entity:add(storm)
-    local l = cfg.lightning
-    local light = Entity.Create("StormLightning", Physics.Transform(),
-        Rendering.PointLight(Color(l[1], l[2], l[3], 1), radius * 0.9, 0))
+    storm.nextStrike = rng:getUniform() * cfg.strikeEveryS[2]
+    local look = StormShape.roll(storm.seed)
+    local l = look.palette.bolt
+    local light = Entity.Create("StormStrikeLight", Physics.Transform(),
+        Rendering.PointLight(Color(l[1], l[2], l[3], 1), radius * STRIKE_LIGHT, 0))
     light:get(Physics.Transform):setPos(Position(x, y, z))
-    self.storms[#self.storms + 1] = { entity = entity, storm = storm, x = x, y = y, z = z, light = light }
-    Log.Info("[Weather] an ion storm forms: radius %.0f, severity %.2f, life %.0f s", radius, severity, storm.life)
+    local record = { entity = entity, storm = storm, shape = look, x = x, y = y, z = z, light = light }
+    self.storms[#self.storms + 1] = record
+    StormLightningSystem:plan(record)
+    Log.Info("[Weather] an ion storm forms: %s, radius %.0f, severity %.2f, life %.0f s", look.form, radius, severity,
+        storm.life)
     return entity
 end
 
@@ -184,6 +185,7 @@ end
 
 ---Clears the storms, for a new scene or a test.
 function WeatherSystem:clear()
+    StormLightningSystem:clear()
     for i = #self.storms, 1, -1 do self:endStorm(i) end
     self.calm = {}
 end
@@ -202,6 +204,7 @@ function WeatherSystem:checkScene()
             local seed = 0
             for _, s in ipairs(stations) do seed = (seed * 31 + math.floor(math.abs(s.x) + math.abs(s.z))) % 2147483647 end
             self.rng = RNG.Create(seed + 1)
+            self.sparkRng = RNG.Create(seed + 2)
             -- The first storms are already there, part way through their lives.
             local cfg = Config.game.weather
             for _ = 1, cfg.storms do
@@ -245,6 +248,8 @@ function WeatherSystem:onPreSim(e)
         end
     end
 
+    self:advanceSparks(dt)
+
     -- New storms after the calm.
     for i = #self.calm, 1, -1 do
         self.calm[i] = self.calm[i] - dt
@@ -260,7 +265,8 @@ function WeatherSystem:onPreSim(e)
     end
 end
 
----Strikes at random inside the storm, at a rate by its strength; the light flashes twice and fades.
+---Sets a strike off now and then (`strikeEveryS`, less often in a milder storm); its light flashes with
+---it.
 ---@param s table
 ---@param dt number
 function WeatherSystem:advanceLightning(s, dt)
@@ -270,14 +276,10 @@ function WeatherSystem:advanceLightning(s, dt)
     strike.age = strike.age + dt
     storm.nextStrike = storm.nextStrike - dt
     if storm.nextStrike <= 0 then
-        local rate = cfg.strikesPerS * storm.severity * storm.strength
-        -- Exponential waits: strikes come in clusters and lulls.
-        storm.nextStrike = rate > 0 and -math.log(1 - rng:getUniform() * 0.999) / rate or 5
-        if rate > 0 then
-            local r = storm.radius * 0.7 * rng:getUniform() ^ 0.5
-            local u, v = rng:getUniformRange(-1, 1), rng:getUniformRange(0, 2 * math.pi)
-            local w = math.sqrt(1 - u * u)
-            strike.x, strike.y, strike.z = r * w * math.cos(v), r * u, r * w * math.sin(v)
+        local force = storm.severity * storm.strength
+        storm.nextStrike = rng:getUniformRange(cfg.strikeEveryS[1], cfg.strikeEveryS[2]) / math.max(force, 0.5)
+        if force > 0.1 then
+            strike.x, strike.y, strike.z = StormLightningSystem:strike(s)
             strike.age = 0
             if s.light and Registry:hasEntity(s.light) then
                 s.light:get(Physics.Transform):setPos(Position(s.x + strike.x, s.y + strike.y, s.z + strike.z))
@@ -289,16 +291,41 @@ function WeatherSystem:advanceLightning(s, dt)
     end
 end
 
----The lightning's flash now (0..1+): a bright stroke, a second one just after, fading.
+---Small discharges round an eye inside a storm, the more often the stronger the storm is there.
+---@param dt number
+function WeatherSystem:advanceSparks(dt)
+    StormLightningSystem:advance(dt, function(age) return self:flashAt(age) end)
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    if #self.storms == 0 or CameraManager:getActiveCameraEntity() == nil then return end
+    local eye = CameraManager:getEye()
+    local severity, s = self:severityAt(eye)
+    if not s or severity < 0.05 then return end
+    self.nextSpark = self.nextSpark - dt * (0.4 + 0.6 * severity)
+    if self.nextSpark > 0 then return end
+    local every = Config.game.weather.sparkEveryS
+    local rng = self.sparkRng or RNG.Create(1)
+    self.sparkRng = rng
+    self.nextSpark = rng:getUniformRange(every[1], every[2])
+    StormLightningSystem:spark(s, eye, rng)
+end
+
+---How bright a discharge is `age` seconds after it began (0..1): a bright stroke, a second one just
+---after, fading.
+---@param age number
+---@return number
+function WeatherSystem:flashAt(age)
+    local len = Config.game.weather.flashS
+    if age >= len then return 0 end
+    local k = age / len
+    local second = k > 0.08 and k < 0.22 and 0.8 or 0
+    return math.max((1 - k) ^ 2, second * (1 - k))
+end
+
+---A storm's lightning now (0..1): its last strike's flash.
 ---@param storm StormComponent
 ---@return number
 function WeatherSystem:flashOf(storm)
-    local t = storm.strike.age
-    local len = Config.game.weather.flashS
-    if t >= len then return 0 end
-    local k = t / len
-    local second = t > 0.08 * len and t < 0.22 * len and 0.8 or 0
-    return math.max((1 - k) ^ 2, second * (1 - k))
+    return self:flashAt(storm.strike.age)
 end
 
 ---The storms now, for drawing and for tests.
