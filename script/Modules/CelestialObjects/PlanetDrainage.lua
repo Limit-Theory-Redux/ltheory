@@ -9,12 +9,12 @@ local ffi = require("ffi")
 ---   chance (`WANDER`): by slope alone, rivers on a plain run side by side in straight lines and never meet
 ---   (Fairfield & Leymarie 1991). The flood's order is a topological one (a cell's receiver comes before it), so
 ---   drainage areas and discharges are summed in one pass, from the last cell back to the first.
---- - A depression filled deeper than `MIN_LAKE_DEPTH` over `MIN_LAKE_CELLS` cells holds a lake; its water
----   gathers at its exit, where its catchment's runoff meets its surface's evaporation. An open lake passes on
----   what its surface does not evaporate. A lake its inflow cannot fill to its spill point is closed
----   (endorheic): its water stands over its lowest cells where the two balance, its floor (`PLAYA_DEPTH` above
----   that) is a playa where it dries, and it passes nothing on. A world without seas ends in a closed lake round
----   its lowest cell.
+--- - A depression filled deeper than `MIN_LAKE_DEPTH` over `MIN_LAKE_CELLS` cells holds a lake, if it is among
+---   the steepest (`MAX_LAKE_SHARE`); its water gathers at its exit, where its catchment's runoff meets its
+---   surface's evaporation. An open lake passes on what its surface does not evaporate. A lake its inflow
+---   cannot fill to its spill point is closed (endorheic): its water stands over its lowest cells where the two
+---   balance, its floor (`PLAYA_DEPTH` above that) is a playa where it dries, and it passes nothing on. A world
+---   without seas ends in a closed lake round its lowest cell.
 --- - Closed lakes' water is a sink in a next pass of the flood, so their basins drain over the ground into them,
 ---   not across a fill to a spill point they never reach; a lake that then fills opens again, for good (a lake
 ---   whose inflow about meets its loss is either). The passes go on until no lake closes or opens (`MAX_PASSES`
@@ -37,6 +37,9 @@ local EPS = 1e-9
 -- Earth); smaller ones are flats the rivers cross, as sediment fills them.
 local MIN_LAKE_DEPTH = 2e-5
 local MIN_LAKE_CELLS = 3
+-- The most of its land (by cells) a world with seas has under lakes, its steepest basins: the shallower ones have long
+-- since filled with sediment (Earth's lakes cover 1.8% of its land, Messager et al. 2016).
+local MAX_LAKE_SHARE = 0.025
 -- How far (planet radii) a closed lake's floor reaches above its water: the flat it leaves where it dries
 -- (~30 m on an Earth).
 local PLAYA_DEPTH = 5e-6
@@ -411,7 +414,9 @@ local function flood(s)
 end
 
 ---The depressions deep and wide enough to hold a lake: each a set of joined cells the flood filled, its exit the
----first of them it reached, its cells by height. Every cell of one gets its index in `s.depression`.
+---first of them it reached, its cells by height. Every cell of one gets its index in `s.depression`. On a world with
+---seas they are its steepest (the deepest for their width), up to `MAX_LAKE_SHARE` of its land with the closed lakes'
+---water.
 local function depressions(s, ordered)
     local near, h, filled, order, basin, area = s.g.near, s.h, s.filled, s.order, s.basin, s.g.area
     local mark, stack = s.depression, s.stack
@@ -443,9 +448,29 @@ local function depressions(s, ordered)
             found[id] = { exit = c, members = members, area = sum, level = level, spill = level, deepest = deepest }
         end
     end
-    local kept = {}
+    local room = math.huge
+    if s.anySea then
+        room = MAX_LAKE_SHARE * s.land
+        for _, l in ipairs(s.sinks) do room = room - l.water end
+    end
+    local steepest = {}
     for id, d in ipairs(found) do
         if d.deepest >= s.lakeDepth and #d.members >= MIN_LAKE_CELLS then
+            d.steep = d.deepest / math.sqrt(#d.members)
+            steepest[#steepest + 1] = id
+        end
+    end
+    table.sort(steepest, function(a, b)
+        local p, q = found[a].steep, found[b].steep
+        return p > q or p == q and a < b
+    end)
+    for _, id in ipairs(steepest) do
+        local d = found[id]
+        if #d.members <= room then d.holds, room = true, room - #d.members end
+    end
+    local kept = {}
+    for id, d in ipairs(found) do
+        if d.holds then
             table.sort(d.members, function(a, b) return h[a] < h[b] end)
             d.loss = 0
             for _, k in ipairs(d.members) do d.loss = d.loss + s.evap[k] end
@@ -637,12 +662,13 @@ local function solve(job)
         flow = ffi.new("double[?]", count), drained = ffi.new("double[?]", count),
         runoff = ffi.new("double[?]", count), evap = ffi.new("double[?]", count),
     }
-    local anySea = false
+    local anySea, sea = false, 0
     if (look.ocean or 0) > 0 then
         for k = 0, count - 1 do
-            if h[k] < 0.5 then s.terminal[k], anySea = 1, true end
+            if h[k] < 0.5 then s.terminal[k], anySea, sea = 1, true, sea + 1 end
         end
     end
+    s.anySea, s.land = anySea, count - sea
     local rain = job.rain or PlanetDrainage.rain(look)
     local x, y, z, area = g.x, g.y, g.z, g.area
     for k = 0, count - 1 do
@@ -729,7 +755,6 @@ local function solve(job)
         end
     end
     for _, l in ipairs(all) do l.members, l.deepest, l.index = nil, nil, nil end
-    s.anySea = anySea
     local depth, bed, halfWidth, channelTo = carve(s, ordered, lake, look)
     job.map = {
         n = n, count = count, h = h, filled = s.filled, receiver = s.receiver, order = s.order, ordered = ordered,

@@ -23,6 +23,7 @@
 
 const float kChannelFloor = 0.2;    // the share of a valley's half-width its floor takes
 const float kChannelPlain = 0.5;    // the share out to which the floor's smoothness fades up its walls
+const float kChannelWander = 0.09;  // and by how much its shorter bends, a quarter of a cell long, move it
 const float kChannelMeander = 0.3;  // how far (in cells) a channel bends from the line between its cells' centres
 
 // Face `f`'s (0..5, as PlanetHeight.FACES from 1) look and up.
@@ -126,6 +127,11 @@ ChannelPlace channelPlace(PlanetPoint pp) {
   planetLattice(pp, fn * 0.5, vec3(31.7, 7.1, 19.3), cellY, placeY);
   vec2 wobble = 2.0 * vec2(smoothNoiseAt(cellX, placeX), smoothNoiseAt(cellY, placeY)) - 1.0;
   vec2 move = -bend * wobble * vec2(sin(TAU * off.y), sin(TAU * off.x));
+  // And shorter bends between the centres, so no valley runs straight for long.
+  planetLattice(pp, fn * 2.0, vec3(5.3, 83.1, 41.9), cellX, placeX);
+  planetLattice(pp, fn * 2.0, vec3(67.7, 13.9, 97.1), cellY, placeY);
+  wobble = 2.0 * vec2(smoothNoiseAt(cellX, placeX), smoothNoiseAt(cellY, placeY)) - 1.0;
+  move += kChannelWander * smoothstep(0.0, 4.0 / fn, edge) * smoothstep(0.03, 0.25, length(off)) * wobble;
   o.bent = PlanetPoint(pp.hi, pp.lo + (2.0 * ahead / fn) * (o.right * move.x - o.up * move.y));
   o.at = home + ivec2(floor(off + 0.5 + move));
   o.g = vec2(home) + 0.5 + off + move;
@@ -149,19 +155,23 @@ vec4 channelWater(ivec3 c, int n) {
 }
 
 // The lake whose cells take the most of a place's surroundings: its level, its floor's, and the share (0..1) of them
-// its cells take, less any other lake's (level below 0: none). Its water lies where the ground, detail
-// and all, is below its level and this share over `kLakeShore`. `rim`: how far (0..1) the ground there is held at
-// `hold`: over its level, and between two lakes over the higher one's.
+// its cells take, less any other lake's (level below 0: none); `open` that share of its cells under water, not dried.
+// Its water lies where the ground, detail and all, is below its level and this share over `kLakeShore`. `rim`: how far
+// (0..1) the ground there is held at `hold`: over its level, and between two lakes over the higher one's.
 struct ChannelLake {
-  float level, floorH, share, rim, hold;
+  float level, floorH, share, rim, hold, open;
 };
 
-const ChannelLake kNoLake = ChannelLake(-1.0, -1.0, 0.0, 0.0, -1.0);
+const ChannelLake kNoLake = ChannelLake(-1.0, -1.0, 0.0, 0.0, -1.0, 0.0);
 
 const float kLakeShore = 0.2;
 const float kShoresPer[3] = float[3](1.0, 4.0, 16.0);  // the shores' bays: this many a radian for each cell of a side
 const float kLakeMouth = 0.004;  // how deep into a lake a river's even floor runs on (`h`)
 const float kLakeBank = 2e-5;  // how far over a lake's level the floors of the valleys it ends or feeds lie by it (`h`)
+// How far a lake's floor sinks under the ground as it stands (`h`) from its shore to where its cells take most of the
+// surroundings. The map knows a lake by cells tens of kilometres wide, whose ground, hills and all, it only just
+// covers: left as it stands every hill would be an island, and the lake a cluster of ponds of one size.
+const float kLakeSink = 7e-3;
 const float kSeaMouth = 4e-5;  // how far under the sea's level (`h`) a river's last stretch lays down no more
 const float kLakeRim = 3e-4;  // how far over its level the ground stands (at least) at that share (`h`)
 
@@ -213,10 +223,22 @@ ChannelLake channelLake(ChannelPlace o, PlanetPoint pp) {
     }
   }
   float others = total - share;
+  float open = -others;
+  for (int k = 0; k < 4; ++k) open += water[k].x == water[best].x && water[k].y > 0.0 ? weight[k] : 0.0;
   // Halfway to another lake neither has water, and the ground between them stands over both.
   float clear = share - others;
   float rim = smoothstep(0.0, kLakeShore, total) * (1.0 - smoothstep(kLakeShore, 0.35, clear));
-  return ChannelLake(water[best].x, water[best].y, clear, rim, hold + kLakeRim);
+  return ChannelLake(water[best].x, abs(water[best].y), clear, rim, hold + kLakeRim, open);
+}
+
+// The ground `h` by a lake, its floor sunk away from the shore (`kLakeSink`), but where a channel's even floor
+// (`plain`) runs out to it: a floor under water would be a pool with straight sides. No lower than the sea of a world
+// with one.
+float channelSunk(float h, ChannelLake lake, float plain) {
+  // Steepest by the shore: a gentle start would leave a ring of ponds there.
+  float shallow = 1.0 - saturate((lake.open - 0.25) / 0.4);
+  float sunk = h - kLakeSink * (1.0 - shallow * shallow) * (1.0 - plain);
+  return lake.level >= 0.5 ? max(sunk, min(h, 0.5 + 1e-4)) : sunk;
 }
 
 // The ground `h` (its detail with it) by a lake: where it falls lower round the lake's cells than the lake's level (the
@@ -353,10 +375,10 @@ float planetChanneled(float h, PlanetPoint pp, float carve, out float plain, out
     h = channelRim(h, lake, 0.0);
   }
   // Within a lake its channels run on under water, uncarved, and the ground's detail comes back with its depth; and
-  // past its shore, whatever its depth: where only the detail's hollows hold water, an even floor would stand over
-  // them as a causeway.
+  // by its shore, whatever its depth: where only the detail's hollows hold water, an even floor would stand over them
+  // as a causeway, and farther in over the sunk floor.
   float under = smoothstep(0.0, kLakeMouth, channelLakeDepth(h, lake));
-  if (lake.level >= 0.0) under = max(under, smoothstep(0.35, 0.6, lake.share));
+  if (lake.level >= 0.0) under = max(under, smoothstep(kLakeShore, 0.32, lake.share));
   float carved = h;
   vec2 fill = vec2(0.0);  // how far the channels fill the ground up, by how near each is, and those weights
   ChannelBends bends;
@@ -402,7 +424,8 @@ float planetChanneled(float h, PlanetPoint pp, float carve, out float plain, out
     up = mix(up, min(up, 2.0 * max(h - lake.level, 0.0)), shore);
     carved += up;
   }
-  return channelRim(carved, lake, plain);
+  carved = channelRim(carved, lake, plain);
+  return lake.level >= 0.0 ? channelSunk(carved, lake, plain) : carved;
 }
 
 float planetChanneled(float h, PlanetPoint pp, float carve, out float plain) {
