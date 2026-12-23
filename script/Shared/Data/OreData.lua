@@ -1,4 +1,5 @@
 local Toml = require("Shared.Data.Toml")
+local Fields = require("Shared.Data.Fields")
 -- The compositions name items, so the item registry has to be filled first
 require("Shared.Definitions.ItemDefs")
 local Items = require("Shared.Registries.Items")
@@ -31,32 +32,33 @@ local FILE = "ores.toml"
 ---@type OreTable|nil
 local data
 
----@alias RawOreEntry { item?: string, weight?: number, min_hostility?: integer, max_hostility?: integer }
-
 --- A list of `{ item, weight }` entries as `{ id, weight }`, checked.
----@param list RawOreEntry[]|nil the TOML's `ores`
+---@param sec Fields|nil the TOML's section containing `ores`
 ---@param where string for errors
 ---@return OreEntry[]
-local function resolve(list, where)
-    if type(list) ~= "table" or #list == 0 then
+local function resolve(sec, where)
+    local list = sec and sec:optSubList("ores", where) or nil
+    if not list or #list == 0 then
         error(string.format("res/data/%s: %s needs a non-empty `ores` list", FILE, where), 0)
     end
     local out = {} ---@type OreEntry[]
     for i, entry in ipairs(list) do
-        local def = type(entry) == "table" and Items:getByName(entry.item)
+        local itemName = entry:optStr("item")
+        local def = itemName and Items:getByName(itemName)
         if not def then
             error(string.format("res/data/%s: %s, ore %d names no item '%s' (see items.toml)",
-                FILE, where, i, tostring(type(entry) == "table" and entry.item or entry)), 0)
+                FILE, where, i, tostring(itemName)), 0)
         end
-        if type(entry.weight) ~= "number" or entry.weight <= 0 then
+        local weight = entry:optNum("weight")
+        if not weight or weight <= 0 then
             error(string.format("res/data/%s: %s, ore %d (%s) needs a positive weight",
-                FILE, where, i, entry.item), 0)
+                FILE, where, i, tostring(itemName)), 0)
         end
         out[#out + 1] = {
             id = def.id,
-            weight = entry.weight,
-            minHostility = entry.min_hostility,
-            maxHostility = entry.max_hostility,
+            weight = weight,
+            minHostility = entry:optInt("min_hostility"),
+            maxHostility = entry:optInt("max_hostility"),
         }
     end
     return out
@@ -65,57 +67,58 @@ end
 ---@return OreTable
 local function load()
     if data then return data end
-    local raw = Toml.load(FILE)
+    local raw = Fields.of(Toml.load(FILE), FILE)
     ---@type OreTable
     local d = {
         compositions = {},
-        fallback = resolve(type(raw.fallback) == "table" and (raw.fallback --[[@as { ores?: RawOreEntry[] }]]).ores or nil, "[fallback]"),
+        fallback = resolve(raw:optSub("fallback"), "[fallback]"),
         rarity = {},
         cutTime = {},
         security = {},
     }
     data = d
-    for key, comp in pairs((raw.composition or {}) --[[@as table<string, { ores?: table<string, unknown>[] }>]]) do
-        d.compositions[key] = resolve(comp.ores, "[composition." .. key .. "]")
+    for key, comp in pairs(raw:optSubMap("composition") or {}) do
+        d.compositions[key] = resolve(comp, "[composition." .. key .. "]")
     end
     -- [rarity]: tier name -> list of ore names, as itemId -> tier name
     -- (A tool may load the data without the game's config: then the tier
     -- names are not checked against it)
     local tiers = rawget(_G, "Config") and Config.game and Config.game.mining and Config.game.mining.rarity
-    for tier, names in pairs((raw.rarity or {}) --[[@as table<string, string[]>]]) do
-        if tiers and not tiers[tier] then
-            error(string.format("res/data/%s: [rarity] tier '%s' is not in Config.game.mining.rarity", FILE, tier), 0)
-        end
-        for i, name in ipairs(names) do
-            local def = Items:getByName(name)
-            if not def then
-                error(string.format("res/data/%s: [rarity] %s, ore %d names no item '%s' (see items.toml)",
-                    FILE, tier, i, tostring(name)), 0)
+    local raritySub = raw:optSub("rarity")
+    if raritySub then
+        for tier in pairs(raritySub.entry) do
+            if tiers and not tiers[tier] then
+                error(string.format("res/data/%s: [rarity] tier '%s' is not in Config.game.mining.rarity", FILE, tier), 0)
             end
-            if d.rarity[def.id] then
-                error(string.format("res/data/%s: [rarity] puts %s in two tiers", FILE, name), 0)
+            for i, name in ipairs(raritySub:strList(tier)) do
+                local def = Items:getByName(name)
+                if not def then
+                    error(string.format("res/data/%s: [rarity] %s, ore %d names no item '%s' (see items.toml)",
+                        FILE, tier, i, tostring(name)), 0)
+                end
+                if d.rarity[def.id] then
+                    error(string.format("res/data/%s: [rarity] puts %s in two tiers", FILE, name), 0)
+                end
+                d.rarity[def.id] = tier
             end
-            d.rarity[def.id] = tier
         end
     end
     -- [cut_time]: optional tier -> cycle-time multiplier (overrides GameConfig)
-    for tier, mult in pairs((raw.cut_time or {}) --[[@as TomlTable]]) do
-        if type(mult) == "number" and mult > 0 then
+    for tier, mult in pairs(raw:optNumMap("cut_time") or {}) do
+        if mult > 0 then
             d.cutTime[tier] = mult
         end
     end
     -- [security]: ore name -> { min_hostility = n, max_hostility = n }
-    for name, rule in pairs((raw.security or {}) --[[@as table<string, { min_hostility?: integer, max_hostility?: integer }>]]) do
+    for name, rule in pairs(raw:optSubMap("security") or {}) do
         local def = Items:getByName(name)
         if not def then
             error(string.format("res/data/%s: [security] names no item '%s' (see items.toml)", FILE, tostring(name)), 0)
         end
-        if type(rule) == "table" then
-            d.security[def.id] = {
-                minHostility = rule.min_hostility,
-                maxHostility = rule.max_hostility,
-            }
-        end
+        d.security[def.id] = {
+            minHostility = rule:optInt("min_hostility"),
+            maxHostility = rule:optInt("max_hostility"),
+        }
     end
     return d
 end

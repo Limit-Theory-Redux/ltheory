@@ -67,6 +67,34 @@ local function validateSection(tbl, prefix)
     return out
 end
 
+---@param node CommsNode|nil
+---@return string[]
+local function asBucket(node)
+    if type(node) ~= "table" then return {} end
+    ---@type string[]
+    local out = {}
+    for i = 1, #node do
+        local entry = node[i]
+        if type(entry) == "string" then
+            out[#out + 1] = entry
+        end
+    end
+    return out
+end
+
+---@param node CommsNode|nil
+---@param key string
+---@return CommsNode|nil
+local function childNode(node, key)
+    if type(node) ~= "table" then return nil end
+    for k, v in pairs(node) do
+        if k == key and type(v) == "table" then
+            return v
+        end
+    end
+    return nil
+end
+
 --- Load and cache `res/data/comms.toml`.
 ---@return CommsTable
 function CommsData.load()
@@ -102,11 +130,9 @@ function CommsData.bucket(section, key, subkey)
     if type(node) ~= "table" then return {} end
     local subNode = node[key]
     if subkey ~= nil then
-        if type(subNode) ~= "table" then return {} end
-        local sub = (subNode --[[@as CommsSection]])[subkey]
-        return type(sub) == "table" and (sub --[[@as string[] ]]) or {}
+        return asBucket(childNode(subNode, subkey))
     end
-    return type(subNode) == "table" and (subNode --[[@as string[] ]]) or {}
+    return asBucket(subNode)
 end
 
 ---@type table<string, boolean>
@@ -136,26 +162,22 @@ function CommsData.voicedBucket(voiceTag, section, key, subkey, voiceCategory)
     if type(voiceTag) == "string" and voiceTag ~= "" then
         local ok, data = pcall(CommsData.load)
         if ok and type(data) == "table" and type(data.voice) == "table" then
-            local vNode = data.voice[voiceTag] --[[@as table<string, string[]|table<string, string[]>>|nil]]
+            local vNode = data.voice[voiceTag]
             if type(vNode) == "table" then
                 if subkey ~= nil then
-                    local exactParent = vNode[key]
-                    if type(exactParent) == "table" then
-                        local nested = (exactParent --[[@as table<string, string[]>]])[subkey]
-                        if type(nested) == "table" and #nested > 0 then
-                            return nested
-                        end
+                    local nested = asBucket(childNode(childNode(vNode, key), subkey))
+                    if #nested > 0 then
+                        return nested
                     end
                 elseif not VOICE_CATEGORIES[key] then
-                    local exact = vNode[key]
-                    if type(exact) == "table" and #exact > 0 then
-                        return exact --[[@as string[] ]]
+                    local exact = asBucket(childNode(vNode, key))
+                    if #exact > 0 then
+                        return exact
                     end
                 end
                 if type(voiceCategory) == "string" and voiceCategory ~= "" then
-                    local cat = vNode[voiceCategory]
-                    if type(cat) == "table" and #cat > 0 then
-                        local catList = cat --[[@as string[] ]]
+                    local catList = asBucket(childNode(vNode, voiceCategory))
+                    if #catList > 0 then
                         if #base == 0 then
                             return catList
                         end

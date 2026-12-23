@@ -17,43 +17,36 @@ local LootData = {}
 ---@field max integer
 
 local FILE = "loot.toml"
+local ROLE_FIELDS = { "drops" }
+local DROP_FIELDS = { "item", "chance", "min", "max" }
 ---@type table<string, LootDrop[]>|nil
 local tables
 
 ---@return table<string, LootDrop[]>
 local function load()
     if tables then return tables end
-    local raw = Toml.load(FILE)
+    local raw = Fields.of(Toml.load(FILE), FILE)
     local t = {} ---@type table<string, LootDrop[]>
     tables = t
-    for role, entry in pairs((raw.role or {}) --[[@as table<string, TomlTable>]]) do
-        local f = Fields.of(entry, "loot for role '" .. tostring(role) .. "'", { "drops" })
+    for role, f in pairs(raw:optSubMap("role", ROLE_FIELDS) or {}) do
         local drops = {} ---@type LootDrop[]
-        for i, drop in ipairs(f:tbl("drops") --[[@as { item: string, chance: number, min?: integer, max?: integer }[] ]]) do
-            -- Inline tables carry no line of their own: errors name the role's
-            if type(drop) ~= "table" then f:fail("drop %d is not { item = ..., chance = ... }", i) end
-            for k in pairs(drop --[[@as TomlTable]]) do
-                if k ~= "item" and k ~= "chance" and k ~= "min" and k ~= "max" then
-                    f:fail("drop %d has an unknown field '%s' (item, chance, min, max)", i, tostring(k))
-                end
-            end
-            local item = Items:getByName(drop.item)
+        for i, df in ipairs(f:subList("drops", "loot for role '" .. tostring(role) .. "'", DROP_FIELDS)) do
+            local itemName = df:str("item")
+            local item = Items:getByName(itemName)
             if not item then
-                f:fail("drop %d names no item '%s' (names are as in items.toml)", i, tostring(drop.item))
+                f:fail("drop %d names no item '%s' (names are as in items.toml)", i, itemName)
             end
-            local chance = drop.chance
-            if type(chance) ~= "number" or chance < 0 or chance > 1 then
-                f:fail("drop %d (%s) needs a `chance` from 0 to 1", i, drop.item)
+            local chance = df:num("chance")
+            if chance < 0 or chance > 1 then
+                f:fail("drop %d (%s) needs a `chance` from 0 to 1", i, itemName)
             end
-            local min = drop.min == nil and 1 or drop.min
-            local max = drop.max == nil and min or drop.max
-            if type(min) ~= "number" or type(max) ~= "number" or min < 1 or max < min
-                or min % 1 ~= 0 or max % 1 ~= 0 then
-                f:fail("drop %d (%s): `min` and `max` must be whole numbers, 1 <= min <= max", i, drop.item)
+            local minVal = df:optInt("min") or 1
+            local maxVal = df:optInt("max") or minVal
+            if minVal < 1 or maxVal < minVal then
+                f:fail("drop %d (%s): `min` and `max` must be whole numbers, 1 <= min <= max", i, itemName)
             end
             assert(item)
-            -- (whole numbers, checked above)
-            drops[#drops + 1] = { id = item.id, chance = chance, min = math.floor(min --[[@as number]]), max = math.floor(max --[[@as number]]) }
+            drops[#drops + 1] = { id = item.id, chance = chance, min = minVal, max = maxVal }
         end
         t[role] = drops
     end

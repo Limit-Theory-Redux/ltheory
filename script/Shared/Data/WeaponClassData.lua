@@ -1,4 +1,5 @@
 local Toml = require("Shared.Data.Toml")
+local Fields = require("Shared.Data.Fields")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 --- Loads `res/data/weapons.toml` once on first use, mapping each weapon type
@@ -43,37 +44,42 @@ end
 ---@return WeaponClassTable
 local function load()
     if cache then return cache end
-    local raw = Toml.load("weapons.toml")
+    local raw = Fields.of(Toml.load("weapons.toml"), "weapons.toml")
     local classes = {} ---@type table<string, WeaponClassProfile>
-    for key, c in pairs((raw.classes or {}) --[[@as table<string, { label?: string, size_class?: string, description?: string, optimal_m?: number, falloff_m?: number, tracking?: number, shield_mult?: number, armor_mult?: number, guided?: boolean, anti_swarm?: boolean, sig_min?: number, sig_max?: number, guided_vel_ref?: number }>]]) do
+    for key, c in pairs(raw:optSubMap("classes") or {}) do
+        local optimalM = c:optNum("optimal_m") or 15000
+        local falloffM = c:optNum("falloff_m") or 10000
         classes[key] = {
-            key        = key,
-            label      = c.label or key:upper(),
-            sizeClass  = c.size_class or "M",
-            description = c.description or "",
-            optimalM   = c.optimal_m or 15000,
-            falloffM   = c.falloff_m or 10000,
-            optimal    = toGU(c.optimal_m or 15000),
-            falloff    = toGU(c.falloff_m or 10000),
-            tracking   = c.tracking or 1.0,
-            shieldMult = c.shield_mult or 1.0,
-            armorMult  = c.armor_mult or 1.0,
-            guided     = c.guided == true,
-            antiSwarm  = c.anti_swarm == true,
-            sigMin     = c.sig_min or 0.65,
-            sigMax     = c.sig_max or 1.18,
-            guidedVelRef = c.guided_vel_ref or 1.25,
+            key          = key,
+            label        = c:optStr("label") or key:upper(),
+            sizeClass    = c:optStr("size_class") or "M",
+            description  = c:optRawStr("description") or "",
+            optimalM     = optimalM,
+            falloffM     = falloffM,
+            optimal      = toGU(optimalM),
+            falloff      = toGU(falloffM),
+            tracking     = c:optNum("tracking") or 1.0,
+            shieldMult   = c:optNum("shield_mult") or 1.0,
+            armorMult    = c:optNum("armor_mult") or 1.0,
+            guided       = c:optBool("guided") == true,
+            antiSwarm    = c:optBool("anti_swarm") == true,
+            sigMin       = c:optNum("sig_min") or 0.65,
+            sigMax       = c:optNum("sig_max") or 1.18,
+            guidedVelRef = c:optNum("guided_vel_ref") or 1.25,
         }
     end
     local byTypeId = {} ---@type table<integer, WeaponClassProfile>
-    local enumTypes = (Enums and Enums.Weapon and Enums.Weapon.Type or {}) --[[@as table<string, integer>]]
-    for typeName, classKey in pairs((raw.weapon_map or {}) --[[@as table<string, string>]]) do
-        local id = enumTypes[typeName]
-        if id ~= nil and classes[classKey] then
-            byTypeId[id] = classes[classKey]
+    local weaponMap = raw:optStrMap("weapon_map") or {}
+    local enumTypes = Enums and Enums.Weapon and Enums.Weapon.Type or nil
+    if enumTypes then
+        for typeName, classKey in pairs(weaponMap) do
+            local id = enumTypes[typeName]
+            if id ~= nil and classes[classKey] then
+                byTypeId[id] = classes[classKey]
+            end
         end
     end
-    cache = { classes = classes, byTypeId = byTypeId, map = (raw.weapon_map --[[@as table<string, string>|nil]]) or {} }
+    cache = { classes = classes, byTypeId = byTypeId, map = weaponMap }
     return cache
 end
 

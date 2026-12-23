@@ -18,6 +18,7 @@ local Fields = require("Shared.Data.Fields")
 -- them by `Config.game.production.timeScale`.
 
 local FIELDS = { "id", "name", "class", "duration", "inputs", "outputs" }
+local ENTRY_FIELDS = { "item", "count" }
 
 local file = Toml.load("recipes.toml")
 if type(file.recipe) ~= "table" or #file.recipe == 0 then
@@ -29,23 +30,17 @@ end
 ---@param key string
 ---@return RecipeEntry[]
 local function entries(f, key)
-    local list = f:tbl(key)
+    local list = f:subList(key, f.kind .. "." .. key, ENTRY_FIELDS)
     local out = {} ---@type RecipeEntry[]
-    for i, entry in ipairs(list) do
-        if type(entry) ~= "table" then f:fail("%s, entry %d is not { item = ..., count = ... }", key, i) end
-        local e = entry --[[@as { item?: string, count?: number }]]
-        for k in pairs(e --[[@as TomlTable]]) do
-            if k ~= "item" and k ~= "count" then f:fail("%s, entry %d has an unknown field '%s'", key, i, tostring(k)) end
-        end
-        local item = Items:getByName(e.item --[[@as string]])
+    for i, ef in ipairs(list) do
+        local itemName = ef:str("item")
+        local item = Items:getByName(itemName)
         if not item then
-            f:fail("%s, entry %d names no item '%s' (names are as in items.toml)", key, i, tostring(e.item))
+            f:fail("%s, entry %d names no item '%s' (names are as in items.toml)", key, i, itemName)
         end
-        if type(e.count) ~= "number" or e.count < 1 or e.count % 1 ~= 0 then
-            f:fail("%s, entry %d (%s) needs a whole `count` of at least 1", key, i, e.item)
-        end
+        local count = ef:int("count", 1)
         assert(item)
-        out[#out + 1] = { item = item, count = math.floor(e.count) }
+        out[#out + 1] = { item = item, count = count }
     end
     return out
 end
@@ -54,8 +49,7 @@ end
 local ids = {}
 ---@type table<string, string>
 local names = {}
-for _, entry in ipairs(file.recipe --[[@as TomlTable[] ]]) do
-    local f = Fields.of(entry, "recipe", FIELDS)
+for _, f in ipairs(Fields.of(file, "recipes.toml"):subList("recipe", "recipe", FIELDS)) do
     local id = f:id()
     f:unique(ids, id)
     local name = f:str("name")

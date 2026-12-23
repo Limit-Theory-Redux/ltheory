@@ -1,4 +1,5 @@
 local Toml = require("Shared.Data.Toml")
+local Fields = require("Shared.Data.Fields")
 local Copy = require("Shared.Copy")
 
 --- Authored polity lore archetypes (res/data/polity_doctrines.toml).
@@ -101,27 +102,34 @@ local function clamp(v, lo, hi)
     return v
 end
 
----@class PolityArchetypeRaw
----@field id string
----@field title string
----@field voiceTag? string
----@field mottoes? string[]
----@field ethos string
----@field origin string
----@field news? { capture?: string[], loss?: string[], raid?: string[], truce?: string[] }
----@field modifiers? table<string, number>
----@field contractWeights? table<string, number>
-
----@param list string[]|nil
+---@param f Fields
+---@param key string
 ---@param label string
 ---@return string[]
-local function expectStringList(list, label)
-    assert(type(list) == "table" and #list > 0, label .. " must be a non-empty list of strings")
-    ---@cast list string[]
+local function expectStringList(f, key, label)
+    local list = f:optStrList(key)
+    assert(list ~= nil and #list > 0, label .. " must be a non-empty list of strings")
     for i, v in ipairs(list) do
         assert(type(v) == "string" and v ~= "", string.format("%s[%d] must be a non-empty string", label, i))
     end
     return list
+end
+
+---@param out PolityModifiers
+---@param key string
+---@param val number
+local function setModifier(out, key, val)
+    if key == "regenMult" then out.regenMult = val
+    elseif key == "raidMult" then out.raidMult = val
+    elseif key == "patrolMult" then out.patrolMult = val
+    elseif key == "defenseMult" then out.defenseMult = val
+    elseif key == "supportMult" then out.supportMult = val
+    elseif key == "strikeChanceMult" then out.strikeChanceMult = val
+    elseif key == "strikeHitMult" then out.strikeHitMult = val
+    elseif key == "strikeFocusMult" then out.strikeFocusMult = val
+    elseif key == "targetDelta" then out.targetDelta = val
+    elseif key == "guildProtection" then out.guildProtection = val
+    end
 end
 
 ---@param raw table<string, number>|nil
@@ -143,12 +151,11 @@ local function validateModifiers(raw, where)
     }
     if raw == nil then return out end
     assert(type(raw) == "table", where .. ".modifiers must be a table")
-    local outMap = out --[[@as table<string, number>]]
     for k, v in pairs(raw) do
         local bound = MODIFIER_BOUNDS[k]
         assert(bound ~= nil, string.format("%s.modifiers: unknown modifier '%s'", where, tostring(k)))
         assert(type(v) == "number", string.format("%s.modifiers.%s must be a number", where, tostring(k)))
-        outMap[k] = clamp(v, bound.min, bound.max)
+        setModifier(out, k, clamp(v, bound.min, bound.max))
     end
     return out
 end
@@ -168,45 +175,46 @@ local function validateContractWeights(raw, where)
     return out
 end
 
----@param raw PolityArchetypeRaw[]|nil
+---@param root Fields
 ---@param group string
 ---@param byId table<string, PolityArchetype>
 ---@return PolityArchetype[]
-local function validateGroup(raw, group, byId)
-    assert(type(raw) == "table", string.format("polity_doctrines.toml: missing [[%s]] entries", group))
-    ---@cast raw PolityArchetypeRaw[]
+local function validateGroup(root, group, byId)
+    local entries = root:optSubList(group, group)
+    assert(entries ~= nil, string.format("polity_doctrines.toml: missing [[%s]] entries", group))
     local minCount = MIN_COUNTS[group] or 1
-    assert(#raw >= minCount, string.format("polity_doctrines.toml: [[%s]] needs at least %d entries (got %d)",
-        group, minCount, #raw))
+    assert(#entries >= minCount, string.format("polity_doctrines.toml: [[%s]] needs at least %d entries (got %d)",
+        group, minCount, #entries))
     local out = {} ---@type PolityArchetype[]
-    for i, entry in ipairs(raw) do
+    for i, entry in ipairs(entries) do
         local where = string.format("polity_doctrines.toml: %s[%d]", group, i)
-        assert(type(entry) == "table", where .. " must be a table")
-        assert(type(entry.id) == "string" and entry.id ~= "", where .. ".id must be a non-empty string")
-        assert(not byId[entry.id], string.format("%s: duplicate archetype id '%s'", where, entry.id))
-        assert(type(entry.title) == "string" and entry.title ~= "", where .. ".title must be a non-empty string")
-        assert(type(entry.ethos) == "string" and entry.ethos ~= "", where .. ".ethos must be a non-empty string")
-        assert(type(entry.origin) == "string" and entry.origin ~= "", where .. ".origin must be a non-empty string")
-        if entry.voiceTag ~= nil then
-            assert(type(entry.voiceTag) == "string" and entry.voiceTag ~= "",
-                where .. ".voiceTag must be a non-empty string")
-        end
-        local mottoes = expectStringList(entry.mottoes, where .. ".mottoes")
-        assert(type(entry.news) == "table", where .. ".news must be a table")
-        local capture = expectStringList(entry.news.capture, where .. ".news.capture")
-        local loss = expectStringList(entry.news.loss, where .. ".news.loss")
-        local raid = expectStringList(entry.news.raid, where .. ".news.raid")
-        local truce = expectStringList(entry.news.truce, where .. ".news.truce")
-        local modifiers = validateModifiers(entry.modifiers, where)
-        local contractWeights = validateContractWeights(entry.contractWeights, where)
+        local id = entry:optStr("id")
+        assert(id ~= nil, where .. ".id must be a non-empty string")
+        assert(not byId[id], string.format("%s: duplicate archetype id '%s'", where, id))
+        local title = entry:optStr("title")
+        assert(title ~= nil, where .. ".title must be a non-empty string")
+        local ethos = entry:optStr("ethos")
+        assert(ethos ~= nil, where .. ".ethos must be a non-empty string")
+        local origin = entry:optStr("origin")
+        assert(origin ~= nil, where .. ".origin must be a non-empty string")
+        local voiceTag = entry:optStr("voiceTag")
+        local mottoes = expectStringList(entry, "mottoes", where .. ".mottoes")
+        local news = entry:optSub("news")
+        assert(news ~= nil, where .. ".news must be a table")
+        local capture = expectStringList(news, "capture", where .. ".news.capture")
+        local loss = expectStringList(news, "loss", where .. ".news.loss")
+        local raid = expectStringList(news, "raid", where .. ".news.raid")
+        local truce = expectStringList(news, "truce", where .. ".news.truce")
+        local modifiers = validateModifiers(entry:optNumMap("modifiers"), where)
+        local contractWeights = validateContractWeights(entry:optNumMap("contractWeights"), where)
         ---@type PolityArchetype
         local arch = {
-            id = entry.id,
-            title = entry.title,
-            voiceTag = entry.voiceTag or entry.id,
+            id = id,
+            title = title,
+            voiceTag = voiceTag or id,
             mottoes = mottoes,
-            ethos = entry.ethos,
-            origin = entry.origin,
+            ethos = ethos,
+            origin = origin,
             news = {
                 capture = capture,
                 loss = loss,
@@ -232,11 +240,11 @@ end
 ---@return PolityDoctrinesConfig
 function PolityDoctrines.all()
     if cfgCache then return cfgCache end
-    local raw = Toml.load("polity_doctrines.toml") --[[@as { realms?: PolityArchetypeRaw[], clans?: PolityArchetypeRaw[], guilds?: PolityArchetypeRaw[] }]]
+    local raw = Fields.of(Toml.load("polity_doctrines.toml"), "polity_doctrines.toml")
     local byId = {} ---@type table<string, PolityArchetype>
-    local realms = validateGroup(raw.realms, "realms", byId)
-    local clans = validateGroup(raw.clans, "clans", byId)
-    local guilds = validateGroup(raw.guilds, "guilds", byId)
+    local realms = validateGroup(raw, "realms", byId)
+    local clans = validateGroup(raw, "clans", byId)
+    local guilds = validateGroup(raw, "guilds", byId)
     cfgCache = {
         realms = realms,
         clans = clans,

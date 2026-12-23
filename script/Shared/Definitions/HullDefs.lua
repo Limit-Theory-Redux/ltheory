@@ -43,8 +43,7 @@ end
 
 ---@type table<integer, string>
 local ids = {}
-for _, entry in ipairs(file.hull --[[@as { sockets?: { pairId: string, zone: string, surfaceBand: string, mountSizeClass: string, mountRole: string, z?: number, xFactor?: number }[], auxiliarySlots?: number, keystoneSlots?: number, cargoCapacity?: number, bonuses?: table<string, number>, lanceFrame?: boolean, planetFrame?: boolean, stats?: table<string, number>, capacitor?: table<string, number> }[] ]]) do
-    local f = Fields.of(entry, "hull", FIELDS)
+for _, f in ipairs(Fields.of(file, "hulls.toml"):subList("hull", "hull", FIELDS)) do
     local id = f:id()
     f:unique(ids, id)
     local name = f:str("name")
@@ -55,17 +54,19 @@ for _, entry in ipairs(file.hull --[[@as { sockets?: { pairId: string, zone: str
     end
     ---@type HullSocketSpec[]
     local sockets = {}
-    for _, s in ipairs(entry.sockets or {}) do
+    for _, sf in ipairs(f:optSubList("sockets", "socket") or {}) do
         sockets[#sockets + 1] = {
-            pairId = needEnum(Pair, s.pairId, "socket pairId", f),
-            zone = needEnum(Zone, s.zone, "socket zone", f),
-            surfaceBand = needEnum(Band, s.surfaceBand, "socket surfaceBand", f),
-            mountSizeClass = needEnum(Size, s.mountSizeClass, "socket mountSizeClass", f),
-            mountRole = needEnum(Role, s.mountRole, "socket mountRole", f),
-            z = tonumber(s.z) or 0,
-            xFactor = tonumber(s.xFactor) or 0.5,
+            pairId = needEnum(Pair, sf:str("pairId"), "socket pairId", f),
+            zone = needEnum(Zone, sf:str("zone"), "socket zone", f),
+            surfaceBand = needEnum(Band, sf:str("surfaceBand"), "socket surfaceBand", f),
+            mountSizeClass = needEnum(Size, sf:str("mountSizeClass"), "socket mountSizeClass", f),
+            mountRole = needEnum(Role, sf:str("mountRole"), "socket mountRole", f),
+            z = sf:optNum("z") or 0,
+            xFactor = sf:optNum("xFactor") or 0.5,
         }
     end
+    local statsSub = f:sub("stats")
+    local capSub = f:sub("capacitor")
     Hulls:add({
         id = math.floor(id),
         name = name,
@@ -73,16 +74,24 @@ for _, entry in ipairs(file.hull --[[@as { sockets?: { pairId: string, zone: str
         role = f:optStr("role"),
         description = f:optStr("description") or "",
         item = assert(itemDef),
-        moduleSlots = math.floor(f:num("moduleSlots", 0)),
-        auxiliarySlots = entry.auxiliarySlots and math.floor(entry.auxiliarySlots) or nil,
-        keystoneSlots = entry.keystoneSlots and math.floor(entry.keystoneSlots) or nil,
-        cargoCapacity = entry.cargoCapacity and math.floor(entry.cargoCapacity) or nil,
-        bonuses = entry.bonuses,
-        lanceFrame = entry.lanceFrame == true or nil,
-        planetFrame = entry.planetFrame == true or nil,
+        moduleSlots = f:int("moduleSlots", 0),
+        auxiliarySlots = f:optInt("auxiliarySlots"),
+        keystoneSlots = f:optInt("keystoneSlots"),
+        cargoCapacity = f:optInt("cargoCapacity"),
+        bonuses = f:optNumMap("bonuses"),
+        lanceFrame = f:optBool("lanceFrame") or nil,
+        planetFrame = f:optBool("planetFrame") or nil,
         scale = f:num("scale", 0.001),
-        stats = entry.stats,
-        capacitor = entry.capacitor,
+        stats = {
+            maxHealth = statsSub:num("maxHealth"),
+            maxShield = statsSub:num("maxShield"),
+            shieldRegen = statsSub:num("shieldRegen"),
+            armor = statsSub:optNum("armor"),
+        },
+        capacitor = {
+            maxCharge = capSub:num("maxCharge"),
+            chargeRate = capSub:num("chargeRate"),
+        },
         sockets = sockets,
     })
 end

@@ -1,4 +1,5 @@
 local Toml = require("Shared.Data.Toml")
+local Fields = require("Shared.Data.Fields")
 require("Shared.Definitions.ItemDefs")
 local Items = require("Shared.Registries.Items")
 
@@ -135,7 +136,7 @@ end
 --- An item's name that must be there (checkItem).
 ---@param file string
 ---@param where string
----@param name string
+---@param name string|nil
 ---@return string
 local function needItem(file, where, name)
     return checkItem(file, where, name) or error(string.format("res/data/%s: %s names no item", file, where), 0)
@@ -229,27 +230,30 @@ end
 function ExplorationData.salvage()
     if salvageCache then return salvageCache end
     local file = "salvage.toml"
-    local raw = Toml.load(file)
-    local s = (raw.settings or {}) --[[@as { sites_per_system?: integer[], detect_range?: number, identify_range?: number, stream_range?: number, salvage_range?: number, cache_scan_range?: number, cache_scan_time?: number, scan_interval?: number, guard_spawn_range?: number, respawn_after?: number[], battle_chance?: number, battles_per_system?: integer, battle_lifetime?: number }]]
-    local p = (raw.pools or {}) --[[@as { modules?: string[], rare_modules?: string[] }]]
+    local raw = Fields.of(Toml.load(file), file)
+    local s = raw:optSub("settings")
+    local p = raw:optSub("pools")
 
     ---@param section string
-    ---@param list { item?: string, chance?: number, min?: number, max?: number, min_tier?: number, scale_by_tier?: boolean, tier_chance?: number }[]|nil
+    ---@param sec Fields|nil
     ---@return SalvageDropEntry[]
-    local function parseDrops(section, list)
+    local function parseDrops(section, sec)
         ---@type SalvageDropEntry[]
         local out = {}
+        local list = sec and sec:optSubList("drops", section .. ".drops") or nil
         for i, d in ipairs(list or {}) do
             local where = string.format("[%s].drops[%d]", section, i)
-            local itemName = needItem(file, where, d.item)
+            local itemName = needItem(file, where, d:optStr("item"))
+            local minVal = d:optNum("min") or 1
+            local maxVal = d:optNum("max") or minVal
             out[#out + 1] = {
                 item        = itemName,
-                chance      = tonumber(d.chance) or 1.0,
-                min         = math.floor(tonumber(d.min) or 1),
-                max         = math.floor(tonumber(d.max) or tonumber(d.min) or 1),
-                minTier     = math.floor(tonumber(d.min_tier) or 1),
-                scaleByTier = d.scale_by_tier == true,
-                tierChance  = tonumber(d.tier_chance) or 0,
+                chance      = d:optNum("chance") or 1.0,
+                min         = math.floor(minVal),
+                max         = math.floor(maxVal),
+                minTier     = math.floor(d:optNum("min_tier") or 1),
+                scaleByTier = d:optBool("scale_by_tier") == true,
+                tierChance  = d:optNum("tier_chance") or 0,
             }
         end
         return out
@@ -257,64 +261,64 @@ function ExplorationData.salvage()
 
     local archetypes = {} ---@type table<string, SalvageArchetype>
     local archetypeOrder = {} ---@type string[]
-    for key, a in pairs((raw.archetypes or {}) --[[@as table<string, { label?: string, tier?: integer, weight?: number, hostility_weight_scale?: number, min_hostility?: integer, max_hostility?: integer, loudness?: number, primary_scale?: number, secondary_scale?: number, wreck_style?: string, name_pool?: string, hulks?: integer[], caches?: integer[], charges?: integer[], guard_chance?: number, guard_count?: integer[], guard_roles?: string[], module_chance?: number, rare_module_chance?: number, bpc_chance?: number }>]]) do
+    for key, a in pairs(raw:optSubMap("archetypes") or {}) do
         local prefix = string.format("[archetypes.%s]", key)
-        local hostilityWeightScale = needNumber(file, prefix .. ".hostility_weight_scale", a.hostility_weight_scale, 0, nil)
-        local loudness = needNumber(file, prefix .. ".loudness", a.loudness, 0.01, 1.0)
-        local primaryScale = needNumber(file, prefix .. ".primary_scale", a.primary_scale, 0.001, nil)
-        local secondaryScale = needNumber(file, prefix .. ".secondary_scale", a.secondary_scale, 0.001, nil)
-        local wreckStyle = needEnum(file, prefix .. ".wreck_style", a.wreck_style, VALID_WRECK_STYLES)
-        local namePool = needEnum(file, prefix .. ".name_pool", a.name_pool, VALID_NAME_POOLS)
-        local guardRoles = needStringList(file, prefix .. ".guard_roles", a.guard_roles)
-        local rareModuleChance = needNumber(file, prefix .. ".rare_module_chance", a.rare_module_chance, 0.0, 1.0)
+        local hostilityWeightScale = needNumber(file, prefix .. ".hostility_weight_scale", a:optNum("hostility_weight_scale"), 0, nil)
+        local loudness = needNumber(file, prefix .. ".loudness", a:optNum("loudness"), 0.01, 1.0)
+        local primaryScale = needNumber(file, prefix .. ".primary_scale", a:optNum("primary_scale"), 0.001, nil)
+        local secondaryScale = needNumber(file, prefix .. ".secondary_scale", a:optNum("secondary_scale"), 0.001, nil)
+        local wreckStyle = needEnum(file, prefix .. ".wreck_style", a:optStr("wreck_style"), VALID_WRECK_STYLES)
+        local namePool = needEnum(file, prefix .. ".name_pool", a:optStr("name_pool"), VALID_NAME_POOLS)
+        local guardRoles = needStringList(file, prefix .. ".guard_roles", a:optStrList("guard_roles"))
+        local rareModuleChance = needNumber(file, prefix .. ".rare_module_chance", a:optNum("rare_module_chance"), 0.0, 1.0)
 
         archetypeOrder[#archetypeOrder + 1] = key
         archetypes[key] = {
             key                  = key,
-            label                = a.label or key,
-            tier                 = a.tier or 1,
-            weight               = a.weight or 1.0,
+            label                = a:optStr("label") or key,
+            tier                 = a:optInt("tier") or 1,
+            weight               = a:optNum("weight") or 1.0,
             hostilityWeightScale = hostilityWeightScale,
-            minHostility         = a.min_hostility or 0,
-            maxHostility         = a.max_hostility or 99,
+            minHostility         = a:optInt("min_hostility") or 0,
+            maxHostility         = a:optInt("max_hostility") or 99,
             loudness             = loudness,
             primaryScale         = primaryScale,
             secondaryScale       = secondaryScale,
             wreckStyle           = wreckStyle,
             namePool             = namePool,
-            hulks                = a.hulks or { 1, 2 },
-            caches               = a.caches or { 1, 1 },
-            charges              = a.charges or { 3, 5 },
-            guardChance          = a.guard_chance or 0.25,
-            guardCount           = a.guard_count or { 1, 2 },
+            hulks                = a:optIntList("hulks") or { 1, 2 },
+            caches               = a:optIntList("caches") or { 1, 1 },
+            charges              = a:optIntList("charges") or { 3, 5 },
+            guardChance          = a:optNum("guard_chance") or 0.25,
+            guardCount           = a:optIntList("guard_count") or { 1, 2 },
             guardRoles           = guardRoles,
-            moduleChance         = a.module_chance or 0.25,
+            moduleChance         = a:optNum("module_chance") or 0.25,
             rareModuleChance     = rareModuleChance,
-            bpcChance            = a.bpc_chance or 0.15,
+            bpcChance            = a:optNum("bpc_chance") or 0.15,
         }
     end
     table.sort(archetypeOrder)
 
     salvageCache = {
-        sitesPerSystem  = s.sites_per_system or { 3, 5 },
-        detectRange     = s.detect_range or 3.74e7,
-        identifyRange   = s.identify_range or 2.0e5,
-        streamRange     = s.stream_range or 1.5e5,
-        salvageRange    = s.salvage_range or 2.5,
-        cacheScanRange  = s.cache_scan_range or 0.8,
-        cacheScanTime   = s.cache_scan_time or 3.0,
-        scanInterval    = s.scan_interval or 0.35,
-        guardSpawnRange = s.guard_spawn_range or 1.2e4,
-        respawnAfter    = s.respawn_after or { 3600, 7200 },
-        battleChance    = s.battle_chance or 0.6,
-        battlesPerSystem = s.battles_per_system or 2,
-        battleLifetime  = s.battle_lifetime or 10800,
-        hulkDrops       = parseDrops("hulk_drops", type(raw.hulk_drops) == "table" and (raw.hulk_drops --[[@as { drops?: { item?: string, chance?: number, min?: number, max?: number, min_tier?: number, scale_by_tier?: boolean, tier_chance?: number }[] }]]).drops or nil),
-        cacheDrops      = parseDrops("cache_drops", type(raw.cache_drops) == "table" and (raw.cache_drops --[[@as { drops?: { item?: string, chance?: number, min?: number, max?: number, min_tier?: number, scale_by_tier?: boolean, tier_chance?: number }[] }]]).drops or nil),
-        archetypes      = archetypes,
-        archetypeOrder  = archetypeOrder,
-        modulePool      = checkItemList(file, "[pools].modules", p.modules),
-        rareModulePool  = checkItemList(file, "[pools].rare_modules", p.rare_modules),
+        sitesPerSystem   = (s and s:optIntList("sites_per_system")) or { 3, 5 },
+        detectRange      = (s and s:optNum("detect_range")) or 3.74e7,
+        identifyRange    = (s and s:optNum("identify_range")) or 2.0e5,
+        streamRange      = (s and s:optNum("stream_range")) or 1.5e5,
+        salvageRange     = (s and s:optNum("salvage_range")) or 2.5,
+        cacheScanRange   = (s and s:optNum("cache_scan_range")) or 0.8,
+        cacheScanTime    = (s and s:optNum("cache_scan_time")) or 3.0,
+        scanInterval     = (s and s:optNum("scan_interval")) or 0.35,
+        guardSpawnRange  = (s and s:optNum("guard_spawn_range")) or 1.2e4,
+        respawnAfter     = (s and s:optNumList("respawn_after")) or { 3600, 7200 },
+        battleChance     = (s and s:optNum("battle_chance")) or 0.6,
+        battlesPerSystem = (s and s:optInt("battles_per_system")) or 2,
+        battleLifetime   = (s and s:optNum("battle_lifetime")) or 10800,
+        hulkDrops        = parseDrops("hulk_drops", raw:optSub("hulk_drops")),
+        cacheDrops       = parseDrops("cache_drops", raw:optSub("cache_drops")),
+        archetypes       = archetypes,
+        archetypeOrder   = archetypeOrder,
+        modulePool       = checkItemList(file, "[pools].modules", p and p:optStrList("modules") or nil),
+        rareModulePool   = checkItemList(file, "[pools].rare_modules", p and p:optStrList("rare_modules") or nil),
     }
     return salvageCache
 end
@@ -324,56 +328,58 @@ end
 function ExplorationData.zones()
     if zonesCache then return zonesCache end
     local file = "zones.toml"
-    local raw = Toml.load(file)
-    local s = (raw.settings or {}) --[[@as { detect_range?: number, identify_range?: number, stream_range?: number, scan_interval?: number, respawn_after?: number[] }]]
-    local g = (raw.gas or {}) --[[@as { per_system?: integer[], radius?: number[], capacity?: number[], move_speed_bonus?: number, types?: { name?: string, item?: string, secondary?: string, color?: number[], accent?: number[], weight?: number, min_hostility?: integer, max_hostility?: integer }[] }]]
-    local r = (raw.radiation or {}) --[[@as { per_system?: integer[], radius?: number[], core_radius?: number, capacity?: number[], max_yield_mult?: number, safe_heat?: number, shield_drain?: number, hull_burn?: number, types?: { name?: string, item?: string, secondary?: string, color?: number[], accent?: number[], weight?: number, min_hostility?: integer, max_hostility?: integer }[] }]]
+    local raw = Fields.of(Toml.load(file), file)
+    local s = raw:optSub("settings")
+    local g = raw:optSub("gas")
+    local r = raw:optSub("radiation")
 
     ---@param section string
-    ---@param list { name?: string, item?: string, secondary?: string, color?: number[], accent?: number[], weight?: number, min_hostility?: integer, max_hostility?: integer }[]|nil the TOML's types
+    ---@param sec Fields|nil
     ---@return ZoneType[]
-    local function parseTypes(section, list)
+    local function parseTypes(section, sec)
         ---@type ZoneType[]
         local out = {}
+        local list = sec and sec:optSubList("types", section .. ".types") or nil
         for i, t in ipairs(list or {}) do
             local where = string.format("[%s.types][%d]", section, i)
+            local secondary = t:optRawStr("secondary")
             out[#out + 1] = {
-                name         = t.name or ("Zone " .. i),
-                item         = checkItem(file, where .. ".item", t.item),
-                secondary    = t.secondary and checkItem(file, where .. ".secondary", t.secondary) or nil,
-                color        = t.color or { 0.5, 0.8, 1.0 },
-                accent       = t.accent,
-                weight       = t.weight or 1.0,
-                minHostility = t.min_hostility or 0,
-                maxHostility = t.max_hostility or 99,
+                name         = t:optStr("name") or ("Zone " .. i),
+                item         = checkItem(file, where .. ".item", t:optRawStr("item")),
+                secondary    = secondary and checkItem(file, where .. ".secondary", secondary) or nil,
+                color        = t:optNumList("color") or { 0.5, 0.8, 1.0 },
+                accent       = t:optNumList("accent"),
+                weight       = t:optNum("weight") or 1.0,
+                minHostility = t:optInt("min_hostility") or 0,
+                maxHostility = t:optInt("max_hostility") or 99,
             }
         end
         return out
     end
 
     zonesCache = {
-        detectRange   = s.detect_range or 3.74e7,
-        identifyRange = s.identify_range or 2.5e5,
-        streamRange   = s.stream_range or 1.8e5,
-        scanInterval  = s.scan_interval or 0.35,
-        respawnAfter  = s.respawn_after or { 2400, 5400 },
+        detectRange   = (s and s:optNum("detect_range")) or 3.74e7,
+        identifyRange = (s and s:optNum("identify_range")) or 2.5e5,
+        streamRange   = (s and s:optNum("stream_range")) or 1.8e5,
+        scanInterval  = (s and s:optNum("scan_interval")) or 0.35,
+        respawnAfter  = (s and s:optNumList("respawn_after")) or { 2400, 5400 },
         gas = {
-            perSystem      = g.per_system or { 2, 4 },
-            radius         = g.radius or { 1.8, 3.2 },
-            capacity       = g.capacity or { 60, 140 },
-            moveSpeedBonus = g.move_speed_bonus or 0.45,
-            types          = parseTypes("gas", g.types),
+            perSystem      = (g and g:optIntList("per_system")) or { 2, 4 },
+            radius         = (g and g:optNumList("radius")) or { 1.8, 3.2 },
+            capacity       = (g and g:optIntList("capacity")) or { 60, 140 },
+            moveSpeedBonus = (g and g:optNum("move_speed_bonus")) or 0.45,
+            types          = parseTypes("gas", g),
         },
         radiation = {
-            perSystem    = r.per_system or { 1, 2 },
-            radius       = r.radius or { 2.4, 3.8 },
-            coreRadius   = r.core_radius or 0.55,
-            capacity     = r.capacity or { 35, 80 },
-            maxYieldMult = r.max_yield_mult or 2.6,
-            safeHeat     = r.safe_heat or 0.45,
-            shieldDrain  = r.shield_drain or 14.0,
-            hullBurn     = r.hull_burn or 5.0,
-            types        = parseTypes("radiation", r.types),
+            perSystem    = (r and r:optIntList("per_system")) or { 1, 2 },
+            radius       = (r and r:optNumList("radius")) or { 2.4, 3.8 },
+            coreRadius   = (r and r:optNum("core_radius")) or 0.55,
+            capacity     = (r and r:optIntList("capacity")) or { 35, 80 },
+            maxYieldMult = (r and r:optNum("max_yield_mult")) or 2.6,
+            safeHeat     = (r and r:optNum("safe_heat")) or 0.45,
+            shieldDrain  = (r and r:optNum("shield_drain")) or 14.0,
+            hullBurn     = (r and r:optNum("hull_burn")) or 5.0,
+            types        = parseTypes("radiation", r),
         },
     }
     return zonesCache
