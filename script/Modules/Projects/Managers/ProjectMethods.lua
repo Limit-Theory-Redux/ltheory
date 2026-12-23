@@ -21,7 +21,8 @@ local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
 ---**HireSecurity** (Secure), **HireGuards** (Guard), **HireEscort** (Escort): a security contract on
 ---the job board (a patrol at a station, a sweep or a defense at a hotspot, an escort of a ship), its
 ---pay a job out of the escrow at most what the escrow holds for its slots (`Security`). **Bounty**
----(Destroy): the escrow goes to whoever destroys the target, when the captains `takers` allows.
+---(Destroy): once the target is destroyed, the escrow is split among the ships that hit it in its last
+---minute, by the damage each did, as far as the captains `takers` allows.
 ---@class ProjectMethods
 local ProjectMethods = {}
 
@@ -413,22 +414,45 @@ local Methods = {
             data.contract = { kind = "bounty", entity = data.target.entity, payout = data.escrow }
             data.note = string.format("bounty, %d", data.escrow)
         end,
-        -- The target is gone: whoever hit it last is paid, when it may take the bounty.
+        -- The target is gone: the bounty is split by the damage each ship that may take it did in the
+        -- last `shareS` (`SecurityProjectSystem:sharesOf`); an offender's bounty is claimed in the books.
         done = function(project, data)
             local SecurityProjectSystem = require("Modules.Projects.Systems.SecurityProjectSystem")
-            local killer = Registry:alive(SecurityProjectSystem:lastHitOn(data.target.entity))
-            if not killer or not ProjectMethods.mayTake(data, killer) then return end
-            local paid = ProjectManager:pay(project, killer, data.escrow, "bounty")
-            if paid > 0 then
-                local PeopleManager = require("Modules.People.Managers.PeopleManager")
-                local agent = PeopleManager:commandOf(killer, Economy.EconomyAgent)
-                if agent then
-                    agent:addEarnings("bounty", paid)
-                    PeopleManager:reportEarnings(killer, "bounty", paid)
+            local hunters, total = {}, 0
+            for _, share in ipairs(SecurityProjectSystem:sharesOf(data.target.entity)) do
+                local ship = Registry:alive(share.id)
+                if ship and ProjectMethods.mayTake(data, ship) then
+                    hunters[#hunters + 1] = { ship = ship, damage = share.damage }
+                    total = total + share.damage
                 end
-                data.note = string.format("bounty paid to %s", tostring(killer))
-                Log.Debug("[Projects] bounty of %d paid to %s", paid, tostring(killer))
             end
+            if data.target.offender then
+                require("Modules.Factions.Systems.LawSystem"):claim(data.target.offender, data.target.realm)
+            end
+            if total <= 0 then return end
+            local escrow, names = data.escrow, {}
+            for i, hunter in ipairs(hunters) do
+                -- The last takes what rounding left.
+                local amount = i == #hunters and data.escrow or math.floor(escrow * hunter.damage / total)
+                local paid = ProjectManager:pay(project, hunter.ship, amount, "bounty")
+                if paid > 0 then
+                    local PeopleManager = require("Modules.People.Managers.PeopleManager")
+                    local agent = PeopleManager:commandOf(hunter.ship, Economy.EconomyAgent)
+                    if agent then
+                        agent:addEarnings("bounty", paid)
+                        PeopleManager:reportEarnings(hunter.ship, "bounty", paid)
+                    end
+                    local Reputation = require("Modules.Factions.Managers.Reputation")
+                    if Reputation:isPlayers(hunter.ship) then
+                        require("Modules.Player.Managers.PlayerFaction"):notify("bounty", "BOUNTY",
+                            string.format("%d credits", paid), string.format("Your share of the bounty on %s: %d %% of the damage.",
+                                tostring(data.target.name or "the target"), math.floor(100 * hunter.damage / total + 0.5)))
+                    end
+                    names[#names + 1] = string.format("%s %d", tostring(hunter.ship), paid)
+                end
+            end
+            data.note = "bounty paid: " .. table.concat(names, ", ")
+            Log.Debug("[Projects] bounty of %d split: %s", escrow, table.concat(names, ", "))
         end,
     },
     -- Supply: the owner's station makes the item and the owner's own ships carry it, paid the fee a

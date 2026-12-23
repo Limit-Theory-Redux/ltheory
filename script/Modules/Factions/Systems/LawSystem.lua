@@ -73,6 +73,8 @@ function LawSystem:clear()
     self.localLedger = LawLedger.new()
     ---@type table<integer, integer> Station id -> the root attacker that hit it last
     self.lastHitBy = {}
+    ---@type table<string, integer> Ledger key (`LawLedger.key`) -> the ship of the offender's last reported offence here
+    self.lastShipOf = {}
     -- The realms hunting the player, by key (to tell a new one), and what the HUD says of them.
     self.huntedBy = {}
     ---@type string|nil
@@ -324,6 +326,7 @@ function LawSystem:commit(offence)
     local law = self:lawOfRealm(offence.realm)
     local row, standing = LawLedger.record(ledger, law, offence)
     if not row then return end
+    if offence.ship then self.lastShipOf[LawLedger.key(offence.owner, offence.realm)] = offence.ship end
     local model = liveHistory():model()
     if offence.owner == "player" and model and type(offence.realm) == "number" and model.factions[offence.realm] then
         local player = model.player
@@ -372,6 +375,98 @@ end
 
 -- The response ----------------------------------------------------------------------------------------
 
+---Every row of an offender's, in both books (the history's first).
+---@param owner string|nil Nil: every offender's
+---@return LawRow[]
+function LawSystem:rowsOf(owner)
+    local rows, seen = {}, {}
+    for _, ledger in ipairs({ self:historyLedger() or false, self.localLedger }) do
+        if ledger then
+            for key, row in pairs(ledger.rows) do
+                if (owner == nil or row.owner == owner) and not seen[key] then
+                    seen[key] = true
+                    rows[#rows + 1] = row
+                end
+            end
+        end
+    end
+    return rows
+end
+
+---The live faction entry (`SpawnerSystem`) of a realm's key here: its faction and its leader, who holds
+---its credits; nil when it is not here.
+---@param realm integer|string
+---@return SpawnedFaction|nil
+function LawSystem:realmEntry(realm)
+    local entity = self:realmEntity(realm)
+    if not entity then return nil end
+    for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").factions or {}) do
+        if entry.entity == entity or (Registry:hasEntity(entry.entity) and entry.entity.id == entity.id) then return entry end
+    end
+    return nil
+end
+
+---@class LawWanted
+---@field owner string The offender's key
+---@field realm integer|string The realm's key
+---@field bounty number
+---@field payer Entity The realm's leader, who funds the bounty
+---@field ship Entity The ship the offender flies here
+---@field name string|nil The ship's name
+
+---The offenders the realms here want, each with the ship it flies here: the player's own, or the
+---ship of its last offence here. For the bounties on them (`SecurityProjectSystem`). Sorted by key.
+---@return LawWanted[]
+function LawSystem:wantedHere()
+    local list = {}
+    local playerShip = require("Modules.Player.Managers.PlayerManager"):getShip()
+    for _, row in ipairs(self:rowsOf(nil)) do
+        local status = LawLedger.status(row, self:lawOfRealm(row.realm))
+        if status == "wanted" or status == "hunted" then
+            local entry = self:realmEntry(row.realm)
+            local ship
+            if row.owner == "player" then
+                ship = playerShip and Registry:alive(playerShip.id)
+            else
+                ship = Registry:alive(self.lastShipOf[LawLedger.key(row.owner, row.realm)])
+            end
+            if entry and entry.leader and Registry:hasEntity(entry.leader) and ship then
+                local name = ship:get(NameComponent)
+                list[#list + 1] = { owner = row.owner, realm = row.realm, bounty = row.bounty, payer = entry.leader,
+                    ship = ship, name = name and name:getName() or nil }
+            end
+        end
+    end
+    table.sort(list, function(a, b) return LawLedger.key(a.owner, a.realm) < LawLedger.key(b.owner, b.realm) end)
+    return list
+end
+
+---Ends an offender's bounty in a realm unpaid (`LawLedger.forgive`), in whichever books keep it, and
+---hunts again: `why` "claimed" (its ship destroyed for it) or "given up" (by the realm, `HunterSystem`).
+---The bounty it ended.
+---@param owner string
+---@param realm integer|string
+---@param why string
+---@return number
+function LawSystem:forgive(owner, realm, why)
+    local ledger = self:historyLedger()
+    if not (ledger and LawLedger.row(ledger, owner, realm)) then ledger = self.localLedger end
+    local bounty = LawLedger.forgive(ledger, owner, realm)
+    if bounty > 0 then
+        Log.Info("[Law] the bounty of %d on %s in %s was %s", math.floor(bounty), owner, tostring(realm), why)
+        self:refreshHunts()
+    end
+    return bounty
+end
+
+---An offender's bounty was claimed: its ship was destroyed for it.
+---@param owner string
+---@param realm integer|string
+---@return number bounty
+function LawSystem:claim(owner, realm)
+    return self:forgive(owner, realm, "claimed")
+end
+
 ---The live faction of a realm's key, when it is here.
 ---@param realm integer|string
 ---@return Entity|nil
@@ -379,7 +474,12 @@ function LawSystem:realmEntity(realm)
     local id = type(realm) == "string" and tonumber(realm:match("^live:(%d+)$"))
     if id then return Registry:alive(id) end
     local live = liveHistory().liveOf[realm]
-    return live and live.entity and Registry:alive(live.entity.id) or nil
+    if live and live.entity and Registry:alive(live.entity.id) then return Registry:alive(live.entity.id) end
+    -- A realm here only as a visitor (its hunters, a war front's enemy).
+    for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").factions or {}) do
+        if entry.history == realm and Registry:hasEntity(entry.entity) then return entry.entity end
+    end
+    return nil
 end
 
 ---A realm's name: its live faction's, else the history's.
