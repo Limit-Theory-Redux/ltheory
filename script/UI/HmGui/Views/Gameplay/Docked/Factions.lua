@@ -1,7 +1,8 @@
 -- The Factions screen of the docked station screens (doc/script/docked-screens.md):
 -- - **Factions**, as realms: each liege with its sub-factions under it and their loyalty, each with
 --   its kind, its stations, ships and colonies here, what it governs (the system, planets) and its levy,
---   how it stands toward the player (or the player's faction) and whom it is at war with;
+--   how it stands toward the player (or the player's faction), the player's standing with its realm and
+--   their legal status there (`Reputation`, doc/script/law.md), and whom it is at war with;
 -- - **Your faction**: the charter (its fee, the governor here and its levy) or, once chartered, its
 --   liege, loyalty, the levy paid and the standing toward the liege, and independence with what it
 --   would bring;
@@ -22,6 +23,7 @@ local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
+local Reputation = require("Modules.Factions.Managers.Reputation")
 
 local C = Style.Color
 local F = Style.Font
@@ -29,10 +31,12 @@ local F = Style.Font
 local FactionsScreen = {}
 
 -- The list's columns' widths; the faction's own column takes the rest.
-local W = { stations = 70, ships = 60, colonies = 100, gap = 20, governs = 160, toward = 110, war = 220 }
+local W = { stations = 70, ships = 60, colonies = 100, gap = 20, governs = 160, toward = 110, standing = 130,
+    war = 180 }
 local COLUMNS = { { "Faction", nil }, { "Stations", W.stations, AlignHorizontal.Right },
     { "Ships", W.ships, AlignHorizontal.Right }, { "Colonies", W.colonies, AlignHorizontal.Right }, { "", W.gap },
-    { "Governs", W.governs }, { "Toward you", W.toward, AlignHorizontal.Center }, { "At war with", W.war } }
+    { "Governs", W.governs }, { "Toward you", W.toward, AlignHorizontal.Center }, { "Your standing", W.standing },
+    { "At war with", W.war } }
 -- The rows' heights (without their rules), and the most colonies shown before the wheel scrolls them.
 local FACTION_H, COLONY_H, RELATION_H = 52, 66, 48
 local COLONY_ROWS = 3
@@ -190,6 +194,27 @@ local function standingChip(faction, own)
     end
 end
 
+---The player's standing with a faction's realm (its level; a dash for a realm the history doesn't
+---know) over their legal status there, when it is one: a fine or a bounty.
+---@param faction Entity
+local function standingCell(faction)
+    local level, value, history = Reputation:levelAt(faction)
+    local status, row = Reputation:statusAt(faction)
+    local color = C.Ink2
+    if level.name == "Hostile" or level.name == "Unfriendly" then color = C.DownInk
+    elseif level.name == "Friendly" or level.name == "Allied" then color = C.Up end
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(W.standing)
+    Gui:setSpacing(2)
+    Style.text(history and string.format("%s %+.2f", level.name, value) or "—", 12, color, F.Regular)
+    if status == "fined" then
+        Style.text(string.format("fined %d", row.fine), 11, C.Warn, F.Regular)
+    elseif status == "wanted" or status == "hunted" then
+        Style.text(string.format("%s %d", status, math.floor(row.bounty)), 11, C.DownInk, F.Regular)
+    end
+    Gui:endContainer()
+end
+
 ---A faction's own column: its colour, name and kind (and its liege when that isn't here), and its
 ---loyalty when sworn, indented under its liege. It takes what the other columns leave and asks for no
 ---width (see `Style.rect`), so a long name is cut at its edge rather than widening the list.
@@ -255,7 +280,7 @@ local function governsText(faction, governs)
 end
 
 ---A faction's row in the list: its own column, then its stations, ships and colonies here, what it
----governs, how it stands toward the player and whom it is at war with.
+---governs, how it stands toward the player, the player's standing there and whom it is at war with.
 ---@param faction Entity
 ---@param depth integer
 ---@param facts { all: Entity[], own: Entity|nil, stations: table, ships: table, settled: table, governs: table }
@@ -278,6 +303,7 @@ local function factionRow(faction, depth, facts)
     standingChip(faction, facts.own)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
+    standingCell(faction)
     local enemies = enemiesText(faction, facts.all)
     Style.cell(enemies or "no one", W.war, 13, enemies and C.Ink2 or C.Ink3, F.Regular)
     Gui:endContainer()
