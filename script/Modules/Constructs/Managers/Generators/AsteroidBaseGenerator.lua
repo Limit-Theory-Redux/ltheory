@@ -14,6 +14,8 @@
 -- the scale of its rock's radius, as a rock is.
 
 local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
+local Geometry = require("Modules.Constructs.Managers.Generators.AsteroidBaseGeometry")
+local AsteroidBaseMeshes = require("Modules.Constructs.Managers.Generators.AsteroidBaseMeshes")
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local BaseModules = require("Shared.Generation.Hulls.BaseModules")
 local BerthClamp = require("Shared.Generation.Hulls.BerthClamp")
@@ -85,172 +87,17 @@ local GATE = 0.35
 -- The curve a ship glides along is checked at most this far apart (in the throat's radius), and with how
 -- much room to spare round a ship (a share of its radius), round a docked ship and between berths.
 local CHECK_STEP, ROOM, SPACING = 0.25, 0.08, 0.15
--- The directions round a berth's place that its clearance is checked along (a Fibonacci spiral).
-local CHECK_RAYS = 26
 -- A clamp (`BerthClamp`): how far it swings open from the ship (radians), and how near a ship its pad
 -- stops (a share of the berth's ship radius).
 local CLAMP_OPEN, CLAMP_REACH = math.rad(65), 0.85
 
 local function streamOf(seed, stage) return RNG.Create(seed * 8 + stage) end
 
--- Vectors {x, y, z} -------------------------------------------------------------------------------------
-
-local function add(a, b) return { a[1] + b[1], a[2] + b[2], a[3] + b[3] } end
-local function sub(a, b) return { a[1] - b[1], a[2] - b[2], a[3] - b[3] } end
-local function mul(a, k) return { a[1] * k, a[2] * k, a[3] * k } end
-local function dot(a, b) return a[1] * b[1] + a[2] * b[2] + a[3] * b[3] end
-local function cross(a, b)
-    return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] }
-end
-local function len(a) return math.sqrt(dot(a, a)) end
-local function norm(a)
-    local l = len(a)
-    if l < 1e-12 then return { 0, 0, 1 } end
-    return { a[1] / l, a[2] / l, a[3] / l }
-end
----a + b * k
-local function madd(a, b, k) return { a[1] + b[1] * k, a[2] + b[2] * k, a[3] + b[3] * k } end
-
----Two unit directions across the unit `n`, turned `spin` round it.
-local function across(n, spin)
-    local ref = math.abs(n[3]) < 0.9 and { 0, 0, 1 } or { 1, 0, 0 }
-    local u = norm(cross(ref, n))
-    local v = cross(n, u)
-    if spin and spin ~= 0 then
-        local c, s = math.cos(spin), math.sin(spin)
-        u, v = add(mul(u, c), mul(v, s)), add(mul(u, -s), mul(v, c))
-    end
-    return u, v
-end
-
----v turned by the quaternion q {x, y, z, w}.
-local function rotate(q, v)
-    local ux, uy, uz, w = q[1], q[2], q[3], q[4]
-    local x, y, z = v[1], v[2], v[3]
-    local tx, ty, tz = 2 * (uy * z - uz * y), 2 * (uz * x - ux * z), 2 * (ux * y - uy * x)
-    return { x + w * tx + (uy * tz - uz * ty), y + w * ty + (uz * tx - ux * tz), z + w * tz + (ux * ty - uy * tx) }
-end
-
----How far p is from the segment a..b.
-local function segmentDistance(p, a, b)
-    local ab, ap = sub(b, a), sub(p, a)
-    local l2 = dot(ab, ab)
-    local t = l2 > 1e-12 and math.max(0, math.min(1, dot(ap, ab) / l2)) or 0
-    return len(sub(p, madd(a, ab, t)))
-end
-
-local function v3(a) return Vec3f(a[1], a[2], a[3]) end
-
----How far from `o` along the unit `d` the trimesh `body` is first met, within `reach`; nil when not.
-local function cast(body, o, d, reach)
-    local t = body:castLocalRay(v3(o), Vec3f(d[1] * reach, d[2] * reach, d[3] * reach), 1)
-    if t < 0 then return nil end
-    return t * reach
-end
-
----Whether the segment a..b meets the trimesh `body`.
-local function blocked(body, a, b)
-    local d = sub(b, a)
-    local l = len(d)
-    if l < 1e-9 then return false end
-    return body:castLocalRay(v3(a), v3(d), 1) >= 0
-end
-
--- Directions spread over the sphere (a Fibonacci spiral), for a clear sphere's rays.
-local SPHERE = {}
-do
-    local n, golden = 14, math.pi * (3 - math.sqrt(5))
-    for i = 0, n - 1 do
-        local y = 1 - 2 * (i + 0.5) / n
-        local r = math.sqrt(1 - y * y)
-        SPHERE[#SPHERE + 1] = { math.cos(golden * i) * r, y, math.sin(golden * i) * r }
-    end
-end
-
----Whether nothing of `body` is within `r` of p (rays out over the sphere).
-local function clearSphere(body, p, r)
-    for _, d in ipairs(SPHERE) do
-        if cast(body, p, d, r) then return false end
-    end
-    return true
-end
-
--- The finer spread of directions a glide's clearance is checked along.
-local CHECK_DIRS = {}
-do
-    local golden = math.pi * (3 - math.sqrt(5))
-    for i = 0, CHECK_RAYS - 1 do
-        local y = 1 - 2 * (i + 0.5) / CHECK_RAYS
-        local r = math.sqrt(1 - y * y)
-        CHECK_DIRS[#CHECK_DIRS + 1] = { math.cos(golden * i) * r, y, math.sin(golden * i) * r }
-    end
-end
-
----Whether nothing of any of `bodies` is within `r` of p (the finer spread of rays).
-local function roomAt(bodies, p, r)
-    for _, body in ipairs(bodies) do
-        for _, d in ipairs(CHECK_DIRS) do
-            if cast(body, p, d, r) then return false end
-        end
-    end
-    return true
-end
-
--- Builders --------------------------------------------------------------------------------------------
-
----The box of a builder's vertices: {min, max}.
-local function boxOf(builder)
-    local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
-    for _, v in ipairs(builder.vertices) do
-        for k = 1, 3 do
-            lo[k], hi[k] = math.min(lo[k], v[k]), math.max(hi[k], v[k])
-        end
-    end
-    return { min = lo, max = hi }
-end
-
----A frame to put what a builder built into the base's: `origin` plus its x, y, z along `e1`, `e2`, `e3`,
----scaled by `s` (`scale`), after moving it by `-shift`.
-local function frameOf(origin, e1, e2, e3, s, shift)
-    shift = shift or { 0, 0, 0 }
-    local function point(p)
-        local x, y, z = (p[1] - shift[1]) * s, (p[2] - shift[2]) * s, (p[3] - shift[3]) * s
-        return { origin[1] + e1[1] * x + e2[1] * y + e3[1] * z, origin[2] + e1[2] * x + e2[2] * y + e3[2] * z,
-            origin[3] + e1[3] * x + e2[3] * y + e3[3] * z }
-    end
-    local function dir(d)
-        return { e1[1] * d[1] + e2[1] * d[2] + e3[1] * d[3], e1[2] * d[1] + e2[2] * d[2] + e3[2] * d[3],
-            e1[3] * d[1] + e2[3] * d[2] + e3[3] * d[3] }
-    end
-    return { point = point, dir = dir, scale = s }
-end
-
----Adds what `from` built into `into` through the frame `f` (`frameOf`): its vertices, faces, moving
----parts and ports.
-local function merge(into, from, f)
-    local base = #into.vertices
-    local partBase = #into.parts
-    for _, v in ipairs(from.vertices) do
-        local p = f.point(v)
-        into.vertices[#into.vertices + 1] = { p[1], p[2], p[3], v[4], v[5], v[6] and v[6] + partBase or nil }
-    end
-    for _, t in ipairs(from.tris) do
-        into.tris[#into.tris + 1] = { t[1] + base, t[2] + base, t[3] + base }
-    end
-    for _, part in ipairs(from.parts) do
-        local info = part.info
-        if info.slide then
-            info = {}
-            for k, v in pairs(part.info) do info[k] = v end
-            info.slide = info.slide * f.scale
-        end
-        into.parts[#into.parts + 1] = { pivot = f.point(part.pivot), axis = norm(f.dir(part.axis)), info = info }
-    end
-    for _, p in ipairs(from.ports) do
-        local at, d = f.point(p), norm(f.dir({ p[4], p[5], p[6] }))
-        into.ports[#into.ports + 1] = { at[1], at[2], at[3], d[1], d[2], d[3] }
-    end
-end
+local add, sub, mul, dot, cross = Geometry.add, Geometry.sub, Geometry.mul, Geometry.dot, Geometry.cross
+local len, norm, madd, across, rotate = Geometry.len, Geometry.norm, Geometry.madd, Geometry.across, Geometry.rotate
+local segmentDistance, cast, blocked = Geometry.segmentDistance, Geometry.cast, Geometry.blocked
+local clearSphere, roomAt, boxOf, frameOf = Geometry.clearSphere, Geometry.roomAt, Geometry.boxOf, Geometry.frameOf
+local merge, SPHERE = Geometry.merge, Geometry.SPHERE
 
 -- Host ------------------------------------------------------------------------------------------------
 
@@ -1324,75 +1171,12 @@ function AsteroidBaseGenerator:hostLods(base)
     return made.lods
 end
 
----A station generation's hull material grimed by `grime` (0..1): its paint and accent darker, fewer of
----its windows lit, weathered at least as much; the generation itself when there is nothing to grime.
-local function grimed(generation, grime)
-    if not (generation and generation.material) or not grime or grime <= 0 then return generation end
-    local g = {}
-    for k, v in pairs(generation) do g[k] = v end
-    local material = {}
-    for k, v in pairs(generation.material) do material[k] = { v[1], v[2], v[3], v[4] } end
-    local dim = 1 - grime
-    for _, key in ipairs({ "hullColor", "accentColor" }) do
-        local c = material[key]
-        if c then c[1], c[2], c[3] = c[1] * dim, c[2] * dim, c[3] * dim end
-    end
-    if material.windows then material.windows[2] = material.windows[2] * dim end
-    if material.features then material.features[3] = math.max(material.features[3], grime) end
-    g.material = material
-    return g
-end
-
----The meshes a base is drawn with: its rock at `lod` (the finest by default) in the asteroid material
----and its ore, its kit in its style's hull material grimed as its look has it (occlusion and albedo set
----once), and its moving parts' meshes, each with its part; and the wear its kit is drawn with
----(`HullMaterials.setWear` on the entity that draws it). In a task, it yields between its meshes.
+---The meshes a base is drawn with (`AsteroidBaseMeshes.of`), its rock at `lod` (the finest by default).
 ---@param base AsteroidBase
 ---@param lod integer|nil
----@return table { host = MeshWithMaterial, kit = MeshWithMaterial|nil, parts = { {mesh, material, part} },
----wear = {age, upkeep}|nil }
+---@return table
 function AsteroidBaseGenerator:meshes(base, lod)
-    local Materials = require("Shared.Registries.Materials")
-    local AsteroidOre = require("Modules.CelestialObjects.Systems.AsteroidOre")
-    local HullMaterials = require("Shared.Helpers.HullMaterials")
-    local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
-    local out = { parts = {}, wear = base.look and base.look.wear }
-    local host = base.host
-    if not host then return out end
-    local rock = Materials.AsteroidProc:instance()
-    AsteroidProcMesh.writeSurface(rock:params(), host.spec)
-    local ore, richness = AsteroidOre.forComposition(host.seed, host.spec.composition)
-    AsteroidOre.writeMaterial(rock, ore, richness, AsteroidOre.veinsFor(host.spec, host.xform))
-    rock:commit()
-    pause()
-    out.host = { mesh = self:hostLods(base)[lod or 1], material = rock }
-    local kit = base.kit
-    if kit and kit.mesh then
-        if not kit.prepared then
-            -- Occlusion over about a module's girth: a longer reach would darken a module by its neighbours.
-            local reach = base.kitUnitM / base.hostRadiusM * 1.5
-            -- A grimed kit is darker all over, its paint and its bare metal.
-            local albedo = 0.15 * (1 - 0.85 * (base.look and base.look.grime or 0))
-            for _, mesh in ipairs({ kit.mesh, kit.shape }) do
-                GenUtil.ComputeAO(mesh, reach)
-                HullMaterials.scaleAlbedo(mesh, albedo)
-                pause()
-            end
-            for _, part in ipairs(kit.parts) do
-                GenUtil.ComputeAO(part.mesh, reach)
-                HullMaterials.scaleAlbedo(part.mesh, albedo)
-                pause()
-            end
-            kit.prepared = true
-        end
-        local material = HullMaterials.of(base.seed, grimed(kit.generation, base.look and base.look.grime))
-            or Materials.Metal:instance()
-        out.kit = { mesh = kit.mesh, material = material }
-        out.shape = kit.shape
-        for _, part in ipairs(kit.parts) do out.parts[#out.parts + 1] = { mesh = part.mesh, material = material,
-            part = part } end
-    end
-    return out
+    return AsteroidBaseMeshes.of(base, self:hostLods(base)[lod or 1])
 end
 
 return AsteroidBaseGenerator()
