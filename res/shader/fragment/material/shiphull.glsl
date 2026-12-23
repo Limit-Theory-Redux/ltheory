@@ -580,8 +580,13 @@ void main() {
     else if (fit == 2.0) diff *= mix(1.25, 0.8, pale);
     else if (fit == 3.0) { diff *= vec3(0.24, 0.28, 0.36); gloss = 0.35; }
     else if (fit == 4.0) { diff *= 0.09; gloss = 0.9; }
-    // Dust and worn paint are lighter than black: only dark panels and recesses are darker than they are.
-    if (fit < 4.0) diff = max(diff, fit == 3.0 ? vec3(0.034, 0.034, 0.036) : vec3(0.062, 0.059, 0.055));
+    // Dust and worn paint are lighter than black: dust lies on what is darker than it is, and leaves a paint its hue
+    // (raising each channel by itself would turn an orange pink).
+    if (fit < 4.0) {
+      vec3 dust = fit == 3.0 ? vec3(0.034, 0.034, 0.036) : vec3(0.062, 0.059, 0.055);
+      vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+      diff += dust * max(0.0, 1.0 - dot(diff, luma) / dot(dust, luma));
+    }
   }
 
   // Inlays: panels in the accent colour, worn like the paint.
