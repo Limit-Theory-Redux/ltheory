@@ -5,7 +5,8 @@ local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local Salvage = require("Modules.Salvage.Components")
 local Presence = require("Modules.Presence")
-local HullCutter = require("Shared.Generation.Hulls.HullCutter")
+local HullJobs = require("Shared.Generation.Hulls.HullJobs")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 ---Debris fields: the pieces a hull broke into (its own mesh cut up, `HullCutter`), flung out from
 ---where it broke and slowing as they spread (each piece's way out decays at `SPREAD_DRAG`), tumbling
@@ -66,6 +67,26 @@ function DebrisFieldSystem:registerEvents()
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
+---The pieces of a hull of `body`'s size that breaks up by `seed` (in a task cut on a worker, `HullJobs`).
+---@param body RigidBody
+---@param mesh Mesh
+---@param seed integer
+---@return HullPiece[]
+local function piecesOf(body, mesh, seed)
+    local metres = body:getBoundingRadius() / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
+    return HullJobs.cut(mesh, math.min(PIECES_MAX, PIECES_MIN + math.floor(metres / PIECES_PER_M)), seed % 4)
+end
+
+---Cuts a hull that is about to break up (`breakUp` with the same `seed`) while the frames go on: a hull holds too
+---many triangles to cut in the frame it breaks in.
+---@param body RigidBody
+---@param mesh Mesh
+---@param seed integer
+---@return FrameTask # Done once they are cut
+function DebrisFieldSystem:prepare(body, mesh, seed)
+    return FrameScheduler:spawn("hull pieces", piecesOf, body, mesh, seed)
+end
+
 ---Breaks a hull up where its body is: a field of its pieces, built at once (it is in view: it just
 ---exploded there, or broke `brokeAt`, long ago, and its pieces are cold).
 ---@param body RigidBody The hull's
@@ -77,9 +98,7 @@ end
 function DebrisFieldSystem:breakUp(body, mesh, material, seed, brokeAt)
     local rng = RNG.Create(seed)
     local scale = body:getScale()
-    local metres = body:getBoundingRadius() / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
-    local count = math.min(PIECES_MAX, PIECES_MIN + math.floor(metres / PIECES_PER_M))
-    local pieces = HullCutter.cut(mesh, count, seed % 4)
+    local pieces = piecesOf(body, mesh, seed)
     local rotation = body:getRot()
     local motions = {}
     for i, piece in ipairs(pieces) do
