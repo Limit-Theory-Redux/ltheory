@@ -284,7 +284,7 @@ layout(std140) uniform ViewBlock {
     mat4 ubo_mProjUI;      // orthographic projection of the pass
     mat4 ubo_mWorldViewUI; // pass:setUiTransform
     vec4 ubo_viewport;     // x, y, w, h in pixels
-    vec4 ubo_time;         // reserved
+    vec4 ubo_time;         // x = shaderTime (simulated seconds, wrapped every hour)
 };
 
 #define mView ubo_mView
@@ -293,6 +293,7 @@ layout(std140) uniform ViewBlock {
 #define mProjInv ubo_mProjInv
 #define eye ubo_eye.xyz
 #define starDir ubo_starDir.xyz
+#define shaderTime ubo_time.x
 #define mProjUI ubo_mProjUI
 #define mWorldViewUI ubo_mWorldViewUI
 ```
@@ -317,7 +318,7 @@ part via `mat3(mViewInv)` — so deriving it sidesteps the inconsistency instead
 convention. If a future shader needs `mViewInv`'s translation, this will need to become an
 explicit parameter instead.
 
-### Draw block (group 2, binding 8) and material parameters (group 1)
+### Draw block (group 2, binding 0) and material parameters (group 1)
 
 Scene meshes get their per-draw data from one fixed block, `res/shader/include/draw_block.glsl`
 (vertex side: `include/vertex_scene.glsl`, which is `vertex.glsl` with the block in place of the loose
@@ -328,7 +329,7 @@ Scene meshes get their per-draw data from one fixed block, `res/shader/include/d
 layout(std140) uniform DrawBlock {
     mat4 mWorld;
     mat4 mWorldIT;     // inverse transpose, computed once per transform
-    vec4 drawScale;    // x = the body's uniform scale
+    vec4 drawScale;    // x = uniform scale, y = fade
     vec4 drawUser[7];  // material-defined per-draw values (MaterialType.perDraw)
 };
 ```
@@ -356,19 +357,22 @@ with its own pipeline (`Render/Pipelines.lua`) allocates a `DrawBlock` per draw 
 ### Point light block (group 2)
 
 `res/shader/include/light_block.glsl`, included only by `fragment/light/point.glsl`. It is the shader's
-group-2 block (binding 8), written with `pass:alloc` before each light's `drawFullscreen`:
+group-2 block (binding 0), written with `pass:alloc` before each light's `drawFullscreen`:
 
 ```glsl
 #group 2
 layout(std140) uniform PointLight {
     vec4 positionRadius;    // xyz = position, w = radius (0 = no falloff)
     vec4 colorIntensity;    // rgb = color, w = intensity
+    vec4 spotDirCone;       // xyz = a spotlight's direction (zero: every way), w = cos of its half angle
 };
 
 #define lightPos positionRadius.xyz
 #define lightRadius positionRadius.w
 #define lightColor (colorIntensity.rgb * colorIntensity.w)
 #define lightIntensity colorIntensity.w
+#define spotDir spotDirCone.xyz
+#define spotCone spotDirCone.w
 ```
 
 `fragment/light/directional.glsl` has its own group-2 `Params { vec3 lightDir; vec3 lightColor; }`: a

@@ -15,21 +15,46 @@ The old `RenderBatch` (a cull + sort service for `RenderCoreSystem`), its draw-e
 local scene = SceneList.Create()
 
 -- once per frame (buildPassLists)
+scene:setFade(dt, fadeSeconds)
 scene:reset()
+scene:setDots(belowPx, abovePx, cullPx, pxPerRad)
 for each mesh entity do
-    local t = scene:addTransform()           -- SceneTransform* written in place
-    t.cx, t.cy, t.cz, t.scale = ...          -- cull sphere centre (camera-relative) and the body's scale
-    rb:getToWorldMatrixInto(eye, t.world)    -- straight into the list
-    for each mesh do scene:addItem(t.index, mesh, material, entity) end
+    if appearAtOnce then scene:showNow(entity.id) end
+    local t = scene:addBody(rb, scale, eye, bound, entity.id) -- nil if behind camera or faded out
+    if t then
+        for each mesh do scene:addItem(t.index, mesh, material, entity) end
+    end
 end
 
 -- once per scene pass (renderInOrder)
-scene:submit(pass, BlendMode.Disabled, frustumCulling)
+if blendMode == BlendMode.Alpha then
+    scene:drawDots(Renderer, cr, cg, cb, minPx, footprint)
+end
+scene:submit(pass, blendMode, frustumCulling)
 ```
 
+`addBody` computes the rigid body's camera-relative position and scaled bounding radius, then runs three
+per-body checks before pushing a `SceneTransform`:
+
+- **Far-body dot substitution (`FarDot`)**: when `setDots(belowPx, abovePx, cullPx, pxPerRad)` is
+  enabled, `addBody` projects the body's bounding sphere to screen pixels (`px`). Bodies below `belowPx`
+  switch to dot mode and stay dotted until exceeding `abovePx` (hysteresis); bodies whose camera lies
+  inside their bounding sphere are never dotted. Surviving dots with `px >= cullPx` are queued as
+  `FarDot`s and drawn as camera-facing squares by `drawDots` in the alpha pass.
+- **Per-body fade-in and mesh-to-dot cross-fade (`Presence`)**: `setFade(dt, seconds)` (called before
+  `reset()` each frame) advances per-body `Presence` (`shown`, `mesh`, `dot`) across frames, producing a
+  dither `mesh_fade` written to `SceneTransform.fade` (`0` = opaque, `1` = hidden, packed into
+  `DrawBlock.drawScale.y`) and a `dot_opacity` for queued `FarDot`s. `showNow(id)` marks a body
+  immediately present so it appears without fading in.
+- **Behind-camera culling**: if the body's bounding sphere is wholly behind the camera
+  (`view_z > world_radius`), or its mesh is fully faded out (`mesh_fade >= 1`), `addBody` returns `nil`
+  and skips adding a transform or mesh items.
+
+`addTransform()` remains the fallback for entities without a rigid body (written in place with
+`scale < 0`, the "never cull" sentinel) and for timed profiling lists.
+
 `addItem` puts the item in the bucket of its material's blend mode (opaque, additive, alpha) and
-commits the material if it changed, so it must not run inside an open pass. `scale < 0` is the "never
-cull" sentinel for entities without a rigid body.
+commits the material if it changed, so it must not run inside an open pass.
 
 `submit` for a bucket does, in this order:
 
@@ -45,7 +70,8 @@ cull" sentinel for entities without a rigid body.
    material changes, then per draw one `SetDraw` (a 256-byte `DrawBlock` written into the uniform ring)
    and one `DrawMesh`. `mWorldIT` is computed once per transform, for survivors only.
 
-Cull statistics (`getSubmitted`, `getVisible`, `getCulled`) accumulate until `reset`.
+Cull and far-dot statistics (`getSubmitted`, `getVisible`, `getCulled`, `getDottedCount`, `getDotCount`)
+accumulate until `reset`.
 
 ## Materials
 
