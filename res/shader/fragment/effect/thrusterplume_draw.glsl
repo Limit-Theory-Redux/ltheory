@@ -34,6 +34,8 @@ in vec3 objPos;
 #define PEAK 1.6
 // The gas's light per half width of path, against the strengths below.
 #define GAIN 2.0
+// How soon the gas hides what is behind it as it brightens.
+#define COVER 4.0
 
 bool isType(float k) { return abs(plumeType - k) < 0.5; }
 
@@ -152,6 +154,9 @@ void main() {
   float peak = max(max(c.r, c.g), c.b);
   c *= 1.0 / (1.0 + peak / PEAK);
   c *= smoothstep(0.02, 0.22, throttle) * (0.22 + 0.58 * clamp(throttle, 0.0, 1.5));
-  outColor = vec4(c, 1.0);
+  // Drawn premultiplied: the light is added, and the denser (brighter) the gas, the more of what
+  // is behind it hides. Added alone, a planet's ring showed through the jet.
+  float cover = 1.0 - exp(-COVER * max(max(c.r, c.g), c.b));
+  outColor = vec4(c, cover);
   FRAGMENT_CORRECT_DEPTH;
 }
