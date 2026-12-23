@@ -138,8 +138,9 @@ Config.render.postFx = {
     fxaa = {
         enable           = true,
         strength         = 0.75,
+        -- The least contrast smoothed, on the light's square root: a share of the brighter side, and at all.
         edgeThreshold    = 0.125,
-        edgeThresholdMin = 0.0312
+        edgeThresholdMin = 0.008
     },
     dither = {
         enable   = true,

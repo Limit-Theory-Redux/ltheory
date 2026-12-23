@@ -16,7 +16,7 @@ In order, on the HDR scene:
 2. downsample;
 3. chromatic aberration (`aberration`);
 4. bloom (`bloom`);
-5. FXAA and sharpening (`fxaa`, `sharpen`);
+5. FXAA and sharpening (`fxaa`, `sharpen`): the sharpening spares strong edges, so it does not undo the FXAA;
 6. the HDR colour grade (`colorgrade`), still before the tonemap;
 7. the tonemap (`tonemap`);
 8. the travel-drive and interference effects, dither, vignette, radial blur and film grain.
