@@ -88,7 +88,7 @@ deterministic identity in `ProceduralCatalog`.
   the preset's `kind`: energy (flash and ring), kinetic (sparks), shield (a soft
   glow; the bubble shows the hit), ion (crawling arcs) or blast (fireball).
   A burst dims once it covers much of the screen, and a hit on the ship the
-  camera follows bursts smaller and dimmer and lights little of the hull
+  camera follows bursts a little smaller and brighter and lights the hull far less
   (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.
 - **Point lights**: the lights of shots, beams, muzzle flashes, hits and explosions light a surface up
   to a limit, however near it is (`PointLightComponent:setLimited`, `light/point.glsl`): a hit lights the

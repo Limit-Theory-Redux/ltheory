@@ -44,7 +44,7 @@ function DebrisImpact.strike(ship, damage, pos, spark)
         require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), nil, rest)
     end
     -- The transient light expires on its own (PointLightSystem). The hit's ship and damage size the
-    -- burst and keep a hit on the ship the camera follows to a glint, as a weapon's hit is.
+    -- burst and keep a hit on the ship the camera follows from blinding, as a weapon's hit is.
     sparkSerial = sparkSerial + 1
     require("Modules.Constructs.Entities.ImpactEffectEntity")(sparkSerial, {
         position = pos,
