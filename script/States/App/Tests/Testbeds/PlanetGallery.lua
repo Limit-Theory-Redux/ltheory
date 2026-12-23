@@ -74,8 +74,11 @@ local PlanetGalleryTestbed = Subclass("PlanetGalleryTestbed", Application)
 local SKY_SEED = 20261128 -- a neutral nebula, so the starlight stays white
 local CAMERA_NAME = "PlanetGalleryTestbed"
 local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
-local RADIUS = 1.0      -- every planet's radius (game units)
-local SPACING = 2.7     -- between planet centres
+-- Every planet's radius (game units): Earth's, for its air, clouds and ground take their sizes in metres from it.
+local RADIUS = ScaleConfig:earthRadiiToGameUnits(1)
+local SPACING = 2.7 * RADIUS -- between planet centres
+local FARTHEST = 200 * RADIUS -- the camera from a planet
+local STAR_SIZE, STAR_SPACING = 1.0, 2.7 -- the same for the stars side by side
 local GRID_COLUMNS = 5
 local GRID_RES, CLOSE_RES = 512, 1024 -- surface map face sizes
 local TOUR_FRAMES = 20  -- frames a tour view is shown before it is saved
@@ -192,7 +195,7 @@ function PlanetGalleryTestbed:placeStar(starType, seed, pos, physical)
     entity:add(CelestialComponents.Gen.Star(look))
     -- A star with a halo larger than a corona's (a pulsar's beams, a black hole's disc) shown smaller,
     -- its halo as large as a corona round the others; a wind's nebula, which fills more of it, smaller still.
-    local scale = RADIUS * math.min(1, 4 / look.halo) * (look.wind > 0 and 0.6 or 1)
+    local scale = STAR_SIZE * math.min(1, 4 / look.halo) * (look.wind > 0 and 0.6 or 1)
     if physical then
         -- Its radius and luminosity by its body's rules (an RNG of their own: its look stays the same).
         local bodyRng = RNG.Create(seed * 104729 + #starType)
@@ -220,13 +223,13 @@ function PlanetGalleryTestbed:showStars(seed)
     for i, shown in ipairs(order) do
         local c, r = (i - 1) % columns, math.floor((i - 1) / columns)
         local rows = math.ceil(#order / columns)
-        local pos = Position((c - (columns - 1) / 2) * SPACING, ((rows - 1) / 2 - r) * SPACING, 0)
+        local pos = Position((c - (columns - 1) / 2) * STAR_SPACING, ((rows - 1) / 2 - r) * STAR_SPACING, 0)
         local kelvin = self:placeStar(shown.type, seed, pos)
         self.starLabels[#self.starLabels + 1] = string.format("%s %d K", StarTypes.label(shown.type, kelvin), kelvin)
     end
     self.camera:setAngles(0, 0)
-    self.camera:setDistances({ distance = SPACING * columns * 0.95, minDistance = RADIUS * 1.05, maxDistance = 200,
-        zoomRatio = 0.15 })
+    self.camera:setDistances({ distance = STAR_SPACING * columns * 0.95, minDistance = STAR_SIZE * 1.05,
+        maxDistance = 200, zoomRatio = 0.15 })
 end
 
 ---A star close up; `inside`: from within its halo (a Wolf-Rayet star's nebula round the eye).
@@ -237,8 +240,8 @@ function PlanetGalleryTestbed:showStar(starType, inside)
     self.starLabels = { string.format("%s %d K", StarTypes.label(starType, kelvin), kelvin) }
     self.camera:setAngles(0.3, 0.15)
     -- Close to its surface, or, for a star with a halo (its beams, wind, disc), far enough to see it.
-    local distance = halo > 4 and scale * halo * (inside and 0.3 or 1.5) or RADIUS * 2.6
-    self.camera:setDistances({ distance = distance, minDistance = RADIUS * 0.05, maxDistance = 200,
+    local distance = halo > 4 and scale * halo * (inside and 0.3 or 1.5) or STAR_SIZE * 2.6
+    self.camera:setDistances({ distance = distance, minDistance = STAR_SIZE * 0.05, maxDistance = 200,
         zoomRatio = 0.15 })
 end
 
@@ -342,8 +345,8 @@ function PlanetGalleryTestbed:showGrid(seed)
         self:place(shown.type, seed, pos, GRID_RES)
     end
     self.camera:setAngles(0, 0)
-    self.camera:setDistances({ distance = SPACING * GRID_COLUMNS * 0.95, minDistance = RADIUS * 1.05, maxDistance = 200,
-        zoomRatio = 0.15 })
+    self.camera:setDistances({ distance = SPACING * GRID_COLUMNS * 0.95, minDistance = RADIUS * 1.05,
+        maxDistance = FARTHEST, zoomRatio = 0.15 })
 end
 
 function PlanetGalleryTestbed:showMoons(seed)
@@ -357,7 +360,7 @@ function PlanetGalleryTestbed:showMoons(seed)
         end
     end
     self.camera:setAngles(0, 0)
-    self.camera:setDistances({ distance = SPACING * #moons * 0.95, minDistance = RADIUS * 1.05, maxDistance = 200,
+    self.camera:setDistances({ distance = SPACING * #moons * 0.95, minDistance = RADIUS * 1.05, maxDistance = FARTHEST,
         zoomRatio = 0.15 })
 end
 
@@ -369,7 +372,7 @@ function PlanetGalleryTestbed:showSeeds(planetType)
         self:place(planetType, self.firstSeed + i - 1, Position((c - 1) * SPACING, (0.5 - r) * SPACING, 0), GRID_RES)
     end
     self.camera:setAngles(0, 0)
-    self.camera:setDistances({ distance = SPACING * 2.9, minDistance = RADIUS * 1.05, maxDistance = 200,
+    self.camera:setDistances({ distance = SPACING * 2.9, minDistance = RADIUS * 1.05, maxDistance = FARTHEST,
         zoomRatio = 0.15 })
 end
 
@@ -380,8 +383,8 @@ function PlanetGalleryTestbed:showClose(planetType, moon, yaw, pitch, distance)
     self.view, self.planetType, self.moon = "close", planetType, moon
     self:place(planetType, self.firstSeed, Position(0, 0, 0), CLOSE_RES, moon)
     self.camera:setAngles(yaw or tonumber(os.getenv("LTHEORY_PLANET_YAW")) or 0.45, pitch or 0.2)
-    self.camera:setDistances({ distance = RADIUS * (distance or 2.1), minDistance = RADIUS * 1.02, maxDistance = 200,
-        zoomRatio = 0.15 })
+    self.camera:setDistances({ distance = RADIUS * (distance or 2.1), minDistance = RADIUS * 1.02,
+        maxDistance = FARTHEST, zoomRatio = 0.15 })
 end
 
 ---A gas giant at its true size (`RING_PLANET_RADIUS`) with a ring, materialized as the game does (its

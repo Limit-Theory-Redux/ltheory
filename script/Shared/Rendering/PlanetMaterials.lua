@@ -19,7 +19,7 @@ end
 
 -- Texels a settlement's record takes (include/city_lights), and the records of a world without any.
 local RECORD_TEXELS = 5
-local noSettlements, noLights, noClimate
+local noSettlements, noLights, noClimate, noClouds
 
 ---A climate cube of one texel a face, all zero: a world's until its map comes (`PlanetClimate`).
 ---@return TexCube
@@ -35,6 +35,17 @@ local function emptyClimate()
     return noClimate
 end
 PlanetMaterials.emptyClimate = emptyClimate
+
+---A target of one texel without clouds (include/cloud_screen: `kOpenSky` and 1), a world's until its clouds are
+---marched.
+---@return Tex2D
+local function emptyClouds()
+    if not noClouds then
+        noClouds = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        noClouds:clear(0, 0, 0, 3)
+    end
+    return noClouds
+end
 
 ---A light atlas with no light (include/city_lights), made once.
 local function emptyLights()
@@ -233,15 +244,16 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     if matAtmo then
         local a = matAtmo:params()
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
-        a.cloudColor, a.clouds, a.ocean = look.cloudColor, look.clouds, look.ocean
+        a.clouds, a.ocean = look.clouds, look.ocean
         a.dustColor = (look.plants or 0) > 0 and look.dry or look.high
-        a.weatherOften = often
+        a.weatherOften, a.seed = often, look.seed or 0
         a.weatherTurn = Vec4f(1, 0, 1, 0)
         a.hasClimate, a.season, a.radiusM, a.reliefM = 0, p.season, 0, 0
         -- (Their mips are made already.)
         matAtmo:setTexture("surface", matPlanet.textures.surface, nil, false)
         matAtmo:setTexture("climate", matPlanet.textures.climate, nil, false)
         matAtmo:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
+        matAtmo:setTexture("cloudScreen", emptyClouds(), nil, false)
         matAtmo:commit()
         airOf[matPlanet], sizeOf[matPlanet] = matAtmo, nil
     end
@@ -283,6 +295,17 @@ function PlanetMaterials.weather(matPlanet, radiusM, reliefM, groundM)
     matAtmo:commit()
     matPlanet:params().eyeGroundM = groundM
     matPlanet:commit()
+end
+
+--- The marched clouds a planet's sky shows this frame (`PlanetClouds.draw`), none with nil. Not while a pass is open.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param screen Tex2D|nil
+function PlanetMaterials.clouds(matPlanet, screen)
+    local matAtmo = airOf[matPlanet]
+    screen = screen or emptyClouds()
+    if not matAtmo or matAtmo.textures.cloudScreen == screen then return end
+    matAtmo:setTexture("cloudScreen", screen, nil, false)
+    matAtmo:commit()
 end
 
 --- Where a world's weather stands at `time`: how far its layers have turned (include/planet_weather). The turns are

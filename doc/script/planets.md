@@ -422,13 +422,29 @@ Within a few hundred metres, the ground's own material takes over from the far b
     hour. So rain is always under cloud and a wet coast sees more of it than a steppe. It falls as snow below
     freezing. Dust storms have a field of their own in dry lands, mist one in wet cool ones, thickest at a low star.
     The look's `rainy`, `dusty` and `misty` scale how often each comes.
-  - From below 60 km the clouds stand over the ground: a layer 1.3 to 3.2 km up, its shape a baked noise volume's
-    (`CloudNoise`). A ray crosses clear air in steps as long as the billows still fall short of a cloud's surface, so
-    no thin cloud is missed; where one lands in cloud its surface is found by halving the way back, and short steps
-    go on from there, with two samples toward the star at each: 128 steps in all at most. The sky
-    (`material/atmosphere`) marches them behind the horizon's line, the ground only where a ray to it crosses them.
-    From higher they are the painted layer over the ground. They shade the ground by their own shape, and under
-    an overcast the sky's light is white and even.
+  - Within the field, clouds have a structure of their own (`cloudPaint`): a baked noise volume (`CloudNoise`, 128
+    texels a side) at seven sizes, its sides from 0.9 of a radian to 0.00032 (from 5,700 km to 2 on an Earth). The
+    great sizes read its smooth noise, drawn out along the latitudes, and make fronts and streaks; the small ones read
+    its billows and make puffs. The same smooth winds wind each size round, each by its own distance, so clouds bend
+    without breaking. Each size shows as far as a pixel resolves it, and they close up deep in a weather system.
+  - Fourteen cyclones a world (`cyclones`), placed by its seed along a storm track in each hemisphere, gather the
+    field into one broad spiral band each, with a slot of dry air beside it: against the clock in the north, with it
+    in the south. The band's shape is the mean of 200 Atlantic storms' (Dacre et al. 2012). Their winds turn the
+    clouds only a little, so an arm is made of puffs, not of threads.
+  - From higher than 30 km the clouds are painted on the ground with that structure: denser toward its middle, thin at
+    its edges, brighter where it falls off toward the star, and casting their shadow away from it. From orbit they
+    hide the ground by their thickness (`cloudThick`): thin ones are veils, and only the thickest are white.
+  - From lower they stand over the ground, crossing over between 30 and 15 km: a layer 1.3 to 3.2 km up, its cover the
+    structure's broad part, its shape the same volume's. A ray crosses clear air in steps as long as the billows still
+    fall short of a cloud's surface, so no thin cloud is missed; where one lands in cloud its surface is found by
+    halving the way back, and short steps go on from there, with two samples toward the star at each: 128 steps in all
+    at most. Where they close up they stand on an unbroken layer, so the hollows between the billows show cloud, not
+    holes. They shade the ground by their own shape, and under an overcast the sky's light is white and even.
+  - `PlanetClouds` marches them once a frame for the sky and the ground alike, a ray for each block of 2 x 2 pixels
+    (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:setOverLit`). They
+    are then put over the ground and the ships on it (`light/clouds_apply`), each pixel taking the rays round it that
+    ended as far off as it lies, so a ridge or a hull keeps its edge; the air's shell takes them over the sky as it
+    draws, under every effect in front of them.
   - Rain, dust and mist are haze over the ground in closed form: rain's extinction 0.12 R^0.81 a kilometre at R mm
     an hour, dust to a few hundred metres' sight, mist lying 70 m deep. The eye's height over the ground is measured
     from the terrain's own heights under it (`PlanetWeather.groundUnderEye`), the same for the ground, the sky, the
@@ -490,7 +506,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - `air` and `haze` set its optical depth straight up, whatever its height, so a world's disc from orbit does not
     depend on it. Haze lies lower than the air. Its depth goes by the square of `haze`: clean air's 0.004 at 0, a
     clear world's 0.02 at 0.2, a dusty desert's 0.1 to 0.3 at 0.5 to 0.9. Thick haze spreads the star's glow wider,
-    and keeps the `sky`'s colour, which it has by the light it takes in.
+    and more so along the horizon, where the light has met dust on its way already; it keeps the `sky`'s colour, which
+    it has by the light it takes in.
     Haze is also what lights a desert's shaded slopes: clean thin air leaves them near black.
   - The star's light reaches each sample through the air's column toward it in closed form
     (`airColumn`, a Chapman function), not by a march of its own.

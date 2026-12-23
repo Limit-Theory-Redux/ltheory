@@ -439,6 +439,8 @@ function PlanetAltitudeTestbed:setHeight(metres)
     end
     local h = metres / self.metresPerUnit
     local ahead = metres < WALK_M and WALK_AHEAD_M / self.metresPerUnit or h * LOOK_AHEAD
+    -- From far off, still at the planet: no farther round it than this share of its radius.
+    ahead = math.min(ahead, 0.6 * self.radius)
     local ground = self.ground or 0
     -- The ground ahead falls away with the planet's curve.
     local drop = self.radius - math.sqrt(math.max(self.radius * self.radius - ahead * ahead, 0))

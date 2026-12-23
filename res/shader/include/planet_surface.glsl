@@ -520,12 +520,14 @@ void main() {
     }
 
     // Clouds. From far off a layer painted on the ground, casting its shadow toward the star; from near them
-    // (`cloudsNear`, on the terrain's mesh) they stand over the ground (include/planet_weather), over the way to
-    // it below, and shade it by their own shape.
+    // (`cloudsNear`, on the terrain's mesh) they stand over the ground (light/clouds draws them), and shade it by
+    // their own shape.
     float cloudsNear = 0.0;
+    float airNear = 0.0;     // how far the weather's haze stands over the ground: as far as the ground is seen
     float eyeAltM = 1e9;
     float groundM = 0.0;
     float overcast = 0.0;    // the cover overhead, near the eye
+    float cloudLit = 1.0;    // how much of the star's light its painted clouds take, by their shape
     float muStar = dot(n0, Lp);
     vec3 eyeP = vec3(0.0);   // the eye in the planet's frame (radii)
     Weather weather = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
@@ -534,22 +536,42 @@ void main() {
         eyeP *= length(eye - origin) / rPlanet / max(length(eyeP), 1e-30);
         eyeAltM = (length(eyeP) - 1.0) * terrainRadiusM;
         groundM = max((map.x - 0.5) * terrainRelief * terrainRadiusM, 0.0);
-        cloudsNear = 1.0 - smoothstep(25000.0, 60000.0, eyeAltM);
+        airNear = cloudsStand(eyeAltM);
+        cloudsNear = airNear;
         // Past the way the clouds are marched, seen from over them, they are painted as from afar.
         cloudsNear *= 1.0 - smoothstep(0.55, 1.0, length(pos - eye) / rPlanet * terrainRadiusM / kCloudFarM)
                           * smoothstep(3000.0, 6000.0, eyeAltM);
-        if (cloudsNear > 0.0) weather = weatherAt(n0, groundM, muStar);
+        if (airNear > 0.0) weather = weatherAt(n0, groundM, muStar);
     }
     if (cloudAmount > 0.0) {
-        float cloudFoot = terrainMesh ? groundFootprint(N) : length(fwidth(n0));
-        float over = cloudCover(cloudField(n0, cloudFoot), cloudAmount);
-        cover = over * (1.0 - cloudsNear);
-        overcast = over * cloudsNear;
+        float seen = max(length(fwidth(n0)), 1e-7);
+        CloudPlace at = cloudPlace(n0, seen);
         if (cloudsNear < 1.0) {
-            float shade = cloudCover(cloudField(normalize(n0 + Lp * 0.012), cloudFoot), cloudAmount);
-            broadShadow *= 1.0 - 0.55 * shade * (1.0 - cover) * (1.0 - cloudsNear);
+            CloudPaint over = cloudPaint(at, cloudAmount, seen);
+            // The clouds some way toward the star: they shade the ground here, and these clouds where they stand
+            // higher.
+            vec3 toward = normalize(n0 + Lp * max(0.0008, 1.5 * seen));
+            CloudPaint ahead = cloudPaint(cloudPlace(toward, seen), cloudAmount, seen);
+            // Only their thin edges let the ground through, so from afar they hide as much of it as near the eye.
+            float thick = smoothstep(-0.02, 0.4, over.deep);
+            cover = over.cover * mix(0.8, 1.0, smoothstep(0.0, 0.12, over.deep)) * (1.0 - cloudsNear);
+            // Lit by their shape, and the brighter the thicker they are (a thin cloud sends back half as much of the
+            // star's light as a deep one), short of white in the main, so their sunlit sides and their tops stand out.
+            cloudLit = clamp(0.68 + 2.0 * (over.deep - ahead.deep), 0.4, 0.92) * mix(0.5, 1.0, thick);
+            float shade = ahead.cover;
+            // From orbit a cloud hides and shades by its thickness: thin ones are veils, only the thickest are white.
+            float far = smoothstep(3e-5, 5e-4, seen);
+            if (far > 0.0) {
+                float depth = cloudThick(over.deep), aheadDepth = cloudThick(ahead.deep);
+                cover = mix(cover, (1.0 - exp(-depth)) * (1.0 - cloudsNear), far);
+                float lit = mix(0.36, 0.8, 1.0 - exp(-0.3 * depth)) + 1.1 * (over.deep - ahead.deep);
+                cloudLit = mix(cloudLit, clamp(lit, 0.2, 0.85), far);
+                shade = mix(shade, 1.0 - exp(-aheadDepth), far);
+            }
+            broadShadow *= 1.0 - 0.6 * shade * (1.0 - cover) * (1.0 - cloudsNear);
         }
         if (cloudsNear > 0.0) {
+            overcast = cloudCover(at, cloudAmount) * cloudsNear;
             broadShadow *= mix(1.0, cloudShade(n0, Lp, muStar, terrainRadiusM, groundM, cloudAmount),
                                cloudsNear);
         }
@@ -564,7 +586,7 @@ void main() {
         broadShadow *= ashShade(ash, ashToward);
     }
     // Mist takes part of the star's light and spreads it over the ground, into the shadows too.
-    vec2 misted = mistLight(weather.mist * cloudsNear, muStar);
+    vec2 misted = mistLight(weather.mist * airNear, muStar);
     float mistSpread = misted.y * broadShadow;
     broadShadow *= misted.x;
     shadow *= broadShadow;
@@ -611,6 +633,7 @@ void main() {
     vec3 lightAt = terrainMesh ? pos - origin : normalize(pos - origin) * groundR;
     vec3 beamT = sunThroughAir(lightAt, L, rPlanet, rAtmo, sky, haze, air);
     vec3 color = albedo * lit * shadow * sun * beamT;
+    vec3 skyOver = vec3(0.0);  // the sky's light on its painted clouds
     if (skyView > 0.0) {
         float mu = dot(n0, Lp);
         // The sky's light, as bright and as blue as the sky drawn over the ground (gen/planet_sky_light, by the
@@ -621,6 +644,7 @@ void main() {
         if (air > 0.0) {
             vec3 airAlbedo = planetAirAlbedo(rPlanet, rAtmo, sky, haze, air);
             skyLit = planetSkyShare(mu, beamT);
+            skyOver = sun * skyLit;
             if (overcast > 0.0) skyLit = cloudedSky(skyLit, beamT * max(mu, 0.0), overcast);
             skyLit += beamT * max(mu, 0.0) * mistSpread;
             skyLit /= 1.0 - albedo * airAlbedo;
@@ -680,9 +704,10 @@ void main() {
         color = mix(color, seaColor, sea * (1.0 - cover));
     }
 
-    // The clouds over it, lit with a soft edge (light through their tops past the terminator).
+    // The clouds over it, lit with a soft edge (light through their tops past the terminator), and by the sky, as
+    // those that stand over the ground near the eye are.
     float cloudLight = smoothstep(-0.12, 0.45, NL) * (0.75 + 0.25 * max(0.0, NL));
-    color = mix(color, cloudColor * cloudLight * sun, cover);
+    color = mix(color, cloudColor * (cloudLight * cloudLit * sun + 0.45 * skyOver), cover);
     // The ash over it, grey under air, pale frost falling back on an airless world; the vent's
     // glow lights the column from below.
     vec3 ashColor = air > 0.02 ? vec3(0.3, 0.29, 0.25) : vec3(0.55, 0.55, 0.56);
@@ -713,37 +738,25 @@ void main() {
     }
     vec4 atmo = atmospherePlanetSpan(V, eye - origin, airTo, 0.0, rPlanet, rAtmo, sky, haze, air, trans);
     color = atmo.xyz + color * trans;
-    // The weather in between: haze under the clouds, and the clouds themselves where the ray crosses them.
-    if (cloudsNear > 0.0) {
+    // The weather in between: the haze under the clouds. (The clouds themselves come over it after: light/clouds.)
+    if (airNear > 0.0 && weather.rain + weather.dust + weather.mist > 0.0) {
         float distM = length(pos - eye) / rPlanet * terrainRadiusM;
         vec3 rdP = normalize(toLocal * V);
         vec3 upP = normalize(eyeP);
-        // The broad ground under the eye that its clouds stand over, as the sky's have it (material/atmosphere).
-        float lowM = max((textureLod(surface, upP, 0.0).x - 0.5) * terrainRelief * terrainRadiusM, 0.0);
         vec3 star = kExposure * (ubo_starLight.xyz / 1.5);
         vec3 beamAtEye = sunThroughAir(eye - origin, L, rPlanet, rAtmo, sky, haze, air);
         // Past 2 km the eye may stand in other weather than the ground it sees.
-        Weather here = distM > 2000.0 ? weatherAt(upP, lowM, dot(upP, Lp)) : weather;
-        if (weather.rain + weather.dust + weather.mist + here.rain + here.dust + here.mist > 0.0) {
-            vec3 beamEye, skyEye;
-            hazeLights(eyeP, Lp, star, beamAtEye, beamEye, skyEye);
-            float endM = heightAlongM(eyeAltM, dot(rdP, upP), distM, terrainRadiusM) - hazeGroundM(groundM, distM);
-            vec3 depth = hazeTo(here, weather, eyeAboveM(eyeP, terrainRadiusM), endM, distM);
-            vec4 airborne = weatherHaze(depth, beamEye, skyEye, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
-            color = airborne.rgb * cloudsNear + color * mix(1.0, airborne.a, cloudsNear);
+        Weather here = weather;
+        if (distM > 2000.0) {
+            float lowM = max((textureLod(surface, upP, 0.0).x - 0.5) * terrainRelief * terrainRadiusM, 0.0);
+            here = weatherAt(upP, lowM, dot(upP, Lp));
         }
-        // Lit as the clouds before the sky are (material/atmosphere), so the two meet evenly at the horizon.
-        vec3 cloudBeam = star * sunThroughAir(cloudStand(upP, lowM, terrainRadiusM) * rPlanet, Lp, rPlanet,
-                                              rAtmo, sky, haze, air);
-        CloudView cv = cloudsAlong(eyeP, rdP, distM / terrainRadiusM, terrainRadiusM, lowM, Lp, cloudBeam,
-                                   weatherSky(star, beamAtEye, dot(upP, Lp)), 2.0 / (mProj[1][1] * ubo_viewport.w),
-                                   cloudJitter(gl_FragCoord.xy));
-        if (cv.trans < 1.0) {
-            float way = cv.distM / max(distM, 1.0);
-            vec3 cloudsLit = cloudColor / 0.9 * cv.light * mix(vec3(1.0), trans, way)
-                           + atmo.xyz * way * (1.0 - cv.trans);
-            color = mix(color, color * cv.trans + cloudsLit, cloudsNear);
-        }
+        vec3 beamEye, skyEye;
+        hazeLights(eyeP, Lp, star, beamAtEye, beamEye, skyEye);
+        float endM = heightAlongM(eyeAltM, dot(rdP, upP), distM, terrainRadiusM) - hazeGroundM(groundM, distM);
+        vec3 depth = hazeTo(here, weather, eyeAboveM(eyeP, terrainRadiusM), endM, distM);
+        vec4 airborne = weatherHaze(depth, beamEye, skyEye, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
+        color = airborne.rgb * airNear + color * mix(1.0, airborne.a, airNear);
     }
 
     // The depth the vertices gave, unless a far body's large triangles need it per pixel: written here, it
