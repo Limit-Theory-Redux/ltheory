@@ -4,6 +4,7 @@
 --   LTHEORY_LIGHT_SHOT=fighter-lit   (default) the player's ship from the star's side
 --   LTHEORY_LIGHT_SHOT=fighter-dark  the player's ship from the side turned away from the star
 --   LTHEORY_LIGHT_SHOT=fighter-edge  the player's ship across the line between its lit and dark sides
+--   LTHEORY_LIGHT_SHOT=fighter-planet the player's ship moved over the nearest planet's day side, from outside it
 --   LTHEORY_LIGHT_SHOT=station-lit   the nearest station from the star's side
 --   LTHEORY_LIGHT_SHOT=station-dark  the nearest station from the side turned away from the star
 --   LTHEORY_LIGHT_SHOT=asteroid      the nearest asteroid, half lit
@@ -111,7 +112,24 @@ local function intoCloud(game)
     Log.Info("[LightScenes] fighter-cloud: in cloud %d, blob radius %.1f", cloud.id, r)
 end
 
+---Moves the player's ship over the day side of the planet nearest it, half a planet's radius up, held still there,
+---and views it from the star's side with the planet behind it.
+local function overPlanet(game)
+    local planet = nearest(game, CelestialComponents.Planet)
+    if not planet then
+        Log.Warn("[LightScenes] fighter-planet: no planet in this system")
+        return
+    end
+    local c, sun, r = posOf(planet), CameraManager:getStarDir(), 1.5 * radiusOf(planet)
+    local body = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    body:setPos(Position(c.x + sun.x * r, c.y + sun.y * r, c.z + sun.z * r))
+    body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    Log.Info("[LightScenes] fighter-planet: over planet %d, radius %.1f", planet.id, r / 1.5)
+    view(game, game.playerShip, 0.35, math.asin(Math.Clamp(sun.y, -1, 1)) + 0.15, 4)
+end
+
 local SHOTS = {
+    ['fighter-planet'] = overPlanet,
     ['fighter-lit'] = function(game) view(game, game.playerShip, 0.6, 0.25, 3) end,
     ['fighter-dark'] = function(game) view(game, game.playerShip, math.pi + 0.6, 0.25, 3) end,
     ['fighter-edge'] = function(game) view(game, game.playerShip, 0.5 * math.pi, 0.2, 3) end,
