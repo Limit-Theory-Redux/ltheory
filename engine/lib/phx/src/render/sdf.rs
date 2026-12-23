@@ -169,7 +169,7 @@ impl Sdf {
         }
     }
 
-    /// Turns each piece of the inside (values up to 0) that hangs on nothing into open space, when it is
+    /// Turns each piece of the inside (values up to 0; NaN is outside) that hangs on nothing into open space, when it is
     /// smaller than `share` of the largest piece. Cells that share a face are of one piece. Returns how many
     /// pieces went.
     pub fn drop_loose(&mut self, share: f32) -> i32 {
@@ -179,18 +179,19 @@ impl Sdf {
             self.size.z as usize,
         );
         // The inside as runs of cells along x (first, one past the last), and where each row's runs begin.
+        let solid = |cell: &Cell| cell.value <= 0.0;
         let mut runs: Vec<(usize, usize)> = Vec::new();
         let mut rows = Vec::with_capacity(sy * sz + 1);
         for row in self.data.chunks_exact(sx) {
             rows.push(runs.len());
             let mut x = 0;
             while x < sx {
-                if row[x].value > 0.0 {
+                if !solid(&row[x]) {
                     x += 1;
                     continue;
                 }
                 let first = x;
-                while x < sx && row[x].value <= 0.0 {
+                while x < sx && solid(&row[x]) {
                     x += 1;
                 }
                 runs.push((first, x));
@@ -338,6 +339,17 @@ mod tests {
         let cells = inside(&sdf);
         assert_eq!(sdf.drop_loose(0.9), 0);
         assert_eq!(inside(&sdf), cells);
+    }
+
+    #[test]
+    fn a_value_that_is_no_number_is_outside() {
+        let mut sdf = boxes(&[([1, 1, 1], [7, 7, 7]), ([9, 9, 9], [10, 11, 10])]);
+        sdf.data[0].value = f32::NAN;
+        let last = sdf.data.len() - 1;
+        sdf.data[last].value = f32::NAN;
+        assert_eq!(sdf.drop_loose(0.05), 1);
+        assert_eq!(inside(&sdf), 216);
+        assert!(sdf.data[0].value.is_nan());
     }
 
     #[test]
