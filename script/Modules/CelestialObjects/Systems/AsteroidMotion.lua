@@ -5,7 +5,16 @@
 --- from the spin, phase and drift AsteroidBeltRenderer packs for each); the
 --- near ones, made real by AsteroidFieldSystem, do the same sums here, so a
 --- rock does not jump when it changes from one to the other.
----@class AsteroidMotion
+---@alias AsteroidMotionTarget BeltAsteroidRecord|{ motion?: AsteroidMotionParams }
+
+---@class (exact) AsteroidMotion
+---@field clock number
+---@field DRIFT_SHARE number
+---@field advance fun(dt: number)
+---@field of fun(a: AsteroidMotionTarget): AsteroidMotionParams
+---@field at fun(a: AsteroidMotionTarget): number, number, number, Quat
+---@field atInto fun(a: AsteroidMotionTarget, outRot: Quat): number, number, number
+---@field offset fun(a: AsteroidMotionTarget): number, number, number, AsteroidMotionParams
 local AsteroidMotion = {
     --- Seconds of motion so far: advanced with the simulation, so a paused
     --- game holds its rocks still.
@@ -18,7 +27,7 @@ local TWO_PI = math.pi * 2
 local SPIN_MIN, SPIN_MAX = 0.015, 0.09 -- rad/s: a turn in about 1 to 7 minutes
 local DRIFT_SHARE = AsteroidMotion.DRIFT_SHARE
 
----@class AsteroidMotionParams
+---@class (exact) AsteroidMotionParams
 ---@field rot Quat the rock's resting orientation
 ---@field spin number rad/s, either way
 ---@field phase number 0..2pi
@@ -35,7 +44,7 @@ end
 --- has always drawn it at, then its spin and drift. Worked out afresh
 --- unless `at` has cached it (only the few near rocks are: a belt has
 --- up to a hundred thousand).
----@param a BeltAsteroidRecord|{ motion?: AsteroidMotionParams } a belt asteroid { rotSeed, scale, ... }
+---@param a AsteroidMotionTarget a belt asteroid { rotSeed, scale, ... }
 ---@return AsteroidMotionParams
 function AsteroidMotion.of(a)
     local m = a.motion
@@ -71,7 +80,7 @@ local scratchSpin = nil
 
 --- Where a rock is now, as an offset from its resting place, and how it is
 --- turned: the shader's sums.
----@param a BeltAsteroidRecord|{ motion?: AsteroidMotionParams } a belt asteroid
+---@param a AsteroidMotionTarget a belt asteroid
 ---@return number dx, number dy, number dz
 ---@return Quat rot
 function AsteroidMotion.at(a)
@@ -83,7 +92,7 @@ end
 
 --- Allocation-free variant of `AsteroidMotion.at`: writes the rock's current
 --- orientation into `outRot` using a module-local scratch quaternion.
----@param a BeltAsteroidRecord|{ motion?: AsteroidMotionParams } a belt asteroid
+---@param a AsteroidMotionTarget a belt asteroid
 ---@param outRot Quat destination quaternion mutated in place
 ---@return number dx, number dy, number dz
 function AsteroidMotion.atInto(a, outRot)
@@ -100,7 +109,7 @@ end
 
 --- Only where a rock's drift has it now, as an offset from its resting
 --- place (no rotation worked out: for asking where it is).
----@param a BeltAsteroidRecord|{ motion?: AsteroidMotionParams } a belt asteroid
+---@param a AsteroidMotionTarget a belt asteroid
 ---@return number dx, number dy, number dz
 ---@return AsteroidMotionParams motion
 function AsteroidMotion.offset(a)

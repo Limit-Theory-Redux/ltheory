@@ -1,6 +1,7 @@
 local SoundManager = require('Shared.Audio.SoundManager')
 
----@class MusicObject
+---@class (exact) MusicObject
+---@field __index MusicObject
 ---@field name string
 ---@field path string
 ---@field sound Sound|nil decoded on first play (`load`)

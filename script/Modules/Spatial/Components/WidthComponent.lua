@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class WidthComponent: Component
+---@class (exact) WidthComponent: Component
+---@field width gameunit|nil
 ---@overload fun(self: WidthComponent, width: gameunit): WidthComponent subclass internal
 ---@overload fun(width: gameunit): WidthComponent subclass external
 local WidthComponent = Subclass("WidthComponent", Component, function(self, width)

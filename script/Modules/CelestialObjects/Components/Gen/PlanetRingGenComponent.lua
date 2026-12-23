@@ -1,12 +1,12 @@
 local Component = require("Core.ECS.Component")
 
----@class PlanetRingGenOptions
+---@class (exact) PlanetRingGenOptions
 ---@field innerRadius number
 ---@field outerRadius number
 ---@field rotationSpeed number
 ---@field angle number
 
----@class PlanetRingComponent: Component
+---@class (exact) PlanetRingComponent: Component
 ---@field innerRadius number
 ---@field outerRadius number
 ---@field rotationSpeed number

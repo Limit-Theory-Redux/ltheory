@@ -1,9 +1,10 @@
 local Component = require("Core.ECS.Component")
 local Tags = require("Shared.Registries.Tags")
 
----@class TagComponent: Component
+---@class (exact) TagComponent: Component
 ---@field tags table<integer, uint64>
 ---@field tagWords integer
+---@field _tagCache table<string, integer>
 ---@overload fun(self: TagComponent, ...: string): TagComponent subclass internal
 ---@overload fun(...: string): TagComponent subclass external
 local TagComponent = Subclass("TagComponent", Component, function(self, ...)

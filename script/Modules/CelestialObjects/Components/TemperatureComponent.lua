@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class TemperatureComponent: Component
+---@class (exact) TemperatureComponent: Component
+---@field temperature number|nil
 ---@overload fun(self: TemperatureComponent, temperature: number): TemperatureComponent subclass internal
 ---@overload fun(temperature: number): TemperatureComponent subclass external
 local TemperatureComponent = Subclass("TemperatureComponent", Component, function(self, temperature)

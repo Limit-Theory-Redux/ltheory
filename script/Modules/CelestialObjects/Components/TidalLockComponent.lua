@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class TidalLockComponent: Component
+---@class (exact) TidalLockComponent: Component
+---@field isLocked boolean
 ---@overload fun(self: TidalLockComponent, isLocked: boolean): TidalLockComponent subclass internal
 ---@overload fun(isLocked: boolean): TidalLockComponent subclass external
 local TidalLockComponent = Subclass("TidalLockComponent", Component, function(self, isLocked)

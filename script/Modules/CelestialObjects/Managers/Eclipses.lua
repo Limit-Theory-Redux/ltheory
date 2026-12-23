@@ -27,7 +27,7 @@ local function sphereOf(entity)
     return nil, 0
 end
 
----@class EclipseCandidate
+---@class (exact) EclipseCandidate
 ---@field entity Entity
 ---@field d number
 ---@field x number
@@ -39,7 +39,7 @@ end
 ---@type EclipseCandidate[]
 local candidates = {}
 
----@class EclipseMoonList
+---@class (exact) EclipseMoonList
 ---@field count integer how many children the planet had when listed
 ---@field moons Entity[]
 

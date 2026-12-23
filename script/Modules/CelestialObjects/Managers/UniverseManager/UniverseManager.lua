@@ -13,7 +13,7 @@ local PositionCalculator = require("Modules.CelestialObjects.Managers.UniverseMa
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 
----@class UniverseManager
+---@class (exact) UniverseManager
 ---@field profiler QuickProfiler
 ---@field rulesets table<string, Ruleset>
 ---@field scaleConfig UniverseScaleConfig

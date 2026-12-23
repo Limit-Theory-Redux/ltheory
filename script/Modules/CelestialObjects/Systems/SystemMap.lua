@@ -28,7 +28,7 @@ local function formatDistance(gameUnits)
 end
 
 --- ECS System Map — top-down 2D view of the star system with mouse interaction.
----@class SystemMap
+---@class (exact) SystemMap
 local SystemMap = {}
 
 ------------------------------------------------------------------------------
@@ -65,7 +65,7 @@ local function smooth(e)
 end
 
 ---One thing on the system map: a celestial, station, gate, the ship, or a sensor contact.
----@class SystemMapEntry
+---@class (exact) SystemMapEntry
 ---@field entity Entity
 ---@field label string|nil
 ---@field pos Position
@@ -94,7 +94,7 @@ end
 ---@field _clickLocalZ number|nil
 
 ---The schematic layout's fixed numbers (SystemMap:_buildLayout).
----@class SystemMapLayout
+---@class (exact) SystemMapLayout
 ---@field star SystemMapEntry|nil
 ---@field planets SystemMapEntry[]
 ---@field zone table<SystemMapEntry, number> each planet's neighbourhood reach (world units)
@@ -104,7 +104,7 @@ end
 ---@field planetMap table<SystemMapEntry, number[]>|nil where each planet is on the map this frame
 
 ---The system map's view and contents (SystemMap:create).
----@class SystemMapState
+---@class (exact) SystemMapState
 ---@field enabled boolean
 ---@field schematic boolean the readable layout; false: true scale
 ---@field panX number

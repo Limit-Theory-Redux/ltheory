@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class ParentComponent: Component
+---@class (exact) ParentComponent: Component
 ---@field parent Entity
 ---@overload fun(self: ParentComponent, parent: Entity) : ParentComponent subclass internal
 ---@overload fun(parent: Entity): ParentComponent subclass external

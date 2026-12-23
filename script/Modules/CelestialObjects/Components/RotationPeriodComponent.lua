@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class RotationPeriodComponent: Component
+---@class (exact) RotationPeriodComponent: Component
+---@field rotationPeriod number|nil
 ---@overload fun(self: RotationPeriodComponent, rotationPeriod: number): RotationPeriodComponent subclass internal
 ---@overload fun(rotationPeriod: number): RotationPeriodComponent subclass external
 local RotationPeriodComponent = Subclass("RotationPeriodComponent", Component, function(self, rotationPeriod)

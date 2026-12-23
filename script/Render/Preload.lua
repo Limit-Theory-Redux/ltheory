@@ -5,7 +5,9 @@
   due to lazy loading.
 ----------------------------------------------------------------------------]]
 --
----@class Preload
+---@class (exact) Preload
+---@field Add fun(fn: fun())
+---@field Run fun()
 local Preload = {}
 ---@type (fun())[]
 local fns = {}

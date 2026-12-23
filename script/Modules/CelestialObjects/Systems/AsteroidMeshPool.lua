@@ -3,7 +3,8 @@
 --- If not found on disk, generates and saves them for next time.
 local Loaded = require("Shared.Helpers.Loaded")
 
----@class AsteroidMeshPool
+---@class (exact) AsteroidMeshPool
+---@field getLodRanges fun(): { [1]: number, [2]: number }[]
 local AsteroidMeshPool = {}
 
 ---@type LodMesh[]

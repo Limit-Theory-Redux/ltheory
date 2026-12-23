@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class PlanetaryRingMotionComponent: Component
+---@class (exact) PlanetaryRingMotionComponent: Component
 ---@field time number
 ---@field speed number
 ---@field phase number

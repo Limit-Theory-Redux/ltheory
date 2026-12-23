@@ -12,7 +12,16 @@ local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 --- a dead city's relics). Only a Planetary Lance on a Jormungandr cuts it,
 --- from orbit and anchored (Meridian:startLance). It is deep
 --- (`Config.game.planets.units`) and grows back slowly.
----@class Planets
+---@class (exact) Planets
+---@field deposits table<Entity, MiningRock>
+---@field isPlanet fun(entity: Entity|nil): boolean
+---@field typeOf fun(planet: Entity|nil): string|nil
+---@field className fun(planet: Entity|nil): string|nil
+---@field about fun(planet: Entity|nil): string|nil
+---@field isExotic fun(planet: Entity|nil): boolean
+---@field radius fun(planet: Entity): number
+---@field deposit fun(planet: Entity): MiningRock|nil
+---@field update fun(dt: number)
 local Planets = {
     ---@type table<Entity, MiningRock> each planet's deposit, made the first time it is asked for
     deposits = setmetatable({}, { __mode = "k" }),

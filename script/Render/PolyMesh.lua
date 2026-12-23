@@ -1,4 +1,4 @@
----@class PolyMeshFaceRef
+---@class (exact) PolyMeshFaceRef
 ---@field ref integer[]
 ---@field face integer
 ---@field index integer
@@ -11,11 +11,13 @@
 ---@field [integer] integer
 ---@field add fun(self: PolyMeshIntList, v: integer)
 
----@class PolyMeshTopology
+---@class (exact) PolyMeshTopology
 ---@field v2v table<integer, PolyMeshIntList>
 ---@field v2f table<integer, PolyMeshFaceList>
 
----@class PolyMesh
+---@class (exact) PolyMesh
+---@field __index PolyMesh
+---@field Create fun(): PolyMesh
 ---@field verts Vec3d[]
 ---@field polys integer[][]
 ---@field selected integer[][]
@@ -212,7 +214,8 @@ function PolyMesh:extrudeFace(poly, length, scale)
     end
 end
 
----@class PolyMeshFinalizeJob
+---@class (exact) PolyMeshFinalizeJob
+---@field __index PolyMeshFinalizeJob
 ---@field mesh Mesh
 ---@field _job MeshBakeJob
 local PolyMeshFinalizeJob = {}

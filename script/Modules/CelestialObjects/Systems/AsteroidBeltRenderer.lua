@@ -13,7 +13,12 @@ local AsteroidMotion = require("Modules.CelestialObjects.Systems.AsteroidMotion"
 --- instanced draw per group instead of one draw per
 --- asteroid. Producer cost: ~chunk-count cull tests + per-visible-asteroid
 --- LOD lookup + matrix fill, no per-asteroid draw/start/stop.
----@class AsteroidBeltRenderer
+---@class (exact) AsteroidBeltRenderer
+---@field getLodRanges fun(): { [1]: number, [2]: number }[]
+---@field setMaxDrawnPerFrame fun(n: number)
+---@field setRenderDistSq fun(distSq: number)
+---@field generateBeltAsteroids fun(params: { orbitRadius: number, width?: number, count?: integer, inclination?: number, seed?: GameSeed, minScale?: number, maxScale?: number, fields?: AsteroidFieldSpec|nil }): BeltAsteroidRecord[], AsteroidField[]
+---@field createRenderFn fun(asteroidData: BeltAsteroidRecord[], lodMesh: LodMesh, beltEntity?: Entity|nil): RenderComponentFn
 local AsteroidBeltRenderer = {}
 
 local ffi = require('ffi')
@@ -65,7 +70,7 @@ function AsteroidBeltRenderer.setRenderDistSq(distSq)
     benchRenderDistSq = distSq
 end
 
----@class AsteroidFieldSpec
+---@class (exact) AsteroidFieldSpec
 ---@field count integer how many dense fields the belt holds
 ---@field rocksPerField integer rocks gathered into each field (at most)
 ---@field maxShare number at most this fraction of the belt's rocks go into fields
@@ -74,7 +79,7 @@ end
 ---@field flatten number a field's vertical spread, as a fraction of its radius
 
 --- A dense cluster of a belt's rocks: somewhere to fly to and mine.
----@class AsteroidField
+---@class (exact) AsteroidField
 ---@field index integer 1-based, in the belt's field list
 ---@field px number centre, relative to the belt's render origin
 ---@field py number
@@ -100,7 +105,7 @@ local function rockScale(rng, minScale, maxScale)
     return minScale + (maxScale - minScale) * u * u * u * 0.6
 end
 
----@class BeltAsteroidRecord
+---@class (exact) BeltAsteroidRecord
 ---@field px? number
 ---@field py? number
 ---@field pz? number
@@ -113,7 +118,7 @@ end
 ---@field depleted boolean|nil
 ---@field spawned boolean|nil
 
----@class AsteroidBeltBucket
+---@class (exact) AsteroidBeltBucket
 ---@field count integer
 ---@field field InstanceField
 ---@field staticTex Tex2D

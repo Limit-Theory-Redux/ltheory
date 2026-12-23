@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class NameComponent: Component
+---@class (exact) NameComponent: Component
+---@field name string
 ---@overload fun(self: NameComponent, name: string): NameComponent subclass internal
 ---@overload fun(name: string|nil): NameComponent subclass external
 local NameComponent = Subclass("NameComponent", Component, function(self, name)

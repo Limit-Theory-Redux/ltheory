@@ -1,4 +1,6 @@
----@class RuleEvaluator
+---@class (exact) RuleEvaluator
+---@field evaluate fun(rng: RNG, rule: Rule, context: GenerationContext, ruleLabel?: string|nil): RuleValue|nil
+---@field evaluateWeighted fun(rng: RNG, values: { value: RuleValue, weight: number }[], overrideWeights?: table<RuleKey, number>|nil): RuleValue|nil
 local RuleEvaluator = {}
 
 ---@type table<integer, fun(rng: RNG, rule: Rule, context: GenerationContext): RuleValue|nil>

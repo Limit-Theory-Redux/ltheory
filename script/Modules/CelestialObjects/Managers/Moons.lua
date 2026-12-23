@@ -15,7 +15,16 @@ local Items = require("Shared.Registries.Items")
 --- [composition.moon_rocky]). Only a Lunar Lance on a Bakunawa cuts it, from
 --- far off and anchored (Meridian:startLance). It holds `units` untouched and
 --- grows back slowly, like a rock (MiningField).
----@class Moons
+---@class (exact) Moons
+---@field deposits table<Entity, MiningRock>
+---@field isMoon fun(entity: Entity|nil): boolean
+---@field parentOf fun(moon: Entity): Entity|nil
+---@field shown fun(moon: Entity, here: Position|{ x: number, y: number, z: number }|nil): boolean
+---@field radius fun(moon: Entity): number
+---@field isIcy fun(moon: Entity): boolean
+---@field mineral fun(moon: Entity): integer, boolean
+---@field deposit fun(moon: Entity): MiningRock
+---@field update fun(dt: number)
 local Moons = {
     ---@type table<Entity, MiningRock> each moon's deposit, made the first time it is asked for
     deposits = setmetatable({}, { __mode = "k" }),

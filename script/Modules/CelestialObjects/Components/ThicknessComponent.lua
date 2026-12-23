@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class ThicknessComponent: Component
+---@class (exact) ThicknessComponent: Component
+---@field thickness number|nil
 ---@overload fun(self: ThicknessComponent, thickness: number): ThicknessComponent subclass internal
 ---@overload fun(thickness: number): ThicknessComponent subclass external
 local ThicknessComponent = Subclass("ThicknessComponent", Component, function(self, thickness)

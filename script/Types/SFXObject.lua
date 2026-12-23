@@ -1,6 +1,7 @@
 local SoundManager = require('Shared.Audio.SoundManager')
 
----@class SFXObject
+---@class (exact) SFXObject
+---@field __index? SFXObject
 ---@field name string
 ---@field path string
 ---@field sound Sound|nil decoded on first play (`load`)
@@ -11,7 +12,7 @@ local SoundManager = require('Shared.Audio.SoundManager')
 local SFXObject = {}
 SFXObject.__index = SFXObject
 
----@class SFXObjectArgs
+---@class (exact) SFXObjectArgs
 ---@field name string
 ---@field path string under Config.paths.soundEffects
 ---@field volume number
@@ -24,16 +25,17 @@ function SFXObject:create(arg)
         error("SFXObject:create needs a name, a path and a volume: " .. tostring(arg.name or arg.path))
     end
 
-    ---@class SFXObject
-    local object = {}
-    object.name = arg.name
-    object.path = Config.paths.soundEffects .. arg.path
     -- Decoded when first played, not at start-up
-    object.sound = nil
-    object.loadFailed = false
-    object.isLooping = arg.isLooping == true
-    object.volume = arg.volume
-    object.last_created = TimeStamp.Now()
+    ---@type SFXObject
+    local object = {
+        name = arg.name,
+        path = Config.paths.soundEffects .. arg.path,
+        sound = nil,
+        loadFailed = false,
+        isLooping = arg.isLooping == true,
+        volume = arg.volume,
+        last_created = TimeStamp.Now(),
+    }
     setmetatable(object, SFXObject)
     return object
 end

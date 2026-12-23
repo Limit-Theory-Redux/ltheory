@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class AgeComponent: Component
+---@class (exact) AgeComponent: Component
+---@field age integer|nil
 ---@overload fun(self: AgeComponent, age: integer): AgeComponent subclass internal
 ---@overload fun(age: integer): AgeComponent subclass external
 local AgeComponent = Subclass("AgeComponent", Component, function(self, age)

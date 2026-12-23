@@ -26,9 +26,9 @@ local EdgeStyle           = require("UI.HmGui.Styles.EdgeStyle")
 --- revealed by a sensor pulse.
 --- A pulse (`pulse`) sweeps out from the ship: markers appear as it reaches
 --- them, near first, their names showing for a moment.
----@class WorldLabelRenderSystem
+---@class (exact) WorldLabelRenderSystem
 --- Something marked in the world with its name (`game.labeledEntities`).
----@class WorldLabel
+---@class (exact) WorldLabel
 ---@field entity Entity
 ---@field label string
 ---@field color number[]|nil
@@ -43,7 +43,7 @@ local EdgeStyle           = require("UI.HmGui.Styles.EdgeStyle")
 ---@field shownWidth number|nil
 ---@field _overviewCategory string|false|nil cached overviewCategory (false = none)
 
----@class WorldLabelCandidate
+---@class (exact) WorldLabelCandidate
 ---@field entry WorldLabel|nil
 ---@field px number
 ---@field py number

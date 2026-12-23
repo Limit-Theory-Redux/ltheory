@@ -10,7 +10,7 @@
 --- State tables are compared by identity: define one per distinct state at
 --- module level instead of building a table per call.
 
----@class PipelineState
+---@class (exact) PipelineState
 ---@field blend BlendMode|nil      default Disabled
 ---@field cull CullFace|nil        default None
 ---@field depthTest boolean|nil    default false
@@ -19,12 +19,13 @@
 ---@field topology Topology|nil    default Triangles
 ---@field vertex VertexLayout|nil  default Mesh
 
----@class Pipelines
+---@class (exact) Pipelines
 ---@field Opaque PipelineState
 ---@field Additive PipelineState
 ---@field Alpha PipelineState
 ---@field OpaqueBackdrop PipelineState
 ---@field Scene table<BlendMode, PipelineState>
+---@field get fun(shader: Shader, state: PipelineState): integer
 local Pipelines = {}
 
 -- The scene states are built on first use: this module is loaded by

@@ -1,6 +1,10 @@
 -- Calculates 3D positions for celestial objects using orbital mechanics
 
----@class PositionCalculator
+---@class (exact) PositionCalculator
+---@field orbitalPosition fun(semiMajorAxis: gameunit, eccentricity: number, inclination: number, longAscNode: number, argPeriapsis: number, meanAnomaly: number): Position
+---@field binaryStarPositions fun(mass1: number, mass2: number, separation: number): Position, Position
+---@field trinaryStarPositions fun(mass1: number, mass2: number, mass3: number, innerSeparation: number, outerSeparation: number): Position, Position, Position
+---@field universePosition fun(rng: RNG, distributionType: string, radius: number, gridSpacing: number|nil, gridJitter: number|nil, index: number|nil): Position
 local PositionCalculator = {}
 
 ---Convert degrees to radians

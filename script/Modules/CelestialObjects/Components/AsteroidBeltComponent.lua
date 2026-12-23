@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class AsteroidBeltComponent: Component
+---@class (exact) AsteroidBeltComponent: Component
 ---@field _asteroidData BeltAsteroidRecord[]
 ---@field _orbitRadius number
 ---@field _width number

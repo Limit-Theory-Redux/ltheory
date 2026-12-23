@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class TypeComponent: Component
+---@class (exact) TypeComponent: Component
 ---@field subtype string|nil The enum-based subtype (e.g., "Rocky", "SingleStar")
 ---@overload fun(self: TypeComponent, subtype: string|nil): TypeComponent subclass internal
 ---@overload fun(subtype: string|nil): TypeComponent subclass external

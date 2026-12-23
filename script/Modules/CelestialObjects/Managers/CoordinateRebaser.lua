@@ -4,7 +4,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 --- CoordinateRebaser — rebases entity hierarchies from absolute coordinates
 --- to local coordinates near the origin. Critical for physics precision at
 --- large distances (f64 loses sub-unit precision beyond ~1e15).
----@class CoordinateRebaser
+---@class (exact) CoordinateRebaser
 local CoordinateRebaser = {}
 
 --- Find the first star system and rebase all its children to local coordinates

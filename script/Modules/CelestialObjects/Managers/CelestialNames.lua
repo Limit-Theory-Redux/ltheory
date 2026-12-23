@@ -12,9 +12,10 @@ local PhysicsComponents = require("Modules.Physics.Components")
 --- which the maps classify by), so it is no name to show; everything that
 --- shows one asks here (`of`): the overview, the maps, the labels in space,
 --- the gravity wells. Named once per system (`name`), when it is built.
----@class CelestialNames
+---@class (exact) CelestialNames
 ---@field names table<string, string>
 ---@field kinds table<string, string>
+---@field kindOf fun(entity: Entity): string|nil
 local CelestialNames = {
     names = {},
     kinds = {},

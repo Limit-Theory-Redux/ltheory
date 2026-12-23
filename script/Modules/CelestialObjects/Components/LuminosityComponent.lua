@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class LuminosityComponent: Component
+---@class (exact) LuminosityComponent: Component
+---@field luminosity number|nil
 ---@overload fun(self: LuminosityComponent, luminosity: number): LuminosityComponent subclass internal
 ---@overload fun(luminosity: number): LuminosityComponent subclass external
 local LuminosityComponent = Subclass("LuminosityComponent", Component, function(self, luminosity)

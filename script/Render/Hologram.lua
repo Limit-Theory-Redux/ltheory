@@ -23,7 +23,9 @@ local ffi = require("ffi")
 local Cache = require("Render.Cache")
 local Pipelines = require("Render.Pipelines")
 
----@class Hologram
+---@class (exact) Hologram
+---@field __index Hologram
+---@field Create fun(): Hologram
 local Hologram = {}
 Hologram.__index = Hologram
 
@@ -62,7 +64,7 @@ local models = setmetatable({}, { __mode = "k" }) --[[@as table<Mesh, table<numb
 --- Points closer than a tenth of a millimetre are one point, so the faces on
 --- either side of a seam meet. An edge is a line where its two faces meet at
 --- more than `edgeAngle` degrees, or where it has only one face.
----@class HologramModel
+---@class (exact) HologramModel
 ---@field meshes Mesh[]
 ---@field edges Mesh|nil
 ---@field centre number[]
@@ -333,7 +335,7 @@ end
 
 -- THE HOLOGRAM
 
----@class HologramView
+---@class (exact) HologramView
 ---@field view "side"|"quarter"|nil how it's seen (default "side")
 ---@field rotation number[]|nil 3x3, row-major: turns the meshes about their middle first
 ---@field rim number[] the edge-on and line colour, { r, g, b }
@@ -347,8 +349,13 @@ end
 ---@field time number|nil seconds, for the scan lines' grain and the burst
 ---@field pixelScale number|nil texture pixels per HUD pixel (glow and scan line sizes; default 1)
 
----@class Hologram
+---@class (exact) Hologram
 ---@field size integer the texture's side, in pixels
+---@field scene Tex2D
+---@field out Tex2D
+---@field sceneDesc RenderPassDesc
+---@field outDesc RenderPassDesc
+---@field matrix number[]|nil
 local HologramObject = {}
 HologramObject.__index = HologramObject
 
@@ -394,13 +401,13 @@ function HologramObject:project(x, y, z)
     return 0.5 + 0.5 * cx / w, 0.5 - 0.5 * cy / w
 end
 
----@class HologramShaderParams
+---@class (exact) HologramShaderParams
 ---@field holoMvp table<integer, number>
 ---@field eyeFlash { x: number, y: number, z: number, w: number }
 ---@field rim { x: number, y: number, z: number, w: number }
 ---@field fill { x: number, y: number, z: number, w: number }
 
----@class HologramPostParams
+---@class (exact) HologramPostParams
 ---@field postSize { x: number, y: number, z: number, w: number }
 ---@field postLook { x: number, y: number, z: number, w: number }
 

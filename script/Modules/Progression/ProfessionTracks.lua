@@ -4,19 +4,19 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 --- Profession Progression Tracks (res/data/professions.toml).
 --- Awards XP automatically during play, computes rank (Novice -> Legend),
 --- announces rank-ups, and exposes passive perk multipliers.
----@class ProfessionTracks
+---@class (exact) ProfessionTracks
 ---@field xp table<string, number>
 local ProfessionTracks = {
     xp = {}, -- trackId -> number
 }
 
----@class ProfessionRank
+---@class (exact) ProfessionRank
 ---@field rank integer
 ---@field title string
 ---@field xp number the XP it takes
 
 --- A profession (professions.toml [[tracks]])
----@class ProfessionTrack
+---@class (exact) ProfessionTrack
 ---@field id string
 ---@field name string
 ---@field color number[]|nil { r, g, b }
@@ -24,19 +24,19 @@ local ProfessionTracks = {
 ---@field perk_step number|nil the bonus each rank adds (0.05: +5%)
 ---@field perk_label string|nil a format for the bonus, its percent the %d
 
----@class ProfessionConfig
+---@class (exact) ProfessionConfig
 ---@field ranks ProfessionRank[] lowest first
 ---@field tracks ProfessionTrack[]
 ---@field byId table<string, ProfessionTrack>
 
----@class ProfessionRankDetail
+---@class (exact) ProfessionRankDetail
 ---@field rank integer
 ---@field title string
 ---@field xp integer
 ---@field perk string
 
 --- A track as the UI shows it (ProfessionTracks:all)
----@class ProfessionStatus
+---@class (exact) ProfessionStatus
 ---@field id string
 ---@field name string
 ---@field color number[]

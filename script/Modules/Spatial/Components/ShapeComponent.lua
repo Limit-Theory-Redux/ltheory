@@ -1,6 +1,8 @@
 local Component = require("Core.ECS.Component")
 
----@class SpatialShapeComponent: Component
+---@class (exact) SpatialShapeComponent: Component
+---@field shape SpatialShape|nil
+---@field radius number
 ---@overload fun(self:SpatialShapeComponent): SpatialShapeComponent subclass internal
 ---@overload fun(): SpatialShapeComponent subclass external
 local SpatialShapeComponent = Subclass("SpatialShapeComponent", Component, function(self)

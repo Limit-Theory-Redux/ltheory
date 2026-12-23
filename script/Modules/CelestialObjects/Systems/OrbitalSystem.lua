@@ -5,7 +5,7 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 
 --- Orbital simulation system — updates celestial body positions along their orbits
 --- and rotates planets/moons on their axes. Kinematic rigid bodies are moved via setPos().
----@class OrbiterEntry
+---@class (exact) OrbiterEntry
 ---@field entity Entity
 ---@field parentEntity Entity|nil
 ---@field orbitRadius number
@@ -13,11 +13,11 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 ---@field phase number
 ---@field inclination number
 
----@class FollowerEntry
+---@class (exact) FollowerEntry
 ---@field entity Entity
 ---@field parentEntity Entity
 
----@class OrbitalSystem
+---@class (exact) OrbitalSystem
 local OrbitalSystem = {}
 
 --- Collect all orbiting bodies and followers from a star system hierarchy

@@ -1,7 +1,8 @@
 local Component = require("Core.ECS.Component")
 
----@class MetallicityComponent: Component
----@overload fun(self: MetallicityComponent, metallicity: number): AgeComponent subclass internal
+---@class (exact) MetallicityComponent: Component
+---@field metallicity number|nil
+---@overload fun(self: MetallicityComponent, metallicity: number): MetallicityComponent subclass internal
 ---@overload fun(metallicity: number): MetallicityComponent subclass external
 local MetallicityComponent = Subclass("MetallicityComponent", Component, function(self, metallicity)
     self:setComponentName("CelestialMetallicityComponent")

@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class SeedComponent: Component
+---@class (exact) SeedComponent: Component
 ---@field package seed GameSeed
 ---@overload fun(self: SeedComponent, seed: GameSeed): SeedComponent subclass internal
 ---@overload fun(seed: GameSeed): SeedComponent subclass external

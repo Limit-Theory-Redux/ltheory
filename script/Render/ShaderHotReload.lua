@@ -20,7 +20,7 @@
 
 local Cache = require('Render.Cache')
 
----@class ShaderHotReload
+---@class (exact) ShaderHotReload
 local ShaderHotReload = {}
 
 -- Map from canonical shader key ('vs:fs') to list of materials using it.

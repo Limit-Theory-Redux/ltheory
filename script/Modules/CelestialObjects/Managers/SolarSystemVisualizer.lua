@@ -18,7 +18,9 @@ local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMe
 local SpatialComponents   = require("Modules.Spatial.Components")
 local Eclipses = require("Modules.CelestialObjects.Managers.Eclipses")
 
----@class SolarSystemVisualizer
+---@class (exact) SolarSystemVisualizer
+---@field planetsMade integer|nil
+---@field moonsMade integer|nil
 local SolarSystemVisualizer = {}
 
 --- Walk the entity hierarchy and add visual representations (meshes, materials, rigid bodies)

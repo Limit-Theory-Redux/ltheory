@@ -1,4 +1,4 @@
----@class GenerationContext
+---@class (exact) GenerationContext
 ---@field data table<string, RuleValue>
 local GenerationContext = Class("GenerationContext", function(self)
     self.data = {}

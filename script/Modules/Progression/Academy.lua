@@ -9,7 +9,7 @@ local Copy = require("Shared.Copy")
 --- game reports with `note`, and pays out when the pilot claims it. Chapter 1
 --- opens the rest, which can be done in any order. With every chapter
 --- claimed the pilot picks a new hull.
----@class AcademyTask
+---@class (exact) AcademyTask
 ---@field id string
 ---@field text string
 ---@field event string
@@ -18,7 +18,7 @@ local Copy = require("Shared.Copy")
 ---@field items { name: string, count: integer }[]|nil
 ---@field hint string|nil
 
----@class AcademyChapter
+---@class (exact) AcademyChapter
 ---@field id string
 ---@field title string
 ---@field blurb string
@@ -27,12 +27,15 @@ local Copy = require("Shared.Copy")
 
 ---@alias AcademySave { progress: table<string, integer>, claimed: table<string, boolean>, graduated: string|nil, bought: { [1]: integer, [2]: integer }[], trackerHidden: boolean }
 
----@class Academy
+---@class (exact) Academy
 ---@field progress table<string, integer> task id -> count
 ---@field claimed table<string, boolean> task or chapter id -> claimed
 ---@field graduated string|nil the hull picked at the end
 ---@field bought table<integer, integer> item id -> system it was last bought in
 ---@field trackerHidden boolean
+---@field chapters fun(): AcademyChapter[]
+---@field rewardText fun(credits: integer|nil, items: { name: string, count: integer }[]|nil, blueprintRuns: integer|nil): string
+---@field graduationHulls fun(): { hull: string, role: string, note: string, items: { name: string, count: integer }[] }[]
 local Academy = {
     progress = {},
     claimed = {},

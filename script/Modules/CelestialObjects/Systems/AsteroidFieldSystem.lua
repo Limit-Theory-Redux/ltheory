@@ -26,7 +26,8 @@ local Sfx               = require("Shared.Audio.Sfx")
 --- the destination instead, so nothing on the way is there to hit or to
 --- steer round. Back at normal speed they spawn round the ship again, but
 --- never one overlapping it (`asteroidClearance` beyond its hull).
----@class AsteroidFieldSystem
+---@class (exact) AsteroidFieldSystem
+---@field setSpawnCaps fun(total: number, perUpdate: number)
 local AsteroidFieldSystem = {}
 
 local SPAWN_RADIUS    = Units.km(1200) -- Spawn entities within this distance (past the overview's radar)
@@ -74,7 +75,7 @@ local function getRenderOrigin(beltEntity)
     return 0, 0, 0
 end
 
----@class SpawnedAsteroidEntry
+---@class (exact) SpawnedAsteroidEntry
 ---@field entity Entity
 ---@field label string
 ---@field pos Position
@@ -82,7 +83,7 @@ end
 ---@field field Entity
 ---@field asteroid BeltAsteroidRecord
 
----@class RockIndexEntry
+---@class (exact) RockIndexEntry
 ---@field asteroids BeltAsteroidRecord[] the belt's rock list it was built from
 ---@field index RockIndex
 ---@field reach number the largest rock's size plus its drift: how much wider than its own reach to ask
@@ -153,7 +154,7 @@ local function clearOfRocks(beltEntities, x, y, z, r)
     return x, y, z, moved
 end
 
----@class SpawnedRockEntry
+---@class (exact) SpawnedRockEntry
 ---@field idx integer
 ---@field entity Entity
 ---@field asteroid BeltAsteroidRecord
@@ -167,14 +168,14 @@ end
 ---@field activeMining boolean
 ---@field entryIndex integer
 
----@class SpawnedBeltRecord
+---@class (exact) SpawnedBeltRecord
 ---@field beltEntity Entity
 ---@field beltIndex integer
 ---@field entries SpawnedRockEntry[]
 ---@field byIdx table<integer, SpawnedRockEntry>
 ---@field byEntity table<Entity, SpawnedRockEntry>
 
----@class AsteroidFragmentState
+---@class (exact) AsteroidFragmentState
 ---@field entity Entity
 ---@field transform TransformComponent
 ---@field rb RigidBody

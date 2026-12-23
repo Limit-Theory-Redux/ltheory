@@ -1,4 +1,16 @@
----@class Cache
+---@class (exact) Cache
+---@field Clear fun()
+---@field OnShaderReload fun(fn: fun(shader: Shader, changed: table<string, boolean>): table<string, boolean>|nil)
+---@field ReloadShader fun(key: string): boolean
+---@field ReloadShaders fun(): integer, integer
+---@field File fun(path: string): string|nil
+---@field Font fun(name: string, size: number): Font
+---@field Shader fun(vs: string, fs: string): Shader
+---@field GetShader fun(key: string): Shader|nil
+---@field GetShaderKeys fun(): string[]
+---@field GetShaderInfo fun(key: string): { vsPath: string, fsPath: string }|nil
+---@field Texture fun(name: string, filtered?: boolean, srgb?: boolean): Tex2D
+---@field ReleaseTexture fun(name: string): boolean
 local Cache    = {}
 
 ---@type table<string, string>

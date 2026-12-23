@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class CloudMotionComponent: Component
+---@class (exact) CloudMotionComponent: Component
 ---@field time number
 ---@field speed number
 ---@field phase number

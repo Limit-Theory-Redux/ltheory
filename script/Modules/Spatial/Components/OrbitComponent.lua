@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class OrbitComponent: Component
+---@class (exact) OrbitComponent: Component
+---@field orbitRadius gameunit|nil
 ---@overload fun(self: OrbitComponent, orbitRadius: gameunit): OrbitComponent subclass internal
 ---@overload fun(orbitRadius: gameunit): OrbitComponent subclass external
 local OrbitComponent = Subclass("OrbitComponent", Component, function(self, orbitRadius)

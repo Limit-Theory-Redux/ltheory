@@ -7,19 +7,40 @@ local meta = {
     end
 }
 
----@class ResponsiveSizeFactory
+---@class (exact) ResponsiveSizeFactory
+---@field new fun(_: ResponsiveSizeFactory, baseX: number, baseY: number, ignoreUIScaling?: boolean): ResponsiveSize
 ---@overload fun(baseX: number, baseY: number, ignoreUIScaling?: boolean): ResponsiveSize
 local ResponsiveSize = setmetatable({}, meta)
-ResponsiveSize.__index = ResponsiveSize
 
 --- A size given for a 1600x900 window, scaled to the real one (`x`, `y` are
 --- read through the metatable).
----@class ResponsiveSize
+---@class (exact) ResponsiveSize
 ---@field x number
 ---@field y number
 ---@field baseX number
 ---@field baseY number
 ---@field useUIScale boolean false: does not scale with the UI Scale setting (GameState.ui.hudScale)
+
+local instanceMt = {
+    ---@param self ResponsiveSize
+    ---@param key string
+    ---@return number|nil
+    __index = function(self, key)
+        if key == "x" then
+            if self.useUIScale then
+                return GameState.render.resX / 1600 * self.baseX * GameState.ui.hudScale
+            else
+                return GameState.render.resX / 1600 * self.baseX
+            end
+        elseif key == "y" then
+            if self.useUIScale then
+                return GameState.render.resY / 900 * self.baseY * GameState.ui.hudScale
+            else
+                return GameState.render.resY / 900 * self.baseY
+            end
+        end
+    end
+}
 
 ---returns a ResponsiveSize object
 ---@param baseX number
@@ -30,31 +51,13 @@ function ResponsiveSize.new(_, baseX, baseY, ignoreUIScaling)
     assert(baseX and baseY, "ResponsiveSize needs a width and a height")
 
     --todo: remove hardcode to 16:9 aspect ratio
-    ---@class ResponsiveSize
+    ---@class (exact) ResponsiveSize
     local newResponsiveSize = {}
     newResponsiveSize.baseX = baseX
     newResponsiveSize.baseY = baseY
     newResponsiveSize.useUIScale = not ignoreUIScaling or false
 
-    local mt = {
-        __index = function(self, key)
-            if key == "x" then
-                if self.useUIScale then
-                    return GameState.render.resX / 1600 * self.baseX * GameState.ui.hudScale
-                else
-                    return GameState.render.resX / 1600 * self.baseX
-                end
-            elseif key == "y" then
-                if self.useUIScale then
-                    return GameState.render.resY / 900 * self.baseY * GameState.ui.hudScale
-                else
-                    return GameState.render.resY / 900 * self.baseY
-                end
-            end
-        end
-    }
-
-    setmetatable(newResponsiveSize, mt)
+    setmetatable(newResponsiveSize, instanceMt)
 
     return newResponsiveSize
 end

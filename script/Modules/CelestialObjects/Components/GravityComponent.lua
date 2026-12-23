@@ -1,6 +1,7 @@
 local Component = require("Core.ECS.Component")
 
----@class GravityComponent: Component
+---@class (exact) GravityComponent: Component
+---@field gravity number|nil
 ---@overload fun(self: GravityComponent, gravity: number): GravityComponent subclass internal
 ---@overload fun(gravity: number): GravityComponent subclass external
 local GravityComponent = Subclass("GravityComponent", Component, function(self, gravity)

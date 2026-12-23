@@ -4,17 +4,18 @@
 --- (`Renderer:setEnvironment`).
 local Pipelines = require("Render.Pipelines")
 
----@class Backdrop
+---@class (exact) Backdrop
+---@field draw fun(backdrop: BackdropState, blendMode: BlendMode|nil)
 local Backdrop = {}
 
----@class StarBackgroundParams
+---@class (exact) StarBackgroundParams
 ---@field brightnessScale number
 
 ---@type ShaderBlockType<StarBackgroundParams>|nil
 local starParamsType
 
 --- A generated backdrop (`Shared/Generation/Skybox.lua`).
----@class BackdropState
+---@class (exact) BackdropState
 ---@field starDir Vec3f the main light's direction
 ---@field envMap TexCube the nebula, which materials reflect
 ---@field irMap TexCube its irradiance
