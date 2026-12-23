@@ -518,7 +518,7 @@ function AsteroidBaseSaveTest:measureTraffic()
     local frames = self.stepFrames
     if frames == 30 then
         -- Ships ask to dock in the den's cave: its lane, glides and clamps run. Each drops its captain's work
-        -- first, as for a player's order: a miner that went on to its rock would claim its controls twice.
+        -- first, as for a player's order: a captain goes on with its work while its ship docks.
         for _, ship in ipairs(self.traffic) do
             if self.docking < 6 and Registry:hasEntity(ship) and not ship:get(Docking.Docking) then
                 local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
