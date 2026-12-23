@@ -24,7 +24,7 @@ Config.render.spaceLight = {
         -- across the screen (down: as the screen's aspect); with `halfRate` each frame fills every
         -- other slice, the others keep the frame before's;
         -- `detail` samples per pixel through the nebulae for the detail the grid can't hold (0:
-        -- none; up to 32, placed where the clouds hold gas; a storm's up to 8), at one pixel per
+        -- none; up to 28, placed where the clouds hold gas; 4 more in a storm), at one pixel per
         -- `detailScale` of the screen's across; `detailSparse`
         -- marches one of each 2x2 of them a frame, in turn (the rest from the frames before)
         quality      = "high",
@@ -36,7 +36,6 @@ Config.render.spaceLight = {
         },
         wispContrast = 0.9,                  -- how much the nebula wisps thicken and thin the medium (0..1)
         cellScale    = km(60000),            -- per cell of the haze's noise (its finer octaves: halves of it)
-        stormSun     = 0.35,                 -- how much of the star's light the storms' lumps catch
         history      = 0.85,                 -- how much of the previous frames each froxel keeps (smooths the slices)
         detailHistory = 0.9,                 -- how much of the previous frames the nebulae's and storms' detail keeps
         historyCut   = km(20000),            -- how far the eye moves in a frame that drops the history (a jump)
