@@ -60,8 +60,10 @@ local GROW = 0.12
 -- Sparks at once; how far from the eye one is looked for (kilometres) and how long one is.
 local MAX_SPARKS = 3
 local LOOK_KM, SPARK_KM = 9, { 0.8, 2.4 }
--- A spark's channel (kilometres), how far it lights a hull, and how brightly.
-local SPARK_WIDTH, SPARK_REACH_KM, SPARK_LIGHT = 0.0022, 0.6, 2.5
+-- A spark's channel: its width as a share of its distance from the eye, within bounds (kilometres), and the
+-- steps it takes to its end; how far it lights a hull, and how brightly.
+local SPARK_ANGLE, SPARK_THIN, SPARK_WIDE, SPARK_STEPS = 0.0018, 0.0001, 0.0022, 12
+local SPARK_REACH_KM, SPARK_LIGHT = 0.6, 2.5
 -- ... and what is left of it on the hull the camera follows.
 local OWN = 0.35
 -- Channels creeping over a shield from where a spark strikes it.
@@ -252,10 +254,12 @@ function StormLightningSystem:spark(s, eye, rng)
         from = Position(at.x + q * math.cos(b), at.y + v * length, at.z + q * math.sin(b))
     end
     spark.x, spark.y, spark.z = at.x, at.y, at.z
+    local width = Math.Clamp(at:distance(eye) / KM * SPARK_ANGLE, SPARK_THIN, SPARK_WIDE)
     local round = self.round
     self.growing = FrameScheduler:spawn("Storm spark", function()
-        bolt:reach((from.x - at.x) / KM, (from.y - at.y) / KM, (from.z - at.z) / KM, 0, 0, 0, SPARK_WIDTH, 9)
-        for _, way in ipairs(ways) do bolt:creep(way, SPARK_WIDTH * 0.35, 0.8) end
+        bolt:reach((from.x - at.x) / KM, (from.y - at.y) / KM, (from.z - at.z) / KM, 0, 0, 0,
+            width, SPARK_STEPS)
+        for _, way in ipairs(ways) do bolt:creep(way, width * 0.5, 0.8) end
         spark.mesh = bolt:mesh()
         -- Cleared while it grew: its place is another scene's
         if self.round ~= round then return end

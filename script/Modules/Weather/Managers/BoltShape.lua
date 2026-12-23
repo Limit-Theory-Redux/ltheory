@@ -15,6 +15,8 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 -- How far a stretch's middle is thrown aside, as a share of its length, and how often it is broken.
 local THROW, BREAKS = 0.42, 4
 local BRANCH_CHANCE = 0.55
+-- The share of the way left that a channel going to a point takes in one step.
+local REACH_SHARE = 0.42
 -- The angle a branch leaves at, and how much that varies (radians).
 local BRANCH_ANGLE, BRANCH_SPREAD = math.rad(43), math.rad(12)
 
@@ -44,8 +46,8 @@ function BoltShape:_begin(x, y, z, width, light, way)
     return b
 end
 
----Takes a branch on to a point, broken up on the way there.
-function BoltShape:_to(b, x, y, z, width, light)
+---Takes a branch on to a point, broken up on the way there (`breaks` times over, BREAKS by default).
+function BoltShape:_to(b, x, y, z, width, light, breaks)
     local n = #b.width
     local p = b.points
     local x0, y0, z0 = p[n * 3 - 2], p[n * 3 - 1], p[n * 3]
@@ -53,7 +55,7 @@ function BoltShape:_to(b, x, y, z, width, light)
     local length = math.sqrt((x - x0) ^ 2 + (y - y0) ^ 2 + (z - z0) ^ 2)
     local way = way0 + length
     self.far = math.max(self.far, way)
-    local count = 2 ^ BREAKS
+    local count = 2 ^ (breaks or BREAKS)
     local px, py, pz = { [0] = x0, [count] = x }, { [0] = y0, [count] = y }, { [0] = z0, [count] = z }
     local step = count
     while step > 1 do
@@ -126,7 +128,14 @@ function BoltShape:branch(x, y, z, dx, dy, dz, spec, along)
     self:grow(x, y, z, dx * c + sx * s, dy * c + sy * s, dz * c + sz * s, spec, along)
 end
 
----A channel that finds its way from one point to another, with short branches off it.
+---How often a stretch of `length` is broken so its pieces are a few times as long as the channel is
+---wide: shorter ones would fold its ribbon over itself.
+local function breaksOf(length, width)
+    return Math.Clamp(math.floor(math.log(length / (3 * width)) / math.log(2)), 1, 6)
+end
+
+---A channel that finds its way from one point to another, with short branches off it. Every step takes it
+---the same share of what is left of the way: it is as jagged seen from beside its end as from far off.
 ---@param x number from
 ---@param y number
 ---@param z number
@@ -137,7 +146,6 @@ end
 ---@param steps integer
 function BoltShape:reach(x, y, z, tx, ty, tz, width, steps)
     local b = self:_begin(x, y, z, width, 1, 0)
-    local step = math.sqrt((tx - x) ^ 2 + (ty - y) ^ 2 + (tz - z) ^ 2) / steps
     for k = 1, steps do
         local dx, dy, dz = tx - x, ty - y, tz - z
         local left = math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9
@@ -147,12 +155,12 @@ function BoltShape:reach(x, y, z, tx, ty, tz, width, steps)
             dx, dy, dz = dx / left + 0.9 * self:_off(), dy / left + 0.9 * self:_off(), dz / left + 0.9 * self:_off()
             local l = math.sqrt(dx * dx + dy * dy + dz * dz)
             dx, dy, dz = dx / l, dy / l, dz / l
-            local go = left / (steps - k + 1) * 1.05
-            x, y, z = x + dx * go, y + dy * go, z + dz * go
+            left = left * REACH_SHARE
+            x, y, z = x + dx * left, y + dy * left, z + dz * left
         end
-        self:_to(b, x, y, z, width, 1)
+        self:_to(b, x, y, z, width, 1, breaksOf(left, width))
         if k < steps - 1 and self.rng:getUniform() < 0.75 then
-            self:branch(x, y, z, dx, dy, dz, { width = width * 0.5, step = step * 0.4, steps = 4, light = 0.45,
+            self:branch(x, y, z, dx, dy, dz, { width = width * 0.5, step = left * 0.35, steps = 4, light = 0.45,
                 follow = 0, way = b.way[#b.way] })
         end
     end
