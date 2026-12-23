@@ -42,7 +42,7 @@ Config.gen.asteroids = {
     -- Chips and strata per size class (x the archetype's own): at small sizes they read as noise
     detail = { small = 0.35, medium = 1.0, large = 1.0 },
     -- Bump to regenerate the procedural disk cache after a generator change
-    cacheVersion = 5,
+    cacheVersion = 6,
     -- A carved cave (`roll(seed, { carve = ... })`; a carve table overrides any of these). Lengths
     -- are in the rock's own units (about 1 across its lobes): a mouth on the surface, a bent tunnel
     -- of `capsules` capsules to a chamber deep near the middle, and thin light shafts from the
@@ -50,7 +50,7 @@ Config.gen.asteroids = {
     -- `noiseFreq` is its frequency. `wall` is the rock kept round the tunnel and chamber beyond the
     -- surface noise. The mouth flares into a funnel: from the tunnel's radius `flareDepth` tunnel
     -- radii (and half the surface noise) under the surface to `flare` tunnel radii at the rim, its
-    -- outline wandering round the axis by `outline` of the flare and broken into blocks of up to
+    -- outline a cleft of flat faces, uneven by `outline` of the flare and broken into blocks of up to
     -- `rimBlocks` of it. A path that would break out of the rock is rolled again up to `rerolls`
     -- times, then the cave becomes a shallow `dent` at the mouth (a funnel `depth` deep to a rim of
     -- `radius`, its foot `core` tunnel radii wide, its axis tilted up to `tilt`), then none.

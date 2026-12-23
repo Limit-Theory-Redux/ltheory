@@ -84,7 +84,8 @@ vec2 asVein(vec3 p, vec4 xform) {
   return textureLod(texVeins, 0.5 * (p / xform.w + xform.xyz) + 0.5, 0.0).xy;
 }
 
-void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float foot, float dust,
+// `faceOn` is the cosine between the ground and the way to the eye.
+void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float foot, float faceOn, float dust,
            float grit, AsOre ore, uint salt) {
   float rich = ore.a.w;
   if (rich <= 0.0 || ore.xform.w <= 0.0) return;
@@ -129,7 +130,9 @@ void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float 
              * mix(0.15, 1.0, smoothstep(0.47, 0.545, asFbm(p, 38.0, 5, foot, salt + 241u) + 0.1 * (grit - 0.5)));
   // Ore through the broken ground beside them, in specks and blebs; finer than the pixels, their share of it
   float bleb = asFbm(p, 90.0, 5, foot, salt + 231u) + 0.3 * (grit - 0.5);
-  float speck = mix(smoothstep(0.56, 0.68, bleb), 0.3, smoothstep(0.004, 0.012, foot));
+  // On ground seen at a slant too: flat specks would be drawn out into lines there
+  float mean_ = max(smoothstep(0.004, 0.012, foot), 1.0 - smoothstep(0.3, 0.6, faceOn));
+  float speck = mix(smoothstep(0.56, 0.68, bleb), 0.2, mean_);
   float strewn = zone * mix(0.25, 0.9, rich) * mix(0.4, 1.0, lens)
                * max(speck * (1.0 - g.stone), 0.8 * g.stone * step(0.6, g.id));
   float body = max(seam * bare, strewn);
@@ -138,8 +141,10 @@ void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float 
   float share = max(smoothstep(0.66 - 0.3 * rich, 0.78 - 0.3 * rich, bleb), step(seam * bare, strewn));
   vec3 fill = mix(ore.d.rgb, ore.a.rgb, 0.85 * share) * (0.6 + 0.7 * grit) * dirt;
   s.albedo = mix(s.albedo, fill, 0.9 * body);
-  s.rough = mix(s.rough, 0.55, body);
-  if (ore.b.x > 0.5 && body * share > 0.45) { s.material = Material_Metal; s.rough = 0.36; }
+  // What is too fine to draw still turns the light every way: from afar ore is rougher, or it would look wet
+  float matt = smoothstep(0.0005, 0.004, foot);
+  s.rough = mix(s.rough, mix(0.6, 0.9, matt), body);
+  if (ore.b.x > 0.5 && body * share > 0.45) { s.material = Material_Metal; s.rough = mix(0.4, 0.7, matt); }
 }
 
 #endif
@@ -276,12 +281,12 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float awa
                 + 0.35 * (1.0 - smoothstep(0.5, 0.9, lie)) + 0.3 * g.fresh + 0.3 * g.stone * (g.id - 0.5);
     float clean = smoothstep(0.42, 0.7, metal);
     s.albedo = mix(s.albedo, vec3(0.225, 0.217, 0.205) * g.shade * (0.7 + 0.6 * grit), 0.75 * clean);
-    s.rough = mix(s.rough, 0.5, clean);
+    s.rough = mix(s.rough, mix(0.5, 0.72, smoothstep(0.0005, 0.004, foot)), clean);
     if (clean > 0.5) s.material = Material_Metal;
   }
 
 #ifndef AS_NO_ORE
-  asOre(s, g, p, px, py, foot, dust, grit, ore, salt);
+  asOre(s, g, p, px, py, foot, dot(view, n), dust, grit, ore, salt);
 #endif
 
   // Frost: thin, in specks and broken patches with the ground showing through, in the shade of hollows,
@@ -293,8 +298,9 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float awa
     if (rime > least - 0.8) {
       rime += 1.6 * (asFbm(p, 110.0, 3, foot, salt + 186u) - 0.5);
       float ice = smoothstep(least, 1.15 - 0.3 * surfC.w, rime);
+      ice = mix(0.35 * step(least, rime), ice, smoothstep(0.25, 0.55, dot(view, n)));  // flat specks, as the ore's
       s.albedo = mix(s.albedo, vec3(0.29, 0.31, 0.335), 0.55 * ice);
-      s.rough = mix(s.rough, 0.7, ice);
+      s.rough = mix(s.rough, mix(0.7, 0.92, smoothstep(0.0005, 0.004, foot)), ice);
     }
   }
 

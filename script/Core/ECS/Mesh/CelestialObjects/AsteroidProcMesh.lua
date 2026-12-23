@@ -837,7 +837,7 @@ local function rollCarve(seed, s, o, reach, edge)
     -- Boulders the mouth's funnel would undercut are left out (they would float)
     local f = carve.flare
     if f then
-        local reachF = 1.6 * f[12] + (f[4] - f[12]) * (1 + f[9] + f[10] + 0.25) + f[8]
+        local reachF = 2.5 * f[12] + (f[4] - f[12]) * (1.9 + f[9] + f[10] + 0.25) + f[8]
         for i = #s.boulderList, 1, -1 do
             local b = s.boulderList[i]
             if math.sqrt((b[1] - f[1]) ^ 2 + (b[2] - f[2]) ^ 2 + (b[3] - f[3]) ^ 2) < reachF + b[4] then

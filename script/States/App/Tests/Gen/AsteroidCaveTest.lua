@@ -28,15 +28,15 @@ local CHAMBER_CLOSED = 0.8
 -- The fingerprints of the plain (uncarved) large rocks of each archetype, seeds `seedOf(a, 1..6)`.
 -- They change only with the generator's cache version, lod grids or radius (Config.gen.asteroids).
 local GOLDEN = {
-    chunk     = { "69f1f44a", "727ece56", "1449a5e3", "3ddf1453", "51954067", "777e6f1c" },
-    crag      = { "1d2cf63b", "30205e1f", "5fe321a0", "7b89ac21", "56c30c0e", "5800b1b2" },
-    slab      = { "0b6df5fc", "0cd5ba95", "0d07bb59", "341788d9", "44b90442", "54864db9" },
-    rubble    = { "57b8cba2", "44a9d7cb", "73e09cb8", "00ee871a", "2b04123c", "3bbe9d42" },
-    binary    = { "41f6f836", "624eb0d8", "34cd4fa5", "20ccb936", "7e53606d", "06cb7089" },
-    elongated = { "2791e85c", "40e96f89", "1cc1dddf", "307fa0ed", "56745a66", "666f32b3" },
-    cratered  = { "18f529cf", "575c2331", "7ac8ace9", "4a339839", "30e30637", "11bd5059" },
-    shard     = { "40312cf5", "272c74c6", "62b5e8fd", "60e1ceb6", "3eb5a889", "0397f23a" },
-    metallic  = { "66304d34", "2a2b4b9e", "0b121d86", "466f4098", "0eef912e", "60fe89d9" },
+    chunk     = { "69f1f4cd", "727eced9", "1449a666", "3ddf14d6", "519540ea", "777e6f9f" },
+    crag      = { "1d2cf6be", "30205ea2", "5fe32223", "7b89aca4", "56c30c91", "5800b235" },
+    slab      = { "0b6df67f", "0cd5bb18", "0d07bbdc", "3417895c", "44b904c5", "54864e3c" },
+    rubble    = { "57b8cc25", "44a9d84e", "73e09d3b", "00ee879d", "2b0412bf", "3bbe9dc5" },
+    binary    = { "41f6f8b9", "624eb15b", "34cd5028", "20ccb9b9", "7e5360f0", "06cb710c" },
+    elongated = { "2791e8df", "40e9700c", "1cc1de62", "307fa170", "56745ae9", "666f3336" },
+    cratered  = { "18f52a52", "575c23b4", "7ac8ad6c", "4a3398bc", "30e306ba", "11bd50dc" },
+    shard     = { "40312d78", "272c7549", "62b5e980", "60e1cf39", "3eb5a90c", "0397f2bd" },
+    metallic  = { "66304db7", "2a2b4c21", "0b121e09", "466f411b", "0eef91b1", "60fe8a5c" },
 }
 
 local function seedOf(archetypeIndex, k) return 1000 + k * 7919 + archetypeIndex * 104729 end

@@ -228,10 +228,10 @@ float cellValue(vec3 p) {
 // The cave's mouth (> 0 inside): a funnel round the mouth's axis, widening from its foot radius at
 // `depth` under the rock's surface (`below`: how far p lies inside the rock before the cave, so the
 // funnel follows the surface it meets) to the rim radius at it; along the axis it narrows again
-// below the mouth, so a curved surface gets a hollow, not a slice off its top. Toward the rim its outline wanders
-// round the axis (a low-frequency lobe or two and finer breakup, so it is not round) and steps out by
-// voronoi blocks and lumps (broken rim blocks, ledges, small overhangs); the throat under it wanders
-// too, and the blocks and lumps roughen the floor. Every term only widens it.
+// below the mouth, so a curved surface gets a hollow, not a slice off its top. It is a cleft the rock broke open
+// along: longer one way than the other, its outline of flat faces that meet at corners, stepped by voronoi
+// blocks and lumps (broken rim blocks, ledges, small overhangs); the throat under it is longer that way too,
+// and the blocks and lumps roughen the floor. Every term only widens it.
 float mouthCut(vec3 p, float below, float seed) {
   vec4 a = carveMouth[0];
   vec4 b = carveMouth[1];
@@ -242,16 +242,28 @@ float mouthCut(vec3 p, float below, float seed) {
   vec3 radial = rel - b.xyz * s;
   float rd = length(radial);
   float grow = a.w - k.w;
-  if (rd > 1.6 * k.w + grow * (1.0 + k.x + k.y + 0.25) + 0.02) return -1e9;
+  if (rd > 2.5 * k.w + grow * (1.9 + k.x + k.y + 0.25) + 0.02) return -1e9;
   vec3 dir = radial / max(rd, 1e-6);
   float t = min(1.0 - smoothstep(0.0, b.w, below), smoothstep(-2.0 * b.w, b.w, s));  // 1 at the rim, 0 at the foot
   float fade = 1.0 - smoothstep(b.w, 2.0 * b.w, below);  // the throat's wander, gone deeper in
-  float outline = 0.75 * vnoise(dir * 1.7 + seed * 0.37) + 0.25 * vnoise(dir * 4.3 + seed * 0.53);
+  vec3 across = normalize(cross(b.xyz, abs(b.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 lay = hash33(vec3(seed + 3.3, seed * 1.7 + 8.1, 5.9));
+  float turn = atan(dot(dir, cross(b.xyz, across)), dot(dir, across));
+  float cleft = 0.5 + 0.5 * cos(2.0 * (turn - 3.14159 * lay.x));
+  cleft *= cleft * mix(0.45, 1.0, lay.y);
+  float face = 1.6;    // how far out the nearest of five flats lies this way (0.7..1.6)
+  for (int i = 0; i < 5; i++) {
+    vec3 h = hash33(vec3(float(i) * 7.3 + seed, 2.7, lay.z * 40.0));
+    float c = cos(turn - 1.25664 * (float(i) + 0.7 * h.x));
+    if (c > 0.3) face = min(face, mix(0.7, 1.05, h.y) / c);
+  }
+  float outline = 0.85 * (face - 0.7) / 0.9 + 0.15 * vnoise(dir * 4.3 + seed * 0.53);
   float throat = 0.7 * vnoise(dir * 2.3 + seed * 0.71) + 0.3 * vnoise(p * carve.w * 2.0 + seed);
   float blocks = cellValue(p * carve.w * 2.5 + seed);
   float lumps = vnoise(p * carve.w * 1.5 + seed + 23.1);
-  float r = k.w * (1.0 + 0.6 * fade * throat)
-          + grow * (t * ((1.0 - k.x) + 2.0 * k.x * outline) + (0.25 * fade + 0.75 * t) * (k.y * blocks + 0.25 * lumps));
+  float r = k.w * (1.0 + fade * (0.5 * throat + 0.9 * cleft))
+          + grow * (t * ((1.0 - k.x) + 2.0 * k.x * outline + 0.9 * cleft)
+                    + (0.25 * fade + 0.75 * t) * (k.y * blocks + 0.25 * lumps));
   return min(r - rd, k.z - s);
 }
 
