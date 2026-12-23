@@ -57,5 +57,6 @@ return function(seed, config)
 
     local transform = entity:get(Physics.Transform)
     transform:setPos(config.position or Position())
+    entity:get(Rendering.PointLight):setLimited(true)
     return entity
 end

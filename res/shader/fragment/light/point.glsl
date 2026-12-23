@@ -7,8 +7,8 @@ in vec3 worldOrigin;
 in vec3 worldDir;
 // the light's place against the eye, its reach
 flat in vec4 vLight;
-// its colour times its intensity
-flat in vec3 vLightColor;
+// its colour times its intensity; 1 a light with a limit, 0 one without
+flat in vec4 vLightColor;
 
 #group 3
 uniform sampler2D texAlbedo;    // what each surface scatters (its light is radiance: albedo times light)
@@ -16,8 +16,9 @@ uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
 
 const float kMinDistance = 0.0001;
-// The light a surface takes at most, whatever its distance: next to a fire it is lit by a ball of a
-// size, not by a point, so it never gets brighter than the fire. It eases there from `EASE_FROM` on.
+// The light a surface takes at most from a light with a limit (`vLightColor.a`): next to a fire it is lit
+// by a ball of a size, not by a point, so it never gets brighter than the fire. It eases there from
+// `EASE_FROM` on.
 const float MOST_LIGHT = 0.2, EASE_FROM = 0.08;  // before `kPointLightMult`
 const float kPointLightMult = 16.0;
 
@@ -40,9 +41,9 @@ void main () {
   float Lmag = 1.0 / max(kMinDistance, distanceToLight);
   float radiusAttenuation = 1.0 - distanceToLight / vLight.w;
 
-  vec3 arriving = vLightColor * Lmag;
+  vec3 arriving = vLightColor.rgb * Lmag;
   float level = max3(arriving.r, arriving.g, arriving.b), over = level - EASE_FROM;
-  if (over > 0.0) arriving *= (EASE_FROM + over / (1.0 + over / (MOST_LIGHT - EASE_FROM))) / level;
+  if (vLightColor.a > 0.5 && over > 0.0) arriving *= (EASE_FROM + over / (1.0 + over / (MOST_LIGHT - EASE_FROM))) / level;
 
   vec3 light = vec3(0.0);
   if (mat == Material_Metal) {
