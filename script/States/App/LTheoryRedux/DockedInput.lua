@@ -62,7 +62,7 @@ return function(LimitTheoryRedux)
     end
 
     --- The keys that act on the game as a whole: the autopilot off, the scenario's own, everything built
-    --- again, and the shaders read again. The game's own are letters, so they wait while text is typed.
+    --- again, and the shaders read again. They wait while text is typed: most are letters or digits.
     ---@param dt number
     function LimitTheoryRedux:handleGameKeys(dt)
         local typing = self:capturesText()
@@ -73,7 +73,7 @@ return function(LimitTheoryRedux)
             end
         end
 
-        if self.scenario.onInput then
+        if self.scenario.onInput and not typing then
             self.scenario.onInput(self, dt)
         end
 

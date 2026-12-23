@@ -232,20 +232,23 @@ function DockedScreensTest:typesName(frame)
 end
 
 ---With a text field typed in (the test says so in the field's place), the letters that undock, build the
----world again and open photo mode are the field's: the ship stays docked, in the same world, with the
----camera as it was.
+---world again and open photo mode are the field's, and so are the scenario's own keys: the ship stays
+---docked, in the same world, with the camera as it was.
 function DockedScreensTest:keysWait()
     self:check(not self:capturesText(), "nothing is typed in until a field is clicked")
-    local isTyping, rebuilt = TextField.isTyping, false
+    local isTyping, onInput, rebuilt, read = TextField.isTyping, self.scenario.onInput, false, false
     TextField.isTyping = function() return true end
     self.regenerateScenario = function() rebuilt = true end
+    self.scenario.onInput = function() read = true end
     pressing(ShipActions.Dock, function() self:updateDocking() end)
     pressing(ShipActions.Undock, function() self:updateDocking() end)
     pressing(GeneralActions.Regenerate, function() self:handleGameKeys(0) end)
     pressing(PhotoActions.Toggle, function() self:handleFilmingInput(0) end)
     TextField.isTyping, self.regenerateScenario = isTyping, nil -- the class's again
+    self.scenario.onInput = onInput
     self:check(PlayerDockingSystem:isDocked(), "typing F or J into a field doesn't undock")
     self:check(not rebuilt, "typing B into a field doesn't build the world again")
+    self:check(not read, "typing into a field doesn't press the scenario's own keys")
     self:check(not PhotoModeSystem:isActive(), "typing O into a field doesn't open photo mode")
 end
 
