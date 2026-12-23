@@ -10,26 +10,6 @@
     the bloom. All in the nebula maps' gamma space.
 ----------------------------------------------------------------------------- */
 
-// x: the mean luminance of `gas` over the sphere, y: its standard deviation.
-// The includer declares `uniform samplerCube gas` first (naga takes no sampler
-// as an argument)
-vec2 nebulaStats(float lod) {
-  const int kDirs = 128;
-  float sum = 0.0, sum2 = 0.0;
-  for (int i = 0; i < kDirs; ++i) {
-    // Fibonacci sphere: an even spread of directions
-    float y = 1.0 - (2.0 * float(i) + 1.0) / float(kDirs);
-    float r = sqrt(max(0.0, 1.0 - y * y));
-    float a = 2.39996323 * float(i);
-    // Bounded, so one hot spot does not set the level of the whole sky
-    float l = min(lum(textureLod(gas, vec3(r * cos(a), y, r * sin(a)), lod).xyz), 1.0);
-    sum += l;
-    sum2 += l * l;
-  }
-  float mean = sum / float(kDirs);
-  return vec2(mean, sqrt(max(0.0, sum2 / float(kDirs) - mean * mean)));
-}
-
 // `target`: the mean luminance aimed for; `limit`: the brightest it may get
 vec3 nebulaGrade(vec3 c, vec2 stats, float target, float limit) {
   float l = lum(c);

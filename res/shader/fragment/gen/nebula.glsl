@@ -24,7 +24,7 @@ layout(std140) uniform Params {
 uniform sampler1D lutR;
 uniform sampler1D lutG;
 uniform sampler1D lutB;
-uniform samplerCube gas;  // the probe: the raw gas, small, for the grade to measure
+uniform sampler2D statsTex; // precomputed 1x1 (mean, stddev) from gen/nebula_stats
 
 #include texcube
 #include nebula_grade
@@ -111,7 +111,7 @@ vec4 generate(vec3 dir) {
   vec3 c = min(bg * through, vec3(64.0));
   if (graded > 0.5) {
     /* The star's glow is dimmed by the gas in front of it, never brightened. */
-    c = nebulaGrade(c, nebulaStats(0.0), meanBrightness, maxBrightness);
+    c = nebulaGrade(c, texture(statsTex, vec2(0.5)).xy, meanBrightness, maxBrightness);
     c += star * min(through, vec3(1.0));
   }
   return vec4(c, opacity);

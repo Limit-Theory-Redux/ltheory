@@ -12,13 +12,14 @@ layout(std140) uniform Params {
     float maxBrightness;
 };
 #group 3
-uniform samplerCube gas;    // with its mips: the grade measures a small one
+uniform samplerCube gas;    // the raw light-transport nebula
+uniform sampler2D statsTex; // precomputed 1x1 (mean, stddev) from gen/nebula_stats
 
 #include texcube
 #include nebula_grade
 
 void main() {
   vec4 c = texture(gas, cubeMapDir(uv));
-  vec2 stats = nebulaStats(max(0.0, log2(genSize.x / 32.0)));
+  vec2 stats = texture(statsTex, vec2(0.5)).xy;
   outColor = vec4(nebulaGrade(c.xyz, stats, meanBrightness, maxBrightness), c.w);
 }

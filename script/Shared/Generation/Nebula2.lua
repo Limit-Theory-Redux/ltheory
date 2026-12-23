@@ -1,4 +1,5 @@
 local Generator = require('Shared.Generation.Generator')
+local NebulaStats = require('Shared.Generation.NebulaStats')
 
 ---@class NebulaEmitParams : ffi.cdata*
 ---@field color Vec3f
@@ -66,6 +67,8 @@ local function generateNebulaLightTransport(rng, res, _starDir)
 
     -- To the level every nebula is drawn at; it measures one of the mips
     buffSrc:genMipmap()
+    local statsLod = math.max(0.0, math.log(res / 32.0) / math.log(2.0))
+    local statsTex = NebulaStats(buffSrc, Samplers.LinearMipClamp, statsLod)
     local level = Cache.Shader('fullscreen_ndc', 'gen/nebula_level')
     local levelParams = level:blockType('Params')() --[[@as NebulaLevelParams]]
     levelParams.meanBrightness = Config.gen.nebulaMeanBrightness
@@ -74,7 +77,10 @@ local function generateNebulaLightTransport(rng, res, _starDir)
         label  = 'Nebula.Level',
         shader = level,
         params = levelParams,
-        inputs = { { buffSrc:view(), Samplers.LinearMipClamp } },
+        inputs = {
+            { buffSrc:view(), Samplers.LinearMipClamp },
+            { statsTex:view(), Samplers.Point },
+        },
     })
 
     buffDst:genMipmap()

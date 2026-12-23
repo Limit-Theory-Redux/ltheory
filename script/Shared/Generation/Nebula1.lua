@@ -1,5 +1,6 @@
 local Generator = require('Shared.Generation.Generator')
 local ColorLUT = require('Shared.Generation.ColorLUT')
+local NebulaStats = require('Shared.Generation.NebulaStats')
 
 local PROBE_RES = 32
 
@@ -44,9 +45,9 @@ local function generateNebulaIFS(rng, res, starDir)
 
     ---@param label string
     ---@param size integer
-    ---@param probe TexCube
+    ---@param statsTex Tex2D
     ---@return TexCube
-    local function generate(label, size, probe)
+    local function generate(label, size, statsTex)
         return TexGen.Cube {
             label  = label,
             shader = shader,
@@ -59,18 +60,20 @@ local function generateNebulaIFS(rng, res, starDir)
                 { lutR:view(), Samplers.Point },
                 { lutG:view(), Samplers.Point },
                 { lutB:view(), Samplers.Point },
-                { probe:view(), Samplers.LinearClamp },
+                { statsTex:view(), Samplers.Point },
             },
             mips   = true,
         }
     end
 
-    -- The raw gas, small, for the grade to measure (nebula_grade.glsl); it
-    -- reads no probe itself
+    -- The raw gas, small, for the grade to measure (gen/nebula_stats); it
+    -- reads no stats itself
+    local statsTex = Tex2D.Create(1, 1, TexFormat.RGBA16F)
     p.graded = 0
-    local probe = generate('Nebula.IFS.Probe', PROBE_RES, TexCube.Create(1, TexFormat.RGBA16F))
+    local probe = generate('Nebula.IFS.Probe', PROBE_RES, statsTex)
+    NebulaStats(probe, Samplers.LinearClamp, 0.0, statsTex)
     p.graded = 1
-    local self = generate('Nebula.IFS', res, probe)
+    local self = generate('Nebula.IFS', res, statsTex)
 
     Profiler.End()
     return self
