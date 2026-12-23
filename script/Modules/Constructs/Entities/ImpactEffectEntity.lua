@@ -88,7 +88,7 @@ end
 ---share of its light it gives, default 1; `kind`:
 ---"energy", "kinetic", "shield", "ion" or "blast"; default "energy"; `damage` the hit's, its burst's
 ---size: a ship's gun's when nil; `targetId` the entity hit: a hit on the ship the camera follows bursts
----smaller and dimmer and lights less of it, `ImpactGlare`)
+---a little smaller and brighter and gives far less light, `ImpactGlare`)
 ---@return Entity
 return function(seed, config)
     config = config or {}
@@ -120,7 +120,7 @@ return function(seed, config)
     effect.impactScale = config.damage
         and math.max(SIZE_MIN, math.min(SIZE_MAX, math.sqrt(math.max(config.damage, 0) / SIZE_DAMAGE))) or 1
     if own then
-        -- Its light reaches less far: the burst, sized by it, is kept to `OWN_SIZE` of its own size.
+        -- The burst is sized by its light's reach, which is another here: it is `OWN_SIZE` of its own size.
         effect.impactScale = effect.impactScale * ImpactGlare.OWN_SIZE / ImpactGlare.OWN_REACH
         effect.impactAlpha = ImpactGlare.OWN_BURST
     end
