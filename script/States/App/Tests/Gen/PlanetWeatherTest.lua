@@ -16,6 +16,7 @@ local Materials       = require('Shared.Registries.Materials')
 local PlanetLook      = require('Modules.CelestialObjects.PlanetLook')
 local PlanetMaterials = require('Shared.Rendering.PlanetMaterials')
 local PlanetTerrainSystem = require('Modules.CelestialObjects.Systems.PlanetTerrainSystem')
+local CameraManager   = require('Modules.Cameras.Managers.CameraManager')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 
 ---@class PlanetWeatherTest: Application
@@ -210,10 +211,12 @@ function PlanetWeatherTest:run()
     local giant = materialOf(world({ style = PlanetLook.Styles.Bands, bands = 8, ocean = 0, clouds = 0.1 }))
     local planet = { isValid = function() return true end }
     PlanetTerrainSystem:drift(planet, { air = 1, clouds = 0.1 }, giant)
-    local now = MarketplaceSystem.now
+    -- A frame a week on, without a camera: the terrain waits for one, the clouds drift all the same.
+    local now, getEye = MarketplaceSystem.now, CameraManager.getEye
     MarketplaceSystem.now = function() return 7 * DAY end
+    CameraManager.getEye = function() return nil end
     PlanetTerrainSystem:onPreRender(nil)
-    MarketplaceSystem.now = now
+    MarketplaceSystem.now, CameraManager.getEye = now, getEye
     planet.isValid = function() return false end
     local a, b = giant:params().weatherTurn, wet:params().weatherTurn
     weather(wet, 7 * DAY, 0.7)
