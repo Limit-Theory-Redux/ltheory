@@ -337,6 +337,12 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - **Light.** Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
   under an Earth's air (shadowed ground blue). The star's light itself is what the air leaves of it
   on its way down (`sunThroughAir`), so a low sun lights the land red and orange.
+- **Bounce light.** A slope sees the sky over (1 + cos tilt) / 2 of its view and ground over the rest. That
+  ground, taken as bright as the slope and lit as level ground, lights it in turn: a shadowed slope is lit by the
+  sunlit ground before it, strongly over snow, ice and sand, and an airless world's shadows get it as their only
+  light. Under air, the ground and the air trade light: the air sends back its spherical albedo of what the
+  ground sends up (`planetAirAlbedo`, about 3% of red to 12% of blue under an Earth's air), so bright ground gets
+  more of the sky's light.
 - **Grass.** On the finest patches within about 70 m, `gen/terrain_scatter` makes a tile of tufts for
   each, half a metre or so apart: each on the patch's own ground, as tall as the plants layer there
   allows (none on rock, sand or bare patches), tinted as the ground's plants are. `vertex/terrain_grass`

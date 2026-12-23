@@ -311,6 +311,16 @@ vec3 sunThroughAir(vec3 p, vec3 L, float rPlanet, float rAtmo, vec3 sky, float h
   return exp(-(k.kRlh * odR + k.kMie * odM));
 }
 
+// The share of the light the ground sends up, by colour, that the planet's air sends back down to it (its
+// spherical albedo): a two-stream layer over the air's vertical optical depth, its haze counted by the share
+// it turns aside rather than forward (1 - g). An Earth-like air sends back 3% of red, 7% of green, 12% of blue.
+vec3 planetAirAlbedo(float rPlanet, float rAtmo, vec3 sky, float haze, float air) {
+  if (air <= 0.0) return vec3(0.0);
+  PlanetAir k = planetAir(rPlanet, rAtmo, sky, haze, air);
+  vec3 tau = k.kRlh * k.shRlh + (1.0 - pMie) * k.kMie * k.shMie;
+  return 0.75 * tau / (1.0 + 0.75 * tau);
+}
+
 // The air along the whole ray, to the planet's sea-level sphere or out of the air.
 vec4 atmospherePlanet(vec3 rd, vec3 ro, float rPlanet, float rAtmo, vec3 sky, float haze, float air) {
   vec3 trans;
