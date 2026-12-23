@@ -17,8 +17,7 @@ on:
             - "tools/economy-scenarios/**"
             - "tools/polity-sim.lua"
             - "tools/weapon-duel-sim.lua"
-            - "tools/lib/headless_env.lua"
-            - "tools/lib/headless-economy.lua"
+            - "tools/lib/**"
             - ".github/workflows/data-check.yaml"
             - ".github/actions/setup-luajit/**"
     push:
@@ -34,8 +33,7 @@ on:
             - "tools/economy-scenarios/**"
             - "tools/polity-sim.lua"
             - "tools/weapon-duel-sim.lua"
-            - "tools/lib/headless_env.lua"
-            - "tools/lib/headless-economy.lua"
+            - "tools/lib/**"
             - ".github/workflows/data-check.yaml"
             - ".github/actions/setup-luajit/**"
     workflow_dispatch:
