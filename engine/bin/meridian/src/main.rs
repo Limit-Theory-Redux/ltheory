@@ -4,12 +4,12 @@ use internal::{EngineSettings, PresentMode};
 /// clap-facing mirror of `internal::PresentMode`.
 ///
 /// Not strictly needed for the type itself (`internal::PresentMode` could
-/// derive `ValueEnum` directly), but `ltr` must never reference anything
+/// derive `ValueEnum` directly), but `meridian` must never reference anything
 /// defined in `phx`: `phx` is release-built with `codegen-units = 1` plus
 /// LTO, so its rlib is a single object containing the whole engine
 /// (`Engine_Entry` included), and naming even a bare enum from it would make
 /// phx a "used" dependency, pulling that entire object statically into
-/// `ltr`. Keeping `internal` (a tiny, engine-free crate) as the only type
+/// `meridian`. Keeping `internal` (a tiny, engine-free crate) as the only type
 /// shared between the two sidesteps that. This CLI-only enum just keeps
 /// clap's `ValueEnum` derive (and the `internal` crate) decoupled.
 #[derive(Clone, Copy, ValueEnum)]

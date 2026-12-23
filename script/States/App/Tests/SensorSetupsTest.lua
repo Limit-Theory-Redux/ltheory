@@ -11,7 +11,7 @@ the first again.
 
 Run it from the repository root after a build:
 
-    cargo run -p ltr -- SensorSetupsTest
+    cargo run -p meridian -- SensorSetupsTest
 
 Exit code 0 and "SensorSetupsTest: passed" = every setup built, ran and read
 as expected. Failed checks are listed and stop the game with exit code 1, as

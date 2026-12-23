@@ -66,7 +66,7 @@ pub struct Engine {
     pub task_queue: TaskQueue,
     pub renderer: Renderer,
     pub lua: Rf<Lua>,
-    /// Set from `settings.present_mode` (the `ltr --present-mode` flag),
+    /// Set from `settings.present_mode` (the `meridian --present-mode` flag),
     /// which forces the swap interval regardless of what Lua requests via
     /// `Window:setPresentMode`. `None` means scripts control it normally.
     present_mode_override: Option<PresentMode>,
@@ -229,7 +229,7 @@ impl Engine {
         };
 
         // Optional live stats dashboard (feature `stats-server`, activated by
-        // the ltr `--stats-server <port>` flag).
+        // the meridian `--stats-server <port>` flag).
         #[cfg(feature = "stats-server")]
         {
             let sink = crate::render::start_stats_server(settings.stats_port);
@@ -653,7 +653,7 @@ impl Engine {
         // === Present mode / IME / themes ===
         if self.window.present_mode != self.cache.window.present_mode {
             if let Some(forced_mode) = self.present_mode_override {
-                // CLI (`ltr --present-mode`) wins over the script - restore
+                // CLI (`meridian --present-mode`) wins over the script - restore
                 // the forced mode so this branch doesn't keep re-firing, and
                 // let the operator know their script's request was ignored.
                 self.window.present_mode = forced_mode;
@@ -706,7 +706,7 @@ impl Engine {
     }
 }
 
-/// Engine entry point called by the `ltr` launcher.
+/// Engine entry point called by the `meridian` launcher.
 ///
 /// `settings` points at a leaked [`EngineSettings`] owned by the launcher;
 /// the engine borrows it for the whole run and never drops it.

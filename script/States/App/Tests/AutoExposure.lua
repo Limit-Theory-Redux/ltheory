@@ -6,7 +6,7 @@
 --- small mip, resolved a few frames later) must converge to the same values; `tools/render_validation/
 --- auto_exposure_test.py` runs it and checks that.
 ---
---- Run: `ltr -e ./script/Main.lua AutoExposure`
+--- Run: `meridian -e ./script/Main.lua AutoExposure`
 local Application = require('States.Application')
 local RenderCoreSystem = require('Modules.Rendering.Systems.RenderCoreSystem')
 

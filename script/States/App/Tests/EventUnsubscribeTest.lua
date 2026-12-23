@@ -13,7 +13,7 @@ as usual.
 
 Run it from the repository root:
 
-    cargo run -p ltr -- EventUnsubscribeTest
+    cargo run -p meridian -- EventUnsubscribeTest
 
 Exit code 0 and "EventUnsubscribeTest: passed" = passed. A failure stops the
 game with its error and traceback and exit code 1 (`Core.Call`).

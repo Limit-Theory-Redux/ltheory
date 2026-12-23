@@ -3,7 +3,7 @@
 -- It was the PlanetTest state, which is now a shortcut into the game's Planet
 -- Showcase scenario. Its planet is baked from a recipe, of a type drawn from
 -- the seed. Run on its own:
--- ./bin/ltr.exe PlanetScene
+-- ./bin/meridian.exe PlanetScene
 
 local Application         = require('States.Application')
 

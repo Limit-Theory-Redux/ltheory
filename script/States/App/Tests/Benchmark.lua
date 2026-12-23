@@ -10,7 +10,7 @@
 -- Same seed every run => same system => same camera path => comparable
 -- before/after measurements.
 --
--- Launch: cargo run -p ltr --features stats-server -- --stats-server 8777 Benchmark
+-- Launch: cargo run -p meridian --features stats-server -- --stats-server 8777 Benchmark
 -- Stats:   curl http://127.0.0.1:8777/stats.json  +  /profile.json
 -- Log:     grep BENCH <logfile>
 local PlanetScene = require('States.App.Tests.PlanetScene')

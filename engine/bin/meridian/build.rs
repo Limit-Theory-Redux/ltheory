@@ -17,13 +17,15 @@ fn main() {
             .compile()
             .unwrap();
 
-        let manifest = Path::new("src/ltr.exe.manifest").canonicalize().unwrap();
+        let manifest = Path::new("src/meridian.exe.manifest")
+            .canonicalize()
+            .unwrap();
         println!("cargo::rustc-link-arg-bins=/MANIFEST:EMBED");
         println!(
             "cargo::rustc-link-arg-bins=/MANIFESTINPUT:{}",
             manifest.display()
         );
-        println!("cargo::rerun-if-changed=src/ltr.exe.manifest");
+        println!("cargo::rerun-if-changed=src/meridian.exe.manifest");
 
         // Prefer dedicated graphics.
         println!("cargo::rustc-link-arg=/EXPORT:NvOptimusEnablement");
@@ -43,8 +45,8 @@ fn main() {
     //
     // OUT_DIR is somewhere below the profile directory (e.g. `target/debug`), but how deep
     // depends on Cargo's build directory layout, which changed in Cargo 1.100:
-    // - old layout: target/<profile>/build/ltr-<hash>/out
-    // - new layout: target/<profile>/build/ltr/<hash>/out
+    // - old layout: target/<profile>/build/meridian-<hash>/out
+    // - new layout: target/<profile>/build/meridian/<hash>/out
     // In both, the profile directory is the parent of the nearest `build` directory.
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let profile_dir = out_dir

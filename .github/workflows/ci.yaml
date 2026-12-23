@@ -10,7 +10,7 @@ on:
     paths:
       - "engine/**/*.rs"
       - "engine/lib/phx/src/render/thread/stats_dashboard.html"
-      - "engine/bin/meridian/src/ltr.exe.manifest"
+      - "engine/bin/meridian/src/meridian.exe.manifest"
       - "Cargo.toml"
       - "Cargo.lock"
       - "engine/**/Cargo.toml"
@@ -25,7 +25,7 @@ on:
     paths:
       - "engine/**/*.rs"
       - "engine/lib/phx/src/render/thread/stats_dashboard.html"
-      - "engine/bin/meridian/src/ltr.exe.manifest"
+      - "engine/bin/meridian/src/meridian.exe.manifest"
       - "Cargo.toml"
       - "Cargo.lock"
       - "engine/**/Cargo.toml"

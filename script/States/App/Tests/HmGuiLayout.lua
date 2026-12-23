@@ -1,6 +1,6 @@
 --- HmGui layout: how the Lua components size and align themselves. In every
 --- sample the dark band is the parent and the blue box is the component.
---- Run: `./bin/ltr.exe HmGuiLayout` (capture with MERIDIAN_CAPTURE).
+--- Run: `./bin/meridian.exe HmGuiLayout` (capture with MERIDIAN_CAPTURE).
 ---@class (exact) HmGuiLayoutState : Application
 ---@field componentAlign { [1]: string, [2]: UIComponent }[]
 ---@field containerSizes { [1]: string, [2]: UIComponent }[]

@@ -2,7 +2,7 @@
 --- stopped, slow, at max, boosting, and travel mode low and near the zone's
 --- top speed. A bright patch behind each tape's lower half shows that the
 --- scale stays readable on a bright background.
---- Run: `./bin/ltr.exe HmGuiSpeedTape` (capture with MERIDIAN_CAPTURE).
+--- Run: `./bin/meridian.exe HmGuiSpeedTape` (capture with MERIDIAN_CAPTURE).
 ---@class (exact) HmGuiSpeedTapeState : Application
 ---@field cells { title: string, speed: number, travel?: boolean, input?: SpeedTapeInput, tape?: UIComponentSpeedTape, left?: number, top?: number, tagX?: number, cx?: number, cy?: number }[]
 ---@field scale number

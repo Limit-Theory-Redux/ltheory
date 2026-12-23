@@ -1,15 +1,15 @@
 use std::path::PathBuf;
 
-/// Startup parameters handed from the `ltr` launcher to the engine.
+/// Startup parameters handed from the `meridian` launcher to the engine.
 ///
 /// This lives in `internal` rather than `phx` on purpose. `phx` is release-built
 /// with `codegen-units = 1` plus LTO (see `.cargo/config.toml`), so its rlib
 /// compiles down to a single object that also contains `Engine_Entry` and the
-/// rest of the engine. The moment `ltr` names *any* phx-defined item, phx
+/// rest of the engine. The moment `meridian` names *any* phx-defined item, phx
 /// becomes a "used" dependency and LTO pulls that whole object statically into
-/// `ltr` - duplicating the entire engine into the launcher binary even though
+/// `meridian` - duplicating the entire engine into the launcher binary even though
 /// `Engine_Entry` is only meant to be reached through `libphx.so`. Defining the
-/// shared type here, in a crate with no engine code, keeps `ltr` from ever
+/// shared type here, in a crate with no engine code, keeps `meridian` from ever
 /// referencing `phx` directly.
 ///
 /// This is the *only* launcher -> engine channel; nothing travels via
@@ -39,7 +39,7 @@ pub struct EngineSettings {
 
 /// Mirrors `phx::window::PresentMode`. Kept as a separate type (rather than
 /// reusing phx's enum) for the same reason [`EngineSettings`] lives here: it
-/// needs to be nameable from `ltr` without making phx a used dependency there.
+/// needs to be nameable from `meridian` without making phx a used dependency there.
 /// `phx` converts it to its own `PresentMode` at the one call site that reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PresentMode {

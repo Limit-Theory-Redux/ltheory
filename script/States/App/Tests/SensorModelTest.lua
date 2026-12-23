@@ -18,7 +18,7 @@ is tuned to and against reference readings of a fixed scene.
 
 Run it from the repository root:
 
-    cargo run -p ltr -- SensorModelTest
+    cargo run -p meridian -- SensorModelTest
 
 Exit code 0 and "SensorModelTest: passed" = passed. A failure stops the game
 with its error and traceback and exit code 1 (`Core.Call`).

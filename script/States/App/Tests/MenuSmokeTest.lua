@@ -12,7 +12,7 @@ from the game over screen, through the main menu as its button does.
 
 Run it from the repository root after a build:
 
-    ./bin/ltr.exe MenuSmokeTest      (macOS/Linux: ./bin/ltr MenuSmokeTest)
+    ./bin/meridian.exe MenuSmokeTest (macOS/Linux: ./bin/meridian MenuSmokeTest)
 
 Exit code 0 and "MenuSmokeTest: passed" = every screen built and drew without
 a script error. A screen that throws stops the game with its error and

@@ -2,7 +2,7 @@
 --- Creates a 1D, 2D, 3D and cube texture (with `desc` mips), uploads data in
 --- layouts that differ from the texture's format, reads it back, and logs one
 --- `[TexKinds]` line per check and a PASS/FAIL summary. Run it with
---- `ltr -e ./script/Main.lua TexKinds` (also under `MERIDIAN_GL_CHECK=1`).
+--- `meridian -e ./script/Main.lua TexKinds` (also under `MERIDIAN_GL_CHECK=1`).
 local Application = require('States.Application')
 
 ---@class (exact) TexKinds: Application

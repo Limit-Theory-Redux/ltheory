@@ -34,7 +34,7 @@ if [ -n "$BASE_REF" ]; then
     CHANGED_FILES="$(git diff --name-only "$BASE_REF"...HEAD 2>/dev/null || git diff --name-only "$BASE_REF" HEAD || true)"
 fi
 
-if echo "$CHANGED_FILES" | grep -qE '^(engine/.*\.rs|engine/lib/phx/src/render/thread/stats_dashboard\.html|engine/bin/meridian/src/ltr\.exe\.manifest|Cargo\.toml|Cargo\.lock|engine/(.*/)?Cargo\.toml|rust-toolchain\.toml|rustfmt\.toml|\.cargo/.+)$'; then
+if echo "$CHANGED_FILES" | grep -qE '^(engine/.*\.rs|engine/lib/phx/src/render/thread/stats_dashboard\.html|engine/bin/meridian/src/meridian\.exe\.manifest|Cargo\.toml|Cargo\.lock|engine/(.*/)?Cargo\.toml|rust-toolchain\.toml|rustfmt\.toml|\.cargo/.+)$'; then
     echo "==> [pre-push] Rust files changed; checking Rust formatting (cargo +nightly fmt --check)..."
     # CI formats with nightly rustfmt, which orders imports differently from
     # stable: stable's fmt can pass where CI fails.
