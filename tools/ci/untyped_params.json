@@ -1,4 +1,0 @@
-{
-  "_comment": "Undocumented function parameters, per file, from before the rule (tools/ci/untyped_params.py). Counts only go down: fix one, then run python3 tools/ci/lua_check.py --update-untyped-baseline",
-  "files": {}
-}

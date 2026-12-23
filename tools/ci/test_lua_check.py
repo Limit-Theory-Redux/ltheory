@@ -411,12 +411,24 @@ class UntypedParams(unittest.TestCase):
                '--[[ M.k = function(z) end ]]\n')
         self.assertEqual(self.scan(src), [])
 
-    def test_ratchet(self):
-        r = lc.untyped_params.ratchet({"a.lua": 3, "b.lua": 1, "new.lua": 1}, {"a.lua": 3, "b.lua": 2})
-        self.assertEqual(r.over, {"new.lua": (1, 0)})
-        self.assertEqual(r.stale, {"b.lua": (1, 2)})
-        r = lc.untyped_params.ratchet({"a.lua": 4}, {"a.lua": 3}, files={"b.lua"})
-        self.assertEqual((r.over, r.stale), ({}, {}))
+    def test_check_untyped_params_reports_all_findings_in_scope(self):
+        findings = {
+            "script/A.lua": [
+                lc.untyped_params.UntypedParam(7, 1, "def"),
+                lc.untyped_params.UntypedParam(9, 5, "n"),
+            ],
+            "script/B.lua": [
+                lc.untyped_params.UntypedParam(3, 1, "cfg"),
+            ],
+        }
+        diags = lc.check_untyped_params(None, found=findings)
+        self.assertEqual([(d.file, d.line, d.code) for d in diags], [
+            ("script/A.lua", 7, "untyped-param"),
+            ("script/A.lua", 9, "untyped-param"),
+            ("script/B.lua", 3, "untyped-param"),
+        ])
+        scoped = lc.check_untyped_params({"script/B.lua"}, found=findings)
+        self.assertEqual([(d.file, d.line, d.code) for d in scoped], [("script/B.lua", 3, "untyped-param")])
 
     def test_bare_table_param_does_not_satisfy_untyped_check(self):
         for decl in ("table", "table|nil", "table[]", "table[]|nil", "table | nil", "table?"):

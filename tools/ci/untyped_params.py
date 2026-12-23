@@ -15,34 +15,14 @@ with `---@type fun(...)`). `self`, `_`-prefixed names, and `...` are exempt,
 and so are anonymous callbacks and table-literal field callbacks
 (`{ field = function(p) ... }`): LuaLS types those from the callee or table.
 
-The findings of the code that predates the rule are counted per file in
-`untyped_params.json`, a ratchet: a file may not gain any, a file not listed
-may have none, and a file that has lost some must have its count lowered
-(`python3 tools/ci/lua_check.py --update-untyped-baseline`), so the backlog
-only ever shrinks.
+Every finding is enforced strictly with zero allowance.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Iterator
-
-from _lua_ratchet import (
-    RatchetResult,
-    count_by_file,
-    load_baseline as _load_baseline,
-    ratchet,
-    write_baseline as _write_baseline,
-)
-
-BASELINE_PATH = Path(__file__).resolve().parent / "untyped_params.json"
-_BASELINE_COMMENT = (
-    "Undocumented function parameters, per file, from before the rule "
-    "(tools/ci/untyped_params.py). Counts only go down: fix one, then run "
-    "python3 tools/ci/lua_check.py --update-untyped-baseline"
-)
 
 _TOKEN_RE = re.compile(
     r"""
@@ -196,23 +176,9 @@ def scan(text: str) -> list[UntypedParam]:
     return found
 
 
-def load_baseline(path: Path = BASELINE_PATH) -> dict[str, int]:
-    return _load_baseline(path)
-
-
-def write_baseline(counts: dict[str, int], path: Path = BASELINE_PATH) -> None:
-    _write_baseline(counts, path, _BASELINE_COMMENT)
-
-
 __all__ = [
-    "BASELINE_PATH",
-    "RatchetResult",
     "Token",
     "UntypedParam",
-    "count_by_file",
-    "load_baseline",
-    "ratchet",
     "scan",
     "tokenize",
-    "write_baseline",
 ]

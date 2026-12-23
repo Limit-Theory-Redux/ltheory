@@ -349,24 +349,20 @@ def scan_untyped_params() -> dict[str, list[untyped_params.UntypedParam]]:
     return found
 
 
-def check_untyped_params(target_set: set[str] | None) -> list[Diagnostic]:
-    """The ratchet (untyped_params.py): a file over its allowance fails with
-    its findings; a file under it fails until the allowance is lowered."""
-    found = scan_untyped_params()
-    counts = untyped_params.count_by_file(found)
-    result = untyped_params.ratchet(counts, untyped_params.load_baseline(), target_set)
+def check_untyped_params(
+    target_set: set[str] | None,
+    found: dict[str, list[untyped_params.UntypedParam]] | None = None,
+) -> list[Diagnostic]:
+    """Strict zero-tolerance check (untyped_params.py): every untyped parameter fails."""
+    hits_by_file = scan_untyped_params() if found is None else found
     diags: list[Diagnostic] = []
-    for rel, (n, allowed) in result.over.items():
-        for hit in found.get(rel, []):
+    for rel in sorted(hits_by_file):
+        if target_set is not None and rel not in target_set:
+            continue
+        for hit in hits_by_file[rel]:
             diags.append(Diagnostic(
                 "untyped-params", rel, hit.line, hit.col, "error", "untyped-param",
-                f"parameter `{hit.param}` has no `---@param {hit.param} Type`; "
-                f"this file may have {allowed} such, it has {n}"))
-    for rel, (n, allowed) in result.stale.items():
-        diags.append(Diagnostic(
-            "untyped-params", rel, 1, 1, "error", "untyped-param-baseline",
-            f"{n} untyped parameter(s), down from {allowed}: lower the allowance with "
-            "`python3 tools/ci/lua_check.py --update-untyped-baseline`"))
+                f"parameter `{hit.param}` has no `---@param {hit.param} Type`"))
     return diags
 
 
@@ -1436,11 +1432,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="lua-language-server worker processes (default: CPU count)",
     )
     parser.add_argument(
-        "--update-untyped-baseline",
-        action="store_true",
-        help="Rewrite tools/ci/untyped_params.json from today's findings, never raising a file's count, and exit",
-    )
-    parser.add_argument(
         "--update-explicit-unknown-baseline",
         action="store_true",
         help="Rewrite tools/ci/explicit_unknown.json from today's findings, never raising a file's count, and exit",
@@ -1466,18 +1457,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.print_luals_version:
         print(LUALS_VERSION)
-        return 0
-    if args.update_untyped_baseline:
-        counts = untyped_params.count_by_file(scan_untyped_params())
-        old = untyped_params.load_baseline()
-        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if old and n > old.get(f, 0)}
-        if raised:
-            for f, (n, allowed) in sorted(raised.items()):
-                print(f"{f}: {n} untyped parameter(s), allowed {allowed}", file=sys.stderr)
-            print("The allowance only goes down: give those parameters their `---@param` types.", file=sys.stderr)
-            return 1
-        untyped_params.write_baseline(counts)
-        print(f"Wrote {untyped_params.BASELINE_PATH.name}: {sum(counts.values())} in {len(counts)} file(s).")
         return 0
     if args.update_explicit_unknown_baseline:
         return update_explicit_unknown_baseline(scan_explicit_unknown())
@@ -1605,7 +1584,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         untyped_diags = check_untyped_params(target_set)
         for d in untyped_diags:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-        print(f"found {len(untyped_diags)} issue(s) over the allowance (tools/ci/untyped_params.json).")
+        print(f"found {len(untyped_diags)} untyped parameter(s).")
 
         print("\n=== loose tables ===")
         loose_table_diags = check_loose_tables(target_set)

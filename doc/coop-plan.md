@@ -150,7 +150,7 @@ A `Player` record replaces the singletons. It holds:
   - Gameplay code runs for one player, `game:player(id)`. A function that used `self.playerShip` takes a player.
   - Events that need a player, such as a kill or a contract step, name the player who caused them.
 - **Guest:** keeps one local `Player`, the one the UI draws.
-- **Order of work:** this is done one module at a time while the game stays single-player, so each step can be played and checked. The lint ratchet (`tools/ci/untyped_params.json`) and types for `Player` keep it honest.
+- **Order of work:** this is done one module at a time while the game stays single-player, so each step can be played and checked. The untyped parameter check (`tools/ci/untyped_params.py`) and types for `Player` keep it honest.
 
 ### Replication
 
