@@ -1,6 +1,8 @@
 -- Writing the map's buffers: the galaxy's per-system and per-link styles, the territory's claims,
 -- and the player's system's bodies, footprints and orbits.
 
+local MapStyle = require("Modules.Map.MapStyle")
+
 -- Body kinds as the body shader draws them.
 local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8, asteroid = 9, wreck = 10, cargo = 11 }
 local ZERO3 = { 0, 0, 0 }
@@ -354,6 +356,14 @@ return function(MapView)
         return nBodies + feet + nRocks, nOrbits, orbitBase, nBodies
     end
 
+    ---The smallest mark of a rock, pixels in radius: far off, a larger rock still has the larger one (from
+    ---500 m in radius to 16 km, twice as large).
+    ---@param radius number Game units
+    ---@return number
+    function MapView.rockMinPx(radius)
+        return MIN_PX.asteroid * MapStyle.scale * (1 + math.max(0, math.min(1, math.log(radius * 20) / 3.47)))
+    end
+
     ---Writes the rocks in view (`findRocks`) and the selected one into the system's buffer from `at` on.
     ---@param buf ffi.cdata*
     ---@param at integer
@@ -367,8 +377,7 @@ return function(MapView)
         strength = strength * (1 + (view.glyphs - 1) * worldA)
         local function write(x, y, z, radius, px, alpha, index, highlight, lx, ly, lz)
             if worldA > 0 then alpha = alpha * (1 - worldA * smoothstep(24, 60, px)) end
-            -- Far off, a larger rock still has the larger mark: from 500 m in radius to 16 km.
-            local minPx = MIN_PX.asteroid * (1 + math.max(0, math.min(1, math.log(radius / k * 20) / 3.47)))
+            local minPx = MapView.rockMinPx(radius / k)
             buf[at], buf[at + 1], buf[at + 2], buf[at + 3] = x, y, z, radius
             buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7] = c[1], c[2], c[3], alpha
             buf[at + 8], buf[at + 9], buf[at + 10], buf[at + 11] = KIND.asteroid, minPx, index % 97 / 97, highlight

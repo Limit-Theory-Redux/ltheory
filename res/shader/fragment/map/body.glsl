@@ -134,10 +134,10 @@ void main() {
     vec2 lean = vec2(cos(turn * 3.0), sin(turn * 3.0)) * 0.35;
     float top = 1.0 - smoothstep(0.46, 0.46 + 1.5 / max(px, 2.0), outline);
     vec3 normal = normalize(mix(vec3(face * 0.95, 0.5), vec3(lean, 1.0), top));
-    float lit = 0.2 + 0.95 * max(dot(normal, normalize(vLight)), 0.0);
-    float inside = 1.0 - smoothstep(1.0 - 1.2 / max(px, 2.0), 1.0, outline);
-    // Large enough, its faces' edges and its grain show.
+    // Large enough, its dark side is dark, and its faces' edges and its grain show.
     float large = smoothstep(9.0, 24.0, px);
+    float lit = mix(0.55, 0.22, large) + 0.9 * max(dot(normal, normalize(vLight)), 0.0);
+    float inside = 1.0 - smoothstep(1.0 - 1.2 / max(px, 2.0), 1.0, outline);
     float edges = (1.0 - smoothstep(0.0, 0.07, outline - second)) * (1.0 - top) * large;
     float grain = 1.0 + 0.14 * large * sin(q.x * 11.0 + turn * 5.0) * sin(q.y * 9.0 + turn * 7.0);
     col = base * inside * (lit * grain + edges * 0.25 + 0.3 * smoothstep(0.86, 0.97, outline));
@@ -174,6 +174,8 @@ void main() {
   // Selected or under the cursor: a ring round it.
   if (highlight > 0.0) {
     float ringR = kind < 0.5 ? 1.6 : (kind < 2.5 ? 1.35 : 2.2);
+    // A rock's gives way to the reticle as the rock grows large.
+    if (kind > 8.5 && kind < 9.5) highlight *= 1.0 - smoothstep(12.0, 28.0, px);
     col += mix(base, vec3(1.0), 0.6) * band(r - ringR, 0.06) * highlight;
   }
   outColor = vec4(col * vColor.a, 0.0);

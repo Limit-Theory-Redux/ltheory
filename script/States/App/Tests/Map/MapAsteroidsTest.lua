@@ -22,7 +22,6 @@
 
 local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
-local CoreComponents = require('Modules.Core.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
@@ -292,7 +291,7 @@ local function flyThere(what, spawnsLater)
         self:check(fr:getIndex() == self.index and fr:getField().id == self.field.id, "%s: that same rock", what)
         self:check(not self.mismatch, "%s: the target was the entity whenever there was one", what)
         self.mismatch = nil
-        self.restFrom = { ship = ship:getPos(), rock = p, at = Engine:getTime() }
+        self.restFrom, self.letGoAt = nil, Engine:getTime()
         if self.carrier then
             local moved = bodyOf(self.carrier):getPos():distance(self.carrierFrom)
             self:check(moved > 1, "%s: its planet moved %.1f units meanwhile", what, moved)
@@ -300,12 +299,20 @@ local function flyThere(what, spawnsLater)
         return true
     end)
     add(function(self, n)
-        if n < 60 then return end
+        -- The ship coasts in once the autopilot has let go: measured over half a second or so at a time.
+        if n % 30 ~= 0 then return end
         local r, ship = self.restFrom, bodyOf(self.playerShip):getPos()
         local p = AsteroidFieldSystem.rockPosition(self.field, self.index)
+        self.restFrom = { ship = ship, rock = p, at = Engine:getTime() }
+        if not r then return end
         local dx, dy, dz = (ship.x - p.x) - (r.ship.x - r.rock.x), (ship.y - p.y) - (r.ship.y - r.rock.y), (ship.z - p.z) - (r.ship.z - r.rock.z)
         local drift = math.sqrt(dx * dx + dy * dy + dz * dz) / (Engine:getTime() - r.at)
-        self:check(drift < 0.002, "%s: at rest beside it (%.5f units a second)", what, drift)
+        local waited = Engine:getTime() - self.letGoAt
+        if drift >= 0.001 and waited < 60 then return end
+        local gap = ship:distance(p) - AsteroidFieldSystem.rockOf(self.field, self.index).scale
+        self:check(drift < 0.001 and gap > 0, "%s: at rest beside it after %.0f s (%.5f units a second, %.3f units off its surface)", what,
+            waited, drift, gap)
+        self.letGoAt = nil
         return true
     end)
 end
@@ -512,7 +519,7 @@ add(function(self, n)
         self.canister = CanisterSystem:place({ position = Position(p.x, p.y + 5, p.z + 10), cargo = { [Items.RawMaterials.IronOre.id] = 5 } })
         -- One that is a piece of a signal's site, the signal not found.
         local Sites = require('Modules.Sites.Components')
-        local signal = Entity.Create("Signal", CoreComponents.Name("Signal"))
+        local signal = Entity.Create("Signal")
         self.secret:add(Sites.SitePiece("test:1", 1))
         local sites = require('Modules.Sites.Systems.SiteSystem').sites
         sites["test:1"] = { signal = signal }
@@ -583,7 +590,7 @@ function MapAsteroidsTest:onInput(data)
     if self.frames < OPEN_FRAMES then return end
     self.step = self.step or 1
     self.stepFrames = (self.stepFrames or 0) + 1
-    if self.stepFrames > STEP_LIMIT and not self.flightLimit then
+    if self.stepFrames > STEP_LIMIT and not (self.flightLimit or self.letGoAt) then
         self:check(false, "step %d finished in time", self.step)
         return self:finish()
     end

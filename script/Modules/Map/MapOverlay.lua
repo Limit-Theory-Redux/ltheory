@@ -448,6 +448,12 @@ function MapOverlay:drawGalaxyLabels(alpha)
     end
 end
 
+---How large an entry is drawn, pixels in radius.
+local function markPx(view, e, depth)
+    local least = e.kind == "asteroid" and view.rockMinPx(e.radius) or view.MIN_PX[e.kind] or 3
+    return math.max(view.camera:pixels(e.radius * view.sysScale, depth), least)
+end
+
 local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, field = 4, ship = 6 }
 
 function MapOverlay:drawBodyLabels(alpha)
@@ -496,7 +502,9 @@ function MapOverlay:drawBodyLabels(alpha)
         if (e.shown or 1) > 0.25 and e.mx then
             local x, y, depth = cam:project(e.mx, e.my, e.mz)
             if x then
-                local px = math.max(cam:pixels(e.radius * view.sysScale, depth), view.MIN_PX[e.kind] or 3)
+                local px = markPx(view, e, depth)
+                -- Clear of the ring round a small selected rock.
+                if e.kind == "asteroid" then px = math.max(px, math.min(px * 2.4, 28 * k)) end
                 local size = rank <= 2 and 14 or 12
                 local face = rank <= 1 and F.Semibold or F.Medium
                 local text = e.markLabel or e.label
@@ -546,7 +554,7 @@ function MapOverlay:drawReticles()
         if not e.mx or sysA < 0.3 then return nil end
         local x, y, depth = cam:project(e.mx, e.my, e.mz)
         if not x then return nil end
-        return x, y, math.max(cam:pixels(e.radius * view.sysScale, depth), view.MIN_PX[e.kind] or 3) + 7 * k
+        return x, y, markPx(view, e, depth) + 7 * k
     end
     local hx, hy, hs = at(view.hovered)
     if hx and not view.sameTarget(view.hovered, view.selected) then
