@@ -1,7 +1,7 @@
 /* -- Grass on a planet's terrain (vertex/terrain_grass) ------------------------------------------------
    Lit as the planet's ground is (include/planet_surface): the star's light in its shadow map
-   (include/planet_sun_shadow), the sky's, the nebula's from all round. The air between it and the eye is
-   left out: grass is only drawn near.
+   (include/planet_sun_shadow), the sky's, the nebula's from all round. The clear air between it and the
+   eye is left out, as grass is only drawn near; the haze of its weather (include/planet_weather) is not.
    - Colour: the world's plants' (`plantColor`), green to yellow by the tuft's tint as the ground's plants
      are, darker toward the root (the tuft shades itself), paler at the tip.
    - Light: a blade lit on both faces, some of it toward the ground's up (a tuft is many blades), and the
@@ -22,6 +22,11 @@
 #include space_fog
 #include planet_light
 #include planet_material
+#include planet_height
+#include planet_climate
+#include planet_weather
+
+#define radiusM (drawUser[6].y)
 
 void main() {
   vec3 L = starDir;
@@ -40,14 +45,32 @@ void main() {
   vec3 beamT = sunThroughAir(pos - mWorld[3].xyz, L, drawScale.x, drawScale.x * atmoScale, sky, haze, air);
   float upL = dot(up, L);
   float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);
+  // The clouds over it: their shade, and the light an overcast sky sends down.
+  vec3 nP = normalize(transpose(mat3(mWorldIT)) * (pos - mWorld[3].xyz));
+  vec3 starP = normalize(transpose(mat3(mWorldIT)) * L);
+  float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
+  vec2 over = cloudsOver(nP, starP, upL, radiusM, groundM);
+  Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  if (air > 0.0) w = weatherAt(nP, groundM, upL);
+  vec2 misted = mistLight(w.mist, upL);
+  shadow *= over.x * misted.x;
   float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
   // Through the blade, toward the eye, when the star is behind it.
   float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator;
   vec3 color = albedo * sun * beamT * shadow * (lit + through * vec3(0.9, 1.1, 0.5));
   // The sky's light, as the ground's: over the share of the sky the ground sees.
-  if (air > 0.0) color += albedo * sun * planetSkyShare(upL, beamT) * (0.5 + 0.5 * along) * vertPos.x;
+  if (air > 0.0) {
+    vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y)
+                + beamT * max(upL, 0.0) * over.x * misted.y;
+    color += albedo * sun * skyLit * (0.5 + 0.5 * along) * vertPos.x;
+  }
   vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;
+
+  // The haze its weather puts before it, as over the ground.
+  color = throughHaze(color, w, normalize(transpose(mat3(mWorldIT)) * V), length(pos - eye) / drawScale.x * radiusM,
+                      transpose(mat3(mWorldIT)) * (eye - mWorld[3].xyz), radiusM, starP,
+                      kExposure * (ubo_starLight.xyz / 1.5), beamT, dryColor);
 
   FRAGMENT_CORRECT_DEPTH;
 

@@ -11,6 +11,7 @@
 --   LTHEORY_ALTITUDE=<metres> the camera's height (1000), LTHEORY_ALTITUDE_TOUR=<dir> saves each of
 --   `HEIGHTS` (alt_<metres>.png, or LTHEORY_ALTITUDE_HEIGHTS=<m,m,...>'s) and quits,
 --   LTHEORY_ALTITUDE_SUN=<degrees> the star's elevation over the horizon (8),
+--   LTHEORY_ALTITUDE_DAYS=<days> how long the world's weather has run (0),
 --   LTHEORY_ALTITUDE_NEBULA=<scale> the sky's nebulae's brightness (1; their hue tints the star's light),
 --   LTHEORY_ALTITUDE_SITE=<x,y,z> the direction (in the planet's frame) the camera stands over, rather
 --   than the icosahedron's vertex (with the terrain drawn, any place shows the ground as it is),
@@ -38,6 +39,7 @@ local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.Solar
 local RuleEvaluator           = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext       = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local PlanetLook              = require("Modules.CelestialObjects.PlanetLook")
+local MarketplaceSystem       = require("Modules.Economy.Systems.MarketplaceSystem")
 local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
 local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
@@ -316,6 +318,15 @@ function PlanetAltitudeTestbed:placePlanet()
     -- As dense as an Earth, so its gravity goes by its size.
     local radii = self.radius / ScaleConfig:earthRadiiToGameUnits(1)
     PlanetLook.setAir(look, radii, radii, 260)
+    -- LTHEORY_ALTITUDE_DAYS: the weather runs on this clock.
+    MarketplaceSystem.time = (tonumber(os.getenv("LTHEORY_ALTITUDE_DAYS")) or 0) * 86400
+    -- LTHEORY_ALTITUDE_WEATHER=rain|dust|mist: that weather nearly everywhere; snow: rain over a frozen world.
+    local weather = os.getenv("LTHEORY_ALTITUDE_WEATHER")
+    if weather == "rain" or weather == "snow" then look.clouds, look.rainy = 1, 50 end
+    if weather == "dust" then look.dusty = 50 end
+    if weather == "mist" then look.misty = 50 end
+    if weather == "clear" then look.clouds, look.rainy, look.dusty, look.misty = 0, 0, 0, 0 end
+    if os.getenv("LTHEORY_ALTITUDE_CLOUDS") then look.clouds = tonumber(os.getenv("LTHEORY_ALTITUDE_CLOUDS")) end
     self.look = look
 
     local entity = CelestialEntities.Planet(self.seed)

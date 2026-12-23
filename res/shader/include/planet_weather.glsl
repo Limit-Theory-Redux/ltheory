@@ -1,0 +1,441 @@
+#ifndef include_planet_weather
+#define include_planet_weather
+
+/* -- A terrain world's weather ----------------------------------------------------------------------------
+   Its clouds near the eye, and what falls from them or fills the air under them: one weather for the ground
+   (include/planet_surface), the sky over it (material/atmosphere) and the drops round the eye
+   (vertex/weather_fall), all from the place and the time alone.
+   - Where: the cloud field of its surface's map (gen/planet's z), carried round the planet by its winds: two
+     layers of it, each turning as a whole about an axis of its own, so no wind draws the clouds out into streaks
+     however long it blows, and where the layers meet clouds form and dissolve over the days. Clouds
+     lie where the field is over the level its cover sets; it rains where the field is over a higher one, the
+     level its climate's rain sets (as often as the year's rain takes to fall), so rain is always under cloud.
+     Dust and mist have fields of their own (the same map, turned), dust in dry climates and mist in wet cool ones.
+   - Clouds: a layer from `cloudBase` to `kCloudDepth` over it, its cover the map's, its shape the noise volume's
+     (gen/cloud_noise), marched along the view ray. Its light: the star's through the cloud toward it, spread
+     by scattering many times (Wrenninge et al. 2013's octaves), and the sky's.
+   - Rain, dust and mist: haze of their own depths over the ground, in closed form.
+
+   Lengths in metres, directions in the planet's frame. The including shader declares, by these names:
+     samplerCube surface, climate; sampler3D cloudNoise; float clouds, ocean, hasClimate, season;
+     vec3 weatherOften (how often it rains, blows dust and lies under mist, against the usual: 1);
+     vec4 weatherTurn (how far the layers have turned: the first's cosine and sine, the second's);
+     float eyeGroundM (the ground's height under the eye, as the terrain is drawn there: `PlanetTerrain`);
+   and includes math, noise, planet_height and planet_climate first.
+----------------------------------------------------------------------------- */
+
+const float kCloudBaseM = 1300.0;    // their base over low ground
+const float kCloudDepthM = 1900.0;   // the layer's depth: the tallest clouds'
+const float kCloudTileM = 7000.0;    // the noise volume's side
+const float kCloudDense = 0.014;     // a dense cloud's extinction (per metre)
+const float kCloudFarM = 130000.0;   // how far they are marched: about their base's horizon
+const int kCloudSteps = 128;         // samples a ray at most
+const float kCloudGapM = 500.0;      // how far off a cloud's surface may lie for each unit its billows fall short of it
+const float kMistPerM = 4.5e-3;      // the thickest mist's extinction on the ground (per metre)
+const float kMistDeepM = 70.0;       // and the height it thins over
+const float kRainRate = 2.0;         // mm an hour: rain's usual where it falls gently
+const float kSnowRate = 0.6;         // and snow's, as water
+// The mean of `weatherAt`'s fall over where it falls, against the usual (its storms' share of it).
+const float kFallMean = 2.1;
+
+// How far from the mean of a normal field (in its deviations) the level lies that `share` of it is below.
+float normalLevel(float share) {
+  share = clamp(share, 0.001, 0.999);
+  return 4.91 * (pow(share, 0.14) - pow(1.0 - share, 0.14));
+}
+
+// The level that `share` of the clouds' field (`cloudField`) lies below, and of its map alone (one layer of it):
+// their means and deviations over a world.
+float cloudLevel(float share) {
+  return 0.495 + 0.076 * normalLevel(share);
+}
+
+float mapLevel(float share) {
+  return 0.499 + 0.098 * normalLevel(share);
+}
+
+// A direction turned about the planet's axis by the angle whose cosine and sine are `turn`.
+vec3 turned(vec3 p, vec2 turn) {
+  return vec3(turn.x * p.x - turn.y * p.z, p.y, turn.y * p.x + turn.x * p.z);
+}
+
+vec3 turned(vec3 p, float angle) {
+  return turned(p, vec2(cos(angle), sin(angle)));
+}
+
+// The cloud field at `n`: its two layers, as fine as a pixel `footprint` wide shows them (radians; 0: as fine as the
+// map is).
+float cloudField(vec3 n, float footprint) {
+  float lod = max(log2(max(footprint, 1e-9) * float(textureSize(surface, 0).x) / 1.6), 0.0);
+  float a = textureLod(surface, turned(n, weatherTurn.xy), lod).z;
+  float b = textureLod(surface, turned(vec3(n.y, n.z, n.x), weatherTurn.zw), lod).z;
+  return 0.7 * a + 0.3 * b;
+}
+
+float cloudField(vec3 n) {
+  return cloudField(n, 0.0);
+}
+
+// The cover (0..1) where the field is `field` and `amount` of the sky is covered.
+float cloudCover(float field, float amount) {
+  float level = cloudLevel(1.0 - amount);
+  return smoothstep(level - 0.07, level + 0.07, field) * smoothstep(0.0, 0.05, amount);
+}
+
+struct Weather {
+  float field;   // the cloud field
+  float amount;  // how much of the sky its climate covers
+  float rain;    // what falls, as mm of water an hour
+  float snow;    // the share of it that is snow
+  float dust;    // 0..1
+  float mist;    // 0..1
+};
+
+// The climate at `n`, `heightM` above its sea: its map's, else a mild one's by its seas and latitude.
+PlanetClimate weatherClimate(vec3 n, float heightM) {
+  if (hasClimate > 0.5) return planetClimate(textureLod(climate, n, 0.0), heightM, season);
+  float mean = 296.0 - 38.0 * n.y * n.y;
+  return planetClimate(vec4(mean, 0.0, 0.0, ocean > 0.0 ? 900.0 : 40.0), heightM, season);
+}
+
+// The weather at `n`, on ground `heightM` above its sea, its star at the sine `mu` of its elevation.
+Weather weatherAt(vec3 n, float heightM, float mu) {
+  Weather w;
+  PlanetClimate c = weatherClimate(n, heightM);
+  w.field = cloudField(n);
+  w.amount = saturate(clouds * (hasClimate > 0.5 ? cloudiness(c) : 1.0));
+  w.rain = 0.0;
+  w.snow = 1.0 - smoothstep(kMelt - 0.5, kMelt + 2.5, c.now);
+  float rate = mix(kRainRate, kSnowRate, w.snow);
+  float often = ocean > 0.0 ? min(weatherOften.x * c.rain / (rate * kFallMean * 8766.0), 0.9 * w.amount) : 0.0;
+  if (often > 0.001) {
+    float storm = smoothstep(cloudLevel(1.0 - often), cloudLevel(1.0 - 0.1 * often), w.field);
+    w.rain = rate * (4.0 * storm * storm + storm);
+  }
+  float other = textureLod(surface, turned(n.zxy, weatherTurn.zw), 0.0).z;
+  float dry = 1.0 - smoothstep(100.0, 400.0, c.rain);
+  often = min(0.07 * weatherOften.y * dry, 0.95);
+  w.dust = often > 0.001 ? smoothstep(mapLevel(1.0 - often), mapLevel(1.0 - 0.3 * often), other) : 0.0;
+  often = min(0.12 * weatherOften.z * smoothstep(250.0, 900.0, c.rain) * (1.0 - smoothstep(286.0, 300.0, c.now)), 0.95);
+  w.mist = often > 0.001 ? smoothstep(mapLevel(1.0 - often), mapLevel(1.0 - 0.3 * often), 0.998 - other) : 0.0;
+  // Mist gathers through the night and burns off as its star climbs.
+  w.mist *= weatherOften.z > 2.0 ? 1.0 : 1.0 - 0.8 * smoothstep(0.15, 0.5, mu);
+  return w;
+}
+
+// The clouds' base above the sea where the ground lies at `groundM`.
+float cloudBase(float groundM) {
+  return kCloudBaseM + 0.7 * max(groundM, 0.0);
+}
+
+// The cover at the place `q` in the noise volume where it is `cover` on the whole: clouds stand in groups some
+// kilometres wide with gaps between them (which also keeps the volume's repeats from showing).
+float cloudGroups(vec3 q, float cover) {
+  float n = textureLod(cloudNoise, q * 0.19 + vec3(0.37, 0.11, 0.73), 0.0).x;
+  return saturate(cover + 10.0 * (n - 0.67) * cover * (1.0 - cover));
+}
+
+// A cloud's density (0..1) at the place `q` in the noise volume, `f` of the way up the layer, under the cover
+// `cover`; its surface swollen and worn by finer billows when `fine`. `gap` is how far the broad billows fall short of
+// a cloud's surface (below 0 within one).
+float cloudShape(vec3 q, float f, float cover, float lod, bool fine, out float gap) {
+  // Flat-based; the more there is, the taller they stand.
+  float up = smoothstep(0.0, 0.1, f) * (1.0 - smoothstep(mix(0.2, 0.85, cover), mix(0.45, 1.0, cover), f));
+  float billows = textureLod(cloudNoise, q, lod).x * up;
+  // The billows' level that about `cover` of the sky is over.
+  float edge = 1.0 - 0.62 * cover;
+  gap = edge - billows;
+  if (billows < edge - 0.2) return 0.0;
+  if (fine) {
+    billows += up * (0.45 * (textureLod(cloudNoise, q * 3.1, lod + 1.63).y - 0.5)
+                     + 0.25 * (textureLod(cloudNoise, q * 9.7, lod + 3.28).y - 0.5));
+  }
+  return saturate((billows - edge) / 0.2);
+}
+
+float cloudShape(vec3 q, float f, float cover, float lod, bool fine) {
+  float gap;
+  return cloudShape(q, f, cover, lod, fine, gap);
+}
+
+// Even noise over the screen (Jimenez 2014's interleaved gradient): where a pixel's march starts in its first step.
+float cloudJitter(vec2 pixel) {
+  return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+
+// The cloud's density at `at` along the ray `ro`, `rd` (planet radii, in the clouds' own frame), whose way
+// through the layer (`span`) runs from the cover `ends.x` to `ends.y`; the cover there, and `cloudShape`'s gap.
+float cloudAt(vec3 ro, vec3 rd, float at, vec2 span, vec2 ends, float base, float radiusM, float lod, out float cover,
+              out float gap) {
+  vec3 p = ro + rd * at, q = p * (radiusM / kCloudTileM);
+  cover = cloudGroups(q, mix(ends.x, ends.y, saturate((at - span.x) / (span.y - span.x))));
+  gap = 1.0;
+  return cover > 0.0 ? cloudShape(q, (length(p) - base) * radiusM / kCloudDepthM, cover, lod, true, gap) : 0.0;
+}
+
+struct CloudView {
+  vec3 light;   // what the clouds send toward the eye
+  float trans;  // what they let through
+  float distM;  // how far they lie, on the whole
+};
+
+// How far along a ray (`b` = dot of its start and its way, `r` the start's radius) the sphere of radius `R` lies:
+// x and y its two crossings, x > y for none. (Radii of the planet; from small differences, so precise.)
+vec2 shellSpan(float r, float b, float R) {
+  float d = b * b - (r - R) * (r + R);
+  if (d < 0.0) return vec2(1.0, -1.0);
+  float s = sqrt(d);
+  return vec2(-b - s, -b + s);
+}
+
+// Where the clouds over `up` take their light (planet radii): halfway up the layer, where the air thins the star's
+// light less than over the ground.
+vec3 cloudStand(vec3 up, float groundM, float radiusM) {
+  return up * (1.0 + (cloudBase(groundM) + 0.5 * kCloudDepthM) / radiusM);
+}
+
+// The clouds from `ro` (planet radii, its centre the origin) along `rd` as far as `tMax`, over ground at
+// `groundM`: `beam` the star's light at them, `skyLit` the sky's on them; `jitter` (0..1) moves the steps.
+CloudView cloudsAlong(vec3 ro, vec3 rd, float tMax, float radiusM, float groundM, vec3 toStar, vec3 beam, vec3 skyLit,
+                      float pixelAngle, float jitter) {
+  CloudView v = CloudView(vec3(0.0), 1.0, 0.0);
+  if (clouds <= 0.0) return v;
+  float r = length(ro), b = dot(ro, rd);
+  float base = 1.0 + cloudBase(groundM) / radiusM, top = base + kCloudDepthM / radiusM;
+  vec2 inner = shellSpan(r, b, base), outer = shellSpan(r, b, top);
+  if (outer.x > outer.y || outer.y <= 0.0) return v;
+  bool meetsBase = inner.x <= inner.y;
+  float t0, t1;
+  if (r < base) {
+    t0 = inner.y;
+    t1 = outer.y;
+  } else {
+    t0 = max(outer.x, 0.0);
+    t1 = meetsBase && inner.x > 0.0 ? inner.x : outer.y;
+  }
+  float far = kCloudFarM / radiusM;
+  t1 = min(min(t1, tMax), min(far, t0 + 25000.0 / radiusM));
+  if (t1 <= t0) return v;
+  // Its cover at either end of the ray's way through the layer, even between them.
+  vec3 at0 = normalize(ro + rd * t0), at1 = normalize(ro + rd * t1);
+  float amount = saturate(clouds * (hasClimate > 0.5 ? cloudiness(weatherClimate(at0, 0.0)) : 1.0));
+  float cover0 = cloudCover(cloudField(at0), amount), cover1 = cloudCover(cloudField(at1), amount);
+  if (max(cover0, cover1) <= 0.0) return v;
+  vec3 ro1 = turned(ro, weatherTurn.xy), rd1 = turned(rd, weatherTurn.xy), sun1 = turned(toStar, weatherTurn.xy);
+  float tiles = radiusM / kCloudTileM;
+  // Forward through thin cloud toward the star, even in all others.
+  float u = dot(rd, toStar);
+  float forward = 0.25 * phaseHG(rd, toStar, 0.7) * 12.566 + 0.75 * phaseHG(rd, toStar, -0.1) * 12.566;
+  forward = clamp(forward, 0.6, 2.0);
+  float seen = 0.0;
+  // Clear air is crossed in steps as long as the way the billows still have to a cloud's surface, so none is missed
+  // however thin; where one lands in cloud, its surface is found by halving the way back, and short steps go on from
+  // there. `jitter` moves the first step alone, so no surface is grained by it.
+  vec2 span = vec2(t0, t1), ends = vec2(cover0, cover1);
+  float least = 80.0 / radiusM;
+  float at = t0 + jitter * max(least, 0.01 * t0), last = t0;
+  bool within = false;
+  for (int i = 0; i < kCloudSteps; ++i) {
+    if (at >= t1 || v.trans < 0.02) break;
+    float stride = max(least, 0.01 * at), cover, gap;
+    float lod = max(log2(max(at * pixelAngle, 0.3 * stride) * radiusM / (kCloudTileM / 64.0)), 0.0);
+    float d = cloudAt(ro1, rd1, at, span, ends, base, radiusM, lod, cover, gap);
+    if (d <= 0.001) {
+      last = at;
+      at += within ? stride : clamp((gap - 0.1) * kCloudGapM / radiusM, stride, max(900.0 / radiusM, 2.0 * stride));
+      within = false;
+      continue;
+    }
+    if (!within) {
+      within = true;
+      float clear = last, cloudy = at;
+      for (int k = 0; k < 4; ++k) {
+        float mid = 0.5 * (clear + cloudy);
+        if (cloudAt(ro1, rd1, mid, span, ends, base, radiusM, lod, cover, gap) > 0.001) cloudy = mid;
+        else clear = mid;
+      }
+      at = cloudy + (0.15 + 0.2 * jitter) * stride;
+      d = cloudAt(ro1, rd1, at, span, ends, base, radiusM, lod, cover, gap);
+    }
+    vec3 p = ro1 + rd1 * at;
+    float f = (length(p) - base) * radiusM / kCloudDepthM;
+    // The cloud between here and the star, from two samples toward it and the way left to the layer's top.
+    vec3 near = p + sun1 * (110.0 / radiusM), away = p + sun1 * (420.0 / radiusM);
+    float depth = 180.0 * cloudShape(near * tiles, (length(near) - base) * radiusM / kCloudDepthM, cover, lod + 0.5,
+                                     true);
+    depth += 500.0 * cloudShape(away * tiles, (length(away) - base) * radiusM / kCloudDepthM, cover, lod + 1.0, false);
+    depth *= kCloudDense;
+    float lit = 0.5 * forward * exp(-depth) + 0.3 * exp(-0.35 * depth) + 0.17 * exp(-0.1 * depth);
+    vec3 source = beam * lit + skyLit * (0.45 + 0.55 * saturate(f));
+    float pass = exp(-kCloudDense * d * stride * radiusM);
+    v.light += v.trans * (1.0 - pass) * source;
+    seen += v.trans * (1.0 - pass) * at;
+    v.trans *= pass;
+    last = at;
+    at += stride;
+  }
+  float opaque = 1.0 - v.trans;
+  v.distM = opaque > 1e-4 ? seen / opaque * radiusM : 0.0;
+  // They end where their base meets the horizon.
+  float shown = 1.0 - smoothstep(0.55, 1.0, t0 / far);
+  v.light *= shown;
+  v.trans = mix(1.0, v.trans, shown);
+  return v;
+}
+
+// How much of the star's light the clouds over `n` let through to the ground there, `mu` the sine of its elevation.
+float cloudShade(vec3 n, vec3 toStar, float mu, float radiusM, float groundM, float amount) {
+  float base = cloudBase(groundM);
+  float lift = (base + 0.35 * kCloudDepthM - groundM) / max(mu, 0.12) / radiusM;
+  vec3 at = n + toStar * lift;
+  vec3 dir = normalize(at);
+  float cover = cloudCover(cloudField(dir), amount);
+  if (cover <= 0.0) return 1.0;
+  vec3 q = turned(dir * (1.0 + (base + 0.35 * kCloudDepthM) / radiusM), weatherTurn.xy);
+  q *= radiusM / kCloudTileM;
+  float d = cloudShape(q, 0.35, cloudGroups(q, cover), 1.0, false);
+  return mix(1.0, 0.12, 1.0 - exp(-5.0 * d));
+}
+
+// The sky's light under cloud: thick cloud passes on about a third of all that falls on it, white and from all over.
+vec3 cloudedSky(vec3 skyLit, vec3 beamLevel, float cover) {
+  float all = dot(skyLit + beamLevel, vec3(0.2126, 0.7152, 0.0722));
+  return mix(skyLit, vec3(0.38 * all) + 0.15 * skyLit, 0.85 * cover);
+}
+
+// What `mist` over level ground does to the star's light there, its star at the sine `mu` of its elevation: x the
+// share that still comes straight from the star, y the share that comes from all round instead, out of the mist that
+// scattered it, in shadow as well. (The rest goes back up.) A low star's light has a long way through it.
+vec2 mistLight(float mist, float mu) {
+  float met = 1.0 - exp(-kMistPerM * kMistDeepM * mist / max(mu, 0.05));
+  return vec2(1.0 - 0.65 * met, 0.55 * met);
+}
+
+// The cover over `n`.
+float cloudsOverhead(vec3 n) {
+  if (clouds <= 0.0) return 0.0;
+  float amount = saturate(clouds * (hasClimate > 0.5 ? cloudiness(weatherClimate(n, 0.0)) : 1.0));
+  return cloudCover(cloudField(n), amount);
+}
+
+// What the clouds over a point do to its light: x how much of its star's they let through, y the cover over it.
+vec2 cloudsOver(vec3 n, vec3 toStar, float mu, float radiusM, float groundM) {
+  if (clouds <= 0.0) return vec2(1.0, 0.0);
+  float amount = saturate(clouds * (hasClimate > 0.5 ? cloudiness(weatherClimate(n, 0.0)) : 1.0));
+  return vec2(cloudShade(n, toStar, mu, radiusM, groundM, amount), cloudCover(cloudField(n), amount));
+}
+
+// The sky's light at the sine `mu` of its star's elevation, `star` the star's light over the air and `beamT` what the
+// air leaves of it on the way here. What lights the sky overhead has come through less of the air: at dusk it is
+// brighter and bluer than what is left of the star's own light.
+vec3 weatherSky(vec3 star, vec3 beamT, float mu) {
+  vec3 tint = sky / max(max(sky.x, max(sky.y, sky.z)), 1e-3) * vec3(0.35, 0.6, 1.0);
+  return star * sqrt(beamT) * tint * (0.16 * min(air, 1.0) * smoothstep(-0.12, 0.25, mu));
+}
+
+// The light on the air round the eye at `eyeP` (planet radii, planet frame), for its weather's haze: `beam` the
+// star's under the clouds there, `skyLit` the sky's. `star` is the star's light over the air, `beamT` what the air
+// leaves of it at the eye. The ground and the sky take the haze before them from the same, so they meet evenly.
+void hazeLights(vec3 eyeP, vec3 toStar, vec3 star, vec3 beamT, out vec3 beam, out vec3 skyLit) {
+  vec3 up = normalize(eyeP);
+  float mu = dot(up, toStar);
+  float over = cloudsOverhead(up);
+  beam = star * beamT;
+  skyLit = cloudedSky(weatherSky(star, beamT, mu), beam * max(mu, 0.0), over);
+  beam *= 1.0 - 0.8 * over;
+}
+
+// The weather's hazes per metre on the ground: x rain or snow, y dust, z mist.
+vec3 hazePerM(Weather w) {
+  // Rain's extinction by its rate (0.12 R^0.81 a kilometre); snow's, for the same water, several times it.
+  float rain = w.rain > 0.0 ? 1.2e-4 * pow(w.rain, 0.81) * mix(1.0, 7.0, w.snow) : 0.0;
+  return vec3(rain, 3.5e-3 * w.dust, kMistPerM * w.mist);
+}
+
+// The heights they thin over (metres).
+const vec3 kHazeDeepM = vec3(1800.0, 900.0, kMistDeepM);
+
+// The height (metres) of the ground a haze lies on at a place `distM` off whose broad ground lies `groundM` high: near
+// the eye the ground under it, so a valley's mist leaves its hills clear; far off the land's own there, so high land
+// has its mist too.
+float hazeGroundM(float groundM, float distM) {
+  return mix(eyeGroundM, groundM, smoothstep(5e3, 4e4, distM));
+}
+
+// The height over sea level (metres) of a place `distM` off along a ray that climbs `rise` a metre at the eye, `eyeM`
+// high itself on a planet `radiusM` in radius: the planet curves away under it.
+float heightAlongM(float eyeM, float rise, float distM, float radiusM) {
+  float r = radiusM + eyeM;
+  float q = distM * (2.0 * r * rise + distM);
+  return eyeM + q / (sqrt(max(r * r + q, 0.0)) + r);
+}
+
+// The hazes' depths over the `distM` to a place `endM` over its haze's ground, the eye `aboveM` over its own: from
+// their densities at either end, the weather turning evenly from the eye's, `here`, to the place's, `there`. A place
+// below that ground is taken a few of a haze's heights under it at most.
+vec3 hazeTo(Weather here, Weather there, float aboveM, float endM, float distM) {
+  vec3 from = aboveM / kHazeDeepM;
+  vec3 climb = max(endM / kHazeDeepM, vec3(-4.0)) - from;
+  climb = max(abs(climb), vec3(1e-2)) * (2.0 * step(vec3(0.0), climb) - 1.0);
+  vec3 end = exp(-(from + climb));
+  vec3 mean = (exp(-from) - end) / climb;     // the density's over the way
+  vec3 late = (mean - end) / climb;           // and by how far along it lies
+  return distM * max(hazePerM(here) * (mean - late) + hazePerM(there) * late, vec3(0.0));
+}
+
+// The hazes' depths from `aboveM` over their ground out of the air, along a ray that climbs `rise` (0 or more) a metre:
+// level with the ground the planet's curve ends them.
+vec3 hazeOut(vec3 perM, float aboveM, float rise, float radiusM) {
+  return perM * exp(-max(aboveM / kHazeDeepM, vec3(-4.0))) * 2.0 * kHazeDeepM
+       / (rise + sqrt(rise * rise + 8.0 * kHazeDeepM / (PI * radiusM)));
+}
+
+// The same for any ray into the sky, the eye's weather `here`: one that sinks (`rise` below 0) comes nearest the ground
+// `distM` off, `lowM` over the haze's ground there, under the weather `there`, and climbs out again.
+vec3 hazeSky(Weather here, Weather there, float aboveM, float rise, float lowM, float distM, float radiusM) {
+  if (rise >= 0.0) return hazeOut(hazePerM(here), aboveM, rise, radiusM);
+  return hazeTo(here, there, aboveM, lowM, distM) + hazeOut(hazePerM(there), lowM, 0.0, radiusM);
+}
+
+// What hazes of the depths `depth` (`hazeTo`, `hazeSky`) put before what lies behind them: rgb the light they scatter
+// toward the eye, w what they let through. `beam` and `skyLit` the star's and the sky's light there, `dust` the
+// ground's dust's colour, `u` the cosine from the star.
+vec4 weatherHaze(vec3 depth, vec3 beam, vec3 skyLit, vec3 dust, float u) {
+  float a = depth.x, b = depth.y, c = depth.z;
+  float all = a + b + c;
+  if (all <= 1e-5) return vec4(0.0, 0.0, 0.0, 1.0);
+  float forward = 1.0 + 2.0 * pow(saturate(u), 8.0);
+  // Under its own cloud, rain is lit by the sky alone.
+  vec3 white = 0.35 * beam * forward + 0.9 * skyLit;
+  vec3 grey = 0.1 * beam + 0.9 * skyLit;
+  // Mist's droplets send most light nearly straight on (it glows toward a low star), and pass the rest round among
+  // themselves.
+  float ahead = 0.51 / pow(1.49 - 1.4 * clamp(u, -1.0, 1.0), 1.5);
+  ahead /= sqrt(1.0 + ahead * ahead / 36.0);   // levels off toward the star, without an edge
+  vec3 pale = (0.22 + 0.16 * ahead) * beam + 1.5 * skyLit;
+  vec3 light = (a * grey + b * white * dust * 1.6 + c * pale) / all;
+  float trans = exp(-all);
+  return vec4(light * (1.0 - trans), trans);
+}
+
+// How high the eye stands over the ground (metres), `eyeP` its place (planet radii, planet frame) on a planet
+// `radiusM` in radius: what all its weather's haze is measured from, the ground's, the sky's and the grass's alike.
+float eyeAboveM(vec3 eyeP, float radiusM) {
+  return max((length(eyeP) - 1.0) * radiusM - eyeGroundM, 0.0);
+}
+
+// The light `color` of a thing on the ground (a rock, a blade of grass) through the haze of the weather `w` before
+// it: it lies `distM` off along `rd` (planet frame), near the eye; the rest as in `eyeAboveM`, `hazeLights` and
+// `weatherHaze`.
+vec3 throughHaze(vec3 color, Weather w, vec3 rd, float distM, vec3 eyeP, float radiusM, vec3 toStar, vec3 star,
+                 vec3 beamT, vec3 dust) {
+  if (w.rain + w.dust + w.mist <= 0.0) return color;
+  vec3 beam, skyLit;
+  hazeLights(eyeP, toStar, star, beamT, beam, skyLit);
+  float eyeM = (length(eyeP) - 1.0) * radiusM;
+  float endM = heightAlongM(eyeM, dot(rd, normalize(eyeP)), distM, radiusM) - eyeGroundM;
+  vec4 before = weatherHaze(hazeTo(w, w, eyeAboveM(eyeP, radiusM), endM, distM), beam, skyLit, dust, dot(rd, toStar));
+  return before.rgb + color * before.a;
+}
+
+#endif
