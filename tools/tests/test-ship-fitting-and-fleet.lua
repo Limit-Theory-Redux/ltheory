@@ -501,5 +501,28 @@ do
     end
 end
 
+--------------------------------------------------------------------------------
+-- 5. ActionBar: every active fitting, whatever slot it sits in, is on the bar
+--------------------------------------------------------------------------------
+print("Test 5: the action bar holds modules, auxiliaries and keystones")
+do
+    local ActionBar = require("Modules.Constructs.Managers.ActionBar")
+    local booster = assert(Fittings:getByName("Last Light"))
+    local passive = assert(Fittings:getByName("Aegis Cell"))
+    local pulse = assert(Fittings:getByName("Interdiction Pulse Generator"))
+    local foundry = assert(Fittings:getByName("Orbital Foundry Core"))
+    local loadout = ConstructComponents.Loadout(2, 1, 1)
+    loadout:setModule(1, passive)
+    loadout:setModule(2, booster)
+    loadout:setAuxiliary(1, pulse)
+    loadout:setKeystone(1, foundry)
+    check(table.concat(ActionBar.refs(loadout), " ") == "m:2 a:1 k:1",
+        "an active module, auxiliary and keystone each get a ref; a passive module gets none")
+    check(ActionBar.fitting(loadout, "m:2") == booster and ActionBar.fitting(loadout, "a:1") == pulse
+        and ActionBar.fitting(loadout, "k:1") == foundry, "each ref leads back to its fitting")
+    check(ActionBar.fitting(loadout, "a:2") == nil and ActionBar.fitting(loadout, "x:1") == nil,
+        "an empty slot or an unknown ref leads to nothing")
+end
+
 print(string.format("\ntest-ship-fitting-and-fleet: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

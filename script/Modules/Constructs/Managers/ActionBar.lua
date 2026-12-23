@@ -1,7 +1,7 @@
 --- The action bar: the number keys 1..`slots` (Config.game.actionBar), each
---- holding one thing the ship can do on command -- an active module in a
---- module slot ("m:<slot>"), or a tool on a weapon mount ("w:<mountId>"),
---- such as the mining laser.
+--- holding one thing the ship can do on command -- an active fitting in a
+--- module ("m:<slot>"), auxiliary ("a:<slot>") or keystone ("k:<slot>") slot,
+--- or a tool on a weapon mount ("w:<mountId>"), such as the mining laser.
 ---
 --- Each ship keeps its own bar (`ship.actionBar`, slot -> ref, on the
 --- PlayerFleet record), because a fit belongs to its ship. The player
@@ -10,8 +10,9 @@
 --- fitted leaves it.
 ---@class (exact) ActionBar
 ---@field slots fun(): integer
----@field moduleRef fun(slot: integer): string
 ---@field mountRef fun(mountId: string): string
+---@field refs fun(loadout: LoadoutComponent): string[]
+---@field fitting fun(loadout: LoadoutComponent, ref: string): FittingDefinition|nil
 ---@field parse fun(ref: string): string|nil, integer|string|nil
 ---@field of fun(ship: PlayerShip): table<integer, string>
 ---@field sync fun(ship: PlayerShip, refs: string[]): boolean
@@ -24,13 +25,6 @@ function ActionBar.slots()
     return (Config.game.actionBar and Config.game.actionBar.slots) or 8
 end
 
---- A module slot's ref.
----@param slot integer
----@return string
-function ActionBar.moduleRef(slot)
-    return "m:" .. tostring(slot)
-end
-
 --- A mount's ref.
 ---@param mountId string
 ---@return string
@@ -39,12 +33,19 @@ function ActionBar.mountRef(mountId)
 end
 
 local BYTE_COLON = string.byte(":")
-local BYTE_M = string.byte("m")
 local BYTE_W = string.byte("w")
 local BYTE_0 = string.byte("0")
 local BYTE_9 = string.byte("9")
+--- The slots an active fitting can sit in, by the ref's first letter
+---@type table<integer, string>
+local SLOT_KIND = {
+    [string.byte("m")] = "module",
+    [string.byte("a")] = "auxiliary",
+    [string.byte("k")] = "keystone",
+}
 
---- What a ref points at: "module", slot or "mount", mountId.
+--- What a ref points at: "module", "auxiliary" or "keystone" and the slot, or
+--- "mount" and the mountId.
 ---@param ref string
 ---@return string|nil kind, integer|string|nil where
 function ActionBar.parse(ref)
@@ -52,20 +53,65 @@ function ActionBar.parse(ref)
     local len = #ref
     if len < 3 or string.byte(ref, 2) ~= BYTE_COLON then return nil end
     local prefix = string.byte(ref, 1)
-    if prefix == BYTE_M then
+    local slotKind = SLOT_KIND[prefix]
+    if slotKind then
         if len == 3 then
             local digit = string.byte(ref, 3)
             if digit >= BYTE_0 and digit <= BYTE_9 then
-                return "module", digit - BYTE_0
+                return slotKind, digit - BYTE_0
             end
         end
         local n = tonumber(string.sub(ref, 3))
-        return "module", n and math.floor(n) or nil
+        return slotKind, n and math.floor(n) or nil
     end
     if prefix == BYTE_W then
         return "mount", string.sub(ref, 3)
     end
     return nil
+end
+
+--- What a ref points at, or nil when nothing is fitted there.
+---@param loadout LoadoutComponent
+---@param ref string
+---@return FittingDefinition|nil
+function ActionBar.fitting(loadout, ref)
+    local kind, where = ActionBar.parse(ref)
+    if kind == "mount" and type(where) == "string" then return loadout:getWeapon(where) end
+    if type(where) ~= "number" then return nil end
+    if kind == "module" then return loadout:getModule(where) end
+    if kind == "auxiliary" then return loadout:getAuxiliary(where) end
+    if kind == "keystone" then return loadout:getKeystone(where) end
+    return nil
+end
+
+--- What a fit can do on command, in bar order: tools on mounts, then active
+--- modules, auxiliaries and keystones by slot.
+---@param loadout LoadoutComponent
+---@return string[] refs
+function ActionBar.refs(loadout)
+    ---@type string[]
+    local refs = {}
+    ---@type string[]
+    local mounts = {}
+    for id in pairs(loadout.weapons or {}) do mounts[#mounts + 1] = id end
+    table.sort(mounts)
+    for _, id in ipairs(mounts) do
+        local def = loadout:getWeapon(id)
+        if def and def.tool then refs[#refs + 1] = ActionBar.mountRef(id) end
+    end
+    ---@param prefix string
+    ---@param slots integer
+    local function addActive(prefix, slots)
+        for slot = 1, slots do
+            local ref = prefix .. ":" .. slot
+            local def = ActionBar.fitting(loadout, ref)
+            if def and def:isActive() then refs[#refs + 1] = ref end
+        end
+    end
+    addActive("m", loadout:getModuleSlots())
+    addActive("a", loadout:getAuxiliarySlots())
+    addActive("k", loadout:getKeystoneSlots())
+    return refs
 end
 
 --- The ship's bar, made on first use.

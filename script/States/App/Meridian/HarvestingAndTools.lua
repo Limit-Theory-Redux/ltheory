@@ -1657,30 +1657,6 @@ end
 -- The action bar (Modules/Constructs/Managers/ActionBar.lua)
 ------------------------------------------------------------------------------
 
---- What the ship can do on command, in bar order: tools on mounts, then
---- active modules by slot.
----@return string[] refs
-function Meridian:actionRefs()
-    ---@type string[]
-    local refs = {}
-    local loadout = self.playerShip and self.playerShip:isValid()
-        and self.playerShip:get(ConstructComponents.Loadout)
-    if not loadout then return refs end
-    ---@type string[]
-    local mounts = {}
-    for id in pairs(loadout.weapons or {}) do mounts[#mounts + 1] = id end
-    table.sort(mounts)
-    for _, id in ipairs(mounts) do
-        local def = loadout:getWeapon(id)
-        if def and def.tool then refs[#refs + 1] = ActionBar.mountRef(id) end
-    end
-    for slot = 1, loadout:getModuleSlots() do
-        local def = loadout:getModule(slot)
-        if def and def:isActive() then refs[#refs + 1] = ActionBar.moduleRef(slot) end
-    end
-    return refs
-end
-
 --- Keep the flown ship's bar in step with its fit (revision-driven: zero work
 --- on steady-state ticks when ship, entity, and loadout revision are unchanged).
 function Meridian:syncActionBar()
@@ -1698,7 +1674,7 @@ function Meridian:syncActionBar()
     self._actionBarSyncShip = ship
     self._actionBarSyncEntity = playerShip
     self._actionBarSyncRevision = revision
-    ActionBar.sync(ship, self:actionRefs())
+    ActionBar.sync(ship, loadout and ActionBar.refs(loadout) or {})
 end
 
 ---@class (exact) ActionSlotState
@@ -1823,12 +1799,12 @@ function Meridian:actionSlot(index)
             running and math.min(1, progress / miningCyc) or 0,
             running and math.max(0, miningCyc - progress) or 0
         )
-    elseif kind == "module" and type(where) == "number" then
-        local def = loadout:getModule(where)
+    else
+        local def = ActionBar.fitting(loadout, ref)
         if not def then return nil end
         local icon = "ability_" .. (def.ability and def.ability.key or "")
         if not LineIcon.has(icon) then icon = "module" end
-        local ready, cooldown, remaining, active = AbilitySystem:slotStatus(self.playerShip, where)
+        local ready, cooldown, remaining, active = AbilitySystem:fittingStatus(self.playerShip, def)
         local cooling = not ready and cooldown > 0
         return fillActionSlot(
             self, index, ref, def.displayName, "module", icon, ready, active > 0,
@@ -1836,7 +1812,6 @@ function Meridian:actionSlot(index)
             active > 0 and active or remaining
         )
     end
-    return nil
 end
 
 --- What to call a ship or station in the HUD: an NPC's label, a station's,
@@ -2211,8 +2186,8 @@ function Meridian:useAction(index)
         else
             self:toggleMining(where)
         end
-    elseif kind == "module" and type(where) == "number" then
-        self:fireModule(where)
+    else
+        self:fireFitting(index, ref)
     end
 end
 

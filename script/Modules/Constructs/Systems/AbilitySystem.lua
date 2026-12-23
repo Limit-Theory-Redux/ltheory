@@ -433,7 +433,8 @@ HANDLERS.gravField = function(ship, fitting, game)
     local ships = game.npcs and game.npcs.records or {}
     for _, npc in ipairs(ships) do
         local ent = npc.entity
-        if ent and ent:isValid() and ent ~= ship then
+        -- (npc.unit: one of the player's own escorts)
+        if ent and ent:isValid() and ent ~= ship and not npc.unit then
             local nTr = ent:get(PhysicsComponents.Transform)
             local nPos = nTr and nTr:getPos()
             if nPos and pos:distance(nPos) <= radius then
@@ -538,7 +539,8 @@ HANDLERS.interdictPulse = function(ship, fitting, game)
     local ships = game.npcs and game.npcs.records or {}
     for _, npc in ipairs(ships) do
         local ent = npc.entity
-        if ent and ent:isValid() and ent ~= ship then
+        -- (npc.unit: one of the player's own escorts)
+        if ent and ent:isValid() and ent ~= ship and not npc.unit then
             local nTr = ent:get(PhysicsComponents.Transform)
             local nPos = nTr and nTr:getPos()
             if nPos and pos:distance(nPos) <= radius then
@@ -765,15 +767,12 @@ function AbilitySystem:status(ship)
     return rows
 end
 
---- Status of a single fitted module slot, without allocating tables.
+--- Status of one active fitting on a ship, without allocating tables.
 ---@param ship Entity|nil
----@param slot integer
+---@param def FittingDefinition
 ---@return boolean ready, number cooldown, number remaining, number active
-function AbilitySystem:slotStatus(ship, slot)
-    local loadout = ship and ship:isValid() and ship:get(ConstructComponents.Loadout)
-    if not loadout then return true, 0, 0, 0 end
-    local def = loadout:getModule(slot)
-    if not def or not def:isActive() then return true, 0, 0, 0 end
+function AbilitySystem:fittingStatus(ship, def)
+    if not ship or not ship:isValid() or not def:isActive() then return true, 0, 0, 0 end
     local ability = def.ability
     local cooldown = ability and ability.cooldown or 0
     local key = ability and ability.key or ""

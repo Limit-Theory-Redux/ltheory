@@ -23,6 +23,7 @@ return function(MeridianClass, D)
     local ResourceZones = D.ResourceZones
     local PlayerWallet = D.PlayerWallet
     local PlayerCargo = D.PlayerCargo
+    local ActionBar = D.ActionBar
     local PlayerFactories = D.PlayerFactories
     local PlayerStations = D.PlayerStations
     local MarketSystem = D.MarketSystem
@@ -79,15 +80,17 @@ function Meridian:showOnMap(entity, name)
     }
 end
 
---- Fire the active module in a slot (the number keys). A slot with nothing
---- in it, or a passive module, says so rather than doing nothing silently.
----@param slot integer
-function Meridian:fireModule(slot)
+--- Fire the active module, auxiliary or keystone an action bar slot holds. One
+--- with nothing in it, or a passive module, says so rather than doing nothing
+--- silently.
+---@param index integer the bar slot
+---@param ref string what it holds (ActionBar.lua)
+function Meridian:fireFitting(index, ref)
     if not self.playerShip or not self.playerShip:isValid() then return end
     local loadout = self.playerShip:get(ConstructComponents.Loadout)
-    local fitting = loadout and loadout:getModule(slot)
+    local fitting = loadout and ActionBar.fitting(loadout, ref)
     if not fitting then
-        self:notify(string.format("Slot %d is empty.", slot), { 0.7, 0.7, 0.7 })
+        self:notify(string.format("Slot %d of the action bar is empty.", index), { 0.7, 0.7, 0.7 })
         return
     end
     if not fitting:isActive() then
