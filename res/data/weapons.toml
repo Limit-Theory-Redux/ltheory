@@ -10,7 +10,7 @@
 [classes.laser]
 label       = "LASER"
 size_class  = "M"
-description = "Mid-range precision beam. Shreds shields reliably at 60 km, slightly weaker against heavy hull armor."
+description = "Mid-range precision beam. Shreds shields reliably at 62 km, slightly weaker against heavy hull armor."
 optimal_m   = 62000
 falloff_m   = 30000
 tracking    = 1.55

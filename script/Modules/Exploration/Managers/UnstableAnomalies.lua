@@ -713,7 +713,7 @@ function UnstableAnomalies:advancePairs(game, dt, materializeNew)
                         SignalTracker.scanning = false
                     end
                     if mat.discovered then
-                        game:alert("ANOMALY", "Unstable Anomaly to " .. mat.destName .. " has collapsed.",
+                        game:alert("ANOMALY", Copy.anomalyDestinationLabel(mat.destName) .. " has collapsed.",
                             { 0.75, 0.55, 0.95 })
                         ShipVoice.play("anomaly_collapsed")
                     end
@@ -904,7 +904,7 @@ function UnstableAnomalies:mapEntries(game)
                 out[#out + 1] = {
                     entity = a.anchorEntity,
                     position = a.position,
-                    label = "Unstable wormhole to " .. a.destName,
+                    label = Copy.anomalyDestinationLabel(a.destName),
                     color = { 0.65, 0.48, 1.00 },
                     anomaly = true,
                     discovered = true,
@@ -921,7 +921,7 @@ function UnstableAnomalies:mapEntries(game)
                     local offset, track = SignalTracker:observe({
                         key = key, kind = "anomaly", entity = a.anchorEntity, subject = a, pos = a.position,
                         here = here, noise = noise, identifyAt = IDENTIFY_RANGE * scan, seed = a.seed,
-                        label = "Unstable Anomaly Signal", loudness = loud, now = game.simTime or 0,
+                        label = Copy.anomalySignalLabel(), loudness = loud, now = game.simTime or 0,
                     })
                     out[#out + 1] = {
                         entity = a.anchorEntity,
@@ -930,7 +930,7 @@ function UnstableAnomalies:mapEntries(game)
                         anomaly = true,
                         resourceZone = true,
                         loudness = loud,
-                        label = loud >= 0.5 and "Unstable Anomaly Signal (Swelling)" or "Unstable Anomaly Signal (Faint)",
+                        label = Copy.anomalySignalLabel(loud),
                         color = { 0.65, 0.48, 1.00 },
                         offset = offset,
                         uncertainty = track.shownSigma or track.sigma,
@@ -954,8 +954,8 @@ function UnstableAnomalies:overviewEntries(shipPos)
             local d = distance3(shipPos, a.position)
             out[#out + 1] = {
                 entity = a.anchorEntity,
-                name = string.format("Unstable wormhole to %s", a.destName),
-                kind = "Wormhole",
+                name = Copy.anomalyDestinationLabel(a.destName),
+                kind = Copy.ANOMALY_KIND,
                 category = "gate",
                 distance = math.max(0, d - 0.35),
                 radius = 0.35,

@@ -337,7 +337,7 @@ local function syncSignatures(game)
     for _, entry in ipairs(anomalies) do
         local ent = entry.entity
         if ent and ent:isValid() then
-            local name = entry.label or "Unstable Anomaly"
+            local name = entry.label or Copy.ANOMALY_NAME
             local obj = ensureSignature(ent, {
                 kind = "anomaly",
                 label = name,
@@ -346,7 +346,7 @@ local function syncSignatures(game)
                 fixedEm = 45,
                 fixedHeat = 12,
                 standing = "neutral",
-                contents = { "anomaly: Unstable Spatial Rift" },
+                contents = { Copy.anomalySignatureContent() },
             })
             -- Its emissions swell and fade
             if obj then

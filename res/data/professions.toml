@@ -35,8 +35,8 @@ name = "Prospector"
 color = [0.88, 0.7, 0.35]
 perk_stat = "harvestRate"
 perk_step = 0.08
-perk_label = "+%d%% mining, gas scoop and flux collector speed"
-description = "Earned by mining asteroids, scooping gas clouds, and collecting cosmic flux."
+perk_label = "+%d%% mining, Nebula Siphon, and Sunwell Collector speed"
+description = "Earned by mining asteroids, siphoning gas clouds, and collecting Neutron Flux."
 
 [[tracks]]
 id = "salvager"

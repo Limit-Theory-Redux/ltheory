@@ -1,6 +1,6 @@
 --- Shared, UI-independent player-facing copy helpers: canonical Station tab
---- labels, NPC role and faction labels, fleet order labels, sentence
---- formatting, and singular/plural noun formatting.
+--- labels, NPC role and faction labels, fleet order labels, anomaly display
+--- labels, sentence formatting, and singular/plural noun formatting.
 ---
 --- Keep this module free of HmGui or UI view dependencies so simulation,
 --- config, and headless scripts can require it safely.
@@ -205,6 +205,49 @@ function Copy.formatTokens(template, tokens, fallback)
         pos = e + 1
     end
     return table.concat(parts)
+end
+
+--- Canonical display name for an Unstable Anomaly.
+---@type string
+Copy.ANOMALY_NAME = "Unstable Anomaly"
+
+--- Canonical overview kind label for an Unstable Anomaly.
+---@type string
+Copy.ANOMALY_KIND = "Anomaly"
+
+--- Canonical unidentified signal label for an Unstable Anomaly.
+---@type string
+Copy.ANOMALY_SIGNAL_NAME = "Unstable Anomaly Signal"
+
+--- Return the canonical destination label for an Unstable Anomaly
+--- (`"Unstable Anomaly to <destName>"`), falling back to `Copy.ANOMALY_NAME`
+--- when `destName` is missing or empty.
+---@param destName string|nil
+---@return string
+function Copy.anomalyDestinationLabel(destName)
+    if not destName or destName == "" then
+        return Copy.ANOMALY_NAME
+    end
+    return Copy.ANOMALY_NAME .. " to " .. tostring(destName)
+end
+
+--- Return the canonical unidentified signal label for an Unstable Anomaly,
+--- optionally suffixed with signal strength (`(Swelling)` or `(Faint)`).
+---@param loudness? number
+---@return string
+function Copy.anomalySignalLabel(loudness)
+    if loudness == nil then
+        return Copy.ANOMALY_SIGNAL_NAME
+    end
+    return loudness >= 0.5
+        and (Copy.ANOMALY_SIGNAL_NAME .. " (Swelling)")
+        or (Copy.ANOMALY_SIGNAL_NAME .. " (Faint)")
+end
+
+--- Return the canonical sensor signature content line for an Unstable Anomaly.
+---@return string
+function Copy.anomalySignatureContent()
+    return "anomaly: " .. Copy.ANOMALY_NAME
 end
 
 return Copy
