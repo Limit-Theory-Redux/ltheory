@@ -5,7 +5,7 @@ local PlayerFactories = S.PlayerFactories
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local grouped, clip = StationFrame.grouped, StationFrame.clip
+local grouped, truncate = StationFrame.grouped, StationFrame.truncate
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
 local ItemActions = require("UI.HmGui.Views.Gameplay.ItemActions")
@@ -164,7 +164,7 @@ function StationTabs.storage(station, W, H)
     txt("SELECTED", F.BODY_SEMI, 12, C.DIM)
     if item then
         StationFrame.badge(item, 44)
-        txt(clip(item.displayName, 16), F.HEAD_SEMI, 15, C.TEXT)
+        txt(truncate(item.displayName, midW - 16, F.HEAD_SEMI, 15), F.HEAD_SEMI, 15, C.TEXT)
         txt(st.where == "hold" and "in your hold" or "in storage", F.BODY, 12, C.DIM)
         st.qty = math.max(1, math.min(st.qty or have, have))
         txt("QTY", F.BODY_SEMI, 12, C.DIM)

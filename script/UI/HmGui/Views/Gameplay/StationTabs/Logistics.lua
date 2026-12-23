@@ -8,6 +8,7 @@ local PlayerFactories = S.PlayerFactories
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
 local txt, cell = StationFrame.txt, StationFrame.cell
+local truncate = StationFrame.truncate
 local button = StationFrame.button
 local RIGHT = AlignHorizontal.Right
 local stationKey, notify = S.stationKey, S.notify
@@ -350,7 +351,7 @@ local function stockPanel(width, height, key)
         cell(stockW, string.format("%d / %d", row.have, row.target), F.MONO, 14,
             row.have >= row.target and C.GAIN or C.ACCENT, RIGHT)
         local word, color = standing(row, runs[row.item.id], stalls)
-        cell(whyW, StationFrame.clip(word, 52), F.BODY_SEMI, 13, color, RIGHT)
+        cell(whyW, truncate(word, whyW, F.BODY_SEMI, 13), F.BODY_SEMI, 13, color, RIGHT)
         StationFrame.endRow()
     end
     StationFrame.endList()
@@ -419,7 +420,7 @@ local function ordersPanel(width, height, key)
                     or string.format("%d / %d", have, order.count)
                 color = have >= order.count and C.GAIN or (why and C.ERROR or C.ACCENT)
             end
-            cell(whyW, StationFrame.clip(word, 64), F.BODY_SEMI, 13, color)
+            cell(whyW, truncate(word, whyW, F.BODY_SEMI, 13), F.BODY_SEMI, 13, color)
             Gui:beginHorizontalContainer()
             Gui:setFixedWidth(StationFrame.px(actW))
             Gui:setSpacing(StationFrame.px(8))
@@ -573,7 +574,8 @@ local function staffPanel(width, height, key)
             any = true
             local state = row.running and string.format("%d%%", math.floor(row.progress * 100))
                 or (row.hangarFull and "storage full") or "waiting"
-            StationFrame.pair(inner, StationFrame.clip(row.recipe.displayName, 34),
+            StationFrame.pair(inner,
+                truncate(tostring(row.recipe.displayName):upper(), math.floor(inner * 0.62), F.BODY_SEMI, StationFrame.type.label),
                 string.format("%s · %d left", state, row.runs or 1), row.running and C.GAIN or C.ACCENT)
         end
     end
@@ -652,7 +654,9 @@ local function quartermasterPanel(width, height, key)
     if #record.approvals == 0 then txt("Nothing.", F.BODY, 13, C.DIM) end
     for _, a in ipairs(record.approvals) do
         local item = Items:getDefinition(a.itemId)
-        StationFrame.pair(inner, string.format("%d %s", a.units, item and StationFrame.clip(item.displayName, 26) or "?"),
+        local label = string.format("%d %s", a.units, item and item.displayName or "?")
+        StationFrame.pair(inner,
+            truncate(label:upper(), math.floor(inner * 0.65), F.BODY_SEMI, StationFrame.type.label),
             StationFrame.credits(a.cost), PlayerWallet:has(a.cost) and C.VALUE or C.WARN)
         Gui:beginHorizontalContainer()
         Gui:setSpacing(StationFrame.px(8))
@@ -673,8 +677,9 @@ local function quartermasterPanel(width, height, key)
         txt("ON THE WAY", F.BODY_SEMI, 12, C.SUB)
         for _, parcel in ipairs(record.inbound) do
             local item = Items:getDefinition(parcel.itemId)
-            StationFrame.pair(inner, string.format("%d %s", parcel.units,
-                item and StationFrame.clip(item.displayName, 26) or "?"),
+            local label = string.format("%d %s", parcel.units, item and item.displayName or "?")
+            StationFrame.pair(inner,
+                truncate(label:upper(), math.floor(inner * 0.68), F.BODY_SEMI, StationFrame.type.label),
                 parcel.eta > 0 and string.format("%d:%02d", math.floor(parcel.eta / 60), math.floor(parcel.eta % 60))
                     or "no room", parcel.eta > 0 and C.TEXT or C.ERROR)
         end
@@ -684,8 +689,9 @@ local function quartermasterPanel(width, height, key)
         txt("SHIPPED TO BUYERS", F.BODY_SEMI, 12, C.SUB)
         for _, parcel in ipairs(record.outbound) do
             local item = Items:getDefinition(parcel.itemId)
-            StationFrame.pair(inner, string.format("%d %s", parcel.units,
-                item and StationFrame.clip(item.displayName, 22) or "?"),
+            local label = string.format("%d %s", parcel.units, item and item.displayName or "?")
+            StationFrame.pair(inner,
+                truncate(label:upper(), math.floor(inner * 0.58), F.BODY_SEMI, StationFrame.type.label),
                 string.format("+%s  %d:%02d", StationFrame.credits(parcel.credits), math.floor(parcel.eta / 60),
                     math.floor(parcel.eta % 60)), C.GAIN)
         end
@@ -695,8 +701,9 @@ local function quartermasterPanel(width, height, key)
     if #record.bought == 0 then txt("None yet.", F.BODY, 13, C.DIM) end
     for _, b in ipairs(record.bought) do
         local item = Items:getDefinition(b.itemId)
-        StationFrame.pair(inner, string.format("%s %d %s", b.sold and "Sold" or "Bought", b.units,
-            item and StationFrame.clip(item.displayName, 22) or "?"),
+        local label = string.format("%s %d %s", b.sold and "Sold" or "Bought", b.units, item and item.displayName or "?")
+        StationFrame.pair(inner,
+            truncate(label:upper(), math.floor(inner * 0.65), F.BODY_SEMI, StationFrame.type.label),
             (b.sold and "+" or "-") .. StationFrame.credits(b.cost), b.sold and C.GAIN or C.TEXT)
     end
     if here and button("DISMISS", { width = 150, height = 32, size = 12, kind = "danger", hold = true }) then
@@ -752,12 +759,16 @@ local function crewsPanel(width, height, key)
     if #crews == 0 then txt("None: hire miners and harvesters in the Crew tab.", F.BODY, 13, C.DIM) end
     for _, unit in ipairs(crews) do
         local item = unit.focus and Items:getDefinition(unit.focus)
-        local doing = item and ("after " .. StationFrame.clip(item.displayName, 22)) or "own orders"
+        local doing = item and ("after " .. item.displayName) or "own orders"
         if unit.awaySystemId then
             local sys = Logistics.galaxy and Logistics.galaxy.systems and Logistics.galaxy.systems[unit.awaySystemId]
-            doing = doing .. ", in " .. StationFrame.clip(sys and sys.name or "a nearby system", 16)
+            doing = doing .. ", in " .. (sys and sys.name or "a nearby system")
         end
-        StationFrame.pair(inner, StationFrame.clip(unit.name, 26), doing, item and C.ACCENT or C.DIM)
+        local leftW = math.floor(inner * 0.44)
+        local rightW = inner - leftW - 12
+        StationFrame.pair(inner,
+            truncate(tostring(unit.name or ""):upper(), leftW, F.BODY_SEMI, StationFrame.type.label),
+            truncate(doing, rightW, F.BODY_SEMI, 14), item and C.ACCENT or C.DIM)
     end
     StationFrame.endBody()
     StationFrame.endPanel()
@@ -817,15 +828,23 @@ local function securityPanel(width, height, key)
     local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
     for _, ship in ipairs(ships) do
         local ward = ship.ward and PlayerForces:get(ship.ward)
-        StationFrame.pair(inner, StationFrame.clip(ship.name, 26),
-            ward and ("escorting " .. StationFrame.clip(ward.name, 20)) or "own orders", ward and C.ACCENT or C.DIM)
+        local leftW = math.floor(inner * 0.44)
+        local rightW = inner - leftW - 12
+        local doing = ward and ("escorting " .. ward.name) or "own orders"
+        StationFrame.pair(inner,
+            truncate(tostring(ship.name or ""):upper(), leftW, F.BODY_SEMI, StationFrame.type.label),
+            truncate(doing, rightW, F.BODY_SEMI, 14), ward and C.ACCENT or C.DIM)
     end
     StationFrame.rule()
     txt(string.format("REPORT (%d ambushes beaten off)", record.repelled), F.BODY_SEMI, 12, C.SUB)
     if #record.losses == 0 then txt("Nothing to report.", F.BODY, 13, C.DIM) end
     for _, loss in ipairs(record.losses) do
-        StationFrame.pair(inner, StationFrame.clip(loss.name, 24),
-            (loss.repelled and "beat off pirates in " or "lost in ") .. StationFrame.clip(loss.where, 16),
+        local leftW = math.floor(inner * 0.42)
+        local rightW = inner - leftW - 12
+        local what = (loss.repelled and "beat off pirates in " or "lost in ") .. (loss.where or "?")
+        StationFrame.pair(inner,
+            truncate(tostring(loss.name or ""):upper(), leftW, F.BODY_SEMI, StationFrame.type.label),
+            truncate(what, rightW, F.BODY_SEMI, 14),
             loss.repelled and C.GAIN or C.WARN)
     end
     if button("DISMISS", { width = 150, height = 32, size = 12, kind = "danger", hold = true }) then

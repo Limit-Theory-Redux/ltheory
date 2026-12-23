@@ -6,7 +6,7 @@ local BountyBoard, ContractBoard = S.BountyBoard, S.ContractBoard
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local clip = StationFrame.clip
+local truncate = StationFrame.truncate
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
 local game, stationKey, notify = S.game, S.stationKey, S.notify
@@ -195,7 +195,7 @@ function StationTabs.contracts(_station, W, H)
             or (o.kind == "survey" and string.format("%d systems · %d scan%s each", o.goal or #(o.surveySystems or {}), math.max(1, o.minScans or 1), math.max(1, o.minScans or 1) == 1 and "" or "s"))
             or (o.rare and "rare here: premium pay" or "for this station")
         )
-        StationFrame.twoLine(titleW, clip(o.title, math.max(52, math.floor(titleW / 7.5))), sub, C.TEXT, F.HEAD_SEMI)
+        StationFrame.twoLine(titleW, truncate(o.title, titleW, F.HEAD_SEMI, 14), sub, C.TEXT, F.HEAD_SEMI)
         cell(110, clock(o.duration), F.MONO, 14, C.SUB, RIGHT)
         cell(140, StationFrame.credits(o.reward), F.MONO, 15, C.VALUE, RIGHT)
         StationFrame.endRow()
@@ -216,7 +216,6 @@ function StationTabs.contracts(_station, W, H)
             "info")
     end
     local myTitleW = leftW - 32 - 24 - 150 - 140 - 24
-    local myTitleChars = math.max(64, math.floor(myTitleW / 7.2))
     for i = mf, ml do
         local k = contracts[i]
         if k then
@@ -232,7 +231,7 @@ function StationTabs.contracts(_station, W, H)
             Gui:setSpacing(px(12))
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(px(myTitleW))
-            txt(clip(string.format("[T%d] %s", k.tier or 1, k.title or "?"), myTitleChars), F.HEAD_SEMI, 14, kc)
+            txt(truncate(string.format("[T%d] %s", k.tier or 1, k.title or "?"), myTitleW, F.HEAD_SEMI, 14), F.HEAD_SEMI, 14, kc)
             local where, wc = contractWhere(g, k)
             if why and why:find("on hand") then where = where .. "  ·  " .. why end
             if k.expiresAt then where = where .. "  ·  " .. clock(k.expiresAt - (g.simTime or 0)) .. " left" end
@@ -365,7 +364,7 @@ function StationTabs.contracts(_station, W, H)
         for _, t in ipairs(o.surveySystems) do names[#names + 1] = t.name end
         local minScans = math.max(1, o.minScans or 1)
         pair("TARGETS", string.format("%d systems", #o.surveySystems), C.VALUE)
-        pair("ROUTE", clip(table.concat(names, ", "), 38), C.SUB)
+        pair("ROUTE", truncate(table.concat(names, ", "), detailW - 118, F.BODY_SEMI, 14), C.SUB)
         pair("SCANS REQUIRED", string.format("%d discover%s per system", minScans, minScans == 1 and "y" or "ies"), C.WARN)
     end
     rule()

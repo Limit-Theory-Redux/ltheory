@@ -8,7 +8,7 @@ local MarketEvents, MarketIntel = S.MarketEvents, S.MarketIntel
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local clip = StationFrame.clip
+local truncate = StationFrame.truncate
 local RIGHT = AlignHorizontal.Right
 local game = S.game
 
@@ -324,7 +324,7 @@ function StationTabs.nearby(_station, W, H)
             local counted = rec.quoteCount or 0
             local live = rec.jumps == 0
             StationFrame.row(rowH)
-            StationFrame.twoLine(stW, clip(rec.label, 34), clip(rec.systemName, 34),
+            StationFrame.twoLine(stW, truncate(rec.label, stW, F.BODY_SEMI, 14), truncate(rec.systemName, stW, F.BODY, 12),
                 live and C.TEXT or C.SUB, F.BODY_SEMI)
             cell(distW, live and "Here" or (rec.jumps .. "j"), F.MONO, 13, live and C.VALUE or C.SUB, RIGHT)
             cell(goodsW, tostring(counted), F.MONO, 13, C.SUB, RIGHT)
@@ -392,9 +392,9 @@ function StationTabs.nearby(_station, W, H)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:endContainer()
             StationFrame.twoLine(legW, StationFrame.credits(sp.buyPrice),
-                clip(sp.buyAt.label .. " · " .. sp.buyAt.systemName, 44), C.ACCENT, F.MONO)
+                truncate(sp.buyAt.label .. " · " .. sp.buyAt.systemName, legW, F.BODY, 12), C.ACCENT, F.MONO)
             StationFrame.twoLine(legW, StationFrame.credits(sp.sellPrice),
-                clip(sp.sellAt.label .. " · " .. sp.sellAt.systemName, 44), C.GAIN, F.MONO)
+                truncate(sp.sellAt.label .. " · " .. sp.sellAt.systemName, legW, F.BODY, 12), C.GAIN, F.MONO)
             if spreadMode == "affordable" then
                 StationFrame.twoLine(marginW, StationFrame.creditsSigned(sp.tripProfit),
                     string.format("×%d  (+%d%%)", sp.units, roiPct), C.VALUE, F.MONO_MED, RIGHT)
@@ -437,7 +437,7 @@ function StationTabs.nearby(_station, W, H)
             local e = n.e
             local leftMin = math.max(1, math.ceil(math.max(0, e.endsAt - now) / 60))
             StationFrame.row(nRowH)
-            StationFrame.twoLine(evW, clip(e.title, 44), clip(e.text, 64),
+            StationFrame.twoLine(evW, truncate(e.title, evW, F.BODY_SEMI, 14), truncate(e.text, evW, F.BODY, 12),
                 e.factor > 1 and C.WARN or C.GAIN, F.BODY_SEMI)
             cell(nDistW, n.j == 0 and "Here" or (n.j .. "j"), F.MONO, 13, n.j == 0 and C.VALUE or C.SUB, RIGHT)
             cell(nMultW, string.format("×%.1f", e.factor), F.MONO_MED, 13,

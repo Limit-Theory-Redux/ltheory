@@ -288,9 +288,14 @@ local mockStationFrame = {
     ---@param n number
     ---@return string
     grouped = function(n) return tostring(math.floor(n + 0.5)) end,
-    ---@param s string
+    ---@param s string|nil
     ---@return string
-    clip = function(s) return s end,
+    truncate = function(s) return tostring(s or "") end,
+    ---@param prefix string
+    ---@param s string|nil
+    ---@param suffix string
+    ---@return string
+    truncateAffix = function(prefix, s, suffix) return prefix .. tostring(s or "") .. suffix end,
     ---@param n number
     ---@return string
     credits = function(n) return tostring(math.floor(n + 0.5)) .. " cr" end,

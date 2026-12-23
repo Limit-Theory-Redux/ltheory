@@ -176,14 +176,47 @@ function StationFrame.creditsPerHourSigned(n)
     return (n >= 0 and "+" or "") .. PlayerWallet.formatNumber(n) .. " cr/h"
 end
 
---- Cut a name to fit
+--- Resolve a scaled `Cache.Font` matching `StationFrame.txt`'s effective size clamping.
+---@param name string the font
+---@param size number|string design size or semantic role from `StationFrame.type`
+---@return Font
+local function resolveFont(name, size)
+    local base = type(size) == "string" and (StationFrame.type[size] or StationFrame.type.body) or size
+    ---@cast base number
+    local design = math.max(StationFrame.type.caption, base)
+    return Cache.Font(name, math.max(StationFrame.MIN_EFFECTIVE_PX, px(design)))
+end
+
+--- Truncate `s` to fit within `width` design pixels in `fontName` at `size`
+--- (or semantic role from `StationFrame.type`), appending "…" when truncated.
 ---@param s string|nil
----@param n integer
+---@param width number design pixels
+---@param fontName? string font name from `StationFrame.F` (default `F.BODY`)
+---@param size? number|string design size or semantic role (default `StationFrame.type.body`)
 ---@return string
-function StationFrame.clip(s, n)
-    s = tostring(s or "")
-    if #s <= n then return s end
-    return s:sub(1, n - 1) .. "."
+function StationFrame.truncate(s, width, fontName, size)
+    local text = tostring(s or "")
+    if text == "" or not width or width <= 0 then return "" end
+    local font = resolveFont(fontName or F.BODY, size or StationFrame.type.body)
+    return EdgeStyle.truncate(text, font, px(width))
+end
+
+--- Truncate `s` with `EdgeStyle.truncate` while preserving `prefix` and `suffix`
+--- within `width` design pixels.
+---@param prefix string
+---@param s string|nil
+---@param suffix string
+---@param width number design pixels
+---@param fontName? string font name from `StationFrame.F` (default `F.BODY`)
+---@param size? number|string design size or semantic role (default `StationFrame.type.body`)
+---@return string
+function StationFrame.truncateAffix(prefix, s, suffix, width, fontName, size)
+    if not width or width <= 0 then return "" end
+    local text = tostring(s or "")
+    local font = resolveFont(fontName or F.BODY, size or StationFrame.type.body)
+    local fixedW = math.ceil(font:getSize(prefix .. suffix).z)
+    local availW = math.max(0, px(width) - fixedW)
+    return prefix .. EdgeStyle.truncate(text, font, availW) .. suffix
 end
 
 --- Format a station action failure message with an optional reason.
@@ -241,10 +274,7 @@ end
 ---@param size number|string
 ---@param color Color|nil
 local function txt(value, name, size, color)
-    local base = type(size) == "string" and (StationFrame.type[size] or StationFrame.type.body) or size
-    ---@cast base number
-    local design = math.max(StationFrame.type.caption, base)
-    RichText.text(value, Cache.Font(name, math.max(StationFrame.MIN_EFFECTIVE_PX, px(design))), color or C.TEXT)
+    RichText.text(value, resolveFont(name, size), color or C.TEXT)
 end
 StationFrame.txt = txt
 
@@ -306,6 +336,7 @@ StationFrame.figureTxt = figureTxt
 function StationFrame.cell(width, value, name, size, color, align)
     Gui:beginStackContainer()
     Gui:setFixedWidth(px(width))
+    Gui:setClipping(true)
     figureTxt(value, name, size, color)
     Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
@@ -1332,7 +1363,10 @@ end
 ---@param align? AlignHorizontal
 function StationFrame.twoLine(width, top, bottom, topColor, topFont, align)
     Gui:beginVerticalContainer()
-    if width then Gui:setFixedWidth(px(width)) end
+    if width then
+        Gui:setFixedWidth(px(width))
+        Gui:setClipping(true)
+    end
     if align then Gui:setChildrenAlignment(align, AlignVertical.Center) end
     Gui:setSpacing(px(1))
     txt(top, topFont or F.BODY, 14, topColor or C.TEXT)

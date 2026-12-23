@@ -433,12 +433,10 @@ end
 ---@return integer drawn
 function Shared.drawShipCards(cards, width, perRow, maxRows, firstRow)
     local F = StationFrame.F
-    local txt, clip, button = StationFrame.txt, StationFrame.clip, StationFrame.button
+    local txt, truncate, button = StationFrame.txt, StationFrame.truncate, StationFrame.button
     local cardW = math.floor((width - (perRow - 1) * 12) / perRow)
     -- The text has the card less its padding and button
     local textW = math.max(80, cardW - 32 - 110)
-    local nameChars = math.floor(textW / 9)
-    local lineChars = math.floor(textW / 6)
     local startIdx = (math.max(1, firstRow or 1) - 1) * perRow + 1
     local last = #cards
     if maxRows then last = math.min(last, startIdx + maxRows * perRow - 1) end
@@ -458,9 +456,9 @@ function Shared.drawShipCards(cards, width, perRow, maxRows, firstRow)
             Gui:setPadding(px(16), 0)
             Gui:beginVerticalContainer()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            txt(clip(card.name, nameChars), F.HEAD_SEMI, 16, C.TEXT)
+            txt(truncate(card.name, textW, F.HEAD_SEMI, 16), F.HEAD_SEMI, 16, C.TEXT)
             if card.sub then txt(card.sub, F.BODY, 12, C.SUB) end
-            txt(clip(card.line, lineChars), F.MONO, 11, C.DIM)
+            txt(truncate(card.line, textW, F.MONO, 12), F.MONO, 12, C.DIM)
             Gui:endContainer()
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)

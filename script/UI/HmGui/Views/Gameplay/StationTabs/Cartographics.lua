@@ -5,7 +5,7 @@ local ContractBoard = S.ContractBoard
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local clip = StationFrame.clip
+local truncate = StationFrame.truncate
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
 local game, notify = S.game, S.notify
@@ -306,13 +306,13 @@ function StationTabs.cartographics(_station, W, H)
         if info.isUpdate then
             distSub = distSub .. " · new intel"
         end
-        StationFrame.twoLine(sysW, clip(row.name, 26), distSub,
+        StationFrame.twoLine(sysW, truncate(row.name, sysW, F.HEAD_SEMI, 14), distSub,
             info.alreadySold and C.DIM or C.TEXT, F.HEAD_SEMI)
         local intelStr = string.format("%d res · %d stn · %d anom · %d salv",
             info.resourceCount, info.stationCount, info.anomalyCount, info.salvageSiteCount or 0)
         cell(intelW, intelStr, F.BODY, 13, C.SUB)
         local mult = info.distanceMult * info.rivalryMult
-        StationFrame.twoLine(bonusW, string.format("x%.2f", mult), clip(info.rivalryReason, 24),
+        StationFrame.twoLine(bonusW, string.format("x%.2f", mult), truncate(info.rivalryReason, bonusW, F.BODY, 12),
             mult > 1.3 and C.ACCENT or C.SUB, F.MONO)
         cell(payW, info.alreadySold and "SOLD" or StationFrame.credits(info.credits),
             F.MONO, 14, info.alreadySold and C.DIM or C.VALUE, RIGHT)
@@ -357,7 +357,7 @@ function StationTabs.cartographics(_station, W, H)
             Gui:setSpacing(px(12))
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(px(expTitleW))
-            txt(clip(string.format("[T%d ACTIVE] %s", k.tier or 1, k.title or "Survey"), 62), F.HEAD_SEMI, 14, C.ACCENT)
+            txt(truncate(string.format("[T%d ACTIVE] %s", k.tier or 1, k.title or "Survey"), expTitleW, F.HEAD_SEMI, 14), F.HEAD_SEMI, 14, C.ACCENT)
             local prog = k.progress or 0
             local goal = k.goal or #(k.surveySystems or {})
             ---@type string
@@ -376,7 +376,7 @@ function StationTabs.cartographics(_station, W, H)
                 sub = string.format("%d/%d systems%s", prog, goal, detail)
             end
             if k.expiresAt then sub = sub .. "  ·  " .. clock(k.expiresAt - (g.simTime or 0)) .. " left" end
-            txt(clip(sub, 72), F.BODY, 12, k.ready and C.GAIN or C.SUB)
+            txt(truncate(sub, expTitleW, F.BODY, 12), F.BODY, 12, k.ready and C.GAIN or C.SUB)
             Gui:endContainer()
             cell(140, StationFrame.credits(k.reward), F.MONO, 14, C.VALUE, RIGHT)
             Gui:beginStackContainer()
@@ -407,7 +407,7 @@ function StationTabs.cartographics(_station, W, H)
             if o then
             local isSel = (st.focus == "expedition") and (st.offerIndex == entry.offerIdx)
             local _, click = StationFrame.row(rowH, isSel)
-            StationFrame.twoLine(expTitleW, clip(o.title, 56),
+            StationFrame.twoLine(expTitleW, truncate(o.title, expTitleW, F.HEAD_SEMI, 14),
                 string.format("T%d %s  ·  %s", o.tier or 1, o.tierName or "Local", clock(o.duration)),
                 C.TEXT, F.HEAD_SEMI)
             cell(140, StationFrame.credits(o.reward), F.MONO, 14, C.VALUE, RIGHT)

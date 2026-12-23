@@ -11,7 +11,7 @@ local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local grouped, clip = StationFrame.grouped, StationFrame.clip
+local grouped, truncate, truncateAffix = StationFrame.grouped, StationFrame.truncate, StationFrame.truncateAffix
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
 local game, stationKey, notify, panelled = S.game, S.stationKey, S.notify, S.panelled
@@ -232,7 +232,7 @@ function StationTabs.industry(station, W, H)
                     if outItem then
                         ItemTooltip.link(outItem, { font = F.BODY_SEMI, size = px(13), maxChars = 28 })
                     else
-                        txt(clip(r.displayName, 28), F.BODY_SEMI, 13, C.TEXT)
+                        txt(truncate(r.displayName, leftW - 32 - 132, F.BODY_SEMI, 13), F.BODY_SEMI, 13, C.TEXT)
                     end
                     Gui:endContainer()
                     Gui:beginHorizontalContainer()
@@ -391,7 +391,7 @@ function StationTabs.industry(station, W, H)
                     for j = 2, #outs do
                         subParts[#subParts + 1] = string.format("%s ×%s", outs[j].item.displayName, grouped(outs[j].count))
                     end
-                    txt(clip(table.concat(subParts, "  ·  "), math.floor(prodW / 6)), F.BODY, 11, C.DIM)
+                    txt(truncate(table.concat(subParts, "  ·  "), prodW, F.BODY, 12), F.BODY, 12, C.DIM)
                 else
                     txt(string.format("Need %d for 1 batch", row.orePerBatch or 1), F.BODY, 12, C.DIM)
                 end
@@ -601,7 +601,8 @@ function StationTabs.industry(station, W, H)
                         txt("×" .. grouped(outItem.count), F.MONO, StationFrame.type.mono, C.DIM)
                     end
                 else
-                    txt(clip(r.displayName, 26), F.BODY_SEMI, 13, (owned or bpcRuns > 0) and C.TEXT or C.SUB)
+                    local recNameW = (queuedQty > 0 or (outNeed and outNeed.missing > 0)) and math.max(80, bpW - 80) or bpW
+                    txt(truncate(r.displayName, recNameW, F.BODY_SEMI, 13), F.BODY_SEMI, 13, (owned or bpcRuns > 0) and C.TEXT or C.SUB)
                 end
                 if queuedQty > 0 then
                     txt("★×" .. tostring(queuedQty), F.MONO, StationFrame.type.mono, C.VALUE)
@@ -866,7 +867,8 @@ function StationTabs.industry(station, W, H)
             end
             local runsTxt = lease.runs and string.format(" (%d left)", lease.runs) or " (repeating)"
             StationFrame.row(jRowH)
-            StationFrame.twoLine(jNameW, clip(lease.recipe.displayName .. runsTxt, 34), clip(statusStr, 42), C.TEXT, F.BODY_SEMI)
+            StationFrame.twoLine(jNameW, truncateAffix("", lease.recipe.displayName, runsTxt, jNameW, F.BODY_SEMI, 14),
+                truncate(statusStr, jNameW, F.BODY, 12), C.TEXT, F.BODY_SEMI)
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(px(barW))
             Gui:setSpacing(px(4))

@@ -7,7 +7,7 @@ local MarketEvents, PriceHistory, StolenGoods = S.MarketEvents, S.PriceHistory, 
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local grouped, clip = StationFrame.grouped, StationFrame.clip
+local grouped, truncate = StationFrame.grouped, StationFrame.truncate
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
 local ScrollBar = require("UI.HmGui.Components.ScrollBar")
@@ -947,10 +947,12 @@ function StationTabs.market(station, W, H)
                 Gui:beginStackContainer()
                 Gui:setFixedSize(px(colW), px(22))
                 if stat then
-                    txt(clip(stat.label, 22), F.BODY, 13, C.SUB)
+                    local labelW = math.floor(colW * 0.56)
+                    local valW = colW - labelW - 8
+                    txt(truncate(stat.label, labelW, F.BODY, 13), F.BODY, 13, C.SUB)
                     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
                     local tone = stat.tone == "good" and C.GAIN or (stat.tone == "warn" and C.WARN or C.TEXT)
-                    txt(clip(tostring(stat.value), 16), F.MONO, 13, tone)
+                    txt(truncate(tostring(stat.value), valW, F.MONO, 13), F.MONO, 13, tone)
                     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
                 end
                 Gui:endContainer()
@@ -988,7 +990,7 @@ function StationTabs.market(station, W, H)
                 Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
                 Gui:setSpacing(px(10))
                 cell(sideW, order.side == "buy" and "Buy" or "Sell", F.BODY_SEMI, 13, order.side == "buy" and C.ACCENT or C.SUB)
-                cell(itemW, clip(def and def.displayName or "?", 24), F.BODY, 13, C.TEXT)
+                cell(itemW, truncate(def and def.displayName or "?", itemW, F.BODY, 13), F.BODY, 13, C.TEXT)
                 cell(unitsW, grouped(order.units), F.MONO, 13, C.SUB, RIGHT)
                 cell(priceW, PlayerWallet.formatNumber(order.price), F.MONO, 13, C.TEXT, RIGHT)
                 if button("Cancel", { width = actW, height = 28, size = 12, pad = 8 }) and key then
@@ -1039,7 +1041,7 @@ function StationTabs.market(station, W, H)
                     Gui:setSpacing(px(6))
                     local hover = Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
                     if hover then Gui:setBackgroundColor(C.HOVER) end
-                    cell(ownerW, clip(ownerName(o), 16), F.BODY, 13, o.owner == "player" and C.ACCENT or C.SUB)
+                    cell(ownerW, truncate(ownerName(o), ownerW, F.BODY, 13), F.BODY, 13, o.owner == "player" and C.ACCENT or C.SUB)
                     cell(unitsW, grouped(o.units), F.MONO, 13, C.SUB, RIGHT)
                     cell(priceW, PlayerWallet.formatNumber(o.price), F.MONO, 13, C.TEXT, RIGHT)
                     Gui:endContainer()

@@ -5,7 +5,7 @@ local BountyBoard = S.BountyBoard
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local clip = StationFrame.clip
+local truncate, truncateAffix = StationFrame.truncate, StationFrame.truncateAffix
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
 local game, stationKey, notify = S.game, S.stationKey, S.notify
@@ -153,10 +153,10 @@ function StationTabs.bounties(_station, W, H)
         txt(o.tierName, F.HEAD, 16, C.TEXT)
         Gui:endContainer()
         local shipClass = BountyBoard.shipClass(o.tier)
-        StationFrame.twoLine(nameW, "'" .. clip(o.callsign, 22) .. "'",
+        StationFrame.twoLine(nameW, truncateAffix("'", o.callsign, "'", nameW, F.HEAD_SEMI, 14),
             o.nemesis and ("NEMESIS  ·  " .. shipClass) or shipClass,
             C.TEXT, F.HEAD_SEMI)
-        cell(300, clip(o.area or "-", 38), F.BODY, 14, C.SUB)
+        cell(300, truncate(o.area or "-", 300, F.BODY, 14), F.BODY, 14, C.SUB)
         cell(140, StationFrame.credits(o.reward), F.MONO, 15, C.VALUE, RIGHT)
         StationFrame.endRow()
         if click then st.index = i end
@@ -197,7 +197,8 @@ function StationTabs.bounties(_station, W, H)
             Gui:setPadding(px(12), 0)
             Gui:beginVerticalContainer()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            txt(string.format("%s '%s'", c.tierName or "?", clip(c.callsign, 20)), F.HEAD_SEMI, 15, tc)
+            local contractTextW = (halfW - 32 - 24) - (c.revenge and 0 or 96)
+            txt(truncateAffix((c.tierName or "?") .. " '", c.callsign, "'", contractTextW, F.HEAD_SEMI, 15), F.HEAD_SEMI, 15, tc)
             ---@type string
             local where
             if c.revenge then
@@ -241,7 +242,8 @@ function StationTabs.bounties(_station, W, H)
         local price = BountyBoard.requisitionPrice(f)
         local can = BountyBoard.commendations >= price and hangar ~= nil
         local _, click = StationFrame.row(44, false, 16, 10)
-        StationFrame.twoLine(halfW - 32 - 100 - 10, clip(f.displayName, 30),
+        local reqNameW = halfW - 32 - 100 - 10
+        StationFrame.twoLine(reqNameW, truncate(f.displayName, reqNameW, F.BODY, 14),
             f.slot == "weapon" and (f.tool and "tool" or (tostring(f.sizeClass or ""):upper() .. " gun")) or "module")
         Gui:beginStackContainer()
         Gui:setFixedWidth(px(100))

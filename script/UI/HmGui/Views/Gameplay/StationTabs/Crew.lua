@@ -6,7 +6,7 @@ local PlayerFactories = S.PlayerFactories
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt = StationFrame.px, StationFrame.txt
-local clip = StationFrame.clip
+local truncate = StationFrame.truncate
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
 local game, stationKey = S.game, S.stationKey
@@ -167,11 +167,10 @@ local function drawCrew(_station, W, H)
     local rowH = StationFrame.CARD
     local visL = math.max(4, math.floor((H - 180) / (rowH + 1)))
     local firstL, lastL = StationFrame.list("crewRecruit", #entries, visL, rowH + 1)
-    local descMax = math.max(76, math.floor(roleW / 6.2))
     for i = firstL, lastL do
         local e = entries[i]
         StationFrame.row(rowH, false)
-        StationFrame.iconLine(roleW, e.icon, e.label, clip(e.desc, descMax - 5), F.BODY_SEMI)
+        StationFrame.iconLine(roleW, e.icon, e.label, truncate(e.desc, roleW - 32, F.BODY, 12), F.BODY_SEMI)
         Gui:beginVerticalContainer()
         Gui:setFixedWidth(px(costW))
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -280,7 +279,7 @@ local function drawCrew(_station, W, H)
 
             local subLine = string.format("%s  ·  %s", orderSummary(unit, g), homeLabel)
             local statTop = status.here
-                and string.format("H %d%%  S %d%%  ·  %s", hullPct, shdPct, clip(liveTag, 18))
+                and string.format("H %d%%  S %d%%  ·  %s", hullPct, shdPct, liveTag)
                 or "In another system"
             local unitNet = math.floor(PlayerForces.unitNetPerHour(unit, simNow) + 0.5)
             ---@type string, Color
@@ -303,14 +302,15 @@ local function drawCrew(_station, W, H)
 
             local isSel = st.selectedUnitId == unit.id
             local _, rowClicked = StationFrame.row(uRowH, isSel)
-            local subMax = math.max(54, math.floor(infoW / 6.2))
-            StationFrame.iconLine(infoW, unit.kind, clip(unit.name, 30), clip(subLine, subMax - 5), F.BODY_SEMI)
+            StationFrame.iconLine(infoW, unit.kind,
+                truncate(unit.name, infoW - 32, F.BODY_SEMI, 14),
+                truncate(subLine, infoW - 32, F.BODY, 12), F.BODY_SEMI)
 
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(px(statW))
             Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            txt(clip(statTop, 28), F.MONO, 11, hullPct < 45 and C.WARN or (status.here and C.TEXT or C.SUB))
-            txt(clip(statBot, 30), F.MONO, 11, statBotCol)
+            txt(truncate(statTop, statW, F.MONO, 12), F.MONO, 12, hullPct < 45 and C.WARN or (status.here and C.TEXT or C.SUB))
+            txt(truncate(statBot, statW, F.MONO, 12), F.MONO, 12, statBotCol)
             Gui:endContainer()
 
             Gui:beginHorizontalContainer()
@@ -465,7 +465,7 @@ local function drawCrew(_station, W, H)
 
                 StationFrame.row(ledRowH, false)
                 StationFrame.cell(timeW, whenStr, F.MONO, StationFrame.type.mono, C.DIM)
-                StationFrame.cell(actColW, clip(entry.text or "", math.floor(actColW / 7)), F.BODY, 12, C.TEXT)
+                StationFrame.cell(actColW, truncate(entry.text or "", actColW, F.BODY, 12), F.BODY, 12, C.TEXT)
                 StationFrame.cell(amtW, amtStr, F.MONO, 12, amtCol, RIGHT)
                 StationFrame.endRow()
             end

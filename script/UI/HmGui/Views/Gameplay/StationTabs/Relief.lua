@@ -8,7 +8,7 @@ local Items, PlayerWallet = S.Items, S.PlayerWallet
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell, rule = StationFrame.px, StationFrame.txt, StationFrame.cell, StationFrame.rule
-local button, clip = StationFrame.button, StationFrame.clip
+local button, truncate = StationFrame.button, StationFrame.truncate
 local RIGHT = AlignHorizontal.Right
 local game, notify = S.game, S.notify
 
@@ -126,7 +126,8 @@ return function(_station, W, H)
         Gui:endContainer()
         txt(Relief.KIND_NAMES[a.kind]:upper(), F.HEAD, 15, kc)
         Gui:endContainer()
-        StationFrame.twoLine(titleW, clip(Relief.title(a), 48), clip(whereText(g, a), 56), C.TEXT, F.HEAD_SEMI)
+        StationFrame.twoLine(titleW, truncate(Relief.title(a), titleW, F.HEAD_SEMI, 14),
+            truncate(whereText(g, a), titleW, F.BODY, 12), C.TEXT, F.HEAD_SEMI)
         cell(120, clock(a.expiresAt - t), F.MONO, 14, C.SUB, RIGHT)
         Gui:beginVerticalContainer()
         Gui:setFixedWidth(px(150))
@@ -184,7 +185,7 @@ return function(_station, W, H)
     ---@param color? Color
     local function pair(label, value, color) StationFrame.pair(bodyW, label, value, color) end
     local owner = Polities:ownerOf(a.systemId)
-    pair("Where", clip(whereText(g, a), 40))
+    pair("Where", truncate(whereText(g, a), bodyW - 70, F.BODY_SEMI, 14))
     pair("Held by", owner and owner.name or "?")
     pair("Time left", clock(a.expiresAt - t), C.VALUE)
     if a.kind == "blockade" then

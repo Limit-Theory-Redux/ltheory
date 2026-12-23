@@ -5,7 +5,7 @@ local PlayerWallet = S.PlayerWallet
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell, rule = StationFrame.px, StationFrame.txt, StationFrame.cell, StationFrame.rule
-local button, clip = StationFrame.button, StationFrame.clip
+local button, truncate = StationFrame.button, StationFrame.truncate
 local RIGHT = AlignHorizontal.Right
 local game, stationKey, notify = S.game, S.stationKey, S.notify
 
@@ -173,7 +173,7 @@ return function(_station, W, H)
         local s = e.stake
         StationFrame.row(rowH)
         local system = g.galaxy and g.galaxy.systems[s.systemId]
-        StationFrame.twoLine(nameW, clip(s.label, 34), (system and system.name or "?")
+        StationFrame.twoLine(nameW, truncate(s.label, nameW, F.HEAD_SEMI, 14), (system and system.name or "?")
             .. (e.key == key and "  ·  here" or ""), StationEquity:isMajority(e.key) and C.ACCENT or C.TEXT, F.HEAD_SEMI)
         cell(90, string.format("%.1f", s.shares), F.MONO, 14, StationEquity:isMajority(e.key) and C.ACCENT or C.TEXT, RIGHT)
         cell(120, StationFrame.credits(math.floor(s.earned)), F.MONO, 13, C.GAIN, RIGHT)
