@@ -261,27 +261,56 @@ mod tests {
 
     #[test]
     fn test_worker_new_native() {
-        let mut worker: Worker<String, String> = Worker::new_native("TestWorker", 1, |in_data| {
-            std::thread::sleep(Duration::from_millis(300));
-            in_data
-        });
+        let (started_tx, started_rx) = crossbeam::channel::bounded(2);
+        let (release_tx, release_rx) = crossbeam::channel::bounded(2);
+
+        let mut worker: Worker<String, String> =
+            Worker::new_native("TestWorker", 1, move |in_data| {
+                let _ = started_tx.send(());
+                let _ = release_rx.recv();
+                in_data
+            });
 
         assert_eq!("TestWorker", worker.name());
 
-        let task_id = worker.send("TestData".into()).expect("Cannot send task");
+        let task_id_1 = worker.send("TestData1".into()).expect("Cannot send task 1");
+        started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("Worker did not start task 1");
 
+        // Task 1 is deterministically executing inside the single worker thread.
         assert_eq!(1, worker.tasks_in_work(), "Tasks in work");
-        assert_eq!(1, worker.tasks_waiting(), "Tasks waiting");
-        assert_eq!(0, worker.tasks_in_progress(), "Tasks in progress");
+        assert_eq!(0, worker.tasks_waiting(), "Tasks waiting");
+        assert_eq!(1, worker.tasks_in_progress(), "Tasks in progress");
         assert_eq!(0, worker.tasks_ready(), "Tasks ready");
 
+        // While task 1 is blocked, task 2 is deterministically queued in waiting state.
+        let task_id_2 = worker.send("TestData2".into()).expect("Cannot send task 2");
+        assert_eq!(2, worker.tasks_in_work(), "Tasks in work");
+        assert_eq!(1, worker.tasks_waiting(), "Tasks waiting");
+        assert_eq!(1, worker.tasks_in_progress(), "Tasks in progress");
+        assert_eq!(0, worker.tasks_ready(), "Tasks ready");
+
+        release_tx.send(()).expect("Cannot release task 1");
         let (result_task_id, result_data) = worker
             .recv_timeout(Duration::from_secs(5))
-            .expect("Cannot receive task result")
-            .expect("Task result is not ready");
+            .expect("Cannot receive task 1 result")
+            .expect("Task 1 result is not ready");
 
-        assert_eq!(task_id, result_task_id, "Task id is different");
-        assert_eq!("TestData", result_data, "Task result data");
+        assert_eq!(task_id_1, result_task_id, "Task 1 id is different");
+        assert_eq!("TestData1", result_data, "Task 1 result data");
+
+        started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("Worker did not start task 2");
+        release_tx.send(()).expect("Cannot release task 2");
+        let (result_task_id_2, result_data_2) = worker
+            .recv_timeout(Duration::from_secs(5))
+            .expect("Cannot receive task 2 result")
+            .expect("Task 2 result is not ready");
+
+        assert_eq!(task_id_2, result_task_id_2, "Task 2 id is different");
+        assert_eq!("TestData2", result_data_2, "Task 2 result data");
 
         assert_eq!(0, worker.tasks_in_work(), "Tasks in work");
         assert_eq!(0, worker.tasks_waiting(), "Tasks waiting");
