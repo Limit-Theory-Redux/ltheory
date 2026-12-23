@@ -311,6 +311,61 @@ local function snowDepth(air, rain)
     return (water + 20 * math.max(gain, 0)) / (180 + 140 * s * s * (3 - 2 * s))
 end
 
+-- 32-bit words multiplied and added as shaders do.
+local function word(a, b, c)
+    return tonumber((ffi.cast('uint64_t', a) * b + c) % 0x100000000ULL)
+end
+
+---include/planet_detail's `gradNoise` at (x, y, z).
+---@return number
+local function gradNoise(x, y, z, salt)
+    local ix, iy, iz = math.floor(x), math.floor(y), math.floor(z)
+    local fx, fy, fz = x - ix, y - iy, z - iz
+    local function fade(f) return f * f * f * (f * (f * 6 - 15) + 10) end
+    local ux, uy, uz = fade(fx), fade(fy), fade(fz)
+    local sum = 0
+    for c = 0, 7 do
+        local cx, cy, cz = c % 2, math.floor(c / 2) % 2, math.floor(c / 4)
+        local a = word((ix + cx + salt) % 2 ^ 32, 1664525, 1013904223)
+        local b = word((iy + cy + 7 * salt) % 2 ^ 32, 1664525, 1013904223)
+        local d = word((iz + cz + 13 * salt) % 2 ^ 32, 1664525, 1013904223)
+        a = word(b, d, a)
+        b = word(d, a, b)
+        d = word(a, b, d)
+        a, b, d = bit.bxor(a, bit.rshift(a, 16)) % 2 ^ 32, bit.bxor(b, bit.rshift(b, 16)) % 2 ^ 32,
+            bit.bxor(d, bit.rshift(d, 16)) % 2 ^ 32
+        a = word(b, d, a)
+        b = word(d, a, b)
+        d = word(a, b, d)
+        local s = 2 / 4294967295
+        local n = (a * s - 1) * (fx - cx) + (b * s - 1) * (fy - cy) + (d * s - 1) * (fz - cz)
+        sum = sum + n * (cx == 1 and ux or 1 - ux) * (cy == 1 and uy or 1 - uy) * (cz == 1 and uz or 1 - uz)
+    end
+    return 1.6 * sum
+end
+
+---The climate the ground at a unit direction reads (include/climate_place's `climatePlace`), between the map's cells as
+---its cube's texels are: its mean, its seasons' harmonic and its rain.
+---@param map ClimateMapValues
+---@return { mean: number[], re: number[], im: number[], rain: number[] } one cell's, for `ClimateMap.at(it, 1, phase)`
+local function climateHere(map, x, y, z)
+    local place = Vec3f(
+        x + 0.03 * gradNoise(20 * x, 20 * y, 20 * z, 71), y + 0.03 * gradNoise(20 * x, 20 * y, 20 * z, 72),
+        z + 0.03 * gradNoise(20 * x, 20 * y, 20 * z, 73)):normalize()
+    local n = ClimateMap.N
+    local face, u, v = PlanetHeight.faceOf(place.x, place.y, place.z)
+    local i, j = u * n - 0.5, v * n - 0.5
+    local i0, j0 = math.floor(i), math.floor(j)
+    local here = { mean = { 0 }, re = { 0 }, im = { 0 }, rain = { 0 } }
+    for c = 0, 3 do
+        local ci, cj = i0 + c % 2, j0 + math.floor(c / 2)
+        local w = (1 - math.abs(i - ci)) * (1 - math.abs(j - cj))
+        local k = (face - 1) * n * n + Math.Clamp(cj, 0, n - 1) * n + Math.Clamp(ci, 0, n - 1) + 1
+        for name, value in pairs(here) do value[1] = value[1] + w * map[name][k] end
+    end
+    return here
+end
+
 ---Moves `SITE` to the wet land where the year's snow lies nearest `depth` metres deep now: a cell of the climate's map,
 ---or a place about its middle, whose own height makes it colder or warmer.
 ---@param depth number
@@ -319,27 +374,35 @@ function PlanetAltitudeTestbed:findSnow(depth)
     local look, grid = self:drawLook(), ClimateMap.grid(ClimateMap.N)
     local relief = ClimateMap.relief(look, self.radii * 6.371e6)
     local best, bestOff, bestDepth, bestAir, bestRain = nil, math.huge, 0, 0, 0
-    -- How deep it lies at (x, y, z) in cell `k`; kept when nearer `depth` than any before.
-    local function try(k, x, y, z)
-        local h = PlanetHeight.heightNow(look, x, y, z, 1e-6) or 0.5
-        local function air(phase)
-            return ClimateMap.at(map, k, phase) - 0.0065 * math.max((h - 0.5) * relief, 0) - 273.15
+    -- How deep it lies at (x, y, z); kept when it and what lies on ground a little colder and warmer (as the ground's
+    -- variation makes it: include/climate_place's `climateJitter`) are nearer `depth` than any before.
+    local function try(x, y, z)
+        local at = Vec3f(x, y, z):normalize()
+        local h = PlanetHeight.heightNow(look, at.x, at.y, at.z, 1e-6) or 0.5
+        local here = climateHere(map, at.x, at.y, at.z)
+        local jitter = 0.7 * gradNoise(80 * at.x, 80 * at.y, 80 * at.z, 74)
+        local function lies(more)
+            return snowDepth(function(phase)
+                return ClimateMap.at(here, 1, phase) - 0.0065 * math.max((h - 0.5) * relief, 0) - 273.15
+                    + 1.5 * (jitter + more)
+            end, here.rain[1])
         end
-        local lies = snowDepth(air, map.rain[k])
-        if h > 0.5 and math.abs(lies - depth) < bestOff then
-            best, bestOff, bestDepth, bestAir = Vec3f(x, y, z):normalize(), math.abs(lies - depth), lies, air(0)
-            bestRain = map.rain[k]
+        local deep = lies(0)
+        local off = math.max(math.abs(deep - depth), math.abs(lies(-0.3) - depth), math.abs(lies(0.3) - depth))
+        if h > 0.5 and off < bestOff then
+            best, bestOff, bestDepth, bestRain = at, off, deep, here.rain[1]
+            bestAir = ClimateMap.at(here, 1, 0) - 0.0065 * math.max((h - 0.5) * relief, 0) - 273.15
         end
-        return lies
+        return deep
     end
     for k = 1, grid.count do
         if map.rain[k] > 400 and map.land[k] > 0.97 and map.mean[k] < 290 then
             local x, y, z = grid.x[k], grid.y[k], grid.z[k]
-            local lies = try(k, x, y, z)
+            local lies = try(x, y, z)
             if lies > 0 and lies < 4 * depth + 1 then
                 for i = 1, 24 do
                     local a, r = i * 2.4, 0.01 * math.sqrt(i / 24)
-                    try(k, x + r * math.cos(a), y + r * math.sin(a), z + r * math.sin(1.7 * a))
+                    try(x + r * math.cos(a), y + r * math.sin(a), z + r * math.sin(1.7 * a))
                 end
             end
         end

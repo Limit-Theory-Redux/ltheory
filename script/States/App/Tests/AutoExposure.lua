@@ -3,7 +3,7 @@
 --- step and reads the adapted state back every frame. Checks:
 ---   - a surface at the key's luminance asks for 0 EV;
 ---   - white ground (the G-buffer's lane, `meterWhite`) is exposed whiteLift EV over the same light on other ground,
----     and by half of it where it fills half the view;
+---     by half of it where it fills half the view, but its highlights no further than whiteHeadroom over the key;
 ---   - a surface as dim as a night's asks for more (darkAdaptation of what it needs) and the exposure stops at
 ---     evMax, with the night look full;
 ---   - a surface as bright as a dusk's (cones seeing fully: over photopicLuminance) asks for all it needs, with no
@@ -169,7 +169,8 @@ function AutoExposure:eventLoop()
     local function near(a, b, tol) return a ~= nil and math.abs(a - b) <= tol end
     local checks = {
         { 'key asks for 0 EV', near(r.key.ev, 0, 0.1) },
-        { 'white ground stays bright', near(r.snow.ev, cfg.whiteLift - 1.5, 0.05) },
+        -- (in the full light its lift ends where its highlights are whiteHeadroom over the key)
+        { 'white ground stays bright', near(r.snow.ev, math.min(cfg.whiteLift, cfg.whiteHeadroom) - 1.5, 0.05) },
         { 'none is looked for without ground', near(r['space snow'].ev, -1.5, 0.05) },
         { 'cloud tops do not', near(r.cloud.ev, -1.5, 0.05) },
         { 'half as white, half as much', near(r.patches.ev, 0.5 * cfg.whiteLift - 1.5, 0.05) },

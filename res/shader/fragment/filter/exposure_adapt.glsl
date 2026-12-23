@@ -39,7 +39,9 @@
    A meter takes snow for grey ground under more light: a view of white ground
    (snow, ice, salt: filter/exposure_white) is exposed `whiteLift` EV brighter,
    as a photographer does for snow, for the eye anchors to white, not to a
-   mid-grey (Krawczyk et al. 2005). */
+   mid-grey (Krawczyk et al. 2005), but only until the highlights are
+   `whiteHeadroom` over the key: past that a white slope in full sun loses its
+   shapes in the tonemap's shoulder. */
 
 #group 2
 layout(std140) uniform Params {
@@ -68,7 +70,8 @@ layout(std140) uniform Params {
     float luminanceLog2;  // log2 of the cd/m^2 a scene luminance of 1 is (the Sun's light 1.5 on a white surface)
     float photopicLog2;   // log2 cd/m^2 from which the eye adapts fully and sees no night look..
     float dimLog2;        // ..and up to which it manages `darkAdaptation` and sees the night look in full
-    float whiteLift;      // EV a view of white ground alone is exposed over what the meter asks for
+    float whiteLift;      // EV a view of white ground alone is exposed over what the meter asks for..
+    float whiteHeadroom;  // ..and how far over the key (EV) it may take the highlights
 };
 #group 3
 uniform sampler2D histogram;
@@ -134,9 +137,9 @@ void main() {
     // down: the sky it darkens stays about as bright as without it
     if (target > 0.0) target = min(target * eye, max(key - light, 0.0) * eye + relief);
     // White ground is exposed over the mid-grey the meter takes it for, by its share of the surfaces in view, as far
-    // as the highlights leave room
+    // as it keeps its shapes
     float whitest = whiteLift * eye * clamp(white / max(surf, 1e-6), 0.0, 1.0);
-    target = min(target + whitest, max(target, key + headroom + relief - light));
+    target = min(target + whitest, max(target, key + whiteHeadroom - light));
     target = everything > 0.0 ? smoothstep(coverageLo, coverageHi, coverage) * target : 0.0;
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
 

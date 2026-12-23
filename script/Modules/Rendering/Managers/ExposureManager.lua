@@ -267,7 +267,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.luminanceLog2 = math.log(cfg.luminance) / math.log(2)
         p.photopicLog2 = math.log(cfg.photopicLuminance) / math.log(2)
         p.dimLog2 = math.log(cfg.dimLuminance) / math.log(2)
-        p.whiteLift = cfg.whiteLift
+        p.whiteLift, p.whiteHeadroom = cfg.whiteLift, cfg.whiteHeadroom
         pass:drawFullscreen()
         pass:finish()
     end
