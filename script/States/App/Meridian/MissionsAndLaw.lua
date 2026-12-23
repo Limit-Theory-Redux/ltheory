@@ -539,6 +539,7 @@ function Meridian:updateScans(dt)
     scanner.scannedAt = now
     self.lastScanAt = now
     self.scan = nil
+    require("Modules.Navigation.Managers.Navigators").notice(self, Config.game.navigators.noticedBy.scan)
     local hold = PlayerCargo:get()
     -- A smuggler's hold hides what it can
     local found, concealed = StolenGoods.scan(hold, now, self:fitStat("hiddenCargo", 0))

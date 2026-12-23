@@ -120,6 +120,20 @@ drops = [
     { item = "Vault Pod", chance = 0.01 },
 ]
 
+[role.proctor]
+drops = [
+    { item = "Hull Scrap", chance = 0.95, min = 10, max = 24 },
+    { item = "Void Ember", chance = 0.35, min = 1, max = 1 },
+    { item = "Quieting Draught", chance = 0.6, min = 1, max = 2 },
+    { item = "Mournsilver", chance = 0.4, min = 2, max = 5 },
+]
+
+[role.proctorWarden]
+drops = [
+    { item = "Hull Scrap", chance = 0.8, min = 6, max = 14 },
+    { item = "Quieting Draught", chance = 0.2, min = 1, max = 1 },
+]
+
 [role.security]
 drops = [
     { item = "Hull Scrap", chance = 0.9, min = 6, max = 24 },

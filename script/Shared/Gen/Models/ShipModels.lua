@@ -24,6 +24,7 @@ local PALETTES = {
     player          = { paint = { 0.30, 0.72, 0.96, 0.55 }, glow = { 0.35, 0.88, 1.00 }, trim = { 0.25, 0.95, 0.55 }, hullTex = "02_gray",  trimTex = "03" },
     security        = { paint = { 0.25, 0.55, 1.00, 0.65 }, glow = { 0.35, 0.75, 1.00 }, trim = { 0.85, 0.95, 1.00 }, hullTex = "02_gray",  trimTex = "03" },
     pirate          = { paint = { 0.92, 0.24, 0.16, 0.68 }, glow = { 1.00, 0.45, 0.15 }, trim = { 1.00, 0.25, 0.18 }, hullTex = "03",       trimTex = "01" },
+    vesperate       = { paint = { 0.90, 0.88, 0.82, 0.70 }, glow = { 0.80, 0.66, 1.00 }, trim = { 0.62, 0.48, 0.90 }, hullTex = "02_gray",  trimTex = "01" },
     pirateScout     = { paint = { 0.96, 0.32, 0.14, 0.70 }, glow = { 1.00, 0.52, 0.16 }, trim = { 1.00, 0.30, 0.15 }, hullTex = "03",       trimTex = "01" },
     pirateMerchant  = { paint = { 0.72, 0.30, 0.18, 0.58 }, glow = { 1.00, 0.58, 0.22 }, trim = { 0.95, 0.40, 0.18 }, hullTex = "03",       trimTex = "01" },
     mercenary       = { paint = { 0.76, 0.66, 0.30, 0.55 }, glow = { 1.00, 0.78, 0.32 }, trim = { 0.90, 0.72, 0.28 }, hullTex = "02_green", trimTex = "03" },

@@ -449,10 +449,12 @@ function Meridian:canDriveJump(targetId)
     end
     local left = (self.jumpDriveReady or 0) - (self.simTime or 0)
     if not Navigators.aboard() then
-        return false, "needs a navigator aboard (Crew tab at a lawful station)"
+        return false, "needs a navigator aboard (a station's Crew tab)"
     end
     if left > 0 then return false, string.format("your navigator is resting: %ds", math.ceil(left)) end
-    if not self:jumpEmber() then return false, "needs a Void Ember in the hold" end
+    if not self:jumpEmber() and not Navigators.throughRift(self) then
+        return false, "needs a Void Ember in the hold"
+    end
     return true
 end
 
@@ -466,6 +468,7 @@ function Meridian:jumpDriveLine(targetId)
     end
     local ok, reason = self:canDriveJump(targetId)
     if ok then
+        if Navigators.throughRift(self) then return "J: jump drive (through the rift)", { 0.4, 1.0, 0.6 } end
         local ember = self:jumpEmber()
         return "J: jump drive (burns 1 " .. (ember and ember.item or "Void Ember") .. ")", { 0.4, 1.0, 0.6 }
     end
@@ -499,15 +502,23 @@ function Meridian:engageJumpDrive(targetId)
     end
 end
 
---- An ember burns down for the crossing. How long the navigator rests after
---- it is up to the ember, to them, and to a cup of Quieting Draught; a cut
---- ember may leave a rift where the ship was.
-function Meridian:burnEmber()
+--- The crossing. An ember burns down for it, unless a stray takes the ship
+--- through an open rift. How long the navigator rests after it is up to the
+--- ember, to them, and to a cup of Quieting Draught. A cut ember or a stray
+--- may leave a rift where the ship was, and a stray may miss.
+---@param to integer
+---@return integer landed the system the ship comes out in
+function Meridian:cross(to)
     local cfg = Config.game.jumpDrive
-    local ember, def = self:jumpEmber()
-    if not ember or not def then return end
     local hold = PlayerCargo:get()
-    hold:remove(def.id, 1)
+    local ember, def = self:jumpEmber()
+    if Navigators.throughRift(self) then
+        ember = { item = "", rest = 1, tear = 0, strain = 0 }
+    elseif ember and def then
+        hold:remove(def.id, 1)
+    else
+        return to
+    end
     local rest = cfg.cooldown * ember.rest * Navigators.rest()
     local draught = Items:getByName(cfg.draught)
     if draught and hold:count(draught.id) >= 1 then
@@ -517,11 +528,20 @@ function Meridian:burnEmber()
         self:logMessage("There was no Quieting Draught aboard. Your navigator will need a long rest.", { 1.0, 0.75, 0.35 })
     end
     self.jumpDriveReady = (self.simTime or 0) + rest
+    local far = (self:galaxyDistance(to) or 0) > self:jumpDriveReach() * 0.5
+    local landed, tore = Navigators.cross(self, to, far, ember.strain)
     local pos = self:shipPosition()
-    if pos and math.random() < ember.tear then
-        require("Modules.Exploration.Managers.ResourceZones"):tear(self.currentSystemId or 1, pos, cfg.tearLasts)
-        self:notify("The ember burned through. You have left a rift behind you.", { 0.80, 0.66, 1.00 })
+    if pos and (tore or math.random() < ember.tear) then
+        require("Modules.Exploration.Managers.ResourceZones"):tear(self, pos, cfg.tearLasts)
+        self:notify(tore and "The crossing tore. You have left a rift behind you."
+            or "The ember burned through. You have left a rift behind you.", { 0.80, 0.66, 1.00 })
+        Navigators.notice(self, Config.game.navigators.noticedBy.tear)
     end
+    if landed ~= to then
+        self:notify(string.format("The crossing slid. This isn't %s: you've come out at %s.",
+            self.galaxy.systems[to].name, self.galaxy.systems[landed].name), { 1.0, 0.75, 0.35 })
+    end
+    return landed
 end
 
 --- Each frame: the charge runs down, and at its end the ship jumps.
@@ -546,8 +566,7 @@ function Meridian:updateJumpDrive(dt)
         ShipVoice.play("jump_aborted")
         return
     end
-    self:burnEmber()
-    self:startJump({ destination = self.galaxy.systems[charge.to] }, true)
+    self:startJump({ destination = self.galaxy.systems[self:cross(charge.to)] }, true)
 end
 
 --- Jump through a gate: the screen goes dark, this star system goes, and a

@@ -161,13 +161,13 @@ check(Navigators.spool(game) == 1, "and is no use empty")
 Navigators.held = held
 local drive = Config.game.jumpDrive
 PlayerCargo:add(id("Quieting Draught"), 1)
-game:burnEmber()
+game:cross(to)
 check(PlayerCargo:count(id("Void Ember")) == 1 and PlayerCargo:count(id("Cut Ember")) == 1, "the better ember burns first")
 local rested = game.jumpDriveReady - 1800
 check(math.abs(rested - drive.cooldown * cfg.grades[2].rest) < 1e-6 and PlayerCargo:count(id("Quieting Draught")) == 0,
     "with a draught the navigator rests a while")
 check(not game:canDriveJump(to), "and won't jump again until then")
-game:burnEmber()
+game:cross(to)
 check(math.abs((game.jumpDriveReady - 1800) - rested * drive.restless) < 1e-6, "without one, far longer")
 
 print("4. What a cut ember leaves")
@@ -178,7 +178,7 @@ local tries = 0
 while #ResourceZones.torn.list == 0 and tries < 200 do
     tries = tries + 1
     PlayerCargo:add(id("Cut Ember"), 1)
-    game:burnEmber()
+    game:cross(to)
 end
 check(#ResourceZones.torn.list == 1 and said[#said]:find("rift") ~= nil, "sometimes it tears a rift")
 local saved = ResourceZones:saveTorn()
@@ -197,7 +197,7 @@ last.remaining = 0
 ResourceZones:syncPersisted(last)
 ResourceZones:enterSystem(game)
 check(#ResourceZones.zones == own and #ResourceZones.torn.list == 0, "emptied or closed, it is gone for good")
-ResourceZones:tear(1, Position(1, 2, 3), 100)
+ResourceZones:tear(game, Position(1, 2, 3), 100)
 rawset(mock, "simTime", 1901)
 check(#ResourceZones:tornIn(1) == 0, "and in time it closes by itself")
 

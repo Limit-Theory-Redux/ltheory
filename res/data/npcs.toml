@@ -110,6 +110,42 @@ turnRate = 1
 detectRange = 7
 sensor = 1.25
 
+# The Vesperate's hunters (Modules/NPC/Proctors.lua)
+[npc.roles.proctor]
+faction = "vesperate"
+label = "Proctor"
+gunship = true
+hull = 4
+archetype = "medium"
+scale = 0.03
+sizeClass = "medium"
+maxHealth = 1700
+maxShield = 900
+shieldRegen = 18
+armor = 6
+maxSpeed = 0.6
+accel = 0.2
+turnRate = 0.95
+detectRange = 9
+sensor = 1.5
+offenseTier = 3
+
+[npc.roles.proctorWarden]
+faction = "vesperate"
+label = "Vesperate Warden"
+gunship = true
+scale = 0.027
+sizeClass = "medium"
+maxHealth = 700
+maxShield = 260
+shieldRegen = 10
+maxSpeed = 0.62
+accel = 0.22
+turnRate = 1.05
+detectRange = 8
+sensor = 1.25
+offenseTier = 2
+
 [npc.roles.miner]
 faction = "trader"
 label = "Miner"

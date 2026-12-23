@@ -3,11 +3,13 @@
 --- they were earned and spent on. One wallet per game: `reset` on a new game.
 ---@class (exact) PlayerWallet
 ---@field balance number
+---@field earned number all that ever came in this session, but for refunds (a stray's share)
 ---@field history { amount: integer, reason: string }[]
 ---@field formatNumber fun(amount: number): string
 ---@field format fun(amount: number): string
 local PlayerWallet = {
     balance = 0,
+    earned = 0,
     history = {},
 }
 
@@ -34,6 +36,7 @@ function PlayerWallet:add(amount, reason)
     amount = math.floor(amount + 0.5)
     if amount <= 0 then return end
     self.balance = self.balance + amount
+    if not reason:find("refund") and not reason:find("credits back") then self.earned = self.earned + amount end
     table.insert(self.history, { amount = amount, reason = reason })
 end
 

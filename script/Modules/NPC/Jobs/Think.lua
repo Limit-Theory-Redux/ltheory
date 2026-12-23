@@ -566,6 +566,8 @@ function Think.chooseJob(npc, ctx)
         return Mining(npc, ctx)
     elseif stats.job == "work" then
         return Work(npc, ctx)
+    elseif npc.faction == Factions.Vesperate then
+        return require("Modules.NPC.Proctors").job()
     elseif npc.role == "security" then
         local nodes = patrolNodes(places)
         return #nodes > 0 and Patrolling(shuffled(rng, nodes)) or nil

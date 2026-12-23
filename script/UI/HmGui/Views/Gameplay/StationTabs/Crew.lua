@@ -3,6 +3,7 @@ local PlayerWallet = S.PlayerWallet
 local PlayerStations = S.PlayerStations
 local PlayerForces = S.PlayerForces
 local PlayerFactories = S.PlayerFactories
+local Factions = require("Modules.NPC.Factions")
 local Navigators = require("Modules.Navigation.Managers.Navigators")
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
@@ -80,7 +81,8 @@ end
 ---@field actionLabel string
 ---@field onAct fun()
 
---- The navigator the player leases, or at a lawful station those on offer.
+--- The navigator the player has, or those to be had here: licensed ones at a
+--- lawful station, strays where nobody asks.
 ---@param entries CrewRecruitRow[]
 ---@param g Meridian
 ---@param key string
@@ -88,6 +90,26 @@ end
 local function addNavigators(entries, g, key, owned)
     local held = Navigators.held
     if held then
+        if held.stray then
+            local kind = Config.game.navigators.strays[held.grade]
+            entries[#entries + 1] = {
+                label = held.name,
+                desc = "Your navigator, a stray. " .. (held.seen and "Proctors are looking for them" or "Nobody knows"),
+                costTop = "ABOARD", costSub = string.format("%d%% of earnings", math.floor(kind.share * 100 + 0.5)),
+                canAct = true, icon = "gate", actionLabel = "LET GO",
+                onAct = function() Navigators.dismiss(g) end,
+            }
+            if not owned and g.docked and not g.docked.hideout and Factions.isLawful(g.docked.faction) then
+                entries[#entries + 1] = {
+                    label = "Turn in " .. held.name,
+                    desc = "The Vesperate pays for strays taken alive. They won't come back",
+                    costTop = "PAYS", costSub = StationFrame.credits(require("Modules.NPC.Proctors").reward(held)),
+                    canAct = true, icon = "gate", actionLabel = "TURN IN",
+                    onAct = function() require("Modules.NPC.Proctors").handOver(g) end,
+                }
+            end
+            return
+        end
         local grade = Config.game.navigators.grades[held.grade]
         local wait = held.replacedAt and math.max(0, held.replacedAt - (g.simTime or 0))
         entries[#entries + 1] = {
@@ -100,7 +122,26 @@ local function addNavigators(entries, g, key, owned)
         }
         return
     end
-    if owned or (g.docked and g.docked.hideout) then return end
+    local dock = g.docked
+    if owned or not dock then return end
+    ---@param offer NavigatorOffer
+    local function take(offer)
+        local ok, reason = Navigators.lease(g, offer)
+        if not ok and reason then g:notify(reason, { 1.0, 0.6, 0.4 }) end
+    end
+    local _, hostility = g:currentHostility()
+    for _, offer in ipairs(Navigators.strayOffers(key, dock.hideout == true, hostility or 0, g.simTime or 0)) do
+        local kind = Config.game.navigators.strays[offer.grade]
+        entries[#entries + 1] = {
+            label = offer.name,
+            desc = string.format("Stray, %s. %s", kind.rank:lower(), kind.text),
+            costTop = StationFrame.credits(kind.fee),
+            costSub = string.format("%d%% of earnings", math.floor(kind.share * 100 + 0.5)),
+            canAct = PlayerWallet:has(kind.fee), icon = "gate", actionLabel = "HIRE",
+            onAct = function() take(offer) end,
+        }
+    end
+    if dock.hideout or Factions.isPirate(dock.faction) then return end
     local refused = Navigators.refusal()
     for _, offer in ipairs(Navigators.offers(key)) do
         local grade = Config.game.navigators.grades[offer.grade]
@@ -109,10 +150,7 @@ local function addNavigators(entries, g, key, owned)
             desc = refused or ("Jumps without gates, lower tolls. " .. grade.text),
             costTop = StationFrame.credits(grade.fee), costSub = StationFrame.creditsPerHour(grade.perHour),
             canAct = not refused and PlayerWallet:has(grade.fee), icon = "gate", actionLabel = "LEASE",
-            onAct = function()
-                local ok, reason = Navigators.lease(g, offer)
-                if not ok and reason then g:notify(reason, { 1.0, 0.6, 0.4 }) end
-            end,
+            onAct = function() take(offer) end,
         }
     end
 end

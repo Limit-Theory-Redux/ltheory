@@ -166,6 +166,16 @@ function Meridian:interaction()
         end
         return it
     end
+    local Proctors = require("Modules.NPC.Proctors")
+    local waits, stray = Proctors.asking(self), Navigators.stray()
+    if waits and stray then
+        return { kind = "handOver", key = "F", hold = true, label = "Hold to hand over " .. stray.name,
+            position = Proctors.records[1] and Proctors.records[1].body:getPos() or nil,
+            sub = string.format("%s waits %ds more", Proctors.name or "The Proctor", math.ceil(waits)),
+            subColor = { 1.0, 0.75, 0.35 },
+            sub2 = "The Vesperate pays " .. PlayerWallet.format(Proctors.reward(stray)),
+            sub2Color = { 0.80, 0.66, 1.00 } }
+    end
     local UnstableAnomalies = require("Modules.Exploration.Managers.UnstableAnomalies")
     local anom = UnstableAnomalies:inRange(self:shipPosition())
     if anom then
@@ -220,6 +230,8 @@ function Meridian:interact()
         require("Modules.Exploration.Managers.UnstableAnomalies"):enter(self, it.anomaly)
     elseif it.kind == "relight" and it.gate then
         require("Modules.Navigation.Managers.GateRaids").relightWith(self, it.gate)
+    elseif it.kind == "handOver" then
+        require("Modules.NPC.Proctors").handOver(self)
     elseif it.kind == "closeRift" then
         self:toggleHarrow(nil, true)
     elseif it.kind == "dock" and it.dock then
@@ -359,6 +371,9 @@ function Meridian:completeDockPlayer(dock)
             self:notify(string.format("Fine of %s paid: you are no longer wanted here.", PlayerWallet.format(fine)),
                 { 1.0, 0.75, 0.35 })
         end
+    end
+    if Factions.isLawful(dock.faction) and not dock.hideout and not self.startingUp then
+        Navigators.notice(self, Config.game.navigators.noticedBy.dock)
     end
     -- Bounty vouchers are cashed at any station that is not a pirate's,
     -- and never for a captain flying the Black Flag

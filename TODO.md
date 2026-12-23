@@ -91,8 +91,6 @@ In order: each step builds on the one before.
    - [ ] **Modules that wait for their system.** Unbound Familiar and Carrion Drones with
          drones that fly.
    - [ ] **Small and medium hulls**, then **large hulls**. Pictures approved before each batch.
-   - [ ] **Strays and Proctors.** Unlicensed navigators anyone but a lawful NPC faction can
-         hire, lost for good with the ship, and the hunters who come for them.
    - [ ] **First entities**, then **the ones that hunt**. Rare, destroyable, weak in gravity wells.
    - [ ] **Capital hulls**, **human enemies**, **endgame entities**, then **names and lore**.
 

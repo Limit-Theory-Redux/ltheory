@@ -714,23 +714,26 @@ function ResourceZones:reset()
     self.currentSystemId = nil
 end
 
---- A jump tears a rift open where the ship was. It is there when the system
---- is next entered, for `lasts` seconds.
----@param systemId integer
----@param pos Position
+--- A jump tears a rift open at a place of the system being played. It
+--- stands for `lasts` seconds, the player there or not.
+---@param game Meridian
+---@param pos { x: number, y: number, z: number }
 ---@param lasts number
-function ResourceZones:tear(systemId, pos, lasts)
+function ResourceZones:tear(game, pos, lasts)
     local c = cfg().rift
     local types = ExplorationData.filterByHostility(c.types, 1)
     local td = types[1]
     if not td then return end
     local cap = td.capacity or { 8, 16 }
     self.torn.seq = self.torn.seq + 1
-    table.insert(self.torn.list, {
-        id = self.torn.seq, systemId = systemId, x = pos.x, y = pos.y, z = pos.z,
+    ---@type TornRift
+    local rift = {
+        id = self.torn.seq, systemId = game.currentSystemId or 1, x = pos.x, y = pos.y, z = pos.z,
         radius = c.radius[1] + math.random() * (c.radius[2] - c.radius[1]),
         capacity = math.random(cap[1], cap[2]), typeName = td.name, fadesAt = now() + lasts,
-    })
+    }
+    table.insert(self.torn.list, rift)
+    if self.currentSystemId == rift.systemId then self:placeTorn(game, rift) end
 end
 
 --- The torn rifts of a system that are still open; those that aren't are
@@ -1060,6 +1063,102 @@ function ResourceZones:discoverZone(zone, game, silent)
     end
 end
 
+--- The seed a system's zones come from.
+---@param game Meridian
+---@param systemId integer
+---@return GameSeed
+local function zoneSeed(game, systemId)
+    local sys = game.galaxy and game.galaxy.systems and game.galaxy.systems[systemId]
+    return (sys and sys.seed or game.seed or 42) + 441299 + systemId * 6133
+end
+
+--- Put a zone into the system being played, as it was left.
+---@param game Meridian
+---@param z SurveyedZone
+---@param id integer
+---@param pos { x: number, y: number, z: number } its first cloud's place
+---@param torn TornRift|nil
+function ResourceZones:place(game, z, id, pos, torn)
+    local kind, typeDef, radius, coreRadius, capacity = z.kind, z.type, z.radius, z.coreRadius, z.capacity
+    local baseSeed = zoneSeed(game, self.currentSystemId)
+    local key = zoneKey(self.currentSystemId, id)
+    local saved = self.persisted[key]
+    local gen = saved and saved.gen or 0
+    -- A rift nobody worked closed by itself in the meantime
+    if saved and saved.fadesAt and not saved.spentAt and now() >= saved.fadesAt then
+        saved.remaining, saved.spentAt = 0, saved.fadesAt
+    end
+    -- Run dry long enough ago: a new cloud has formed somewhere else
+    if saved and respawnDue(key, gen, saved.spentAt) then
+        gen = gen + 1
+        saved = { discovered = false, remaining = capacity, gen = gen }
+        self.persisted[key] = saved
+    end
+    pos = self:placeFor(game, baseSeed, nil, id, gen, kind, pos)
+    local remaining = saved and saved.remaining ~= nil and saved.remaining or capacity
+
+    local stage, scaleMult = 0, 1.0
+    if kind == "gas" then
+        stage, scaleMult = gasStageAndScale(remaining, capacity)
+    end
+    local liveRadius = kind == "gas" and (radius * scaleMult) or radius
+    local seed = baseSeed + id * 43 + gen * 977
+
+    ---@type ResourceZone
+    local zone = {
+        id = id,
+        key = key,
+        systemId = self.currentSystemId,
+        seed = seed,
+        kind = kind,
+        name = zoneName(kind, typeDef.name, typeDef.names, seed, id, gen),
+        typeName = typeDef.name,
+        names = typeDef.names,
+        baseSeed = baseSeed,
+        gen = gen,
+        spentAt = saved and saved.spentAt or nil,
+        primaryItem = typeDef.item,
+        secondaryItem = typeDef.secondary,
+        color = typeDef.color,
+        accent = typeDef.accent,
+        position = pos,
+        baseRadius = radius,
+        radius = liveRadius,
+        currentRadius = liveRadius,
+        targetRadius = liveRadius,
+        gasStage = stage,
+        harvestPulse = 0.0,
+        coreRadius = coreRadius,
+        capacity = capacity,
+        remaining = remaining,
+        discovered = saved and saved.discovered == true or false,
+        loudness = ResourceZones.KINDS[kind].loudness,
+        restless = 0,
+        fadesAt = kind == "rift" and (torn and torn.fadesAt or saved and saved.fadesAt or riftFadesAt(seed, now()))
+            or nil,
+        torn = torn and true or nil,
+        bounty = typeDef.bounty,
+        relics = typeDef.relics,
+        anchorEntity = nil,
+        anchorBody = nil,
+        visualEntity = nil,
+    }
+    self:ensureAnchor(zone)
+    self.zones[#self.zones + 1] = zone
+    if kind == "rift" then self:syncPersisted(zone) end
+end
+
+---@param game Meridian
+---@param t TornRift
+function ResourceZones:placeTorn(game, t)
+    for _, td in ipairs(ExplorationData.zones().rift.types) do
+        if td.name == t.typeName then
+            self:place(game, { kind = "rift", type = td, radius = t.radius, coreRadius = 0.3, capacity = t.capacity },
+                TORN_ID + t.id, { x = t.x, y = t.y, z = t.z }, t)
+        end
+    end
+end
+
 --- Populate deterministic Gas Fields and Pulsar/Radiation Anomalies for this system.
 ---@param game Meridian
 function ResourceZones:enterSystem(game)
@@ -1072,87 +1171,7 @@ function ResourceZones:enterSystem(game)
         RenderingComponents.Render(renderGasSiphonVortex)
     )
 
-    local sys = game.galaxy and game.galaxy.systems and game.galaxy.systems[self.currentSystemId]
-    local baseSeed = (sys and sys.seed or game.seed or 42) + 441299 + self.currentSystemId * 6133
-    local rng = RNG.Create(baseSeed)
-
-    local nextId = 1
-    ---@param kind ZoneKind
-    ---@param typeDef ZoneType
-    ---@param radius number
-    ---@param coreRadius number
-    ---@param capacity number
-    ---@param torn TornRift|nil
-    local function addZone(kind, typeDef, radius, coreRadius, capacity, torn)
-        local id = torn and TORN_ID + torn.id or nextId
-        if not torn then nextId = nextId + 1 end
-        local pos = torn and { x = torn.x, y = torn.y, z = torn.z } or pickZonePosition(game, rng, self.zones, kind)
-        local key = zoneKey(self.currentSystemId, id)
-        local saved = self.persisted[key]
-        local gen = saved and saved.gen or 0
-        -- A rift nobody worked closed by itself in the meantime
-        if saved and saved.fadesAt and not saved.spentAt and now() >= saved.fadesAt then
-            saved.remaining, saved.spentAt = 0, saved.fadesAt
-        end
-        -- Run dry long enough ago: a new cloud has formed somewhere else
-        if saved and respawnDue(key, gen, saved.spentAt) then
-            gen = gen + 1
-            saved = { discovered = false, remaining = capacity, gen = gen }
-            self.persisted[key] = saved
-        end
-        pos = self:placeFor(game, baseSeed, nil, id, gen, kind, pos)
-        local remaining = saved and saved.remaining ~= nil and saved.remaining or capacity
-
-        local stage, scaleMult = 0, 1.0
-        if kind == "gas" then
-            stage, scaleMult = gasStageAndScale(remaining, capacity)
-        end
-        local liveRadius = kind == "gas" and (radius * scaleMult) or radius
-        local seed = baseSeed + id * 43 + gen * 977
-
-        ---@type ResourceZone
-        local zone = {
-            id = id,
-            key = key,
-            systemId = self.currentSystemId,
-            seed = seed,
-            kind = kind,
-            name = zoneName(kind, typeDef.name, typeDef.names, seed, id, gen),
-            typeName = typeDef.name,
-            names = typeDef.names,
-            baseSeed = baseSeed,
-            gen = gen,
-            spentAt = saved and saved.spentAt or nil,
-            primaryItem = typeDef.item,
-            secondaryItem = typeDef.secondary,
-            color = typeDef.color,
-            accent = typeDef.accent,
-            position = pos,
-            baseRadius = radius,
-            radius = liveRadius,
-            currentRadius = liveRadius,
-            targetRadius = liveRadius,
-            gasStage = stage,
-            harvestPulse = 0.0,
-            coreRadius = coreRadius,
-            capacity = capacity,
-            remaining = remaining,
-            discovered = saved and saved.discovered == true or false,
-            loudness = ResourceZones.KINDS[kind].loudness,
-            restless = 0,
-            fadesAt = kind == "rift" and (torn and torn.fadesAt or saved and saved.fadesAt or riftFadesAt(seed, now()))
-                or nil,
-            torn = torn and true or nil,
-            bounty = typeDef.bounty,
-            relics = typeDef.relics,
-            anchorEntity = nil,
-            anchorBody = nil,
-            visualEntity = nil,
-        }
-        self:ensureAnchor(zone)
-        self.zones[#self.zones + 1] = zone
-        if kind == "rift" then self:syncPersisted(zone) end
-    end
+    local rng = RNG.Create(zoneSeed(game, self.currentSystemId))
 
     local hostility = 0
     if game.currentHostility then
@@ -1162,15 +1181,12 @@ function ResourceZones:enterSystem(game)
 
     -- What is here comes from the system's survey (known from anywhere);
     -- where each lies, from this system's own draw
-    for _, z in ipairs(ExplorationData.survey(sys and sys.seed or game.seed or 42, self.currentSystemId, hostility)) do
-        addZone(z.kind, z.type, z.radius, z.coreRadius, z.capacity)
+    local sys = game.galaxy and game.galaxy.systems and game.galaxy.systems[self.currentSystemId]
+    for i, z in ipairs(ExplorationData.survey(sys and sys.seed or game.seed or 42, self.currentSystemId, hostility)) do
+        self:place(game, z, i, pickZonePosition(game, rng, self.zones, z.kind))
     end
     -- And what jumps have torn open since
-    for _, t in ipairs(self:tornIn(self.currentSystemId)) do
-        for _, td in ipairs(ExplorationData.zones().rift.types) do
-            if td.name == t.typeName then addZone("rift", td, t.radius, 0.3, t.capacity, t) end
-        end
-    end
+    for _, t in ipairs(self:tornIn(self.currentSystemId)) do self:placeTorn(game, t) end
 end
 
 --- Return the Gas Field the ship is currently inside (plus 0..1 core depth).

@@ -265,6 +265,7 @@ end
 function Rifts.close(game, zone)
     local pay = Rifts.payFor(zone)
     PlayerWallet:add(pay, "Rift closed")
+    require("Modules.NPC.Reputation"):modify("vesperate", 0.03)
     ---@type string[]
     local found = {}
     for _, name in ipairs({ "Voidpearl", "Stilled Hour" }) do

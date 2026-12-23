@@ -599,6 +599,7 @@ local function standingRows()
         local guildArch = Factions.archetype(Factions.Trader)
         rows[#rows + 1] = { key = Factions.Trader,
             note = guildArch and ("Merchants' guild · " .. guildArch .. " · everywhere") or "Merchants' guild · everywhere" }
+        rows[#rows + 1] = { key = Factions.Vesperate, note = "Navigators' guild · everywhere" }
     end
     if polVersion ~= nil then
         standingCache.polities = Polities

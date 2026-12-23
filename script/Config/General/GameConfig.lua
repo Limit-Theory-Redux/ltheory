@@ -231,15 +231,16 @@ Config.game = {
     -- seconds, times the ember's `rest`, and times `restless` more unless
     -- they drink a `draught` before the crossing. `tear`: the chance that
     -- the ember leaves a rift where the ship was, which stays open for
-    -- `tearLasts` seconds. The ship arrives in the system's open space, not
+    -- `tearLasts` seconds. `strain`: how much of a stray's roughness it lets
+    -- through. The ship arrives in the system's open space, not
     -- at a gate.
     jumpDrive = {
         spoolTime     = 10,
         cooldown      = 120,
         embers = {
-            { item = "Hallowed Ember", rest = 0.5, tear = 0 },
-            { item = "Void Ember",     rest = 1,   tear = 0 },
-            { item = "Cut Ember",      rest = 1,   tear = 0.3 },
+            { item = "Hallowed Ember", rest = 0.5, tear = 0, strain = 0 },
+            { item = "Void Ember",     rest = 1,   tear = 0, strain = 1 },
+            { item = "Cut Ember",      rest = 1,   tear = 0.3, strain = 1.3 },
         },
         draught       = "Quieting Draught",
         restless      = 2.5,
@@ -261,6 +262,60 @@ Config.game = {
         tollCut     = 0.25,
         passage     = 5000,
         insuredWait = 1200,
+        -- Unlicensed navigators: `fee` once, then `share` of what the player
+        -- earns. `tear`, `drift` and `longDrift` are the chances that a
+        -- crossing leaves a rift, or ends in the wrong system (`longDrift`
+        -- beyond half of the drive's reach); `pursuit`, how hard the
+        -- Proctors look for them.
+        strays = {
+            { rank = "Runaway", text = "Raw talent, no training", fee = 5000, perHour = 0, share = 0.04,
+                spool = 1.1, rest = 0.8, tear = 0.25, drift = 0.12, longDrift = 0.25, anywhere = false, pursuit = 1 },
+            { rank = "Washout", text = "Safe on short jumps, panics on long ones", fee = 3000, perHour = 0, share = 0.03,
+                spool = 1, rest = 1.2, tear = 0.08, drift = 0.03, longDrift = 0.5, anywhere = false, pursuit = 1 },
+            { rank = "Defector", text = "The best there is, and hunted for it", fee = 30000, perHour = 0, share = 0.08,
+                spool = 1.3, rest = 0.5, tear = 0, drift = 0, longDrift = 0, anywhere = false, pursuit = 2 },
+            { rank = "Unspoken", text = "Perfect jumps. Something else picks the way", fee = 15000, perHour = 0, share = 0.06,
+                spool = 1.5, rest = 0.3, tear = 0.15, drift = 0.1, longDrift = 0.1, anywhere = true, pursuit = 1 },
+        },
+        -- A station in rough space has a stray this often; they move on
+        -- after `strayStay` seconds
+        strayChance = 0.35,
+        strayStay   = 7200,
+        -- The chance that a stray aboard is recognised: docking at a lawful
+        -- station, in a security scan, when a crossing leaves a rift; and
+        -- the standing it costs with the Vesperate and the realm here
+        noticedBy   = { dock = 0.12, scan = 0.35, tear = 0.5 },
+        noticedStanding = 0.08,
+    },
+
+    -- The Vesperate's hunters (Modules/NPC/Proctors.lua): once a stray has
+    -- been noticed they come `every` so many seconds, `ships` strong, ask
+    -- for them, and wait `grace` seconds. Handing the stray over, to them or
+    -- at a lawful station, pays `payShare` of what one of their kind asks to
+    -- come aboard (less than it, so nobody deals in them), and `standing`.
+    proctors = {
+        every    = { 900, 1800 },
+        ships    = { 2, 3 },
+        distance = Units.km(50),
+        grace    = 45,
+        payShare = 0.8,
+        standing = 0.1,
+    },
+
+    -- Pirate raids led by a stray, away from any gate
+    -- (Modules/NPC/StrayRaids.lua): `every` so many seconds of play, the
+    -- warship by the system's hostility level (from 0; "": none), `guards`
+    -- raiders with it, `distance` from the hauler they come for. They cross
+    -- out after `stay` seconds, or `spool` seconds after the warship falls
+    -- below `fleeAt` of its hull.
+    strayRaids = {
+        every    = { 3600, 7200 },
+        ships    = { "", "pirateRaider", "pirateDestroyer", "pirateCruiser", "pirateCruiser", "pirateBattleship" },
+        guards   = { 1, 2 },
+        distance = Units.km(30),
+        stay     = 420,
+        spool    = 20,
+        fleeAt   = 0.35,
     },
 
     -- Jump gates in the played system, one per link of its node.
@@ -314,6 +369,8 @@ Config.game = {
         trader   = { name = "Trader",   color = { 0.85, 0.85, 0.7 }, hostileTo = { pirate = true } },
         pirate   = { name = "Pirate",   color = { 1.0, 0.3, 0.25 },
                      hostileTo = { player = true, security = true, trader = true } },
+        -- (its Proctors fight the player over a stray: Modules/NPC/Proctors.lua)
+        vesperate = { name = "The Vesperate", color = { 0.80, 0.66, 1.0 }, hostileTo = { pirate = true } },
     },
 
     -- The galaxy's realms and pirate clans (Modules/NPC/Polities.lua), their
@@ -505,7 +562,7 @@ Config.game = {
     -- The player's standing with each faction (Modules/NPC/Reputation.lua),
     -- on Legacy's disposition scale (dispoMin..dispoMax, thresholds below).
     reputation = {
-        initial = { security = 0.2, trader = 0.3, pirate = -0.6 },
+        initial = { security = 0.2, trader = 0.3, pirate = -0.6, vesperate = 0.1 },
         killPenalty    = 0.25, -- destroying a ship of a faction
         enemyKillBonus = 0.05, -- ...to each faction hostile to it
         damagePenalty  = 0.01, -- per hit on a ship of a faction

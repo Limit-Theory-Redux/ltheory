@@ -329,11 +329,20 @@ function _ConfigCredits:formatted() end
 ---@field hostileTo ConfigGameFactionsTraderHostileTo
 ---@field name string
 
+---@class (exact) ConfigGameFactionsVesperateHostileTo
+---@field pirate boolean
+
+---@class (exact) ConfigGameFactionsVesperate
+---@field color number[]
+---@field hostileTo ConfigGameFactionsVesperateHostileTo
+---@field name string
+
 ---@class (exact) ConfigGameFactions
 ---@field pirate ConfigGameFactionsPirate
 ---@field player ConfigGameFactionsPlayer
 ---@field security ConfigGameFactionsSecurity
 ---@field trader ConfigGameFactionsTrader
+---@field vesperate ConfigGameFactionsVesperate
 
 ---@class (exact) ConfigGameFactoryLicencePaybackRuns
 ---@field Factory integer
@@ -651,14 +660,36 @@ function _ConfigCredits:formatted() end
 ---@class (exact) ConfigGameJumpDrive
 ---@field cooldown integer
 ---@field draught string
----@field embers { item: string, rest: number, tear: number }[]
+---@field embers { item: string, rest: number, tear: number, strain: number }[]
 ---@field restless number
 ---@field spoolTime integer
 ---@field tearLasts number
 
+---@class (exact) ConfigGameProctors
+---@field distance number
+---@field every number[]
+---@field grace number
+---@field payShare number
+---@field ships integer[]
+---@field standing number
+
+---@class (exact) ConfigGameStrayRaids
+---@field distance number
+---@field every number[]
+---@field fleeAt number
+---@field guards integer[]
+---@field ships string[]
+---@field spool number
+---@field stay number
+
 ---@class (exact) ConfigGameNavigators
 ---@field grades NavigatorGrade[]
 ---@field insuredWait number
+---@field noticedBy { dock: number, scan: number, tear: number }
+---@field noticedStanding number
+---@field strayChance number
+---@field strays StrayGrade[]
+---@field strayStay number
 ---@field passage number
 ---@field tollCut number
 
@@ -1207,6 +1238,7 @@ function _ConfigCredits:formatted() end
 ---@field pirate number
 ---@field security number
 ---@field trader number
+---@field vesperate number
 
 ---@class (exact) ConfigGameReputationReparations
 ---@field margin number
@@ -1468,6 +1500,8 @@ function _ConfigCredits:formatted() end
 ---@field mining ConfigGameMining
 ---@field moonTexRes integer
 ---@field navigators ConfigGameNavigators
+---@field proctors ConfigGameProctors
+---@field strayRaids ConfigGameStrayRaids
 ---@field moons ConfigGameMoons
 ---@field npc NpcConfig
 ---@field orbitCamera ConfigGameOrbitCamera

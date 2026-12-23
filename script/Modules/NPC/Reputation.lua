@@ -128,7 +128,7 @@ function Reputation:baseline(faction)
 end
 
 --- Every faction the player has a standing with: the realms and clans,
---- and the guild.
+--- the guild and the Vesperate.
 ---@return string[]
 function Reputation.factions()
     ---@type string[]
@@ -137,6 +137,7 @@ function Reputation.factions()
         if not polity.isPlayer then out[#out + 1] = polity.id end
     end
     out[#out + 1] = Factions.Trader
+    out[#out + 1] = Factions.Vesperate
     return out
 end
 

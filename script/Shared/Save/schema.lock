@@ -1,5 +1,5 @@
 {
-  "schema": 37,
+  "schema": 38,
   "functions": {
     "Modules/Constructs/Managers/PlayerFleet.lua:PlayerFleet:restore": "bacf81dd754f3b32",
     "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "1aae443f59ab9afc",
@@ -63,8 +63,8 @@
     "Modules/NPC/Wanted.lua:Wanted:snapshot": "812aa8cb6297520b",
     "Modules/Navigation/Managers/GateRaids.lua:GateRaids.restore": "c44330b3c10f021f",
     "Modules/Navigation/Managers/GateRaids.lua:GateRaids.snapshot": "06f52b189472ca42",
-    "Modules/Navigation/Managers/Navigators.lua:Navigators.restore": "41f50c43b93a033a",
-    "Modules/Navigation/Managers/Navigators.lua:Navigators.snapshot": "1d342f69cdc61cc3",
+    "Modules/Navigation/Managers/Navigators.lua:Navigators.restore": "32c4430c7eea1ee6",
+    "Modules/Navigation/Managers/Navigators.lua:Navigators.snapshot": "744c963789de2997",
     "Modules/Progression/Academy.lua:Academy:restore": "192401bd7c44adf2",
     "Modules/Progression/Academy.lua:Academy:snapshot": "d14322bd7e0e09f3",
     "Modules/Progression/ProfessionTracks.lua:ProfessionTracks:restore": "53e4b551071f6bc0",
