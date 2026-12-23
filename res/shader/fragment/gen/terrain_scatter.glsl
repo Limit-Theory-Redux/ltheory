@@ -3,6 +3,7 @@
 #include noise
 #include planet_height
 #include planet_climate
+#include climate_place
 #define PLANET_GROUND_VOLUME
 #group 3
 uniform sampler3D groundVolume; // gen/ground_noise (include/planet_ground)
@@ -97,9 +98,9 @@ void main() {
   float cover = plants * (1.0 - planetSandCover(dir, h, sand));
   float snowM = 0.0;
   if (hasClimate > 0.5) {
-    PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * climateRelief, season);
+    PlanetClimate cl = planetClimate(texture(climate, climatePlace(dir)), (h - 0.5) * climateRelief, season);
     cover *= plantCover(cl, clamp(patchy, -1.0, 1.0));
-    snowM = snowPack(cl, clamp(patchy, -1.0, 1.0)).depth * snowHeld(steep);
+    snowM = snowPack(cl, climateJitter(dir, 0.5)).depth * snowHeld(steep);
   }
   GroundLayers l = groundLayers(h, steep, patchy, rough, cover, groundSnowLine(dir.y, ice));
   // Taller where it is thick, a little by chance; none where plants are few.

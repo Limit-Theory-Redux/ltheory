@@ -3,6 +3,7 @@
 #include noise
 #include planet_height
 #include planet_climate
+#include climate_place
 #include planet_ground
 #include planet_detail
 #include lava_field
@@ -149,8 +150,8 @@ void main() {
 
   float snow = 0.0;  // metres
   if (weather.y > 0.5 && ocean > 0.0) {
-    PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * weather.z, weather.w);
-    snow = snowPack(cl, 0.0).depth;
+    PlanetClimate cl = planetClimate(texture(climate, climatePlace(dir)), (h - 0.5) * weather.z, weather.w);
+    snow = snowPack(cl, climateJitter(dir, 0.5)).depth;
   } else if (weather.x > 0.0) {
     // As the ground's (include/planet_surface): the polar caps, and above the snow line where seas give it water.
     float edge = 1.0 - weather.x;

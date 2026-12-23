@@ -23,6 +23,7 @@
 #include planet_shade
 #include planet_height
 #include planet_climate
+#include climate_place
 #include planet_weather
 
 #define radiusM (drawUser[5].y)
@@ -65,7 +66,10 @@ void main() {
   // The snow: drifted against it as high as it lies, and on what stands out of that a cap, on its flatter faces and in
   // its hollows first, no deeper than the rock can carry.
   SnowPack pack = SnowPack(0.5 * snowAt / (1.0 - snowAt), 200.0);
-  if (air > 0.0) pack = snowOnto(pack, snowFallen(nP, weatherClimate(nP, groundM)));
+  if (air > 0.0) {
+    vec3 at = hasClimate > 0.5 ? climatePlace(nP) : nP;
+    pack = snowOnto(pack, snowFallen(nP, weatherClimate(at, groundM)));
+  }
   float snow = 0.0;
   if (pack.depth > 0.0) {
     float steep = sqrt(max(1.0 - facing * facing, 0.0)) / max(facing, 0.05);

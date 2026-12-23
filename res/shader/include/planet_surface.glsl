@@ -16,6 +16,7 @@
 #include planet_detail
 #include planet_height
 #include planet_climate
+#include climate_place
 #include planet_ground
 #include scattering2
 #include draw_block
@@ -78,6 +79,20 @@ const vec3 kWaterAbsorb = vec3(0.45, 0.07, 0.04);
 // A unit of height in metres on an Earth-sized world at relief 1 (PlanetHeight's relief, the terrain's share
 // of it): the far body's depths, where it has no size in metres of its own.
 const float kFarMetresPerHeight = 0.012 * 0.25 * 6.371e6;
+
+// How the wind has laid snow `deep` metres deep at `pp` (its direction `n`), seen at the footprint `foot` (radians): x
+// how much deeper it lies than that (a share of it), yzw the slope of its drifts, its crust and its ripples, some
+// 15 cm apart where the wind lays them (Filhol & Sturm 2015).
+vec4 snowDrifts(PlanetPoint pp, vec3 n, float foot, float deep) {
+  uint salt = uint(seed * 65535.0) + 1300u;
+  vec4 wide = groundNoise(pp, 60.0, terrainRadiusM, foot, salt);
+  vec4 small = groundNoise(pp, 7.0, terrainRadiusM, foot, salt + 1u);
+  vec4 crust = groundNoise(pp, 0.6, terrainRadiusM, foot, salt + 2u);
+  vec4 ripples = groundNoise(pp, 0.15, terrainRadiusM, foot, salt + 3u);
+  vec3 slope = (deep * (0.45 * wide.yzw + 0.3 * small.yzw) + min(0.025, 0.1 * deep) * crust.yzw
+                + min(0.004, 0.02 * deep) * smoothstep(-0.2, 0.3, small.x) * ripples.yzw) / terrainRadiusM;
+  return vec4(0.45 * wide.x + 0.3 * small.x, slope - n * dot(slope, n));
+}
 
 // A lake's ice at `p` (unit), seen at the footprint `foot` (radians), `snowed` (0..1) of it under snow, as Lake
 // Baikal's looks from orbit: clear ice beside bubbly, crossed by the pale ridges of refrozen cracks, the snow in drifts
@@ -342,11 +357,8 @@ void main() {
         float sandSea = planetSandCover(n0, h, ps);
         float plantShare = plants * (1.0 - sandSea);
         if (climateHere) {
-            // Read a fraction of a cell off, by noise: its cells' straight edges never show in its snow
-            // lines and its deserts' edges.
-            vec3 wobble = vec3(gradNoise(n0 * 20.0, 71u), gradNoise(n0 * 20.0, 72u), gradNoise(n0 * 20.0, 73u));
-            vec4 texel = texture(climate, normalize(n0 + 0.03 * wobble));
-            jitter = clamp(1.2 * (v - 0.5) + 0.7 * gradNoise(n0 * 80.0, 74u), -1.0, 1.0);
+            vec4 texel = texture(climate, climatePlace(n0));
+            jitter = climateJitter(n0, v);
             cl = planetClimate(texel, (h - 0.5) * climateRelief, season);
             clSea = planetClimate(texel, 0.0, season);
             cloudAmount = saturate(clouds * cloudiness(cl));
@@ -468,18 +480,9 @@ void main() {
             vec3 drifts = vec3(0.0);
             float rough = 0.02, bump = 0.0;
             if (terrainMesh && groundNear > 0.0) {
-                uint snowSalt = uint(seed * 65535.0) + 1300u;
-                vec4 wide = groundNoise(pp, 60.0, terrainRadiusM, foot, snowSalt);
-                vec4 small = groundNoise(pp, 7.0, terrainRadiusM, foot, snowSalt + 1u);
-                vec4 crust = groundNoise(pp, 0.6, terrainRadiusM, foot, snowSalt + 2u);
-                // Ripples some 15 cm apart, where the wind lays them (Filhol & Sturm 2015).
-                vec4 ripples = groundNoise(pp, 0.15, terrainRadiusM, foot, snowSalt + 3u);
-                lump += groundNear * (0.45 * wide.x + 0.3 * small.x);
-                float deep = min(pack.depth, 0.6);
-                drifts = groundNear * (deep * (0.45 * wide.yzw + 0.3 * small.yzw) + min(0.025, 0.1 * deep) * crust.yzw
-                                        + min(0.004, 0.02 * deep) * smoothstep(-0.2, 0.3, small.x) * ripples.yzw)
-                       / terrainRadiusM;
-                drifts -= n0 * dot(drifts, n0);
+                vec4 blown = groundNear * snowDrifts(pp, n0, foot, min(pack.depth, 0.6));
+                lump += blown.x;
+                drifts = blown.yzw;
                 rough = mix(rough, pg.rough, groundNear);
                 bump = groundNear * pg.bump;
             }
@@ -523,6 +526,13 @@ void main() {
                 afloat = mix(kSeaIce, kIce, 0.35 + 0.65 * dusted) * (1.0 + 0.1 * tone + 0.03 * jitter);
             }
             albedo = mix(albedo, afloat, sea * iced);
+            // The wind drifts what lies on it as on land, some 0.3 m of it (Warren et al. 1999).
+            float iceNear = terrainMesh ? 1.0 - smoothstep(20.0, 300.0, foot * terrainRadiusM) : 0.0;
+            iceNear *= sea * iced * dusted;
+            if (iceNear > 0.0) {
+                nb = normalize(nb - iceNear * snowDrifts(pp, n0, foot, 0.3).yzw);
+                Nb = normalize(mat3(mWorldIT) * nb);
+            }
             sea *= 1.0 - iced;
             bumpH *= 1.0 - 0.6 * iced;
         }
