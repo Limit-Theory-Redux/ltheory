@@ -323,7 +323,7 @@ function ItemTiers.describe(itemOrId)
                 if w then
                     local isBeam = w.damagePerSecond and w.damagePerSecond > 0 and (not w.damage or w.damage <= 0)
                     if isBeam then
-                        local dps = WeaponRegistry:getDamagePerSecond(w)
+                        local dps = require("Shared.Helpers.LoadoutRangePolicy").weaponRawDps(w)
                         stats[#stats + 1] = {
                             label = "DPS",
                             value = string.format("%.0f", dps),

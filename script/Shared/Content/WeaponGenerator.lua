@@ -221,7 +221,8 @@ function WeaponGenerator:generate(args)
         weapon.combatRole = args.combatRole or Enums.Weapon.CombatRole.CapitalHeavy
         weapon.capacitorCost = args.capacitorCost or math.max(baseWeapon.capacitorCost or 0, 3.5)
         weapon.cooldown = args.cooldown or math.max(baseWeapon.cooldown or 0, 2.8)
-        weapon.damagePerSecond = args.damagePerSecond or baseWeapon.damagePerSecond
+        weapon.damagePerSecond = args.damagePerSecond
+            or baseWeapon.damagePerSecond * (args.damageMultiplier or 1.0)
         weapon.firePolicy.defaultMode = args.fireMode or Enums.Weapon.FireMode.Volley
         effect.duration = args.duration or rng:getUniformRange(0.65, 1.05)
         -- Scale thickness with the weapon's size class so the capital-grade

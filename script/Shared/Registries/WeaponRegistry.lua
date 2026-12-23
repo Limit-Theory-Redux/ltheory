@@ -83,14 +83,15 @@ function WeaponRegistry:getPresentation(weapon)
     return weapon and weapon.effect and weapon.effect.visual or nil
 end
 
+--- What a beam does each second it is lit: the weapon's own figure (the laser
+--- profile's is only for a weapon that sets none). LoadoutRangePolicy.weaponRawDps
+--- gives it averaged over the wait between shots.
 ---@param weapon WeaponDefinition
 ---@return number
 function WeaponRegistry:getDamagePerSecond(weapon)
+    if weapon and weapon.damagePerSecond then return weapon.damagePerSecond end
     local profile = self:getLaserProfile(weapon)
-    if profile and profile.damagePerSecond then
-        return profile.damagePerSecond
-    end
-    return weapon and weapon.damagePerSecond or 0
+    return profile and profile.damagePerSecond or 0
 end
 
 setmetatable(WeaponRegistry, {

@@ -1,4 +1,5 @@
 local WeaponClassData = require("Shared.Data.WeaponClassData")
+local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 
 --- What a fit comes to, figure by figure, and what a swap would change: the
@@ -108,9 +109,7 @@ function FitPreview.figures(stats, parts, cargo)
         local weaponId = def:isWeapon() and not def:isTool() and def.weaponId or nil
         local weapon = weaponId and WeaponRegistry:get(weaponId)
         if weaponId and weapon then
-            local dps = WeaponRegistry:getDamagePerSecond(weapon)
-            if dps <= 0 and (weapon.cooldown or 0) > 0 then dps = (weapon.damage or 0) / weapon.cooldown end
-            dps = dps * (stats.weaponDamage or 1)
+            local dps = LoadoutRangePolicy.weaponRawDps(weapon) * (stats.weaponDamage or 1)
             local reach = require("Shared.Units").toKm(weapon.range or 0)
             local class = WeaponClassData.forWeaponId(weaponId)
             out.dps = out.dps + dps

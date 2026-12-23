@@ -287,6 +287,9 @@ do
         "CapitalBeam beam sets sourceShip = self.ship")
     check(approx(capBeam.component.duration, 1.1),
         string.format("CapitalBeam beam duration expected 1.1, got %.4f", capBeam.component.duration))
+    check(approx(capBeam.component.damagePerSecond, 3500),
+        string.format("CapitalBeam beam does its own 3500 a second, not its laser profile's, got %.1f",
+            capBeam.component.damagePerSecond))
     check(capBeam.sourceBody == mountBody, "CapitalBeam beam keeps sourceBody = mount.body")
 
     local laser = assert(WeaponRegistry:get(Enums.Weapon.Type.Laser))
