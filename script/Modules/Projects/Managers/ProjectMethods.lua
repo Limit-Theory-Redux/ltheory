@@ -414,6 +414,13 @@ local Methods = {
             data.contract = { kind = "bounty", entity = data.target.entity, payout = data.escrow }
             data.note = string.format("bounty, %d", data.escrow)
         end,
+        -- A bounty may be topped up while it is open.
+        step = function(project, data)
+            if data.contract and data.contract.payout ~= data.escrow then
+                data.contract.payout = data.escrow
+                data.note = string.format("bounty, %d", data.escrow)
+            end
+        end,
         -- The target is gone: the bounty is split by the damage each ship that may take it did in the
         -- last `shareS` (`SecurityProjectSystem:sharesOf`); an offender's bounty is claimed in the books.
         done = function(project, data)

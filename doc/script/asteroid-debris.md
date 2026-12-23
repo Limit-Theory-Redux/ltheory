@@ -74,8 +74,8 @@ plane. In a pocket:
   0.4–4 m), as dense as the pocket is at a point (all of it in its core, falling to nothing at its
   rim), in the same clusters; the other tiers gain 1.5 × the pocket's density.
 - **A haze of its own dust.** The nearest three pockets are blobs of the space fog
-  (`AsteroidPockets.hazeBlobs`, added to the local clouds' blobs in `CelestialLightingSystem`), lit
-  by the star like the clouds, so a pocket reads from afar as a dusty patch in the field.
+  (`AsteroidPockets.hazeBlobs`, handed to the fog in `CelestialLightingSystem`): dust that glows
+  nowhere, lit by the star like the dust clouds, so a pocket reads from afar as a dusty patch in the field.
 - **Rocks you can push and hit** (`AsteroidRubbleSystem`, below).
 
 ## Rubble round the player's ship

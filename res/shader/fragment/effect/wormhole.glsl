@@ -5,7 +5,8 @@
 /* The crossing between star systems seen over the whole screen (`UI/HmGui/Pages/JumpTransit`, over
    `vertex/fullscreen_ndc`): a wormhole's throat ahead (include/wormhole_sky), growing as the ship
    closes in, the stars of the sky it came from bent round it and streaming past, dust rushing by the
-   eye in the travel drive's colours. The crossing opens with a flash as the throat tears open; at its
+   eye in the travel drive's colours. The crossing opens with a flash as the throat tears open, and
+   the space round it rings: a wave runs outward that bends the stars' light as it passes; at its
    end the throat swallows the view until only the destination's sky is left. A soft shade behind the
    centre keeps the overlay's text readable over it. */
 
@@ -43,7 +44,25 @@ void main() {
   float throat = (0.045 + 0.30 * pow(progress, 1.7)) * open + leave * leave * 3.2;
   float streak = 0.15 + 0.65 * progress + 0.6 * leave;
   float jitter = wsHash31(vec3(gl_FragCoord.xy, fract(t * 7.0) * 61.0));
-  vec3 col = wormholeSky(d, throat, t, streak, wormScreen.zw, wormStar, jitter);
+  // The wave the opening sends out through space: no light of its own (empty space has nothing to
+  // glow), it bends the stars' light as a lens does. They swing aside and back, bright where it
+  // gathers them and dim where it spreads them, weaker the further it has run.
+  float lens = 1.0;
+  if (entry < 1.0) {
+    const float WIDTH = 0.2;
+    const float WAVES = 2.4;
+    float theta = acos(clamp(d.z, -1.0, 1.0));
+    float x = (theta - throat - open * 1.3) / WIDTH;
+    float clear = smoothstep(throat, throat + 0.1, theta);
+    float height = 0.1 * sqrt(1.0 - entry) * exp(-x * x) * clear;
+    float bend = height * sin(x * WAVES);
+    float slope = height * (WAVES * cos(x * WAVES) - 2.0 * x * sin(x * WAVES)) / WIDTH;
+    // A star is a point: what the lens spreads its image over shows as brightness, not as size.
+    float from = max(theta - bend, 0.0);
+    lens = mix(1.0, theta / max(from, 0.25 * theta) / max(abs(1.0 - slope), 0.2), clear);
+    d = wsDir(from, atan(d.y, d.x));
+  }
+  vec3 col = wormholeSky(d, throat, t, streak, wormScreen.zw, wormStar, jitter) * lens;
 
   // Dust rushing past the eye: thin streaks out from the middle, in the drive's colours.
   vec2 cp = (uv - 0.5) * vec2(aspect, 1.0);
@@ -60,9 +79,8 @@ void main() {
   // Gone once the ship is through: the new sky comes out clean.
   col += travelColor(wsHash31(cell + 5.5)) * dust * (0.25 + 0.9 * progress) * 0.6 * (1.0 - leave);
 
-  // The entry: a flash, and a bright front racing out as the throat tears open.
-  col += vec3(0.7, 0.85, 1.3) * exp(-t * 5.0) * 4.0 * exp(-r * 2.0);
-  col += vec3(0.5, 0.8, 1.6) * exp(-pow((r - open * 1.3) / (0.03 + 0.05 * open), 2.0)) * (1.0 - entry) * 2.0;
+  // The entry: a flash as the throat tears open, gone in a moment, brightest at the throat.
+  col += vec3(0.7, 0.85, 1.3) * exp(-t * 5.5) * 5.0 * exp(-r * 4.5);
 
   // The shade behind the text, then the edges' vignette.
   vec2 sh = (uv - vec2(0.5, wormShade.y)) / max(wormShade.zw, vec2(1e-3));

@@ -66,6 +66,33 @@ The weapons engage by the factions' hostility: `FactionSystem` gives `WeaponComb
 `FactionManager:teamsHostile`, so allied and neutral factions' ships don't fire at each other, while a
 team that is no faction's is an enemy of every other team as before.
 
+## Self-defence
+
+A ship under fire defends itself, whatever the factions' relations (`SelfDefenceSystem`). It goes ship by
+ship: the teams (`teamsHostile`, `teamsEngage`) say nothing of it, and the rest of the ship's faction stays
+out of it until the attacker is an enemy or wanted (law.md).
+
+- **The grace is the law's.** The hits that are no assault (`toleranceHits` within `toleranceS`, by the
+  victim's realm) provoke no one. One more starts a fight. A marauder's ship forgives nothing.
+- **Who defends.** The armed ones among the ship itself, its wing, and the escorts of it or of the ship it
+  escorts. Never the ship the player flies, whose guns are the player's.
+- **An unarmed ship runs** (a `Combat` order over its work, which goes on after) and calls for help: the
+  nearest `maxHelpers` patrols of its faction within `helpM`, that engage no one, defend it. It runs from
+  an enemy's fire as well. One on its way into a port keeps to it, a miner leaves its rock with what it has,
+  and a player's direct order stands.
+- **What a defender does.** `FactionManager:defends(ship, attacker)` is the one answer: the weapons take
+  the attacker as a target (`WeaponCombatSystem.setDefence`), `CombatAgentSystem` engages it, a carrier's
+  drones too. A raider only turns its guns on it. An armed ship on other work fires as it flies.
+- **No crime.** A defender's fire is none (`LawSystem:isCrime`), sours no factions and provokes no one: a
+  fight has one side that started it.
+- **The end.** `calmS` after the attacker's last hit on any of the defenders, or once it is `giveUpM` from
+  all of them. Fights are not saved.
+
+A station does not defend itself this way: an attack on one makes the attacker wanted.
+
+A hit costs a few table lookups; the fights are walked every `tickS`, and nothing is done per ship.
+`Factions/SelfDefenceTest` checks it in a Galaxy game.
+
 ## Threat and fighting jobs
 
 - `ThreatSystem` keeps a threat per station: it rises when a ship of the station's faction is hit

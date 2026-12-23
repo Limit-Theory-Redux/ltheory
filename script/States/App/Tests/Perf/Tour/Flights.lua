@@ -127,7 +127,7 @@ Flights.belt = {
     sim = function(game, s) Fly.glide(game, s.entry.dir, s.entry.speed) end,
 }
 
--- Inside a volume (a nebula cloud, an ion storm) ------------------------------------------------
+-- Inside a volume (a dust cloud, an ion storm) ------------------------------------------------
 
 -- Simulated seconds through a cloud or a storm, and the most speed to cross it with.
 local VOLUME_S, VOLUME_MAX_MS = 25, 3000
@@ -141,9 +141,9 @@ local function volumeEntry(p, centre, radius, what)
         note = string.format("%s %.0f km across, at %.0f m/s", what, Fly.km(radius * 2), Fly.km(speed) * 1000) }
 end
 
----The nearest cloud's densest blob that adds to the haze (its bounding sphere is mostly empty): its
----centre and its smallest radius; or why there is none.
-local function densestBlob(p)
+---The nearest cloud's middle, where its dust is densest, and the smallest radius of its body (its
+---bounding sphere is mostly empty); or why there is none.
+local function densestDust(p)
     local best, bestD = nil, math.huge
     for _, c in pairs(NebulaCloudSystem.clouds or {}) do
         if c.entity:isValid() then
@@ -151,21 +151,16 @@ local function densestBlob(p)
             if d < bestD then best, bestD = c.entity, d end
         end
     end
-    if not best then return nil, "no nebula cloud in this system" end
-    local c, blob = Fly.posOf(best), nil
-    for _, b in ipairs(best:get(CelestialComponents.NebulaCloud):getBlobs()) do
-        if b.density > 0 and (not blob or b.density > blob.density) then blob = b end
-    end
-    if not blob then return nil, "the nearest nebula cloud only carves the haze" end
-    return Position(c.x + blob.offset.x, c.y + blob.offset.y, c.z + blob.offset.z),
-        math.min(blob.radii.x, blob.radii.y, blob.radii.z)
+    if not best then return nil, "no dust cloud in this system" end
+    local shape = best:get(CelestialComponents.NebulaCloud):getShape()
+    return Fly.posOf(best), shape.size * math.min(shape.body.x, shape.body.y, shape.body.z)
 end
 
 Flights.cloud = {
-    name = "cloud", title = "Nebula cloud", place = "nebula cloud", simS = VOLUME_S, limitS = 240,
+    name = "cloud", title = "Dust cloud", place = "dust cloud", simS = VOLUME_S, limitS = 240,
     entry = function(game)
         local p = shipPos(game)
-        local centre, radius = densestBlob(p)
+        local centre, radius = densestDust(p)
         if not centre then return radius end
         return volumeEntry(p, centre, radius, "the densest part of a cloud,")
     end,
@@ -266,16 +261,15 @@ local function blowUp(side)
     return false
 end
 
----Whether `p` lies in a nebula cloud's fog: inside one of the blobs that add to its haze.
+---Whether `p` lies in a dust cloud's fog: where its body holds a tenth of its middle's dust or more.
 local function inFog(p)
     for _, c in pairs(NebulaCloudSystem.clouds or {}) do
         if c.entity:isValid() then
             local at = Fly.posOf(c.entity)
-            for _, b in ipairs(c.entity:get(CelestialComponents.NebulaCloud):getBlobs()) do
-                local dx, dy, dz = p.x - at.x - b.offset.x, p.y - at.y - b.offset.y, p.z - at.z - b.offset.z
-                if b.density > 0 and CelestialComponents.NebulaCloud.blobProfile(dx, dy, dz, b.radii) > 0 then
-                    return true
-                end
+            local ax, ay, az = NebulaCloudSystem.axesOf(c.entity)
+            local shape = c.entity:get(CelestialComponents.NebulaCloud):getShape()
+            if CelestialComponents.NebulaCloud.coverAt(shape, ax, ay, az, p.x - at.x, p.y - at.y, p.z - at.z) > 0.1 then
+                return true
             end
         end
     end
@@ -304,7 +298,7 @@ Flights.battle = {
         if not open then
             local f = shipForward(game)
             return { at = Fly.along(p, f, Fly.units(20e3)), dir = f,
-                note = "no place out of the nebula clouds: the battle is fought in one" }
+                note = "no place out of the dust clouds: the battle is fought in one" }
         end
         local dir, d = Fly.unit(open.x - p.x, open.y - p.y, open.z - p.z)
         -- Already there (a run of the battle alone starts where the game did): on along the nose.

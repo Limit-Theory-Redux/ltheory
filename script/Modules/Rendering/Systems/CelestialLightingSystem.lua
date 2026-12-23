@@ -5,6 +5,7 @@ local Registry          = require("Core.ECS.Registry")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
+local AsteroidPockets     = require("Modules.CelestialObjects.Systems.AsteroidPockets")
 local StarHeat            = require("Modules.CelestialObjects.StarHeat")
 
 --- The bodies whose shadows the star's light carries, and that light what is
@@ -35,6 +36,9 @@ end
 --- directional lighting for the render pipeline.
 ---@class CelestialLightingSystem
 local CelestialLightingSystem = {}
+
+-- The rubble pockets' dust near the eye, handed to the fog each frame (reused).
+local pocketBlobs = {}
 
 -- The light of a star without a look (none to say what it is): the Sun's.
 local defaultStarColor = Vec3f(1.0, 0.88, 0.82)
@@ -84,12 +88,13 @@ function CelestialLightingSystem:update(starEntity)
     local light = color * (1.5 * dimming / math.sqrt(luminance))
     Renderer:setStarLight(light)
 
-    -- The local nebula and dust clouds nearest the eye, for the space fog's grid
-    local clouds = Config.render.spaceLight.nebulaClouds
-    local blobs = NebulaCloudSystem:blobsNear(eye, clouds.maxBlobs, clouds.maxDistance)
+    -- The local dust clouds round the eye, for the space fog
+    local spaceLight = Config.render.spaceLight
+    RenderCoreSystem:setDustClouds(NebulaCloudSystem:cloudsNear(eye, starPos, spaceLight.dustClouds.maxReaches))
     -- The asteroid fields' rubble pockets, in a haze of their own dust
-    require("Modules.CelestialObjects.Systems.AsteroidPockets").hazeBlobs(eye, blobs, clouds.maxBlobs, clouds.maxDistance)
-    RenderCoreSystem:setNebulaBlobs(blobs)
+    for i = #pocketBlobs, 1, -1 do pocketBlobs[i] = nil end
+    AsteroidPockets.hazeBlobs(eye, pocketBlobs, spaceLight.nebulaClouds.maxBlobs, spaceLight.nebulaClouds.maxDistance)
+    RenderCoreSystem:setNebulaBlobs(pocketBlobs)
     -- The rings and belts round the eye: the dust the rocks' shafts show in
     local shadows = Config.render.spaceLight.shadows
     RenderCoreSystem:setDustFields(AsteroidFieldSystem:dustFieldsNear(eye, 2, shadows.cascades[#shadows.cascades]))
