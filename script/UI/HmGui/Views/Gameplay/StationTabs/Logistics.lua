@@ -293,12 +293,11 @@ local function making(key)
 end
 
 --- How one item stands: a word or a reason, and its colour.
----@class LogisticsBufferRow
+---@class (exact) LogisticsBufferRow
 ---@field item ItemDefinition
 ---@field have number
 ---@field target number
 ---@field rate? number
----@field [string] unknown
 
 ---@param row LogisticsBufferRow a Logistics:buffers row
 ---@param runs integer|nil runs of it under way

@@ -143,14 +143,20 @@ local HOLO_BOX_H = 124
 local HOLO_SIZE  = 112
 local HOLO_BG    = E.color.glass
 
+---@type table<MeshWithMaterial[], Mesh[]>
+local holoMeshLists = setmetatable({}, { __mode = "k" })
+
+---@type { ship: HologramView, station: HologramView }
+local holoViews = {
+    ship = { view = "side", rim = { 0, 0, 0 }, fill = { 0, 0, 0 }, faceGain = 0.45, edgeGain = 0.72, edgeAngle = 40 },
+    station = { view = "quarter", rim = { 0, 0, 0 }, fill = { 0, 0, 0 }, faceGain = 0.40, edgeGain = 0.75, edgeAngle = 40 },
+}
+
 local Holo = {
-    views = {
-        ship = { view = "side", faceGain = 0.45, edgeGain = 0.72, edgeAngle = 40 },
-        station = { view = "quarter", faceGain = 0.40, edgeGain = 0.75, edgeAngle = 40 },
-    },
+    views = holoViews,
     turnRate = 2.0,
     flash = 0.30,
-    meshLists = setmetatable({}, { __mode = "k" }) --[[@as table<MeshWithMaterial[], Mesh[]>]],
+    meshLists = holoMeshLists,
     state = nil,
 }
 
@@ -240,11 +246,15 @@ end
 ---@param stale boolean
 ---@param s number
 local function drawTargetHologram(o, frame, read, ghost, stale, s)
-    local view = o.kind == "station" and Holo.views.station
-        or (o.kind == "ship" or o.kind == "wreck") and Holo.views.ship
+    ---@type HologramView|nil
+    local view
+    if o.kind == "station" then
+        view = Holo.views.station
+    elseif o.kind == "ship" or o.kind == "wreck" then
+        view = Holo.views.ship
+    end
     local meshes = view and meshesOf(o)
     if not view or not meshes then return end
-    ---@cast view HologramView
 
     local now = Engine and Engine.getTime and Engine:getTime() or 0
     local st = Holo.state

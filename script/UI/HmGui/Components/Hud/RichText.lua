@@ -79,7 +79,8 @@ end
 local function rebuild()
     ---@type {name: string, ref: RichRef}[]
     local list = {}
-    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    ---@type Meridian|nil
+    local g = rawget(_G, "Meridian")
     if g and g.galaxy then
         for _, s in ipairs(g.galaxy.systems) do add(list, s.name, "system", s.id) end
     end
@@ -144,7 +145,8 @@ end
 
 --- Make sure the index is current (cheap when nothing changed).
 function RichText.refresh()
-    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    ---@type Meridian|nil
+    local g = rawget(_G, "Meridian")
     local Polities = Loaded.get("Modules.NPC.Polities")
     local GalaxyEconomy = Loaded.get("Modules.Economy.Managers.GalaxyEconomy")
     local galaxy = g and g.galaxy or nil
@@ -327,7 +329,8 @@ end
 ---@param ref RichRef
 ---@return ContextMenuAction[]
 function RichText.actions(ref)
-    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    ---@type Meridian|nil
+    local g = rawget(_G, "Meridian")
     ---@type ContextMenuAction[]
     local out = {}
     if not g or not g.galaxy then return out end
@@ -365,7 +368,8 @@ function RichText.actions(ref)
             action(isHere and "Docked here" or "Approach and dock", function() g:dockAt(dock) end,
                 not isHere and not g.docked)
         elseif ref.systemId and ref.systemId ~= here then
-            local targetSystemId = ref.systemId --[[@as integer]]
+            local targetSystemId = ref.systemId
+            ---@cast targetSystemId -nil
             local s = g.galaxy.systems[targetSystemId]
             action("Set course to " .. (s and s.name or "its system"), function() course(targetSystemId) end)
         end

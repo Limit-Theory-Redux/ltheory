@@ -276,7 +276,7 @@ function StationTabs.fence(_station, W, H)
     ---@type { name: string, stars: integer, fine: number }[]
     local heatRows = {}
     local total = 0
-    for systemId in pairs(Wanted.heat --[[@as table<integer, number>]]) do
+    for systemId in pairs(Wanted.heat) do
         local fine = Wanted:fine(systemId)
         if fine > 0 then
             local s = g.galaxy and g.galaxy.systems[systemId]
@@ -309,7 +309,7 @@ function StationTabs.fence(_station, W, H)
         if button(string.format("BRIBE  ·  %s", StationFrame.credits(bribe)), { kind = "primary",
                 width = StationFrame.split(recW, 1)[1], height = 38, size = 12, enabled = PlayerWallet:has(bribe) }) then
             if PlayerWallet:remove(bribe, "Bribe") then
-                for systemId in pairs(Wanted.heat --[[@as table<integer, number>]]) do Wanted:clear(systemId) end
+                for systemId in pairs(Wanted.heat) do Wanted:clear(systemId) end
                 notify("Paid. Somewhere, records vanish: you are wanted nowhere.", true, "trade_buy")
             end
         end

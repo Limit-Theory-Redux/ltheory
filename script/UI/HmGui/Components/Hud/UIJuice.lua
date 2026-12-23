@@ -304,9 +304,9 @@ function UIJuice.renderGains(dt, s, winW, winH)
     local notePx = math.max(11, math.floor(12 * s + 0.5))
     local figurePx = math.max(14, math.floor(21 * s + 0.5))
     local labelPx = math.max(11, math.floor(13 * s + 0.5))
-    local noteFont = require("Render.Cache").Font("RobotoMedium", notePx) --[[@as Font]]
-    local figureFont = require("Render.Cache").Font("RobotoMedium", figurePx) --[[@as Font]]
-    local labelFont = require("Render.Cache").Font("Roboto", labelPx) --[[@as Font]]
+    local noteFont = require("Render.Cache").Font("RobotoMedium", notePx)
+    local figureFont = require("Render.Cache").Font("RobotoMedium", figurePx)
+    local labelFont = require("Render.Cache").Font("Roboto", labelPx)
     local stripe = math.max(2, math.floor(3 * s + 0.5))
     local pad = math.floor(16 * s + 0.5)
     local padY = math.floor(9 * s + 0.5)
@@ -460,8 +460,8 @@ function UIJuice.renderBanners(dt, s, winW)
 
     local kickPx = math.max(11, math.floor(12 * s + 0.5))
     local detPx = math.max(12, math.floor(13 * s + 0.5))
-    local kickFont = require("Render.Cache").Font("RobotoMedium", kickPx) --[[@as Font]]
-    local detFont = require("Render.Cache").Font("Roboto", detPx) --[[@as Font]]
+    local kickFont = require("Render.Cache").Font("RobotoMedium", kickPx)
+    local detFont = require("Render.Cache").Font("Roboto", detPx)
     local maxTextW = 560 * s
     local kickText = (b.count or 1) > 1 and string.format("%s  ×%d", b.kicker, b.count) or b.kicker
     local kw = kickFont:getSize(kickText).z

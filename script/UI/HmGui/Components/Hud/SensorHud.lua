@@ -348,14 +348,20 @@ end
 -- turns to show that relative to your ship; a station from the front right,
 -- a little from above. Its colour is its hull's (HologramStyle); a wreck's and
 -- a memory's are grey. One table: `render` is close to LuaJIT's upvalue limit.
+---@type table<MeshWithMaterial[], Mesh[]>
+local targetHoloMeshLists = setmetatable({}, { __mode = "k" })
+
+---@type { ship: HologramView, station: HologramView }
+local targetHoloViews = {
+    ship = { view = "side", rim = { 0, 0, 0 }, fill = { 0, 0, 0 }, faceGain = 0.45, edgeGain = 0.7, edgeAngle = 40 },
+    station = { view = "quarter", rim = { 0, 0, 0 }, fill = { 0, 0, 0 }, faceGain = 0.4, edgeGain = 0.75, edgeAngle = 40 },
+}
+
 local TargetHologram = {
-    views = {
-        ship = { view = "side", faceGain = 0.45, edgeGain = 0.7, edgeAngle = 40 },
-        station = { view = "quarter", faceGain = 0.4, edgeGain = 0.75, edgeAngle = 40 },
-    },
+    views = targetHoloViews,
     turnRate = 2, -- how quickly it turns to how it lies (and back), per second
     flash = 0.3,  -- a hit's flash, seconds
-    meshLists = setmetatable({}, { __mode = "k" }) --[[@as table<unknown, Mesh[]>]],
+    meshLists = targetHoloMeshLists,
 }
 
 --- The meshes of a sensor object's entity; nil when it has none (an object
@@ -454,11 +460,15 @@ end
 ---@param s number the HUD's scale
 ---@return boolean drawn
 function TargetHologram.draw(hud, o, frame, cx, cy, r, s, look)
-    local view = o.kind == "station" and TargetHologram.views.station
-        or (o.kind == "ship" or o.kind == "wreck") and TargetHologram.views.ship
+    ---@type HologramView|nil
+    local view
+    if o.kind == "station" then
+        view = TargetHologram.views.station
+    elseif o.kind == "ship" or o.kind == "wreck" then
+        view = TargetHologram.views.ship
+    end
     local meshes = view and TargetHologram.meshesOf(o)
     if not view or not meshes then return false end
-    ---@cast view HologramView
 
     local state = hud.targetHolo
     if not state or state.object ~= o then
@@ -798,7 +808,7 @@ local function new(_, args)
 
         ---@param size number
         ---@return Font
-        local function font(size) return require("Render.Cache").Font(FONT, math.max(FONT_MIN, math.floor(size * s + 0.5))) --[[@as Font]] end
+        local function font(size) return require("Render.Cache").Font(FONT, math.max(FONT_MIN, math.floor(size * s + 0.5))) end
 
         --- Text with a dark halo, its baseline at y; align "left", "right" or "center".
         ---@param str string
@@ -1078,7 +1088,8 @@ local function new(_, args)
                     -- sensed (a lost one only as the target's ghost); planets and stars only as the target
                     local sensed = c.world and (r.tier >= 1 or c.ghost or threat) and (isTarget or not c.ghost)
                     if sensed and c.world and (isTarget or (o.kind ~= "planet" and o.kind ~= "star")) then
-                        local world = c.world --[[@as { x: number, y: number, z: number }]]
+                        local world = c.world
+                        ---@cast world -nil
                         local dx, dy, dz = world.x - camPos.x, world.y - camPos.y, world.z - camPos.z
                         local depth = dx * fwd.x + dy * fwd.y + dz * fwd.z
                         local side = dx * rgt.x + dy * rgt.y + dz * rgt.z

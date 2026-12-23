@@ -28,7 +28,9 @@ local minDistance = 50 -- pixel
 
 ---@type KeyboardButton[]
 local KEYBOARD_BUTTONS = {}
-for _, value in pairs(KeyboardButton --[[@as table<string, KeyboardButton>]]) do
+---@type table<string, KeyboardButton>
+local keyboardButtons = KeyboardButton
+for _, value in pairs(keyboardButtons) do
     if type(value) == "number" then
         KEYBOARD_BUTTONS[#KEYBOARD_BUTTONS + 1] = value
     end
@@ -140,8 +142,7 @@ BackgroundView:addContent(UIComponent.MenuScreen {
                 UIComponent.MenuRaw {
                     x = 1200, y = 480, w = 720, h = 165,
                     fn = function(_ctx)
-                        local currentDate = os.date("%B %d %Y")
-                        ---@cast currentDate string
+                        local currentDate = tostring(os.date("%B %d %Y"))
                         Gui:beginVerticalContainer()
                         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
                         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)

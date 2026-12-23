@@ -20,6 +20,7 @@ TextView.focusedAt = -math.huge
 TextView.__index = TextView
 
 ---@class (exact) UIComponentTextView: UIComponent
+---@field state UIComponentState
 ---@field render fun(self: UIComponentTextView) renders the text
 
 ---@class (exact) UIComponentTextViewConstructor
@@ -205,7 +206,7 @@ local function buildTextData(args)
         local section_text = ""
         for _, section in ipairs(text) do
             if type(section) == "table" then
-                local part = section[1] --[[@as string|nil]]
+                local part = section[1]
                 if type(part) == "string" and section[2] then
                     table.insert(sections, {
                         startPos = #section_text,

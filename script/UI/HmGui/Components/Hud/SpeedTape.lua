@@ -49,21 +49,52 @@ local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 ---@field atMax Color
 ---@field boost Color
 ---@field travel Color
+---@field textTint number
 ---@field glow { atMax: number, boost: number, travel: number }
 
----@class SpeedTapeStyle
+---@class (exact) SpeedTapeTagGlowPatch
+---@field atMax? number
+---@field boost? number
+---@field travel? number
+
+---@class (exact) SpeedTapeTagStylePatch
+---@field stopped? Color
+---@field slow? Color
+---@field atMax? Color
+---@field boost? Color
+---@field travel? Color
+---@field textTint? number
+---@field glow? SpeedTapeTagGlowPatch
+
+---@class (exact) SpeedTapeStylePatch
+---@field normal? Color
+---@field boost? Color
+---@field travel? Color
+---@field cap? Color
+---@field travelCoreBrightness? number
+---@field boostLabelAlpha? number
+---@field travelLabelAlpha? number
+---@field major? Color
+---@field minor? Color
+---@field tag? SpeedTapeTagStylePatch
+---@field looks? table<string, table<string, number>>
+
+---@class (exact) SpeedTapeStyle
 ---@field normal Color
 ---@field boost Color
 ---@field travel Color
----@field major Color
----@field minor Color
+---@field cap Color
+---@field travelCoreBrightness number
+---@field boostLabelAlpha number
+---@field travelLabelAlpha number
+---@field major? Color
+---@field minor? Color
 ---@field tag SpeedTapeTagStyle
 ---@field looks table<string, table<string, number>>
----@field [string] unknown
 
 ---@class (exact) UIComponentSpeedTape: UIComponent
 ---@field state UIComponentState
----@field style table<string, unknown>|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
+---@field style SpeedTapeStylePatch|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
 ---@field update fun(self: UIComponentSpeedTape, input: SpeedTapeInput, dt: number|nil) takes this frame's values; dt nil = no blending
 ---@field render fun(self: UIComponentSpeedTape) renders the tape
 
@@ -71,7 +102,7 @@ local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 ---@field visible? boolean|(fun(): boolean)
 ---@field centre? (fun(): number, number) the reticle's screen position; default the window's centre
 ---@field scale? number|(fun(): number) sizes relative to 1080p; default window height / 1080
----@field style? table<string, unknown> this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
+---@field style? SpeedTapeStylePatch this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
 
 -- Geometry, in pixels at 1080p.
 local RADIUS = 408           -- the arc around the reticle (0.38 x the screen height)
@@ -113,6 +144,7 @@ local TRAVEL_TOP_BLEND_TIME = 0.5 -- seconds; the travel part rescales smoothly 
 --- nebulae and stars; its core line is drawn again on top in `tapeCore`,
 --- which covers what's behind (`shade = 1`), so the scale stays recognizable
 --- there without a dark halo.
+---@type SpeedTapeStyle
 local STYLE = {
     -- The scale (diegetic hologram blue/cyan/pale from HologramStyle).
     normal = E.rgb(HologramStyle.color.hud),    -- 0 to max speed, and the ticks at its quarters
@@ -262,9 +294,9 @@ local function new(_, args)
     local function currentStyle()
         local shared = UIComponent.SpeedTape.style
         if shared ~= STYLE then
-            return merged(merged(STYLE, shared), tape.style) --[[@as SpeedTapeStyle]]
+            return merged(merged(STYLE, shared), tape.style)
         end
-        return merged(shared, tape.style) --[[@as SpeedTapeStyle]]
+        return merged(shared, tape.style)
     end
 
     --- (Re)defines this tape's looks from the style at this scale, each only

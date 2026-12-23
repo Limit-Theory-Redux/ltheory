@@ -32,7 +32,29 @@ local C = require("UI.HmGui.Styles.EdgeStyle").color
 --
 -- Every argument may also be a function returning the value (read every frame).
 
+---@class (exact) UIComponentShapeState
+---@field visible fun(): boolean
+---@field size fun(): number|{ [1]: number, [2]: number }
+---@field color fun(): Color
+---@field glow fun(): boolean
+---@field align fun(): UIAlign
+---@field margin? fun(): { [1]: number, [2]: number }
+---@field fade? fun(): UIComponentShapeFade
+---@field thickness fun(): number
+---@field start fun(): number
+---@field sweep fun(): number
+---@field points fun(): number[]
+---@field from fun(): { [1]: number, [2]: number }
+---@field to fun(): { [1]: number, [2]: number }
+---@field look? fun(): string
+---@field lookParams? fun(): table<string, number>
+---@field dash? fun(): { [1]: number, [2]: number, [3]: number|nil }
+---@field roundCaps? fun(): boolean
+---@field cornerRadius? fun(): number
+---@field strokeFade? fun(): UIComponentStrokeFade
+
 ---@class (exact) UIComponentShape: UIComponent
+---@field state UIComponentShapeState
 ---@field render fun(self: UIComponentShape) renders the shape
 
 ---@class (exact) UIComponentShapeFade
@@ -86,34 +108,53 @@ local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@alias UIComponentAnyShapeConstructor UIComponentShapeConstructor|UIComponentRoundShapeConstructor|UIComponentBandConstructor|UIComponentWedgeConstructor|UIComponentTriangleConstructor|UIComponentLineConstructor|UIComponentArcConstructor
 
+---@generic T
+---@param v T|(fun(): T)
+---@return fun(): T
+local function get(v)
+    return function()
+        if type(v) == "function" then return v() end
+        return v
+    end
+end
+
+---@generic T
+---@param v T|(fun(): T)|nil
+---@return (fun(): T)|nil
+local function opt(v)
+    if v == nil then return nil end
+    return get(v)
+end
+
 ---@param args UIComponentAnyShapeConstructor|nil
----@param draw fun(state: UIComponentState, color: Color, glow: boolean)
+---@param draw fun(state: UIComponentShapeState, color: Color, glow: boolean)
 ---@return UIComponentShape|nil
 local function newShape(args, draw)
     if not args then
         return
     end
 
-    local state = UICore.ComponentState {
-        visible = args.visible,
-        size = args.size or 20,
-        color = args.color or C.white,
-        glow = args.glow or false,
-        align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
-        margin = args.margin,
-        fade = args.fade,
-        thickness = args.thickness or 1,
-        start = args.start or 0,
-        sweep = args.sweep or 360,
-        points = args.points or { 0.5, 0, 1, 1, 0, 1 },
-        from = args.from or { 0, 0.5 },
-        to = args.to or { 1, 0.5 },
-        look = args.look,
-        lookParams = args.lookParams,
-        dash = args.dash,
-        roundCaps = args.roundCaps,
-        cornerRadius = args.cornerRadius,
-        strokeFade = args.strokeFade,
+    ---@type UIComponentShapeState
+    local state = {
+        visible = get(args.visible == nil and true or args.visible),
+        size = get(args.size or 20),
+        color = get(args.color or C.white),
+        glow = get(args.glow or false),
+        align = get(args.align or { AlignHorizontal.Default, AlignVertical.Default }),
+        margin = opt(args.margin),
+        fade = opt(args.fade),
+        thickness = get(args.thickness or 1),
+        start = get(args.start or 0),
+        sweep = get(args.sweep or 360),
+        points = get(args.points or { 0.5, 0, 1, 1, 0, 1 }),
+        from = get(args.from or { 0, 0.5 }),
+        to = get(args.to or { 1, 0.5 }),
+        look = opt(args.look),
+        lookParams = opt(args.lookParams),
+        dash = opt(args.dash),
+        roundCaps = opt(args.roundCaps),
+        cornerRadius = opt(args.cornerRadius),
+        strokeFade = opt(args.strokeFade),
     }
 
     ---@param self UIComponentShape
@@ -122,14 +163,13 @@ local function newShape(args, draw)
             return
         end
 
-        draw(self.state, self.state.color() --[[@as Color]], self.state.glow() == true)
+        draw(self.state, self.state.color(), self.state.glow() == true)
 
         local size = self.state.size()
         if type(size) == "table" then
             Gui:setFixedSize(size[1], size[2])
         else
-            local s = size --[[@as number]]
-            Gui:setFixedSize(s, s)
+            Gui:setFixedSize(size, size)
         end
 
         local align = self.state.align()
@@ -180,8 +220,8 @@ local function newShape(args, draw)
     return shape
 end
 
----@param draw fun(state: UIComponentState, color: Color, glow: boolean) draws the shape
----@return fun(args: table<string, unknown>): UIComponentShape|nil
+---@param draw fun(state: UIComponentShapeState, color: Color, glow: boolean) draws the shape
+---@return fun(args: UIComponentAnyShapeConstructor|nil): UIComponentShape|nil
 local function component(draw)
     return function(args) return newShape(args, draw) end
 end

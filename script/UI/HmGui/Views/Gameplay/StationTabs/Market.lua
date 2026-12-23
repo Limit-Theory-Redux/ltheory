@@ -794,7 +794,7 @@ function StationTabs.market(station, W, H)
         used, last = used + h, i
         local header = line.header
         if header then
-            local collapsed = st.collapsed --[[@as table<string, boolean>]]
+            local collapsed = st.collapsed
             local folded = collapsed[header]
             local keyed, enter = StationFrame.navSlot()
             Gui:beginStackContainer()

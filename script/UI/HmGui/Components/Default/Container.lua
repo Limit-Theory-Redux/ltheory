@@ -7,7 +7,7 @@ local Container = setmetatable({}, ComponentFactory.meta)
 Container.__index = Container
 
 ---@class (exact) UIComponent
----@field state? UIComponentState the component's constructor arguments as getters (a few components, such as Spacer, have none)
+---@field state? UIComponentState|UIComponentTextState|UIComponentToolTipState|UIComponentShapeState the component's constructor arguments as getters (a few components, such as Spacer, have none)
 ---@field render fun(self: UIComponent)
 
 ---@class (exact) UIComponentContainer: UIComponent

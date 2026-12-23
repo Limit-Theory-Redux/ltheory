@@ -158,7 +158,8 @@ local function itemsTab(game)
             end
         end)
     end
-    local list = (DebugMenu.group and g.byGroup[DebugMenu.group] or {}) --[[@as ItemDefinition[] ]]
+    ---@type ItemDefinition[]
+    local list = DebugMenu.group and g.byGroup[DebugMenu.group] or {}
     local pages = math.max(1, math.ceil(#list / PAGE))
     DebugMenu.page = math.max(1, math.min(DebugMenu.page, pages))
     local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")

@@ -78,7 +78,7 @@ local function touch(key, value)
         s = { v = value, seen = now, born = now, last = value, lit = -1 }
         states[key] = s
     end
-    ---@cast s MotionState
+    ---@cast s -nil
     s.seen = now
     return s, fresh
 end

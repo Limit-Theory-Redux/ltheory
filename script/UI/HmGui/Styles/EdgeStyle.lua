@@ -122,8 +122,13 @@ end
 ---@param size number|string
 ---@return number
 local function resolveDesignPx(size)
-    local base = type(size) == "string" and (EdgeStyle.type[size] or EdgeStyle.type.body) or size
-    ---@cast base number
+    ---@type number
+    local base
+    if type(size) == "string" then
+        base = EdgeStyle.type[size] or EdgeStyle.type.body
+    else
+        base = size
+    end
     return math.max(EdgeStyle.MIN_DESIGN_PX, base)
 end
 

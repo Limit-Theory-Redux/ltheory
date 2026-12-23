@@ -42,7 +42,9 @@ end
 
 ---@type KeyboardButton[]
 local KEYBOARD_BUTTONS = {}
-for _, value in pairs(KeyboardButton --[[@as table<string, KeyboardButton>]]) do
+---@type table<string, KeyboardButton>
+local keyboardButtons = KeyboardButton
+for _, value in pairs(keyboardButtons) do
     if type(value) == "number" then
         KEYBOARD_BUTTONS[#KEYBOARD_BUTTONS + 1] = value
     end
@@ -59,7 +61,9 @@ local MOUSE_BUTTONS = {
 
 ---@type GamepadButton[]
 local GAMEPAD_BUTTONS = {}
-for _, value in pairs(GamepadButton --[[@as table<string, GamepadButton>]]) do
+---@type table<string, GamepadButton>
+local gamepadButtons = GamepadButton
+for _, value in pairs(gamepadButtons) do
     if type(value) == "number" then
         GAMEPAD_BUTTONS[#GAMEPAD_BUTTONS + 1] = value
     end

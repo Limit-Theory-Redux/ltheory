@@ -57,7 +57,7 @@ MainView:addContent(UIComponent.MenuScreen {
                     x = 32, y = 84, w = 268, h = 68,
                     fn = function()
                         -- The wordmark (Title.lua), the sidebar's width
-                        Gui:image(Cache.Texture("ui/meridian_wordmark", true) --[[@as Tex2D]])
+                        Gui:image(Cache.Texture("ui/meridian_wordmark", true))
                         Gui:setFixedSize(268, math.floor(268 * 674 / 4096))
                     end
                 },

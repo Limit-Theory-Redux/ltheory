@@ -119,7 +119,8 @@ function ProgressBar.new(_, args)
         local minValue = self.state.minValue() or 0
         ---@type number
         local maxValue = self.state.maxValue() or 100
-        local outerValue = self.state.currentValue() --[[@as number]]
+        local outerValue = self.state.currentValue()
+        ---@cast outerValue -boolean
 
         -- create internal representation
         local internalValue = (outerValue - minValue) / (maxValue - minValue) * 100

@@ -1,8 +1,8 @@
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
-local value, makeToolTip, widget, isEnabled, checkHover, fieldBorder =
-    Common.value, Common.makeToolTip, Common.widget, Common.isEnabled, Common.hover, Common.fieldBorder
+local makeToolTip, widget, isEnabled, checkHover, fieldBorder =
+    Common.makeToolTip, Common.widget, Common.isEnabled, Common.hover, Common.fieldBorder
 
 ---A dropdown: the choice in a field, a dark box with a white triangle at its
 ---right end, and the list below it when open. Only one dropdown's list is open
@@ -71,7 +71,7 @@ local function newDropdown(_, args)
 
     return widget(function(self, ctx)
         local enabled = isEnabled(args.enabled)
-        local selections = (value(args.selections) or {}) --[[@as string[] ]]
+        local selections = Common.strings(args.selections) or {}
         local index = args.getIndex()
         local w = args.w
         local open = openDropdown == self

@@ -160,7 +160,8 @@ end
 ---@return (number|false)[]|nil samples, string|nil station name
 local function priceSeries(itemId)
     local PriceHistory = require("Modules.Economy.Managers.PriceHistory")
-    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    ---@type Meridian|nil
+    local g = rawget(_G, "Meridian")
     if g and g.docked and g.docked.key then
         local s = PriceHistory:get(g.docked.key, itemId)
         if s then return s, g.docked.label end
@@ -275,7 +276,8 @@ end
 ---@param ref RichRef
 ---@param width number
 local function shipBody(ref, width)
-    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    ---@type Meridian|nil
+    local g = rawget(_G, "Meridian")
     local entity = ref.entity
     local record = entity and g and g.npcs and g.npcs:recordOf(entity) or nil
     if not g or not record then

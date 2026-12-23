@@ -56,18 +56,39 @@ function Common.fieldBorder(enabled, active, hover)
 end
 
 ---Read a value that may be given as a function.
----@overload fun(v: string|(fun(...): string), ...: unknown): string
----@overload fun(v: integer|(fun(...): integer|nil)|nil, ...: unknown): integer|nil
----@overload fun(v: string[]|(fun(...): string[]), ...: unknown): string[]
----@overload fun(v: Color|(fun(...): Color)|nil, ...: unknown): Color|nil
----@overload fun(v: MenuChild[]|(fun(...): MenuChild[])|nil, ...: unknown): MenuChild[]|nil
----@generic T, A
----@param v T|(fun(...: A): T)
----@param ... A
+---@generic T
+---@param v T|(fun(): T)
 ---@return T
-function Common.value(v, ...)
+function Common.value(v)
     if type(v) == "function" then
-        return v(...)
+        return v()
+    end
+    return v
+end
+
+---@param v string|(fun(): string)
+---@return string
+function Common.string(v)
+    if type(v) == "function" then
+        return v()
+    end
+    return v
+end
+
+---@param v string[]|(fun(): string[])|nil
+---@return string[]|nil
+function Common.strings(v)
+    if type(v) == "function" then
+        return v()
+    end
+    return v
+end
+
+---@param v Color|(fun(): Color)|nil
+---@return Color|nil
+function Common.color(v)
+    if type(v) == "function" then
+        return v()
     end
     return v
 end
@@ -79,16 +100,25 @@ function Common.makeToolTip(text)
     if not text then
         return nil
     end
-    return UIComponent.ToolTip { text = function() return Common.value(text) --[[@as string]] end }
+    return UIComponent.ToolTip { text = function() return Common.string(text) end }
 end
 
 ---@alias MenuChild MenuWidget|(fun(): MenuWidget|nil)
+
+---@param v MenuChild[]|(fun(): MenuChild[])|nil
+---@return MenuChild[]|nil
+function Common.children(v)
+    if type(v) == "function" then
+        return v()
+    end
+    return v
+end
 
 ---Render children that are given as a list, or as a function returning one.
 ---@param children MenuChild[]|(fun(): MenuChild[])|nil
 ---@param ctx MenuContext
 function Common.renderChildren(children, ctx)
-    local list = (Common.value(children) or {}) --[[@as MenuChild[] ]]
+    local list = Common.children(children) or {}
     for _, entry in ipairs(list) do
         ---@type MenuWidget|nil
         local child

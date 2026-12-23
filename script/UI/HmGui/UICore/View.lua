@@ -33,12 +33,13 @@ View.__index = View
 ---@param contents table<integer, UIComponent|(fun(): UIComponent)>
 function View.renderContents(contents)
     for _, entry in ipairs(contents) do
-        local component = entry
+        ---@type UIComponent
+        local component
         if type(entry) == "function" then
-            ---@cast entry fun(): UIComponent
             component = entry() -- dynamic components
+        else
+            component = entry
         end
-        ---@cast component UIComponent
         local state = component.state
         if not (state and state.visible and not state.visible()) then
             component:render()

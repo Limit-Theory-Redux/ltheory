@@ -278,7 +278,7 @@ function StatusPanel.render()
 
     -- The system's contest: a thin bar of its shares, the player's brightest
     local Polities = require("Modules.NPC.Polities")
-    local shares = Polities:sharesOf(game.currentSystemId or 1) --[[@as { id: string, share: number }[] ]]
+    local shares = Polities:sharesOf(game.currentSystemId or 1)
     if #shares > 0 then
         local barW = 220
         ---@type number

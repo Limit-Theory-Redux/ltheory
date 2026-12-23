@@ -45,26 +45,11 @@ local clock = TimeStamp.Now()
 ---@param classKey string|nil
 ---@return Tex2D
 local function icon(classKey)
-    return Cache.Texture("ui/weapon_" .. (classKey or "gun"), true) --[[@as Tex2D]]
+    return Cache.Texture("ui/weapon_" .. (classKey or "gun"), true)
 end
 
----@class WeaponMountHudInfo
----@field mountId? string
----@field name? string
----@field state? string
----@field glow? number
----@field progress? number
----@field enabled? boolean
----@field firing? boolean
----@field lockTag? string|nil
----@field rangeBand? string|nil
----@field classKey? string|nil
----@field group? integer
----@field hitPct? integer|nil
----@field [string] unknown
-
 --- The guns to show now, or nil (none, or no flight HUD).
----@return WeaponMountHudInfo[]|nil
+---@return WeaponMountStatus[]|nil
 function WeaponsPanel.mounts()
     local game = Meridian
     if not (game and game.playerShip and game.weaponMounts) then return nil end
@@ -73,7 +58,7 @@ function WeaponsPanel.mounts()
 end
 
 --- Floating tooltip for a hovered weapon dial, clamped to viewport bounds.
----@param info WeaponMountHudInfo
+---@param info WeaponMountStatus
 ---@param gIdx integer
 ---@param disabled boolean
 ---@param arcCol Color
@@ -127,7 +112,7 @@ end
 --- One circular weapon dial (`size` x `size` HUD pixels) with a clockwise
 --- filling radial cycle arc (`0 -> 360 deg`). Left-click toggles the dial's
 --- weapon group on/off; right-click cycles its group assignment (1 -> 2 -> 3).
----@param info WeaponMountHudInfo a Meridian:weaponMounts entry
+---@param info WeaponMountStatus a Meridian:weaponMounts entry
 ---@param size number|nil outer slot size (defaults to WeaponsPanel.SIZE)
 ---@return boolean over
 function WeaponsPanel.drawSlot(info, size)

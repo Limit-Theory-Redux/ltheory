@@ -305,7 +305,7 @@ function StationTabs.industry(station, W, H)
             { qtyW, "ON HAND", RIGHT },
             { actW, "ACTION", RIGHT },
         })
-        local programs = DataResearch.list(key) --[[@as { have: integer, def: ItemDefinition, program: { item: string, cost: integer, bpcRuns: integer[], rareModChance: number, label: string, desc: string, revealLead: string, xp: number, summary: string } }[] ]]
+        local programs = DataResearch.list(key)
         local rowH = 48
         local vis = math.max(3, math.floor((H - 180) / (rowH + 1)))
         local first, last = StationFrame.list("indResearch", #programs, vis, rowH + 1)
@@ -320,7 +320,7 @@ function StationTabs.industry(station, W, H)
                 Gui:beginVerticalContainer()
                 Gui:setFixedWidth(px(nameW))
                 txt(string.format("%s  (uses %d)", row.def.displayName, row.program.cost), F.BODY_SEMI, 14, canRun and C.TEXT or C.DIM)
-                txt(row.program.summary, F.BODY, StationFrame.type.caption, C.SUB)
+                txt(row.program.summary or "", F.BODY, StationFrame.type.caption, C.SUB)
                 Gui:endContainer()
                 cell(qtyW, tostring(row.have), F.MONO, 14, canRun and C.GAIN or C.DIM, RIGHT)
                 Gui:beginHorizontalContainer()
@@ -720,7 +720,7 @@ function StationTabs.industry(station, W, H)
 
         -- Material checklist (hangar + docked ship hold)
         local hold = PlayerCargo:get()
-        local runs = math.max(1, (st.runs or 1) --[[@as integer]])
+        local runs = math.max(1, st.runs or 1)
         ---@type { item: ItemDefinition, short: integer }[]
         local missingItems = {}
         local totalMissingCost = 0

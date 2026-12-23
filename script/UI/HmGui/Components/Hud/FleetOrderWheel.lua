@@ -108,7 +108,7 @@ local function combatUnitsInSystem(game)
     local out = {}
     for _, u in ipairs(units) do
         if PlayerForces.isCombat(u.kind) then
-            local rec = game.forceRecords and game.forceRecords[u.id] --[[@as NpcRecord|nil]]
+            local rec = game.forceRecords and game.forceRecords[u.id]
             if not rec or (not rec.dead and not rec.removed) then
                 out[#out + 1] = { unit = u, record = rec }
             end

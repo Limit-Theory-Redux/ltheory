@@ -144,8 +144,14 @@ function ContextMenu.render()
         return
     end
     local m = menu
-    local actions = type(m.build) == "function" and m.build() or m.build
-    ---@cast actions ContextMenuAction[]
+    local build = m.build
+    ---@type ContextMenuAction[]
+    local actions
+    if type(build) == "function" then
+        actions = build()
+    else
+        actions = build
+    end
     if m.info then
         local withInfo = { require("UI.HmGui.Views.Gameplay.ShowInfo").action(m.info) }
         for _, a in ipairs(actions) do withInfo[#withInfo + 1] = a end

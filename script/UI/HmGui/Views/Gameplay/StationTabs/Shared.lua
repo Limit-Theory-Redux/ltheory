@@ -64,25 +64,79 @@ local Shared = {
 ---@type StationFittingState
 local fitting = { saved = false, presetName = "", history = {} }
 
+---@class (exact) StationStorageState
+---@field where? string
+---@field itemId? integer
+---@field qty? integer
+---@field filter string
+
+---@class (exact) StationMarketState
+---@field itemId? integer
+---@field side string
+---@field qty integer
+---@field price? integer
+---@field filter string
+---@field view string
+---@field kinds table<string, boolean>
+---@field collapsed table<string, boolean>
+---@field shoppingOnly boolean
+---@field topSection? string
+---@field onlyHere? boolean
+
+---@class (exact) StationBountyState
+---@field index integer
+
+---@class (exact) StationContractsState
+---@field index integer
+
+---@class (exact) StationCartographicsState
+---@field index integer
+---@field offerIndex integer
+---@field filter string
+---@field focus string
+
+---@class (exact) StationIndustryState
+---@field mode string
+---@field filter string
+---@field recipeId? integer|string
+---@field runs integer
+---@field buildableOnly? boolean
+---@field buildListOnly? boolean
+
+---@class (exact) StationCrewState
+---@field scope string
+---@field selectedUnitId? integer
+
+---@class (exact) StationTabState
+---@field storage StationStorageState
+---@field market StationMarketState
+---@field fitting StationFittingState
+---@field bounty StationBountyState
+---@field contracts StationContractsState
+---@field cartographics StationCartographicsState
+---@field industry StationIndustryState
+---@field crew StationCrewState
+
 -- What each tab has picked, kept while the screen is open
+---@type StationTabState
 Shared.state = {
     storage = {
-        where = nil --[[@as string|nil]],
-        itemId = nil --[[@as integer|nil]],
-        qty = nil --[[@as integer|nil]],
+        where = nil,
+        itemId = nil,
+        qty = nil,
         filter = "all",
     },
     market = {
-        itemId = nil --[[@as integer|nil]],
+        itemId = nil,
         side = "buy",
         qty = 1,
-        price = nil --[[@as number|nil]],
+        price = nil,
         filter = "all",
         view = "book",
-        kinds = {} --[[@as table<string, boolean>]],
-        collapsed = {} --[[@as table<string, boolean>]],
+        kinds = {},
+        collapsed = {},
         shoppingOnly = false,
-        topSection = nil --[[@as string|nil]],
+        topSection = nil,
     },
     fitting = fitting,
     bounty = { index = 1 },
@@ -91,12 +145,12 @@ Shared.state = {
     industry = {
         mode = "manufacture",
         filter = "all",
-        recipeId = nil --[[@as string|nil]],
+        recipeId = nil,
         runs = 1,
     },
     crew = {
         scope = "here",
-        selectedUnitId = nil --[[@as string|nil]],
+        selectedUnitId = nil,
     },
 }
 

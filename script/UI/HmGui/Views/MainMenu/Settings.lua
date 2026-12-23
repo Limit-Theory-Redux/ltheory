@@ -137,17 +137,21 @@ local function dropdownRow(labelRight, y, width, label, dropdownArgs)
     }
 end
 
+---@alias MenuWidgetList MenuWidget[]
+
 ---One list of widgets from rows (each a widget or a list of widgets).
----@param rows (MenuWidget|MenuWidget[])[]
+---@param rows (MenuWidget|MenuWidgetList)[]
 ---@return MenuWidget[]
 local function flatten(rows)
     ---@type MenuWidget[]
     local list = {}
     for _, row in ipairs(rows) do
         if row.render then
-            list[#list + 1] = row --[[@as MenuWidget]]
+            ---@cast row -MenuWidgetList
+            list[#list + 1] = row
         else
-            for _, w in ipairs(row --[[@as MenuWidget[] ]]) do list[#list + 1] = w end
+            ---@cast row -MenuWidget
+            for _, w in ipairs(row) do list[#list + 1] = w end
         end
     end
     return list

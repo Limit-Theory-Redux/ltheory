@@ -72,20 +72,23 @@ end
 ---@return Color
 local function resolveEntryColor(c)
     if not c then return C.text end
-    local tc = type(c)
-    if tc == "userdata" then
-        return c --[[@as Color]]
+    if type(c) == "table" then
+        return Color.from(c, 1.0)
     end
-    if tc == "cdata" then
+    if type(c) == "cdata" then
         if colorCType == nil then
+            ---@type boolean, ffi.ctype*
             local ok, ct = pcall(ffi.typeof, "Color")
-            colorCType = ok and (ct --[[@as ffi.ctype*]]) or false
+            colorCType = ok and ct or false
         end
         if colorCType and ffi.istype(colorCType, c) then
-            return c --[[@as Color]]
+            ---@cast c -Vec3f, -Vec4f
+            return c
         end
+        return Color.from(c, 1.0)
     end
-    return Color.from(c, 1.0)
+    ---@cast c -Vec3f, -Vec4f
+    return c
 end
 
 --- Flatten `messageLog` into display lines: each message's names picked

@@ -144,12 +144,16 @@ function ScrollBar.draw(width, height, frac, shown, bright, hover, across)
     Gui:setFixedSize(width, height)
     Gui:setAlignment(across and AlignHorizontal.Left or AlignHorizontal.Right,
         across and AlignVertical.Bottom or AlignVertical.Top)
-    Gui:setBackgroundColor((hover and TRACK_HOVER or TRACK) --[[@as Color]])
+    local trackColor = hover and TRACK_HOVER or TRACK
+    ---@cast trackColor -nil
+    Gui:setBackgroundColor(trackColor)
     Gui:beginStackContainer()
     Gui:setFixedSize(across and thumb or width, across and height or thumb)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setMarginEx(across and top or 0, across and 0 or top, 0, 0)
-    Gui:setBackgroundColor((bright and THUMB_HELD or (hover and THUMB_HOVER or THUMB)) --[[@as Color]])
+    local thumbColor = bright and THUMB_HELD or (hover and THUMB_HOVER or THUMB)
+    ---@cast thumbColor -nil
+    Gui:setBackgroundColor(thumbColor)
     Gui:endContainer()
     Gui:endContainer()
 end

@@ -98,7 +98,8 @@ local function textToSeed(text)
         return nil
     end
     if text:match("^%d+$") then
-        local seed = 0ULL --[[@as integer]]
+        ---@type integer
+        local seed = 0ULL
         for i = 1, #text do
             local digit = (text:byte(i) or 48) - 48
             if seed > (MAX_SEED - digit) / 10ULL then

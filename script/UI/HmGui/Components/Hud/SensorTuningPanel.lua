@@ -178,7 +178,7 @@ local function new(_, args)
         ---@param align? string
         ---@param bold? boolean
         local function text(str, x, y, size, c, alpha, align, bold)
-            local font = require("Render.Cache").Font(bold and FONT_BOLD or FONT, math.max(11, math.floor(size * s + 0.5))) --[[@as Font]]
+            local font = require("Render.Cache").Font(bold and FONT_BOLD or FONT, math.max(11, math.floor(size * s + 0.5)))
             local w, h = 440 * s, size * 1.6 * s
             local left = X(x)
             if align == "right" then left = left - w elseif align == "center" then left = left - w / 2 end
@@ -320,7 +320,7 @@ local function new(_, args)
                 rect(value and STYLE.cyan or STYLE.dim, value and 0.8 or 0.6, COL.bar, y - 6, 26, 12)
                 circle(STYLE.back, 1, COL.bar + (value and 19 or 7), y, 4)
             else
-                ---@cast value number
+                ---@cast value -boolean
                 rect(selected and STYLE.amber or STYLE.hud, selected and 0.25 or 0.15, COL.bar, y - DIAL_H / 2, COL.dialW, DIAL_H)
                 for _, key in ipairs(SensorModel.hullOrder) do
                     local tx = COL.bar + SensorTuning.position(spec, SensorModel.hulls[key][spec.key]) * COL.dialW

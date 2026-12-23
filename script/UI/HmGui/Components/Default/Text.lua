@@ -50,7 +50,27 @@ function Text.addOutlined(text, font, size, color, glow)
     end
 end
 
+---@class (exact) UIComponentTextState
+---@field visible fun(): boolean
+---@field font fun(): string
+---@field size fun(): number
+---@field padding fun(): { [1]: number, [2]: number }
+---@field margin fun(): { [1]: number, [2]: number }
+---@field color fun(): Color
+---@field text fun(): string
+---@field width? fun(): number
+---@field height? fun(): number
+---@field widthInLayout? fun(): number
+---@field heightInLayout? fun(): number
+---@field align fun(): UIAlign
+---@field outline fun(): boolean|"halo"|"outline"
+---@field outlineColor fun(): Color
+---@field haloColor fun(): Color
+---@field wrap? fun(): number
+---@field textAlign? fun(): AlignHorizontal
+
 ---@class (exact) UIComponentText: UIComponent
+---@field state UIComponentTextState
 ---@field render fun(self: UIComponentText) renders the text
 
 ---@class (exact) UIComponentTextConstructor
@@ -72,30 +92,49 @@ end
 ---@field wrap? number|(fun(): number) break the text into lines no wider than this (pixels), between words; a "\n" in the text always starts a new line
 ---@field textAlign? AlignHorizontal|(fun(): AlignHorizontal) where each line sits: Left, Right or centred (the default)
 
+---@generic T
+---@param v T|(fun(): T)
+---@return fun(): T
+local function get(v)
+    return function()
+        if type(v) == "function" then return v() end
+        return v
+    end
+end
+
+---@generic T
+---@param v T|(fun(): T)|nil
+---@return (fun(): T)|nil
+local function opt(v)
+    if v == nil then return nil end
+    return get(v)
+end
+
 ---returns a text object
 ---@param args UIComponentTextConstructor
 ---@return UIComponentText
 function Text.new(_, args)
     assert(args, "Text needs its arguments")
 
-    local state = UICore.ComponentState {
-        visible = args.visible,
-        font = args.font or "RobotoMedium",
-        size = args.size or 14,
-        padding = args.padding or { 0, 0 },
-        margin = args.margin or { 0, 0 },
-        color = args.color or C.text,
-        text = args.text or "undefined text",
-        width = args.width,
-        height = args.height,
-        widthInLayout = args.widthInLayout,
-        heightInLayout = args.heightInLayout,
-        align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
-        outline = args.outline or false,
-        outlineColor = args.outlineColor or BLACK,
-        haloColor = args.haloColor or BLACK,
-        wrap = args.wrap,
-        textAlign = args.textAlign
+    ---@type UIComponentTextState
+    local state = {
+        visible = get(args.visible == nil and true or args.visible),
+        font = get(args.font or "RobotoMedium"),
+        size = get(args.size or 14),
+        padding = get(args.padding or { 0, 0 }),
+        margin = get(args.margin or { 0, 0 }),
+        color = get(args.color or C.text),
+        text = get(args.text or "undefined text"),
+        width = opt(args.width),
+        height = opt(args.height),
+        widthInLayout = opt(args.widthInLayout),
+        heightInLayout = opt(args.heightInLayout),
+        align = get(args.align or { AlignHorizontal.Default, AlignVertical.Default }),
+        outline = get(args.outline or false),
+        outlineColor = get(args.outlineColor or BLACK),
+        haloColor = get(args.haloColor or BLACK),
+        wrap = opt(args.wrap),
+        textAlign = opt(args.textAlign),
     }
 
     ---@param self UIComponentText
@@ -114,14 +153,14 @@ function Text.new(_, args)
         if self.state.margin then Gui:setMargin(self.state.margin()[1], self.state.margin()[2]) end
 
         local text = tostring(self.state.text())
-        local font = Cache.Font(self.state.font() --[[@as string]], self.state.size() --[[@as number]])
+        local font = Cache.Font(self.state.font(), self.state.size())
         local outline = self.state.outline()
         if outline then
             Gui:setClipping(false) -- the halo reaches past the text's box
-            addOutlined(text, font, self.state.size() --[[@as number]], self.state.color() --[[@as Color]], outline, self.state.outlineColor(),
+            addOutlined(text, font, self.state.size(), self.state.color(), outline, self.state.outlineColor(),
                 self.state.haloColor())
         else
-            Gui:text(text, font, self.state.color() --[[@as Color]])
+            Gui:text(text, font, self.state.color())
         end
         Gui:setAlignment(self.state.align()[1], self.state.align()[2])
         if self.state.wrap then
@@ -129,7 +168,7 @@ function Text.new(_, args)
             Gui:setTextWrap(true)
         end
         if self.state.textAlign then
-            Gui:setTextAlign(self.state.textAlign() --[[@as AlignHorizontal]])
+            Gui:setTextAlign(self.state.textAlign())
         end
 
         Gui:endContainer()

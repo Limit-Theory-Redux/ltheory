@@ -13,7 +13,20 @@ local CURSOR_OFFSET_X, CURSOR_OFFSET_Y = 15, 20
 -- Gap between the cursor and a tool tip moved to its left or above it.
 local FLIPPED_GAP = 4
 
+---@class (exact) UIComponentToolTipState
+---@field visible fun(): boolean
+---@field text? fun(): string
+---@field font fun(): string
+---@field size fun(): number
+---@field color fun(): Color
+---@field padding fun(): { [1]: number, [2]: number }
+---@field backgroundColor fun(): Color
+---@field borderWidth fun(): number
+---@field borderColor fun(): Color
+---@field align fun(): UIAlign
+
 ---@class (exact) UIComponentToolTip: UIComponent
+---@field state UIComponentToolTipState
 ---@field render fun(self: UIComponentToolTip) renders the text
 
 ---@class (exact) UIComponentToolTipConstructor
@@ -28,6 +41,24 @@ local FLIPPED_GAP = 4
 ---@field borderColor? Color|(fun(): Color)
 ---@field align? UIAlign|(fun(): UIAlign)
 
+---@generic T
+---@param v T|(fun(): T)
+---@return fun(): T
+local function get(v)
+    return function()
+        if type(v) == "function" then return v() end
+        return v
+    end
+end
+
+---@generic T
+---@param v T|(fun(): T)|nil
+---@return (fun(): T)|nil
+local function opt(v)
+    if v == nil then return nil end
+    return get(v)
+end
+
 -- Shows a tool tip message in a separate layout if mouse is hovering over previous element.
 -- The text may have several lines separated by "\n". The tool tip stays inside the window.
 -- This component cannot be used on its own but as a part of another one. See Button for example.
@@ -39,17 +70,18 @@ local FLIPPED_GAP = 4
 function ToolTip.new(_, args)
     assert(args, "ToolTip needs its arguments")
 
-    local state = UICore.ComponentState {
-        visible = args.visible,
-        text = args.text or nil,
-        font = args.font or "RobotoBold",
-        size = args.size or 14,
-        color = args.color or C.text,
-        padding = args.padding or { 10, 10 },
-        backgroundColor = args.backgroundColor or C.bgSolid,
-        borderWidth = args.borderWidth or 1,
-        borderColor = args.borderColor or C.edgeBright,
-        align = args.align or { AlignHorizontal.Center, AlignVertical.Center }
+    ---@type UIComponentToolTipState
+    local state = {
+        visible = get(args.visible == nil and true or args.visible),
+        text = opt(args.text),
+        font = get(args.font or "RobotoBold"),
+        size = get(args.size or 14),
+        color = get(args.color or C.text),
+        padding = get(args.padding or { 10, 10 }),
+        backgroundColor = get(args.backgroundColor or C.bgSolid),
+        borderWidth = get(args.borderWidth or 1),
+        borderColor = get(args.borderColor or C.edgeBright),
+        align = get(args.align or { AlignHorizontal.Center, AlignVertical.Center }),
     }
 
     ---@param self UIComponentToolTip
@@ -58,12 +90,9 @@ function ToolTip.new(_, args)
             return
         end
 
-        local font = Cache.Font(self.state.font() --[[@as string]], self.state.size() --[[@as number]])
-        ---@type number[]
+        local font = Cache.Font(self.state.font(), self.state.size())
         local padding = self.state.padding()
-        ---@type number
         local borderWidth = self.state.borderWidth()
-        ---@type UIAlign
         local align = self.state.align()
 
         -- A text widget draws a single line, so every "\n" starts a text widget
@@ -105,7 +134,7 @@ function ToolTip.new(_, args)
 
         Gui:beginVerticalContainer()
         for _, line in ipairs(lines) do
-            Gui:text(line, font, self.state.color() --[[@as Color]])
+            Gui:text(line, font, self.state.color())
             Gui:setAlignment(align[1], align[2])
         end
         Gui:endContainer()

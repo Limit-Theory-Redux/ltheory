@@ -402,7 +402,7 @@ function RadialFlightHud.render()
     local W, H = Window:width(), Window:height()
     local cx, cy = W * 0.5, H * 0.5
     local ship = game.playerShip
-    ---@cast ship Entity
+    ---@cast ship -nil
 
     -- Gather live ship telemetry
     local defense = ship:get(ConstructComponents.Defense)

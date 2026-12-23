@@ -38,7 +38,7 @@ local function Label(args)
                 Gui:setFixedHeight(h)
             end
         end
-        Gui:text(tostring(value(args.text)), MenuStyle.fontOf(args.font or "light", size), (value(args.color) --[[@as Color|nil]]) or C.label)
+        Gui:text(tostring(value(args.text)), MenuStyle.fontOf(args.font or "light", size), Common.color(args.color) or C.label)
         Gui:setAlignment(hAlign, AlignVertical.Center)
         Gui:setTextAlign(hAlign)
         if w then

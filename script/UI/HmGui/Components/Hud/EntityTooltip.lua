@@ -60,7 +60,8 @@ end
 ---@param systemId integer
 ---@return string
 local function systemName(systemId)
-    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    ---@type Meridian|nil
+    local g = rawget(_G, "Meridian")
     local s = g and g.galaxy and g.galaxy.systems[systemId]
     return s and s.name or "?"
 end
@@ -77,7 +78,8 @@ end
 ---@return EntityCard|nil
 function EntityTooltip.describe(ref)
     local Polities = require("Modules.NPC.Polities")
-    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    ---@type Meridian|nil
+    local g = rawget(_G, "Meridian")
     if ref.kind == "system" then
         local id = math.floor(tonumber(ref.id) or 0)
         if id <= 0 then return nil end

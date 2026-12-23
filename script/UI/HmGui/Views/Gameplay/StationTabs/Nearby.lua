@@ -46,23 +46,11 @@ local spreadsCache = {
     rows = nil,
 }
 
----@class MarketIntelNearbyRecord
----@field key? string
----@field label? string
----@field systemId? integer
----@field systemName? string
----@field jumps? integer
----@field at? number
----@field age? number
----@field quotes? table<integer, { bid?: number, ask?: number, last?: number, [string]: unknown }>
----@field quoteCount? integer
----@field [string] unknown
-
 ---@param galaxy Galaxy|nil
 ---@param systemId integer
 ---@param now number
 ---@param range integer
----@return MarketIntelNearbyRecord[]
+---@return MarketIntelNearbyRow[]
 local function getCachedNearby(galaxy, systemId, now, range)
     local version = MarketIntel.version
     if nearbyCache.rows
@@ -94,7 +82,7 @@ end
 ---@param systemId integer
 ---@param now number
 ---@param range integer
----@param nearbyRows MarketIntelNearbyRecord[]
+---@param nearbyRows MarketIntelNearbyRow[]
 ---@param mode string
 ---@param wallet number
 ---@param cargoCap number|nil
@@ -131,7 +119,7 @@ local function getCachedSpreads(galaxy, systemId, now, range, nearbyRows, mode, 
     return rows
 end
 
----@param rec MarketIntelNearbyRecord
+---@param rec MarketIntelNearbyRow
 ---@param now number
 ---@return number
 local function recordAge(rec, now)
@@ -139,15 +127,15 @@ local function recordAge(rec, now)
     return rec.age or 0
 end
 
----@param rec MarketIntelNearbyRecord
+---@param rec MarketIntelNearbyRow
 ---@return string
 local function sortKeyStation(rec) return (rec.label or ""):lower() end
 
----@param rec MarketIntelNearbyRecord
+---@param rec MarketIntelNearbyRow
 ---@return integer
 local function sortKeyDist(rec) return rec.jumps or 0 end
 
----@param rec MarketIntelNearbyRecord
+---@param rec MarketIntelNearbyRow
 ---@return integer
 local function sortKeyGoods(rec) return rec.quoteCount or 0 end
 ------------------------------------------------------------------------------
@@ -257,7 +245,7 @@ function StationTabs.nearby(_station, W, H)
     -- The markets on record, searched and in the columns' order
     local nearbyRows = getCachedNearby(galaxy, systemId, now, range)
     local query = StationFrame.query("markets")
-    ---@type MarketIntelNearbyRecord[]
+    ---@type MarketIntelNearbyRow[]
     local known = {}
     for i = 1, #nearbyRows do
         local rec = nearbyRows[i]
@@ -268,7 +256,7 @@ function StationTabs.nearby(_station, W, H)
         station = sortKeyStation,
         dist = sortKeyDist,
         goods = sortKeyGoods,
-        ---@param rec MarketIntelNearbyRecord
+        ---@param rec MarketIntelNearbyRow
         ---@return number
         updated = function(rec) return recordAge(rec, now) end,
     }, sortKeyStation)
@@ -276,7 +264,7 @@ function StationTabs.nearby(_station, W, H)
     ---@type { e: MarketEvent, j: integer }[]
     local news = {}
     if galaxy then
-        for _, e in ipairs(MarketEvents.events --[[@as MarketEvent[] ]]) do
+        for _, e in ipairs(MarketEvents.events) do
             local j = BountyBoard.jumpsBetween(galaxy, systemId, e.systemId)
             if j and j <= Config.game.marketEvents.newsRange then
                 news[#news + 1] = { e = e, j = j }

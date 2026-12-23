@@ -2,8 +2,8 @@ local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
-local value, makeToolTip, widget, isEnabled, checkHover =
-    Common.value, Common.makeToolTip, Common.widget, Common.isEnabled, Common.hover
+local makeToolTip, widget, isEnabled, checkHover =
+    Common.makeToolTip, Common.widget, Common.isEnabled, Common.hover
 
 ---@alias MenuButtonArgs { x: number, y: number, w: number, h: number, title: string|(fun(): string), size: number|nil, style: string|(fun(): string|nil)|nil, uppercase: boolean|nil, enabled: (fun(): boolean)|nil, toolTip: string|(fun(): string)|nil, callback: fun() }
 
@@ -47,7 +47,7 @@ local function Button(args)
             Gui:setBorderColor(hover and C.goBorder or C.buttonBorder)
         end
         Gui:setBorderWidth(1)
-        local title = value(args.title) --[[@as string]]
+        local title = Common.string(args.title)
         if args.uppercase ~= false then
             title = string.upper(title)
         end
