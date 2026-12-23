@@ -550,7 +550,7 @@ void main() {
         // The ground faces the sky over `skyView` of its view and is lit by it there; over the rest it faces the
         // ground round it, taken to be as bright as itself and as lit as level ground, and is lit by the light
         // that ground sends back: a shadowed slope by the sunlit ground before it, most over snow, ice and sand,
-        // and on an airless world the only light a shadow gets.
+        // and on an airless world the only light a shadow gets but for the nebulae's.
         color += albedo * (sun * skyLit * skyView + albedo * levelLit * (1.0 - skyView)) * (1.0 - sea);
     }
     sun *= beamT;
