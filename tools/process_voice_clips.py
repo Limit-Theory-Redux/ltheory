@@ -6,13 +6,14 @@ Each line is its own ElevenLabs take, `tools/voice-sources/<key>.mp3`, made by
 below; the key is read from the `xi-api-key` header, ELEVENLABS_API_KEY). One
 take a line keeps each line's delivery its own and leaves nothing to split.
 
-Requires `ffmpeg` (built with librubberband and libvorbis) and `ffprobe` on PATH.
+Requires `ffmpeg` (built with libvorbis, and librubberband for --semitones) and `ffprobe` on PATH.
 
 Default DSP chain (matches the committed clips in res/sound/system/audio/voice/):
   1. Each take decoded to lossless 44.1 kHz mono WAV and trimmed to its speech
      (from 20 ms before the first frame above -50 dB of its peak to 200 ms
      after the last, for the word's release; +140 ms tail pad for FX decay)
-  2. Pitch shift +2.0 semitones with preserved vocal formants (rubberband)
+  2. No pitch shift: the voice as recorded (--semitones shifts it, with
+     preserved vocal formants, through rubberband)
   3. High-pass @ 240 Hz (2-pole), low-pass @ 11 kHz, upper presence boost
      (+4.0 dB @ 2.9 kHz, +3.5 dB @ 6.8 kHz)
   4. Metallic grit: +5.0 dB drive into tanh soft-clip (threshold 0.45) +
@@ -144,7 +145,7 @@ def parse_args():
 
     # Pitch & Formant
     g_pitch = p.add_argument_group("Pitch & Formant")
-    g_pitch.add_argument("--semitones", type=float, default=2.0, help="Pitch shift in semitones (0 disables).")
+    g_pitch.add_argument("--semitones", type=float, default=0.0, help="Pitch shift in semitones (0 disables).")
     g_pitch.add_argument(
         "--formant",
         choices=["preserved", "shifted"],
