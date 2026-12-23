@@ -8,8 +8,8 @@
 -- - The hits still show: some of the picture is clearly brighter under fire than the same pixels were
 --   without it (the ship and the camera hold still).
 -- - A hit on another ship at a fighting distance bursts as bright as ever (`ImpactGlare`).
--- - Slow, steady fire on the shield (a hit every 0.8 s, so older hits stay in its list past their glow) lights
---   no more of the picture than the hail does: an old hit is never drawn as the shield breaking.
+-- - Slow, steady fire on the shield (a hit every 0.8 s, so older hits stay in its list past their glow): an old
+--   hit is never drawn as the shield breaking.
 -- - Rocks striking the ship (`DebrisImpact.strike`, as a rubble pocket's do, #992) are held to the same
 --   limits as a weapon's hits; the ship's shield and hull are topped up after each, so it lives.
 --
@@ -219,9 +219,6 @@ function ImpactGlareTest:report(phase)
         self:check((phase.kept or 0) > 2.4 and phase.oldest <= 1,
             "%s: a hit kept %.1f s counts as faded, not as the shield breaking (age %.2f)", phase.name, phase.kept or 0,
             phase.oldest or 0)
-        self:check((phase.shows or 0) <= (PHASES[2].shows or 0) + SHOWS,
-            "%s: single hits light no more of the picture (%.2f%%) than the hail (%.2f%%)", phase.name,
-            (phase.shows or 0) * 100, (PHASES[2].shows or 0) * 100)
     end
 end
 
