@@ -36,11 +36,17 @@
 #define terrainRadiusM (drawUser[5].y)    // the planet's radius in metres (the ground's real sizes)
 
 #include planet_material
+#ifdef PLANET_RIVERS
+#include planet_channels
+#endif
 #include planet_weather
 #include city_lights
 #include planet_shade
 
 const vec3 kIce = vec3(0.78, 0.8, 0.84);
+// Ice afloat with no snow on it: clear, dark over the water beneath, and white with the bubbles frozen into it.
+const vec3 kClearIce = vec3(0.08, 0.12, 0.15);
+const vec3 kBubblyIce = vec3(0.32, 0.37, 0.41);
 
 // How bright a settlement's centre is at night (the bloom and the tone map carry a metropolis's core).
 const float kCityGlow = 1.4;
@@ -71,6 +77,41 @@ const vec3 kWaterAbsorb = vec3(0.45, 0.07, 0.04);
 // of it): the far body's depths, where it has no size in metres of its own.
 const float kFarMetresPerHeight = 0.012 * 0.25 * 6.371e6;
 
+// Ice afloat at `p` (unit), seen at the footprint `foot` (radians), `snowed` (0..1) of it under snow, as Lake Baikal's
+// looks from orbit: clear ice beside bubbly, crossed by the pale ridges of refrozen cracks, the snow in drifts strung
+// out along the parallels, as the prevailing winds blow. By a shore (`shoal`, 0..1) it is white, frozen to the bottom,
+// and holds more of the snow.
+vec3 floatingIce(vec3 p, float foot, float snowed, float shoal) {
+  vec3 w = p + 0.0022 * gradNoiseDAt(floor(p * 30.0), fract(p * 30.0), 5300u).yzw;
+  float bubbly = 0.3 * gradNoise(w * 14.0, 5306u) + 0.6 * shoal;
+  float drift = 0.25 * shoal;
+  vec3 along = w * vec3(1.0, 3.0, 1.0);
+  float freq = 60.0, high = 0.8;
+  for (int i = 0; i < 5; ++i) {
+    float fade = detailFade(foot, 1.5 * freq);
+    if (fade <= 0.0) break;
+    drift += fade * high * gradNoise(along * freq, 5301u + uint(i));
+    if (i < 3) bubbly += fade * 0.6 * high * gradNoise(w * (0.7 * freq) + 17.0, 5307u + uint(i));
+    freq *= 3.5;
+    high *= 0.7;
+  }
+  vec3 bare = mix(kClearIce, kBubblyIce, smoothstep(-0.5, 0.5, bubbly));
+  float wide = 1.4e-5, ridge = 0.0;  // a crack's half width: ~100 m on an Earth, the finer ones less
+  freq = 45.0;
+  for (int i = 0; i < 3; ++i) {
+    float share = min(1.0, 2.0 * wide / foot);
+    if (share < 0.02) break;
+    vec4 n = gradNoiseDAt(floor(w * freq), fract(w * freq), 5310u + uint(i));
+    float off = abs(n.x) / (freq * max(length(n.yzw), 0.4));
+    ridge = max(ridge, share * saturate((wide - off) / foot + 0.5)
+                       * smoothstep(-0.2, 0.2, gradNoise(p * (0.6 * freq), 5320u + uint(i))));
+    freq *= 5.0;
+    wide *= 0.4;
+  }
+  bare = mix(bare, vec3(0.55), 0.8 * ridge);
+  return mix(bare, kIce, smoothstep(-0.2, 0.25, drift + 2.0 * snowed - 0.6));
+}
+
 void main() {
     vec3 L = starDir;
     vec3 N = normalize(normal);
@@ -96,7 +137,12 @@ void main() {
     float groundUp = 0.0; // how high its ground stands over the sea's level, as the terrain's mesh has it (radii)
     float broadShadow = 1.0; // the shadow of its clouds and ash, which lies on the ground round it as well
     vec3 water = vec3(0.0);           // the sea's colour beneath its surface
-    float meshAltM = 1e9;             // on the terrain's mesh, its altitude over the sea's level (metres)
+    float inland = 0.0;               // 1 over a lake or a river, 0 over the sea
+    float riverM = 0.0;               // a river's depth here (metres)
+    float shoal = 0.0;                // how near its bank: 1 at it, 0 over its even bed
+    float bed = 0.0;                  // the share of the pixel a river's floods sweep bare
+    float damp = 0.0;                 // how damp a river keeps the ground beside it, 0..1
+    float playa = 0.0;                // how much of it is the salt and clay of a dried lake
     PlanetPoint pp = planetPoint(n0); // the point, precisely on the terrain's mesh (below)
 
     if (style > 1.5) {
@@ -143,9 +189,36 @@ void main() {
             float lm1 = (2.0 * dot(c, vertPos) + dot(vertPos, vertPos)) / (1.0 + length(c + vertPos));
             pp = PlanetPoint(c, terrainCentreLo + (vertPos - c * lm1) / (1.0 + lm1));
             // The sea where the ground lies below its level (the sea's depth from the vertices: exact, where the
-            // mesh's own altitude is good to tens of centimetres on a far patch), its own coastline.
-            meshAltM = lm1 * terrainRadiusM;
-            if (ocean > 0.0) sea = smoothstep(0.0, 0.1, uv.y * terrainRadiusM);
+            // mesh's own altitude is good to tens of centimetres on a far patch), its own coastline. Lakes alike.
+            sea = smoothstep(0.0, 0.1, uv.y * terrainRadiusM);
+        }
+        // Its rivers and lakes, where its map holds some: on the mesh each river itself, as wide as it runs or as
+        // the share of the pixel it takes; on the far body the map's own share.
+        if (drained > 0.5) {
+            inland = step(0.5, h);
+#ifdef PLANET_RIVERS
+            if (terrainMesh && map.w != 0.0) {
+                ChannelRiver river = planetRiver(pp);
+                sea = max(sea, channelCover(river.outside, river.wide, foot));
+                // Its bed's edge wanders and breaks up in bars, bare in the middle and grown over by its rim.
+                float bars = 150.0 / terrainRadiusM;
+                float ragged = gradNoise(n0 / bars, 88u) * detailFade(foot, 1.0 / bars)
+                             + 0.5 * gradNoise(n0 * 5.0 / bars, 89u) * detailFade(foot, 5.0 / bars);
+                float aside = river.beside + 0.45 * river.bed * ragged;
+                bed = channelCover(aside + 0.25 * river.bed, 0.75 * river.bed, max(foot, 0.6 * river.bed));
+                // The ground beside a river that runs is damp as far as its water soaks.
+                float reach = min(1.5 * river.bed, 6.0 * river.wide);
+                damp = reach > 0.0 ? saturate(reach / foot)
+                       * (1.0 - smoothstep(0.0, 1.0, (aside + 0.3 * reach * ragged) / max(reach, foot))) : 0.0;
+                // As deep as such a river's bankful flow (Andreadis et al. 2013).
+                riverM = 0.27 * pow(2.0 * river.wide * terrainRadiusM / 7.2, 0.6);
+                shoal = (1.0 - smoothstep(0.0, 0.45 * river.wide, -river.outside))
+                      * (1.0 - smoothstep(0.1, 0.4, foot / max(river.wide, 1e-12)));
+            }
+#endif
+            if (!terrainMesh) sea = max(sea, saturate(map.w));
+            playa = terrainMesh ? smoothstep(-1.25e-6, -0.5e-6, uv.y) * smoothstep(-0.02, -0.2, map.w)
+                                : saturate(-map.w);
         }
         if (terrainMesh) {
             // The mesh's normal holds the relief down to its vertices; the detail finer than them (and as
@@ -165,6 +238,8 @@ void main() {
                 vec3 g = planetDetailBandD(planetPoint(n0), h, foot, 1e30, ps).yzw;
                 grad += close * vec2(dot(g, t1), dot(g, t2));
             }
+            // Lakes lie level, water or ice.
+            grad *= 1.0 - inland * sea;
         }
         // About the mesh's own normal: a lumpy body's shape turns the light as well.
         vec3 nLocal = normalize(toLocal * N);
@@ -206,6 +281,9 @@ void main() {
             // dust where it is dry, the highlands' scrub and tundra where it is cold.
             if (plants > 0.0) {
                 plantShare = plants * plantCover(cl, jitter) * (1.0 - sandSea);
+                // Beside a river plants grow even in a desert, where its floods leave them ground.
+                plantShare = max(plantShare, plants * 0.85 * damp * (1.0 - bed)
+                                             * smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
                 vec3 bare = mix(colorHigh, dryColor, smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
                 low = mix(bare, colorLow, plantShare);
                 high = mix(bare * 1.05, colorHigh, plantShare);
@@ -247,10 +325,10 @@ void main() {
         if (groundNear > 0.0) ground = mix(ground, pg.albedo, groundNear);
         if (terrainMesh) {
             // Hollows darker (damper; their sides' shade is the sky they hide), crests a little paler; the
-            // ground just above the sea wet and dark.
+            // ground just above water wet and dark.
             float hollow = clamp(uv.x * 6.0, -1.0, 1.0);
             ground *= 1.0 - 0.12 * max(hollow, 0.0) + 0.08 * max(-hollow, 0.0);
-            if (ocean > 0.0) ground *= mix(0.55, 1.0, smoothstep(0.1, 1.4, meshAltM));
+            ground *= mix(0.55, 1.0, smoothstep(0.1, 1.4, -uv.y * terrainRadiusM));
         }
         // Flows of their own ages across a lava world's crust: lobes darker or paler than those round them.
         if (lava > 0.0) {
@@ -258,7 +336,7 @@ void main() {
             ground *= 1.0 + 0.15 * flows * detailFade(foot, 18.0);
         }
         // Cracks across an icy crust: darker, reddish lines.
-        ground = mix(ground, colorLow * vec3(0.55, 0.42, 0.32), cracks * map.w);
+        ground = mix(ground, colorLow * vec3(0.55, 0.42, 0.32), cracks * map.w * (1.0 - drained));
         // Ray streaks: fresh, bright ejecta over everything round young craters.
         if (rays > 0.0) ground = mix(ground, colorPeak * 1.8, saturate(rays * map.z * 1.5));
 
@@ -270,7 +348,19 @@ void main() {
         // only over the shallowest shelves, the open sea dark.
         float depthM = terrainMesh ? uv.y * terrainRadiusM : depth * 0.5 * kFarMetresPerHeight * relief;
         vec3 sand = mix(colorHigh, vec3(0.62, 0.56, 0.44), 0.6);
-        water = oceanColor + (sand - oceanColor) * exp(-2.0 * kWaterAbsorb * depthM);
+        if (inland > 0.0) depthM = terrainMesh ? max(depthM, riverM) : 40.0;
+        water = oceanColor + (sand - oceanColor) * exp(-2.0 * kWaterAbsorb * max(depthM, 0.0));
+        // A river carries what its country gives it: tan silt from bare ground, little from under plants, where it runs
+        // green; its floor shows through only along its banks.
+        if (riverM > 0.0) {
+            vec3 run = mix(vec3(0.1, 0.095, 0.06), vec3(0.02, 0.085, 0.07), saturate(1.3 * plantShare));
+            run = mix(run, mix(run, sand, 0.55) * vec3(0.85, 1.0, 0.95), shoal);
+            water = mix(run, water, smoothstep(0.0, 2.0, uv.y * terrainRadiusM / riverM - 1.0));
+        }
+        // The beds its floods sweep are sand and gravel; what dried lakes leave is pale clay and salt.
+        ground *= 1.0 - 0.3 * damp;
+        ground = mix(ground, sand * (0.65 + 0.3 * v), 0.6 * bed);
+        ground = mix(ground, mix(sand, vec3(0.62, 0.6, 0.55), smoothstep(0.35, 0.65, v)), 0.85 * playa);
         albedo = mix(ground, water, sea);
 
         // Snow slides off rock steeper than its own angle of repose (~38 degrees), and is broken into drifts and
@@ -285,8 +375,15 @@ void main() {
         if (climateHere && ocean > 0.0) {
             // By its climate on a world with seas (snow needs their water): ice sheets, snow lying where it is
             // freezing, colder up its mountains, and sea ice.
-            float iceMask = mix(landSnow(cl, jitter) * shed, seaIce(clSea, jitter), sea);
-            albedo = mix(albedo, kIce, iceMask);
+            float iceMask = mix(landSnow(cl, jitter) * shed, inland > 0.0 ? seaIce(cl, jitter) : seaIce(clSea, jitter),
+                                sea);
+            PlanetClimate afloat = clSea;
+            if (inland > 0.0) afloat = cl;
+            vec3 snow = kIce;
+            // Frozen to the bottom where a lake is shallow; from afar, round its edge.
+            float shoalIce = terrainMesh ? exp(-0.3 * max(depthM, 0.0)) : inland * (1.0 - smoothstep(0.6, 1.0, sea));
+            if (sea * iceMask > 0.0) snow = mix(kIce, floatingIce(n0, foot, iceSnow(afloat, jitter), shoalIce), sea);
+            albedo = mix(albedo, snow, iceMask);
             sea *= 1.0 - iceMask;
             bumpH *= 1.0 - 0.6 * iceMask;
         } else if (ice > 0.0) {

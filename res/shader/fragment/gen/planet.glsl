@@ -9,7 +9,8 @@
 //      (bands); the deck's swirl (deck)
 //   y  variation: moisture and rock (terrain); storms (bands); the deck's finer swirl
 //   z  the cloud field (a weather field: fronts, storm cells, latitude bands); the bands' streaks
-//   w  crack lines (an icy crust's cracks); on a lava world, the signed distance to its molten lava
+//   w  the share of water (0..1) of a world with drainage's lakes and rivers, below 0 (to -1) its playas; else
+//      crack lines (an icy crust's cracks); on a lava world, the signed distance to its molten lava
 //      (hundredths of a radian over the surface, below 0 within it: its edges stay sharp however close)
 // Design: doc/script/planets.md
 
@@ -129,7 +130,7 @@ float crackLines(vec3 p, vec3 so) {
 }
 
 void main() {
-  vec3 p = cubeMapDir(uv);
+  vec3 p = cubeMapDir(planetTexel(uv, cubeSize));
   vec3 so = seedOffset();
   vec4 o;
   if (style > 1.5) {
@@ -140,7 +141,10 @@ void main() {
     // The terrain and its volcanoes (include/planet_height), with no detail: the far body's.
     vec3 base = planetBaseHeight(p, PlanetSurface(seed, ocean, craters, maria, volcanoes, 0.0, lowlands, 1.0));
     float plain;  // the far body has no finer detail to fade
-    base.x = planetChanneled(base.x, planetPoint(p), carve, plain);
+    ChannelLake lake;
+    ChannelRiver river;
+    base.x = planetChanneled(base.x, planetPoint(p), carve, plain, lake, river);
+    base.x = channelPlaya(base.x, lake);
     o = vec4(base.x, base.z, 0.0, 0.0);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
     if (volcanoes > 0.0) {
@@ -149,6 +153,18 @@ void main() {
       o.w = 100.0 * lavaField(p, so, o.x, lava);
     }
     if (lava <= 0.0 && cracks > 0.0) o.w = crackLines(p, so);
+    // Its lakes, and its rivers and their beds by the share of a texel and a half they take, so every texel round one
+    // holds some of it: where the ground looks for the river itself (include/planet_surface).
+    if (carve > 0.0) {
+      float foot = 1.5 * length(fwidth(p)) * 0.7071;
+      o.w = channelLakeDepth(base.x, lake) > 0.0 ? 1.0 : 0.0;
+      o.w = max(o.w, channelCover(river.outside, river.wide, foot));
+      // And where a closed lake has dried, below 0: how even its playa lies.
+      if (o.w <= 0.0 && lake.share >= kLakeShore && lake.floorH > lake.level) {
+        o.w = smoothstep(0.4, 1.0, (base.x - lake.level) / (lake.floorH - lake.level)) - 1.0;
+      }
+      if (o.w == 0.0 && channelCover(river.beside, river.bed, foot) > 0.0) o.w = 0.002;
+    }
   }
   outColor = o;
 }

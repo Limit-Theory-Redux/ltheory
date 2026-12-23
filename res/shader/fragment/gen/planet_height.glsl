@@ -9,6 +9,7 @@
 // Both carved by the world's drainage valleys where its map is bound (`carve` 1; PlanetDrainage solves its
 // map from the uncarved ground, `carve` 0).
 //   z  the terrain's variation (as baked)
+//   w  how deep a lake's water stands over it (`h`; below 0: none)
 // A texel's direction is the bake's for the same place on the face: over the whole face (`rect` 0, 0,
 // 1, 1) at the bake's size, with no detail, a texel holds the baked texel's height exactly.
 
@@ -27,6 +28,7 @@ layout(std140) uniform Params {
   float lowlands;
   float earthRadii; // its radius in Earth radii (its detail's sizes in metres, `PlanetSurface.size`)
   float carve;    // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
+  float texels;   // the patch's texels a side
 };
 
 #group 3
@@ -42,10 +44,16 @@ vec3 faceDir(vec2 f) {
 }
 
 void main() {
-  vec3 p = faceDir(rect.xy + uv * rect.zw);
+  vec3 p = faceDir(rect.xy + planetTexel(uv, texels) * rect.zw);
   PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii);
   vec3 base = planetBaseHeight(p, s);
   float plain;
-  base.x = planetChanneled(base.x, planetPoint(p), carve, plain);
-  outColor = vec4(base.x + (1.0 - plain) * planetDetail(p, base.x, foot, s), base.x, base.z, 0.0);
+  ChannelLake lake;
+  ChannelRiver river;
+  base.x = planetChanneled(base.x, planetPoint(p), carve, plain, lake, river);
+  float h = channelRimDetail(base.x, (1.0 - plain) * planetDetail(p, base.x, foot, s), lake, plain);
+  h = channelPlaya(h, lake);
+  base.x = channelPlaya(base.x, lake);
+  // Its lake's water over it (`h`; below 0: none).
+  outColor = vec4(h, base.x, base.z, channelLakeDepth(h, lake));
 }

@@ -14,6 +14,8 @@
 //      the sea's level: the water's depth is the difference);
 //   y  how far it moves (planet radii) when the patch's parent footprint shows it (the parent's detail),
 //      what the vertex morphs toward.
+// A lake's or a river's surface stands in for the ground under it; beside each texel (`outWater`) lies how deep its
+// water is (metres; below 0 how far the ground stands over it, `kDryM` for no water near).
 // The detail is found from the patch's centre and the small offset from it (`PlanetPoint`): as precise on
 // the finest patch as on the coarsest.
 
@@ -41,15 +43,41 @@ uniform sampler2D drainage;  // each drainage cell's channel (PlanetChannelMap; 
 
 #include planet_channels
 
+layout(location = 1) out vec4 outWater;
+
+const float kDryM = -200.0;
+
 // The terrain's altitude (planet radii above the sphere) at `p` for footprint `foot`, and with the
-// band between it and `coarseFoot` taken away: x fine, y coarse.
-vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot) {
+// band between it and `coarseFoot` taken away: x fine, y coarse; `waterM` the water over it (`outWater`).
+vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot, out float waterM) {
   float h = planetBaseHeight(pp, s).x;
   float plain;
-  h = planetChanneled(h, pp, carve, plain);
+  ChannelLake lake;
+  ChannelRiver river;
+  h = planetChanneled(h, pp, carve, plain, lake, river);
   float keep = 1.0 - plain;
   float fine = h + keep * planetDetailBand(pp, h, foot, 1e30, s);
   float coarse = fine - keep * planetDetailBand(pp, h, foot, coarseFoot, s);
+  float metres = relief.x * earthRadii * 6.371e6;  // a unit of `h`'s
+  waterM = kDryM;
+  if (carve > 0.0) {
+    fine = channelPlaya(channelRimDetail(h, fine - h, lake, plain), lake);
+    coarse = channelPlaya(channelRimDetail(h, coarse - h, lake, plain), lake);
+    float depth = channelLakeDepth(fine, lake);
+    if (depth > -1.0) waterM = max(depth * metres, kDryM);
+    // A river on a patch fine enough to hold its banks: its surface lies a little below the floor its valley
+    // carries it over, its bed under that.
+    float show = 1.0 - smoothstep(0.2, 0.5, foot / max(river.wide, 1e-12));
+    if (river.wide > 0.0 && show > 0.0 && depth <= 0.0) {
+      float wideM = river.wide * earthRadii * 6.371e6, outM = river.outside * earthRadii * 6.371e6;
+      float dropM = min(0.02 * wideM, 3.0) * show;
+      float down = dropM * (1.0 - smoothstep(0.0, 6.0 * dropM + 1e-3, outM));
+      fine -= down / metres;
+      if (outM < 0.0) waterM = 0.02 * wideM * smoothstep(0.0, 0.4 * wideM, -outM) + 0.01;
+    }
+    if (depth > 0.0) fine = lake.level;
+    if (channelLakeDepth(coarse, lake) > 0.0) coarse = lake.level;
+  }
   return (vec2(fine, coarse) - 0.5) * relief.x;
 }
 
@@ -60,6 +88,8 @@ void main() {
   vec3 d = terrainOffset(int(face.x), patchRect.xy, patchRect.z, patchRect.w, ij, p);
   PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii);
   // The detail from the centre and the small offset from it: precise on any patch, however fine.
-  vec2 a = altitudes(PlanetPoint(centreHi.xyz, centreLo.xyz + d), s, relief.z, relief.w);
+  float waterM;
+  vec2 a = altitudes(PlanetPoint(centreHi.xyz, centreLo.xyz + d), s, relief.z, relief.w, waterM);
   outColor = vec4(a.x, a.y - a.x, 0.0, 0.0);
+  outWater = vec4(waterM);
 }

@@ -217,6 +217,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.weatherTurn = Vec4f(1, 0, 1, 0)
     matPlanet:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
     skyLight(matPlanet, look)
+    p.drained = select(2, require("Modules.CelestialObjects.PlanetChannelMap").of(look))
     if not matPlanet.textures.climate then
         matPlanet:setTexture("climate", emptyClimate())
         p.hasClimate = 0

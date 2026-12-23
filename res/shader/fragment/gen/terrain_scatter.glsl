@@ -45,9 +45,9 @@ uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a
 
 const int kBorder = 2;
 
-// The sky's share (0..31) the ground sees at vertex `ij` of the patch: its morph's low 5 bits.
+// The sky's share (0..1) the ground sees at vertex `ij` of the patch.
 float skyAt(ivec2 ij) {
-  return float(floatBitsToUint(texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).y) & 31u);
+  return terrainSkyShare(texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).y);
 }
 
 // The ground's altitude (planet radii) at vertex `ij` of the patch.
@@ -106,7 +106,10 @@ void main() {
   float height = l.plants * (0.18 + 0.32 * smoothstep(-0.3, 0.6, patchy)) * (0.7 + 0.6 * jitter.z);
   height *= smoothstep(0.25, 0.6, l.plants);
   float tint = floor(saturate(0.5 + 0.5 * m1) * 99.0);
-  float seen = floor(mix(mix(skyAt(i0), skyAt(i0 + ivec2(1, 0)), f.x),
-                         mix(skyAt(i0 + ivec2(0, 1)), skyAt(i0 + ivec2(1, 1)), f.x), f.y) + 0.5);
-  outColor = vec4(foot / spacing, height > 0.0 ? 100.0 * seen + tint + min(height, 0.99) : 0.0);
+  // None in a lake or a river, nor on its wet edge.
+  ivec2 w0 = ivec2(tile.xy) + i0 + ivec2(round(f)) + ivec2(kBorder);
+  if (terrainWaterM(texelFetch(terrainAtlas, w0, 0).y) > -0.3) height = 0.0;
+  float seen = mix(mix(skyAt(i0), skyAt(i0 + ivec2(1, 0)), f.x),
+                   mix(skyAt(i0 + ivec2(0, 1)), skyAt(i0 + ivec2(1, 1)), f.x), f.y);
+  outColor = vec4(foot / spacing, height > 0.0 ? 100.0 * floor(31.0 * seen + 0.5) + tint + min(height, 0.99) : 0.0);
 }

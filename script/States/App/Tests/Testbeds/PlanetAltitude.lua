@@ -21,8 +21,10 @@
 --   level, 1 the highest land) is at least that; LTHEORY_ALTITUDE_SEA=1 over the nearest sea instead,
 --   LTHEORY_ALTITUDE_PEAK=1 on the highest ground round the site; LTHEORY_ALTITUDE_SPAN=<s> how much of
 --   the site's cube face those look round (0.2; 1 the whole face).
---   LTHEORY_ALTITUDE_RIVER=<share> stands over the world's largest river (`PlanetDrainage`) where it drains that
---   share of its mouth's area (0.3: well down its course; 1 its mouth), wherever on the world it is.
+--   LTHEORY_ALTITUDE_RIVER=<share> stands over the world's largest river (`PlanetDrainage`) where it carries that
+--   share of its mouth's water (0.3: well down its course; 1 its mouth), wherever on the world it is.
+--   LTHEORY_ALTITUDE_LAKE=<n> stands on the shore of the world's nth largest lake, looking over it;
+--   LTHEORY_ALTITUDE_LAKE=dry on its largest closed lake's.
 --   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it;
 --   LTHEORY_ALTITUDE_VALLEY=gorge over the one with the steepest walls.
 --   LTHEORY_ALTITUDE_ALONG=<x,y,z> turns the world so the camera looks along that direction (in the planet's
@@ -127,6 +129,8 @@ function PlanetAltitudeTestbed:onInit()
     if os.getenv("LTHEORY_ALTITUDE_PEAK") == "1" then self:findLand(nil, nil, true) end
     local river = tonumber(os.getenv("LTHEORY_ALTITUDE_RIVER"))
     if river then self:findRiver(river) end
+    local lake = os.getenv("LTHEORY_ALTITUDE_LAKE")
+    if lake then self:findLake(lake) end
     local valley = os.getenv("LTHEORY_ALTITUDE_VALLEY")
     if valley == "1" or valley == "gorge" then self:findValley(valley == "gorge") end
     self:placePlanet()
@@ -204,7 +208,46 @@ function PlanetAltitudeTestbed:findValley(gorge)
         SITE.x, SITE.y, SITE.z, ALONG.x, ALONG.y, ALONG.z)
 end
 
----Moves `SITE` over the largest river's course where it drains `share` of the area at its mouth: up from its
+---Moves `SITE` over a lake's shore: the lake's cell nearest one of its neighbours on land, looking toward its middle.
+---@param which string its rank by size, or "dry" for the largest closed one
+function PlanetAltitudeTestbed:findLake(which)
+    local map = PlanetDrainage.prepare(self:drawLook())
+    if not map then
+        Log.Warn("PlanetAltitude: a %s world has no lakes", self.planetType)
+        return
+    end
+    local grid, lakes = PlanetDrainage.grid(map.n), {}
+    for i, l in ipairs(map.lakes) do
+        if which ~= "dry" or l.closed then lakes[#lakes + 1] = { index = i, lake = l } end
+    end
+    table.sort(lakes, function(a, b) return a.lake.cells > b.lake.cells end)
+    local chosen = lakes[tonumber(which) or 1]
+    if not chosen then return end
+    local middle, cells = Vec3f(0, 0, 0), {}
+    for k = 0, map.count - 1 do
+        if map.lake[k] == chosen.index then
+            cells[#cells + 1] = k
+            middle = middle + Vec3f(grid.x[k], grid.y[k], grid.z[k])
+        end
+    end
+    middle = middle:normalize()
+    -- The cell farthest from its middle, and that one's neighbour on land farther still: its shore lies between.
+    local function far(k) return 1 - (grid.x[k] * middle.x + grid.y[k] * middle.y + grid.z[k] * middle.z) end
+    table.sort(cells, function(a, b) return far(a) > far(b) end)
+    local c, out = cells[1], cells[1]
+    for t = 0, 7 do
+        local m = grid.near[c * 8 + t]
+        if m >= 0 and map.lake[m] ~= chosen.index and far(m) > far(out) then out = m end
+    end
+    local a = Vec3f(grid.x[c], grid.y[c], grid.z[c])
+    local b = Vec3f(grid.x[out], grid.y[out], grid.z[out])
+    SITE = (a * 0.55 + b * 0.45):normalize()
+    ALONG = (middle - SITE):normalize()
+    Log.Info("PlanetAltitude: by a %s lake of %d cells, one of %d (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
+        chosen.lake.closed and "closed" or "open", chosen.lake.cells, #map.lakes, SITE.x, SITE.y, SITE.z)
+end
+
+---Moves `SITE` over the largest river's course where it carries `share` of the water at its mouth: up from its
 ---mouth, always up the larger branch, and on past any lake there.
 ---@param share number
 function PlanetAltitudeTestbed:findRiver(share)
@@ -216,30 +259,30 @@ function PlanetAltitudeTestbed:findRiver(share)
     local mouth, most = -1, 0
     for o = 0, map.ordered - 1 do
         local c = map.order[o]
-        if map.lake[c] == 0 and map.area[c] > most then mouth, most = c, map.area[c] end
+        if map.lake[c] == 0 and map.flow[c] > most then mouth, most = c, map.flow[c] end
     end
     local c = mouth
-    while c >= 0 and map.area[c] > share * most do
-        local up, upArea = -1, 0
+    while c >= 0 and map.flow[c] > share * most do
+        local up, upFlow = -1, 0
         for k = 0, map.count - 1 do
-            if map.receiver[k] == c and map.area[k] > upArea then up, upArea = k, map.area[k] end
+            if map.receiver[k] == c and map.flow[k] > upFlow then up, upFlow = k, map.flow[k] end
         end
-        if up < 0 or upArea < share * most then break end
+        if up < 0 or upFlow < share * most then break end
         c = up
     end
     -- A lake holds its level, uncarved: on up its larger inflow to where the river runs again.
     while c >= 0 and map.lake[c] ~= 0 do
-        local up, upArea = -1, 0
+        local up, upFlow = -1, 0
         for k = 0, map.count - 1 do
-            if map.receiver[k] == c and map.area[k] > upArea then up, upArea = k, map.area[k] end
+            if map.receiver[k] == c and map.flow[k] > upFlow then up, upFlow = k, map.flow[k] end
         end
         if up < 0 then break end
         c = up
     end
     local grid = PlanetDrainage.grid(map.n)
     SITE = Vec3f(grid.x[c], grid.y[c], grid.z[c]):normalize()
-    Log.Info("PlanetAltitude: over a river draining %.0f km2 (its mouth %.0f km2, on an Earth), valley %.0f m deep "
-        .. "(LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)", map.area[c] * 6371 ^ 2, most * 6371 ^ 2,
+    Log.Info("PlanetAltitude: over a river draining %.0f km2 (on an Earth), %.0f%% of its mouth's water, valley "
+        .. "%.0f m deep (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)", map.area[c] * 6371 ^ 2, 100 * map.flow[c] / most,
         map.depth[c] * 0.012 * (self:drawLook().relief or 1) * 6371000, SITE.x, SITE.y, SITE.z)
 end
 

@@ -113,6 +113,9 @@ void main() {
   float alt = mix(mix(altitudeAt(i0), altitudeAt(i0 + ivec2(1, 0)), f.x),
                   mix(altitudeAt(i0 + ivec2(0, 1)), altitudeAt(i0 + ivec2(1, 1)), f.x), f.y);
   if (alt <= relief.z) return;
+  // None in a lake or a river.
+  ivec2 w0 = clamp(i0 + ivec2(round(f)), ivec2(-kBorder), ivec2(int(n) + kBorder));
+  if (terrainWaterM(texelFetch(terrainAtlas, ivec2(tile.xy) + w0 + ivec2(kBorder), 0).y) > 0.0) return;
   // The ground's rise over its run, across four of the grid's steps: in the cells on either side of an edge, those
   // round the edge, which the tiles of both its patches hold.
   float run = length(d10 - d00);

@@ -12,8 +12,9 @@
    - Normal: from the morphed neighbours' places.
    - `vertPos` is the place relative to the patch's centre (the material's terrain mode builds the
      direction from it and the centre, precisely); a skirt's is its edge vertex's.
-   - `uv.x` how hollow the ground is: its altitude below its neighbours' mean, over their spacing; `uv.y` the
-     sea's depth over the vertex (planet radii), from the sea floor the atlas keeps.
+   - `uv.x` how hollow the ground is: its altitude below its neighbours' mean, over their spacing; `uv.y` how deep
+     the vertex lies under water (planet radii; below 0, how far over it): the sea, from the sea floor the atlas
+     keeps, or a lake or a river (gen/terrain_patch).
    - `vertNormal.yz` the vertex's place in the grid, for the rocks' shade (include/terrain_rock_shade).
    - `vertNormal.x` the sky's share the ground sees past the terrain round it (gen/terrain_sky); the material
      reads no other normal from the vertex.
@@ -66,10 +67,10 @@ void main() {
   // (> 0 in hollows, < 0 on crests), for the material's cavity shade.
   float lap = 0.25 * (groundAltitude(ij + ivec2(1, 0)) + groundAltitude(ij - ivec2(1, 0))
                       + groundAltitude(ij + ivec2(0, 1)) + groundAltitude(ij - ivec2(0, 1))) - groundAltitude(ij);
-  vec2 t = texelAt(ij);
-  float seaDepth = max(terrainFloor - mix(t.x, t.x + t.y, morph), 0.0);
+  vec2 t = packedAt(ij);
+  float seaDepth = max(terrainFloor - (t.x + terrainMorph(t.y) * morph), terrainWaterM(t.y) / drawUser[5].y);
   uv = vec2(lap / max(length(dx) * 0.5, 1e-12), seaDepth);
-  vertNormal = vec3(skyShareOf(t), vertex_uv);
+  vertNormal = vec3(terrainSkyShare(t.y), vertex_uv);
   normal = normalize(mat3(mWorldIT) * nLocal);
   pos = centre + toWorld * local;
   gl_Position = mProj * (mView * vec4(pos, 1.0));

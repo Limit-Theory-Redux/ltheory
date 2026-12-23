@@ -156,7 +156,8 @@ texel holds:
 - **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
   sixtieth parallels, less at the thirtieth. For giants, the streaks along the flow. For a body
   with ray craters (and so no clouds), the rays.
-- **w**: crack lines across an icy crust. On a world with lava, the signed distance (hundredths of
+- **w**: crack lines across an icy crust. On a world with drainage, the share of the texel under its lakes and
+  rivers, just over 0 along a dry bed and below 0 on a playa. On a world with lava, the signed distance (hundredths of
   a radian) to its molten lava, below 0 within it (`lavaField`, `volcanoField`, in
   `include/lava_field`):
   - the crust's plates are the cells of a warped cellular field; each border between two plates
@@ -222,8 +223,9 @@ centres:
   and filled basins drain toward their outlets (Priority-Flood, Barnes, Lehman & Mulla 2014). The flood
   starts from the sea's coasts, or on a world without seas from its lowest cell.
 - Each cell flows to its steepest neighbour of eight over the filled ground, across the cube's edges as on a
-  face. The flood's order puts every cell after the one it flows to, so each cell's drainage area and
-  discharge are summed in one pass back through it.
+  face, each way's slope lessened by chance (always the same for a cell). By slope alone, rivers on a plain run
+  side by side in straight lines and never meet (Fairfield & Leymarie 1991). The flood's order puts every cell
+  after the one it flows to, so each cell's drainage area and discharge are summed in one pass back through it.
 - A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake; smaller ones are
   flats the rivers cross, as sediment fills such pits on Earth. A lake's catchment's runoff meets its surface's
   evaporation. An open lake fills to its spill point and passes on what it does not evaporate. A closed
@@ -247,9 +249,9 @@ eases with that area (Flint's law). Nothing lifts the ground back up, so a big r
 height above its sea: a valley takes at most half the relief round it (its ground's span over the cells two out),
 so lowland rivers stay shallow and gorges stay in high ground, up to ~1.3 km on an Earth. The look's
 `erodibility` scales the cutting (soft desert ground cuts deeper). Beds fall down every channel: one in a hollow
-too small for a lake is raised to the next, its valley's floor filling the hollow as sediment would, and each
-stands at least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth. On
-a world with seas no valley cuts its land below them.
+too small for a lake is raised to the next, the ground sloping down from it as sediment would fill it, and each
+stands at least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth, but
+never above the filled ground, so none runs on a dike. On a world with seas no valley cuts its land below them.
 
 A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge
 to the power 0.5), ~250 m across a small channel's half on an Earth and ~15 km for an Amazon's, and wider where
@@ -265,6 +267,30 @@ a trunk river's valley reads from the air as a flat band between rough slopes, a
 never dips under it. The channels
 bend between the cells' centres by noise, so rivers meander instead of running the grid's eight ways, and still
 pass through every centre the map was solved at. The map is solved from the ground as it stands, before its valleys.
+
+Water fills what the map says holds it. A second half of the map's texture keeps, a cell, its lake's level, the level
+its floor reaches where it dries, and the half-widths of its river and of the bed its floods sweep:
+- **Lakes.** A lake's water stands at its one level wherever the ground, detail and all, is below it, so its shore is
+  the ground's own, with bays and islands. The map knows a lake by its coarse cells alone: a fifth of a cell out from
+  them a low rim holds the ground over the water, open where a river's valley passes, and between two lakes at
+  different levels the ground stands over the higher one. No valley is carved under a lake: a river's ends in a drowned
+  mouth by the shore, its even floor giving way to the ground's own relief, which holds the lake's bays and islands, and
+  the river narrows away there. Where a closed lake dries, the ground just above its water flattens into a pale playa.
+- **Rivers.** A river is as wide as its discharge makes it, 7.2 m times its square root in cubic metres a second
+  (Andreadis et al. 2013's bankfull width), at most a tenth of its valley. It bends within its valley's floor by noise
+  at six lengths, each only where it is several times as long as the river is wide; the shorter ones fray its banks. Dry
+  country's own channels are sandy beds as wide as their floods; a river from wetter ground runs on through it with
+  the water it brings.
+  The bed's edge is ragged, bare in the middle and grown over by its rim; the ground beside running water is damp,
+  darker, and carries plants even in a desert, where the summers are warm enough.
+- **Close up and far off.** On the terrain's mesh a pixel looks for the river itself, and a river thinner than a pixel
+  takes its share of it, so none flickers or vanishes. A patch fine enough to hold a river's banks also cuts its bed
+  and sets its surface a little below the floor. The far body's map keeps each texel's share of water (**w**, on a
+  world with drainage).
+- Inland water is shaded as the sea is, by its depth: rivers a little silty, lakes clear, both frozen where their own
+  climate freezes them. Their ice (`floatingIce`) is clear and dark in some places and white with bubbles in others,
+  crossed by the pale ridges of refrozen cracks; snow lies over it whole where much falls, and on a dry world in a few
+  drifts strung out along the wind. No rock and no grass stands in it.
 
 A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
 in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
@@ -294,7 +320,8 @@ Its air, clouds and shading stay the same material's.
   of the sky each vertex sees past the ground round it: the highest the ground rises along eight directions
   within eight vertices, the planet's curve taken away. A patch takes the share its parent's tile found for
   the ground beyond where that is smaller, so a fine patch sees the large valleys its coarse ones do. The
-  share rides in the morph's low 5 bits (a few millimetres on a morph of kilometres); what a tile keeps for
+  share rides in the morph's low 5 bits, and the depth of the water over the vertex in the 11 above them
+  (`terrainPack`), which leaves the morph itself to 1 part in 256; what a tile keeps for
   its children lies in a carry texture beside the atlas, read only while tiles are made. `gen/terrain_copy`
   moves the finished tile into the atlas. The ground's sky light and bounce light take it (**Bounce light**
   below): a hollow sees less sky and more of its sunlit sides.
@@ -476,14 +503,15 @@ Within a few hundred metres, the ground's own material takes over from the far b
     put it, with bodies that fit their type and looks within their bounds;
   - that a seed gives the same planets, moons and looks twice.
 - `Gen/PlanetHeightTest` checks that a patch over a whole face, with no detail, is the baked face
-  texel for texel on several worlds; that the detail is there close up and not at the bake's
-  footprint, about 0 on average and rougher on high ground; and that a request read later gives
-  the heights read at once.
+  texel for texel on several worlds (both take a texel's exact middle, `planetTexel`); that the detail
+  is there close up and not at the bake's footprint, about 0 on average and rougher on high ground; and
+  that a request read later gives the heights read at once.
 - `Gen/PlanetTerrainTest` makes terrain tiles on several worlds and checks that:
   - neighbouring patches share their edge's vertices, on a face and across a cube's edge;
   - a patch's vertices morph onto its parent's ground;
   - each tile's range read back is its vertices' lowest and highest;
-  - the ground stays within the terrain's relief.
+  - the ground stays within the terrain's relief;
+  - a lake lies flat at its level across two patches.
 - `Gen/PlanetDrainageTest` solves the drainage of several worlds of each type and checks that every land cell
   drains to the sea or a closed basin without cycles; that lakes lie at or below their spill points and close
   only where their inflow fails, a few held open where it about meets their loss; that rivers cross the cube's
@@ -491,7 +519,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
   (Strahler order 4 and up), averaged over a type's worlds, follow Horton's bifurcation ratio (2.7..5, Earth's
   3..5 with a coarse grid's few orders at the low end) and, on wet worlds, Hack's law (exponent 0.45..0.65; a
   dry world's rivers end spreading on fans and playas); that wet worlds' lakes are few and dry worlds end in
-  many closed basins; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
+  many closed basins; that the ground read back is carved by each cell's depth and its lakes stand at their level over
+  their own cells alone; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
   type's map as an equirectangular image.
 - `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
   low ahead, with the terrain's patches, tiles and level of detail on screen;

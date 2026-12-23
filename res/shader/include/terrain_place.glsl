@@ -16,19 +16,20 @@ uniform sampler2D terrainAtlas;
 
 const int kBorder = 2;
 
-// The tile's texel for vertex `ij`: x its ground's altitude, y how far it moves for the parent's footprint.
 // The altitude the ground stops at: the sea's level (planet radii above the sphere), far below any ground on a
 // world without a sea. The atlas keeps the sea floor beneath it.
 #define terrainFloor (drawUser[6].w)
 
-vec2 texelAt(ivec2 ij) {
+// The tile's texel for vertex `ij` as the atlas holds it (include/terrain_grid: y also carries the sky's share its
+// ground sees and the water over it).
+vec2 packedAt(ivec2 ij) {
   return texelFetch(terrainAtlas, ivec2(drawUser[1].xy) + ij + ivec2(kBorder), 0).xy;
 }
 
-// The sky's share the ground of the texel `t` sees past the terrain round it (gen/terrain_sky: the morph's low 5
-// bits).
-float skyShareOf(vec2 t) {
-  return float(floatBitsToUint(t.y) & 31u) / 31.0;
+// The same: x its ground's altitude, y how far it moves for the parent's footprint.
+vec2 texelAt(ivec2 ij) {
+  vec2 t = packedAt(ij);
+  return vec2(t.x, terrainMorph(t.y));
 }
 
 // Vertex `ij`'s offset from the patch's centre on the sphere, and its direction.

@@ -5,9 +5,10 @@ local ffi = require("ffi")
 --- - Its depressions are filled to their spill points, with a slope of `EPS` a cell over the filled ground so
 ---   that every cell drains (Priority-Flood, Barnes et al. 2014). The flood starts from the sea (`h` below 0.5
 ---   on a world with seas), else from the lowest cell.
---- - Each cell flows to its steepest neighbour over the filled ground (of its eight). The flood's order is a
----   topological one (a cell's receiver comes before it), so drainage areas and discharges are summed in one
----   pass, from the last cell back to the first.
+--- - Each cell flows to its steepest neighbour over the filled ground (of its eight), each way's slope lessened by
+---   chance (`WANDER`): by slope alone, rivers on a plain run side by side in straight lines and never meet
+---   (Fairfield & Leymarie 1991). The flood's order is a topological one (a cell's receiver comes before it), so
+---   drainage areas and discharges are summed in one pass, from the last cell back to the first.
 --- - A depression filled deeper than `MIN_LAKE_DEPTH` over `MIN_LAKE_CELLS` cells holds a lake; its water
 ---   gathers at its exit, where its catchment's runoff meets its surface's evaporation. An open lake passes on
 ---   what its surface does not evaporate. A lake its inflow cannot fill to its spill point is closed
@@ -57,6 +58,9 @@ local CHANNEL_CELLS = 4
 -- their rivers do (hydraulic geometry, width ~ discharge^0.5); ~250 m for a channel of 1600 km2 on an Earth, ~15 km
 -- for an Amazon.
 local VALLEY_WIDTH = 0.006
+-- How much of a way's slope chance may take when a cell picks the way it flows: half, so on a plain a river strays to
+-- the ways beside its slope's, while a valley's sides (many times steeper than its floor) still lead into it.
+local WANDER = 0.5
 -- The steepest a valley's walls stand on average (rise over run), widening a deep valley past its river's width.
 local MAX_WALL = 0.4
 -- The widest a valley's half gets, in cells: the readers look for channels in the cells round a point only.
@@ -65,6 +69,11 @@ local MAX_HALF_WIDTH = 0.35
 -- larger one's falls as its drainage area's inverse square root (Flint's law, concavity 0.5), a river of a few
 -- hundred cells' rain about 1 in 1000, so a big river's bed still climbs inland instead of lying at its sea's level.
 local MIN_CHANNEL_SLOPE = 0.02
+-- The least (`h`) a bed stands above its receiver's where even that would lift it over the ground: about a centimetre
+-- on an Earth.
+local LEAST_FALL = 2e-7
+-- How far (run per rise) the ground slopes down from a bed that fills a hollow, at least.
+local FILL_RUN = 10
 -- How far (`h`) the filled ground must stand above a cell's own for the cell to lie in a depression (~1.5 m on
 -- an Earth), above the flats' `EPS` slopes.
 local FILLED = 2e-5
@@ -196,6 +205,12 @@ function PlanetDrainage.grid(n, yield)
     g.unpaired = unpaired
     grids[n] = g
     return g
+end
+
+-- A number (0..1) by chance for each whole number `k`, always the same one.
+local function chance(k)
+    local x = (k * 0.7548776662466927 + 0.31) % 1
+    return (x * (x + 43758.5453) * 17.23) % 1
 end
 
 -- A smooth field over the sphere (-1..1, a few lobes across it) from the planet's seed: rain's and evaporation's
@@ -375,7 +390,8 @@ local function flood(s)
             yield()
         end
     end
-    -- Each cell flows to its steepest neighbour over the filled ground (its flood parent at the least).
+    -- Each cell flows to its steepest neighbour over the filled ground (its flood parent at the least), as chance
+    -- lessens each way's slope.
     local dist = s.g.dist
     for o = 0, ordered - 1 do
         local c = order[o]
@@ -384,7 +400,7 @@ local function flood(s)
             for t = 0, 7 do
                 local m = near[c * 8 + t]
                 if m >= 0 and filled[m] < fc then
-                    local slope = (fc - filled[m]) / dist[c * 8 + t]
+                    local slope = (fc - filled[m]) / dist[c * 8 + t] * (1 - WANDER * chance(c * 8 + t))
                     if slope > steep then best, steep = m, slope end
                 end
             end
@@ -586,11 +602,13 @@ local function carve(s, ordered, lake, look)
             local half = math.min(widest, math.max(VALLEY_WIDTH * math.sqrt(drained[c]), want * radii / MAX_WALL))
             want = math.min(want, half * MAX_WALL / radii)
             -- Its bed: below the filled ground (a lake's level at its outlet), and above its receiver's by at least
-            -- the channel's gentlest fall, so a big river's bed climbs inland from its mouth.
+            -- the channel's gentlest fall, so a big river's bed climbs inland from its mouth; but no higher than the
+            -- filled ground, over which it barely falls: summed along a plain, that fall would stand it on a dike.
             local b0 = (lake[c] > 0 and h[c] or filled[c] - want)
-            bed[c] = math.max(b0, bed[r] + math.max(rise[c], 1e-9))
+            bed[c] = math.max(b0, bed[r] + LEAST_FALL, math.min(bed[r] + rise[c], filled[c]))
             -- On a world with seas no valley cuts its land below them (a river ends at its sea's level).
             if s.anySea and h[c] >= 0.5 then bed[c] = math.max(bed[c], 0.5 + 1e-5) end
+            half = math.min(widest, math.max(half, FILL_RUN * (bed[c] - h[c]) * radii))
             halfWidth[c], channelTo[c] = half, r
         end
     end

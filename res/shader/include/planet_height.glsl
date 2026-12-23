@@ -55,6 +55,12 @@ struct PlanetPoint {
   vec3 lo;
 };
 
+// The middle of the texel `uv` (0..1) lies in, of `n` a side. A pass over a face interpolates its uv a little off a
+// texel's middle, by an amount of its own; on a valley's wall that moves the ground by tens of metres.
+vec2 planetTexel(vec2 uv, float n) {
+  return (floor(uv * n) + 0.5) / n;
+}
+
 PlanetPoint planetPoint(vec3 p) {
   return PlanetPoint(p, vec3(0.0));
 }
@@ -410,7 +416,10 @@ vec2 planetTerrain(PlanetPoint p, vec3 so, PlanetSurface s) {
     float top = 0.5 * belt.x;
     vec3 grad = top * (225.0 * belt.z * uphill + 0.25 * 0.75 * m.yzw);
     float fade = clamp(2.2 * profile - 1.4 + 0.6 * (r - 0.5), -1.0, 1.0);
-    mountains += top * (0.4 + 0.15 * r) + planetErosion(p, so, n, grad, fade, kBeltValleys, 0.7 * top, 7, 2);
+    // They rise from nothing at the belt's edge, so no cliff runs along it.
+    float edge = smoothstep(0.02, 0.07, belt.x);
+    mountains += edge * (top * (0.4 + 0.15 * r)
+                         + planetErosion(p, so, n, grad, fade, kBeltValleys, 0.7 * top, 7, 2));
   }
   float oldHills = 0.1 * planetRidgedAt(p, qf * 3.0, so * 3.0 + 80.0, 6) * (1.0 - belt.x);
   land += (mountains + oldHills) * smoothstep(-0.02, 0.12, shape) + 0.12 * belt.x;
