@@ -9,6 +9,7 @@ pub mod gpu_status;
 mod instance_field;
 mod lod_mesh;
 mod mesh;
+mod mesh_simplify;
 mod pixel_format;
 mod sdf;
 mod shader;

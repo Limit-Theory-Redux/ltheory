@@ -17,18 +17,24 @@ function Loader.defineType()
 
     do -- C Definitions
         ffi.cdef [[
-            void     LodMesh_Free   (LodMesh*);
-            LodMesh* LodMesh_Create ();
-            LodMesh* LodMesh_Clone  (LodMesh const*);
-            void     LodMesh_Add    (LodMesh*, Mesh* mesh, float distanceMin, float distanceMax);
-            Mesh*    LodMesh_Get    (LodMesh*, float distanceSquared);
+            void     LodMesh_Free       (LodMesh*);
+            LodMesh* LodMesh_Create     ();
+            LodMesh* LodMesh_FromMesh   (Mesh const* mesh, float lod1Dist, float lod1Ratio, float lod2Dist, float lod2Ratio);
+            LodMesh* LodMesh_Clone      (LodMesh const*);
+            void     LodMesh_Add        (LodMesh*, Mesh* mesh, float distanceMin, float distanceMax);
+            Mesh*    LodMesh_Get        (LodMesh*, float distanceSquared);
+            uint32   LodMesh_LevelCount (LodMesh const*);
         ]]
     end
 
     do -- Global Symbol Table
         LodMesh = {
-            Create = function()
+            Create     = function()
                 local _instance = libphx.LodMesh_Create()
+                return Core.ManagedObject(_instance, libphx.LodMesh_Free)
+            end,
+            FromMesh   = function(mesh, lod1Dist, lod1Ratio, lod2Dist, lod2Ratio)
+                local _instance = libphx.LodMesh_FromMesh(mesh, lod1Dist, lod1Ratio, lod2Dist, lod2Ratio)
                 return Core.ManagedObject(_instance, libphx.LodMesh_Free)
             end,
         }
@@ -41,18 +47,19 @@ function Loader.defineType()
         local t  = ffi.typeof('LodMesh')
         local mt = {
             __index = {
-                clone = function(self)
+                clone      = function(self)
                     local _instance = libphx.LodMesh_Clone(self)
                     return Core.ManagedObject(_instance, libphx.LodMesh_Free)
                 end,
-                add   = function(self, mesh, distanceMin, distanceMax)
+                add        = function(self, mesh, distanceMin, distanceMax)
                     ffi.gc(mesh, nil)
                     libphx.LodMesh_Add(self, mesh, distanceMin, distanceMax)
                 end,
-                get   = function(self, distanceSquared)
+                get        = function(self, distanceSquared)
                     local _instance = libphx.LodMesh_Get(self, distanceSquared)
                     return Core.ManagedObject(_instance, libphx.Mesh_Free)
                 end,
+                levelCount = libphx.LodMesh_LevelCount,
             },
         }
 

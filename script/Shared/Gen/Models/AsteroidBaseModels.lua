@@ -299,7 +299,7 @@ local function assembleAsteroidBase(rockMesh, cave, archetype, rng, config)
     local hull = MeshBuilder.new()
     local trim = MeshBuilder.new()
     local glow = MeshBuilder.new()
-    local beacon = MeshBuilder.new()
+    local beacon = (MeshBuilder.newBeacon or MeshBuilder.new)()
     ---@type AsteroidRawPart[]
     local rawParts = {}
 

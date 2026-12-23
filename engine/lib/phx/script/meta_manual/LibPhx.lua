@@ -428,7 +428,9 @@
 ---@field public LodMesh_Clone fun(p1: LodMesh|ffi.cdata*): ffi.cdata*
 ---@field public LodMesh_Create fun(): ffi.cdata*
 ---@field public LodMesh_Free fun(p1: LodMesh|ffi.cdata*)
+---@field public LodMesh_FromMesh fun(mesh: Mesh|ffi.cdata*, lod1Dist: number, lod1Ratio: number, lod2Dist: number, lod2Ratio: number): ffi.cdata*
 ---@field public LodMesh_Get fun(p1: LodMesh|ffi.cdata*, distanceSquared: number): ffi.cdata*
+---@field public LodMesh_LevelCount fun(p1: LodMesh|ffi.cdata*): integer
 ---@field public Logger_Debug fun(msg: string|ffi.cdata*)
 ---@field public Logger_Error fun(msg: string|ffi.cdata*)
 ---@field public Logger_Info fun(msg: string|ffi.cdata*)
@@ -563,6 +565,7 @@
 ---@field public Mesh_Save fun(p1: Mesh|ffi.cdata*, path: string|ffi.cdata*)
 ---@field public Mesh_Scale fun(p1: Mesh|ffi.cdata*, x: number, y: number, z: number): ffi.cdata*
 ---@field public Mesh_ScaleUniform fun(p1: Mesh|ffi.cdata*, s: number): ffi.cdata*
+---@field public Mesh_Simplify fun(p1: Mesh|ffi.cdata*, targetRatio: number): ffi.cdata*
 ---@field public Mesh_SplitNormals fun(p1: Mesh|ffi.cdata*, minDot: number)
 ---@field public Mesh_ToBytes fun(p1: Mesh|ffi.cdata*): Bytes
 ---@field public Mesh_Transform fun(p1: Mesh|ffi.cdata*, matrix: Matrix|ffi.cdata*)

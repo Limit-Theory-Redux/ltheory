@@ -3,6 +3,7 @@ local Component = require("Core.ECS.Component")
 ---@class (exact) MeshWithMaterial
 ---@field mesh Mesh
 ---@field material MaterialInstance
+---@field lodMesh? LodMesh
 
 ---@alias RenderComponentFn fun(entity: Entity, blendMode: BlendMode)
 

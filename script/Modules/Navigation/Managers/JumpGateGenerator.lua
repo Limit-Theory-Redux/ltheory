@@ -17,11 +17,12 @@ local PropModels = require("Shared.Gen.Models.PropModels")
 ---@class (exact) JumpGateGenerator
 local JumpGateGenerator = {}
 
---- The placeholder gate model, at unit size.
+--- The gate model, at unit size, with optional seeded silhouette variation.
+---@param seed GameSeed|nil
 ---@return MeshWithMaterial[] meshes
 ---@return Mesh frame the metal frame (for the physics shape)
-function JumpGateGenerator:createModel()
-    return PropModels.buildJumpGateModel()
+function JumpGateGenerator:createModel(seed)
+    return PropModels.buildJumpGateModel(seed)
 end
 
 ---@class (exact) JumpGateGenConfig
@@ -134,7 +135,7 @@ end
 ---@return Entity
 function JumpGateGenerator:createGate(seed, gateCmp, position, facing, radius, model)
     if not model then
-        local meshes, frame = self:createModel()
+        local meshes, frame = self:createModel(seed)
         model = { meshes = meshes, frame = frame }
     end
     local gate = NavigationEntities.JumpGate(seed, model.meshes, gateCmp)
@@ -195,12 +196,22 @@ function JumpGateGenerator:createGates(args)
         table.insert(perPoi[slot], linkId)
     end
 
-    local meshes, frame = self:createModel()
-    local model = { meshes = meshes, frame = frame }
+    -- Build up to 3 seeded gate model variants per system so gates show clear
+    -- architectural diversity while still sharing meshes/physics shapes cleanly.
+    ---@type { meshes: MeshWithMaterial[], frame: Mesh }[]
+    local variantModels = {}
+    local variantCount = math.min(#system.links, 3)
+    for v = 1, variantCount do
+        local meshes, frame = self:createModel(rng:get64())
+        variantModels[v] = { meshes = meshes, frame = frame }
+    end
+    local gateIdx = 0
     for slot, links in ipairs(perPoi) do
         local poi = chosen[slot]
         local startAngle = rng:getUniformRange(0, 2 * math.pi)
         for k, linkId in ipairs(links) do
+            gateIdx = gateIdx + 1
+            local model = variantModels[((gateIdx - 1) % #variantModels) + 1]
             local link = galaxy.links[linkId]
             local destination = GalaxyGenerator:otherEnd(galaxy, link, system.id)
 

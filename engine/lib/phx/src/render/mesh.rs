@@ -1246,6 +1246,13 @@ impl Mesh {
         this.version += 1;
     }
 
+    /// Return a new mesh simplified via quadric-error edge collapse to
+    /// approximately `target_ratio` of this mesh's triangles. Leaves `self`
+    /// unmodified.
+    pub fn simplify(&self, target_ratio: f32) -> Mesh {
+        super::mesh_simplify::simplify_mesh(self, target_ratio)
+    }
+
     #[bind(name = "ComputeAO", meta = false)]
     pub fn compute_ao(&mut self, r: &mut Renderer, radius: f32) {
         let Some((bands, _inputs)) = self.build_ao_bake(r, radius) else {

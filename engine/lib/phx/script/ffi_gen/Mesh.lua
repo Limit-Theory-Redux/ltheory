@@ -60,6 +60,7 @@ function Loader.defineType()
             void         Mesh_Transform         (Mesh*, Matrix const* matrix);
             void         Mesh_ComputeNormals    (Mesh*);
             void         Mesh_SplitNormals      (Mesh*, float minDot);
+            Mesh*        Mesh_Simplify          (Mesh const*, float targetRatio);
             void         Mesh_ComputeAO         (Mesh*, Renderer* r, float radius);
             MeshBakeJob* Mesh_AOJob             (Mesh*, Renderer* r, float radius);
             void         Mesh_ComputeOcclusion  (Mesh*, Renderer* r, Tex3D* sdf, float radius);
@@ -145,6 +146,10 @@ function Loader.defineType()
                 transform         = libphx.Mesh_Transform,
                 computeNormals    = libphx.Mesh_ComputeNormals,
                 splitNormals      = libphx.Mesh_SplitNormals,
+                simplify          = function(self, targetRatio)
+                    local _instance = libphx.Mesh_Simplify(self, targetRatio)
+                    return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                end,
                 computeAO         = libphx.Mesh_ComputeAO,
                 aOJob             = function(self, r, radius)
                     local _instance = libphx.Mesh_AOJob(self, r, radius)

@@ -212,73 +212,113 @@ end
 -------------------------------------------------------------------------------
 --- Build an upgraded architectural jump gate model at unit ring radius (1.0 in
 --- the XY plane, open flight corridor along Z). Returns `meshes, frameMesh`.
+---@param seed GameSeed|nil Optional seed for structural and palette variation
 ---@return MeshWithMaterial[] meshes, Mesh frame
-function PropModels.buildJumpGateModel()
+function PropModels.buildJumpGateModel(seed)
+    local rng = seed ~= nil and RNG.Create(seed) or nil
     local frame = MeshBuilder.new()
     local trim = MeshBuilder.new()
     local glow = MeshBuilder.new()
-    local beacon = MeshBuilder.new()
+    local beacon = MeshBuilder.newBeacon()
 
-    -- Main heavy faceted structural ring (R = 1.02, octagonal cross-section)
-    frame:addTorus({ 0, 0, 0 }, 1.02, 0.085, {
-        minorRy = 0.115, ringSegs = 32, tubeSegs = 8, axis = "z", ao = 0.90,
-    })
-    -- Secondary outer stabilizer ring braced behind the main ring (dark gunmetal trim)
-    trim:addTorus({ 0, 0, 0 }, 1.15, 0.038, {
-        minorRy = 0.050, ringSegs = 32, tubeSegs = 6, axis = "z", ao = 0.74,
-    })
+    local majorCounts = { 3, 4, 6 }
+    local majorCount = rng and majorCounts[rng:getInt(1, #majorCounts)] or 4
+    local totalPylons = majorCount * 2
+    local dualStabilizer = rng ~= nil and rng:getUniform() > 0.5
+    local twinProngs = rng ~= nil and rng:getUniform() > 0.5
+    local pylonDepth = rng and rng:getUniformRange(0.18, 0.27) or 0.22
+    local finSpan = rng and rng:getUniformRange(0.14, 0.24) or 0.18
+    local ringMinorRx = rng and rng:getUniformRange(0.075, 0.098) or 0.085
+    local ringMinorRy = rng and rng:getUniformRange(0.100, 0.132) or 0.115
+    local outerR = rng and rng:getUniformRange(1.13, 1.20) or 1.15
+    local phaseOffset = rng and rng:getUniformRange(0, math.pi / majorCount) or 0
 
-    -- 8 radial structural pylons & 4 massive outer projector arms
-    for k = 0, 7 do
-        local ang = k * (math.pi / 4)
+    -- Main heavy smooth structural ring (R = 1.02, clear central flight corridor)
+    frame:addTorus({ 0, 0, 0 }, 1.02, ringMinorRx, {
+        minorRy = ringMinorRy, ringSegs = 32, tubeSegs = 8, axis = "z", ao = 0.90,
+    })
+    -- Secondary outer stabilizer ring(s) braced around the main ring (dark gunmetal trim)
+    if dualStabilizer then
+        for _, oz in ipairs({ -0.085, 0.085 }) do
+            trim:addTorus({ 0, 0, oz }, outerR, 0.032, {
+                minorRy = 0.040, ringSegs = 32, tubeSegs = 6, axis = "z", ao = 0.74,
+            })
+        end
+    else
+        trim:addTorus({ 0, 0, 0 }, outerR, 0.038, {
+            minorRy = 0.050, ringSegs = 32, tubeSegs = 6, axis = "z", ao = 0.74,
+        })
+    end
+
+    -- Radial structural pylons & outer projector arms
+    for k = 0, totalPylons - 1 do
+        local ang = phaseOffset + k * (2 * math.pi / totalPylons)
         local ca, sa = math.cos(ang), math.sin(ang)
         local isMajor = (k % 2 == 0)
 
         -- Cross-brace connecting inner & outer ring
         trim:addStrut(
             { ca * 1.02, sa * 1.02, 0 },
-            { ca * 1.20, sa * 1.20, 0 },
+            { ca * (outerR + 0.04), sa * (outerR + 0.04), 0 },
             isMajor and 0.055 or 0.036, { sides = 6, ao = 0.76 })
 
         if isMajor then
             -- Massive armored cardinal projector pylon framing the gate
-            frame:addBox({ ca * 1.10, sa * 1.10, 0 }, { 0.14, 0.10, 0.22 }, {
+            frame:addBox({ ca * 1.10, sa * 1.10, 0 }, { 0.14, 0.10, pylonDepth }, {
                 ao = 0.92, roll = ang,
             })
             -- Swept outer field-stabilizer wing fin + reinforcement rib collar
-            trim:addBox({ ca * 1.32, sa * 1.32, 0 }, { 0.18, 0.05, 0.14 }, {
+            trim:addBox({ ca * (1.16 + finSpan * 0.9), sa * (1.16 + finSpan * 0.9), 0 }, { finSpan, 0.05, pylonDepth * 0.65 }, {
                 ao = 0.80, roll = ang,
             })
             trim:addBox({ ca * 1.10, sa * 1.10, 0 }, { 0.16, 0.12, 0.045 }, {
                 ao = 0.70, roll = ang,
             })
-            -- Inward-pointing energy emitter prongs projecting into the aperture
-            trim:addBox({ ca * 0.90, sa * 0.90, 0 }, { 0.08, 0.04, 0.08 }, {
-                ao = 0.78, roll = ang,
-            })
-            glow:addBox({ ca * 0.84, sa * 0.84, 0 }, { 0.04, 0.025, 0.05 }, { roll = ang })
-            -- Fore & aft amber approach chevron lights on each cardinal pylon
-            beacon:addBox({ ca * 1.10, sa * 1.10,  0.23 }, { 0.05, 0.06, 0.02 }, { roll = ang })
-            beacon:addBox({ ca * 1.10, sa * 1.10, -0.23 }, { 0.05, 0.06, 0.02 }, { roll = ang })
+            -- Inward-pointing energy emitter prong(s) projecting toward the aperture
+            if twinProngs then
+                for _, pz in ipairs({ -0.065, 0.065 }) do
+                    trim:addBox({ ca * 0.91, sa * 0.91, pz }, { 0.07, 0.032, 0.038 }, {
+                        ao = 0.78, roll = ang,
+                    })
+                    glow:addBox({ ca * 0.85, sa * 0.85, pz }, { 0.035, 0.022, 0.028 }, { roll = ang })
+                end
+            else
+                trim:addBox({ ca * 0.90, sa * 0.90, 0 }, { 0.08, 0.04, 0.08 }, {
+                    ao = 0.78, roll = ang,
+                })
+                glow:addBox({ ca * 0.84, sa * 0.84, 0 }, { 0.04, 0.025, 0.05 }, { roll = ang })
+            end
+            -- Fore & aft strobing approach navigation beacons on each major pylon
+            beacon:addBox({ ca * 1.10, sa * 1.10,  pylonDepth + 0.015 }, { 0.05, 0.06, 0.02 }, { roll = ang })
+            beacon:addBox({ ca * 1.10, sa * 1.10, -(pylonDepth + 0.015) }, { 0.05, 0.06, 0.02 }, { roll = ang })
         else
-            -- Diagonal armor clamp block with glowing cyan trim strip
-            frame:addBox({ ca * 1.04, sa * 1.04, 0 }, { 0.09, 0.08, 0.16 }, {
+            -- Diagonal armor clamp block with glowing trim strip
+            frame:addBox({ ca * 1.04, sa * 1.04, 0 }, { 0.09, 0.08, pylonDepth * 0.72 }, {
                 ao = 0.88, roll = ang,
             })
-            glow:addBox({ ca * 0.96, sa * 0.96, 0 }, { 0.02, 0.05, 0.12 }, { roll = ang })
+            glow:addBox({ ca * 0.96, sa * 0.96, 0 }, { 0.02, 0.05, pylonDepth * 0.55 }, { roll = ang })
         end
     end
 
-    -- Dual glowing inner cyan-blue jump field rings lining the flight aperture
+    -- Dual glowing inner jump field rings lining the flight aperture
     glow:addTorus({ 0, 0,  0.055 }, 0.92, 0.018, { ringSegs = 32, tubeSegs = 6, axis = "z" })
     glow:addTorus({ 0, 0, -0.055 }, 0.92, 0.018, { ringSegs = 32, tubeSegs = 6, axis = "z" })
 
+    local hullTexSets = { "02_gray", "01", "02_tan" }
+    local hullTex = rng and hullTexSets[rng:getInt(1, #hullTexSets)] or "02_gray"
+    local palettes = {
+        { paint = { 0.30, 0.72, 0.98, 0.50 }, glow = { 0.32, 0.88, 1.00 }, beacon = { 1.00, 0.76, 0.25 } },
+        { paint = { 0.26, 0.82, 0.74, 0.52 }, glow = { 0.28, 0.96, 0.86 }, beacon = { 1.00, 0.84, 0.32 } },
+        { paint = { 0.42, 0.62, 0.94, 0.52 }, glow = { 0.48, 0.76, 1.00 }, beacon = { 1.00, 0.64, 0.22 } },
+    }
+    local pal = rng and palettes[rng:getInt(1, #palettes)] or palettes[1]
+
     local frameMesh = frame:getMesh()
     local meshes = MeshBuilder.assemble({
-        { mesh = frameMesh, material = MeshBuilder.metalMaterial({ 0.30, 0.72, 0.98, 0.50 }, { 0.18, 1.8, 0.4, 0.0 }, "02_gray") },
+        { mesh = frameMesh, material = MeshBuilder.metalMaterial(pal.paint, { 0.18, 1.8, 0.4, 0.0 }, hullTex) },
         { mesh = trim,      material = MeshBuilder.trimMaterial("03") },
-        { mesh = glow,      material = MeshBuilder.emissiveMaterial(0.32, 0.88, 1.00) },
-        { mesh = beacon,    material = MeshBuilder.emissiveMaterial(1.00, 0.76, 0.25) },
+        { mesh = glow,      material = MeshBuilder.emissiveMaterial(pal.glow[1], pal.glow[2], pal.glow[3]) },
+        { mesh = beacon,    material = MeshBuilder.beaconMaterial(pal.beacon[1], pal.beacon[2], pal.beacon[3]) },
     })
     return meshes, frameMesh
 end

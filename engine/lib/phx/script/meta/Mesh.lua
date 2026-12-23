@@ -156,3 +156,10 @@ function Mesh:computeNormals() end
 
 ---@param minDot number
 function Mesh:splitNormals(minDot) end
+
+-- Return a new mesh simplified via quadric-error edge collapse to
+-- approximately `target_ratio` of this mesh's triangles. Leaves `self`
+-- unmodified.
+---@param targetRatio number
+---@return Mesh
+function Mesh:simplify(targetRatio) end

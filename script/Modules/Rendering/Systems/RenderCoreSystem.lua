@@ -924,6 +924,7 @@ function RenderCoreSystem:buildPassLists(dt)
             -- to get world extents. No rigid body -> `scale = -1`, the "never
             -- cull" sentinel, and an identity transform.
             local meshes = rend:getMeshes()
+            local bound = boundOf(meshes)
             local rbc = entity:get(RigidBodyComponent)
             local rb = rbc and rbc:getRigidBody() or nil
             local scale = rbc and rbc:getScale() or -1
@@ -933,13 +934,23 @@ function RenderCoreSystem:buildPassLists(dt)
                 if rend.atOnce and rend:takeAppearAtOnce() then
                     scene:showNow(entity.id)
                 end
-                t = scene:addBody(rb, scale, eye, boundOf(meshes), entity.id)
+                t = scene:addBody(rb, scale, eye, bound, entity.id)
                 if not t then goto next_entity end
             elseif rend.atOnce then
                 rend:takeAppearAtOnce()
             end
 
             local fadeVal = t and t.fade or 0.0
+            local lodDistSq = 0.0
+            if t then
+                local d2 = t.cx * t.cx + t.cy * t.cy + t.cz * t.cz
+                local worldRadius = bound * (scale > 0 and scale or 1.0)
+                if worldRadius > 1e-3 then
+                    lodDistSq = d2 / (worldRadius * worldRadius)
+                else
+                    lodDistSq = d2
+                end
+            end
             ---@type integer
             local index
             if t then
@@ -949,6 +960,10 @@ function RenderCoreSystem:buildPassLists(dt)
             end
             for mi = 1, #meshes do
                 local meshmat = meshes[mi]
+                local mesh = meshmat.mesh
+                if meshmat.lodMesh and t then
+                    mesh = meshmat.lodMesh:get(lodDistSq) or mesh
+                end
                 local material = meshmat.material
                 if timed and material.timedPass then
                     -- Its own list and transform (an entity's meshes share
@@ -959,9 +974,9 @@ function RenderCoreSystem:buildPassLists(dt)
                         entry.entity = entity
                     end
                     entry.used = true
-                    entry.list:addItem(entry.index, meshmat.mesh, material, entity)
+                    entry.list:addItem(entry.index, mesh, material, entity)
                 else
-                    scene:addItem(index, meshmat.mesh, material, entity)
+                    scene:addItem(index, mesh, material, entity)
                 end
             end
         end

@@ -79,7 +79,7 @@ local function buildTradeHub(hull, glow, beacon, trim, rng, parts)
 
     -- Primary grand habitat ring (R = 8.0) — spins around Y axis
     local mainR = 7.6 + (rng and rng:getUniformRange(-0.4, 0.8) or 0.4)
-    local r1Hull, r1Trim, r1Glow, r1Beacon = MeshBuilder.new(), MeshBuilder.new(), MeshBuilder.new(), MeshBuilder.new()
+    local r1Hull, r1Trim, r1Glow, r1Beacon = MeshBuilder.new(), MeshBuilder.new(), MeshBuilder.new(), MeshBuilder.newBeacon()
     r1Hull:addTorus({ 0, 0, 0 }, mainR, 0.92, { minorRy = 0.72, ringSegs = 24, tubeSegs = 6, axis = "y", ao = 0.90 })
     r1Glow:addTorus({ 0, 0, 0 }, mainR + 0.86, 0.10, { minorRy = 0.16, ringSegs = 24, tubeSegs = 4, axis = "y" })
     r1Glow:addTorus({ 0, 0, 0 }, mainR - 0.86, 0.08, { minorRy = 0.14, ringSegs = 24, tubeSegs = 4, axis = "y" })
@@ -141,63 +141,81 @@ end
 ---@param glow MeshBuilder
 ---@param beacon MeshBuilder
 ---@param trim MeshBuilder
----@param _rng RNG|nil
-local function buildRefinery(hull, glow, beacon, trim, _rng)
+---@param rng RNG|nil
+local function buildRefinery(hull, glow, beacon, trim, rng)
+    local coreW = rng and rng:getUniformRange(2.0, 2.5) or 2.2
+    local coreH = rng and rng:getUniformRange(5.6, 6.8) or 6.2
+    local siloCount = rng and rng:getInt(3, 5) or 4
+    local siloRingR = rng and rng:getUniformRange(4.3, 5.0) or 4.6
+    local siloR = rng and rng:getUniformRange(1.25, 1.55) or 1.45
+    local siloBaseH = rng and rng:getUniformRange(6.8, 8.2) or 7.4
+    local siloPhase = rng and rng:getUniformRange(0, math.pi / siloCount) or 0
+    local gantryLen = rng and rng:getUniformRange(6.2, 7.6) or 6.8
+    local stackedTanks = rng ~= nil and rng:getUniform() > 0.5
+    local finTiers = rng and rng:getInt(2, 3) or 2
+
     -- Heavy central industrial reactor spine
-    hull:addBeveledBox({ 0, 0, 0 }, { 2.2, 6.2, 2.2 }, 0.45, { ao = 0.86 })
+    hull:addBeveledBox({ 0, 0, 0 }, { coreW, coreH, coreW }, 0.45, { ao = 0.86 })
     -- Glowing molten smelter furnace core exposed in midship recesses
-    glow:addPrism({ 0, -0.4, 0 }, 3.4, { radiusA = 2.32, radiusB = 2.32, sides = 8, axis = "y" })
+    glow:addPrism({ 0, -0.4, 0 }, coreH * 0.55, { radiusA = coreW + 0.12, radiusB = coreW + 0.12, sides = 8, axis = "y" })
     -- Armored cage pillars straddling the furnace
     for i = 0, 3 do
         local ang = (i / 4) * math.pi * 2 + math.pi * 0.25
-        trim:addBox({ math.cos(ang) * 2.45, -0.4, math.sin(ang) * 2.45 },
+        trim:addBox({ math.cos(ang) * (coreW + 0.25), -0.4, math.sin(ang) * (coreW + 0.25) },
             { 0.45, 2.4, 0.45 }, { ao = 0.72, yaw = -ang })
     end
 
-    -- 4 massive cylindrical vertical ore processing silos surrounding the core
-    for i = 0, 3 do
-        local ang = (i / 4) * math.pi * 2
-        local nextAng = ((i + 1) / 4) * math.pi * 2
+    -- 3..5 massive cylindrical vertical ore processing silos surrounding the core
+    for i = 0, siloCount - 1 do
+        local ang = siloPhase + (i / siloCount) * math.pi * 2
+        local nextAng = siloPhase + ((i + 1) / siloCount) * math.pi * 2
         local ca, sa = math.cos(ang), math.sin(ang)
-        local sx, sz = ca * 4.6, sa * 4.6
-        local nx, nz = math.cos(nextAng) * 4.6, math.sin(nextAng) * 4.6
-        local h = 7.4 + (i % 2) * 1.4
-        hull:addPrism({ sx, 0.4, sz }, h, { radiusA = 1.45, radiusB = 1.45, sides = 10, axis = "y", ao = 0.90 })
+        local sx, sz = ca * siloRingR, sa * siloRingR
+        local nx, nz = math.cos(nextAng) * siloRingR, math.sin(nextAng) * siloRingR
+        local h = siloBaseH + (i % 2) * 1.4
+        hull:addPrism({ sx, 0.4, sz }, h, { radiusA = siloR, radiusB = siloR, sides = 10, axis = "y", ao = 0.90 })
         -- Top/mid/bottom reinforcement collars on dark trim
         for _, cy in ipairs({ -h * 0.35, 0.4, h * 0.35 }) do
-            trim:addPrism({ sx, cy, sz }, 0.45, { radiusA = 1.62, radiusB = 1.62, sides = 10, axis = "y", ao = 0.70 })
+            trim:addPrism({ sx, cy, sz }, 0.45, { radiusA = siloR + 0.17, radiusB = siloR + 0.17, sides = 10, axis = "y", ao = 0.70 })
         end
         -- Perimeter catwalk & transfer pipe linking adjacent silos
         trim:addStrut({ sx, 1.8, sz }, { nx, 1.8, nz }, 0.24, { sides = 4, ao = 0.70 })
         trim:addStrut({ sx, -1.8, sz }, { nx, -1.8, nz }, 0.24, { sides = 4, ao = 0.68 })
         -- Bridge trusses into the central smelter
-        trim:addStrut({ ca * 2.0, 2.4, sa * 2.0 }, { sx, 2.4, sz }, 0.36, { sides = 4, ao = 0.72 })
-        trim:addStrut({ ca * 2.0, -2.2, sa * 2.0 }, { sx, -2.2, sz }, 0.36, { sides = 4, ao = 0.70 })
+        trim:addStrut({ ca * (coreW - 0.2), 2.4, sa * (coreW - 0.2) }, { sx, 2.4, sz }, 0.36, { sides = 4, ao = 0.72 })
+        trim:addStrut({ ca * (coreW - 0.2), -2.2, sa * (coreW - 0.2) }, { sx, -2.2, sz }, 0.36, { sides = 4, ao = 0.70 })
         -- Glowing furnace exhaust vents on outer silo faces
-        glow:addBox({ ca * 6.08, 0.4, sa * 6.08 }, { 0.08, 1.4, 0.26 }, { yaw = -ang })
+        glow:addBox({ ca * (siloRingR + siloR + 0.03), 0.4, sa * (siloRingR + siloR + 0.03) }, { 0.08, 1.4, 0.26 }, { yaw = -ang })
         beacon:addPrism({ sx, 0.4 + h * 0.54, sz }, 0.30, { radiusA = 0.28, radiusB = 0.28, sides = 6, axis = "y" })
     end
 
     -- Twin long horizontal freighter docking gantry arms with storage tanks & crane jibs
     for _, side in ipairs({ -1, 1 }) do
-        local gx = side * 6.8
+        local gx = side * gantryLen
         trim:addBox({ gx, -1.2, 0 }, { 2.6, 0.55, 0.95 }, { ao = 0.78 })
-        trim:addStrut({ side * 4.8, 2.2, 0 }, { gx + side * 1.8, -0.8, 0 }, 0.22, { sides = 4, ao = 0.74 })
-        -- Twin fuel/gas storage spheres (faceted octa-pods)
-        hull:addBeveledBox({ gx + side * 0.8, 0.3,  1.2 }, { 1.0, 1.0, 1.0 }, 0.38, { ao = 0.92 })
-        hull:addBeveledBox({ gx + side * 0.8, 0.3, -1.2 }, { 1.0, 1.0, 1.0 }, 0.38, { ao = 0.92 })
+        trim:addStrut({ side * (siloRingR + 0.2), 2.2, 0 }, { gx + side * 1.8, -0.8, 0 }, 0.22, { sides = 4, ao = 0.74 })
+        -- Twin fuel/gas storage spheres (paired horizontally or stacked vertically)
+        if stackedTanks then
+            hull:addBeveledBox({ gx + side * 0.6,  0.4, 0 }, { 1.05, 0.95, 1.05 }, 0.38, { ao = 0.92 })
+            hull:addBeveledBox({ gx + side * 0.6, -2.6, 0 }, { 0.95, 0.90, 0.95 }, 0.35, { ao = 0.86 })
+        else
+            hull:addBeveledBox({ gx + side * 0.8, 0.3,  1.2 }, { 1.0, 1.0, 1.0 }, 0.38, { ao = 0.92 })
+            hull:addBeveledBox({ gx + side * 0.8, 0.3, -1.2 }, { 1.0, 1.0, 1.0 }, 0.38, { ao = 0.92 })
+        end
         -- Landing pad lights
         beacon:addBox({ gx + side * 2.5, -1.2, 0 }, { 0.14, 0.24, 0.85 })
     end
 
     -- Upper control tower & tiered vertical thermal radiator fins
-    hull:addBeveledBox({ 0, 7.2, 0 }, { 1.7, 1.2, 1.7 }, 0.28, { ao = 0.94 })
-    for _, fy in ipairs({ 5.4, 7.2 }) do
-        trim:addBox({ 2.4, fy, 0 }, { 0.95, 0.75, 0.14 }, { ao = 0.72, mirror = true })
+    local towerY = coreH + 1.0
+    hull:addBeveledBox({ 0, towerY, 0 }, { 1.7, 1.2, 1.7 }, 0.28, { ao = 0.94 })
+    for ti = 0, finTiers - 1 do
+        local fy = (coreH - 0.8) + ti * 1.5
+        trim:addBox({ 2.4, fy, 0 }, { 0.95, 0.72, 0.14 }, { ao = 0.72, mirror = true })
     end
-    trim:addSensorMast({ 0, 8.4, 0 }, 2.2, 0.16, { ao = 0.80 })
-    beacon:addBox({ 0, 7.3, -1.72 }, { 1.0, 0.24, 0.08 })
-    beacon:addBox({ 0, 7.3,  1.72 }, { 1.0, 0.24, 0.08 })
+    trim:addSensorMast({ 0, towerY + 1.2, 0 }, 2.2, 0.16, { ao = 0.80 })
+    beacon:addBox({ 0, towerY + 0.1, -1.72 }, { 1.0, 0.24, 0.08 })
+    beacon:addBox({ 0, towerY + 0.1,  1.72 }, { 1.0, 0.24, 0.08 })
 end
 
 -------------------------------------------------------------------------------
@@ -207,51 +225,67 @@ end
 ---@param glow MeshBuilder
 ---@param beacon MeshBuilder
 ---@param trim MeshBuilder
----@param _rng RNG|nil
-local function buildShipyard(hull, glow, beacon, trim, _rng)
-    -- Massive lower keel platform & modular parts hangars
-    hull:addBeveledBox({ 0, -3.2, 0 }, { 4.4, 1.1, 8.6 }, 0.35, { ao = 0.84 })
-    trim:addHullRibs({ 0, -2.05, 0 }, { 3.6, 0.16, 7.6 }, 5, { ao = 0.68 })
-    -- Twin lateral crane walls framing the open slipway
-    hull:addBeveledBox({ 4.6, 0.2, 0 }, { 1.0, 3.4, 8.2 }, 0.28, { ao = 0.88, mirror = true })
-    trim:addHullRibs({ 5.62, 0.2, 0 }, { 0.18, 2.8, 7.2 }, 5, { ao = 0.70, mirror = true })
-    -- External hull viewport strips along outer lateral crane walls
-    glow:addBox({ 5.64, 1.8, 0 }, { 0.06, 0.18, 6.2 }, { mirror = true })
+---@param rng RNG|nil
+local function buildShipyard(hull, glow, beacon, trim, rng)
+    local bayHalfW = rng and rng:getUniformRange(4.2, 5.0) or 4.6
+    local bayHalfL = rng and rng:getUniformRange(7.8, 9.4) or 8.6
+    local ribCount = rng and rng:getInt(4, 6) or 5
+    local citadelSide = (rng and rng:getUniform() > 0.5) and -1 or 1
+    local citadelZ = rng and rng:getUniformRange(-3.4, 1.6) or -2.4
+    local twinSpine = rng ~= nil and rng:getUniform() > 0.5
+    local mastHeight = rng and rng:getUniformRange(2.2, 3.6) or 2.6
 
-    -- 5 towering arched gantry ribs spanning across the open construction bay
-    for i = -2, 2 do
-        local rz = i * 3.4
-        trim:addBox({ 0, 3.8, rz }, { 5.4, 0.55, 0.65 }, { ao = 0.82 })
-        trim:addStrut({ -4.6, 3.6, rz }, { -3.6, 2.2, rz }, 0.26, { sides = 4, ao = 0.72, mirror = true })
+    -- Massive lower keel platform & modular parts hangars
+    hull:addBeveledBox({ 0, -3.2, 0 }, { bayHalfW - 0.2, 1.1, bayHalfL }, 0.35, { ao = 0.84 })
+    trim:addHullRibs({ 0, -2.05, 0 }, { bayHalfW - 1.0, 0.16, bayHalfL - 1.0 }, ribCount, { ao = 0.68 })
+    -- Twin lateral crane walls framing the open slipway
+    hull:addBeveledBox({ bayHalfW, 0.2, 0 }, { 1.0, 3.4, bayHalfL - 0.4 }, 0.28, { ao = 0.88, mirror = true })
+    trim:addHullRibs({ bayHalfW + 1.02, 0.2, 0 }, { 0.18, 2.8, bayHalfL - 1.4 }, ribCount, { ao = 0.70, mirror = true })
+    -- External hull viewport strips along outer lateral crane walls
+    glow:addBox({ bayHalfW + 1.04, 1.8, 0 }, { 0.06, 0.18, bayHalfL - 2.4 }, { mirror = true })
+
+    -- 4..6 towering arched gantry ribs spanning across the open construction bay
+    local ribSpan = (bayHalfL - 1.4) * 2
+    for i = 0, ribCount - 1 do
+        local t = ribCount > 1 and (i / (ribCount - 1) - 0.5) or 0
+        local rz = t * ribSpan
+        trim:addBox({ 0, 3.8, rz }, { bayHalfW + 0.8, 0.55, 0.65 }, { ao = 0.82 })
+        trim:addStrut({ -bayHalfW, 3.6, rz }, { -(bayHalfW - 1.0), 2.2, rz }, 0.26, { sides = 4, ao = 0.72, mirror = true })
         -- Suspended manipulator crane arms hanging into the construction bay on alternating ribs
         if i % 2 == 0 then
-            trim:addBox({ 1.6, 2.7, rz }, { 0.24, 0.85, 0.24 }, { ao = 0.76, mirror = true })
-            beacon:addBox({ 1.6, 1.82, rz }, { 0.16, 0.16, 0.16 }, { mirror = true })
+            trim:addBox({ bayHalfW * 0.35, 2.7, rz }, { 0.24, 0.85, 0.24 }, { ao = 0.76, mirror = true })
+            beacon:addBox({ bayHalfW * 0.35, 1.82, rz }, { 0.16, 0.16, 0.16 }, { mirror = true })
         end
         -- Overhead bay floodlight strips illuminating the slipway
-        glow:addBox({ 0, 3.46, rz }, { 2.8, 0.10, 0.22 })
+        glow:addBox({ 0, 3.46, rz }, { bayHalfW * 0.62, 0.10, 0.22 })
         -- Outer rib hazard beacons
-        beacon:addBox({ 5.65, 3.8, rz }, { 0.14, 0.36, 0.24 }, { mirror = true })
+        beacon:addBox({ bayHalfW + 1.05, 3.8, rz }, { 0.14, 0.36, 0.24 }, { mirror = true })
     end
 
-    -- Longitudinal top spine rail linking the gantry arches
-    hull:addBox({ 0, 4.4, 0 }, { 1.2, 0.42, 7.8 }, { ao = 0.94 })
-    -- Side command citadel cantilevered off the starboard gantry wall
-    hull:addBeveledBox({ 6.6, 1.4, -2.4 }, { 1.5, 1.6, 2.8 }, 0.32, { ao = 0.94 })
-    trim:addSensorMast({ 6.8, 3.0, -2.4 }, 2.6, 0.18, { ao = 0.82 })
-    glow:addBox({ 6.6, 1.6, -5.22 }, { 0.95, 0.32, 0.08 })
-    glow:addBox({ 5.08, 1.6, -2.4 }, { 0.08, 0.32, 1.8 })
+    -- Longitudinal top spine rail(s) linking the gantry arches
+    if twinSpine then
+        hull:addBox({ 1.6, 4.4, 0 }, { 0.65, 0.40, bayHalfL - 0.8 }, { ao = 0.94, mirror = true })
+    else
+        hull:addBox({ 0, 4.4, 0 }, { 1.2, 0.42, bayHalfL - 0.8 }, { ao = 0.94 })
+    end
+    -- Side command citadel cantilevered off port or starboard gantry wall
+    local citX = citadelSide * (bayHalfW + 2.0)
+    hull:addBeveledBox({ citX, 1.4, citadelZ }, { 1.5, 1.6, 2.8 }, 0.32, { ao = 0.94 })
+    trim:addSensorMast({ citX + citadelSide * 0.2, 3.0, citadelZ }, mastHeight, 0.18, { ao = 0.82 })
+    glow:addBox({ citX, 1.6, citadelZ - 2.82 }, { 0.95, 0.32, 0.08 })
+    glow:addBox({ citX - citadelSide * 1.52, 1.6, citadelZ }, { 0.08, 0.32, 1.8 })
 
     -- Entry runway guide strips along both inner bay walls
     for _, yOff in ipairs({ -1.8, 1.6 }) do
-        glow:addBox({ 3.55, yOff, 0 }, { 0.08, 0.16, 7.4 }, { mirror = true })
+        glow:addBox({ bayHalfW - 1.05, yOff, 0 }, { 0.08, 0.16, bayHalfL - 1.2 }, { mirror = true })
     end
 
     -- Aft logistics & power plant module + twin external propellant pods
-    hull:addPrism({ 0, -0.4, 9.2 }, 2.6, { radiusA = 2.6, radiusB = 2.2, sides = 8, axis = "z", ao = 0.82 })
-    trim:addPrism({ 0, -0.4, 9.2 }, 0.55, { radiusA = 2.82, radiusB = 2.82, sides = 8, axis = "z", ao = 0.70 })
-    hull:addBeveledBox({ 3.2, -0.4, 9.2 }, { 0.95, 0.95, 1.4 }, 0.32, { ao = 0.88, mirror = true })
-    beacon:addPrism({ 0, -0.4, 10.55 }, 0.25, { radiusA = 1.4, radiusB = 1.4, sides = 8, axis = "z" })
+    local aftZ = bayHalfL + 0.6
+    hull:addPrism({ 0, -0.4, aftZ }, 2.6, { radiusA = 2.6, radiusB = 2.2, sides = 8, axis = "z", ao = 0.82 })
+    trim:addPrism({ 0, -0.4, aftZ }, 0.55, { radiusA = 2.82, radiusB = 2.82, sides = 8, axis = "z", ao = 0.70 })
+    hull:addBeveledBox({ 3.2, -0.4, aftZ }, { 0.95, 0.95, 1.4 }, 0.32, { ao = 0.88, mirror = true })
+    beacon:addPrism({ 0, -0.4, aftZ + 1.35 }, 0.25, { radiusA = 1.4, radiusB = 1.4, sides = 8, axis = "z" })
 end
 
 -------------------------------------------------------------------------------
@@ -274,7 +308,7 @@ local function buildOutpost(hull, glow, beacon, trim, rng, parts)
     -- Upper command dome & rotating deep-space comms/sensor dish tower
     hull:addPrism({ 0, 2.8, 0 }, 2.2, { radiusA = 2.2, radiusB = 1.4, sides = 8, axis = "y", ao = 0.94 })
     trim:addPrism({ 0, 5.2, 0 }, 3.0, { radiusA = 0.35, radiusB = 0.22, sides = 6, axis = "y", ao = 0.80 })
-    local dishHull, dishBeacon = MeshBuilder.new(), MeshBuilder.new()
+    local dishHull, dishBeacon = MeshBuilder.new(), MeshBuilder.newBeacon()
     dishHull:addDish({ 0, 0, 0 }, 2.2, 1.1, { sides = 10, axis = "y", ao = 0.92 })
     dishBeacon:addPrism({ 0, 1.2, 0 }, 0.35, { radiusA = 0.22, radiusB = 0.22, sides = 6, axis = "y" })
     parts[#parts + 1] = {
@@ -313,8 +347,17 @@ end
 ---@param glow MeshBuilder
 ---@param beacon MeshBuilder
 ---@param trim MeshBuilder
----@param _rng RNG|nil
-local function buildHideout(hull, glow, beacon, trim, _rng)
+---@param rng RNG|nil
+local function buildHideout(hull, glow, beacon, trim, rng)
+    local spireLen = rng and rng:getUniformRange(5.2, 6.8) or 6.0
+    local spireTiltX = rng and rng:getUniformRange(-0.10, 0.10) or 0.04
+    local spireTiltZ = rng and rng:getUniformRange(-0.10, 0.10) or -0.02
+    local fangCount = rng and rng:getInt(4, 6) or 5
+    local fangPhase = rng and rng:getUniformRange(0, math.pi * 2) or 0.22
+    local ringR = rng and rng:getUniformRange(8.2, 9.4) or 8.8
+    local ringRot = rng and rng:getUniformRange(0, math.pi * 2) or 0.0
+    local tuskCount = rng and rng:getInt(6, 10) or 8
+    local bastionFlip = (rng and rng:getUniform() > 0.5) and -1 or 1
     -- Helper: chiseled 4-sided armored blade-spike from base point `p1` toward
     -- unit direction `(dx, dy, dz)` of length `len` and base half-widths `wx, wy`.
     ---@param builder MeshBuilder
@@ -369,17 +412,17 @@ local function buildHideout(hull, glow, beacon, trim, _rng)
     end
 
     -- 2. TOWERING JAGGED WAR-SPIRE CROWN & VENTRAL KEEL DAGGER FANGS
-    -- Giant central dorsal war-spire blade rising to y = +13.2
-    addBladeSpike(hull, 0, 7.2, 0, 0.04, 1.0, -0.02, 6.0, 1.25, 1.25, 0.86)
-    trim:addBox({ 0.12, 10.0, -0.06 }, { 2.8, 0.22, 0.26 }, { ao = 0.78, yaw = 0.35 })
-    trim:addBox({ 0.16, 11.2, -0.08 }, { 1.7, 0.18, 0.22 }, { ao = 0.78, yaw = -0.45 })
-    glow:addPrism({ 0.24, 13.3, -0.12 }, 0.55, { radiusA = 0.34, radiusB = 0.20, sides = 6, axis = "y" })
+    -- Giant central dorsal war-spire blade rising above the citadel
+    addBladeSpike(hull, 0, 7.2, 0, spireTiltX, 1.0, spireTiltZ, spireLen, 1.25, 1.25, 0.86)
+    trim:addBox({ spireTiltX * 2.8, 10.0, spireTiltZ * 2.8 }, { 2.8, 0.22, 0.26 }, { ao = 0.78, yaw = 0.35 })
+    trim:addBox({ spireTiltX * 4.0, 11.2, spireTiltZ * 4.0 }, { 1.7, 0.18, 0.22 }, { ao = 0.78, yaw = -0.45 })
+    glow:addPrism({ spireTiltX * spireLen, 7.2 + spireLen + 0.1, spireTiltZ * spireLen }, 0.55, { radiusA = 0.34, radiusB = 0.20, sides = 6, axis = "y" })
 
-    -- 5 fierce upward-outward jagged crown fangs bursting around the citadel shoulders
-    for i = 0, 4 do
-        local ang = (i / 5) * math.pi * 2 + 0.22
+    -- 4..6 fierce upward-outward jagged crown fangs bursting around the citadel shoulders
+    for i = 0, fangCount - 1 do
+        local ang = fangPhase + (i / fangCount) * math.pi * 2
         local ca, sa = math.cos(ang), math.sin(ang)
-        local fangLen = 5.4 + (i % 2) * 1.4
+        local fangLen = (rng and rng:getUniformRange(4.8, 6.8) or (5.4 + (i % 2) * 1.4))
         addBladeSpike(trim, ca * 2.5, 4.4, sa * 2.5, ca * 0.62, 0.78, sa * 0.62, fangLen, 0.68, 0.58, 0.80)
         beacon:addPrism({
             ca * (2.5 + 0.62 * fangLen), 4.4 + 0.78 * fangLen, sa * (2.5 + 0.62 * fangLen),
@@ -396,33 +439,39 @@ local function buildHideout(hull, glow, beacon, trim, _rng)
     end
 
     -- 3. MASSIVE WELDED SCAVENGED HULK BASTIONS & RAIDER LAUNCH BAY
-    -- Starboard cantilevered raider launch bay with glowing runway strips
-    hull:addBeveledBox({ 5.6, 0.6, 1.4 }, { 3.0, 1.5, 2.0 }, 0.32, { ao = 0.80, yaw = 0.24, roll = -0.08 })
-    trim:addHullRibs({ 5.6, 0.6, 1.4 }, { 3.1, 1.6, 1.7 }, 3, { ao = 0.68 })
-    beacon:addBox({ 8.6, 0.6, 1.4 }, { 0.14, 0.68, 1.35 }, { yaw = 0.24 })
-    -- Port welded armored freighter hull bastion
-    trim:addBeveledBox({ -5.5, -0.8, -2.0 }, { 3.2, 1.6, 1.7 }, 0.32, { ao = 0.78, yaw = -0.36, roll = 0.12 })
-    hull:addHullRibs({ -5.5, -0.8, -2.0 }, { 2.6, 1.72, 1.82 }, 3, { axis = "x", ao = 0.74 })
+    -- Cantilevered raider launch bay with glowing runway strips
+    hull:addBeveledBox({ bastionFlip * 5.6, 0.6, 1.4 }, { 3.0, 1.5, 2.0 }, 0.32, { ao = 0.80, yaw = bastionFlip * 0.24, roll = -bastionFlip * 0.08 })
+    trim:addHullRibs({ bastionFlip * 5.6, 0.6, 1.4 }, { 3.1, 1.6, 1.7 }, 3, { ao = 0.68 })
+    beacon:addBox({ bastionFlip * 8.6, 0.6, 1.4 }, { 0.14, 0.68, 1.35 }, { yaw = bastionFlip * 0.24 })
+    -- Opposite welded armored freighter hull bastion
+    trim:addBeveledBox({ -bastionFlip * 5.5, -0.8, -2.0 }, { 3.2, 1.6, 1.7 }, 0.32, { ao = 0.78, yaw = -bastionFlip * 0.36, roll = bastionFlip * 0.12 })
+    hull:addHullRibs({ -bastionFlip * 5.5, -0.8, -2.0 }, { 2.6, 1.72, 1.82 }, 3, { axis = "x", ao = 0.74 })
     -- Aft heavy munitions bunker pod
-    hull:addPrism({ -1.0, 1.4, 5.8 }, 5.6, { radiusA = 1.65, radiusB = 1.35, sides = 8, axis = "z", ao = 0.78 })
-    trim:addPrism({ -1.0, 1.4, 5.8 }, 0.75, { radiusA = 1.85, radiusB = 1.85, sides = 8, axis = "z", ao = 0.68 })
+    hull:addPrism({ -bastionFlip * 1.0, 1.4, 5.8 }, 5.6, { radiusA = 1.65, radiusB = 1.35, sides = 8, axis = "z", ao = 0.78 })
+    trim:addPrism({ -bastionFlip * 1.0, 1.4, 5.8 }, 0.75, { radiusA = 1.85, radiusB = 1.85, sides = 8, axis = "z", ao = 0.68 })
 
-    -- 4. HUGE SPIKED OUTER BASTION RING (dual broken armored arcs + 8 outward ram-tusks)
-    local ringR = 8.8
+    -- 4. HUGE SPIKED OUTER BASTION RING (dual broken armored arcs + 6..10 outward ram-tusks)
     hull:addTorus({ 0, -0.3, 0 }, ringR, 0.96, {
         minorRy = 0.78, ringSegs = 18, tubeSegs = 6, axis = "y",
-        arcStart = 0.12, arcEnd = 3.05, ao = 0.78,
+        arcStart = ringRot + 0.12, arcEnd = ringRot + 3.05, ao = 0.78,
     })
     hull:addTorus({ 0, 0.5, 0 }, ringR + 0.2, 0.88, {
         minorRy = 0.72, ringSegs = 14, tubeSegs = 6, axis = "y",
-        arcStart = 3.55, arcEnd = 5.90, ao = 0.76,
+        arcStart = ringRot + 3.55, arcEnd = ringRot + 5.90, ao = 0.76,
     })
 
-    -- 8 heavy bastion nodes, radial girder spokes, and massive jagged outward ram-tusks!
-    local tuskAngles = { 0.35, 1.15, 1.95, 2.75, 3.85, 4.55, 5.25, 5.75 }
-    for idx, ang in ipairs(tuskAngles) do
+    -- Heavy bastion nodes, radial girder spokes, and massive jagged outward ram-tusks!
+    local halfTusks = math.floor(tuskCount * 0.5)
+    for idx = 1, tuskCount do
+        local isFirstArc = idx <= halfTusks
+        local arcT = isFirstArc
+            and ((idx - 0.5) / math.max(1, halfTusks))
+            or ((idx - halfTusks - 0.5) / math.max(1, tuskCount - halfTusks))
+        local ang = isFirstArc
+            and (ringRot + 0.30 + arcT * 2.55)
+            or (ringRot + 3.75 + arcT * 2.00)
         local ca, sa = math.cos(ang), math.sin(ang)
-        local ry = (idx <= 4) and -0.3 or 0.5
+        local ry = isFirstArc and -0.3 or 0.5
         -- Heavy radial structural spoke + underside diagonal bracing girder
         if idx % 2 == 1 then
             trim:addStrut({ ca * 3.6, ry, sa * 3.6 }, { ca * (ringR - 0.6), ry, sa * (ringR - 0.6) },
@@ -435,7 +484,7 @@ local function buildHideout(hull, glow, beacon, trim, _rng)
 
         -- Massive outward-pointing bladed armor spike / ram-tusk!
         local isBig = (idx % 2 == 1)
-        local spikeLen = isBig and 5.6 or 4.2
+        local spikeLen = (isBig and 5.4 or 4.0) + (rng and rng:getUniformRange(-0.5, 0.8) or 0.2)
         local elev = isBig and 0.22 or -0.20
         local builder = isBig and hull or trim
         addBladeSpike(builder, ca * (ringR + 0.5), ry, sa * (ringR + 0.5),
@@ -493,7 +542,7 @@ function StationModels.generate(seed, config)
     local hull = MeshBuilder.new()
     local trim = MeshBuilder.new()
     local glow = MeshBuilder.new()
-    local beacon = MeshBuilder.new()
+    local beacon = MeshBuilder.newBeacon()
     ---@type { hull?: MeshBuilder, trim?: MeshBuilder, glow?: MeshBuilder, beacon?: MeshBuilder, pivot: number[], axis: string, sign: number, phase: number, rate: number }[]
     local rawParts = {}
     BUILDERS[archetype](hull, glow, beacon, trim, rng, rawParts)
