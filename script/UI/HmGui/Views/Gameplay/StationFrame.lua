@@ -291,7 +291,7 @@ StationFrame.label = kicker
 local UNITS = {
     cr = true, u = true, t = true, kg = true, ["m³"] = true, km = true, m = true,
     s = true, min = true, h = true, d = true, days = true, ["/h"] = true, ["/min"] = true,
-    ["u/h"] = true, ["cr/u"] = true, ["cr/h"] = true, x = true, jumps = true,
+    ["u/h"] = true, ["cr/u"] = true, ["cr/h"] = true, x = true, jump = true, jumps = true,
 }
 
 --- A figure and its unit ("9,500 cr", "+12.5k cr", "40 u", "1.2M m³"):

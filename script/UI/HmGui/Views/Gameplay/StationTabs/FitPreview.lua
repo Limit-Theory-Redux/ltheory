@@ -53,7 +53,10 @@ local function decimal(v) return (string.format("%.1f", v):gsub("%.0$", "")) end
 local function perSecond(v) return string.format("%.1f /s", v) end
 ---@param v number
 ---@return string
-local function jumps(v) return decimal(v) .. " jumps" end
+local function jumps(v)
+    local n = decimal(v)
+    return n .. (n == "1" and " jump" or " jumps")
+end
 ---@param v number
 ---@return string
 local function km(v) return string.format("%.0f km", v) end

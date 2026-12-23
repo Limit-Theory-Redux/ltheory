@@ -24,8 +24,13 @@ local StationTabs = {}
 
 local GAP = 14
 local BAR_H = 40   -- the ship's name, and what is done to the whole ship
-local SIDE_W = 330 -- a column of figures
-local SIDE_GAP = 36
+local SIDE_W = 384 -- a column of figures
+local SIDE_GAP = 20
+local STAT_ROW_H = 25
+local STAT_LABEL_W = 124
+local STAT_BEFORE_W = 80
+local STAT_DELTA_W = 70
+local STAT_VALUE_W = 110
 local PARTS_H = 334 -- the parts, under the ship
 local PARTS_HEAD_H = 36
 local CARD_W, CARD_GAP = 264, 12
@@ -42,6 +47,11 @@ local BETTER, WORSE = E.accentHi, E.hostile
 ---@field units integer
 ---@field here? boolean it is what the slot holds now
 
+---@class (exact) FittingStatItem
+---@field heading? string
+---@field row? FitRow
+---@field spacer? boolean
+
 --- "▲ +12%" or "▼ -8%": the arrow and the sign say which way, not the color alone.
 ---@param row FitRow
 ---@return string text, Color color
@@ -50,23 +60,41 @@ local function changeText(row)
     return (row.sign > 0 and "▲ " or "▼ ") .. row.change, row.sign > 0 and BETTER or WORSE
 end
 
+--- One stat row at a uniform height: two columns when unchanged, four when a
+--- swap moves it (`before → after` and delta).
+---@param row FitRow
+---@param w number design width
+local function figureRow(row, w)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedSize(px(w), px(STAT_ROW_H))
+    Gui:setChildrenAlignment(LEFT, MIDDLE)
+    if row.sign == 0 then
+        local labelW = w - STAT_VALUE_W
+        cell(labelW, truncate(row.label, labelW, F.BODY, 13), F.BODY, 13, C.SUB)
+        cell(STAT_VALUE_W, row.after, F.BODY_SEMI, 14, C.TEXT, RIGHT)
+    else
+        local change, color = changeText(row)
+        local afterW = w - STAT_LABEL_W - STAT_BEFORE_W - STAT_DELTA_W
+        cell(STAT_LABEL_W, truncate(row.label, STAT_LABEL_W, F.BODY, 13), F.BODY, 13, C.SUB)
+        cell(STAT_BEFORE_W, row.before .. " →", F.BODY, 13, C.DIM, RIGHT)
+        cell(afterW, row.after, F.BODY_SEMI, 14, color, RIGHT)
+        cell(STAT_DELTA_W, change, F.BODY_SEMI, 13, color, RIGHT)
+    end
+    Gui:endContainer()
+end
+
 --- A titled list of figures; what a swap would change shows as before → after.
 ---@param title string
 ---@param rows FitRow[]
 local function figures(title, rows)
     local w = SIDE_W - 32
+    Gui:beginHorizontalContainer()
+    Gui:setFixedSize(px(w), px(STAT_ROW_H))
+    Gui:setChildrenAlignment(LEFT, MIDDLE)
     txt(title, F.HEAD, 17, C.TEXT)
-    StationFrame.gap(1, 4)
+    Gui:endContainer()
     for _, row in ipairs(rows) do
-        local change, color = changeText(row)
-        Gui:beginHorizontalContainer()
-        Gui:setFixedSize(px(w), px(25))
-        Gui:setChildrenAlignment(LEFT, MIDDLE)
-        cell(100, row.label, F.BODY, 13, C.SUB)
-        cell(68, row.sign ~= 0 and row.before .. " →" or "", F.BODY, 13, C.DIM, RIGHT)
-        cell(w - 100 - 68 - 62, row.after, F.BODY_SEMI, 14, row.sign == 0 and C.TEXT or color, RIGHT)
-        cell(62, change, F.BODY_SEMI, 13, color, RIGHT)
-        Gui:endContainer()
+        figureRow(row, w)
     end
 end
 
@@ -160,7 +188,7 @@ local function savedFits(ship, flying, hangar, W, refresh)
                 refresh()
                 notify(#missing > 0
                     and string.format("Loaded '%s' (%d fitted, missing: %s)", preset.name, fitted, table.concat(missing, ", "))
-                    or string.format("Loaded '%s' (%d parts fitted)", preset.name, fitted), #missing == 0)
+                    or string.format("Loaded '%s' (%s fitted)", preset.name, StationFrame.plural(fitted, "part")), #missing == 0)
             end
         end
         if button("Delete " .. truncate(preset.name, 130, F.BODY_SEMI, 13), { height = 32, kind = "danger", hold = true, plain = true }) then
@@ -397,9 +425,33 @@ function StationTabs.fitting(_station, W, H)
         Gui:setPadding(px(16), px(14))
     end
     beginSide()
-    figures("Defense", FitPreview.rows("defense", before, after))
-    StationFrame.gap(1, 14)
-    figures("Avionics", FitPreview.rows("avionics", before, after))
+    local defenseRows = FitPreview.rows("defense", before, after)
+    local avionicsRows = FitPreview.rows("avionics", before, after)
+    ---@type FittingStatItem[]
+    local leftItems = { { heading = "Defense" } }
+    for _, row in ipairs(defenseRows) do leftItems[#leftItems + 1] = { row = row } end
+    leftItems[#leftItems + 1] = { spacer = true }
+    leftItems[#leftItems + 1] = { heading = "Avionics" }
+    for _, row in ipairs(avionicsRows) do leftItems[#leftItems + 1] = { row = row } end
+    local leftVisible = math.max(1, math.floor((mainH - 28) / STAT_ROW_H))
+    local leftW = SIDE_W - 32 - (#leftItems > leftVisible and 8 or 0)
+    local firstStat, lastStat = StationFrame.list("fitStats", #leftItems, leftVisible, STAT_ROW_H,
+        tostring(flying.id))
+    for i = firstStat, lastStat do
+        local item = leftItems[i]
+        if item.heading then
+            Gui:beginHorizontalContainer()
+            Gui:setFixedSize(px(leftW), px(STAT_ROW_H))
+            Gui:setChildrenAlignment(LEFT, MIDDLE)
+            txt(item.heading, F.HEAD, 17, C.TEXT)
+            Gui:endContainer()
+        elseif item.row then
+            figureRow(item.row, leftW)
+        else
+            StationFrame.gap(1, STAT_ROW_H)
+        end
+    end
+    StationFrame.endList()
     Gui:endContainer()
     Gui:beginVerticalContainer()
     Gui:setFixedSize(px(midW), px(mainH))
