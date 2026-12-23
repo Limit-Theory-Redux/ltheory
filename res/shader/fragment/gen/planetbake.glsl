@@ -80,13 +80,25 @@ vec3 terrestrialAlbedo(vec3 p, float lat, float h, float cont, out float sea) {
     alb *= mix(1.0, (0.85 + 0.3 * (pgFbm(p * 9.0, 4) * 0.5 + 0.5)) * (1.0 - 0.35 * min(cracks, 1.0)), frozen);
   } else {
     float wet = pgMoisture(p, lat, moisture);
-    alb = mix(colSand, colGrass, smoothstep(0.25, 0.5, wet));
-    alb = mix(alb, colForest, smoothstep(0.5, 0.75, wet));
+    // Each ground varies within itself: dark gravel and pale dunes, thin and
+    // thick growth
+    float broad = pgFbm(p * 7.0 + 21.0, 6), fine = pgFbm(p * 32.0 + 5.0, 6);
+    float tone = smoothstep(-0.35, 0.35, broad + fine * 0.6);
+    vec3 sand = mix(mix(colSand, colRock, 0.55), colSand * 1.12, tone);
+    alb = mix(sand, colGrass * (0.7 + 0.6 * tone), smoothstep(0.25, 0.5, wet));
+    alb = mix(alb, colForest * (0.75 + 0.5 * tone), smoothstep(0.5, 0.75, wet));
     alb = mix(alb, colTundra, smoothstep(0.55, 0.70, lat));
     float rock = pgMountains(p, landScale, cont) * mountains;
     alb = mix(alb, colRock, clamp(smoothstep(0.25, 0.6, rock) + smoothstep(0.35, 0.55, h), 0.0, 1.0));
+    // Hills and the valleys between them, seen even with the star overhead,
+    // when no slope is in shade: worn ground is dark low down, pale on the crests
+    // Strongest in the ranges, and here and there on the plains: everywhere
+    // alike, the crests join up into a net
+    float hills = pgRidge(p * 9.0 * landScale + pgWarp(p * 4.0, 6) * 1.6, 8);
+    float hilly = clamp(0.1 + 0.6 * smoothstep(-0.05, 0.35, pgFbm(p * 4.0 + 41.0, 5)) + rock * 1.2, 0.0, 1.0);
+    alb *= mix(1.0, mix(0.5, 1.25, smoothstep(0.15, 0.95, hills)), hilly);
     alb = mix(alb, colSnow, smoothstep(0.50, 0.60, h + lat * 0.35));
-    alb *= 0.85 + 0.3 * (pgFbm(p * 60.0, 4) * 0.5 + 0.5);
+    alb *= 0.8 + 0.4 * (pgFbm(p * 60.0, 5) * 0.5 + 0.5);
   }
   float ice = pgIceCap(p, lat, iceCap);
   sea *= 1.0 - ice;

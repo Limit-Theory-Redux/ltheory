@@ -13,7 +13,7 @@
 // masses (1 Earth-like, more smaller ones), `sea` raises the sea.
 float pgContinents(vec3 p, float scale, float sea) {
   vec3 w = pgWarp(p * 1.1 * scale, 4);
-  return pgFbm(p * 1.25 * scale + w * 0.9, 5) - sea;
+  return pgFbm(p * 1.25 * scale + w * 0.9, 9) - sea;
 }
 
 // How mountainous the land is here, [0, 1]: ranges inland, not at the coast
@@ -32,9 +32,11 @@ float pgTerrain(vec3 p, float scale, float sea, float mountains, out float cont)
 }
 
 // How wet the land is, [0, 1]: noise, wet tropics, dry horse latitudes,
-// `bias` wetter (+) or drier (-) everywhere
+// `bias` wetter (+) or drier (-) everywhere. The belts wander and break up,
+// so no desert ends along a line of latitude
 float pgMoisture(vec3 p, float lat, float bias) {
-  float m = pgFbm(p * 3.0 + 13.0, 5) * 0.5 + 0.5 + bias;
+  float m = pgFbm(p * 3.0 + 13.0, 5) * 0.5 + 0.5 + bias + pgFbm(p * 11.0 + 4.0, 7) * 0.35;
+  lat = abs(lat + pgFbm(p * 2.3 + 31.0, 6) * 0.55);
   m += 0.35 * exp(-pow(lat / 0.18, 2.0)) - 0.30 * exp(-pow((lat - 0.35) / 0.10, 2.0));
   return clamp(m, 0.0, 1.0);
 }
