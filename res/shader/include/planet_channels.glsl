@@ -385,7 +385,8 @@ vec2 channelMeander(float t, float width, float room, float key) {
                 smoothstep(0.0, 1.0, at - k));
   float small = 2.8 * width * (0.25 + 0.75 * by.y), great = 5.7 * width * (0.4 + 0.6 * by.z);
   float fits = min(1.0, max(room, 0.0) / (8.5 * width));
-  float a = TAU * t / len + 5.0 * by.x, b = TAU * t / (4.3 * len) + 2.5 * by.y + key;
+  // (The key small: added to a cell's whole number an angle would go in steps, and the banks with it.)
+  float a = TAU * t / len + 5.0 * by.x, b = TAU * t / (4.3 * len) + 2.5 * by.y + mod(key, 97.0);
   return fits * vec2(small * sin(a) + great * sin(b), TAU / len * (small * cos(a) + great * cos(b) / 4.3));
 }
 
