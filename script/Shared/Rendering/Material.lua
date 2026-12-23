@@ -68,7 +68,7 @@ end
 ---@type table<MaterialInstance, boolean>
 local allMaterials = setmetatable({}, { __mode = "k" })
 
----@class MaterialInstance
+---@class (exact) MaterialInstance
 ---@field type MaterialType
 ---@field handle Material       the Rust material (bind group, parameter slice, pipeline)
 ---@field blend BlendMode     the scene bucket it draws in
@@ -76,6 +76,9 @@ local allMaterials = setmetatable({}, { __mode = "k" })
 ---@field timedPass string|nil  the type's `timedPass` (profiling: a scene pass of its own)
 ---@field textures table<string, Tex1D|Tex2D|Tex3D|TexCube>   keeps the textures alive
 ---@field paramsPtr ffi.cdata*|nil  the typed `MaterialParams` struct
+---@field OnShaderReloaded fun(shader: Shader, changed: table<string, boolean>): table<string, boolean>
+---@field ReloadAll fun(): integer
+---@field EnsureMips fun(tex: Tex1D|Tex2D|Tex3D|TexCube, sampler: integer)
 ---@overload fun(self: MaterialInstance, matType: MaterialType): MaterialInstance class internal
 ---@overload fun(matType: MaterialType): MaterialInstance class external
 local Material = Class("Material", function(self, matType)

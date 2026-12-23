@@ -33,14 +33,14 @@ local SHOW_KB = 256
 -- flight) late, so the first four would put the loading's render work on whichever frame came first.
 local RT_WARMUP_FRAMES = 4
 
----@class HitchEntry
+---@class (exact) HitchEntry
 ---@field key integer|string
 ---@field isSection boolean
 ---@field ms number
 ---@field calls integer
 ---@field kb number
 
----@class HitchReport
+---@class (exact) HitchReport
 ---@field number integer
 ---@field at number
 ---@field ms number
@@ -60,7 +60,8 @@ local RT_WARMUP_FRAMES = 4
 ---@field section string|nil
 ---@field sectionMs number|nil
 
----@class HitchRecorder
+---@class (exact) HitchRecorder
+---@field __index HitchRecorder
 ---@field enabled boolean
 ---@field envEnabled boolean
 ---@field floorMs number
@@ -84,6 +85,8 @@ local RT_WARMUP_FRAMES = 4
 ---@field lastFullAt number
 ---@field hitches integer
 ---@field listeners (fun(report: HitchReport))[]
+---@field new fun(envFloor?: string|nil): HitchRecorder
+---@field causeOf fun(p: HitchReport): string
 local HitchRecorder = {}
 HitchRecorder.__index = HitchRecorder
 

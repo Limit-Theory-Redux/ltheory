@@ -6,13 +6,17 @@ local Items = require("Shared.Registries.Items")
 --- Loads `res/data/salvage.toml` and `res/data/zones.toml` once on first use,
 --- validating item names against `items.toml` and providing hostility/security
 --- tier filtering (`min_hostility`, `max_hostility`).
----@class ExplorationData
+---@class (exact) ExplorationData
+---@field salvage fun(): SalvageConfig
+---@field zones fun(): ZonesConfig
+---@field filterByHostility fun<T>(list: T[], hostility?: integer|nil): T[]
+---@field survey fun(seed: GameSeed, systemId: integer, hostility: integer): SurveyedZone[]
 local ExplorationData = {}
 
 ---@alias SalvageWreckStyle "ship_wreck"|"derelict"|"abandoned_station"|"capital_ruin"
 ---@alias SalvageNamePool "wreck"|"derelict"|"station"|"capital"
 
----@class SalvageArchetype
+---@class (exact) SalvageArchetype
 ---@field key string
 ---@field label string
 ---@field tier integer
@@ -36,7 +40,7 @@ local ExplorationData = {}
 ---@field bpcChance number
 
 --- One entry in a salvage hulk or cache drop table.
----@class SalvageDropEntry
+---@class (exact) SalvageDropEntry
 ---@field item string item name (items.toml)
 ---@field chance number 0..1 base roll probability
 ---@field min integer minimum units dropped
@@ -45,7 +49,7 @@ local ExplorationData = {}
 ---@field scaleByTier boolean multiply rolled count by tier multiplier
 ---@field tierChance number extra chance added per site tier
 
----@class SalvageConfig
+---@class (exact) SalvageConfig
 ---@field sitesPerSystem integer[] { min, max }
 ---@field detectRange number
 ---@field identifyRange number
@@ -68,7 +72,7 @@ local ExplorationData = {}
 
 --- A kind of gas field or radiation vent. Its yields are item NAMES
 --- (items.toml): look them up with Items:getByName.
----@class ZoneType
+---@class (exact) ZoneType
 ---@field name string
 ---@field item string|nil the main yield's item name
 ---@field secondary string|nil the second yield's item name
@@ -78,14 +82,14 @@ local ExplorationData = {}
 ---@field minHostility integer
 ---@field maxHostility integer
 
----@class GasZonesConfig
+---@class (exact) GasZonesConfig
 ---@field perSystem integer[] { min, max }
 ---@field radius number[] { min, max }
 ---@field capacity integer[] { min, max }
 ---@field moveSpeedBonus number
 ---@field types ZoneType[]
 
----@class RadiationZonesConfig
+---@class (exact) RadiationZonesConfig
 ---@field perSystem integer[] { min, max }
 ---@field radius number[] { min, max }
 ---@field coreRadius number
@@ -96,7 +100,7 @@ local ExplorationData = {}
 ---@field hullBurn number
 ---@field types ZoneType[]
 
----@class ZonesConfig
+---@class (exact) ZonesConfig
 ---@field detectRange number
 ---@field identifyRange number
 ---@field streamRange number
@@ -106,7 +110,7 @@ local ExplorationData = {}
 ---@field radiation RadiationZonesConfig
 
 --- A gas field or radiation vent a system has (ExplorationData.survey)
----@class SurveyedZone
+---@class (exact) SurveyedZone
 ---@field kind "gas"|"radiation"
 ---@field type ZoneType
 ---@field radius number

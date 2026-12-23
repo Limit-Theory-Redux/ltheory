@@ -5,7 +5,11 @@
 --- fitted.
 ---
 --- Ids are written by hand and permanent: a ship's loadout records them.
----@class Fittings
+---@class (exact) Fittings
+---@field private byId table<integer, FittingDefinition>
+---@field private byName table<string, FittingDefinition>
+---@field private byItem table<integer, FittingDefinition>
+---@field private all FittingDefinition[]
 local Fittings = {}
 ---@private
 ---@type table<integer, FittingDefinition>

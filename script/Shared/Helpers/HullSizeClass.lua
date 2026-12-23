@@ -2,7 +2,9 @@
 --- Maps single-letter hull class codes ("S", "M", "L", "C") and full names
 --- ("small", "medium", "large", "capital"), case-insensitively, to
 --- `Enums.Target.SizeClass` values.
----@class HullSizeClass
+---@class (exact) HullSizeClass
+---@field resolve fun(value: string|nil, fallback?: string): string
+---@field forHull fun(hull: HullDefinition|nil, fallback?: string): string
 local HullSizeClass = {}
 
 ---@type table<string, string>

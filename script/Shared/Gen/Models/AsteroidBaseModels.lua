@@ -33,7 +33,7 @@ local PALETTES = {
 }
 
 --- Where the carved tunnel and cavern sit, in station local units.
----@class AsteroidCaveGeom
+---@class (exact) AsteroidCaveGeom
 ---@field mouthZ number
 ---@field elbowX number
 ---@field elbowZ number
@@ -48,7 +48,7 @@ local PALETTES = {
 ---@field seed number
 
 --- A moving part before materials are applied.
----@class AsteroidRawPart
+---@class (exact) AsteroidRawPart
 ---@field hull Mesh|nil
 ---@field trim Mesh|nil
 ---@field glow Mesh|nil
@@ -280,7 +280,7 @@ local function buildMiningOutpostKit(hull, glow, beacon, trim, cave, parts)
     }
 end
 
----@class AsteroidBaseModelResult
+---@class (exact) AsteroidBaseModelResult
 ---@field mesh Mesh
 ---@field meshes MeshWithMaterial[]
 ---@field archetype string
@@ -362,7 +362,8 @@ local function assembleAsteroidBase(rockMesh, cave, archetype, rng, config)
     }
 end
 
----@class AsteroidBaseModelJob
+---@class (exact) AsteroidBaseModelJob
+---@field __index AsteroidBaseModelJob
 ---@field result AsteroidBaseModelResult|nil
 ---@field _rockMesh Mesh|nil
 ---@field _density Tex3D|nil

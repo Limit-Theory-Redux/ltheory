@@ -27,7 +27,9 @@ local ffi = require("ffi")
 --- varints because nearly all of them are small (ids, counts, units). The
 --- pairs of a table are written in sorted key order, so the same state always
 --- encodes to the same bytes.
----@class SaveCodec
+---@class (exact) SaveCodec
+---@field encode fun<T>(value: T): string
+---@field decode fun(bytes: string): SaveDataValue|nil
 local SaveCodec = {}
 
 local TAG_NIL, TAG_FALSE, TAG_TRUE = 0, 1, 2
@@ -78,7 +80,8 @@ local function writeVarint(out, n)
 end
 
 ---@alias SaveKey string|number|boolean
----@alias SaveDataTable table<SaveKey, SaveDataValue>
+---@class (exact) SaveDataTable
+---@field [SaveKey] SaveDataValue
 ---@alias SaveDataValue SaveKey|SaveDataTable
 
 ---@param a SaveKey

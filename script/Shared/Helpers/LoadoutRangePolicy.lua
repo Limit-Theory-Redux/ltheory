@@ -4,7 +4,13 @@
 ---identical preferred orbit distances for the same fitted loadout.
 local WeaponClassData = require("Shared.Data.WeaponClassData")
 
----@class LoadoutRangePolicy
+---@class (exact) LoadoutRangePolicy
+---@field effectiveWeaponRange fun(weapon: WeaponDefinition|nil): number
+---@field batteryMaxRange fun(battery: WeaponBattery|nil): number
+---@field batteryRangeScale fun(battery: WeaponBattery|nil): number
+---@field weaponRawDps fun(weapon: WeaponDefinition|nil): number
+---@field collectBatteryWeapons fun(battery: WeaponBattery|nil): WeaponDefinition[]
+---@field preferredOrbitRange fun(weapons: WeaponDefinition[]|nil, rangeScale?: number|nil): number|nil, number
 local LoadoutRangePolicy = {}
 
 local MIN_ORBIT_RANGE_GU = 0.8

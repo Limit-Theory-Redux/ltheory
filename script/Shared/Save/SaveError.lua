@@ -5,7 +5,10 @@
 --- notifications format only the code (plus optional safe context such as
 --- pilot name or game version) through `SaveError.format`, keeping raw Lua
 --- errors, file paths, schema integers, and internal keys out of player copy.
----@class SaveError
+---@class (exact) SaveError
+---@field Code { NotFound: "not_found", UnreadableHeader: "unreadable_header", NewerFormat: "newer_format", CorruptPayload: "corrupt_payload", DecompressFailed: "decompress_failed", IncompatibleSchema: "incompatible_schema", MissingSection: "missing_section", CaptureFailed: "capture_failed", EncodeFailed: "encode_failed", WriteFailed: "write_failed", AsyncTimeout: "async_timeout", WorkerFailed: "worker_failed", Unknown: "unknown" }
+---@field isKnown fun(code: string|nil): boolean
+---@field format fun(code: SaveErrorCode|string|nil, context?: SaveErrorContext|nil): string
 local SaveError = {}
 
 ---@enum SaveErrorCode
@@ -31,7 +34,7 @@ for _, value in pairs(SaveError.Code) do
     KNOWN_CODES[value] = true
 end
 
----@class SaveErrorContext
+---@class (exact) SaveErrorContext
 ---@field action? "save"|"load"|"slot"
 ---@field pilot? string
 ---@field gameVersion? string

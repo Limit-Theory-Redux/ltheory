@@ -1,7 +1,7 @@
 ---Registry of beam definitions (id -> definition) with ordered id listing.
 ---Filled by Shared/Definitions/BeamDefs.lua; definitions are linked onto base
 ---weapons by WeaponDefs.
----@class BeamRegistry
+---@class (exact) BeamRegistry
 ---@field _definitions table<integer, BeamDefinition>
 ---@field _order integer[]
 local BeamRegistry = {

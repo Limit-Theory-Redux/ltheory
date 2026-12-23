@@ -4,7 +4,9 @@ local Fields = require("Shared.Data.Fields")
 --- Loads gameplay balance tables from `res/data/npcs.toml` and
 --- `res/data/missions.toml` for `Config.game` (hostility tiers, NPC roles,
 --- bounties, and station contracts).
----@class BalanceData
+---@class (exact) BalanceData
+---@field npcs fun(): NpcBalanceData
+---@field missions fun(): MissionBalanceData
 local BalanceData = {}
 
 ---@class (exact) NpcAvoidanceConfig

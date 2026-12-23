@@ -6,7 +6,7 @@
 local ProceduralContentIdentity = require("Shared.Content.ProceduralContentIdentity")
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 
----@class TrackingModuleGenerator
+---@class (exact) TrackingModuleGenerator
 ---@overload fun(): TrackingModuleGenerator
 local TrackingModuleGenerator = Class("TrackingModuleGenerator", function() end)
 

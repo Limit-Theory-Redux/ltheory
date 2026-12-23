@@ -6,7 +6,7 @@
 --- A `MaterialType` is the shared part of a material (shader, fixed-function
 --- state, parameter defaults, default textures, per-draw callback); an
 --- `instance()` owns its own parameters and bind group.
----@class Materials
+---@class (exact) Materials
 local Materials = {}
 Materials.__index = Materials
 

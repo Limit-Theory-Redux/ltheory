@@ -6,7 +6,11 @@
 --- records which recipes it runs, so a renumbering would change what every
 --- station in a saved game produces. The registry refuses a missing or
 --- duplicate id.
----@class Productions
+---@class (exact) Productions
+---@field private byId table<integer, ProductionDefinition>
+---@field private byName table<string, ProductionDefinition>
+---@field private byClass table<string, ProductionDefinition[]>
+---@field private all ProductionDefinition[]
 local Productions = {}
 ---@private
 ---@type table<integer, ProductionDefinition>

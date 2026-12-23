@@ -1,7 +1,7 @@
 ---Registry of laser profile definitions (id -> definition).
 ---Filled by Shared/Definitions/LaserProfileDefs.lua; read by BeamDefs,
 ---WeaponDefs and WeaponGenerator for color, strength and DPS.
----@class LaserProfileRegistry
+---@class (exact) LaserProfileRegistry
 ---@field _definitions table<integer, LaserProfileDefinition>
 ---@field _order integer[]
 local LaserProfileRegistry = {

@@ -3,11 +3,16 @@ local Toml = require("Shared.Data.Toml")
 --- Loads `res/data/comms.toml` once on first use, validating that every
 --- template bucket is a list of strings. Callers pass safe fallback strings
 --- so an empty or missing bucket never breaks runtime comms.
----@class CommsData
+---@class (exact) CommsData
+---@field load fun(): CommsTable
+---@field reload fun(): CommsTable
+---@field bucket fun(section: string, key: string, subkey?: string|nil): string[]
+---@field voicedBucket fun(voiceTag: string|nil, section: string, key: string, subkey?: string|nil, voiceCategory?: string|nil): string[]
 local CommsData = {}
 
 ---@alias CommsBucket string[]
----@alias CommsSection table<string, CommsNode>
+---@class (exact) CommsSection
+---@field [string] CommsNode
 ---@alias CommsNode CommsBucket|CommsSection
 ---@alias CommsTable table<string, CommsSection>
 

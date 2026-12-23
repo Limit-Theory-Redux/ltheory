@@ -5,7 +5,13 @@ local Copy = require("Shared.Copy")
 --- shipyard turns a hull in the hangar into something to fly.
 ---
 --- Ids are permanent: a saved game records which hull is being flown.
----@class Hulls
+---@class (exact) Hulls
+---@field private byId table<integer, HullDefinition>
+---@field private byName table<string, HullDefinition>
+---@field private byItem table<integer, HullDefinition>
+---@field private all HullDefinition[]
+---@field mountCount fun(def: HullDefinition): integer
+---@field describe fun(def: HullDefinition): string
 local Hulls = {}
 ---@private
 ---@type table<integer, HullDefinition>
@@ -30,7 +36,7 @@ Hulls.all = {}
 ---@field xFactor? number
 
 --- A hull as `HullDefs.lua` writes it.
----@class HullSpec
+---@class (exact) HullSpec
 ---@field id integer
 ---@field name string the lookup key, the plain letters of the name
 ---@field displayName? string the name shown (the spec's `name` if not given)
@@ -51,7 +57,7 @@ Hulls.all = {}
 ---@field planetFrame? boolean the hull can anchor and power a Planetary Lance (tool kind "planet")
 
 --- A registered hull.
----@class HullDefinition: HullSpec
+---@class (exact) HullDefinition: HullSpec
 ---@field displayName string
 ---@field itemId integer
 ---@field auxiliarySlots integer

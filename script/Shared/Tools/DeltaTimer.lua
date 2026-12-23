@@ -1,11 +1,11 @@
----@class TimerEntry
+---@class (exact) TimerEntry
 ---@field totalDt number
 ---@field threshold number
 ---@field paused boolean
 ---@field maxDeltaClamp number|nil
 ---@field autoReset boolean
 
----@class DeltaTimer
+---@class (exact) DeltaTimer
 ---@field private _timers table<string, TimerEntry>
 ---@overload fun(self): DeltaTimer
 local DeltaTimer = Class("DeltaTimer", function(self, name)

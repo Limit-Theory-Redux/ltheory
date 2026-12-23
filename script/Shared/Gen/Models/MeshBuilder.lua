@@ -12,7 +12,7 @@
 ---   +Z = aft (stern / engines)
 ---   +Y = up (dorsal)
 ---   +X = right (starboard)
----@class MeshBuilderBoxOpts
+---@class (exact) MeshBuilderBoxOpts
 ---@field foreScaleX? number
 ---@field foreScaleY? number
 ---@field foreScale? number
@@ -25,7 +25,7 @@
 ---@field ao? number
 ---@field mirror? boolean
 
----@class MeshBuilderBevelOpts
+---@class (exact) MeshBuilderBevelOpts
 ---@field foreScale? number
 ---@field aftScale? number
 ---@field yaw? number
@@ -34,7 +34,7 @@
 ---@field ao? number
 ---@field mirror? boolean
 
----@class MeshBuilderWedgeOpts
+---@class (exact) MeshBuilderWedgeOpts
 ---@field tipScale? number
 ---@field yaw? number
 ---@field pitch? number
@@ -42,7 +42,7 @@
 ---@field ao? number
 ---@field mirror? boolean
 
----@class MeshBuilderPrismOpts
+---@class (exact) MeshBuilderPrismOpts
 ---@field radius? number
 ---@field radiusA? number
 ---@field radiusB? number
@@ -61,7 +61,7 @@
 ---@field roll? number
 ---@field mirror? boolean
 
----@class MeshBuilderLoftStation
+---@class (exact) MeshBuilderLoftStation
 ---@field z number
 ---@field x? number
 ---@field y? number
@@ -75,7 +75,7 @@
 ---@field chineBotY? number
 ---@field ao? number
 
----@class MeshBuilderLoftOpts
+---@class (exact) MeshBuilderLoftOpts
 ---@field ao? number
 ---@field closeFore? boolean
 ---@field closeAft? boolean
@@ -83,7 +83,7 @@
 ---@field panelUV? boolean
 ---@field mirror? boolean
 
----@class MeshBuilderWingSpec
+---@class (exact) MeshBuilderWingSpec
 ---@field rootX? number
 ---@field rootY? number
 ---@field rootZ? number
@@ -98,14 +98,14 @@
 ---@field ao? number
 ---@field mirror? boolean
 
----@class MeshBuilderStrutOpts
+---@class (exact) MeshBuilderStrutOpts
 ---@field sides? number
 ---@field ao? number
 ---@field mirror? boolean
 ---@field phase? number
 ---@field caps? boolean
 
----@class MeshBuilderTorusOpts
+---@class (exact) MeshBuilderTorusOpts
 ---@field minorRy? number
 ---@field ringSegs? number
 ---@field tubeSegs? number
@@ -116,37 +116,45 @@
 ---@field tubePhase? number
 ---@field mirror? boolean
 
----@class MeshBuilderEngineBellOpts
+---@class (exact) MeshBuilderEngineBellOpts
 ---@field sides? number
 ---@field ao? number
 ---@field mirror? boolean
 
----@class MeshBuilderDishOpts
+---@class (exact) MeshBuilderDishOpts
 ---@field sides? number
 ---@field axis? "x"|"y"|"z"
 ---@field ao? number
 ---@field mirror? boolean
 
----@class MeshBuilderHullRibsOpts
+---@class (exact) MeshBuilderHullRibsOpts
 ---@field axis? "x"|"y"|"z"
 ---@field ribThick? number
 ---@field ao? number
 ---@field mirror? boolean
 
----@class MeshBuilderVentGrilleOpts
+---@class (exact) MeshBuilderVentGrilleOpts
 ---@field ao? number
 ---@field mirror? boolean
 
----@class MeshBuilderSensorMastOpts
+---@class (exact) MeshBuilderSensorMastOpts
 ---@field ao? number
 ---@field mirror? boolean
 ---@field crossbar? boolean
 
----@class MeshBuilder
+---@class (exact) MeshBuilder
+---@field __index MeshBuilder
 ---@field mesh Mesh
 ---@field mirrorX boolean
 ---@field track MeshPartTrack|nil the part being added (`trackParts`)
 ---@field parts MeshPart[]|nil the parts added since `trackParts`
+---@field new fun(mesh?: Mesh|nil): MeshBuilder
+---@field metalMaterial fun(paintColor?: number[]|nil, paintAttrib?: number[]|nil, texSet?: string|nil, shipReflectance?: number|nil, materialType?: MaterialType|nil): MaterialInstance
+---@field trimMaterial fun(texSet?: string|nil, tintColor?: number[]|nil): MaterialInstance
+---@field shipTrim fun(texSet?: string|nil, materialType?: MaterialType|nil, dims?: { length: number, beam: number, height?: number }|nil): MaterialInstance
+---@field emissiveMaterial fun(r: number, g: number, b: number, intensity?: number|nil, materialType?: MaterialType|nil): MaterialInstance
+---@field beaconMaterial fun(r: number, g: number, b: number): MaterialInstance
+---@field assemble fun(entries: { mesh: Mesh|MeshBuilder, material: MaterialInstance }[]): MeshWithMaterial[]
 local MeshBuilder = {}
 MeshBuilder.__index = MeshBuilder
 
@@ -1210,7 +1218,8 @@ end
 
 --- The bounds of the part being built, each side of x = 0 apart (a part
 --- added with `mirror` is two pieces). See `MeshBuilder:trackParts`.
----@class MeshPartTrack
+---@class (exact) MeshPartTrack
+---@field __index MeshPartTrack
 ---@field pos number[] min x, y, z then max x, y, z of the points at x >= 0
 ---@field neg number[] the same at x <= 0
 ---@field mirror boolean the part was added with `mirror`
@@ -1235,7 +1244,7 @@ function PartTrack:extend(p)
 end
 
 --- A tracked part: its centre and half size.
----@class MeshPart
+---@class (exact) MeshPart
 ---@field x number
 ---@field y number
 ---@field z number

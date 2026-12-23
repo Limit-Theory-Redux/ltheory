@@ -9,14 +9,17 @@
 local Sfx = require("Shared.Audio.Sfx")
 local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
 
----@class FeedbackCueDef
+---@class (exact) FeedbackCueDef
 ---@field sfx string|nil key in `Sfx.CUES`
 ---@field impulse string|nil key in `Config.render.speedFeel.impulses`
 ---@field minGap number|nil shared per-event deduplication window in seconds
 ---@field defaultStrength number|nil fallback scalar strength passed to `CameraImpulse.emit` when caller omits `strength`
 ---@field gainScale number|nil optional gain multiplier passed to `Sfx.cue`
 
----@class FeedbackCue
+---@class (exact) FeedbackCue
+---@field EVENTS table<string, FeedbackCueDef>
+---@field emit fun(eventName: string, strength?: number|nil, pos?: Position|Vec3f|{ x: number, y: number, z: number }|nil, sizeClass?: string|nil): boolean, number
+---@field reset fun()
 local FeedbackCue = {}
 
 ---@type table<string, number>

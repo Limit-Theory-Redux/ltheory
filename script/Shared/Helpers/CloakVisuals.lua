@@ -4,12 +4,15 @@
 --- Fresnel optical-camo ghosting, and scanline rim shimmer whenever a ship is
 --- actively cloaked (mode 0, cyan-teal) or under post-jump arrival cover
 --- (mode 1, warm silver-gold).
----@class CloakVisualState
+---@class (exact) CloakVisualState
 ---@field phase number 0 (solid) .. 1 (fully phased)
 ---@field mode number 0 = active cloak, 1 = post-jump arrival cover
 ---@field time number accumulated effect time
 
----@class CloakVisuals
+---@class (exact) CloakVisuals
+---@field update fun(entity: Entity|nil, active: boolean, isArrival: boolean, dt: number)
+---@field clear fun(entity?: Entity|nil)
+---@field fillDrawUser fun(entity: Entity|nil, user: DrawUserBuffer)
 local CloakVisuals = {}
 
 ---@type table<string, CloakVisualState>

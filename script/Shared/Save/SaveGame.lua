@@ -43,8 +43,38 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 --- older layouts. Bump SCHEMA whenever the layout changes: CI holds the code
 --- that writes and reads the layout to a fingerprint (Shared/Save/schema.lock,
 --- tools/ci/save_schema.py), so a change to it with no bump fails the check.
----@class SaveGame
+---@class (exact) SaveGame
+---@field SCHEMA integer
+---@field SECTIONS string[]
+---@field SLOTS string[]
+---@field cached SaveSlotEntry[]|nil
 ---@field lastProblem string|nil
+---@field nameOf fun(slot: string): string
+---@field copy fun<T>(value: T, path?: string|nil): T
+---@field packSeed fun(seed: GameSeed): PackedSeed
+---@field unpackSeed fun(packed: PackedSeed): GameSeed
+---@field capture fun(game: Meridian): SaveGameState|SaveDataTable
+---@field summary fun(game: Meridian, slot: string): SaveMeta|SaveDataTable
+---@field check fun(state: SaveGameState|table<string, SaveDataValue>): boolean, string|nil, SaveErrorCode|nil
+---@field restoreManagers fun(game: Meridian, state: SaveGameState)
+---@field directory fun(): string
+---@field path fun(slot: string): string
+---@field pollAsync fun(): string|nil, SaveErrorCode|nil
+---@field flushAsync fun(timeoutMs?: integer|nil): boolean, string|nil, SaveErrorCode|nil
+---@field stopWorker fun()
+---@field saveAsync fun(game: Meridian, slot: string): boolean, string|nil, SaveErrorCode|nil
+---@field save fun(game: Meridian, slot: string): boolean, string|nil, SaveErrorCode|nil
+---@field read fun(slot: string): SaveMeta|nil, SaveGameState|string|nil, boolean|nil, SaveErrorCode|nil
+---@field isCompatible fun(meta: SaveGameMeta|SaveMeta|nil): boolean
+---@field list fun(): SaveSlotEntry[]
+---@field listCached fun(): SaveSlotEntry[]
+---@field invalidate fun()
+---@field freeSlot fun(): string|nil
+---@field remove fun(slot: string)
+---@field latest fun(): string|nil
+---@field describeLines fun(meta: SaveMeta|nil): string, string
+---@field launchFacts fun(meta: SaveMeta|nil): string[]
+---@field describe fun(meta: SaveMeta|nil): string
 local SaveGame = {}
 
 SaveGame.SCHEMA = 33
@@ -100,7 +130,7 @@ end
 SaveGame.copy = copy
 
 --- A store as saved: its units by item id, and its stolen lots.
----@class SavedStock
+---@class (exact) SavedStock
 ---@field units table<integer, integer>
 ---@field capacity number|nil nil: no limit
 ---@field hot table<integer, { units: integer, cools: number }[]>|nil
@@ -164,7 +194,7 @@ function SaveGame.unpackSeed(packed)
 end
 
 --- A seed as saved: its two 32-bit halves, or a plain number (`n`)
----@class PackedSeed
+---@class (exact) PackedSeed
 ---@field hi number|nil the high 32 bits
 ---@field lo number|nil the low 32 bits
 ---@field n integer|nil
@@ -245,7 +275,7 @@ end
 ---@field systemId integer
 ---@field name string
 
----@class SavedGameSection
+---@class (exact) SavedGameSection
 ---@field scenario string|nil
 ---@field settings table<string, unknown>|nil
 ---@field seed PackedSeed
@@ -257,19 +287,19 @@ end
 ---@field homeStation SavedHomeStation|nil
 ---@field pilotName string|nil
 
----@class SavedFleetSection
+---@class (exact) SavedFleetSection
 ---@field ships table<integer|string, PlayerShip>
 ---@field presets table<integer|string, FittingPreset[]>|nil
 ---@field nextId integer
 ---@field activeId integer|nil
 
----@class SavedFactoryStation
+---@class (exact) SavedFactoryStation
 ---@field hangar SavedStock|nil
 ---@field pooled boolean|nil
 ---@field leases PlayerFactoryLease[]|nil
 ---@field lastTick number|nil
 
----@class SaveSlotEntry
+---@class (exact) SaveSlotEntry
 ---@field slot string
 ---@field name string
 ---@field meta SaveMeta|nil
@@ -280,7 +310,7 @@ end
 
 --- Everything a save keeps of a game: each manager's section is what its
 --- own snapshot writes and its restore reads.
----@class SaveGameState
+---@class (exact) SaveGameState
 ---@field schema integer
 ---@field game SavedGameSection
 ---@field player SavedPlayer

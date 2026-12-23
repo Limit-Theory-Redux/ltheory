@@ -5,7 +5,18 @@
 --- preempt ambient chatter, deduplicates queued requests, enforces per-clip
 --- cooldowns so rapid combat/hazard ticks never spam, and respects
 --- `GameState.audio.{soundEnabled, masterVolume, voiceVolume}`.
----@class ShipVoice
+---@class (exact) ShipVoiceClipSpec
+---@field prio integer
+---@field cd number
+---@field cue? string
+
+---@class (exact) ShipVoice
+---@field CLIPS table<string, ShipVoiceClipSpec>
+---@field play fun(key: string, opts?: { force?: boolean, cooldown?: number, priority?: integer, skipCue?: boolean }|nil): boolean
+---@field update fun(dt: number)
+---@field refreshVolume fun()
+---@field reset fun(resetCooldowns?: boolean|nil)
+---@field timeSince fun(key: string): number
 local ShipVoice = {}
 
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
@@ -15,7 +26,7 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 ---   3 = Urgent combat / threat warning (shields down, under attack, contraband, nemesis, losses)
 ---   2 = Active flight / action / milestone feedback (warp, jump, dock, cloak, kills, contracts)
 ---   1 = Ambient / exploration / system security announcement
----@type table<string, { prio: integer, cd: number, cue?: string }>
+---@type table<string, ShipVoiceClipSpec>
 local CLIP_SPEC = {
     -- Combat & Ship Status
     shield_low            = { prio = 3, cd = 14.0, cue = "alert_warning" },

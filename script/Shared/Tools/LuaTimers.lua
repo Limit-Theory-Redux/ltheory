@@ -62,7 +62,7 @@ function LuaTimers.finish()
     if timers then timers:stop() end
 end
 
----@class LuaTimerRow
+---@class (exact) LuaTimerRow
 ---@field name string
 ---@field mean number ms a frame
 ---@field worst number ms, the worst frame

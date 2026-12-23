@@ -6,11 +6,14 @@ local Items = require("Shared.Registries.Items")
 
 --- What a destroyed ship drops, by its role, from `res/data/loot.toml`. Read
 --- once, on first use.
----@class LootData
+---@class (exact) LootData
+---@field roles fun(): string[]
+---@field drops fun(role: string): LootDrop[]|nil
+---@field roll fun(role: string, rng: RNG): ItemStack[]
 local LootData = {}
 
 --- What a wreck may leave of one item (loot.toml)
----@class LootDrop
+---@class (exact) LootDrop
 ---@field id integer the item's id
 ---@field chance number 0..1
 ---@field min integer units, at least 1

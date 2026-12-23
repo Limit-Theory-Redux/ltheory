@@ -1,7 +1,7 @@
 ---Mount and weapon size-class rules.
 ---Normalizes aliases (small -> s, ...), orders the classes (s < m < l < c)
 ---and decides whether a weapon's size class physically fits a mount.
----@class WeaponMountSizing
+---@class (exact) WeaponMountSizing
 local WeaponMountSizing = {}
 
 local ORDER = {

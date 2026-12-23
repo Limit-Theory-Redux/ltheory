@@ -12,7 +12,7 @@ local ROOT_EPSILON = 0.000001
 local DEFAULT_ADVANCE_EPSILON = 0.001
 local DEFAULT_MAX_IGNORED_HITS = 8
 
----@class RaycastHelper
+---@class (exact) RaycastHelper
 ---@overload fun(): RaycastHelper
 local RaycastHelper = Class("RaycastHelper", function() end)
 
@@ -33,7 +33,7 @@ local function isNullBody(body)
     return hasNullRigidBody and body == NULL_RIGID_BODY
 end
 
----@class RaycastOptions
+---@class (exact) RaycastOptions
 ---@field ignoreBody? RigidBody a body the ray goes through
 ---@field ignoredBodies? RigidBody[] more of them
 ---@field shouldIgnore? fun(body: RigidBody): boolean true: the ray goes through it
@@ -41,7 +41,7 @@ end
 ---@field advanceEpsilon? number past an ignored hit, carry on from this far beyond it
 ---@field maxIgnoredHits? integer give up after going through this many
 
----@class RaycastHit
+---@class (exact) RaycastHit
 ---@field body RigidBody
 ---@field position Position where it hit
 ---@field normal Vec3f the surface there

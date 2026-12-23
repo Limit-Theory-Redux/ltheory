@@ -17,7 +17,15 @@ local Items = require("Shared.Registries.Items")
 --- so it is the same every time it is asked and needs nothing stored.
 --- The `[fallback]` of res/data/ores.toml is used for a field the ruleset
 --- gave no composition.
----@class AsteroidOre
+---@class (exact) AsteroidOre
+---@field setYieldProvider fun(fn: (fun(field: Entity, asteroid: BeltAsteroidRecord): number|nil)|nil)
+---@field setHostility fun(hostility: integer|nil)
+---@field forField fun(field: Entity): WeightedOreList, boolean
+---@field forAsteroid fun(field: Entity, asteroid: BeltAsteroidRecord): ItemDefinition, integer
+---@field unitsLeft fun(field: Entity, asteroid: BeltAsteroidRecord): integer
+---@field units fun(asteroid: BeltAsteroidRecord): integer
+---@field ofEntity fun(entity: Entity): ItemDefinition|nil, integer
+---@field describeEntity fun(entity: Entity): string
 local AsteroidOre = {}
 
 --- Set by `MiningField`: how much of its ore a rock has left right now, for

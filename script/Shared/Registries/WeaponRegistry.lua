@@ -4,7 +4,7 @@
 ---presentation and DPS lookups used by the loadout and weapon systems.
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 
----@class WeaponRegistry
+---@class (exact) WeaponRegistry
 ---@field _definitions table<integer, WeaponDefinition>
 ---@field _order integer[]
 local WeaponRegistry = {

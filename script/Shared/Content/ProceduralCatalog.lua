@@ -12,7 +12,7 @@
 ---@field stats? table<string, number>
 ---@field fingerprint? string
 
----@class ProceduralCatalog
+---@class (exact) ProceduralCatalog
 ---@field _records table<string, ProceduralCatalogRecord> by canonical key: each a generator's own record, with `ref` and `canonicalKey` set
 ---@field _order string[] the keys, in the order they were registered
 local ProceduralCatalog = {

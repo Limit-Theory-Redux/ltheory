@@ -1,9 +1,9 @@
----@class TagDefinition
+---@class (exact) TagDefinition
 ---@field id integer
 ---@field name string
 ---@field group string
 
----@class Tags
+---@class (exact) Tags
 ---@field _tagToId table<string, integer>
 ---@field _idToTag table<integer, TagDefinition>
 ---@field _count integer

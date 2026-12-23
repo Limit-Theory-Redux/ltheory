@@ -32,7 +32,25 @@ local Code = SaveError.Code
 --- Writing never leaves a half-written save in place of a good one: the new
 --- file goes to `<path>.tmp`, the old one becomes `<path>.bak`, and only then
 --- does the new one take the name.
----@class SaveFile
+---@class (exact) SaveFile
+---@field MAGIC string
+---@field FORMAT_VERSION integer
+---@field HEADER_SIZE integer
+---@field MAX_META_LENGTH integer
+---@field MAX_RAW_LENGTH integer
+---@field crc32 fun(s: string): integer
+---@field compress (fun(data: string): string|nil)|nil
+---@field decompress (fun(data: string, maxBytes?: integer|nil): string|nil)|nil
+---@field packEncoded fun(metaBytes: string, raw: string): string
+---@field pack fun(meta: SaveMeta|SaveDataTable|nil, state: SaveGameState|SaveDataTable): string
+---@field unpackMeta fun(bytes: string): SaveMeta|nil, string|nil, SaveErrorCode|nil
+---@field unpack fun(bytes: string): SaveMeta|nil, SaveGameState|SaveDataTable|string|nil, SaveErrorCode|nil
+---@field exists fun(path: string): boolean
+---@field writeBytes fun(path: string, bytes: string): boolean, string|nil, SaveErrorCode|nil
+---@field writeEncoded fun(path: string, metaBytes: string, raw: string): boolean, string|nil, SaveErrorCode|nil
+---@field write fun(path: string, meta: SaveMeta|SaveDataTable|nil, state: SaveGameState|SaveDataTable): boolean, string|nil, SaveErrorCode|nil
+---@field readMeta fun(path: string): SaveMeta|nil, string|nil, SaveErrorCode|nil
+---@field read fun(path: string): SaveMeta|nil, SaveGameState|SaveDataTable|string, boolean|nil, SaveErrorCode|nil
 local SaveFile = {}
 
 SaveFile.MAGIC = "LTRSAVE\0"
@@ -181,7 +199,7 @@ function SaveFile.packEncoded(metaBytes, raw)
     })
 end
 
----@class SaveHeader
+---@class (exact) SaveHeader
 ---@field version integer
 ---@field flags integer
 ---@field metaLength integer

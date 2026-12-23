@@ -5,16 +5,21 @@ local Copy = require("Shared.Copy")
 --- Authored polity lore archetypes (res/data/polity_doctrines.toml).
 --- Loads and validates realm, pirate clan, and merchants' guild doctrines,
 --- expands origin templates, and formats voiced border-war dispatches.
----@class PolityDoctrines
+---@class (exact) PolityDoctrines
+---@field defaultModifiers fun(): PolityModifiers
+---@field all fun(): PolityDoctrinesConfig
+---@field format fun(template: string, vars: table<string, string>): string
+---@field buildLore fun(archetype: PolityArchetype, rng: RNG, vars: table<string, string>): PolityLore
+---@field dispatch fun(lore: PolityLore|nil, event: "capture"|"loss"|"raid"|"truce", index: integer, vars: table<string, string>): string|nil
 local PolityDoctrines = {}
 
----@class PolityNewsTemplates
+---@class (exact) PolityNewsTemplates
 ---@field capture string[]
 ---@field loss string[]
 ---@field raid string[]
 ---@field truce string[]
 
----@class PolityModifiers
+---@class (exact) PolityModifiers
 ---@field regenMult number
 ---@field raidMult number
 ---@field patrolMult number
@@ -26,7 +31,7 @@ local PolityDoctrines = {}
 ---@field targetDelta number
 ---@field guildProtection number
 
----@class PolityArchetype
+---@class (exact) PolityArchetype
 ---@field id string
 ---@field title string
 ---@field voiceTag string
@@ -37,13 +42,13 @@ local PolityDoctrines = {}
 ---@field modifiers PolityModifiers
 ---@field contractWeights table<string, number>
 
----@class PolityDoctrinesConfig
+---@class (exact) PolityDoctrinesConfig
 ---@field realms PolityArchetype[]
 ---@field clans PolityArchetype[]
 ---@field guilds PolityArchetype[]
 ---@field byId table<string, PolityArchetype>
 
----@class PolityLore
+---@class (exact) PolityLore
 ---@field id string
 ---@field title string
 ---@field voiceTag string

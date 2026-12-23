@@ -17,7 +17,7 @@ local PALETTES = {
     hideout  = { paint = { 0.84, 0.24, 0.16, 0.62 }, glow = { 1.00, 0.32, 0.16 }, beacon = { 1.00, 0.55, 0.18 }, hullTex = "03",      trimTex = "01" },
 }
 
----@class StationRawPart
+---@class (exact) StationRawPart
 ---@field hull? MeshBuilder
 ---@field trim? MeshBuilder
 ---@field glow? MeshBuilder

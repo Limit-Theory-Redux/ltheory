@@ -22,12 +22,38 @@ local NA = 1.8e19 -- Rust side reports u64::MAX (about 1.8446e19) for "backend c
 local MEM_SAMPLE_S = 0.5 -- sample OS RSS / peak RSS twice per second while visible
 local HITCH_WINDOW_S = 60 -- window for recent hitch count and worst cause
 
----@class OverlayHitchSummary
+---@class (exact) OverlayHitchSummary
 ---@field at number
 ---@field ms number
 ---@field cause string
 
----@class RenderInfoOverlay
+---@class (exact) RenderInfoOverlay
+---@field visible boolean
+---@field forced boolean
+---@field ownsHitchRecorder boolean
+---@field hitchListening boolean
+---@field recentHitches OverlayHitchSummary[]
+---@field rssBytes number
+---@field peakRssBytes number
+---@field nextMemSample number
+---@field frames number[]
+---@field head integer
+---@field count integer
+---@field last TimeStamp|nil
+---@field info table<string, string>|nil
+---@field lines { [1]: string, [2]: string }[]
+---@field nextText number
+---@field fontSize integer
+---@field gpuHist number[]
+---@field gpuHead integer
+---@field gpuCount integer
+---@field gpuFrame integer
+---@field font Font|nil
+---@field lineH integer|nil
+---@field charW number|nil
+---@field textOff integer|nil
+---@field warmup integer|nil
+---@field graphLine integer|nil
 local RenderInfoOverlay = {
     visible = false,
     forced = false,

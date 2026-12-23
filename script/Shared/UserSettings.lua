@@ -264,7 +264,7 @@ local groups = {
 ---@alias SettingValue number|boolean|string
 
 --- Every value the Settings screen changes, by "group.name".
----@class SettingsSnapshot
+---@class (exact) SettingsSnapshot
 ---@field values table<string, SettingValue> by "group.name"
 ---@field resX integer the window's size
 ---@field resY integer

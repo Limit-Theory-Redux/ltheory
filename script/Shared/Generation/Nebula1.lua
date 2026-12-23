@@ -4,7 +4,7 @@ local NebulaStats = require('Shared.Generation.NebulaStats')
 
 local PROBE_RES = 32
 
----@class NebulaIFSParams : ffi.cdata*
+---@class (exact) NebulaIFSParams : ffi.cdata*
 ---@field color Vec3f
 ---@field graded number
 ---@field meanBrightness number

@@ -17,7 +17,11 @@
 
 local DrawEx = require('UI.DrawEx')
 
----@class ShaderErrorOverlay
+---@class (exact) ShaderErrorOverlay
+---@field font string
+---@field padding integer
+---@field margin integer
+---@field lineHeight integer
 local ShaderErrorOverlay = {}
 
 ShaderErrorOverlay.font = 'Unageo-Medium'

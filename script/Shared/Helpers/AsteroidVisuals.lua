@@ -7,10 +7,19 @@ local AsteroidOre = require("Shared.Helpers.AsteroidOre")
 --- AsteroidFieldSystem (nearby real entities + fractured chunks) so every
 --- rock keeps the exact same color and silhouette across instanced/spawned
 --- transitions.
----@class AsteroidVisuals
+---@class (exact) AsteroidVisuals
+---@field oreColor fun(oreName: string|nil, rotSeed: integer): number, number, number, number
+---@field shapeOf fun(rotSeed: integer, fractureStage?: integer|nil): number, number, number
+---@field meshIndexOf fun(rotSeed: integer, poolSize: integer, stageOffset?: integer|nil): integer
+---@field packTintShape fun(tintVal: number, shapeVal: number): number
+---@field forAsteroid fun(beltEntity: Entity|nil, asteroid: BeltAsteroidRecord, poolSize?: integer|nil): number, number, number, number, number, number, number, integer
+---@field stageForFraction fun(frac: number, unitsLeft: number): integer, number
+---@field setEntityState fun(entity: Entity, state: AsteroidVisualState)
+---@field getEntityState fun(entity: Entity): AsteroidVisualState|nil
+---@field clearEntityState fun(entity: Entity)
 local AsteroidVisuals = {}
 
----@class AsteroidVisualState
+---@class (exact) AsteroidVisualState
 ---@field r number linear albedo tint R
 ---@field g number linear albedo tint G
 ---@field b number linear albedo tint B

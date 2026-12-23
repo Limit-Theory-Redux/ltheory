@@ -10,11 +10,13 @@
 ---       decelerating = { idle = true, active = true },
 ---   })
 ---   fsm:to("charging", "player engaged")
----@class StateMachine
+---@class (exact) StateMachine
+---@field __index StateMachine
 ---@field name string
 ---@field state string
 ---@field transitions table<string, table<string, boolean>>
 ---@field onTransition (fun(from: string, to: string, why: string|nil))|nil
+---@field new fun(name: string, initial: string, transitions: table<string, table<string, boolean>>, onTransition?: (fun(from: string, to: string, why: string|nil))|nil): StateMachine
 local StateMachine = {}
 StateMachine.__index = StateMachine
 

@@ -7,7 +7,7 @@
 --- next free number, and removing one means leaving its number unused. The
 --- registry refuses a missing or duplicate id, so a mistake fails at load
 --- rather than silently renaming someone's cargo.
----@class Items
+---@class (exact) Items
 local Items = {}
 ---@private
 Items.itemCount = 0
@@ -17,7 +17,7 @@ Items.__index = Items
 ---@type table<string, ItemDefinition>
 Items.byName = {}
 
----@class ItemId
+---@class (exact) ItemId
 
 --- The key an item or a group is filed under: its name with the spaces and
 --- the punctuation taken out, so "CMT-20 Drive" is reached as

@@ -3,7 +3,7 @@
 ---ordinal. The key both deduplicates catalog lookups and seeds the
 ---generator's RNG stream (RNG.FromStr(canonicalKey)), which is what makes
 ---generation reproducible.
----@class ProceduralContentIdentity: ProceduralContentRef
+---@class (exact) ProceduralContentIdentity: ProceduralContentRef
 ---@field domain string
 ---@field generatorId string
 ---@field generatorVersion integer
@@ -11,11 +11,15 @@
 ---@field contentSeed GameSeed
 ---@field ordinal integer
 ---@field canonicalKey string
+
+---@class (exact) ProceduralContentIdentityModule
+---@field new fun(args: ProceduralContentIdentityArgs): ProceduralContentIdentity
+---@field copy fun(ref: ProceduralContentIdentity): ProceduralContentIdentity
 local ProceduralContentIdentity = {}
 
 --- What names a piece of procedural content: its canonical key (a full
 --- identity is one; so is a weapon's `weaponRef`).
----@class ProceduralContentRef
+---@class (exact) ProceduralContentRef
 ---@field kind? integer Enums.Weapon.IdentityKind, on a weapon's ref
 ---@field canonicalKey string
 
@@ -27,7 +31,7 @@ local function requireNonEmptyString(value, label)
     return value
 end
 
----@class ProceduralContentIdentityArgs
+---@class (exact) ProceduralContentIdentityArgs
 ---@field domain string
 ---@field generatorId string
 ---@field generatorVersion integer

@@ -7,7 +7,9 @@ local ProductionDefinition = require("Shared.Types.ProductionDefinition")
 --- provisional stations seeded by `GalaxyEconomy` and live stations built when
 --- the player enters a system receive the same name, with no duplicates within
 --- a star system.
----@class StationNames
+---@class (exact) StationNames
+---@field forStation fun(system: GalaxySystem|nil, index: integer, opts?: { station?: Entity|VirtualStation, role?: string, fallbackSeed?: GameSeed, used?: table<string, boolean> }|nil): string
+---@field forHideout fun(system: GalaxySystem|nil, keyOrIndex?: string|integer|nil): string
 local StationNames = {}
 
 local TRADE_CORPS = {

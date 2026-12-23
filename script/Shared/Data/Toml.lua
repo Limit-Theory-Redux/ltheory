@@ -26,7 +26,12 @@
 ---@alias TomlContainer TomlTable|TomlArray
 ---@alias TomlValue number|string|boolean|TomlTable|TomlArray
 
----@class Toml
+---@class (exact) Toml
+---@field parse fun(text: string, source?: string|nil): TomlTable
+---@field where fun(tbl: TomlContainer, fallback?: string|nil): string
+---@field addSearchPath fun(dir: string)
+---@field find fun(name: string): string|nil
+---@field load fun(name: string): TomlTable
 local Toml = {}
 
 local sub, byte, find, format = string.sub, string.byte, string.find, string.format
@@ -35,7 +40,8 @@ local sub, byte, find, format = string.sub, string.byte, string.find, string.for
 -- The parser state: the text, where we are, and which line that is
 ------------------------------------------------------------------------------
 
----@class TomlParser
+---@class (exact) TomlParser
+---@field __index TomlParser
 ---@field text string
 ---@field pos integer
 ---@field line integer

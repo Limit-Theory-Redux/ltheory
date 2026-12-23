@@ -5,11 +5,14 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 --- Loads `res/data/weapons.toml` once on first use, mapping each weapon type
 --- to its 5-class tactical profile (optimal/falloff range bands, tracking,
 --- shield/armor multipliers, guided/anti-swarm flags).
----@class WeaponClassData
+---@class (exact) WeaponClassData
+---@field forWeaponId fun(weaponId: integer|string|nil): WeaponClassProfile|nil
+---@field forWeapon fun(weapon: WeaponDefinition|nil): WeaponClassProfile|nil
+---@field class fun(classKey: string): WeaponClassProfile|nil
 local WeaponClassData = {}
 
 --- A weapon class's tactical profile (weapons.toml [classes])
----@class WeaponClassProfile
+---@class (exact) WeaponClassProfile
 ---@field key string
 ---@field label string
 ---@field sizeClass string
@@ -27,7 +30,7 @@ local WeaponClassData = {}
 ---@field sigMax number
 ---@field guidedVelRef number
 
----@class WeaponClassTable
+---@class (exact) WeaponClassTable
 ---@field classes table<string, WeaponClassProfile>
 ---@field byTypeId table<integer, WeaponClassProfile> by Enums.Weapon.Type
 ---@field map table<string, string> weapon type name -> class key

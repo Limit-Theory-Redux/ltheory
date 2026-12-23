@@ -1,4 +1,4 @@
----@class SoundManager
+---@class (exact) SoundManager
 ---@field lastClean TimeStamp
 ---@field groups table<string|integer, SoundInstance[]>
 ---@overload fun(): SoundManager

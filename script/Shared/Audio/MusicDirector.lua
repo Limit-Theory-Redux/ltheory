@@ -12,7 +12,10 @@ local MusicPlayer = require("Shared.Audio.MusicPlayer")
 --- Each state rotates through variations on its theme inside the synth: free
 --- flight moves between arp movements, each warp engage and each docking picks
 --- a new style or groove, and each fight picks a new section arrangement.
----@class MusicDirector
+---@class (exact) MusicDirector
+---@field active boolean
+---@field intensity number
+---@field prevPool number|nil
 local MusicDirector = {
     active = false,
     intensity = 0.0,

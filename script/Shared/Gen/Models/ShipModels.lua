@@ -98,12 +98,12 @@ end
 -- Distance to the extraction beam's origin, in half-lengths from the centre.
 ShipModels.BOW_MUZZLE = { bakunawa = 1.09, jormungandr = 1.11 }
 
----@class ShipDims
+---@class (exact) ShipDims
 ---@field length number
 ---@field beam number
 ---@field height number
 
----@class ShipEngineSpec
+---@class (exact) ShipEngineSpec
 ---@field x number
 ---@field y number
 ---@field z number
@@ -114,7 +114,8 @@ ShipModels.BOW_MUZZLE = { bakunawa = 1.09, jormungandr = 1.11 }
 
 -- All profiles are in fractions of the hull's half-extents. Only armor and
 -- load-bearing members go in hull (the collision and weapon seating mesh).
----@class ShipModelFrame
+---@class (exact) ShipModelFrame
+---@field __index ShipModelFrame
 ---@field driveStyle string
 ---@field hull MeshBuilder
 ---@field glow MeshBuilder

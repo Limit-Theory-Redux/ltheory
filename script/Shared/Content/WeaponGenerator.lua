@@ -22,7 +22,7 @@ local function isEnumValue(enum, value)
     return false
 end
 
----@class WeaponGenerator
+---@class (exact) WeaponGenerator
 ---@overload fun(): WeaponGenerator
 local WeaponGenerator = Class("WeaponGenerator", function() end)
 

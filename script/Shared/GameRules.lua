@@ -3,7 +3,7 @@
 -- Meridian sets them when a game starts; without a scenario's rules, the
 -- game runs as Config.game has it.
 
----@class GameRules
+---@class (exact) GameRules
 ---@field systemCount { min: integer, max: integer }|nil
 ---@field pirateScale number
 local GameRules = {

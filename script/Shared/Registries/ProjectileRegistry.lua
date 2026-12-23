@@ -1,7 +1,7 @@
 ---Registry of projectile definitions (id -> definition).
 ---Filled by Shared/Definitions/ProjectileDefs.lua; definitions are linked
 ---onto base weapons by WeaponDefs.
----@class ProjectileRegistry
+---@class (exact) ProjectileRegistry
 ---@field _definitions table<integer, ProjectileDefinition>
 ---@field _order integer[]
 local ProjectileRegistry = {

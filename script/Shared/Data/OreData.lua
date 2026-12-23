@@ -7,21 +7,27 @@ local Items = require("Shared.Registries.Items")
 --- What the asteroids hold, from `res/data/ores.toml`: the compositions the
 --- rulesets give their belts and rings, and the fallback for a field without
 --- one. Read once, on first use.
----@class OreData
+---@class (exact) OreData
+---@field allowedAtHostility fun(itemId: integer|nil, hostility: integer|nil, entryMin?: integer|nil, entryMax?: integer|nil): boolean
+---@field tier fun(itemId: integer|nil): string
+---@field cutTime fun(itemId: integer|nil): number
+---@field composition fun(key: string): OreEntry[]
+---@field fallback fun(): OreEntry[]
+---@field keys fun(): string[]
 local OreData = {}
 
 --- An ore a composition holds, and how often (ores.toml)
----@class OreEntry
+---@class (exact) OreEntry
 ---@field id integer the ore's item id
 ---@field weight number
 ---@field minHostility integer|nil this composition's own limit
 ---@field maxHostility integer|nil
 
----@class OreSecurityRule
+---@class (exact) OreSecurityRule
 ---@field minHostility integer|nil
 ---@field maxHostility integer|nil
 
----@class OreTable
+---@class (exact) OreTable
 ---@field compositions table<string, OreEntry[]>
 ---@field fallback OreEntry[]
 ---@field rarity table<integer, string> item id -> rarity tier name

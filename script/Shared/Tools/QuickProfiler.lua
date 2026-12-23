@@ -1,4 +1,4 @@
----@class QuickProfiler
+---@class (exact) QuickProfiler
 ---@field package name string
 ---@field package enabled boolean
 ---@field package times number[] the timings since the last print

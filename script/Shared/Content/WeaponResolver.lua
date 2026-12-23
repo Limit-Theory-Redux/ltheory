@@ -4,7 +4,7 @@
 ---point used whenever a mount carries only an identity.
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 
----@class WeaponResolver
+---@class (exact) WeaponResolver
 local WeaponResolver = {}
 
 ---@param value integer|ProceduralContentRef|nil

@@ -8,11 +8,13 @@ local Toml = require("Shared.Data.Toml")
 ---
 --- Unknown fields are an error too, so a misspelt key ("enrgy_density") is
 --- caught rather than silently ignored.
----@class Fields
+---@class (exact) Fields
+---@field __index Fields
 ---@field entry TomlTable
 ---@field origin TomlContainer
 ---@field kind string
 ---@field known table<string, boolean>
+---@field of fun(entry: TomlTable, kind: string, known?: string[]|nil, origin?: TomlContainer|nil): Fields
 local Fields = {}
 Fields.__index = Fields
 

@@ -4,7 +4,16 @@
 --- fire so multi-turret salvos stay punchy without piling up.
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 
----@class Sfx
+---@class (exact) Sfx
+---@field CUES table<string, SfxCueDef>
+---@field play fun(kind: string, gain?: number|nil, minGap?: number|nil, pitch?: number|nil)
+---@field cue fun(eventName: string, gainScale?: number|nil)
+---@field hover fun(key: string)
+---@field tick fun()
+---@field gapOpen fun(key: string, minGap?: number|nil): boolean
+---@field playSpatial fun(kind: string, pos?: Position|Vec3f|{ x: number, y: number, z: number }|nil, gain?: number|nil, minGap?: number|nil, pitch?: number|nil, maxDist?: number|nil)
+---@field playExplosion fun(pos?: Position|Vec3f|{ x: number, y: number, z: number }|nil, sizeClass?: string|nil)
+---@field playWeaponFire fun(pos?: Position|{ x: number, y: number, z: number }|nil, weapon?: WeaponDefinition|nil, isPlayer?: boolean|nil)
 local Sfx = {}
 
 ---@type table<string, number>
@@ -41,7 +50,7 @@ function Sfx.play(kind, gain, minGap, pitch)
     end
 end
 
----@class SfxCueDef
+---@class (exact) SfxCueDef
 ---@field sfx string
 ---@field gain number
 ---@field minGap number|nil
