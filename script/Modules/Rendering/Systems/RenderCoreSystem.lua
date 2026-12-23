@@ -79,6 +79,17 @@ local MAX_CACHED_DESCS = 4
 -- `wgpu::Limits::default()` that `window/wgpu_render.rs` requests. The
 -- supersampled scene buffers must fit in it.
 local MAX_TEXTURE_DIMENSION = 8192
+local RENDER_SCALE_MIN = 0.5
+local RENDER_SCALE_MAX = 1.0
+
+---@return integer physX, integer physY, integer logicalY
+local function windowDimensions()
+    local logical = Window:size()
+    local physical = Window.physicalSize and Window:physicalSize() or logical
+    return math.max(1, math.floor(physical.x)),
+        math.max(1, math.floor(physical.y)),
+        math.max(1, math.floor(logical.y))
+end
 
 -- Scratch for `buildPassLists`: out-param of RigidBody:getPos (double precision),
 -- reused across entities and frames to avoid per-entity allocation.
@@ -247,6 +258,9 @@ local BACKDROP_BLUR_WIDTH = 6
 ---@field directionalLights { dir: Vec3f, color: Vec3f }[]|nil
 ---@field debugPhysics Physics|nil
 ---@field frameCounter integer|nil
+---@field backbufferX integer
+---@field backbufferY integer
+---@field logicalY integer
 ---@field resX integer
 ---@field resY integer
 ---@field ssResX integer
@@ -340,8 +354,12 @@ function RenderCoreSystem:registerVars()
         ticket  = nil, -- the luminance readback in flight (S8: `readAsync` of a small mip of buffer0)
     }
 
-    local win            = Window:size()
-    self.resX, self.resY = math.floor(win.x), math.floor(win.y)
+    local physX, physY, logicalY = windowDimensions()
+    self.backbufferX, self.backbufferY = physX, physY
+    self.logicalY = logicalY
+    local renderScale = self:effectiveRenderScale()
+    self.resX = math.max(1, math.min(MAX_TEXTURE_DIMENSION, math.floor(physX * renderScale + 0.5)))
+    self.resY = math.max(1, math.min(MAX_TEXTURE_DIMENSION, math.floor(physY * renderScale + 0.5)))
     self.ssResX, self.ssResY, self.dsResX, self.dsResY =
         self:bufferSizes(self.resX, self.resY, self:fittingSuperSampleRate(self.resX, self.resY))
 
@@ -665,11 +683,11 @@ function RenderCoreSystem:render(data)
     Profiler.End()
 
     Profiler.Begin('Render.Present')
-    self.presentDesc:backbuffer(self.resX, self.resY, LoadOp.Load, 0, 0, 0, 1)
+    self.presentDesc:backbuffer(self.backbufferX, self.backbufferY, LoadOp.Load, 0, 0, 0, 1)
     do
         local pass = Renderer:beginPass(self.presentDesc)
         if self.settings.showBuffers then
-            self:presentAll(pass, self.resX, self.resY)
+            self:presentAll(pass, self.backbufferX, self.backbufferY)
         else
             self:present(pass)
         end
@@ -697,14 +715,18 @@ function RenderCoreSystem:render(data)
 end
 
 function RenderCoreSystem:handleResize()
-    local win = Window:size()
-    local rx, ry = math.floor(win.x), math.floor(win.y)
+    local physX, physY, logicalY = windowDimensions()
+    self.backbufferX, self.backbufferY = physX, physY
+    self.logicalY = logicalY
+    local renderScale = self:effectiveRenderScale()
+    local rx = math.max(1, math.min(MAX_TEXTURE_DIMENSION, math.floor(physX * renderScale + 0.5)))
+    local ry = math.max(1, math.min(MAX_TEXTURE_DIMENSION, math.floor(physY * renderScale + 0.5)))
     local ssRate = self:fittingSuperSampleRate(rx, ry)
     local ssx, ssy, dsx, dsy = self:bufferSizes(rx, ry, ssRate)
 
-    if self.resX ~= rx or self.resY ~= ry or self.ssResX ~= ssx then
+    if self.resX ~= rx or self.resY ~= ry or self.ssResX ~= ssx or self.ssResY ~= ssy then
         if ssRate ~= GameState.render.superSampleRate then
-            Log.Warn("Supersampling %sx does not fit a %dx%d window (texture limit %d), using %sx",
+            Log.Warn("Supersampling %sx does not fit a %dx%d render target (texture limit %d), using %sx",
                 GameState.render.superSampleRate, rx, ry, MAX_TEXTURE_DIMENSION, ssRate)
         end
         self.resX, self.resY = rx, ry
@@ -725,6 +747,17 @@ function RenderCoreSystem:handleResize()
 
     -- Post-processing samples explicit mip views (`downsampleForPost` picks the level)
     self.level = 0
+end
+
+--- Clamped 3D render scale relative to physical display pixels. Invalid
+--- persisted values (nil, NaN, Inf, non-number) fall back to 1.0.
+---@return number
+function RenderCoreSystem:effectiveRenderScale()
+    local scale = GameState.render.renderScale
+    if type(scale) ~= "number" or scale ~= scale or scale == math.huge or scale == -math.huge then
+        return 1.0
+    end
+    return math.max(RENDER_SCALE_MIN, math.min(RENDER_SCALE_MAX, scale))
 end
 
 --- The supersampling rate the scene buffers use for a window of the given
@@ -1318,7 +1351,9 @@ end
 function RenderCoreSystem:bloom(radius)
     if not self.postSettings.bloom.enable then return end
 
-    local width = radius * 0.2
+    local blurScale = self.resY / math.max(1, self.logicalY)
+    local scaledRadius = math.max(1, math.floor(radius * blurScale + 0.5))
+    local width = radius * blurScale * 0.2
     local A = self.buffers[Enums.BufferName.dsBuffer0]
     local B = self.buffers[Enums.BufferName.dsBuffer1]
 
@@ -1345,8 +1380,8 @@ function RenderCoreSystem:bloom(radius)
     local tint = settings.glowTint or { 0.1, 0.3, 1.0, 0.15 }
     local glow = settings.glow or 0.0
     for _ = 1, 3 do
-        self:blur(B, A, 1, 0, radius, width)
-        self:blur(A, B, 0, 1, radius, width)
+        self:blur(B, A, 1, 0, scaledRadius, width)
+        self:blur(A, B, 0, 1, scaledRadius, width)
 
         self:applyFilter('bloomcomposite', function(p)
             p.spread = settings.spread or 0.15
@@ -1368,9 +1403,12 @@ function RenderCoreSystem:uiBackdrop()
     pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), Samplers.LinearClamp)
     pass:drawFullscreen()
     pass:finish()
+    local blurScale = self.resY / math.max(1, self.logicalY)
+    local blurRadius = math.max(1, math.floor(BACKDROP_BLUR_RADIUS * blurScale + 0.5))
+    local blurWidth = BACKDROP_BLUR_WIDTH * blurScale
     for _ = 1, 2 do
-        self:blur(B, A, 1, 0, BACKDROP_BLUR_RADIUS, BACKDROP_BLUR_WIDTH)
-        self:blur(A, B, 0, 1, BACKDROP_BLUR_RADIUS, BACKDROP_BLUR_WIDTH)
+        self:blur(B, A, 1, 0, blurRadius, blurWidth)
+        self:blur(A, B, 0, 1, blurRadius, blurWidth)
     end
     Gui:setBackdrop(A)
 end
@@ -1791,11 +1829,19 @@ end
 function RenderCoreSystem:present(pass)
     local sh = Cache.Shader('fullscreen_ndc', 'filter/identity')
     pass:setPipeline(Pipelines.get(sh, FullscreenState))
-    -- The buffer is the size of the window, so this is a copy: sample exactly one texel per
-    -- pixel. (A linear filter at texel centres is a copy only up to the rounding of the
-    -- interpolated uv, which differs between GL and wgpu: GL blurred every pixel a little,
-    -- and let a NaN texel poison its neighbours.)
-    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), Samplers.Point)
+    -- Sample 1:1 with Point when the active buffer0 mip matches the physical backbuffer
+    -- (exact copy, no bilinear blur or NaN bleed), and LinearClamp when upscaling a
+    -- reduced render scale to avoid blocky or uneven fractional texel duplication.
+    local level = self.level or 0
+    local buf = self.buffers[Enums.BufferName.buffer0]
+    local bufSize = buf:getSize()
+    local divisor = 2 ^ level
+    local srcX = math.max(1, math.floor(bufSize.x / divisor))
+    local srcY = math.max(1, math.floor(bufSize.y / divisor))
+    local sampler = (srcX == self.backbufferX and srcY == self.backbufferY)
+        and Samplers.Point
+        or Samplers.LinearClamp
+    pass:setInputs(buf:mipView(level), sampler)
     pass:drawFullscreen()
 end
 

@@ -1,5 +1,6 @@
 -- Render Settings Moved from 'Render/RenderPipeline' --
 Config.render.general = {
+    renderScale         = 1.0, -- 0.5-1.0 fraction of physical display resolution
     superSampleRate     = 1,   -- 1.0-2.0
     downSampleRate      = 4,
     deferredLighting    = true,

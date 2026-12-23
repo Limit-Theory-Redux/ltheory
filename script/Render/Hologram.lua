@@ -367,7 +367,7 @@ end
 --- Its textures, `size` pixels square, made again when the size changes.
 ---@param size number
 function HologramObject:resize(size)
-    size = math.max(8, math.floor(size + 0.5))
+    size = math.min(8192, math.max(8, math.floor(size + 0.5)))
     if size == self.size then return end
     self.size = size
     self.scene = Tex2D.Create(size, size, TexFormat.RGBA16F)
@@ -443,7 +443,8 @@ end
 function HologramObject:draw(meshes, size, view)
     local model = modelOf(meshes, view.edgeAngle or DEFAULT_EDGE_ANGLE)
     if not model then return false end
-    self:resize(size)
+    local dpi = (Window and Window.scaleFactor) and math.max(1, Window:scaleFactor()) or 1
+    self:resize(size * dpi)
 
     local st = pipelineStates()
     local shader = Cache.Shader("hologram", "ui/hologram")
@@ -482,7 +483,7 @@ function HologramObject:draw(meshes, size, view)
     glow:setPipeline(Pipelines.get(post, st.post))
     glow:setInputs(self.scene:view(), Samplers.LinearClamp)
     local q = glow:alloc(postParamsType)
-    setVec4(q.postSize, self.size, self.size, view.pixelScale or 1, view.time or 0)
+    setVec4(q.postSize, self.size, self.size, (view.pixelScale or 1) * dpi, view.time or 0)
     setVec4(q.postLook, view.burst or 0, flash * 0.6, view.brightness or 1, 0)
     glow:drawFullscreen()
     glow:finish()

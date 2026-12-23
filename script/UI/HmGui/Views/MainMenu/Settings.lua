@@ -363,6 +363,13 @@ local graphicsTab = flatten {
             UserSettings.applyPostFx()
         end
     }),
+    UIComponent.MenuSlider {
+        x = 160, y = 676, label = "Render Scale",
+        toolTip = "Scales the 3D scene resolution relative to native display pixels.\nLower values improve frame rate on HiDPI displays while keeping HUD text and holograms sharp.",
+        min = UserSettings.RENDER_SCALE_MIN, max = UserSettings.RENDER_SCALE_MAX, increment = 0.05, format = percent,
+        get = function() return UserSettings.clampRenderScale(GameState.render.renderScale) end,
+        set = function(v) GameState.render.renderScale = UserSettings.clampRenderScale(v) end
+    },
     dropdownRow(972, 98, 260, "Texture Quality", {
         toolTip = "How detailed planets and moons are: their surfaces, their air and their weather.\nOn Low the clouds stay still. Shows from the next new game.",
         selections = names(UserSettings.textureQualities),

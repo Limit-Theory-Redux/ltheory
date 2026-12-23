@@ -39,6 +39,7 @@ GameState.render = {
     resX                = Config.render.window.defaultResX,
     resY                = Config.render.window.defaultResY,
     presentMode         = Config.render.general.presentMode,
+    renderScale         = Config.render.general.renderScale,
     superSampleRate     = Config.render.general.superSampleRate,
     vsync               = Config.render.general.vsync,
     bloom               = Config.render.postFx.bloom.enable,

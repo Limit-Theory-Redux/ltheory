@@ -13,6 +13,9 @@ defaults (the Settings screen's "Reset to Default").
 
 local UserSettings = {}
 
+UserSettings.RENDER_SCALE_MIN = 0.5
+UserSettings.RENDER_SCALE_MAX = 1.0
+
 ---Planet and moon surface texture sizes for the Texture Quality setting
 ---(`GameState.render.textureQuality` is an index into this list).
 UserSettings.textureQualities = {
@@ -48,6 +51,7 @@ local defaults = {
         fullscreen          = true,
         fullscreenExclusive = false,
         vsync               = Config.render.general.vsync,
+        renderScale         = Config.render.general.renderScale or 1.0,
         superSampleRate     = Config.render.general.superSampleRate,
         fov                 = Config.render.camera.fov,
         bloom               = Config.render.postFx.bloom.enable,
@@ -210,10 +214,24 @@ function UserSettings.mouseSensitivityFactor()
     return 2 * (GameState.input.mouseSensitivity or 0.5)
 end
 
+---Clamps a persisted or UI render scale to the safe `[RENDER_SCALE_MIN, RENDER_SCALE_MAX]`
+---range, falling back to the default on invalid values (nil, NaN, Inf, non-number).
+---@param value number|nil
+---@return number
+function UserSettings.clampRenderScale(value)
+    if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
+        return defaults.render.renderScale
+    end
+    return math.max(UserSettings.RENDER_SCALE_MIN, math.min(UserSettings.RENDER_SCALE_MAX, value))
+end
+
 -- ALL
 
 ---Push every setting into the engine and Config: at startup, after user.ini is read.
 function UserSettings.applyAll()
+    if GameState.render.renderScale ~= nil then
+        GameState.render.renderScale = UserSettings.clampRenderScale(GameState.render.renderScale)
+    end
     UserSettings.applyDisplayMode()
     UserSettings.applyVsync()
     UserSettings.applyFov()
@@ -245,7 +263,7 @@ local groups = {
     graphics = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
-        { "render", "superSampleRate" }, { "render", "fov" },
+        { "render", "renderScale" }, { "render", "superSampleRate" }, { "render", "fov" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "look" },
         { "render", "filmGrain" }, { "render", "textureQuality" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },

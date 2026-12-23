@@ -46,9 +46,10 @@ pub struct HmGui {
     /// frames.
     pub(super) looks: HmGuiLooks,
 
-    /// Fonts at the sizes scaled texts are drawn at (`set_scale`), by name
-    /// and pixels per em; they outlive frames.
-    scaled_fonts: HashMap<String, HashMap<u32, Font>>,
+    /// Fonts at the sizes and display densities scaled texts are drawn at
+    /// (`set_scale` and `scale_factor`), by name and `(logical_px, density_millis)`;
+    /// they outlive frames.
+    scaled_fonts: HashMap<String, HashMap<(u32, u32), Font>>,
 
     /// `None` when no clipboard backend is available, e.g. on a headless Linux CI runner
     /// without an X11/Wayland connection.
@@ -179,31 +180,33 @@ impl HmGui {
         self.scale_factor = scale_factor;
     }
 
-    /// `font` at `scale` times its size, rounded to whole pixels per em:
-    /// loaded the first time, then kept.
-    pub(super) fn scaled_font(&mut self, r: &mut Renderer, font: &Font, scale: f32) -> Font {
+    /// `font` at `scale` times its logical size and this GUI's physical display
+    /// density (`scale_factor`), cached for reuse across frames.
+    pub(super) fn scaled_font(&mut self, _r: &mut Renderer, font: &Font, scale: f32) -> Font {
         let size = (font.size() * scale).round().max(1.0) as u32;
-        if size as f32 == font.size() {
+        let density = (self.scale_factor as f32).max(1.0);
+        if size as f32 == font.size() && (font.density() - density).abs() < 1e-4 {
             return font.clone();
         }
+        let key = (size, (density * 1000.0).round() as u32);
 
         let name_owned = {
             let name = font.name_ref();
             if let Some(scaled) = self
                 .scaled_fonts
                 .get(&*name)
-                .and_then(|by_size| by_size.get(&size))
+                .and_then(|by_key| by_key.get(&key))
             {
                 return scaled.clone();
             }
             name.to_owned()
         };
 
-        let scaled = Font::load(r, &name_owned, size);
+        let scaled = font.with_size_and_density(size, density);
         self.scaled_fonts
             .entry(name_owned)
             .or_default()
-            .insert(size, scaled.clone());
+            .insert(key, scaled.clone());
         scaled
     }
 

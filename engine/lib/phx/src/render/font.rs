@@ -106,8 +106,12 @@ struct FontData {
     width: FontWidth,
     style: FontStyle,
     weight: FontWeight,
-    /// Pixels per em.
+    /// Logical pixels per em (used for shaping, wrapping, and layout metrics).
     size: f32,
+    /// Physical pixels per logical pixel (display scale factor, >= 1.0).
+    /// Glyphs rasterize at `size * density` while layout and quads stay in
+    /// logical UI coordinates.
+    density: f32,
     /// The line box: whole pixels above and below the baseline (rounded up),
     /// from the font's own metrics.
     ascent: i32,
@@ -177,11 +181,19 @@ impl AtlasKind {
         }
     }
 
-    /// Pixels a glyph's bitmap grows by on each side.
-    fn margin(self) -> i32 {
+    /// Physical texels a glyph's bitmap grows by on each side.
+    fn margin(self, density: f32) -> i32 {
         match self {
             AtlasKind::Plain => 0,
-            AtlasKind::Outlined => OUTLINED_MARGIN,
+            AtlasKind::Outlined => {
+                if (density - 1.0).abs() < 1e-4 {
+                    OUTLINED_MARGIN
+                } else {
+                    let glow = (GLOW_REACH as f32 * density).ceil() as i32;
+                    let halo = (HALO_REACH as f32 * density).ceil() as i32;
+                    glow.max(halo)
+                }
+            }
         }
     }
 
@@ -193,11 +205,11 @@ impl AtlasKind {
     }
 
     /// The texels of a glyph from its coverage bitmap (`w` x `h`, one byte
-    /// per pixel), `margin()` pixels bigger on each side.
-    fn texels(self, coverage: &[u8], w: u32, h: u32) -> Vec<u8> {
+    /// per pixel), `margin(density)` texels bigger on each side.
+    fn texels(self, coverage: &[u8], w: u32, h: u32, density: f32) -> Vec<u8> {
         match self {
             AtlasKind::Plain => coverage.iter().map(|&c| gamma_coverage(c)).collect(),
-            AtlasKind::Outlined => outlined_texels(coverage, w, h),
+            AtlasKind::Outlined => outlined_texels_with_density(coverage, w, h, density),
         }
     }
 }
@@ -236,8 +248,45 @@ fn stamp_offsets(radius: f32) -> Vec<(i32, i32)> {
 /// at [`HALO_STEP_ALPHA`]. A stamp covers what `text.glsl` draws of a pixel:
 /// the square root of its red. Alpha (glow) is that ink blurred (see
 /// [`GLOW_SIGMA`]).
+#[cfg(test)]
 fn outlined_texels(coverage: &[u8], w: u32, h: u32) -> Vec<u8> {
-    let m = OUTLINED_MARGIN;
+    outlined_texels_with_density(coverage, w, h, 1.0)
+}
+
+fn outlined_texels_with_density(coverage: &[u8], w: u32, h: u32, density: f32) -> Vec<u8> {
+    let unit = (density - 1.0).abs() < 1e-4;
+    let glow_reach = if unit {
+        GLOW_REACH
+    } else {
+        (GLOW_REACH as f32 * density).ceil() as i32
+    };
+    let halo_reach = if unit {
+        HALO_REACH
+    } else {
+        (HALO_REACH as f32 * density).ceil() as i32
+    };
+    let m = glow_reach.max(halo_reach);
+    let outline_radius = if unit {
+        OUTLINE_RADIUS
+    } else {
+        OUTLINE_RADIUS * density
+    };
+    let halo_radius = if unit {
+        HALO_RADIUS
+    } else {
+        HALO_RADIUS * density
+    };
+    let halo_step_alpha = if unit {
+        HALO_STEP_ALPHA
+    } else {
+        1.0 - (1.0 - HALO_STEP_ALPHA).powf(1.0 / (density * density))
+    };
+    let glow_sigma = if unit {
+        GLOW_SIGMA
+    } else {
+        GLOW_SIGMA * density
+    };
+
     let (w, h) = (w as i32, h as i32);
     let (sw, sh) = (w + 2 * m, h + 2 * m);
 
@@ -259,13 +308,13 @@ fn outlined_texels(coverage: &[u8], w: u32, h: u32) -> Vec<u8> {
         }
     };
 
-    let outline = stamp_offsets(OUTLINE_RADIUS);
-    let halo = stamp_offsets(HALO_RADIUS);
+    let outline = stamp_offsets(outline_radius);
+    let halo = stamp_offsets(halo_radius);
     let to_byte = |a: f32| (a.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
 
     // The glow: the ink blurred with a normalized Gaussian, one pass per axis.
-    let kernel: Vec<f32> = (-GLOW_REACH..=GLOW_REACH)
-        .map(|d| (-((d * d) as f32) / (2.0 * GLOW_SIGMA * GLOW_SIGMA)).exp())
+    let kernel: Vec<f32> = (-glow_reach..=glow_reach)
+        .map(|d| (-((d * d) as f32) / (2.0 * glow_sigma * glow_sigma)).exp())
         .collect();
     let kernel_sum: f32 = kernel.iter().sum();
     let blur = |src: &[f32], (sx, sy): (i32, i32)| -> Vec<f32> {
@@ -274,7 +323,7 @@ fn outlined_texels(coverage: &[u8], w: u32, h: u32) -> Vec<u8> {
             for x in 0..sw {
                 let mut sum = 0.0;
                 for (k, weight) in kernel.iter().enumerate() {
-                    let d = k as i32 - GLOW_REACH;
+                    let d = k as i32 - glow_reach;
                     let (px, py) = (x + d * sx, y + d * sy);
                     if px >= 0 && py >= 0 && px < sw && py < sh {
                         sum += weight * src[(py * sw + px) as usize];
@@ -298,7 +347,7 @@ fn outlined_texels(coverage: &[u8], w: u32, h: u32) -> Vec<u8> {
                 .product();
             let halo_clear: f32 = halo
                 .iter()
-                .map(|&(dx, dy)| 1.0 - HALO_STEP_ALPHA * ink_at(x - dx, y - dy))
+                .map(|&(dx, dy)| 1.0 - halo_step_alpha * ink_at(x - dx, y - dy))
                 .product();
 
             let i = (y * sw + x) as usize;
@@ -318,6 +367,7 @@ type GlyphPass = ([f32; 4], [f32; 4], [f32; 4], [f32; 4]);
 /// The rasterized glyphs of one atlas kind and the pages holding them.
 struct Atlas {
     kind: AtlasKind,
+    density: f32,
     /// Rasterized glyphs by face, glyph id and subpixel step.
     glyphs: HashMap<(u16, u16, u8), Glyph>,
     /// Pages are added as the current one fills up.
@@ -325,9 +375,10 @@ struct Atlas {
 }
 
 impl Atlas {
-    fn new(kind: AtlasKind) -> Self {
+    fn new(kind: AtlasKind, density: f32) -> Self {
         Self {
             kind,
+            density,
             glyphs: HashMap::new(),
             pages: Vec::new(),
         }
@@ -358,13 +409,13 @@ impl Atlas {
             return glyph;
         }
 
-        let m = self.kind.margin();
+        let m = self.kind.margin(self.density);
         glyph.x0 -= m;
         glyph.y0 -= m;
         glyph.sx += 2 * m;
         glyph.sy += 2 * m;
         let (sw, sh) = (glyph.sx as u32, glyph.sy as u32);
-        let texels = self.kind.texels(&image.data, w, h);
+        let texels = self.kind.texels(&image.data, w, h, self.density);
 
         /* Find room for it in the atlas. */
         let kind = self.kind;
@@ -795,7 +846,11 @@ impl FontData {
 
         let image = {
             let font = self.faces[face as usize].font_ref();
-            let mut scaler = self.scale_ctx.builder(font).size(self.size).build();
+            let mut scaler = self
+                .scale_ctx
+                .builder(font)
+                .size(self.size * self.density)
+                .build();
             Render::new(&[Source::Outline])
                 .format(Format::Alpha)
                 .offset(Vector::new(step as f32 / SUBPIXEL_STEPS as f32, 0.0))
@@ -846,9 +901,11 @@ impl Font {
             return TextBounds::Unknown;
         }
 
-        let x = pos.x.floor();
-        let y = pos.y.floor();
         let mut font_data = self.0.as_mut();
+        let density = font_data.density;
+        let inv_density = 1.0 / density;
+        let x = (pos.x * density).floor();
+        let y = (pos.y * density).floor();
         let line = font_data.shape(text);
         if line.glyphs.is_empty() {
             return TextBounds::Empty;
@@ -865,17 +922,17 @@ impl Font {
         let mut any = false;
 
         for placed in &line.glyphs {
-            let (base_x, step) = snap_x(x + placed.x);
+            let (base_x, step) = snap_x(x + placed.x * density);
             let Some(glyph) = glyphs.get(&(placed.face, placed.id, step)) else {
                 return TextBounds::Unknown;
             };
             if glyph.page.is_none() {
                 continue;
             }
-            let x0 = base_x + glyph.x0 as f32;
-            let y0 = (y + placed.y).round() + glyph.y0 as f32;
-            let x1 = x0 + glyph.sx as f32;
-            let y1 = y0 + glyph.sy as f32;
+            let x0 = (base_x + glyph.x0 as f32) * inv_density;
+            let y0 = ((y + placed.y * density).round() + glyph.y0 as f32) * inv_density;
+            let x1 = x0 + glyph.sx as f32 * inv_density;
+            let y1 = y0 + glyph.sy as f32 * inv_density;
             min = min.min(Vec2::new(x0, y0));
             max = max.max(Vec2::new(x1, y1));
             any = true;
@@ -888,9 +945,30 @@ impl Font {
         }
     }
 
-    /// Pixels per em: the size the font was loaded at.
+    /// Logical pixels per em: the size the font was loaded at.
     pub fn size(&self) -> f32 {
         self.0.as_ref().size
+    }
+
+    /// Physical pixels per logical pixel (display scale factor).
+    pub fn density(&self) -> f32 {
+        self.0.as_ref().density
+    }
+
+    /// Derive a font from the same face at logical `size` pixels per em and
+    /// physical display `density` (rasterizing glyphs at `size * density`).
+    pub fn with_size_and_density(&self, size: u32, density: f32) -> Self {
+        let data = self.0.as_ref();
+        Self::from_parts(
+            &data.name,
+            data.family.clone(),
+            data.width,
+            data.style,
+            data.weight,
+            data.faces[0].blob.clone(),
+            size,
+            density,
+        )
     }
 
     /// `text` broken into lines: at its line breaks (`\n`), and where a line
@@ -938,19 +1016,48 @@ impl Font {
     /// Make a font of `size` pixels per em from a font file registered with
     /// the text context. Its line box comes from the file's own metrics.
     fn from_registered(name: &str, registered: &RegisteredFont, size: u32) -> Self {
-        let size = size as f32;
-        let face = Face::new(registered.blob.clone(), 0)
+        Self::from_parts(
+            name,
+            registered.family.clone(),
+            registered.width,
+            registered.style,
+            registered.weight,
+            registered.blob.clone(),
+            size,
+            1.0,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn from_parts(
+        name: &str,
+        family: String,
+        width: FontWidth,
+        style: FontStyle,
+        weight: FontWeight,
+        blob: Blob<u8>,
+        size: u32,
+        density: f32,
+    ) -> Self {
+        let size = size.max(1) as f32;
+        let density = if density.is_finite() && density >= 1.0 {
+            density
+        } else {
+            1.0
+        };
+        let face = Face::new(blob, 0)
             .unwrap_or_else(|| panic!("Font_Load: <{name}> is not a font file we can read"));
         let metrics = face.font_ref().metrics(&[]).scale(size);
 
         Self(
             FontData {
                 name: name.into(),
-                family: registered.family.clone(),
-                width: registered.width,
-                style: registered.style,
-                weight: registered.weight,
+                family,
+                width,
+                style,
+                weight,
                 size,
+                density,
                 ascent: metrics.ascent.ceil() as i32,
                 descent: metrics.descent.ceil() as i32,
                 line_height: (metrics.ascent + metrics.descent + metrics.leading).round() as i32,
@@ -961,8 +1068,8 @@ impl Font {
                 lines_generation: font_generation(),
                 wraps: HashMap::new(),
                 scale_ctx: ScaleContext::new(),
-                plain: Atlas::new(AtlasKind::Plain),
-                outlined: Atlas::new(AtlasKind::Outlined),
+                plain: Atlas::new(AtlasKind::Plain, density),
+                outlined: Atlas::new(AtlasKind::Outlined, density),
                 quads_scratch: Vec::new(),
                 verts_scratch: Vec::new(),
             }
@@ -1022,11 +1129,13 @@ impl Font {
     ) {
         Profiler::begin("Font_Draw");
 
-        let x = x.floor();
-        let y = y.floor();
         // Glyph quads by atlas page: corners and texture coordinates.
         let (quads, mut verts) = {
             let mut font_data = self.0.as_mut();
+            let density = font_data.density;
+            let inv_density = 1.0 / density;
+            let x = (x * density).floor();
+            let y = (y * density).floor();
             let mut quads = std::mem::take(&mut font_data.quads_scratch);
             for page_quads in &mut quads {
                 page_quads.clear();
@@ -1036,7 +1145,7 @@ impl Font {
 
             // Rasterize what is missing first, then upload the changed rows once.
             for placed in &line.glyphs {
-                let (base_x, step) = snap_x(x + placed.x);
+                let (base_x, step) = snap_x(x + placed.x * density);
                 let glyph = font_data.glyph(r, kind, placed.face, placed.id, step);
                 let Some(page) = glyph.page else {
                     continue;
@@ -1046,9 +1155,12 @@ impl Font {
                 }
 
                 let inv = 1.0 / font_data.atlas(kind).pages[page].size as f32;
-                let x0 = base_x + glyph.x0 as f32;
-                let y0 = (y + placed.y).round() + glyph.y0 as f32;
-                let (x1, y1) = (x0 + glyph.sx as f32, y0 + glyph.sy as f32);
+                let x0 = (base_x + glyph.x0 as f32) * inv_density;
+                let y0 = ((y + placed.y * density).round() + glyph.y0 as f32) * inv_density;
+                let (x1, y1) = (
+                    x0 + glyph.sx as f32 * inv_density,
+                    y0 + glyph.sy as f32 * inv_density,
+                );
                 let (u0, v0) = (glyph.ax as f32 * inv, glyph.ay as f32 * inv);
                 let (u1, v1) = (
                     (glyph.ax + glyph.sx as u32) as f32 * inv,
@@ -1169,20 +1281,25 @@ impl Font {
         Profiler::begin("Font_GetSize");
 
         let mut font_data = self.0.as_mut();
+        let density = font_data.density;
+        let inv_density = 1.0 / density;
         let line = font_data.shape(text);
         let mut lower = IVec2::new(i32::MAX, i32::MAX);
         let mut upper = IVec2::new(i32::MIN, i32::MIN);
 
         for placed in &line.glyphs {
-            let (base_x, step) = snap_x(placed.x);
+            let (base_x, step) = snap_x(placed.x * density);
             let glyph = font_data.glyph(r, AtlasKind::Plain, placed.face, placed.id, step);
-            let x0 = base_x as i32 + glyph.x0;
-            let y0 = placed.y.round() as i32 + glyph.y0;
+            let y_base = (placed.y * density).round();
+            let x0 = ((base_x + glyph.x0 as f32) * inv_density).floor() as i32;
+            let y0 = ((y_base + glyph.y0 as f32) * inv_density).floor() as i32;
+            let x1 = ((base_x + (glyph.x0 + glyph.sx) as f32) * inv_density).ceil() as i32;
+            let y1 = ((y_base + (glyph.y0 + glyph.sy) as f32) * inv_density).ceil() as i32;
 
             lower.x = lower.x.min(x0);
             lower.y = lower.y.min(y0);
-            upper.x = upper.x.max(x0 + glyph.sx);
-            upper.y = upper.y.max(y0 + glyph.sy);
+            upper.x = upper.x.max(x1);
+            upper.y = upper.y.max(y1);
         }
 
         *out = if line.glyphs.is_empty() {

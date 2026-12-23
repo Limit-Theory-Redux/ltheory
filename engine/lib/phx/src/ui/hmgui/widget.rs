@@ -315,6 +315,7 @@ impl HmGui {
     /// scaled size (whole pixels per em). Called once per frame, top-down,
     /// before `compute_size`.
     pub(super) fn apply_scale(&mut self, id: WidgetId, r: &mut Renderer, parent_scale: f32) {
+        let density = (self.scale_factor() as f32).max(1.0);
         let (scale, first_child, font_to_scale) = {
             let widget = &mut self.widgets.get_mut()[id.index()];
             let scale = parent_scale * widget.own_scale;
@@ -353,6 +354,10 @@ impl HmGui {
                     }
                     _ => {}
                 }
+            } else if let WidgetItem::Text(text) = &widget.item
+                && (text.font.density() - density).abs() >= 1e-4
+            {
+                font_to_scale = Some(text.font.clone());
             }
 
             let first_child = match &widget.item {
