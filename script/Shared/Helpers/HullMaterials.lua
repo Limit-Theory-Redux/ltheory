@@ -158,13 +158,14 @@ end
 local function nextHash(h) return (h * 48271) % 2147483647 end
 local function uniform(h) return h / 2147483647 end
 
----A hull's own wear, worked out once: from its name and its owner's faction kind.
+---A hull's own wear, worked out once: from the name it was made with (a new one doesn't change its look)
+---and its owner's faction kind.
 ---@param entity Entity
 ---@param weapon number 1 for a turret, else 0
 ---@return table wear { age, upkeep, seed, weapon }
 local function hullWearOf(entity, weapon)
     local named = entity:get(NameComponent)
-    local name = named and named:getName() or tostring(entity.id)
+    local name = named and named:getFirstName() or tostring(entity.id)
     local h = 7
     for i = 1, #name do h = (h * 31 + name:byte(i)) % 2147483647 end
     h = nextHash(nextHash(h + 1))
@@ -198,8 +199,8 @@ function HullMaterials.emitterOf(entity)
     return 0, 0, 0, 0
 end
 
----A hull's age and upkeep, for its wear (`Materials.ShipHull`'s `drawUser[2]`): from its name (the
----same hull always looks as old) and its owner's faction kind (how well it is kept up), each
+---A hull's age and upkeep, for its wear (`Materials.ShipHull`'s `drawUser[2]`): from its first name (the
+---same hull always looks as old, renamed or not) and its owner's faction kind (how well it is kept up), each
 ---varied a little per hull. Nothing of it is saved: a loaded game's hulls look as old as before.
 ---Kept on its render component (`materialState`), so it goes with the entity. A turret's is its
 ---ship's (by reference: a ship's set later reaches its guns), taken again only if its ship changes;

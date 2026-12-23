@@ -2,8 +2,8 @@
 -- scenario with its economy, buys a hauler, and names it and the ship the player flies. Checks that a
 -- name is tidied and cut to length, that an empty one and one for a ship that isn't the player's are
 -- refused, that the fleet, the assets, the ship's summary, the world labels and what a loss is recorded
--- under all have the new names, and that they are there again after a save and a load. Logs each failed
--- check and ends with a failure exit code.
+-- under all have the new names, that they are there again after a save and a load, and that the hulls look
+-- as worn as before they were named. Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/ShipRenameTest
 
@@ -12,6 +12,7 @@ local Economy          = require('Modules.Economy.Components')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local Items            = require('Shared.Registries.Items')
 local EntityName       = require('Shared.Helpers.EntityName')
+local HullMaterials    = require('Shared.Helpers.HullMaterials')
 local SpawnerSystem    = require('Modules.Spawning.Systems.SpawnerSystem')
 local DiscoveryThings  = require('Modules.Discovery.Managers.DiscoveryThings')
 local PlayerManager    = require('Modules.Player.Managers.PlayerManager')
@@ -64,6 +65,14 @@ local function spawned(ship)
     return nil
 end
 
+---A hull's age and where its wear lies (`HullMaterials.wearOf`), as a text to compare.
+---@param ship Entity
+---@return string
+local function wearOf(ship)
+    local age, _, seed = HullMaterials.wearOf(ship)
+    return string.format("age %.4f, wear %.4f", age, seed)
+end
+
 ---Everything that names the two ships has their new names.
 ---@param when string
 function ShipRenameTest:checkNames(when)
@@ -107,6 +116,7 @@ end
 steps[#steps + 1] = function(self)
     if not PlayerFleet:owns(self.hauler) then return end
     local before = EntityName.of(self.hauler, "?")
+    self.worn = { hauler = wearOf(self.hauler), flown = wearOf(self.playerShip) }
     self:check(PlayerFleet:rename(self.hauler, " \t ") == nil and EntityName.of(self.hauler, "?") == before,
         "an empty name is refused")
     local long = PlayerFleet:rename(self.hauler, ("x"):rep(PlayerFleet.NAME_LENGTH + 10))
@@ -137,6 +147,12 @@ steps[#steps + 1] = function(self)
     if self.loadJob or not self.playerShip or #PlayerFleet:ownShips() < 1 then return end
     self:check(self.lastLoad ~= nil and not self.loadError, "the save loaded (%s)", tostring(self.loadError))
     self:checkNames("loaded")
+    -- Their hulls are built anew by the load, and their wear worked out again.
+    local worn = { hauler = wearOf(PlayerFleet:ownShips()[1]), flown = wearOf(self.playerShip) }
+    for _, which in ipairs({ "hauler", "flown" }) do
+        self:check(worn[which] == self.worn[which], "loaded: the ship (%s) looks as worn as before its new name (%s, %s)",
+            which, worn[which], self.worn[which])
+    end
     self:finish()
     return true
 end

@@ -148,7 +148,7 @@ function PlayerFleet:rename(ship, text)
     local ownership, called = ship:get(Economy.Ownership), ship:get(NameComponent)
     local own = ship == PlayerManager:getShip() or ownership and ownership:getOwner() == player.id
     if not own or not called then return nil end
-    called:setName(name)
+    called:rename(name)
     -- The spawner keeps each ship's name too: its wreck and the record of its loss are called by it.
     for _, entry in ipairs(spawner():getAgents()) do
         if entry.entity == ship then entry.name = name end

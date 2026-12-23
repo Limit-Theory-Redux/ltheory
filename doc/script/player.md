@@ -239,7 +239,8 @@ refineries, ore works and power plants.
   and Ship overview screens. A name is at most `NAME_LENGTH` characters, with spaces tidied
   (`EntityName.clean`); an empty one is refused. It is the ship's `NameComponent`, saved with it, so
   whatever names the ship (reports, the ledger, the map, its label) has the new name from then on;
-  a line a report's log already holds keeps the old one.
+  a line a report's log already holds keeps the old one. Its hull looks as worn as before: that comes
+  from the ship's first name (`NameComponent:getFirstName`).
 - **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
   0 to 9, the classic way (`FleetGroupKeys`, the `ShipActions.FleetGroup0`-`9` bindings). Ctrl+digit
   makes group n the ships picked now (none picked: it empties the group), a digit picks group n, and
