@@ -21,7 +21,7 @@ Built (see `Config.game.attrition`, `Config.game.economy.hullPerPlating`):
 | Attrition orders: a lawful ship shot down opens a rebuild order for its parts at a station, which raises its target for them, takes them from stock as they come, and pauses imports of them | `Modules/Economy/Managers/Attrition.lua`, `StationTradeSystem` (`wantedExtra`), `Meridian:onShipLost` | `economy-sim --combat 2` |
 | Respawns wait for the rebuild (or `maxWait`, when the rest is shipped in) | `NpcSystem:replenishOne` | `attrition.respawnNeedsParts` |
 | Pirate hideouts (Contested and Lawless systems, `hideouts.chance`) rebuild the pirates lost there. A hideout gets no lawful imports: its parts come with the pirate merchants, who now dock there on every run and unload what its orders want. It also posts gun-running procure jobs. Without a hideout, pirates still arrive from outside | `Meridian:rebuildStations`, `Attrition:supply`, `Jobs/Think`, `Jobs/Transport` (`UnloadParts`), `hideouts.merchantCargo` | `economy-sim --level 3 --hideout --combat 6 [--merchants 0]` |
-| Repairs use the station's Drakescale Plating at its own valuation, dear without it | `Modules/Economy/Managers/Repairs.lua`, `Meridian:repairHull` | `economy-sim --repairs 2000` |
+| Repairs use the station's Gravewrought Plating at its own valuation, dear without it | `Modules/Economy/Managers/Repairs.lua`, `Meridian:repairHull` | `economy-sim --repairs 2000` |
 | Procure contracts from real wants: rebuild parts first, then inputs a station is short of; delivered goods go on the station's shelves | `ContractBoard` (`stationWants`) | dock where a ship was lost |
 | The random "Pirate raids" event only in systems the player is not in | `marketEvents.kinds` (`offscreenOnly`) | |
 | Haulers carry real cargo (traders goods, pirate merchants parts, miners ore); a wreck drops 20-30% of each stack, the rest burns | `Modules/Economy/Managers/Manifests.lua`, `Meridian:onNpcDestroyed`, `manifests` | `--selftest` |
@@ -120,7 +120,7 @@ Small, constant draws that give made goods a steady buyer.
 
 | Consumer | Eats | Notes |
 |---|---|---|
-| Hull repairs (player and NPC) | Drakescale Plating, Shield Projector | `economy.hullRepairCost` is credits only today. Draw the parts from the station's stock and price the repair off them: a station out of plating repairs dear or not at all. |
+| Hull repairs (player and NPC) | Gravewrought Plating, Shield Projector | `economy.hullRepairCost` is credits only today. Draw the parts from the station's stock and price the repair off them: a station out of plating repairs dear or not at all. |
 | Docked workers (`WorkforceComponent`) | Consumables (a food or water item is still to add) | Hands cost upkeep; the `famine` event becomes a real shortage. |
 | Station power | Energy Cells, Radioactive Isotopes | A floor load per line, so a solar array's free output has a buyer at home. |
 | NPC traffic (traders, patrols) | Energy Cells as fuel | Scales with the hostility level's NPC count. |

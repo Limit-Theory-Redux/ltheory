@@ -113,7 +113,7 @@
       --hunt S           seconds to find, fight and loot a pirate (default 240)
       --damage P         hull points a fight costs (default 120)
       --repairs P        P hull points an hour repaired at the first station
-                         (Repairs: its Drakescale Plating, else dear): what a point
+                         (Repairs: its Gravewrought Plating, else dear): what a point
                          costs, and the plating it uses
       --seed N           the seed everything is drawn from (default 1)
       --seeds N          run N seeds (seed..seed+N-1) and report the spread of
@@ -3494,7 +3494,7 @@ if args.repairs > 0 then
     out("Repairs: %d hull points for %d credits (%.2f a point; the old flat rate was %.2f);",
         repairs.points, repairs.cost, repairs.points > 0 and repairs.cost / repairs.points or 0,
         Config.game.economy.hullRepairCost)
-    out("        %d points from %d Drakescale Plating, %d patched dear for want of plating",
+    out("        %d points from %d Gravewrought Plating, %d patched dear for want of plating",
         repairs.plated, repairs.plates, repairs.dear)
 end
 

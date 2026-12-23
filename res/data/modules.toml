@@ -103,8 +103,8 @@ effects.scale = { maxShield = 1.24, shieldRegen = 1.12, thrust = 0.94 }
 
 [[module]]
 id = 7
-name = "Drakescale Plating"
-item = "Drakescale Plating"
+name = "Gravewrought Plating"
+item = "Gravewrought Plating"
 slot = "module"
 description = "Composite armor plates bolted over the hull: scales hull integrity and adds armor at a handling cost."
 effects.add = { armor = 5 }
@@ -137,8 +137,8 @@ effects.scale = { scanRange = 1.50, shieldRegen = 0.92 }
 
 [[module]]
 id = 11
-name = "Cogitator Core"
-item = "Cogitator Core"
+name = "Runed Core"
+item = "Runed Core"
 slot = "module"
 description = "Fire-control and shield routing bus: faster regen and tracking, heavier draw on thrusters."
 effects.scale = { shieldRegen = 1.20, weaponTracking = 1.12, thrust = 0.92 }
@@ -162,8 +162,8 @@ effects.scale = { thrust = 1.60, turn = 0.84, maxShield = 0.92 }
 
 [[module]]
 id = 14
-name = "Ward Surge"
-item = "Ward Surge"
+name = "Last Light"
+item = "Last Light"
 slot = "module"
 description = "Emergency shield injector: snaps shields back up on command; bulky capacitor slows thrust."
 effects.add = { maxShield = 25 }
@@ -172,8 +172,8 @@ ability = { key = "shieldBoost", cooldown = 25, magnitude = 0.6 }
 
 [[module]]
 id = 15
-name = "Wyrmfire Burner"
-item = "Wyrmfire Burner"
+name = "Emberwake Burner"
+item = "Emberwake Burner"
 slot = "module"
 description = "Overdrive plasma burn for rapid repositioning; vents shield power to feed the injectors."
 effects.scale = { maxShield = 0.94 }
@@ -314,8 +314,8 @@ effects.scale = { maxShield = 1.36, shieldRegen = 1.20, thrust = 0.97 }
 
 [[module]]
 id = 29
-name = "Drakescale Plating Mk II"
-item = "Drakescale Plating Mk II"
+name = "Gravewrought Plating Mk II"
+item = "Gravewrought Plating Mk II"
 prize = true
 slot = "module"
 description = "Refined composite plate: scales hull integrity and heavy armor with half the handling drag of standard plating."
@@ -342,8 +342,8 @@ effects.scale = { scanRange = 1.75, shieldRegen = 0.96 }
 
 [[module]]
 id = 32
-name = "Cogitator Core Mk II"
-item = "Cogitator Core Mk II"
+name = "Runed Core Mk II"
+item = "Runed Core Mk II"
 prize = true
 slot = "module"
 description = "Tuned combat bus: rapid shield recharge and turret tracking with minimal thrust draw."
@@ -360,8 +360,8 @@ effects.scale = { thrust = 1.35, turn = 0.96 }
 
 [[module]]
 id = 34
-name = "Ward Surge Mk II"
-item = "Ward Surge Mk II"
+name = "Last Light Mk II"
+item = "Last Light Mk II"
 prize = true
 slot = "module"
 description = "Slams the shield back up harder, and is ready again sooner."
@@ -370,8 +370,8 @@ ability = { key = "shieldBoost", cooldown = 21, magnitude = 0.72 }
 
 [[module]]
 id = 35
-name = "Wyrmfire Burner Mk II"
-item = "Wyrmfire Burner Mk II"
+name = "Emberwake Burner Mk II"
+item = "Emberwake Burner Mk II"
 prize = true
 slot = "module"
 description = "A longer, harder burn, sooner."
@@ -871,16 +871,16 @@ effects.scale = { shieldRegen = 1.45, maxShield = 0.88 }
 
 [[module]]
 id = 83
-name = "Tracking Computer"
-item = "Tracking Computer"
+name = "Huntmaster's Eye"
+item = "Huntmaster's Eye"
 slot = "module"
 description = "Fire-control co-processor: boosts turret tracking and range by tapping shield regen."
 effects.scale = { weaponTracking = 1.25, weaponRange = 1.15, shieldRegen = 0.90 }
 
 [[module]]
 id = 84
-name = "Tracking Computer Mk II"
-item = "Tracking Computer Mk II"
+name = "Huntmaster's Eye Mk II"
+item = "Huntmaster's Eye Mk II"
 slot = "module"
 description = "Precision optical fire-control suite: superior tracking and reach with light shield regen draw."
 effects.scale = { weaponTracking = 1.40, weaponRange = 1.25, shieldRegen = 0.95 }
@@ -914,8 +914,8 @@ ability = { key = "chaff", cooldown = 24, duration = 8, magnitude = 0.45 }
 
 [[module]]
 id = 88
-name = "Warp Core Stabilizer"
-item = "Warp Core Stabilizer"
+name = "Quickening Spindle"
+item = "Quickening Spindle"
 slot = "module"
 description = "Accelerates warp spool and adds sublight push at the cost of shield buffer and weapon range."
 effects.scale = { warpSpool = 1.45, thrust = 1.08, maxShield = 0.88, weaponRange = 0.90 }
@@ -943,8 +943,8 @@ effects.scale = { weaponDamage = 1.20, maxShield = 0.90, turn = 0.94 }
 
 [[module]]
 id = 91
-name = "Heavy Gyrostabilizer"
-item = "Heavy Gyrostabilizer"
+name = "Giant's Grip"
+item = "Giant's Grip"
 class = "M"
 slot = "module"
 description = "Cruiser-grade recoil dampener: big weapon damage and tracking boost, heavy thrust and shield draw."

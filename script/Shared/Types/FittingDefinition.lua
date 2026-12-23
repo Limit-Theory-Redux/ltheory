@@ -220,7 +220,7 @@ FittingDefinition.ABILITIES = {
         end,
     },
     afterburner = {
-        name = "Wyrmfire Burner",
+        name = "Emberwake Burner",
         ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)

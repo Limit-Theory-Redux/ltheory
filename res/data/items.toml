@@ -384,7 +384,7 @@ description = "Purified water harvested from icy belts and frozen moons. Sustain
 
 [[item]]
 id = 29
-name = "Cogitator Core"
+name = "Runed Core"
 group = "Module"
 mass = 34
 volume = 42.5
@@ -473,7 +473,7 @@ price = 2500
 description = "Clustered micro-missile pod capable of saturating point defenses. Fires tight salvos of agile seekers against fast-moving targets."
 [[item]]
 id = 59
-name = "Ward Surge"
+name = "Last Light"
 group = "Module"
 mass = 29
 volume = 36.2
@@ -481,7 +481,7 @@ price = 1800
 
 [[item]]
 id = 60
-name = "Drakescale Plating"
+name = "Gravewrought Plating"
 group = "Module"
 mass = 90
 volume = 112.5
@@ -505,7 +505,7 @@ price = 1100
 
 [[item]]
 id = 63
-name = "Wyrmfire Burner"
+name = "Emberwake Burner"
 group = "Module"
 mass = 49
 volume = 61.2
@@ -804,7 +804,7 @@ price = 2700
 
 [[item]]
 id = 86
-name = "Drakescale Plating Mk II"
+name = "Gravewrought Plating Mk II"
 group = "Module"
 mass = 85
 volume = 106.2
@@ -828,7 +828,7 @@ price = 4500
 
 [[item]]
 id = 89
-name = "Cogitator Core Mk II"
+name = "Runed Core Mk II"
 group = "Module"
 mass = 34
 volume = 42.5
@@ -844,7 +844,7 @@ price = 12950
 
 [[item]]
 id = 91
-name = "Ward Surge Mk II"
+name = "Last Light Mk II"
 group = "Module"
 mass = 29
 volume = 36.2
@@ -852,7 +852,7 @@ price = 3250
 
 [[item]]
 id = 92
-name = "Wyrmfire Burner Mk II"
+name = "Emberwake Burner Mk II"
 group = "Module"
 mass = 49
 volume = 61.2
@@ -1464,7 +1464,7 @@ price = 3600
 
 [[item]]
 id = 165
-name = "Tracking Computer"
+name = "Huntmaster's Eye"
 group = "Module"
 mass = 14
 volume = 17.5
@@ -1472,7 +1472,7 @@ price = 4202
 
 [[item]]
 id = 166
-name = "Tracking Computer Mk II"
+name = "Huntmaster's Eye Mk II"
 group = "Module"
 mass = 16
 volume = 20
@@ -1504,7 +1504,7 @@ price = 3900
 
 [[item]]
 id = 170
-name = "Warp Core Stabilizer"
+name = "Quickening Spindle"
 group = "Module"
 mass = 20
 volume = 25
@@ -1707,7 +1707,7 @@ price = 6477
 
 [[item]]
 id = 192
-name = "Heavy Gyrostabilizer"
+name = "Giant's Grip"
 group = "Module"
 mass = 25
 volume = 31.2

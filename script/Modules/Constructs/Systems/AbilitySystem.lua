@@ -243,7 +243,7 @@ HANDLERS.shieldBoost = function(ship, fitting, game)
     return true
 end
 
---- Wyrmfire Burner: a hard burn for a few seconds. The thrust multiplier is
+--- Emberwake Burner: a hard burn for a few seconds. The thrust multiplier is
 --- written onto the flight control and taken off again when it runs out.
 ---@param ship Entity
 ---@param fitting FittingDefinition
@@ -254,7 +254,7 @@ HANDLERS.afterburner = function(ship, fitting, game)
     if not flight then return false, "nothing to burn with" end
     flight.abilityThrustScale = fitting.ability.magnitude or 2.0
     emitAbilityFeedback(ship, game,
-        string.format("Wyrmfire Burner: %g× thrust for %gs",
+        string.format("Emberwake Burner: %g× thrust for %gs",
             flight.abilityThrustScale, fitting.ability.duration or 5),
         { 0.6, 0.9, 1.0 },
         "afterburner surge",

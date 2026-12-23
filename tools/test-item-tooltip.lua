@@ -529,7 +529,7 @@ check(extremeEmptyGroup ~= nil and extremeEmptyGroup.text == "",
 -- Tier tag: "T<n>" with no shape, drawn last on the card's corner; the old
 -- pill label is gone
 itemDescriptions["tier_tag"] = {
-    name = "Wyrmfire Burner Mk II",
+    name = "Starbolt Turret Mk II",
     group = "Module",
     badge = "Small · Module",
     stats = {},
@@ -553,7 +553,7 @@ for _, entry in ipairs(drawnTexts) do
     if entry.text == "T4 MK II ★" then pillDrawn = true end
 end
 check(not pillDrawn, "tier pill label is no longer drawn")
-check(drawnTexts[1] ~= nil and drawnTexts[1].text == "Wyrmfire Burner Mk II",
+check(drawnTexts[1] ~= nil and drawnTexts[1].text == "Starbolt Turret Mk II",
     "name fits beside the tier tag")
 
 -- ============================================================================

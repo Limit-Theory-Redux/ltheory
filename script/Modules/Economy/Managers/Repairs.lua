@@ -1,6 +1,6 @@
 local Items = require("Shared.Registries.Items")
 
---- Hull repairs made of something (Config.game.economy): Drakescale Plating out
+--- Hull repairs made of something (Config.game.economy): Gravewrought Plating out
 --- of the docked station's own stock, `hullPerPlating` hull points a plate,
 --- at what the station reckons plating is worth there and then
 --- (StationTradeSystem:basePrice -- dearer when it is short, cheaper when it

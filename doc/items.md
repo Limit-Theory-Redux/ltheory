@@ -526,10 +526,10 @@ numbers. Each `[[hull]]` entry follows this schema:
 **A fitting** is either a weapon, which goes in a mount of its own size class or larger, or a
 module, which goes in a slot. A module either changes a stat or does something on command:
 
-- *Passive*: Aegis Cell, Drakescale Plating, Vault Pod, Wingbeat Thruster, Oracle's Eye, Ship
+- *Passive*: Aegis Cell, Gravewrought Plating, Vault Pod, Wingbeat Thruster, Oracle's Eye, Ship
   Computer, CMT-20 Drive, Impeller, Tradewind Datalink. They add to a stat and then scale it, in
   that order, so two of a thing stack sensibly.
-- *Active*: Ward Surge, Wyrmfire Burner, Shield Projector, Lodestar Scanner — on the action bar,
+- *Active*: Last Light, Emberwake Burner, Shield Projector, Lodestar Scanner — on the action bar,
   each with its own cooldown. A module that cannot do anything (a full shield, an undamaged hull)
   refuses and costs no cooldown.
 - *Tool*: the Mining Laser Mk I goes on a weapon **mount** (S or larger), because it is aimed, but it

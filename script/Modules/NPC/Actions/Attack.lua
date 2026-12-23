@@ -10,7 +10,7 @@ local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 ---   * Skirmisher (medium / laser): fluid mid-range orbit (38-52 km)
 ---   * Standoff / Sniper (large / capital / railgun / missile): long-range kite (68-95 km)
 --- Large and capital opponents also telegraph a periodic heavy salvo (2.5s warning)
---- so players can counter with lateral boost, Mirage Shroud, or Ward Surge.
+--- so players can counter with lateral boost, Mirage Shroud, or Last Light.
 ---@class (exact) NpcAttack: NpcAction
 ---@field target Entity
 ---@field leash { entity: Entity, distance: number }|nil break off beyond `distance` of `entity`

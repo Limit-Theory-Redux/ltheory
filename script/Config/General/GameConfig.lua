@@ -688,7 +688,7 @@ Config.game = {
                     { "Steel", 200 }, { "Iron", 150 }, { "Copper", 100 }, { "Micronite", 40 }, { "Aluminum", 100 } } },
                 { name = "Fabrication bay", room = 0.2, bill = {
                     { "Steel", 120 }, { "Micronite", 60 }, { "Silicon", 120 }, { "Copper", 120 }, { "Platinum", 20 },
-                    { "Cogitator Core", 2 } } },
+                    { "Runed Core", 2 } } },
             },
         },
         -- Steady high-tech station consumption for exotic gases and flux
@@ -1047,7 +1047,7 @@ Config.game = {
             },
             {
                 id = "hiredGuns", title = "Hired Guns", blurb = "Guns, pirates and the price on their heads.",
-                reward = { credits = 3000, items = { { name = "Drakescale Plating", count = 1 } } },
+                reward = { credits = 3000, items = { { name = "Gravewrought Plating", count = 1 } } },
                 tasks = {
                     { id = "fitGun", text = "Fit a gun to your ship", event = "fitGun", goal = 1, credits = 800,
                       hint = Copy.stationTabLabel("refit") .. " tab: put an Ember Repeater on a free mount." },
@@ -1123,30 +1123,30 @@ Config.game = {
         -- About 20k of parts for a patrol ship, 7-16k for the civilians
         losses = {
             security = {
-                { "Steel", 40 }, { "Drakescale Plating", 2 }, { "Ember Repeater", 2 },
-                { "Aegis Cell", 1 }, { "Wingbeat Thruster", 1 }, { "Cogitator Core", 1 },
+                { "Steel", 40 }, { "Gravewrought Plating", 2 }, { "Ember Repeater", 2 },
+                { "Aegis Cell", 1 }, { "Wingbeat Thruster", 1 }, { "Runed Core", 1 },
             },
             mercenary = {
-                { "Steel", 20 }, { "Drakescale Plating", 1 }, { "Ember Repeater", 1 },
+                { "Steel", 20 }, { "Gravewrought Plating", 1 }, { "Ember Repeater", 1 },
                 { "Aegis Cell", 1 },
             },
             trader = {
-                { "Steel", 60 }, { "Drakescale Plating", 1 }, { "Vault Pod", 2 },
-                { "Wingbeat Thruster", 1 }, { "Cogitator Core", 1 },
+                { "Steel", 60 }, { "Gravewrought Plating", 1 }, { "Vault Pod", 2 },
+                { "Wingbeat Thruster", 1 }, { "Runed Core", 1 },
             },
             blockadeRunner = {
-                { "Steel", 55 }, { "Drakescale Plating", 2 }, { "Aegis Cell", 2 },
-                { "Wyrmfire Burner", 1 }, { "Vault Pod", 2 }, { "Wingbeat Thruster", 2 },
+                { "Steel", 55 }, { "Gravewrought Plating", 2 }, { "Aegis Cell", 2 },
+                { "Emberwake Burner", 1 }, { "Vault Pod", 2 }, { "Wingbeat Thruster", 2 },
             },
             miner = {
                 { "Steel", 40 }, { "Mining Laser Mk I", 1 }, { "Vault Pod", 1 }, { "Wingbeat Thruster", 1 },
             },
             worker = {
-                { "Steel", 20 }, { "Wingbeat Thruster", 1 }, { "Cogitator Core", 1 },
+                { "Steel", 20 }, { "Wingbeat Thruster", 1 }, { "Runed Core", 1 },
             },
             -- The pirates' (at a hideout): lighter, cheaper ships
             pirate = {
-                { "Steel", 15 }, { "Drakescale Plating", 1 }, { "Ember Repeater", 1 },
+                { "Steel", 15 }, { "Gravewrought Plating", 1 }, { "Ember Repeater", 1 },
             },
             pirateScout = {
                 { "Steel", 8 }, { "Ember Repeater", 1 },
@@ -1163,7 +1163,7 @@ Config.game = {
     economy = {
         startingCredits = 1000,
         hullRepairCost  = 2.0,   -- credits per point of hull where the station has no plating
-        -- Repairs are made of Drakescale Plating out of the docked station's
+        -- Repairs are made of Gravewrought Plating out of the docked station's
         -- stock (Modules/Economy/Managers/Repairs.lua): this many hull points
         -- a plate, at the station's own valuation of plating (dearer when it
         -- is short). With none on its shelves it repairs at `hullRepairCost`

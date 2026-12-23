@@ -1192,7 +1192,7 @@ function Meridian:dockedShop()
 end
 
 --- The hull points missing, what repairing them all would cost here, and
---- of what (Repairs: the station's Drakescale Plating, else dear).
+--- of what (Repairs: the station's Gravewrought Plating, else dear).
 ---@return number missing, number cost, RepairQuote|nil quote
 function Meridian:hullRepairQuote()
     local health = self.playerShip and self.playerShip:get(CoreComponentsAll.Health)

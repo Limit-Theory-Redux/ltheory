@@ -136,15 +136,15 @@ end
 
 ---@class (exact) ItemsModule
 ---@field FamiliarCore ItemDefinition
----@field CogitatorCore ItemDefinition
+---@field RunedCore ItemDefinition
 ---@field OraclesEye ItemDefinition
 ---@field PulseDrive ItemDefinition
 ---@field RiftwingImpeller ItemDefinition
----@field WardSurge ItemDefinition
----@field DrakescalePlating ItemDefinition
+---@field LastLight ItemDefinition
+---@field GravewroughtPlating ItemDefinition
 ---@field AegisCell ItemDefinition
 ---@field VaultPod ItemDefinition
----@field WyrmfireBurner ItemDefinition
+---@field EmberwakeBurner ItemDefinition
 ---@field WingbeatThruster ItemDefinition
 ---@field ShieldProjector ItemDefinition
 ---@field LodestarScanner ItemDefinition

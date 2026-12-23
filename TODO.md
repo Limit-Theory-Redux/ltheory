@@ -81,6 +81,42 @@ In order: each step builds on the one before.
          activity detected." (`scanner_activity`, recorded, not played yet) and puts a bearing on
          the HUD, so the player has time to run, hide or set up. Use it for border-war invasion
          fleets too, once they come for the player.
+8. **The Vesperate, remnant and rifts.** Gates burn a fuel made from remnant, remnant is mined
+   from rifts in deep space, only a navigator can take a ship between stars without a gate, and
+   things come out of the rifts. One pull request per step, each leaving the game playable:
+   - [ ] **Second gate routes.** Add a link wherever closing one would cut systems off
+         (`GalaxyGenerator`).
+   - [ ] **Remnant goods.** Raw, Refined, Hallowed and Cut Remnant, Stillwater, Wolframite,
+         Gatefire and Void Embers, with recipes, prices and a little raw remnant in wrecks.
+   - [ ] **Resources.** The other new ores, gases and refined goods, each with a source and at
+         least one use.
+   - [ ] **Guns.** 16 new guns, each a variant of one of the eight weapon classes, with no
+         special effects except on a few large and capital ones.
+   - [ ] **Modules that change numbers** or reuse an ability the game has.
+   - [ ] **Modules with new behaviour.** Those that need rifts, gates or navigators come with
+         those systems instead.
+   - [ ] **Small and medium hulls**, then **large hulls**. Pictures approved before each batch.
+   - [ ] **Rifts.** Deep-space sites that never open near a star, planet or moon: small and poor
+         in secure systems, rich in contested and lawless ones. Built on `UnstableAnomalies`.
+   - [ ] **Rift Harrow.** Raking remnant, the rift waking, and closing it with the harrow in
+         reverse. Raw remnant crumbles in gravity wells.
+   - [ ] **Remnant economy.** NPC rift miners and remnant haulers, on screen and off.
+   - [ ] **Gatefire.** Gates hold and burn fuel: Bright, Guttering, Ember, Dark, with the
+         Vesperate's reserve keeping about a quarter of freight moving. Only once
+         `economy-sim` shows a steady remnant supply.
+   - [ ] **Tolls and the capital limit.** Tolls by hull size; a guttering gate refuses capitals;
+         gate state on the map, the HUD and in routes.
+   - [ ] **Fighting over fuel.** Fuel contracts, raids on remnant convoys, sabotage.
+   - [ ] **The Vesperate.** Licensed navigators to lease; a capital jump needs the drive, a
+         navigator and a Void Ember, which replaces the Helium-3 Singularity Core. A licensed
+         navigator lost with the ship is replaced by insurance after a wait.
+   - [ ] **Strays and Proctors.** Unlicensed navigators anyone but a lawful NPC faction can
+         hire, lost for good with the ship, and the hunters who come for them.
+   - [ ] **First entities**, then **the ones that hunt**. Rare, destroyable, weak in gravity wells.
+   - [ ] **Capital hulls**, **human enemies**, **endgame entities**, then **names and lore**.
+
+   Gear is found by its power: ordinary pieces are craftable and sold at stations, stronger ones
+   come from ranks, bounties and wrecks, illicit ones only from pirate hideouts.
 
 ## 2. Performance
 

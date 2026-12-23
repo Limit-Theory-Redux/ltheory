@@ -348,7 +348,7 @@ outputs = [
 
 [[recipe]]
 id = 25
-name = "Cogitator Core"
+name = "Runed Core"
 class = "Factory"
 duration = 360
 inputs = [
@@ -360,7 +360,7 @@ inputs = [
     { item = "Quantum Entangler", count = 2 },
 ]
 outputs = [
-    { item = "Cogitator Core", count = 1 },
+    { item = "Runed Core", count = 1 },
     { item = "Industrial Waste", count = 70 },
 ]
 
@@ -455,7 +455,7 @@ outputs = [
 
 [[recipe]]
 id = 31
-name = "Drakescale Plating Mill"
+name = "Gravewrought Plating Mill"
 class = "Factory"
 duration = 300
 inputs = [
@@ -464,7 +464,7 @@ inputs = [
     { item = "Steel", count = 2 },
 ]
 outputs = [
-    { item = "Drakescale Plating", count = 1 },
+    { item = "Gravewrought Plating", count = 1 },
     { item = "Industrial Waste", count = 60 },
 ]
 
@@ -503,7 +503,7 @@ outputs = [
 
 [[recipe]]
 id = 34
-name = "Ward Surge"
+name = "Last Light"
 class = "Factory"
 duration = 540
 inputs = [
@@ -514,13 +514,13 @@ inputs = [
     { item = "Quantum Entangler", count = 1 },
 ]
 outputs = [
-    { item = "Ward Surge", count = 1 },
+    { item = "Last Light", count = 1 },
     { item = "Industrial Waste", count = 50 },
 ]
 
 [[recipe]]
 id = 35
-name = "Wyrmfire Burner"
+name = "Emberwake Burner"
 class = "Factory"
 duration = 600
 inputs = [
@@ -531,7 +531,7 @@ inputs = [
     { item = "Thorium", count = 1 },
 ]
 outputs = [
-    { item = "Wyrmfire Burner", count = 1 },
+    { item = "Emberwake Burner", count = 1 },
     { item = "Industrial Waste", count = 60 },
 ]
 
@@ -1524,7 +1524,7 @@ outputs = [
 
 [[recipe]]
 id = 104
-name = "Tracking Computer Assembly"
+name = "Huntmaster's Eye Assembly"
 class = "Factory"
 duration = 85
 inputs = [
@@ -1533,23 +1533,23 @@ inputs = [
     { item = "Energy Cell", count = 8 },
 ]
 outputs = [
-    { item = "Tracking Computer", count = 1 },
+    { item = "Huntmaster's Eye", count = 1 },
 ]
 
 [[recipe]]
 id = 105
-name = "Tracking Computer Mk II Assembly"
+name = "Huntmaster's Eye Mk II Assembly"
 class = "Factory"
 duration = 300
 inputs = [
-    { item = "Tracking Computer", count = 1 },
+    { item = "Huntmaster's Eye", count = 1 },
     { item = "Optics Matrix", count = 3 },
     { item = "Guidance Chip", count = 2 },
     { item = "Exotic Stabilizer", count = 1 },
     { item = "Energy Cell", count = 10 },
 ]
 outputs = [
-    { item = "Tracking Computer Mk II", count = 1 },
+    { item = "Huntmaster's Eye Mk II", count = 1 },
 ]
 
 [[recipe]]
@@ -1598,7 +1598,7 @@ outputs = [
 
 [[recipe]]
 id = 109
-name = "Warp Core Stabilizer Assembly"
+name = "Quickening Spindle Assembly"
 class = "Factory"
 duration = 180
 inputs = [
@@ -1608,7 +1608,7 @@ inputs = [
     { item = "Energy Cell", count = 10 },
 ]
 outputs = [
-    { item = "Warp Core Stabilizer", count = 1 },
+    { item = "Quickening Spindle", count = 1 },
 ]
 
 [[recipe]]
@@ -2024,7 +2024,7 @@ outputs = [
 
 [[recipe]]
 id = 133
-name = "Heavy Gyrostabilizer Assembly"
+name = "Giant's Grip Assembly"
 class = "Factory"
 duration = 250
 inputs = [
@@ -2035,7 +2035,7 @@ inputs = [
     { item = "Energy Cell", count = 14 },
 ]
 outputs = [
-    { item = "Heavy Gyrostabilizer", count = 1 },
+    { item = "Giant's Grip", count = 1 },
 ]
 
 [[recipe]]
