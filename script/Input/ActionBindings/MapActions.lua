@@ -30,13 +30,13 @@ local MapActions = {
     -- Movement for 3D map
     ---@type ActionBinding
     MoveX = ActionBinding({
-        label = "Move right / left (3D map)", group = "Map",
+        hidden = true, -- not used by the game yet
         keyboard = { Control.Pair(Button.KeyboardD, Button.KeyboardA) },
     }),
 
     ---@type ActionBinding
     MoveZ = ActionBinding({
-        label = "Move forward / back (3D map)", group = "Map",
+        hidden = true, -- not used by the game yet
         keyboard = { Control.Pair(Button.KeyboardW, Button.KeyboardS) },
     }),
 

@@ -2,6 +2,7 @@ local DrawEx = require("UI.DrawEx")
 local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 local OrbitSpinner = require("UI.OrbitSpinner")
 local PoiIcons = require("UI.PoiIcons")
+local ControlsHelp = require("Input.ControlsHelp")
 
 --- The loading screens: starting a new game, loading a save, jumping between
 --- systems.
@@ -70,7 +71,7 @@ local TIPS = {
     "Ships too far off to identify show as signatures: louder ships are heard from further away.",
     "A jump drive (a capital's C-class module) reaches systems with no gate between them. It burns Radioactive Isotopes.",
     "Modules come in S, M, L and C classes: a hull takes its own class and smaller.",
-    "Press R for the overview; right-click a row for what you can do with it.",
+    "Press {key:General.Overview|R} for the overview; right-click a row for what you can do with it.",
     "The factory's recipes list what your storage can make first.",
     "Stations in other systems keep trading while you are away: their prices move.",
     "Pirates lie in wait among the rocks of asteroid fields, where they are hard to hear.",
@@ -79,7 +80,7 @@ local TIPS = {
     "Warp speed drops out on its own before a planet, moon or star; the autopilot flies around them.",
     "Drag one action bar slot onto another to swap them.",
     "Outposts can be guarded by drones or hired mercenaries.",
-    "Escape closes what is open first; pressed again, it opens the menu.",
+    "{key:App.Escape|Escape} closes what is open first; pressed again, it opens the menu.",
     "A bigger ship holds more targets, and its guns spread over them.",
     "Bounty vouchers are lost with your ship. Cash them in at any lawful station.",
     "A wounded bounty target may flee through a gate. Follow it and you get more time.",
@@ -149,7 +150,7 @@ function LoadingScreen.show(args)
         minTime = args.minTime or 1.2,
         fadeIn = args.fadeIn or 0,
         steps = args.steps or { "Preparing" },
-        tip = args.note or TIPS[tipIndex],
+        tip = ControlsHelp.formatText(args.note or TIPS[tipIndex]),
         shown = TimeStamp.Now(),
         finished = nil,
         target = 0.08,      -- how far the work is (0..1), from `stage` / `tick`

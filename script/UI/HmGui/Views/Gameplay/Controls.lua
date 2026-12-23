@@ -5,6 +5,7 @@ local Controls = UICore.View {
 }
 
 local ControlsHelp = require("Input.ControlsHelp")
+local AppActions = require("Input.ActionBindings.AppActions")
 local KeybindingsTable = require("UI.HmGui.Components.KeybindingsTable")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
@@ -101,7 +102,7 @@ local function render()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setSpacing(8)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    E.keycap("Esc")
+    E.keycap(ControlsHelp.keyOf(AppActions.Escape) or "Esc")
     Gui:text("return to pause menu", E.font(12), C.dim)
     Gui:endContainer()
 

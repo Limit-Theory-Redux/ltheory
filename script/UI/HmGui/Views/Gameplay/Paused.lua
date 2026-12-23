@@ -48,6 +48,8 @@ end
 -- the menu in it, and on the right what this session has come to.
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
+local ControlsHelp = require("Input.ControlsHelp")
+local AppActions = require("Input.ActionBindings.AppActions")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
@@ -143,7 +145,7 @@ local function render()
     Gui:setMarginEx(120, 0, 0, 48)
     Gui:setSpacing(8)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    E.keycap("Esc")
+    E.keycap(ControlsHelp.keyOf(AppActions.Escape) or "Esc")
     Gui:text("return to game", E.font(12), C.dim)
     Gui:endContainer()
 

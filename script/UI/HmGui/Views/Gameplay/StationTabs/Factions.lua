@@ -39,6 +39,16 @@ local uiState = {
     draftPath = "lawful", ---@type "lawful"|"pirate"
 }
 
+---@return string
+local function cycleMapKey()
+    if not rawget(_G, "Button") and not package.loaded["Input.ControlsHelp"] then
+        return "M"
+    end
+    local ControlsHelp = require("Input.ControlsHelp")
+    local GeneralActions = require("Input.ActionBindings.GeneralActions")
+    return ControlsHelp.keyOf(GeneralActions.CycleMapMode) or "M"
+end
+
 ---@class (exact) InfluenceLedgerEntry
 ---@field why string
 ---@field v number
@@ -798,9 +808,10 @@ local function renderArmy(W, H)
     end
     Gui:endContainer()
 
+    local mapKey = cycleMapKey()
     if not fleet then
         StationFrame.para(mainW - 40,
-            "No fleets assembled yet. Recruit Mercenary Squadrons or Commission crafted ship hulls on the right to form your 1st Strike Fleet, then open the Galaxy Map (M) and right-click any star system to dispatch them!",
+            string.format("No fleets assembled yet. Recruit Mercenary Squadrons or Commission crafted ship hulls on the right to form your 1st Strike Fleet, then open the Galaxy Map (%s) and right-click any star system to dispatch them!", mapKey),
             14, C.SUB)
         Gui:endContainer()
         StationFrame.endPanel()
@@ -879,7 +890,8 @@ local function renderArmy(W, H)
         end
         Gui:endContainer()
 
-        txt("Tip: Open Galaxy Map (M) and right-click any star system to dispatch " .. fleet.name .. " (Garrison / Patrol / Raid / Invade).",
+        txt(string.format("Tip: Open Galaxy Map (%s) and right-click any star system to dispatch %s (Garrison / Patrol / Raid / Invade).",
+                mapKey, fleet.name),
             F.BODY, 12, C.DIM)
         Gui:endContainer()
 

@@ -9,6 +9,17 @@ local Copy                = require("Shared.Copy")
 --- sensors' (SignalTracker:observe)
 local SHOWN_HALF_LIFE = 1.2
 
+---@return string, string
+local function sensorKeys()
+    if not rawget(_G, "Button") and not package.loaded["Input.ControlsHelp"] then
+        return "G", "Z"
+    end
+    local ControlsHelp = require("Input.ControlsHelp")
+    local GeneralActions = require("Input.ActionBindings.GeneralActions")
+    return ControlsHelp.keyOf(GeneralActions.SensorScan) or "G",
+        ControlsHelp.keyOf(GeneralActions.SensorPulse) or "Z"
+end
+
 --- Signal tracking: where the sensors put what they hear but cannot name
 --- (ships beyond identification, salvage, resource zones, unstable
 --- anomalies), how sure they are, and what the player's scans and pulses
@@ -461,8 +472,9 @@ function SignalTracker:cycle(game)
     end
     local t = list[pick]
     self:select(game, t.key)
-    game:notify(string.format("Signal: %s  ±%s  (G scan, Z pulse)", t.label,
-        UniverseScaleConfig:formatDistance(t.sigma)), { 1.0, 0.86, 0.45 })
+    local scanKey, pulseKey = sensorKeys()
+    game:notify(string.format("Signal: %s  ±%s  (%s scan, %s pulse)", t.label,
+        UniverseScaleConfig:formatDistance(t.sigma), scanKey, pulseKey), { 1.0, 0.86, 0.45 })
 end
 
 ------------------------------------------------------------------------------
@@ -945,8 +957,9 @@ function SignalTracker:updateApproach(game, dt)
         self.approaching = nil
         if not t.identified then
             self:select(game, key)
-            game:notify("At the signal's estimated position: pulse (Z) or scan (G) to pin it down.",
-                { 0.55, 0.85, 1.0 })
+            local scanKey, pulseKey = sensorKeys()
+            game:notify(string.format("At the signal's estimated position: pulse (%s) or scan (%s) to pin it down.",
+                pulseKey, scanKey), { 0.55, 0.85, 1.0 })
         end
         return
     end

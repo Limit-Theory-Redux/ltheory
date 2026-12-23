@@ -1041,7 +1041,7 @@ Config.game = {
                     { id = "collectSolar", text = "Collect 10 units in a radiation zone", event = "solar", goal = 10,
                       credits = 600, hint = "Fit the Sunwell Collector and fly into a pulsar or radiation zone." },
                     { id = "identifySignal", text = "Identify a signal", event = "signal", goal = 1, credits = 600,
-                      hint = "Pulse with Z, move, and pulse again until the signal resolves." },
+                      hint = "Pulse with {key:General.SensorPulse|Z}, move, and pulse again until the signal resolves." },
                 },
             },
             {
@@ -1071,7 +1071,7 @@ Config.game = {
                     { id = "trade", text = "Buy goods in one system, sell them in another", event = "trade",
                       goal = 1, credits = 800, hint = "The Sector tab's Best spreads shows what pays to carry." },
                     { id = "jump", text = "Jump to another system", event = "jump", goal = 1, credits = 800,
-                      hint = "Open the map with M and fly through a jump gate." },
+                      hint = "Open the map with {key:General.CycleMapMode|M} and fly through a jump gate." },
                 },
             },
             {

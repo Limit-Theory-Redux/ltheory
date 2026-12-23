@@ -10,6 +10,7 @@ local AppActions          = require('Input.ActionBindings.AppActions')
 --- (see DeviceBindings in Input/ActionBinding.lua).
 ---@class (exact) ControlsHelp
 ---@field keyOf fun(binding: ActionBinding): string|nil
+---@field formatText fun(text: string): string
 ---@field groups fun(): ControlsHelpGroup[]
 local ControlsHelp = {}
 
@@ -19,6 +20,11 @@ local ControlsHelp = {}
 local BINDING_TABLES = { ShipActions, CameraActions, GeneralActions, MapActions, AppActions }
 --- Their names as BindingConflicts gives actions ("Ship.Roll")
 local TABLE_NAMES = { "Ship", "Camera", "General", "Map", "App" }
+---@type table<string, table<string, ActionBinding>>
+local TABLES_BY_NAME = {}
+for i, name in ipairs(TABLE_NAMES) do
+    TABLES_BY_NAME[name] = BINDING_TABLES[i]
+end
 
 --- Groups in screen order; any other group follows, "Other" comes last.
 local GROUP_ORDER = { "Flight", "Combat", "Sensors", "Camera", "Map", "General", "Debug" }
@@ -153,6 +159,27 @@ function ControlsHelp.keyOf(binding)
     local control = def and ((def.keyboard and def.keyboard[1]) or (def.mouse and def.mouse[1]))
     if not control then return nil end
     return controlText(control)
+end
+
+--- Replace `{key:Table.Action|Fallback}` tokens with the active key label from
+--- live ActionBinding tables (or the fallback when unbound).
+---@param text string
+---@return string
+function ControlsHelp.formatText(text)
+    if not text:find("{key:", 1, true) then return text end
+    local formatted = text:gsub("{key:([%w_]+)%.([%w_]+)|?([^}]*)}",
+        ---@param tableName string
+        ---@param actionName string
+        ---@param fallback string
+        ---@return string
+        function(tableName, actionName, fallback)
+            local tbl = TABLES_BY_NAME[tableName]
+            local binding = tbl and tbl[actionName]
+            local key = binding and ControlsHelp.keyOf(binding)
+            if key and key ~= "" then return key end
+            return fallback ~= "" and fallback or actionName
+        end)
+    return formatted
 end
 
 ---@class (exact) ControlsHelpRow

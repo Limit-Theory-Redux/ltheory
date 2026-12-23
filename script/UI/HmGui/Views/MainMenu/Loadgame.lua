@@ -9,6 +9,8 @@ local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 
 local SaveGame = require("Shared.Save.SaveGame")
+local ControlsHelp = require("Input.ControlsHelp")
+local AppActions = require("Input.ActionBindings.AppActions")
 
 -- The pilots: one character per slot, what each has, Load (resumes that
 -- character where it last saved) and Delete (arms confirmation with a danger
@@ -102,7 +104,10 @@ local function rowWidgets(i)
         UIComponent.MenuLabel { x = 28, y = y + 56, w = 414, h = 24, size = 16, font = "regular",
             text = function()
                 local r = slotRow(i)
-                if r and isArmed(r.slot) then return "Click Cancel or press Esc to keep this pilot." end
+                if r and isArmed(r.slot) then
+                    local escKey = ControlsHelp.keyOf(AppActions.Escape) or "Esc"
+                    return string.format("Click Cancel or press %s to keep this pilot.", escKey)
+                end
                 local _, second = summary(r and r.meta)
                 return second
             end,

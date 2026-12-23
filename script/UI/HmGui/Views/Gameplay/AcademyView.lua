@@ -186,7 +186,7 @@ local function taskRow(game, t, width, open)
     para("Reward: " .. Academy.rewardText(t.credits, t.items), E.font(E.type.caption), C.dim, math.max(24, width - 18))
     if not done and t.hint and open then
         holders[t.id] = holders[t.id] or {}
-        RichText.paragraph(t.hint, "Roboto", E.effectiveSize(12), C.sub, width - 18, holders[t.id])
+        RichText.paragraph(ControlsHelp.formatText(t.hint), "Roboto", E.effectiveSize(12), C.sub, width - 18, holders[t.id])
     end
     Gui:endContainer()
     Gui:endContainer()

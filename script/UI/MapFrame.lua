@@ -1,6 +1,7 @@
 local DrawEx = require("UI.DrawEx")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local AppActions = require("Input.ActionBindings.AppActions")
 local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
 --- The frame every map draws over itself, in the Edge look, so it is plain
@@ -186,7 +187,8 @@ function MapFrame.draw(mode, mapCount, x, y, w, h)
 
     -- Right: how to leave
     local mapKey = ControlsHelp.keyOf(GeneralActions.CycleMapMode) or "M"
-    local topKeys = { mapKey, "Esc" }
+    local escKey = ControlsHelp.keyOf(AppActions.Escape) or "Esc"
+    local topKeys = { mapKey, escKey }
     local topLabels = { "switch map", "close" }
     local labelSize = EdgeStyle.screenFontSize(EdgeStyle.type.caption, s)
     local labelH = math.max(labelSize + 4, 18 * s)
