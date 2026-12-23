@@ -7,6 +7,7 @@ local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetWeather       = require("Modules.CelestialObjects.PlanetWeather")
 local PlanetClouds        = require("Modules.CelestialObjects.PlanetClouds")
 local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
+local ExposureManager     = require("Modules.Rendering.Managers.ExposureManager")
 local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
 local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
@@ -46,6 +47,20 @@ local INACTIVE_PX = 180
 -- How long the ground's height under the eye takes to follow (seconds).
 local GROUND_EASE = 0.2
 local ENABLED = os.getenv("LTHEORY_TERRAIN") ~= "0"
+
+-- From how large a share of the screen's height a body's radius is on, its ground counts for the exposure (about half a
+-- percent of the view under it).
+local EXPOSURE_SHARE = 0.05
+
+---Whether a body `dist` away over (dx, dy, dz), its radius seen under `half` (radians), reaches into the view.
+local function inView(dx, dy, dz, dist, half)
+    local f = CameraManager:getViewRot():getForward()
+    local off = math.acos(Math.Clamp((dx * f.x + dy * f.y + dz * f.z) / math.max(dist, 1e-9), -1, 1))
+    -- To the view's corner, and a little over for the camera's turn since
+    local tanY = math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    local corner = math.atan(tanY * math.sqrt(1 + (Window:width() / Window:height()) ^ 2))
+    return off < corner + half + 0.1
+end
 
 ---Moves the clouds of `planet`, a body whose ground is no terrain, by the same winds and clock as the others'.
 ---@param planet Entity
@@ -198,7 +213,9 @@ function PlanetTerrainSystem:onPreRender(data)
                 local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
                 local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
                 local r = rb:getScale()
-                local px = dist > r and math.asin(r / dist) * pxPerRadian or math.huge
+                local half = dist > r and math.asin(r / dist) or math.pi
+                local px = dist > r and half * pxPerRadian or math.huge
+                if px > EXPOSURE_SHARE * resY and inView(dx, dy, dz, dist, half) then ExposureManager:groundInView() end
                 body.active = px > (body.active and INACTIVE_PX or ACTIVE_PX)
                 if body.active then
                     local ready = body.terrain:update(rb, resY)

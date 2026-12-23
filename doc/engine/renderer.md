@@ -350,7 +350,7 @@ four small passes after the god rays and depth of field, one before the lighting
 | Pass | Shader | Target | What it does |
 |---|---|---|---|
 | `Exposure.meter` | `filter/exposure_meter` | 64 cells across, `RGBA32F` | Per cell: the log2 luminance of `buffer0` (4 × 4 bilinear taps) on surfaces and on the backdrop (by `zBufferL`, as `light/composite` tells them apart), and the share of each, weighted toward the middle of the view |
-| `Exposure.white` | `filter/exposure_white` | the meter's grid, `R32F` | Per cell: how much of it is white ground, from the G-buffer (before the lighting's composite) |
+| `Exposure.white` | `filter/exposure_white` | the meter's grid, `R32F` | Per cell: how much of it is white ground, from the G-buffer (before the lighting's composite). Drawn only while a planet's ground is in view (`groundInView`) |
 | `Exposure.histogram` | `filter/exposure_histogram` | 65 × bands, `RGBA32F` | A 64-bin log2 histogram of the cells, per band of rows: everything in view, and the surfaces alone, each with its log2 luminance summed (a bin meters at its own mean, not its centre); the last column holds the totals |
 | `Exposure.reduce` | `filter/exposure_reduce` | 65 × 1, `RGBA32F` | The bands summed into one row: each pass's loop stays short, the work spread over many pixels |
 | `Exposure.adapt` | `filter/exposure_adapt` | 2 × 1, `RGBA32F`, two by turns | The metered level, the EV it asks for, and the exposure adapted toward it from the frame before |

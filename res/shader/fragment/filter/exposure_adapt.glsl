@@ -32,12 +32,14 @@
    `localMaxDrop`; `localMaxDrop` 0 with it off), so they cap the exposure that
    much later, and that much of the brightening is not held back by the eye: a
    twilight sky over dark ground is exposed for the ground and the sky held
-   down locally. A meter takes snow for grey ground under more light: a view of
-   white ground (snow, ice, salt: filter/exposure_white) is exposed `whiteLift`
-   EV brighter, as a photographer does for snow, for the eye anchors to white,
-   not to a mid-grey (Krawczyk et al. 2005). The level adapts faster toward a
-   brighter scene (`tauBright`) than toward a darker one (`tauDark`), as an eye
-   does. */
+   down locally. The
+   level adapts faster toward a brighter scene (`tauBright`) than toward a darker
+   one (`tauDark`), as an eye does.
+
+   A meter takes snow for grey ground under more light: a view of white ground
+   (snow, ice, salt: filter/exposure_white) is exposed `whiteLift` EV brighter,
+   as a photographer does for snow, for the eye anchors to white, not to a
+   mid-grey (Krawczyk et al. 2005). */
 
 #group 2
 layout(std140) uniform Params {

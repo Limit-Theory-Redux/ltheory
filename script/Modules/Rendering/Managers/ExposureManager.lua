@@ -43,6 +43,8 @@ local LOCAL_ENV = os.getenv('LTHEORY_LOCAL_EXPOSURE')
 local ExposureManager = Class("ExposureManager", function(self)
     self.compensation = 0
     self.resetPending = true
+    -- Whether this frame's view holds a planet's ground, and whether its white ground is metered
+    self.ground, self.whiteMetered = false, false
     self.logClock = 0
     ---@type table|nil the last state read back (`getState`)
     self.state = nil
@@ -150,13 +152,21 @@ function ExposureManager:isLocalEnabled()
     return cfg ~= nil and cfg.enable == true
 end
 
+---Tells of a planet's ground in this frame's view, large enough to matter: without, no white ground is looked for.
+function ExposureManager:groundInView()
+    self.ground = true
+end
+
 ---Meters how much of the view is white ground, for this frame's `update`: called while the G-buffer still holds the
----surfaces (before the lighting's composite). A frame without it has none.
+---surfaces (before the lighting's composite). A frame without ground in view (`groundInView`) has none and draws
+---nothing here.
 ---@param normalMat TexView the G-buffer's normals and materials
 ---@param w number the scene's width (pixels)
 ---@param h number its height
 function ExposureManager:meterWhite(normalMat, w, h)
-    if not self:isEnabled() then return end
+    local ground = self.ground
+    self.ground = false
+    if not ground or not self:isEnabled() then return end
     local t = self:targets(w, h)
     local pass = Renderer:beginPass(t.whiteDesc)
     local shader = Cache.Shader('fullscreen_ndc', 'filter/exposure_white')

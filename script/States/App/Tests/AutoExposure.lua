@@ -47,6 +47,7 @@ local function phases()
         -- White ground in the full light, a surface as bright that is none, and white over half of it
         { name = 'snow', lum = 1.5, surface = true, white = 1, frames = 30, reset = true },
         { name = 'cloud', lum = 1.5, surface = true, white = 0, frames = 30, reset = true },
+        { name = 'space snow', lum = 1.5, surface = true, white = 1, ground = false, frames = 30, reset = true },
         { name = 'patches', lum = 1.5, surface = true, white = 0.5, frames = 30, reset = true },
         -- Over photopicLuminance: a dusk
         { name = 'dusk', lum = -4, surface = true, frames = 30, reset = true },
@@ -124,6 +125,7 @@ function AutoExposure:onRender()
         -- A planet's ground (include/deferred: Material_NoShade, `setGroundWhite`)
         local normalMat = rc.buffers[Enums.BufferName.buffer1]
         normalMat:clear(0, 0, 2 + ph.white, 0.375)
+        if ph.ground ~= false then ExposureManager:groundInView() end
         ExposureManager:meterWhite(normalMat:mipView(0), w, h)
     end
     if self.phaseFrame == 1 then
@@ -168,6 +170,7 @@ function AutoExposure:eventLoop()
     local checks = {
         { 'key asks for 0 EV', near(r.key.ev, 0, 0.1) },
         { 'white ground stays bright', near(r.snow.ev, cfg.whiteLift - 1.5, 0.05) },
+        { 'none is looked for without ground', near(r['space snow'].ev, -1.5, 0.05) },
         { 'cloud tops do not', near(r.cloud.ev, -1.5, 0.05) },
         { 'half as white, half as much', near(r.patches.ev, 0.5 * cfg.whiteLift - 1.5, 0.05) },
         { 'dark stops at evMax', near(r.dark.ev, cfg.evMax, 0.05) },
