@@ -5,8 +5,10 @@
    following `p` (the rock's own space, so they turn with it).
 ----------------------------------------------------------------------------- */
 
+#include hash
+
 float asteroidHash(float x) {
-  return fract(sin(x * 91.3458 + 17.17) * 47453.5453);
+  return pcgHash11(x);
 }
 
 vec3 asteroidPalette(float k) {

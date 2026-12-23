@@ -1,7 +1,7 @@
 #include filter
 #include math
 #include color
-#include noise
+#include hash
 
 #group 2
 layout(std140) uniform Params {
@@ -34,7 +34,7 @@ void main() {
   // as rows of dots
   float extra = max(0.0, reach - 1.0);
   dir += extra * 0.5 * (uv - center);
-  vec2 uvp = uv + (extra > 0.0 ? noise(gl_FragCoord.xy) : 0.0) * a * dir;
+  vec2 uvp = uv + (extra > 0.0 ? interleavedGradientNoise(gl_FragCoord.xy) : 0.0) * a * dir;
 
   vec3 c = cc * cc;
   float tw = 1.0;

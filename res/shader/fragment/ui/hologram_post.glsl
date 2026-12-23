@@ -1,4 +1,5 @@
 #include fragment
+#include hash
 
 /* The HUD's holograms, second pass (`Render/Hologram.lua`): the faces and
    edges `ui/hologram` drew, with a soft glow, scan lines and a little grain.
@@ -15,8 +16,6 @@ layout(std140) uniform Params {
 
 #group 3
 uniform sampler2D src;
-
-float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 vec3 glowAt(vec2 at) {
   vec3 c = texture(src, at).rgb;
@@ -38,8 +37,8 @@ void main() {
   float d = clamp(postLook.x, 0.0, 1.0);
   float band = floor(gl_FragCoord.y / (5.0 * px));
   float tick = floor(time * 13.0);
-  float r = h21(vec2(band, tick));
-  float shift = step(r, d * 0.32) * (h21(vec2(band, tick + 11.0)) - 0.5) * (0.015 + 0.09 * d);
+  float r = pcgHash12(vec2(band, tick));
+  float shift = step(r, d * 0.32) * (pcgHash12(vec2(band, tick + 11.0)) - 0.5) * (0.015 + 0.09 * d);
   float drop = 1.0 - step(r, d * 0.11) * 0.85;
   float ca = d * 0.007;
   vec3 c = vec3(glowAt(uv + vec2(shift + ca, 0.0)).r,
@@ -47,8 +46,8 @@ void main() {
                 glowAt(uv + vec2(shift - ca, 0.0)).b);
   float period = 3.0 * px;
   float scan = 1.0 - smoothstep(1.6, 3.2, period) * 0.38 * (0.5 + 0.5 * cos(6.2831853 * gl_FragCoord.y / period));
-  float flicker = 1.0 - d * 0.5 * step(0.94 - d * 0.35, h21(vec2(tick, 5.0)));
-  float grain = 0.9 + 0.1 * h21(gl_FragCoord.xy + fract(time * 7.0) * 113.0);
+  float flicker = 1.0 - d * 0.5 * step(0.94 - d * 0.35, pcgHash12(vec2(tick, 5.0)));
+  float grain = 0.9 + 0.1 * interleavedGradientNoise(gl_FragCoord.xy + fract(time * 7.0) * 113.0);
   c *= scan * flicker * drop * grain * postLook.z * (1.0 + postLook.y);
   float m = max(max(c.r, c.g), c.b);
   float lit = 1.0 - exp(-1.6 * m);

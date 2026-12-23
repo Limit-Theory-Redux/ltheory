@@ -2,6 +2,7 @@
 #include deferred
 #include draw_block
 #include cloak
+#include hash
 
 #group 1
 layout(std140) uniform MaterialParams {
@@ -12,7 +13,7 @@ void main() {
   // Spatial phase hash from local beacon position so different beacons on a
   // station flash in staggered aviation-strobe cadence instead of in unison.
   vec3 cell = floor(vertPos * 0.65 + vec3(0.5));
-  float phase = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float phase = pcgHash13(cell);
   float cycle = fract(shaderTime * 0.42 + phase);
 
   // Crisp double-pulse navigation strobe over a dim standby ember

@@ -1,34 +1,36 @@
 #ifndef include_noise
 #define include_noise
 
+#include hash
+
 /* --- Primitive ------------------------------------------------------------ */
 
 float noise(float x) {
-  return fract(sin(x) * 4137.31315);
+  return pcgHash11(x);
 }
 
 float noise(vec2 x) {
-  return noise(x.x + noise(x.y));
+  return pcgHash12(x);
 }
 
 float noise(vec3 x) {
-  return noise(x.x + noise(x.yz));
+  return pcgHash13(x);
 }
 
 float noise(vec4 x) {
-  return noise(x.x + noise(x.yzw));
+  return pcgHash14(x);
 }
 
 vec2 noise2(float t) {
-  return fract(sin(t) * vec2(4372.137, 8371.377));
+  return pcgHash21(t);
 }
 
 vec3 noise3(float t) {
-  return fract(sin(t) * vec3(4372.137, 8371.377, 1890.643));
+  return pcgHash31(t);
 }
 
 vec4 noise4(float t) {
-  return fract(sin(t) * vec4(4372.137, 8371.377, 1890.643, 7777.017));
+  return pcgHash41(t);
 }
 
 /* --- Value ---------------------------------------------------------------- */

@@ -1,6 +1,7 @@
 #include fragment
 #include math
 #include draw_block
+#include hash
 
 // A shield taking a hit: localized hexagonal energy patch round the point
 // struck (vertex/effect/shieldhit_vert warps the shell organically), drawn
@@ -25,7 +26,7 @@ vec2 hexCell(vec2 p) {
   vec2 q = abs(useA ? h.xy : h.zw);
   vec2 cid = useA ? c.xy : (c.zw + 0.5);
   float edge = 0.5 - max(dot(q, s * 0.5), q.x);
-  float id = fract(sin(dot(cid, vec2(127.1, 311.7))) * 43758.5453);
+  float id = pcgHash12(cid);
   return vec2(edge, id);
 }
 
