@@ -339,7 +339,7 @@ void channelBends(ChannelPlace o, PlanetPoint pp, inout ChannelBends bends) {
 // How far a place is moved for a river of half-width `wide` (radians): too gently to break the river up.
 vec3 channelBend(ChannelPlace o, ChannelBends bends, float wide) {
   vec3 move = vec3(0.0);
-  for (int k = 0; k < kBends; ++k) move += bends.by[k] * min(0.14 / (float(o.n) * kBendsPer[k]), 1.2 * wide);
+  for (int k = 0; k < kBends; ++k) move += bends.by[k] * min(0.06 / (float(o.n) * kBendsPer[k]), 1.2 * wide);
   return move;
 }
 
@@ -374,27 +374,49 @@ ChannelValley channelValley(vec4 cell, vec4 next, float s, vec2 sides) {
 }
 
 // A river's meanders: how far its middle lies aside of the line it follows, `t` along that (radians), and how fast that
-// changes (y). A bend every eleven of its widths or so and long swings of four such, their belt some 17 widths across
-// at most (Williams 1986), as far as its valley's floor has `room`; each reach's bends wider or
-// tighter by chance (`key`, a whole number). Along the line, so a river never crosses or breaks off from itself.
-const float kMeanderLength = 11.0;
+// changes (y). A bend every thirteen of its widths or so and long swings of five such, their belt some 16 widths across
+// at most (Williams 1986), as far as its valley's floor has `room`; each reach's bends wider or tighter by chance
+// (`key`, a whole number). Round: a sine whose crests are broadened (`kMeanderRound`), so its tightest bends turn on
+// about two widths. Along the line, so a river never crosses or breaks off from itself.
+const float kMeanderLength = 13.0;
+const float kMeanderRound = 0.15;
 vec2 channelMeander(float t, float width, float room, float key) {
   float len = kMeanderLength * width;
   float at = t / (2.6 * len), k = floor(at);
   vec3 by = mix(cellHash(vec3(k, key, 3.0), 5500u), cellHash(vec3(k + 1.0, key, 3.0), 5500u),
                 smoothstep(0.0, 1.0, at - k));
-  float small = 2.8 * width * (0.25 + 0.75 * by.y), great = 5.7 * width * (0.4 + 0.6 * by.z);
-  float fits = min(1.0, max(room, 0.0) / (8.5 * width));
+  float small = 3.0 * width * (0.25 + 0.75 * by.y), great = 4.5 * width * (0.4 + 0.6 * by.z);
+  float fits = min(1.0, max(room, 0.0) / (7.5 * width));
   // (The key small: added to a cell's whole number an angle would go in steps, and the banks with it.)
-  float a = TAU * t / len + 5.0 * by.x, b = TAU * t / (4.3 * len) + 2.5 * by.y + mod(key, 97.0);
-  return fits * vec2(small * sin(a) + great * sin(b), TAU / len * (small * cos(a) + great * cos(b) / 4.3));
+  float p = TAU * t / len + 2.0 * by.x, b = TAU * t / (5.3 * len) + 1.25 * by.y + mod(key, 97.0);
+  // `p` is `a` less its broadening: solved by two of Newton's steps.
+  float a = p + kMeanderRound * sin(2.0 * p);
+  for (int i = 0; i < 2; ++i) a -= (a - kMeanderRound * sin(2.0 * a) - p) / (1.0 - 2.0 * kMeanderRound * cos(2.0 * a));
+  float turn = 1.0 / (1.0 - 2.0 * kMeanderRound * cos(2.0 * a));
+  return fits * vec2(small * sin(a) + great * sin(b), TAU / len * (small * cos(a) * turn + great * cos(b) / 5.3));
+}
+
+// The way (as long as its channel) the channel of a cell runs on from its centre `b`: its texel `cell`; where it has
+// none on along the one that brought it, `ab`.
+vec3 channelOnward(vec4 cell, vec3 b, vec3 ab, int n) {
+  if (cell.z <= 0.0 || cell.w < 0.0) return ab;
+  int to = int(floor(cell.w));
+  return channelFrom(b, planetPoint(channelWhole(ivec3(to / (n * n), to % n, (to / n) % n), n)));
+}
+
+// `aside` (`channelMeander`'s) turned over the last `reach` of a channel, `left` before its end, into the next one's
+// way, `slope` off its own: where the two meet the river has no corner.
+vec2 channelTurned(vec2 aside, float left, float reach, float slope) {
+  float u = left / reach;
+  return u < 1.0 ? aside + slope * vec2(-left * (1.0 - u) * (1.0 - u), (1.0 - u) * (1.0 - 3.0 * u)) : aside;
 }
 
 // The river of the channel `ab` from a cell's centre (`up` over it), its place `aq` from there, `s` of the way along
-// it: `from` and `to` the two cells' water (`channelWater`), `key` the cell's own number. It narrows to nothing toward
-// a lake's cell, from one alike. `off` how far the place lies from the river's middle.
+// it: `from` and `to` the two cells' water (`channelWater`), `key` the cell's own number, `onward` the next channel's
+// way. It narrows to nothing toward a lake's cell, from one alike. `off` how far the place lies from the river's
+// middle.
 ChannelRiver channelRiver(ChannelPlace o, PlanetPoint pp, inout ChannelBends bends, vec3 up, vec3 ab, vec3 aq, float s,
-                          vec4 from, vec4 to, ChannelValley valley, float key, out float off) {
+                          vec4 from, vec4 to, ChannelValley valley, float key, vec3 onward, out float off) {
   vec2 wide = channelWide(from.zw, to.zw, s);
   if (to.x >= 0.0) wide *= 1.0 - smoothstep(0.5, 0.9, s);
   if (from.x >= 0.0) wide *= smoothstep(0.1, 0.5, s);
@@ -409,11 +431,15 @@ ChannelRiver channelRiver(ChannelPlace o, PlanetPoint pp, inout ChannelBends ben
   float width = max(2.0 * from.z, from.w);
   float ends = clamp(1.2 * kMeanderLength * width / len, 0.02, 0.2), room = valley.even * valley.wide - wide.y;
   vec3 left = normalize(cross(up, ab));
+  float slope = clamp(dot(onward, left) * len / max(dot(onward, ab), 1e-3 * len * len), -1.5, 1.5);
+  float reach = min(10.0 * width, 0.4 * len);
   vec2 aside = channelMeander(at * len, width, room, key) * smoothstep(0.0, ends, min(at, 1.0 - at));
+  aside = channelTurned(aside, (1.0 - at) * len, reach, slope);
   // From there a step toward the bend's nearest point, so a tight bend is as round and as wide as the river.
   float away = dot(q - at * ab, left) - aside.x;
   at = clamp(at + clamp(away * aside.y / (1.0 + aside.y * aside.y), -2.0 * width, 2.0 * width) / len, 0.0, 1.0);
   aside = channelMeander(at * len, width, room, key) * smoothstep(0.0, ends, min(at, 1.0 - at));
+  aside = channelTurned(aside, (1.0 - at) * len, reach, slope);
   vec3 from0 = q - at * ab - aside.x * left;
   vec3 along = (normalize(ab) + aside.y * left) / sqrt(1.0 + aside.y * aside.y);
   off = at > 0.0 && at < 1.0 ? length(from0 - dot(from0, along) * along) : length(from0);
@@ -471,12 +497,14 @@ float planetChanneled(float h, PlanetPoint pp, float carve, out float plain, out
       vec3 ab = channelFrom(a, planetPoint(b));
       vec3 aq = channelFrom(a, o.bent);
       float s = clamp(dot(aq, ab) / dot(ab, ab), 0.0, 1.0);
-      ChannelValley valley = channelValley(cell, channelOf(next, n), s, sides);
+      vec4 after = channelOf(next, n);
+      ChannelValley valley = channelValley(cell, after, s, sides);
       float across = length(aq - s * ab) / valley.wide;
       if (across >= 1.0) continue;
       float bent;
       vec4 from = channelWater(c, n), into = channelWater(next, n);
-      river = channelMeet(river, channelRiver(o, pp, bends, a, ab, aq, s, from, into, valley, channelKey(c, n), bent));
+      river = channelMeet(river, channelRiver(o, pp, bends, a, ab, aq, s, from, into, valley, channelKey(c, n),
+                                              channelOnward(after, b, ab, n), bent));
       float bed = mix(cell.x, cell.y, s);
       // A valley that ends or begins at the lake lays its floor out just over the water, so only its river and what the
       // ground's own relief sinks lie under it; it passes any other lake over its level.
@@ -528,14 +556,16 @@ ChannelRiver planetRiver(PlanetPoint pp) {
       int to = int(floor(cell.w));
       ivec3 next = ivec3(to / (n * n), to % n, (to / n) % n);
       vec3 a = channelWhole(c, n);
-      vec3 ab = channelFrom(a, planetPoint(channelWhole(next, n)));
+      vec3 b = channelWhole(next, n);
+      vec3 ab = channelFrom(a, planetPoint(b));
       vec3 aq = channelFrom(a, o.bent);
       float s = clamp(dot(aq, ab) / dot(ab, ab), 0.0, 1.0);
-      ChannelValley valley = channelValley(cell, channelOf(next, n), s, sides);
+      vec4 after = channelOf(next, n);
+      ChannelValley valley = channelValley(cell, after, s, sides);
       float off = length(aq - s * ab);
       if (off >= valley.wide) continue;
       river = channelMeet(river, channelRiver(o, pp, bends, a, ab, aq, s, channelWater(c, n), channelWater(next, n),
-                                              valley, channelKey(c, n), off));
+                                              valley, channelKey(c, n), channelOnward(after, b, ab, n), off));
     }
   }
   return river;

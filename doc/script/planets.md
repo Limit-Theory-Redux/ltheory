@@ -290,13 +290,13 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   closed lake dries, the ground just above its water flattens into a pale playa.
 - **Rivers.** A river is as wide as its discharge makes it, 7.2 m times its square root in cubic metres a second
   (Andreadis et al. 2013's bankfull width), at most a tenth of its valley. It meanders within its valley's floor
-  (`channelMeander`): a bend every eleven of its widths (Williams 1986) and long swings of four such, their belt up to
-  17 widths across, each reach's bends wider or tighter by chance; a narrow valley leaves it little room and it runs
-  nearly straight. The bends lie along the channel's line, so a river never breaks off or crosses itself; noise at six
-  lengths frays its banks. Dry country's own channels are sandy beds as wide as their floods; a river from wetter
-  ground runs on through it with the water it brings. The bed's edge is ragged, bare in the middle and grown over by
-  its rim; the ground beside running water is damp, darker, and carries plants even in a desert, where the summers are
-  warm enough.
+  (`channelMeander`): a round bend every thirteen of its widths, turning on two widths at its tightest, and long
+  swings of five such, their belt up to 16 widths across (Williams 1986), each reach's bends wider or tighter by
+  chance; a narrow valley leaves it little room and it runs nearly straight. The bends lie along the channel's line,
+  so a river never breaks off or crosses itself; noise at six lengths frays its banks. Dry country's own channels are
+  sandy beds as wide as their floods; a river from wetter ground runs on through it with the water it brings. The
+  bed's edge is ragged, bare in the middle and grown over by its rim; the ground beside running water is damp, darker,
+  and carries plants even in a desert, where the summers are warm enough.
 - **Close up and far off.** On the terrain's mesh a pixel looks for the river itself where the far
   body's map has one within a few texels, and a river thinner than a pixel
   takes its share of it, so none flickers or vanishes. A patch fine enough to hold a river's banks also cuts its bed
