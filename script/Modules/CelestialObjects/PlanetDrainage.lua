@@ -64,8 +64,15 @@ local VALLEY_WIDTH = 0.006
 -- How much of a way's slope chance may take when a cell picks the way it flows: half, so on a plain a river strays to
 -- the ways beside its slope's, while a valley's sides (many times steeper than its floor) still lead into it.
 local WANDER = 0.5
--- The steepest a valley's walls stand on average (rise over run), widening a deep valley past its river's width.
-local MAX_WALL = 0.4
+-- How much wider a valley is on flat land, where nothing keeps its river from wandering: about 60 of a wet
+-- country's river's widths, room for its bends' whole belt; between hills a quarter of that.
+local FLAT_WIDER = 3
+-- The relief round a channel (planet radii, as `h` gives it) up to which its land counts as flat, and from which as
+-- steep.
+local FLAT_RELIEF, STEEP_RELIEF = 2e-4, 8e-4
+-- The steepest a valley's walls stand on average (rise over run), widening a deep valley past its river's width; and on
+-- flat land.
+local MAX_WALL, MAX_FLAT_WALL = 0.4, 0.12
 -- The widest a valley's half gets, in cells: the readers look for channels in the cells round a point only.
 local MAX_HALF_WIDTH = 0.35
 -- The gentlest a carved channel falls toward its receiver (rise per run), for a channel of one cell's rain; a
@@ -291,6 +298,7 @@ end
 ---@field bed ffi.cdata* `h` of its channel's bed at its centre (its ground where it has no channel)
 ---@field halfWidth ffi.cdata* its channel's valley's half-width (radians; 0: no channel)
 ---@field channelTo ffi.cdata* the cell its channel runs to (-1: none)
+---@field flat ffi.cdata* how flat the land round its channel lies (0..15/16 in sixteenths)
 ---@field lakes PlanetDrainageLake[]
 ---@field sea boolean whether the world has seas (its `h` below 0.5)
 ---@field terminal ffi.cdata* 1 for the sea's cells
@@ -545,7 +553,7 @@ end
 ---Each channel's valley: its bed's height at the cell's centre (`bed`), its half-width (`halfWidth`, radians; 0
 ---where no valley is cut) and the cell its channel runs to (`channelTo`, -1 for none), and its depth (`depth`, `h`
 ---below its ground; below 0 where its floor fills a hollow). The readers carve the ground toward each channel's bed
----across its width (include/planet_channels).
+---across its width (include/planet_channels). Last how flat the land round it lies (`flat`, 0..15/16 in sixteenths).
 ---- Implicit steps of stream-power incision over the filled ground (Braun & Willett 2013, n = 1), receivers first so
 ---  a step is stable at any size, cut each channel's bed toward its receiver's by `f / (1 + f)`, `f` growing with its
 ---  drainage area's square root over its link's length, never below `MIN_CHANNEL_SLOPE`'s fall to its receiver.
@@ -562,10 +570,11 @@ local function carve(s, ordered, lake, look)
     local depth = ffi.new("double[?]", count)
     local bed = ffi.new("double[?]", count)
     local halfWidth = ffi.new("float[?]", count)
+    local flat = ffi.new("float[?]", count)
     local channelTo = ffi.new("int32_t[?]", count)
     for c = 0, count - 1 do bed[c], channelTo[c] = h[c], -1 end
     local k = STREAM_POWER * (look.erodibility or 0)
-    if k <= 0 then return depth, bed, halfWidth, channelTo end
+    if k <= 0 then return depth, bed, halfWidth, channelTo, flat end
     local radii = 0.012 * (look.relief or 1) -- planet radii a unit of `h`
     local cellArea = 4 * math.pi / count
     local cellSize = math.sqrt(cellArea)
@@ -598,7 +607,8 @@ local function carve(s, ordered, lake, look)
         end
         if s.yield then s.yield() end
     end
-    -- The relief round each cell: its ground's span over its neighbours, then theirs.
+    -- The relief round each cell: its ground's span over its neighbours, then theirs, the sea's floor at its level.
+    local least = s.anySea and 0.5 or -math.huge
     local lo, hi = ffi.new("double[?]", count), ffi.new("double[?]", count)
     for c = 0, count - 1 do
         local a, b = h[c], h[c]
@@ -606,7 +616,7 @@ local function carve(s, ordered, lake, look)
             local m = near[c * 8 + t]
             if m >= 0 then a, b = math.min(a, h[m]), math.max(b, h[m]) end
         end
-        lo[c], hi[c] = a, b
+        lo[c], hi[c] = math.max(a, least), math.max(b, least)
     end
     if s.yield then s.yield() end
     local cap = MAX_VALLEY_DEPTH / radii
@@ -624,8 +634,13 @@ local function carve(s, ordered, lake, look)
             end
             local cut = lake[c] > 0 and 0 or filled[c] - z[c]
             local want = math.min(cut > 0 and cap * (1 - math.exp(-cut / cap)) or 0, RELIEF_SHARE * (b - a))
-            local half = math.min(widest, math.max(VALLEY_WIDTH * math.sqrt(drained[c]), want * radii / MAX_WALL))
-            want = math.min(want, half * MAX_WALL / radii)
+            local even = Math.Saturate((STEEP_RELIEF - (b - a) * radii) / (STEEP_RELIEF - FLAT_RELIEF))
+            even = even * even * (3 - 2 * even)
+            flat[c] = math.floor(15 * even + 0.5) / 16
+            local wall = MAX_WALL + (MAX_FLAT_WALL - MAX_WALL) * even
+            local half = VALLEY_WIDTH * math.sqrt(drained[c]) * (1 + FLAT_WIDER * even)
+            half = math.min(widest, math.max(half, want * radii / wall))
+            want = math.min(want, half * wall / radii)
             -- Its bed: below the filled ground (a lake's level at its outlet), and above its receiver's by at least
             -- the channel's gentlest fall, so a big river's bed climbs inland from its mouth; but no higher than the
             -- filled ground, over which it barely falls: summed along a plain, that fall would stand it on a dike.
@@ -638,7 +653,7 @@ local function carve(s, ordered, lake, look)
         end
     end
     for c = 0, count - 1 do depth[c] = h[c] - bed[c] end
-    return depth, bed, halfWidth, channelTo
+    return depth, bed, halfWidth, channelTo, flat
 end
 
 ---The solve's body, yielding (if `yield`) between slices.
@@ -755,10 +770,10 @@ local function solve(job)
         end
     end
     for _, l in ipairs(all) do l.members, l.deepest, l.index = nil, nil, nil end
-    local depth, bed, halfWidth, channelTo = carve(s, ordered, lake, look)
+    local depth, bed, halfWidth, channelTo, flat = carve(s, ordered, lake, look)
     job.map = {
         n = n, count = count, h = h, filled = s.filled, receiver = s.receiver, order = s.order, ordered = ordered,
-        area = s.drained, flow = s.flow, lake = lake, depth = depth, bed = bed, halfWidth = halfWidth,
+        area = s.drained, flow = s.flow, lake = lake, depth = depth, bed = bed, halfWidth = halfWidth, flat = flat,
         channelTo = channelTo, lakes = all, sea = anySea, terminal = s.terminal,
         sink = s.sink, passes = passes, settled = settled,
         seconds = os.clock() - started,

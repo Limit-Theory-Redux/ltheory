@@ -259,16 +259,21 @@ stands at least its channel's gentlest fall above the next, so a big river's bed
 never above the filled ground, so none runs on a dike. On a world with seas no valley cuts its land below them.
 
 A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge to the
-power 0.5), ~250 m across a small channel's half on an Earth and ~15 km for an Amazon's, and wider where it is deep,
-its walls standing at most 0.4 rise over run. Every reader of the terrain's height carves the same valleys from a
-texture of the map's channels (`PlanetChannelMap`, include/planet_channels): the far body's bake, the terrain's
-patches and the CPU's readback, so colliders, cities and the far body see the same ground. A point looks for channels
-in the cells round it, each channel the segment from its cell's centre to the next's (as Génevaux et al. 2013's river
-primitives: a skeleton and a profile across it). Within a valley's half-width the ground is replaced by its profile: a
-flat floor on the bed and walls rising to the ground as it stands, never above it, so the valley ends where its walls
-meet the ground, with no seam at the cells' or faces' edges. The floor is a floodplain: the ground's finer detail
-fades out across it and up the foot of its walls, as sediment buries it, so a trunk river's valley reads from the air
-as a flat band between rough slopes, and a floor near its sea's level never dips under it. The channels bend between
+power 0.5), ~250 m across a small channel's half on an Earth, and wider where it is deep, its walls standing at most
+0.4 rise over run. On flat land (little relief round the channel, the sea's floor counted at its level) it is up to
+four times as wide, its walls at most 0.12 steep: room for the whole belt of its river's bends. Every reader of the
+terrain's height carves the same valleys from a texture of the map's channels (`PlanetChannelMap`,
+include/planet_channels): the far body's bake, the terrain's patches and the CPU's readback, so colliders, cities and
+the far body see the same ground. A point looks for channels in the cells round it, each channel the segment from its
+cell's centre to the next's (as Génevaux et al. 2013's river primitives: a skeleton and a profile across it). Within a
+valley's half-width the ground is replaced by its profile: a flat floor on the bed and walls rising to the ground as
+it stands, never above it, so the valley ends where its walls meet the ground, with no seam at the cells' or faces'
+edges. Its sides run out in spurs and in again in bays by noise, and its width and its flatness go over from one
+cell's to the next's. The floor is a floodplain, a fifth of a narrow valley and two fifths of a wide one: the ground's
+finer detail fades out across it and up the foot of its walls, as sediment buries it, so a trunk river's valley reads
+from the air as a flat band between rough slopes, and a floor near its sea's level never dips under it. A wide floor
+away from its river keeps some of the ground's own relief. Toward the sea a floor slopes down to the coast and ends
+there, at bays on its way too, but by the river itself, whose estuary runs on into the sea. The channels bend between
 the cells' centres by noise, long bends and shorter ones, so rivers meander instead of running the grid's eight ways,
 and still pass through every centre the map was solved at. The map is solved from the ground as it stands, before its
 valleys.
@@ -284,12 +289,14 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   way to the ground's own relief, which holds the lake's bays and islands, and the river narrows away there. Where a
   closed lake dries, the ground just above its water flattens into a pale playa.
 - **Rivers.** A river is as wide as its discharge makes it, 7.2 m times its square root in cubic metres a second
-  (Andreadis et al. 2013's bankfull width), at most a tenth of its valley. It bends within its valley's floor by noise
-  at six lengths, each only where it is several times as long as the river is wide; the shorter ones fray its banks. Dry
-  country's own channels are sandy beds as wide as their floods; a river from wetter ground runs on through it with
-  the water it brings.
-  The bed's edge is ragged, bare in the middle and grown over by its rim; the ground beside running water is damp,
-  darker, and carries plants even in a desert, where the summers are warm enough.
+  (Andreadis et al. 2013's bankfull width), at most a tenth of its valley. It meanders within its valley's floor
+  (`channelMeander`): a bend every eleven of its widths (Williams 1986) and long swings of four such, their belt up to
+  17 widths across, each reach's bends wider or tighter by chance; a narrow valley leaves it little room and it runs
+  nearly straight. The bends lie along the channel's line, so a river never breaks off or crosses itself; noise at six
+  lengths frays its banks. Dry country's own channels are sandy beds as wide as their floods; a river from wetter
+  ground runs on through it with the water it brings. The bed's edge is ragged, bare in the middle and grown over by
+  its rim; the ground beside running water is damp, darker, and carries plants even in a desert, where the summers are
+  warm enough.
 - **Close up and far off.** On the terrain's mesh a pixel looks for the river itself where the far
   body's map has one within a few texels, and a river thinner than a pixel
   takes its share of it, so none flickers or vanishes. A patch fine enough to hold a river's banks also cuts its bed

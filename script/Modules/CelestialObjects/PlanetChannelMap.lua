@@ -1,7 +1,8 @@
 --- A terrain world's channels (`PlanetDrainage`'s map) as the texture its height readers fetch from: one texel a
 --- cell, the faces' `n` x `n` cells stacked (face 1's rows first, as the cells are numbered), each texel its
 --- channel's bed (`h`) at its centre, the bed at the cell it runs to, its valley's half-width (radians; 0 where no
---- valley is cut) and that cell's number (-1 for none). As many rows again hold the cells' water: the level (`h`)
+--- valley is cut) and that cell's number (-1 for none), its fraction how flat the land lies there (the map's `flat`).
+--- As many rows again hold the cells' water: the level (`h`)
 --- of the cell's lake (-1 for none, -2 for a cell of the sea) and the level its floor reaches where it dries (below
 --- 0 for a cell that has dried: its ground over the water), its river's half-width (radians) and the half-width of
 --- the bed its floods sweep. The bake (gen/planet), the terrain's patches (gen/terrain_patch) and the readback
@@ -74,7 +75,7 @@ function PlanetChannelMap.build(map)
         local ends = r >= 0 and bed[r] or bed[c]
         bytes:writeF32(r >= 0 and map.terminal[r] == 1 and math.max(ends, MOUTH_BED) or ends)
         bytes:writeF32(r >= 0 and halfWidth[c] or 0)
-        bytes:writeF32(r)
+        bytes:writeF32(r >= 0 and r + map.flat[c] or -1)
     end
     for c = 0, count - 1 do
         local lake = map.lakes[map.lake[c]]
