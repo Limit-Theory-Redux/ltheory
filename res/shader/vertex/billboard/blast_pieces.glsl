@@ -58,7 +58,7 @@ void main() {
   float glint = pow(0.5 + 0.5 * sin(age * mix(3.0, 17.0, spin) + spin * 91.0), 24.0);
   vec3 shine = thermalGlow(kelvin) * 2.2 + ubo_starLight.xyz * (0.05 + 0.9 * glint);
 
-  float left = 1.0 - smoothstep(0.75, 1.0, blastShare() + 0.2 * (own(61.7, 23.1, 7.7) - 0.5));
+  float left = 1.0 - smoothstep(0.75, 1.0, blastShare() + 0.2 * own(61.7, 23.1, 7.7));
   if (c0.w < NEAR_W || left <= 0.0) {
     vShine = vec3(0.0);
     pos = now;
