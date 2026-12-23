@@ -323,6 +323,13 @@ function StockComponent:set(itemId, units)
     self:clampHot(itemId)
 end
 
+---@param a { item: ItemDefinition, units: integer }
+---@param b { item: ItemDefinition, units: integer }
+---@return boolean
+local function compareByItemId(a, b)
+    return a.item.id < b.item.id
+end
+
 --- Every item held, as a list of `{ item = ItemDefinition, units = integer }`,
 --- in a stable order (by item id) so a list on screen does not jump about.
 ---@return { item: ItemDefinition, units: integer }[]
@@ -333,7 +340,7 @@ function StockComponent:list()
         local def = Items:getDefinition(id)
         if def then rows[#rows + 1] = { item = def, units = units } end
     end
-    table.sort(rows, function(a, b) return a.item.id < b.item.id end)
+    table.sort(rows, compareByItemId)
     return rows
 end
 

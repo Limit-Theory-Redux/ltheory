@@ -500,5 +500,96 @@ check(clanVsRealmDefHi < clanVsRealmLow,
 check(math.abs(clanVsRealmNilDef - clanVsRealmLow) < 1e-9,
     "omitted defenseMult on clan falls back cleanly to 1.0")
 
+-- ---------------------------------------------------------------------------
+-- Test: Polities:heldBy cache matches ownership counts across mutations
+-- ---------------------------------------------------------------------------
+print("Test: Polities:heldBy cache accuracy across generate, claim, transfer, restore, reset")
+
+---@return boolean
+local function heldByMatchesBruteForce()
+    ---@type table<string, integer>
+    local expected = {}
+    for _, h in pairs(Polities.hold) do
+        if h.owner then
+            expected[h.owner] = (expected[h.owner] or 0) + 1
+        end
+    end
+    for _, p in ipairs(Polities.list) do
+        if Polities:heldBy(p.id) ~= (expected[p.id] or 0) then
+            return false
+        end
+    end
+    return Polities:heldBy("nonexistent_polity") == 0
+end
+
+local heldGalaxy = makeGalaxy(31)
+Polities:generate(heldGalaxy, 3101, 1, 1)
+check(heldByMatchesBruteForce(), "heldBy matches brute-force counts right after generate")
+
+-- Transfer a non-capital system from its owner to another polity
+---@type integer|nil
+local xferSys = nil
+---@type Polity|nil
+local xferTarget = nil
+for id, h in pairs(Polities.hold) do
+    local owner = Polities.byId[h.owner]
+    if owner and owner.capital ~= id and owner.seat ~= id then
+        for _, cand in ipairs(Polities.list) do
+            if cand.id ~= owner.id then
+                xferSys = id
+                xferTarget = cand
+                break
+            end
+        end
+    end
+    if xferSys and xferTarget then break end
+end
+check(xferSys ~= nil and xferTarget ~= nil, "found transferable system and target polity")
+if xferSys and xferTarget then
+    local prevOwnerId = Polities.hold[xferSys].owner
+    local prevBefore = Polities:heldBy(prevOwnerId)
+    local targetBefore = Polities:heldBy(xferTarget.id)
+    Polities:transfer(xferSys, xferTarget)
+    check(Polities:heldBy(prevOwnerId) == prevBefore - 1, "heldBy decrements previous owner after transfer")
+    check(Polities:heldBy(xferTarget.id) == targetBefore + 1, "heldBy increments new owner after transfer")
+    check(heldByMatchesBruteForce(), "heldBy matches brute-force counts after transfer")
+end
+
+-- Claim a non-capital system for the player polity
+Polities:registerPlayerPolity("Vanguard Union", "Vanguard", { 0.2, 0.8, 0.9 }, nil, "security")
+---@type integer|nil
+local claimSys = nil
+for id, h in pairs(Polities.hold) do
+    local owner = Polities.byId[h.owner]
+    if owner and not owner.isPlayer and owner.capital ~= id then
+        claimSys = id
+        break
+    end
+end
+check(claimSys ~= nil, "found claimable non-capital system")
+if claimSys then
+    local prevOwnerId = Polities.hold[claimSys].owner
+    local prevBefore = Polities:heldBy(prevOwnerId)
+    local playerBefore = Polities:heldBy(Polities.PLAYER)
+    local ok = Polities:claimForPlayer(claimSys)
+    check(ok == true, "claimForPlayer succeeds")
+    check(Polities:heldBy(prevOwnerId) == prevBefore - 1, "heldBy decrements previous owner after claimForPlayer")
+    check(Polities:heldBy(Polities.PLAYER) == playerBefore + 1, "heldBy increments player polity after claimForPlayer")
+    check(heldByMatchesBruteForce(), "heldBy matches brute-force counts after claimForPlayer")
+end
+
+-- Snapshot and restore into a freshly generated galaxy
+local heldSnap = Polities:snapshot()
+local expectedPlayerHeld = Polities:heldBy(Polities.PLAYER)
+Polities:reset()
+check(Polities:heldBy(Polities.PLAYER) == 0, "heldBy returns 0 after reset")
+Polities:restore(heldSnap)
+Polities:generate(heldGalaxy, 3101, 1, 1)
+check(Polities:heldBy(Polities.PLAYER) == expectedPlayerHeld, "heldBy matches restored player hold count")
+check(heldByMatchesBruteForce(), "heldBy matches brute-force counts after restore")
+
+Polities:reset()
+check(Polities:heldBy(Polities.PLAYER) == 0 and heldByMatchesBruteForce(), "heldBy returns 0 for all polities after final reset")
+
 print(string.format("\ntest-bilateral-diplomacy: %d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

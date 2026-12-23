@@ -436,8 +436,15 @@ test("StockComponent.version and ShoppingList.version increment on mutations", f
     assert(stock.version == 3)
     stock:set(ITEM_ORE.id, 10)
     assert(stock.version == 4)
-    stock:clear()
+    stock:add(ITEM_REFINED.id, 3)
     assert(stock.version == 5)
+    local listed = stock:list()
+    assert(#listed == 2, "list should return 2 items")
+    assert(listed[1].item.id < listed[2].item.id, "list must be sorted by item.id ascending")
+    stock:clear()
+    assert(stock.version == 6)
+    stock:clear()
+    assert(stock.version == 6, "clear on empty stock must not increment version")
 
     ShoppingList:reset()
     local sl0 = ShoppingList.version

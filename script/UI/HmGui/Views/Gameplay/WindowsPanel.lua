@@ -178,6 +178,91 @@ end
 local invSortKey = "name" -- "name" | "units" | "mass" | "worth"
 local invSortAsc = true
 
+---@class (exact) CachedInvRow
+---@field item ItemDefinition
+---@field units integer
+---@field lowerName string
+---@field volume number
+---@field worth number
+
+---@type { stock: StockComponent|nil, version: integer|nil, sortKey: string|nil, sortAsc: boolean|nil, rows: CachedInvRow[], worth: number }
+local invCache = {
+    stock = nil,
+    version = nil,
+    sortKey = nil,
+    sortAsc = nil,
+    rows = {},
+    worth = 0,
+}
+
+---@param a CachedInvRow
+---@param b CachedInvRow
+---@return boolean
+local function compareInvRows(a, b)
+    if invSortKey == "name" then
+        if invSortAsc then return a.lowerName < b.lowerName else return a.lowerName > b.lowerName end
+    end
+    local va, vb = 0, 0
+    if invSortKey == "units" then
+        va, vb = a.units, b.units
+    elseif invSortKey == "mass" then
+        va, vb = a.volume, b.volume
+    elseif invSortKey == "worth" then
+        va, vb = a.worth, b.worth
+    end
+    if va == vb then
+        return a.lowerName < b.lowerName
+    end
+    if invSortAsc then return va < vb else return va > vb end
+end
+
+---@return CachedInvRow[] rows, number worth
+local function getCachedInventoryRows()
+    local activeStock = PlayerCargo.get and PlayerCargo:get() or nil
+    local stockVersion = activeStock and activeStock.version or nil
+    if activeStock ~= nil
+        and stockVersion ~= nil
+        and invCache.stock == activeStock
+        and invCache.version == stockVersion
+        and invCache.sortKey == invSortKey
+        and invCache.sortAsc == invSortAsc
+    then
+        return invCache.rows, invCache.worth
+    end
+
+    local rawRows = PlayerCargo:list()
+    ---@type CachedInvRow[]
+    local rows = {}
+    local worth = 0
+    for i, r in ipairs(rawRows) do
+        local units = r.units or 0
+        local rowVol = (r.item.volume or r.item.mass or 0) * units
+        local rowWorth = (r.item.startEquilibriumPrice or 0) * units
+        worth = worth + rowWorth
+        rows[i] = {
+            item = r.item,
+            units = units,
+            lowerName = string.lower(r.item.displayName or ""),
+            volume = rowVol,
+            worth = rowWorth,
+        }
+    end
+    table.sort(rows, compareInvRows)
+
+    if activeStock ~= nil and stockVersion ~= nil then
+        invCache.stock = activeStock
+        invCache.version = stockVersion
+        invCache.sortKey = invSortKey
+        invCache.sortAsc = invSortAsc
+        invCache.rows = rows
+        invCache.worth = worth
+    else
+        invCache.stock = nil
+        invCache.version = nil
+    end
+    return rows, worth
+end
+
 ---@param label string
 ---@param key string
 ---@param width number
@@ -209,37 +294,7 @@ end
 ---@param _ Meridian
 local function inventory(_)
     local used, capacity = PlayerCargo:getLoad()
-    local rawRows = PlayerCargo:list()
-    ---@type { item: ItemDefinition, units: integer }[]
-    local rows = {}
-    local worth = 0
-    for i, r in ipairs(rawRows) do
-        rows[i] = r
-        worth = worth + (r.item.startEquilibriumPrice or 0) * r.units
-    end
-
-    table.sort(rows, function(a, b)
-        if invSortKey == "name" then
-            local na = string.lower(a.item.displayName or "")
-            local nb = string.lower(b.item.displayName or "")
-            if invSortAsc then return na < nb else return na > nb end
-        end
-        local va, vb = 0, 0
-        if invSortKey == "units" then
-            va = a.units or 0
-            vb = b.units or 0
-        elseif invSortKey == "mass" then
-            va = (a.item.volume or a.item.mass or 0) * a.units
-            vb = (b.item.volume or b.item.mass or 0) * b.units
-        elseif invSortKey == "worth" then
-            va = (a.item.startEquilibriumPrice or 0) * a.units
-            vb = (b.item.startEquilibriumPrice or 0) * b.units
-        end
-        if va == vb then
-            return string.lower(a.item.displayName or "") < string.lower(b.item.displayName or "")
-        end
-        if invSortAsc then return va < vb else return va > vb end
-    end)
+    local rows, worth = getCachedInventoryRows()
 
     -- Credits and Cargo hold folded onto one compact row, with the 24-cell bar underneath
     Gui:beginVerticalContainer()
@@ -383,11 +438,11 @@ local function inventory(_)
             end
         end
         local tierCol = ItemTiers.colorOf(r.item) or C.text
-        local rowVol = math.floor((r.item.volume or r.item.mass or 0) * r.units + 0.5)
+        local rowVol = math.floor(r.volume + 0.5)
         E.cell(r.item.displayName, nameW, E.font(E.type.body), tierCol)
         E.cell(thousands(r.units), numColW, E.mono(E.type.mono), C.sub, AlignHorizontal.Right)
         E.cell(thousands(rowVol) .. " m³", numColW, E.mono(E.type.mono), C.sub, AlignHorizontal.Right)
-        E.cell(thousands((r.item.startEquilibriumPrice or 0) * r.units), numColW, E.mono(E.type.mono), C.sub,
+        E.cell(thousands(r.worth), numColW, E.mono(E.type.mono), C.sub,
             AlignHorizontal.Right)
         Gui:endContainer()
     end
@@ -499,35 +554,61 @@ local WHAT_IT_MEANS = {
     friendly = "Welcome at their stations; slow to turn on you.",
 }
 
+---@type { polities: Polities|nil, version: integer|nil, systemId: integer|nil, rows: { key: string, note: string }[] }
+local standingCache = {
+    polities = nil,
+    version = nil,
+    systemId = nil,
+    rows = {},
+}
+
 --- Who the standings are with: every realm and clan (with what they hold
 --- and whether they are here), then the guild; before a galaxy, the kinds.
 ---@return {key: string, note: string}[]
 local function standingRows()
     local Polities = Factions.polities()
+    local polVersion = Polities.shareVersion
+    local curSystemId = Polities.currentId
+    if polVersion ~= nil
+        and standingCache.polities == Polities
+        and standingCache.version == polVersion
+        and standingCache.systemId == curSystemId
+    then
+        return standingCache.rows
+    end
     ---@type { key: string, note: string }[]
     local rows = {}
     if #Polities.list == 0 then
         for _, faction in ipairs({ Factions.Security, Factions.Trader, Factions.Pirate }) do
             rows[#rows + 1] = { key = faction, note = "" }
         end
-        return rows
-    end
-    local here = { [Factions.here(Factions.Security)] = true, [Factions.here(Factions.Pirate)] = true }
-    for _, kind in ipairs({ Factions.Security, Factions.Pirate }) do
-        for _, p in ipairs(Polities.list) do
-            if p.kind == kind then
-                local held = Polities:heldBy(p.id)
-                local what = kind == Factions.Security and "Realm" or "Pirate clan"
-                local arch = Factions.archetype(p.id)
-                local prefix = arch and (what .. " · " .. arch) or what
-                rows[#rows + 1] = { key = p.id, note = string.format("%s · %d system%s%s", prefix, held,
-                    held == 1 and "" or "s", here[p.id] and " · here" or "") }
+    else
+        local here = { [Factions.here(Factions.Security)] = true, [Factions.here(Factions.Pirate)] = true }
+        for _, kind in ipairs({ Factions.Security, Factions.Pirate }) do
+            for _, p in ipairs(Polities.list) do
+                if p.kind == kind then
+                    local held = Polities:heldBy(p.id)
+                    local what = kind == Factions.Security and "Realm" or "Pirate clan"
+                    local arch = Factions.archetype(p.id)
+                    local prefix = arch and (what .. " · " .. arch) or what
+                    rows[#rows + 1] = { key = p.id, note = string.format("%s · %d system%s%s", prefix, held,
+                        held == 1 and "" or "s", here[p.id] and " · here" or "") }
+                end
             end
         end
+        local guildArch = Factions.archetype(Factions.Trader)
+        rows[#rows + 1] = { key = Factions.Trader,
+            note = guildArch and ("Merchants' guild · " .. guildArch .. " · everywhere") or "Merchants' guild · everywhere" }
     end
-    local guildArch = Factions.archetype(Factions.Trader)
-    rows[#rows + 1] = { key = Factions.Trader,
-        note = guildArch and ("Merchants' guild · " .. guildArch .. " · everywhere") or "Merchants' guild · everywhere" }
+    if polVersion ~= nil then
+        standingCache.polities = Polities
+        standingCache.version = polVersion
+        standingCache.systemId = curSystemId
+        standingCache.rows = rows
+    else
+        standingCache.polities = nil
+        standingCache.version = nil
+    end
     return rows
 end
 

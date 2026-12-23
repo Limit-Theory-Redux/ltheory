@@ -71,6 +71,14 @@ HeadlessEnv.setGlobal("ResourceType", { Texture = 1 })
 HeadlessEnv.setGlobal("Resource", {
     Exists = function() return false end,
 })
+HeadlessEnv.setGlobal("Config", {
+    game = {
+        dispoMin = -1.0,
+        dispoMax = 1.0,
+        dispoHostileThreshold = -0.35,
+        dispoFriendlyThreshold = 0.35,
+    },
+})
 
 local mockColor = Color
 HeadlessEnv.setGlobal("Color", setmetatable({
@@ -160,11 +168,18 @@ local mockCargoRows = {}
 local mockUsedVolume = 350
 local mockCapacityVolume = 1200
 local mockCargoMass = 840
+local mockCargoListCalls = 0
+---@type { version: integer }|nil
+local mockActiveStock = nil
 
 local mockPlayerCargo = {
     getLoad = function() return mockUsedVolume, mockCapacityVolume end,
     getCargoMass = function() return mockCargoMass end,
-    list = function() return mockCargoRows end,
+    get = function() return mockActiveStock end,
+    list = function()
+        mockCargoListCalls = mockCargoListCalls + 1
+        return mockCargoRows
+    end,
     weightPenalty = function()
         return {
             mass = mockCargoMass,
@@ -340,8 +355,51 @@ HeadlessEnv.setPreload("Input.ControlsHelp", function() return { keyOf = functio
 HeadlessEnv.setPreload("Input.ActionBindings.GeneralActions", function() return {} end)
 HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerStations", function() return { list = function() return {} end } end)
 HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerForces", function() return { list = function() return {} end } end)
-HeadlessEnv.setPreload("Modules.NPC.Reputation", function() return {} end)
-HeadlessEnv.setPreload("Modules.NPC.Factions", function() return { list = function() return {} end } end)
+local mockHeldByCalls = 0
+local mockPolitiesState = {
+    list = {
+        { id = "p1", kind = "security", name = "Sol Accord" },
+        { id = "p2", kind = "pirate", name = "Red Fang" },
+    },
+    currentId = 1,
+    shareVersion = 1,
+    heldCounts = { p1 = 4, p2 = 2 },
+    ---@param self { heldCounts: table<string, integer> }
+    ---@param pid string
+    ---@return integer
+    heldBy = function(self, pid)
+        mockHeldByCalls = mockHeldByCalls + 1
+        return self.heldCounts[pid] or 0
+    end,
+}
+
+HeadlessEnv.setPreload("Modules.NPC.Reputation", function()
+    return {
+        get = function() return 0.25 end,
+        describe = function() return "neutral" end,
+    }
+end)
+HeadlessEnv.setPreload("Modules.NPC.Factions", function()
+    return {
+        Security = "security",
+        Pirate = "pirate",
+        Trader = "trader",
+        list = function() return {} end,
+        polities = function() return mockPolitiesState end,
+        ---@param kind string
+        ---@return string
+        here = function(kind)
+            if mockPolitiesState.currentId == 1 then
+                return kind == "security" and "p1" or "p2"
+            end
+            return kind == "security" and "p1" or "other"
+        end,
+        archetype = function() return nil end,
+        ---@param f string
+        ---@return string
+        name = function(f) return f end,
+    }
+end)
 HeadlessEnv.setPreload("Modules.Progression.ProfessionTracks", function() return {} end)
 HeadlessEnv.setPreload("UI.HmGui.Components.Hud.ItemTooltip", function()
     return {
@@ -478,11 +536,14 @@ mockCargoRows = {
 local WindowsPanel = require("UI.HmGui.Views.Gameplay.WindowsPanel")
 local invTabBody = nil
 local shipTabBody = nil
+local standingsTabBody = nil
 for _, tab in ipairs(WindowsPanel.TABS) do
     if tab.id == "inventory" then invTabBody = tab.body end
     if tab.id == "ship" then shipTabBody = tab.body end
+    if tab.id == "standings" then standingsTabBody = tab.body end
 end
-check("WindowsPanel exposes inventory and ship tabs", invTabBody ~= nil and shipTabBody ~= nil)
+check("WindowsPanel exposes inventory, ship, and standings tabs",
+    invTabBody ~= nil and shipTabBody ~= nil and standingsTabBody ~= nil)
 
 local testGame = mockMeridian --[[@as Meridian]]
 
@@ -520,6 +581,81 @@ if shipTabBody then shipTabBody(testGame) end
 check("WindowsPanel Ship tab Cargo stat uses m³", hasExactText(" / 1,200 m³"))
 local hasTonnesInShip, badShipText = hasTextMatching("/ 1,200 t")
 check("WindowsPanel Ship tab Cargo stat does not use t", not hasTonnesInShip, badShipText)
+
+-- 1b. WindowsPanel Inventory cache reuse and invalidation (version, sort click, stock swap)
+if invTabBody then
+    local stockA = { version = 1 }
+    local stockB = { version = 1 }
+    mockActiveStock = stockA
+    mockCargoListCalls = 0
+    resetTexts()
+    invTabBody(testGame)
+    check("WindowsPanel Inventory cold frame calls PlayerCargo:list() once", mockCargoListCalls == 1)
+
+    -- Steady-state frame: same stock, same version, same sort -> cache hit
+    resetTexts()
+    invTabBody(testGame)
+    check("WindowsPanel Inventory steady-state frame reuses cache (0 list() calls)", mockCargoListCalls == 1)
+
+    -- Stock mutation bumps version -> cache miss
+    stockA.version = 2
+    resetTexts()
+    invTabBody(testGame)
+    check("WindowsPanel Inventory rebuilds cache when stock.version changes", mockCargoListCalls == 2)
+
+    -- Switching active ship changes stock table reference (even with same version) -> cache miss
+    stockB.version = 2
+    mockActiveStock = stockB
+    resetTexts()
+    invTabBody(testGame)
+    check("WindowsPanel Inventory rebuilds cache when active stock reference changes", mockCargoListCalls == 3)
+
+    -- Steady-state on new stock -> cache hit
+    resetTexts()
+    invTabBody(testGame)
+    check("WindowsPanel Inventory reuses cache on new stock steady-state frame", mockCargoListCalls == 3)
+
+    -- Clicking sort header ("UNITS", hover index 2) invalidates cache on next frame
+    resetTexts()
+    hoverAtCall = 2
+    mouseLeftPressed = true
+    invTabBody(testGame)
+    hoverAtCall = nil
+    mouseLeftPressed = false
+    resetTexts()
+    invTabBody(testGame)
+    check("WindowsPanel Inventory rebuilds cache after sort header click", mockCargoListCalls == 4)
+
+    mockActiveStock = nil
+end
+
+-- 1c. WindowsPanel Standings cache reuse and invalidation (shareVersion, currentId)
+if standingsTabBody then
+    mockHeldByCalls = 0
+    resetTexts()
+    standingsTabBody(testGame)
+    check("WindowsPanel Standings cold frame queries heldBy for each polity", mockHeldByCalls == 2)
+    check("WindowsPanel Standings displays initial held system count", hasTextMatching("4 systems"))
+
+    -- Steady-state frame: same shareVersion and currentId -> cache hit
+    resetTexts()
+    standingsTabBody(testGame)
+    check("WindowsPanel Standings steady-state frame reuses cache (0 heldBy calls)", mockHeldByCalls == 2)
+
+    -- Ownership change bumps shareVersion -> cache miss
+    mockPolitiesState.heldCounts.p1 = 5
+    mockPolitiesState.shareVersion = 2
+    resetTexts()
+    standingsTabBody(testGame)
+    check("WindowsPanel Standings rebuilds cache when shareVersion changes", mockHeldByCalls == 4)
+    check("WindowsPanel Standings reflects updated held system count", hasTextMatching("5 systems"))
+
+    -- Jumping to another system changes currentId -> cache miss
+    mockPolitiesState.currentId = 2
+    resetTexts()
+    standingsTabBody(testGame)
+    check("WindowsPanel Standings rebuilds cache when currentId changes", mockHeldByCalls == 6)
+end
 
 ------------------------------------------------------------------------------
 -- 2. Paused: session summary Cargo row uses m³
