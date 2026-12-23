@@ -43,6 +43,8 @@ function WeatherSystem:registerVars()
     -- The stations the storms were placed for: a new scene starts over.
     self.sceneKey = nil
     self.rng = nil
+    -- The sparks' own: they depend on where the eye is, which must not shift the storms to come
+    self.sparkRng = nil
     -- Simulated seconds until the next storm may form, per free slot.
     self.calm = {}
     -- Simulated seconds until the next small discharge near an eye inside a storm.
@@ -202,6 +204,7 @@ function WeatherSystem:checkScene()
             local seed = 0
             for _, s in ipairs(stations) do seed = (seed * 31 + math.floor(math.abs(s.x) + math.abs(s.z))) % 2147483647 end
             self.rng = RNG.Create(seed + 1)
+            self.sparkRng = RNG.Create(seed + 2)
             -- The first storms are already there, part way through their lives.
             local cfg = Config.game.weather
             for _ = 1, cfg.storms do
@@ -300,8 +303,10 @@ function WeatherSystem:advanceSparks(dt)
     self.nextSpark = self.nextSpark - dt * (0.4 + 0.6 * severity)
     if self.nextSpark > 0 then return end
     local every = Config.game.weather.sparkEveryS
-    self.nextSpark = self.rng:getUniformRange(every[1], every[2])
-    StormLightningSystem:spark(s, eye, self.rng)
+    local rng = self.sparkRng or RNG.Create(1)
+    self.sparkRng = rng
+    self.nextSpark = rng:getUniformRange(every[1], every[2])
+    StormLightningSystem:spark(s, eye, rng)
 end
 
 ---How bright a discharge is `age` seconds after it began (0..1): a bright stroke, a second one just

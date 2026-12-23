@@ -26,6 +26,7 @@ local BoltShape      = require("Modules.Weather.Managers.BoltShape")
 local StormLightningSystem = Class("StormLightningSystem", function(self)
     ---@type StormSpark[]
     self.sparks = {}
+    self.round = 0 -- counts `clear`
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end)
 
@@ -251,10 +252,13 @@ function StormLightningSystem:spark(s, eye, rng)
         from = Position(at.x + q * math.cos(b), at.y + v * length, at.z + q * math.sin(b))
     end
     spark.x, spark.y, spark.z = at.x, at.y, at.z
+    local round = self.round
     self.growing = FrameScheduler:spawn("Storm spark", function()
         bolt:reach((from.x - at.x) / KM, (from.y - at.y) / KM, (from.z - at.z) / KM, 0, 0, 0, SPARK_WIDTH, 9)
         for _, way in ipairs(ways) do bolt:creep(way, SPARK_WIDTH * 0.35, 0.8) end
         spark.mesh = bolt:mesh()
+        -- Cleared while it grew: its place is another scene's
+        if self.round ~= round then return end
         self:_setOff(spark, from, shielded)
     end)
 end
@@ -279,8 +283,13 @@ function StormLightningSystem:_setOff(spark, from, shielded)
     local back = math.min(0.08 * KM, l * 0.2)
     spark.light = Entity.Create("StormSparkLight", Physics.Transform(),
         Rendering.PointLight(Color(c[1], c[2], c[3], 1), SPARK_REACH_KM * KM, 0))
-    spark.light:get(Physics.Transform):setPos(Position(at.x + (from.x - at.x) / l * back,
-        at.y + (from.y - at.y) / l * back, at.z + (from.z - at.z) / l * back))
+    local d = Vec3f((from.x - at.x) / l * back, (from.y - at.y) / l * back, (from.z - at.z) / l * back)
+    spark.light:get(Physics.Transform):setPos(Position(at.x + d.x, at.y + d.y, at.z + d.z))
+    if spark.entity then
+        -- In the hull's axes, as `offset`, so it goes along with the hull
+        local rot, o = spark.entity:get(Physics.RigidBody):getRigidBody():getRot(), spark.offset
+        spark.lightOffset = Vec3f(o.x + d:dot(rot:getRight()), o.y + d:dot(rot:getUp()), o.z - d:dot(rot:getForward()))
+    end
     self.sparks[#self.sparks + 1] = spark
 end
 
@@ -298,12 +307,18 @@ function StormLightningSystem:advance(dt, flashAt)
             table.remove(self.sparks, i)
         else
             spark.light:get(Rendering.PointLight):setIntensity(spark.flash * SPARK_LIGHT * spark.dim)
+            local body = spark.entity and spark.entity:get(Physics.RigidBody):getRigidBody()
+            if body then
+                local p, w = body:getPos(), body:getRot():mulV(spark.lightOffset)
+                spark.light:get(Physics.Transform):setPos(Position(p.x + w.x, p.y + w.y, p.z + w.z))
+            end
         end
     end
 end
 
----Ends every spark at once.
+---Ends every spark at once, one still growing too.
 function StormLightningSystem:clear()
+    self.round, self.growing = self.round + 1, nil
     for i = #self.sparks, 1, -1 do
         local light = self.sparks[i].light
         if Registry:hasEntity(light) then Registry:destroyEntity(light) end
