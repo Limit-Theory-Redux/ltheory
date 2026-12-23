@@ -51,6 +51,6 @@ void main() {
     PlanetClimate c = weatherClimate(n, 0.0);
     vec3 side = normalize(cross(n, vec3(0.3, 0.9, 0.2)));
     vec3 toStar = n * mu + side * sqrt(max(1.0 - mu * mu, 0.0));
-    outColor = vec4(cloudCover(w.field, w.amount), c.now, cloudsOver(n, toStar, mu, radiusM, 0.0).x, c.rain);
+    outColor = vec4(cloudCover(cloudPlace(n), w.amount), c.now, cloudsOver(n, toStar, mu, radiusM, 0.0).x, c.rain);
   }
 }

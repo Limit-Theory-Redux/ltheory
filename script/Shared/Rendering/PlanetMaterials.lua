@@ -19,7 +19,7 @@ end
 
 -- Texels a settlement's record takes (include/city_lights), and the records of a world without any.
 local RECORD_TEXELS = 5
-local noSettlements, noLights, noClimate
+local noSettlements, noLights, noClimate, noClouds
 
 ---A climate cube of one texel a face, all zero: a world's until its map comes (`PlanetClimate`).
 ---@return TexCube
@@ -35,6 +35,17 @@ local function emptyClimate()
     return noClimate
 end
 PlanetMaterials.emptyClimate = emptyClimate
+
+---A target of one texel without clouds (include/cloud_screen: `kOpenSky` and 1), a world's until its clouds are
+---marched.
+---@return Tex2D
+local function emptyClouds()
+    if not noClouds then
+        noClouds = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        noClouds:clear(0, 0, 0, 3)
+    end
+    return noClouds
+end
 
 ---A light atlas with no light (include/city_lights), made once.
 local function emptyLights()
@@ -136,9 +147,10 @@ local sizeOf = setmetatable({}, { __mode = "k" })
 local WEATHER_TURNS = { 3.5e-6, 2.0e-6 }
 
 ---How often a look's world has rain, dust storms and mist, against the usual: a world of the usual without them set.
+---No rain on a lava world: its seas are molten rock.
 ---@return Vec3f
 local function weatherOften(look)
-    return Vec3f(look.rainy or 1, look.dusty or 0, look.misty or 1)
+    return Vec3f((look.lava or 0) > 0 and 0 or look.rainy or 1, look.dusty or 0, look.misty or 1)
 end
 
 ---Gives a planet's material the light its sky casts on its level ground, by its star's height (gen/planet_sky_light):
@@ -217,6 +229,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.weatherTurn = Vec4f(1, 0, 1, 0)
     matPlanet:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
     skyLight(matPlanet, look)
+    p.drained = select(2, require("Modules.CelestialObjects.PlanetChannelMap").of(look))
     if not matPlanet.textures.climate then
         matPlanet:setTexture("climate", emptyClimate())
         p.hasClimate = 0
@@ -232,15 +245,16 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     if matAtmo then
         local a = matAtmo:params()
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
-        a.cloudColor, a.clouds, a.ocean = look.cloudColor, look.clouds, look.ocean
+        a.clouds, a.ocean = look.clouds, require("Modules.CelestialObjects.PlanetLook").water(look)
         a.dustColor = (look.plants or 0) > 0 and look.dry or look.high
-        a.weatherOften = often
+        a.weatherOften, a.seed = often, look.seed or 0
         a.weatherTurn = Vec4f(1, 0, 1, 0)
         a.hasClimate, a.season, a.radiusM, a.reliefM = 0, p.season, 0, 0
         -- (Their mips are made already.)
         matAtmo:setTexture("surface", matPlanet.textures.surface, nil, false)
         matAtmo:setTexture("climate", matPlanet.textures.climate, nil, false)
         matAtmo:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
+        matAtmo:setTexture("cloudScreen", emptyClouds(), nil, false)
         matAtmo:commit()
         airOf[matPlanet], sizeOf[matPlanet] = matAtmo, nil
     end
@@ -282,6 +296,17 @@ function PlanetMaterials.weather(matPlanet, radiusM, reliefM, groundM)
     matAtmo:commit()
     matPlanet:params().eyeGroundM = groundM
     matPlanet:commit()
+end
+
+--- The marched clouds a planet's sky shows this frame (`PlanetClouds.draw`), none with nil. Not while a pass is open.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param screen Tex2D|nil
+function PlanetMaterials.clouds(matPlanet, screen)
+    local matAtmo = airOf[matPlanet]
+    screen = screen or emptyClouds()
+    if not matAtmo or matAtmo.textures.cloudScreen == screen then return end
+    matAtmo:setTexture("cloudScreen", screen, nil, false)
+    matAtmo:commit()
 end
 
 --- Where a world's weather stands at `time`: how far its layers have turned (include/planet_weather). The turns are

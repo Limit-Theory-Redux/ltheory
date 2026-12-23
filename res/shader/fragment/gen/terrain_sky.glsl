@@ -1,9 +1,10 @@
 #include fragment
 #include math
+#include terrain_grid
 
 // How much of the sky a terrain patch's ground sees (`PlanetTerrain`), for its tile of the terrain atlas: each
 // texel's altitude and morph as gen/terrain_patch made them (in `staged`, with `kReach` texels more round the
-// tile's border), the morph's low bits carrying the sky's share (include/terrain_place).
+// tile's border).
 //
 // From each vertex, the highest the ground rises over the horizontal along 8 directions within `kReach`
 // vertices (the planet's curve taken away), and the sky's share a level surface sees past those horizons: the
@@ -15,8 +16,8 @@
 // smaller of the two shares holds, not their product: a plain hillside rises as steeply at every level, and
 // would hide the same sky once for each. A pit in a valley's floor so sees a little more sky than it should.
 //   x  the altitude, as made
-//   y  the morph, its low 5 bits the sky's share the vertex sees (0..31): it keeps its value to 1 part in 2^19,
-//      a few millimetres on a morph of kilometres
+//   y  the morph, the water over the vertex (gen/terrain_patch) and the sky's share it sees, in one
+//      (include/terrain_grid's `terrainPack`)
 //   z  the share the patch's children take from it for the ground beyond their reach (the carry texture,
 //      gen/terrain_copy)
 
@@ -33,6 +34,7 @@ layout(std140) uniform Params {
 
 #group 3
 uniform sampler2D staged;        // the patch's altitudes and morph (gen/terrain_patch), `kReach` texels wider
+uniform sampler2D stagedWater;   // the water over them
 uniform sampler2D carry;         // the share each made tile keeps for its children (gen/terrain_copy)
 
 const int kBorder = 2;
@@ -94,9 +96,6 @@ void main() {
                  mix(parentShare(ivec2(j0.x, j1.y)), parentShare(j1), w.x), w.y);
   }
 
-  uint seen = uint(round(saturate(min(all, beyond)) * 31.0));
-  // A morph of 0 would leave its low bits a denormal a GPU may flush: kept at a size no morph notices.
-  float y = abs(texel.y) < 1e-30 ? 1e-30 : texel.y;
-  uint bits = (floatBitsToUint(y) & ~31u) | seen;
-  outColor = vec4(texel.x, uintBitsToFloat(bits), saturate(min(far, beyond)), 0.0);
+  float y = terrainPack(texel.y, texelFetch(stagedWater, p, 0).x, min(all, beyond));
+  outColor = vec4(texel.x, y, saturate(min(far, beyond)), 0.0);
 }
