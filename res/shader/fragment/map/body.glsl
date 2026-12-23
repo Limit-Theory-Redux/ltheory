@@ -113,15 +113,34 @@ void main() {
     float gap = 0.12 - abs(q.x * 0.5 - q.y + 0.05);
     col = base * (1.0 - smoothstep(-0.05, 0.08, max(body, gap))) * 0.95 + base * exp(-r * r * 1.2) * 0.12;
   } else if (kind > 8.5) {
-    // A rock of a belt or ring: a lump lit from the star's side; a few pixels across, a dot.
-    float a = atan(q.y, q.x) + seed * 6.28;
-    float edge = 0.86 + 0.09 * sin(a * 3.0 + seed * 20.0) + 0.05 * sin(a * 7.0 + seed * 50.0);
-    float inside = 1.0 - smoothstep(edge - 1.5 / max(px, 2.0), edge, r);
-    vec3 up = vec3(q / edge, sqrt(max(1.0 - r * r / (edge * edge), 0.0)));
-    float grain = 0.85 + 0.15 * sin(q.x * 9.0 + seed * 30.0) * sin(q.y * 8.0 + seed * 40.0);
-    float lit = 0.16 + 0.9 * max(dot(up, normalize(vLight)), 0.0);
-    float small = 1.0 - smoothstep(3.0, 7.0, px);
-    col = base * mix(inside * lit * grain, (1.0 - smoothstep(0.4, 1.0, r)) * 0.8, small);
+    // A rock of a belt or ring: an angular lump of flat faces, its star's side lit and the other dark,
+    // so that a few pixels of it do not look like a star.
+    float turn = seed * 6.2831853;
+    float outline = -1.0, second = -1.0;
+    vec2 face = vec2(0.0);
+    for (int i = 0; i < 7; i++) {
+      float a = turn + (float(i) + 0.55 * fract(seed * 13.7 + float(i) * 0.618)) * 0.8975979;
+      vec2 dir = vec2(cos(a), sin(a));
+      float d = dot(q, dir) / (0.68 + 0.3 * fract(seed * 7.3 + float(i) * 0.381966));
+      if (d > outline) {
+        second = outline;
+        outline = d;
+        face = dir;
+      } else {
+        second = max(second, d);
+      }
+    }
+    // The faces round its edge slope away; one on top looks at the eye, a little turned.
+    vec2 lean = vec2(cos(turn * 3.0), sin(turn * 3.0)) * 0.35;
+    float top = 1.0 - smoothstep(0.46, 0.46 + 1.5 / max(px, 2.0), outline);
+    vec3 normal = normalize(mix(vec3(face * 0.95, 0.5), vec3(lean, 1.0), top));
+    float lit = 0.2 + 0.95 * max(dot(normal, normalize(vLight)), 0.0);
+    float inside = 1.0 - smoothstep(1.0 - 1.2 / max(px, 2.0), 1.0, outline);
+    // Large enough, its faces' edges and its grain show.
+    float large = smoothstep(9.0, 24.0, px);
+    float edges = (1.0 - smoothstep(0.0, 0.07, outline - second)) * (1.0 - top) * large;
+    float grain = 1.0 + 0.14 * large * sin(q.x * 11.0 + turn * 5.0) * sin(q.y * 9.0 + turn * 7.0);
+    col = base * inside * (lit * grain + edges * 0.25 + 0.3 * smoothstep(0.86, 0.97, outline));
   } else if (kind > 7.5) {
     // An ore field: five rocks of different sizes round its middle, in a faint ring.
     float rocks = 0.0;

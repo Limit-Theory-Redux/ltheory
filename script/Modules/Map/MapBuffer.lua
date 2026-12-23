@@ -362,11 +362,13 @@ return function(MapView)
     ---@param view table The view (`VIEWS`)
     ---@param worldA number How much of the rendered scene shows
     function MapView:writeRocks(buf, at, selected, strength, view, worldA)
-        local rocks, c, minPx = self.rocks, MapView.NATURAL.asteroid, MIN_PX.asteroid
+        local rocks, c, k = self.rocks, MapView.NATURAL.asteroid, self.sysScale
         -- Over the rendered scene a rock's mark gives way to the rock, as a ship's does.
         strength = strength * (1 + (view.glyphs - 1) * worldA)
         local function write(x, y, z, radius, px, alpha, index, highlight, lx, ly, lz)
             if worldA > 0 then alpha = alpha * (1 - worldA * smoothstep(24, 60, px)) end
+            -- Far off, a larger rock still has the larger mark: from 500 m in radius to 16 km.
+            local minPx = MIN_PX.asteroid * (1 + math.max(0, math.min(1, math.log(radius / k * 20) / 3.47)))
             buf[at], buf[at + 1], buf[at + 2], buf[at + 3] = x, y, z, radius
             buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7] = c[1], c[2], c[3], alpha
             buf[at + 8], buf[at + 9], buf[at + 10], buf[at + 11] = KIND.asteroid, minPx, index % 97 / 97, highlight

@@ -245,6 +245,8 @@ local function flyThere(what, spawnsLater)
         local rock = AsteroidFieldSystem.rockOf(self.field, self.index)
         local entity = AsteroidFieldSystem:rockEntity(self.field, self.index)
         if n == 1 then
+            -- Far enough out for the ship, its way and the rock in one view.
+            if spawnsLater then map.camera.distTarget = FAR * 2.2 * map.sysScale end
             self.flightLimit = true
             self.flightAt = Engine:getTime()
             self.carrier = AsteroidFieldSystem.carrierOf(self.field)
@@ -264,6 +266,7 @@ local function flyThere(what, spawnsLater)
             self:check(map:pilotAction() == "cancel", "%s: N again would cancel", what)
         end
         if n < 4 then return end
+        if spawnsLater and self.carrier and n == 60 then shotOf(self, "rock-autopilot") end
         local ap = self.playerShip:get(ConstructComponents.AutoPilot)
         if ap:isActive() then
             local target = ap:getTargetEntity()
@@ -390,6 +393,17 @@ end)
 
 -- 2. A rock far from the ship.
 clickRock("far rock")
+-- Selected, among the ring's other rocks.
+add(function(self)
+    local map = self:map()
+    map.camera.distTarget = 45 * map.sysScale
+    return true
+end)
+settle()
+add(function(self)
+    shotOf(self, "rock-panel")
+    return true
+end)
 add(function(self, n)
     if n == 2 then tapped[Button.KeyboardF] = true end
     return n > 10 and not self:map().camera:flying()

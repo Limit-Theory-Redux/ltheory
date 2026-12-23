@@ -53,8 +53,7 @@ void main() {
   float pixelsPerUnit = mapProj[1][1] * 0.5 * mapScreen.y;
   // A sphere whose centre is at or behind the eye's plane fills the screen: as large as it gets.
   float projected = dist > 0.0 ? pr.w * pixelsPerUnit / dist : mapScreen.y;
-  // A glyph grows with its body up to the largest a glyph gets.
-  // (a rock of a belt or ring is drawn as large as it is).
+  // A glyph grows with its body up to the largest a glyph gets (a rock is drawn as large as it is).
   float glyphMaxPx = kind.x > 8.5 && kind.x < 9.5 ? mapScreen.y : 24.0;
   float px = sphere ? max(projected, kind.y) : clamp(projected, kind.y, max(kind.y, glyphMaxPx));
   // A sphere is drawn at its smallest size by growing it to that size where it is.
