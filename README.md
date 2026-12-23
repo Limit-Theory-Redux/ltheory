@@ -15,7 +15,7 @@ Planets: terrain, water, air, clouds, rocks, snow
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
-| [snow](planets/snow) | 1 | 2026-12-24 | 2026-12-24 | [`ee9b2e127`](https://github.com/Limit-Theory-Redux/ltheory/commit/ee9b2e127) | 0 | [#1156](https://github.com/Limit-Theory-Redux/ltheory/issues/1156) |
+| [snow](planets/snow) | 4 | 2026-12-24 | 2026-12-24 | [`4f36f5a18`](https://github.com/Limit-Theory-Redux/ltheory/commit/4f36f5a18) | 0 | [#1156](https://github.com/Limit-Theory-Redux/ltheory/issues/1156) |
 | [worlds](planets/worlds) | 5 | 2026-12-23 | 2026-12-23 | [`d71f0d14d`](https://github.com/Limit-Theory-Redux/ltheory/commit/d71f0d14d) | 5 | [#1153](https://github.com/Limit-Theory-Redux/ltheory/issues/1153) |
 | [air](planets/air) | 2 | 2026-12-22 | 2026-12-22 | ~[`97d7e3e17`](https://github.com/Limit-Theory-Redux/ltheory/commit/97d7e3e17) | 59 | [#1099](https://github.com/Limit-Theory-Redux/ltheory/issues/1099) |
 | [rocks](planets/rocks) | 2 | 2026-12-22 | 2026-12-22 | ~[`c33cc7a98`](https://github.com/Limit-Theory-Redux/ltheory/commit/c33cc7a98) | 51 | [#1100](https://github.com/Limit-Theory-Redux/ltheory/issues/1100) |
