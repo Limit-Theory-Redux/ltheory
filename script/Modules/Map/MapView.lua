@@ -196,7 +196,10 @@ function MapView:open()
         self.camera:setRange(self:nearest(), self.sysRadius * 40)
     end
     if not self.opened then
+        -- It opens centred on the player's ship.
         self.camera:set(cx, cy, cz, self.sysRadius * 3.2)
+        local ship = self:playerEntry()
+        if ship then self:followEntry(ship) end
         self.opened = true
     end
 end
@@ -585,13 +588,7 @@ function MapView:scanBodies()
     self.rescanIn = RESCAN_SECONDS
     -- The selection and the follow move to the fresh entries of their entities.
     if self.selected and self.selected.entry then self:selectEntity(self.selected.entry.entity, true) end
-    if self.follow then
-        local entity = self.follow.entity
-        self.follow = nil
-        for _, e in ipairs(entries) do
-            if same(e.entity, entity) then self.follow = e end
-        end
-    end
+    self:refreshFocus(entries)
 end
 
 ---Of the system's entries and orbits, what the player knows (`Knowledge`; all with discovery off):
@@ -916,10 +913,12 @@ local function sameTarget(a, b)
     return a.entry ~= nil and b.entry ~= nil and same(a.entry.entity, b.entry.entity)
 end
 
----Selects a target (`{ system = id }` or `{ entry = e }`), routing to a system when it is one.
+---Selects a target (`{ system = id }` or `{ entry = e }`), routing to a system when it is one. The view
+---goes along with a selected body or ship from where it is, without a jump (`followEntry`).
 function MapView:select(target)
     local wasSystem = self.selected and self.selected.system
     self.selected = target
+    self:followSelected(target)
     self.labelsDirty = true
     local nowSystem = target and target.system
     if (wasSystem or nowSystem) and wasSystem ~= nowSystem and self.data.count > 0 then
@@ -932,7 +931,8 @@ function MapView:flyTo(target)
     local cam, d = self.camera, self.data
     if not target then return end
     if target.system then
-        self.follow = nil
+        self:letGo()
+        self.toPlane = true
         local id = target.system
         if id == self.here then
             local x, y, z = self:systemCenter()
@@ -952,7 +952,7 @@ function MapView:flyTo(target)
         local radius = math.max(e.radius * radii, around * 1.6) * self.sysScale
         if e.kind == "star" then radius = self.sysRadius * 2.4 end
         cam:flyTo(x, y, z, math.max(radius, NEAREST_UNITS * self.sysScale), 1.3)
-        self.follow = e.kind ~= "star" and e or nil
+        if e.kind ~= "star" then self:followEntry(e) else self:letGo() end
     end
 end
 
@@ -965,10 +965,12 @@ function MapView:markEntry(mark)
         radius = mark.fuzz and mark.fuzz.r or 0, knownLevel = mark.level, wx = p.x, wy = p.y, wz = p.z }
 end
 
----The closest zoom now, in the map's frame: just outside the followed body, else a small ship's
----length from the focus.
+---The closest zoom now, in the map's frame: just outside the body the view follows or zooms to, else a
+---small ship's length from the focus.
 function MapView:nearest()
-    local units = math.max(self.follow and self.follow.radius * NEAREST_RADII or 0, NEAREST_UNITS)
+    local anchor = self.camera.anchor
+    local e = self.follow or anchor and anchor.entry
+    local units = e and math.max(e.radius * NEAREST_RADII * self:nearness(e), NEAREST_UNITS) or NEAREST_UNITS
     return units * (self.sysScale or 1)
 end
 
@@ -986,7 +988,7 @@ end
 function MapView:overview()
     local d = self.data
     if d.count == 0 then return end
-    self.follow = nil
+    self:letGo()
     self.camera:flyTo(0, d.planeY, 0, d.radius * 1.7, 1.6)
 end
 
@@ -1039,17 +1041,7 @@ function MapView:prepare(dt)
     r:advance(dt)
     self.originPos = self.originEntry and posOf(self.originEntry) or Position(0, 0, 0)
 
-    -- Follow a body: the focus keeps on it, through a flight as well.
-    if self.follow then
-        local x, y, z = self:toMap(posOf(self.follow))
-        local fl = self.camera.flight
-        if fl then
-            fl.to[1], fl.to[2], fl.to[3] = x, y, z
-        else
-            local f = self.camera.focus
-            f[1], f[2], f[3] = x, y, z
-        end
-    end
+    self:trackFocus()
     local cam = self.camera
     cam:setRange(self:nearest(), cam.maxDist)
     -- Into 2D or back into 3D, over half a second.
@@ -1110,9 +1102,16 @@ end
 
 ---Where a galaxy system is on the screen now (projected this frame, not from the last layout).
 function MapView:systemScreen(i)
+    return self.camera:project(self:systemPos(i))
+end
+
+---Where a galaxy system is in the map's frame, its height as it is drawn (flattened in 2D).
+---@param i integer
+---@return number x, number y, number z
+function MapView:systemPos(i)
     local d = self.data
     local plane = d.planeY or 0
-    return self.camera:project(d.px[i], plane + (d.py[i] - plane) * self.heightScale, d.pz[i])
+    return d.px[i], plane + (d.py[i] - plane) * self.heightScale, d.pz[i]
 end
 
 ---Projects every galaxy system onto the screen (labels and picking read it).
@@ -1255,6 +1254,7 @@ MapView.sameTarget = sameTarget
 MapView.posOf = posOf
 MapView.smoothstep = smoothstep
 
+require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
 require("Modules.Map.MapTactical")(MapView)
