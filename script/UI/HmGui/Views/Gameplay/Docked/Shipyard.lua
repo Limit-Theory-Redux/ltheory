@@ -1,14 +1,18 @@
--- The Shipyard screen of the docked station screens: the ships the station sells the player, side by
--- side (`ShipyardCard`), each ready to fly on the design the player's next ship of its kind is built
--- on, its price its hull's and its parts'; over them, the yard's hulls in stock (a way to a Build ship
--- project when it has none) and the player's credits. Buy asks once; the bought ship joins the
--- player's fleet, selected on the Fleets screen. Data: `PlayerShipyard` (doc/script/player.md).
+-- The Shipyard screen of the docked station screens, in two tabs. New ships: the ships the station
+-- sells the player, side by side (`ShipyardCard`), each ready to fly on the design the player's next
+-- ship of its kind is built on, its price its hull's and its parts'; over them, the yard's hulls in
+-- stock (a way to a Build ship project when it has none) and the player's credits. Buy asks once; the
+-- bought ship joins the player's fleet, selected on the Fleets screen. Sell yours, at a shipyard: the
+-- player's ships and what the yard pays for each (`ShipyardSell`). Data: `PlayerShipyard`,
+-- `PlayerShipSales` (doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local ShipyardCard = require("UI.HmGui.Views.Gameplay.Docked.ShipyardCard")
+local ShipyardSell = require("UI.HmGui.Views.Gameplay.Docked.ShipyardSell")
 local Fleets = require("UI.HmGui.Views.Gameplay.Docked.Fleets")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local PlayerShipyard = require("Modules.Player.Managers.PlayerShipyard")
+local PlayerShipSales = require("Modules.Player.Managers.PlayerShipSales")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerShipInfo = require("Modules.Player.Managers.PlayerShipInfo")
 
@@ -19,8 +23,10 @@ local Shipyard = {}
 
 local SPACING = 16
 
--- The kind whose Buy waits for a Confirm.
-local state = { asking = nil }
+local TABS = { { "new", "NEW SHIPS" }, { "sell", "SELL YOURS" } }
+
+-- The tab shown, and the kind whose Buy waits for a Confirm.
+local state = { tab = "new", asking = nil }
 local clock = nil
 
 -- What the player is told when a sale fails, by `PlayerShipyard:buy`'s reason.
@@ -108,21 +114,35 @@ local function cards(ctx, offers)
     Gui:endContainer()
 end
 
----Draws the Shipyard screen into the content area.
----@param ctx DockedContext
-function Shipyard.draw(ctx)
-    clock = clock or TimeStamp.Now()
-    local offers = PlayerShipyard:offers(ctx.station)
-    Gui:beginVerticalContainer()
-    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setSpacing(14)
+---The screen's head: its title, and at a shipyard its tabs.
+---@param tab string The tab shown
+---@param buys boolean Whether the station buys the player's ships
+local function head(tab, buys)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(16)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.text("SHIPYARD", 22, C.Ink, F.Semibold)
-    Style.text("ships for sale, crewed and working for you", 13, C.Ink3, F.Regular)
+    local picked = buys and Style.segmented(TABS, tab, 130)
+    if picked then state.tab, state.asking = picked, nil end
+    Style.text(tab == "sell" and "what the yard pays for a ship of yours docked here"
+        or "ships for sale, crewed and working for you", 13, C.Ink3, F.Regular)
     Gui:endContainer()
-    if #offers == 0 then
+end
+
+---Draws the Shipyard screen into the content area.
+---@param ctx DockedContext
+function Shipyard.draw(ctx)
+    clock = clock or TimeStamp.Now()
+    local buys = PlayerShipSales.buysAt(ctx.station)
+    local tab = buys and state.tab or "new"
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setSpacing(14)
+    head(tab, buys)
+    local offers = tab == "new" and PlayerShipyard:offers(ctx.station) or {}
+    if tab == "sell" then
+        ShipyardSell.draw(ctx, clock:getElapsed())
+    elseif #offers == 0 then
         Style.wrapped("This station builds no ships. A shipyard sells haulers, miners and fighters when it has "
             .. "a hull in stock.", 14, C.Ink2, F.Regular, 700)
         Style.fill()
@@ -133,8 +153,8 @@ function Shipyard.draw(ctx)
     Gui:endContainer()
 end
 
----The screen's state (for the test): the kind whose Buy waits for a Confirm.
----@return { asking: string|nil }
+---The screen's state (for the test): the tab shown, and the kind whose Buy waits for a Confirm.
+---@return { tab: string, asking: string|nil }
 function Shipyard.state()
     return state
 end

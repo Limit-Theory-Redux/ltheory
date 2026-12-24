@@ -3,8 +3,6 @@ local Gameplay = UICore.Page {
     name = "Gameplay"
 }
 
----@type UIRouter
-local UIRouter = require("UI.HmGui.UICore.UIRouter")
 ---@type ResponsiveSize
 local ResponsiveSize = require("Types.ResponsiveSize")
 local CoreComponents = require("Modules.Core.Components")
@@ -16,8 +14,6 @@ local InGameView = require("UI.HmGui.Views.Gameplay.InGame")
 Gameplay:addViewToPage(InGameView)
 local PausedView = require("UI.HmGui.Views.Gameplay.Paused")
 Gameplay:addViewToPage(PausedView)
-local ControlsView = require("UI.HmGui.Views.Gameplay.Controls")
-Gameplay:addViewToPage(ControlsView)
 local DebugView = require("UI.HmGui.Views.Gameplay.Debug")
 Gameplay:addViewToPage(DebugView)
 -- The main menu's Settings screen, opened from the pause menu

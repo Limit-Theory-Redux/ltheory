@@ -88,5 +88,9 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   (`JobBoardSystem:largestRefineLoad`). A kind costs a shipyard hull of its class (`hullClass`,
   `buyHull`); in a system without a shipyard, `shipCost` times its class's weight (its hull's start price
   in solo hulls, `HullClasses`).
+- **Leaving the scene.** A ship that goes, destroyed (`removeShip`) or sold (`PlayerShipSales`), goes
+  through `ShipRemoval.takeOut`: its fight, its job and its docking end first, so its port is free
+  again, then its weapons and its construct are destroyed. What becomes of its crew and its cargo is
+  up to whoever takes it out.
 - **History.** A ship counts in its faction's history fleet for its class's weight: a bulk freighter
   for as many haulers as its very large hull is worth in solo hulls (`LiveHistorySystem`).
