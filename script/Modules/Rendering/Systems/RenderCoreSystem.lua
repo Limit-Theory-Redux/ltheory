@@ -10,7 +10,9 @@ local ExposureManager    = require("Modules.Rendering.Managers.ExposureManager")
 local CameraComponent    = require("Modules.Cameras.Components.CameraDataComponent")
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
+local InstanceList       = require("Render.InstanceList")
 local Pipelines          = require("Render.Pipelines")
+local Primitive          = require("Shared.Generation.Meshes.Primitive")
 local PipelineManifest   = require("Render.PipelineManifest")
 local Materials          = require("Shared.Registries.Materials")
 local FrameScheduler     = require("Shared.Tools.FrameScheduler")
@@ -27,6 +29,8 @@ local FullscreenState = { vertex = VertexLayout.Fullscreen }
 
 ---@type PipelineState
 local FullscreenAdditive = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
+---@type PipelineState
+local LightsAdditive = { blend = BlendMode.Additive, depthWrite = false }
 -- The space fog's froxel atlases: a slice per tile, this many tiles across and down
 -- (res/shader/include/fog_grid.glsl: fogGridTilesX, fogGridTilesY)
 local FOG_TILES_X, FOG_TILES_Y = 8, 8
@@ -1452,58 +1456,8 @@ end
 -- Deferred lighting pass: global environment + directional + point lights
 -- accumulate in one pass (additive pipelines after the global term), then
 -- composite with albedo
--- The camera's projection times its view, row by row (`m[r * 4 + c]`), refilled every frame for the
--- point lights' rectangles (`pointLightMatrix`); the view works on points relative to the eye.
-local lightProjection = { m = {} }
-local lightProjectionRow = Vec4f()
-
----@param out table
----@return number[] m
-local function pointLightMatrix(out)
-    local m = out.m
-    local pv = CameraManager:getProjectionMatrix():product(CameraManager:getViewMatrix())
-    for r = 0, 3 do
-        pv:getRow(r, lightProjectionRow)
-        local row = lightProjectionRow
-        m[r * 4], m[r * 4 + 1], m[r * 4 + 2], m[r * 4 + 3] = row.x, row.y, row.z, row.w
-    end
-    return m
-end
-
--- Clip w below which a corner counts as at the eye: the whole target is lit then.
-local MIN_CLIP_W = 1e-4
-
----The pixels a point light at `cx, cy, cz` (relative to the eye) can reach on a `w` by `h` target: the
----rectangle round the projected corners of the cube that holds its sphere, which holds the sphere's own
----outline (the shader lights nothing past `radius`). The whole target when a corner is at or behind the
----eye; nil when the rectangle is off the target.
----@param m number[] projection times view (`pointLightMatrix`)
----@return integer|nil x
----@return integer|nil y top row, rows counted down as the scissor counts them
----@return integer|nil width
----@return integer|nil height
-local function pointLightRect(m, cx, cy, cz, radius, w, h)
-    local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
-    for corner = 0, 7 do
-        local dx = cx + (corner % 2 == 0 and -radius or radius)
-        local dy = cy + (corner % 4 < 2 and -radius or radius)
-        local dz = cz + (corner < 4 and -radius or radius)
-        local cw = m[12] * dx + m[13] * dy + m[14] * dz + m[15]
-        if cw <= MIN_CLIP_W then return 0, 0, w, h end
-        local nx = (m[0] * dx + m[1] * dy + m[2] * dz + m[3]) / cw
-        local ny = (m[4] * dx + m[5] * dy + m[6] * dz + m[7]) / cw
-        if nx < minX then minX = nx end
-        if nx > maxX then maxX = nx end
-        if ny < minY then minY = ny end
-        if ny > maxY then maxY = ny end
-    end
-    local x0 = math.max(0, math.floor((minX + 1) * 0.5 * w))
-    local x1 = math.min(w, math.ceil((maxX + 1) * 0.5 * w))
-    local y0 = math.max(0, math.floor((1 - maxY) * 0.5 * h))
-    local y1 = math.min(h, math.ceil((1 - minY) * 0.5 * h))
-    if x1 <= x0 or y1 <= y0 then return nil end
-    return x0, y0, x1 - x0, y1 - y0
-end
+-- The point lights of the frame (vertex/point_light), and the quad each is drawn with.
+local lightList, lightQuad = InstanceList(), nil
 
 function RenderCoreSystem:deferredLighting()
     local buffer0 = self.buffers[Enums.BufferName.buffer0]   -- albedo
@@ -1620,30 +1574,24 @@ function RenderCoreSystem:deferredLighting()
     -- 3. Point lights (stations, engines, weapon effects, etc.)
     local pointLights = LightManager:getPointLights()
     if #pointLights > 0 then
-        local pointShader = Cache.Shader('fullscreen_ray', 'light/point')
-        pass:setPipeline(Pipelines.get(pointShader, FullscreenAdditive))
-        pass:setInputs(albedo, Samplers.LinearClamp, normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp)
-        local PointLight = pointShader:blockType('PointLight')
-        -- Each light lights only the pixels its radius can reach (`pointLightRect`): a shot's light far off
-        -- covers a few pixels, not the screen, and one off screen or behind the eye is not drawn.
-        local m = pointLightMatrix(lightProjection)
-        local w, h = self.ssResX, self.ssResY
-        for _, light in ipairs(pointLights) do
-            local cx, cy, cz = light.pos.x - eye.x, light.pos.y - eye.y, light.pos.z - eye.z
+        -- One draw for all of them; each lights only the pixels its radius can reach
+        -- (vertex/point_light), the whole screen only with the eye inside its reach.
+        lightQuad = lightQuad or Primitive.Billboard(-1, -1, 1, 1)
+        lightList:reset()
+        for i = 1, #pointLights do
+            local light = pointLights[i]
             local radius = light.radius or 0.0
-            local x, y, rw, rh = pointLightRect(m, cx, cy, cz, radius, w, h)
-            if x then
-                pass:setScissor(x, y, rw, rh)
-                local p = pass:alloc(PointLight)
-                p.positionRadius.x, p.positionRadius.y, p.positionRadius.z = cx, cy, cz
-                p.positionRadius.w = radius
-                p.colorIntensity.x, p.colorIntensity.y, p.colorIntensity.z = light.color.x, light.color.y, light.color.z
-                p.colorIntensity.w = light.intensity or 1.0
-                p.flags.x = light.limited or 0
-                pass:drawFullscreen()
+            if radius > 0 then
+                local at, color, intensity = light.pos, light.color, light.intensity or 1.0
+                local m, tint = lightList:add()
+                m[0], m[1], m[2], m[3] = at.x - eye.x, at.y - eye.y, at.z - eye.z, radius
+                tint[0], tint[1], tint[2] = color.x * intensity, color.y * intensity, color.z * intensity
+                tint[3] = light.limited or 0
             end
         end
-        pass:clearScissor()
+        pass:setPipeline(Pipelines.get(Cache.Shader('point_light', 'light/point'), LightsAdditive))
+        pass:setInputs(albedo, Samplers.LinearClamp, normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp)
+        lightList:draw(pass, lightQuad)
     end
     pass:finish()
 
