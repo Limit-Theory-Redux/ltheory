@@ -286,6 +286,7 @@ end
 ---@field floor number `h` its floor reaches (a closed lake's: a playa above its water; an open one's, its level)
 ---@field exit integer its cell its water leaves from (or collects at, closed)
 ---@field cells integer its cells filled to its spill point (a world's terminal lake: its water's)
+---@field water integer? how many of them a closed lake's water covers
 ---@field area number sr: those cells'
 ---@field inflow number its catchment's runoff reaching it (m a year sr)
 ---@field loss number what its surface at its spill point would evaporate (m a year sr)

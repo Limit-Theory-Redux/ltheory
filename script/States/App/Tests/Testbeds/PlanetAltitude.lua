@@ -447,7 +447,9 @@ function PlanetAltitudeTestbed:findLake(which, celsius)
     for i, l in ipairs(map.lakes) do
         if which ~= "dry" or l.closed then lakes[#lakes + 1] = { index = i, lake = l } end
     end
-    table.sort(lakes, function(a, b) return a.lake.cells > b.lake.cells end)
+    -- (By its water: a closed lake's basin is far wider.)
+    local function size(l) return l.lake.closed and l.lake.water or l.lake.cells end
+    table.sort(lakes, function(a, b) return size(a) > size(b) end)
     if which == "cold" then
         local climate, airAt = self:climateMap()
         local off = {}
@@ -456,7 +458,7 @@ function PlanetAltitudeTestbed:findLake(which, celsius)
             if lake and not off[lake] then
                 local cell = ClimateMap.cellOf(ClimateMap.N, grid.x[k], grid.y[k], grid.z[k])
                 off[lake] = math.abs(airAt(cell, climate.elevation[cell]) - (celsius or -10))
-                    + (lake.cells < 4 and 1000 or 0)
+                    + (size({ lake = lake }) < 4 and 1000 or 0)
             end
         end
         table.sort(lakes, function(a, b) return (off[a.lake] or 1e9) < (off[b.lake] or 1e9) end)
@@ -484,7 +486,7 @@ function PlanetAltitudeTestbed:findLake(which, celsius)
     SITE = (a * 0.55 + b * 0.45):normalize()
     ALONG = (middle - SITE):normalize()
     Log.Info("PlanetAltitude: by a %s lake of %d cells, one of %d (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
-        chosen.lake.closed and "closed" or "open", chosen.lake.cells, #map.lakes, SITE.x, SITE.y, SITE.z)
+        chosen.lake.closed and "closed" or "open", size(chosen), #map.lakes, SITE.x, SITE.y, SITE.z)
 end
 
 ---Moves `SITE` to the shore of the world's broadest lava (its map's `w`: the distance to it, below 0 within it) and
