@@ -449,7 +449,6 @@ function DestructionSystem:blast(hull, dying, body)
     end
     local rng = RNG.Create(dying.seed)
     local preset = Config.weapons.deathExplosion[dying.sizeClass]
-    local stage = STAGES[dying.sizeClass]
     local p, v = body:getPos(), body:getVelocity()
     local radius = body:getBoundingRadius()
     local size = math.min(preset.size, radius * BLAST_RADII)
@@ -521,8 +520,7 @@ function DestructionSystem:hide(hull)
     if targetable then targetable:setEnabled(false) end
 end
 
-function DestructionSystem:onPreRender(data)
-    local dt = data:deltaTime()
+function DestructionSystem:onPreRender()
     self.profiler:start()
     local now = SimClock:now()
     local done = {}

@@ -4,7 +4,6 @@
 #include math
 #include vacuum_blast
 
-const float QUAD_MARGIN = 1.08;
 // Nearer than this many radii, the eye sees the sphere wider than a quad at its middle covers (and
 // inside it, all round): the quad fills the screen instead (the fragment stage marches rays from
 // the eye, so where the quad lies doesn't change what it draws).
@@ -25,7 +24,9 @@ void main() {
     vec3 look = normalize(eye - origin);
     vec3 right = normalize(cross(look, up));
     vec3 over = cross(right, look);
-    pos = origin + (right * uv.x + over * uv.y) * (radius * QUAD_MARGIN);
+    // The rays that graze the sphere cross the plane through its middle this far out.
+    float reaches = radius / sqrt(1.0 - pow2(radius / away));
+    pos = origin + (right * uv.x + over * uv.y) * reaches;
     gl_Position = mProj * (mView * vec4(pos, 1.0));
   }
   VS_END
