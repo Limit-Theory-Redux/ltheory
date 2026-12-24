@@ -41,7 +41,7 @@ function Loader.defineType()
         SceneList = {
             Create            = function()
                 local _instance = libphx.SceneList_Create()
-                return Core.ManagedObject(_instance, libphx.SceneList_Free)
+                return (Core.ManagedObject(_instance, libphx.SceneList_Free))
             end,
         }
 

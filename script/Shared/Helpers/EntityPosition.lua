@@ -13,7 +13,7 @@ function EntityPosition.Get(entity)
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
     if rbCmp then
         local rb = rbCmp:getRigidBody()
-        if rb then return rb:getPos() end
+        if rb then return (rb:getPos()) end
     end
 
     local transform = entity:get(PhysicsComponents.Transform)

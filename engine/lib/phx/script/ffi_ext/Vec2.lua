@@ -176,67 +176,67 @@ end
 
 local function defineVec2i_t(t, mt)
     function mt.__index.toVec2f(v)
-        return Vec2f(v.x, v.y)
+        return (Vec2f(v.x, v.y))
     end
 
     function mt.__index.toVec2d(v)
-        return Vec2d(v.x, v.y)
+        return (Vec2d(v.x, v.y))
     end
 
     function mt.__index.toVec3i(v)
-        return Vec3i(v.x, v.y, 0.0)
+        return (Vec3i(v.x, v.y, 0.0))
     end
 
     function mt.__index.toVec4i(v)
-        return Vec4i(v.x, v.y, 0.0, 0.0)
+        return (Vec4i(v.x, v.y, 0.0, 0.0))
     end
 
     function mt.__tostring(v)
-        return string.format('(%i, %i)', v.x, v.y)
+        return (string.format('(%i, %i)', v.x, v.y))
     end
 end
 
 local function defineVec2f_t(t, mt)
     function mt.__index.toVec2i(v)
-        return Vec2i(v.x, v.y)
+        return (Vec2i(v.x, v.y))
     end
 
     function mt.__index.toVec2d(v)
-        return Vec2d(v.x, v.y)
+        return (Vec2d(v.x, v.y))
     end
 
     function mt.__index.toVec3f(v)
-        return Vec3f(v.x, v.y, 0.0)
+        return (Vec3f(v.x, v.y, 0.0))
     end
 
     function mt.__index.toVec4f(v)
-        return Vec4f(v.x, v.y, 0.0, 0.0)
+        return (Vec4f(v.x, v.y, 0.0, 0.0))
     end
 
     function mt.__tostring(v)
-        return string.format('(%.4f, %.4f)', v.x, v.y)
+        return (string.format('(%.4f, %.4f)', v.x, v.y))
     end
 end
 
 local function defineVec2d_t(t, mt)
     function mt.__index.toVec2i(v)
-        return Vec2i(v.x, v.y)
+        return (Vec2i(v.x, v.y))
     end
 
     function mt.__index.toVec2f(v)
-        return Vec2f(v.x, v.y)
+        return (Vec2f(v.x, v.y))
     end
 
     function mt.__index.toVec3d(v)
-        return Vec3d(v.x, v.y, 0.0)
+        return (Vec3d(v.x, v.y, 0.0))
     end
 
     function mt.__index.toVec4d(v)
-        return Vec4d(v.x, v.y, 0.0, 0.0)
+        return (Vec4d(v.x, v.y, 0.0, 0.0))
     end
 
     function mt.__tostring(v)
-        return string.format('(%.4f, %.4f)', v.x, v.y)
+        return (string.format('(%.4f, %.4f)', v.x, v.y))
     end
 end
 

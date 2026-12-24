@@ -327,7 +327,7 @@ impl FFIGenerator {
             writeln!(&mut module, "{IDENT}{IDENT}local mt = {{").unwrap();
             writeln!(
                 &mut module,
-                "{IDENT}{IDENT}{IDENT}__call = function(t, ...) return {}_t(...) end,",
+                "{IDENT}{IDENT}{IDENT}__call = function(t, ...) return ({}_t(...)) end,",
                 self.module_name
             )
             .unwrap();

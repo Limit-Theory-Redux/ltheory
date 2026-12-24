@@ -5,11 +5,11 @@ local libphx = require('libphx').lib
 -- inject the global `Renderer` set by SetEngine so call sites don't change.
 function onDef_ShaderError(t, mt)
     t.GetCount = function()
-        return libphx.ShaderError_GetCount(Renderer)
+        return (libphx.ShaderError_GetCount(Renderer))
     end
 
     t.HasNewErrors = function()
-        return libphx.ShaderError_HasNewErrors(Renderer)
+        return (libphx.ShaderError_HasNewErrors(Renderer))
     end
 
     t.AcknowledgeErrors = function()
@@ -17,19 +17,19 @@ function onDef_ShaderError(t, mt)
     end
 
     t.GetShaderKey = function(index)
-        return libphx.ShaderError_GetShaderKey(Renderer, index)
+        return (libphx.ShaderError_GetShaderKey(Renderer, index))
     end
 
     t.GetErrorType = function(index)
-        return libphx.ShaderError_GetErrorType(Renderer, index)
+        return (libphx.ShaderError_GetErrorType(Renderer, index))
     end
 
     t.GetMessage = function(index)
-        return libphx.ShaderError_GetMessage(Renderer, index)
+        return (libphx.ShaderError_GetMessage(Renderer, index))
     end
 
     t.GetTimestamp = function(index)
-        return libphx.ShaderError_GetTimestamp(Renderer, index)
+        return (libphx.ShaderError_GetTimestamp(Renderer, index))
     end
 
     t.Clear = function()
@@ -49,10 +49,10 @@ function onDef_ShaderError(t, mt)
     end
 
     t.GetLatestMessage = function()
-        return libphx.ShaderError_GetLatestMessage(Renderer)
+        return (libphx.ShaderError_GetLatestMessage(Renderer))
     end
 
     t.GetLatestShaderKey = function()
-        return libphx.ShaderError_GetLatestShaderKey(Renderer)
+        return (libphx.ShaderError_GetLatestShaderKey(Renderer))
     end
 end
