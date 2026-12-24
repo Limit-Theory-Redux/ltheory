@@ -24,7 +24,8 @@
 -- funds, and a harbour fee its ship paid, a contractor its step paid and a hit on its ship as its
 -- own; an Escort task fails when the ship is lost, and an emptied operations library isn't seeded
 -- again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the
--- reactor's card).
+-- reactor's card). Before the ship undocks, the player's other two are ordered in to the yard and sold
+-- (`Support/DockedSaleSteps.lua`).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -77,17 +78,22 @@ local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
 local Reputation          = require('Modules.Factions.Managers.Reputation')
 local SensorHudStyle      = require('UI.HmGui.Components.Hud.Sensor.SensorHudStyle')
+local DockedSaleSteps     = require('States.App.Tests.Support.DockedSaleSteps')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DockedScreensTestbed: LimitTheoryRedux
 local DockedScreensTest = Subclass("DockedScreensTestbed", Game)
+for name, step in pairs(DockedSaleSteps) do DockedScreensTest[name] = step end
+
+local booked = DockedSaleSteps.booked
 
 local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 -- Simulated seconds a step may take; frames each screen is drawn before the next.
 local STEP_S = 300
 local SCREEN_FRAMES = 40
-local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard", "Factions", "Finances",
-    "Project reports", "Ship overview", "Loadout", "Global market", "Data & intel", "Cartographic Agency" }
+local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard", "Shipyard sell",
+    "Factions", "Finances", "Project reports", "Ship overview", "Loadout", "Global market", "Data & intel",
+    "Cartographic Agency" }
 -- The test's own moves for the operation's report: a harbour fee its ship pays, a contractor its step pays.
 local FEE, CONTRACTOR = 25, 40
 -- The factions the test adds for the Factions screen: more than its list and relations have room for,
@@ -420,16 +426,6 @@ function DockedScreensTest:go(step)
     self.stepStart = require('Modules.Economy.Systems.MarketplaceSystem'):now()
 end
 
----The amount the ledger books under a category.
----@param category string
----@return number
-local function booked(category)
-    for _, row in ipairs(PlayerFinances:categories()) do
-        if row.category == category then return row.amount end
-    end
-    return 0
-end
-
 ---Sells part of a stack the yard bids for, as the Cargo hold's Sell on the exchange does: the hold,
 ---the credits, the message and the ledger follow.
 function DockedScreensTest:checkCargoSale()
@@ -628,7 +624,7 @@ function DockedScreensTest:checkOperations()
 end
 
 ---Step "screens": opens each screen in turn for SCREEN_FRAMES frames (asking for its shot near the
----end), then checks what they read and undocks on the course to the selling station.
+---end), then checks what they read and orders the first ship in to be sold.
 function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Loadout" then self:loadoutCards(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Global market" then self:sellCourse(self.stepFrames % SCREEN_FRAMES) end
@@ -652,6 +648,9 @@ function DockedScreensTest:showScreens()
         self:makeReportMoves()
         Finances.show("reports")
         return
+    elseif name == "Shipyard sell" then
+        Shipyard.state().tab = "sell"
+        return
     elseif name then
         if name == "Finances" then Finances.show("overview") end
         self:check(DockedScreen.show(name), "the " .. name .. " screen opens")
@@ -659,6 +658,11 @@ function DockedScreensTest:showScreens()
     end
     self:checkScreenData()
     self:checkOperations()
+    self:orderIn()
+end
+
+---Undocks on the course to the selling station, once the ships are sold (`DockedSaleSteps`).
+function DockedScreensTest:undockOnCourse()
     if not self.sellStop then return self:finishTest() end
     GlobalMarket.toggleCourse(DockedScreen, self.sellStop)
     self:check(PlayerDockingSystem:undock(), "the player undocks")
@@ -680,6 +684,8 @@ local STEPS = {
     reach = DockedScreensTest.dockInReach,
     docking = DockedScreensTest.setUpDocked,
     screens = DockedScreensTest.showScreens,
+    sale = DockedScreensTest.sellOne,
+    ask = DockedScreensTest.sellOnScreen,
     undocking = DockedScreensTest.flyCourse,
 }
 

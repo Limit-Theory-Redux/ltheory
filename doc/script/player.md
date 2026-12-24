@@ -256,6 +256,18 @@ refineries, ore works and power plants.
   on its own. The ship is crewed by the player's employees,
   owned by the player, and joins the economy as an AI captain's: what it earns goes to the player's
   account.
+- **Selling** (`PlayerShipSales`: `saleOf`, `blocker`, `sell`): a shipyard buys any ship of the fleet
+  that is docked there, but not the one the player flies. It pays what the ship would cost new at
+  that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), though no
+  more than `MOST_FACTOR` times what each costs at the goods' start prices (a market's price stays
+  where an order put it, the player's own too, also when it is taken back), less the
+  share of its hull's price its hull is damaged by, less its wear: a share of the rest (`WEAR`, to
+  tune), more than a yard's hull price moves when its last hull is sold, so a ship bought and sold
+  back at once loses credits. The yard pays from its own account, booked under `ships`, and buys
+  nothing it can't pay for. The ship's job ends (a contract it worked is given up) and it leaves the
+  scene (`ShipRemoval`). Its hull goes into the yard's stock; its cargo into the hold of the ship the
+  player flies, and a ship whose cargo doesn't fit there isn't sold; its crew stays employed on no
+  ship, and the next ship the player buys hires them first.
 - **Standing orders** (`setOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
   (sales and trade routes), `mine` (mining, salvage, sales), `security` (patrols, sweeps, escorts), or
   `escort`: a fighter escorts the ship the player flies for as long as the orders stand, unpaid. The
@@ -271,7 +283,7 @@ refineries, ore works and power plants.
   (`Enums.ShipHulls`, its kind's hull class) and hull health, its hold by mass and what it holds most of, what its last
   jobs earned (`EconomyAgentComponent.payouts`), its captain's state, job and direct order, and what
   it carries for its orders (a mining laser, weapons). Docked, the Shipyard screen shows the
-  offers and the Fleets screen the fleet (`docked-screens.md`).
+  offers and what the yard pays for each ship, and the Fleets screen the fleet (`docked-screens.md`).
 - **Names** (`rename`): the player names any of these ships, and the one they fly, on the docked Fleets
   and Ship overview screens. A name is at most `NAME_LENGTH` characters, with spaces tidied
   (`EntityName.clean`); an empty one is refused. It is the ship's `NameComponent`, saved with it, so

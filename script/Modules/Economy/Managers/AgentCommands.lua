@@ -255,6 +255,17 @@ function AgentCommands:dockAt(ship, wanted)
     return nil
 end
 
+---Whether a ship ordered to dock is docked, or docking, at the station it is to (any, when the order names
+---none): there it stays.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@return boolean
+local function docksAsOrdered(ship, agent)
+    local docking = ship:get(require("Modules.Docking.Components").Docking)
+    if agent.command ~= "dock" or not docking then return false end
+    return not agent.commandTargetId or docking:getStation() == agent.commandTargetId
+end
+
 ---Sets the ship flying its order: out of its port first (unless it docks there), then a hold (a small
 ---patrol for an armed ship, back to its spot and a Hold for another), its slot in the leader's wing, a
 ---fight with its target, a guard of its ward, or a docking.
@@ -263,8 +274,7 @@ end
 function AgentCommands:apply(ship, agent)
     local phase = DockingSystem:phaseOf(ship)
     local kind = agent.command
-    if kind == "dock" and phase then
-        -- Docked or docking already: there it stays.
+    if docksAsOrdered(ship, agent) then
         agent.commandApplied = true
         return
     end
@@ -352,6 +362,22 @@ function AgentCommands:catchUp(ship, agent, leader)
     agent.catchingUp = true
     agent.catchUpAt = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     agent.activity = "catching up with " .. nameOf(leader)
+end
+
+---Whether a docked ship on an order keeps its port from ships that come to trade: the one the player has
+---picked to sell (`PlayerShipSales.pick`), ordered to dock at the station they are docked at. Any other
+---gives way, so a fleet ordered in can't shut out the station's trade.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@return boolean
+function AgentCommands:keepsPort(ship, agent)
+    if agent.command ~= "dock" then return false end
+    if not require("Modules.Player.Managers.PlayerShipSales").isPicked(ship) then return false end
+    local Docking = require("Modules.Docking.Components").Docking
+    local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
+    if not flown or DockingSystem:phaseOf(flown) ~= Enums.DockingPhase.Docked then return false end
+    local docking = ship:get(Docking)
+    return docking ~= nil and docking:getStation() == flown:get(Docking):getStation()
 end
 
 ---The ship's step while it has an order (`EconomyAgentSystem:step`): keeps it flying the order. An

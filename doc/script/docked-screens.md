@@ -8,10 +8,10 @@ HUD. They follow the docked layouts' frame:
   with Finances, the money moving) and the Undock button.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades (as many as fit beside the rest), and short messages (an order
-  placed, filled, expired or cancelled).
-  A message shows for 9 seconds, waits while the mouse is on it and closes with its cross; **News**
-  opens the feed of the session's messages, the newest first, with how long ago each came (the button
-  counts the unread ones).
+  placed, filled, expired or cancelled). While docked the game's notices (`InGame:notice`: a fleet
+  ship's answer to an order, a save written) show here too. A message shows for 9 seconds, waits
+  while the mouse is on it and closes with its cross; **News** opens the feed of the session's
+  messages, the newest first, with how long ago each came (the button counts the unread ones).
 - **The chosen screen**, in the rest.
 
 Built: every screen but the Scanner database, which the rail lists dimmed (picking it says it is
@@ -154,16 +154,22 @@ operation's log.
   player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
   it (anyone, or the player's own ships); while it is open, how long is left, what it holds and has
   paid out, and Cancel (what it holds comes back).
-- **Shipyard** (`Shipyard`, `ShipyardCard`): the ships the station sells (`PlayerShipyard:offers`)
-  side by side, a card each: the hull of the design it is built on as the hologram, from above and
-  as the HUD shows it (`LoadoutStage.design`), with its hull size icon, name, hull, profile and which
-  of the kind's designs it is; the standing orders it has the equipment for, lit; its hold, hull and
-  crew as bars against the other ships offered, with a tick at the player's own ship's; its hull and
-  parts with their prices (they scroll when the card has no room for them all); and its price, a bar
-  of the hull's share against the parts', Buy, and
+- **Shipyard** (`Shipyard`, `ShipyardCard`, `ShipyardSell`), in two tabs. **New ships**: the ships
+  the station sells (`PlayerShipyard:offers`) side by side, a card each: the hull of the design it
+  is built on as the hologram, from above and as the HUD shows it (`LoadoutStage.design`), with its
+  hull size icon, name, hull, profile and which of the kind's designs it is; the standing orders it
+  has the equipment for, lit; its hold, hull and crew as bars against the other ships offered, with
+  a tick at the player's own ship's; its hull and parts with their prices (they scroll when the card
+  has no room for them all); and its price, a bar of the hull's share against the parts', Buy, and
   what it is for or why it can't be bought. Buy asks once (Confirm, Cancel), and the ship bought is
   selected on the Fleets screen. Over the cards: the hulls in stock, with a way to a Build ship
-  project when there are none, and the player's credits.
+  project when there are none, and the player's credits. **Sell yours**, at a shipyard only: the
+  player's ships in a list, each with what the yard pays for it and whether it is docked here or
+  what it is doing; and for the one picked its hologram, its hull's health, the price item by item
+  (`PlayerShipSales.saleOf`), what becomes of its cargo and crew, and Sell, which asks once. A ship
+  away has a button that orders it to dock here instead; a line says why a ship can't be sold (away,
+  too large for the ports, no room in the player's hold for its cargo, more than the yard has). Over
+  the panels: the yard's credits and the player's.
 
 - **Ship overview** (`PlayerShipInfo:summary`), in three columns, as the game menu's Ship tab shows
   the ship; read only but for its name. **The ship**: its name, a text field that renames it as on
@@ -268,7 +274,7 @@ autopilot flies there.
 | `FinancesReportParts.lua` | Project reports' charts: the progress ring, the result each day and the income statement. |
 | `FinancesText.lua` | What money is called: the categories' names, and the words of a move or a report's log entry. |
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
-| `ShipyardCard.lua` | A ship the Shipyard offers, as a card. |
+| `ShipyardCard.lua`, `ShipyardSell.lua` | A ship the Shipyard offers, as a card; and its Sell yours tab. |
 | `GlobalMarket.lua`, `GlobalMarketCharts.lua` | The Global market screen, and its charts: prices by station over time, the best trade's route and the price map. |
 | `TextField.lua` | A text the player can type over, and whether one is typed in now. |
 | `ShipName.lua` | The name of one of the player's ships as a text field that renames it, for Fleets and the Ship overview. |
