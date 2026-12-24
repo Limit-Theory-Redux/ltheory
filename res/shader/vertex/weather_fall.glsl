@@ -3,7 +3,7 @@
    of quads, a drop each, its place in the box a hash moved along by the drop's fall and the eye's own way, so
    the drops stand still in the world as the eye moves through them.
    - Rain falls at about 7 m/s and shows as streaks as long as it moves, against the eye, while a frame's shutter
-     is open; snow drifts down at about 1 m/s in flakes; dust races along the ground.
+     is open; snow drifts down at about 1 m/s in flakes; near freezing both fall together; dust races along the ground.
    - More of them are drawn the harder it rains; none over the clouds.
    - Two boxes, half the drops in each: a third of the box's side round the eye, so they stand close where they
      are seen best, and the whole.
@@ -52,7 +52,7 @@ void main() {
   float mu = dot(toWorld * up, starDir);
   Weather w = weatherAt(up, groundM, mu);
   bool falls = w.rain > 0.0;
-  bool snow = falls && w.snow > 0.5;
+  bool snow = falls && fract(id * 977.13 + 0.37 * vertex_position.y) < w.snow;
   // How many of them: rain's drops by its rate; the dust's by how thick it blows.
   float share = falls ? saturate(0.25 + w.rain / (snow ? 3.0 : 7.0)) : 0.5 * w.dust;
   share *= 1.0 - smoothstep(0.75, 1.0, eyeAltM / cloudBase(groundM));

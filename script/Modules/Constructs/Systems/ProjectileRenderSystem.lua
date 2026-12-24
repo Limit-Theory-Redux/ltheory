@@ -63,8 +63,10 @@ local FULL_SIZE_FROM, LEAST_SHARE = 0.06, 0.15
 -- Beyond this (game units, 100 km) nothing is drawn.
 local MAX_DISTANCE = 10
 -- Smoke trails: a point every this many game units of flight, kept this many seconds, at most this
--- many points a trail; their half width grows from the missile's head size by `SMOKE_SPREAD`.
-local TRAIL_SPACING, TRAIL_LIFE, TRAIL_POINTS = 0.004, 2.2, 48
+-- many points a trail; their half width grows from the missile's head size by `SMOKE_SPREAD`. A fast
+-- missile's points lie further apart (`TRAIL_STEP_S` at least), so its trail lasts as long at any frame rate.
+local TRAIL_SPACING, TRAIL_LIFE, TRAIL_POINTS = 0.004, 2.2, 64
+local TRAIL_STEP_S = TRAIL_LIFE / (TRAIL_POINTS - 2)
 local SMOKE_WIDTH, SMOKE_SPREAD = 0.45, 5
 -- The smoke's noise cell, in game units (as vertex/billboard/smoke_trail.glsl has it).
 local SMOKE_CELL = 0.0025
@@ -101,6 +103,15 @@ local function addGlow(style, x, y, z, bx, by, bz, length, head, width, seed, br
     color[0], color[1], color[2] = r, g, b
 end
 
+---Adds the length of a trail's piece from point `i` to what has dropped off it: the noise along the trail
+---counts from there, so its pattern stays put as its oldest points go.
+local function dropPiece(trail, i)
+    local a, b = trail.points[i], trail.points[i + 1]
+    if not b then return end
+    local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+    trail.dropped = (trail.dropped or 0) + math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
 ---Keep a guided shot's smoke trail: a point each `TRAIL_SPACING` of its flight.
 ---@param component Shot
 ---@param pos Position
@@ -119,7 +130,7 @@ function ProjectileRenderSystem:recordTrail(component, pos, now, visual)
     local last = points[#points]
     if last then
         local dx, dy, dz = pos.x - last.x, pos.y - last.y, pos.z - last.z
-        if dx * dx + dy * dy + dz * dz < TRAIL_SPACING * TRAIL_SPACING then
+        if now - last.t < TRAIL_STEP_S or dx * dx + dy * dy + dz * dz < TRAIL_SPACING * TRAIL_SPACING then
             local tip = trail.tip
             tip.x, tip.y, tip.z, tip.t = pos.x, pos.y, pos.z, now
             trail.head = tip
@@ -127,7 +138,10 @@ function ProjectileRenderSystem:recordTrail(component, pos, now, visual)
         end
     end
     points[#points + 1] = { x = pos.x, y = pos.y, z = pos.z, t = now }
-    if #points > TRAIL_POINTS then table.remove(points, 1) end
+    if #points > TRAIL_POINTS then
+        dropPiece(trail, 1)
+        table.remove(points, 1)
+    end
     trail.head = nil
 end
 
@@ -316,11 +330,7 @@ function ProjectileRenderSystem:ageTrail(trail, now)
     local points = trail.points
     local first = 1
     while points[first] and now - points[first].t > TRAIL_LIFE do
-        local a, b = points[first], points[first + 1]
-        if b then
-            local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
-            trail.dropped = (trail.dropped or 0) + math.sqrt(dx * dx + dy * dy + dz * dz)
-        end
+        dropPiece(trail, first)
         first = first + 1
     end
     if first > 1 then

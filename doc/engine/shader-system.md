@@ -378,12 +378,15 @@ Renderer:setCamera(mView, mProj, starDir)
 -- Environment maps (group 0): when the skybox's nebula is generated.
 Renderer:setEnvironment(envMap, irMap)
 
--- Light: once per point light in the deferred lighting pass
--- (RenderCoreSystem:deferredLighting()), immediately before its drawFullscreen:
-local p = pass:alloc(pointShader:blockType('PointLight'))
-p.positionRadius.x, p.positionRadius.y, p.positionRadius.z, p.positionRadius.w = x, y, z, radius
-p.colorIntensity.x, p.colorIntensity.y, p.colorIntensity.z, p.colorIntensity.w = r, g, b, intensity
-pass:drawFullscreen()
+-- Packed instances: refill the list every frame, then draw it all at once. A point light's place
+-- is against the eye; its colour is times its intensity.
+lights:reset() -- local lights = InstanceList()
+for _, light in ipairs(visible) do
+    local m, color = lights:add()
+    m[0], m[1], m[2], m[3] = light.x, light.y, light.z, light.radius
+    color[0], color[1], color[2], color[3] = light.r, light.g, light.b, light.limited
+end
+lights:draw(pass, quad) -- after pass:setPipeline(...)
 ```
 
 ### Nebula Generation — `genStarDir`, Not `starDir`
