@@ -10,10 +10,11 @@ use tracing::{error, info};
 use crate::render::StatsSink;
 use crate::render::thread::RenderThread;
 use crate::render::{
-    BindEntry, BindGroupId, BlockLayout, BufferId, PassCommands, PipelineDesc, PipelineId,
-    ReadSource, ReadbackSlot, ReadbackTicket, RenderCommand, RenderPassDesc, RenderStats,
-    RenderThreadConfig, RenderThreadError, RendererData, ResourceId, ReturnedChunk, SamplerCache,
-    SamplerDesc, SamplerId, ShaderLayout, TexDesc, TexFormat, TexRegion, TexView, VertexFormat,
+    BindEntry, BindGroupId, BlockLayout, BufferId, GpuCapture, PassCommands, PipelineDesc,
+    PipelineId, ReadSource, ReadbackSlot, ReadbackTicket, RenderCommand, RenderPassDesc,
+    RenderStats, RenderThreadConfig, RenderThreadError, RendererData, ResourceId, ReturnedChunk,
+    SamplerCache, SamplerDesc, SamplerId, ShaderLayout, TexDesc, TexFormat, TexRegion, TexView,
+    VertexFormat,
 };
 use crate::window::{PresentMode, WgpuStartupBundle};
 
@@ -625,6 +626,11 @@ impl Renderer {
     /// instead of just being retried next frame like a dropped resize is.
     pub fn set_present_mode(&mut self, mode: PresentMode) {
         self.submit(RenderCommand::SetPresentMode { mode });
+    }
+
+    /// Start or stop timing the passes on their own (see `GpuCapture`).
+    pub fn set_gpu_capture(&mut self, capture: GpuCapture) {
+        self.submit(RenderCommand::SetGpuCapture { capture });
     }
 
     /// Keep the pipeline cache in `dir` (see `RenderCommand::SetPipelineCacheDir`).

@@ -128,6 +128,22 @@ function Renderer:statsGpuPassSmoothUs(i) end
 ---@return string
 function Renderer:statsGpuSummary(n) end
 
+-- Times each GPU pass on its own from the next frame on: 1 whole passes, 2 the materials within them
+-- as well, 0 stops it. The frames take longer meanwhile, and the ordinary GPU times stand still. The
+-- figures add up from the start of a capture (`gpuCaptureReport`).
+---@param mode integer
+function Renderer:gpuCapture(mode) end
+
+-- Frames measured so far by the running or the last `gpuCapture`.
+---@return integer
+function Renderer:gpuCaptureFrames() end
+
+-- What the running or the last `gpuCapture` measured, a line a pass (or material), the costliest
+-- first: its microseconds a frame, how many wgpu passes a frame it was and its label, separated by
+-- tabs. A last line labelled `(untimed)` counts the passes a frame that found no timer left.
+---@return string
+function Renderer:gpuCaptureReport() end
+
 -- Uniform ring bytes allocated in the last completed frame.
 ---@return integer
 function Renderer:statsUniformBytes() end

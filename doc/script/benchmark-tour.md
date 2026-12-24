@@ -88,7 +88,10 @@ goes to the log. For each leg it gives:
 - the memory at its start and end, after a full collection: the process's (what a task manager
   shows), the Lua heap's, the entity count and the renderer's textures and meshes;
 - the world at its end: ships (and how many are virtual), stations, wrecks, debris, asteroids
-  spawned as bodies.
+  spawned as bodies;
+- what its frames cost, from a [cost capture](cost-capture.md) taken partway through: each system on
+  the main thread, each render pass and material on the GPU. Legs of loading and saving have none.
+  The heaviest passes above are timed while they overlap; the capture times each by itself.
 
 Then the whole tour's frames, its memory from start to end, the memory before the save and after the
 load (a leak shows here), every hitch, and, in a fixed-step run, the checksums (below).
@@ -179,6 +182,7 @@ settings: the asteroid detail decides how many rocks near the ship are bodies.
 | `LTHEORY_TOUR_COMPARE` | | an earlier fixed-step report to compare checksums with |
 | `LTHEORY_TOUR_DIGEST` | | `1`: the digest beside the report; a path: the digest there |
 | `LTHEORY_TOUR_LABEL` | | the digest's label for the run |
+| `LTHEORY_TOUR_COSTS` | | `0`: no cost captures |
 
 The game's own switches work in the tour too, for a harder run or to see what one feature costs:
 `LTHEORY_FOG_QUALITY=ultra`, `LTHEORY_NO_DORMANCY=1`, or an `LTHEORY_NO_*` switch (see

@@ -70,7 +70,7 @@ impl WgpuCommandExecutor {
                 let index = self.queue.submit([encoder.finish()]);
                 self.frame_counters.submits += 1;
                 self.diag_submitted();
-                if self.diag.wait {
+                if self.diag.wait || self.capturing() != GpuCapture::Off {
                     let _ = self.device.poll(wgpu::PollType::Wait {
                         submission_index: Some(index),
                         timeout: Some(Duration::from_secs(10)),

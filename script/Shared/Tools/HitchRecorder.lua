@@ -12,6 +12,7 @@
 -- on and hands each timing over as it is taken. Recording a frame allocates nothing: the frame's
 -- lists are reused, and only a hitch's report is built as tables.
 local SubscriberName = require("Shared.Tools.SubscriberName")
+local CostCapture = require("Shared.Tools.CostCapture")
 
 -- Frames whose times give the median a frame is judged against.
 local HISTORY = 120
@@ -140,6 +141,11 @@ function HitchRecorder:frameStart()
     if not self.enabled then return end
     local now = Engine:getTime()
     self:settle()
+    -- A cost capture's own frames are slow by its measuring, not by the scene.
+    if CostCapture.isolating then
+        self.frameNo, self.n, self.startAt = self.frameNo + 1, 0, nil
+        return
+    end
     if self.startAt then
         local ms = (now - self.startAt) * 1000
         if ms > self.floorMs then
@@ -153,7 +159,7 @@ function HitchRecorder:frameStart()
         self.head = self.head % HISTORY + 1
         self.times[self.head] = ms
         self.count = math.min(self.count + 1, HISTORY)
-    else
+    elseif self.count == 0 then
         Log.Info("HitchRecorder: logging frames over %.0f ms and over twice the median", self.floorMs)
     end
     self.frameNo = self.frameNo + 1
