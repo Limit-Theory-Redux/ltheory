@@ -123,10 +123,11 @@ function StarTypesTest:checkBodies()
             if not (k and r and m and k > 0 and r > 0 and m > 0) then bad = bad + 1 end
             sumK, sumR = sumK + (k or 0), sumR + (r or 0)
             local look = StarLook.draw(rng, body.look or {}, context, k or 5772, t)
-            for _, key in ipairs({ "granules", "spots", "activity", "limb", "style", "beams", "wind", "disc" }) do
+            for _, key in ipairs({ "granules", "spots", "activity", "limb", "style", "beams", "disc", "oblate",
+                "envelope", "crust", "gas", "gasAmount" }) do
                 local v = look[key]
-                -- (style: 0 a photosphere, 1 bands, 2 a black hole)
-                if type(v) ~= "number" or v < 0 or v > (key == "style" and 2 or 1) then
+                -- (style: 0 a photosphere, 1 bands, 2 a black hole; gas: 0 none, 1 to 4 its kind)
+                if type(v) ~= "number" or v < 0 or v > (key == "style" and 2 or key == "gas" and 4 or 1) then
                     bad = bad + 1
                     Log.Warn("GenStarTypesTest: a %s star's %s is %s", t, key, tostring(v))
                 end

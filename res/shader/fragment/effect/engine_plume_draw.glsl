@@ -1,155 +1,173 @@
 #include fragment
-#include fog
 #include math
-#include noise
+#include lattice_noise
 #include dither
-#include draw_block
+#include glow_capsule
+#include gas_column
+#include thermal_glow
 
-// An engine's exhaust plume as a glowing volume: drawn on a box round it (vertex/wvp, the box
-// -1..1 in its own axes: x, y across the plume in half widths, z along it from the nozzle at -1 to
-// the tip at 1), each pixel marches the eye's ray through the box and adds up the light of the gas
-// it passes, so the plume looks round from every side and deep when looked down from behind. The
-// light is that of the drive's type (`Enums.PlumeType`), round the plume's axis; its length and
-// brightness follow the throttle (the caller sizes the box; `throttle` dims it). Drawn additively.
-// Both the box's faces draw: the one the ray enters by marches through the box, the far one only
-// when the eye is inside it (from the eye on).
-//   drawUser[0]: rgb the engine's colour, w throttle (0 .. 1)
-//   drawUser[1]: xy size (half width, half length), z seconds (wrapped)
-//   drawUser[2]: x plume type, y the ship's seed (its own flicker and pulse phase), z steps
+// An engine's exhaust in empty space as a glowing volume, one quad cut to its outline
+// (vertex/billboard/plume packs it): the light of the gas along each pixel's ray, so the plume looks
+// round from every side and deep when looked down from behind. With no air to hold it in, the gas flies
+// straight on from the nozzle at the speed it left with: its jet widens evenly, what varies in it (a
+// streak, a pulse) keeps its place across the jet and runs down it at one speed, and it thins with the
+// square of its width. There is nothing for shocks to stand against, so none do. What it shines like is
+// the drive type's (`Enums.PlumeType`). Drawn additively, at the depth its light comes from.
 
-in vec3 objPos;
+flat in vec4 vNozzle;
+flat in vec4 vBack;
+flat in vec4 vLook;
+flat in vec4 vColor;
+flat in vec3 vAcross;
+flat in float vRoot;
+in float vFog;
 
-#define engineColor (drawUser[0].xyz)
-#define throttle (drawUser[0].w)
-#define size (drawUser[1].xy)
-#define time (drawUser[1].z)
-#define plumeType (drawUser[2].x)
-#define seed (drawUser[2].y)
-#define steps (drawUser[2].z)
+#define plumeType (vNozzle.w)
+#define seed (vLook.y)
+#define throttle (vLook.z)
+#define samples (vLook.w)
+#define engineColor (vColor.rgb)
+#define pixelWidth (vColor.a)
+#define root (vRoot)
+#define time shaderTime
 
-#define TYPE_CHEMICAL 0.0
 #define TYPE_ION 1.0
 #define TYPE_FUSION 2.0
 #define TYPE_BIO 3.0
 #define TYPE_AFTERBURNER 4.0
 #define TYPE_PULSE 5.0
-#define MAX_STEPS 16
-// The ceiling a plume's brightest channel eases towards.
-#define PEAK 1.6
-// The gas's light per half width of path, against the strengths below.
-#define GAIN 2.0
+#define MAX_SAMPLES 10
+// The ceiling a plume's brightest channel eases towards: under what the scene's tone curve clips, so
+// its core keeps its colour and stays below a star's disc.
+#define PEAK 1.15
+// The gas's light per nozzle width of path, against the strengths below.
+#define GAIN 4.0
 
 bool isType(float k) { return abs(plumeType - k) < 0.5; }
 
-vec3 hot(vec3 c, float whiteness) {
-  vec3 h = mix(c, vec3(1.0), whiteness);
-  return h * (h / max(avg(h), 1e-3));
+// Gas spread as a gaussian of width `s` (in the jet's own width) at `u2`, the squared place across it.
+// Never thinner than a pixel: a thinner one is widened and dimmed to the same light, so far plumes
+// don't crawl.
+float spread(float u2, float s, float pixel) {
+  float v2 = s * s + 0.36 * pixel * pixel;
+  return exp(-u2 / v2) * s * s / v2;
 }
 
-// A gaussian round the axis of width w, scaled so that a ray across the axis gathers about 1 from
-// it (a plume seen side on is as bright as its strengths say, whatever its widths).
-float tube(float r2, float w) { return exp(-r2 / (w * w)) / (1.7725 * w); }
-
-// The light the gas gives at a point (per half width of path): `p` in the box's axes, `t` 0 at
-// the nozzle to 1 at the tip, `along` the distance from the nozzle in half widths.
-vec3 glow(vec3 p, float t, float along, float flicker) {
-  float r2 = dot(p.xy, p.xy);
-  float rest = max(1.0 - t, 0.0);
+// The light the gas gives at a point, per nozzle width of path: `u` its place across the jet (1 its
+// side), `t` 0 at the nozzle to 1 at the tip, `w` the jet's width there in nozzle widths, `along` the
+// distance from the nozzle in them, `fine` how far fine structure shows at the plume's size on screen.
+vec3 gasLight(vec2 u, float t, float w, float along, float fine) {
+  float u2 = dot(u, u);
+  float r = sqrt(u2);
+  float thin = 1.0 / (w * w);
+  float pixel = pixelWidth / (root * w);
+  // Cooler all the way out, so it shines less.
+  float ends = pow(max(1.0 - t, 0.0), 1.8);
+  float turn = atan(u.y, u.x) / TAU;
+  int row = int(seed * 13.0);
   vec3 c;
   if (isType(TYPE_ION)) {
-    // A long, thin, steady blue beam in a faint sheath, motes streaming out along it.
-    float core = tube(r2, mix(0.16, 0.07, t)) * pow(rest, 0.9);
-    float sheath = tube(r2, 0.38) * pow(rest, 1.6);
-    float cell = along * 0.6 - time * 40.0 - seed;
-    float id = floor(cell);
-    vec2 at = 0.45 * vec2(noise(id * 3.1) - 0.5, noise(id * 7.3) - 0.5);
-    float mote = step(0.75, noise(id)) * exp(-pow2((fract(cell) - 0.5) * 5.0))
-               * exp(-dot(p.xy - at, p.xy - at) * 120.0) * rest;
-    c = hot(engineColor, 0.55) * core * 1.3 + engineColor * sheath * 0.8 + hot(engineColor, 0.7) * mote * 3.0;
+    // Ions from a grid, all at one speed: a clean, steady, nearly parallel beam with a flat front, glowing
+    // in its own colour only, and a thin mist of slow ions round where it leaves.
+    float beam = (1.0 - smoothstep(0.45, 0.95, r)) * mix(1.0, 0.8 + 0.4 * cos(r * 26.0), fine * exp(-along * 0.5));
+    float heart = spread(u2, 0.22, pixel);
+    float mist = exp(-u2 * 1.6) * exp(-along * 1.1);
+    c = engineColor * (beam * 0.32 + mist * 0.7)
+      + glowHot(engineColor, 0.45) * heart * (0.7 + 1.6 * exp(-along * 0.12));
   } else if (isType(TYPE_FUSION)) {
-    // A blinding narrow jet held in a magnetic nozzle (a bright ring round its root), in a broad
-    // faint halo of the drive's colour.
-    float core = tube(r2, mix(0.11, 0.05, t)) * pow(rest, 0.7);
-    float halo = tube(r2, 0.6) * pow(rest, 3.0);
-    float ring = exp(-pow2((t - 0.03) * 60.0)) * exp(-pow2((sqrt(r2) - 0.55) * 10.0)) * 4.0;
-    float shimmer = 0.92 + 0.08 * sin(along * 2.0 - time * 60.0 + seed);
-    c = vec3(1.0, 0.95, 0.85) * core * 1.1 * shimmer + engineColor * halo * 1.5 + hot(engineColor, 0.5) * ring;
+    // Plasma let out of a magnetic nozzle: a blinding thread down its middle, and round it a sheath
+    // drawn out along the field's lines, which open like a flower.
+    float heart = spread(u2, 0.14, pixel);
+    float lines = 0.5 + 0.5 * cos(TAU * 9.0 * turn + seed);
+    lines = mix(0.45, lines * lines, fine);
+    float sheath = exp(-pow2((r - 0.62) * 5.5)) * lines;
+    float glow = spread(u2, 0.45, pixel);
+    float surge = 0.9 + 0.2 * valueNoise1(along * 0.35 - time * 16.0, row, 29u);
+    c = glowHot(engineColor, 0.55) * heart * 4.0 * surge * pow(w, 0.35) + engineColor * (sheath * 0.9 + glow * 0.4);
   } else if (isType(TYPE_BIO)) {
-    // Plasma pushed out in pulses: bulbs that swell and fade as they drift back.
-    float bulb = 0.5 + 0.5 * sin(along * 0.35 - time * 9.0 + seed);
-    float width = mix(0.3, 0.6, t) * (0.7 + 0.5 * bulb);
-    float veins = 0.75 + 0.25 * valueNoise(vec2(along * 0.8 - time * 6.0, (p.x + p.y) * 4.0 + seed));
-    c = engineColor * tube(r2, width) * pow(rest, 1.8) * (0.6 + 1.2 * bulb) * veins
-      + hot(engineColor, 0.6) * tube(r2, 0.12) * pow(rest, 3.0) * 0.5;
+    // Plasma spat out in gulps: soft clots that swell as they fly, joined by strands.
+    float beat = along * 0.22 - time * 2.6 + seed;
+    float clot = pow2(0.5 + 0.5 * sin(TAU * beat));
+    float strands = valueNoise1(turn * 7.0 + 0.6 * sin(TAU * beat * 0.5), row + int(floor(beat)) * 5, 11u);
+    float body = spread(u2, mix(0.3, 0.62, clot), pixel);
+    c = engineColor * body * (0.35 + 1.5 * clot) * mix(1.0, 0.45 + 1.1 * strands, fine)
+      + glowHot(engineColor, 0.4) * spread(u2, 0.2, pixel) * (0.5 + 2.0 * exp(-along * 0.4));
   } else if (isType(TYPE_AFTERBURNER)) {
-    // A short, wide, ragged flame, orange where it leaves the hot core, with shock diamonds.
-    float turbulence = valueNoise(vec2(along * 0.9 - time * 35.0, (p.x - p.y) * 3.0 + seed));
-    float width = mix(0.4, 0.7, t) * (0.85 + 0.3 * turbulence);
-    vec3 fire = mix(hot(engineColor, 0.7), vec3(1.6, 0.55, 0.12), smoothstep(0.1, 0.6, t));
-    float diamonds = 1.0 + 2.0 * pow(max(0.0, cos(along * 1.4)), 8.0) * step(t, 0.5);
-    c = fire * tube(r2, width) * pow(rest, 1.4) * (1.2 + 0.9 * turbulence)
-      + vec3(1.0, 0.9, 0.8) * tube(r2, 0.12) * pow(rest, 3.0) * diamonds * 0.8;
+    // Fuel poured in past what burns: thick gas full of soot, white-hot where it leaves and glowing
+    // yellow, orange and red as it opens and cools, torn into streaks by how unevenly it burns.
+    int lane = int(floor((turn + 0.5) * 14.0));
+    float across = fract((turn + 0.5) * 14.0);
+    float gust = mix(valueNoise1(along * 0.4 - time * 13.0, lane + row, 13u),
+                     valueNoise1(along * 0.4 - time * 13.0, (lane + 1) % 14 + row, 13u), smoothstep(0.0, 1.0, across));
+    gust = mix(valueNoise1(along * 0.4 - time * 13.0, row + 40, 13u), gust, smoothstep(0.1, 0.5, r) * fine);
+    float body = spread(u2, 0.34 + 0.3 * gust, pixel);
+    float kelvin = 6200.0 * pow(w, -0.62) * (1.0 - 0.25 * r) * (0.86 + 0.28 * gust);
+    c = thermalGlow(kelvin) * body * (0.4 + 1.3 * gust) * 1.5 * sqrt(w)
+      + glowHot(engineColor, 0.5) * spread(u2, 0.22, pixel) * exp(-along * 0.35) * 2.4;
   } else if (isType(TYPE_PULSE)) {
-    // Bright rings fired back down a faint column, a few a second.
-    float rings = pow(max(0.0, sin(along * 0.5 - time * 18.0 + seed)), 12.0)
-                * exp(-pow2((sqrt(r2) - mix(0.2, 0.55, t)) * 9.0)) * pow(rest, 1.2) * 4.0;
-    c = engineColor * tube(r2, 0.3) * pow(rest, 2.0) * 0.6 + hot(engineColor, 0.6) * rings;
+    // Charges let off one after another: each a hollow shell of plasma that flies off and opens.
+    float beat = along * 0.13 - time * 2.4 + seed;
+    float since = fract(beat);
+    float shell = exp(-pow2((since - 0.5 + 0.16 * u2) * 8.0));
+    float rim = exp(-pow2((r - 0.55) * 4.0));
+    c = engineColor * spread(u2, 0.35, pixel) * 0.25
+      + glowHot(engineColor, 0.5) * spread(u2, 0.3, pixel) * exp(-along * 0.5) * 1.6
+      + mix(engineColor, glowHot(engineColor, 0.4), rim) * shell * (0.25 + 1.5 * rim) * 1.3 * sqrt(w);
   } else {
-    // Chemical (the default): a white-hot core narrowing away from the nozzle, bright shock
-    // diamonds along it, inside a softer envelope that cools towards the tip.
-    float core = tube(r2, mix(0.2, 0.05, t)) * pow(rest, 1.8);
-    float envelope = tube(r2, mix(0.55, 0.32, t)) * pow(rest, 2.4);
-    float diamonds = 1.0 + 1.6 * pow(max(0.0, cos(along * 1.1 - time * 2.0)), 10.0) * step(t, 0.55);
-    vec3 cool = mix(engineColor, engineColor * vec3(1.15, 0.8, 0.7), smoothstep(0.2, 0.9, t));
-    c = cool * envelope * 1.6 + mix(engineColor, vec3(1.0), 0.65) * core * diamonds * 1.4;
-    c *= flicker;
+    // Chemical (the default): burnt gas, white-hot at the nozzle, clear and in the engine's colour a
+    // little way out, in faint streaks that open with the jet.
+    float heart = spread(u2, 0.24, pixel);
+    float fan = spread(u2, 0.52, pixel);
+    float lanes = turn * 18.0;
+    int lane = int(floor(lanes)) + 9;
+    float streak = mix(latticeValue(ivec3(lane, row, 0), 17u), latticeValue(ivec3((lane + 1) % 18, row, 0), 17u),
+                       smoothstep(0.0, 1.0, fract(lanes)));
+    streak = mix(1.0, 0.45 + 1.1 * streak, smoothstep(0.12, 0.5, r) * fine);
+    float surge = 0.85 + 0.3 * valueNoise1(along * 0.3 - time * 15.0, row, 19u);
+    c = engineColor * fan * streak * surge * 0.85 * pow(w, 0.3)
+      + glowHot(engineColor, 0.6) * heart * exp(-along * 0.11) * 3.4;
   }
-  // The gas fades out before the box's sides and its tip, so its edges never show.
-  return c * (1.0 - smoothstep(0.75, 1.0, sqrt(r2))) * (1.0 - smoothstep(0.9, 1.0, t));
+  // The gas fades out before the quad's edge and its tip, so neither ever shows.
+  return c * (thin * ends * (1.0 - smoothstep(0.75, 1.0, r)));
 }
 
 void main() {
-  // The eye in the box's axes: mWorld's columns are its axes, scaled by the box's half sizes.
-  vec3 centre = mWorld[3].xyz;
-  vec3 ax = mWorld[0].xyz, ay = mWorld[1].xyz, az = mWorld[2].xyz;
-  vec3 e = eye - centre;
-  vec3 ro = vec3(dot(e, ax) / dot(ax, ax), dot(e, ay) / dot(ay, ay), dot(e, az) / dot(az, az));
-  // The ray from the eye to this pixel's point of the box: s 0 at the eye, 1 at the point.
-  vec3 rd = objPos - ro;
-  vec3 inv = 1.0 / (rd + vec3(1e-9));
-  vec3 a = (-1.0 - ro) * inv, b = (1.0 - ro) * inv;
-  vec3 lo = min(a, b), hi = max(a, b);
-  float s0 = max(max(lo.x, lo.y), lo.z);
-  float s1 = min(min(hi.x, hi.y), hi.z);
-  // On the far face with the eye outside the box, the near face has drawn this ray.
-  bool near = abs(s0 - 1.0) < abs(s1 - 1.0);
-  if (!near && s0 > 0.0) discard;
-  s0 = max(s0, 0.0);
-  if (s1 <= s0) discard;
+  vec3 d = normalize(pos - eye);
+  vec3 a = vNozzle.xyz;
+  vec3 back = vBack.xyz;
+  float len = vBack.w, width = vLook.x, nozzle = width * root;
 
-  // The march: path length in half widths (the gas's light is per half width), a dithered start
-  // so the few steps blend into a smooth gradient.
-  float n = clamp(steps, 1.0, float(MAX_STEPS));
-  float ds = (s1 - s0) / n;
-  vec3 rdw = rd * vec3(1.0, 1.0, size.y / max(size.x, 1e-6));
-  float dl = ds * length(rdw);
-  float j = ditherAt(gl_FragCoord.xy);
-  float flicker = 0.9 + 0.1 * noise(vec2(floor(time * 30.0) + seed, 0.0));
-  float lengthInWidths = size.y / max(size.x, 1e-6);
-  vec3 c = vec3(0.0);
-  for (int i = 0; i < MAX_STEPS; i++) {
+  float n = clamp(samples, 2.0, float(MAX_SAMPLES));
+  GasRay ray;
+  if (!gasRay(a, back, len, nozzle, width, d, n, ray)) discard;
+
+  float jitter = ditherAt(gl_FragCoord.xy);
+  float fine = 1.0 - smoothstep(0.03, 0.12, pixelWidth);
+  vec3 across = vAcross, up = cross(back, across);
+
+  vec3 light = vec3(0.0);
+  float sum = 0.0, depth = 0.0;
+  for (int i = 0; i < MAX_SAMPLES; i++) {
     if (float(i) >= n) break;
-    vec3 p = ro + rd * (s0 + (float(i) + j) * ds);
-    float t = p.z * 0.5 + 0.5;
-    c += glow(p, t, t * 2.0 * lengthInWidths, flicker);
+    float ds;
+    float s = gasSample(ray, float(i) + jitter, ds);
+    vec3 p = d * s - a;
+    float along = dot(p, back);
+    float t = along / len;
+    float w = mix(1.0, 1.0 / root, t);
+    vec3 g = gasLight(vec2(dot(p, across), dot(p, up)) / (nozzle * w), t, w, along / nozzle, fine) * (ds / nozzle);
+    float weight = g.x + g.y + g.z + 1e-9;
+    light += g;
+    sum += weight;
+    depth += weight * s;
   }
-  c *= dl * GAIN;
-  // Looking down the plume gathers its whole length: its brightest channel eases towards a ceiling,
-  // the others with it, so a plume seen end on is a hot centre fading out through its colour
-  // rather than a disc burnt white.
-  float peak = max(max(c.r, c.g), c.b);
-  c *= 1.0 / (1.0 + peak / PEAK);
-  c *= 0.25 + 0.75 * throttle;
-  outColor = vec4(applyFogLight(c, pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
+  light *= GAIN;
+  // Looking down the plume gathers its whole length: its brightest channel eases towards a ceiling, the
+  // others with it, so a plume seen end on is a hot centre fading out through its colour rather than a
+  // disc burnt white.
+  light *= 1.0 / (1.0 + max3(light.x, light.y, light.z) / PEAK);
+  light *= 0.2 + 0.8 * throttle;
+  outColor = vec4(light * vFog, 0.0);
+  float where = -(mView * vec4(d * (depth / sum), 0.0)).z;
+  gl_FragDepth = log2(1.0 + max(where, 0.0)) * (0.5 * Fcoef);
 }
