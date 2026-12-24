@@ -33,7 +33,8 @@ void main() {
   vec4 ball = treeBall(kind);
   TreeQuad q;
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  if (treeQuad(kind, int(vertex_position.z + 0.5), int(vertex_normal.x + 0.5), vertex_position.xy, from, q)) {
+  int quad = int(vertex_position.z + 0.5), count = int(vertex_normal.x + 0.5);
+  if (treeQuad(kind, quad, count, vertex_position.xy, vec4(from, 0.0), q)) {
     vec3 p = (q.at - vec3(0.0, 0.5, 0.0)) / ball.x;
     gl_Position = vec4(vec2(dot(p, across), dot(p, over)) * kTreeFill, 0.5 - 0.49 * dot(p, from), 1.0);
     treeAt = p;

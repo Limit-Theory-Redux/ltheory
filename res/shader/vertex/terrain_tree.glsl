@@ -8,8 +8,8 @@
      comes to span a couple of pixels and toward the end of its range.
    - The tree's space is include/tree_images'; `treeEast` its x axis in the world (its y is up).
    - `treeAt` xyz the corner from the ball's middle (tree's heights); w the sky a spray sees.
-   - `treeCard` xy the place over the quad (-1..1); z a spray's picture, -1 a branch, -2 the whole tree; w the quad's
-     chance.
+   - `treeCard` xy the place over the quad (-1..1); z a spray's picture, -1 a branch, -2 the whole tree; w a branch's
+     radius (heights).
    - `treeAcross`, `treeFace` the quad's axes (tree's space).
    - `treeSelf` x its height (metres); y the atlas's texel (include/terrain_tree_shape); z its own chance; w the ball's
      radius (heights).
@@ -93,7 +93,8 @@ void main() {
       treeView = treeViewAt(toEye);
     } else {
       TreeQuad q;
-      drawn = treeQuad(tree.kind, int(vertex_position.z + 0.5), count, corner, toEye, q) && drawn;
+      vec4 eyeT = vec4(-(footEye / unit) * toWorld / height, 1.0);
+      drawn = treeQuad(tree.kind, int(vertex_position.z + 0.5), count, corner, eyeT, q) && drawn;
       if (q.leaf < -0.5) {
         // A twig thinner than a pixel is left to its leaves.
         drawn = drawn && height * 0.02 > 0.15 * pixelM;
@@ -101,7 +102,7 @@ void main() {
         drawn = false;  // shed
       }
       at = q.at - middle;
-      treeCard = vec4(corner, q.leaf, q.chance);
+      treeCard = vec4(corner, q.leaf, q.thick);
       treeAt = vec4(at, q.sky);
       treeAcross = q.across;
       treeFace = q.face;

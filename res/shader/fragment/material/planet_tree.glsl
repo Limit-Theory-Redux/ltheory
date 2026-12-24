@@ -132,11 +132,26 @@ void main() {
     atT += ray * moved;
   } else if (treeCard.z < -0.5) {
     nT = branchNormal(treeCard.x, treeAcross, treeFace);
-    float fade = detailFade(footM, 1.0 / 0.05);
+    vec3 plates = 1.0 / vec3(0.07, 0.4, 0.07), scales = 1.0 / vec3(0.022, 0.09, 0.022);
+    float fade = detailFade(footM, plates.x);
     if (fade > 0.0) {
-      // Bark, in ridges along the trunk.
-      vec3 r = treeAt.xyz * height;
-      grain = fade * gradNoise(vec3(r.x / 0.045, r.y / 0.35, r.z / 0.045) + vertPos, 44u);
+      // Bark on the round of the trunk: plates between furrows that run along it, rougher close up.
+      float bulge = treeCard.w * sqrt(max(1.0 - treeCard.x * treeCard.x, 0.0));
+      vec3 r = (treeAt.xyz + normalize(treeFace) * bulge) * height;
+      vec3 at = r * plates + vertPos;
+      vec4 plate = gradNoiseDAt(floor(at), fract(at), 44u);
+      float side = plate.x < 0.0 ? -1.0 : 1.0, furrow = smoothstep(0.0, 0.3, abs(plate.x));
+      vec3 slope = 0.012 * side * plate.yzw * plates * (1.0 - furrow);
+      float closer = detailFade(footM, scales.x);
+      grain = 1.3 * furrow - 0.9;
+      if (closer > 0.0) {
+        at = r * scales + vertPos.yzx;
+        vec4 fine = gradNoiseDAt(floor(at), fract(at), 45u);
+        slope += (0.003 * closer) * fine.yzw * scales;
+        grain += 0.5 * closer * fine.x;
+      }
+      grain *= fade;
+      nT = normalize(nT - fade * (slope - nT * dot(slope, nT)));
     }
   } else {
     vec2 uvAt = sprayUv(int(treeCard.z + 0.5), treeCard.xy);
@@ -153,7 +168,7 @@ void main() {
   vec3 N = normalize(toWorld * nT);
 
   float tint = treeSelf.z;
-  vec3 bark = mix(vec3(0.085, 0.068, 0.054), vec3(0.15, 0.135, 0.115), tint) * (1.0 + 1.1 * grain);
+  vec3 bark = mix(vec3(0.085, 0.068, 0.054), vec3(0.15, 0.135, 0.115), tint) * max(1.0 + 0.8 * grain, 0.15);
   vec3 leaf = crownColor(plantColor, cone, bare, smoothstep(0.0, 0.5, tree.shed), tint);
   if (tree.kind == kTreeScrub) leaf = mix(leaf, dryColor * 0.32, 0.45);
   if (tree.kind == kTreeUmbrella) leaf = mix(leaf, dryColor * 0.3, 0.2);

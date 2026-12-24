@@ -18,7 +18,7 @@ const float kCrownDeep = 0.72;
 
 // The ground beneath a wood at `p`: a litter of leaves and needles over the share the crowns shade, mossy in places.
 vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, vec3 plant) {
-  float broad = groundNoiseValue(p, 2.6, radiusM, foot, 1741u) + 0.5 * groundNoiseValue(p, 0.5, radiusM, foot, 1742u);
+  float broad = groundNoiseValue(p, 2.6, radiusM, foot, 1741u) + 0.8 * groundNoiseValue(p, 0.5, radiusM, foot, 1742u);
   float fine = groundNoiseValue(p, 0.09, radiusM, foot, 1743u);
   vec3 litter = mix(vec3(0.1, 0.072, 0.045), vec3(0.075, 0.058, 0.042), w.conifer) * (1.0 + 0.45 * broad + 0.8 * fine);
   // This autumn's leaves lie on it.
@@ -36,7 +36,7 @@ vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, 
     vec3 axis = cos(turn) * e + sin(turn) * cross(up, e);
     vec2 d = vec2(dot(at, axis) / 0.52, dot(at, cross(up, axis)) / mix(0.2, 0.32, own.z));
     float leaf = smoothstep(1.15, 0.8, length(d) + 0.25 * d.x * d.x) * step(0.25, own.x);
-    vec3 shows = mix(vec3(0.62), mix(vec3(1.0, 0.95, 0.9), vec3(2.3, 1.95, 1.5), own.z * own.z), leaf);
+    vec3 shows = mix(vec3(0.76), mix(vec3(1.0, 0.95, 0.9), vec3(2.3, 1.95, 1.5), own.z * own.z), leaf);
     litter *= mix(vec3(1.0), shows, near * (1.0 - 0.6 * w.conifer));
   }
 #endif
@@ -133,8 +133,10 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
       float ahead = length(s.yzw - n * dot(s.yzw, n)) / mix(0.4, 0.56, shadeOwn.y);
       float dark = shadeOwn.x < held ? 1.0 - smoothstep(0.8, 1.15, ahead) : 0.0;
       vec3 top = crown * mix(0.75, 1.25, own.z) * mix(1.0, 0.45, r * r);
-      fine = mix(seen * (1.0 - 0.75 * dark), top * (1.0 - 0.3 * dark), dome);
-      fineShare = dome;
+      // A low eye sees the sides of the crowns behind between them, not the ground.
+      vec3 between = mix(seen * (1.0 - 0.75 * dark), crown * mix(0.75, 0.45, dark) * kCrownDeep, share);
+      fine = mix(between, top * (1.0 - 0.3 * dark), dome);
+      fineShare = max(dome, share);
       slope -= (1.0 - far) * dome * 1.5 * out0 / 0.5;
     }
 #endif

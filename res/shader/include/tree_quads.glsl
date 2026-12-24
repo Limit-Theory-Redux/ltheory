@@ -21,6 +21,7 @@ struct TreeQuad {
   float leaf;   // a spray's picture (4 on: a bough of them), -1 a branch
   float sky;    // the share of the sky it sees
   float chance; // its own chance (0..1)
+  float thick;  // a branch's radius there
 };
 
 vec4 treeBall(int kind) {
@@ -31,33 +32,37 @@ float treeHalfBreadth(int kind) {
   return texelFetch(treeShapes, ivec2(3 * kTreeMost + 1, 2 * kind), 0).x;
 }
 
-// Quad `k` of the tree of `kind` drawn with `count` of them, its corner `corner` (-1..1), seen from `toEye` (unit).
+// Quad `k` of the tree of `kind` drawn with `count` of them, its corner `corner` (-1..1), seen from
+// `viewer`: its place (w 1), or the way to it from afar (w 0).
 // Fewer than the tree has: its thickest branches, and as many of its sprays, larger by as much. False: none.
-bool treeQuad(int kind, int k, int count, vec2 corner, vec3 toEye, out TreeQuad q) {
+bool treeQuad(int kind, int k, int count, vec2 corner, vec4 viewer, out TreeQuad q) {
   vec4 ball = treeBall(kind);
   int branches = min(int(ball.y + 0.5), int(0.3 * float(count)));
   int sprays = min(int(ball.z + 0.5), count - branches);
   bool branch = k < branches;
   int n = branch ? k : k - branches;
-  q = TreeQuad(vec3(0.0), vec3(1.0, 0.0, 0.0), toEye, -1.0, 1.0, 0.0);
+  q = TreeQuad(vec3(0.0), vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), -1.0, 1.0, 0.0, 0.0);
   if (!branch && n >= sprays) return false;
   ivec2 at = ivec2(3 * n, 2 * kind + (branch ? 0 : 1));
   vec4 a = texelFetch(treeShapes, at, 0), b = texelFetch(treeShapes, at + ivec2(1, 0), 0);
   q.chance = fract(float(n) * 0.6180340);
   if (branch) {
     vec3 along = normalize(b.xyz - a.xyz + vec3(0.0, 1e-5, 0.0));
+    // Each end faces the eye from where it is, as the next piece's does there.
+    vec4 end = corner.y < 0.0 ? a : b;
+    vec3 toEye = normalize(viewer.xyz - viewer.w * end.xyz);
     q.across = normalize(cross(along, toEye) + 1e-4 * vec3(1.0, 0.0, 0.3));
     q.face = cross(q.across, along);
     q.face *= dot(q.face, toEye) < 0.0 ? -1.0 : 1.0;
-    float r = corner.y < 0.0 ? a.w : b.w;
-    q.at = (corner.y < 0.0 ? a.xyz - along * (0.4 * r) : b.xyz + along * (0.4 * r)) + q.across * (corner.x * r);
+    q.at = end.xyz + along * (0.4 * end.w * corner.y) + q.across * (corner.x * end.w);
+    q.thick = end.w;
     q.sky = 0.55;
     return true;
   }
   vec4 f = texelFetch(treeShapes, at + ivec2(2, 0), 0);
   float wider = sqrt(max(ball.z / float(max(sprays, 1)), 1.0));
   // One seen along its edge would show as a splinter.
-  float size = a.w * wider * smoothstep(0.05, 0.32, abs(dot(f.xyz, toEye)));
+  float size = a.w * wider * smoothstep(0.05, 0.32, abs(dot(f.xyz, normalize(viewer.xyz - viewer.w * a.xyz))));
   // A larger one shows a bough: as many more leaves, not larger ones.
   q.leaf = b.w + (wider > 1.2 ? 4.0 : 0.0);
   q.face = f.xyz;

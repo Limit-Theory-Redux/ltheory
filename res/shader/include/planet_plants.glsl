@@ -13,8 +13,9 @@
    - Warmth: trees where the season they grow in (days over 0.9 C) lasts over about three months and has a mean
      of 6.4 C (Paulsen and Korner 2014), low and scattered toward that line.
    - Rivers: a strip of trees along each, whatever the rain.
-   - Kinds: broadleaf trees; conifers where winters freeze hard; flat-topped trees over savanna; shrubs, most of them
-     where there is too little water for trees.
+   - Kinds: broadleaf trees; conifers where winters freeze hard or summers are short, half of them where a year's
+     days over 5 C add up to 900 degree-days (Dallmeyer et al. 2019, after BIOME4); flat-topped trees over savanna;
+     shrubs, most of them where there is too little water for trees.
 ---------------------------------------------------------------------------------- */
 
 #include planet_climate
@@ -70,12 +71,13 @@ float groundWater(PlanetClimate c) {
 Woods woodsAt(PlanetClimate c, float chance, float known, float steep, float damp) {
   if (c.warmest < kMelt + 3.0) return kNoWoods;
   float middle = 0.5 * (c.warmest + c.coldest) - kMelt, swing = 0.5 * (c.warmest - c.coldest);
-  float months = 0.0, grown = 0.0;
+  float months = 0.0, grown = 0.0, over5 = 0.0;
   for (int i = 0; i < 7; ++i) {
     float t = middle + swing * kYearTurn[i], share = i == 0 || i == 6 ? 1.0 : 2.0;
     float grows = share * smoothstep(-0.6, 2.4, t);
     months += grows;
     grown += grows * t;
+    over5 += share * max(t - 5.0, 0.0);
   }
   Woods w = kNoWoods;
   w.water = max(groundWater(c), 1.15 * damp);
@@ -92,7 +94,8 @@ Woods woodsAt(PlanetClimate c, float chance, float known, float steep, float dam
   // Trees hold to slopes up to some 40 degrees.
   float holds = 1.0 - smoothstep(0.65, 1.05, steep);
   w.trees = most * warm * holds * mix(open, closed, forest);
-  w.conifer = smoothstep(0.25, 0.75, cold + 0.2 * chance);
+  float brief = 1.0 - smoothstep(600.0, 1200.0, 30.4 * over5);
+  w.conifer = smoothstep(0.25, 0.75, max(cold, brief) + 0.2 * chance);
   w.umbrella = hot * (1.0 - forest);
   float tall = mix(mix(20.0, 30.0, hot), 18.0, w.conifer);
   w.height = mix(8.0, tall, forest) * mix(0.35, 1.0, warm);

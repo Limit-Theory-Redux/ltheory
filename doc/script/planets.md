@@ -461,8 +461,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     kilometres broad picks which, with a sharp edge. Past that it is forest.
   - *Warmth*: the tree line is where the days over 0.9 °C last about three months and have a mean of 6.4 °C
     (Paulsen and Körner 2014), its last trees low and scattered.
-  - *Kinds*: broadleaf trees, conifers where winters freeze hard, flat-topped trees over warm savanna, and shrubs,
-    most where it is too dry or too cold for trees. Broadleaf trees turn below 12 °C on the way into winter and
+  - *Kinds*: broadleaf trees, conifers where winters freeze hard or summers are short (fewer than some 900
+    degree-days over 5 °C, Dallmeyer et al. 2019), flat-topped trees over warm savanna, and shrubs, most where it is too dry or too cold for trees. Broadleaf trees turn below 12 °C on the way into winter and
     stand bare in it. Rivers have a strip of trees whatever the rain.
   - `TreeGrowth` grows one tree of each of eight kinds, the same on every machine. Its twigs grow toward points
     strewn through the crown's envelope until those are used up (space colonization, Runions et al. 2007), and a
