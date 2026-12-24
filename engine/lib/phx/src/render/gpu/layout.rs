@@ -7,21 +7,25 @@
 //! [`ShaderLayout`], and the executor rewrites them to `set`/`binding` form
 //! (see `WGPU_FIRST_TEXTURE_BINDING`).
 //!
-//! Fixed limits, identical for every shader:
+//! Fixed limits, identical for every shader, whose groups together hold at most
+//! [`MAX_UNITS`] samplers:
 //!
 //! | group | uniform blocks | samplers |
 //! |---|---|---|
 //! | 0 frame/view | 4 | 3 |
 //! | 1 material | 4 | 5 |
 //! | 2 draw | 4 | 2 |
-//! | 3 pass inputs | 4 | 6 |
+//! | 3 pass inputs | 4 | 7 |
 
 use std::collections::HashMap;
 
 pub const GROUP_COUNT: usize = 4;
-/// Number of samplers each group can declare. Sixteen in total, which is
-/// also what the shaders were written against (`MAX_TEXTURE_IMAGE_UNITS`).
-pub const GROUP_UNIT_COUNT: [u32; GROUP_COUNT] = [3, 5, 2, 6];
+/// Number of samplers each group can declare.
+pub const GROUP_UNIT_COUNT: [u32; GROUP_COUNT] = [3, 5, 2, 7];
+/// Number of samplers a program can declare over all its groups: what wgpu's
+/// default limits (`max_samplers_per_shader_stage`) and Metal allow a stage,
+/// as every group is visible to both stages.
+pub const MAX_UNITS: u32 = 16;
 /// Number of uniform blocks each group can declare.
 pub const BLOCKS_PER_GROUP: u32 = 4;
 
@@ -113,8 +117,9 @@ pub struct ShaderLayout {
 
 impl ShaderLayout {
     /// Merge stage layouts. Returns the layout plus any errors (a group
-    /// holding more blocks/samplers than its binding range, or one name
-    /// declared with two different groups or dimensions).
+    /// holding more blocks/samplers than its binding range, a program more than
+    /// `MAX_UNITS` samplers, or one name declared with two different groups or
+    /// dimensions).
     pub fn merge(stages: &[&StageLayout]) -> (ShaderLayout, Vec<String>) {
         let mut layout = ShaderLayout::default();
         let mut errors = Vec::new();
@@ -173,6 +178,12 @@ impl ShaderLayout {
                 });
                 texture_counts[g] += 1;
             }
+        }
+        let units: u32 = texture_counts.iter().sum();
+        if units > MAX_UNITS {
+            errors.push(format!(
+                "the groups declare {units} samplers together, more than {MAX_UNITS}"
+            ));
         }
         (layout, errors)
     }
@@ -565,7 +576,27 @@ mod tests {
         assert_eq!(wgpu_texture_binding(0), BLOCKS_PER_GROUP);
         assert_eq!(wgpu_sampler_binding(0), BLOCKS_PER_GROUP + 1);
         assert_eq!(wgpu_texture_binding(1), BLOCKS_PER_GROUP + 2);
-        assert_eq!(GROUP_UNIT_COUNT.iter().sum::<u32>(), 16);
+    }
+
+    #[test]
+    fn merge_reports_more_samplers_than_a_stage_holds() {
+        let stage = |counts: [u32; GROUP_COUNT]| {
+            let mut textures = Vec::new();
+            for (g, n) in counts.iter().enumerate() {
+                for k in 0..*n {
+                    textures.push((format!("t{g}_{k}"), g as u8, TexDim::D2));
+                }
+            }
+            StageLayout {
+                textures,
+                ..Default::default()
+            }
+        };
+        let (_, errors) = ShaderLayout::merge(&[&stage([2, 5, 2, 7])]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let (_, errors) = ShaderLayout::merge(&[&stage(GROUP_UNIT_COUNT)]);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("17 samplers together"), "{errors:?}");
     }
 
     #[test]

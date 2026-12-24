@@ -55,6 +55,8 @@ layout(std140) uniform MaterialParams {
   float drained;     // 1 with a drainage map (`PlanetChannelMap`): its lakes and rivers in its surface map's w
   vec4 weatherTurn;  // how far its weather's layers have turned: the first's cosine and sine, the second's
   float eyeGroundM;  // the terrain's height under the eye (metres over its sea), which its haze lies over
+  float beds;        // how far its bare rock shows its beds (0..1; include/ground_marks)
+  float pebbles;     // the share of its bare plains pebbles pave (0..1)
   // Its sky's light on its level ground (gen/planet_sky_light, `PlanetMaterials`) at five heights of its star:
   // rgb the light, w the sine of the star's elevation, rising from the first to the last; all 0 until made.
   vec4 skyLight0;

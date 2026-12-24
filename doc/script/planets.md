@@ -92,6 +92,7 @@ its temperature.
 | `lowlands` | continents worn to low plains (Terran, Ocean 1; Rocky 1, below 250 K 0.3; Desert 0.4; others 0) |
 | `bands`, `storms` | a giant's belts, and its storms |
 | `rocks`, `rocksRough` | the share of its ground under loose rocks, on open plains and on its roughest ground |
+| `beds`, `pebbles` | how far its bare rock shows its beds, and the share of its bare plains pebbles pave |
 | `rainy`, `dusty`, `misty` | how often it rains, blows dust and lies under mist, against the usual (1) |
 | `plants` | how much of its ground plants cover where it is warm and wet enough (Terran, Ocean: 1) |
 
@@ -384,9 +385,34 @@ Within a few hundred metres, the ground's own material takes over from the far b
   soil elsewhere. Their edges are broken up by noise tens of metres across, so the ground is patchy rather
   than banded.
 - **Detail.** Octaves from 40 m down to a centimetre give each layer its colour variation and its own
-  slope (cracked rock, clods, a tangle of plants, sand ripples). Each octave fades out where a pixel
-  covers it. The lattice wraps every 65536 cells exactly, so the noise holds its precision at any
-  frequency.
+  slope (cracked rock, clods, a tangle of plants, sand ripples). Rock is about as steep in each octave, near 9
+  degrees: measured ground's slopes hardly fall with scale (Hurst exponents of 0.5 to 0.95, the Moon's near 0.9 from
+  metres to hundreds of metres). Each octave fades out where a pixel covers it. The lattice wraps
+  every 65536 cells exactly, so the noise holds its precision at any frequency.
+- **Marks.** Over its layers the ground bears what its world does to it (`include/ground_marks`), at the sizes such
+  marks have, each where its cause is. So worlds differ by their wind, water, frost, heat and impacts rather than by a
+  list of types.
+  - *Loose sand* (sand seas, sheets blown between them, shores): ripples 13 cm apart across the wind. In thin air a
+    second kind lies over them, about 3 m apart, as on Mars (Lapotre et al. 2016); in thick air larger ones of coarse
+    grain, in patches.
+  - *Steep rock*: its beds, by its height, hard ones paler and standing out over soft ones. `beds` sets how clearly: a
+    desert's sandstone all of it, a shattered airless crust hardly.
+  - *Dry plains*: pebbles, a desert's pavement of them (its stones cover over 65% of such ground: Wood et al. 2005).
+    `pebbles` sets the share.
+  - *Dried lakes*: salt in polygons 1.7 m across with raised rims (Lasser et al. 2023), mud cracked every 14 cm toward
+    their shores.
+  - *Ground frozen for good* (a yearly mean under about -4 °C, on a world with water): polygons 12 m across, troughs
+    over their wedges of ice.
+  - *Airless ground*: craters from 160 m down to under a metre, each doubling of size covering about 3% of the ground
+    (the Moon's maria 1.1 to 6.5%, from the counts in Minton et al. 2019), most of them old, shallow and soft. Under
+    thin air there are fewer.
+  - *A lava world's crust*: cooling cracks 2.6 m apart, and ropes in the lobes that wrinkled as they flowed.
+  - *Ice under wind*: blue ice, scoured bare in patches (albedo 0.56 to snow's 0.8), and rippled.
+
+  Cracks and pebbles come from a second baked volume (`GroundNoise.cells`, `gen/ground_cells`): a tiling field of cells,
+  each texel the distance to its cell's border and the place from its centre. One filtered read gives a seam's width and
+  the slope of the bank beside it, or a pebble's round top. Each mark fades out with the pixel's footprint, and what its
+  world has no cause for costs a branch.
 - **Snow** has a depth, the same for the ground, the rocks and the grass (`snowPack`, include/planet_climate).
   - On a world with a climate and seas it is a year's account, month by month: what falls below about 1 °C, less 3 mm
     of water a day for each degree over freezing (Shea et al. 2009), the days swinging 2.3 K about their month's mean.

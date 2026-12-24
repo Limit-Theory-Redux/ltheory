@@ -126,6 +126,19 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
     self.bodies[#self.bodies + 1] = body
 end
 
+---Gives back a body's terrain and the entity that draws it.
+---@param body table
+local function letGo(body)
+    body.terrain:release()
+    if body.drawer:isValid() then Registry:destroyEntity(body.drawer) end
+end
+
+---Lets go of every body (the scene they are in ends).
+function PlanetTerrainSystem:clear()
+    for _, body in ipairs(self.bodies) do letGo(body) end
+    self.bodies, self.skies = {}, {}
+end
+
 ---The terrain of `planet`, if it has one (tests, tools).
 ---@param planet Entity
 ---@return PlanetTerrain|nil
@@ -198,8 +211,7 @@ function PlanetTerrainSystem:onPreRender(data)
     for i = #bodies, 1, -1 do
         local body = bodies[i]
         if not body.planet:isValid() then
-            body.terrain:release()
-            if body.drawer:isValid() then Registry:destroyEntity(body.drawer) end
+            letGo(body)
             table.remove(bodies, i)
         else
             if body.weatherAt ~= now and body.weather:any() then

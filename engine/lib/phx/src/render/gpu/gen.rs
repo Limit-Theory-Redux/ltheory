@@ -12,7 +12,7 @@
 //!
 //! followed by its own parameters, which `GenDesc:params` fills from the
 //! `shader:blockType('Params')` cdata (the face members stay zero there). Its
-//! samplers are pass inputs (group 3, up to six, `GenDesc:input`).
+//! samplers are pass inputs (group 3, up to seven, `GenDesc:input`).
 
 use std::sync::Arc;
 
