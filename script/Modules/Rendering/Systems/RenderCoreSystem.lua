@@ -425,7 +425,9 @@ function RenderCoreSystem:initializeBuffers()
     -- or every reallocation keeps its set alive.
     for _, spec in pairs(self.passes or {}) do spec.descs = {} end
     for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
-    self.streaks = nil -- made again at the new size (`streakLevels`)
+    for _, blur in ipairs(self.bloomRounds or {}) do self.passDescCache[blur] = nil end
+    -- Made again at the new size (`streakLevels`, `bloomBlurs`)
+    self.streaks, self.bloomRounds = nil, nil
 
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
@@ -1294,7 +1296,7 @@ end
 ---@param fragName string
 ---@param fill fun(p: ffi.cdata*)|nil
 ---@param extra TexView|nil
-function RenderCoreSystem:applyFilter(fragName, fill, extra)
+function RenderCoreSystem:applyFilter(fragName, fill, extra, extra2, extra3)
     local shader = Cache.Shader('fullscreen_ndc', 'filter/' .. fragName)
     local level = self.level or 0
     local target = self.buffers[Enums.BufferName.buffer1]
@@ -1302,7 +1304,10 @@ function RenderCoreSystem:applyFilter(fragName, fill, extra)
 
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     local src = self.buffers[Enums.BufferName.buffer0]:mipView(level)
-    if extra then
+    if extra3 then
+        pass:setInputs(src, Samplers.LinearClamp, extra, Samplers.LinearClamp,
+            extra2, Samplers.LinearClamp, extra3, Samplers.LinearClamp)
+    elseif extra then
         pass:setInputs(src, Samplers.LinearClamp, extra, Samplers.LinearClamp)
     else
         pass:setInputs(src, Samplers.LinearClamp)
@@ -2399,6 +2404,18 @@ function RenderCoreSystem:godRays()
     pass:finish()
 end
 
+---The bloom's three blurs, each round's kept for the composite, at the downsampled size.
+---@return Tex2D[]
+function RenderCoreSystem:bloomBlurs()
+    local blurs = self.bloomRounds
+    if blurs and blurs.x == self.dsResX and blurs.y == self.dsResY then return blurs end
+    blurs = { x = self.dsResX, y = self.dsResY }
+    local w, h = math.max(1, math.floor(self.dsResX)), math.max(1, math.floor(self.dsResY))
+    for i = 1, 3 do blurs[i] = Tex2D.Create(w, h, TexFormat.RGBA16F) end
+    self.bloomRounds = blurs
+    return blurs
+end
+
 function RenderCoreSystem:bloom(radius)
     if not self.postSettings.bloom.enable then return end
 
@@ -2418,23 +2435,23 @@ function RenderCoreSystem:bloom(radius)
         pass:finish()
     end
 
-    -- Each round blurs the last round's blur again (wider each time) and composites it: the glow added
-    -- three times over three widths falls off with a long, soft tail
+    -- Each round blurs the last round's blur again (wider each time), and the composite adds the three one
+    -- after the other: the glow over three widths falls off with a long, soft tail
     local settings = self.postSettings.bloom
     local tint = settings.glowTint
     local photo = self.photoFx.active and self.photoFx or nil
     local glow = photo and photo.glow or settings.glow
+    local blurs = self:bloomBlurs()
     for i = 1, 3 do
-        self:blur(B, A, 1, 0, radius, width)
-        self:blur(A, B, 0, 1, radius, width)
-
-        self:applyFilter('bloomcomposite', function(p)
-            p.spread = settings.spread
-            p.haze = settings.haze
-            p.glow = glow / 3
-            p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
-        end, A:mipView(0))
+        self:blur(B, i == 1 and A or blurs[i - 1], 1, 0, radius, width)
+        self:blur(blurs[i], B, 0, 1, radius, width)
     end
+    self:applyFilter('bloomcomposite', function(p)
+        p.spread = settings.spread
+        p.haze = settings.haze
+        p.glow = glow / 3
+        p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
+    end, blurs[1]:mipView(0), blurs[2]:mipView(0), blurs[3]:mipView(0))
 end
 
 -- The narrowest level of the streak's chain (texels across): its light spread over the whole frame.
