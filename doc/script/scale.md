@@ -30,7 +30,8 @@ the work planned from it.
    frame budget (`FrameScheduler`) or on workers (`TaskQueue`). Performance is judged by the
    frame-time spread (95th and 99th percentiles, hitches), not by averages. The Lua garbage collector
    never runs by itself: `GcPacer` steps it once a frame, within a share of the frame's time that has an
-   upper limit however much garbage a load left. Code that steps it elsewhere uses `GC.Step`, which stops
+   upper limit however much garbage a load left. Only a game that keeps allocating more than that share
+   collects gets a larger one, so that the heap stays bounded, and the log says so. Code that steps it elsewhere uses `GC.Step`, which stops
    it again before anything allocates.
 
 ## One system live, the galaxy in numbers

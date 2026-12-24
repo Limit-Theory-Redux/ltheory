@@ -9,8 +9,11 @@
 -- - A cycle starts early enough to end before that. How early follows from the rate the game allocates at and
 --   from what the last cycle cost.
 -- - A slice is what the cycle needs to end in time, and at most a share of the frame (`SHARE`). The share grows
---   for a heap past its goal, up to `SHARE_MAX` and no further: a load's garbage takes longer to go, rather than
---   whole frames.
+--   for a heap past its goal, up to `SHARE_MAX`: a load's garbage takes longer to go, rather than whole frames.
+-- - Only a game that goes on allocating faster than that share collects gets more, as much as it takes to keep up
+--   (`keepUpMs`): the heap has to stay bounded.
+-- - A cycle starts at least every `WAIT_MAX` seconds. The meshes and textures behind dropped Lua objects are freed by
+--   a cycle too, and the heap hardly shows them.
 --
 -- The marking half of a cycle ends in one step that can't be split: it goes again through every table written
 -- since the marking began. So marking takes its full share of each frame; sweeping can take as long as it likes.
@@ -26,12 +29,19 @@ local MARGIN, MARGIN_LEAST, MARGIN_MIN_KB, MARGIN_MAX_KB = 1.5, 0.5, 32 * 1024, 
 local SLICE_MIN, SLICE_PLAN = 0.5, 4
 -- A slice's share of the frame's other work: usually, and at most (`OVER_MAX` margins past the goal).
 local SHARE, SHARE_MAX, OVER_MAX = 0.15, 0.35, 4
+-- What keeping up may take of a frame, times its other work, and how much more than the steady need it is given.
+local KEEP_UP_MAX, KEEP_UP_SPARE = 2, 1.5
+-- Seconds without a cycle.
+local WAIT_MAX = 20
 -- A long frame (a load's) gets no more than this many ms to take a share of.
 local FRAME_MAX = 100
 -- What a step is asked for (KB; it does about twice that of marking or sweeping).
 local CHUNK_KB = 8
--- How fast the allocation rate follows what a frame allocates. A rise counts at once in part.
+-- How fast the allocation rates follow what a frame allocates.
 local RATE_FOLLOW = 0.1
+-- The most a frame adds to the steady rate: this much (KB) over twice the rate. A single frame that allocates a load's
+-- worth hardly moves it.
+local STEADY_STEP_KB = 4096
 
 ---@param inUseKB number
 ---@return number
@@ -57,8 +67,12 @@ local GcPacer = Class("GcPacer", function(self, clock)
     self.marginKB = MARGIN_MIN_KB
     -- KB allocated a frame, smoothed
     self.rateKB = 0
-    -- What a cycle costs (ms): the last one's
-    self.workMs = 40
+    -- The same without single large frames: what goes on being allocated
+    self.steadyKB = 0
+    -- What a cycle costs (ms): the last one's, and that for each KB it went through
+    self.workMs, self.msPerKB = 40, 0.0006
+    self.cycleAt = nil
+    self.warned = false
     self.lastKB = nil
     self.lastEnd = nil
     -- The cycle that runs, and the last slice (ms)
@@ -74,16 +88,28 @@ end)
 function GcPacer:sliceMax(frameMs, heapKB)
     local over = math.max(0, heapKB - self.goalKB) / self.marginKB
     local share = SHARE + (SHARE_MAX - SHARE) * math.min(1, over / OVER_MAX)
-    return math.max(SLICE_MIN, math.min(frameMs, FRAME_MAX) * share)
+    frameMs = math.min(frameMs, FRAME_MAX)
+    local most = math.max(SLICE_MIN, frameMs * share)
+    if over == 0 then return most end
+    local keepUpMs = math.min(self.steadyKB * self.msPerKB * KEEP_UP_SPARE, frameMs * KEEP_UP_MAX)
+    if keepUpMs > frameMs * SHARE_MAX and not self.warned then
+        self.warned = true
+        Log.Warn("GC: %.1f MB of garbage a frame is more than its share of the frames collects; it takes up to "
+            .. "%.0f ms a frame to keep up (heap %.0f MB)", self.steadyKB / 1024, keepUpMs, heapKB / 1024)
+    end
+    return math.max(most, keepUpMs)
 end
 
 ---Starts a cycle, whatever the heap is at: after a load, whose garbage is all there at once.
 function GcPacer:begin()
     if self.running then return end
-    self.running = true
+    self.running, self.cycleAt = true, self.clock()
     setProbe()
     -- `newKB`: allocated since the marking ended
-    self.cycle = { newKB = 0, startKB = collectgarbage("count"), ms = 0, frames = 0, worstSlice = 0, worstStep = 0, sweeping = false }
+    self.cycle = {
+        startKB = collectgarbage("count"), newKB = 0, ms = 0, frames = 0,
+        worstSlice = 0, worstStep = 0, sweeping = false,
+    }
 end
 
 ---The collector's share of this frame; call it once a frame, at a point where nothing else is running.
@@ -93,11 +119,13 @@ function GcPacer:frame()
     local frameMs = self.lastEnd and (now - self.lastEnd) * 1000 or 0
     local grewKB = math.max(0, heapKB - (self.lastKB or heapKB))
     self.rateKB = self.rateKB + (grewKB - self.rateKB) * RATE_FOLLOW
+    local steadyKB = math.min(grewKB, self.steadyKB * 2 + STEADY_STEP_KB)
+    self.steadyKB = self.steadyKB + (steadyKB - self.steadyKB) * RATE_FOLLOW
     self.sliceMs = 0
 
     if not self.running then
         local planned = self.workMs / math.max(SLICE_MIN, math.min(SLICE_PLAN, frameMs * SHARE))
-        if heapKB + self.rateKB * planned >= self.goalKB then self:begin() end
+        if heapKB + self.rateKB * planned >= self.goalKB or now - self.cycleAt >= WAIT_MAX then self:begin() end
     end
     if self.running and self.cycle.sweeping then self.cycle.newKB = self.cycle.newKB + grewKB end
     if self.running then self:slice(now, frameMs, heapKB) end
@@ -142,10 +170,12 @@ function GcPacer:finish()
     local c, heapKB = self.cycle, collectgarbage("count")
     self.running, self.cycle = false, nil
     self.passes = self.passes + 1
-    self.workMs = c.ms
+    -- (what was allocated while it swept is the next cycle's work)
+    self.workMs, self.msPerKB = c.ms, c.ms / math.max(1, c.startKB)
     local goal, inUseKB = self.goalKB, math.max(0, heapKB - c.newKB)
     self.marginKB = marginFor(inUseKB)
     self.goalKB = inUseKB + self.marginKB
+    if heapKB < self.goalKB then self.warned = false end
     if LOG then
         Log.Info("GC cycle: %.0f -> %.0f MB (goal %.0f, next %.0f), %.0f ms (marking %.0f) in %d frames, "
             .. "slice up to %.1f ms, step up to %.1f ms, %.0f KB a frame", c.startKB / 1024, heapKB / 1024, goal / 1024,
