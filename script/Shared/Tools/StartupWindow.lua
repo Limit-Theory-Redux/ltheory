@@ -1,34 +1,37 @@
--- Keeps the window hidden while the app starts, so that it shows with a picture in it. The first frames
--- make pipelines and textures and take long; a few of them are drawn before the window shows.
+-- Tells when an app has started: its first frames make pipelines and textures and take long, so it counts
+-- as ready once a few of them are drawn. An app can keep its window hidden until then, so that it shows
+-- with a picture in it.
 
 local StartupWindow = {}
 
--- The frames drawn before the window shows. More than the renderer keeps in flight, so the first ones have
--- reached the screen.
+-- Logged once by every app; the launcher waits for it before it closes its splash. The launcher also looks
+-- for this text in `States/App/LTheoryRedux.lua`, to know whether the game logs it at all.
+local READY_LINE = "LTR_LAUNCHER_READY"
+
+-- The frames drawn before a held window shows. More than the renderer keeps in flight, so the first ones
+-- have reached the screen.
 local HIDDEN_FRAMES = 10
 -- ..and those after it until the app counts as ready: a change to fullscreen is through by then.
 local SETTLE_FRAMES = 5
 
----@type string|nil the line logged once the app is ready; nil when nothing is held
-local readyLine
+local held = false
 local frames = 0
 
 ---Hides the window until the app has drawn its first frames. For an app's `onInit`.
----@param line string logged once the window shows
-function StartupWindow.hold(line)
-    readyLine, frames = line, 0
+function StartupWindow.hold()
+    held = true
     Window:setHeld(true)
 end
 
 ---Counts a frame; call once a frame.
 function StartupWindow.frame()
-    if not readyLine then return end
+    if frames >= HIDDEN_FRAMES + SETTLE_FRAMES then return end
     frames = frames + 1
-    if frames == HIDDEN_FRAMES then Window:setHeld(false) end
-    if frames == HIDDEN_FRAMES + SETTLE_FRAMES then
-        Log.Info("%s", readyLine)
-        readyLine = nil
+    if held and frames == HIDDEN_FRAMES then
+        held = false
+        Window:setHeld(false)
     end
+    if frames == HIDDEN_FRAMES + SETTLE_FRAMES then Log.Info("%s", READY_LINE) end
 end
 
 return StartupWindow

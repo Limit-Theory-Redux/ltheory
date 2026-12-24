@@ -206,9 +206,9 @@ function LimitTheoryRedux:onInit()
     -- Presentation: borderless fullscreen with VSync off, unless user.ini says
     -- otherwise (exclusive mode forces a mode switch that lowers frame rates).
     UserSettings.useGameDisplayDefaults()
-    -- The window shows once the menu (or the loading screen) is drawn; the launcher reads this line and
-    -- then closes its splash.
-    StartupWindow.hold("LTR_LAUNCHER_READY")
+    -- The window shows once the menu (or the loading screen) is drawn. Soon after, StartupWindow logs
+    -- LTR_LAUNCHER_READY; the launcher waits for that line only if it finds its text in this file.
+    StartupWindow.hold()
     -- Before user.ini: init lists the soundtracks that its menuTheme is matched
     -- against. The tracks get the saved volumes in loadMusic below.
     MusicPlayer:init()
