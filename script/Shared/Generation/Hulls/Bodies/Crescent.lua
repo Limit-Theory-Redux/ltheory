@@ -9,6 +9,33 @@ local HEX, SLAB, Z, smooth, row, plates, dock, mounts, tower = Parts.HEX, Parts.
     Parts.row, Parts.plates, Parts.dock, Parts.mounts, Parts.tower
 local cos, sin, pi = math.cos, math.sin, math.pi
 
+---Talons in pairs along the arc, one over the plane it lies in and one under it, each bent in over what it holds
+---to a point: longest at its middle.
+local function talons(body, d, at, girth)
+    for i = 1, d.talons do
+        local t = d.talons == 1 and 0.5 or 0.14 + 0.72 * (i - 1) / (d.talons - 1)
+        local a, m = at(t)
+        local w = girth(t)
+        local c, s = cos(a), sin(a)
+        local reach, high = d.talonIn * (0.7 + 0.3 * m), d.talonHigh * (0.75 + 0.25 * m)
+        for _, q in ipairs({ -1, 1 }) do
+            -- A quarter of an ellipse: out of the arc's flank along z, then in toward the middle.
+            body.skin:beam(function(u)
+                local b = u * pi * 0.56
+                local r, z = d.radius - reach * (1 - cos(b)), q * (w * d.flat * 0.5 + high * sin(b))
+                local tr, tz = -reach * sin(b), q * high * cos(b)
+                local l = math.sqrt(tr * tr + tz * tz)
+                -- Its thickness is across the way it bends in: the normal of its curve in the plane of the arc's ray.
+                local nr, nz = tz / l, -tr / l
+                local k = (1 - u) ^ 0.7 * 0.92 + 0.08
+                return { o = { r * c, r * s - d.shift, z }, x = { -s, c, 0 }, y = { nr * c, nr * s, nz },
+                    w = w * 0.5 * k, h = w * 0.36 * k }
+            end, 0, 1, HEX, { plates(body, 100), { row(1, "plate", { tone = body.main, length = 90 }),
+                row(0.4, "line", { tone = Fitted.Window }) }, plates(body, 100) }, { k = 28, cap = true })
+        end
+    end
+end
+
 return function(body)
     local skin, d, main = body.skin, body.d, body.main
     local half, R = d.arc / 2, d.radius
@@ -50,33 +77,38 @@ return function(body)
             skin:bar({ r * cos(a), r * sin(a) - d.shift, 0 }, { R * cos(a), R * sin(a) - d.shift, 0 }, 0.007)
         end
     end
-    -- Its command tower, reaching both ways, and lesser ones down either side.
     local g = d.girth * d.flat
     local ty = R - d.shift
     -- Behind the ring round the tower, its trunk reaching in under it.
     body.plantAt = { o = { 0, ty + math.max(d.girth * 0.7, d.girth * 0.42 + 0.11), 0 }, d = { 0, 1, 0 } }
-    tower(body, 0, ty, g * 0.6, g + d.tower, d.girth * 0.42, d.girth * 0.3, d.slim)
-    skin:needle({ 0, ty, g + d.tower - 0.01 }, { 0, ty, g + d.tower + 0.22 }, 0.004)
-    for i = 1, d.lesser do
-        for _, q in ipairs({ -1, 1 }) do
-            local t = 0.5 + q * 0.11 * i
-            local a = at(t)
-            local w = girth(t)
-            tower(body, R * cos(a), R * sin(a) - d.shift, w * d.flat * 0.6, w * d.flat + d.tower * 0.5 ^ i, w * 0.26,
-                w * 0.2, 0.6)
+    local claw = (d.talons or 0) > 0
+    if claw then
+        talons(body, d, at, girth)
+    else
+        -- Its command tower, reaching both ways, and lesser ones down either side.
+        tower(body, 0, ty, g * 0.6, g + d.tower, d.girth * 0.42, d.girth * 0.3, d.slim)
+        skin:needle({ 0, ty, g + d.tower - 0.01 }, { 0, ty, g + d.tower + 0.22 }, 0.004)
+        for i = 1, d.lesser do
+            for _, q in ipairs({ -1, 1 }) do
+                local t = 0.5 + q * 0.11 * i
+                local a = at(t)
+                local w = girth(t)
+                tower(body, R * cos(a), R * sin(a) - d.shift, w * d.flat * 0.6, w * d.flat + d.tower * 0.5 ^ i, w * 0.26,
+                    w * 0.2, 0.6)
+            end
         end
+        tower(body, 0, ty, -g * 0.6, -g - d.tower * d.keel, d.girth * 0.36, d.girth * 0.26, d.slim)
+        -- Quarters turning round the tower, over the lesser ones, a sensor and dishes down its back.
+        local rise, wide = g + d.tower * 0.62, d.girth * 0.42
+        Movers.collar(body, { 0, ty, rise }, Z, wide + 0.075, 0.02, 0.016, 4, wide * 0.5)
     end
-    tower(body, 0, ty, -g * 0.6, -g - d.tower * d.keel, d.girth * 0.36, d.girth * 0.26, d.slim)
-    -- Quarters turning round the tower, over the lesser ones, a sensor and dishes down its back.
-    local rise, wide = g + d.tower * 0.62, d.girth * 0.42
-    Movers.collar(body, { 0, ty, rise }, Z, wide + 0.075, 0.02, 0.016, 4, wide * 0.5)
     for i = 1, body.move.dishes do
         local t = 0.5 + (i % 2 == 0 and 1 or -1) * (0.05 + 0.045 * i)
         local a = at(t)
         Movers.dish(body, { R * cos(a), R * sin(a) - d.shift, girth(t) * d.flat * 0.9 }, Z, { cos(a), sin(a), 0 },
             i % 2 * 2 - 1)
     end
-    Movers.sensor(body, { 0, ty, -g - d.tower * d.keel + 0.01 }, { 0, 0, -1 }, 0.03)
+    if not claw then Movers.sensor(body, { 0, ty, -g - d.tower * d.keel + 0.01 }, { 0, 0, -1 }, 0.03) end
     -- Berths on the horns' outer sides and in the harbour.
     for i = 1, d.berths do
         for _, q in ipairs({ -1, 1 }) do

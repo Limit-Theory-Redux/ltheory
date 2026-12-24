@@ -147,7 +147,7 @@ function bodyOf(p, rng, use, size, known)
     local far = radiusM * rules.detail
     local hull = { family = family, seed = known and known.seed or rng:get31(), size = size,
         along = rules.lengths[family] or "z",
-        params = { kind = "Outpost", form = p.form, radiusM = { far, far } } }
+        params = { kind = "Outpost", form = p.form, radiusM = { far, far }, own = rules.own[family] } }
     local function build(builder, coarse)
         local _, docks = StationBodies:build(builder, hull.seed, hull.params, 1 / radiusM, MOUTH, family, coarse)
         return docks

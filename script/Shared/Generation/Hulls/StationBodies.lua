@@ -170,6 +170,12 @@ function StationBodies:build(builder, seed, params, metre, mouth, family, coarse
     family = self:familyOf(seed, params.kind, params.form, family)
     -- A form's own rules for the family, over everyone's.
     local settings = RuleEvaluator.evaluateAll(rng, bodies.families[family], (bodies.forms[params.form] or {})[family])
+    -- What it has only here (an asteroid base's hull), on a stream of its own.
+    if params.own then
+        local more = RNG.Create(seed + 40127)
+        for _ = 1, 3 do more:getUniform() end
+        for name, value in pairs(RuleEvaluator.evaluateAll(more, params.own)) do settings[name] = value end
+    end
     local language = Languages[params.form] or Languages.industrial
     local rough = max(0, min(1, 1 - language.finish + (rng:getUniform() * 2 - 1) * (rules.finish.spread or 0)))
     local bays = {}

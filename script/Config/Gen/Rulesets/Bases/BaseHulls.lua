@@ -10,6 +10,7 @@ local function weighted(values)
     return { type = Rule.Weighted, values = list }
 end
 
+local function fixed(value) return { type = Rule.Fixed, value = value } end
 local function range(min, max) return { type = Rule.Range, min = min, max = max } end
 local function count(min, max) return { type = Rule.Count, min = min, max = max } end
 
@@ -61,6 +62,14 @@ return {
     families = {
         crystalline = { ends = { Druse = 1 } },
         organic = { round = { Crescent = 1 } },
+    },
+    -- What a body has only here, over its family's settings: a crescent that holds a rock has `talons` that reach over
+    -- it from either side of the arc (pairs of them, how far in and how high) in place of its towers.
+    own = {
+        Crescent = {
+            talons = count(4, 7), talonIn = range(0.3, 0.42), talonHigh = range(0.3, 0.46), inner = fixed(0),
+            girth = range(0.14, 0.2),
+        },
     },
     -- Which of a body's axes is its length.
     lengths = { Spindle = "z", Monolith = "z", Druse = "z", Saucer = "z", Bloom = "y", Stack = "y", Spine = "y",
