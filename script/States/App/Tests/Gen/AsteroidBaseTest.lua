@@ -252,6 +252,7 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, outside, tally)
     Log.Info("GenAsteroidBaseTest: %s: %s cave, %d works, %d sockets, %d berths, %s", name, tostring(f.cave),
         #base.modules, #base.sockets, #base.berths, d1)
     self.keep = { base, again }
+    collectgarbage("collect") -- the base before it: fifty bases' worth would fill the memory
 end
 
 ---Every kind of entrance in every form, open and shut.
