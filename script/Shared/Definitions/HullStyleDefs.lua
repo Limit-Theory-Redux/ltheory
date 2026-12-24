@@ -390,6 +390,16 @@ local independent = "Industrial"
 ---@class HullStyleDefs
 local HullStyleDefs = { styles = HullStyles, ruleset = ShipRulesets.StandardShips, bigKinds = BIG_KINDS }
 
+---Feature rules merged in order, each set over those before it; a set may be nil (a style or kind with no
+---rules of its own), and the ones after it still apply.
+local function mergedRules(...)
+    local features = {}
+    for i = 1, select('#', ...) do
+        for k, v in pairs(select(i, ...) or {}) do features[k] = v end
+    end
+    return features
+end
+
 ---The big working ships' kinds, in a fixed order (the gallery's rows).
 HullStyleDefs.BIG_KIND_ORDER = BIG_KIND_ORDER
 
@@ -429,7 +439,7 @@ end
 
 ---The generation of a station kind (a `StationEconomyDefs` key) in a style, or nil for the old station
 ---generator: the style's station generator with the kind, its material and the feature rules (the
----ruleset's, then its `stations` rules: stations are crewed and lit).
+---ruleset's, then its `stations` rules: stations are crewed and lit; then its kind's, `stationKinds`).
 ---@param style HullStyle
 ---@param kindName string
 ---@return table|nil {id, params, material, features}
@@ -444,10 +454,8 @@ function HullStyleDefs.stationGenerationOf(style, kindName)
         params.kind = kindName
         for k, v in pairs(HullStyleDefs.stationEconomyParams(kindName)) do params[k] = v end
         local ruleset = HullStyleDefs.ruleset
-        local features = {}
-        for _, rules in ipairs({ ruleset.features, ruleset.styles and ruleset.styles[style.name], ruleset.stations }) do
-            for k, v in pairs(rules or {}) do features[k] = v end
-        end
+        local features = mergedRules(ruleset.features, ruleset.styles and ruleset.styles[style.name],
+            ruleset.stations, ruleset.stationKinds and ruleset.stationKinds[kindName])
         generation = { id = stations.id, params = params, material = style.material, features = features,
             detailScale = stations.detailScale or STATION_DETAIL_SCALE, station = true, style = style.name }
         style.stationGenerations[kindName] = generation
@@ -472,10 +480,8 @@ function HullStyleDefs.gateGenerationOf(style, size, state)
         for k, v in pairs(gates.params or {}) do params[k] = v end
         params.size, params.state = size, state
         local ruleset = HullStyleDefs.ruleset
-        local features = {}
-        for _, rules in ipairs({ ruleset.features, ruleset.styles and ruleset.styles[style.name], ruleset.stations }) do
-            for k, v in pairs(rules or {}) do features[k] = v end
-        end
+        local features = mergedRules(ruleset.features, ruleset.styles and ruleset.styles[style.name],
+            ruleset.stations)
         -- A derelict's lights are out, and it is worn.
         if state == "derelict" then
             features.litShare = { type = Enums.Gen.Rule.Fixed, value = 0 }
@@ -504,11 +510,8 @@ function HullStyleDefs.generationOf(style, kindName)
         for k, v in pairs(kind.material or {}) do material[k] = v end
         -- The ruleset's feature rules: its defaults, the style's over them, the kind's over both.
         local ruleset = HullStyleDefs.ruleset
-        local features = {}
-        for _, rules in ipairs({ ruleset.features, ruleset.styles and ruleset.styles[style.name],
-            ruleset.kinds and ruleset.kinds[kindName] }) do
-            for k, v in pairs(rules or {}) do features[k] = v end
-        end
+        local features = mergedRules(ruleset.features, ruleset.styles and ruleset.styles[style.name],
+            ruleset.kinds and ruleset.kinds[kindName])
         -- Its drives' plume (`EngineExhaustSystem`): the kind's own, else the style's.
         local plumes = style.plumes or {}
         -- A big working ship's layout rules (`layouts`): the kind's, its style's (`styleLayouts`) laid over

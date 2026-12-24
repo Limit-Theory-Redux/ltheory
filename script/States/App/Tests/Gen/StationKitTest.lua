@@ -2,7 +2,10 @@
 -- x every station kind x three seeds is built and hashed (the mesh's vertex positions, normals and
 -- indices, the moving parts' meshes, and the sockets, ports, exhausts and parts' records) to a digest
 -- that is compared with the golden table below; and each kit piece builds alone with a footprint. A
--- change to how stations look takes new digests (the dump below).
+-- change to how stations look takes new digests (the dump below). Stations vary: a station grown from a
+-- grammar keeps its shape apart from the same kind's other seeds in each form (their silhouettes'
+-- overlap, `VARIETY`), the forms build each design apart, and a style's paint, plates and wear spread
+-- over its seeds and kinds (`HullMaterials`' features).
 --
 --   LTHEORY_STATION_KIT_DUMP=<path>   write the digests as a Lua table to <path> (and the full
 --                                     precision values to <path>.full) instead of comparing them
@@ -12,6 +15,8 @@ local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGener
 local StationKit = require('Shared.Generation.Hulls.StationKit')
 local MeshDigest = require('Shared.Tools.MeshDigest')
 local HullStyleDefs = require('Shared.Definitions.HullStyleDefs')
+local HullMaterials = require('Shared.Helpers.HullMaterials')
+local Rulesets = require('Config.Gen.Rulesets')
 
 ---@class StationKitTest: Application
 local StationKitTest = Subclass('StationKitTest', Application)
@@ -24,31 +29,35 @@ local SEEDS = { 11, 4242, 987654 }
 local PARTS = { greebles = 60, plates = 40 }
 
 local DUMP = os.getenv('LTHEORY_STATION_KIT_DUMP')
+-- Variety: more seeds for the stations grown from grammars; how far apart their silhouettes stay at least
+-- (1 minus the overlap of their filled cells), on average over a kind's seeds in a form and for its two
+-- nearest; the cells across a silhouette.
+local VARIETY = { seeds = { 11, 4242, 987654, 31337, 271828 }, mean = 0.22, nearest = 0.05, cells = 24 }
 
 -- The golden digests, by `form/kind/seed`.
 local GOLDEN = {
     ["industrial/Outpost/11"] = "49852479b38c1952",
     ["industrial/Outpost/4242"] = "9fa9fe13ba952940",
     ["industrial/Outpost/987654"] = "2eeeb8176a872a6e",
-    ["industrial/Colony/11"] = "1dfa7e82dcd91999",
-    ["industrial/Colony/4242"] = "7bfccbad172f459a",
-    ["industrial/Colony/987654"] = "d5f39250b48505bf",
+    ["industrial/Colony/11"] = "952768d8f36c9b41",
+    ["industrial/Colony/4242"] = "d2e5daf1bb5a3eac",
+    ["industrial/Colony/987654"] = "9aefe47bb10507ca",
     ["industrial/Den/11"] = "cebed0f7506cdb66",
     ["industrial/Den/4242"] = "61ad94f9a8dc1534",
     ["industrial/Den/987654"] = "3ca0455b35585d04",
-    ["industrial/PowerPlant/11"] = "7ee7410d0fe797d2",
-    ["industrial/PowerPlant/4242"] = "7b43e186632efaab",
-    ["industrial/PowerPlant/987654"] = "ce0380c7e6d03d6e",
-    ["industrial/Refinery/11"] = "6bd6830ff5e9e008",
+    ["industrial/PowerPlant/11"] = "3702902439d25741",
+    ["industrial/PowerPlant/4242"] = "cb76f9865a6d238d",
+    ["industrial/PowerPlant/987654"] = "338c81a99861d684",
+    ["industrial/Refinery/11"] = "66f41c35a26f7394",
     ["industrial/Refinery/4242"] = "a4bf033fd87aacf4",
     ["industrial/Refinery/987654"] = "9a94d07ee9743967",
-    ["industrial/OreWorks/11"] = "a4cdf45658269861",
+    ["industrial/OreWorks/11"] = "631958bd72a67030",
     ["industrial/OreWorks/4242"] = "b22ea705296ec0e4",
     ["industrial/OreWorks/987654"] = "c91a40ed4248049c",
     ["industrial/Foundry/11"] = "d30bc0796ce3735c",
     ["industrial/Foundry/4242"] = "cc1fe87ffe90c074",
     ["industrial/Foundry/987654"] = "17ff2ec9b13d1b64",
-    ["industrial/Fabricator/11"] = "953e6d8f68060924",
+    ["industrial/Fabricator/11"] = "f157770c9b8fcdc9",
     ["industrial/Fabricator/4242"] = "6f7cbf5bbc86d7d2",
     ["industrial/Fabricator/987654"] = "fee46c55e17cfe76",
     ["industrial/PartsFactory/11"] = "73b2846ffdb41c9e",
@@ -60,25 +69,25 @@ local GOLDEN = {
     ["crystalline/Outpost/11"] = "d0640c448d8a0961",
     ["crystalline/Outpost/4242"] = "ed6b1b11282b94c0",
     ["crystalline/Outpost/987654"] = "bd6ec0d260c83b7f",
-    ["crystalline/Colony/11"] = "b1c6af25b0390a76",
-    ["crystalline/Colony/4242"] = "2c1ef5d16ececd4e",
-    ["crystalline/Colony/987654"] = "f257860891cef0b9",
+    ["crystalline/Colony/11"] = "9a11236d489f53a6",
+    ["crystalline/Colony/4242"] = "db1a715e6f563331",
+    ["crystalline/Colony/987654"] = "d01769dc98674503",
     ["crystalline/Den/11"] = "c6166774d0e51b1b",
     ["crystalline/Den/4242"] = "a7058b68b134bb95",
     ["crystalline/Den/987654"] = "4fbfb37286546ec5",
-    ["crystalline/PowerPlant/11"] = "0d2949e593b90f04",
-    ["crystalline/PowerPlant/4242"] = "d2751cfcf7eb08dd",
-    ["crystalline/PowerPlant/987654"] = "db884633d443532e",
-    ["crystalline/Refinery/11"] = "ca54629c4ca3bbb9",
+    ["crystalline/PowerPlant/11"] = "8c4a45e8f88d0701",
+    ["crystalline/PowerPlant/4242"] = "5945b8948ebfb2a9",
+    ["crystalline/PowerPlant/987654"] = "13c64fb4a4b1df53",
+    ["crystalline/Refinery/11"] = "1df81969f563a8cc",
     ["crystalline/Refinery/4242"] = "9f5bb60bd4e6f484",
     ["crystalline/Refinery/987654"] = "57d23b92dce507c5",
-    ["crystalline/OreWorks/11"] = "18f11253eb6af2be",
+    ["crystalline/OreWorks/11"] = "b8f8bcbee194b537",
     ["crystalline/OreWorks/4242"] = "fbeeaf2c11a05a55",
     ["crystalline/OreWorks/987654"] = "13b6a94a820d5717",
     ["crystalline/Foundry/11"] = "929286bd9fc9d180",
     ["crystalline/Foundry/4242"] = "873c6e99f0107258",
     ["crystalline/Foundry/987654"] = "7545ff42a0fee12f",
-    ["crystalline/Fabricator/11"] = "1772f6582f41b1a7",
+    ["crystalline/Fabricator/11"] = "9f317834449bd0c3",
     ["crystalline/Fabricator/4242"] = "eadae439393aedca",
     ["crystalline/Fabricator/987654"] = "ce16770afced5157",
     ["crystalline/PartsFactory/11"] = "0be82e9cb414d9b9",
@@ -90,25 +99,25 @@ local GOLDEN = {
     ["organic/Outpost/11"] = "c92cebe49c2cbd09",
     ["organic/Outpost/4242"] = "28415adadfb68a25",
     ["organic/Outpost/987654"] = "d28533f2db7790d7",
-    ["organic/Colony/11"] = "c88a1aac66215d9d",
-    ["organic/Colony/4242"] = "a0038567b2c69af6",
-    ["organic/Colony/987654"] = "80d2883e32657231",
+    ["organic/Colony/11"] = "29e151d08ab75cdf",
+    ["organic/Colony/4242"] = "115f9fd01a1fe677",
+    ["organic/Colony/987654"] = "5e34ec803a5e466b",
     ["organic/Den/11"] = "891042189ed6654f",
     ["organic/Den/4242"] = "1de66e82ad4dcbb9",
     ["organic/Den/987654"] = "2f00f2555fc662c4",
-    ["organic/PowerPlant/11"] = "651fcefd673bdd28",
-    ["organic/PowerPlant/4242"] = "d4c485a298bead81",
-    ["organic/PowerPlant/987654"] = "4a9d87480242dca1",
-    ["organic/Refinery/11"] = "e61452e87f20f919",
+    ["organic/PowerPlant/11"] = "eac638e096e87455",
+    ["organic/PowerPlant/4242"] = "42618cc700db547a",
+    ["organic/PowerPlant/987654"] = "ca82faf30c677414",
+    ["organic/Refinery/11"] = "56986a20b52fe247",
     ["organic/Refinery/4242"] = "94c8b86fc6f8a2ae",
     ["organic/Refinery/987654"] = "0593da831cbf2320",
-    ["organic/OreWorks/11"] = "a22d878ffbaf4624",
+    ["organic/OreWorks/11"] = "2c01566ccd757581",
     ["organic/OreWorks/4242"] = "044f6b4f35e124cc",
     ["organic/OreWorks/987654"] = "de5ba49ebd19a389",
     ["organic/Foundry/11"] = "de75e5bac837b189",
     ["organic/Foundry/4242"] = "d169c21c8addf6cf",
     ["organic/Foundry/987654"] = "99b7ac1e19ade9e5",
-    ["organic/Fabricator/11"] = "965146be155f5855",
+    ["organic/Fabricator/11"] = "2e6ad033adcc00be",
     ["organic/Fabricator/4242"] = "590f94e5ab8edfb6",
     ["organic/Fabricator/987654"] = "a9ed73fa67e52d9f",
     ["organic/PartsFactory/11"] = "01195192a56a35d1",
@@ -120,25 +129,25 @@ local GOLDEN = {
     ["ancient/Outpost/11"] = "0ba3690dcb4a8fc2",
     ["ancient/Outpost/4242"] = "7ad5b2dd367fa6c6",
     ["ancient/Outpost/987654"] = "ec748fd64694365b",
-    ["ancient/Colony/11"] = "3b505cdacc9987f5",
-    ["ancient/Colony/4242"] = "24de2ff0618afb9b",
-    ["ancient/Colony/987654"] = "bbcec93c0d18c371",
+    ["ancient/Colony/11"] = "4d2b08dac1d81ec3",
+    ["ancient/Colony/4242"] = "f5f38d3584f8e866",
+    ["ancient/Colony/987654"] = "4bdcf4f1e67d0018",
     ["ancient/Den/11"] = "618768d317b4dffc",
     ["ancient/Den/4242"] = "92fdc78eede4bf0f",
     ["ancient/Den/987654"] = "18d1605e0ad7af59",
-    ["ancient/PowerPlant/11"] = "b54fcb82c70af49f",
-    ["ancient/PowerPlant/4242"] = "fcac4d6d84fb327a",
-    ["ancient/PowerPlant/987654"] = "2fe2920365d11d20",
-    ["ancient/Refinery/11"] = "88632d6717f33940",
+    ["ancient/PowerPlant/11"] = "538ba9f306e0dff6",
+    ["ancient/PowerPlant/4242"] = "16fb4d8344e7c39c",
+    ["ancient/PowerPlant/987654"] = "c9ce1c1e401b8cd5",
+    ["ancient/Refinery/11"] = "a5a64f6a8deb04f1",
     ["ancient/Refinery/4242"] = "05d3349264fdd367",
     ["ancient/Refinery/987654"] = "b178a6cf9f5b9e64",
-    ["ancient/OreWorks/11"] = "594836751db03958",
+    ["ancient/OreWorks/11"] = "e0c27ae441b83723",
     ["ancient/OreWorks/4242"] = "306f5c00753d8829",
     ["ancient/OreWorks/987654"] = "eca882db285cfaa0",
     ["ancient/Foundry/11"] = "9dde1fb9fe5c9278",
     ["ancient/Foundry/4242"] = "987856d33e6e89a2",
     ["ancient/Foundry/987654"] = "1d3c70891161f0ba",
-    ["ancient/Fabricator/11"] = "1fc117fe713d14e7",
+    ["ancient/Fabricator/11"] = "82be47e59cbc3100",
     ["ancient/Fabricator/4242"] = "82fd3d7de2a65b60",
     ["ancient/Fabricator/987654"] = "bbec6a2f8fbf65ca",
     ["ancient/PartsFactory/11"] = "442e7a7d0eff36e6",
@@ -186,6 +195,8 @@ function StationKitTest:checkGoldens()
                 local result = build(form, kind, seed)
                 built = built + 1
                 local digest = digestOfStation(result)
+                self.digests = self.digests or {}
+                self.digests[key] = digest
                 if DUMP then
                     dump[#dump + 1] = string.format("    [\"%s\"] = \"%s\",", key, digest)
                     full:write("== ", key, "\n", table.concat(stationLines(result, FULL), "\n"), "\n")
@@ -324,12 +335,119 @@ function StationKitTest:checkPieces()
     end
 end
 
+---A station's silhouettes, down its axis (x, y) and across it (x, z), as sets of filled cells: each vertex
+---marks its cell, the views scaled to the station's largest extent and centred on its bounds.
+local function silhouette(mesh)
+    local n = mesh:getVertexCount()
+    local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+    for i = 0, n - 1 do
+        local v = mesh:getVertex(i)
+        lo[1], hi[1] = math.min(lo[1], v.px), math.max(hi[1], v.px)
+        lo[2], hi[2] = math.min(lo[2], v.py), math.max(hi[2], v.py)
+        lo[3], hi[3] = math.min(lo[3], v.pz), math.max(hi[3], v.pz)
+    end
+    local size = math.max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3], 1e-9)
+    local c = VARIETY.cells
+    local cells = {}
+    local function cell(view, a, b, k1, k2)
+        local i = math.floor(((a - (lo[k1] + hi[k1]) / 2) / size + 0.5) * (c - 1e-6))
+        local j = math.floor(((b - (lo[k2] + hi[k2]) / 2) / size + 0.5) * (c - 1e-6))
+        cells[view * c * c + i * c + j] = true
+    end
+    for i = 0, n - 1 do
+        local v = mesh:getVertex(i)
+        cell(0, v.px, v.py, 1, 2)
+        cell(1, v.px, v.pz, 1, 3)
+    end
+    return cells
+end
+
+---How far apart two silhouettes are: 1 minus the share of their filled cells they share (0 the same).
+local function apart(a, b)
+    local both, either = 0, 0
+    for k in pairs(a) do
+        either = either + 1
+        if b[k] then both = both + 1 end
+    end
+    for k in pairs(b) do if not a[k] then either = either + 1 end end
+    return either == 0 and 0 or 1 - both / either
+end
+
+---Stations vary by seed and by style: shapes, then paint, plates and wear.
+function StationKitTest:checkVariety()
+    local grown = Rulesets.Stations.Standard.grammar
+    self:checkPaint()
+    for _, kind in ipairs(KINDS) do
+        if grown[kind] then
+            for _, form in ipairs(FORMS) do
+                local shapes = {}
+                for _, seed in ipairs(VARIETY.seeds) do
+                    shapes[#shapes + 1] = silhouette(build(form, kind, seed).mesh)
+                end
+                local sum, count, nearest = 0, 0, math.huge
+                for i = 1, #shapes do
+                    for j = i + 1, #shapes do
+                        local d = apart(shapes[i], shapes[j])
+                        sum, count, nearest = sum + d, count + 1, math.min(nearest, d)
+                    end
+                end
+                local mean = sum / count
+                collectgarbage("collect") -- its meshes: forty stations' worth would pile up
+                self:check(mean >= VARIETY.mean and nearest >= VARIETY.nearest,
+                    "%s/%s: %d seeds' silhouettes %.2f apart on average, the nearest two %.2f", form, kind,
+                    #shapes, mean, nearest)
+            end
+        end
+        -- Each design built apart in every form.
+        for _, seed in ipairs(SEEDS) do
+            local seen, distinct = {}, 0
+            for _, form in ipairs(FORMS) do
+                local d = self.digests[string.format("%s/%s/%d", form, kind, seed)]
+                if d and not seen[d] then seen[d], distinct = true, distinct + 1 end
+            end
+            self:check(distinct == #FORMS, "%s/%d: %d forms build %d different designs", kind, seed, #FORMS,
+                distinct)
+        end
+    end
+end
+
+---A style's paint, plates and wear spread over its seeds, and heavy works are grimier than colonies.
+function StationKitTest:checkPaint()
+    local style = HullStyleDefs.styles.Industrial
+    local function features(kind, seed)
+        return HullMaterials.featuresOf(seed, HullStyleDefs.stationGenerationOf(style, kind).features)
+    end
+    local function spread(kind, name)
+        local lo, hi, sum = math.huge, -math.huge, 0
+        for seed = 1, 16 do
+            local v = features(kind, seed * 7919)[name] or 0
+            lo, hi, sum = math.min(lo, v), math.max(hi, v), sum + v
+        end
+        return hi - lo, sum / 16
+    end
+    for _, q in ipairs({ { "tone", 0.12 }, { "warmth", 0.04 }, { "plateScale", 0.25 } }) do
+        local width = spread("Fabricator", q[1])
+        self:check(width >= q[2], "a style's stations spread in %s over 16 seeds: %.2f (at least %.2f)", q[1],
+            width, q[2])
+    end
+    -- Industrial has no rules of its own in the ruleset's `styles`: the station rules still reach it.
+    self:check(features("Fabricator", 1).windows == true, "a style with no rules of its own: its stations "
+        .. "still take the station rules (windows on)")
+    local _, works = spread("OreWorks", "weathering")
+    local _, colony = spread("Colony", "weathering")
+    self:check(works > colony + 0.15, "ore works are grimier than colonies: weathering %.2f against %.2f", works,
+        colony)
+end
+
 function StationKitTest:onInput(data)
     Application.onInput(self, data)
     self.frame = self.frame + 1
     if self.frame == 3 then
         self:checkGoldens()
-        if not DUMP then self:checkPieces() end
+        if not DUMP then
+            self:checkPieces()
+            self:checkVariety()
+        end
         Log.Info("StationKitTest: %d checks passed, %d failed", self.passed, self.failed)
         self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
     end
