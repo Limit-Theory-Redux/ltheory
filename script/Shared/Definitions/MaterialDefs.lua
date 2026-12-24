@@ -64,11 +64,11 @@ MaterialType {
 ---@class Materials
 ---@field AsteroidScan MaterialType
 -- The scan look over an `AsteroidProc` rock, drawn on its mesh (`RockScanLayer` writes it from the rock's own
--- material). Per draw: drawUser[0].x as the rock's, y how far the look has come over it, 0..1.
+-- material); as the rock, from both sides: some of its stones' faces are turned inward. Per draw: drawUser[0].x as the rock's, y how far the look has come over it, 0..1.
 MaterialType {
     name     = "AsteroidScan",
     shader   = { "wvp", "material/asteroid_scan" },
-    state    = { blend = BlendMode.Alpha, cull = CullFace.Back },
+    state    = { blend = BlendMode.Alpha },
     textures = {
         texNoise = { sampler = Samplers.LinearMipRepeat },
         texVeins = { sampler = Samplers.LinearClamp },

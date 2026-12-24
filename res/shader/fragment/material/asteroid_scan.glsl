@@ -60,17 +60,26 @@ void main() {
   float foot = max(max(length(px), length(py)), 1e-7);
   uint salt = uint(max(sA.y, 0.0) * 64.0) * 16u + 40u;
   float deep = asVeinLight(vertPos, n, view, veinXform, max(0.009, 1.5 * foot), salt);
-  // The ground it shines through keeps its relief: bright stone lets more through, hollows less
+  // The ground it shines through keeps its relief: bright stone lets more through, hollows less, and stones
+  // lying on it show by their sides
   float tone = clamp(lum(s.albedo) / max(lum(surfB.rgb) * surfB.w, 1e-3), 0.45, 1.6);
   float facing = clamp(dot(s.n, view), 0.0, 1.0);
-  deep *= tone * mix(0.55, 1.0, facing) * mix(0.6, 1.0, ao);
-  float light = 0.42 * deep + 0.75 * s.ore * mix(0.6, 1.0, facing);
+  float relief = mix(0.25, 1.0, facing * facing) * mix(0.45, 1.0, ao);
+  deep *= tone * relief;
+  // The ore in the ground: brightest in the seams, the specks strewn beside them fainter the farther off, each
+  // with the grain it is seen with
+  float off = asVeinOff(vertPos, veinXform);
+  float near = mix(0.22, 1.0, exp(-off * off / (0.022 * 0.022)));
+  float grain = clamp(1.3 * lum(s.albedo) / max(lum(oreA.rgb), 1e-3), 0.3, 1.25);
+  float shows = 0.8 * s.ore * near * grain * relief;
 
   float share = asScanShare(dir, scanSpots, int(scan.x), scan.y);
-  light *= mix(scan.z, 1.0, share * share);
+  float gain = mix(scan.z, 1.0, share * share);
   // The front itself, a breath of light in the ore it passes
-  light *= 1.0 + 2.4 * cover * (1.0 - cover);
+  gain *= 1.0 + 2.4 * cover * (1.0 - cover);
+  // Light from further in comes through the stone deeper in colour
+  vec3 light = (look.rgb * look.rgb * (0.42 * deep) + look.rgb * shows) * gain;
 
   float hide = look.w * cover;
-  outColor = vec4(look.rgb * light * cover / max(hide, 1e-3), hide);
+  outColor = vec4(light * cover / max(hide, 1e-3), hide);
 }
