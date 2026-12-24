@@ -5,5 +5,4 @@
 
 void main() {
   outColor = drawUser[0];
-  FRAGMENT_CORRECT_DEPTH;
 }

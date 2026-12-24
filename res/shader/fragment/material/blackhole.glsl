@@ -202,5 +202,4 @@ void main() {
   float a = max(1.0 - through + behind, 0.5 * min(max3(light.r, light.g, light.b), 1.0));
   if (a < 1e-3) discard;
   outColor = vec4((light + behind * sky) / a, a);
-  FRAGMENT_CORRECT_DEPTH;
 }

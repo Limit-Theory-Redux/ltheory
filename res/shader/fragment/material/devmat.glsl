@@ -35,8 +35,6 @@ void main() {
   c = max(c, vec3(0.0, 0.0, 0.0));
   c *= uv.x * uv.x;
 
-  FRAGMENT_CORRECT_DEPTH;
-
   setAlbedo(linear(c));
   setAlpha(1.0);
   setDepth();

@@ -32,5 +32,4 @@ void main() {
   // Too thin to show them, the strands and motes are a glow round the core.
   c += color * exp(-pow2(b.s * 2.2)) * 0.5 * (1.0 - b.detail);
   outColor = vec4(c * (alpha * b.light * vFog), 0.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

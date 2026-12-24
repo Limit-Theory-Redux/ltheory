@@ -441,6 +441,44 @@ function PlanetMaterials.starGas(matGas, look, volume, noise)
     matGas:commit()
 end
 
+local ffi = require("ffi")
+local bit = require("bit")
+local seedBits = ffi.new("union { float f; int32_t i; }")
+
+-- 32 bit integers multiplied as the shader does, wrapped round
+local function imul(a, b)
+    return tonumber(ffi.cast("int32_t", ffi.cast("int64_t", a) * b))
+end
+
+-- include/planet_ring's ringHash
+local function ringHash(x)
+    x = imul(bit.bxor(x, bit.rshift(x, 16)), 0x7feb352d)
+    x = imul(bit.bxor(x, bit.rshift(x, 15)), 0x846ca68b)
+    return bit.bxor(x, bit.rshift(x, 16))
+end
+
+--- Where a ring's main division and narrow gaps lie, the numbers include/planet_ring draws from the seed
+--- (`ringDivisionAt`, `ringGapAt`): the planet takes its ring's shadow from the same ones.
+---@param p { ringDivision: Vec4f, ringGaps: number[] } the ring's material parameters
+---@param seed number the ring's seed as its shaders have it
+function PlanetMaterials.ringLayout(p, seed)
+    seedBits.f = seed
+    local bits = seedBits.i
+    local function random(index, channel)
+        local h = ringHash(bit.bxor(bits, ringHash(bit.tobit(index * 8 + channel + 0x9e3779b9))))
+        return bit.rshift(h, 8) / 16777216
+    end
+    p.ringDivision = Vec4f(0.52 + 0.22 * random(0, 3), 0.012 + 0.014 * random(0, 4),
+        random(0, 5) - 0.5, 0.92 + 0.02 * random(0, 6))
+    for i = 0, 9 do
+        local at = i * 4
+        p.ringGaps[at] = 0.08 + 0.82 * random(i + 1, 0)
+        p.ringGaps[at + 1] = 0.001 + 0.004 * random(i + 1, 1)
+        p.ringGaps[at + 2] = 0.5 + 0.48 * random(i + 1, 2)
+        p.ringGaps[at + 3] = 0
+    end
+end
+
 --- The procedural band of a planetary ring.
 ---@param matRing Material a `PlanetRing` instance
 ---@param innerRadius number
@@ -461,6 +499,7 @@ function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetRad
     -- Up close the band is a volume this thick
     p.thickness = optics and optics.thickness or (outerRadius - innerRadius) * 0.04
     p.seed = ringSeedFloat(seed)
+    PlanetMaterials.ringLayout(p, p.seed)
     matRing:commit()
 end
 

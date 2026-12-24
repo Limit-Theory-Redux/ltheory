@@ -57,5 +57,4 @@ void main() {
   float flash = (0.65 + 0.75 * exp(-struck * 5.0)) * (0.8 + 0.2 * latticeValue(ivec3(strike, 7, 7), 43u));
   vec3 c = glowHot(color, 0.9) * (bolt * 2.4 + forks * 1.5) + color * glow * 0.45;
   outColor = vec4(c * (alpha * flash * b.light * vFog), 0.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

@@ -157,7 +157,6 @@ void main() {
     c = muzzleFlash(style - STYLE_MUZZLE, t, off / vBack.w, dot(g.off, vSide.xyz) / vBack.w, r, p, vSince, vSide.w);
     float rim = saturate((1.2 - s) * 2.5);
     outColor = vec4(c * (max(rim * ahead, edge) * vLook.w * vFog), 0.0);
-    FRAGMENT_CORRECT_DEPTH;
     return;
   }
   if (vSide.w < DETAIL_PIXELS) {
@@ -248,5 +247,4 @@ void main() {
 
   c = c * edge + streak * strip;
   outColor = vec4(c * vLook.w * vFog, 0.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

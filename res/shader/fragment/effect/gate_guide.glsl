@@ -39,5 +39,4 @@ void main() {
   float k = uv.x * (0.35 + 1.4 * band) * scan * soft * ends * eyeFade * strength;
   vec3 c = color * k * 0.6;
   outColor = vec4(applyFogLight(c, pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

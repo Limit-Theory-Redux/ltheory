@@ -20,5 +20,4 @@ void main() {
   c += exp(-24.0 * d * d) * vec3(1.0, 0.5, 0.1);
 
   outColor = vec4(c, 1.0);
-  gl_FragDepth = 1.0;
 }

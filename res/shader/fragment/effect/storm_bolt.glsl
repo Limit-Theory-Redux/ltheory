@@ -24,5 +24,4 @@ void main() {
   float light = shine * brightness * (channel + glow);
   vec3 c = boltColor * min(light * light, 3.0) + litColor * min(light, 0.5);
   outColor = vec4(applyFogLight(c, pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

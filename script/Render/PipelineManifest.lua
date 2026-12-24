@@ -6,6 +6,8 @@
 -- own runs drew (`res/pipelines.txt`, the user's file of a run through the game copied there), so
 -- a first run is warm too; the user's file adds what it has learned since.
 
+local Pipelines = require("Render.Pipelines")
+
 local PipelineManifest = {}
 
 -- The state fields kept (`Pipelines.get`'s), in their order on a line.
@@ -67,7 +69,7 @@ end
 
 ---Reads the list in `file` into `list` (each new kind once); with `own`, its lines are the user's
 ---(written back by `saveIfDue`), else the shipped list's. A line whose shaders this build lacks (one
----another build learned) is dropped, and is not written back.
+---another build learned) or that tests the scene's depth another way is dropped, and is not written back.
 local function read(file, list, own)
     local f = io.open(file, "r")
     if not f then return end
@@ -76,11 +78,13 @@ local function read(file, list, own)
         for part in line:gmatch("[^\t]+") do parts[#parts + 1] = part end
         if #parts == 3 + #FIELDS and not known[line]
             and hasShader("vertex", parts[2]) and hasShader("fragment", parts[3]) then
-            known[line] = true
-            if own then lines[#lines + 1] = line end
             local state = {}
             for i, field in ipairs(FIELDS) do state[field] = decode(parts[3 + i]) end
-            list[#list + 1] = { where = parts[1], vs = parts[2], fs = parts[3], state = state }
+            if not state.depthTest or state.depthFunc == Pipelines.SceneDepthFunc then
+                known[line] = true
+                if own then lines[#lines + 1] = line end
+                list[#list + 1] = { where = parts[1], vs = parts[2], fs = parts[3], state = state }
+            end
         end
     end
     f:close()

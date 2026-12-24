@@ -319,5 +319,4 @@ void main() {
   a = max(a, clamp(max(col.r, max(col.g, col.b)) * 0.02, 0.0, 0.01));
   if (a < 1e-4) discard;
   outColor = vec4(col / a, a);
-  FRAGMENT_CORRECT_DEPTH;
 }
