@@ -9,6 +9,8 @@
 --   LTHEORY_LAYER_SHOTS   a folder: a screenshot of each mode
 local Scenarios = require('Config.Scenarios')
 local Game = require('States.App.LTheoryRedux')
+local BandOre = require('Modules.Map.Modes.BandOre')
+local DiscoveryDefs = require('Shared.Definitions.DiscoveryDefs')
 
 ---@class SystemLayersTest: LimitTheoryRedux
 local SystemLayersTest = Subclass("SystemLayersTest", Game)
@@ -64,6 +66,26 @@ local function tally(map)
     return rings, lanes, byKey
 end
 
+---The Resources mode's belts and rings: in stretches of their ores once surveyed, grey before.
+function SystemLayersTest:checkBands(map, mode, lanes, byKey)
+    local bands, unsurveyed, others = 0, 0, 0
+    for _, o in ipairs(map.orbits) do
+        if o.kind == "belt" and #BandOre.arcsOf(o.entity) > 0 then bands = bands + 1 end
+    end
+    Log.Info("SystemLayersTest: Resources: %d belts and rings with ore", bands)
+    if bands == 0 then return end
+    self:check(lanes >= bands * 12 and not byKey.Unsurveyed, "Resources: every belt's ore shows (%d stretches, %d belts)",
+        lanes, bands)
+    local levels = {}
+    for _, e in ipairs(map.entries) do levels[e], e.knownLevel = e.knownLevel or false, DiscoveryDefs.Level.Located end
+    mode.lanes(map, function(m)
+        if m.key == "Unsurveyed" then unsurveyed = unsurveyed + 1 else others = others + 1 end
+    end)
+    for e, level in pairs(levels) do e.knownLevel = level or nil end
+    self:check(unsurveyed == lanes and others == 0, "Resources: an unsurveyed belt doesn't tell its ore (%d of %d)",
+        others, lanes)
+end
+
 ---Checks the mode shown now: its legend and panel lines build, and what it is about shows.
 function SystemLayersTest:checkMode(map)
     local mode = map.modes[map.mode]
@@ -89,6 +111,7 @@ function SystemLayersTest:checkMode(map)
     elseif name == "Resources" then
         self:check(fields > 0 and rings >= fields, "Resources: every ore field is ringed (%d rings, %d fields)", rings, fields)
         self:check(#legend > 0 and legend[1].count ~= nil, "Resources: the legend lists the ores with what is left")
+        self:checkBands(map, mode, lanes, byKey)
     elseif name == "Economy" then
         self:check(lanes + rings > 0, "Economy: a working ship's job shows (%d lanes, %d rings)", lanes, rings)
         self:check(#legend > 0, "Economy: the legend lists the ships by job")
