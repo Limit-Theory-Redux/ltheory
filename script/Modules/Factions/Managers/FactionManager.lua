@@ -239,11 +239,12 @@ function FactionManager:enlist(entity)
     if battery then battery.team = team end
 end
 
----Enlists every ship and station an owner has.
+---Enlists every ship and station an owner has; a warehouse is no target.
 ---@param owner Entity
 function FactionManager:enlistAll(owner)
+    local Warehouse = require("Modules.Player.Components").Warehouse
     for entity, ownership in Registry:view(Economy.Ownership) do
-        if ownership:getOwner() == owner.id then FactionManager:enlist(entity) end
+        if ownership:getOwner() == owner.id and not entity:get(Warehouse) then FactionManager:enlist(entity) end
     end
 end
 

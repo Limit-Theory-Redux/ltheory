@@ -191,7 +191,7 @@ impl TextSelection {
         }
 
         if input.is_pressed(Button::KeyboardLeft) {
-            return self.on_kb_left(input);
+            return self.on_kb_left(input, text);
         }
 
         if input.is_pressed(Button::KeyboardRight) {
@@ -234,14 +234,14 @@ impl TextSelection {
         }
     }
 
-    fn on_kb_left(&mut self, input: &Input) -> bool {
+    fn on_kb_left(&mut self, input: &Input, text: &str) -> bool {
         let cursor_position = self.cursor_position();
         if cursor_position > 0 {
             if input.is_keyboard_shift_down() {
-                self.set_end(cursor_position - 1);
+                self.set_end(prev_char_pos(text, cursor_position));
             } else {
                 let pos = match &self {
-                    TextSelection::Cursor(pos) => *pos - 1,
+                    TextSelection::Cursor(pos) => prev_char_pos(text, *pos),
                     TextSelection::Selection(range) => {
                         if range.start < range.end {
                             range.start
@@ -262,10 +262,10 @@ impl TextSelection {
         let cursor_position = self.cursor_position();
         if cursor_position < text.len() {
             if input.is_keyboard_shift_down() {
-                self.set_end(cursor_position + 1);
+                self.set_end(next_char_pos(text, cursor_position));
             } else {
                 let pos = match &self {
-                    TextSelection::Cursor(pos) => *pos + 1,
+                    TextSelection::Cursor(pos) => next_char_pos(text, *pos),
                     TextSelection::Selection(range) => {
                         if range.start < range.end {
                             range.end
@@ -290,7 +290,7 @@ impl TextSelection {
             let offset = self.end() - line_end;
             let pos = line_start + offset.min(line_end - line_start);
 
-            if pos == line_end { pos - 1 } else { pos }
+            char_pos(text, if pos == line_end { pos - 1 } else { pos })
         } else {
             0
         };
@@ -311,7 +311,7 @@ impl TextSelection {
             let offset = self.end() - cur_line_start;
             let pos = line_start + offset.min(line_end - line_start);
 
-            if pos == line_end { pos - 1 } else { pos }
+            char_pos(text, if pos == line_end { pos - 1 } else { pos })
         } else {
             text.len()
         };
@@ -362,37 +362,131 @@ impl TextSelection {
     }
 }
 
+/// The position between two characters at `pos`, or the nearest one before it: a character can be
+/// several bytes long, and the text can't be cut inside one.
+pub(super) fn char_pos(text: &str, pos: usize) -> usize {
+    (0..=pos.min(text.len()))
+        .rev()
+        .find(|&i| text.is_char_boundary(i))
+        .unwrap_or(0)
+}
+
+/// The position of the character before `pos`.
+pub(super) fn prev_char_pos(text: &str, pos: usize) -> usize {
+    char_pos(text, pos.saturating_sub(1))
+}
+
+/// The position after the character at `pos`.
+pub(super) fn next_char_pos(text: &str, pos: usize) -> usize {
+    let next = text.get(pos..).and_then(|rest| rest.chars().next());
+    next.map_or(text.len(), |c| pos + c.len_utf8())
+}
+
 /// Search for the index of the previous character in the text
 /// that is in the `chars` list, starting at the position `pos`.
 /// Can be used for example for searching the end of the previous line or start of the word.
 fn find_prev_char_pos(text: &str, pos: usize, chars: &[char]) -> usize {
     text[..pos]
-        .chars()
+        .char_indices()
         .rev()
-        .enumerate()
-        .find_map(|(i, c)| {
-            if chars.contains(&c) {
-                Some(pos - i)
-            } else {
-                None
-            }
-        })
-        .unwrap_or(0)
+        .find(|(_, c)| chars.contains(c))
+        .map_or(0, |(i, c)| i + c.len_utf8())
 }
 
 /// Search for the index of the next character in the text
 /// that is in the `chars` list, starting at the position `pos`.
 /// Can be used for example for searching the end of the current line or end of the word.
 fn find_next_char_pos(text: &str, pos: usize, chars: &[char]) -> usize {
-    text.chars()
-        .skip(pos)
-        .enumerate()
-        .find_map(|(i, c)| {
-            if chars.contains(&c) {
-                Some(pos + i)
-            } else {
-                None
+    text.char_indices()
+        .find(|(i, c)| *i >= pos && chars.contains(c))
+        .map_or(text.len(), |(i, _)| i)
+}
+
+#[cfg(test)]
+mod tests {
+    use winit::event::DeviceId;
+
+    use super::*;
+    use crate::input::KeyboardButton;
+
+    // é is two bytes long, 船 three
+    const LINES: &str = "aé\n船b\né";
+
+    fn input(keys: &[KeyboardButton]) -> Input {
+        let mut input = Input::default();
+        for &key in keys {
+            input.update_keyboard(DeviceId::dummy(), |state| state.update(key, true));
+        }
+        input
+    }
+
+    /// Presses a key until the cursor stops, and returns every position it was at.
+    fn walk(start: usize, press: impl Fn(&mut TextSelection)) -> Vec<usize> {
+        let mut selection = TextSelection::Cursor(start);
+        let mut positions = vec![start];
+        loop {
+            press(&mut selection);
+            let pos = selection.cursor_position();
+            if positions.last() == Some(&pos) {
+                return positions;
             }
-        })
-        .unwrap_or(text.len())
+            positions.push(pos);
+        }
+    }
+
+    #[test]
+    fn left_and_right_step_by_whole_characters() {
+        let plain = input(&[]);
+        let boundaries = [0, 1, 3, 4, 7, 8, 9, 11];
+
+        let right = walk(0, |selection| {
+            selection.on_kb_right(&plain, LINES);
+        });
+        assert_eq!(right, boundaries);
+
+        let mut left = walk(LINES.len(), |selection| {
+            selection.on_kb_left(&plain, LINES);
+        });
+        left.reverse();
+        assert_eq!(left, boundaries);
+    }
+
+    #[test]
+    fn shift_selects_whole_characters() {
+        let shift = input(&[KeyboardButton::ShiftLeft]);
+
+        let mut selection = TextSelection::Cursor(1);
+        selection.on_kb_right(&shift, LINES);
+        assert_eq!(selection, TextSelection::selection(1, 3));
+
+        let mut selection = TextSelection::Cursor(7);
+        selection.on_kb_left(&shift, LINES);
+        assert_eq!(selection, TextSelection::selection(7, 4));
+    }
+
+    #[test]
+    fn up_down_home_and_end_stay_between_characters() {
+        let plain = input(&[]);
+
+        for start in [0, 1, 3, 4, 7, 8, 9, 11] {
+            let presses: [fn(&mut TextSelection, &Input, &str); 4] = [
+                TextSelection::on_kb_up,
+                TextSelection::on_kb_down,
+                TextSelection::on_kb_home,
+                TextSelection::on_kb_end,
+            ];
+            for press in presses {
+                let mut selection = TextSelection::Cursor(start);
+                press(&mut selection, &plain, LINES);
+                assert!(LINES.is_char_boundary(selection.cursor_position()));
+            }
+        }
+
+        // the ends of the second line, from inside it
+        let mut selection = TextSelection::Cursor(7);
+        selection.on_kb_home(&plain, LINES);
+        assert_eq!(selection, TextSelection::Cursor(4));
+        selection.on_kb_end(&plain, LINES);
+        assert_eq!(selection, TextSelection::Cursor(8));
+    }
 }

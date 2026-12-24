@@ -7,4 +7,5 @@ return {
     ShipInfo = require("Modules.Player.Managers.PlayerShipInfo"),
     Intel = require("Modules.Player.Managers.PlayerIntel"),
     Faction = require("Modules.Player.Managers.PlayerFaction"),
+    Warehouse = require("Modules.Player.Managers.PlayerWarehouse"),
 }

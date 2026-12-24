@@ -113,6 +113,7 @@ a level. The levels are data, in `StandingDefs`:
     (`Reputation:refusal`).
   - The HUD line gives the reason, and a card tells it at most every 30 s.
   - A black market (a den's fence) turns no one away.
+  - The Global market plots no course to a station that refuses the player, and says why.
 - **The player's own stations** (theirs, or a chartered player's faction's) never refuse them and add no
   standing markup, whatever the player's standing with the liege.
 - **The player's fleet**: the planner's snapshot marks each station that turns the player away

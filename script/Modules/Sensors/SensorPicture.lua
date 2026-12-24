@@ -44,7 +44,9 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field pulseAge number seconds since the last pulse
 ---@field pulseHeardWithin number how far the pulse is heard, metres
 ---@field objects SensorContact[] every object, contact or not
----@field target SensorTargetScan|nil
+---@field targeted boolean the sensor has a target, heard or not
+---@field targetId any the id of the entity it targets (nil: none, or a target without one)
+---@field target SensorTargetScan|nil the target, once it is one of the sensor's objects
 ---@field frame { forward: SensorVec, right: SensorVec, up: SensorVec } the ship's axes the picture is in (unit length)
 
 local function dot(a, b)
@@ -57,6 +59,24 @@ local function place(pos, forward, right, up)
     local f, r, u = dot(pos, forward), dot(pos, right), dot(pos, up)
     local flat = math.sqrt(f * f + r * r)
     return math.atan2(r, f) / DEG, math.atan2(u, flat) / DEG, math.sqrt(f * f + r * r + u * u)
+end
+
+--- The target's scan, from its contact `c`.
+---@param state SensorState
+---@param c SensorContact
+---@return SensorTargetScan
+local function scanOf(state, c)
+    local o = c.object
+    local echo = SensorModel.scanEcho(state, c.reading.passive)
+    local read = state.reads[o] or 0
+    return {
+        contact = c,
+        echo = echo,
+        read = read,
+        progress = state.progress[o] or 0,
+        reading = state.scanning and c.reading.tier >= 1 and echo.level > read,
+        ranges = SensorModel.ranges(state, o),
+    }
 end
 
 --- The picture of a sensor now.
@@ -100,20 +120,7 @@ function SensorPicture.build(sensor, forward, right, up)
             if o == state.target then targetContact = c end
         end
     end
-    local target
-    if targetContact then
-        local o = targetContact.object
-        local echo = SensorModel.scanEcho(state, targetContact.reading.passive)
-        local read = state.reads[o] or 0
-        target = {
-            contact = targetContact,
-            echo = echo,
-            read = read,
-            progress = state.progress[o] or 0,
-            reading = state.scanning and targetContact.reading.tier >= 1 and echo.level > read,
-            ranges = SensorModel.ranges(state, o),
-        }
-    end
+    local targetEntity = sensor:getTargetEntity()
 
     return {
         dials = dials,
@@ -124,7 +131,9 @@ function SensorPicture.build(sensor, forward, right, up)
         pulseAge = state.pulseAge,
         pulseHeardWithin = SensorModel.heardWithin(dials.power),
         objects = objects,
-        target = target,
+        targeted = sensor:hasTarget(),
+        targetId = targetEntity and targetEntity.id,
+        target = targetContact and scanOf(state, targetContact),
         frame = {
             forward = { x = forward.x, y = forward.y, z = forward.z },
             right = { x = right.x, y = right.y, z = right.z },

@@ -90,8 +90,11 @@ Style.Icon = {
     Play = "\u{f04b}",
     Stop = "\u{f04d}",
     Copy = "\u{f0c5}",
+    Course = "\u{f124}",
+    Ban = "\u{f05e}",
     Trash = "\u{f1f8}",
     Bars = "\u{f0c9}",
+    Pencil = "\u{f303}",
 }
 
 -- Colours told apart in charts, one a series (a station's line), in this order.
@@ -358,9 +361,9 @@ function Style.endPanel()
     Gui:endContainer()
 end
 
----A panel's head: its title in capitals, a dim note after it, and room on the right for whatever
----`right` adds (a total, a toggle), over a rule.
----@param title string
+---A panel's head: its title in capitals (or what a function in its place adds), a dim note after it,
+---and room on the right for whatever `right` adds (a total, a toggle), over a rule.
+---@param title string|fun()
 ---@param note string|nil
 ---@param right function|nil adds the head's right-hand content
 function Style.panelHead(title, note, right)
@@ -369,7 +372,7 @@ function Style.panelHead(title, note, right)
     Gui:setPadding(20, 0)
     Gui:setSpacing(12)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    Style.text(title:upper(), 15, Style.Color.Ink, Style.Font.Semibold)
+    if type(title) == "function" then title() else Style.text(title:upper(), 15, nil, Style.Font.Semibold) end
     if note and note ~= "" then Style.text(note, 12, Style.Color.Ink3, Style.Font.Regular) end
     Style.fill()
     if right then right() end

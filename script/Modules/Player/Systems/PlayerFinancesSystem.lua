@@ -2,6 +2,7 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local PlayerWarehouse = require("Modules.Player.Managers.PlayerWarehouse")
 
 -- Design: doc/script/player.md
 
@@ -19,7 +20,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---@class PlayerWorth
 ---@field credits number
----@field goods number The hold at the best bids the player knows of
+---@field goods number The hold and the warehouses at the best bids the player knows of
 ---@field orders number What the player's open orders hold: a bid's credits, an ask's goods (as the hold's)
 ---@field orderCount integer The open orders
 ---@field total number
@@ -113,9 +114,9 @@ function PlayerFinancesSystem:sample()
     end
 end
 
----What the player has: credits, the hold valued at the best bid the player knows of in the system
----(an item nobody bids for counts nothing), and what the open orders hold: a bid's credits, and an
----ask's goods valued as the hold's are. The samples and the Finances screen value it alike, so the
+---What the player has: credits, the hold and every warehouse valued at the best bids the player knows
+---of in the system (an item nobody bids for counts nothing), and what the open orders hold: a bid's
+---credits, and an ask's goods valued as the hold's are. The samples and the Finances screen value it alike, so the
 ---net worth now and its history compare.
 ---@return PlayerWorth
 function PlayerFinancesSystem:worth()
@@ -125,7 +126,11 @@ function PlayerFinancesSystem:worth()
         bids[row.itemId] = row.bestBid and row.bestBid.bid
     end
     local goods = 0
-    for itemId, count in pairs(PlayerManager:cargo()) do goods = goods + count * (bids[itemId] or 0) end
+    local function add(stock)
+        for itemId, count in pairs(stock) do goods = goods + count * (bids[itemId] or 0) end
+    end
+    add(PlayerManager:cargo())
+    for _, warehouse in ipairs(PlayerWarehouse:all()) do add(PlayerWarehouse:goodsOf(warehouse)) end
     local orders, orderCount = 0, 0
     for _, record in ipairs(PlayerTrade:orders()) do
         if record.status == "open" or record.status == "partial" then

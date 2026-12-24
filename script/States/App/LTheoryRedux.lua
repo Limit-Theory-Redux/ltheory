@@ -15,9 +15,9 @@ local UserSettings = require('Shared.UserSettings')
 local Looks = require('Shared.Rendering.Looks')
 
 -- UI pages (HmGui): the Main_Menu page before a game, the Gameplay page in
--- game (In_Game view with the HUD text, Paused and Controls views for the pause
--- menu). The maps and world labels are still drawn by the state's onRender
--- through the rendering systems.
+-- game (In_Game view with the HUD text, Paused view for the pause menu, and the
+-- screens it opens). The maps and world labels are still drawn by the state's
+-- onRender through the rendering systems.
 local UIRouter            = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu      = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay      = require('UI.HmGui.Pages.Gameplay')
@@ -88,7 +88,6 @@ require('Modules.Docking.Systems.DockingEffectsSystem')
 require('Modules.Docking.Systems.BerthGuideSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
-local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')
 -- The rest of the player's systems, each subscribing when loaded: its operations run step by step,
 -- its security contracts, its book, its project reports, and its ships in other systems paid as
 -- time passes.
@@ -408,7 +407,7 @@ function LimitTheoryRedux:cleanupMenuBackground()
 end
 
 --- Open the in-game pause menu (Escape). The Gameplay page's Paused view
---- provides Return to Game / Controls / Settings / Back to Main Menu / Exit.
+--- provides Return to Game / Save Game / Load Game / Settings / Main Menu / Exit Game.
 --- From a map, the map closes under it and opens again when it closes.
 function LimitTheoryRedux:openPauseMenu()
     self.pauseMenuOpen = true
@@ -426,7 +425,6 @@ end
 --- Close the in-game pause menu and resume the sim.
 function LimitTheoryRedux:closePauseMenu()
     self.pauseMenuOpen = false
-    self.controlsOpen = false
     self.debugOpen = false
     if self.settingsOpen then
         self.settingsOpen = false
@@ -446,12 +444,6 @@ function LimitTheoryRedux:closePauseMenu()
         self.pausedFromMap = nil
         self:setMapMode(mode)
     end
-end
-
---- Show the Controls (help) screen; the game stays paused.
-function LimitTheoryRedux:openControls()
-    self.controlsOpen = true
-    UIPageGameplay:setView("Controls")
 end
 
 --- Show the developer tools' Debug screen (from the pause menu, while they are on); the game stays
@@ -476,12 +468,6 @@ end
 --- Back from the saved games to the pause menu.
 function LimitTheoryRedux:closeSaves()
     self.savesOpen = false
-    UIPageGameplay:setView("Paused")
-end
-
---- Back from the Controls screen to the pause menu.
-function LimitTheoryRedux:closeControls()
-    self.controlsOpen = false
     UIPageGameplay:setView("Paused")
 end
 
@@ -831,7 +817,9 @@ function LimitTheoryRedux:attachSpawner()
                 local phase = DockingSystem:phaseOf(entity)
                 return phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
             end or nil
-            table.insert(self.labeledEntities, { entity = entity, label = label, visible = visible })
+            -- A ship may be renamed: its label follows its own name.
+            table.insert(self.labeledEntities,
+                { entity = entity, label = label, visible = visible, ownName = kind == "ship" })
         end,
     })
 end
@@ -1530,7 +1518,7 @@ function LimitTheoryRedux:onRender(data)
             if filming then CinematicDirector:drawHint(Window:width(), Window:height()) end
             SubscriberProfile:mark("hud: gui", th) th = Engine:getTime()
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
-            -- the Controls screen and the docked screens: hide them while those are open.
+            -- the screens it opens and the docked screens: hide them while those are open.
             local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView and not filming
             -- Name labels next to planets, stations and the nearest asteroids:
             -- the Show HUD Indicator Names setting.
@@ -1743,12 +1731,6 @@ function LimitTheoryRedux:toggleMissions()
     self:toggleMenu("missions")
 end
 
---- The map's search takes typed text: the app's hotkeys and the ship's keys leave the letters to it.
----@return boolean
-function LimitTheoryRedux:capturesText()
-    return self.mapMode == 2 and self.gameMap ~= nil and self.gameMap:capturesKeys()
-end
-
 ---@param data EventData
 function LimitTheoryRedux:onInput(data)
     -- Wall-clock frame time: `data:deltaTime()` is scaled by the sim's time
@@ -1782,13 +1764,11 @@ function LimitTheoryRedux:onInput(data)
 
     if self:handleFilmingInput(realDt) then return end
 
-    -- Escape toggles the pause menu (Return to Game / Controls / Settings /
-    -- Back to Main Menu / Exit), from flight and from the maps alike; from the
-    -- Controls and Settings screens it goes back to the pause menu.
+    -- Escape toggles the pause menu, from flight and from the maps alike; from
+    -- the screens it opens (Debug, Settings, Load Game) it goes back to the
+    -- pause menu.
     if Input:isPressed(ApplicationBindings.Escape) then
-        if self.controlsOpen then
-            self:closeControls()
-        elseif self.debugOpen then
+        if self.debugOpen then
             self:closeDebug()
         elseif self.settingsOpen then
             SettingsView:back() -- asks about unsaved changes first, like Back
@@ -1797,8 +1777,8 @@ function LimitTheoryRedux:onInput(data)
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif self:capturesText() then
-            -- Escape leaves the map's search, not the map.
-            self.gameMap:endSearch(true)
+            -- Escape leaves the map's search, not the map; a docked text field reads it itself.
+            if self.mapMode == 2 then self.gameMap:endSearch(true) end
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)
@@ -1876,7 +1856,7 @@ function LimitTheoryRedux:onInput(data)
         return
     else
         -- Docked, the cursor is free for the station's market and the ship's keys rest.
-        self.player:setTyping(false)
+        self.player:setTyping(typing)
         self:setDockedView(PlayerDockingSystem:isDocked())
         self.player:setInputBlocked(self.dockedView == true)
         -- A camera mode applied while docked (a menu closed, say) doesn't hide the market's cursor.
@@ -1885,26 +1865,7 @@ function LimitTheoryRedux:onInput(data)
         if self.playerShip and not typing then FlightPointer:update(self.player, self:pointerActions(), realDt) end
     end
 
-    if GeneralActions.AutoPilotToggle:isPressed() then
-        if AutoPilotSystem:isActive(self.playerShip) then
-            AutoPilotSystem:disengage(self.playerShip)
-            GalaxyRoute:clear()
-        end
-    end
-
-    if self.scenario.onInput then
-        self.scenario.onInput(self, dt)
-    end
-
-    if GeneralActions.Regenerate:isPressed() then
-        self:regenerateScenario()
-    end
-
-    if GeneralActions.ReloadShaders:isPressed() then
-        local Material = require("Shared.Rendering.Material")
-        Cache.ReloadShaders()
-        Material.ReloadAll()
-    end
+    self:handleGameKeys(dt)
 end
 
 --- The next look (Config.render.looks), as the Settings' Look: kept in user.ini with the other settings.
@@ -1925,7 +1886,7 @@ function LimitTheoryRedux:handleFilmingInput(realDt)
     PhotoActions.Cinematic:update(realDt)
     PhotoActions.NextShot:update(realDt)
 
-    local free = not self.pauseMenuOpen and self.mapMode == 0
+    local free = self:hasLetterKeys()
     if PhotoActions.Toggle:isPressed() and (free or PhotoModeSystem:isActive()) then
         if CinematicDirector:isActive() then CinematicDirector:stop() end
         PhotoModeSystem:toggle(self.playerShip)
@@ -1991,38 +1952,6 @@ function LimitTheoryRedux:onPreSim(data)
     PlayerAim:update(self.player, PlayerArmament.battery, self.world, dt)
     PlayerArmament:setTrigger(self.mapMode ~= 2 and self.player:fireHeld())
     self:updateDocking()
-end
-
---- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
---- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
---- docking still on its way in. The salvage key, held, cuts into the wreck in reach.
-function LimitTheoryRedux:updateDocking()
-    if self.pauseMenuOpen or self.mapMode > 0
-        or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
-        PlayerSalvageSystem:cut(false)
-        return
-    end
-    PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
-    if ShipActions.Dock:isPressed() then
-        if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
-    elseif ShipActions.Undock:isPressed() then
-        PlayerDockingSystem:undock()
-    elseif self.player:takesTheControls() then
-        PlayerDockingSystem:cancelApproach()
-    end
-end
-
---- Shows or hides the docked view: the cursor is freed for the station's market while docked, and
---- the camera mode's cursor comes back on leaving.
----@param docked boolean
-function LimitTheoryRedux:setDockedView(docked)
-    if (self.dockedView == true) == docked then return end
-    self.dockedView = docked
-    if docked then
-        CursorManager:free()
-    elseif self.player then
-        self.player:setMode(self.player:getMode())
-    end
 end
 
 --- Sim: this handler owns the order, since the bus has none inside a stage. Bodies move, then
@@ -2113,6 +2042,8 @@ end
 require('States.App.LTheoryRedux.SaveLoad')(LimitTheoryRedux)
 -- Travelling to another star system.
 require('States.App.LTheoryRedux.SystemSwitch')(LimitTheoryRedux)
+-- The docked view, and what typed text keeps from the keys.
+require('States.App.LTheoryRedux.DockedInput')(LimitTheoryRedux)
 
 function LimitTheoryRedux:soundOn()
     GameState.audio.soundEnabled = true

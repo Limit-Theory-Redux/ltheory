@@ -24,7 +24,7 @@ local SpawningComponents  = require("Modules.Spawning.Components")
 -- Required for their event subscriptions: they run the economy, the dockings and the factions.
 local EconomySystems      = require("Modules.Economy.Systems")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
-local FactionSystems      = require("Modules.Factions.Systems")
+local _                   = require("Modules.Factions.Systems")
 local _                   = require("Modules.Projects") -- projects run where the economy does
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
@@ -33,6 +33,7 @@ local DestructionSystem   = require("Modules.Salvage.Systems.DestructionSystem")
 local Salvage             = require("Modules.Salvage.Components")
 local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
+local ShipRemoval         = require("Modules.Spawning.Managers.ShipRemoval")
 local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
 local ColonyPorts         = require("Modules.Colonies.Systems.ColonyPortSystem")
 local AsteroidBaseGenerator = require("Modules.Constructs.Managers.Generators.AsteroidBaseGenerator")
@@ -1050,12 +1051,7 @@ function SpawnerSystem:removeShip(ship)
         name = ship.name, position = Position(p.x, p.y, p.z),
         velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo,
         field = DestructionSystem:takeField(entity), record = record })
-    FactionSystems.CombatAgent:release(entity)
-    local agent = PeopleManager:commandOf(entity, Economy.EconomyAgent)
-    if agent then EconomySystems.EconomyAgent:endJob(agent) end
-    if DockingSystem:phaseOf(entity) then DockingSystem:release(entity) end
-    if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
-    self.constructs:destroy(ship.handle)
+    ShipRemoval.takeOut(self, ship)
 end
 
 ---Makes the ships spawned before this physics step agents, with the equipment of their kind.

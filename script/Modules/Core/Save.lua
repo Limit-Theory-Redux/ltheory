@@ -6,8 +6,9 @@ local Components = require("Modules.Core.Components")
 
 SaveSchema.component(require("Modules.Core.Components.NameComponent"), {
     version = 2,
-    -- Its own name only: the kind it was made as comes back with the entity's maker.
-    fields = { name = "string" },
+    -- Its own name, and the first it had when it was renamed; the kind it was made as comes back with the
+    -- entity's maker.
+    fields = { name = "string", first = "string" },
     incidental = true,
 })
 
