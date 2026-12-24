@@ -916,9 +916,12 @@ void main() {
         float single = 0.75 * (1.0 - smoothstep(0.1, 0.5, bright));
         lit = mix(lit, mix(mu0, ls, single) * surge * terminator, regolith);
     }
-    float ringT = ringTransmittance(pos - origin, L);
+    vec2 ringed = ringLight(pos - origin, L);
     // The star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
-    vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT;
+    vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringed.x;
+    // The star's light on the sky over it, which its ring's shadow takes less of; and the ground's share of that.
+    vec3 sunSky = kExposure * (ubo_starLight.xyz / 1.5) * ringed.y;
+    float under = ringed.x / ringed.y;
     // What the air leaves of it here: a low star's light reddened. The far body's sphere lies at the sea's level, and
     // its large triangles dip kilometres under that, into air far denser than its ground's: there the ground stands
     // as high as the terrain's mesh has it.
@@ -937,21 +940,22 @@ void main() {
         if (air > 0.0) {
             vec3 airAlbedo = planetAirAlbedo(rPlanet, rAtmo, sky, haze, air);
             skyLit = planetSkyShare(mu, beamT);
-            skyOver = sun * skyLit;
-            if (overcast > 0.0) skyLit = cloudedSky(skyLit, beamT * max(mu, 0.0), overcast);
-            skyLit += beamT * max(mu, 0.0) * mistSpread;
+            skyOver = sunSky * skyLit;
+            if (overcast > 0.0) skyLit = cloudedSky(skyLit, beamT * max(mu, 0.0) * under, overcast);
+            skyLit += beamT * max(mu, 0.0) * mistSpread * under;
             skyLit /= 1.0 - albedo * airAlbedo;
         }
         // Level ground's light round it: the star's (through the air, under the clouds' and ash's shadow) and
         // the sky's, as a white surface shows it.
-        vec3 levelLit = sun * (beamT * max(mu, 0.0) * broadShadow + skyLit);
+        vec3 levelLit = sunSky * (beamT * max(mu, 0.0) * broadShadow * under + skyLit);
         // The ground faces the sky over `skyView` of its view and is lit by it there; over the rest it faces the
         // ground round it, taken to be as bright as itself and as lit as level ground, and is lit by the light
         // that ground sends back: a shadowed slope by the sunlit ground before it, most over snow, ice and sand,
         // and on an airless world the only light a shadow gets but for the nebulae's.
-        color += albedo * (sun * skyLit * skyView + albedo * levelLit * (1.0 - skyView)) * (1.0 - sea);
+        color += albedo * (sunSky * skyLit * skyView + albedo * levelLit * (1.0 - skyView)) * (1.0 - sea);
     }
     sun *= beamT;
+    sunSky *= beamT;
 
     // The sun's glint on the sea.
     if (sea > 0.0 && !terrainMesh) {
@@ -992,7 +996,7 @@ void main() {
         float specPow = mix(1500.0, 90.0, rough);
         float glint = pow(max(dot(R, L), 0.0), specPow) * (specPow + 8.0) / 25.0;
         // The light the water sends back up: the star's through the surface, and the sky's.
-        vec3 body = water * sun * (max(dot(upW, L), 0.0) * shadow + 0.15);
+        vec3 body = water * sunSky * (max(dot(upW, L), 0.0) * shadow * under + 0.15);
         vec3 seaColor = mix(body, skyR, fresnel) + sun * glint * fresnel * shadow * terminator;
         color = mix(color, seaColor, sea * (1.0 - cover));
     }

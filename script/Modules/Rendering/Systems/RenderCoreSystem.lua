@@ -197,6 +197,7 @@ function RenderCoreSystem:registerVars()
     self.postSettings    = {
         aberration = Config.render.postFx.aberration,
         bloom      = Config.render.postFx.bloom,
+        streak     = Config.render.postFx.streak,
         sharpen    = Config.render.postFx.sharpen,
         radialblur = Config.render.postFx.radialblur,
         tonemap    = Config.render.postFx.tonemap,
@@ -308,7 +309,8 @@ end
 -- The post filters (`applyFilter`): warmed with the first frames, so the first that runs late (the
 -- travel drive's, the interference's) does not wait on its shaders.
 local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
-    "panini", "radialblur", "sharpen_cas", "tonemap", "traveldrive", "vignette" }
+    "panini", "radialblur", "sharpen_cas", "streak_down", "streak_pre", "streak_up", "tonemap", "traveldrive",
+    "vignette" }
 
 -- How many pipelines a frame sends to be made ahead (`warm`): their shaders load on this thread and
 -- the render thread prepares them, a little each.
@@ -423,6 +425,7 @@ function RenderCoreSystem:initializeBuffers()
     -- or every reallocation keeps its set alive.
     for _, spec in pairs(self.passes or {}) do spec.descs = {} end
     for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
+    self.streaks = nil -- made again at the new size (`streakLevels`)
 
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
@@ -707,6 +710,10 @@ function RenderCoreSystem:render(data)
     Profiler.Begin('Render.Post.Bloom')
     -- A hi-res shot keeps the bloom's reach on the image
     self:bloom(self.postSettings.bloom.radius * self.shotScale)
+    Profiler.End()
+
+    Profiler.Begin('Render.Post.Streak')
+    self:streak()
     Profiler.End()
 
     Profiler.Begin('Render.Post.FXAA')
@@ -2414,6 +2421,81 @@ function RenderCoreSystem:bloom(radius)
             p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
         end, A:mipView(0))
     end
+end
+
+-- The narrowest level of the streak's chain (texels across): its light spread over the whole frame.
+local STREAK_NARROWEST = 8
+
+---The streak's levels for the frame's size: `down` from a quarter of its width, each half as wide as the one
+---before, all as tall; `up` the same but the last.
+function RenderCoreSystem:streakLevels()
+    local levels = self.streaks
+    if levels and levels.x == self.dsResX and levels.y == self.dsResY then return levels end
+    levels = { x = self.dsResX, y = self.dsResY, down = {}, up = {} }
+    local w, h = math.max(1, math.floor(self.dsResX)), math.max(1, math.floor(self.dsResY))
+    repeat
+        local n = #levels.down + 1
+        levels.down[n] = Tex2D.Create(w, h, TexFormat.RGBA16F)
+        if w >= 2 * STREAK_NARROWEST then levels.up[n] = Tex2D.Create(w, h, TexFormat.RGBA16F) end
+        w = math.floor(w / 2)
+    until w < STREAK_NARROWEST
+    self.streaks = levels
+    return levels
+end
+
+---One pass of the streak's chain into `target`.
+function RenderCoreSystem:streakPass(name, target, fill, src, wide)
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/' .. name)
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.' .. name, target, 0, false))
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    if wide then
+        pass:setInputs(src, Samplers.LinearClamp, wide:mipView(0), Samplers.LinearClamp)
+    else
+        pass:setInputs(src, Samplers.LinearClamp)
+    end
+    fill(allocParams(pass, shader, name))
+    pass:drawFullscreen()
+    pass:finish()
+end
+
+---The streaks an anamorphic lens draws out of small, very bright lights (filter/streak_pre picks them), added
+---to the frame before the tone curve.
+function RenderCoreSystem:streak()
+    local settings = self.postSettings.streak
+    if not settings.enable or settings.strength <= 0 or not self.postSettings.bloom.enable then return end
+    local levels = self:streakLevels()
+    local down, up = levels.down, levels.up
+    local exposure = self.postSettings.tonemap.exposure * (self.starExposure or 1)
+    if self.photoFx.active then exposure = exposure * self.photoFx.exposure end
+    local frame = self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0)
+
+    self:streakPass('streak_pre', down[1], function(p)
+        p.size.x, p.size.y = self.resX, self.resY
+        -- (never the UI, up to white before the exposure: a raised brightness would streak its text)
+        p.exposure, p.threshold, p.most = exposure, math.max(settings.threshold, 1.5 * exposure), settings.most
+    end, frame)
+    for i = 2, #down do
+        self:streakPass('streak_down', down[i], function(p) p.texel = 1 / down[i - 1]:getSize().x end,
+            down[i - 1]:mipView(0))
+    end
+    local wide = down[#down]
+    for i = #down - 1, 1, -1 do
+        self:streakPass('streak_up', up[i], function(p)
+            p.texel, p.stretch = 1 / wide:getSize().x, settings.stretch
+        end, down[i]:mipView(0), wide)
+        wide = up[i]
+    end
+
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/streak')
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.streak', self.buffers[Enums.BufferName.buffer0],
+        self.level or 0, false))
+    pass:setPipeline(Pipelines.get(shader, FullscreenAdditive))
+    pass:setInputs(wide:mipView(0), Samplers.LinearClamp)
+    local p, coating = allocParams(pass, shader, 'streak'), settings.coating
+    p.coating.x, p.coating.y, p.coating.z, p.coating.w = coating[1], coating[2], coating[3], coating[4]
+    p.strength, p.limit, p.exposure = settings.strength, settings.limit, exposure
+    pass:drawFullscreen()
+    pass:finish()
 end
 
 function RenderCoreSystem:blur(dst, src, dx, dy, radius, variance)
