@@ -320,7 +320,7 @@ local function works(body, spec, lot)
     local _, _, nx, ny = plan:at(mid)
     local v0, v1 = 0, t.deep
     local o = plan:point(mid, (v0 + v1) / 2, t.top)
-    skin.builder:framed({ o = o, x = { -ny, nx, 0 }, y = { nx, ny, 0 }, z = Z }, function()
+    skin.builder:framed({ o = o, x = { ny, -nx, 0 }, y = { nx, ny, 0 }, z = Z }, function()
         Crowns.build(body, lot, { long = (t.s1 - t.s0) / 2 - 0.3, wide = (v1 - v0) / 2 - 0.15, blades = list.blades,
             high = lot.high, deep = plan.deep })
     end)
@@ -489,6 +489,25 @@ local function pads(body, spec)
     end
 end
 
+---Leaves out the guns whose deck something else of the works stands on or right over: a turret needs it bare.
+local function bareGuns(body)
+    local builder, kept = body.skin.builder, {}
+    for _, slot in ipairs(body.slots) do
+        local at, n, r = slot.at, slot.normal, slot.radius
+        local bare = true
+        for _, v in ipairs(builder.vertices) do
+            local x, y, z = v[1] - at[1], v[2] - at[2], v[3] - at[3]
+            local h = x * n[1] + y * n[2] + z * n[3]
+            if h > r * 0.08 and h < r * 3 and x * x + y * y + z * z - h * h < r * r then
+                bare = false
+                break
+            end
+        end
+        if bare then kept[#kept + 1] = slot end
+    end
+    body.slots = kept
+end
+
 ---Gun towers against the bare walls, their heads near the rim, until the works has its guns.
 local function towers(body, spec)
     local plan, skin, spans = spec.plan, body.skin, {}
@@ -513,7 +532,7 @@ local function towers(body, spec)
             end, 0, 1, Parts.BLOCK, { { row(1, "plate", { tone = body.main, length = 50 }), row(0.5, "ribs",
                 { pitch = 18, depth = 4 }), row(1, "plate", { tone = body.main, length = 50 }) } }, { k = 5, cap = true,
                 capTone = Fitted.Hull })
-            skin.builder:framed({ o = plan:point(s, 0.3, high - 0.35), x = { -ny, nx, 0 }, y = { nx, ny, 0 }, z = Z },
+            skin.builder:framed({ o = plan:point(s, 0.3, high - 0.35), x = { ny, -nx, 0 }, y = { nx, ny, 0 }, z = Z },
                 function() Base.pad(body, 0, 0, 0, 0.35, r * 0.75) end)
         end
     end
@@ -537,7 +556,9 @@ function CutWorks.build(body, spec, draw)
     mains(body, spec)
     crossings(body, spec)
     pads(body, spec)
+    bareGuns(body)
     towers(body, spec)
+    bareGuns(body)
 end
 
 return CutWorks

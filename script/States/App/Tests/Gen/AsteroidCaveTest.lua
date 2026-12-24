@@ -40,7 +40,7 @@ local GOLDEN = {
 }
 
 -- A cut as a mining outpost's (`Rulesets.Bases.Standard`), in shares of the rock's size.
-local CUT = { long = 0.42, wide = 0.26, round = 0.4, deep = 0.22, gate = -0.15, tunnel = 0.065, benches = 1,
+local CUT = { long = 0.42, wide = 0.26, round = 0.4, deep = 0.22, gate = -0.15, tunnel = 0.08, benches = 1,
     benchHigh = 0.09, benchWide = 0.04, noise = 0.02 }
 
 local function seedOf(archetypeIndex, k) return 1000 + k * 7919 + archetypeIndex * 104729 end
@@ -164,6 +164,22 @@ function AsteroidCaveTest:checkCut(a, kind)
     end
     self:check(open == n and level >= n - 2, "%s: its floor is open and level (%d, %d of %d)", name, open, level, n)
     self:check(walls >= n * 0.6, "%s: walls stand round it (%d of %d)", name, walls, n)
+    -- The ground past its walls' tops, seen from above: at least half its depth over its floor, but for a spill or two.
+    local off, high = cut.benches * cut.benchWide + cut.noise + 0.12 * cut.down, 0
+    for i = 0, n - 1 do
+        local w = i * 2 * math.pi / n
+        local c, s = math.cos(w), math.sin(w)
+        local at = {}
+        for k = 1, 3 do
+            at[k] = cut.floor[k] + (cut.e1[k] * c * (cut.long + off) + cut.e2[k] * s * (cut.wide + off)) * 1.1
+                + up[k] * 2
+        end
+        local reach = 2 - cut.down * 0.5
+        if body:castLocalRay(v3(at), Vec3f(-up[1] * reach, -up[2] * reach, -up[3] * reach), 1) >= 0 then
+            high = high + 1
+        end
+    end
+    self:check(high >= n * 0.8, "%s: its rim stands high all round (%d of %d)", name, high, n)
     if stats.cave.mode == "tunnel" then
         self:check(blockedSegment(body, stats.cave.path) == nil, "%s: the way in is clear", name)
     end

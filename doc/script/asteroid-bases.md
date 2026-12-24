@@ -123,7 +123,8 @@ on the kit's `kitUnitM`:
 - on each lot a **works** that backs into the rock: a foot with doors or windows by its zone, tiers over it, pillars up
   its front, and its crown;
 - **mains** from one lot to the next, **galleries** over the floor clear of the ships' ways, **pads** lit round;
-- **gun towers** up the bare walls to the rim, until the base has its fewest sockets.
+- **gun towers** up the bare walls to the rim, until the base has its fewest sockets. A gun whose deck something else
+  stands on or over is left out first.
 
 Each form masses its works its own way:
 
@@ -197,6 +198,7 @@ Nothing fails; each stage falls back, and `fallbacks` counts it:
 | `berthsShort` | berths the type asked for that found no clear place |
 | `outerShort` | pads the cut had no room for |
 | `berthsDropped` | berths whose glide met the rock or the kit, or passed another berth's ship |
+| `glideMet` | what the last of those glides met, and how far along |
 | `error` | anything past the rock that failed: what is built so far is kept |
 
 ## Tests and testbed

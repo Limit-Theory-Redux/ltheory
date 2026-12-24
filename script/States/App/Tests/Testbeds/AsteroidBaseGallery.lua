@@ -119,6 +119,9 @@ function AsteroidBaseGalleryTestbed:buildBases()
                     entry.info = string.format("%s rock (%s), %.0f m; %s cave, %s; %d works; %d sockets; %d berths",
                         base.host.archetype, base.host.spec.composition, base.hostRadiusM, tostring(f.cave),
                         base.look and base.look.entrance or "-", #base.modules, #base.sockets, #base.berths)
+                    Log.Info("AsteroidBaseGallery: %s %s, seed %d: %s; short of %d berths in its cave and %d outside, "
+                        .. "%d dropped (%s); %d sockets dropped; %s", style, baseType, seed, entry.info, f.berthsShort,
+                        f.outerShort, f.berthsDropped or 0, tostring(f.glideMet), f.socketsDropped, tostring(f.error))
                 else
                     Log.Warn("AsteroidBaseGallery: [%d,%d] has no rock", row, col)
                 end
@@ -277,14 +280,14 @@ function AsteroidBaseGalleryTestbed:onInit()
     CameraManager:setActiveCamera(CAMERA_NAME)
     self.camera:enable()
 
-    -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape, and two
-    -- soft neutral bounces (low right, and from below) at a third of the fill.
+    -- The star lights a base as in the game; four faint lights besides (cool from low left, warm from behind, neutral
+    -- from low right and from below) only keep its shadow sides from going black.
     local span = self:spacing() * math.max(self.columns, #self.styles)
     for _, light in ipairs({
-        { Position(-span, -span * 0.3, span * 0.8), Color(0.55, 0.7, 1.0, 1.0), span * 3, 2.5 },
-        { Position(span * 0.2, span * 0.6, -span * 1.2), Color(1.0, 0.8, 0.6, 1.0), span * 3, 3.0 },
-        { Position(span, -span * 0.4, span * 0.5), Color(0.9, 0.88, 0.85, 1.0), span * 3, 2.5 / 3 },
-        { Position(-span * 0.2, -span * 1.2, -span * 0.4), Color(0.9, 0.88, 0.85, 1.0), span * 3, 2.5 / 3 },
+        { Position(-span, -span * 0.3, span * 0.8), Color(0.55, 0.7, 1.0, 1.0), span * 3, 0.5 },
+        { Position(span * 0.2, span * 0.6, -span * 1.2), Color(1.0, 0.8, 0.6, 1.0), span * 3, 0.6 },
+        { Position(span, -span * 0.4, span * 0.5), Color(0.9, 0.88, 0.85, 1.0), span * 3, 0.2 },
+        { Position(-span * 0.2, -span * 1.2, -span * 0.4), Color(0.9, 0.88, 0.85, 1.0), span * 3, 0.2 },
     }) do
         local entity = Registry:createEntity()
         Registry:add(entity, PhysicsComponents.Transform())

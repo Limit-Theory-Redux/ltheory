@@ -63,7 +63,7 @@ local den = {
     -- is a narrow rift.
     cut = {
         long = range(0.36, 0.46), wide = range(0.2, 0.25), round = weighted({ { 0.35, 2 }, { 0.7, 2 }, { 1, 1 } }),
-        deep = range(0.2, 0.28), gate = range(-0.17, -0.1), tunnel = range(0.062, 0.068), benches = count(0, 1),
+        deep = range(0.2, 0.28), gate = range(-0.17, -0.1), tunnel = range(0.08, 0.088), benches = count(0, 1),
         benchHigh = range(0.09, 0.12), benchWide = range(0.03, 0.045), noise = range(0.035, 0.05),
     },
     -- Its works along the cut's walls (`CutPlan`): how long and deep a lot is and the gap to the next, kit units;
@@ -179,7 +179,7 @@ return {
             cut = {
                 long = range(0.38, 0.48), wide = range(0.23, 0.3),
                 round = weighted({ { 0.25, 3 }, { 0.6, 2 }, { 1, 2 } }),
-                deep = range(0.2, 0.26), gate = range(-0.2, -0.12), tunnel = range(0.062, 0.07), benches = count(1, 2),
+                deep = range(0.2, 0.26), gate = range(-0.2, -0.12), tunnel = range(0.074, 0.084), benches = count(1, 2),
                 benchHigh = range(0.08, 0.1), benchWide = range(0.03, 0.05), noise = range(0.015, 0.025),
             },
             works = {

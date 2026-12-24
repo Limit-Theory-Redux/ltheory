@@ -624,6 +624,7 @@ function AsteroidBaseGenerator:fitBerths(p)
         end
         return known
     end
+    local function clearOf(body, q, r) return roomAt({ body }, q, r) end
     local kept = {}
     base.fallbacks.berthsDropped = 0
     for _, b in ipairs(base.berths) do
@@ -638,14 +639,22 @@ function AsteroidBaseGenerator:fitBerths(p)
         local r = b.clear * (1 + ROOM)
         local ok = true
         for i = curve.knots[2], #curve.pts do
-            if not room(curve.pts[i], r) then ok = false; break end
+            if not room(curve.pts[i], r) then
+                ok = false
+                base.fallbacks.glideMet = string.format("%s, %.2f of its way in", clearOf(p.rays, curve.pts[i], r) and "kit"
+                    or "rock", (i - curve.knots[2]) / math.max(#curve.pts - curve.knots[2], 1))
+                break
+            end
         end
         -- The line out: until it is past the rock and the kit by the ship's radius.
         local t = 0
         while ok do
             local q = madd(gate, out, t)
             if len(q) > base.radius + r then break end
-            if not room(q, r) then ok = false end
+            if not room(q, r) then
+                ok = false
+                base.fallbacks.glideMet = "something outside its gate"
+            end
             t = t + step * 2
         end
         for _, k in ipairs(kept) do
