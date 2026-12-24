@@ -121,6 +121,10 @@ rendering/local-exposure/14-all-dusk-10m-fixed-eye.jpg	2026-12-21	~94dac055a	108
 rendering/local-exposure/15-all-dusk-10m-eye.jpg	2026-12-21	~94dac055a	1084
 rendering/local-exposure/16-all-night-eye.jpg	2026-12-21	~94dac055a	1084
 rendering/local-exposure/17-sun-disc-snow.jpg	2026-12-23	~30ad0a3c6	1084
+rendering/space-exposure/after-far.jpg	2026-12-24	9a83d34a9	1168
+rendering/space-exposure/after-near.jpg	2026-12-24	9a83d34a9	1168
+rendering/space-exposure/before-far.jpg	2026-12-24	9a83d34a9	1168
+rendering/space-exposure/before-near.jpg	2026-12-24	9a83d34a9	1168
 rendering/space-haze/night-side.jpg	2026-12-22	~4fde9aaa3	1116
 rendering/star-shadow-maps/p2_off.jpg	2026-12-01	~58b625234	465
 rendering/star-shadow-maps/p2_on.jpg	2026-12-01	~58b625234	465
