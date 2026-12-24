@@ -6,7 +6,10 @@
 -- the run), fits the window at the layout's scale (so the docked frame keeps one scale from screen to
 -- screen) and shows what it should; the Contracts screen is drawn with a patrol taken, so its panel
 -- shows over the list, and a long message in the top strip; the Factions screen with more factions than
--- it has room for, one with a long name; the Loadout screen draws a mount's card, the reactor's and the
+-- it has room for, one with a long name; the Fleets screen and the Ship overview with a ship's name as
+-- long as one gets; a click on the ship's name types in it, and what was typed is its name once the
+-- screen changes; while a text field is typed in, the keys that undock, build the world again and open
+-- photo mode wait; the Loadout screen draws a mount's card, the reactor's and the
 -- mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon group and
 -- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
@@ -61,6 +64,12 @@ local Fleets              = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
 local GlobalMarket        = require('UI.HmGui.Views.Gameplay.Docked.GlobalMarket')
 local Shipyard            = require('UI.HmGui.Views.Gameplay.Docked.Shipyard')
 local FleetsLook          = require('UI.HmGui.Views.Gameplay.Docked.FleetsLook')
+local Style               = require('UI.HmGui.Views.Gameplay.Docked.Style')
+local TextField           = require('UI.HmGui.Views.Gameplay.Docked.TextField')
+local GeneralActions      = require('Input.ActionBindings.GeneralActions')
+local PhotoActions        = require('Input.ActionBindings.PhotoActions')
+local ShipActions         = require('Input.ActionBindings.ShipActions')
+local PhotoModeSystem     = require('Modules.Cameras.Systems.PhotoModeSystem')
 local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
 local Reputation          = require('Modules.Factions.Managers.Reputation')
@@ -82,6 +91,10 @@ local FEE, CONTRACTOR = 25, 40
 -- the first with a long name and three sworn to it.
 local EXTRA_FACTIONS = 24
 local LONG_NAME = "The Most Serene and Ever-Expanding Mercantile Consortium of the Outer Reaches"
+-- A ship's name as long and as wide as one gets.
+local WIDE_NAME = ("W"):rep(PlayerFleet.NAME_LENGTH)
+-- What the test types over it.
+local TYPED_NAME = "The Wandering Merchant I"
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -161,23 +174,88 @@ function DockedScreensTest:checkFits(name)
 end
 
 ---The Fleets screen: the two ships put in groups (1 both, 3 the fighter), then the popup for an order the
----hauler lacks the equipment for (Mine), shot and closed.
+---hauler lacks the equipment for (Mine), shot and closed. The hauler has the longest name; the screen's
+---own shot is of the fighter, with a short one.
 function DockedScreensTest:fleetsPopup(frame)
     local hauler, fighter = PlayerFleet:ships()[1], PlayerFleet:ships()[2]
     if frame == 2 and fighter then
         PlayerFleet:setInGroup(hauler.ship, 1, true)
         PlayerFleet:setInGroup(fighter.ship, 1, true)
         PlayerFleet:setInGroup(fighter.ship, 3, true)
+        self:check(PlayerFleet:rename(hauler.ship, WIDE_NAME) == WIDE_NAME, "a ship takes the longest name")
     end
     if frame == 12 and hauler then
         Fleets.state().selected = hauler.ship.id
         Fleets.state().popup = { ship = hauler.ship, name = hauler.name, order = "mine" }
     end
-    if frame == 22 and SHOTS then self.shotPending = "Fleets popup" end
+    if frame == 22 then
+        if SHOTS then self.shotPending = "Fleets popup" end
+        self:checkFits("Fleets with the longest name")
+    end
     if frame == 24 then
+        Fleets.state().selected = fighter.ship.id
         self:check(Fleets.state().popup ~= nil, "the fleets screen asks before Mine orders for a ship without a laser")
         Fleets.state().popup = nil
     end
+end
+
+---Runs `act` with `binding` read as pressed this frame.
+---@param binding table
+---@param act fun()
+local function pressing(binding, act)
+    binding.isPressed = function() return true end
+    local ok, err = pcall(act)
+    binding.isPressed = nil -- the class's again
+    if not ok then error(err, 0) end
+end
+
+---The next text field drawn reads the mouse as pressed on it, and is kept as `self.clicked`.
+function DockedScreensTest:clickField()
+    local draw, hover, pressed = TextField.draw, Style.hover, Style.pressed
+    local function yes() return true end
+    TextField.draw = function(field, args)
+        self.clicked = field
+        TextField.draw, Style.hover, Style.pressed = draw, yes, yes
+        draw(field, args)
+        Style.hover, Style.pressed = hover, pressed
+    end
+end
+
+---The Ship overview with the longest name on the ship flown; then with its name clicked and typed over,
+---which is left at that when the next screen opens (`checkScreenData` reads the name).
+function DockedScreensTest:typesName(frame)
+    if frame == 2 then
+        self:check(PlayerFleet:rename(self.playerShip, WIDE_NAME) == WIDE_NAME
+            and PlayerShipInfo:summary().name == WIDE_NAME, "the ship flown takes the longest name")
+    end
+    if frame == 12 then self:keysWait() end
+    if frame == SCREEN_FRAMES - 4 then self:clickField() end
+    if frame == SCREEN_FRAMES - 2 then
+        self:check(self.clicked ~= nil and self:capturesText(), "a click on the ship's name types in it")
+        self.clicked.view.state.textData():setText(TYPED_NAME)
+    end
+    if frame == SCREEN_FRAMES - 1 and SHOTS then self.shotPending = "Ship overview typed" end
+end
+
+---With a text field typed in (the test says so in the field's place), the letters that undock, build the
+---world again and open photo mode are the field's, and so are the scenario's own keys: the ship stays
+---docked, in the same world, with the camera as it was.
+function DockedScreensTest:keysWait()
+    self:check(not self:capturesText(), "nothing is typed in until a field is clicked")
+    local isTyping, onInput, rebuilt, read = TextField.isTyping, self.scenario.onInput, false, false
+    TextField.isTyping = function() return true end
+    self.regenerateScenario = function() rebuilt = true end
+    self.scenario.onInput = function() read = true end
+    pressing(ShipActions.Dock, function() self:updateDocking() end)
+    pressing(ShipActions.Undock, function() self:updateDocking() end)
+    pressing(GeneralActions.Regenerate, function() self:handleGameKeys(0) end)
+    pressing(PhotoActions.Toggle, function() self:handleFilmingInput(0) end)
+    TextField.isTyping, self.regenerateScenario = isTyping, nil -- the class's again
+    self.scenario.onInput = onInput
+    self:check(PlayerDockingSystem:isDocked(), "typing F or J into a field doesn't undock")
+    self:check(not rebuilt, "typing B into a field doesn't build the world again")
+    self:check(not read, "typing into a field doesn't press the scenario's own keys")
+    self:check(not PhotoModeSystem:isActive(), "typing O into a field doesn't open photo mode")
 end
 
 ---The Shipyard screen: a hull put in stock, then the miner's Buy, which asks first; shot and closed.
@@ -439,6 +517,8 @@ end
 ---What the screens read: the fleet, the hold, the contracts, the ledger, the cargo sale, the finances,
 ---the operation's project report, the ship overview, the global market and the intel.
 function DockedScreensTest:checkScreenData()
+    self:check(not self:capturesText() and PlayerShipInfo:summary().name == TYPED_NAME,
+        "a name being typed is kept when the screen changes")
     self:check(#PlayerFleet:ships() == 2, "the fleet lists the two ships")
     self:checkFleets()
     local cargo = PlayerManager:cargo()
@@ -523,6 +603,7 @@ function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Contracts" then self:takenContract(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Factions" then self:manyFactions(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Shipyard" then self:shipyardAsk(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Ship overview" then self:typesName(self.stepFrames % SCREEN_FRAMES) end
     if self.stepFrames % SCREEN_FRAMES ~= 1 then
         if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 then
             if SHOTS then self.shotPending = SCREENS[self.screenIndex] end
