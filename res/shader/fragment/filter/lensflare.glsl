@@ -1,5 +1,6 @@
 #include fragment
 #include math
+#include cloud_screen
 
 // The flare of one bright light in an anamorphic lens, added after the tone curve. Such a lens squeezes the
 // picture sideways onto the film and it is stretched out again to be shown, so what forms behind its
@@ -12,6 +13,7 @@
 // - an arc of split colours across from the light; a glow round it; veiling glare over the frame.
 // Every point of a disc makes a streak and a starburst of its own: a small light's are sharp, a large disc's lie
 // side by side and melt into the glow round it.
+// What lies before the light under a planet's clouds (include/cloud_screen) dims all of it alike.
 #group 2
 layout(std140) uniform Params {
   vec2 lightPos;      // uv, y down
@@ -26,7 +28,25 @@ layout(std140) uniform Params {
   float size;         // the light's apparent radius, screen heights
   float veil;         // 0..1
   float streakLight;  // the streak's own `intensity`
+  float behind;       // 1 for a light beyond the clouds in `cloudScreen`
 };
+#group 3
+uniform sampler2D cloudScreen;
+
+// The share of the light the clouds before it let through, over its disc and a little round it, so it fades as a
+// cloud's edge crosses it; none where the ground stands before it.
+float throughClouds() {
+  ivec2 size0 = textureSize(cloudScreen, 0);
+  vec2 middle = vec2(lightPos.x, 1.0 - lightPos.y) * vec2(size0) - 0.5;
+  float reach = max(0.7 * size * float(size0.y), 1.0);
+  float sum = 0.0;
+  for (int k = 0; k < 9; ++k) {
+    vec2 o = vec2(float(k % 3) - 1.0, float(k / 3) - 1.0) * reach;
+    vec4 texel = texelFetch(cloudScreen, clamp(ivec2(round(middle + o)), ivec2(0), size0 - 1), 0);
+    sum += cloudOpen(texel) ? saturate(cloudTexel(texel).a) : 0.0;
+  }
+  return sum / 9.0;
+}
 
 float sq(float x) { return x * x; }
 vec3 sq3(vec3 x) { return x * x; }
@@ -60,6 +80,11 @@ float spike(vec2 d, vec2 axis, float stretch) {
 }
 
 void main() {
+  float open = behind > 0.5 ? throughClouds() : 1.0;
+  if (open <= 0.0) {
+    outColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
   // In screen heights from the frame's centre, so shapes keep theirs on any screen.
   float aspect = screenSize.x / screenSize.y;
   vec2 at = vec2(gl_FragCoord.x / screenSize.x, 1.0 - gl_FragCoord.y / screenSize.y);
@@ -137,5 +162,5 @@ void main() {
   // Veiling glare: the light scattered in the lens over the whole frame, most round the light
   flare += lightColor * veil * (0.12 + 0.6 * exp(-dist * 2.5));
 
-  outColor = vec4(flare, 1.0);
+  outColor = vec4(flare * open, 1.0);
 }

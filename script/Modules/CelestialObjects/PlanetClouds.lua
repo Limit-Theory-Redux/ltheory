@@ -22,6 +22,10 @@ local APPLY_STATE = { vertex = VertexLayout.Fullscreen, blend = BlendMode.PreMul
 
 local target
 
+---The clouds marched this frame (include/cloud_screen), nil where the eye is under and among none.
+---@type Tex2D|nil
+PlanetClouds.screen = nil
+
 ---Has the passes' pipelines made ahead of the first world seen from near.
 ---@param core RenderCoreSystem
 function PlanetClouds.warm(core)
@@ -76,6 +80,7 @@ function PlanetClouds.draw(core, terrain)
     pass:drawFullscreen()
     pass:finish()
     PlanetMaterials.clouds(terrain.material, target.tex)
+    PlanetClouds.screen = target.tex
 end
 
 return PlanetClouds

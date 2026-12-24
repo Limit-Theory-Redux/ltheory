@@ -538,12 +538,17 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - From higher than 30 km the clouds are painted on the ground with that structure: denser toward its middle, thin at
     its edges, brighter where it falls off toward the star, and casting their shadow away from it. From orbit they
     hide the ground by their thickness (`cloudThick`): thin ones are veils, and only the thickest are white.
-  - From lower they stand over the ground, crossing over between 30 and 15 km: a layer 1.3 to 3.2 km up, its cover the
-    structure's broad part, its shape the same volume's. A ray crosses clear air in steps as long as the billows still
+  - From lower they stand over the ground, crossing over between 30 and 15 km: a layer 1.3 to 3.2 km up, its cover as
+    much as the structure's broad part hides from orbit, its shape the same volume's. So one weather is as broken from
+    near as from far, and a sky closes only where its clouds are thick; the wettest climates come near full cover, but
+    only a world wholly under cloud has it (`cloudsUnder`; satellites see 55% of the Earth's land and 72% of its sea
+    covered: King et al. 2013). A ray crosses clear air in steps as long as the billows still
     fall short of a cloud's surface, so no thin cloud is missed; where one lands in cloud its surface is found by
     halving the way back, and short steps go on from there, with two samples toward the star at each: 128 steps in all
     at most. Where they close up they stand on an unbroken layer, so the hollows between the billows show cloud, not
-    holes. They shade the ground by their own shape, and under an overcast the sky's light is white and even.
+    holes. From under them a cloud is as bright as what comes down through the billows overhead (a share of
+    1 / (1 + 0.11 depth)), so an overcast has dark bellies and pale gaps. They shade the ground by their own shape,
+    and under an overcast the sky's light is white and even.
   - `PlanetClouds` marches them once a frame for the sky and the ground alike, a ray for each block of 2 x 2 pixels
     (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:setOverLit`). They
     are then put over the ground and the ships on it (`light/clouds_apply`), each pixel taking the rays round it that

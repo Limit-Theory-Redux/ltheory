@@ -46,6 +46,7 @@ local function emptyClouds()
     end
     return noClouds
 end
+PlanetMaterials.emptyClouds = emptyClouds
 
 ---A light atlas with no light (include/city_lights), made once.
 local function emptyLights()

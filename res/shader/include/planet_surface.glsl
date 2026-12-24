@@ -369,7 +369,7 @@ void main() {
             jitter = climateJitter(n0, v);
             cl = planetClimate(texel, (h - 0.5) * climateRelief, season);
             clSea = planetClimate(texel, 0.0, season);
-            cloudAmount = saturate(clouds * cloudiness(cl));
+            cloudAmount = cloudsUnder(cl, clouds);
             // Plants where it is warm and wet enough (the palette's ground), elsewhere bare ground: sand and
             // dust where it is dry, the highlands' scrub and tundra where it is cold.
             if (plants > 0.0) {

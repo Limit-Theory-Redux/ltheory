@@ -212,6 +212,7 @@ end
 
 ---@param data EventData
 function PlanetTerrainSystem:onPreRender(data)
+    PlanetClouds.screen = nil
     local bodies = self.bodies
     local now = MarketplaceSystem:now()
     for i = #self.skies, 1, -1 do

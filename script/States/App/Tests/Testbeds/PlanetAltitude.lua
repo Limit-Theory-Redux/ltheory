@@ -14,6 +14,7 @@
 --   LTHEORY_ALTITUDE_SUN_TURN=<degrees> how far the star stands turned about the vertical (0; 180 behind the camera),
 --   LTHEORY_ALTITUDE_STAR=<star type> its type (G; `Enums.Gen.StarTypes`): its temperature, colour and radius by its
 --   body's rules, as far off as warms the world like an Earth,
+--   LTHEORY_ALTITUDE_FLARE=1 draws the star's lens flare,
 --   LTHEORY_ALTITUDE_DAYS=<days> how long the world's weather has run (0),
 --   LTHEORY_ALTITUDE_NEBULA=<scale> the sky's nebulae's brightness (1),
 --   LTHEORY_ALTITUDE_SITE=<x,y,z> the direction (in the planet's frame) the camera stands over, rather
@@ -60,6 +61,7 @@ local PlanetLook              = require("Modules.CelestialObjects.PlanetLook")
 local MarketplaceSystem       = require("Modules.Economy.Systems.MarketplaceSystem")
 local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
 local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
+local LensFlareSystem         = require("Modules.Rendering.Systems.LensFlareSystem")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
@@ -831,6 +833,9 @@ function PlanetAltitudeTestbed:onRender(data)
         end
     end
     self:immediateUI(function()
+        if os.getenv("LTHEORY_ALTITUDE_FLARE") == "1" then
+            LensFlareSystem:drawStar(self.star, { { entity = self.planet } })
+        end
         DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y, 40, 20, 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
         DrawEx.TextAdditive(HUD_FONT, stats, HUD_FONT_SIZE, HUD_X, HUD_Y + 22, 40, 20, 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
     end)
