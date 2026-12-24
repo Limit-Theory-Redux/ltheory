@@ -6,8 +6,9 @@
      are, darker toward the root (the tuft shades itself), paler at the tip.
    - Light: a blade lit on both faces, some of it toward the ground's up (a tuft is many blades), and the
      light through it when the star is behind it.
-   - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's up; `vertPos` x
-     the share of the sky its ground sees.
+   - Winter: straw where the cold half of the year has withered it; new snow round its foot and caught on its blades.
+   - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's up, as long as the
+     blade is high (metres); `vertPos` x the share of the sky its ground sees.
 ----------------------------------------------------------------------------- */
 
 #include fragment
@@ -23,6 +24,7 @@
 #include planet_material
 #include planet_height
 #include planet_climate
+#include climate_place
 #include planet_weather
 
 #define radiusM (drawUser[6].y)
@@ -36,8 +38,18 @@ void main() {
   float along = uv.x;
   float tint = saturate(uv.y);
 
-  vec3 albedo = plantColor * mix(vec3(0.85, 1.0, 0.95), vec3(1.25, 1.15, 0.75), tint);
+  float tall = length(vertNormal);
+  vec3 nP = normalize(transpose(mat3(mWorldIT)) * (pos - mWorld[3].xyz));
+  float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
+  PlanetClimate cl = weatherClimate(hasClimate > 0.5 ? climatePlace(nP) : nP, groundM);
+  float withered = hasClimate > 0.5 ? grassWithered(cl) : 0.0;
+  vec3 albedo = mix(plantColor, dryColor * 0.75, withered) * mix(vec3(0.85, 1.0, 0.95), vec3(1.25, 1.15, 0.75), tint);
   albedo *= mix(0.6, 1.0, pow(along, 0.6)) * mix(1.0, 1.25, smoothstep(0.7, 1.0, along));
+  if (air > 0.0) {
+    float fresh = snowFallen(nP, cl) / kSnowNew;
+    float caught = 0.75 * snowCover(fresh, kSnowNew, 0.03) * smoothstep(0.1, 0.7, along + 0.4 * abs(dot(N, up)));
+    albedo = mix(albedo, kFreshSnow, max(caught, smoothstep(-0.01, 0.01, fresh - along * tall)));
+  }
 
   float shadow = planetSunShadow(pos, up, L);
   vec3 sun = kExposure * (ubo_starLight.xyz / 1.5);
@@ -45,9 +57,7 @@ void main() {
   float upL = dot(up, L);
   float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);
   // The clouds over it: their shade, and the light an overcast sky sends down.
-  vec3 nP = normalize(transpose(mat3(mWorldIT)) * (pos - mWorld[3].xyz));
   vec3 starP = normalize(transpose(mat3(mWorldIT)) * L);
-  float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
   vec2 over = cloudsOver(nP, starP, upL, radiusM, groundM);
   Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   if (air > 0.0) w = weatherAt(nP, groundM, upL);

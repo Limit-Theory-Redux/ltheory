@@ -1519,6 +1519,7 @@ function RenderCoreSystem:deferredLighting()
     -- until the god rays)
     local ao = self.buffers[Enums.BufferName.dsBuffer1]
     self:ambientOcclusion(ao, normalMat, depth)
+    ExposureManager:meterWhite(normalMat, self.ssResX, self.ssResY)
     -- The star's shadow of the ships, rocks and stations
     self:starShadows()
     local shadowView = self:shadowView() -- before the lighting pass opens (a stand-in is cleared in a pass of its own)

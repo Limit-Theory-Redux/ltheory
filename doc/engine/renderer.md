@@ -349,12 +349,13 @@ Materials drawn after the composite (rings, atmospheres, effects) fog themselves
 The scene is exposed between the scene passes and the post-processing, like a camera's sensor gain: what comes
 after (bloom, FXAA, the colour grade, the tonemap's own `exposure`) sees an exposed image, and the HUD, drawn to
 the window after `RenderCoreSystem:render`, is never exposed. `Modules/Rendering/Managers/ExposureManager` runs
-four small passes after the god rays and depth of field, and a fifth for the local exposure (shared layout in
+four small passes after the god rays and depth of field, one before the lighting's composite, and a sixth for the local exposure (shared layout in
 `include/exposure.glsl`):
 
 | Pass | Shader | Target | What it does |
 |---|---|---|---|
 | `Exposure.meter` | `filter/exposure_meter` | 64 cells across, `RGBA32F` | Per cell: the log2 luminance of `buffer0` (4 × 4 bilinear taps) on surfaces and on the backdrop (by `zBufferL`, as `light/composite` tells them apart), and the share of each, weighted toward the middle of the view |
+| `Exposure.white` | `filter/exposure_white` | the meter's grid, `R32F` | Per cell: how much of it is white ground, from the G-buffer (before the lighting's composite). Drawn only while a planet's ground is in view (`groundInView`) |
 | `Exposure.histogram` | `filter/exposure_histogram` | 65 × bands, `RGBA32F` | A 64-bin log2 histogram of the cells, per band of rows: everything in view, and the surfaces alone, each with its log2 luminance summed (a bin meters at its own mean, not its centre); the last column holds the totals |
 | `Exposure.reduce` | `filter/exposure_reduce` | 65 × 1, `RGBA32F` | The bands summed into one row: each pass's loop stays short, the work spread over many pixels |
 | `Exposure.adapt` | `filter/exposure_adapt` | 2 × 1, `RGBA32F`, two by turns | The metered level, the EV it asks for, and the exposure adapted toward it from the frame before |
@@ -368,6 +369,10 @@ Nothing is read back to the CPU.
 How the EV is chosen (`Config.render.postFx.autoExposure`):
 - The meter takes the mean log2 luminance of the surfaces (the backdrop at `skyWeight`) without the darkest `lowCut`
   and brightest `highCut`, and asks for `key - mean`.
+- A meter takes snow for grey ground under more light. White ground (snow, ice, salt) in view adds up to `whiteLift` EV,
+  by its share of the surfaces, as a photographer overexposes snow, until the highlights are `whiteHeadroom` EV over the
+  key: past that sunlit slopes lose their shapes. The ground says how white it is in the G-buffer (`setGroundWhite`,
+  `include/deferred.glsl`), so clouds, sand and hulls are exposed as before.
 - The brightest `highlightShare` of everything in view, backdrop included, caps it at `headroom` EV over the key. A
   day side next to the night side, or a twilight sky over dark ground, is exposed for the bright part; the dark part
   stays dark, as in a photo from orbit. A brightening takes them to the key at most: it makes a dark view

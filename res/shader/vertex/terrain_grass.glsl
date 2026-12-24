@@ -100,8 +100,8 @@ void main() {
   vec3 n = normalize(cross(across, bladeDir));
   pos = footEye + toWorld * (localM * metreRadii);
   normal = normalize(mat3(mWorldIT) * n);
-  // The ground's up (world) for the light through and round the blade.
-  vertNormal = normalize(mat3(mWorldIT) * up);
+  // The ground's up (world) for the light through and round the blade, as long as the blade is high (metres).
+  vertNormal = normalize(mat3(mWorldIT) * up) * max(height, 1e-3);
   uv = vec2(along, tint + 0.25 * (h1.y - 0.5));
   vertPos = vec3(seen / 31.0, h1.z, distM);
   gl_Position = mProj * (mView * vec4(pos, 1.0));
