@@ -396,9 +396,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
     grain, in patches.
   - *Steep rock*: its beds, by its height, hard ones paler and standing out over soft ones. `beds` sets how clearly: a
     desert's sandstone all of it, a shattered airless crust hardly.
-  - *Dry plains*: pebbles, a desert's pavement of them (its stones cover 65 to 95% of such ground: Wood et al. 2005).
+  - *Dry plains*: pebbles, a desert's pavement of them (its stones cover over 65% of such ground: Wood et al. 2005).
     `pebbles` sets the share.
-  - *Dried lakes*: salt in polygons 1.7 m across with raised rims (Lasser et al. 2019), mud cracked every 14 cm toward
+  - *Dried lakes*: salt in polygons 1.7 m across with raised rims (Lasser et al. 2023), mud cracked every 14 cm toward
     their shores.
   - *Ground frozen for good* (a yearly mean under about -4 °C, on a world with water): polygons 12 m across, troughs
     over their wedges of ice.
