@@ -1572,9 +1572,11 @@ function LimitTheoryRedux:onRender(data)
             -- The tracked mission's mark and the tracker (Settings > Interface > Mission Tracker), and the missions'
             -- cards (over the docked screens too).
             local trackerBottom
+            -- The panels that go without news stay while the cursor is free to click them.
+            local holdPanels = self.player and self.player:isCursorFree()
             if self.mapMode == 0 and showHud and GameState.ui.hudMissions ~= "off" then
                 MissionRenderSystem:drawFlight(ScreenProjection.active(flightProjector))
-                local bottom, x, y, w, h = MissionRenderSystem:drawTracker(Window:width(), Window:height())
+                local bottom, x, y, w, h = MissionRenderSystem:drawTracker(Window:width(), Window:height(), holdPanels)
                 trackerBottom = bottom
                 if x then FlightPointer:spot(x, y, w, h, "missions") end
             end
@@ -1588,7 +1590,7 @@ function LimitTheoryRedux:onRender(data)
             if self.mapMode == 0 and showHud then
                 local projector = ScreenProjection.active(flightProjector)
                 DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
-                local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height())
+                local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height(), holdPanels)
                 if x then FlightPointer:spot(x, y, w, h, "scan") end
                 -- Mining: the prospected rocks' marks, the pulse's ring and the mining panel.
                 MiningRenderSystem:drawMarks(ScreenProjection.toScreen, projector)
