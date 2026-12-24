@@ -288,12 +288,12 @@ void main() {
   float ratio = 1.0;
   const int MAX_STEPS = 32;
   const int MORE_STEPS = 4;   // through a storm, whose fronts are thin, and past the grid's far end
-  // Each output pixel's own offset along the steps (interleaved gradient noise), its
-  // pattern shifted each frame so that neighbours and frames both cover the step:
+  // Each output pixel's own offset along the steps (interleaved gradient noise), moved on by the
+  // golden ratio each time it is marched, so that neighbours and frames both cover the step:
   // light/fog_detail_resolve averages the frames
   vec2 pixelAt = sparse.z > 0.0 ? 2.0 * (gl_FragCoord.xy + sparse.xy) : gl_FragCoord.xy;
-  vec2 ign = pixelAt + 5.588238 * grid.z;
-  float jitter = fract(52.9829189 * fract(dot(ign, vec2(0.06711056, 0.00583715))));
+  float turn = sparse.z > 0.0 ? floor(grid.z / 4.0) : grid.z;
+  float jitter = fract(52.9829189 * fract(dot(pixelAt, vec2(0.06711056, 0.00583715))) + 0.61803399 * turn);
   // Where the detail lies, weighted by the light it sends (for the resolve's reprojection)
   float wSum = 0.0, wtSum = 0.0;
   // A pixel and a froxel, across, per unit of distance
