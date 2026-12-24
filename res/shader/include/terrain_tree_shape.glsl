@@ -33,10 +33,10 @@ TreeKind treeUnpack(float w) {
 // The crown of a tree `height` high: x its half breadth, y its half height, z its middle's height over the ground
 // (metres).
 vec3 treeCrown(int kind, float height) {
-  if (kind == kTreeConifer) return vec3(0.1 * height + 0.7, 0.46 * height, 0.54 * height);
+  if (kind == kTreeConifer) return vec3(0.12 * height + 0.9, 0.46 * height, 0.54 * height);
   if (kind == kTreeUmbrella) return vec3(0.3 * height + 0.4, 0.14 * height, 0.84 * height);
   if (kind == kTreeShrub) return vec3(0.6 * height, 0.5 * height, 0.45 * height);
-  return vec3(0.15 * height + 1.0, 0.34 * height, 0.66 * height);
+  return vec3(0.18 * height + 1.1, 0.34 * height, 0.66 * height);
 }
 
 #endif

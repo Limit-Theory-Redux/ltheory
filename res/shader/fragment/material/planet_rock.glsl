@@ -23,6 +23,7 @@
 #include planet_shade
 #include planet_height
 #include planet_climate
+#include planet_plants
 #include climate_place
 #include planet_weather
 
@@ -66,9 +67,12 @@ void main() {
   // The snow: drifted against it as high as it lies, and on what stands out of that a cap, on its flatter faces and in
   // its hollows first, no deeper than the rock can carry.
   SnowPack pack = SnowPack(0.5 * snowAt / (1.0 - snowAt), 200.0);
+  vec2 left = vec2(1.0);  // the star's and the sky's light the wood it lies in leaves
   if (air > 0.0) {
     vec3 at = hasClimate > 0.5 ? climatePlace(nP) : nP;
-    pack = snowOnto(pack, snowFallen(nP, weatherClimate(at, groundM)));
+    PlanetClimate cl = weatherClimate(at, groundM);
+    pack = snowOnto(pack, snowFallen(nP, cl));
+    if (hasClimate > 0.5) left = woodsLeave(cl, nP, radiusM, seed, plants, dot(up, L));
   }
   float snow = 0.0;
   if (pack.depth > 0.0) {
@@ -97,10 +101,10 @@ void main() {
   Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   if (air > 0.0) w = weatherAt(nP, groundM, upL);
   vec2 misted = mistLight(w.mist, upL);
-  shadow *= over.x * misted.x;
+  shadow *= over.x * misted.x * left.x;
   vec3 beam = sun * beamT * (shadow * terminator);
   // The sky over it and the ground under it: less of the sky low between the rock and the ground.
-  float open = mix(0.6, 1.0, smoothstep(-0.05, 0.5, above));
+  float open = mix(0.6, 1.0, smoothstep(-0.05, 0.5, above)) * left.y;
   float skyView = (0.5 + 0.5 * facing) * open;
   vec3 skyLit = vec3(0.0);
   if (air > 0.0) {

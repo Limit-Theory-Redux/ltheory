@@ -2,10 +2,11 @@ local TerrainObjects   = require("Modules.CelestialObjects.TerrainObjects")
 local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
 
 -- Trees, then shrubs: the patches they lie on (as `TerrainObjects` has a tier), and how many quads a crown is of by how
--- near it is ({ metres, quads }, nearest first; else one, the crown whole). include/terrain_tree_shade has the same.
+-- near it is ({ metres, quads }, nearest first; else one, the crown whole); the trees' border as wide as the shade the
+-- ground looks for reaches. include/terrain_tree_shade has the same.
 local TIERS = TerrainObjects.tiers {
     { up = 2, across = 4, cells = 48, shrubs = 1, far = 150, finer = { { 14, 14 }, { 45, 5 } } },
-    { up = 4, across = 16, cells = 64, shrubs = 0, far = 900, finer = { { 40, 44 }, { 130, 14 } } },
+    { up = 4, across = 16, cells = 64, border = 8, shrubs = 0, far = 900, finer = { { 35, 36 }, { 110, 12 } } },
 }
 
 -- The most quads a mesh is made of, but for its crowns drawn whole: a coarse patch near the eye is about to be parted.
@@ -60,7 +61,7 @@ function TerrainTrees:fillPlacing(p, tier, terrain)
     local look, mp = self.look, terrain.material:params()
     p.weather.z, p.weather.w = mp.climateRelief, mp.season
     p.seed, p.ocean, p.dunes, p.earthRadii = look.seed or 0, look.ocean or 0, look.dunes or 0, look.earthRadii or 1
-    p.plants, p.shrubs = look.plants or 0, tier.shrubs
+    p.plants, p.shrubs, p.border = look.plants or 0, tier.shrubs, tier.border
 end
 
 function TerrainTrees:meshFor(tier, cells, nearM)

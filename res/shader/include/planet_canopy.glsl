@@ -16,9 +16,12 @@
 // What a crown sends back of its leaves' light, seen from above: the rest is lost between and beneath them.
 const float kCrownDeep = 0.72;
 
-// The ground beneath a wood: a litter of leaves and needles over the share the crowns shade.
-vec3 woodsFloor(vec3 ground, Woods w, float broad) {
-  vec3 litter = mix(vec3(0.1, 0.072, 0.045), vec3(0.075, 0.058, 0.042), w.conifer) * (1.0 + 0.35 * broad);
+// The ground beneath a wood at `p`: a litter of leaves and needles over the share the crowns shade, mossy in places.
+vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, vec3 plant) {
+  float broad = groundNoiseValue(p, 2.6, radiusM, foot, 1741u) + 0.5 * groundNoiseValue(p, 0.5, radiusM, foot, 1742u);
+  float fine = groundNoiseValue(p, 0.09, radiusM, foot, 1743u);
+  vec3 litter = mix(vec3(0.1, 0.072, 0.045), vec3(0.075, 0.058, 0.042), w.conifer) * (1.0 + 0.45 * broad + 0.8 * fine);
+  litter = mix(litter, plant * vec3(0.35, 0.4, 0.3), 0.7 * smoothstep(0.05, 0.4, broad) * (0.4 + 0.6 * w.conifer));
   return mix(ground, litter, 0.75 * smoothstep(0.3, 0.9, w.trees));
 }
 

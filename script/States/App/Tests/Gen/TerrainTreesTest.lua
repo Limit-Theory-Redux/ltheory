@@ -23,7 +23,7 @@ local PLACE = { face = 3, x = 0.231, y = -0.318 }
 local SHARED = 0.98
 -- A crown's half breadth from its height (include/terrain_tree_shape `treeCrown`), by kind.
 local BREADTH = {
-    [0] = function(h) return 0.15 * h + 1 end, function(h) return 0.1 * h + 0.7 end,
+    [0] = function(h) return 0.18 * h + 1.1 end, function(h) return 0.12 * h + 0.9 end,
     function(h) return 0.3 * h + 0.4 end, function(h) return 0.6 * h end,
 }
 
@@ -169,8 +169,9 @@ function TerrainTreesTest:run()
     self:check(held > 100 and shared >= SHARED * held, "%d of the %d trees in patches' borders are their neighbours'",
         shared, held)
     local again = place(wooded, material(wet))
-    local first, second = forest.trees:read(forest.trees.seen[1]), again.trees:read(again.trees.seen[1])
-    local same = first ~= nil and second ~= nil and #first == #second
+    local last = forest.trees.seen.n  -- a patch of the trees': the shrubs' come first
+    local first, second = forest.trees:read(forest.trees.seen[last]), again.trees:read(again.trees.seen[last])
+    local same = first ~= nil and second ~= nil and #first > 100 and #first == #second
     for i, t in ipairs(same and first or {}) do
         same = same and t.size == second[i].size and t.x == second[i].x and t.y == second[i].y and t.w == second[i].w
     end
@@ -182,8 +183,9 @@ function TerrainTreesTest:run()
         "a dry land has few trees (crowns over %.2f) and shrubs (%d, over %.2f)", s.wooded, s.shrubs, s.bushy)
     local boreal = place(wooded, material(climate(272, 17, 900)))
     local b = count(boreal)
-    self:check(b.trees > 300 and b.conifers > 0.8, "a cold land's trees are conifers: %d, %.2f of them", b.trees,
-        b.conifers)
+    self:check(b.trees > 300 and b.conifers > 0.8 and b.wooded > 0.35 and b.wooded < 0.7,
+        "a cold land's woods are conifers, more open: %d trees over %.2f of it (0.55), %.2f of them conifers", b.trees,
+        b.wooded, b.conifers)
     local none = {
         { "a desert", wooded, climate(298, 6, 25) }, { "a polar land", wooded, climate(255, 12, 300) },
         { "a world without plants", world(0), wet }, { "a world whose climate is not known", wooded, nil },

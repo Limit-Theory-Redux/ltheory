@@ -12,7 +12,7 @@
 // too, one texel per cell of an even grid over the patch, each cell holding one or none (include/terrain_tree_shape
 // has a texel's parts). They stand where its woods are (include/planet_plants), as many as cover the ground as much
 // as those do: with crowns of area A at chance over the ground, `n` of them a square metre cover 1 - exp(-n A).
-// Round the patch's own cells lies a border of one more, its neighbours', as gen/terrain_rocks'.
+// Round the patch's own cells lies a border of its neighbours', as gen/terrain_rocks'.
 
 #group 2
 layout(std140) uniform Params {
@@ -32,6 +32,7 @@ layout(std140) uniform Params {
   float earthRadii;
   float plants;    // how much of its land plants cover where warm and wet enough (0..1)
   float shrubs;    // 0: its trees, 1: its shrubs
+  float border;    // the cells of its neighbours' round its own
 };
 
 #group 3
@@ -42,8 +43,7 @@ uniform sampler2D drainage;   // each drainage cell's channel (PlanetChannelMap;
 #include planet_channels
 #include planet_plants
 
-const int kBorder = 2;      // the terrain atlas's
-const int kTreeBorder = 1;  // this one's
+const int kBorder = 2;  // the terrain atlas's
 
 ivec2 texelOf(ivec2 ij) {
   return ivec2(tile.xy) + clamp(ij, ivec2(-kBorder), ivec2(int(patchRect.w) + kBorder)) + ivec2(kBorder);
@@ -61,7 +61,7 @@ float waterAt(ivec2 ij) {
 void main() {
   outColor = vec4(0.0);
   int cells = int(face.w);
-  ivec2 t = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(kTreeBorder);
+  ivec2 t = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(int(border));
   vec2 patchAt = place.xy + floor(vec2(t) / float(cells));
   if (any(lessThan(patchAt, vec2(0.0))) || any(greaterThanEqual(patchAt, vec2(place.w)))) return;
   float n = patchRect.w;
@@ -112,6 +112,8 @@ void main() {
   if (shrubs > 0.5) {
     height = mix(0.6, 2.2, where.z * where.z);
     cover = w.shrubs * grows * (1.0 - w.trees) * mix(0.3, 1.7, smoothstep(-0.4, 0.4, clumps));
+    // And a wood's undergrowth, in its gaps.
+    cover += 0.2 * grows * w.trees * (1.0 - 0.6 * w.conifer) * smoothstep(-0.25, 0.45, clumps);
   } else {
     cover *= mix(mix(0.25, 1.75, smoothstep(-0.35, 0.35, clumps)), 1.0, smoothstep(0.35, 0.7, w.trees));
     tree.kind = chance.y < w.conifer ? kTreeConifer : chance.z < w.umbrella ? kTreeUmbrella : kTreeBroad;

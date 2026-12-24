@@ -56,13 +56,19 @@ void main() {
   vec3 N;
   float grain = 0.0;
   if (trunk) {
+    // Broad at its foot (the tenth of it that is in the ground), then slowly thinner.
+    float t = 0.5 + 0.5 * q.y;
+    q.x /= (1.0 - 0.5 * t) * (1.0 + 0.7 * exp(-45.0 * max(t - 0.08, 0.0))) / 1.7;
+    if (abs(q.x) > 1.0) discard;
+    float fade = detailFade(footM, 1.0 / 0.05);
+    grain = fade * gradNoise(vec3(asin(q.x) * treeCard.z / 0.05, q.y * height / 0.7, 0.0) + vertPos, 44u);
     vec3 side = normalize(cross(up, normal));
     N = normalize(side * q.x + normal * sqrt(max(1.0 - q.x * q.x, 0.0)));
   } else {
     vec2 onM = q * treeCard.z;
     float broad = leaves(onM, max(0.55 * treeCard.z, 0.5), footM, 41u);
     float fine = leaves(onM, max(0.2 * treeCard.z, 0.22), footM, 42u);
-    float leaf = leaves(onM, 0.09, footM, 43u);
+    float leaf = leaves(onM, 0.13, footM, 43u) + 0.6 * leaves(onM, 0.05, footM, 45u);
     grain = 0.5 * broad + 0.35 * fine + 0.35 * leaf;
     float r = length(q);
     if (whole && cone > 0.5) {
@@ -72,7 +78,7 @@ void main() {
       r = mix(side, r, over * over);
     }
     // Winter's twigs leave the sky between them.
-    float inside = 1.0 - r + 0.5 * broad + 0.45 * fine + 0.4 * leaf - 0.5 * bare * (0.35 + abs(fine + leaf));
+    float inside = 1.0 - r + 0.5 * broad + 0.45 * fine + 0.5 * leaf - 0.5 * bare * (0.35 + abs(fine + leaf));
     if (inside < (whole ? 0.0 : 0.22)) discard;
     if (whole) at += normal * (crown.x * sqrt(max(1.0 - min(r * r, 1.0), 0.0)));
     float upAt = dot(at, up);
@@ -90,7 +96,7 @@ void main() {
   float tint = treeSelf.w;
   vec3 albedo;
   if (trunk) {
-    albedo = mix(vec3(0.09, 0.07, 0.055), vec3(0.14, 0.12, 0.1), tint) * (0.85 + 0.3 * abs(q.x));
+    albedo = mix(vec3(0.09, 0.07, 0.055), vec3(0.14, 0.12, 0.1), tint) * (1.0 + 0.9 * grain);
   } else {
     albedo = crownColor(plantColor, cone, bare, smoothstep(0.0, 0.5, tree.shed), tint);
     if (tree.kind == kTreeShrub) albedo = mix(albedo, dryColor * 0.32, 0.4);
@@ -144,18 +150,20 @@ void main() {
   }
   // Leaves face every way: a crown's light falls off softer than a wall's; and some comes through them.
   float lit = trunk ? max(dot(N, L), 0.0) : saturate(0.75 * dot(N, L) + 0.25);
-  float through = trunk ? 0.0 : 0.35 * (1.0 - bare) * pow(saturate(dot(V, L)), 4.0);
+  float through = trunk ? 0.0 : 0.18 * (1.0 - bare) * pow(saturate(dot(V, L)), 4.0);
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
-  vec3 color = albedo * (beam * (among * self * (lit + through * vec3(1.0, 1.1, 0.5)))
+  vec3 color = albedo * (beam * (among * self * (lit + through * vec3(1.0, 1.05, 0.45)))
                          + skyLit * ((0.5 + 0.5 * facing) * open)
                          + 0.12 * levelLit * (0.5 - 0.5 * facing) * open);
   color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * 0.4 * open;
 
-  vec3 trans;
-  vec4 atmo = atmospherePlanetSpan(V, eye - mWorld[3].xyz, length(pos - eye), 0.0, drawScale.x,
-                                   drawScale.x * atmoScale, sky, haze, air, trans);
-  color = atmo.xyz + color * trans;
   float distM = length(pos - eye) / drawScale.x * radiusM;
+  if (distM > 120.0) {  // nearer, the air between shows nothing
+    vec3 trans;
+    vec4 atmo = atmospherePlanetSpan(V, eye - mWorld[3].xyz, length(pos - eye), 0.0, drawScale.x,
+                                     drawScale.x * atmoScale, sky, haze, air, trans);
+    color = atmo.xyz + color * trans;
+  }
   vec3 eyeP = toLocal * (eye - mWorld[3].xyz);
   color = throughHaze(color, w, normalize(toLocal * V), distM, eyeP, radiusM, normalize(toLocal * L),
                       kExposure * (ubo_starLight.xyz / 1.5), beamT, dryColor);

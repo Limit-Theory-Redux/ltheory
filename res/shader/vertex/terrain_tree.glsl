@@ -26,7 +26,7 @@ out vec4 treeAt;
 out vec4 treeCard;
 flat out vec4 treeSelf;
 
-const int kRockTile = 66;  // the atlas's tile (texels)
+const int kRockTile = 80;  // the atlas's tile (texels)
 
 vec3 treeHash(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -69,7 +69,7 @@ void main() {
     if (vertex_position.z < 0.5) {
       // The trunk: from under the ground up into the crown, leaning a little.
       float top = 0.5 + 0.5 * corner.y;
-      float thick = (0.014 * height + 0.05) * (1.0 - 0.5 * top);
+      float thick = 1.7 * (0.012 * height + 0.05);  // as broad as its foot (material/planet_tree narrows it)
       float from = -0.06 * height, to = crown.z + (tree.kind == kTreeConifer ? 0.3 : 0.1) * crown.y;
       if (tree.kind == kTreeShrub) thick = 0.0;
       vec3 lean = 0.05 * height * ((own.y - 0.5) * side + (own.z - 0.5) * cross(up, side)) * top;

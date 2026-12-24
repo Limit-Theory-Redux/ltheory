@@ -6,10 +6,9 @@ local ScaleConfig     = require("Config.Gen.UniverseScaleConfig")
 
 -- Where a tier's objects start to shrink away, as a share of how far they are drawn.
 local SHRINK_FROM = 0.75
--- The atlas: a tile's border (its neighbours' objects, whose shade falls on it) and side (texels), tiles a row, rows;
--- tiles made a frame at most by each kind.
-local BORDER = 1
-local TILE = 64 + 2 * BORDER
+-- The atlas: a tile's side (texels: the most cells a side and the widest border, its neighbours' objects whose shade
+-- falls on it), tiles a row, rows; tiles made a frame at most by each kind.
+local TILE = 80
 local PER_ROW, ROWS = 12, 16
 local SLOTS = PER_ROW * ROWS
 local PER_FRAME = 4
@@ -70,7 +69,8 @@ end
 --- with them.
 ---
 --- A tier: { up = the level it lies on above the finest, across = the finest patches a side of the patch it lies on
---- (2^up), cells = a patch's cells a side, far = how far it is drawn (metres from the eye) }.
+--- (2^up), cells = a patch's cells a side, border = the cells of its neighbours' round them (1), far = how far it is
+--- drawn (metres from the eye) }.
 ---Design: doc/script/planets.md
 ---@class TerrainObjects
 ---@field kind { name: string, tiers: table[], placing: string, shaders: string[] } its kind, the same for every world
@@ -91,6 +91,8 @@ function TerrainObjects.tiers(tiers)
     for _, tier in ipairs(tiers) do
         tiersMade = tiersMade + 1
         tier.id = tiersMade
+        tier.border = tier.border or 1
+        assert(tier.cells + 2 * tier.border <= TILE)
     end
     return tiers
 end
@@ -193,7 +195,7 @@ function TerrainObjects:make(terrain, terrainAtlas)
         s.tile.objectsClimate = s.tile.objectsClimate or {}
         s.tile.objectsClimate[tier.id] = climate
         local x, y = slotOrigin(slot)
-        pass:setViewport(x, y, tier.cells + 2 * BORDER, tier.cells + 2 * BORDER)
+        pass:setViewport(x, y, tier.cells + 2 * tier.border, tier.cells + 2 * tier.border)
         local p = pass:alloc(self.paramsType)
         p.face.x, p.face.y, p.face.z, p.face.w = s.face - 1, x, y, tier.cells
         p.patchRect.x, p.patchRect.y, p.patchRect.z, p.patchRect.w = s.firstX, s.firstY, s.spacing, terrain.N
@@ -263,7 +265,7 @@ function TerrainObjects:draw(pass, terrain, terrainAtlas, f, it)
                 ffi.copy(b.mWorldIT, it, 64)
                 local x, y = slotOrigin(slot)
                 local u = b.drawUser
-                u[0], u[1], u[2] = x + BORDER + px * cells, y + BORDER + py * cells, cells
+                u[0], u[1], u[2] = x + tier.border + px * cells, y + tier.border + py * cells, cells
                 -- A salt for their shapes, the same each time they are placed and whichever patch draws them.
                 u[3] = ((d.tile.ix - px) / over * 13 + (d.tile.iy - py) / over * 7 + d.face * 31 + tier.id * 17) % 97
                 u[7] = terrain.pxAngle or 1e-3
@@ -309,17 +311,18 @@ end
 ---A patch's objects, read now (tests): each { i, j its cell, x, y its place over the patch (0..1), size (metres), w the
 ---last of its texel }; nil if they are not placed.
 ---@param s table an entry of `seen`
----@param border boolean|nil its border's as well (cells -1 and `cells`), its neighbours'
+---@param border boolean|nil its border's as well (cells under 0 and from `cells` on), its neighbours'
 ---@return { i: integer, j: integer, x: number, y: number, size: number, w: number }[]|nil
 function TerrainObjects:read(s, border)
     local tier = self.kind.tiers[s.tier]
     local slot = slotOf(s.tile, tier)
     if not slot then return nil end
     local cells = tier.cells
-    local out = border and BORDER or 0
+    local out = border and tier.border or 0
     local side = cells + 2 * out
     local x, y = slotOrigin(slot)
-    local bytes = Renderer:readSync(atlas:view(), x + BORDER - out, y + BORDER - out, side, side, TexFormat.RGBA32F)
+    local bytes = Renderer:readSync(atlas:view(), x + tier.border - out, y + tier.border - out, side, side,
+        TexFormat.RGBA32F)
     if bytes:isEmpty() then return nil end
     bytes:rewind()
     local objects = {}

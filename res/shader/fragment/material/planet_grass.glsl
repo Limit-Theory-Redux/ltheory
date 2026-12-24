@@ -63,7 +63,8 @@ void main() {
   Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   if (air > 0.0) w = weatherAt(nP, groundM, upL);
   vec2 misted = mistLight(w.mist, upL);
-  shadow *= over.x * misted.x;
+  vec2 left = hasClimate > 0.5 ? woodsLeave(cl, nP, radiusM, seed, plants, upL) : vec2(1.0);
+  shadow *= over.x * misted.x * left.x;
   float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
   // Through the blade, toward the eye, when the star is behind it.
   float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator;
@@ -72,7 +73,7 @@ void main() {
   if (air > 0.0) {
     vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y)
                 + beamT * max(upL, 0.0) * over.x * misted.y;
-    color += albedo * sun * skyLit * (0.5 + 0.5 * along) * vertPos.x;
+    color += albedo * sun * skyLit * (0.5 + 0.5 * along) * (vertPos.x * left.y);
   }
   vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;

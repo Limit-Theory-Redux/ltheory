@@ -21,6 +21,7 @@
 --   level, 1 the highest land) is at least that; LTHEORY_ALTITUDE_SEA=1 over the nearest sea instead,
 --   LTHEORY_ALTITUDE_PEAK=1 on the highest ground round the site; LTHEORY_ALTITUDE_SPAN=<s> how much of
 --   the site's cube face those look round (0.2; 1 the whole face).
+--   LTHEORY_ALTITUDE_PLAIN=1 stands on the levelest dry ground within some 100 km of the site the others find.
 --   LTHEORY_ALTITUDE_RIVER=<share> stands over the world's largest river (`PlanetDrainage`) where it carries that
 --   share of its mouth's water (0.3: well down its course; 1 its mouth), wherever on the world it is.
 --   LTHEORY_ALTITUDE_LAKE=<n> stands on the shore of the world's nth largest lake, looking over it;
@@ -164,6 +165,7 @@ function PlanetAltitudeTestbed:onInit()
     if os.getenv("LTHEORY_ALTITUDE_LAVA") == "1" then self:findLava() end
     local valley = os.getenv("LTHEORY_ALTITUDE_VALLEY")
     if valley == "1" or valley == "gorge" then self:findValley(valley == "gorge") end
+    if os.getenv("LTHEORY_ALTITUDE_PLAIN") == "1" then self:findPlain() end
     self:placePlanet()
     -- The ground under the camera (game units over the sphere), as the terrain has it.
     self.ground = 0
@@ -577,6 +579,48 @@ function PlanetAltitudeTestbed:findLand(minH, maxH, highest)
     SITE = Vec3f(f.look.x + right.x * fx - f.up.x * fy, f.look.y + right.y * fx - f.up.y * fy,
         f.look.z + right.z * fx - f.up.z * fy):normalize()
     Log.Info("PlanetAltitude: standing on ground %.3f high", got.heights[best[2] * n + best[1] + 1])
+end
+
+---Moves `SITE` to the levelest dry ground round it: of the 24 levelest places of a grid 200 km wide, the one that rises
+---least within 200 m.
+function PlanetAltitudeTestbed:findPlain()
+    local look = self:drawLook()
+    local face, u, v = PlanetHeight.faceOf(SITE.x, SITE.y, SITE.z)
+    local n, span, near, m = 48, 0.02 / self.radii, 4e-5 / self.radii, 12
+    local rect = { x = u - 0.5 * span, y = v - 0.5 * span, w = span, h = span }
+    local got = PlanetHeight.readNow(look, face, rect, n, 1e-5)
+    if not got then return end
+    local sea = (look.ocean or 0) > 0 and 0.5005 or 0
+    local places = {}
+    for j = 1, n - 2 do
+        for i = 1, n - 2 do
+            local k = j * n + i + 1
+            local h = got.heights
+            local rise = math.abs(h[k + 1] - h[k - 1]) + math.abs(h[k + n] - h[k - n])
+            if h[k] > sea then places[#places + 1] = { i = i, j = j, rise = rise } end
+        end
+    end
+    table.sort(places, function(a, b) return a.rise < b.rise end)
+    local best, bestRise
+    for k = 1, math.min(24, #places) do
+        local pu = u + ((places[k].i + 0.5) / n - 0.5) * span
+        local pv = v + ((places[k].j + 0.5) / n - 0.5) * span
+        rect = { x = pu - 0.5 * near, y = pv - 0.5 * near, w = near, h = near }
+        local here = PlanetHeight.readNow(look, face, rect, m, 1e-7)
+        if here then
+            local lo, hi = math.huge, -math.huge
+            for c = 1, m * m do lo, hi = math.min(lo, here.heights[c]), math.max(hi, here.heights[c]) end
+            if lo > sea and (not best or hi - lo < bestRise) then best, bestRise = { pu, pv }, hi - lo end
+        end
+    end
+    if not best then return end
+    local f = PlanetHeight.FACES[face]
+    local right = f.up:cross(f.look):normalize()
+    local fx, fy = best[1] * 2 - 1, best[2] * 2 - 1
+    SITE = Vec3f(f.look.x + right.x * fx - f.up.x * fy, f.look.y + right.y * fx - f.up.y * fy,
+        f.look.z + right.z * fx - f.up.z * fy):normalize()
+    Log.Info("PlanetAltitude: on a plain that rises %.1f m within 200 m (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
+        bestRise * ClimateMap.relief(look, self.radii * 6.371e6), SITE.x, SITE.y, SITE.z)
 end
 
 ---A star of `starType` along STAR_DIR, drawn by its type's rules, as far off as its light is an Earth's.

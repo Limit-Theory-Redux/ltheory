@@ -15,6 +15,7 @@
 
 const int kTreeCells = 64;       // as TerrainTrees.lua's trees
 const int kTreeOver = 16;
+const int kTreeBorder = 8;
 const float kTreeFar = 900.0;    // how far they are drawn (metres)
 const float kShrubFar = 150.0;   // and the shrubs
 
@@ -36,13 +37,15 @@ float treeShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, floa
   int wide = kTreeOver >> int(drawUser[0].w + 0.5);
   float perCell = float(kTreeCells) / (drawUser[1].z * float(wide));
   vec2 here = (vec2(at % kTreeOver, at / kTreeOver) * drawUser[1].z + grid) * perCell;
-  ivec2 origin0 = ivec2(slot % kRockPerRow, slot / kRockPerRow) * kRockTile + ivec2(1);
+  ivec2 origin0 = ivec2(slot % kRockPerRow, slot / kRockPerRow) * kRockTile + ivec2(kTreeBorder);
   // From cell to cell toward the star, as far as the tallest trees' shade reaches, the nearer of the cells aside too.
   vec2 way = r.way * perCell;
   float pace = max(length(way), 1e-6);
   vec2 ahead = way / pace;
-  int steps = int(clamp(ceil(30.0 * pace / r.high) + 1.0, 2.0, 6.0));
-  float left = 1.0;
+  float reach = ceil(30.0 * pace / r.high) + 1.0;
+  int steps = int(clamp(reach, 2.0, 7.0));
+  // What stands farther off than is looked for shades it on the whole.
+  float left = mix(mean, 1.0, min(float(steps) / reach, 1.0));
   for (int i = 0; i < steps; ++i) {
     vec2 p = here + ahead * float(i);
     ivec2 cell = ivec2(floor(p));
@@ -50,10 +53,6 @@ float treeShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, floa
     ivec2 aside = abs(ahead.x) > abs(ahead.y) ? ivec2(0, f.y < 0.0 ? -1 : 1) : ivec2(f.x < 0.0 ? -1 : 1, 0);
     for (int k = 0; k < 2; ++k) {
       ivec2 c = cell + k * aside;
-      if (any(lessThan(c, ivec2(-1))) || any(greaterThan(c, ivec2(kTreeCells)))) {
-        left = min(left, mix(1.0, mean, 0.5));
-        continue;
-      }
       vec4 tree = texelFetch(rockAtlas, origin0 + c, 0);
       if (tree.z <= 0.0) continue;
       TreeKind kind = treeUnpack(tree.w);

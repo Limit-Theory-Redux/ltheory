@@ -88,13 +88,13 @@ Woods woodsAt(PlanetClimate c, float chance, float known, float steep, float dam
   float forest = mix(0.5 - 0.5 * line, smoothstep(line - 0.05, line + 0.05, chance), known);
   float cold = 1.0 - smoothstep(-14.0, 1.0, c.coldest - kMelt);
   float hot = smoothstep(12.0, 20.0, c.coldest - kMelt);
-  float closed = mix(0.92, 0.72, cold), open = 0.05 + 0.24 * smoothstep(0.2, 1.3, w.water);
+  float closed = mix(0.88, 0.55, cold), open = 0.05 + 0.24 * smoothstep(0.2, 1.3, w.water);
   // Trees hold to slopes up to some 40 degrees.
   float holds = 1.0 - smoothstep(0.65, 1.05, steep);
   w.trees = most * warm * holds * mix(open, closed, forest);
   w.conifer = smoothstep(0.25, 0.75, cold + 0.2 * chance);
   w.umbrella = hot * (1.0 - forest);
-  float tall = mix(mix(20.0, 30.0, hot), 16.0, w.conifer);
+  float tall = mix(mix(20.0, 30.0, hot), 18.0, w.conifer);
   w.height = mix(8.0, tall, forest) * mix(0.35, 1.0, warm);
   w.crown = 2.0 * mix(mix(treeCrown(kTreeBroad, w.height).x, treeCrown(kTreeUmbrella, w.height).x, w.umbrella),
                       treeCrown(kTreeConifer, w.height).x, w.conifer);
@@ -127,6 +127,17 @@ vec3 crownColor(vec3 plant, float conifer, float bare, float autumn, float tint)
 float woodsShade(float trees, float height, float crown, float high) {
   float along = 1.0 + 0.8 * height / max(crown, 0.1) * sqrt(max(1.0 - high * high, 0.0)) / max(high, 0.08);
   return 1.0 - pow(1.0 - min(trees, 0.98), along);
+}
+
+// The light a wood leaves what stands on its ground, on the whole, where the climate is `c` at the direction `n`: x of
+// the star's, `high` the sine of its elevation, y of the sky's. `plants` the world's share of plants.
+vec2 woodsLeave(PlanetClimate c, vec3 n, float radiusM, float seed, float plants, float high) {
+  if (plants <= 0.0) return vec2(1.0);
+  float known;
+  float chance = woodsChance(planetPoint(n), radiusM, 0.0, seed, known);
+  Woods w = woodsAt(c, chance, known, 0.0, 0.0);
+  float trees = w.trees * plants;
+  return vec2(1.0 - 0.85 * woodsShade(trees, w.height, w.crown, high), 1.0 - 0.6 * trees);
 }
 
 #endif

@@ -24,7 +24,7 @@ const ivec3 kRockCells = ivec3(48, 32, 24);
 const ivec3 kRockOver = ivec3(1, 2, 8);
 const vec3 kRockMost = vec3(0.35, 1.0, 5.0);
 const vec3 kRockFar = vec3(55.0, 160.0, 650.0);
-const int kRockTile = 66;     // the atlas's tile (texels), a border of the neighbours' rocks round it; its tiles a row
+const int kRockTile = 80;     // the atlas's tile (texels), a border of the neighbours' rocks round it; its tiles a row
 const int kRockPerRow = 12;
 const float kRockFlat = 0.75; // a rock's height over its breadth, as its shade has it
 
