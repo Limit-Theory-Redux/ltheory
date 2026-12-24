@@ -4,14 +4,17 @@ local StationPartEntity = require('Modules.Constructs.Entities.StationPartEntity
 local Physics = require("Modules.Physics.Components")
 
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+local HullJobs = require("Shared.Generation.Hulls.HullJobs")
 local HullMaterials = require("Shared.Helpers.HullMaterials")
 local Docking = require("Modules.Docking.Components")
+local Rendering = require("Modules.Rendering.Components")
 
 local Materials = require("Shared.Registries.Materials")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 local FittingComponents = require("Modules.Fitting.Components")
 local SlotLayout = require("Modules.Fitting.SlotLayout")
+local StationBodies = require("Shared.Generation.Hulls.StationBodies")
 
 -- A test may build every station in one form (`LTHEORY_STATION_FORM=crystalline`): in the style whose
 -- stations have that form, its paint included, not only its shapes.
@@ -45,22 +48,16 @@ end)
 local stationMeshes = setmetatable({}, { __mode = "v" })
 local stationResults = setmetatable({}, { __mode = "k" })
 
----A station's hull: from its generation (`HullGenerators`, a style's station generator) or the old
----station generator; made once per design.
----@param seed integer
----@param generation table|nil {id, params, material, features}
----@return Mesh mesh, table result {ports, generator, parts, collision}
-local function hullOf(seed, generation)
-    local id = generation and generation.id and HullGenerators:get(generation.id) and generation.id or "legacy-station"
-    local key = id .. "|" .. tostring(seed) .. "|" .. HullMaterials.signature(generation and generation.params)
-    local mesh = stationMeshes[key]
-    if mesh then return mesh, stationResults[mesh] end
-    Profiler.Begin('Gen.Station')
-    local result = HullGenerators:generate(id, seed, generation and generation.params or {})
-    Profiler.End()
-    -- In a task (New Game's), the frames are drawn between the steps of a station's build.
+-- The designs a task is making now, by key.
+local making = {}
+
+---Makes the hull of a design: in a task (New Game's) its geometry on a worker (`HullJobs`), and the frames are drawn
+---between the other steps.
+---@return Mesh mesh, table result
+local function makeHull(id, seed, params)
+    local result = HullJobs.generate(id, seed, params)
     FrameScheduler:checkpoint()
-    mesh = result.mesh
+    local mesh = result.mesh
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
     -- A station sprawls: occlusion over a third of its radius would darken its whole core.
     GenUtil.ComputeAO(mesh, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
@@ -69,6 +66,16 @@ local function hullOf(seed, generation)
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
     end
+    -- Coarser levels, shaded as the mesh they stand in for and as light on the whole (`ShipGenerator`).
+    local function shadeLods(of, lods)
+        local shade = lods and HullMaterials.meanShade(of)
+        for _, lod in ipairs(lods or {}) do
+            GenUtil.ComputeAO(lod, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
+            HullMaterials.scaleAlbedo(lod, shade / math.max(HullMaterials.meanShade(lod), 1e-3))
+            FrameScheduler:checkpoint()
+        end
+    end
+    shadeLods(mesh, result.lods)
     -- Its moving parts (habitat rings) shaded alike, and the body it collides as: the hull with its
     -- parts at rest (a ring is round: where it turns it fills the same space).
     local parts = result.parts or {}
@@ -76,9 +83,10 @@ local function hullOf(seed, generation)
     for _, part in ipairs(parts) do
         GenUtil.ComputeAO(part.mesh, reach)
         if albedo and albedo ~= 1 then HullMaterials.scaleAlbedo(part.mesh, albedo) end
+        shadeLods(part.mesh, part.lods)
         FrameScheduler:checkpoint()
     end
-    if #parts > 0 then
+    if #parts > 0 and not result.collision then
         -- Copies (`addMesh` copies vertices): `Mesh:clone` hands back the same mesh data.
         local whole = Mesh.Create()
         whole:addMesh(mesh)
@@ -90,25 +98,52 @@ local function hullOf(seed, generation)
         end
         result.collision = whole
     end
+    return mesh, result
+end
+
+---A station's hull: from its generation (`HullGenerators`, a style's station generator) or the old
+---station generator; made once per design.
+---@param seed integer
+---@param generation table|nil {id, params, material, features}
+---@return Mesh mesh, table result {ports, generator, parts, collision}
+local function hullOf(seed, generation)
+    local id = generation and generation.id and HullGenerators:get(generation.id) and generation.id or "legacy-station"
+    local key = id .. "|" .. tostring(seed) .. "|" .. HullMaterials.signature(generation and generation.params)
+    -- Another task is at it: its hull will do.
+    while making[key] and FrameScheduler:inTask() do FrameScheduler:nextFrame() end
+    local mesh = stationMeshes[key]
+    if mesh then return mesh, stationResults[mesh] end
+    making[key] = true
+    local ok, made, result = pcall(makeHull, id, seed, generation and generation.params or {})
+    making[key] = nil
+    if not ok then error(made, 0) end
     -- The record must not refer to its key: LuaJIT would then never free the mesh.
     result.mesh = nil
-    stationMeshes[key], stationResults[mesh] = mesh, result
-    return mesh, result
+    stationMeshes[key], stationResults[made] = made, result
+    return made, result
 end
 
 ---The station's docking ports from its hull's bays: each a mouth and the way out, in station radii
 ---along its axes (right, up, forward; the mesh's forward is -z). None when the hull marked none.
+---A ship comes straight in at the mouth from the ring round the station (`StationBodies.RING`). In a station laid
+---flat (`flat`) its back is to the hull's own up, its z.
 ---@param entity Entity
 ---@param ports table[]|nil
-local function applyPorts(entity, ports)
+---@param flat boolean|nil
+local function applyPorts(entity, ports, flat)
     if not ports or #ports == 0 then return end
     local component = entity:get(Docking.DockingPorts)
     if not component then return end
     component.ports = {}
+    local ring = StationBodies.RING
     for i, p in ipairs(ports) do
+        -- How far out along its way the mouth's line meets the ring.
+        local along = p.x * p.dx + p.y * p.dy + p.z * p.dz
+        local out = math.sqrt(math.max(along * along + ring * ring - p.x * p.x - p.y * p.y - p.z * p.z, 0)) - along
         component.ports[i] = {
             offsetRadii = { right = p.x, up = p.y, forward = -p.z },
-            approachRadii = { right = p.x + p.dx * 0.6, up = p.y + p.dy * 0.6, forward = -(p.z + p.dz * 0.6) },
+            approachRadii = { right = p.x + p.dx * out, up = p.y + p.dy * out, forward = -(p.z + p.dz * out) },
+            upRadii = flat and { right = 0, up = 0, forward = -1 } or nil,
             occupant = nil,
         }
     end
@@ -180,8 +215,11 @@ function StationGenerator:createStation(seed, config, stats)
 
     -- Create entity
     local entity = SpaceStationEntity(seed, meshes, stats)
-    applyPorts(entity, result and result.ports)
+    if result and result.lods then entity:get(Rendering.Render):setLods(result.lods, result.lodPx) end
+    applyPorts(entity, result and result.ports, result and result.flat)
     applyBerths(entity, mesh, result and result.parts)
+    local docks, params = entity:get(Docking.DockingPorts), config.generation and config.generation.params
+    if docks then docks.form = params and params.form end
     -- Its moving parts, each an entity of its own in the station's material (`StationMotionSystem`)
     for i, part in ipairs(result and result.parts or {}) do
         local info = part.info or {}
@@ -193,7 +231,10 @@ function StationGenerator:createStation(seed, config, stats)
             sign = info.sign or 1,
             phase = ((tonumber(seed) or 0) * 0.618034 + i * 2.399963) % (2 * math.pi),
             rate = info.rate,
+            swing = info.swing,
+            slide = info.slide,
         })
+        if part.lods then child:get(Rendering.Render):setLods(part.lods, result.lodPx) end
         Registry:attachEntity(entity, child)
     end
 

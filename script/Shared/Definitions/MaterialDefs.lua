@@ -111,7 +111,8 @@ MaterialType {
     -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull. drawUser[2]: x its
     -- age (0..1), y its upkeep (0..1), z where its patches and chips lie, w 1 for a turret (its
     -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`). drawUser[3]: the colour its emitters
-    -- glow in, w its brightness (a laser turret's), 0 for none (`HullMaterials.emitterOf`).
+    -- glow in, w its brightness (a laser turret's), 0 for none (`HullMaterials.emitterOf`). drawUser[4]:
+    -- x how hard its drives burn, y how hot their bells are (0..1; `HullMaterials.drivesOf`).
     perDraw  = function(entity, user)
         ---@cast entity Entity
         if not Salvage then
@@ -132,6 +133,7 @@ MaterialType {
         end
         user[2].x, user[2].y, user[2].z, user[2].w = HullMaterials.wearOf(entity)
         user[3].x, user[3].y, user[3].z, user[3].w = HullMaterials.emitterOf(entity)
+        user[4].x, user[4].y = HullMaterials.drivesOf(entity, SimClock:now())
     end,
 }
 

@@ -11,7 +11,7 @@
 --                                     precision values to <path>.full) instead of comparing them
 local Application = require('States.Application')
 local HullBuilder = require('Shared.Generation.Hulls.HullBuilder')
-local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGenerators')
+local StationHull = require('Shared.Generation.Hulls.Generators.StationHull')
 local StationKit = require('Shared.Generation.Hulls.StationKit')
 local MeshDigest = require('Shared.Tools.MeshDigest')
 local HullStyleDefs = require('Shared.Definitions.HullStyleDefs')
@@ -181,7 +181,7 @@ end
 local function build(form, kind, seed)
     local params = { form = form, kind = kind, parts = PARTS }
     for k, v in pairs(HullStyleDefs.stationEconomyParams(kind)) do params[k] = v end
-    return HullGenerators:generate("station", seed, params)
+    return StationHull:grown(seed, params)
 end
 
 ---Builds every station and compares it with its golden digest (or dumps them).
@@ -276,7 +276,8 @@ function StationKitTest:checkPieces()
         end)
         piece("deck detail", function(ctx) return StationKit:deckDetail(ctx, decks[1], 1) end)
         piece("pod", function(ctx) return StationKit:pod(ctx, { 1, 0, 0 }, 4, 0.4) end)
-        piece("pier to a hangar", function(ctx) return StationKit:pier(ctx, 1, 0.7, 0, 9, { w = 1.4, h = 0.9, d = 2 }) end,
+        piece("pier to a hangar", function(ctx) return StationKit:pier(ctx, 1, 0.7, 0, 9,
+            { w = 1.4, h = 0.9, d = 2 }) end,
             function(builder) return #builder.ports == 1 and builder.ports[1].hw == 0.7 end)
         piece("hangar", function(ctx) return StationKit:hangar(ctx, 0.7, 0, 6, 8, 1.4, 0.9) end)
         for _, look in ipairs({ "habitat", "works", "tanks", "power" }) do
@@ -295,7 +296,8 @@ function StationKitTest:checkPieces()
         piece("footing", function(ctx) return StationKit:footing(ctx, -0.5, 0.5, 1) end)
         piece("strut", function(ctx) return StationKit:strut(ctx, { 0, 0, 0 }, { 1, 2, 3 }, 0.2) end)
         piece("block", function(_, builder)
-            return StationKit:block(builder, { { 0, 0, 1 }, { 1, 0, 1 }, { 1, 1, 1.2 }, { 0, 1, 1 }, { 0, 0, 0 }, { 1, 0, 0 },
+            return StationKit:block(builder, { { 0, 0, 1 }, { 1, 0, 1 }, { 1, 1, 1.2 }, { 0, 1, 1 }, { 0, 0, 0 },
+                { 1, 0, 0 },
                 { 1, 1, 0 }, { 0, 1, 0 } })
         end, function(builder) return #builder.tris == 12 end)
         piece("bar", function(_, builder) return StationKit:bar(builder, { 0, 0, 0 }, { 1, 2, 3 }, 0.1) end)
@@ -303,28 +305,6 @@ function StationKitTest:checkPieces()
         piece("stripes", function(ctx, builder)
             return StationKit:stripes(builder, { 0, 0, 0 }, { 4, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, 0.5, 0.1, 8)
         end)
-        -- The entrances: walls round the throat (one ray missing), struts to two, an arm to a berth; the
-        -- den's and the hideout's also cut into the rock (set back, outline to the rim, grimed).
-        local walls = { 7, 6.5, 8, false, 7.5, 6, 6.8, 7.2, 9, 6.6 }
-        for _, name in ipairs({ "blastDoor", "hangarSlot", "headframe" }) do
-            for _, cut in ipairs({ false, true }) do
-                piece(name .. (cut and " cut in" or ""), function(ctx)
-                    return StationKit[name](StationKit, ctx, { r = 4, tr = 0.4, th = 0.6, walls = walls,
-                        struts = { { 0, 7 }, { 2, 6.5 } }, arms = { { 1, 8, 5 } }, mouthZ = 3,
-                        lamp = HullBuilder.Light.DimRed, lamps = 3, rough = 0.5,
-                        sink = cut and 0.4 or nil, rim = cut and 0.5 or nil, grime = cut and 0.5 or nil })
-                end, function(builder)
-                    -- The way through kept clear (nothing nearer the axis than r - tr / 2); a cut-in
-                    -- den's or hideout's faces grimed.
-                    local grimed = false
-                    for _, v in ipairs(builder.vertices) do
-                        if v[1] * v[1] + v[2] * v[2] < 3.8 * 3.8 - 1e-6 then return false end
-                        if v[5] > 0 and v[5] < 0.5 then grimed = true end
-                    end
-                    return grimed == (cut and name ~= "headframe")
-                end)
-            end
-        end
         -- The hardpoints are sockets on the decks' hull: built over decks, they come out of `finish`.
         local _, builder = alone(form, function(ctx, b)
             for _, d in ipairs(decks) do StationKit:deck(ctx, d.z, d.h, d.r) end

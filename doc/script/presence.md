@@ -58,7 +58,8 @@ The spawner takes a dead ship out of the scene only once its death is over (`isD
 A hull that breaks up is cut into pieces of its own mesh (`HullCutter`: cells round seed points
 spread over the hull, each triangle to its nearest; each piece closed with a fan over its torn edge,
 tagged as a cut face the hull material draws as the hull's insides, glowing along the break). The
-pieces are made once per hull design, count and seed, and shared.
+pieces are made once per hull design, count and seed, and shared. They are cut while the hull dies, a little each
+frame (`DebrisFieldSystem:prepare`), and its final blast waits for them for up to three seconds.
 
 The pieces fly out from where they were on the hull, slowing as they spread, and tumble on; they
 are burnt from the break, so their embers and cut faces cool from glowing to dark. A piece's place

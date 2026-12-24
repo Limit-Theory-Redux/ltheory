@@ -15,8 +15,8 @@ extend-exclude = [
 ]
 
 [default]
-# Fingerprints in quotes, eight hex digits.
-extend-ignore-re = ['"[0-9a-f]{8}"']
+# Fingerprints in quotes, eight or sixteen hex digits.
+extend-ignore-re = ['"[0-9a-f]{8}(?:[0-9a-f]{8})?"']
 
 [default.extend-words]
 # Level of detail.

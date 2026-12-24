@@ -711,7 +711,6 @@ end)
 HullGrammar:register("deck", function(ctx, s)
     local builder, form, u, rng = ctx.builder, ctx.form, ctx.unit, ctx.rng
     local R, t = s.radius * u, s.thickness * u / 2
-    local ribs = s.ribs or 12
     local top
     if isRough(ctx) then
         local vr = R / math.cos(math.pi / 8)

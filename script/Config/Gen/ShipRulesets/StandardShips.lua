@@ -76,14 +76,13 @@ local Ruleset = {
             markings = { type = Rule.Chance, value = 0.8 },
         },
     },
-    -- Stations (after the style's rules): crewed and lived in, lit on several decks, usually marked.
+    -- Stations (after the style's rules): crewed and lived in, usually marked. Every deck has windows.
     stations = {
         windows = { type = Rule.Fixed, value = true },
-        decks = { type = Rule.Count, min = 2, max = 4 },
         litShare = { type = Rule.Range, min = 0.5, max = 0.8 },
         markings = { type = Rule.Chance, value = 0.6 },
-        -- Kept up: little rust, and scratches would be finer than a pixel at a station's size.
-        weathering = { type = Rule.Range, min = 0, max = 0.12 },
+        -- Decades out in the open: rust here and there; scratches would be finer than a pixel at a station's size.
+        weathering = { type = Rule.Range, min = 0.1, max = 0.35 },
         scratches = { type = Rule.Fixed, value = 0 },
         -- No two alike within a style: their own paint tone and plate size.
         tone = range(0.82, 1.12),
@@ -100,7 +99,7 @@ local Ruleset = {
         PartsFactory = { weathering = range(0.05, 0.2) },
         Shipyard = { weathering = range(0.1, 0.3) },
         Den = { weathering = range(0.3, 0.6), litShare = range(0.2, 0.45) },
-        Colony = { weathering = range(0, 0.06), litShare = range(0.7, 0.9), decks = count(3, 5) },
+        Colony = { weathering = range(0, 0.06), litShare = range(0.7, 0.9) },
         Outpost = { weathering = range(0.05, 0.2) },
     },
     kinds = {

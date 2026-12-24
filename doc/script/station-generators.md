@@ -6,6 +6,9 @@ station generator (`StationHull`) builds them; a style without one (Legacy) keep
 (`Shared/Generation/Meshes/StationOld`), in plain metal, docking ships at four points round its
 equator.
 
+Stations are now built as [one body](station-bodies.md). The grown and spire stations below remain for
+comparison (`LTHEORY_STATION_BODY=0`).
+
 ## What they share with ships
 
 - **The builder and parts**: `HullBuilder` (lofts, panels, sockets, exhausts, part tags) and
@@ -35,7 +38,7 @@ plan view (looking down their axis).
 Stations of one style differ by seed in more than shape: the ship ruleset's station rules
 (`Config.Gen.ShipRulesets.StandardShips`, `stations`) roll each one's paint tone and warmth and its plate
 size round its style's, and its kind's rules (`stationKinds`) how grimy and how brightly lit it is, ore
-works and dens worn, colonies kept clean and lit on more decks. `StationKitTest` checks the variety: a
+works and dens worn, colonies kept clean and brightly lit. `StationKitTest` checks the variety: a
 kind's grown stations keep their silhouettes apart over seeds in every form, each form builds a seed apart,
 and paint, plates and wear spread. `Testbeds/StationGallery` lays one kind out in every style from several
 seeds, for the eye.
