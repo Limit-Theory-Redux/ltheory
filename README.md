@@ -55,6 +55,7 @@ Exposure, shadows, haze, antialiasing: what the renderer does to every scene
 |---|---|---|---|---|---|---|
 | [belt-cull](rendering/belt-cull) | 2 | 2026-12-24 | 2026-12-24 | [`8bf281bf0`](https://github.com/Limit-Theory-Redux/ltheory/commit/8bf281bf0) | 15 | [#1163](https://github.com/Limit-Theory-Redux/ltheory/issues/1163) |
 | [render-resolution](rendering/render-resolution) | 2 | 2026-12-24 | 2026-12-24 | [`4e3218e5a`](https://github.com/Limit-Theory-Redux/ltheory/commit/4e3218e5a) | 0 | [#1077](https://github.com/Limit-Theory-Redux/ltheory/issues/1077) |
+| [scene-depth](rendering/scene-depth) | 4 | 2026-12-24 | 2026-12-24 | [`32c0de059`](https://github.com/Limit-Theory-Redux/ltheory/commit/32c0de059) | 0 | [#1185](https://github.com/Limit-Theory-Redux/ltheory/issues/1185) |
 | [space-exposure](rendering/space-exposure) | 4 | 2026-12-24 | 2026-12-24 | [`9a83d34a9`](https://github.com/Limit-Theory-Redux/ltheory/commit/9a83d34a9) | 14 | [#1168](https://github.com/Limit-Theory-Redux/ltheory/issues/1168) |
 | [local-exposure](rendering/local-exposure) | 17 | 2026-12-23 | 2026-12-21 | ~[`30ad0a3c6`](https://github.com/Limit-Theory-Redux/ltheory/commit/30ad0a3c6) | 39 to 42 | [#1084](https://github.com/Limit-Theory-Redux/ltheory/issues/1084) |
 | [antialias-small-outlines](rendering/antialias-small-outlines) | 2 | 2026-12-22 | 2026-12-22 | ~[`29af496b3`](https://github.com/Limit-Theory-Redux/ltheory/commit/29af496b3) | 41 | [#1098](https://github.com/Limit-Theory-Redux/ltheory/issues/1098) |
