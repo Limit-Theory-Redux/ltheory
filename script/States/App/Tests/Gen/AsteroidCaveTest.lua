@@ -7,7 +7,8 @@
 -- - a seed rolls the same fingerprint twice, and its carved and plain rolls differ;
 -- - its plain roll's fingerprint is the golden one: the cave draws on a stream of its own, so rocks
 --   without one (and their disk cache) are unchanged;
--- - a cached mesh gives the same cave frame as a generated one.
+-- - a cached mesh gives the same cave frame as a generated one;
+-- - on the kinds of rock a base may have, a base's cut is dug whole, with its way in clear.
 -- The caves are counted by mode (tunnel, dent, none) and re-rolls and logged; a fallback is never a
 -- failure. Logs each failed check and ends with a failure exit code.
 --
@@ -16,11 +17,12 @@ local Application      = require("States.Application")
 local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
 local AsteroidMeshPool = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local HullRays         = require("Shared.Helpers.HullRays")
+local Rulesets         = require("Config.Gen.Rulesets")
 
 ---@class GenAsteroidCaveTest: Application
 local AsteroidCaveTest = Subclass("GenAsteroidCaveTest", Application)
 
-local SEEDS, CUTS = 6, 2
+local SEEDS, CUTS = 6, 4
 local RAY_LOD = 2        -- the 64^3 level
 local CHAMBER_RAYS = 160
 local CHAMBER_CLOSED = 0.8
@@ -210,10 +212,16 @@ end
 function AsteroidCaveTest:onInit()
     self.passed, self.failed = 0, 0
     local total = {}
+    -- The kinds of rock the rules give a base.
+    local hosts = {}
+    for _, rules in pairs(Rulesets.Bases.Standard.types) do
+        for _, v in ipairs(rules.host.archetype.values) do hosts[v.value] = true end
+    end
     for a, kind in ipairs(AsteroidProcMesh.ARCHETYPES) do
         local tally = {}
         for k = 1, SEEDS do self:checkRock(a, kind, k, tally) end
-        for k = 1, CUTS do self:checkCut(a, kind, k) end
+        -- A cut only where a base may have one: a thin or drawn out rock has no face for it.
+        for k = 1, hosts[kind] and CUTS or 0 do self:checkCut(a, kind, k) end
         Log.Info("GenAsteroidCaveTest: %-9s %d tunnels, %d dents, %d none; %d re-rolls; closed chambers >= %.2f",
             kind, tally.tunnel or 0, tally.dent or 0, tally.none or 0, tally.rerolls or 0, tally.closedMin or 1)
         for key, n in pairs(tally) do
