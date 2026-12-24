@@ -804,7 +804,7 @@ end
 function AsteroidFieldSystem.rockShape(beltEntity, index)
     local a = AsteroidFieldSystem.rockOf(beltEntity, index)
     local set = a and beltEntity:get(CelestialComponents.AsteroidBeltData):getLodMesh()
-    if type(set) ~= "table" or not set.variants then return nil end
+    if rawtype(set) ~= "table" or not set.variants then return nil end
     return lodsOf(set:pick(a.rotSeed, a.scale, a.ore).lodMesh), AsteroidSpinSystem.spinFor(a.rotSeed, a.scale)
 end
 
