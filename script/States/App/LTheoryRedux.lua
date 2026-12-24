@@ -77,6 +77,7 @@ local JumpEffectSystem         = require('Modules.Constructs.Systems.JumpEffectS
 local TravelSheathSystem       = require('Modules.Constructs.Systems.TravelSheathSystem')
 local ProjectileRenderSystem   = require('Modules.Constructs.Systems.ProjectileRenderSystem')
 local WeatherSystem            = require('Modules.Weather.Systems.WeatherSystem')
+local PlanetTerrainSystem      = require('Modules.CelestialObjects.Systems.PlanetTerrainSystem')
 local MemoryReporter           = require('Modules.Profiling.MemoryReporter')
 local ConstructManager         = require('Modules.Constructs.Managers.ConstructManager')
 local StationGenerator         = require('Modules.Constructs.Managers.Generators.StationGenerator')
@@ -540,7 +541,8 @@ function LimitTheoryRedux:endGame()
 
     -- What the game's systems made outside the scene: its cameras, the map's, the orders the
     -- navigation world left, the projects and formations of its factions, the player's missions, the
-    -- drawers of the plumes, jumps, sheaths and shots, the storms, and the stations' moving parts and drones.
+    -- drawers of the plumes, jumps, sheaths and shots, the storms, the planets' ground, and the stations' moving parts
+    -- and drones.
     if self.player then self.player:destroy() end
     self.player = nil
     if self.gameMap then self.gameMap:destroy() end
@@ -570,6 +572,7 @@ function LimitTheoryRedux:endGame()
     TravelSheathSystem:clear()
     ProjectileRenderSystem:clear()
     WeatherSystem:clear()
+    PlanetTerrainSystem:clear()
     StationMotionSystem:clear()
     require('Modules.Constructs.Systems.StationDroneSystem'):clear()
     self:sweepGame()
