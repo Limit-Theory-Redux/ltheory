@@ -207,6 +207,9 @@ void guideSteps(vec3 V, float t0, float len, bool fromEye, bool storm) {
     float near = fromEye ? 1.0 / (1.0 + 4.0 * st.x / len) : 1.0;
     float a = exp(-e * st.y);
     w[i] = through * (1.0 - a) * near;
+    // More where a flash lights the gas
+    int struck = int(strikeLook.x);
+    if (storm && struck >= 0) w[i] *= 1.0 + 0.5 * min(stormFlash(struck, V * (t0 + st.x)), 8.0);
     through *= a;
     most = max(most, w[i]);
   }
@@ -333,7 +336,8 @@ void main() {
           float shade = stormShade(c, u), flash = stormFlash(c, p), veil = stormThroughHaze(t);
           lf += veil * stormGlow(c, u, fine, base.y, shade, flash, V, lightColor * vis);
           sf += stormSigma(c, fine) * stormStops;
-          lc += veil * stormGlow(c, u, coarse.x, coarse.y, shade, flash, V, lightColor * vis);
+          // A flash comes and goes too fast for the grid, which blends its frames: all of it is this march's
+          lc += veil * stormGlow(c, u, coarse.x, coarse.y, shade, flash * strikeLook.z, V, lightColor * vis);
           sc += stormSigma(c, coarse.x);
         }
         float env, tSun;

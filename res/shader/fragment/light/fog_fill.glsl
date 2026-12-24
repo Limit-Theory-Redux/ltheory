@@ -355,7 +355,7 @@ void main() {
       vec2 gas = stormSoft(k, u, at * froxel / stormPos[k].w);
       if (gas.x + gas.y <= 1e-4) continue;
       vec3 sun = lightColor * (cast * bodyShadow(q));
-      stormSum += share * stormGlow(k, u, gas.x, gas.y, stormShade(k, u), stormFlash(k, q), V, sun);
+      stormSum += share * stormGlow(k, u, gas.x, gas.y, stormShade(k, u), strikeLook.z * stormFlash(k, q), V, sun);
       sigma += share * stormSigma(k, gas.x);
     }
   }

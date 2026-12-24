@@ -37,7 +37,8 @@
      vec4 strikePath[6]   the channel of the discharge that flashes now, camera-relative; w
                           how bright each point of it is
      vec4 strikeLook      x which storm it is in (-1: none), y how far its light reaches
-                          (world units)
+                          (world units), z 1 where the fog's grid holds its light, 0 where
+                          light/fog_detail adds it
 ----------------------------------------------------------------------------- */
 
 const float STORM_SLABS = 4.0;                       // storms in the volume

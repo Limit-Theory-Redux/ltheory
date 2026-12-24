@@ -2075,7 +2075,7 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
     p.sparse.x, p.sparse.y, p.sparse.z, p.sparse.w = sx, sy, targets.sparse and 1 or 0, 0
     packOccluders(p, light and light.occluders)
     self:packNebulae(p, eye)
-    StormVolumes:pack(p, eye)
+    StormVolumes:pack(p, eye, (self:fogQuality().detail or 0) == 0)
     self:packDustBands(p)
     pass:drawFullscreen()
     pass:finish()
@@ -2166,7 +2166,7 @@ function RenderCoreSystem:fogGrid(eye)
     p.dustPhaseMax = shadows.dustPhaseMax or 1e3
     p.dustReach = shadows.cascades[#shadows.cascades]
 
-    StormVolumes:pack(p, eye)
+    StormVolumes:pack(p, eye, (self:fogQuality().detail or 0) == 0)
     pass:drawFullscreen()
     pass:finish()
 

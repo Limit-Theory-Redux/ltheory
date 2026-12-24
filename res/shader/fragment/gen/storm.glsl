@@ -91,9 +91,8 @@ void main() {
   float thickness = body.y * mix(0.55 + 0.75 * exp(-6.0 * r * r), 1.0, half_.w);
   float e = r * r / (body.x * body.x) + b.z * b.z / (thickness * thickness);
   float cover = 0.75 - 1.25 * e + arms.y * smoothstep(0.12, 0.45, r / body.x) * (arm - 0.55) - arms.z * exp(-e * 7.0);
-  // Nothing left at the box's sides
-  vec3 side = smoothstep(vec3(1.0), vec3(0.8), abs(u));
-  float inside = side.x * side.y * side.z;
+  // Nothing left at the box's sides, thinning out round its axis so that no side shows
+  float inside = smoothstep(1.0, 0.7, length(u.xy)) * smoothstep(1.0, 0.75, abs(u.z));
   if (inside <= 0.0 || cover < -6.0) {
     outColor = vec4(0.0);
     return;

@@ -201,7 +201,8 @@ end
 --- The storms into a fog pass's Params (include/storm), and the brightest discharge now.
 ---@param p ffi.cdata*
 ---@param eye Position
-function StormVolumes:pack(p, eye)
+---@param gridFlash boolean whether the fog's grid holds the discharge's light (no detail march adds it)
+function StormVolumes:pack(p, eye, gridFlash)
     set(p.strikeLook, -1, 1, 0, 0)
     local brightest = 0
     for i, drawn in ipairs(self.drawn) do
@@ -226,7 +227,7 @@ function StormVolumes:pack(p, eye)
         local strike = storm.strike
         if strike and strike.light[1] > brightest then
             brightest = strike.light[1]
-            set(p.strikeLook, k, strike.reach * unit, 0, 0)
+            set(p.strikeLook, k, strike.reach * unit, gridFlash and 1 or 0, 0)
             for j = 0, 5 do
                 local px, py, pz = strike.path[j * 3 + 1], strike.path[j * 3 + 2], strike.path[j * 3 + 3]
                 setAt(p.strikePath, j, cx + (x.x * px + y.x * py + z.x * pz) * unit,
