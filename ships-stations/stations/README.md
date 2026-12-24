@@ -2,6 +2,12 @@
 
 | Picture | Taken | Game commit | Changes since | PR |
 |---|---|---|---|---|
+| [70-gate.jpg](70-gate.jpg)<br><img src="70-gate.jpg" width="360"> | 2026-12-24 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 2 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158) |
+| [69-empty-slip.jpg](69-empty-slip.jpg)<br><img src="69-empty-slip.jpg" width="360"> | 2026-12-24 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 2 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158) |
+| [68-station-dying.jpg](68-station-dying.jpg)<br><img src="68-station-dying.jpg" width="360"> | 2026-12-24 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 2 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158) |
+| [65-stations-variety.jpg](65-stations-variety.jpg)<br><img src="65-stations-variety.jpg" width="360"> | 2026-12-24 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 2 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158) |
+| [64-stations-close.jpg](64-stations-close.jpg)<br><img src="64-stations-close.jpg" width="360"> | 2026-12-24 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 2 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158) |
+| [63-one-body-per-faction.jpg](63-one-body-per-faction.jpg)<br><img src="63-one-body-per-faction.jpg" width="360"> | 2026-12-24 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 2 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158) |
 | [62-station-modules-styles.png](62-station-modules-styles.png)<br><img src="62-station-modules-styles.png" width="360"> | 2026-12-22 | ~[`2e0bda0ec`](https://github.com/Limit-Theory-Redux/ltheory/commit/2e0bda0ec) | 30 | [#1093](https://github.com/Limit-Theory-Redux/ltheory/issues/1093) |
 | [61-station-modules-industrial.png](61-station-modules-industrial.png)<br><img src="61-station-modules-industrial.png" width="360"> | 2026-12-22 | ~[`2e0bda0ec`](https://github.com/Limit-Theory-Redux/ltheory/commit/2e0bda0ec) | 30 | [#1093](https://github.com/Limit-Theory-Redux/ltheory/issues/1093) |
 | [60-scale-chart-variety.png](60-scale-chart-variety.png)<br><img src="60-scale-chart-variety.png" width="360"> | 2026-12-22 | ~[`f8ff5a2f6`](https://github.com/Limit-Theory-Redux/ltheory/commit/f8ff5a2f6) | 30 | [#1086](https://github.com/Limit-Theory-Redux/ltheory/issues/1086) |
