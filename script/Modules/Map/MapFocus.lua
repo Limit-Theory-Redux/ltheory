@@ -154,15 +154,21 @@ return function(MapView)
         if a and a.entry then a.x, a.y, a.z = self:toMap(posOf(a.entry)) end
     end
 
+    ---How far an entry is from the eye, in the map's frame.
+    ---@param e table
+    ---@return number
+    function MapView:eyeTo(e)
+        local x, y, z = self:toMap(posOf(e))
+        local eye = self.camera.eye
+        return math.sqrt((x - eye[1]) ^ 2 + (y - eye[2]) ^ 2 + (z - eye[3]) ^ 2)
+    end
+
     ---The distance of the view against how far its eye is from an entry: how much closer the zoom may
     ---go than the entry in the middle would let it.
     ---@param e table
     ---@return number
     function MapView:nearness(e)
-        local x, y, z = self:toMap(posOf(e))
-        local eye = self.camera.eye
-        local off = math.sqrt((x - eye[1]) ^ 2 + (y - eye[2]) ^ 2 + (z - eye[3]) ^ 2)
-        return math.min(2, self.camera.dist / math.max(off, 1e-30))
+        return math.min(2, self.camera.dist / math.max(self:eyeTo(e), 1e-30))
     end
 
     ---The selection the wheel closes on: a body, ship or mark, or a galaxy system while the galaxy shows.
@@ -215,6 +221,9 @@ return function(MapView)
         if cam:flying() then return end
         local selection = self:zoomSelection()
         local target = selection or self.hovered
+        -- A belt or ring in front of a body's disc is nearer than the body.
+        local front = target and target.surface and not selection and self:bandUnder(px, py)
+        if front and self:eyeTo(front) < self:eyeTo(target.entry) then target = nil end
         local e = target and target.entry
         if not selection and steps < 0 and self.follow and self.follow.kind ~= "point" then
             -- Out: whatever the cursor is on, the view stays with what it follows.

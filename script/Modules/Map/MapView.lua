@@ -84,13 +84,14 @@ local VIEWS = {
 local SYSTEM_SCALE = 0.16
 -- Seconds between scans for bodies and ships that came or went.
 local RESCAN_SECONDS = 1.0
-local PICK_PX = 16
 -- The closest the view comes to a point it does not follow, game units (about a small ship's length).
 local NEAREST_UNITS = 0.005
 -- The nearest a rock's mesh is drawn to the eye, of the camera's distance to its focus.
 local ROCKS_NEAREST = 0.005
 -- How close the view comes to a followed body, in its radii (outside its hull).
 local NEAREST_RADII = 1.4
+-- Stations and ore fields within so many of a body's radii belong to the view of it (a hideout is 6 out).
+local AROUND_RADII = 8
 -- What has a hull or a surface to stay outside of: the radius of anything else (an ore field, a search
 -- area) is its extent, which the view goes into.
 local HULLED = { star = true, planet = true, moon = true, station = true, ship = true, player = true, gate = true,
@@ -985,6 +986,33 @@ function MapView:select(target)
     end
 end
 
+---How far what is round a body reaches from it, game units: its moons' and rings' orbits, and the
+---stations and ore fields that are nearer to it than to any other body.
+---@param e table
+---@return number
+function MapView:reachAround(e)
+    local around = 0
+    for _, o in ipairs(self.orbits) do
+        if same(o.parent, e.entity) then around = math.max(around, o.radius + (o.width or 0)) end
+    end
+    if e.kind ~= "planet" and e.kind ~= "moon" then return around end
+    local function apart2(a, b)
+        local p, q = posOf(a), posOf(b)
+        return (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2
+    end
+    for _, thing in ipairs(self.entries) do
+        if thing.kind == "station" or thing.kind == "field" then
+            local d2 = apart2(thing, e)
+            local its = d2 < (e.radius * AROUND_RADII) ^ 2
+            for _, other in ipairs(its and self.entries or {}) do
+                if (other.kind == "planet" or other.kind == "moon") and apart2(thing, other) < d2 then its = false end
+            end
+            if its then around = math.max(around, math.sqrt(d2) + thing.radius) end
+        end
+    end
+    return around
+end
+
 ---Flies to a target: into the system for the player's system, near another, close to a body.
 function MapView:flyTo(target)
     local cam, d = self.camera, self.data
@@ -1003,10 +1031,7 @@ function MapView:flyTo(target)
     elseif target.entry then
         local e = target.entry
         local x, y, z = self:toMap(posOf(e))
-        local around = 0
-        for _, o in ipairs(self.orbits) do
-            if same(o.parent, e.entity) then around = math.max(around, o.radius + (o.width or 0)) end
-        end
+        local around = self:reachAround(e)
         -- Ships and stations fill about half the view; bodies show what orbits them as well.
         local radii = (e.kind == "ship" or e.kind == "player" or e.kind == "station" or e.kind == "asteroid") and 5 or 8
         local radius = math.max(e.radius * radii, around * 1.6) * self.sysScale
@@ -1198,53 +1223,6 @@ function MapView:projectGalaxy()
     end
 end
 
----What is under the cursor: a body when the system shows, else a galaxy system.
-function MapView:pick()
-    local mp = Input:mouse():position()
-    local mx, my = mp.x, mp.y
-    self.hovered = nil
-    if self:overControls(mx, my) then return end
-    local best, bestD = nil, PICK_PX * PICK_PX
-    local cam = self.camera
-    if self.sysAlpha > 0.4 then
-        for _, e in ipairs(self.entries) do
-            if (e.shown or 1) > 0.2 then
-                local x, y = cam:project(e.mx, e.my, e.mz)
-                if x then
-                    local dd = (x - mx) ^ 2 + (y - my) ^ 2
-                    -- Ships give way to bodies at the same spot.
-                    if e.kind == "ship" then dd = dd + 20 end
-                    if dd < bestD then best, bestD = { entry = e }, dd end
-                end
-            end
-        end
-        -- Discovery's marks: a located signal, or where a detected thing may be.
-        local bestMark
-        for _, mark in ipairs(DiscoveryRenderSystem.marks()) do
-            local x, y = self:worldToScreen(mark.pos)
-            if x then
-                local dd = (x - mx) ^ 2 + (y - my) ^ 2
-                if dd < bestD then bestMark, bestD = mark, dd end
-            end
-        end
-        if bestMark then best = { entry = self:markEntry(bestMark) } end
-        -- The rocks give way to all of these.
-        local rock = not best and self:pickRock(mx, my, bestD)
-        if rock then best = { entry = rock } end
-    end
-    if not best and self.sysAlpha < 0.6 then
-        local sc = self.screen
-        for i = 1, self.data.count do
-            local x = sc.x[i]
-            if x then
-                local dd = (x - mx) ^ 2 + (sc.y[i] - my) ^ 2
-                if dd < bestD then best, bestD = { system = i }, dd end
-            end
-        end
-    end
-    self.hovered = best
-end
-
 -- Drawing -------------------------------------------------------------------------------------
 
 ---The grid spacing for the camera's distance: a power of ten and how far towards the next.
@@ -1333,6 +1311,7 @@ MapView.posOf = posOf
 MapView.smoothstep = smoothstep
 
 require("Modules.Map.MapRocks")(MapView)
+require("Modules.Map.MapPick")(MapView)
 require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)

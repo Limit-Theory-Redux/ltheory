@@ -953,7 +953,8 @@ function MapOverlay:drawPlane(lx, y)
     -- The patch, while the cursor is over the map and not over a control (`view.planeProbe`: a fixed
     -- point of the screen in its place, for captures).
     local mp = view.planeProbe or Input:mouse():position()
-    if not view.planeProbe and (view.hovered or view:overControls(mp.x, mp.y)) then return end
+    local onMark = view.hovered and not view.hovered.surface
+    if not view.planeProbe and (onMark or view:overControls(mp.x, mp.y)) then return end
     local x, py, z = view:cursorOnPlane(mp.x, mp.y)
     if not x then return end
     local _, _, d = cam:project(x, py, z)
