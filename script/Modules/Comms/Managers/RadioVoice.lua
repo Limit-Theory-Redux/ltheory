@@ -75,10 +75,11 @@ local function filled(text, fields)
     return true
 end
 
----The entries of a part the sender can say, those said lately (`recent`) left out as long as others are left.
+---The entries of a part the sender can say, those said lately (`recent`) left out; with none left, the one said
+---longest ago.
 ---@return { value: string, weight: number }[]
 local function choices(part, manner, factionType, fields, recent)
-    local fresh, all = {}, {}
+    local fresh, oldest = {}, nil
     for _, entry in ipairs(part) do
         local spec = type(entry) == "table" and entry or { entry }
         local ofFaction = spec.faction == nil
@@ -87,11 +88,15 @@ local function choices(part, manner, factionType, fields, recent)
             and not (spec.nameless and fields.other) then
             local own = spec.manner or spec.faction
             local choice = { value = spec[1], weight = spec.weight or (own and OWN_WEIGHT or 1) }
-            all[#all + 1] = choice
-            if not recent[spec[1]] then fresh[#fresh + 1] = choice end
+            local said = recent[spec[1]]
+            if not said then
+                fresh[#fresh + 1] = choice
+            elseif not oldest or said < recent[oldest.value] then
+                oldest = choice
+            end
         end
     end
-    return #fresh > 0 and fresh or all
+    return #fresh > 0 and fresh or { oldest }
 end
 
 ---The words of a call, and the entries they were made from.
@@ -99,7 +104,7 @@ end
 ---@param sender Entity
 ---@param other Entity|nil Whom it is to or about
 ---@param rng RNG
----@param recent table<string, any> Entries said lately, by their text
+---@param recent table<string, integer> Entries said lately, by their text, and the call each was last said in
 ---@return string text, string[] used
 function RadioVoice.line(kind, sender, other, rng, recent)
     local manner, fields = RadioVoice.manner(sender), fieldsOf(sender, other)
