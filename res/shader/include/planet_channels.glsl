@@ -551,7 +551,7 @@ float planetChanneled(float h, PlanetPoint pp, float carve, out float plain) {
 }
 
 // The river nearest a point alone (as `planetChanneled` finds it), and how even its valley's floor lies there
-// (`channelEven`; lakes and the sea aside).
+// (`channelEven`; under a lake's or the sea's water aside).
 ChannelRiver planetRiver(PlanetPoint pp, out float plain) {
   plain = 0.0;
   ChannelPlace o = channelPlace(pp);
@@ -582,6 +582,11 @@ ChannelRiver planetRiver(PlanetPoint pp, out float plain) {
                                               channelKey(c, n), channelOnward(after, b, ab, n), bent));
       plain = max(plain, channelEven(valley, across, bent, from.w, mix(cell.x, cell.y, s)));
     }
+  }
+  // By a lake's shore the ground's own relief comes back, as in `planetChanneled`.
+  if (plain > 0.0) {
+    ChannelLake lake = channelLake(o, pp);
+    if (lake.level >= 0.0) plain *= 1.0 - smoothstep(kLakeShore, 0.32, lake.share);
   }
   return river;
 }
