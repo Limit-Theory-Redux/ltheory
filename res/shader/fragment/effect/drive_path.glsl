@@ -125,7 +125,7 @@ void main() {
   float off2 = dot(P.xy, P.xy);
   float through = haze / max(sine, 0.04) * 0.5
                 * (erf1((t1 - tc) * sine / haze) - erf1((t0 - tc) * sine / haze));
-  float veil = exp(-off2 / (haze * haze)) * min(through, 6.0);
+  float veil = exp(-off2 / (haze * haze)) * min(through, 3.5);
   float reach = exp(-pow2(max(sqrt(off2) - 2.0 * wide, 0.0) * 4.0 / wide));
   if (fade * max(veil * 0.6, reach * 2.0) < LEAST_LIGHT) discard;
 
@@ -174,7 +174,7 @@ void main() {
     float flow = mix(1.0, 0.55 + 0.9 * valueNoise1(toHead * 0.16 - seconds * (3.0 + 2.0 * own), i, 0x3a91u), stream);
     float bright = (0.25 + 0.75 * own) * mix(world, 0.6, stream) * flow;
     float gathered = 0.5 * (erf1((t1 - t) * pace / shownW) - erf1((t0 - t) * pace / shownW));
-    float a = bright * gathered * min(1.0 / pace, 3.0) * w / shownW;
+    float a = bright * gathered * min(1.0 / pace, 1.5) * w / shownW;
     // Soft all through, brightest along its middle.
     light += driveGas(heat, driveKind(kind, own)) * (a * (0.20 * exp(-d2) + 0.10 * exp(-d2 * 0.25)));
     hot += pow2(a * exp(-d2 * 1.5));
