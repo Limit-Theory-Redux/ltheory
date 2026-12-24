@@ -223,6 +223,13 @@ impl Renderer {
         crate::render::gpu_capture_report()
     }
 
+    /// The textures alive in the running or the last `gpuCapture`, a line a kind (dimension, size,
+    /// format and mip levels), the largest first: its bytes in all, how many there are and the kind,
+    /// separated by tabs.
+    pub fn gpu_capture_textures(&self) -> String {
+        crate::render::gpu_capture_textures()
+    }
+
     /// Uniform ring bytes allocated in the last completed frame.
     pub fn stats_uniform_bytes(&self) -> u64 {
         self.data.ring.last_frame_bytes()

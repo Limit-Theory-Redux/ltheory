@@ -248,6 +248,8 @@ struct CaptureTotals {
     /// Per label id: nanoseconds and GPU passes, over all frames.
     sums: HashMap<u32, (u64, u32)>,
     untimed: u32,
+    /// The textures alive when the capture began (`gpu_capture_textures`).
+    textures: String,
 }
 
 static CAPTURE: LazyLock<Mutex<CaptureTotals>> = LazyLock::new(Default::default);
@@ -284,6 +286,27 @@ pub(super) fn capture_add(serial: u32, samples: &[GpuSample], untimed: u32) {
         sum.0 += ns;
         sum.1 += 1;
     }
+}
+
+/// Lists the textures alive for the running capture, once. `kinds`: count and bytes by kind.
+pub(super) fn capture_textures(kinds: impl FnOnce() -> HashMap<String, (u32, u64)>) {
+    let Ok(mut totals) = CAPTURE.lock() else {
+        return;
+    };
+    if !totals.textures.is_empty() {
+        return;
+    }
+    let mut rows: Vec<_> = kinds().into_iter().collect();
+    rows.sort_by(|a, b| b.1.1.cmp(&a.1.1).then(a.0.cmp(&b.0)));
+    for (kind, (count, bytes)) in rows {
+        let line = format!("{bytes}\t{count}\t{kind}\n");
+        totals.textures.push_str(&line);
+    }
+}
+
+/// See `Renderer::gpu_capture_textures`.
+pub fn gpu_capture_textures() -> String {
+    CAPTURE.lock().map_or(String::new(), |t| t.textures.clone())
 }
 
 /// See `Renderer::gpu_capture_frames`.

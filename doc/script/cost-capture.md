@@ -33,6 +33,8 @@ A capture runs over some frames in three stages:
    and stores its targets again, and the GPU no longer skips what a later material covers, so these
    times are near what each material costs, not exactly it.
 
+It also lists the textures the renderer holds by kind (size, format, mip levels), the largest first.
+
 The simulation is held through the last two stages, so they measure one view. The game is slow while
 they run; the hitch recorder and the tour leave those frames out. Without a capture nothing is
 submitted apart or waited for.
@@ -54,4 +56,4 @@ and lists the rows that changed, the largest change first.
 
 `script/Shared/Tools/CostCapture.lua` runs a capture and writes it; `SubscriberProfile` hands it the
 main thread's times. The GPU's half is `Renderer:gpuCapture(mode)` with `gpuCaptureFrames()` and
-`gpuCaptureReport()` (`engine/lib/phx/src/render/thread/gpu_timing.rs`, `GpuCapture`).
+`gpuCaptureReport()`; `gpuCaptureTextures()` is its list of textures (`engine/lib/phx/src/render/thread/gpu_timing.rs`, `GpuCapture`).

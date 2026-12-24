@@ -51,6 +51,7 @@ function Loader.defineType()
             void            Renderer_GpuCapture             (Renderer*, uint32 mode);
             uint32          Renderer_GpuCaptureFrames       (Renderer const*);
             cstr            Renderer_GpuCaptureReport       (Renderer const*);
+            cstr            Renderer_GpuCaptureTextures     (Renderer const*);
             uint64          Renderer_StatsUniformBytes      (Renderer const*);
             uint64          Renderer_StatsVertexBytes       (Renderer const*);
             cstr            Renderer_BackendInfo            (Renderer const*);
@@ -115,6 +116,7 @@ function Loader.defineType()
                 gpuCapture             = libphx.Renderer_GpuCapture,
                 gpuCaptureFrames       = libphx.Renderer_GpuCaptureFrames,
                 gpuCaptureReport       = libphx.Renderer_GpuCaptureReport,
+                gpuCaptureTextures     = libphx.Renderer_GpuCaptureTextures,
                 statsUniformBytes      = libphx.Renderer_StatsUniformBytes,
                 statsVertexBytes       = libphx.Renderer_StatsVertexBytes,
                 backendInfo            = libphx.Renderer_BackendInfo,

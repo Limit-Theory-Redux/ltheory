@@ -144,6 +144,12 @@ function Renderer:gpuCaptureFrames() end
 ---@return string
 function Renderer:gpuCaptureReport() end
 
+-- The textures alive in the running or the last `gpuCapture`, a line a kind (dimension, size,
+-- format and mip levels), the largest first: its bytes in all, how many there are and the kind,
+-- separated by tabs.
+---@return string
+function Renderer:gpuCaptureTextures() end
+
 -- Uniform ring bytes allocated in the last completed frame.
 ---@return integer
 function Renderer:statsUniformBytes() end

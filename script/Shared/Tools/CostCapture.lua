@@ -177,6 +177,19 @@ local function gpuRows()
     return rows, total
 end
 
+---The textures the renderer holds, by kind, the largest first.
+---@return table[] rows
+---@return number totalMb
+local function textureRows()
+    local rows, total = {}, 0
+    for bytes, count, kind in ffi.string(Renderer:gpuCaptureTextures()):gmatch("(%d+)\t(%d+)\t([^\n]+)") do
+        local row = { name = kind, mb = tonumber(bytes) / 2 ^ 20, count = tonumber(count) }
+        rows[#rows + 1] = row
+        total = total + row.mb
+    end
+    return rows, total
+end
+
 ---Whether the running GPU stage has measured enough, or can't.
 ---@param now number
 ---@return boolean over
@@ -193,7 +206,8 @@ function CostCapture:advance(now)
         local rows, parts, mean = self:mainThread()
         self.result = { frames = #self.frames, frameMs = median(self.frames), meanMs = mean, gpuMs = median(self.gpu),
             renderThreadMs = self.exec / math.max(1, self.rtN), presentMs = self.present / math.max(1, self.rtN),
-            main = rows, parts = parts, passes = {}, materials = {}, passesMs = 0, materialsMs = 0 }
+            main = rows, parts = parts, passes = {}, materials = {}, passesMs = 0, materialsMs = 0,
+            textures = {}, texturesMb = 0 }
         if not Renderer:statsGpuAvailable() then return self:finish() end
         GameState:HoldSim("cost capture")
         self.isolating = true
@@ -205,6 +219,7 @@ function CostCapture:advance(now)
         self:enter("materials")
     else
         self.result.materials, self.result.materialsMs = gpuRows()
+        self.result.textures, self.result.texturesMb = textureRows()
         Renderer:gpuCapture(0)
         GameState:ReleaseSim("cost capture")
         self:enter("settling")
@@ -271,7 +286,8 @@ end
 function CostCapture.lines(r, top)
     local out = {}
     local function add(text, ...) out[#out + 1] = select("#", ...) > 0 and string.format(text, ...) or text end
-    local function rows(title, list, columns, cells)
+    local function rows(title, list, columns, cells, amount)
+        amount = amount or "ms"
         if #list == 0 then return end
         add("")
         add("%s", title)
@@ -280,7 +296,7 @@ function CostCapture.lines(r, top)
         add("%s", (columns:gsub("[^|]+", "---")))
         local rest, restN = 0, 0
         for i, row in ipairs(list) do
-            if top and i > top then rest, restN = rest + row.ms, restN + 1 else add("%s", cells(row)) end
+            if top and i > top then rest, restN = rest + row[amount], restN + 1 else add("%s", cells(row)) end
         end
         if restN > 0 then
             local _, bars = columns:gsub("|", "")
@@ -301,6 +317,8 @@ function CostCapture.lines(r, top)
         r.passesMs, r.gpuMs), r.passes, "| ms | pass | times |", gpu)
     rows(string.format("GPU by material (%.1f ms in all, split passes cost more):", r.materialsMs), r.materials,
         "| ms | pass: material | times |", gpu)
+    rows(string.format("Textures held (%.0f MB in all):", r.texturesMb), r.textures, "| MB | kind | count |",
+        function(row) return string.format("| %.1f | %s | %d |", row.mb, row.name, row.count) end, "mb")
     return out
 end
 
@@ -314,13 +332,15 @@ function CostCapture.json(r)
         local out = {}
         for i, row in ipairs(rows) do
             out[i] = obj("name", row.name, "ms", round(row.ms), "most", round(row.most), "kb", round(row.kb),
-                "passes", row.passes)
+                "passes", row.passes, "mb", round(row.mb), "count", row.count)
         end
         return out
     end
     return obj("frame_ms", round(r.frameMs), "mean_ms", round(r.meanMs), "frames", r.frames, "gpu_ms", round(r.gpuMs),
         "render_thread_ms", round(r.renderThreadMs), "present_ms", round(r.presentMs), "bound_by", boundBy(r),
-        "main", list(r.main), "parts", list(r.parts), "passes", list(r.passes), "materials", list(r.materials))
+        "textures_mb", round(r.texturesMb), "main", list(r.main), "parts", list(r.parts),
+        "passes", list(r.passes), "materials", list(r.materials),
+        "textures", list(r.textures))
 end
 
 ---Writes a result to the log and to its JSON file.
