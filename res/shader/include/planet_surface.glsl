@@ -32,7 +32,7 @@
 // Per-draw values of the group-2 draw block (see MaterialDefs.lua).
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
 #define rPlanet (drawScale.x)     // the body's scale
-#define rAtmo (rPlanet * atmoScale) // follows the body's scale when it changes
+#define rAtmo (rPlanet * airTopSeen(atmoScale, length(eye - origin) / rPlanet)) // follows the body's scale
 #define time (drawUser[0].x)      // cloud motion time
 // A terrain patch (vertex/terrain) rather than the far body's sphere: its mesh holds the relief down to its
 // vertices' spacing (drawUser[2].y, radians), at drawUser[5].x planet radii per unit of height.
