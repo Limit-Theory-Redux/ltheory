@@ -42,7 +42,8 @@ const float kCellVolumeCells = 8.0;   // lattice cells a side (the volume repeat
 const float kCellVolumeTexels = 8.0;  // texels a cell
 
 // The cell `metres` across that `p` lies in, seen at the footprint `foot` (radians), its lattice moved by `stray`
-// (cells, small): x the distance to its border, yzw the place from its centre (cells). `own` three values of its own.
+// (cells, small): x the distance to its border, yzw the place from its centre (cells). `own` three values of its own:
+// the cells' outlines repeat with the volume, these do not.
 vec4 groundCell(PlanetPoint p, float metres, float radiusM, float foot, vec3 stray, uint salt, out vec3 own) {
   float freq = radiusM / metres;
   vec3 cell, place;
@@ -50,7 +51,7 @@ vec4 groundCell(PlanetPoint p, float metres, float radiusM, float foot, vec3 str
   vec3 q = mod(cell, kCellVolumeCells) + place + stray;
   float lod = log2(max(kCellVolumeTexels * foot * freq, 1.0));
   vec4 c = textureLod(groundCells, q / kCellVolumeCells, lod);
-  own = cellHash(mod(floor(q - c.yzw), kCellVolumeCells), salt);
+  own = cellHash(mod(cell + floor(place + stray - c.yzw), kGroundPeriod), salt);
   return c;
 }
 
@@ -61,9 +62,10 @@ float groundSeam(float d, float wide, float foot) {
 
 // Ripples `metres` apart, their crests across `way` (unit, along the ground), seen at the footprint `foot` (radians):
 // x their height (about -1..1), y its slope along `way` (a radian of their phase), 0 where a pixel hides them. Each of
-// the lattice's cells, three of them wide, has a train of its own, and they meet in forks, as real ripples do.
+// the lattice's cells, `kWaves` of them wide, has a train of its own, and they meet in forks, as real ripples do: wide
+// enough that two trains meet over several crests, not along a straight break.
 vec2 groundRipples(PlanetPoint p, float metres, float radiusM, float foot, vec3 way, uint salt) {
-  const float kWaves = 3.0;
+  const float kWaves = 8.0;
   float freq = radiusM / metres;
   float fade = detailFade(foot, 1.3 * freq);
   if (fade <= 0.0) return vec2(0.0);
