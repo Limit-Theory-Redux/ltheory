@@ -135,11 +135,19 @@ function PointLightSystem:advance(dt)
             if pointLight then
                 effect.baseDim = effect.baseDim or pointLight:getDim()
                 local fade = 1
-                if effect.fadeOutDuration > 0 then
+                if effect.lightS then
+                    fade = math.max(0, 1 - (effect.duration - effect.remaining) / math.max(effect.lightS, 1e-3))
+                elseif effect.fadeOutDuration > 0 then
                     fade = math.min(1, math.max(0,
                         effect.remaining / effect.fadeOutDuration))
                 end
                 pointLight:setDim(effect.baseDim * fade)
+            end
+            local v = effect.velocity
+            local transform = v and entity:get(Physics.Transform)
+            if transform then
+                local pos = transform:getPos()
+                transform:setPos(Position(pos.x + v.x * dt, pos.y + v.y * dt, pos.z + v.z * dt))
             end
             if effect.remaining <= 0 then
                 table.insert(expired, entity)

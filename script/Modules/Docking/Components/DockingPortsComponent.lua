@@ -2,8 +2,9 @@ local Component = require("Core.ECS.Component")
 
 ---@class DockingPort
 ---@field offsetRadii ApproachOffset Where a docked ship sits, in station radii along the station's axes
----@field approachRadii ApproachOffset Where a ship waits before it glides in, outside the port (a path
+---@field approachRadii ApproachOffset Where a ship waits before it glides in, straight out of the port (a path
 ---port's: where its glide leaves the holding level, down its line in)
+---@field upRadii ApproachOffset|nil Where a docked ship's back points (unit), the station's up without one
 ---@field occupant integer|nil The entity id of the ship that holds the port, from its reservation on
 ---@field pathRadii ApproachOffset[]|nil A path port's way in, in station radii: from its gate (the end of
 ---the straight line in from `approachRadii`) through a cave's mouth and tunnel to the berth's last turn.
@@ -39,6 +40,7 @@ local Component = require("Core.ECS.Component")
 ---it for a berth that takes them and for its lane, and glide in and out one at a time.
 ---@class DockingPortsComponent: Component
 ---@field ports DockingPort[]
+---@field form string|nil The form its station is built in (`HullStyleDefs`): its holograms' shape
 ---@field traffic DockingTraffic|nil
 ---@overload fun(self: DockingPortsComponent, count: integer|nil, portRadii: number|nil, approachRadii: number|nil): DockingPortsComponent subclass internal
 ---@overload fun(count: integer|nil, portRadii: number|nil, approachRadii: number|nil): DockingPortsComponent subclass external

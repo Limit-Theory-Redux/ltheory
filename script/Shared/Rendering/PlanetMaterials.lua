@@ -358,36 +358,86 @@ function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius,
     matPlanet:commit()
 end
 
+-- A brown dwarf's brightness at 1500 K, on that scale, and the least one has.
+local DWARF_GLOW, DWARF_GLOW_MIN = 0.2, 0.1
+
 --- A star's surface brightness by its temperature (T^4, the Sun's 1), on a log scale so a red dwarf glows
 --- dimmer and a blue star brighter without either leaving the picture's range.
 ---@param look StarLookValues
 ---@return number
 function PlanetMaterials.starGlow(look)
+    -- A brown dwarf's clouds glow far more dimly than any star
+    if look.style == 1 then
+        return Math.Clamp(DWARF_GLOW * ((look.temperature or 1500) / 1500) ^ 1.2, DWARF_GLOW_MIN, 1)
+    end
     return Math.Clamp(1 + 0.4 * math.log10((look.temperature or 5772) / 5772), 0.45, 1.25)
 end
 
---- A star's surface and the shell round it (its corona, beams, wind or disc; a black hole's lens).
+-- How a star's convection cells follow its look's `granules` (0..1): from CELLS_FINE of them a radian to
+-- CELLS_HUGE; how far their gas lies off its temperature, most on a swollen star; none on a star hotter than
+-- CONVECTION_ENDS (kelvin, from the first to the second), whose outer layers don't boil.
+local CELLS_FINE, CELLS_HUGE = 700, 2.2
+local CELL_CONTRAST, CELL_CONTRAST_SWOLLEN = 0.035, 0.075
+local CONVECTION_ENDS = { 7500, 10000 }
+-- A star's spot groups at `spots` 1, the largest one's size (radians) and how much cooler its umbra is: small and
+-- dark on a Sun, wide and mild on a red dwarf (from the first temperature to the second).
+local SPOT_GROUPS = 14
+local SPOT_KELVIN, SPOT_SIZE, SPOT_COOL = { 3800, 5800 }, { 0.13, 0.045 }, { 0.14, 0.33 }
+
+local function between(range, x) return Math.Clamp((x - range[1]) / (range[2] - range[1]), 0, 1) end
+local function lerp(range, f) return range[1] + (range[2] - range[1]) * f end
+
+--- A star's surface, what stands over its limb, and a black hole.
 ---@param matStar Material|nil a `Star` instance (none for a black hole)
----@param matShell Material|nil a `StarCorona` or a `BlackHole` instance
+---@param matCorona Material|nil a `StarCorona` instance
+---@param matHole Material|nil a `BlackHole` instance
 ---@param look StarLookValues the star's look (`StarLook.draw`)
-function PlanetMaterials.star(matStar, matShell, look)
+---@param halo number|nil the corona's shell's radius (star radii)
+function PlanetMaterials.star(matStar, matCorona, matHole, look, halo)
+    local kelvin = look.temperature or 5772
+    local glow = PlanetMaterials.starGlow(look)
     if matStar then
         local p = matStar:params()
-        p.color, p.glow = look.color, PlanetMaterials.starGlow(look)
-        p.granules, p.spots, p.activity, p.limb = look.granules, look.spots, look.activity, look.limb
-        p.style, p.bands, p.seed, p.flares = look.style, look.bands, look.seed, look.flares
+        p.color, p.glow, p.kelvin, p.seed, p.flares = look.color, glow, kelvin, look.seed, look.flares
+        p.cells = CELLS_FINE * (CELLS_HUGE / CELLS_FINE) ^ look.granules
+        p.contrast = look.granules > 0
+            and lerp({ CELL_CONTRAST, CELL_CONTRAST_SWOLLEN }, look.envelope) * (1 - between(CONVECTION_ENDS, kelvin)) or 0
+        p.limb, p.activity, p.bands = look.limb, look.activity, look.bands
+        local f = between(SPOT_KELVIN, kelvin)
+        p.spots, p.spotSize, p.spotCool = look.spots * SPOT_GROUPS, lerp(SPOT_SIZE, f), lerp(SPOT_COOL, f)
+        p.style = look.crust > 0 and 3 or look.style
+        p.oblate, p.envelope, p.spin, p.tilt = look.oblate, look.envelope, look.spin, look.tilt
         matStar:commit()
     end
-    if matShell then
-        local c = matShell:params()
-        c.color, c.seed, c.halo = look.color, look.seed, look.halo
-        c.spin, c.tilt, c.disc = look.spin, look.tilt, look.disc
-        if look.style ~= 2 then
-            c.activity, c.beams, c.flares, c.wind = look.activity, look.beams, look.flares, look.wind
-            c.prominences = look.prominences or 0
-        end
-        matShell:commit()
+    if matCorona then
+        local p = matCorona:params()
+        p.color, p.glow, p.kelvin, p.halo, p.seed = look.color, glow, kelvin, halo or look.halo, look.seed
+        p.activity, p.flares, p.prominences = look.activity, look.flares, look.prominences
+        p.oblate, p.envelope = look.oblate, look.envelope
+        matCorona:commit()
     end
+    if matHole then
+        local p = matHole:params()
+        p.kelvin, p.halo, p.seed = kelvin, look.halo, look.seed
+        p.spin, p.tilt, p.disc, p.jets = look.spin, look.tilt, look.disc, look.beams
+        matHole:commit()
+    end
+end
+
+--- The gas round a special star.
+---@param matGas Material a `StarGas` instance
+---@param look StarLookValues
+---@param volume Tex3D its baked gas (`StarGasVolumes`)
+---@param noise Tex3D the fog's noise volume (`RenderCoreSystem:fogNoise`)
+function PlanetMaterials.starGas(matGas, look, volume, noise)
+    local p = matGas:params()
+    p.color, p.kind, p.halo, p.seed = look.color, look.gas, look.halo, look.seed
+    p.spin, p.tilt, p.beams, p.flares = look.spin, look.tilt, look.beams, look.flares
+    p.amount, p.disc, p.bakedAt = look.gasAmount, look.disc, Engine:getTime()
+    -- Its mips were made as it was baked
+    matGas:setTexture("gasVolume", volume, Samplers.LinearMipClamp, false)
+    matGas:setTexture("fogNoise", noise, Samplers.LinearMipRepeat, false)
+    matGas:commit()
 end
 
 --- The procedural band of a planetary ring.

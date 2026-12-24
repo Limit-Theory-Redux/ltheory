@@ -74,10 +74,11 @@ end
 
 ---Coarser meshes of its first mesh (the hull), finest first, finished as the hull was: it draws the one its
 ---size on screen asks for (`RenderCoreSystem:lodOf`, `Config.render.lods`), and leaves out its meshes marked
----`detail` while it draws a coarser one. Nil draws the hull always.
+---`detail` while it draws the coarsest. Nil draws the hull always.
 ---@param lods Mesh[]|nil
-function RenderComponent:setLods(lods)
-    self.lods = lods
+---@param px number[]|nil The radius on screen below which each is drawn, in pixels, in place of the config's
+function RenderComponent:setLods(lods, px)
+    self.lods, self.lodPx = lods, px
     self.lodAt = nil
 end
 

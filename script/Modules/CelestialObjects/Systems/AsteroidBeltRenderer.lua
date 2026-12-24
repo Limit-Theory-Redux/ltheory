@@ -10,7 +10,7 @@ local GroundNoise       = require("Modules.CelestialObjects.GroundNoise")
 --- AsteroidBeltRenderer — performant batch renderer for asteroid belts/rings.
 --- Chunked instancing (article-derived): asteroids are partitioned into
 --- angular chunks at generation time; per frame each chunk is culled by
---- its centroid, survivors are LOD-selected and collected into per-LOD
+--- its bounding sphere, survivors are LOD-selected and collected into per-LOD
 --- index lists (all in Rust: InstanceField), then flushed with ONE
 --- instanced draw per group instead of one draw per
 --- asteroid. Producer cost: ~chunk-count cull tests + per-visible-asteroid
