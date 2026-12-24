@@ -222,7 +222,7 @@ end
 --- chamber, or where the rock holds none the cut alone (a dent).
 local function cutWith(rng, s, o, chamber, rC, edge, rel, reach, carve)
     local c = chamber.c
-    local cut = AsteroidCuts.dig(RNG.Create(rng:get31()), s, o.cut, c[1], c[2], c[3], reach)
+    local cut = AsteroidCuts.dig(RNG.Create(rng:get31()), s, o.cut, c[1], c[2], c[3], reach, rel)
     o.tunnelR, carve.radius = cut.tunnel, cut.tunnel
     local need = o.tunnelR * (1 + o.noise) + o.wall + rel
     local n, f, e = cut.axis, cut.floor, cut.e1
@@ -285,12 +285,15 @@ function AsteroidCaves.roll(seed, s, o, reach, edge)
 
     if o.cut then
         cutWith(rng, s, o, chamber, rC, edge, rel, reach, carve)
-        -- Boulders over the cut's edge are left out (they would float).
+        -- Boulders over the cut's edge are left out (they would float, or hang over it).
         local cut = carve.cut
+        local n = cut.axis
         local over = math.sqrt(cut.long ^ 2 + cut.wide ^ 2) + cut.benches * cut.benchWide + 0.05
         for i = #s.boulderList, 1, -1 do
             local b, f = s.boulderList[i], cut.floor
-            if math.sqrt((b[1] - f[1]) ^ 2 + (b[2] - f[2]) ^ 2 + (b[3] - f[3]) ^ 2) < over + b[4] then
+            local x, y, z = b[1] - f[1], b[2] - f[2], b[3] - f[3]
+            local h = x * n[1] + y * n[2] + z * n[3]
+            if h > -b[4] and math.sqrt(math.max(x * x + y * y + z * z - h * h, 0)) < over + b[4] then
                 table.remove(s.boulderList, i)
             end
         end

@@ -967,8 +967,8 @@ end
 ---            bounds its hollow (its third axis the dent's tilted axis)
 ---   shafts   { { from, to, radius } }: thin light shafts from the chamber to the surface
 ---   cut      the pit the mouth lies in the floor of, when it has one: { floor (its middle), axis (out), e1 (along it),
----            e2, long, wide (half sizes), round (its corners' radius), down (its floor under the ground), gate (how
----            far along e1 the mouth is), benches, benchHigh, benchWide, noise (how far its broken walls
+---            e2, long, wide (half sizes), round (its corners' radius), down (its floor under the ground at its
+---            middle), deep (how high its walls are meant to be), gate (how far along e1 the mouth is), benches, benchHigh, benchWide, noise (how far its broken walls
 ----            step back) }
 ---@param spec table from roll()
 ---@param xform table|nil { cx, cy, cz, scale }
@@ -990,8 +990,8 @@ function AsteroidProcMesh.caveFrame(spec, xform)
     local ch, k = cv.chamber, fit * scale
     local cut = cv.cut and { floor = at(cv.cut.floor[1], cv.cut.floor[2], cv.cut.floor[3]), axis = cv.cut.axis,
         e1 = cv.cut.e1, e2 = cv.cut.e2, long = cv.cut.long * k, wide = cv.cut.wide * k,
-        round = cv.cut.round * math.min(cv.cut.long, cv.cut.wide) * k, down = cv.cut.down * k, gate = cv.cut.gate * k,
-        benches = cv.cut.benches, benchHigh = cv.cut.benchHigh * k, benchWide = cv.cut.benchWide * k,
+        round = cv.cut.round * math.min(cv.cut.long, cv.cut.wide) * k, down = cv.cut.down * k,
+        deep = cv.cut.deep * k, gate = cv.cut.gate * k, benches = cv.cut.benches, benchHigh = cv.cut.benchHigh * k, benchWide = cv.cut.benchWide * k,
         noise = cv.cut.noise * k } or nil
     return {
         mode = cv.mode,

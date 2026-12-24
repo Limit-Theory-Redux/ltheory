@@ -1,21 +1,20 @@
--- Asteroid bases (`AsteroidBaseGenerator`): every rock archetype x every hull style (base types and seeds in turn),
--- some built twice:
+-- Asteroid bases (`AsteroidBaseGenerator`): every rock archetype a base is dug into x every hull style (base types,
+-- kinds and seeds in turn), some built twice:
 -- - it builds without an error (a fallback is never one);
--- - it has works, and each stands in its cut: the rock is close under it and behind it, none over it, and the kit's
---   mesh is where it was laid out;
+-- - it has works, and each stands in its cut: the rock as it is seen from near is close under it and behind it, none
+--   over it, and the kit's mesh is where it was laid out;
 -- - each kind of base (`AsteroidBaseHulls`) in turn: what it has outside is there, and each hull's foot is in the rock;
 -- - every berth is clear round it, and its path out (the chamber, the tunnel, the mouth) meets neither
 --   the rock nor the kit, and ends in open space;
 -- - it has at least its type's fewest sockets;
 -- - the same seed builds the same base, here and on a worker thread as the game builds it (a digest of its
 --   rock, kit mesh, parts, sockets, ports and berths);
--- - its kit's shape alone (its far level) reaches as far as the kit, in far fewer triangles.
+-- - its kit's shape alone (its far level) reaches as far out of the rock as the kit, in far fewer triangles.
 -- And every kind of entrance in every form: nothing of it stands in the way through unless it is shut.
 -- The fallbacks taken are counted and logged. Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Gen/AsteroidBaseTest
 local Application           = require("States.Application")
-local AsteroidProcMesh      = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
 local AsteroidBaseGenerator = require("Modules.Constructs.Managers.Generators.AsteroidBaseGenerator")
 local HullStyleDefs         = require("Shared.Definitions.HullStyleDefs")
 local FrameScheduler        = require("Shared.Tools.FrameScheduler")
@@ -30,10 +29,10 @@ local bit                   = require("bit")
 local AsteroidBaseTest = Subclass("GenAsteroidBaseTest", Application)
 
 -- What the bases have outside, in turn.
-local OUTSIDE = { "pit", "grown", "clasped", "held", "threaded", "hulls" }
+local OUTSIDE = { "pit", "ringed", "grown", "clasped", "held", "threaded", "hulls" }
 local TYPES = { "den", "miningOutpost", "smugglerHideout" }
--- The archetypes whose bases are built twice, for their digests.
-local TWICE = 2
+-- The archetypes whose bases are built twice, for their digests; how often each archetype and style is built.
+local TWICE, ROUNDS = 1, 2
 
 local function seedOf(archetypeIndex, k) return 5000 + k * 7919 + archetypeIndex * 104729 end
 
@@ -141,9 +140,34 @@ local function clearWay(rock, kit, b)
     return true
 end
 
+---The rock archetypes the base types' rules draw from, by name.
+local function archetypes()
+    local seen, list = {}, {}
+    for _, rules in pairs(Rulesets.Bases.Standard.types) do
+        for _, v in ipairs(rules.host.archetype.values) do
+            if not seen[v.value] then
+                seen[v.value], list[#list + 1] = true, v.value
+            end
+        end
+    end
+    table.sort(list)
+    return list
+end
+
+---How far out of the rock `rays` anything of `mesh` stands: its farthest vertex with no rock beyond it.
+local function reachOf(mesh, rays)
+    local far = 0
+    for i = 0, mesh:getVertexCount() - 1 do
+        local v = mesh:getVertex(i)
+        local l = math.sqrt(v.px ^ 2 + v.py ^ 2 + v.pz ^ 2)
+        if l > far and not cast(rays, { v.px, v.py, v.pz }, { v.px / l, v.py / l, v.pz / l }, 3) then far = l end
+    end
+    return far
+end
+
 function AsteroidBaseTest:checkBase(a, archetype, styleName, k, outside, tally)
     local seed = seedOf(a, k)
-    local baseType = TYPES[k]
+    local baseType = TYPES[(k - 1) % #TYPES + 1]
     local name = string.format("%s %s %s %s seed %d", archetype, styleName, outside, baseType, seed)
     local ok, base = pcall(AsteroidBaseGenerator.generate, AsteroidBaseGenerator, seed, baseType, styleName, nil,
         { archetype = archetype, outside = outside })
@@ -181,8 +205,9 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, outside, tally)
             self:check(met ~= nil, "%s: hull %d (%s) has its foot in the rock", name, i, h.family)
         end
     end
+    local seen = HullRays.of(AsteroidBaseGenerator:hostLods(base)[1])
     for i, m in ipairs(base.modules) do
-        local standing, why = stands(rock, m, unit)
+        local standing, why = stands(seen, m, unit)
         self:check(standing, "%s: works %d (%s) stands in the cut (%s)", name, i, m.kind, why or "")
         -- Its mesh is where it was placed: down its axis from above it, the kit is met.
         local top = madd(m.base, m.up, m.height * 4)
@@ -202,14 +227,14 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, outside, tally)
     if self:check(shape ~= nil, "%s: its kit has a far level", name) then
         local far, near = shape:getIndexCount(), base.kit.mesh:getIndexCount()
         self:check(far < near * 0.4, "%s: its far level has %d triangles of %d", name, far / 3, near / 3)
-        local off = math.abs(shape:getRadius() / base.kit.mesh:getRadius() - 1)
+        local off = math.abs(reachOf(shape, rock) / reachOf(base.kit.mesh, rock) - 1)
         self:check(off < 0.03, "%s: its far level reaches as far (%.3f off)", name, off)
         tally.triangles = tally.triangles + near / 3
         tally.mostTriangles = math.max(tally.mostTriangles, near / 3)
     end
 
     local d1, again = "", nil
-    if a <= TWICE then
+    if a <= TWICE and k <= #TYPES then
         -- The second in a task, as the game builds them: all past its rock is made on a worker thread.
         local task = FrameScheduler:spawn("again", AsteroidBaseGenerator.generate, AsteroidBaseGenerator, seed,
             baseType, styleName, nil, { archetype = archetype, outside = outside })
@@ -255,9 +280,12 @@ function AsteroidBaseTest:onInit()
         socketsDropped = 0, modules = 0, berths = 0, sockets = 0, triangles = 0, mostTriangles = 0 }
     local started = os.clock()
     self:checkEntrances()
-    for a, archetype in ipairs(AsteroidProcMesh.ARCHETYPES) do
-        for i, styleName in ipairs(styles) do
-            self:checkBase(a, archetype, styleName, (a + i) % #TYPES + 1, OUTSIDE[(a * 5 + i) % #OUTSIDE + 1], tally)
+    for round = 0, ROUNDS - 1 do
+        for a, archetype in ipairs(archetypes()) do
+            for i, styleName in ipairs(styles) do
+                self:checkBase(a, archetype, styleName, (a + i) % #TYPES + 1 + round * #TYPES,
+                    OUTSIDE[(a * 5 + i + round * 3) % #OUTSIDE + 1], tally)
+            end
         end
     end
     local keys = {}

@@ -4,6 +4,7 @@
 --- `AsteroidCaves` rolls it with the cave whose mouth is in its floor; the density shader carves it.
 
 local AsteroidLobes = require("Core.ECS.Mesh.CelestialObjects.AsteroidLobes")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 local norm, randQuat, rotate, bodyDist = AsteroidLobes.norm, AsteroidLobes.randQuat, AsteroidLobes.rotate,
     AsteroidLobes.bodyDist
@@ -12,7 +13,7 @@ local cos, sin, pi, max, min = math.cos, math.sin, math.pi, math.max, math.min
 local AsteroidCuts = {}
 
 -- The ways out of the rock a place is looked for along, the places looked at closely, the turns each is tried at.
-local WAYS, CLOSE, TURNS = 72, 8, 6
+local WAYS, CLOSE, TURNS = 72, 14, 6
 -- The steps a ray to the surface takes at most, and how near it comes.
 local STEPS, NEAR = 14, 0.008
 
@@ -45,13 +46,15 @@ local DIPS, NARROW, NARROWER = 0.75, 0.92, 7
 -- The places its rim is measured at, how far out past the walls' tops, and how many of the lowest may lie lower than
 -- its low side: a spill in one wall.
 local RIM, PAST, SPILL = 20, 1.08, 2
+-- What a gap in its rim, under its low side, counts against a place.
+local GAP = 0.5
 -- How far the walls lean out, a share of their height (the shader's `cutPit`).
 local LEAN = 0.12
 -- How high its low side stands over its floor, a share of its depth.
 local LEAST = 0.8
 
 ---The ground round an outline of half sizes `a` and `b` about m, its corners round by the share `round`, at `n` places:
----its low side (all but `spill` of them lie higher), its highest and its mean height over m's plane.
+---its low side (all but `spill` of them lie higher), its highest and its mean height over m's plane, and its lowest.
 local function ground(s, m, f, a, b, round, n, spill)
     local heights, sum, reach = {}, 0, max(0.35, max(a, b) * 1.2)
     -- An ellipse squared off as its corners are sharper.
@@ -65,7 +68,7 @@ local function ground(s, m, f, a, b, round, n, spill)
         heights[i + 1], sum = h, sum + h
     end
     table.sort(heights)
-    return heights[1 + spill], heights[n], sum / n
+    return heights[1 + spill], heights[n], sum / n, heights[1]
 end
 
 ---@class AsteroidCut
@@ -88,8 +91,9 @@ local SHARES = { "long", "wide", "deep", "gate", "tunnel", "benchHigh", "benchWi
 ---@param s table The rock's shape
 ---@param asked table An `AsteroidCut`'s sizes
 ---@param reach number How far the rock reaches from its middle
+---@param relief number How far its surface may lie under the noiseless one the places are measured on
 ---@return AsteroidCut cut In the rock's units
-function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach)
+function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach, relief)
     -- The ways out, spread evenly and turned by the seed.
     local q, golden, found = randQuat(rng), pi * (3 - math.sqrt(5)), {}
     local ways, mean = {}, 0
@@ -129,13 +133,16 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach)
     table.sort(found, function(a, b) return a.score < b.score or a.score == b.score and a.i < b.i end)
     local best
     for k = 1, min(CLOSE, #found) do
+        FrameScheduler:checkpoint()
         local p = found[k]
         for j = 0, TURNS - 1 do
             local f = { across(p.n[1], p.n[2], p.n[3], j * pi / TURNS) }
             f[7], f[8], f[9] = p.n[1], p.n[2], p.n[3]
-            local low, _, mean = ground(s, p.m, f, (c.long + out) * PAST, (c.wide + out) * PAST, c.round, RIM, SPILL)
-            -- How unevenly its rim lies, and how far under its middle: what must be dug deeper for it.
-            local score = (mean - low) * 1.5 - low * 0.4 + 0.004 * k
+            local low, _, mean, least = ground(s, p.m, f, (c.long + out) * PAST, (c.wide + out) * PAST, c.round, RIM,
+                SPILL)
+            -- How unevenly its rim lies, how far under its middle (what must be dug deeper for it), and how deep a gap
+            -- there is in it.
+            local score = (mean - low) * 1.5 - low * 0.4 + (low - least) * GAP + 0.004 * k
             if not best or score < best.score then best = { score = score, p = p, f = f, low = low, mean = mean } end
         end
     end
@@ -156,7 +163,7 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach)
         best.low, best.mean = low, mean
     end
     -- Its floor lies under the low side of its rim: deeper in the middle, where the rock bulges.
-    local down = min(best.low - LEAST * c.deep, -c.deep)
+    local down = min(best.low - LEAST * c.deep - relief, -c.deep)
     c.floor, c.axis = { m[1] + f[7] * down, m[2] + f[8] * down, m[3] + f[9] * down }, { f[7], f[8], f[9] }
     c.e1, c.e2, c.down = { f[1], f[2], f[3] }, { f[4], f[5], f[6] }, -down
     return c

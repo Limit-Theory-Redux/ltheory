@@ -41,6 +41,8 @@ local HOST, CARVE, KIT, PLACE, LOOK, OUTSIDE, HULLS = 1, 2, 3, 4, 5, 6, 7
 -- The least cosine between a slot's facing and the deck its socket stands on: a turret on a deck turned
 -- further than this would sit askew.
 local SOCKET_TILT = 0.5
+-- The gun towers built over a base's fewest guns, each armed only when another drops out.
+local SPARE_GUNS = 1
 -- How a socket is held to its deck, as a station's hardpoints are (`ArmamentRecipes.Station`'s
 -- `minNormalDot` and `socketTolerance`): a socket that would fail there is none.
 local SOCKET_FACING, SOCKET_TOLERANCE = 0.35, 0.003
@@ -368,7 +370,8 @@ function AsteroidBaseGenerator:works(p, outerCount)
     p.layout = layout
     pause()
     local spec, unitM = layout.spec, base.kitUnitM
-    spec.guns = p.draw(p.kitRng, rules.minSockets, "minSockets")
+    p.leastGuns = p.draw(p.kitRng, rules.minSockets, "minSockets")
+    spec.guns = p.leastGuns + SPARE_GUNS
     local slots
     self:both(p, layout.frame, p.kitRng:get31(), function(builder, rng, coarse)
         local made = BaseModules:works(builder, rng, p.form, look, unitM, spec, coarse)
@@ -376,7 +379,7 @@ function AsteroidBaseGenerator:works(p, outerCount)
     end)
     for i, slot in ipairs(slots) do
         p.slots[i] = { at = layout.frame.point(slot.at), normal = norm(layout.frame.dir(slot.normal)),
-            radius = slot.radius * s, mount = p.draw(p.kitRng, rules.mount, "mount") }
+            radius = slot.radius * s, mount = p.draw(p.kitRng, rules.mount, "mount"), spare = i > p.leastGuns }
     end
 
     -- The way in: a collar in the floor, its door shut where there is no cave behind it.
@@ -722,6 +725,7 @@ function AsteroidBaseGenerator:sockets(p)
     local base = p.base
     local Weapon = Enums.Weapon
     local kitRays = base.kit.mesh and trimeshOf(base.kit.mesh)
+    local spare = {}
     for i, slot in ipairs(p.slots) do
         pause()
         local at, n = slot.at, slot.normal
@@ -754,6 +758,7 @@ function AsteroidBaseGenerator:sockets(p)
         end
         local mount = slot.mount or {}
         local id = "base_" .. i
+        spare[id] = slot.spare
         base.sockets[#base.sockets + 1] = {
             socketId = id,
             zone = Weapon.MountZone.Mid, side = Weapon.MountSide.Starboard, surfaceBand = Weapon.MountSurfaceBand.Top,
@@ -777,6 +782,9 @@ function AsteroidBaseGenerator:sockets(p)
             end
         end
         base.sockets = kept
+    end
+    for i = #base.sockets, 1, -1 do
+        if spare[base.sockets[i].socketId] and #base.sockets > p.leastGuns then table.remove(base.sockets, i) end
     end
 end
 

@@ -94,6 +94,22 @@ local function claw(body, hip, knee, foot, x, w)
 end
 Clasp.claw = claw
 
+---A ship's pad about z, `r` in radius, its deck `top` high: lamps round it.
+---@param body BaseBody
+function Clasp.pad(body, r, top)
+    body.skin:turn({ { r * 0.8, -0.3 }, { r, top * 0.45 }, { r, top * 0.9 }, { r * 0.93, top }, { r * 0.55, top },
+        { r * 0.5, top * 0.8 }, { 0.02, top * 0.8 } }, { plates(body, 34),
+        { row(1, "ribs", { pitch = 14, depth = 4 }) },
+        plates(body, 30), { row(0.25, "line", { tone = Fitted.Accent }), row(1, "plate", { tone = Fitted.Dark,
+        length = 26 }) }, plates(body, 30, Fitted.Dark), { row(1, "ribs", { pitch = 9, depth = 2,
+        tone = Fitted.Dark }) } }, { open = true, solid = true, k = body.form == "ancient" and 8
+        or body.form == "crystalline" and 6 or 40 })
+    for i = 0, 5 do
+        local a = i * pi / 3
+        Base.lamp(body, { cos(a) * r * 0.96, sin(a) * r * 0.96, top + 0.06 }, Z, 0.07, Light.Green)
+    end
+end
+
 ---A band into `body`.
 ---@param body BaseBody
 ---@param spec ClaspSpec
@@ -165,17 +181,7 @@ function Clasp.band(body, spec, draw)
         local y = Base.cross(out, along)
         builder:framed({ o = { p[1] + out[1] * high * 0.9, p[2] + out[2] * high * 0.9, p[3] + out[3] * high * 0.9 },
             x = along, y = y, z = out }, function()
-            local r, top = q.r, Clasp.padHeight(spec) - high * 0.9
-            skin:turn({ { r * 0.8, -0.3 }, { r, top * 0.45 }, { r, top * 0.9 }, { r * 0.93, top }, { r * 0.55, top },
-                { r * 0.5, top * 0.8 }, { 0.02, top * 0.8 } }, { plates(body, 34), { row(1, "ribs", { pitch = 14,
-                depth = 4 }) }, plates(body, 30), { row(0.25, "line", { tone = Fitted.Accent }), row(1, "plate",
-                { tone = Fitted.Dark, length = 26 }) }, plates(body, 30, Fitted.Dark), { row(1, "ribs", { pitch = 9,
-                depth = 2, tone = Fitted.Dark }) } }, { open = true, solid = true, k = body.form == "ancient" and 8
-                or body.form == "crystalline" and 6 or 40 })
-            for i = 0, 5 do
-                local a = i * pi / 3
-                Base.lamp(body, { cos(a) * r * 0.96, sin(a) * r * 0.96, top + 0.06 }, Z, 0.07, Light.Green)
-            end
+            Clasp.pad(body, q.r, Clasp.padHeight(spec) - high * 0.9)
         end)
     end
 end

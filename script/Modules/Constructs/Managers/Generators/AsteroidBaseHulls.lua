@@ -7,6 +7,7 @@
 local Geometry = require("Modules.Constructs.Managers.Generators.AsteroidBaseGeometry")
 local BaseModules = require("Shared.Generation.Hulls.BaseModules")
 local Clasp = require("Shared.Generation.Hulls.Bases.Clasp")
+local Halo = require("Shared.Generation.Hulls.Bases.Halo")
 local StationBodies = require("Shared.Generation.Hulls.StationBodies")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local Rulesets = require("Config.Gen.Rulesets")
@@ -34,6 +35,9 @@ local TURNS_CLEAR, LEAST_ROOT = 0.03, 0.1
 local MOUTH = { 45, 30, 65 }
 -- How far from a berth's mouth or pad its ship lies, in its radius.
 local HOVER = 1.3
+-- The most a rock may reach out in the plane of a ring round it, by how far it does on average, and how deep the
+-- ring's struts are rooted in it.
+local LOPSIDED, STRUT_IN = 1.5, 0.05
 -- How deep in the rock a hull is cut off, and how fine a grid its depth is asked on.
 local DEEP, DEPTH_GRID = 0.05, 0.02
 
@@ -611,6 +615,85 @@ function KINDS.clasped(self, p, rng, d)
         band(best.at + sideOf * (half * 2 + d.reach * s * 1.5), { half = d.half * 0.45, high = d.high * 0.62,
             claws = max(5, d.claws - 3), reach = d.reach * 0.6 }, 0, 0)
     end
+    return true
+end
+
+function KINDS.ringed(self, p, rng, d)
+    local cut, s, best = p.cave.cut, p.s, nil
+    -- What it reaches along its axis, either way.
+    local thick = (d.high + (d.tall * 2.8 + 0.6) * d.turning) * s
+    for i = 0, 47 do
+        local e = wayOf(i, 96)
+        -- The cut looks along its axis: ships come and go through the wheel's middle.
+        if not cut or math.abs(dot(e, cut.axis)) > 0.72 then
+            local _, mean, o = sliceOf(p, e)
+            local u, v = across(e, 0)
+            local most = 0
+            for k = -2, 2 do
+                local at = madd(o, e, thick * k / 2)
+                for j = 0, 35 do
+                    local w = j * pi / 18
+                    most = max(most, heightAt(p.rays, at, add(mul(u, cos(w)), mul(v, sin(w)))))
+                end
+            end
+            local score = most + 0.6 * (most - mean)
+            if not best or score < best.score then
+                best = { score = score, e = e, o = o, u = u, v = v, most = most, mean = mean }
+            end
+        end
+    end
+    -- A rock much longer than it is broad would hang in it on stilts.
+    if not best or best.most > best.mean * LOPSIDED then return false end
+    local e, o, u, v = best.e, best.o, best.u, best.v
+    if cut and dot(e, cut.axis) < 0 then e, v = mul(e, -1), mul(v, -1) end
+    local frame = frameOf(o, u, v, e, s)
+    -- Its turning rings are behind it, away from the cut.
+    local spec = { r = best.most / s + d.off + d.wide, w = d.wide, h = d.high, side = -1, turning = {}, struts = {},
+        pads = {}, pad = max(d.high * 1.25, 1.4), works = {}, pods = d.pods, gravity = d.gravity }
+    for i = 1, d.turning do spec.turning[i] = d.tall * (i == 1 and 1 or 0.75) end
+    local start = rng:getUniform() * 2 * pi
+    for i = 0, d.struts - 1 do
+        local a = start + (i + 0.35 * (rng:getUniform() - 0.5)) * 2 * pi / d.struts
+        -- Where the ground is highest near there, and well into it.
+        local ground, at = -1, a
+        for k = -2, 2 do
+            local w = a + k * 0.05
+            local g = heightAt(p.rays, o, add(mul(u, cos(w)), mul(v, sin(w))))
+            if g > ground then ground, at = g, w end
+        end
+        if ground > 0.1 then spec.struts[#spec.struts + 1] = { a = at, root = (ground - STRUT_IN) / s } end
+    end
+    for i = 0, d.berths - 1 do spec.pads[i + 1] = (start + 0.4 + i * 2 * pi / d.berths) % (2 * pi) end
+    local zones = { "control", "plant", "guns", "stores", "quarters", "power", "stores" }
+    local longest = pi * spec.r / d.works
+    for i = 0, d.works - 1 do
+        spec.works[i + 1] = { a = start + (i + 0.3 * (rng:getUniform() - 0.5)) * 2 * pi / d.works,
+            half = min(1.6 + 2 * rng:getUniform(), longest * 0.6), zone = zones[i % #zones + 1] }
+    end
+    local slots
+    local rules, form, unitM = Rulesets.Bases.Modules, p.form, p.base.kitUnitM
+    self:both(p, frame, rng:get31(), function(builder, own, coarse)
+        local body = BaseModules:body(builder, own, form, p.look, unitM, coarse)
+        body.move = RuleEvaluator.evaluateAll(body.rng, rules.movers)
+        Halo.build(body, spec, function()
+            return RuleEvaluator.evaluateAll(body.rng, rules.works, rules.worksOf[form])
+        end)
+        slots = slots or body.slots
+    end)
+    for _, slot in ipairs(slots) do
+        p.slots[#p.slots + 1] = { at = frame.point(slot.at), normal = norm(frame.dir(slot.normal)),
+            radius = slot.radius * s }
+    end
+    local lead
+    for _, a in ipairs(spec.pads) do
+        local out = { cos(a), sin(a), 0 }
+        local way, anchor = norm(frame.dir(out)), frame.point(mul(out, spec.r + Halo.padHeight(spec) - 0.1))
+        local at = madd(anchor, way, p.caveCap * HOVER + 0.4 * s)
+        p.base.berths[#p.base.berths + 1] = { at = at, out = way, path = { at, madd(at, way, 1.2) }, clear = p.caveCap,
+            outer = true, anchor = anchor }
+        lead = lead or { at = anchor, out = norm(madd(way, e, 0.6)) }
+    end
+    p.base.hulls[1] = { family = "Halo", axis = e, size = spec.r * s, look = lead }
     return true
 end
 

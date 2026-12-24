@@ -20,7 +20,7 @@ local HullRays         = require("Shared.Helpers.HullRays")
 ---@class GenAsteroidCaveTest: Application
 local AsteroidCaveTest = Subclass("GenAsteroidCaveTest", Application)
 
-local SEEDS = 6
+local SEEDS, CUTS = 6, 2
 local RAY_LOD = 2        -- the 64^3 level
 local CHAMBER_RAYS = 160
 local CHAMBER_CLOSED = 0.8
@@ -136,8 +136,8 @@ end
 
 ---A rock with a cut dug for a base (`AsteroidCuts`): its floor is level and open to space, walls stand round it, and
 ---the tunnel's mouth lies in its floor.
-function AsteroidCaveTest:checkCut(a, kind)
-    local seed = seedOf(a, 1)
+function AsteroidCaveTest:checkCut(a, kind, k)
+    local seed = seedOf(a, k)
     local name = string.format("%s seed %d with a cut", kind, seed)
     local ok, spec = pcall(AsteroidProcMesh.roll, seed,
         { sizeClass = "large", archetype = kind, carve = { cut = CUT } })
@@ -153,19 +153,20 @@ function AsteroidCaveTest:checkCut(a, kind)
         local at, out = {}, {}
         for k = 1, 3 do
             at[k] = cut.floor[k] + (cut.e1[k] * c * cut.long + cut.e2[k] * s * cut.wide) * 0.6
-                + up[k] * cut.down * 0.4
+                + up[k] * cut.deep * 0.4
             out[k] = cut.e1[k] * c * cut.long + cut.e2[k] * s * cut.wide
         end
         if body:castLocalRay(v3(at), Vec3f(up[1] * 3, up[2] * 3, up[3] * 3), 1) < 0 then open = open + 1 end
         -- The way in's hole goes on down.
-        local down = body:castLocalRay(v3(at), Vec3f(-up[1] * cut.down, -up[2] * cut.down, -up[3] * cut.down), 1)
+        local down = body:castLocalRay(v3(at), Vec3f(-up[1] * cut.deep, -up[2] * cut.deep, -up[3] * cut.deep), 1)
         if down < 0 or math.abs(down - 0.4) < 0.15 then level = level + 1 end
         if body:castLocalRay(v3(at), Vec3f(out[1], out[2], out[3]), 1) >= 0 then walls = walls + 1 end
     end
     self:check(open == n and level >= n - 2, "%s: its floor is open and level (%d, %d of %d)", name, open, level, n)
     self:check(walls >= n * 0.6, "%s: walls stand round it (%d of %d)", name, walls, n)
-    -- The ground past its walls' tops, seen from above: at least half its depth over its floor, but for a spill or two.
-    local off, high = cut.benches * cut.benchWide + cut.noise + 0.12 * cut.down, 0
+    -- The ground past its walls' tops, seen from above: at least half its walls' height over its floor, but for a
+    -- spill or two.
+    local off, high = cut.benches * cut.benchWide + cut.noise + 0.12 * cut.deep, 0
     for i = 0, n - 1 do
         local w = i * 2 * math.pi / n
         local c, s = math.cos(w), math.sin(w)
@@ -174,14 +175,16 @@ function AsteroidCaveTest:checkCut(a, kind)
             at[k] = cut.floor[k] + (cut.e1[k] * c * (cut.long + off) + cut.e2[k] * s * (cut.wide + off)) * 1.1
                 + up[k] * 2
         end
-        local reach = 2 - cut.down * 0.5
+        local reach = 2 - cut.deep * 0.5
         if body:castLocalRay(v3(at), Vec3f(-up[1] * reach, -up[2] * reach, -up[3] * reach), 1) >= 0 then
             high = high + 1
         end
     end
     self:check(high >= n * 0.8, "%s: its rim stands high all round (%d of %d)", name, high, n)
     if stats.cave.mode == "tunnel" then
-        self:check(blockedSegment(body, stats.cave.path) == nil, "%s: the way in is clear", name)
+        local seg, t = blockedSegment(body, stats.cave.path)
+        self:check(seg == nil, "%s: the way in is clear (leg %s of %d meets rock at %.2f)", name, tostring(seg),
+            #stats.cave.path - 1, t or 0)
     end
     Log.Info("GenAsteroidCaveTest: %s: %s, %d of %d walls", name, stats.cave.mode, walls, n)
 end
@@ -210,7 +213,7 @@ function AsteroidCaveTest:onInit()
     for a, kind in ipairs(AsteroidProcMesh.ARCHETYPES) do
         local tally = {}
         for k = 1, SEEDS do self:checkRock(a, kind, k, tally) end
-        self:checkCut(a, kind)
+        for k = 1, CUTS do self:checkCut(a, kind, k) end
         Log.Info("GenAsteroidCaveTest: %-9s %d tunnels, %d dents, %d none; %d re-rolls; closed chambers >= %.2f",
             kind, tally.tunnel or 0, tally.dent or 0, tally.none or 0, tally.rerolls or 0, tally.closedMin or 1)
         for key, n in pairs(tally) do

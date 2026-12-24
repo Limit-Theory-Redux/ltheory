@@ -37,21 +37,28 @@ return {
         half = range(4.6, 6.2), high = range(2.8, 3.8), claws = count(8, 13), reach = range(2.6, 4.4),
         works = count(6, 10), berths = count(2, 4), bands = weighted({ { 1, 1 }, { 2, 1 } }),
     },
+    -- A wheel round the rock on struts rooted in it (`Bases/Halo`): half its `wide` and `high`, how far its inner side
+    -- stays off the rock (`off`), the rings turning beside it for their crews' weight, how high each is, its quarters
+    -- (`pods`) and the weight at its rim (g).
+    ringed = {
+        wide = range(1.9, 3), high = range(1.2, 1.9), off = range(0.6, 1.8), struts = count(5, 9),
+        turning = weighted({ { 1, 2 }, { 2, 1 } }), tall = range(1, 1.5), pods = count(7, 15),
+        gravity = range(0.35, 0.9), works = count(5, 8), berths = count(3, 5),
+    },
     -- The kinds each form builds outside, by weight. Where the rock has no place for one, the others are tried. The
     -- body and the rock must read as one thing: a body that only stands on the rock looks like a building on a hill, so
-    -- only shapes that point away from it or hold it are here.
+    -- only shapes that point away from it or hold it are here. An ancient crescent with its spires is a sailing ship.
     suits = {
-        industrial = { held = 3, clasped = 3 },
-        crystalline = { grown = 3, threaded = 2, held = 2 },
-        organic = { held = 3, clasped = 2 },
-        ancient = { held = 3, clasped = 2 },
+        industrial = { ringed = 3, clasped = 3, held = 2 },
+        crystalline = { grown = 3, ringed = 2, threaded = 2, held = 1 },
+        organic = { held = 3, ringed = 2, clasped = 2 },
+        ancient = { ringed = 3, clasped = 3 },
     },
     -- The bodies (`StationBodies`' families) each form builds them with: out of the rock's `ends`, `round` it.
     families = {
         industrial = { round = { Crescent = 1 } },
         crystalline = { ends = { Shards = 1 }, round = { Crescent = 1 } },
         organic = { round = { Crescent = 1 } },
-        ancient = { round = { Crescent = 1 } },
     },
     -- Which of a body's axes is its length.
     lengths = { Spindle = "z", Monolith = "z", Shards = "z", Saucer = "z", Bloom = "y", Stack = "y", Spine = "y",

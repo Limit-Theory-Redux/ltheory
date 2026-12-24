@@ -63,7 +63,8 @@ the others' alone:
    its radius and its seed. The rock is `AsteroidProcMesh.roll(seed, { sizeClass = "large",
    archetype, carve })`, generated once per fingerprint while a base uses it.
 2. **Carve.** The cave's and the cut's parameters from the type's `cave` and `cut` rules, handed to the roll as `carve`.
-   The rock digs the cut where its rim lies highest and most even (`AsteroidCuts`), smaller on a narrow face, and rolls
+   The rock digs the cut where its rim lies highest and most even (`AsteroidCuts`), smaller on a narrow face, its floor
+   deeper by how far the rock's relief may lie under the smooth shape it is measured on; boulders over it go. It rolls
    the tunnel from the way in at its floor; where no tunnel holds, the cut is all there is (`doc/script/asteroids.md`,
    "Carved caves"). The cave frame (`stats.cave`) gives the cut, the mouth, axis, path and chamber in the mesh's own
    coordinates.
@@ -203,11 +204,13 @@ deep in the rock and which bodies a form builds with is in `Config/Gen/Rulesets/
 | `grown` | a station's body as massive as the rock's end it breaks out of, about half of it still in the rock |
 | `threaded` | the same at both ends of the rock, as if one shaft ran right through |
 | `held` | a crescent with the rock in its middle, held between its horns |
+| `ringed` | a wheel round the rock on struts rooted in it, ships' pads on its rim, a round ring turning beside it |
 | `clasped` | a heavy band round the rock's waist, works and pads on it, gripping the rock with claws |
 
 - **The hulls are the faction's own.** A body is one of the stations' (`StationBodies`), of the families its form
   prefers, with that body's docks, guns and moving parts. The band is `Bases/Clasp`: a section of its form's own, swept
-  round the rock and built with the same rows of plates and windows.
+  round the rock and built with the same rows of plates and windows; so is the wheel, `Bases/Halo`. Only its round
+  rings turn, for their crews' weight, a second one the other way; the wheel and its struts are fixed to the rock.
 - **The rock says where.** Rays find its ends, the plane it is slimmest in and its
   waist's outline, all clear of the cut and its ships' ways. The band follows the ground, only narrow dips filled,
   and lies where the least of it stands off the rock; its foundation's walls go down into the ground.
@@ -226,7 +229,7 @@ Nothing fails; each stage falls back, and `fallbacks` counts it:
 |---|---|
 | `host` = `chunk`, `plain` | the rock could not be made: a chunk with the cut, then a plain one |
 | `cave` = `dent`, `none` | no tunnel held (after the roll's re-rolls, `caveRerolls`): the cut alone; on a plain rock nothing |
-| `socketsDropped` | slots with no deck of the kit under them, or a deck turned too far from the slot |
+| `socketsDropped` | slots with no deck of the kit under them, or a deck turned too far from the slot; the works have a spare gun tower for one |
 | `berthsShort` | berths the type asked for that found no clear place |
 | `outerShort` | pads the cut had no room for |
 | `berthsDropped` | berths whose glide met the rock or the kit, or passed another berth's ship |
@@ -236,8 +239,8 @@ Nothing fails; each stage falls back, and `fallbacks` counts it:
 
 ## Tests and testbed
 
-`Gen/AsteroidBaseTest` builds every rock archetype x every hull style (base types and seeds in turn), and checks that
-none errors; that each has its works and every one stands in the cut (rock under it and behind it, none over it, and
+`Gen/AsteroidBaseTest` builds every rock archetype a base may have x every hull style (types and seeds in turn), and
+checks that none errors; that each has its works and every one stands in the cut (rock under it and behind it, none over it, and
 the kit's mesh where it stands); that every kind of base has its hulls and their feet are in the rock; that every
 berth's path out meets neither rock nor kit and ends in open space; that each base has its type's fewest sockets; that
 the kit's shape reaches as far as the kit in far fewer triangles; and, for some, that the same base is built again,

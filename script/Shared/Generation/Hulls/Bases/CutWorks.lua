@@ -229,6 +229,9 @@ local function podsOf(body, spec, lot, pods)
                 { row(1, eye and "glass" or "plate", { across = 1 }) } }, { open = true, solid = true,
                     k = i == 1 and 30 or 20 })
             local ribs = i == 1 and 7 or 4
+            -- From afar a rib is a strip.
+            local section, how = Parts.HEX, { k = 7, cap = true }
+            if skin.plainOnly then section, how = Parts.BOX, { k = 2, straight = true } end
             for k = 0, ribs - 1 do
                 local a = k * 2 * pi / ribs + 0.3
                 local cx, cy = cos(a), sin(a)
@@ -237,7 +240,7 @@ local function podsOf(body, spec, lot, pods)
                     local w = r * 0.075 * (1 - 0.6 * t)
                     return { o = { cx * q, cy * q, long * (0.05 + 0.86 * t) }, x = { -cy, cx, 0 }, y = { cx, cy, 0 },
                         w = w, h = w * 1.8 }
-                end, 0, 1, Parts.HEX, { { row(1, "plain", { tone = Fitted.Hull }) } }, { k = 7, cap = true })
+                end, 0, 1, section, { { row(1, "plain", { tone = Fitted.Hull }) } }, how)
             end
         end)
     end
