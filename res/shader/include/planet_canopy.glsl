@@ -66,8 +66,8 @@ vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, 
 }
 
 // The ground `ground` with the woods `w` on it, but for the shares `drawn` of its trees (x) and shrubs (y) that are
-// drawn themselves. `n` its direction, `toEye` and `toStar` the ways to the eye and the star (planet frame). `cover` how
-// much of what is seen is crowns.
+// drawn themselves. `n` its direction, `toEye` and `toStar` the ways to the eye and the star (planet frame). `cover`
+// how much of what is seen is crowns.
 vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye, vec3 toStar, float foot,
             float radiusM, vec3 plant, vec3 dry, float snowM, float seed, out float cover) {
   cover = 0.0;
