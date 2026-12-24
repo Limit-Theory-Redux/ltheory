@@ -666,7 +666,7 @@ Within a few hundred metres, the ground's own material takes over from the far b
   low ahead, with the terrain's patches, tiles and level of detail on screen;
   `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves views from
   300 km down to a walker's 2 m (below 20 m the camera looks ahead, nearly level).
-  `LTHEORY_ALTITUDE_SUN`, `_SITE`, `_LAND` (stand on ground at least that high), `_SEA=1` (over the
+  `LTHEORY_ALTITUDE_SUN`, `_SUN_TURN`, `_SITE`, `_LAND` (stand on ground at least that high), `_SEA=1` (over the
   nearest sea), `_COLD=<C>` with `_RAIN=<mm>` (land of that climate), `_PLAIN=1` (the most level ground within about
   100 km) and `_NEBULA` set the scene, `_RING=dense` lays a ring's shadow over it; `LTHEORY_TERRAIN=0` draws the
   sphere alone.

@@ -11,6 +11,7 @@
 --   LTHEORY_ALTITUDE=<metres> the camera's height (1000), LTHEORY_ALTITUDE_TOUR=<dir> saves each of
 --   `HEIGHTS` (alt_<metres>.png, or LTHEORY_ALTITUDE_HEIGHTS=<m,m,...>'s) and quits,
 --   LTHEORY_ALTITUDE_SUN=<degrees> the star's elevation over the horizon (8),
+--   LTHEORY_ALTITUDE_SUN_TURN=<degrees> how far the star stands turned about the vertical (0; 180 behind the camera),
 --   LTHEORY_ALTITUDE_STAR=<star type> its type (G; `Enums.Gen.StarTypes`): its temperature, colour and radius by its
 --   body's rules, as far off as warms the world like an Earth,
 --   LTHEORY_ALTITUDE_DAYS=<days> how long the world's weather has run (0),
@@ -104,6 +105,11 @@ if sunElevation then
     local e = math.rad(sunElevation)
     local flat = math.sqrt(0.55 * 0.55 + 0.82 * 0.82)
     STAR_DIR = Vec3f(0.55 / flat * math.cos(e), math.sin(e), -0.82 / flat * math.cos(e))
+end
+local sunTurn = math.rad(tonumber(os.getenv("LTHEORY_ALTITUDE_SUN_TURN")) or 0)
+if sunTurn ~= 0 then
+    local c, s = math.cos(sunTurn), math.sin(sunTurn)
+    STAR_DIR = Vec3f(c * STAR_DIR.x - s * STAR_DIR.z, STAR_DIR.y, s * STAR_DIR.x + c * STAR_DIR.z)
 end
 -- The vertex the camera stands over: one of the icosahedron's own (include `Primitive.IcoSphere`). With
 -- the terrain drawn, the height is over the terrain's ground there.
