@@ -79,9 +79,13 @@ local warmed = {}
 ---grass's and trees' where it has plants.
 ---@param terrain PlanetTerrain
 local function warm(terrain)
-    local shaders = { { 'terrain', 'material/planet_terrain' }, terrain.rocks.kind.shaders }
+    if not warmed.ground then
+        warmed.ground = true
+        RenderCoreSystem:warm("opaque", { 'fullscreen_ray', 'material/planet_terrain' }, PlanetTerrain.groundState())
+    end
+    local shaders = { terrain.rocks.kind.shaders }
     if (terrain.look.plants or 0) > 0 then
-        shaders[3], shaders[4] = { 'terrain_grass', 'material/planet_grass' }, terrain.trees.kind.shaders
+        shaders[2], shaders[3] = { 'terrain_grass', 'material/planet_grass' }, terrain.trees.kind.shaders
     end
     for _, names in ipairs(shaders) do
         if not warmed[names[2]] then
@@ -90,6 +94,10 @@ local function warm(terrain)
         end
     end
 end
+
+-- The terrains shown this frame, as `PlanetTerrain.see` takes them.
+local shown = {}
+local function seeShown(core) PlanetTerrain.see(core, shown) end
 
 ---Follows the frames, from the first body on.
 ---@private
@@ -129,11 +137,7 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
             return
         end
         if blendMode ~= BlendMode.Disabled then return end
-        local rbc = planet:isValid() and planet:get(PhysicsComponents.RigidBody)
-        local rb = rbc and rbc:getRigidBody()
-        if not rb then return end
-        local motion = planet:get(CelestialComponents.Simulation.CloudMotion)
-        body.terrain:draw(rb, motion and motion:getTime() or 0)
+        body.terrain:draw()
         if body.cloudsNear and body.terrain.drawFrame then
             RenderCoreSystem:setOverLit(body.drawClouds)
         end
@@ -214,6 +218,7 @@ end
 ---@param data EventData
 function PlanetTerrainSystem:onPreRender(data)
     local bodies = self.bodies
+    for i = #shown, 1, -1 do shown[i] = nil end
     local now = MarketplaceSystem:now()
     for i = #self.skies, 1, -1 do
         local body = self.skies[i]
@@ -273,9 +278,14 @@ function PlanetTerrainSystem:onPreRender(data)
                     show(body, false)
                 end
                 if not (body.cloudsNear and body.showing) then PlanetMaterials.clouds(body.terrain.material, nil) end
+                if body.showing then
+                    local motion = body.planet:get(CelestialComponents.Simulation.CloudMotion)
+                    shown[#shown + 1] = { terrain = body.terrain, rb = rb, cloudTime = motion and motion:getTime() or 0 }
+                end
             end
         end
     end
+    if #shown > 0 then RenderCoreSystem:setBeforeScene(seeShown) end
 end
 
 return PlanetTerrainSystem()

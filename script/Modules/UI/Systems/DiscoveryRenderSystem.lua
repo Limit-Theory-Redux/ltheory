@@ -11,6 +11,7 @@ local DiscoverySystem = require("Modules.Discovery.Systems.DiscoverySystem")
 local Atlas = require("Modules.Discovery.Managers.Atlas")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local ControlsHelp = require("Input.ControlsHelp")
+local PanelNews = require("Modules.UI.PanelNews")
 
 local Level = DiscoveryDefs.Level
 local C, F = MapStyle.Color, MapStyle.Font
@@ -31,6 +32,7 @@ local DiscoveryRenderSystem = Class("DiscoveryRenderSystem", function(self)
     self.card = nil
     self.cardAt = 0
     self.unsubscribe = nil
+    self.news = PanelNews()
 end)
 
 local CARD_S, FADE_IN, FADE_OUT = 5, 0.25, 0.6
@@ -65,6 +67,7 @@ end
 function DiscoveryRenderSystem:clear()
     if self.unsubscribe then self.unsubscribe() end
     self.unsubscribe, self.cards, self.card = nil, {}, nil
+    self.news:clear()
 end
 
 ---An entity's own name, or nil.
@@ -233,32 +236,20 @@ local function bar(x, y, w, h, f, a)
     DrawEx.SimpleRect(x, y, w * Math.Clamp(f, 0, 1), h, color(SIGNAL, a))
 end
 
----Draws the strip at the bottom left of a `w` x `h` screen. Returns its box in window pixels (nil
----while discovery is off).
+---Draws the strip at the bottom left of a `w` x `h` screen while it has news (`PanelNews`: another count, the
+---scan ready again, another thing being surveyed), a scan charges or a signal is resolved, or with `hold`. A
+---survey goes on by itself while the ship flies, so its progress alone doesn't keep the strip. Returns its box
+---in window pixels (nil while it doesn't show).
 ---@param w number
 ---@param h number
+---@param hold boolean|nil
 ---@return number|nil x
 ---@return number|nil y
 ---@return number|nil width
 ---@return number|nil height
-function DiscoveryRenderSystem:drawStrip(w, h)
+function DiscoveryRenderSystem:drawStrip(w, h, hold)
     if not Knowledge:enabled() then return end
-    MapStyle.setWindow(w, h)
-    local k = MapStyle.scale
-    local sw, sh = math.floor(380 * k), math.floor(98 * k)
-    local x, y = math.floor(24 * k), h - sh - math.floor(120 * k)
-    MapStyle.panel(x, y, sw, sh, 0.8)
-    DrawEx.SimpleRect(x + 1, y + 12 * k, 2, sh - 24 * k, color(SIGNAL))
-    local ix, iw = x + 16 * k, sw - 30 * k
     local charge, cooldown = DiscoverySystem:scanState()
-    local key = ControlsHelp.keysOf(ShipActions.SystemScan)
-    local head = charge and "SCANNING" or cooldown > 0 and string.format("SCAN READY IN %.0f s", math.ceil(cooldown))
-        or (key .. "  SYSTEM SCAN")
-    MapStyle.text("EXPLORATION", 10, ix, y + 8 * k, iw, 14 * k, C.Ink3, 1, F.Semibold)
-    MapStyle.text(head, 10, ix, y + 8 * k, iw, 14 * k, SIGNAL, 1, F.Number, 1)
-    if charge then bar(ix, y + 24 * k, iw, 2 * k, charge, 1) end
-    MapStyle.text(self:countsText() or "Scan to count the system's bodies and signals", 12, ix, y + 28 * k, iw, 16 * k,
-        C.Ink2, 1, F.Medium)
     local thing, f, level = DiscoverySystem:surveyState()
     local what = "Surveying"
     if not thing then
@@ -267,16 +258,38 @@ function DiscoveryRenderSystem:drawStrip(w, h)
     elseif level == Level.Mapped then
         what = "Mapping"
     end
+    local counts = self:countsText()
+    local here = Atlas.here
+    local surveyed = level and thing and (what .. (thing.entity and tostring(thing.entity.id) or thing.what)) or ""
+    local says = table.concat({ tostring(here), counts or "", here and Atlas:countsOf(here) or 0,
+        cooldown > 0 and "wait" or "ready", surveyed }, "|")
+    local alpha = self.news:update(says, hold or charge ~= nil or (thing ~= nil and level == nil))
+    if alpha <= 0 then return end
+    MapStyle.setWindow(w, h)
+    local k = MapStyle.scale
+    local sw, sh = math.floor(380 * k), math.floor(98 * k)
+    local x, y = math.floor(24 * k), h - sh - math.floor(120 * k)
+    MapStyle.panel(x, y, sw, sh, 0.8 * alpha)
+    DrawEx.SimpleRect(x + 1, y + 12 * k, 2, sh - 24 * k, color(SIGNAL, alpha))
+    local ix, iw = x + 16 * k, sw - 30 * k
+    local key = ControlsHelp.keysOf(ShipActions.SystemScan)
+    local head = charge and "SCANNING" or cooldown > 0 and string.format("SCAN READY IN %.0f s", math.ceil(cooldown))
+        or (key .. "  SYSTEM SCAN")
+    MapStyle.text("EXPLORATION", 10, ix, y + 8 * k, iw, 14 * k, C.Ink3, alpha, F.Semibold)
+    MapStyle.text(head, 10, ix, y + 8 * k, iw, 14 * k, SIGNAL, alpha, F.Number, 1)
+    if charge then bar(ix, y + 24 * k, iw, 2 * k, charge, alpha) end
+    MapStyle.text(counts or "Scan to count the system's bodies and signals", 12, ix, y + 28 * k, iw, 16 * k,
+        C.Ink2, alpha, F.Medium)
     if thing then
         local name = thing.entity and DiscoveryThings.shownName(thing.entity, DiscoveryThings.fullName(thing.what, thing.entity))
             or DiscoveryThings.kindName(thing.what)
-        MapStyle.text(string.format("%s  %s", what, name or "Unknown signal"), 11, ix, y + 48 * k, iw, 14 * k, C.Ink, 1, F.Semibold)
-        bar(ix, y + 64 * k, iw * 0.7, 3 * k, f, 1)
+        MapStyle.text(string.format("%s  %s", what, name or "Unknown signal"), 11, ix, y + 48 * k, iw, 14 * k, C.Ink, alpha, F.Semibold)
+        bar(ix, y + 64 * k, iw * 0.7, 3 * k, f, alpha)
     else
-        MapStyle.text("Point at a signal to resolve it · fly close to survey", 11, ix, y + 50 * k, iw, 14 * k, C.Ink3, 1,
+        MapStyle.text("Point at a signal to resolve it · fly close to survey", 11, ix, y + 50 * k, iw, 14 * k, C.Ink3, alpha,
             F.Italic)
     end
-    self:drawProgressLine(ix, y + 74 * k, iw)
+    self:drawProgressLine(ix, y + 74 * k, iw, alpha)
     return x, y, sw, sh
 end
 
@@ -284,16 +297,17 @@ end
 ---@param x number
 ---@param y number
 ---@param w number
-function DiscoveryRenderSystem:drawProgressLine(x, y, w)
+---@param alpha number
+function DiscoveryRenderSystem:drawProgressLine(x, y, w, alpha)
     local here = Atlas.here
     local tag = here and Atlas:tagOf(here)
     if not tag then return end
     local k = MapStyle.scale
     local known, total = Atlas:countsOf(here)
     local progress = Atlas:progressOf(here) or 0
-    MapStyle.text(tag:upper(), 10, x, y, w, 14 * k, progress >= 0.999 and C.Gold or SIGNAL, 1, F.Semibold)
-    MapStyle.text(string.format("%d of %d known", known, total), 10, x, y, w, 14 * k, C.Ink3, 1, F.Number, 1)
-    bar(x, y + 16 * k, w, 2 * k, progress, 0.8)
+    MapStyle.text(tag:upper(), 10, x, y, w, 14 * k, progress >= 0.999 and C.Gold or SIGNAL, alpha, F.Semibold)
+    MapStyle.text(string.format("%d of %d known", known, total), 10, x, y, w, 14 * k, C.Ink3, alpha, F.Number, 1)
+    bar(x, y + 16 * k, w, 2 * k, progress, 0.8 * alpha)
 end
 
 -- Cards ------------------------------------------------------------------------------------------------
