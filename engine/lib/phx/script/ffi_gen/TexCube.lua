@@ -40,15 +40,15 @@ function Loader.defineType()
         TexCube = {
             Create       = function(r, size, format)
                 local _instance = libphx.TexCube_Create(r, size, format)
-                return Core.ManagedObject(_instance, libphx.TexCube_Free)
+                return (Core.ManagedObject(_instance, libphx.TexCube_Free))
             end,
             CreateDesc   = function(r, size, format, mips, usage)
                 local _instance = libphx.TexCube_CreateDesc(r, size, format, mips, usage)
-                return Core.ManagedObject(_instance, libphx.TexCube_Free)
+                return (Core.ManagedObject(_instance, libphx.TexCube_Free))
             end,
             Load         = function(r, path)
                 local _instance = libphx.TexCube_Load(r, path)
-                return Core.ManagedObject(_instance, libphx.TexCube_Free)
+                return (Core.ManagedObject(_instance, libphx.TexCube_Free))
             end,
         }
 
@@ -62,22 +62,22 @@ function Loader.defineType()
             __index = {
                 view         = function(self)
                     local _instance = libphx.TexCube_View(self)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
                 faceView     = function(self, face)
                     local _instance = libphx.TexCube_FaceView(self, face)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
                 faceMipView  = function(self, face, level)
                     local _instance = libphx.TexCube_FaceMipView(self, face, level)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
                 clear        = libphx.TexCube_Clear,
                 save         = libphx.TexCube_Save,
                 saveLevel    = libphx.TexCube_SaveLevel,
                 getDataBytes = function(self, r, face, level, tf, df)
                     local _instance = libphx.TexCube_GetDataBytes(self, r, face, level, tf, df)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 getFormat    = libphx.TexCube_GetFormat,
                 getSize      = libphx.TexCube_GetSize,
@@ -85,7 +85,7 @@ function Loader.defineType()
                 setDataBytes = libphx.TexCube_SetDataBytes,
                 genIRMap     = function(self, r, sampleCount)
                     local _instance = libphx.TexCube_GenIRMap(self, r, sampleCount)
-                    return Core.ManagedObject(_instance, libphx.TexCube_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexCube_Free))
                 end,
             },
         }

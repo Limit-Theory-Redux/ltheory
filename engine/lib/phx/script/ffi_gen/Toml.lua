@@ -29,7 +29,7 @@ function Loader.defineType()
         Toml = {
             Parse   = function(text)
                 local _instance = libphx.Toml_Parse(text)
-                return Core.ManagedObject(_instance, libphx.Toml_Free)
+                return (Core.ManagedObject(_instance, libphx.Toml_Free))
             end,
             Format  = libphx.Toml_Format,
         }

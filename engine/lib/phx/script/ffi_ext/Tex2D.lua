@@ -21,17 +21,17 @@ function onDef_Tex2D(t, mt)
         else
             _instance = libphx.Tex2D_Create(Renderer, sx, sy, format)
         end
-        return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+        return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
     end
 
     t.Load = function(name)
         local _instance = libphx.Tex2D_Load(Renderer, name)
-        return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+        return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
     end
 
     t.ScreenCapture = function()
         local _instance = libphx.Tex2D_ScreenCapture(Renderer)
-        return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+        return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
     end
 end
 
@@ -43,7 +43,7 @@ function onDef_Tex2D_t(t, mt)
     mt.__index.view = function(self, opts)
         local v = view(self)
         if opts then
-            return v:mips(opts.baseMip or 0, opts.mipCount or 0)
+            return (v:mips(opts.baseMip or 0, opts.mipCount or 0))
         end
         return v
     end
@@ -58,7 +58,7 @@ function onDef_Tex2D_t(t, mt)
 
     mt.__index.deepClone = function(self)
         local _instance = libphx.Tex2D_DeepClone(self, Renderer)
-        return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+        return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
     end
 
     mt.__index.genMipmap = function(self)
@@ -67,7 +67,7 @@ function onDef_Tex2D_t(t, mt)
 
     mt.__index.getDataBytes = function(self, pf, df)
         local _instance = libphx.Tex2D_GetDataBytes(self, Renderer, pf, df)
-        return Core.ManagedObject(_instance, libphx.Bytes_Free)
+        return (Core.ManagedObject(_instance, libphx.Bytes_Free))
     end
 
     mt.__index.setDataBytes = function(self, data, pf, df)

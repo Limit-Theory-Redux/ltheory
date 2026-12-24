@@ -31,7 +31,7 @@ PlanetLook.GROUND_KEYS = GROUND_KEYS
 -- The top of a world's air, in its scale heights (include/scattering2's `kAirHeights`): 1 / 160000 of its density
 -- at the surface.
 local AIR_HEIGHTS = 12
--- The highest an air's top may reach (radii): within its shell's mesh.
+-- The highest an air's top may reach (radii): within its shell's mesh (include/scattering2's `kAirTop`).
 local AIR_TOP = 1.45
 
 local Styles = { Terrain = 0, Bands = 1, Deck = 2 }

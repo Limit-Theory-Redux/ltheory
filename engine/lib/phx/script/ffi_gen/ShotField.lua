@@ -46,7 +46,7 @@ function Loader.defineType()
         ShotField = {
             Create          = function()
                 local _instance = libphx.ShotField_Create()
-                return Core.ManagedObject(_instance, libphx.ShotField_Free)
+                return (Core.ManagedObject(_instance, libphx.ShotField_Free))
             end,
         }
 

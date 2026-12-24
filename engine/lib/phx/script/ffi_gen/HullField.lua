@@ -37,7 +37,7 @@ function Loader.defineType()
         HullField = {
             Bake      = function(mesh, cellsAcross, maxAlong, marginSide, marginFront, marginBack, low, span)
                 local _instance = libphx.HullField_Bake(mesh, cellsAcross, maxAlong, marginSide, marginFront, marginBack, low, span)
-                return Core.ManagedObject(_instance, libphx.HullField_Free)
+                return (Core.ManagedObject(_instance, libphx.HullField_Free))
             end,
         }
 

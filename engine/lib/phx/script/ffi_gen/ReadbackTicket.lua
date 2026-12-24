@@ -44,7 +44,7 @@ function Loader.defineType()
                 failed    = libphx.ReadbackTicket_Failed,
                 data      = function(self)
                     local _instance = libphx.ReadbackTicket_Data(self)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 getWidth  = libphx.ReadbackTicket_GetWidth,
                 getHeight = libphx.ReadbackTicket_GetHeight,

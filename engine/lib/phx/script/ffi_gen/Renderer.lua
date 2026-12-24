@@ -122,19 +122,19 @@ function Loader.defineType()
                 backendInfo            = libphx.Renderer_BackendInfo,
                 readSync               = function(self, view, x, y, w, h, fmt)
                     local _instance = libphx.Renderer_ReadSync(self, view, x, y, w, h, fmt)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 readAsync              = function(self, view, x, y, w, h, fmt)
                     local _instance = libphx.Renderer_ReadAsync(self, view, x, y, w, h, fmt)
-                    return Core.ManagedObject(_instance, libphx.ReadbackTicket_Free)
+                    return (Core.ManagedObject(_instance, libphx.ReadbackTicket_Free))
                 end,
                 beginPass              = function(self, desc)
                     local _instance = libphx.Renderer_BeginPass(self, desc)
-                    return Core.ManagedObject(_instance, libphx.RenderPass_Free)
+                    return (Core.ManagedObject(_instance, libphx.RenderPass_Free))
                 end,
                 currentPass            = function(self)
                     local _instance = libphx.Renderer_CurrentPass(self)
-                    return Core.ManagedObject(_instance, libphx.RenderPass_Free)
+                    return (Core.ManagedObject(_instance, libphx.RenderPass_Free))
                 end,
                 resize                 = libphx.Renderer_Resize,
                 swapBuffers            = libphx.Renderer_SwapBuffers,
@@ -147,7 +147,7 @@ function Loader.defineType()
                 setFogGrid             = libphx.Renderer_SetFogGrid,
                 createBindGroup        = function(self, desc)
                     local _instance = libphx.Renderer_CreateBindGroup(self, desc)
-                    return Core.ManagedObject(_instance, libphx.BindGroup_Free)
+                    return (Core.ManagedObject(_instance, libphx.BindGroup_Free))
                 end,
             },
         }

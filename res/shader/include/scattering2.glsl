@@ -272,6 +272,19 @@ struct PlanetAir {
 
 // The air's top, in Rayleigh scale heights over the sea (`PlanetLook.setAir` sets `atmoScale` by it).
 const float kAirHeights = 12.0;
+
+// How many times its height an air is drawn at from space, where at its real one it would be a line a pixel or two
+// wide; and between which heights of the eye over the ground (planet radii) it grows to that. Its depth straight up
+// stays, so a world's disc does.
+const float kAirSwell = 4.0;
+const vec2 kAirSwells = vec2(0.02, 0.45);
+// The highest an air's top may reach (radii), within its shell's mesh (`PlanetLook`'s `AIR_TOP`).
+const float kAirTop = 1.45;
+
+// The air's top (planet radii) as an eye `eyeR` radii from the planet's centre sees it, `top` its real one.
+float airTopSeen(float top, float eyeR) {
+  return min(1.0 + (top - 1.0) * mix(1.0, kAirSwell, smoothstep(kAirSwells.x, kAirSwells.y, eyeR - 1.0)), kAirTop);
+}
 // An Earth's air's vertical optical depth to Rayleigh scattering over `kRayleigh`.
 const float kAirColumn = 0.00409;
 

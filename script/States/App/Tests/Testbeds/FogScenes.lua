@@ -14,7 +14,7 @@
 --                                  LTHEORY_FOG_DIST: how far off, in its reach, default 1.7;
 --                                  LTHEORY_FOG_KIND=trojan|wake|collision: the first of that kind)
 --   LTHEORY_FOG_SHOT=rings         a ringed planet across its ring, through the haze
---   LTHEORY_FOG_SHOT=belt          the player's ship over the system's widest belt (the star's), at
+--   LTHEORY_FOG_SHOT=belt          the player's ship over the system's widest ring, at
 --                                  its mid radius, looking along it and down onto it
 --                                  (LTHEORY_FOG_BAND_AT: the height over its plane, in the band's half
 --                                  widths, 0 inside it; default 3)
@@ -247,8 +247,8 @@ local function stormShot(game)
     return true
 end
 
----The player's ship over the widest belt (LTHEORY_FOG_BAND_AT half widths above its plane, at its
----mid radius), looking along the belt and down onto it, the camera behind it.
+---The player's ship over the widest ring (LTHEORY_FOG_BAND_AT half widths above its plane, at its
+---mid radius), looking along the ring and down onto it, the camera behind it.
 local function beltShot(game)
     local body = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
     local band
@@ -256,7 +256,7 @@ local function beltShot(game)
         if not band or b.radius > band.radius then band = b end
     end
     if not band then
-        Log.Warn("[FogScenes] no belt in this system")
+        Log.Warn("[FogScenes] no ring in this system")
         return true
     end
     local p = body:getPos()
@@ -266,7 +266,7 @@ local function beltShot(game)
     local h = at * band.halfWidth
     local x, y, z = ox + band.radius + band.nx * h, oy + band.ny * h, oz + band.nz * h
     body:setPos(Position(x, y, z))
-    -- Along the belt (its tangent there is the plane's normal cross x), tipped down toward the plane
+    -- Along the ring (its tangent there is the plane's normal cross x), tipped down toward the plane
     local tx, ty, tz = 0, -band.nz, band.ny
     local down = at > 0 and 0.35 or 0
     local fx, fy, fz = tx - band.nx * down, ty - band.ny * down, tz - band.nz * down
@@ -279,7 +279,7 @@ local function beltShot(game)
     game:setOrbitFocus(game.playerShip, distances)
     -- The orbit angles say where the camera is from the ship: behind it
     game.player:setOrbitAngles(math.atan2(-fx, -fz), math.asin(math.max(-1, math.min(1, -fy))))
-    Log.Info("[FogScenes] belt: radius %.0f, half width %.0f, %.1f half widths over its plane",
+    Log.Info("[FogScenes] ring: radius %.0f, half width %.0f, %.1f half widths over its plane",
         band.radius, band.halfWidth, at)
     return true
 end

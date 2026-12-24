@@ -47,7 +47,7 @@ function Loader.defineType()
         Physics = {
             Create                     = function()
                 local _instance = libphx.Physics_Create()
-                return Core.ManagedObject(_instance, libphx.Physics_Free)
+                return (Core.ManagedObject(_instance, libphx.Physics_Free))
             end,
         }
 

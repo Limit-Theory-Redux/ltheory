@@ -8,7 +8,7 @@ do -- Global Symbol Table
     }
 
     local mt = {
-        __call = function(t, ...) return Color_t(...) end,
+        __call = function(t, ...) return (Color_t(...)) end,
     }
 
     if onDef_Color then onDef_Color(Color, mt) end
@@ -19,7 +19,7 @@ do -- Metatype for class instances
     local t  = ffi.typeof('Color')
     local mt = {
         __index = {
-            clone = function(x) return Color_t(x) end,
+            clone = function(x) return (Color_t(x)) end,
         },
     }
 
