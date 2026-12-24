@@ -311,8 +311,10 @@ function PlanetDrainageTest:checkWorld(name, seed, look, map, wet, humid)
         local c = map.order[o]
         local r = receiver[c]
         deepest = math.max(deepest, map.depth[c])
-        highest = math.max(highest, map.h[c] - map.depth[c] - map.filled[c])
-        if map.channelTo[c] >= 0 and map.lake[c] == 0 then over = math.max(over, -map.depth[c]) end
+        if map.channelTo[c] >= 0 and map.lake[c] == 0 then
+            highest = math.max(highest, map.h[c] - map.depth[c] - map.filled[c])
+            over = math.max(over, -map.depth[c])
+        end
         if r >= 0 and map.area[c] >= channelArea and map.lake[c] == 0 then
             links = links + 1
             if map.h[r] - map.depth[r] > map.h[c] - map.depth[c] + 1e-9 then rising = rising + 1 end

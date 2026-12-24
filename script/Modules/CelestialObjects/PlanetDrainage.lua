@@ -776,11 +776,11 @@ local function solve(job)
         if yield then yield() end
         lakes, others = depressions(s, ordered)
         local breached = pass < MAX_PASSES and breach(s, ordered) > 0
-        accumulate(s, ordered, lakes)
+        if not breached then accumulate(s, ordered, lakes) end
         if yield then yield() end
-        local changed, kept = breached, {}
-        for _, l in ipairs(s.sinks) do
-            if not breached and not l.low and l.spill < math.huge and l.inflow >= l.loss then
+        local changed, kept = breached, breached and s.sinks or {}
+        for _, l in ipairs(breached and {} or s.sinks) do
+            if not l.low and l.spill < math.huge and l.inflow >= l.loss then
                 for _, k in ipairs(l.members) do s.opened[k] = 1 end
                 changed = true
             elseif not (l.low and s.opened[l.members[1]] == 1) then -- else a lake that opened covers its basin
@@ -788,8 +788,8 @@ local function solve(job)
                 kept[#kept + 1] = l
             end
         end
-        for _, l in ipairs(lakes) do
-            if l.closed and not breached then
+        for _, l in ipairs(breached and {} or lakes) do
+            if l.closed then
                 lower(s, l)
                 kept[#kept + 1] = l
                 changed = true
@@ -803,7 +803,7 @@ local function solve(job)
             kept[#kept + 1] = l
             changed = true
         end
-        if root >= 0 then
+        if root >= 0 and not breached then
             -- No sea: the world ends in its lowest basin, filled in the flood's order from its lowest cell until
             -- its surface evaporates its inflow; its floor is the cells the flood reaches next below it.
             local members, spent, top, inflow = {}, 0, ground[root], s.flow[root]
