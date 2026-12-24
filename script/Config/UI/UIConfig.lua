@@ -13,7 +13,7 @@ Config.ui.general = {
     hudScale                         = 1.0,  -- the in-game UI's size (Settings > Interface > UI Scale)
 
     drawHud                          = true, -- HUD shown when a game starts (V toggles it in game)
-    showIndicatorNames               = true, -- name labels next to planets, stations and asteroids
+    showIndicatorNames               = true, -- names at the HUD's marks of planets, stations and ships
     hudPopupTime                     = 5,    -- seconds a HUD popup stays after its news (Settings > HUD)
     hudPreset                        = "limited", -- the HUD preset: "off", "limited" or "full" (Settings > HUD)
     hudMissions                      = "on", -- the mission tracker: "on" or "off" (Settings > Interface)

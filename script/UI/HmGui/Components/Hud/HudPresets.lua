@@ -21,7 +21,7 @@ local HudPresets = {}
 --- The HUD's elements, in the order Settings > HUD lists them: flying and aiming, then the sensor.
 HudPresets.ELEMENTS = { "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label",
     "aim-reticle", "capacitor", "weapon-groups", "heat-warning", "missile-warning", "fleet-strip", "radar",
-    "target-panel", "edge-glow", "contacts-in-view", "target-brackets", "edge-markers" }
+    "target-panel", "edge-glow", "places-in-view", "contacts-in-view", "target-brackets", "edge-markers" }
 HudPresets.IDS = { "off", "limited", "full" }
 HudPresets.DEFAULT = "limited"
 
@@ -62,8 +62,8 @@ local PRESETS = {
             ["zone-line"] = "pahhp",
             ["camera-label"] = "aaaaa", ["aim-reticle"] = "aaaaa", capacitor = "phaah", ["weapon-groups"] = "phaah",
             ["heat-warning"] = "ppppp", ["missile-warning"] = "aaaaa", ["fleet-strip"] = "pppap",
-            radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa", ["contacts-in-view"] = "ahaah",
-            ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
+            radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa", ["places-in-view"] = "aaahh",
+            ["contacts-in-view"] = "ahaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
         },
         rules = {
             { when = "docking", mode = "docking" },

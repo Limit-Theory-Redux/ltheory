@@ -1,7 +1,7 @@
 -- Renaming the player's ships (doc/script/player.md, "The fleet"): starts the game into the default
 -- scenario with its economy, buys a hauler, and names it and the ship the player flies. Checks that a
 -- name is tidied and cut to length, that an empty one and one for a ship that isn't the player's are
--- refused, that the fleet, the assets, the ship's summary, the world labels and what a loss is recorded
+-- refused, that the fleet, the assets, the ship's summary and what a loss is recorded
 -- under all have the new names, that they are there again after a save and a load, and that the hulls look
 -- as worn as before they were named. Logs each failed check and ends with a failure exit code.
 --
@@ -14,7 +14,6 @@ local Items            = require('Shared.Registries.Items')
 local EntityName       = require('Shared.Helpers.EntityName')
 local HullMaterials    = require('Shared.Helpers.HullMaterials')
 local SpawnerSystem    = require('Modules.Spawning.Systems.SpawnerSystem')
-local DiscoveryThings  = require('Modules.Discovery.Managers.DiscoveryThings')
 local PlayerManager    = require('Modules.Player.Managers.PlayerManager')
 local PlayerAssets     = require('Modules.Player.Managers.PlayerAssets')
 local PlayerFleet      = require('Modules.Player.Managers.PlayerFleet')
@@ -84,13 +83,6 @@ function ShipRenameTest:checkNames(when)
     self:check(entry ~= nil and entry.name == HAULER, "%s: its loss would be recorded under it", when)
     local asset = PlayerAssets:rowOf(row.ship)
     self:check(asset ~= nil and asset.name == HAULER, "%s: the assets list it", when)
-    local label = nil
-    for _, labelled in ipairs(self.labeledEntities) do
-        if labelled.entity == row.ship then
-            label = labelled.ownName and DiscoveryThings.ownName(labelled.entity) or labelled.label
-        end
-    end
-    self:check(label == HAULER, "%s: its label in the world says so (%s)", when, tostring(label))
     self:check(PlayerShipInfo:summary().name == FLOWN, "%s: the ship flown is %s (%s)", when, FLOWN,
         PlayerShipInfo:summary().name)
 end

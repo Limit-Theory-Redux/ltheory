@@ -1,7 +1,7 @@
 # Discovery and exploration
 
 The player starts knowing little, and what they know grows as they fly, scan, survey, examine and
-buy data. The map, the flight HUD, the world labels, the docked screens and the missions show only
+buy data. The map, the flight HUD, the docked screens and the missions show only
 what is known. Exploration is a loop the player can work at and be paid for: arrive, scan the
 system, pinpoint what was heard, fly close to survey it, sell the data at a cartographic agency.
 

@@ -7,8 +7,9 @@
 --   flight      speed and the ranges of the speed tape
 --   ship        hull, shield, the meshes for the hologram, the turn rate
 --   navigation  travel drive, gravity zone, autopilot and its route, docking
---   view        camera mode, whether the player flies the ship, whether the camera is on it
+--   view        camera mode, whether the player flies the ship, whether the camera is on it, whether marks have names
 --   sensor      the sensor picture
+--   places      the known planets, moons, stations and gates, with where they are (HudPlaces)
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
 --   fleet       the player's groups, how many ships each, what they do, and the fleet's latest line
 --               (PlayerFleet:feed), refreshed every `FLEET_PERIOD` seconds; nil without ships here
@@ -65,6 +66,7 @@ local SensorPicture       = require("Modules.Sensors.SensorPicture")
 local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 local PlayerWeaponGroups  = require("Modules.Player.Managers.PlayerWeaponGroups")
 local ShipBrief           = require("Modules.Player.Managers.ShipBrief")
+local HudPlaces           = require("Modules.UI.HudPlaces")
 local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem")
 
 ---@class HudFlightFeed
@@ -101,6 +103,7 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field cameraName string its name: "FirstPerson", "Chase", "Orbit", "Free" or "RTS"
 ---@field piloting boolean the player flies the ship (not a camera flying free)
 ---@field onShip boolean the camera is on the ship: flying it, or the orbit camera following it
+---@field names boolean the marks in the view have names (Settings > Interface)
 
 ---@class HudAimLead
 ---@field kind string "projectile", "beam" or "missile"
@@ -140,6 +143,7 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field navigation HudNavigationFeed|nil
 ---@field view HudViewFeed|nil
 ---@field sensor SensorPictureData|nil
+---@field places HudKnownPlace[]|nil
 ---@field aim HudAimFeed|nil
 ---@field fleet table|nil { groups = { { n, count, doing } }, ack = string|nil, ackAge = number }
 ---@field weapons HudWeaponsFeed|nil nil without a capacitor and weapon groups
@@ -300,6 +304,7 @@ local function viewOf(player)
         cameraName = player:getModeName(),
         piloting = player:isPiloting(),
         onShip = player:isPiloting() or player:getOrbitTarget() == player:getShip(),
+        names = GameState.ui.showIndicatorNames,
     }
 end
 
@@ -394,7 +399,8 @@ end
 --- Empties every feed, the sensor too, and forgets every event.
 function HudFeeds:clear()
     self.flight, self.ship, self.navigation, self.view, self.sensor = nil, nil, nil, nil, nil
-    self.aim, self.fleet, self.weapons, self.missiles = nil, nil, nil, nil
+    self.aim, self.fleet, self.weapons, self.missiles, self.places = nil, nil, nil, nil, nil
+    HudPlaces:clear()
     fleetLeft, fleetSeen = 0, nil
     self.events = {}
     lastRot.ship = nil
@@ -543,6 +549,7 @@ function HudFeeds:update(player, dt)
     self:noteEvents(before)
     self:updateFleet(dt)
     self:updateSensor(ship)
+    self.places = HudPlaces:refresh(pos, self.sensor, dt)
 end
 
 --- Refreshes the fleet feed every `FLEET_PERIOD` seconds (`PlayerFleet:feed`), and notes `fleet` when

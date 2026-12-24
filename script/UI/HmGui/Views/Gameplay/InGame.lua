@@ -85,8 +85,8 @@ end
 -- bottom left, the travel drive's bar under your ship, the autopilot's line at
 -- the top centre, the zone at the top left, the camera label at the top, the aiming reticle
 -- (the flight's cursor, the gun pip, the target and its leads), a star's heat,
--- the weapons' capacitor right of the reticle, the missile warning under it and
--- the weapon groups left of the radar. Each is a component of this view, shown
+-- the weapons' capacitor right of the reticle, the missile warning under it,
+-- the weapon groups left of the radar and the known places in your view. Each is a component of this view, shown
 -- with the flight HUD; the HUD profile's mode sets when it shows (always, as a
 -- popup or hidden), its place and its opacity (HudProfile.keep, hud.toml).
 -- Settings > HUD picks the profile's preset, when each element shows, and the
@@ -107,11 +107,12 @@ local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible
 
 local elements = {}
 for i, id in ipairs({ "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label",
-    "aim-reticle", "heat-warning", "fleet-strip", "capacitor", "missile-warning", "weapon-groups" }) do
+    "aim-reticle", "heat-warning", "fleet-strip", "capacitor", "missile-warning", "weapon-groups",
+    "places-in-view" }) do
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
 local speedTape, shipPanel, travelDrive, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip,
-    capacitor, missileWarning, weaponGroups = unpack(elements)
+    capacitor, missileWarning, weaponGroups, placesInView = unpack(elements)
 -- The sensor's elements, with the flight HUD while the sensor feed is filled: the radar, the target
 -- panel and what marks contacts in your view (UIComponent.SensorHud)
 local sensorHud = UIComponent.SensorHud { scale = elementScale, visible = flightHudVisible }
@@ -171,22 +172,6 @@ end
 ---@param shown boolean
 function InGame:setHudShown(shown)
     self.hudShown = shown
-end
-
--- The overlay text's place on screen, roughly: from the window's top-left corner, as wide as its
--- longest line (in average glyph widths) and as tall as its lines under the zone line.
-local OVERLAY_TOP_PX, OVERLAY_LINE_PX, OVERLAY_GLYPH_PX, OVERLAY_LEFT_PX = 60, 24, 8.5, 40
-
----Where the scenario's overlay text covers the screen, for what draws over the HUD to keep clear of
----(world labels); nil while none shows.
----@return { x: number, y: number, w: number, h: number }|nil
-function InGame:overlayRect()
-    local lines = overlayLines
-    if not lines or #lines == 0 then return nil end
-    local longest = 0
-    for _, line in ipairs(lines) do longest = math.max(longest, #line) end
-    return { x = 0, y = 0, w = OVERLAY_LEFT_PX + longest * OVERLAY_GLYPH_PX,
-        h = OVERLAY_TOP_PX + #lines * OVERLAY_LINE_PX }
 end
 
 ---@param lines (fun(): string[]|nil)|nil the scenario's text, a list of lines; nil = none
@@ -413,6 +398,7 @@ function scenarioHud:render()
     end
 end
 
+InGame:addContent(placesInView) -- under the others
 InGame:addContent(aimReticle)
 InGame:addContent(speedTape)
 InGame:addContent(capacitor)

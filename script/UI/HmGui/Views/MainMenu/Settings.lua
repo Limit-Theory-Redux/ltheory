@@ -206,7 +206,7 @@ local interfaceTab = flatten {
         function() return GameState.ui.drawHud end,
         function(v) GameState.ui.drawHud = v end),
     checkRow(378, 220, "Show HUD Indicator Names",
-        "Shows the names next to planets, stations and asteroids.",
+        "Shows names at the marks of planets, stations and ships in your view.",
         function() return GameState.ui.showIndicatorNames end,
         function(v) GameState.ui.showIndicatorNames = v end),
     checkRow(378, 278, "Developer Tools",

@@ -6,18 +6,16 @@
 -- distance to the target.
 
 local SensorText = require("Modules.Sensors.SensorText")
-local CameraManager = require("Modules.Cameras.Managers.CameraManager")
-local PaniniProjection = require("Shared.Helpers.PaniniProjection")
-local PhysicsComponents = require("Modules.Physics.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local HudViewSpace = require("UI.HmGui.Components.Hud.Sensor.HudViewSpace")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 
 local clamp = Style.clamp
 local contactColor, ghostAlpha, hullIcon, classOf = Style.contactColor, Style.ghostAlpha, Style.hullIcon, Style.classOf
 
 -- In the view: icons; none once the object itself is this big on screen
--- (1080p pixels, radius); on screen means this far inside the window's edge
-local MARKER_ICON, MARKER_BLOB, MARKER_MAX_SIZE, ON_SCREEN_MARGIN = 18, 12, 24, 20
+-- (1080p pixels, radius)
+local MARKER_ICON, MARKER_BLOB, MARKER_MAX_SIZE = 18, 12, 24
 local BRACKET = { half = 30, arm = 10 }
 -- The words under a contact: on the `max` nearest that are classed, none over another's (their own width
 -- with `gap` between, `height`). The first line is `below` its middle, or `under` its own edge once it is
@@ -38,56 +36,11 @@ local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
 -- edge the edge markers and the target arrow sit
 local EDGE = { glow = 160, unknown = 0.45, hostile = 0.7, marker = 34, arrow = 64, icon = 14 }
 
---- The active camera, for placing things on the screen: where it is, its
---- axes, the tangent of half its view, its wide-angle correction
---- (`CameraManager:getPanini`, nil without one), the world's scale, the
---- screen's middle (window pixels / s) and `s`; nil without a camera.
-local function cameraView(ctx)
-    local cam = CameraManager:getActiveCameraEntity()
-    local camTransform = cam and cam:get(PhysicsComponents.Transform)
-    if not camTransform then return nil end
-    local rot = CameraManager:getViewRot()
-    return {
-        pos = camTransform:getPos(), fwd = rot:getForward(), rgt = rot:getRight(), upv = rot:getUp(),
-        tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2), panini = CameraManager:getPanini(),
-        G = UniverseScaleConfig.globalScale,
-        cx = ctx.W / 2 / ctx.s, cy = ctx.H / 2 / ctx.s, s = ctx.s,
-    }
-end
-
 --- Whether a contact gets a mark: sensed (a lost one only as the target's
 --- ghost); planets and stars only as the target.
 local function marked(c, isTarget)
     local sensed = c.world and (c.reading.tier >= 1 or c.ghost) and (isTarget or not c.ghost)
     return sensed and (isTarget or (c.object.kind ~= "planet" and c.object.kind ~= "star"))
-end
-
---- Where a contact is from the camera: `depth` ahead, `side` right and
---- `lift` up (world units); ahead of it, its place on the screen `px`, `py`
---- and its radius there `size`, and whether it's `onScreen`.
-local function project(view, c)
-    local dx, dy, dz = c.world.x - view.pos.x, c.world.y - view.pos.y, c.world.z - view.pos.z
-    local fwd, rgt, upv, cx, cy = view.fwd, view.rgt, view.upv, view.cx, view.cy
-    local m = {
-        depth = dx * fwd.x + dy * fwd.y + dz * fwd.z,
-        side = dx * rgt.x + dy * rgt.y + dz * rgt.z,
-        lift = dx * upv.x + dy * upv.y + dz * upv.z,
-    }
-    if m.depth > 0 then
-        -- Where the view shows it (`view.panini`): the same scale both ways, square pixels
-        local k = m.depth * view.tanHalf
-        local nx, ny = m.side / k * cy / cx, m.lift / k
-        local grow = 1
-        if view.panini then
-            grow = PaniniProjection.scaleAt(nx, view.panini)
-            nx, ny = PaniniProjection.toScreen(nx, ny, view.panini)
-        end
-        m.px, m.py = cx + nx * cx, cy - ny * cy
-        m.size = (c.object.radius or 0) * view.G / k * cy * grow
-    end
-    m.onScreen = m.px and m.px > ON_SCREEN_MARGIN and m.px < 2 * cx - ON_SCREEN_MARGIN
-        and m.py > ON_SCREEN_MARGIN and m.py < 2 * cy - ON_SCREEN_MARGIN
-    return m
 end
 
 --- How far in a contact's mark has faded (0..1): from when the element (`ctx.hud`) first marked it,
@@ -110,12 +63,13 @@ local function appearOf(ctx, o)
     return clamp((ctx.clock - a.since) / APPEAR, 0, 1)
 end
 
---- A contact's mark: where it is (project) and how it shows: `shown` (the
+--- A contact's mark: where it is (`HudViewSpace.project`) and how it shows: `shown` (the
 --- most it was known), its colour, its hull icon (`icon`), its alpha (a ghost's
 --- fades, a new mark fades in) and whether it's `small` enough on the screen for
 --- an icon (`iconAlpha`: fading out as it nears the size its mesh takes over at).
 local function markOf(ctx, view, c, isTarget)
-    local o, m = c.object, project(view, c)
+    local o = c.object
+    local m = HudViewSpace.project(view, c.world, (o.radius or 0) * UniverseScaleConfig.globalScale)
     m.c, m.o, m.isTarget = c, o, isTarget
     m.alpha = (c.ghost and ghostAlpha(c) or 1) * appearOf(ctx, o)
     m.shown = math.max(c.reading.tier, c.known)
@@ -301,10 +255,11 @@ local SensorViewMarkers = {}
 --- Draws the layers `ctx.layers` names (`markers`: contacts in the view and their words, `brackets`:
 --- the target's brackets, `glow`: the edge glow, `edges`: the edge markers and the
 --- arrow to the target) for `ctx`: the frame's picture, painter, scale, window size
---- and clock. Placed in window pixels: they follow what they mark. Planets and
---- stars get none, unless one is the target.
+--- and clock, and whether contacts have words (`names`). Placed in window
+--- pixels: they follow what they mark. Planets and stars get none (they are the
+--- places', PlacesInView), unless one is the target.
 function SensorViewMarkers.render(ctx)
-    local view = cameraView(ctx)
+    local view = HudViewSpace.camera(ctx)
     if not view then return end
     ctx.painter.anchor(0, 0) -- places below are window pixels / s
     ctx.hud.markRender = (ctx.hud.markRender or 0) + 1
@@ -313,7 +268,7 @@ function SensorViewMarkers.render(ctx)
         local isTarget = c.object == ctx.targetObject
         if marked(c, isTarget) then markContact(ctx, view, markOf(ctx, view, c, isTarget), offScreen, classed) end
     end
-    if #classed > 0 then drawLabels(ctx, view, classed) end
+    if #classed > 0 and ctx.names then drawLabels(ctx, view, classed) end
     for _, m in ipairs(offScreen) do
         if m.isTarget then
             drawTargetArrow(ctx, view, m)
