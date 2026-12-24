@@ -36,6 +36,8 @@
 --                e.g. from `update`
 --   signatures   the sensor signature table, instead of the game's: what gives
 --                the star system's things their signatures (SensorSignatures)
+--   picksSensorTarget  true: the scenario sets the target of the player's
+--                ship's sensor itself; else it is what the player targets
 --   controls     the scenario's own keys for the Controls screen (pause menu):
 --                { { keys = "B", action = "New planet" }, ... }
 --   teardown(game)         undo what setup changed outside the scene (things
@@ -68,6 +70,7 @@
 ---@field overlayLines fun(game: table): string[]|nil
 ---@field hud UIComponent[]|nil
 ---@field signatures SensorSignatureTable|nil
+---@field picksSensorTarget boolean|nil
 ---@field controls { keys: string, action: string }[]|nil
 ---@field teardown fun(game: table)|nil
 
