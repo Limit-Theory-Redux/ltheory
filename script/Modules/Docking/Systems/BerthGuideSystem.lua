@@ -160,11 +160,17 @@ function BerthGuideSystem:clear()
     self.drawer = nil
 end
 
+---@return boolean
+function BerthGuideSystem:anyPorts()
+    for _ in Registry:view(Docking.DockingPorts) do return true end
+    return false
+end
+
 ---Keeps the render entity that draws the holograms.
 function BerthGuideSystem:onPreRender()
     system = self
     if self.drawer and Registry:hasEntity(self.drawer) then return end
-    if not Registry:view(Docking.DockingPorts)() then return end
+    if not self:anyPorts() then return end
     self.drawer = Entity.Create("BerthGuides", Rendering.Render(render))
 end
 

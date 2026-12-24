@@ -35,12 +35,12 @@ function Loader.defineType()
         LineSegment = {
             FromRay  = function(ray)
                 local _instance = libphx.LineSegment_FromRay(ray)
-                return Core.ManagedObject(_instance, libphx.LineSegment_Free)
+                return (Core.ManagedObject(_instance, libphx.LineSegment_Free))
             end,
         }
 
         local mt = {
-            __call = function(t, ...) return LineSegment_t(...) end,
+            __call = function(t, ...) return (LineSegment_t(...)) end,
         }
 
         if onDef_LineSegment then onDef_LineSegment(LineSegment, mt) end
@@ -55,7 +55,7 @@ function Loader.defineType()
                 clone    = function(x) return LineSegment_t(x) end,
                 toRay    = function(self)
                     local _instance = libphx.LineSegment_ToRay(self)
-                    return Core.ManagedObject(_instance, libphx.Ray_Free)
+                    return (Core.ManagedObject(_instance, libphx.Ray_Free))
                 end,
                 toString = libphx.LineSegment_ToString,
             },

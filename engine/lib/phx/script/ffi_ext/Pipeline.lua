@@ -5,6 +5,6 @@ local libphx = require('libphx').lib
 -- SetEngine so call sites don't pass it.
 function onDef_Pipeline(t, mt)
     t.Get = function(desc)
-        return libphx.Pipeline_Get(Renderer, desc)
+        return (libphx.Pipeline_Get(Renderer, desc))
     end
 end

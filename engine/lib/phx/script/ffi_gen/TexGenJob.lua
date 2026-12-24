@@ -43,7 +43,7 @@ function Loader.defineType()
                 progress   = libphx.TexGenJob_Progress,
                 cube       = function(self)
                     local _instance = libphx.TexGenJob_Cube(self)
-                    return Core.ManagedObject(_instance, libphx.TexCube_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexCube_Free))
                 end,
             },
         }
