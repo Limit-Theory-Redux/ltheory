@@ -90,7 +90,7 @@ function RockSpray.draw(blendMode, spec)
     pass:drawMesh(quad)
 
     if sizePx < PIECES_FROM_PX then return end
-    pass:setPipeline(Pipelines.get(pieceShader, Pipelines.Additive))
+    pass:setPipeline(Pipelines.get(pieceShader, Pipelines.PreMultAlpha))
     block = pass:alloc(PieceBlock)
     m = block.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1

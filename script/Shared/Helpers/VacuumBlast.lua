@@ -1,5 +1,5 @@
 --- Draws what a sudden release of energy throws out in empty space: hot gas (marched, res/shader/
---- include/vacuum_blast.glsl) and solid pieces (streaks). A blast has a kind, which says what blew up:
+--- include/vacuum_blast.glsl) and solid pieces (include/flying_piece.glsl). A blast has a kind, which says what blew up:
 --- how hot it starts, how much of it freezes out as dust, what colour its gas shines in as it clears,
 --- how many pieces fly and how large they are.
 ---
@@ -141,7 +141,7 @@ function VacuumBlast.draw(blendMode, spec)
         pass:setInputs(noise:view(), Samplers.LinearMipRepeat)
         block = pass:alloc(GasBlock)
     else
-        pass:setPipeline(Pipelines.get(pieceShader, Pipelines.Additive))
+        pass:setPipeline(Pipelines.get(pieceShader, Pipelines.PreMultAlpha))
         block = pass:alloc(PieceBlock)
     end
 

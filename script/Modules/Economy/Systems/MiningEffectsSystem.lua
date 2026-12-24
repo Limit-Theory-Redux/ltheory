@@ -13,6 +13,10 @@ local Economy = require("Modules.Economy.Components")
 
 -- Design: doc/script/economy.md
 
+-- A chip grows out of the spot in this long (seconds), from this share of its size: no whole rock
+-- appears at once in front of the laser.
+local CHIP_GROWS_S, CHIP_FIRST = 0.8, 0.05
+
 ---What mining looks like, apart from what it does (`MiningSystem`): the laser flickers; where it
 ---hits, melt and stone spray out of the rock; chips of ore break off the spot and drift into the miner's
 ---hold; and a deposit's rock shrinks as it is mined out and grows back as it regrows, tumbling
@@ -156,7 +160,8 @@ function MiningEffectsSystem:spawnChip(ship, mining, spot)
     local seed = self.rng:get31()
     local rb = RigidBody.CreateSphere()
     rb:setKinematic(true)
-    rb:setScale(self.rng:getUniformRange(self.chipMinRadius, self.chipMaxRadius))
+    local radius = self.rng:getUniformRange(self.chipMinRadius, self.chipMaxRadius)
+    rb:setScale(radius * CHIP_FIRST)
     rb:setPos(spot)
     local entity = Entity.Create("OreChip")
     entity:add(PhysicsComponents.Transform())
@@ -165,6 +170,7 @@ function MiningEffectsSystem:spawnChip(ship, mining, spot)
     entity:add(Rendering.Render({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
     self.chips[#self.chips + 1] = {
         entity = entity, rb = rb, velocity = Vec3f(dir.x * speed, dir.y * speed, dir.z * speed), life = 0, ship = ship,
+        radius = radius,
     }
 end
 
@@ -193,6 +199,9 @@ function MiningEffectsSystem:updateChips(dt)
     local kept = {}
     for _, chip in ipairs(self.chips) do
         chip.life = chip.life + dt
+        if chip.life < CHIP_GROWS_S + dt then
+            chip.rb:setScale(chip.radius * math.max(CHIP_FIRST, math.min(1, chip.life / CHIP_GROWS_S)))
+        end
         local shipCmp = Registry:hasEntity(chip.ship) and chip.ship:get(PhysicsComponents.RigidBody)
         local shipBody = shipCmp and shipCmp:getRigidBody()
         local alive = shipBody ~= nil and chip.life < self.chipLifeS

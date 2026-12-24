@@ -114,8 +114,10 @@ deterministic identity in `ProceduralCatalog`.
   player's ship under a hail of hits and checks that the picture stays near
   its brightness without them.
 - **Explosions**: `Shared/Helpers/VacuumBlast.lua` draws every one, from its age alone: hot gas,
-  marched (`effect/vacuum_blast.glsl`), and solid pieces as streaks
-  (`effect/blast_pieces.glsl`). Its kinds (`VacuumBlast.Kind`: ship, station, breach,
+  marched (`effect/vacuum_blast.glsl`), and solid pieces
+  (`include/flying_piece.glsl`, `effect/blast_pieces.glsl`): from near by a tumbling stone broken into flat
+  faces, a torn plate of metal or a drop of melt, with a lit and a dark side; small or fast the streak its
+  disc leaves while the eye sees one frame, worked out exactly. Its kinds (`VacuumBlast.Kind`: ship, station, breach,
   warhead and the impacts') say how hot it starts, how much of it freezes out as dust, its
   gas's colour, whether it is thrown as a jet and what flies out of it. In vacuum nothing
   rises, slows or is pushed aside, and there is no shock front: all of it flies straight
