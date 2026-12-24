@@ -445,7 +445,8 @@ local function breach(s, ordered)
         for t = 0, 7 do
             if not lowest then break end
             local m = near[c * 8 + t]
-            lowest = m < 0 or ground[m] >= ground[c]
+            -- (A lake next to it by its water's level, not its floor's.)
+            lowest = m < 0 or ((mark[m] > 0 or sink[m] > 0) and filled[m] or ground[m]) >= ground[c]
         end
         if lowest then
             local z, k, last, deep = ground[c], parent[c], nil, false
