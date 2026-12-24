@@ -10,11 +10,11 @@ Config.render.airBurn = {
     flightSpeed = 3,
     -- The glowing air's heat, as a multiple of the heat of the wall it strikes (K / K): before the hull, and before
     -- the front of the drive's gas, which nothing cools
-    airOverHull = 1.5,
-    airOverField = 3.0,
+    airOverHull = 2.1,
+    airOverField = 4.0,
     hottest = 12000, -- K
     -- Below this heat (K) of the air nothing shows
-    least = 1500,
+    least = 2100,
     -- Seconds the glow takes to follow the speed, the hull to heat up, and to cool
     followS = 0.25,
     heatS = 1.6,

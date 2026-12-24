@@ -267,10 +267,14 @@ float hullGas(int k, vec3 q, Place f, vec3 p, Place g, vec4 cyl, float rad, out 
   float heat = mix(0.56 + 0.28 * exp(-c.down * 3.5), 0.95, max(struck, 0.8 * skin)) * (1.0 - 0.62 * dissolve) - 0.05 * row;
   col = driveGas(clamp(heat, 0.0, 1.0), driveKind(volumeShape[k].z, hue)) * volumeLook[k].x;
   if (airWay[k].w > 0.0) {
-    // The air burns where the front meets it, on its outside, most of all before the nose.
-    float burn = 0.7 * (veilIntegral(f.height - 1.12, between - 1.12, 0.2, 0.12) + veilIntegral(between - 1.12, g.height - 1.12, 0.2, 0.12))
-               * exp(-2.6 * c.down) * (0.45 + 0.9 * dense) * (1.0 - ball) * (1.0 - dissolve);
-    col = (col * amount + airGlow(airWay[k].w * (1.0 - 0.45 * c.down)) * burn) / max(amount + burn, 1e-5);
+    // The air burns where the front meets it squarely, deep into it and soft on its outside, and tears off along the sides in tongues.
+    float outside = 0.35 * (veilIntegral(f.height - 0.9, between - 0.9, 0.7, 0.6) + veilIntegral(between - 0.9, g.height - 0.9, 0.7, 0.6));
+    float square = max(0.5 * exp(-4.0 * c.down), 0.75 * c.facing * c.facing * exp(-1.5 * c.down));
+    float tongues = smoothstep(0.12, 0.7, dense);
+    float burn = outside * airShown(airWay[k].w) * (square * (0.35 + 1.1 * tongues) + 0.45 * tongues * tongues * exp(-2.4 * c.down))
+               * (1.0 - c.wake) * (1.0 - ball) * (1.0 - dissolve);
+    float cooled = airWay[k].w * (1.0 - 0.6 * smoothstep(0.0, 0.8, c.down));
+    col = (col * amount + mix(airWake(cooled), airGlow(cooled), square) * burn) / max(amount + burn, 1e-5);
     amount += burn;
   }
   return amount * ends * (1.0 - dissolve) * volumeShape[k].y * 0.6 / (hullSpan[k].z * hullPos[k].w);
@@ -313,12 +317,16 @@ float struckAir(int k, Air f, Air g, vec3 way, out vec3 col) {
   float kelvin = airWay[k].w, reach = airLook[k].y, half_ = airHalf(way, k);
   float facing = 0.5 * (f.facing + g.facing), back = 0.5 * (f.back + g.back);
   vec2 across = 0.5 * (f.across + g.across);
-  // The layer before the hull, thickest where the air slides off sideways.
+  // The layer before the hull: brightest on what meets the air squarely and before the nose, a thin rest along the
+  // flanks, thickest where the air slides off sideways.
+  float square = smoothstep(0.1, 0.95, facing);
+  float down = clamp(0.5 * (back + half_) / half_, 0.0, 1.0);
   float thick = airLook[k].x * (1.0 + 1.6 * (1.0 - clamp(facing, 0.0, 1.0)));
-  float layer = veilIntegral(f.lift / thick - 0.5, g.lift / thick - 0.5, 0.55, 0.35) * smoothstep(-0.3, 0.55, facing);
+  float layer = veilIntegral(f.lift / thick - 0.3, g.lift / thick - 0.3, 0.35, 0.65)
+              * smoothstep(-0.3, 0.3, facing) * mix(0.28, 1.0, square * square) * exp(-1.5 * down);
   // Behind it the air closes in to a neck, then spreads slowly.
   float past = back - half_;
-  float width = mix(0.85, 0.4, smoothstep(-0.6 * half_, 1.6, past)) + 0.05 * max(past - 1.6, 0.0);
+  float width = mix(0.9, 0.58, smoothstep(-0.6 * half_, 1.6, past)) + 0.05 * max(past - 1.6, 0.0);
   float r = length(across) / width;
   float wake = exp(-r * r) * smoothstep(-1.1 * half_, 0.3, past) * exp(-max(past, 0.0) / reach)
              * (1.0 - smoothstep(1.7, 2.2, past / reach));
@@ -328,11 +336,12 @@ float struckAir(int k, Air f, Air g, vec3 way, out vec3 col) {
   c.along = -back * 0.8;
   float hue;
   float dense = smoke(c, 1.0, hullFwd[k].w, 0.5, time * 2.2, hue);
-  layer *= (0.75 + 0.35 * dense) * 0.8 / airLook[k].x;
-  wake *= dense * 1.5;
+  float torn = smoothstep(0.1, 0.75, dense);
+  layer *= mix(0.75 + 0.35 * torn, 1.5 * torn, clamp(0.2 + 1.2 * down, 0.0, 1.0)) * 0.6 / airLook[k].x;
+  wake *= dense * 2.2;
   float cool = exp(-max(past + 0.5 * half_, 0.0) / (1.4 * reach));
-  vec3 hot = airGlow(kelvin * mix(0.7, 1.0, clamp(facing, 0.0, 1.0)));
-  vec3 tail = airWake(kelvin * mix(0.42, 0.82, cool) * (0.85 + 0.3 * hue));
+  vec3 hot = airGlow(kelvin * mix(0.62, 1.0, square) * (1.0 - 0.25 * down));
+  vec3 tail = airWake(kelvin * mix(0.5, 0.9, cool) * (0.85 + 0.3 * hue));
   col = (hot * layer + tail * wake) / max(layer + wake, 1e-5);
   float edge = 1.0 - smoothstep(1.7, 2.3, length(across));
   return (layer + wake) * edge * airShown(kelvin) / (hullSpan[k].z * hullPos[k].w);
@@ -342,7 +351,8 @@ float struckAir(int k, Air f, Air g, vec3 way, out vec3 col) {
 vec3 hotHull(int k, vec3 lp) {
   vec4 nd = hullNormal(k, lp);
   float facing = clamp(dot(nd.xyz, airWayOf(k)), 0.0, 1.0);
-  return thermalGlow(airLook[k].z * mix(0.5, 1.0, pow(facing, 0.4))) * (1.0 - smoothstep(0.05, 0.12, abs(nd.w)));
+  // Metal is seen by its own light alone: a brighter orange than gas as hot, which shines through itself
+  return 1.3 * thermalGlow(1.3 * airLook[k].z * mix(0.5, 1.0, sqrt(facing))) * (1.0 - smoothstep(0.05, 0.12, abs(nd.w)));
 }
 
 // Where the eye's ray `V` enters and leaves the cylinder `cyl` (xyz its centre, w its half length)
@@ -453,18 +463,26 @@ vec3 ownGas(vec3 V, float dist, out float through) {
   return light;
 }
 
-// The burning air round the ship the eye is in: tongues of it over the rim of the view, the way ahead clear.
+// The burning air round the ship the eye is in: thin tongues of it streaming out over the rim of the view, the way
+// ahead clear.
 vec3 ownBurn(vec3 V) {
   vec3 way = ownAir.xyz;
   float ahead = dot(V, way);
   vec3 side = normalize(cross(way, abs(way.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
   vec2 aside = vec2(dot(V, side), dot(V, cross(way, side)));
-  float clear = ahead < 0.0 ? 1.0 : smoothstep(0.3, 0.9, length(aside));
-  vec2 round_ = aside / max(length(aside), 0.2);
-  vec4 n = noise4(vec3(round_ * 1.8, ahead * 1.6 + time * 1.7));
-  vec4 m = noise4(vec3(round_ * 4.0 + n.yz, ahead * 3.0 + time * 3.1));
-  float tongues = smoothstep(0.3, 0.85, 0.6 * n.x + 0.4 * m.x);
-  return airWake(ownAir.w * (0.62 + 0.2 * n.w)) * airShown(ownAir.w) * clear * clear * (0.12 + 0.6 * tongues);
+  float off = length(aside);
+  float clear = ahead < 0.0 ? 1.0 : smoothstep(0.45, 1.05, off);
+  vec2 round_ = aside / max(off, 0.2);
+  // How far along the hull the ray passes the air that streams by it.
+  float along = ahead / max(off, 0.25);
+  vec4 n = noise4(vec3(round_ * 2.2, along * 0.5 + time * 1.1));
+  vec4 m = noise4(vec3(round_ * 7.0 + 0.8 * n.yz, along * 0.9 + time * 2.3));
+  vec4 l = noise4(vec3(round_ * 17.0 + 1.5 * m.yz, along * 1.5 + time * 3.6));
+  float tongues = smoothstep(0.42, 0.8, 0.35 * n.x + 0.4 * m.x + 0.25 * l.x);
+  // However hot it burns, it is about as bright, and never outshines the view.
+  vec3 c = airWake(ownAir.w * (0.6 + 0.25 * m.w));
+  c *= 0.4 / max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.2);
+  return c * airShown(ownAir.w) * clear * clear * (0.03 + 0.4 * tongues);
 }
 
 void main() {
