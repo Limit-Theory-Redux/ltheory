@@ -14,10 +14,6 @@ local FleetGroupKeys      = require("Modules.Player.Managers.FleetGroupKeys")
 local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements        = require("UI.HmGui.Components.Hud.Elements.TextElements")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
-local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
-local PlayerMining = require("Modules.Player.Managers.PlayerMining")
-local PlayerManager = require("Modules.Player.Managers.PlayerManager")
-local Economy = require("Modules.Economy.Components")
 local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 require("UI.HmGui.Components.Hud.Elements.FlightElements") -- defines the speed tape and the ship panel
 
@@ -25,8 +21,7 @@ require("UI.HmGui.Components.Hud.Elements.FlightElements") -- defines the speed 
 -- LimitTheoryRedux:onInput and the PlayerController; the In_Game view reads
 -- only the HUD's own key, the quick switcher's. Its flight HUD is HUD elements
 -- (Components/Hud/HudElement), each drawing from the HUD feeds alone, which
--- HudFeeds refreshes each frame; the docking line and the docked screens come
--- from PlayerDockingSystem (the line falls back to PlayerSalvageSystem's),
+-- HudFeeds refreshes each frame; the docked screens come from PlayerDockingSystem,
 -- notices from `InGame:notice` (while docked they show in the docked screens' top strip).
 
 -- Set by LimitTheoryRedux: the player's controller (ship and camera mode), and
@@ -46,27 +41,13 @@ local NO_LINES = {}
 --- The scenario's text this frame; filled in by onUpdate, read by its component.
 local overlayLines = NO_LINES
 
---- The docking line this frame (the dock prompt, or the docking's phase; else
---- the salvage prompt near a wreck, or what the salvage laser cuts; else the
---- mining prompt), and whether the ship is docked: the docked station screens
---- replace the flight HUD.
-local dockText, docked = "", false
+--- Whether the ship is docked: the docked station screens replace the flight HUD.
+local docked = false
 
 --- A passing notice (`InGame:notice`) and how much it shows, 0 to 1.
 local noticeText, noticeAlpha = "", 0
 
--- The keys the docking line names (the Dock, Undock, Salvage and Mine bindings' keyboard keys).
-local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY = "F", "J", "V", "R"
-
-local function updateDocking()
-    -- The dock prompt or the docking, the salvage, and the mining prompt, in that order; while the
-    -- mining laser is on, the mining panel says what it does (MiningRenderSystem).
-    local ship = PlayerManager:getShip()
-    local mining = PlayerMining:status(ship, MINE_KEY)
-    local laserOn = ship and ship:get(Economy.Mining) ~= nil
-    dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
-    if dockText == "" then dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
-    if dockText == "" and not laserOn then dockText = mining end
+local function updateDocked()
     docked = PlayerDockingSystem:isDocked()
     DockedScreen.update(docked and PlayerDockingSystem:station() or nil)
 end
@@ -86,7 +67,7 @@ end
 -- the top centre, the zone at the top left, the camera label at the top, the aiming reticle
 -- (the flight's cursor, the gun pip, the target and its leads), a star's heat,
 -- the weapons' capacitor right of the reticle, the missile warning under it and
--- the weapon groups left of the radar. Each is a component of this view, shown
+-- the weapon groups left of the radar, and what the player can do now beside the reticle. Each is a component of this view, shown
 -- with the flight HUD; the HUD profile's mode sets when it shows (always, as a
 -- popup or hidden), its place and its opacity (HudProfile.keep, hud.toml).
 -- Settings > HUD picks the profile's preset, when each element shows, and the
@@ -107,11 +88,12 @@ local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible
 
 local elements = {}
 for i, id in ipairs({ "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label",
-    "aim-reticle", "heat-warning", "fleet-strip", "capacitor", "missile-warning", "weapon-groups" }) do
+    "aim-reticle", "heat-warning", "fleet-strip", "capacitor", "missile-warning", "weapon-groups",
+    "action-line" }) do
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
 local speedTape, shipPanel, travelDrive, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip,
-    capacitor, missileWarning, weaponGroups = unpack(elements)
+    capacitor, missileWarning, weaponGroups, actionLine = unpack(elements)
 -- The sensor's elements, with the flight HUD while the sensor feed is filled: the radar, the target
 -- panel and what marks contacts in your view (UIComponent.SensorHud)
 local sensorHud = UIComponent.SensorHud { scale = elementScale, visible = flightHudVisible }
@@ -235,7 +217,7 @@ function InGame:onUpdate()
     sensorHud:update(HudFeeds.sensor, dt)
     modElements:update(HudFeeds, dt, popupTime, feedDt)
     overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
-    updateDocking()
+    updateDocked()
     noticeLeft = math.max(0, noticeLeft - dt)
     noticeAlpha = math.min(1, noticeLeft / NOTICE_FADE)
     if noticeLeft == 0 then noticeText = "" end
@@ -253,7 +235,7 @@ function InGame:onViewClose(isPageClose)
 end
 
 ------------------------------------------------------------------------------
--- The scenario's text, the docking line, notices, the saving line and the
+-- The scenario's text, notices, the saving line and the
 -- pause text: screen-filling containers that place their text with alignment
 -- and padding, outlined like the HUD's text.
 
@@ -285,27 +267,6 @@ local scenarioText = UIComponent.Container {
     scale = hudScale,
     padding = { 40, 80 },
     contents = overlayTexts,
-}
-
--- The docking line, low in the middle: the dock prompt near a station, or the docking's phase; else
--- the salvage prompt near a wreck, or what the salvage laser cuts.
-local DOCK_COLOR = Color(0.51, 0.92, 1.00, 1.0) -- the autopilot line's colour
-local dockLine = UIComponent.Container {
-    visible = function() return flightHudVisible() and dockText ~= "" end,
-    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
-    layoutType = GuiLayoutType.Vertical,
-    childrenAlign = { AlignHorizontal.Center, AlignVertical.Bottom },
-    scale = hudScale,
-    padding = { 0, 150 },
-    contents = {
-        UIComponent.Text {
-            text = function() return dockText end,
-            font = "Unageo-Medium",
-            size = 24,
-            color = DOCK_COLOR,
-            outline = true,
-        },
-    },
 }
 
 -- A passing notice (a save written, a load that failed), high in the middle.
@@ -420,7 +381,7 @@ InGame:addContent(weaponGroups)
 InGame:addContent(shipPanel)
 InGame:addContent(sensorHud)
 InGame:addContent(scenarioHud)
-InGame:addContent(dockLine)
+InGame:addContent(actionLine)
 InGame:addContent(travelDrive)
 InGame:addContent(travelInfo)
 InGame:addContent(zoneLine)

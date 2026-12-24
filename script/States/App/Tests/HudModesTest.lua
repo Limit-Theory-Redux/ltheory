@@ -39,7 +39,7 @@ local LIMITED = {
     ["camera-label"] = "aaaaa", radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa",
     ["contacts-in-view"] = "phaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
     ["heat-warning"] = "ppppp", ["aim-reticle"] = "aaaaa", capacitor = "phaah", ["missile-warning"] = "aaaaa",
-    ["fleet-strip"] = "pppap", ["weapon-groups"] = "phaah",
+    ["action-line"] = "aaaaa", ["fleet-strip"] = "pppap", ["weapon-groups"] = "phaah",
 }
 local LETTERS = { a = "always", p = "popup", h = "hidden" }
 

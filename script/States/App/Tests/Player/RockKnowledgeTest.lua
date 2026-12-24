@@ -2,10 +2,10 @@
 -- the player knows no rock; that a pulse tells the likely ore and signal of the rocks round the ship and no
 -- more, the same each time; that holding the nose on a rock from near by reads it, and not before its time;
 -- that a miner's captain learns by the same calls the same of it, for its faction and not for the player;
--- that a faction keeps its best finds only; what the mining panel tells to do next at each point; and that
--- a save brings all of it back. Logs each failed check and ends with a failure exit code.
+-- that a faction keeps its best finds only; what the action line (`PlayerActions`) says at each point; and
+-- that a save brings all of it back. Logs each failed check and ends with a failure exit code.
 --
---   LTHEORY_ROCKS_SHOTS  a folder: screenshots of the marks after a pulse and of the scanned rock's card
+--   LTHEORY_ROCKS_SHOTS  a folder: screenshots of the marks after a pulse and of the scanned rock ahead
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Player/RockKnowledgeTest
 -- Design: doc/script/economy.md (Finding rocks)
@@ -20,7 +20,7 @@ local RockKnowledge = require('Modules.Economy.Managers.RockKnowledge')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local PlayerProspecting = require('Modules.Player.Managers.PlayerProspecting')
-local MiningGuide = require('Modules.Player.Managers.MiningGuide')
+local PlayerActions = require('Modules.Player.Managers.PlayerActions')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
@@ -35,7 +35,6 @@ local SETTLE_FRAMES = 120
 local STEP_S = 30
 -- The ship is held this far off a rock's surface (metres).
 local GAP_M = 500
-local KEYS = { mine = "R", pulse = "G" }
 local Level, Player = RockKnowledge.Level, RockKnowledge.Player
 
 -- Its own files (settings, saves, learned pipelines), apart from the player's.
@@ -115,8 +114,11 @@ function RockKnowledgeTest:hold(ship, away)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
-function RockKnowledgeTest:advice()
-    return MiningGuide.advise(self.playerShip, KEYS)
+---What the action line shows, and it in words for a failed check.
+---@return HudActionFeed|table, string
+function RockKnowledgeTest:shown()
+    local action = PlayerActions:current(self.playerShip) or {}
+    return action, string.format("%s, %s, %s", tostring(action.text), tostring(action.value), tostring(action.verb))
 end
 
 function RockKnowledgeTest:go(step)
@@ -173,9 +175,10 @@ function RockKnowledgeTest:checkPulse()
     self:check(count(records) > 0 and records[self.key] ~= nil, "the pulse finds the rocks round the ship (%d)",
         count(records))
     self:check(signals, "it tells their likely ore and signal, not what they hold")
-    local advice = self:advice()
-    self:check(advice.step == "FIND" and advice.text:find("scan", 1, true) ~= nil,
-        "the panel says to scan a marked rock (%s: %s)", advice.step, advice.text)
+    self:hold(self.playerShip, false)
+    local action, words = self:shown()
+    self:check(action.verb == "point at it to scan", "the action line says to scan the rock ahead (%s)", words)
+    self:hold(self.playerShip, true)
     if SHOTS then self.shot = SHOTS .. "/rocks-pulse.png" end
     self:go("scan")
 end
@@ -185,10 +188,17 @@ function RockKnowledgeTest:checkScan()
     self:check(sameReading(record, Prospecting.reading(self.rock)), "the scan reads the rock's ore, size and veins")
     self:check(record.units == self.rock:get(Economy.Quantity):getQuantity(), "and its units (%s)",
         tostring(record.units))
-    local advice = self:advice()
-    self:check(advice.step == "CUT" and advice.text:find("Mine", 1, true) ~= nil,
-        "the panel says to mine the scanned rock (%s: %s)", advice.step, advice.text)
-    self:check(MiningGuide.fillText(self.playerShip, record) ~= nil, "the card says how much of the hold it fills")
+    local action, words = self:shown()
+    self:check(action.verb == "mine" and action.key ~= nil and action.value == tostring(record.units),
+        "the action line names the scanned rock's units and the key to mine it (%s)", words)
+    -- The key's hint goes once the player knows it; the rock stays.
+    local used = PlayerActions.used
+    PlayerActions.used = { mine = PlayerActions.learnedAfter }
+    action, words = self:shown()
+    self:check(action.text ~= nil and action.key == nil and action.verb == nil,
+        "a key used %d times is no longer shown (%s)", PlayerActions.learnedAfter, words)
+    PlayerActions.used = used
+    self:check((used.prospect or 0) >= 1 and (used.scanRock or 0) >= 1, "the pulse and the scan count as learned once")
     if SHOTS then self.shot = SHOTS .. "/rocks-scan.png" end
     self:go("captain")
 end
@@ -248,6 +258,7 @@ function RockKnowledgeTest:captainsTurn()
     for key in pairs(RockKnowledge:all(faction.id)) do
         if key:find("test:", 1, true) then self.factionKey = key end
     end
+    self.savedUsed = PlayerActions.used.scanRock or 0
     self:check(self:saveGame(SLOT, { name = "RockKnowledgeTest" }), "the game starts saving")
     self:go("saving")
 end
@@ -263,6 +274,8 @@ function RockKnowledgeTest:checkLoaded()
     for _, factionRocks in pairs(RockKnowledge.factions) do
         if factionRocks[self.factionKey] then kept = count(factionRocks) end
     end
+    self:check(self.savedUsed > 0 and (PlayerActions.used.scanRock or 0) >= self.savedUsed, "the actions the player has learned (%s)",
+        tostring(PlayerActions.used.scanRock))
     self:check(kept == self.savedFaction, "and what the faction knew (%d of %d)", kept, self.savedFaction)
     self:finish()
 end
@@ -308,7 +321,7 @@ function RockKnowledgeTest:onInput(data)
             self:check(RockKnowledge:levelOf(Player, self.key) == Level.Signal, "the scan takes its time")
         end
         if RockKnowledge:levelOf(Player, self.key) == Level.Scanned then
-            self:check(self.halfway == true, "the panel could show the scan's progress")
+            self:check(self.halfway == true, "the action line could show the scan's progress")
             self:checkScan()
         end
     elseif step == "captain" then

@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Items = require("Shared.Registries.Items")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local Prospecting = require("Modules.Economy.Managers.Prospecting")
@@ -27,10 +26,6 @@ function PlayerProspecting:clear()
     self.sweepAt, self.sweepFrom, self.foundAt, self.readyAt = nil, nil, nil, 0
     ---@type ProspectFind[]
     self.found = {}
-    ---@type { itemId: integer, share: number }[]
-    self.makeup = {}
-    -- How many rocks with ore the last sweep passed (all of them, not only the marked)
-    self.rocks = 0
     self.closeScan = Prospecting.newScan()
     self.steppedAt = nil
 end
@@ -52,6 +47,7 @@ function PlayerProspecting:pulse(ship)
     local rb = bodyOf(ship)
     if not rb or self.sweepAt or now() < self.readyAt then return false end
     self.sweepAt, self.sweepFrom = now(), rb:getPos()
+    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "prospect" })
     return true
 end
 
@@ -64,18 +60,16 @@ function PlayerProspecting:update(ship)
     local dt = t - (self.steppedAt or t)
     self.steppedAt = t
     if ship and dt > 0 and Knowledge:enabled() and Prospecting.scan(self.closeScan, ship, Player, dt) then
-        local record = RockKnowledge:recordOf(Player, self.closeScan.key)
-        require("UI.HmGui.Views.Gameplay.InGame"):noticef("Scanned: %s, %d units", Items:displayName(record.itemId),
-            record.units)
+        require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "scanRock" })
     end
     if self.sweepAt and t - self.sweepAt >= cfg.sweepS then
         self:survey(self.sweepFrom)
         self.sweepAt, self.readyAt = nil, t + cfg.cooldownS
-        require("UI.HmGui.Views.Gameplay.InGame"):notice(self:makeupText(
-            string.format("Prospect: %d rocks with ore  ·  ", self.rocks), "Prospect: no ore within reach"))
+        -- Finds show as marks; without one there is nothing to see of the pulse.
+        if #self.found == 0 then require("UI.HmGui.Views.Gameplay.InGame"):notice("No ore within reach") end
     end
     if self.foundAt and t - self.foundAt > cfg.holdS then
-        self.found, self.makeup, self.foundAt, self.rocks = {}, {}, nil, 0
+        self.found, self.foundAt = {}, nil
     end
 end
 
@@ -88,24 +82,12 @@ function PlayerProspecting:known(rock, key)
     return RockKnowledge:recordOf(Player, key or RockKnowledge.keyOf(rock))
 end
 
----Marks the rocks with ore a pulse from `from` hears, the nearest first, and works out their make-up: how
----many of them are taken for each ore.
+---Marks the rocks with ore a pulse from `from` hears, the nearest first.
 ---@param from Position
 function PlayerProspecting:survey(from)
     local found = Prospecting.pulse(from, Player)
-    local rocks = #found
-    local counts, makeup = {}, {}
-    for _, find in ipairs(found) do
-        local itemId = self:known(find.rock, find.key).itemId
-        counts[itemId] = (counts[itemId] or 0) + 1
-    end
-    for itemId, n in pairs(counts) do makeup[#makeup + 1] = { itemId = itemId, share = n / rocks } end
-    table.sort(makeup, function(a, b)
-        if a.share ~= b.share then return a.share > b.share end
-        return a.itemId < b.itemId
-    end)
-    for i = rocks, Config.game.mining.prospect.most + 1, -1 do found[i] = nil end
-    self.found, self.makeup, self.foundAt, self.rocks = found, makeup, now(), rocks
+    for i = #found, Config.game.mining.prospect.most + 1, -1 do found[i] = nil end
+    self.found, self.foundAt = found, now()
 end
 
 ---How far the close scan of the rock ahead has come, 0..1, and the rock; nil when none is being scanned.
@@ -147,20 +129,6 @@ function PlayerProspecting:marks()
         if known then out[#out + 1] = { rock = rock, key = find.key, known = known, pos = rb:getPos() } end
     end
     return out
-end
-
----The finds' make-up as text, `prefix` and "Iron Ore 62% · Copper Ore 30%"; `none` without finds.
----@param prefix string
----@param none string
----@return string
-function PlayerProspecting:makeupText(prefix, none)
-    if #self.makeup == 0 then return none end
-    local parts = {}
-    for i, entry in ipairs(self.makeup) do
-        if i > 4 then break end
-        parts[i] = string.format("%s %d%%", Items:displayName(entry.itemId), math.floor(100 * entry.share + 0.5))
-    end
-    return prefix .. table.concat(parts, "  ·  ")
 end
 
 return PlayerProspecting()

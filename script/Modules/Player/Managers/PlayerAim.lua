@@ -431,7 +431,8 @@ local function aimMiningLaser(self, ship, shipBody, world, strength, cone)
         end
     end
     mining.aimDirection = dir
-    return { direction = dir, reach = reach, lasing = mining.lasing == true }
+    local lasing = mining.lasing == true
+    return { direction = dir, reach = reach, lasing = lasing, onVein = lasing and (mining.share or 0) >= cfg.onVeinShare }
 end
 
 ---The aim this frame: call each frame after the player controller has moved the cursor (PreSim).

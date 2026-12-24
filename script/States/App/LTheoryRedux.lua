@@ -565,6 +565,7 @@ function LimitTheoryRedux:endGame()
     DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()
     PlayerProspecting:clear()
+    require('Modules.Player.Managers.PlayerActions'):clear()
     RockKnowledge:clear()
     FormationSystem:clear()
     EngineExhaustSystem:clear()
@@ -1586,9 +1587,8 @@ function LimitTheoryRedux:onRender(data)
                 DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
                 local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height())
                 if x then FlightPointer:spot(x, y, w, h, "scan") end
-                -- Mining: the prospected rocks' marks, the pulse's ring and the mining panel.
-                MiningRenderSystem:drawMarks(ScreenProjection.toScreen, projector)
-                MiningRenderSystem:drawPanel(Window:width(), Window:height())
+                -- Mining: the prospected rocks' marks, the pulse's ring and, with a full hold, the ore's buyer.
+                MiningRenderSystem:drawMarks(projector)
             end
             if not self.hudHidden and not self.pauseMenuOpen and not filming then
                 MissionRenderSystem:drawCards(Window:width(), Window:height())

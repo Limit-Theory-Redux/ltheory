@@ -135,7 +135,8 @@ without mounts goes (the mining laser's stays).
   laser on and lets it go with the trigger; the mine key still turns it on and off.
 - **The HUD**: the Weapon groups element, left of the radar, numbers the groups in circles, rings the
   picked one (lit and pulsing while it fires) with its weapons' icons under it, and lights the wheel
-  beside them for a moment after a pick (`Hud/Aim/WeaponGroupsRow.lua`; the `weapons` feed, see
+  beside them for a moment after a pick. While the mining laser is on an arc round its group is its charge,
+  amber while it refills (`Hud/Aim/WeaponGroupsRow.lua`; the `weapons` feed, see
   [HUD feeds](hud-feeds.md)).
 
 ## Trading
@@ -204,6 +205,20 @@ is made when the first goods go in and is gone once it is empty and paid for. It
   goes on: the player gets at them once it lets them dock again.
 - **Saving.** The warehouse is saved with the player's entity: its goods, its station and what is owed.
 
+## The action line
+
+What the player can do now, or is doing, is one short line beside the reticle, the same for every system
+(`PlayerActions`, the HUD's Action line element): a thing and one value of it ("Iron Ore 400"), and under it one
+key in a cap with one verb ("R mine"). A key to hold has a round cap. A thin line shows how far something under
+way has come, and amber text says why it can't go on.
+
+- **Sources**: docking, salvage and mining (`PlayerDockingSystem`, `PlayerSalvageSystem`, `MiningGuide`), each
+  with `action(ship)`, which gives its `PlayerAction` or nil. One under way goes before one offered; else the
+  sources' order decides, so there is never more than one. A new system joins with `PlayerActions:addSource`
+  rather than drawing a prompt of its own.
+- **Learned keys**: once the player has done an action `learnedAfter` times (`PlayerUsed`), its key's hint goes
+  and the thing stays. The counts are saved. A way out ("call off") always shows.
+
 ## Mining
 
 The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
@@ -215,23 +230,24 @@ of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fi
 it fires again. A full hold turns it off.
 
 **Prospecting** (`PlayerProspecting`): the prospect key (G, D-pad left) sends a pulse out from the ship, a ring
-that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are
-then marked on the HUD, the nearest two dozen, for a minute and a half: each with its likely ore (now
-and then a wrong one), how strong its signal is (one to three bars) and how far it is. The share of the
-rocks taken for each ore is the field's make-up. It pulses again after a few seconds.
+that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are then marked
+on the HUD, the nearest two dozen, for a minute and a half: a diamond in the likely ore's colour (now and then a
+wrong one), bigger the stronger its signal, an outline until the rock is scanned and filled after. The marks carry
+no text: the action line tells of the one the ship points at. It pulses again after a few seconds.
 
 **The close scan** needs no key: a rock the ship points at from within 1.2 km of its surface is read in
-three seconds. A card beside it then tells its ore, units and veins, how much of the hold it fills, and
-the best buyer among the stations the player knows. What was found stays known and is saved; it is what
-the rock held then, and is read again when the ship points at it. A rock that wasn't scanned can be mined,
-without knowing what is left of it. Captains find ore by the same rules
+three seconds. What was found stays known and is saved; it is what the rock held then, and is read again when the
+ship points at it. A rock that wasn't scanned can be mined. Captains find ore by the same rules
 ([Finding rocks](economy.md#finding-rocks)). With discovery off a pulse reads the rocks as a scan does.
 
-**The mining panel** (`MiningRenderSystem`, at the bottom left over discovery's strip) shows while
-there is something to show: the loop's steps (FIND, CUT, SELL) with the one the player is in lit, and
-one line with the next thing to do (`MiningGuide`): scan a marked rock, mine the one ahead, stay on the
-vein, or where to sell. Below are the laser's charge and the hold's fill as bars, and the prospect key
-and the make-up the last pulse found.
+**What the HUD shows of it**: each fact has one place, and shows only while the player decides something by it.
+
+| What | Where |
+|---|---|
+| the next thing to do, the rock's ore and units, the hold while cutting | the [action line](#the-action-line) (`MiningGuide`) |
+| the laser's charge | an arc round its [weapon group](#weapon-groups) |
+| whether the laser is on a vein | a big dot in its ring on the reticle |
+| the finds, and with a full hold the station that pays the most for the ore | marks in the view (`MiningRenderSystem`) |
 
 **Lasers** (`Config.game.mining.lasers`): every ship has the Mk I; the Mk II and Mk III reach further,
 take more ore a second and hold a longer burn. Docked, the Loadout screen refits the ship with one

@@ -10,8 +10,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---(`MiningSystem:beginManual`). While it is on it fires along the ship's nose and takes ore from the
 ---mineable rock it meets within its reach, most where it hits a vein; the player flies the ship and
 ---aims it. Its capacitor empties as it fires and refills before it fires again. It turns off by
----itself when the hold is full. `status` is the HUD's line for it: the prompt when a rock with ore is
----ahead, else what the laser does.
+---itself when the hold is full. The HUD shows its charge round its weapon group (`PlayerWeaponGroups`),
+---where it points on the reticle, and the rest on the action line (`MiningGuide`).
 ---@class PlayerMining
 ---@overload fun(self: PlayerMining): PlayerMining class internal
 ---@overload fun(): PlayerMining class external
@@ -19,11 +19,6 @@ local PlayerMining = Class("PlayerMining", function(self) end)
 
 -- Within what angle of the nose a rock counts as ahead, for the prompt.
 local CONE_COS = math.cos(math.rad(20))
-
----Tells the player a line on the HUD.
-local function tell(format, ...)
-    require("UI.HmGui.Views.Gameplay.InGame"):noticef(format, ...)
-end
 
 ---The ship's mining laser, fitting the first model if it has none.
 ---@param ship Entity
@@ -41,7 +36,7 @@ local function oreName(itemId)
 end
 
 ---The rock with ore nearest the ship ahead of its nose, within its laser's reach of its surface; nil
----when there is none. Found once a frame (the HUD's line and the mining panel both ask).
+---when there is none. Found once a frame (the action line and the marks both ask).
 ---@param ship Entity
 ---@return Entity|nil
 function PlayerMining:rockAhead(ship)
@@ -76,15 +71,16 @@ function PlayerMining:toggle(ship)
     if not ship:get(Economy.Inventory) then ship:add(Economy.Inventory()) end
     laserOf(ship)
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
-    require("Modules.Economy.Systems.MiningSystem"):beginManual(ship, now)
+    if require("Modules.Economy.Systems.MiningSystem"):beginManual(ship, now) then
+        require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "mine" })
+    end
 end
 
----Turns the laser off, and tells what it took.
+---Turns the laser off.
 ---@param ship Entity
 function PlayerMining:finish(ship)
     if not ship:get(Economy.Mining) then return end
-    local taken = require("Modules.Economy.Systems.MiningSystem"):finish(ship)
-    if taken > 0 then tell("Mining laser off: %d units of ore taken", taken) end
+    require("Modules.Economy.Systems.MiningSystem"):finish(ship)
 end
 
 ---The ship's mining laser (the first model fitted if it has none).
@@ -120,48 +116,7 @@ end
 ---@param ship Entity|nil
 function PlayerMining:update(ship)
     local mining = ship and ship:get(Economy.Mining)
-    if mining and mining.done then
-        local taken = require("Modules.Economy.Systems.MiningSystem"):finish(ship)
-        tell("Hold full: mining laser off (%d units of ore taken)", taken)
-    end
-end
-
----The hold's fill, for the HUD's line.
----@return string
-local function holdText()
-    local _, used, capacity = PlayerManager:cargo()
-    if not used or not capacity or capacity <= 0 then return "" end
-    return string.format("  ·  hold %d%%", math.floor(100 * used / capacity + 0.5))
-end
-
----What the HUD's line shows of mining: while the laser is on, what it does (the rock's ore and what
----is left of it, whether it is on a vein, its charge, the hold); else the prompt when a rock with ore
----is ahead within reach; "" for nothing.
----@param ship Entity|nil
----@param mineKey string
----@return string
-function PlayerMining:status(ship, mineKey)
-    if not ship or not ship:get(PhysicsComponents.RigidBody) then return "" end
-    local mining = ship:get(Economy.Mining)
-    if mining and mining.manual then
-        local charge = string.format("laser %d%%", math.floor(100 * (mining.charge or 0) + 0.5))
-        if mining.recharging then
-            return string.format("Mining laser recharging  ·  %s%s  ·  %s to stop", charge, holdText(), mineKey)
-        end
-        if not mining.lasing then
-            return string.format("Mining laser on: aim at a rock with ore  ·  %s%s  ·  %s to stop", charge, holdText(), mineKey)
-        end
-        local rock = require("Core.ECS.Entity")(mining.rock)
-        local known = Registry:hasEntity(rock) and select(2, self:nameOf(rock))
-        local left = known and known.units and string.format("%d left  ·  ", known.units) or ""
-        local vein = (mining.share or 0) >= 0.9 and "on a vein" or "off the veins"
-        return string.format("Mining %s  ·  %s%s  ·  %s%s  ·  %s to stop", oreName(mining.itemId), left, vein, charge,
-            holdText(), mineKey)
-    end
-    if mining then return "" end
-    local rock = self:rockAhead(ship)
-    if not rock then return "" end
-    return string.format("%s  Mine %s", mineKey, (self:nameOf(rock)))
+    if mining and mining.done then self:finish(ship) end
 end
 
 return PlayerMining()

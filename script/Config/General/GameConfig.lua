@@ -116,8 +116,9 @@ Config.game = {
         pickConeDeg        = 25,   -- Target nearest the reticle: within this of the aim ray
         pickRangeM         = 30000,
         missile            = { lockS = 1.2, seekerConeDeg = 10 },
-        -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's.
-        mining             = { gimbalDeg = 20, coneScale = 2.5 },
+        -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's;
+        -- and the share of its rate from which the reticle shows it on a vein.
+        mining             = { gimbalDeg = 20, coneScale = 2.5, onVeinShare = 0.9 },
     },
 
     -- Physics tuning for ship-scale contacts, set by apps with ship flight.
