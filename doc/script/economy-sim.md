@@ -47,8 +47,9 @@ It also gives:
 - **the fleet:** ships by kind, first to last, and the least and most haulers;
 - **the work no ship took:** unfilled trade, as a mean over the samples, and unfilled mining at the end
   (`JobBoardSystem:unfilledValue`), which is what makes factions buy ships;
-- **mining:** the units of each ore taken from rocks an hour (`MiningSystem.mined`), what ships earned by
-  selling it, all told and each, and how many ships mine at a time;
+- **mining:** the units of each ore taken from rocks an hour (`MiningSystem.mined`), what the ships that
+  mined it got for it, all told and each (the ore sales: a Mine contract's fees are not in them), and how
+  many ships mine at a time;
 - **the factions' ship buying:** the ships wanted and bought (from outside, in a system with a shipyard),
   and why the rest weren't bought (every wanted kind at its cap, or without the credits), by kind;
 - **production time:** the producers' time running, starved of inputs, stocked with unsold output or
