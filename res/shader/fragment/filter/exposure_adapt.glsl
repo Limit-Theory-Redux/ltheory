@@ -20,7 +20,9 @@
    it makes a dark view readable, its brightest part no bright one. Only surfaces in view move the exposure off
    the tonemap's own: with few in view (the backdrop alone, or with ships and
    their explosions over it: space) it stays the tonemap's own, the black of
-   space is no dark scene and a fireball in it no bright one. Of the brightening
+   space is no dark scene and a fireball in it no bright one. Without a planet's
+   ground in view it is brightened by `liftMax` at most: a dark rock filling the view
+   would take the sky and all else in space up with it. Of the brightening
    a dark view asks for the eye manages all while the surfaces in view are as
    bright as cones see fully by (`photopicLog2`, cd/m^2 by `luminanceLog2`: a
    dusk, an overcast day, a shadowed valley), down to `darkAdaptation` of it
@@ -72,6 +74,7 @@ layout(std140) uniform Params {
     float dimLog2;        // ..and up to which it manages `darkAdaptation` and sees the night look in full
     float whiteLift;      // EV a view of white ground alone is exposed over what the meter asks for..
     float whiteHeadroom;  // ..and how far over the key (EV) it may take the highlights
+    float liftMax;        // the most EV this view is brightened by (space: little)
 };
 #group 3
 uniform sampler2D histogram;
@@ -141,6 +144,7 @@ void main() {
     float whitest = whiteLift * eye * clamp(white / max(surf, 1e-6), 0.0, 1.0);
     target = min(target + whitest, max(target, key + whiteHeadroom - light));
     target = everything > 0.0 ? smoothstep(coverageLo, coverageHi, coverage) * target : 0.0;
+    target = min(target, liftMax);
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
 
     float adapted = texelFetch(previous, ivec2(0, 0), 0).x;

@@ -9,7 +9,8 @@ local Component = require("Core.ECS.Component")
 ---@field phase DockingPhase
 ---@field order Entity|nil The navigation order that flies the ship to the approach point
 ---@field progress number 0 to 1 through the glide in or out
----@field duration number Seconds the glide takes
+---@field duration number Seconds the glide takes, `turnS` included
+---@field turnS number|nil Seconds of it, at its end, the ship turns round in its port
 ---@field from table|nil Where the glide starts: `{ right, up, forward }` in game units along the station's axes
 ---@field fromRot Quat|nil The ship's orientation, relative to the station's, where the glide starts
 ---@field evictedFor integer|nil The ship it was sent out of its port for (`DockingSystem:evictFor`)

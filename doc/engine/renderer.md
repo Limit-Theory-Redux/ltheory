@@ -381,6 +381,9 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
   goes from `coverageLo` to `coverageHi`. Space (the backdrop, the stars, glows over them, ships and their
   explosions in a small part of the view) keeps the tonemap's own exposure: the black of space is no dark scene,
   and a fireball in it no bright one.
+- In space the view is brightened by `spaceEvMax` at most: a dark rock up close would take the sky up with it, and
+  space would look different near it and far from it. A planet lifts that limit to `evMax` as its disc's radius goes
+  from `groundLo` to `groundHi` heights of the view (`groundInView`).
 - Of a brightening the eye manages all while the surfaces in view are bright enough for the cones
   (`photopicLuminance` cd/m^2 and over: a dusk, a shadowed valley), down to `darkAdaptation` of it once they are as
   dim as `dimLuminance` (a night stays darker than a day); the night look comes in only as dim. Scene luminance is
@@ -405,6 +408,7 @@ Switches: it is on (`autoExposure.enable`; the local exposure `autoExposure.loca
 Settings > Graphics > Local Exposure), and a look may set its values (`Config.render.looks`; a look switch
 exposes the next frame at once). `LTHEORY_AUTO_EXPOSURE=0` turns it off for a run, and captures (`LTHEORY_CAPTURE`)
 have it off unless `LTHEORY_AUTO_EXPOSURE=1`. `ExposureManager:setCompensation(ev)` sets a scene's bias;
+`ExposureManager:holdBrightening(share)` keeps it from brightening a view that a faint glowing body fills;
 `ExposureManager:reset()` exposes the next frame at once (a cut); a gap of half a second and several presented
 frames without the scene does the same (a single long frame does not, and one frame adapts by at most a quarter
 of a second). `RenderCoreSystem:adaptToStar` is not applied while it is on: the star's disc is a surface, and

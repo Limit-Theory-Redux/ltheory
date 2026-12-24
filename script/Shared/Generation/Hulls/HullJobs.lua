@@ -1,19 +1,24 @@
--- Hulls made on worker threads (`HullWorker.lua`): `request` sends a generator's task and returns at
--- once, `wait` hands back the hull when it has come; inside a `FrameScheduler` task the frames go on
--- while it waits, outside one it blocks. The mesh crosses as a file of its bytes in the user's files
--- (`hulls/`), read back and removed here. A task that fails is made here, on the main thread; so is
--- every task once the workers have not answered one for `TIMEOUT_S` (they are taken for broken).
+-- Hulls made on worker threads (`HullWorker.lua`): `request` sends a generator's task and returns at once, `wait`
+-- hands back the hull when it has come; inside a `FrameScheduler` task the frames go on while it waits, outside one
+-- it blocks. `generate` is both at once for whoever builds in a task, `cut` a hull cut into the pieces it breaks
+-- into (`HullCutter`), `fit` an asteroid base's fittings. Meshes cross as files of their bytes in the user's files
+-- (`hulls/`), read back and removed here (`HullTransfer`). A task that fails is made here, on the main thread; so
+-- is every task once the workers have answered nothing for `TIMEOUT_S` (they are taken for broken).
 
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local HullTransfer = require("Shared.Generation.Hulls.HullTransfer")
 
 local WORKER_NAME   = "HullWorker"
 local WORKER_SCRIPT = "script/Shared/Generation/Hulls/HullWorker.lua"
 local WORKER_COUNT  = 2
--- Seconds a hull may take on a worker before the workers are taken for broken.
+-- Seconds the workers may answer nothing, with a hull asked for, before they are taken for broken.
 local TIMEOUT_S     = 20
 
 ---@class HullJobs
-local HullJobs = {}
+local HullJobs = {
+    -- How many tasks failed on the workers, and were made here.
+    failures = 0,
+}
 
 local workerId = nil
 local broken = false
@@ -22,6 +27,8 @@ local nextFile = 0
 ---Tasks sent and not yet taken, by task id: { request, result?, err? }.
 ---@type table<integer, table>
 local pending = {}
+-- When a worker last answered.
+local answeredAt = nil
 
 ---Starts the workers once. The engine stops them at shutdown.
 local function worker()
@@ -42,24 +49,45 @@ local function scratch()
     return folder .. string.format("hull-%d.bin", nextFile)
 end
 
+---Keeps a result that has come.
+local function take(taskId, value, err)
+    answeredAt = TimeStamp.Now()
+    local job = pending[taskId]
+    if not job then return end
+    if err then job.err = err else job.result = value or {} end
+end
+
 ---Takes every result that has come.
 local function collect()
     while true do
         local taskId, value, err = TaskQueue:nextTaskResult(worker())
         if not taskId then return end
-        local job = pending[taskId]
-        if job then
-            if err then job.err = err else job.result = value or {} end
-        end
+        take(taskId, value, err)
     end
 end
 
----@param flat number[]|nil
----@return table[]
-local function points(flat)
-    local out = {}
-    for i = 1, flat and #flat or 0, 3 do out[#out + 1] = { x = flat[i], y = flat[i + 1], z = flat[i + 2] } end
+---`params` as they cross: what their metatables fall back on in them.
+local function whole(params)
+    if type(params) ~= "table" then return params end
+    local out, meta = {}, getmetatable(params)
+    for key, v in pairs(meta and type(meta.__index) == "table" and whole(meta.__index) or {}) do out[key] = v end
+    for key, v in pairs(params) do out[key] = whole(v) end
     return out
+end
+
+---@param request table What a worker is asked for (`HullWorker`)
+---@param here fun(): any The same made on this thread
+---@return integer job
+local function send(request, here)
+    if broken then
+        nextFile = nextFile + 1
+        pending[-nextFile] = { request = request, here = here, err = "the workers are broken" }
+        return -nextFile
+    end
+    local taskId = TaskQueue:sendTask(worker(), request)
+    assert(taskId, "HullJobs: the hull request was not sent")
+    pending[taskId] = { request = request, here = here, sentAt = TimeStamp.Now() }
+    return taskId
 end
 
 ---Sends the generator `id`'s hull for `seed` and `params` to be made. Not blocking.
@@ -68,16 +96,10 @@ end
 ---@param params table|nil Plain values (numbers, strings, booleans, tables of them)
 ---@return integer job To `wait` on
 function HullJobs.request(id, seed, params)
-    if broken then
-        nextFile = nextFile + 1
-        pending[-nextFile] = { request = { id = id, seed = seed, params = params }, err = "the workers are broken" }
-        return -nextFile
-    end
-    local request = { id = id, seed = seed, params = params, path = scratch() }
-    local taskId = TaskQueue:sendTask(worker(), request)
-    assert(taskId, "HullJobs: the hull request was not sent")
-    pending[taskId] = { request = request, sentAt = TimeStamp.Now() }
-    return taskId
+    return send({ id = id, seed = seed, params = HullTransfer.pack(whole(params or {}), ""), path = scratch() },
+        function()
+            return require("Modules.Constructs.Managers.Generators.HullGenerators"):generate(id, seed, params)
+        end)
 end
 
 ---Whether the job's hull has come (or failed), so `wait` would not wait.
@@ -89,14 +111,23 @@ function HullJobs.ready(job)
     return j == nil or j.result ~= nil or j.err ~= nil
 end
 
----The hull of `job` (`request`), as `HullGenerators:generate` gives it: { mesh, generator, mouth,
----slots, sockets }. Waits for it: frame by frame inside a task, blocking outside one.
+---Removes what a failed task left behind: the files it was sent and wrote.
+local function clear(path)
+    os.remove(path)
+    local i = 1
+    while os.remove(string.format("%s.%d", path, i)) do i = i + 1 end
+end
+
+---What `job` made: a hull (`request`), as `HullGenerators:generate` gives it. Waits for it: frame by frame inside a
+---task, blocking outside one.
 ---@param job integer
 ---@return table
 function HullJobs.wait(job)
     local j = assert(pending[job], "HullJobs: no such job")
     while not (j.result or j.err) do
-        if j.sentAt and j.sentAt:getElapsed() > TIMEOUT_S then
+        local quiet = j.sentAt and j.sentAt:getElapsed() or 0
+        if answeredAt then quiet = math.min(quiet, answeredAt:getElapsed()) end
+        if quiet > TIMEOUT_S then
             broken = true
             j.err = string.format("no answer in %d s; the workers are taken for broken", TIMEOUT_S)
             break
@@ -106,26 +137,68 @@ function HullJobs.wait(job)
             collect()
         else
             local taskId, value, err = TaskQueue:waitTaskResult(worker(), 50)
-            local other = taskId and pending[taskId]
-            if other then
-                if err then other.err = err else other.result = value or {} end
-            end
+            if taskId then take(taskId, value, err) end
         end
     end
     pending[job] = nil
-    local request = j.request
     if j.err then
-        Log.Warn("HullJobs: %s (seed %s) failed on the worker, made here: %s", request.id, tostring(request.seed),
-            tostring(j.err))
-        if request.path then os.remove(request.path) end
-        return require("Modules.Constructs.Managers.Generators.HullGenerators"):generate(request.id, request.seed,
-            request.params)
+        HullJobs.failures = HullJobs.failures + 1
+        local what = j.request.id or j.request.fit and "a base" or "a cut"
+        Log.Warn("HullJobs: %s (seed %s) failed on the worker, made here: %s", what,
+            tostring(j.request.seed), tostring(j.err))
+        clear(j.request.path)
+        return j.here()
     end
-    local bytes = Bytes.Load(request.path)
-    local mesh = Mesh.FromBytes(bytes)
-    os.remove(request.path)
-    local r = j.result
-    return { mesh = mesh, generator = r.generator, mouth = r.mouth, slots = points(r.slots), sockets = {} }
+    return HullTransfer.unpack(j.result.made)
+end
+
+---The generator `id`'s hull, as `HullGenerators:generate` gives it: made on a worker if the generator can be
+---(`onWorker`), while the frames go on in a task, waited for outside one; here otherwise. A hull leaves a hundred
+---megabytes of tables behind: a worker drops them before its next, where here they would lie in the game's own heap,
+---which a scene built in one go (outside a task) collects nothing of until it stands.
+---@param id string
+---@param seed integer
+---@param params table|nil
+---@return table
+function HullJobs.generate(id, seed, params)
+    local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+    local generator = HullGenerators:get(id)
+    if not (generator and generator.onWorker) then
+        return HullGenerators:generate(id, seed, params)
+    end
+    return HullJobs.wait(HullJobs.request(id, seed, params))
+end
+
+---What a worker makes of `mesh` for `request`, waited for.
+local function sendMesh(mesh, request, here)
+    request.path = scratch()
+    mesh:save(request.path)
+    return HullJobs.wait(send(request, here))
+end
+
+---The pieces `mesh` breaks into (`HullCutter.cut`, which keeps them): in a task cut on a worker while the frames go on.
+---@param mesh Mesh
+---@param count integer
+---@param seed integer
+---@return HullPiece[]
+function HullJobs.cut(mesh, count, seed)
+    local HullCutter = require("Shared.Generation.Hulls.HullCutter")
+    if HullCutter.made(mesh, count, seed) or not FrameScheduler:inTask() then
+        return HullCutter.cut(mesh, count, seed)
+    end
+    local pieces = sendMesh(mesh, { cut = count, seed = seed }, function() return HullCutter.cut(mesh, count, seed) end)
+    return HullCutter.keep(mesh, count, seed, pieces)
+end
+
+---An asteroid base's fittings on its rock (`AsteroidBaseGenerator:fit`): in a task made on a worker while the frames
+---go on, at once, here, otherwise.
+---@param rock Mesh The level its modules are placed on
+---@param base AsteroidBase What is drawn of it so far, plain values
+---@param here fun(): any The same made on this thread
+---@return any made As `here` gives it
+function HullJobs.fit(rock, base, here)
+    if not FrameScheduler:inTask() then return here() end
+    return sendMesh(rock, { fit = HullTransfer.pack(base, ""), seed = base.seed }, here)
 end
 
 return HullJobs

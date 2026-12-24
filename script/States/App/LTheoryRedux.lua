@@ -1659,6 +1659,12 @@ function LimitTheoryRedux:mapPilot()
             AutoPilotSystem:engage(self.playerShip, entity)
         end,
         engagePoint = function(pos) AutoPilotSystem:engage(self.playerShip, pos) end,
+        engagePlace = function(place) AutoPilotSystem:engagePlace(self.playerShip, place) end,
+        placeKey = function()
+            local ap = self.playerShip:get(ConstructComponents.AutoPilot)
+            local place = ap and ap:getPlace()
+            return place and place.key or nil
+        end,
         cancel = function()
             AutoPilotSystem:disengage(self.playerShip)
             GalaxyRoute:clear()

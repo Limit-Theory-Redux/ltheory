@@ -9,13 +9,16 @@ local HullRays = {}
 -- The trimeshes made, by mesh: { version, body }. Weak, so a mesh that is gone takes its trimesh with it.
 local shapes = setmetatable({}, { __mode = "k" })
 
----The trimesh of `mesh`, made now if it has none yet or the mesh changed since.
+---The trimesh of `mesh`, made now if it has none yet or the mesh changed since; an error for a mesh with no
+---triangles.
 ---@param mesh Mesh
 ---@return RigidBody
 function HullRays.of(mesh)
     local version = mesh:getVersion()
     local entry = shapes[mesh]
     if entry and entry.version == version then return entry.body end
+    -- The engine panics on a mesh with no triangles, past any pcall: raise a Lua error in its place.
+    if mesh:getIndexCount() < 3 then error("HullRays.of: a mesh with no triangles", 2) end
     local started = os.clock()
     local body = RigidBody.CreateTrimeshFromMesh(mesh)
     Log.Debug("[HullRays] a trimesh of %d triangles in %.2f ms", mesh:getIndexCount() / 3,
