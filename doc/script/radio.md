@@ -19,6 +19,8 @@ comes from a real event and from the ship or station it happened to; nothing is 
 | `engaged` | the first hit on a warship | open | 2 |
 | `retreating` | a captain breaks off a fight for the state of the hull (`Retreating`) | open | 2 |
 | `attacked` | the first hit on any other ship, or on a station | distress | 3 |
+| `raided` | a raider closes in on the ship (`RaidBegun`) | distress | 3 |
+| `robbed`, `saved` | the raid's end (`RaidEnded`): the cargo is gone, or thanks to whoever drove the raider off | distress | 4 |
 | `threat` | a hostile captain hits the player's ship | open | 3 |
 
 The player's own ship doesn't speak. A station answers its request all the same.
@@ -36,7 +38,7 @@ A busy system has far more to say than anyone can read, so the calls wait in a s
 urgent, longest waiting one is spoken first.
 
 - `perMinute` calls a minute, `burst` of them one after the other. The last one there is room for is kept for
-  priorities 2 and 3, so traffic never delays a call for help.
+  priorities 2 and up, so traffic never delays a call for help.
 - A ship speaks again after `senderS`, or at once with something more urgent.
 - A station and the ships that dock there make `stationPerMinute` calls a minute. A ship asks only while
   there is room for the answer too.
@@ -73,7 +75,7 @@ made. They aren't saved.
 `HudFeeds` hands the last few calls to the HUD as its `comms` feed ([HUD feeds](hud-feeds.md)), and the
 `comms-log` element shows them under the zone line, a line each: who speaks, in the colour of how they stand
 to the player, and the words; for a distress call how far off it was too. Settings > Interface > Radio Calls
-(`GameState.ui.hudRadio`) shows all of them, only priorities 2 and 3 ("important"), or none.
+(`GameState.ui.hudRadio`) shows all of them, only priorities 2 and up ("important"), or none.
 
 ## Tests
 

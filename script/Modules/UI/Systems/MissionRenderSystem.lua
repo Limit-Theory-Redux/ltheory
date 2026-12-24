@@ -3,6 +3,9 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ScreenProjection = require("Shared.Helpers.ScreenProjection")
 local QueryKinds = require("Shared.Query.QueryKinds")
 local MapStyle = require("Modules.Map.MapStyle")
+local NameComponent = require("Modules.Core.Components.NameComponent")
+local RaidSystem = require("Modules.Factions.Systems.RaidSystem")
+local RadioSystem = require("Modules.Comms.Systems.RadioSystem")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local MissionManager = require("Modules.Missions.Managers.MissionManager")
 local MissionHud = require("Modules.Missions.Managers.MissionHud")
@@ -30,6 +33,7 @@ local C, F = MapStyle.Color, MapStyle.Font
 local DIAMOND_HALF = 8
 local EDGE_MARGIN = 36
 local RING_SEGMENTS = 72
+local MAX_CALLS = 2
 -- Seconds a card stays, by its notice's kind, and its fades.
 local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5, charter = 5, independence = 5, levy = 3, war = 5, wanted = 6 }
 local FADE_IN, FADE_OUT = 0.25, 0.6
@@ -93,18 +97,18 @@ end
 
 ---A mark's label: its name, and its distance from the player's ship under it; right of the mark, or
 ---left of it near the window's right edge.
-local function label(x, y, text, distance, alpha)
+local function label(x, y, text, distance, alpha, color)
     local k = MapStyle.scale
     local w, gap = 320 * k, (DIAMOND_HALF + 6) * k
     local left = x + gap + w > Window:width()
     local lx, ax = left and (x - gap - w) or (x + gap), left and 1 or 0
-    MapStyle.text(text, 12, lx, y - 15 * k, w, 16 * k, C.Mission, alpha, F.Semibold, ax)
+    MapStyle.text(text, 12, lx, y - 15 * k, w, 16 * k, color, alpha, F.Semibold, ax)
     if distance then MapStyle.text(distance, 11, lx, y + 1 * k, w, 14 * k, C.Ink2, alpha, F.Number, ax) end
 end
 
 ---Draws a step's mark through `toScreen(ctx, pos)` (a pixel, or nil when it can't be shown). In the
 ---flight view `projector` puts a mark off the screen on its edge; on the map a hidden mark is left out.
----@param mark MissionMark
+---@param mark MissionMark|{ position: Position, color: Color|nil }
 ---@param text string
 ---@param toScreen fun(ctx: any, pos: Position): number|nil, number|nil
 ---@param ctx any
@@ -114,6 +118,7 @@ function MissionRenderSystem:drawMark(mark, text, toScreen, ctx, alpha, projecto
     local pos = mark.position
     if not pos then return end
     alpha = alpha or 1
+    local color = mark.color or C.Mission
     local here = playerPosition()
     local distance = here and UniverseScaleConfig:formatDistance(here:distance(pos)) or nil
     if mark.radius then dashedRing(toScreen, ctx, pos, mark.radius, 0.7 * alpha) end
@@ -122,19 +127,19 @@ function MissionRenderSystem:drawMark(mark, text, toScreen, ctx, alpha, projecto
     local k = MapStyle.scale
     if onScreen then
         local h = DIAMOND_HALF * k
-        diamond(x, y, h * 0.5, MapStyle.color(C.Mission, alpha))
-        diamondOutline(x, y, h, MapStyle.color(C.Mission, 0.9 * alpha))
-        label(x, y, mark.radius and ("Search  " .. text) or text, distance, alpha)
+        diamond(x, y, h * 0.5, MapStyle.color(color, alpha))
+        diamondOutline(x, y, h, MapStyle.color(color, 0.9 * alpha))
+        label(x, y, mark.radius and ("Search  " .. text) or text, distance, alpha, color)
     elseif projector then
         local ex, ey, angle = ScreenProjection.edgeOf(projector, pos, EDGE_MARGIN * k)
         local h = DIAMOND_HALF * k
         local cx, cy = math.cos(angle), math.sin(angle)
         -- A flag pointing out of the screen, the mark's distance beside it.
         DrawEx.SimpleTri(ex + cx * h * 1.6, ey + cy * h * 1.6, ex - cy * h, ey + cx * h, ex + cy * h, ey - cx * h,
-            MapStyle.color(C.Mission, 0.9 * alpha))
+            MapStyle.color(color, 0.9 * alpha))
         local tx = ex - cx * 30 * k - 60 * k
         local ty = ey - cy * 22 * k - 8 * k
-        MapStyle.text(distance or text, 11, tx, ty, 120 * k, 16 * k, C.Mission, alpha, F.Number, 0.5)
+        MapStyle.text(distance or text, 11, tx, ty, 120 * k, 16 * k, color, alpha, F.Number, 0.5)
     end
 end
 
@@ -146,6 +151,31 @@ function MissionRenderSystem:drawFlight(projector)
     if not (line and line.mark) then return end
     MapStyle.setWindow(projector.w, projector.h)
     self:drawMark(line.mark, line.label or "", ScreenProjection.toScreen, projector, 1, projector)
+end
+
+---Draws a mark on the ships that called for help from a raider and that the player hears (`RaidSystem`,
+---`RadioSystem`), the nearest `MAX_CALLS`, in the flight view.
+---@param projector ScreenProjector
+function MissionRenderSystem:drawCalls(projector)
+    if not next(RaidSystem.raids) then return end
+    local here, calls = playerPosition(), {}
+    if not here then return end
+    for _, raid in pairs(RaidSystem.raids) do
+        if RadioSystem:hears(raid.victim, "distress") then
+            local at = QueryKinds.positionOf(raid.victim)
+            calls[#calls + 1] = { ship = raid.victim, at = at, d = here:distance(at) }
+        end
+    end
+    table.sort(calls, function(a, b)
+        if a.d ~= b.d then return a.d < b.d end
+        return a.ship.id < b.ship.id
+    end)
+    MapStyle.setWindow(projector.w, projector.h)
+    for i = 1, math.min(#calls, MAX_CALLS) do
+        local name = calls[i].ship:get(NameComponent)
+        self:drawMark({ position = calls[i].at, color = C.Warn }, "Raid on " .. (name and name:getName() or "a ship"),
+            ScreenProjection.toScreen, projector, 1, projector)
+    end
 end
 
 ---Draws every active mission's mark through `toScreen(ctx, pos)` (the map), the tracked one brighter.

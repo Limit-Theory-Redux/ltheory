@@ -70,6 +70,8 @@ function RadioSystem:registerEvents()
     WorldEvents:subscribe("Retreating", function(e)
         self:ask { kind = "retreating", sender = e.ship, other = e.from }
     end)
+    WorldEvents:subscribe("RaidBegun", function(e) self:ask { kind = "raided", sender = e.ship, other = e.by } end)
+    WorldEvents:subscribe("RaidEnded", function(e) self:onRaidEnded(e) end)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
 end
 
@@ -145,6 +147,16 @@ function RadioSystem:onDockRequested(e)
     local ship = PlayerManager:getShip()
     if ship and ship.id == e.ship.id then return answered() end
     self:ask { kind = "dockRequest", sender = e.ship, other = e.station, station = e.station, onSpoken = answered }
+end
+
+---A ship that was saved thanks whoever did it; one that was robbed says so.
+---@param e { ship: Entity, outcome: RaidOutcome, by: Entity|nil }
+function RadioSystem:onRaidEnded(e)
+    if e.by then
+        self:ask { kind = "saved", sender = e.ship, other = e.by }
+    elseif e.outcome == "robbed" then
+        self:ask { kind = "robbed", sender = e.ship }
+    end
 end
 
 ---The first hit on a ship makes it speak: a warship of the fight, any other for help. One on the player's

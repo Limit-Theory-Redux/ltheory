@@ -98,6 +98,36 @@ A station does not defend itself this way: an attack on one makes the attacker w
 A hit costs a few table lookups; the fights are walked every `tickS`, and nothing is done per ship.
 `Factions/SelfDefenceTest` checks it in a Galaxy game.
 
+## Raids
+
+`RaidSystem` keeps the raids under way in the scene. A raid begins once the raider is within `alarmM` of its
+prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
+
+| Outcome | What happened |
+|---|---|
+| `robbed` | the raider stayed close for `raidS` and has the cargo |
+| `drivenOff` | a guard came within twice the `raidRange` of the raider, which leaves its prey alone for `pirateCooldownS` |
+| `destroyed` | the raider is gone |
+| `escaped` | the raider hasn't been near its prey for `lostS` |
+| `lost` | the prey is gone |
+
+- **The prey defends itself before a shot falls** (`SelfDefenceSystem:threaten`): it runs and calls the
+  patrols near it, as a ship under fire does. It runs on its thrusters: with a raider this close there is no time
+  to charge the travel drive. So a fighter catches a hauler, and only help in time saves the cargo.
+- **A guard** is a ship on a fighting job of a faction hostile to the raider's, or the player's ship if it is
+  armed.
+- **Who saved the ship** is the guard, or whoever hit the raider last before it was destroyed. For the player
+  it raises the standing with the ship's realm by `StandingDefs.rescueGain`, at most once in `thanksS` for the
+  same ship, and the crew remembers it (`Rescued`).
+- The ship says over the [radio](radio.md) that a raider is closing in, and how it ended. A mark in the flight
+  view shows where a ship is that called.
+
+Raids between virtual ships far from the player have no chase: the raider takes the cargo once it has stayed
+close, or a guard drives it off.
+
+`Factions/RaidTest` checks the three ends that matter: nobody comes and the cargo is lost, a patrol comes, and
+the player does.
+
 ## Threat and fighting jobs
 
 - `ThreatSystem` keeps a threat per station: it rises when a ship of the station's faction is hit
@@ -117,7 +147,7 @@ A hit costs a few table lookups; the fights are walked every `tickS`, and nothin
   - **Raid**: the nearest unarmed agent of a hostile faction out of port, a laden one first, is
     followed; staying within `raidRange` for `raidS` takes `raidShare` of its cargo into the raider's
     hold, raises the threat at the victim's stations and sends the raider off for `pirateCooldownS`.
-    A hostile patrol close by drives a raider off. The raider sells the loot at its faction's
+    See [Raids](#raids). The raider sells the loot at its faction's
     **den**, a black market by the marauders' gathering place (`SpawnerSystem`), as any trade: the
     den's fence (`FenceComponent`, `FenceSystem`) bids for each item traded on the system's markets
     at a share of its start price, out of part of its balance and up to a stock cap, and asks for

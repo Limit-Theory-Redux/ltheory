@@ -16,7 +16,7 @@ local Faction = Enums.FactionType
 
 ---@class RadioCallKind
 ---@field channel RadioChannel How far it is heard (`Config.game.radio.rangeM`)
----@field priority integer 3 danger to the player or a call for help, 2 a fight near, 1 traffic
+---@field priority integer 4 how a raid ended, 3 danger to the player or a call for help, 2 a fight near, 1 traffic
 ---@field parts (string|table)[][]
 
 ---@type table<string, RadioCallKind>
@@ -115,6 +115,51 @@ return {
                 { "Attacker is the {other}. Requesting assistance.", manner = "formal" },
                 { "Please, is anybody out there?", manner = "nervous" },
                 { "Come and get us, {other}!", manner = "brash" },
+            },
+        },
+    },
+    -- A raid: a raider closes in, and how it ended for the ship. The end is more urgent than the call, so
+    -- the same ship may tell both.
+    raided = {
+        channel = "distress", priority = 3,
+        parts = {
+            {
+                "A pirate is closing in on us!", "Pirates! They're after our cargo!", "Raider on our tail!",
+                { "The {other} is closing in on us!", weight = 2 },
+                { "This is a distress call. Raider approaching.", manner = "formal" },
+                { "Not today, {other}!", manner = "brash" },
+                { "They're coming right at us!", manner = "nervous" },
+            },
+            {
+                "Anyone in range, we need help!", "We can't outrun them!", "Requesting any armed ship nearby!",
+                { "We carry no weapons. Requesting an escort.", manner = "formal" },
+                { "Please, hurry!", manner = "nervous" },
+            },
+        },
+    },
+    saved = {
+        channel = "distress", priority = 4,
+        parts = {
+            {
+                "They're running!", "The raider is gone.", "That did it!",
+                { "Threat has withdrawn.", manner = "formal" },
+                { "That's right, run!", manner = "brash" },
+                { "Is it over? It's over.", manner = "nervous" },
+            },
+            {
+                "Thank you, {other}!", "We owe you one, {other}.", "We won't forget this, {other}.",
+                { "{other}, you have our gratitude.", manner = "formal" },
+                { "Thank you!", nameless = true }, { "We owe you one.", nameless = true },
+            },
+        },
+    },
+    robbed = {
+        channel = "distress", priority = 4,
+        parts = {
+            {
+                "They took our cargo!", "They got what they came for.", "Part of our cargo is gone!",
+                { "Cargo lost to raiders. Crew unharmed.", manner = "formal" },
+                { "I'll have their hides for this!", manner = "brash" },
             },
         },
     },

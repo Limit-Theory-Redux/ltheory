@@ -1095,6 +1095,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- The system's offences and its own ledger (the history's keeps the lasting rows)
     require('Modules.Factions.Systems.LawSystem'):clear()
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
+    require('Modules.Factions.Systems.RaidSystem'):clear()
     RadioSystem:clear()
     -- The system's hunts and the wings in it (the history's hunts go on, `HunterSystem:leave`)
     require('Modules.Factions.Systems.HunterSystem'):clear()
@@ -1526,6 +1527,9 @@ function LimitTheoryRedux:onRender(data)
                 local bottom, x, y, w, h = MissionRenderSystem:drawTracker(Window:width(), Window:height())
                 trackerBottom = bottom
                 if x then FlightPointer:spot(x, y, w, h, "missions") end
+            end
+            if self.mapMode == 0 and showHud and GameState.ui.hudRadio ~= "off" then
+                MissionRenderSystem:drawCalls(ScreenProjection.active(flightProjector))
             end
             -- The player's assets, under the tracker.
             if self.mapMode == 0 and showHud then
