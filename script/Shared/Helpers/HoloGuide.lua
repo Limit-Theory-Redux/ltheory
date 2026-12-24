@@ -1,9 +1,11 @@
 local Pipelines = require("Render.Pipelines")
+local Languages = require("Config.Gen.Rulesets.Hulls.HullLanguages")
 
 ---The holographic guides of approaches (effect/gate_guide.glsl): meshes of glowing ribbons, built in
 ---units of a guide's radius along its axis (+z, the way in runs toward z = 0), and drawn additively in
 ---a frame of the world. A gate's approach (`GateGuideSystem`) and a station's large berths
----(`BerthGuideSystem`) are drawn with it.
+---(`BerthGuideSystem`) are drawn with it, framed in the shapes of whoever built them (`HullLanguages`
+---`guide`), never narrower than the lane.
 ---@class HoloGuide
 local HoloGuide = {}
 
@@ -40,6 +42,43 @@ function HoloGuide.ring(mesh, z, r, w, k)
         pts[#pts + 1] = { math.cos(a) * r, math.sin(a) * r, z }
     end
     HoloGuide.ribbon(mesh, pts, w, k, alongZ)
+end
+
+---How far out a form's frame stands at angle `a` round the axis, in the lane's radius (1 or more).
+---@param form string|nil The builder's form (`HullStyleDefs`); a plain circle without one
+---@param a number
+---@return number
+function HoloGuide.reach(form, a)
+    local guide = form and Languages[form] and Languages[form].guide
+    if not guide then return 1 end
+    if guide.lobes then return 1 + guide.high * (0.5 + 0.5 * math.cos(a * guide.lobes)) end
+    local side = math.pi * 2 / guide.sides
+    return math.min(1 / math.cos(a % side - side / 2), guide.cut or math.huge)
+end
+
+---Adds a form's frame round the axis at `z` about a lane of radius `r`, `w` wide along the axis, strength `k`:
+---a ring in the shape its builder gives things, with its gaps and its twin.
+---@param mesh Mesh
+---@param form string|nil A plain ring without one
+function HoloGuide.frame(mesh, form, z, r, w, k)
+    local guide = form and Languages[form] and Languages[form].guide
+    if not guide then return HoloGuide.ring(mesh, z, r, w, k) end
+    local sides = guide.sides or 1
+    local side, gap = math.pi * 2 / sides, guide.gap or 0
+    -- Each stroke from one gap to the next: gaps at the sides' middles leave the corners, and the other way.
+    local from = guide.at == "middle" and 0.5 or 0
+    local steps = guide.sides and math.ceil(48 / sides) or 96
+    for i = 0, sides - 1 do
+        for twin = 0, guide.twin and 1 or 0 do
+            local pts = {}
+            for j = 0, steps do
+                local a = (i + from + gap / 2 + (1 - gap) * j / steps) * side
+                local at = r * (HoloGuide.reach(form, a) + twin * (guide.twin or 0))
+                pts[#pts + 1] = { math.cos(a) * at, math.sin(a) * at, z }
+            end
+            HoloGuide.ribbon(mesh, pts, twin == 1 and w * 0.4 or w, twin == 1 and k * 0.6 or k, alongZ)
+        end
+    end
 end
 
 ---Adds a rail at angle `a` round the axis, from `z0` to `z1`, at the radius `radiusAt(z)` gives, `w`

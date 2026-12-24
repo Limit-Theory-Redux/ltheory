@@ -14,6 +14,7 @@
 --   * a glide at an ordinary station's port is the one it was (its legs, sampled, against a copy of
 --     them as they stood before cave docking).
 -- Ends with "<n> checks passed, <m> failed"; a wait that never ends is a failure.
+-- LTHEORY_CAVE_BASES=<n,n,…> takes only these of its bases (1 to 5), so the test can run in parts.
 -- LTHEORY_CAVE_SHOTS=<dir> saves a sequence of shots of one ship docking and leaving (a camera looking
 -- down the cave's mouth, one on its berth) into <dir>.
 
@@ -377,7 +378,12 @@ function CaveDockingTest:onInit()
 
     self:checkStationGlides()
     local started = os.clock()
-    for i, spec in ipairs(BASES) do
+    local only
+    for n in (os.getenv("LTHEORY_CAVE_BASES") or ""):gmatch("%d+") do
+        only = only or {}
+        only[#only + 1] = BASES[tonumber(n)]
+    end
+    for i, spec in ipairs(only or BASES) do
         local site = self:buildBase(i, spec)
         if site then self.sites[#self.sites + 1] = site end
     end

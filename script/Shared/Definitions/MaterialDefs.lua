@@ -111,7 +111,8 @@ MaterialType {
     -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull. drawUser[2]: x its
     -- age (0..1), y its upkeep (0..1), z where its patches and chips lie, w 1 for a turret (its
     -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`). drawUser[3]: the colour its emitters
-    -- glow in, w its brightness (a laser turret's), 0 for none (`HullMaterials.emitterOf`).
+    -- glow in, w its brightness (a laser turret's), 0 for none (`HullMaterials.emitterOf`). drawUser[4]:
+    -- x how hard its drives burn, y how hot their bells are (0..1; `HullMaterials.drivesOf`).
     perDraw  = function(entity, user)
         ---@cast entity Entity
         if not Salvage then
@@ -132,6 +133,7 @@ MaterialType {
         end
         user[2].x, user[2].y, user[2].z, user[2].w = HullMaterials.wearOf(entity)
         user[3].x, user[3].y, user[3].z, user[3].w = HullMaterials.emitterOf(entity)
+        user[4].x, user[4].y = HullMaterials.drivesOf(entity, SimClock:now())
     end,
 }
 
@@ -210,8 +212,8 @@ MaterialType {
 
 ---@class Materials
 ---@field Star MaterialType
--- Per instance: the star's look (`PlanetMaterials.star`: its black body's colour, glow, granules,
--- spots, activity, limb darkening, style).
+-- Per instance: the star's look (`PlanetMaterials.star`: its temperature, convection cells, spots, limb
+-- darkening, shape, style).
 MaterialType {
     name     = "Star",
     shader   = { "wvp", "material/star" },
@@ -224,8 +226,8 @@ MaterialType {
 
 ---@class Materials
 ---@field StarCorona MaterialType
--- Per instance: the star's colour, its corona, beams, flares, wind and disc, and the shell's size
--- (`PlanetMaterials.star`); drawn on a shell round the star, added to what is behind it.
+-- Per instance: the star's colour and temperature, its corona, prominences and outer layers, and the
+-- shell's size (`PlanetMaterials.star`); drawn on a shell round the star, added to what is behind it.
 MaterialType {
     name     = "StarCorona",
     shader   = { "wvp", "material/starcorona" },
@@ -237,8 +239,27 @@ MaterialType {
 }
 
 ---@class Materials
+---@field StarGas MaterialType
+-- Per instance: what kind of gas, its volume, its star's look and the shell's size
+-- (`PlanetMaterials.starGas`); drawn on a shell round the star over what is behind it.
+MaterialType {
+    name     = "StarGas",
+    shader   = { "wvp", "material/stargas" },
+    state    = { blend = BlendMode.Alpha },
+    textures = {
+        gasVolume = { sampler = Samplers.LinearMipClamp }, -- PlanetMaterials.starGas sets them
+        fogNoise  = { sampler = Samplers.LinearMipRepeat },
+    },
+    -- drawUser[0].x: time, .y: how finely it is marched (0..1, by the volumetric quality)
+    perDraw  = function(_, user)
+        user[0].x = Engine:getTime()
+        user[0].y = Math.Clamp(((GameState.render.volumeQuality or 3) - 1) / 2, 0, 1)
+    end,
+}
+
+---@class Materials
 ---@field BlackHole MaterialType
--- Per instance: its disc's colour, brightness and tilt and the shell's size (`PlanetMaterials.star`);
+-- Per instance: its disc's temperature, brightness and tilt and the shell's size (`PlanetMaterials.star`);
 -- its horizon, disc and the sky bent round it, drawn on a shell round it over what is behind it.
 MaterialType {
     name     = "BlackHole",

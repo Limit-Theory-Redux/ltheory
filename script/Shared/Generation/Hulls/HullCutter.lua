@@ -63,19 +63,29 @@ local function read(mesh)
     return { px = px, py = py, pz = pz, nx = nx, ny = ny, nz = nz, u = u, w = w }, indices
 end
 
+---The pieces `cut` has made of `mesh` with this count and seed; nil if it hasn't.
+---@return HullPiece[]|nil
+function HullCutter.made(mesh, count, seed)
+    return cache[mesh] and cache[mesh][count .. ":" .. seed]
+end
+
+---Keeps pieces cut elsewhere (a worker's, `HullJobs.cut`) as `cut`'s own of `mesh`.
+---@param pieces HullPiece[]
+---@return HullPiece[] pieces
+function HullCutter.keep(mesh, count, seed, pieces)
+    cache[mesh] = cache[mesh] or {}
+    cache[mesh][count .. ":" .. seed] = pieces
+    return pieces
+end
+
 ---The hull's pieces (the largest first).
 ---@param mesh Mesh A hull (radius about 1)
 ---@param count integer Pieces wanted (fewer for a hull of few triangles)
 ---@param seed integer
 ---@return HullPiece[]
 function HullCutter.cut(mesh, count, seed)
-    local byMesh = cache[mesh]
-    if not byMesh then
-        byMesh = {}
-        cache[mesh] = byMesh
-    end
-    local cacheKey = count .. ":" .. seed
-    if byMesh[cacheKey] then return byMesh[cacheKey] end
+    local made, asked = HullCutter.made(mesh, count, seed), count
+    if made then return made end
 
     local v, indices = read(mesh)
     local px, py, pz = v.px, v.py, v.pz
@@ -109,11 +119,19 @@ function HullCutter.cut(mesh, count, seed)
         sx[s], sy[s], sz[s] = cx[best], cy[best], cz[best]
     end
 
-    -- Each triangle to its nearest seed; who owns each directed edge (by position).
+    -- Each triangle to its nearest seed; who owns each directed edge (by position: every point a number of its own,
+    -- an edge the two of them in one).
     local cellOf, owner = {}, {}
-    local keys = {}
+    local keys, numbers, points, whole = {}, {}, 0, #px + 1
     for i = 1, #px do
-        keys[i] = key(px[i], py[i], pz[i])
+        local at = key(px[i], py[i], pz[i])
+        local number = numbers[at]
+        if not number then
+            points = points + 1
+            number = points
+            numbers[at] = number
+        end
+        keys[i] = number
         if i % 4096 == 0 then checkpoint() end
     end
     for t = 1, triCount do
@@ -126,9 +144,9 @@ function HullCutter.cut(mesh, count, seed)
         end
         cellOf[t] = best
         local a, b, c = indices[t * 3 - 2], indices[t * 3 - 1], indices[t * 3]
-        owner[keys[a] .. "|" .. keys[b]] = best
-        owner[keys[b] .. "|" .. keys[c]] = best
-        owner[keys[c] .. "|" .. keys[a]] = best
+        owner[keys[a] * whole + keys[b]] = best
+        owner[keys[b] * whole + keys[c]] = best
+        owner[keys[c] * whole + keys[a]] = best
     end
 
     -- Each cell's triangles, its torn edges (whose other side is another cell's), and its middle.
@@ -142,7 +160,7 @@ function HullCutter.cut(mesh, count, seed)
         local tri = { indices[t * 3 - 2], indices[t * 3 - 1], indices[t * 3] }
         for e = 1, 3 do
             local a, b = tri[e], tri[e % 3 + 1]
-            local other = owner[keys[b] .. "|" .. keys[a]]
+            local other = owner[keys[b] * whole + keys[a]]
             if other and other ~= cellOf[t] then cell.torn[#cell.torn + 1] = { a, b } end
         end
     end
@@ -206,8 +224,7 @@ function HullCutter.cut(mesh, count, seed)
         end
     end
     table.sort(pieces, function(a, b) return a.tris > b.tris end)
-    byMesh[cacheKey] = pieces
-    return pieces
+    return HullCutter.keep(mesh, asked, seed, pieces)
 end
 
 return HullCutter
