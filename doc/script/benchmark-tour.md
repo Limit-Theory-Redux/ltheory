@@ -83,8 +83,8 @@ goes to the log. For each leg it gives:
 - the GPU's heaviest render passes (the passes of one label summed), each with its time a frame
   and its share of the GPU's frame;
 - its hitches (from the hitch recorder, `HitchRecorder`) and what caused them: the system or
-  marked section that took most of the frame, or else the part of the frame that did (the wait for
-  the render thread, the time outside the event loop);
+  marked section that took most of the frame, or else the part of the frame that did (all systems at
+  once, the wait for the render thread, the time outside the event loop);
 - the memory at its start and end, after a full collection: the process's (what a task manager
   shows), the Lua heap's, the entity count and the renderer's textures and meshes;
 - the world at its end: ships (and how many are virtual), stations, wrecks, debris, asteroids
