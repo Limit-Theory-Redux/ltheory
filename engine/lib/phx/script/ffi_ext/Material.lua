@@ -14,7 +14,7 @@ ffi.cdef [[
 function onDef_Material(t, mt)
     t.Create = function(shader, blend, cull, depthTest, depthWrite)
         local _instance = libphx.Material_Create(Renderer, shader, blend, cull, depthTest, depthWrite)
-        return Core.ManagedObject(_instance, libphx.Material_Free)
+        return (Core.ManagedObject(_instance, libphx.Material_Free))
     end
 end
 
@@ -28,12 +28,12 @@ function onDef_Material_t(t, mt)
     --- The shader was hot reloaded: adopt its layout (see `Material:refresh`).
     --- Returns the report line; `params()` moved, and `commit()` must follow.
     index.refreshShader = function(self)
-        return libphx.Material_RefreshShader(self, Renderer)
+        return (libphx.Material_RefreshShader(self, Renderer))
     end
 
     --- Raw pointer to the parameter block; cast it to the type of
     --- `shader:blockType('MaterialParams')`.
     index.paramsPointer = function(self)
-        return libphx.Material_Params(self)
+        return (libphx.Material_Params(self))
     end
 end

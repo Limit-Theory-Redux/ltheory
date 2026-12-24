@@ -44,7 +44,7 @@ function Loader.defineType()
         TextStyle = {
             Create                 = function()
                 local _instance = libphx.TextStyle_Create()
-                return Core.ManagedObject(_instance, libphx.TextStyle_Free)
+                return (Core.ManagedObject(_instance, libphx.TextStyle_Free))
             end,
         }
 

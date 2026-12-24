@@ -32,7 +32,7 @@
 // Per-draw values of the group-2 draw block (see MaterialDefs.lua).
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
 #define rPlanet (drawScale.x)     // the body's scale
-#define rAtmo (rPlanet * atmoScale) // follows the body's scale when it changes
+#define rAtmo (rPlanet * airTopSeen(atmoScale, length(eye - origin) / rPlanet)) // follows the body's scale
 #define time (drawUser[0].x)      // cloud motion time
 // A terrain patch (vertex/terrain) rather than the far body's sphere: its mesh holds the relief down to its
 // vertices' spacing (drawUser[2].y, radians), at drawUser[5].x planet radii per unit of height.
@@ -227,6 +227,7 @@ void main() {
     float damp = 0.0;                 // how damp a river keeps the ground beside it, 0..1
     float iceShine = 0.0;             // how much of it is ice no snow hides, which mirrors the sky
     float playa = 0.0;                // how much of it is the salt and clay of a dried lake
+    float even = 0.0;                 // how much of its finer relief lies buried under a valley's sediment
     Woods woods = kNoWoods;           // the trees and shrubs on it
     vec2 treesNear = vec2(0.0);       // the shares of them drawn as such
     PlanetPoint pp = planetPoint(n0); // the point, precisely on the terrain's mesh (below)
@@ -294,7 +295,7 @@ void main() {
 #ifdef PLANET_RIVERS
             // Where the map holds none itself, a texel or two off it may: a river bends out of the map's texels.
             if (terrainMesh && (map.w != 0.0 || textureLod(surface, n0, 2.0).w != 0.0)) {
-                ChannelRiver river = planetRiver(pp);
+                ChannelRiver river = planetRiver(pp, even);
                 sea = max(sea, channelCover(river.outside, river.wide, foot));
                 // Its bed's edge wanders and breaks up in bars, bare in the middle and grown over by its rim.
                 float bars = 150.0 / terrainRadiusM;
@@ -322,8 +323,9 @@ void main() {
             grad = vec2(0.0);
             k = terrainRelief * share / kPlanetTerrainRelief;
             if (h > 0.495 && foot < terrainSpacing) {
+                // (As even as the mesh on a valley's floor and a dried lake: gen/terrain_patch.)
                 vec3 g = planetDetailBandDAt(pp, h, foot, terrainSpacing, ps, false).yzw;
-                grad = vec2(dot(g, t1), dot(g, t2));
+                grad = (1.0 - max(even, playa)) * vec2(dot(g, t1), dot(g, t2));
             }
         } else {
             // Close up, where a texel of the map spans several pixels, the height function's detail

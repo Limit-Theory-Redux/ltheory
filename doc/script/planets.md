@@ -290,6 +290,8 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   valley is carved under a lake: a river's lays its floor out just over the water by the shore, its even floor giving
   way to the ground's own relief, which holds the lake's bays and islands, and the river narrows away there. Where a
   closed lake dries, the ground just above its water flattens into a pale playa.
+- **Bumps finer than the mesh.** The pixel adds the ground's relief that a patch's vertices are too far apart for. A
+  valley's even floor (`channelEven`) and a playa bury that part too, so patches of every spacing look alike there.
 - **Rivers.** A river is as wide as its discharge makes it, 7.2 m times its square root in cubic metres a second
   (Andreadis et al. 2013's bankfull width), at most a tenth of its valley. It meanders within its valley's floor
   (`channelMeander`): a round bend every thirteen of its widths, turning on two widths at its tightest, and long
@@ -623,7 +625,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
   atmosphere shell (`material/atmosphere`) draws the same air round the limb.
   - Its height is real: it thins over its scale height, RT / Mg, from its temperature, its gravity and what it
     is made of (`airMass`; `PlanetLook.setAir`). An Earth's is about 8 km, so far hills fade into it within
-    tens of kilometres, and from orbit it is a thin line. A cold, light air on a small moon stands high.
+    tens of kilometres. A cold, light air on a small moon stands high.
+  - From space that would be a line a pixel or two wide, as on photos of the Earth, so there its height is drawn 4
+    times as great (`airTopSeen`): it grows from 0.02 radii over the ground to 0.45, its optical depth the same.
   - `air` and `haze` set its optical depth straight up, whatever its height, so a world's disc from orbit does not
     depend on it. Haze lies lower than the air. Its depth goes by the square of `haze`: clean air's 0.004 at 0, a
     clear world's 0.02 at 0.2, a dusty desert's 0.1 to 0.3 at 0.5 to 0.9. Thick haze spreads the star's glow wider,
