@@ -117,20 +117,34 @@ uniform sampler3D stormGas;       // fragment/gen/storm
 #include fog
 #include field_band
 
+// Which of them the pixel's ray meets (mediaSpan sets it): a bit each for the clouds (or the
+// storms), the fifth for any blob. The march reads no other.
+int met;
+const int MET_BLOB = 16;
+
+// `span` widened by `part`, where the ray is inside one of them, marking it as `bit` if it is.
+vec2 withPart(vec2 span, vec2 part, int bit) {
+  if (part.y <= part.x) return span;
+  met |= bit;
+  return vec2(min(span.x, part.x), max(span.y, part.y));
+}
+
 // Where the ray from the eye along V is inside the storms' boxes (`storm`), else inside the
 // clouds' and the blobs: (enter, leave), enter > leave where it misses them all.
 vec2 mediaSpan(vec3 V, bool storm) {
-  vec2 span = vec2(1e30, -1e30);
+  const vec2 none = vec2(1e30, -1e30);
+  vec2 span = none;
+  met = 0;
   for (int k = 0; k < 4; k++) {
     if (!storm || k >= stormCount) break;
     vec3 d = vec3(dot(V, stormX[k].xyz), dot(V, stormY[k].xyz), dot(V, stormZ[k].xyz));
-    span = withBox(span, stormLocal(k, vec3(0.0)), d, vec3(stormX[k].w, stormY[k].w, stormZ[k].w), stormPos[k].w);
+    span = withPart(span, withBox(none, stormLocal(k, vec3(0.0)), d, vec3(stormX[k].w, stormY[k].w, stormZ[k].w), stormPos[k].w), 1 << k);
   }
   if (storm) return span;
   for (int k = 0; k < 4; k++) {
     if (k >= dustCount) break;
     vec3 d = vec3(dot(V, dustX[k].xyz), dot(V, dustY[k].xyz), dot(V, dustZ[k].xyz));
-    span = withBox(span, dustLocal(k, vec3(0.0)), d, vec3(dustX[k].w, dustY[k].w, dustZ[k].w), dustPos[k].w);
+    span = withPart(span, withBox(none, dustLocal(k, vec3(0.0)), d, vec3(dustX[k].w, dustY[k].w, dustZ[k].w), dustPos[k].w), 1 << k);
   }
   for (int i = 0; i < 16; i++) {
     if (i >= blobCount) break;
@@ -142,7 +156,7 @@ vec2 mediaSpan(vec3 V, bool storm) {
     float disc = b * b - a * c;
     if (disc <= 0.0) continue;
     float s = sqrt(disc);
-    span = vec2(min(span.x, (-b - s) / a), max(span.y, (-b + s) / a));
+    span = withPart(span, vec2(-b - s, -b + s) / a, MET_BLOB);
   }
   return span;
 }
@@ -168,9 +182,10 @@ vec2 spanStep(int k, int n, float len, float jitter, bool fromEye) {
    empty one, so nothing is skipped outright), and near the eye more, as a pixel there
    covers more of the cloud. Each step's length is what it stands for, so the march adds
    up as an even one would. */
-const int GUIDE = 16;
-float guideEnd[GUIDE + 1];   // where each piece ends, from the span's start
-float guideCdf[GUIDE + 1];   // the steps' share up to the end of each piece (0..1)
+const int GUIDE = 16;        // at most: a march of few steps cuts it into fewer
+int guidePieces;
+float guideCdf[GUIDE + 1];   // the steps' share up to the end of each piece (the last one's: all of them)
+int guideAt;                 // the piece the last step fell in
 
 // How much they (the storms, else the clouds and blobs) hold at camera-relative p, over `across`:
 // their extinction, about (the blobs' without their noise, the clouds' at a coarse level, the
@@ -179,29 +194,33 @@ float mediaEnvelope(vec3 p, float across, bool storm) {
   float e = 0.0;
   for (int k = 0; k < 4; k++) {
     if (!storm || k >= stormCount) break;
+    if ((met & (1 << k)) == 0) continue;
     vec2 gas = stormBaked(k, stormLocal(k, p), across / stormPos[k].w);
     e += stormSigma(k, gas.x * (0.5 + 0.5 * min(gas.x, 4.0)) + gas.y);
   }
   if (storm) return e;
-  if (blobCount > 0) e = spaceFogDensity * nebulaEnvelope(p);
+  if ((met & MET_BLOB) != 0) e = spaceFogDensity * nebulaEnvelope(p);
   for (int k = 0; k < 4; k++) {
     if (k >= dustCount) break;
+    if ((met & (1 << k)) == 0) continue;
     e += dustBaked(k, dustLocal(k, p), across / dustPos[k].w) * dustDepth(k) / dustPos[k].w;
   }
   return e;
 }
 
-// Reads the envelope along the span from t0, `len` long, and sets the pieces' shares.
-void guideSteps(vec3 V, float t0, float len, bool fromEye, bool storm) {
-  guideEnd[0] = 0.0;
+// Reads the envelope along the span from t0, `len` long, and sets the pieces' shares. False where
+// they hold next to nothing along it (a ray through a box's corner), and there is nothing to march.
+bool guideSteps(vec3 V, float t0, float len, int n, bool fromEye, bool storm) {
+  guidePieces = clamp(2 * n, 8, GUIDE);
   guideCdf[0] = 0.0;
+  guideAt = 0;
   float total = 0.0;
   float w[GUIDE];
   float most = 0.0;
   float through = 1.0;   // how much of a piece's light reaches the eye
   for (int i = 0; i < GUIDE; i++) {
-    vec2 st = spanStep(i, GUIDE, len, 0.5, fromEye);
-    guideEnd[i + 1] = spanStep(i + 1, GUIDE, len, 0.0, fromEye).x;
+    if (i >= guidePieces) break;
+    vec2 st = spanStep(i, guidePieces, len, 0.5, fromEye);
     float e = mediaEnvelope(V * (t0 + st.x), st.y, storm);
     // Near the eye a piece spans more pixels: its steps count for more there
     float near = fromEye ? 1.0 / (1.0 + 4.0 * st.x / len) : 1.0;
@@ -210,25 +229,28 @@ void guideSteps(vec3 V, float t0, float len, bool fromEye, bool storm) {
     through *= a;
     most = max(most, w[i]);
   }
+  if (most < 1e-5) return false;
   // An empty piece keeps a twentieth of the fullest one's
   float floorShare = 0.05 * most;
   for (int i = 0; i < GUIDE; i++) {
+    if (i >= guidePieces) break;
     total += w[i] + floorShare;
     guideCdf[i + 1] = total;
   }
-  for (int i = 1; i <= GUIDE; i++) guideCdf[i] /= max(total, 1e-30);
+  return true;
 }
 
-// Step k of n placed by guideSteps, `jitter` (0..1) along it: its distance from the
-// span's start and the length it stands for.
-vec2 guidedStep(int k, int n, float jitter) {
+// Step k of n placed by guideSteps in the same span, `jitter` (0..1) along it: its distance from
+// the span's start and the length it stands for. Asked for in turn, each no nearer than the last.
+vec2 guidedStep(int k, int n, float len, float jitter, bool fromEye) {
+  float all = guideCdf[guidePieces];
   float u = (float(k) + jitter) / float(n);
-  int j = 0;
-  for (int i = 0; i < GUIDE - 1; i++) {
-    if (guideCdf[i + 1] <= u) j = i + 1;
+  for (int i = 0; i < GUIDE; i++) {
+    if (guideAt >= guidePieces - 1 || guideCdf[guideAt + 1] > u * all) break;
+    guideAt++;
   }
-  float c0 = guideCdf[j], c1 = guideCdf[j + 1];
-  float a = guideEnd[j], b = guideEnd[j + 1];
+  float c0 = guideCdf[guideAt] / all, c1 = guideCdf[guideAt + 1] / all;
+  float a = spanStep(guideAt, guidePieces, len, 0.0, fromEye).x, b = spanStep(guideAt + 1, guidePieces, len, 0.0, fromEye).x;
   float share = max(c1 - c0, 1e-6);
   float t = a + (b - a) * clamp((u - c0) / share, 0.0, 1.0);
   // The piece's length over the steps it gets
@@ -287,29 +309,34 @@ void main() {
     float t0 = max(span.x, steps > 0 ? 0.0 : fogGridFar);
     float t1 = backdrop ? span.y : min(span.y, depth);
     int n = min(steps + (storm || steps == 0 ? MORE_STEPS : 0), MAX_STEPS);
-    if (t1 > t0) {
-      bool fromEye = t0 <= 0.0;
-      guideSteps(V, t0, t1 - t0, fromEye, storm);
+    // A storm behind the haze shows as faintly as the haze lets it, and so does the grain of a
+    // march of few steps: fewer do for it
+    if (storm) n = max(int(ceil(float(n) * sqrt(stormThroughHaze(t0)))), min(n, 4));
+    bool fromEye = t0 <= 0.0;
+    if (t1 > t0 && guideSteps(V, t0, t1 - t0, n, fromEye, storm)) {
       vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
       vec3 skyLight = spaceFogColor(V);
       vec3 Sf = vec3(0.0), Sc = vec3(0.0), Tf = vec3(1.0);
       float Tc = 1.0;
       for (int k = 0; k < MAX_STEPS; k++) {
         if (k >= n || max(Tf.r, Tc) < 0.01) break;
-        vec2 st = guidedStep(k, n, jitter);
+        vec2 st = guidedStep(k, n, t1 - t0, jitter, fromEye);
         float t = t0 + st.x, dt = st.y;
         vec3 p = V * t;
         // The same point twice: at the pixel's size and at the froxel's, under the same
-        // shade toward the star
+        // shade toward the star. Past its far end the grid holds nothing: all of it is
+        // this march's, and the froxel's look is left out
+        bool past = t > fogGridFar;
         vec3 lf = vec3(0.0), lc = vec3(0.0), sf = vec3(0.0);
         float sc = 0.0;
         float vis = -1.0;
         for (int c = 0; c < 4; c++) {
           if (storm || c >= dustCount) break;
+          if ((met & (1 << c)) == 0) continue;
           float unit = dustPos[c].w;
           vec3 u = dustLocal(c, p);
           float base = dustBaked(c, u, t * pixel / unit);
-          float coarse = dustBaked(c, u, t * froxel / unit);
+          float coarse = past ? 0.0 : dustBaked(c, u, t * froxel / unit);
           if (max(base, coarse) <= 1e-4) continue;
           if (vis < 0.0) vis = bodyShadow(p);
           float fine = base * dustFine(c, u, t * pixel / unit);
@@ -323,23 +350,25 @@ void main() {
         }
         for (int c = 0; c < 4; c++) {
           if (!storm || c >= stormCount) break;
+          if ((met & (1 << c)) == 0) continue;
           float unit = stormPos[c].w;
           vec3 u = stormLocal(c, p);
           vec2 base = stormBaked(c, u, t * pixel / unit);
-          vec2 coarse = stormBaked(c, u, t * froxel / unit);
+          vec2 coarse = past ? vec2(0.0) : stormBaked(c, u, t * froxel / unit);
           if (max(base.x + base.y, coarse.x + coarse.y) <= 1e-4) continue;
           if (vis < 0.0) vis = bodyShadow(p);
           float fine = base.x * stormFine(c, u, t * pixel / unit);
           float shade = stormShade(c, u), flash = stormFlash(c, p), veil = stormThroughHaze(t);
           lf += veil * stormGlow(c, fine, base.y, shade, flash, V, lightColor * vis);
           sf += stormSigma(c, fine) * stormStops;
+          if (past) continue;
           lc += veil * stormGlow(c, coarse.x, coarse.y, shade, flash, V, lightColor * vis);
           sc += stormSigma(c, coarse.x);
         }
         float env, tSun;
         vec4 deep;
         vec3 hot;
-        if (!storm && blobCount > 0 && nebulaBlobs(p, env, tSun, deep, hot)) {
+        if (!storm && (met & MET_BLOB) != 0 && nebulaBlobs(p, env, tSun, deep, hot)) {
           if (vis < 0.0) vis = bodyShadow(p);
           float probe = nebulaGas(p + lightDir * nebulaDetail.w * 0.6, env, t * froxel).x;
           vec3 l;
@@ -347,17 +376,13 @@ void main() {
           nebulaShade(V, nebulaGas(p, env, t * pixel), probe, tSun, vis, deep, hot, l, s);
           lf += l;
           sf += vec3(s);
-          nebulaShade(V, nebulaGas(p, env, t * froxel), probe, tSun, vis, deep, hot, l, s);
-          lc += l;
-          sc += s;
+          if (!past) {
+            nebulaShade(V, nebulaGas(p, env, t * froxel), probe, tSun, vis, deep, hot, l, s);
+            lc += l;
+            sc += s;
+          }
         }
         if (vis < 0.0) continue;
-        // Past its far end the grid holds nothing: all of it is this march's
-        bool past = t > fogGridFar;
-        if (past) {
-          lc = vec3(0.0);
-          sc = 0.0;
-        }
         vec3 af = exp(-sf * dt);
         float ac = exp(-sc * dt);
         Sf += Tf * lf * mix((1.0 - af) / max(sf, vec3(1e-12)), vec3(dt), lessThan(sf, vec3(1e-9)));
