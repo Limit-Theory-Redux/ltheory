@@ -216,9 +216,13 @@ function StationBodyTest:checkAll()
             collectgarbage("collect")
         end
         for _, family in ipairs(namesOf(bodies.families)) do
-            self:check(self:checkOne(form, kindOf(family), 5, family).family == family, "%s: a %s asked for is one",
-                form, family)
-            collectgarbage("collect")
+            -- One of no kind is not a station's: it stands on an asteroid base (`AsteroidBaseTest`).
+            local kind = kindOf(family)
+            if kind then
+                self:check(self:checkOne(form, kind, 5, family).family == family, "%s: a %s asked for is one", form,
+                    family)
+                collectgarbage("collect")
+            end
         end
     end
 end

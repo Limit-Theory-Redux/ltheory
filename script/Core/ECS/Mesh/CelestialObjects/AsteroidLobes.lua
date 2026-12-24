@@ -114,4 +114,49 @@ AsteroidLobes.support = support
 AsteroidLobes.surfacePoint = surfacePoint
 AsteroidLobes.underPlanes = underPlanes
 
+local function smin(a, b, k)
+    if k <= 0 then return math.min(a, b) end
+    local h = math.max(0, math.min(1, 0.5 + 0.5 * (b - a) / k))
+    return b + (a - b) * h - k * h * (1 - h)
+end
+
+--- Signed distance to an ellipsoid of semi-axes a: outside, the density shader's bound; inside, no
+--- deeper than the gap to the ellipsoid shrunk to p's level (that bound alone reads the long
+--- semi-axis near the centre of a thin one).
+local function sdEllipsoid(x, y, z, a)
+    local k0 = math.sqrt((x / a[1]) ^ 2 + (y / a[2]) ^ 2 + (z / a[3]) ^ 2)
+    local k1 = math.sqrt((x / (a[1] * a[1])) ^ 2 + (y / (a[2] * a[2])) ^ 2 + (z / (a[3] * a[3])) ^ 2)
+    local d = k0 * (k0 - 1) / math.max(k1, 1e-6)
+    if k0 < 1 then d = math.max(d, -(1 - k0) * math.min(a[1], a[2], a[3])) end
+    return d
+end
+
+--- Distance from p to the segment a..b.
+function AsteroidLobes.segDist(x, y, z, ax, ay, az, bx, by, bz)
+    local ux, uy, uz = bx - ax, by - ay, bz - az
+    local t = ((x - ax) * ux + (y - ay) * uy + (z - az) * uz) / math.max(ux * ux + uy * uy + uz * uz, 1e-12)
+    t = math.max(0, math.min(1, t))
+    local dx, dy, dz = x - ax - ux * t, y - ay - uy * t, z - az - uz * t
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+--- The rock's signed distance without its noise (negative inside, about): the lobes, the cut planes,
+--- the archetype's caves and the crater bowls (as spheres as deep as the bowls).
+function AsteroidLobes.bodyDist(s, x, y, z)
+    local d = 1e9
+    for _, l in ipairs(s.lobes) do
+        local lx, ly, lz = rotate(l.q, x - l.c[1], y - l.c[2], z - l.c[3], true)
+        d = smin(d, sdEllipsoid(lx, ly, lz, l.a), s.lobeK)
+    end
+    for _, pl in ipairs(s.planes) do d = math.max(d, x * pl[1] + y * pl[2] + z * pl[3] - pl[4]) end
+    for _, h in ipairs(s.holes) do
+        d = math.max(d, h[4] * 1.4 - AsteroidLobes.segDist(x, y, z, h[1], h[2], h[3], h[5], h[6], h[7]))
+    end
+    for i, c in ipairs(s.craterList) do
+        local dx, dy, dz = x - c[1], y - c[2], z - c[3]
+        d = math.max(d, c[4] * s.craterShape[i][1] - math.sqrt(dx * dx + dy * dy + dz * dz))
+    end
+    return d
+end
+
 return AsteroidLobes

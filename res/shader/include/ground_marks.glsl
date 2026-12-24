@@ -60,27 +60,34 @@ float groundSeam(float d, float wide, float foot) {
   return saturate((wide - d) / max(foot, 1e-5) + 0.5) * min(1.0, 2.0 * wide / max(foot, 1e-5));
 }
 
-// Ripples `metres` apart, their crests across `way` (unit, along the ground), seen at the footprint `foot` (radians):
-// x their height (about -1..1), y its slope along `way` (a radian of their phase), 0 where a pixel hides them. Each of
-// the lattice's cells, `kWaves` of them wide, has a train of its own, and they meet in forks, as real ripples do: wide
-// enough that two trains meet over several crests, not along a straight break.
-vec2 groundRipples(PlanetPoint p, float metres, float radiusM, float foot, vec3 way, uint salt) {
-  const float kWaves = 8.0;
+// Ripples `metres` apart on ground whose up is `n`, their crests across `way` (unit, along the ground), seen at the
+// footprint `foot` (radians): x their height (about -1..1), y its slope along `way` (a radian of their phase), 0 where
+// a pixel hides them. Each of the lattice's cells, `kWaves` of them wide, has a train of its own, a little turned and
+// closer or wider set than the next. Where trains meet, crests fork, end and close on each other, every few ripples, as
+// on real sand. Over some ten of them they wander.
+vec2 groundRipples(PlanetPoint p, vec3 n, float metres, float radiusM, float foot, vec3 way, uint salt) {
+  const float kWaves = 6.0;
+  const float kTurn = 0.25, kSpread = 0.2;  // the most a train is turned (radians), and its spacing off the mean
   float freq = radiusM / metres;
   float fade = detailFade(foot, 1.3 * freq);
   if (fade <= 0.0) return vec2(0.0);
   vec3 cell, place;
   groundLattice(p, freq / kWaves, cell, place);
+  float wander = freq / 11.0;
+  place += 0.8 / kWaves * groundNoise(p, 11.0 * metres, radiusM, foot, salt + 500u).yzw / wander;
+  vec3 across = cross(n, way);
   vec3 corner = floor(place - 0.5);
   vec2 sum = vec2(0.0);
   for (int k = 0; k < 8; ++k) {
     vec3 o = corner + vec3(float(k & 1), float((k >> 1) & 1), float(k >> 2));
-    vec3 v = place - o - 0.35 - 0.3 * cellHash(mod(cell + o, kGroundPeriod), salt);
+    vec3 own = cellHash(mod(cell + o, kGroundPeriod), salt);
+    vec3 v = place - o - 0.35 - 0.3 * own;
     float w = max(1.0 - dot(v, v) / 0.72, 0.0);
-    float phase = dot(v, way) * 6.2831853 * kWaves;
+    float along = dot(v, way) + kTurn * (2.0 * own.y - 1.0) * dot(v, across);
+    float phase = along * (1.0 + kSpread * (2.0 * own.z - 1.0)) * 6.2831853 * kWaves;
     sum += w * w * vec2(cos(phase), sin(phase));
   }
-  sum /= max(length(sum), 0.12);
+  sum /= length(sum) + 0.035;
   // Gentle up the wind and steep down it.
   float c = sum.x, s = sum.y;
   return fade * vec2(c + 0.5 * s * c, -s + 0.5 * (c * c - s * s));
@@ -208,7 +215,7 @@ void markGround(inout PlanetGround g, GroundSite at, PlanetPoint p, vec3 n, floa
     if (ropy > 0.0 && footM < 0.15) {
       vec3 way = at.rise + 0.5 * g.broad.y * cross(n, at.rise) + 0.02 * at.wind;
       way = normalize(way - n * dot(way, n) + 1e-5 * at.wind);
-      vec2 r = groundRipples(p, 0.17, radiusM, foot, way, salt + 30u);
+      vec2 r = groundRipples(p, n, 0.17, radiusM, foot, way, salt + 30u);
       slope += ropy * 0.5 * r.y * way;
       g.albedo *= 1.0 + 0.12 * ropy * r.x;
     }
@@ -223,9 +230,11 @@ void markGround(inout PlanetGround g, GroundSite at, PlanetPoint p, vec3 n, floa
     g.rough = mix(g.rough, 0.005, at.sand);
     float lies = at.sand * (1.0 - smoothstep(0.5, 0.62, steep));  // a slip face avalanches, and has none
     if (lies > 0.0) {
-      vec2 fine = groundRipples(p, 0.13, radiusM, foot, at.wind, salt + 40u);
+      // None on patches where the wind is too weak to drive the sand.
+      float blown = smoothstep(-0.3, -0.12, g.broad.y);
+      vec2 fine = blown * groundRipples(p, n, 0.13, radiusM, foot, at.wind, salt + 40u);
       float far = mix(1.1, 2.8, at.thin);
-      vec2 large = groundRipples(p, far, radiusM, foot, at.wind, salt + 41u);
+      vec2 large = groundRipples(p, n, far, radiusM, foot, at.wind, salt + 41u);
       // Coarse grain gathers in patches where the air is thick.
       float held = mix(smoothstep(0.05, 0.45, g.broad.x), 1.0, at.thin);
       slope += lies * (0.21 * fine.y + 0.24 * held * large.y) * at.wind;
@@ -250,7 +259,7 @@ void markGround(inout PlanetGround g, GroundSite at, PlanetPoint p, vec3 n, floa
   if (at.ice > 0.0) {
     float scoured = at.ice * smoothstep(0.0, 0.3, g.broad.x + 0.4 * g.broad.y) * (1.0 - smoothstep(0.3, 0.6, steep));
     if (scoured > 0.0) {
-      vec2 r = groundRipples(p, 0.22, radiusM, foot, at.wind, salt + 60u);
+      vec2 r = groundRipples(p, n, 0.22, radiusM, foot, at.wind, salt + 60u);
       g.albedo = mix(g.albedo, high * vec3(0.55, 0.72, 0.85), scoured);
       g.slope *= 1.0 - 0.8 * scoured;
       slope = mix(slope, 0.18 * r.y * at.wind, scoured);

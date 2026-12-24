@@ -530,19 +530,19 @@ function AsteroidProcMesh.roll(seed, opts)
     -- Larger bodies: finer, gentler bumps (more octaves); small ones keep coarse relief
     s.bumpOctaves = 4 + math.floor(2 * big + 0.5)
 
-    -- A carved cave, last and on its own stream: the rest of the shape does not depend on it
-    if opts.carve then
-        s.carve = AsteroidCaves.roll(seed, s, AsteroidCaves.options(opts.carve), reach, 0.97 / s.fit)
-    end
-
-    -- How the surface is broken, on a stream of its own, and the loose parts put right: after the fit
-    -- and the cave, which like the veins are laid out over the lobes, planes and craters as rolled
+    -- How the surface is broken, on a stream of its own, and the loose parts put right: after the fit, which like the
+    -- veins is laid out over the lobes, planes and craters as rolled
     local extraRng = RNG.Create(seed * 53 + 29)
     settle(s)
     bridge(s)
     s.broken = { range(extraRng, table.unpack(s.brokenBy.faces)), range(extraRng, table.unpack(s.brokenBy.step)),
         range(extraRng, table.unpack(s.brokenBy.freq)) }
     s.brokenBy = nil
+
+    -- A carved cave, last and on its own stream: the rest of the shape does not depend on it
+    if opts.carve then
+        s.carve = AsteroidCaves.roll(seed, s, AsteroidCaves.options(opts.carve), reach, 0.97 / s.fit)
+    end
 
     local surface = AsteroidProcMesh.rollSurface(seed, composition, opts.albedo, archetype)
 
@@ -775,6 +775,14 @@ local function buildParams(shader, spec)
             set4(p.carveMouth, 1, { f[5], f[6], f[7], f[8] })
             set4(p.carveMouth, 2, { f[9], f[10], f[11], f[12] })
         end
+        local cut = cv.cut
+        if cut then
+            local at, n, e = cut.floor, cut.axis, cut.e1
+            set4(p.carveCut, 0, { at[1], at[2], at[3], cut.long })
+            set4(p.carveCut, 1, { n[1], n[2], n[3], cut.wide })
+            set4(p.carveCut, 2, { e[1], e[2], e[3], cut.round * math.min(cut.long, cut.wide) })
+            set4(p.carveCut, 3, { cut.benches, cut.benchHigh, cut.benchWide, cut.noise })
+        end
     end
     return p
 end
@@ -958,6 +966,10 @@ end
 ---   chamber  { centre, radii, rotation }: an ellipsoid (radii along its rotated axes); a dent's
 ---            bounds its hollow (its third axis the dent's tilted axis)
 ---   shafts   { { from, to, radius } }: thin light shafts from the chamber to the surface
+---   cut      the pit the mouth lies in the floor of, when it has one: { floor (its middle), axis (out), e1 (along it),
+---            e2, long, wide (half sizes), round (its corners' radius), down (its floor under the ground at its
+---            middle), deep (how high its walls are meant to be), gate (how far along e1 the mouth is), benches, benchHigh, benchWide, noise (how far its broken walls
+----            step back) }
 ---@param spec table from roll()
 ---@param xform table|nil { cx, cy, cz, scale }
 ---@return table|nil
@@ -975,9 +987,15 @@ function AsteroidProcMesh.caveFrame(spec, xform)
     for i, sh in ipairs(cv.shafts or {}) do
         shafts[i] = { from = at(sh[1], sh[2], sh[3]), to = at(sh[5], sh[6], sh[7]), radius = sh[4] * fit * scale }
     end
-    local ch = cv.chamber
+    local ch, k = cv.chamber, fit * scale
+    local cut = cv.cut and { floor = at(cv.cut.floor[1], cv.cut.floor[2], cv.cut.floor[3]), axis = cv.cut.axis,
+        e1 = cv.cut.e1, e2 = cv.cut.e2, long = cv.cut.long * k, wide = cv.cut.wide * k,
+        round = cv.cut.round * math.min(cv.cut.long, cv.cut.wide) * k, down = cv.cut.down * k,
+        deep = cv.cut.deep * k, gate = cv.cut.gate * k, benches = cv.cut.benches, benchHigh = cv.cut.benchHigh * k, benchWide = cv.cut.benchWide * k,
+        noise = cv.cut.noise * k } or nil
     return {
         mode = cv.mode,
+        cut = cut,
         rerolls = cv.rerolls,
         mouth = at(cv.mouth[1], cv.mouth[2], cv.mouth[3]),
         axis = { cv.axis[1], cv.axis[2], cv.axis[3] },

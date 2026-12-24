@@ -394,9 +394,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - **Marks.** Over its layers the ground bears what its world does to it (`include/ground_marks`), at the sizes such
   marks have, each where its cause is. So worlds differ by their wind, water, frost, heat and impacts rather than by a
   list of types.
-  - *Loose sand* (sand seas, sheets blown between them, shores): ripples 13 cm apart across the wind. In thin air a
-    second kind lies over them, about 3 m apart, as on Mars (Lapotre et al. 2016); in thick air larger ones of coarse
-    grain, in patches.
+  - *Loose sand* (sand seas, sheets blown between them, shores): ripples 13 cm apart across the wind, but for patches a
+    few metres wide without any. Crests fork, end and wander, and their spacing changes from place to place, as real
+    ones do. In thin air a second kind lies over them, about 3 m apart, as on Mars (Lapotre et al. 2016); in thick air
+    larger ones of coarse grain, in patches.
   - *Steep rock*: its beds, by its height, hard ones paler and standing out over soft ones. `beds` sets how clearly: a
     desert's sandstone all of it, a shattered airless crust hardly.
   - *Dry plains*: pebbles, a desert's pavement of them (its stones cover over 65% of such ground: Wood et al. 2005).

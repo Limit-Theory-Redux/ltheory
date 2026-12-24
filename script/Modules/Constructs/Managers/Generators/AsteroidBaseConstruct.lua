@@ -34,6 +34,8 @@ local SLOT_SPACING = 2.5
 -- The chamber's light: its colour, its reach (in the chamber's largest radius) and strength (a share of
 -- its reach: a point light's falls off with distance in game units).
 local CHAMBER_LIGHT = { color = { 1.0, 0.86, 0.68 }, reach = 2.2, strength = 0.12 }
+-- The radius on screen, in pixels, its kit is drawn as its shape alone below (`RenderComponent:setLods`).
+local KIT_LOD_PX = { 200 }
 -- How far round a base no field rock stands: past its holding slots and its ports' exits, by this share.
 local CLEARANCE_MARGIN = 1.15
 -- The holding rings counted in a base's clearance past the first (`DockingSystem.slotRadii` adds rings
@@ -78,7 +80,8 @@ function AsteroidBaseConstruct.create(base, config)
     local lods = AsteroidBaseGenerator:hostLods(base)
     local whole = Mesh.Create()
     whole:addMesh(lods[config.collisionLod or AsteroidBaseGenerator.RAY_LOD] or base.host.rayMesh)
-    if base.kit and base.kit.mesh then whole:addMesh(base.kit.mesh) end
+    local kit = base.kit and (base.kit.shape or base.kit.mesh)
+    if kit then whole:addMesh(kit) end
     FrameScheduler:checkpoint()
     local rb = trimeshOf(whole)
 
@@ -88,6 +91,7 @@ function AsteroidBaseConstruct.create(base, config)
     local station = SpaceStationEntity(base.seed, list, nil)
     local scale = ScaleConfig:toGameUnits(base.hostRadiusM, "starSystem") / Config.gen.asteroids.radius
     local rotation = config.rotation or Quat.Identity()
+    if meshes.shape then station:get(Rendering.Render):setLods({ meshes.shape }, KIT_LOD_PX) end
     -- Its kit as worn as its look has it, and its moving parts with it.
     if meshes.wear then HullMaterials.setWear(station, meshes.wear[1], meshes.wear[2]) end
     rb:setKinematic(true)
@@ -107,6 +111,7 @@ function AsteroidBaseConstruct.create(base, config)
             axis = Vec3f(p.part.axis.x, p.part.axis.y, p.part.axis.z),
             radius = p.mesh:getRadius(), gravity = info.gravity or 0.5, sign = info.sign or 1,
             phase = open or (base.seed * 0.618034 + i * 2.399963) % (2 * math.pi), rate = info.rate,
+            swing = info.swing, slide = info.slide,
         })
         Registry:attachEntity(station, child)
         if meshes.wear then HullMaterials.setWear(child, meshes.wear[1], meshes.wear[2]) end
