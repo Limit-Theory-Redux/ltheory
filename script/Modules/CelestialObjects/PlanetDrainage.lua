@@ -432,12 +432,13 @@ end
 ---Cuts the ways out of the hollows that hold no lake (`s.depression`): from each one's lowest cell back along the
 ---flood, down to `LEAST_FALL` a cell below it, until the ground lies lower. A way that would cut deeper than a valley
 ---gets, or that a higher lake lies on, stays as it is. Hollows nearer the outlets come first, so the ways of those
----behind them run into theirs. Returns how many it cut.
+---behind them run into theirs. Returns how many it cut, and those it could not by their lowest
+---cell: whether as too deep (else a lake lies in the way, which a later pass may find gone).
 local function breach(s, ordered)
     local near, h, ground, filled, order, parent = s.g.near, s.h, s.ground, s.filled, s.order, s.parent
     local mark, sink, terminal = s.depression, s.sink, s.terminal
     local least = s.anySea and 0.5 + 1e-5 or -math.huge
-    local cut = 0
+    local cut, stuck = 0, {}
     for o = 0, ordered - 1 do
         local c = order[o]
         local lowest = mark[c] == 0 and filled[c] - ground[c] > FILLED
@@ -447,7 +448,7 @@ local function breach(s, ordered)
             lowest = m < 0 or ground[m] >= ground[c]
         end
         if lowest then
-            local z, k, last = ground[c], parent[c], nil
+            local z, k, last, deep = ground[c], parent[c], nil, false
             while k >= 0 and not last do
                 if mark[k] > 0 or sink[k] > 0 or terminal[k] == 1 then
                     last = (terminal[k] == 1 or filled[k] <= z) and k or -1
@@ -456,7 +457,7 @@ local function breach(s, ordered)
                     if ground[k] < z then
                         last = k
                     elseif h[k] - z > s.deepestCut then
-                        last = -1
+                        last, deep = -1, true
                     else
                         k = parent[k]
                     end
@@ -470,10 +471,12 @@ local function breach(s, ordered)
                     k = parent[k]
                 end
                 cut = cut + 1
+            else
+                stuck[c] = deep
             end
         end
     end
-    return cut
+    return cut, stuck
 end
 
 ---The depressions deep and wide enough to hold a lake: each a set of joined cells the flood filled, its exit the
@@ -760,8 +763,8 @@ local function solve(job)
         s.runoff[k], s.evap[k] = r * area[k], e * area[k]
     end
     -- Closed lakes are the sinks of the next pass, their basins draining into their water over the ground; a
-    -- lake whose inflow then fills it opens again, for good. A pass that breaches hollows only does that: the water
-    -- is summed once their ways out are cut. Passes until no lake closes or opens.
+    -- lake whose inflow then fills it opens again, for good. Passes until no lake closes or opens and no hollow is
+    -- left to breach.
     local ordered, lakes, others, passes, settled = 0, {}, {}, 0, false
     for pass = 1, MAX_PASSES do
         passes = pass
@@ -775,11 +778,12 @@ local function solve(job)
         ordered, root = flood(s)
         if yield then yield() end
         lakes, others = depressions(s, ordered)
-        local breached = pass < MAX_PASSES and breach(s, ordered) > 0
-        if not breached then accumulate(s, ordered, lakes) end
+        accumulate(s, ordered, lakes)
         if yield then yield() end
-        local changed, kept = breached, breached and s.sinks or {}
-        for _, l in ipairs(breached and {} or s.sinks) do
+        local cut, stuck = 0, {}
+        if pass < MAX_PASSES then cut, stuck = breach(s, ordered) end
+        local changed, kept = cut > 0, {}
+        for _, l in ipairs(s.sinks) do
             if not l.low and l.spill < math.huge and l.inflow >= l.loss then
                 for _, k in ipairs(l.members) do s.opened[k] = 1 end
                 changed = true
@@ -788,22 +792,25 @@ local function solve(job)
                 kept[#kept + 1] = l
             end
         end
-        for _, l in ipairs(breached and {} or lakes) do
+        for _, l in ipairs(lakes) do
             if l.closed then
                 lower(s, l)
                 kept[#kept + 1] = l
                 changed = true
             end
         end
-        -- What no breach drains, once none is left to cut: basins with a drainage of their own.
-        for _, l in ipairs(not breached and pass < MAX_PASSES and others or {}) do
-            l.low, l.closed, l.inflow = true, true, 0
-            for _, k in ipairs(l.members) do s.opened[k] = 0 end
-            lower(s, l)
-            kept[#kept + 1] = l
-            changed = true
+        -- What no breach drains: basins with a drainage of their own.
+        for _, l in ipairs(others) do
+            local deep = stuck[l.members[1]]
+            if deep or deep == false and cut == 0 then
+                l.low, l.closed, l.inflow = true, true, 0
+                for _, k in ipairs(l.members) do s.opened[k] = 0 end
+                lower(s, l)
+                kept[#kept + 1] = l
+                changed = true
+            end
         end
-        if root >= 0 and not breached then
+        if root >= 0 then
             -- No sea: the world ends in its lowest basin, filled in the flood's order from its lowest cell until
             -- its surface evaporates its inflow; its floor is the cells the flood reaches next below it.
             local members, spent, top, inflow = {}, 0, ground[root], s.flow[root]
