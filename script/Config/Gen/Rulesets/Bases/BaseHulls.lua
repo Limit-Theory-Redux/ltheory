@@ -26,8 +26,7 @@ return {
         size = range(0.7, 0.9), root = range(0.42, 0.54), lean = range(0, 0.25), claws = count(5, 8),
         reach = range(0.08, 0.14), berths = count(1, 3), second = range(0.7, 0.9),
     },
-    -- A broad body with the rock in its middle: arms out of the rock all round, or a crescent that holds it between its
-    -- horns. `size`: how far it reaches past the rock across it; `tilt` off the plane the rock is slimmest in.
+    -- A broad body with the rock in its middle: a crescent that holds it between its horns. `size`: how far it reaches past the rock across it; `tilt` off the plane the rock is slimmest in.
     held = {
         size = range(1.35, 1.65), tilt = range(-0.25, 0.25), claws = count(0, 0), reach = range(0.1, 0.1),
         berths = count(3, 5),
@@ -51,7 +50,7 @@ return {
         industrial = { round = { Crescent = 1 } },
         crystalline = { ends = { Shards = 1 }, round = { Crescent = 1 } },
         organic = { round = { Crescent = 1 } },
-        ancient = { round = { Star = 2, Crescent = 1 } },
+        ancient = { round = { Crescent = 1 } },
     },
     -- Which of a body's axes is its length.
     lengths = { Spindle = "z", Monolith = "z", Shards = "z", Saucer = "z", Bloom = "y", Stack = "y", Spine = "y",

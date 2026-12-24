@@ -66,8 +66,8 @@ local den = {
         deep = range(0.2, 0.28), gate = range(-0.17, -0.1), tunnel = range(0.08, 0.088), benches = count(0, 1),
         benchHigh = range(0.09, 0.12), benchWide = range(0.03, 0.045), noise = range(0.035, 0.05),
     },
-    -- Whether it has something outside its cut: nothing (`pit`), or `hulls` of a kind that suits its form (`BaseHulls`);
-    -- and the cut of a base that has something, where it differs.
+    -- Whether it has something outside its cut: nothing (`pit`), or `hulls` of a kind that suits its form
+    -- (`BaseHulls`); and the cut of a base that has something, where it differs.
     outside = weighted({ { "pit", 1 }, { "hulls", 2 } }),
     cutBeside = { long = range(0.27, 0.34), wide = range(0.17, 0.21), gate = range(-0.12, -0.07) },
     -- Its works along the cut's walls (`CutPlan`): how long and deep a lot is and the gap to the next, kit units;

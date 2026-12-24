@@ -3,8 +3,8 @@
 In belts, rings and ore fields some stations are built into a big rock: a pirate den in a rift, hard to find; a
 mining outpost on a belt's biggest body; a smuggler's hideout. Every base is dug in, as a mine is: a cut with a level
 floor in the rock's broadest face, one works filling it, a way in at its floor down a tunnel to a cave. Its works back
-into the walls of the cut and step down to a paved floor. Many have more: a station's body grown out of the rock, laid
-holding it, or a band round its waist (see "What is outside the cut"). Small ships berth in the
+into the walls of the cut and step down to a paved floor. Many have more: a station's body grown out of the
+rock or holding it, or a band round its waist (see "What is outside the cut"). Small ships berth in the
 cave, larger ones over pads in the cut and at the hulls outside. All of it is in the style of the faction that built
 it, and as rough as the people who keep it.
 
@@ -202,17 +202,17 @@ deep in the rock and which bodies a form builds with is in `Config/Gen/Rulesets/
 | `pit` | nothing: the cut is all there is |
 | `grown` | a station's body as massive as the rock's end it breaks out of, about half of it still in the rock |
 | `threaded` | the same at both ends of the rock, as if one shaft ran right through |
-| `held` | a broad body with the rock in its middle: arms out of it all round, or a crescent that holds it |
+| `held` | a crescent with the rock in its middle, held between its horns |
 | `clasped` | a heavy band round the rock's waist, works and pads on it, gripping the rock with claws |
 
 - **The hulls are the faction's own.** A body is one of the stations' (`StationBodies`), of the families its form
   prefers, with that body's docks, guns and moving parts. The band is `Bases/Clasp`: a section of its form's own, swept
   round the rock and built with the same rows of plates and windows.
-- **The rock says where.** Rays find its ends, the widest gap between two humps, the plane it is slimmest in and its
+- **The rock says where.** Rays find its ends, the plane it is slimmest in and its
   waist's outline, all clear of the cut and its ships' ways. The band lies on the outline's convex hull, on piers where
   the rock falls away under it.
 - **A foot goes deep.** A hull stands on the low side of the ground round it, so rock is all round its foot; braces run
-  from its flanks into the ground. A body that stands head first (a bloom) holds the rock with its petals.
+  from its flanks into the ground.
 - **What spins stays clear.** A ring that turns round a hull's length never meets the rock: the hull is raised until it
   does not. Other moving parts that end up inside the rock are left out.
 - **Each form has its kinds** (`BaseHulls.suits`). One that does not suit it, or that the rock has no place for, gives
@@ -231,7 +231,7 @@ Nothing fails; each stage falls back, and `fallbacks` counts it:
 | `outerShort` | pads the cut had no room for |
 | `berthsDropped` | berths whose glide met the rock or the kit, or passed another berth's ship |
 | `glideMet` | what the last of those glides met, and how far along |
-| `outside` | the kind asked for, where the rock had no place for it |
+| `outside` | the kind asked for, where it did not suit the form or the rock had no place for it |
 | `error` | anything past the rock that failed: what is built so far is kept |
 
 ## Tests and testbed
