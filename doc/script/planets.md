@@ -224,20 +224,23 @@ Where a world's rain runs is not local: a river's size depends on everything ups
 of one point can say it. `PlanetDrainage` (in `Modules/CelestialObjects`) solves it once per world over a cube
 of coarse cells (256 a face's side, ~39 km on an Earth), from the heights `PlanetHeight` reads back at their
 centres:
-- The depressions are filled to their spill points, with a tiny slope over the filled ground so that flats
-  and filled basins drain toward their outlets (Priority-Flood, Barnes, Lehman & Mulla 2014). The flood
-  starts from the sea's coasts, or on a world without seas from its lowest cell.
+- A flood from the sea's coasts, or on a world without seas from its lowest cell, finds the ground's hollows
+  and the way out of each (Priority-Flood, Barnes, Lehman & Mulla 2014).
+- The hollows that hold no lake are breached: the way out is cut down to the hollow's lowest cell (Lindsay 2016),
+  as rivers cut through the ridges in their way, where that takes no more than a valley's greatest depth. What is
+  left is filled to its spill point, with a tiny slope over the filled ground so that flats drain too.
+- A hollow too deep for that keeps its own drainage, as Earth's closed basins do: its rivers run down its own ground
+  into a small lake or a salt flat at its lowest cells. So no river stands on a dike over the ground beside it.
 - Each cell flows to its steepest neighbour of eight over the filled ground, across the cube's edges as on a
   face, each way's slope lessened by chance (always the same for a cell). By slope alone, rivers on a plain run
   side by side in straight lines and never meet (Fairfield & Leymarie 1991). The flood's order puts every cell
   after the one it flows to, so each cell's drainage area and discharge are summed in one pass back through it.
-- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake, on a world with seas the
-  steepest of them up to 2.5 % of its land (Earth's lakes cover 1.8 %, Messager et al. 2016); shallower ones have
-  filled with sediment, and those and smaller ones are flats the rivers cross, as sediment fills such pits on Earth. A
-  lake's catchment's runoff meets its surface's evaporation. An open lake fills to its spill point and passes on what
-  it does not evaporate. A closed (endorheic) lake stands over its lowest ground where the two balance and passes on
-  nothing; the flat floor just above its water is a playa or salt flat. A world without seas ends in a closed lake
-  round its lowest cell.
+- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake, on a world with
+  seas the steepest of them up to 2.5 % of its land (Earth's lakes cover 1.8 %, Messager et al. 2016); the
+  rivers have cut their way out of the others. A lake's catchment's runoff meets its surface's evaporation. An
+  open lake fills to its spill point and passes on what it does not evaporate. A closed (endorheic) lake stands
+  over its lowest ground where the two balance and passes on nothing; the flat floor just above its water is a
+  playa or salt flat. A world without seas ends in a closed lake round its lowest cell.
 - Closed lakes' water is where a next pass of the flood ends, so their basins drain over the ground into them
   rather than across a fill to a spill point the water never reaches; a lake that then fills opens again and
   stays open. The passes go on until no lake closes or opens.
@@ -254,10 +257,10 @@ channel's bed toward the cell it flows to, faster the larger the area draining t
 eases with that area (Flint's law). Nothing lifts the ground back up, so a big river's cut would reach the whole
 height above its sea: a valley takes at most half the relief round it (its ground's span over the cells two out),
 so lowland rivers stay shallow and gorges stay in high ground, up to ~1.3 km on an Earth. The look's
-`erodibility` scales the cutting (soft desert ground cuts deeper). Beds fall down every channel: one in a hollow
-too small for a lake is raised to the next, the ground sloping down from it as sediment would fill it, and each
-stands at least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth, but
-never above the filled ground, so none runs on a dike. On a world with seas no valley cuts its land below them.
+`erodibility` scales the cutting (soft desert ground cuts deeper). Beds fall down every channel: one in the
+little a breach leaves of a hollow is raised to the next, the ground sloping down from it, and each stands at
+least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth, but never
+above the filled ground, so none runs on a dike. On a world with seas no valley cuts its land below them.
 
 A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge to the
 power 0.5), ~250 m across a small channel's half on an Earth, and wider where it is deep, its walls standing at most
@@ -651,15 +654,15 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - the ground stays within the terrain's relief;
   - a lake lies flat at its level across two patches.
 - `Gen/PlanetDrainageTest` solves the drainage of several worlds of each type and checks that every land cell
-  drains to the sea or a closed basin without cycles; that lakes lie at or below their spill points and close
-  only where their inflow fails, a few held open where it about meets their loss; that rivers cross the cube's
-  edges and its edges hold no more lakes than its faces' middles; that the networks of the big basins
-  (Strahler order 4 and up), averaged over a type's worlds, follow Horton's bifurcation ratio (2.7..5, Earth's
-  3..5 with a coarse grid's few orders at the low end) and, on wet worlds, Hack's law (exponent 0.45..0.65; a
-  dry world's rivers end spreading on fans and playas); that wet worlds' lakes are few and dry worlds end in
-  many closed basins; that the ground read back is carved by each cell's depth and its lakes stand at their level over
-  their own cells alone; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
-  type's map as an equirectangular image.
+  drains to the sea or a closed basin without cycles; that no river stands over the ground that is there; that
+  lakes lie at or below their spill points and close only where their inflow fails, a few held open where it
+  about meets their loss; that rivers cross the cube's edges and its edges hold no more lakes than its faces'
+  middles; that the networks of the big basins (Strahler order 4 and up), averaged over a type's worlds, follow
+  Horton's bifurcation ratio (2.7..5, Earth's 3..5 with a coarse grid's few orders at the low end) and, on wet
+  worlds, Hack's law (exponent 0.45..0.65; a dry world's rivers end spreading on fans and playas); that wet
+  worlds' lakes are few and dry worlds end in many closed basins; that the ground read back is carved by each
+  cell's depth and its lakes stand at their level over their own cells alone; and that the sliced solve gives
+  the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each type's map as an equirectangular image.
 - `Gen/TerrainTreesTest` places the trees of a square of patches under one climate at a time and checks that a wet
   temperate land is closed forest, its crowns over as much of the ground as its rule has; that a dry one has few
   trees and more shrubs, a desert and a polar land none; that a cold one's are conifers; that a patch's border
