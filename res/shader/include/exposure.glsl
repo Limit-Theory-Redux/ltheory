@@ -5,9 +5,11 @@
                            log2 luminance of what has depth (a surface) and of
                            what has none (the backdrop, glows over it), and the
                            share of each.
+   filter/exposure_white   how much of each cell is white ground (snow, ice, salt),
+                           from the G-buffer.
    filter/exposure_histogram  a log2-luminance histogram of the grid, one row
                            per band of the grid's rows; the column past the
-                           last bin holds the band's total and surface weight.
+                           last bin holds the band's total, surface and white weight.
    filter/exposure_reduce  the bands summed into one row, laid out the same.
    filter/exposure_adapt   the histogram's metered level, the exposure it asks
                            for and the exposure adapted toward it over time:

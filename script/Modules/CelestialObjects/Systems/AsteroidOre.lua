@@ -4,6 +4,7 @@
 --- mining laser works). Everything follows from seeds, so a rock shows and yields
 --- the same ore every time. The tables are Config.gen.asteroids.ore.
 ---@class AsteroidOre
+local GroundNoise = require("Modules.CelestialObjects.GroundNoise")
 local AsteroidOre = {}
 
 local Items = require("Shared.Registries.Items")
@@ -165,13 +166,15 @@ local function vec4(field, x, y, z, w)
 end
 
 --- Write a rock's ore into an asteroid_proc material (`oreA..D`, `veinXform`,
---- `texVeins`): no ore or no veins leave it bare rock. Commit it afterwards.
+--- `texVeins`): no ore or no veins leave it bare rock; and the ground's noise (`texNoise`). Commit it
+--- afterwards.
 ---@param mat Material
 ---@param itemId integer|nil
 ---@param richness number|nil
 ---@param veins table|nil from veinsFor
 function AsteroidOre.writeMaterial(mat, itemId, richness, veins)
     local p = mat:params()
+    mat:setTexture("texNoise", GroundNoise.volume(), Samplers.LinearMipRepeat, false)
     local look = itemId and AsteroidOre.lookOf(itemId)
     if look and veins then
         local sp, st, g = look.speck, look.stain, look.gangue

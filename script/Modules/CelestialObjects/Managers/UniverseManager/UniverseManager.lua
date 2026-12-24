@@ -620,7 +620,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
             albedo = albedo,
             greenhouse = hasAtmosphere and greenhouse or 0,
             pressure = hasAtmosphere and pressure or 0,
-            ocean = look.ocean or 0,
+            ocean = PlanetLook.water(look),
             tilt = tidallyLocked and 0 or tilt,
             day = planet:get(CelestialComponents.RotationPeriod):getRotationPeriod(),
             year = 8766 * math.sqrt(orbitRadius ^ 3 / math.max(context:get("starMass") or 1, 0.01)),

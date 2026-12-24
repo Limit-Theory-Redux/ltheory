@@ -3,6 +3,7 @@
 #include noise
 #include planet_height
 #include planet_climate
+#include climate_place
 #include planet_ground
 #include planet_detail
 #include lava_field
@@ -12,7 +13,7 @@
 // atlas, one texel per cell of an even grid over the patch, each cell holding a rock or none. Each texel:
 //   xy  the rock's place in its cell (0..1);
 //   z   its size (metres across), 0 for no rock;
-//   w   the snow lying there (0..1).
+//   w   the snow lying there: its depth (metres) over itself and half a metre (0..1).
 // Its height is not kept: it stands on whatever patch is drawn there (include/terrain_rock).
 // Round the patch's own cells lies a border of one more, its neighbours' rocks, whose shade falls on this patch: a
 // rock is found from its cell's place over the face alone, but for the ground there, taken near the edge the two
@@ -50,7 +51,6 @@ layout(std140) uniform Params {
 #group 3
 uniform sampler2D terrainAtlas;
 uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a cell
-uniform samplerCube surface;  // its surface's map (gen/planet), whose heights a lava world's lava lies by
 
 const int kBorder = 2;      // the terrain atlas's
 const int kRockBorder = 1;  // the rock atlas's
@@ -61,10 +61,16 @@ float altitudeAt(ivec2 ij) {
   return texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).x;
 }
 
+// How deep vertex `ij` lies under a lake, a river or lava (metres; below 0 how far over it).
+float waterAt(ivec2 ij) {
+  ij = clamp(ij, ivec2(-kBorder), ivec2(int(patchRect.w) + kBorder));
+  return terrainWaterM(texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).y);
+}
+
 // The share of the ground under rocks (`k`) at `pp`, of height `h`, rising `steep` over its run: many on the
 // scree below cliffs and in blocky country, few on open plains, fewer still on a beach, hardly any under sand, none
-// on sheer walls or on molten lava.
-float rockShare(PlanetPoint pp, vec3 dir, float h, float steep, PlanetSurface s) {
+// on sheer walls or on molten lava, whose shore lies `shoreM` metres off (below 0 within it).
+float rockShare(PlanetPoint pp, vec3 dir, float h, float steep, float shoreM, PlanetSurface s) {
   uint salt = uint(seed * 65535.0) + 2100u;
   float broad = groundNoiseValue(pp, 700.0, relief.y, 0.0, salt);
   float patchy = groundNoiseValue(pp, 45.0, relief.y, 0.0, salt + 1u);
@@ -81,10 +87,7 @@ float rockShare(PlanetPoint pp, vec3 dir, float h, float steep, PlanetSurface s)
   if (lava > 0.0) {
     // The lava as the ground close up shows it (include/planet_surface), its ragged edge too; the crust just beside
     // it is too young to have broken up.
-    float sd = lavaField(dir, lavaSeedOffset(s.seed), textureLod(surface, dir, 0.0).x, lava);
-    if (volcanoes > 0.0) sd = min(sd, volcanoField(dir, s.seed, volcanoes).y);
-    sd += 0.25 * rockDetail(dir, 160.0, 0.0, 11u).x;
-    k *= smoothstep(0.0, 60.0, sd * relief.y);
+    k *= smoothstep(0.0, 60.0, shoreM + 0.25 * rockDetail(dir, 160.0, 0.0, 11u).x * relief.y);
   }
   return k;
 }
@@ -113,6 +116,10 @@ void main() {
   float alt = mix(mix(altitudeAt(i0), altitudeAt(i0 + ivec2(1, 0)), f.x),
                   mix(altitudeAt(i0 + ivec2(0, 1)), altitudeAt(i0 + ivec2(1, 1)), f.x), f.y);
   if (alt <= relief.z) return;
+  // None in a lake, a river or lava.
+  float waterM = mix(mix(waterAt(i0), waterAt(i0 + ivec2(1, 0)), f.x),
+                     mix(waterAt(i0 + ivec2(0, 1)), waterAt(i0 + ivec2(1, 1)), f.x), f.y);
+  if (waterM > 0.0) return;
   // The ground's rise over its run, across four of the grid's steps: in the cells on either side of an edge, those
   // round the edge, which the tiles of both its patches hold.
   float run = length(d10 - d00);
@@ -121,9 +128,10 @@ void main() {
                    altitudeAt(mid + ivec2(0, 2)) - altitudeAt(mid - ivec2(0, 2))) / (4.0 * run);
   vec3 dir = normalize(centreHi.xyz + centreLo.xyz + d);
   PlanetPoint pp = PlanetPoint(centreHi.xyz, centreLo.xyz + d);
-  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii,
+                                  0.0);
   float h = alt / relief.x + 0.5;
-  float k = rockShare(pp, dir, h, length(grad), s);
+  float k = rockShare(pp, dir, h, length(grad), -max(waterM, (relief.z - alt) * relief.y) / kLavaShoreSlope, s);
   if (k < 1e-4) return;
 
   // The rocks the cell should hold: drawn as if their number fell with the square of their size alone, each then
@@ -140,16 +148,18 @@ void main() {
   }
   if (size <= 0.0) return;
 
-  float snow = 0.0;
+  float snow = 0.0;  // metres
   if (weather.y > 0.5 && ocean > 0.0) {
-    PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * weather.z, weather.w);
-    snow = landSnow(cl, 0.0);
+    PlanetClimate cl = planetClimate(texture(climate, climatePlace(dir)), (h - 0.5) * weather.z, weather.w);
+    snow = snowPack(cl, climateJitter(dir, 0.5)).depth;
   } else if (weather.x > 0.0) {
     // As the ground's (include/planet_surface): the polar caps, and above the snow line where seas give it water.
     float edge = 1.0 - weather.x;
     float line = groundSnowLine(dir.y, weather.x);
-    snow = max(smoothstep(edge - 0.03, edge + 0.05, abs(dir.y) + 0.9 * weather.x * max(h - 0.5, 0.0)),
-               smoothstep(line - 0.01, line + 0.01, h) * smoothstep(0.0, 0.1, ocean));
+    snow = 0.7 * max(smoothstep(edge - 0.03, edge + 0.05, abs(dir.y) + 0.9 * weather.x * max(h - 0.5, 0.0)),
+                     smoothstep(line - 0.01, line + 0.015, h) * smoothstep(0.0, 0.1, ocean));
   }
-  outColor = vec4(at, size, saturate(snow));
+  snow *= snowHeld(length(grad));
+  if (snow > 0.7 * size) return;  // buried
+  outColor = vec4(at, size, snow / (snow + 0.5));
 }

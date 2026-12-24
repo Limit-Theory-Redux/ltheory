@@ -116,7 +116,7 @@ quality: none on `low`) are gas in a volume pass of their own, before the ships'
 `trailResolution` times coarser than it (soft gas without fine detail; the same depth-aware
 upsample), the trails in it sharing one space so trails crossing mix: each its stretch of
 `nearWindow` radii round its point nearest the eye, a soft tube round the line marched in at most
-`nearSteps`, the structure of space in it from the noise texture anchored to the world; they hand
+`nearSteps`, its filaments from the noise texture in the path's own frame; they hand
 over to the ribbons below toward `near`. The trails and the ships' gas are put over the picture in
 one pass (`fragment/light/drive_gas_apply.glsl`): the trails, soft, with a tent of four filtered
 reads, the ships' gas with the depth-aware upsample. `high` has two trail volumes, `medium` one,
@@ -127,15 +127,14 @@ reads, the ships' gas with the depth-aware upsample. `high` has two trail volume
 the picture, one quad
 each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`): a soft ribbon facing
 the eye all along its length, placed at the path's point nearest the eye and reaching `window` of
-the ship's radii each way. On it the structure of space there glows: warped value noise whose
-lattice is anchored to the world (cells of `cell`, the eye's cell sent in double precision), so a
-place always shows the same filaments, broken into wisps and clumps, white-hot where thickest. It
-behaves as gas in vacuum: nothing blows it about; it expands outward from the path at a steady
-speed (`width`, widening by `spread` over its life), its filaments and clumps swelling with it; a
-few eddies the ship stirred up, scattered along it at places of their own, wind the gas into
-spirals, turning ever slower as their gas spreads, so each winds a little and settles; its wisps
+the ship's radii each way. On it the gas glows in filaments drawn out along the way it was laid
+(`filament` radii wide, `drawnOut` times as long): warped value noise in the path's own frame,
+measured from where the drive engaged, so a place on it always shows the same ones, broken into
+wisps and clumps, white-hot where thickest. It behaves as gas in vacuum: nothing stirs it or holds
+it, so there are no eddies; every part flies straight out from the path at a steady speed (`width`,
+widening by `spread` over its life) and the whole pattern widens with it, keeping its shape; its wisps
 erode into ever sparser threads and it fades out. In the drive's
-colours in empty space, it brightens and takes the colour of a local nebula cloud
+colours in empty space, it brightens and takes the colour of a local dust cloud
 (`NebulaCloudSystem`) it runs through, sampled at its ends and middle. Each noise scale gives way to
 its mean once its cells are smaller than a pixel, and a far ribbon stays `minWidth` of its distance
 across, so it never shimmers. Its depth is worked out per pixel (the ribbon reaches from beside
@@ -171,8 +170,37 @@ storm lives `lifeS`, grows in and dies down over `rampS`, and the sky stays clea
 `clearS` before the next forms elsewhere. A new scene starts with its storms part way through their
 lives. `LTHEORY_NO_WEATHER=1` turns the weather off for a run.
 
-A storm is a sphere zone (`ZoneEntity`, tag `storm`) with a `Storm` component and a `PathCost`; its
-lightning is a point light that jumps to each strike and flashes twice.
+A storm is a sphere zone (`ZoneEntity`, tag `storm`) with a `Storm` component and a `PathCost`.
+
+### What a storm looks like
+
+Thin charged gas that glows by itself. Its shape and colours come from its seed (`StormShape`, drawn by
+the ruleset `Config/Gen/Rulesets/Shared/IonStorms`), after what such gas is known to do:
+
+- charge turns it round its axis and rolls it up: a disc with spiral arms, a rope of two columns wound
+  round each other, or an eye with a wall round it;
+- where gas sweeps into gas it piles up in fronts, sharp on one side and trailing off on the other;
+- its currents pinch into glowing cords that run along the arms;
+- its glow goes with the square of its density, so it needs no light from outside, and it has no
+  surface: it thins out.
+
+`StormVolumes` bakes each storm once into a volume (`gen/storm.glsl`, spread over a few frames), which
+turns as a whole. The space fog reads it (`include/storm.glsl`): `light/fog_fill.glsl` per froxel, so the
+composite and every translucent shader (`include/fog.glsl`) see it at their own depth, and
+`light/fog_detail.glsl` per pixel, with the detail finer than the bake.
+
+### Its lightning
+
+`StormLightningSystem` draws the discharges, `BoltShape` grows their channels: jagged at every size,
+branching at 43 ± 12 degrees every few steps, as sparks in thin gas are seen to.
+
+- A strike runs through the storm along its arms every `strikeEveryS` and lights the gas round its own
+  channel, not the whole storm.
+- Round an eye inside a storm a spark a few kilometres long goes off every `sparkEveryS`. A hull in a
+  strong field draws one at its tips, so near a ship or a station it goes to the nose, a wing's end or a
+  mast; with the shield up it lands on the shield and spreads over it. It does no damage.
+
+### What it does
 
 What a storm does, and where it is asked (never per ship per frame):
 
@@ -182,7 +210,6 @@ What a storm does, and where it is asked (never per ship per frame):
 | A travel drive inside it reaches at most `driveCap` of its speed and is pushed sideways, round the storm, by up to `deflect` of its thrust | `TravelDriveSystem`, for drives that are on |
 | A virtual ship's leg through it takes longer, as a flown ship's would | `DormantShipSystem`, once when the leg starts (`slowdownAlong`) |
 | Sensors and the HUD: torn rows, split colours, static, the lightning's wash over the picture | `RenderCoreSystem:interference` (`filter/interference.glsl`) after the UI composite, so the HUD is in it; strength from `interferenceAt(eye)` |
-| The look: a cluster of lobes (a broad base, shoulders, a tall and a lower tower rising toward the star, an anvil on the tall one) of billowing lumps whose skins glow in the storm's colour over dark cores (deeper blue-violet where the star's light doesn't reach, its lit tops near white-lavender), streaks of charge, lightning flickering inside now and then, a thin fringe, and from inside darker and lighter pockets, lit by the star on its sunward side and by its strikes, hiding what lies behind it (planets, their atmospheres and rings, effects) | The space fog's froxel grid (`RenderCoreSystem:fogGrid`): `light/fog_fill.glsl` puts each storm's cloud and light (`include/storm.glsl`) into the froxels it covers, beside the haze and the nebula clouds, and `light/fog_detail.glsl` adds the wisps and lump edges finer than a froxel; the composite and every translucent shader (`include/fog.glsl`) see it at their own depth. `WeatherSystem` hands them to `RenderCoreSystem.fogVolumes` |
 | Captains weigh a route through it as a risk: `risk` × the storm's severity × how deep the route cuts into it, more for the cautious | `JobPlanner` (`stormAlong`, beside the danger of hotspots), from the `storms` of `JobSnapshot` |
 | A station near it bids up to `premium` more for its inputs, to draw haulers through | `MarketMakerSystem:repost` (`premiumAt`) |
 

@@ -61,7 +61,7 @@ layout(std140) uniform Params {
     vec4 fieldSlot[12];   // xy where its slot starts in the atlas (cells), zw its cells along x and y
     vec4 volumeLook[12];  // x strength (0..1), y stretch (half lengths, the snap in), z dissolve (0..1), w ball (0..1)
     vec4 volumeShape[12]; // x the ship's size (0 a fighter's .. 1 a capital ship's), y the gas's density (x the shape's); a trail's: x its width (ship radii), y its density, z its bounds' radius (world units)
-    vec4 space;          // xyz the eye's place in space cells, wrapped to the noise's period; w a cell's inverse size (world units)
+    vec4 filaments;      // the trails' filaments: x their width (ship radii), y how many times as long they are
 };
 
 #group 3
@@ -291,9 +291,9 @@ vec2 volumeSpan(int k, vec3 V, float dist, out vec4 cyl, out float rad) {
 // Volume k's gas at `p` (eye-relative): its extinction (per world unit; -1 outside its shape, where
 // a step may be longer) and the light it gives (`col`, times its strength).
 // A drive trail's gas at `p` (eye-relative): the faint gas a ship left along the line it flew
-// (TravelSheathSystem; DriveTraceSystem), soft round the line, widening as it ages, the structure of
-// space there lit up in it (the noise anchored to the world by `space`, so a place always shows the
-// same filaments), eroding into sparser wisps and fading out. Its extinction (-1 outside its tube),
+// (TravelSheathSystem; DriveTraceSystem), soft round the line, widening as it ages, drawn out in
+// filaments along it (noise in the path's own frame, so a place on it always shows the same ones),
+// eroding into sparser wisps and fading out. Its extinction (-1 outside its tube),
 // and its light (`col`).
 float trailGas(int k, vec3 p, float rad, out vec3 col) {
   col = vec3(0.0);
@@ -310,8 +310,10 @@ float trailGas(int k, vec3 p, float rad, out vec3 col) {
   float r0 = hullSpan[k].z;
   float expand = 1.0 + 2.5 * age;
   float w = r0 * volumeShape[k].x * expand;
-  // The structure of space, sampled nearer the axis the more the gas has spread (it swells).
-  vec3 qi = (p - radial * (1.0 - 1.0 / expand)) * space.w + space.xyz;
+  // Its filaments, sampled nearer the axis the more the gas has spread (they widen with it).
+  vec3 U = hullUp[k].xyz;
+  vec3 qi = vec3(fromA / (r0 * filaments.x * filaments.y),
+                 vec2(dot(radial, U), dot(radial, cross(F, U))) / (expand * r0 * filaments.x)) + hullFwd[k].w;
   vec4 wv = noise4(qi * 0.5);
   vec3 qw = qi + (wv.rgb - 0.5) * 1.2;
   float n = 0.6 * noise4(qw).r + 0.4 * noise4(qw * 2.7).g;

@@ -5,6 +5,9 @@ local RenderComp          = require("Modules.Rendering.Components").Render
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetWeather       = require("Modules.CelestialObjects.PlanetWeather")
+local PlanetClouds        = require("Modules.CelestialObjects.PlanetClouds")
+local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
+local ExposureManager     = require("Modules.Rendering.Managers.ExposureManager")
 local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
 local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
@@ -30,7 +33,7 @@ local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local PlanetTerrainSystem = Class("PlanetTerrainSystem", function(self)
     self.subscribed = false
     ---@type { planet: Entity, terrain: PlanetTerrain, drawer: Entity, meshes: table, sansSurface: table,
-    ---  weather: PlanetWeather, weatherAt: number|nil, active: boolean, showing: boolean }[]
+    ---  weather: PlanetWeather, weatherAt: number|nil, cloudsNear: boolean, active: boolean, showing: boolean }[]
     self.bodies = {}
     -- Those without ground whose clouds drift (a giant's, a cloud deck's).
     ---@type { planet: Entity, material: Material, weatherAt: number|nil }[]
@@ -44,6 +47,20 @@ local INACTIVE_PX = 180
 -- How long the ground's height under the eye takes to follow (seconds).
 local GROUND_EASE = 0.2
 local ENABLED = os.getenv("LTHEORY_TERRAIN") ~= "0"
+
+-- From how large a share of the screen's height a body's radius is on, its ground counts for the exposure (about half a
+-- percent of the view under it).
+local EXPOSURE_SHARE = 0.05
+
+---Whether a body `dist` away over (dx, dy, dz), its radius seen under `half` (radians), reaches into the view.
+local function inView(dx, dy, dz, dist, half)
+    local f = CameraManager:getViewRot():getForward()
+    local off = math.acos(Math.Clamp((dx * f.x + dy * f.y + dz * f.z) / math.max(dist, 1e-9), -1, 1))
+    -- To the view's corner, and a little over for the camera's turn since
+    local tanY = math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    local corner = math.atan(tanY * math.sqrt(1 + (Window:width() / Window:height()) ^ 2))
+    return off < corner + half + 0.1
+end
 
 ---Moves the clouds of `planet`, a body whose ground is no terrain, by the same winds and clock as the others'.
 ---@param planet Entity
@@ -70,6 +87,7 @@ end
 ---@param meshes table its render meshes, the surface's first
 function PlanetTerrainSystem:attach(planet, look, material, meshes)
     if not ENABLED then return end
+    if (look.clouds or 0) > 0 and (look.air or 0) > 0 then PlanetClouds.warm(RenderCoreSystem) end
     self:subscribe()
     local body = {
         planet = planet,
@@ -78,6 +96,7 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
         meshes = meshes,
         sansSurface = { table.unpack(meshes, 2) },
         weatherAt = nil,
+        cloudsNear = false,
         active = false,
         showing = false,
     }
@@ -95,6 +114,9 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
         if not rb then return end
         local motion = planet:get(CelestialComponents.Simulation.CloudMotion)
         body.terrain:draw(rb, motion and motion:getTime() or 0)
+        if body.cloudsNear and body.terrain.drawFrame then
+            RenderCoreSystem:setOverLit(function() PlanetClouds.draw(RenderCoreSystem, body.terrain) end)
+        end
     end))
     -- Its ground casts the star's shadow (the patches drawn this frame, into each cascade).
     drawer:get(RenderComp):setShadowFn(function(_, pass, cascade, light)
@@ -191,7 +213,9 @@ function PlanetTerrainSystem:onPreRender(data)
                 local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
                 local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
                 local r = rb:getScale()
-                local px = dist > r and math.asin(r / dist) * pxPerRadian or math.huge
+                local half = dist > r and math.asin(r / dist) or math.pi
+                local px = dist > r and half * pxPerRadian or math.huge
+                if px > EXPOSURE_SHARE * resY and inView(dx, dy, dz, dist, half) then ExposureManager:groundInView() end
                 body.active = px > (body.active and INACTIVE_PX or ACTIVE_PX)
                 if body.active then
                     local ready = body.terrain:update(rb, resY)
@@ -206,11 +230,14 @@ function PlanetTerrainSystem:onPreRender(data)
                     PlanetMaterials.weather(body.terrain.material, radiusM, body.terrain.relief * radiusM,
                         eyeGround(body, data:deltaTime()) * radiusM)
                     body.weather:update(body.terrain, data:deltaTime())
+                    body.cloudsNear = PlanetClouds.near(body.terrain, radiusM)
                     show(body, ready)
                 else
                     body.eyeGround = nil
+                    body.cloudsNear = false
                     show(body, false)
                 end
+                if not (body.cloudsNear and body.showing) then PlanetMaterials.clouds(body.terrain.material, nil) end
             end
         end
     end

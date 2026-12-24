@@ -4,10 +4,11 @@
 --   LTHEORY_LIGHT_SHOT=fighter-lit   (default) the player's ship from the star's side
 --   LTHEORY_LIGHT_SHOT=fighter-dark  the player's ship from the side turned away from the star
 --   LTHEORY_LIGHT_SHOT=fighter-edge  the player's ship across the line between its lit and dark sides
+--   LTHEORY_LIGHT_SHOT=fighter-planet the player's ship moved over the nearest planet's day side, from outside it
 --   LTHEORY_LIGHT_SHOT=station-lit   the nearest station from the star's side
 --   LTHEORY_LIGHT_SHOT=station-dark  the nearest station from the side turned away from the star
 --   LTHEORY_LIGHT_SHOT=asteroid      the nearest asteroid, half lit
---   LTHEORY_LIGHT_SHOT=fighter-cloud the player's ship moved into the nearest local nebula cloud's
+--   LTHEORY_LIGHT_SHOT=fighter-cloud the player's ship moved into the nearest dust cloud
 --                                    densest gas, from the side turned away from the star
 --
 --   LTHEORY_LIGHT_DIST=<k>           the camera's distance, in the target's radii
@@ -52,10 +53,10 @@ local function radiusOf(entity)
 end
 
 ---The orbit camera on `target`, `k` of its radii away, toward the star turned by `turn` (radians)
----round the vertical, `lift` up.
-local function view(game, target, turn, lift, k)
+---round the vertical, `lift` up; `starDir` the way to the star there, unless it is the camera's.
+local function view(game, target, turn, lift, k, starDir)
     -- The orbit angles point the camera's view: away from the star puts the camera on its side
-    local sun = CameraManager:getStarDir()
+    local sun = starDir or CameraManager:getStarDir()
     local x, z = -sun.x, -sun.z
     local l = math.max(1e-6, math.sqrt(x * x + z * z))
     local c, s = math.cos(turn + YAW), math.sin(turn + YAW)
@@ -86,32 +87,48 @@ local function nearest(game, component)
     return best
 end
 
----Moves the player's ship into the densest gas of the local nebula cloud nearest it (its strongest
----blob, half way out from its middle toward the star), held still there.
+---Moves the player's ship into the dust cloud nearest it (half way out from its middle toward the star,
+---by its body's smallest radius), held still there.
 local function intoCloud(game)
     local CelestialComponents = require('Modules.CelestialObjects.Components')
     local cloud = nearest(game, CelestialComponents.NebulaCloud)
     if not cloud then
-        Log.Warn("[LightScenes] fighter-cloud: no nebula cloud in this system")
+        Log.Warn("[LightScenes] fighter-cloud: no dust cloud in this system")
         return
     end
-    local cmp = cloud:get(CelestialComponents.NebulaCloud)
-    local best, bestWeight = nil, -math.huge
-    for _, b in ipairs(cmp:getBlobs()) do
-        local weight = b.density * b.radii.x * b.radii.y * b.radii.z
-        if b.density > 0 and weight > bestWeight then best, bestWeight = b, weight end
-    end
+    local shape = cloud:get(CelestialComponents.NebulaCloud):getShape()
     local c = cloud:get(PhysicsComponents.Transform):getPos()
     local sun = CameraManager:getStarDir()
-    local r = best and math.min(best.radii.x, best.radii.y, best.radii.z) or 0
-    local o = best and best.offset or { x = 0, y = 0, z = 0 }
+    local r = shape.size * math.min(shape.body.x, shape.body.y, shape.body.z)
     local body = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
-    body:setPos(Position(c.x + o.x - sun.x * 0.5 * r, c.y + o.y - sun.y * 0.5 * r, c.z + o.z - sun.z * 0.5 * r))
+    body:setPos(Position(c.x + sun.x * 0.5 * r, c.y + sun.y * 0.5 * r, c.z + sun.z * 0.5 * r))
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
-    Log.Info("[LightScenes] fighter-cloud: in cloud %d, blob radius %.1f", cloud.id, r)
+    Log.Info("[LightScenes] fighter-cloud: in cloud %d, radius %.1f", cloud.id, r)
+end
+
+---Moves the player's ship over the day side of the planet nearest it, half a planet's radius up, held still there,
+---and views it from the star's side with the planet behind it.
+local function overPlanet(game)
+    local planet = nearest(game, CelestialComponents.Planet)
+    local star = nearest(game, CelestialComponents.Star)
+    if not planet or not star then
+        Log.Warn("[LightScenes] fighter-planet: no planet or no star in this system")
+        return
+    end
+    local c, s, r = posOf(planet), posOf(star), 1.5 * radiusOf(planet)
+    local x, y, z = s.x - c.x, s.y - c.y, s.z - c.z
+    local l = math.sqrt(x * x + y * y + z * z)
+    x, y, z = x / l, y / l, z / l
+    local body = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    body:setPos(Position(c.x + x * r, c.y + y * r, c.z + z * r))
+    body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    Log.Info("[LightScenes] fighter-planet: over planet %d, radius %.1f", planet.id, r / 1.5)
+    -- The star stands elsewhere in the sky here than where the ship was
+    view(game, game.playerShip, 0.35, 0.15, 4, { x = x, y = y, z = z })
 end
 
 local SHOTS = {
+    ['fighter-planet'] = overPlanet,
     ['fighter-lit'] = function(game) view(game, game.playerShip, 0.6, 0.25, 3) end,
     ['fighter-dark'] = function(game) view(game, game.playerShip, math.pi + 0.6, 0.25, 3) end,
     ['fighter-edge'] = function(game) view(game, game.playerShip, 0.5 * math.pi, 0.2, 3) end,

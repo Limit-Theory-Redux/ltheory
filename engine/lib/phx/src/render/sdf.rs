@@ -169,6 +169,89 @@ impl Sdf {
         }
     }
 
+    /// Turns each piece of the inside (values up to 0; NaN is outside) that hangs on nothing into open space, when it is
+    /// smaller than `share` of the largest piece. Cells that share a face are of one piece. Returns how many
+    /// pieces went.
+    pub fn drop_loose(&mut self, share: f32) -> i32 {
+        let (sx, sy, sz) = (
+            self.size.x as usize,
+            self.size.y as usize,
+            self.size.z as usize,
+        );
+        // The inside as runs of cells along x (first, one past the last), and where each row's runs begin.
+        let solid = |cell: &Cell| cell.value <= 0.0;
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        let mut rows = Vec::with_capacity(sy * sz + 1);
+        for row in self.data.chunks_exact(sx) {
+            rows.push(runs.len());
+            let mut x = 0;
+            while x < sx {
+                if !solid(&row[x]) {
+                    x += 1;
+                    continue;
+                }
+                let first = x;
+                while x < sx && solid(&row[x]) {
+                    x += 1;
+                }
+                runs.push((first, x));
+            }
+        }
+        rows.push(runs.len());
+
+        // Runs that touch in neighbouring rows are of one piece, named by its first run.
+        fn piece_of(of: &mut [usize], mut run: usize) -> usize {
+            while of[run] != run {
+                of[run] = of[of[run]];
+                run = of[run];
+            }
+            run
+        }
+        let mut of: Vec<usize> = (0..runs.len()).collect();
+        for z in 0..sz {
+            for y in 0..sy {
+                let row = z * sy + y;
+                let before = [(y > 0).then(|| row - 1), (z > 0).then(|| row - sy)];
+                for other in before.into_iter().flatten() {
+                    let (mut a, mut b) = (rows[row], rows[other]);
+                    while a < rows[row + 1] && b < rows[other + 1] {
+                        if runs[a].0 < runs[b].1 && runs[b].0 < runs[a].1 {
+                            let (pa, pb) = (piece_of(&mut of, a), piece_of(&mut of, b));
+                            of[pa.max(pb)] = pa.min(pb);
+                        }
+                        if runs[a].1 < runs[b].1 {
+                            a += 1;
+                        } else {
+                            b += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut cells = vec![0usize; runs.len()];
+        for (i, run) in runs.iter().enumerate() {
+            cells[piece_of(&mut of, i)] += run.1 - run.0;
+        }
+        let least = cells.iter().copied().max().unwrap_or(0) as f32 * share;
+        let mut dropped = 0;
+        for row in 0..sy * sz {
+            for i in rows[row]..rows[row + 1] {
+                let piece = piece_of(&mut of, i);
+                if cells[piece] as f32 >= least {
+                    continue;
+                }
+                if piece == i {
+                    dropped += 1;
+                }
+                for cell in &mut self.data[row * sx + runs[i].0..row * sx + runs[i].1] {
+                    cell.value = (-cell.value).max(f32::MIN_POSITIVE);
+                }
+            }
+        }
+        dropped
+    }
+
     pub fn compute_normals(&mut self) {
         let stride = IVec3 {
             x: 1,
@@ -203,5 +286,75 @@ impl Sdf {
 
     pub fn set_normal(&mut self, x: i32, y: i32, z: i32, normal: &Vec3) {
         self.data[(x + self.size.x * (y + self.size.y * z)) as usize].normal = *normal;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 12^3 field, open but for the boxes (first cells, one past the last ones).
+    fn boxes(boxes: &[([i32; 3], [i32; 3])]) -> Sdf {
+        let mut sdf = Sdf::new(12, 12, 12);
+        sdf.clear(1.0);
+        for (lo, hi) in boxes {
+            for z in lo[2]..hi[2] {
+                for y in lo[1]..hi[1] {
+                    for x in lo[0]..hi[0] {
+                        sdf.set(x, y, z, -1.0);
+                    }
+                }
+            }
+        }
+        sdf
+    }
+
+    fn inside(sdf: &Sdf) -> usize {
+        sdf.data.iter().filter(|c| c.value <= 0.0).count()
+    }
+
+    #[test]
+    fn loose_crumbs_go_and_the_body_stays() {
+        let mut sdf = boxes(&[([1, 1, 1], [7, 7, 7]), ([9, 9, 9], [10, 11, 10])]);
+        assert_eq!(sdf.drop_loose(0.05), 1);
+        assert_eq!(inside(&sdf), 216);
+        assert_eq!(sdf.drop_loose(0.05), 0);
+    }
+
+    #[test]
+    fn a_large_second_piece_stays() {
+        let mut sdf = boxes(&[([1, 1, 1], [7, 7, 7]), ([8, 1, 1], [11, 7, 7])]);
+        assert_eq!(sdf.drop_loose(0.05), 0);
+        assert_eq!(inside(&sdf), 216 + 108);
+    }
+
+    #[test]
+    fn a_piece_joined_far_away_is_one() {
+        // Two arms that meet only in their last slice.
+        let mut sdf = boxes(&[
+            ([1, 1, 1], [3, 3, 11]),
+            ([6, 1, 1], [7, 2, 11]),
+            ([1, 1, 10], [7, 2, 11]),
+        ]);
+        let cells = inside(&sdf);
+        assert_eq!(sdf.drop_loose(0.9), 0);
+        assert_eq!(inside(&sdf), cells);
+    }
+
+    #[test]
+    fn a_value_that_is_no_number_is_outside() {
+        let mut sdf = boxes(&[([1, 1, 1], [7, 7, 7]), ([9, 9, 9], [10, 11, 10])]);
+        sdf.data[0].value = f32::NAN;
+        let last = sdf.data.len() - 1;
+        sdf.data[last].value = f32::NAN;
+        assert_eq!(sdf.drop_loose(0.05), 1);
+        assert_eq!(inside(&sdf), 216);
+        assert!(sdf.data[0].value.is_nan());
+    }
+
+    #[test]
+    fn an_empty_field_has_none() {
+        let mut sdf = boxes(&[]);
+        assert_eq!(sdf.drop_loose(0.5), 0);
     }
 }

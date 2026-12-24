@@ -3,6 +3,7 @@
 #include noise
 #include planet_height
 #include planet_climate
+#include climate_place
 #define PLANET_GROUND_VOLUME
 #group 3
 uniform sampler3D groundVolume; // gen/ground_noise (include/planet_ground)
@@ -45,9 +46,9 @@ uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a
 
 const int kBorder = 2;
 
-// The sky's share (0..31) the ground sees at vertex `ij` of the patch: its morph's low 5 bits.
+// The sky's share (0..1) the ground sees at vertex `ij` of the patch.
 float skyAt(ivec2 ij) {
-  return float(floatBitsToUint(texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).y) & 31u);
+  return terrainSkyShare(texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).y);
 }
 
 // The ground's altitude (planet radii) at vertex `ij` of the patch.
@@ -93,20 +94,26 @@ void main() {
   float patchy = 0.6 * groundNoiseValue(pp, 40.0, radiusM, 0.0, salt) + 0.4 * m1;
   float rough = groundNoiseValue(pp, 2.2, radiusM, 0.0, salt + 2u);
   // Plants where its climate is warm and wet enough, as its material has them (include/planet_surface).
-  PlanetSurface sand = PlanetSurface(seed, 0.0, 0.0, 0.0, 0.0, dunes, 0.0, earthRadii);
+  PlanetSurface sand = PlanetSurface(seed, 0.0, 0.0, 0.0, 0.0, dunes, 0.0, earthRadii, 0.0);
   float cover = plants * (1.0 - planetSandCover(dir, h, sand));
+  float snowM = 0.0;
   if (hasClimate > 0.5) {
-    PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * climateRelief, season);
+    PlanetClimate cl = planetClimate(texture(climate, climatePlace(dir)), (h - 0.5) * climateRelief, season);
     cover *= plantCover(cl, clamp(patchy, -1.0, 1.0));
-    // None under its snow (the ground's own, include/planet_surface).
-    cover *= 1.0 - landSnow(cl, clamp(patchy, -1.0, 1.0));
+    snowM = snowPack(cl, climateJitter(dir, 0.5)).depth * snowHeld(steep);
   }
   GroundLayers l = groundLayers(h, steep, patchy, rough, cover, groundSnowLine(dir.y, ice));
   // Taller where it is thick, a little by chance; none where plants are few.
   float height = l.plants * (0.18 + 0.32 * smoothstep(-0.3, 0.6, patchy)) * (0.7 + 0.6 * jitter.z);
   height *= smoothstep(0.25, 0.6, l.plants);
+  // As much of it as stands out of the snow lying there (the ground's own, include/planet_surface).
+  height = max(height - snowM, 0.0);
+  if (height < 0.03) height = 0.0;
   float tint = floor(saturate(0.5 + 0.5 * m1) * 99.0);
-  float seen = floor(mix(mix(skyAt(i0), skyAt(i0 + ivec2(1, 0)), f.x),
-                         mix(skyAt(i0 + ivec2(0, 1)), skyAt(i0 + ivec2(1, 1)), f.x), f.y) + 0.5);
-  outColor = vec4(foot / spacing, height > 0.0 ? 100.0 * seen + tint + min(height, 0.99) : 0.0);
+  // None in a lake or a river, nor on its wet edge.
+  ivec2 w0 = ivec2(tile.xy) + i0 + ivec2(round(f)) + ivec2(kBorder);
+  if (terrainWaterM(texelFetch(terrainAtlas, w0, 0).y) > -0.3) height = 0.0;
+  float seen = mix(mix(skyAt(i0), skyAt(i0 + ivec2(1, 0)), f.x),
+                   mix(skyAt(i0 + ivec2(0, 1)), skyAt(i0 + ivec2(1, 1)), f.x), f.y);
+  outColor = vec4(foot / spacing, height > 0.0 ? 100.0 * floor(31.0 * seen + 0.5) + tint + min(height, 0.99) : 0.0);
 }

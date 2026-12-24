@@ -182,14 +182,14 @@ None of these belong in per-frame rendering except the automatic frame pacing.
 
 ## The space fog
 
-The haze, the local nebula clouds and the ion storms are one participating
+The haze, the local dust clouds and the ion storms are one participating
 medium, held in a froxel grid: froxels across the screen, slices along the
 view rays (`res/shader/include/fog_grid.glsl`). Each frame, after the lighting
 pass, `RenderCoreSystem:fogGrid` fills it and accumulates it from the eye, then
 binds the result for every later pass with `Renderer:setFogGrid` (group 0,
 after `envMap` and `irMap`). How the media look is in
 [Space lighting](../script/space-lighting.md#the-space-haze) and
-[Local nebula and dust clouds](../script/nebula-clouds.md).
+[Local dust clouds](../script/nebula-clouds.md).
 
 A shader never deals with the media itself. It looks up the fog at its own
 fragment (`#include fog` after `fragment`), one lookup at its distance:
@@ -218,20 +218,25 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 | Pass | Shader | Targets | What it does |
 |---|---|---|---|
 | `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once per run, a FrameScheduler task over the first frames (8 slices a frame, behind the menu or a loading screen; the fog is off until it is done): a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
+| `Fog.dustCloud` | `gen/dust_cloud`, `gen/dust_cloud_mip`, `gen/dust_cloud_light` | the dust clouds' volumes (R16F with 4 levels and RG16F, a slab along z for each of 4 clouds, a slice per pass) | As a cloud comes near: its density, the coarser levels and how the star's light reaches into it, a FrameScheduler task (16 slices a frame); its light alone again where the star has moved as seen from it (`DustCloudVolumes`) |
+| `Fog.storm` | `gen/storm`, `gen/dust_cloud_mip` | the ion storms' volume (RG16F with 4 levels, a slab along z for each of 4 storms, a slice per pass) | As a storm forms: its gas and the glowing cords in it, and the coarser levels, a FrameScheduler task (8 slices a frame); once, as a storm only turns (`StormVolumes`) |
 | `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula. `light/global` reads this frame's `media`, and the share of it alike every way (`haze`'s alpha), for the clouds' light on surfaces, so the grid is filled before the `Lighting` pass |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
 | `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds |
-| `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the nebulae's and storms' detail the grid can't hold (their gas marched at the pixel's size and at the froxel's, the difference), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
+| `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the clouds' and storms' detail the grid can't hold (marched at the pixel's size and at the froxel's, the difference; the clouds' light dimmed colour by colour), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
 | `Fog.detailResolve` | `light/fog_detail_resolve` | the detail's history (RGBA16F, one of two, at `detailScale`) | The detail blended with the frames before (reprojected at its distance, kept within this frame's 3x3 neighbourhood; marched sparsely, the three pixels of each 2x2 not marched keep their history): what the composite reads |
 
 - **Inputs.** `light/fog_fill`'s `Params` carry the star's light and direction,
-  where the eye sits in the noise volume at the haze's and the nebulae's scales
+  where the eye sits in the noise volume at the haze's and the blobs' scales
   (`packNoiseOrigin`, in double precision on the CPU, so the noise stays put as
   the camera flies), the
   planets and moons (`packOccluders`), the star's shadow map (`packShadow`,
-  `texShadow` input), the clouds' blobs (`setNebulaBlobs`: camera-relative,
-  `blobPos`, `blobRadii`, `blobColor`, `blobGlow`, at most 16) and the storms
-  (`fogVolumes`: `storms`, `stormLook`, `stormStrike`, at most 4). std140 arrays
+  `texShadow` input), the dust clouds (`setDustClouds`, `DustCloudVolumes:pack`:
+  their boxes, axes and ways to the star, at most 4), the blobs of gas and dust
+  (`setNebulaBlobs`: camera-relative, `blobPos`, `blobRadii`, `blobColor`,
+  `blobGlow`, at most 16) and the storms (`setStorms`, `StormVolumes:pack`: their boxes, axes and
+  colours, at most 4, and the channel of the discharge that flashes now; their volume is the pass's
+  group 1, `StormVolumes:bind`). std140 arrays
   are float lanes, 4 per `vec4`. The noise volume is the fourth input
   (`fogNoise`, `LinearMipRepeat`): it is read in its cells (it repeats every 8)
   at the mip of the froxel's size, so noise finer than a froxel gives its mean.
@@ -248,15 +253,15 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   a slice left alone this frame keeps its reprojected history.
 - **Detail.** Froxels hold the nebulae and storms only as finely as a froxel.
   `Fog.detail` marches them along each pixel's ray (the quality's `detail` steps
-  through the blobs' span, placed by the blobs' envelope where the gas can be,
-  and up to 8 through each storm's sphere, up to the surface)
+  through the clouds' and blobs' span and 4 more than that through the storms',
+  each placed where they hold the most, up to the surface)
   with their noise at the pixel's size and at the froxel's, under the same light,
   and keeps the difference: light to add and a transmittance ratio. What stands
-  in front of a nebula (a storm) hides it as it hides the nebula (the grid's
-  transmittance there against the haze's alone); a storm's detail takes the
-  grid's whole transmittance to where the ray enters it. The nebula and storm
+  in front of them hides their detail as it hides them (the grid's transmittance
+  there against the haze's alone); the haze veils a storm no more than a surface.
+  Past the grid's far end the march is all of them. The nebula, dust and storm
   functions are shared with the fill (`include/nebula.glsl`,
-  `include/storm.glsl`). Each pixel marches at its own offset along the steps
+  `include/dust_cloud.glsl`, `include/storm.glsl`). Each pixel marches at its own offset along the steps
   (interleaved gradient noise), moved on each frame by the golden ratio;
   `Fog.detailResolve` blends each frame with the ones before (`fog.detailHistory`,
   0.9, of the reprojected history, clamped to the min and max of this frame's
@@ -321,7 +326,7 @@ again before its own.
 | `Lighting` | `light/global` | `buffer2` (cleared) | The nebula's ambient light, times the AO upsampled by depth (`include/ssao_upsample`) |
 | `Lighting` | `light/directional` | `buffer2`, added | The star: occluder spheres' shadows and planetshine |
 | `Lighting` | `light/point` | `buffer2`, added | Stations, engines, weapons |
-| `Fog.*` | `light/fog_fill`, `fog_segment`, `fog_integrate` | the froxel grid | The haze, nebula clouds and storms, lit and accumulated from the eye (see [The space fog](#the-space-fog)) |
+| `Fog.*` | `light/fog_fill`, `fog_segment`, `fog_integrate` | the froxel grid | The haze, dust clouds and storms, lit and accumulated from the eye (see [The space fog](#the-space-fog)) |
 | `Lighting.composite` | `light/composite` | `buffer1` | Albedo × lighting, then through the fog grid at each pixel's depth |
 
 After the alpha pass come the god rays, still before bloom:
@@ -344,12 +349,13 @@ Materials drawn after the composite (rings, atmospheres, effects) fog themselves
 The scene is exposed between the scene passes and the post-processing, like a camera's sensor gain: what comes
 after (bloom, FXAA, the colour grade, the tonemap's own `exposure`) sees an exposed image, and the HUD, drawn to
 the window after `RenderCoreSystem:render`, is never exposed. `Modules/Rendering/Managers/ExposureManager` runs
-four small passes after the god rays and depth of field, and a fifth for the local exposure (shared layout in
+four small passes after the god rays and depth of field, one before the lighting's composite, and a sixth for the local exposure (shared layout in
 `include/exposure.glsl`):
 
 | Pass | Shader | Target | What it does |
 |---|---|---|---|
 | `Exposure.meter` | `filter/exposure_meter` | 64 cells across, `RGBA32F` | Per cell: the log2 luminance of `buffer0` (4 × 4 bilinear taps) on surfaces and on the backdrop (by `zBufferL`, as `light/composite` tells them apart), and the share of each, weighted toward the middle of the view |
+| `Exposure.white` | `filter/exposure_white` | the meter's grid, `R32F` | Per cell: how much of it is white ground, from the G-buffer (before the lighting's composite). Drawn only while a planet's ground is in view (`groundInView`) |
 | `Exposure.histogram` | `filter/exposure_histogram` | 65 × bands, `RGBA32F` | A 64-bin log2 histogram of the cells, per band of rows: everything in view, and the surfaces alone, each with its log2 luminance summed (a bin meters at its own mean, not its centre); the last column holds the totals |
 | `Exposure.reduce` | `filter/exposure_reduce` | 65 × 1, `RGBA32F` | The bands summed into one row: each pass's loop stays short, the work spread over many pixels |
 | `Exposure.adapt` | `filter/exposure_adapt` | 2 × 1, `RGBA32F`, two by turns | The metered level, the EV it asks for, and the exposure adapted toward it from the frame before |
@@ -363,6 +369,10 @@ Nothing is read back to the CPU.
 How the EV is chosen (`Config.render.postFx.autoExposure`):
 - The meter takes the mean log2 luminance of the surfaces (the backdrop at `skyWeight`) without the darkest `lowCut`
   and brightest `highCut`, and asks for `key - mean`.
+- A meter takes snow for grey ground under more light. White ground (snow, ice, salt) in view adds up to `whiteLift` EV,
+  by its share of the surfaces, as a photographer overexposes snow, until the highlights are `whiteHeadroom` EV over the
+  key: past that sunlit slopes lose their shapes. The ground says how white it is in the G-buffer (`setGroundWhite`,
+  `include/deferred.glsl`), so clouds, sand and hulls are exposed as before.
 - The brightest `highlightShare` of everything in view, backdrop included, caps it at `headroom` EV over the key. A
   day side next to the night side, or a twilight sky over dark ground, is exposed for the bright part; the dark part
   stays dark, as in a photo from orbit. A brightening takes them to the key at most: it makes a dark view

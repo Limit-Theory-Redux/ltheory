@@ -282,7 +282,7 @@ function MapOverlay:draw(w, h)
     local keys = view.modeSet == "command"
         and "Click / Shift click / drag pick ships    1-0 groups    Ctrl+digit make group    Shift+1-5 modes"
         or "Click select    Double click fly    1-9 modes"
-    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    " .. keys .. "    Tab system / galaxy    Home galaxy    Q / E tabs    / search    X camera    R view"
+    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    F focus    " .. keys .. "    Tab system / galaxy    Home galaxy    Q / E tabs    / search    X camera    R view"
         .. (view.pilot and string.format("    %s autopilot    %s travel drive", ControlsHelp.keysOf(GeneralActions.AutoPilotToggle),
             ControlsHelp.keysOf(ShipActions.TravelDrive)) or ""),
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)

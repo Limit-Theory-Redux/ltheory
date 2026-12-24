@@ -8,7 +8,7 @@ local LightEffectComponent = Subclass("LightEffectComponent", Component, functio
     self.remaining = self.duration
     self.fadeOutDuration = math.max(0, fadeOutDuration or self.duration)
     self.kind = kind or "transient"
-    self.baseIntensity = nil
+    self.baseDim = nil
 end)
 
 ---@return number

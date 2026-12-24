@@ -12,6 +12,7 @@ local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSp
 local AsteroidDebrisSystem = require("Modules.CelestialObjects.Systems.AsteroidDebrisSystem")
 local Pipelines           = require("Render.Pipelines")
 local DebrisImpact        = require("Shared.Helpers.DebrisImpact")
+local GroundNoise         = require("Modules.CelestialObjects.GroundNoise")
 
 ---Rubble: in a rubble pocket (AsteroidPockets), the rocks round the player's ship
 ---are things it can push aside and that hit it (doc/script/asteroid-debris.md).
@@ -623,10 +624,8 @@ local function ensureShader()
     if shader then return end
     shader = Cache.Shader("wvp_asteroid_rubble", "material/asteroid_debris")
     ParamsType = shader:blockType("RubbleParams")
-    local rockTex = Cache.Texture('rock')
-    rockTex:genMipmap()
     local g = BindGroupDesc.Create(shader, 1)
-    g:texture('texDiffuse', rockTex:view(), Samplers.LinearMipRepeatAniso)
+    g:texture('texNoise', GroundNoise.volume():view(), Samplers.LinearMipRepeat)
     matGroup = Renderer:createBindGroup(g)
 end
 
