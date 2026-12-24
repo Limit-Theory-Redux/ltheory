@@ -45,58 +45,10 @@ vec3 planetSeedOffset(float seed) {
   return lavaSeedOffset(seed);
 }
 
-// A point over the unit sphere held as two parts, `hi + lo`: `hi` with at most 12 significant bits, so its
-// product with a detail frequency (`kPlanetDetailFreq`, `kPlanetCraterFreq`, as few bits) is exact, and
-// `lo` small, so its own product keeps a float's precision. Lattice places found from it
-// (`planetLattice`) hold far finer than a float on the sphere itself, which resolves about 6e-8 of it.
-// The terrain's patches give their centre so (from double precision) and their offset from it; a point
-// held as a plain float has `lo` 0 and no more than a float's precision.
-struct PlanetPoint {
-  vec3 hi;
-  vec3 lo;
-};
-
 // The middle of the texel `uv` (0..1) lies in, of `n` a side. A pass over a face interpolates its uv a little off a
 // texel's middle, by an amount of its own; on a valley's wall that moves the ground by tens of metres.
 vec2 planetTexel(vec2 uv, float n) {
   return (floor(uv * n) + 0.5) / n;
-}
-
-PlanetPoint planetPoint(vec3 p) {
-  return PlanetPoint(p, vec3(0.0));
-}
-
-// A value the compiler may not fold into the sums round it: fast math may reorder additions, and adding a
-// large term before another's whole part is taken off loses the fraction's precision. `x` is a fraction
-// (0..1), so the bound never changes it.
-vec3 planetFraction(vec3 x) {
-  return min(x, vec3(2.0));
-}
-
-// The lattice cell (whole numbers) and the place within it (0..1) of `p * freq + so`.
-void planetLattice(PlanetPoint p, float freq, vec3 so, out vec3 cell, out vec3 place) {
-  vec3 x = p.hi * freq;
-  vec3 c = floor(x);
-  vec3 soCell = floor(so);
-  vec3 f = planetFraction(x - c) + planetFraction(so - soCell) + p.lo * freq;
-  vec3 carry = floor(f);
-  cell = c + soCell + carry;
-  place = f - carry;
-}
-
-// As `planetLattice` for any frequency `freq` and an offset of any size `offset` (constant over a patch:
-// rounding it shifts the whole field alike) plus `small`, a term that varies over the surface but stays
-// modest. The frequency's top bits, times the point's 12, are exact; the rest of the product is small.
-void planetLatticeAt(PlanetPoint p, float freq, vec3 offset, vec3 small, out vec3 cell, out vec3 place) {
-  float unit = exp2(floor(log2(freq)) - 10.0);
-  float top = round(freq / unit) * unit;
-  vec3 x = p.hi * top;
-  vec3 c = floor(x);
-  vec3 offsetCell = floor(offset);
-  vec3 f = planetFraction(x - c) + planetFraction(offset - offsetCell) + (p.hi * (freq - top) + p.lo * freq + small);
-  vec3 carry = floor(f);
-  cell = c + offsetCell + carry;
-  place = f - carry;
 }
 
 float planetFbm(vec3 p, int octaves, float gain) {
@@ -876,7 +828,7 @@ const float kLavaSunk = 0.0002;   // and a fissure's lava
 // its walls, so none of it stands over the ground round it, and never below the seas.
 LavaPlace planetLava(PlanetPoint p, PlanetSurface s) {
   if (s.lava <= 0.0) return noLava();
-  LavaPlace o = lavaPlace(p.hi + p.lo, lavaSeedOffset(s.seed), s.lava, s.seed, s.volcanoes);
+  LavaPlace o = lavaPlace(p, lavaSeedOffset(s.seed), s.lava, s.seed, s.volcanoes);
   if (o.pool < kLavaWall) {
     float low = planetBaseHeight(o.centre, s).x;
     if (o.radius > 0.0) {

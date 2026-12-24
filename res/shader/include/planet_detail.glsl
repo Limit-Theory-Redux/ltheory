@@ -101,6 +101,73 @@ vec2 rockDetail(vec3 n, float freq, float foot, uint salt) {
   return d;
 }
 
+// A point over the unit sphere held as two parts, `hi + lo`: `hi` with at most 12 significant bits, so its
+// product with a detail frequency (`kPlanetDetailFreq`, `kPlanetCraterFreq`, as few bits) is exact, and
+// `lo` small, so its own product keeps a float's precision. Lattice places found from it
+// (`planetLattice`) hold far finer than a float on the sphere itself, which resolves about 6e-8 of it.
+// The terrain's patches give their centre so (from double precision) and their offset from it; a point
+// held as a plain float has `lo` 0 and no more than a float's precision.
+struct PlanetPoint {
+  vec3 hi;
+  vec3 lo;
+};
+
+PlanetPoint planetPoint(vec3 p) {
+  return PlanetPoint(p, vec3(0.0));
+}
+
+// A value the compiler may not fold into the sums round it: fast math may reorder additions, and adding a
+// large term before another's whole part is taken off loses the fraction's precision. `x` is a fraction
+// (0..1), so the bound never changes it.
+vec3 planetFraction(vec3 x) {
+  return min(x, vec3(2.0));
+}
+
+// The lattice cell (whole numbers) and the place within it (0..1) of `p * freq + so`.
+void planetLattice(PlanetPoint p, float freq, vec3 so, out vec3 cell, out vec3 place) {
+  vec3 x = p.hi * freq;
+  vec3 c = floor(x);
+  vec3 soCell = floor(so);
+  vec3 f = planetFraction(x - c) + planetFraction(so - soCell) + p.lo * freq;
+  vec3 carry = floor(f);
+  cell = c + soCell + carry;
+  place = f - carry;
+}
+
+// As `planetLattice` for any frequency `freq` and an offset of any size `offset` (constant over a patch:
+// rounding it shifts the whole field alike) plus `small`, a term that varies over the surface but stays
+// modest. The frequency's top bits, times the point's 12, are exact; the rest of the product is small.
+void planetLatticeAt(PlanetPoint p, float freq, vec3 offset, vec3 small, out vec3 cell, out vec3 place) {
+  float unit = exp2(floor(log2(freq)) - 10.0);
+  float top = round(freq / unit) * unit;
+  vec3 x = p.hi * top;
+  vec3 c = floor(x);
+  vec3 offsetCell = floor(offset);
+  vec3 f = planetFraction(x - c) + planetFraction(offset - offsetCell) + (p.hi * (freq - top) + p.lo * freq + small);
+  vec3 carry = floor(f);
+  cell = c + offsetCell + carry;
+  place = f - carry;
+}
+
+// `rockDetail` at a precise point: x the same height, yzw its slope (radians up a radian along); `shade` its shade.
+vec4 rockDetailD(PlanetPoint p, float freq, float foot, uint salt, out float shade) {
+  vec4 d = vec4(0.0);
+  shade = 0.0;
+  float amp = 1.0;
+  for (int i = 0; i < 6; ++i) {
+    float fade = detailFade(foot, freq);
+    if (fade <= 0.0) break;
+    vec3 cell, place;
+    planetLatticeAt(p, freq, vec3(0.0), vec3(0.0), cell, place);
+    vec4 g = gradNoiseDAt(cell, place, salt + uint(i));
+    d += fade * 0.12 * vec4(g.x / freq, g.yzw);
+    shade += fade * amp * g.x;
+    amp *= 0.6;
+    freq *= 2.13;
+  }
+  return d;
+}
+
 // The borders of a cellular field round `p` (cell units): the distance to the nearest one, half the gap
 // between the nearest and next nearest cell centres, and a value of the nearest cell's own.
 vec2 cellBorder(vec3 p, uint salt) {
