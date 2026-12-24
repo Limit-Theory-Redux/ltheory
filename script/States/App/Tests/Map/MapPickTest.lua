@@ -5,7 +5,7 @@
 --      flies to it: it ends in the middle of the view, with the stations and fields round it on the screen,
 --      also where no moon's orbit widens the view;
 --   2. a station and an ore field are still picked on their own marks, a station in front of the planet's
---      disc too, and the disc beside that station is the planet;
+--      disc too, and the disc beside that station is the planet, also where its moon is behind it;
 --   3. on the Command tab a box can be dragged from the planet's disc.
 -- Logs each failed check and ends with a failure exit code.
 --
@@ -357,6 +357,41 @@ add(function(self, n)
             nameOf(map.selected))
         return true
     end
+end)
+
+-- The moon behind the planet, from the other side of it.
+add(function(self, n)
+    local map, cam = self:map(), self:map().camera
+    local planet, moon = planetOf(map), nil
+    for _, e in ipairs(map.entries) do
+        if e.kind == "moon" then moon = e end
+    end
+    if n == 1 then
+        if not self:check(moon ~= nil, "the planet has a moon") then return true end
+        local p, q = map.posOf(planet), map.posOf(moon)
+        local x, y, z = p.x - q.x, p.y - q.y, p.z - q.z
+        cam.yaw = math.atan2(x, z) + 0.02
+        cam.pitch = math.asin(y / math.sqrt(x * x + y * y + z * z))
+        cam.yawTarget, cam.pitchTarget = cam.yaw, cam.pitch
+        lookAt(map, planet, 60)
+        local mx, my, mz = map:toMap(p)
+        cam:set(mx, my, mz, cam.dist)
+    end
+    if n < 4 then return end
+    local x, y, depth = at(map, moon)
+    local px, py, planetDepth = at(map, planet)
+    if n <= 20 then cursor = { x = x, y = y } end
+    if n == 20 then
+        local on, surface = map:onBody(moon, cam:ray(x, y))
+        self:check(on and not surface and (moon.shown or 1) > 0.2 and depth > planetDepth
+            and apart(x, y, px, py) < sizeOf(map, planet) * 0.8,
+            "the moon is small and behind the planet's disc (%.0f px off its middle)", apart(x, y, px, py))
+        tapped[Button.MouseLeft] = true
+    end
+    if n < 23 then return end
+    self:check(map.selected and map.selected.entry.kind == "planet", "a click there selects the planet, not the moon (%s)",
+        nameOf(map.selected))
+    return true
 end)
 
 -- 3. A box on the Command tab, from the planet's disc.

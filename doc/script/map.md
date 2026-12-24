@@ -95,8 +95,9 @@ hologram, and the scene fades in as the system does.
 What is under the cursor (`Modules/Map/MapPick`) is what a click selects, a double click flies to and the
 wheel closes on. A star, planet or moon is all of its drawn disc. Everything else is a mark: the nearest
 middle within 16 pixels, where a body wins at about the same spot and a ship gives way to a station. On a
-disc larger than that, a station, a field or a signal is still picked on its own mark, and a rock on itself
-when it is in front; the wheel takes a ring in front of the disc, and on the Command tab a box can start on it.
+disc larger than that, a station, a field or a signal is still picked on its own mark, and a small moon or
+a rock on itself when it is in front; the wheel takes a ring in front of the disc, and on the Command tab a
+box can start on it.
 
 ## Drawing
 

@@ -59,7 +59,7 @@ return function(MapView)
         local dx, dy, dz = cam:ray(mx, my)
         -- The small body the cursor is on, the surface in front, the nearest mark, and the nearest of
         -- those the cursor is on.
-        local body, bodyD, surface, surfaceDepth = nil, math.huge, nil, math.huge
+        local body, bodyD, bodyDepth, surface, surfaceDepth = nil, math.huge, math.huge, nil, math.huge
         local near, nearD, on, onD = nil, math.huge, nil, math.huge
 
         local function mark(thing, d, size, gives)
@@ -79,7 +79,7 @@ return function(MapView)
                     if over and large then
                         if middle < surfaceDepth then surface, surfaceDepth = e, middle end
                     elseif over then
-                        if d < bodyD then body, bodyD = e, d end
+                        if d < bodyD then body, bodyD, bodyDepth = e, d, middle end
                     elseif not large then
                         mark(e, d, 0, 0)
                     end
@@ -92,6 +92,8 @@ return function(MapView)
             if x then mark(m, math.sqrt((x - mx) ^ 2 + (y - my) ^ 2), MARK_PX, GIVES_PX) end
         end
 
+        -- A moon behind the surface is hidden by it.
+        if bodyDepth > surfaceDepth then body = nil end
         local found = body or (surface and on)
         if not surface then found = found or near or on end
         if found then return { entry = found.thing and self:markEntry(found) or found } end
