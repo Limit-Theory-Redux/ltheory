@@ -338,7 +338,7 @@ Its air, clouds and shading stay the same material's.
   are drawn after it, against the depth it writes.
 - **Coarser grids.** A patch is drawn with every fourth or every second vertex of its grid where that moves its
   ground by less than about a pixel (`PlanetTerrain.errorPx`). Seen at a low angle, quads a few pixels wide are
-  a fraction of a pixel high, and triangles that small cost several times their pixels' shading. How far off each
+  a fraction of a pixel high, and triangles that small cost more than they show. How far off each
   coarser grid lies at most is found with the tile's altitudes (`gen/terrain_range`). Only the shape depends on the
   grid: the slope, the hollows, the water's depth and the sky seen are read from the tile by the pixel
   (`include/terrain_slope`).

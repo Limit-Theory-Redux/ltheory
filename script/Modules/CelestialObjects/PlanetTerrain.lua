@@ -1043,7 +1043,7 @@ end
 -- The terrains' first pass: its target, its pass, and the group `draw` reads it by.
 local seen
 local function seenTarget(core)
-    local w, h, zBuffer = core.resX, core.resY, core.buffers[Enums.BufferName.zBuffer]
+    local w, h, zBuffer = core.ssResX, core.ssResY, core.buffers[Enums.BufferName.zBuffer]
     if not seen or seen.w ~= w or seen.h ~= h or seen.zBuffer ~= zBuffer then
         local tex = Tex2D.Create(w, h, TexFormat.RG32F)
         local desc = RenderPassDesc.Create("Terrain.seen")
