@@ -62,6 +62,7 @@ local colors = {
     tick = Color(0.17, 0.2, 0.27, 1),
 }
 local WHITE, MUTED, RED = { 1, 1, 1 }, { 0.56, 0.6, 0.67 }, { 0.94, 0.58, 0.58 }
+local WARN = { 0.94, 0.62, 0.15 }
 
 ---Starts the figures afresh: the frames, the memory graph and the hitches.
 function Panel:reset()
@@ -320,9 +321,9 @@ function Panel:drawFrames(x, y, w)
     text(fps, 26, x, y, w, WHITE)
     text("fps", 13, x + Cache.Font(FONT, 26):getSize(fps).z + 6, y + 6, 30, MUTED)
     text(string.format("%.1f ms a frame", ms), 12, x, y + 4, w, MUTED, 1)
-    -- The world's speed, while it isn't the clock's (paused, slow motion, a very low frame rate).
+    -- The world's speed over the clock's: slower at a very low frame rate (`SimPace`) or in slow motion, 0 paused.
     local speed = EventBus:getTimeScale()
-    if speed ~= 1 then text(string.format("speed %.0f%%", 100 * speed), 12, x, y + 4, w, MUTED, 0.5) end
+    text(string.format("sim %.2fx", speed), 12, x, y + 4, w, speed < 1 and WARN or MUTED, 0.5)
     y = y + 36
     text("FRAME TIME, LAST 5 SECONDS", 11, x, y, w, MUTED)
     y = y + 18

@@ -14,8 +14,9 @@ Full speed is the goal:
 A frame costs nearly the same either way, since it does one step at any speed. This keeps the game playable where it
 is slow; it doesn't make it faster.
 
-**Settings > Interface > Slow Down at Low FPS** turns it off. The [performance panel](perf-panel.md) shows the speed
-while it isn't 100 %, and the log has a line for each change.
+**Settings > Interface > Slow Down at Low FPS** turns it off. While the world is slowed
+down, a line at the bottom left of the flight view says so, with its speed (`SlowWorldNotice`). The
+[performance panel](perf-panel.md) always shows the speed, and the log has a line for each change.
 
 It stays off while paused, in photo mode's slow motion, with a fixed step, in captures and in test apps;
 `LTHEORY_SIM_PACE=1` turns it on for a test app, `0` turns it off in the game.
