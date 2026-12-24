@@ -320,6 +320,9 @@ function Panel:drawFrames(x, y, w)
     text(fps, 26, x, y, w, WHITE)
     text("fps", 13, x + Cache.Font(FONT, 26):getSize(fps).z + 6, y + 6, 30, MUTED)
     text(string.format("%.1f ms a frame", ms), 12, x, y + 4, w, MUTED, 1)
+    -- The world's speed, while it isn't the clock's (paused, slow motion, a very low frame rate).
+    local speed = EventBus:getTimeScale()
+    if speed ~= 1 then text(string.format("speed %.0f%%", 100 * speed), 12, x, y + 4, w, MUTED, 0.5) end
     y = y + 36
     text("FRAME TIME, LAST 5 SECONDS", 11, x, y, w, MUTED)
     y = y + 18
