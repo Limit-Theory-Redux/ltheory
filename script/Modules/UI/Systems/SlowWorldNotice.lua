@@ -3,12 +3,13 @@ local MapStyle = require("Modules.Map.MapStyle")
 local C, F = MapStyle.Color, MapStyle.Font
 
 ---Tells the player that the world runs slower than the clock, while the frame rate is too low for full speed
----(`SimPace`): one line at the very bottom left of the flight view, under the ship's panel. Drawn immediately (Imm).
+---(`SimPace`): one line at the bottom left of the flight view, under the ship's panel. Drawn immediately (Imm).
 --- Design: doc/script/sim-pace.md
 local SlowWorldNotice = {}
 
--- The line's place and size, in pixels of a 1080p window: from the left edge and up from the bottom one.
-local X, UP, W, H = 24, 6, 380, 20
+-- The line's place and size, in pixels of a 1080p window: from the left edge and up from the bottom one, over
+-- the build number in the corner.
+local X, UP, W, H = 24, 22, 380, 20
 -- The speed it has faded in at: just under full speed it is faint, so it doesn't blink.
 local WHOLE_AT = 0.9
 
