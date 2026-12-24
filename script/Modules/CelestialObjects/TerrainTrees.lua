@@ -9,14 +9,32 @@ local ScaleConfig      = require("Config.Gen.UniverseScaleConfig")
 local TIERS = TerrainObjects.tiers {
     { up = 2, across = 4, cells = 48, shrubs = 1, far = 150, finer = { { 12, 150 }, { 40, 50 } } },
     { up = 4, across = 16, cells = 64, border = 8, shrubs = 0, far = 900,
-        finer = { { 22, 1400 }, { 50, 600 }, { 110, 220 } } },
+        finer = { { 22, 1400 }, { 50, 900 }, { 110, 450 }, { 110, 200 } } },
 }
 
 -- The most quads a mesh is made of, but for its trees drawn as pictures: a coarse patch near the eye is about to be
 -- parted.
-local MOST_QUADS = 24000
+local MOST_QUADS = 60000
 -- How near the eye is to wooded ground when the trees' pictures are made (metres).
 local MAKE_FROM = 6000
+
+-- How many quads a tree is of on a patch of `cells` x `cells`, `nearM` from the eye: the first of its tier's near
+-- enough that don't make its mesh too large.
+local function quadsFor(tier, cells, nearM)
+    for _, f in ipairs(tier.finer) do
+        if nearM < f[1] and cells * cells * f[2] <= MOST_QUADS then return f[2] end
+    end
+    return 1
+end
+
+-- Their meshes, for the patches a tier's tile lies under.
+for _, tier in ipairs(TIERS) do
+    for above = 0, tier.up do
+        local cells = tier.cells / 2 ^ above
+        for _, f in ipairs(tier.finer) do TreeImages.want(cells, quadsFor(tier, cells, f[1] - 1)) end
+        TreeImages.want(cells, 1)
+    end
+end
 
 --- The trees and shrubs on a planet's ground near the eye (`TerrainObjects`), where its climate has them
 --- (gen/terrain_trees, include/planet_plants); vertex/terrain_tree and material/planet_tree draw them. The ground finds
@@ -66,10 +84,7 @@ function TerrainTrees:fillPlacing(p, tier, terrain)
 end
 
 function TerrainTrees:meshFor(tier, cells, nearM)
-    for _, f in ipairs(tier.finer) do
-        if nearM < f[1] and cells * cells * f[2] <= MOST_QUADS then return TreeImages.mesh(cells, f[2]) end
-    end
-    return TreeImages.mesh(cells, 1)
+    return TreeImages.mesh(cells, quadsFor(tier, cells, nearM))
 end
 
 local found

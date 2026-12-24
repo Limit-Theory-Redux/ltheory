@@ -35,10 +35,11 @@ local started = 0
 ---corner (-1, 1), z which quad; `vertex_normal` x `quads`; `vertex_uv` the tree's cell of `cells` x `cells`.
 ---@param cells integer
 ---@param quads integer
+---@param pause function|nil called now and then while it is made
 ---@return Mesh
 local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
-local meshes = {}
-function TreeImages.mesh(cells, quads)
+local meshes, wanted = {}, {}
+function TreeImages.mesh(cells, quads, pause)
     local key = cells * 4096 + quads
     if meshes[key] then return meshes[key] end
     local mesh = Mesh.Create()
@@ -53,10 +54,18 @@ function TreeImages.mesh(cells, quads)
                 mesh:addTri(first, first + 2, first + 3)
                 first = first + 4
             end
+            if pause then pause() end
         end
     end
     meshes[key] = mesh
     return mesh
+end
+
+---Has the mesh `mesh` gives made along with the pictures.
+---@param cells integer
+---@param quads integer
+function TreeImages.want(cells, quads)
+    wanted[#wanted + 1] = { cells, quads }
 end
 
 -- Grows every kind and writes the texture of their shapes.
@@ -168,6 +177,7 @@ end
 -- All of it, `pause`d now and then while trees grow and `frame` after what a frame draws.
 local function makeAll(pause, frame)
     growAll(pause)
+    for _, w in ipairs(wanted) do TreeImages.mesh(w[1], w[2], pause) end
     frame()
     drawSprays(frame)
     frame()

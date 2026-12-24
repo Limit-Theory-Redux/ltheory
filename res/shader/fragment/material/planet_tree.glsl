@@ -159,7 +159,9 @@ void main() {
   if (tree.kind == kTreeUmbrella) leaf = mix(leaf, dryColor * 0.3, 0.2);
   // A fern turns to bracken.
   if (tree.kind == kTreeFern) leaf = mix(leaf, vec3(0.085, 0.05, 0.024), 0.8 * smoothstep(0.0, 0.5, tree.shed));
-  leaf *= 0.45 + 1.1 * tone;
+  if (tree.kind == kTreeFern) leaf *= 0.75;
+  // Each tree's leaves its own shade.
+  leaf *= (0.45 + 1.1 * tone) * mix(0.72, 1.25, fract(7.3 * tint));
   // Dry leaves let less through.
   float dried = (1.0 - cone) * smoothstep(0.0, 0.5, tree.shed);
   vec3 albedo = mix(bark, leaf, leafy);
@@ -212,7 +214,7 @@ void main() {
   float lit = mix(0.25, max(facingL, 0.0), spread);
   // Through a leaf comes about half of what it sends back, a yellower green, toward the eye before it most.
   float through = leafy * (1.0 - bare) * mix(0.25, max(-facingL, 0.0), spread)
-                * (1.0 - 0.6 * dried) * (0.45 + 0.5 * pow(saturate(dot(V, L)), 3.0));
+                * (1.0 - 0.75 * dried) * (0.45 + 0.5 * pow(saturate(dot(V, L)), 3.0));
   vec3 throughLeaf = mix(vec3(0.95, 1.0, 0.45), vec3(1.0, 0.8, 0.35), dried);
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
   vec3 color = albedo * (beam * (among * self * (lit + through * throughLeaf))

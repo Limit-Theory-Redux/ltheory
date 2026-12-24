@@ -2,7 +2,7 @@
 
 // A spray of leaves, the picture a tree's leaves are drawn with (include/tree_images): a twig up the middle from the
 // lower edge, side twigs off it, leaves along them. Each picture's leaves by their kind: broad ones, small leaflets,
-// a conifer's needles, a fern's frond. The second four are the same as whole boughs: ten sprays each.
+// a conifer's needles, a fern's frond. The second four are the same as whole boughs.
 
 layout(location = 0) out vec4 outLook;
 layout(location = 1) out vec4 outForm;
@@ -41,13 +41,14 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
   tilt = vec3(0.0, 0.0, 1.0);
   bool frond = kind == 3;
   if (onTwig(p, vec2(0.0), vec2(0.0, 0.92), frond ? 0.008 : 0.011)) look = vec4(0.5, frond ? 1.0 : 0.0, 1.0, 1.0);
-  int twigs = kind == 3 ? 1 : int(float(kind == 0 ? 11 : kind == 1 ? 13 : 15) / small);
+  int twigs = kind == 3 ? 1 : int(float(kind == 0 ? 9 : kind == 1 ? 13 : 15) / small);
   for (int t = 0; t < twigs; ++t) {
     float ft = float(t), last = float(twigs - 1);
     float aside = t == twigs - 1 ? 0.0 : (t % 2 == 0 ? 1.0 : -1.0);
     float at = kind == 3 ? 0.0 : (0.06 + 0.72 * ft / max(last, 1.0));
     float turn = aside * (0.95 - 0.35 * ft / max(last, 1.0)) * (0.9 + 0.2 * chanceOf(ft, 1.0));
     float size = kind == 3 ? 1.0 : (kind == 2 ? 0.46 : 0.42) * (1.0 - 0.45 * ft / max(last, 1.0));
+    if (kind != 3) size *= 0.75 + 0.45 * chanceOf(ft, 8.0);
     if (aside == 0.0 && kind != 3) size = 0.24;
     vec2 base = vec2(0.0, at), axis = vec2(sin(turn), cos(turn));
     // Past the reach of this twig's leaves.
@@ -68,7 +69,7 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
       continue;
     }
     if (kind != 3 && onTwig(p, base, base + axis * size, 0.007)) look = vec4(0.5, 0.0, 1.0, 1.0);
-    int leaves = kind == 3 ? 40 : int(float(kind == 0 ? 17 : 24) / small);
+    int leaves = kind == 3 ? 44 : int(float(kind == 0 ? 11 : 24) / small);
     for (int l = 0; l < leaves; ++l) {
       float fl = float(l), id = ft * 43.0 + fl;
       float s = (fl + 0.5) / float(leaves);
@@ -78,7 +79,7 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
       if (kind == 0) {
         len = 0.082 * small * (0.65 + 0.7 * chanceOf(id, 2.0));
         wide = 0.27 * len;
-        open = hand * (0.95 + 1.1 * (chanceOf(id, 3.0) - 0.5));
+        open = hand * (0.95 + 1.5 * (chanceOf(id, 3.0) - 0.5));
         blunt = 0.8;
       } else if (kind == 1) {
         len = 0.046 * small * (0.8 + 0.4 * chanceOf(id, 2.0));
@@ -87,8 +88,8 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
         blunt = 0.9;
       } else {
         // A frond's blades, longest a third of the way up.
-        len = 0.4 * pow(sin(3.14159265 * pow(0.04 + 0.95 * s, 0.6)), 0.8) + 0.015;
-        wide = 0.017;
+        len = 0.27 * pow(sin(3.14159265 * pow(0.04 + 0.95 * s, 0.6)), 0.8) + 0.015;
+        wide = 0.015;
         open = hand * (1.35 - 0.5 * s);
         blunt = 0.55;
       }
@@ -106,7 +107,33 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
   }
 }
 
-// A bough: sprays off one stem, smaller toward its tip, the later over the earlier.
+// A bough of leaves as they lie seen from outside: at chance over a round patch with gaps, tips outward, the later over
+// the earlier.
+void leavesAt(vec2 p, int kind, out vec4 look, out vec3 tilt) {
+  look = vec4(0.0);
+  tilt = vec3(0.0, 0.0, 1.0);
+  for (int t = 0; t < 5; ++t) {
+    float turn = 0.42 * (float(t) - 2.0);
+    if (onTwig(p, vec2(0.0), 0.8 * vec2(sin(turn), cos(turn)), 0.008)) look = vec4(0.5, 0.0, 1.0, 1.0);
+  }
+  int leaves = kind == 0 ? 190 : 320;
+  for (int l = 0; l < leaves; ++l) {
+    float id = float(l);
+    float a = 6.2831853 * chanceOf(id, 21.0), r = 0.42 * sqrt(chanceOf(id, 22.0));
+    vec2 base = vec2(0.0, 0.5) + r * vec2(cos(a), sin(a)), d = p - base;
+    float len = (kind == 0 ? 0.088 : 0.056) * (0.65 + 0.7 * chanceOf(id, 23.0));
+    if (dot(d, d) > len * len) continue;
+    if (sin(14.0 * base.x + 1.3) * sin(12.0 * base.y + 0.4) + 0.5 * sin(23.0 * base.x + 19.0 * base.y) > 0.5) continue;
+    float turn = atan(base.x, base.y - 0.02) + 2.4 * (chanceOf(id, 24.0) - 0.5);
+    vec3 leaf = leafAt(p, base, turn, len, (kind == 0 ? 0.29 : 0.25) * len, 0.8);
+    if (leaf.z < 0.5) continue;
+    float deep = 0.65 + 0.35 * id / float(leaves);
+    look = vec4((0.26 + 0.44 * chanceOf(id, 25.0)) * deep, 1.0, deep, 1.0);
+    tilt = vec3(1.3 * (chanceOf(id, 26.0) - 0.5) + base.x, 1.3 * (chanceOf(id, 27.0) - 0.5) + base.y - 0.5, 1.0);
+  }
+}
+
+// A conifer's bough: sprays off one stem, smaller toward its tip, the later over the earlier.
 void boughAt(vec2 p, int kind, out vec4 look, out vec3 tilt) {
   look = vec4(0.0);
   tilt = vec3(0.0, 0.0, 1.0);
@@ -138,7 +165,8 @@ void main() {
       vec4 s;
       vec3 tilt;
       int which = int(place.w + 0.5);
-      if (which < 4 || which == 7) sprayAt(vec2(p.x - 0.5, p.y), which % 4, 1.0, s, tilt);
+      if (which == 4 || which == 5) leavesAt(vec2(p.x - 0.5, p.y), which % 4, s, tilt);
+      else if (which != 6) sprayAt(vec2(p.x - 0.5, p.y), which % 4, 1.0, s, tilt);
       else boughAt(vec2(p.x - 0.5, p.y), which % 4, s, tilt);
       look += vec4(s.xyz * s.w, s.w);
       form += (0.5 + 0.5 * normalize(tilt)) * s.w;

@@ -41,7 +41,7 @@ TreeGrowth.KINDS = {
         points = 700, step = 0.035, reach = 12, kill = 2.4, rise = 0.15, trunk = 0.014, spray = 0.2, leaf = BROAD },
     { name = "scrub", seed = 37, middle = 0.52, tall = 0.48, wide = 0.62, flat = 0.1, fork = 0.02, stems = 8,
         points = 420, step = 0.04, reach = 9, kill = 2.6, rise = 0.05, trunk = 0.016, spray = 0.17, leaf = FINE },
-    { name = "fern", seed = 41, fronds = 26, wide = 0.8, leaf = FROND },
+    { name = "fern", seed = 41, fronds = 34, wide = 0.8, leaf = FROND },
 }
 
 -- Numbers at chance (0..1), the same for a seed on every machine.
@@ -321,7 +321,7 @@ local function growFern(t)
     local kind, chance = t.kind, t.chance
     for k = 1, kind.fronds do
         local a = 2.39996 * k
-        local up = 0.35 + 1.5 * (1 - k / kind.fronds) + 0.3 * chance()
+        local up = 0.22 + 1.0 * (1 - k / kind.fronds) + 0.35 * chance()
         local ax, ay, az = unit(cos(a), up, sin(a))
         local long = 0.62 + 0.4 * chance()
         addSpray(t, 0.02 * cos(a), 0, 0.02 * sin(a), ax, ay, az, -0.6 * cos(a), 1, -0.6 * sin(a), long)

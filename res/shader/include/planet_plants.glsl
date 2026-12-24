@@ -87,7 +87,7 @@ Woods woodsAt(PlanetClimate c, float chance, float known, float steep, float dam
   float line = mix(1.0, -1.2, smoothstep(0.55, 1.65, max(w.water, 1.4 * damp)));
   float forest = mix(0.5 - 0.5 * line, smoothstep(line - 0.05, line + 0.05, chance), known);
   float cold = 1.0 - smoothstep(-14.0, 1.0, c.coldest - kMelt);
-  float hot = smoothstep(12.0, 20.0, c.coldest - kMelt);
+  float hot = smoothstep(8.0, 16.0, c.coldest - kMelt);
   float closed = mix(0.88, 0.55, cold), open = 0.05 + 0.24 * smoothstep(0.2, 1.3, w.water);
   // Trees hold to slopes up to some 40 degrees.
   float holds = 1.0 - smoothstep(0.65, 1.05, steep);

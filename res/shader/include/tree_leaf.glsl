@@ -10,7 +10,7 @@
 vec3 sprayNormal(vec3 form, vec3 across, vec3 face, vec3 outward) {
   vec3 t = form * 2.0 - 1.0;
   vec3 n = across * t.x + cross(face, across) * t.y + face * t.z;
-  return normalize(n + 0.7 * outward / max(length(outward), 1e-4));
+  return normalize(n + 1.1 * outward / max(length(outward), 1e-4));
 }
 
 // A branch's, `x` (-1..1) across it.

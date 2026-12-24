@@ -26,16 +26,23 @@ vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, 
   float moss = 0.6 * smoothstep(0.1, 0.5, broad) * (0.3 + 0.7 * w.conifer);
   litter = mix(litter, plant * vec3(0.4, 0.36, 0.35), moss);
 #ifdef PLANET_GROUND_MARKS
-  // The leaves themselves, some palm-wide.
-  float near = detailFade(foot, radiusM / 0.08);
+  // The leaves themselves, lying any way, some palm-wide.
+  float near = detailFade(foot, radiusM / 0.09);
   if (near > 0.0) {
-    vec3 own;
-    vec4 c = groundCell(p, 0.08, radiusM, foot, vec3(0.0), 1744u, own);
-    vec3 leaf = mix(vec3(0.5, 0.48, 0.45), vec3(1.75, 1.6, 1.35), own.x * own.x);
-    litter *= mix(vec3(1.0), leaf * smoothstep(-0.02, 0.12, c.x) * 1.15, near * (1.0 - 0.6 * w.conifer));
+    vec3 up = normalize(p.hi + p.lo), own;
+    vec4 c = groundCell(p, 0.09, radiusM, foot, vec3(0.0), 1744u, own);
+    vec3 e = normalize(cross(up, vec3(0.31, 0.89, 0.33))), at = c.yzw;
+    float turn = 6.2831853 * own.y;
+    vec3 axis = cos(turn) * e + sin(turn) * cross(up, e);
+    vec2 d = vec2(dot(at, axis) / 0.52, dot(at, cross(up, axis)) / mix(0.2, 0.32, own.z));
+    float leaf = smoothstep(1.15, 0.8, length(d) + 0.25 * d.x * d.x) * step(0.25, own.x);
+    vec3 shows = mix(vec3(0.62), mix(vec3(1.0, 0.95, 0.9), vec3(2.3, 1.95, 1.5), own.z * own.z), leaf);
+    litter *= mix(vec3(1.0), shows, near * (1.0 - 0.6 * w.conifer));
   }
 #endif
-  return mix(ground, litter, 0.92 * smoothstep(0.15, 0.6, w.trees));
+  float strewn = max(smoothstep(0.15, 0.6, w.trees),
+                     0.6 * w.autumn * (1.0 - w.conifer) * smoothstep(0.03, 0.3, w.trees));
+  return mix(ground, litter, 0.92 * strewn);
 }
 
 // The ground `ground` with the woods `w` on it, but for the shares `drawn` of its trees (x) and shrubs (y) that are
@@ -65,6 +72,8 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
   vec3 crown = mix(crownColor(plant, 0.0, w.bare, w.autumn, saturate(0.5 + 0.5 * stand)),
                    crownColor(plant, 1.0, 0.0, 0.0, saturate(0.5 + 0.5 * stand)), w.conifer);
   crown = mix(crown, mix(crown, dry * 0.3, 0.25), w.umbrella);
+  // A low star strikes the sides of the crowns and through their leaves, more than level ground.
+  crown *= mix(1.9, 1.0, smoothstep(0.0, 0.8, high));
   float caught = smoothstep(0.0, 0.15, snowM) * mix(mix(0.35, 0.1, w.bare), 0.35, w.conifer);
   crown = mix(crown, kOldSnow, caught);
   bush = mix(bush, kOldSnow, smoothstep(0.1, 0.8, snowM));
@@ -87,7 +96,7 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
       float stands = own.x < min(1.8 * shrubs, 1.0) ? 1.0 : 0.0;
       float dome = stands * (1.0 - smoothstep(wide - soft, wide + soft, length(out0)));
       float dark = stands * (1.0 - smoothstep(wide - soft, wide + soft, length(out0 + 0.7 * wide * away)));
-      seen = mix(mix(under * (1.0 - 0.65 * dark), bush * mix(0.7, 1.15, own.z), dome), seen, mixed);
+      seen = mix(mix(under * (1.0 - 0.65 * dark), bush * mix(0.45, 0.85, own.z), dome), seen, mixed);
       cover = mix(dome, cover, mixed);
     }
 #endif

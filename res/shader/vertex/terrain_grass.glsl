@@ -90,7 +90,7 @@ void main() {
   // Along the blade: up and out, curving over toward its tip.
   float a = along;
   vec3 spine = up * height * (a - 0.25 * lean * a * a) + leanDir * height * lean * a * a;
-  float width = (0.016 + 0.012 * h1.x) * widen * (1.0 - a);
+  float width = (0.008 + 0.008 * h1.x) * widen * (1.0 - a * a);
   // At least a fraction of a pixel wide at its distance.
   width = max(width, 0.6 * pixelAngle * distM * (1.0 - a));
   vec3 localM = out1 * ring + spine + across * width * side;

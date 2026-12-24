@@ -475,7 +475,7 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - `TerrainTrees` draws them near the eye, trees to 900 m and shrubs to 150 m (`gen/terrain_trees` places as many
     as cover the ground as much as the woods do, their kinds by the climate). To 110 m a tree, to 40 m a shrub, is
     its branches and sprays (`vertex/terrain_tree`), fewer and larger sprays farther off, each then the picture of a
-    whole bough. Past that it is one quad, which `material/planet_tree` fills from the three pictures nearest the
+    whole bough. Each tree is broader or slimmer than the next, leans its own way and has its own shade of leaf. Past that it is one quad, which `material/planet_tree` fills from the three pictures nearest the
     eye's way, moved by their depths so that they agree. Either is lit as leaves are: through them as well as on them,
     and shaded by the crown toward the star and by the wood round it.
   - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to

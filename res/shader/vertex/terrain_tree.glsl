@@ -107,7 +107,12 @@ void main() {
       treeFace = q.face;
     }
     if (drawn) {
-      vec3 worldM = toWorld * ((at + middle) * (height * shown));
+      // Each its own: broader or slimmer, leaning, its trunk a little bent.
+      vec3 stands = at + middle;
+      vec2 lean = 0.17 * (own.xy - 0.5), bend = 0.14 * (own.yx - 0.5);
+      if (tree.kind == kTreeSpruce) lean = bend = vec2(0.0);
+      stands.xz = stands.xz * mix(0.82, 1.2, fract(own.x + 3.7 * own.y)) + lean * stands.y + bend * stands.y * stands.y;
+      vec3 worldM = toWorld * (stands * (height * shown));
       pos = footEye + worldM * unit;
       treeEast = east;
       treeSelf = vec4(height, t.w, own.x, ball.x);

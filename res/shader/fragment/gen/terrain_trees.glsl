@@ -113,7 +113,9 @@ void main() {
     height = mix(0.6, 2.2, where.z * where.z);
     cover = w.shrubs * grows * (1.0 - w.trees) * mix(0.3, 1.7, smoothstep(-0.4, 0.4, clumps));
     // And a wood's undergrowth, in its gaps.
-    float under = 0.35 * grows * w.trees * (1.0 - 0.6 * w.conifer) * smoothstep(-0.3, 0.35, clumps);
+    float tufts = groundNoiseValue(pp, 14.0, relief.y, 0.0, salt + 8u);
+    float under = 0.42 * grows * w.trees * (1.0 - 0.6 * w.conifer)
+                * (0.12 + 0.88 * smoothstep(-0.35, 0.4, clumps + 0.7 * tufts));
     // Ferns mostly, where it is damp enough.
     bool fern = chance.y * (cover + under) < under * smoothstep(0.7, 1.2, w.water);
     tree.kind = fern ? kTreeFern : chance.z < smoothstep(0.9, 0.35, w.water) ? kTreeScrub : kTreeBush;
