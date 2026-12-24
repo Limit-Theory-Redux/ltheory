@@ -6,7 +6,9 @@
 --   turntable  one base six times, turned to six sides (LTHEORY_BASE_INDEX=<row>,<col>)
 --   close      one base close up, looking down into its cut at a slant (LTHEORY_BASE_VIEW=close)
 --   near       its works from over the cut's edge, as a ship coming in sees them (LTHEORY_BASE_VIEW=near)
--- LTHEORY_BASE_TOUR=<dir> saves these three of every base of the grid into <dir>
+--   wide       the whole base with what it has outside its cut (LTHEORY_BASE_VIEW=wide)
+--   hull       what it has outside close up, where its first hull meets the rock (LTHEORY_BASE_VIEW=hull)
+-- LTHEORY_BASE_TOUR=<dir> saves turntable, close and near of every base of the grid into <dir>
 -- (<row>-<col>_<style>_<type>_<seed>_<view>.png) and quits; LTHEORY_BASE_TOUR_VIEWS=<view,...> only some.
 --
 -- Launch: ./bin/ltr Testbeds/AsteroidBaseGallery
@@ -14,7 +16,8 @@
 -- numpad 5 the grid, numpad 0 close-up / turntable.
 -- Environment: LTHEORY_BASE_SEED=<n> the first seed (1), LTHEORY_BASE_SEEDS=<n> seeds per base type (2),
 -- LTHEORY_BASE_TYPES=<type,...> the base types (every one), LTHEORY_BASE_STYLES=<style,...> the hull
--- styles (every one), LTHEORY_BASE_VIEW=grid|turntable|close|near.
+-- styles (every one), LTHEORY_BASE_VIEW=grid|turntable|close|near|wide|hull, LTHEORY_BASE_OUTSIDE=<kind,...> what
+-- the bases have outside, in turn (as each draws it).
 
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -55,6 +58,9 @@ local LARGEST_M = 3200
 -- far it is from the cut (in the rock's radius).
 local CLOSE_YAW, CLOSE_PITCH = -0.35, 0.15
 local CLOSE = { close = { slant = 0.7, distance = 1.35 }, near = { slant = 0.95, distance = 0.55 } }
+-- The views of what is outside: how far the way out of it turns off the camera, and how far the camera is (of the
+-- base's radius from its middle; in the rock's radius from the hull's foot).
+local OUTSIDE = { wide = { slant = 1.25, distance = 2.7 }, hull = { slant = 0.75, distance = 0.95 } }
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -105,19 +111,22 @@ function AsteroidBaseGalleryTestbed:buildBases()
     self.types = listOf("LTHEORY_BASE_TYPES", types)
     self.columns = #self.types * SEEDS
     self.bases = {}
+    local outside = listOf("LTHEORY_BASE_OUTSIDE", {})
     local started = os.clock()
     for row, style in ipairs(self.styles) do
         for t, baseType in ipairs(self.types) do
             for k = 1, SEEDS do
                 local col = (t - 1) * SEEDS + k
                 local seed = self.seed + k * 7919 + t * 104729 + row * 15485863
-                local base = AsteroidBaseGenerator:generate(seed, baseType, style)
+                local base = AsteroidBaseGenerator:generate(seed, baseType, style, nil,
+                    { outside = #outside > 0 and outside[#self.bases % #outside + 1] or nil })
                 local entry = { row = row, col = col, seed = seed, style = style, type = baseType, base = base }
                 if base.host then
                     entry.meshes = AsteroidBaseGenerator:meshes(base)
                     local f = base.fallbacks
-                    entry.info = string.format("%s rock (%s), %.0f m; %s cave, %s; %d works; %d sockets; %d berths",
-                        base.host.archetype, base.host.spec.composition, base.hostRadiusM, tostring(f.cave),
+                    entry.info = string.format("%s rock (%s), %.0f m; %s; %s cave, %s; %d works; %d sockets; %d berths",
+                        base.host.archetype, base.host.spec.composition, base.hostRadiusM, tostring(base.outside),
+                        tostring(f.cave),
                         base.look and base.look.entrance or "-", #base.modules, #base.sockets, #base.berths)
                     Log.Info("AsteroidBaseGallery: %s %s, seed %d: %s; short of %d berths in its cave and %d outside, "
                         .. "%d dropped (%s); %d sockets dropped; %s", style, baseType, seed, entry.info, f.berthsShort,
@@ -251,6 +260,27 @@ function AsteroidBaseGalleryTestbed:showClose(index, view)
         zoomRatio = 0.15 })
 end
 
+---The whole base (`wide`), or where its first hull meets the rock (`hull`): the hull's way out up the picture, turned
+---off the camera. A base with nothing outside shows its cut.
+function AsteroidBaseGalleryTestbed:showOutside(index, view)
+    local entry, look = self.bases[index], OUTSIDE[view]
+    local first = entry.base.hulls and entry.base.hulls[1]
+    if not first then return self:showClose(index, "close") end
+    self:clearScene()
+    self.view, self.current = view, index
+    self.camera:setAngles(CLOSE_YAW, CLOSE_PITCH)
+    local pitch = CLOSE_PITCH + look.slant
+    local v = { math.cos(pitch) * math.sin(CLOSE_YAW), math.sin(pitch), math.cos(pitch) * math.cos(CLOSE_YAW) }
+    local turn = turnOnto(first.look.out, v)
+    local scale = scaleOf(entry)
+    self:place(entry, Position(0, 0, 0), turn)
+    local at = view == "hull" and first.look.at or { 0, 0, 0 }
+    local m = turn:mulV(Vec3f(at[1], at[2], at[3]))
+    self.focus:get(PhysicsComponents.Transform):setPos(Position(m.x * scale, m.y * scale, m.z * scale))
+    self.camera:setDistances({ distance = scale * look.distance * (view == "wide" and entry.base.radius or 1),
+        minDistance = scale * 0.1, maxDistance = 1000, zoomRatio = 0.15 })
+end
+
 function AsteroidBaseGalleryTestbed:onInit()
     local tuning = Config.game.physics
     self.world = Physics.Create()
@@ -321,6 +351,7 @@ function AsteroidBaseGalleryTestbed:onInit()
     local index = row and col and ((row - 1) * self.columns + col) or 1
     if view == "turntable" then self:showTurntable(index)
     elseif CLOSE[view] then self:showClose(index, view)
+    elseif OUTSIDE[view] then self:showOutside(index, view)
     else self:showGrid() end
 end
 
@@ -333,7 +364,9 @@ function AsteroidBaseGalleryTestbed:nextTourStep()
         return
     end
     self.tourFrame = 0
-    if CLOSE[step.view] then self:showClose(step.index, step.view) else self:showTurntable(step.index) end
+    if CLOSE[step.view] then self:showClose(step.index, step.view)
+    elseif OUTSIDE[step.view] then self:showOutside(step.index, step.view)
+    else self:showTurntable(step.index) end
 end
 
 ---@param data EventData

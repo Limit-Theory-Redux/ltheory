@@ -26,6 +26,7 @@ return {
     Bases = {
         Standard = require("Config.Gen.Rulesets.Bases.StandardBases"),
         Modules = require("Config.Gen.Rulesets.Bases.BaseModules"),
+        Hulls = require("Config.Gen.Rulesets.Bases.BaseHulls"),
     },
     -- What a realm's law holds, by its kind of state (`Shared/Law/LawLedger`).
     Law = {

@@ -15,6 +15,7 @@
 local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
 local Geometry = require("Modules.Constructs.Managers.Generators.AsteroidBaseGeometry")
 local AsteroidBaseLayout = require("Modules.Constructs.Managers.Generators.AsteroidBaseLayout")
+local AsteroidBaseHulls = require("Modules.Constructs.Managers.Generators.AsteroidBaseHulls")
 local AsteroidBaseMeshes = require("Modules.Constructs.Managers.Generators.AsteroidBaseMeshes")
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local BaseModules = require("Shared.Generation.Hulls.BaseModules")
@@ -36,7 +37,7 @@ local AsteroidBaseGenerator = Class("AsteroidBaseGenerator", function() end)
 -- The rock's level its works are laid out on and its paths tested against (64^3).
 AsteroidBaseGenerator.RAY_LOD = 2
 -- The stages' random streams, by number (`streamOf`).
-local HOST, CARVE, KIT, PLACE, LOOK = 1, 2, 3, 4, 5
+local HOST, CARVE, KIT, PLACE, LOOK, OUTSIDE, HULLS = 1, 2, 3, 4, 5, 6, 7
 -- The least cosine between a slot's facing and the deck its socket stands on: a turret on a deck turned
 -- further than this would sit askew.
 local SOCKET_TILT = 0.5
@@ -219,6 +220,10 @@ function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
     local hostSeed = hostRng:get31()
     hostSeed = opts.hostSeed or hostSeed
 
+    -- What it has outside its cut, on a stream of its own; the cut of a base that has something is smaller.
+    base.outside = opts.outside or rules.outside and draw(streamOf(seed, OUTSIDE), rules.outside, "outside") or "pit"
+    local cutRules = base.outside ~= "pit" and rules.cutBeside or rules.cut
+
     -- The cave's parameters and the cut's, by name in a set order (the stream's draws must not follow a table's).
     local carve = { cut = {} }
     for _, key in ipairs({ "capsules", "bend", "chamberR" }) do
@@ -226,7 +231,7 @@ function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
     end
     for _, key in ipairs({ "long", "wide", "round", "deep", "gate", "tunnel", "benches", "benchHigh", "benchWide",
         "noise" }) do
-        carve.cut[key] = draw(carveRng, rules.cut[key], key)
+        carve.cut[key] = draw(carveRng, cutRules[key] or rules.cut[key], key)
     end
     local host = hostOf(hostSeed, archetype, carve, fallbacks)
     base.style = (HullStyleDefs.styles[style or ""] or HullStyleDefs.styles.Industrial).name
@@ -287,6 +292,8 @@ function AsteroidBaseGenerator:fit(base, rock)
     placer.caveCap = draw(placeRng, rules.caveShipRadiusM, "caveShipRadiusM") / placer.mPerUnit
     placer.outerCap = draw(placeRng, rules.outerShipRadiusM, "outerShipRadiusM") / placer.mPerUnit
     if cave.cut then self:works(placer, outerCount) end
+    pause()
+    AsteroidBaseHulls.build(self, placer, streamOf(base.seed, HULLS))
     pause()
 
     local lightsFrom, shapeFrom = #builder.vertices, #shape.vertices
@@ -750,8 +757,8 @@ function AsteroidBaseGenerator:sockets(p)
         base.sockets[#base.sockets + 1] = {
             socketId = id,
             zone = Weapon.MountZone.Mid, side = Weapon.MountSide.Starboard, surfaceBand = Weapon.MountSurfaceBand.Top,
-            mountSizeClass = Weapon.MountSizeClass[mount.size or "M"] or Weapon.MountSizeClass.M,
-            mountRole = Weapon.MountRole[mount.role or "Line"] or Weapon.MountRole.Line,
+            mountSizeClass = slot.sizeClass or Weapon.MountSizeClass[mount.size or "M"] or Weapon.MountSizeClass.M,
+            mountRole = slot.role or Weapon.MountRole[mount.role or "Line"] or Weapon.MountRole.Line,
             localPosition = Position(at[1], at[2], at[3]), surfaceNormal = Vec3f(n[1], n[2], n[3]),
             footprintRadius = slot.radius, forwardClearance = slot.radius * 4, clearanceHeight = slot.radius * 0.5,
         }

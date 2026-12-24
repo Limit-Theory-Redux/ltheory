@@ -14,6 +14,8 @@ local sub, cross, unit = HullSkin.sub, HullSkin.cross, HullSkin.unit
 ---@class BaseParts
 local BaseParts = {}
 
+BaseParts.cross, BaseParts.unit = cross, unit
+
 -- The plan each form stands its works on, in -1..1, anticlockwise: a chamfered box, a stretched hexagon, a round
 -- (none), a square.
 local PLANS = {

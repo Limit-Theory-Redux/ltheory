@@ -1,11 +1,12 @@
 # Asteroid bases
 
 In belts, rings and ore fields some stations are built into a big rock: a pirate den in a rift, hard to find; a
-mining outpost on a belt's biggest body; a smuggler's hideout. A base is dug in, as a mine is: a cut with a level
+mining outpost on a belt's biggest body; a smuggler's hideout. Every base is dug in, as a mine is: a cut with a level
 floor in the rock's broadest face, one works filling it, a way in at its floor down a tunnel to a cave. Its works back
-into the walls of the cut and step down to a paved floor; nothing of it stands by itself on the rock. Small ships
-berth in the cave, larger ones over pads in the cut. All of it is in the style of the faction that built it, and as
-rough as the people who keep it.
+into the walls of the cut and step down to a paved floor. Many have more: a station's body grown out of the rock, laid
+over a gap in it or holding it, or a band round its waist (see "What is outside the cut"). Small ships berth in the
+cave, larger ones over pads in the cut and at the hulls outside. All of it is in the style of the faction that built
+it, and as rough as the people who keep it.
 
 `AsteroidBaseGenerator` (`Modules/Constructs/Managers/Generators`) builds one from a seed, a base type,
 a hull style and a station kind. `Testbeds/AsteroidBaseGallery` shows them; `Gen/AsteroidBaseTest`
@@ -25,6 +26,8 @@ What a base type is built of is data: `Config/Gen/Rulesets/Bases/StandardBases.l
 | `host.radiusM` | the rock's radius, metres |
 | `cave` | the cave's `capsules` (its tunnel's length in bent legs), `bend`, `chamberR` (`Config.gen.asteroids.carve` fields) |
 | `cut` | the cut: `long`, `wide` (half sizes), `round` (its corners), `deep`, `gate` (how far along it the way in lies), `tunnel` (that one's radius), `benches`, `benchHigh`, `benchWide` (the steps its walls go back in), `noise` (how broken they are); lengths in shares of the rock's |
+| `outside` | what it has outside its cut: `pit` (nothing), `grown`, `threaded`, `held`, `bridged`, `clasped` |
+| `cutBeside` | the rules of `cut` that differ for a base with something outside: a smaller cut |
 | `works` | how the works stand along the cut's walls: `lotLong`, `lotDeep`, `lotGap`, `even` (both sides alike), `lining` and `bare` (how high its walls are lined, how much is left bare rock), `crossings` (galleries over the floor), and its `zones` |
 | `kitUnitM` | how large a kit unit (a station's girth scale) is, metres |
 | `mount` | a weapon socket's mount (role and size class) |
@@ -66,7 +69,8 @@ the others' alone:
    coordinates.
 3. **Kit.** How large a kit unit is, what the works are built of, its guns' mounts.
 4. **Placement.** The cut laid out (`AsteroidBaseLayout`), rays on the rock's 64³ level (`HullRays`): see below. Then
-   the berths; then each berth's glide is checked and its clamp built.
+   what it has outside its cut (`AsteroidBaseHulls`), on a stream of its own, and the berths; then each berth's glide is
+   checked and its clamp built.
 5. **Look.** The type's `look` rules, drawn on a stream of their own: the way in and its shape, the lamps, how rough
    the base is and its hull's wear (see "Look").
 
@@ -78,6 +82,8 @@ the rock and the kit are drawn on one body at the scale of the rock's radius. Th
   style's station generation;
 - `modules`: the works on each lot (its zone as `kind`, its base point, up, along and in from the wall, half sizes,
   height);
+- `outside`: what it has outside its cut, and its `hulls`: each its `family`, its `foot` in the rock, its `axis`, its
+  `size` (a body's radius in the rock's units) and where to `look` at it;
 - `sockets`: weapon sockets in a station hull's shape, each on the kit's deck under its slot and facing
   as the deck does;
 - `berths`: where a ship lies, its way out (unit), its path out to open space, how far round it is
@@ -186,6 +192,32 @@ look's own stream:
   windows and weathers it (`meshes` draws the kit in that grimed material): a den's is dark, a mine's
   near its style's own.
 
+## What is outside the cut
+
+`AsteroidBaseHulls` (`Modules/Constructs/Managers/Generators`) builds it, by the base's `outside` rule. How large, how
+deep in the rock and which bodies a form builds with is in `Config/Gen/Rulesets/Bases/BaseHulls.lua`.
+
+| Kind | What it is |
+|---|---|
+| `pit` | nothing: the cut is all there is |
+| `grown` | a station's body as massive as the rock's end it breaks out of, about half of it still in the rock |
+| `threaded` | the same at both ends of the rock, as if one shaft ran right through |
+| `held` | a broad body with the rock in its middle: arms out of it all round, or a crescent that holds it |
+| `bridged` | a long body over the gap between two humps of the rock, an end buried in each |
+| `clasped` | a heavy band round the rock's waist, works and pads on it, gripping the rock with claws |
+
+- **The hulls are the faction's own.** A body is one of the stations' (`StationBodies`), of the families its form
+  prefers, with that body's docks, guns and moving parts. The band is `Bases/Clasp`: a section of its form's own, swept
+  round the rock and built with the same rows of plates and windows.
+- **The rock says where.** Rays find its ends, the widest gap between two humps, the plane it is slimmest in and its
+  waist's outline, all clear of the cut and its ships' ways. The band lies on the outline's convex hull, on piers where
+  the rock falls away under it.
+- **A foot goes deep.** A hull stands on the low side of the ground round it, so rock is all round its foot; braces run
+  from its flanks into the ground. A body that stands head first (a bloom) holds the rock with its petals.
+- **What spins stays clear.** A ring that turns round a hull's length never meets the rock: the hull is raised until it
+  does not. Other moving parts that end up inside the rock are left out.
+- **A kind the rock has no place for gives way** to `grown`, and that to `pit` (`fallbacks.outside`).
+
 ## Fallbacks
 
 Nothing fails; each stage falls back, and `fallbacks` counts it:
@@ -199,20 +231,23 @@ Nothing fails; each stage falls back, and `fallbacks` counts it:
 | `outerShort` | pads the cut had no room for |
 | `berthsDropped` | berths whose glide met the rock or the kit, or passed another berth's ship |
 | `glideMet` | what the last of those glides met, and how far along |
+| `outside` | the kind asked for, where the rock had no place for it |
 | `error` | anything past the rock that failed: what is built so far is kept |
 
 ## Tests and testbed
 
 `Gen/AsteroidBaseTest` builds every rock archetype x every hull style (base types and seeds in turn), and checks that
 none errors; that each has its works and every one stands in the cut (rock under it and behind it, none over it, and
-the kit's mesh where it stands); that every berth's path out meets neither rock nor kit and ends in open space; that
-each base has its type's fewest sockets; that the kit's shape reaches as far as the kit in far fewer triangles; and, for
-some, that the same base is built again, here and on a worker (a digest of the rock, kit, parts, sockets, ports and
-berths). Every entrance is built in every form, open and shut. It logs how often each fallback was taken.
+the kit's mesh where it stands); that every kind of base has its hulls and their feet are in the rock; that every
+berth's path out meets neither rock nor kit and ends in open space; that each base has its type's fewest sockets; that
+the kit's shape reaches as far as the kit in far fewer triangles; and, for some, that the same base is built again,
+here and on a worker (a digest of the rock, kit, parts, sockets, ports and berths). Every entrance is built in every
+form, open and shut. It logs how often each fallback was taken.
 
 `Testbeds/AsteroidBaseGallery` shows a grid of bases (a row per style, a column per type and seed), a turntable, a
-close-up of the cut and a near view of its works. Its moving parts turn (`StationMotionSystem`); its
-clamps stand open. `LTHEORY_BASE_TOUR=<dir>` saves these views of every base and quits.
+close-up of the cut, a near view of its works, the whole base (`wide`) and where its first hull meets the rock
+(`hull`). `LTHEORY_BASE_OUTSIDE=<kind,...>` builds these kinds in turn. Its moving parts turn (`StationMotionSystem`);
+its clamps stand open. `LTHEORY_BASE_TOUR=<dir>` saves these views of every base and quits.
 
 ## As a station
 

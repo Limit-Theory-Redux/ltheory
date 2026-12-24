@@ -3,6 +3,7 @@
 -- - it builds without an error (a fallback is never one);
 -- - it has works, and each stands in its cut: the rock is close under it and behind it, none over it, and the kit's
 --   mesh is where it was laid out;
+-- - each kind of base (`AsteroidBaseHulls`) in turn: what it has outside is there, and each hull's foot is in the rock;
 -- - every berth is clear round it, and its path out (the chamber, the tunnel, the mouth) meets neither
 --   the rock nor the kit, and ends in open space;
 -- - it has at least its type's fewest sockets;
@@ -28,6 +29,8 @@ local bit                   = require("bit")
 ---@class GenAsteroidBaseTest: Application
 local AsteroidBaseTest = Subclass("GenAsteroidBaseTest", Application)
 
+-- What the bases have outside, in turn.
+local OUTSIDE = { "pit", "grown", "clasped", "held", "threaded", "bridged" }
 local TYPES = { "den", "miningOutpost", "smugglerHideout" }
 -- The archetypes whose bases are built twice, for their digests.
 local TWICE = 2
@@ -138,12 +141,12 @@ local function clearWay(rock, kit, b)
     return true
 end
 
-function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
+function AsteroidBaseTest:checkBase(a, archetype, styleName, k, outside, tally)
     local seed = seedOf(a, k)
     local baseType = TYPES[k]
-    local name = string.format("%s %s %s seed %d", archetype, styleName, baseType, seed)
+    local name = string.format("%s %s %s %s seed %d", archetype, styleName, outside, baseType, seed)
     local ok, base = pcall(AsteroidBaseGenerator.generate, AsteroidBaseGenerator, seed, baseType, styleName, nil,
-        { archetype = archetype })
+        { archetype = archetype, outside = outside })
     if not self:check(ok, "%s: builds (%s)", name, ok and "" or tostring(base)) then return end
     local f = base.fallbacks
     if not self:check(base.host and not f.error and f.host ~= "failed", "%s: builds without an error (%s)", name,
@@ -165,7 +168,19 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
     local rock = base.host.rays
     local kit = base.kit.mesh and HullRays.of(base.kit.mesh)
     local unit = base.kitUnitM / base.hostRadiusM * Config.gen.asteroids.radius
-    self:check(#base.modules >= 3, "%s: %d works in its cut", name, #base.modules)
+    -- A base with something outside has a smaller cut.
+    local fewest = outside == "pit" and 3 or 1
+    self:check(#base.modules >= fewest, "%s: %d works in its cut", name, #base.modules)
+    tally["outside." .. base.outside] = (tally["outside." .. base.outside] or 0) + 1
+    self:check((#base.hulls > 0) == (base.outside ~= "pit"), "%s: %d hulls outside (%s)", name, #base.hulls,
+        base.outside)
+    for i, h in ipairs(base.hulls) do
+        if h.foot then
+            -- From outside down its axis, the rock is met before the hull's foot.
+            local met = cast(rock, madd(h.foot, h.axis, 3), { -h.axis[1], -h.axis[2], -h.axis[3] }, 3.05)
+            self:check(met ~= nil, "%s: hull %d (%s) has its foot in the rock", name, i, h.family)
+        end
+    end
     for i, m in ipairs(base.modules) do
         local standing, why = stands(rock, m, unit)
         self:check(standing, "%s: works %d (%s) stands in the cut (%s)", name, i, m.kind, why or "")
@@ -197,7 +212,7 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
     if a <= TWICE then
         -- The second in a task, as the game builds them: all past its rock is made on a worker thread.
         local task = FrameScheduler:spawn("again", AsteroidBaseGenerator.generate, AsteroidBaseGenerator, seed,
-            baseType, styleName, nil, { archetype = archetype })
+            baseType, styleName, nil, { archetype = archetype, outside = outside })
         while not task:isDone() do FrameScheduler:run() end
         again = task:getResult()
         local d2 = digestOf(again)
@@ -241,7 +256,9 @@ function AsteroidBaseTest:onInit()
     local started = os.clock()
     self:checkEntrances()
     for a, archetype in ipairs(AsteroidProcMesh.ARCHETYPES) do
-        for i, styleName in ipairs(styles) do self:checkBase(a, archetype, styleName, (a + i) % #TYPES + 1, tally) end
+        for i, styleName in ipairs(styles) do
+            self:checkBase(a, archetype, styleName, (a + i) % #TYPES + 1, OUTSIDE[(a * 5 + i) % #OUTSIDE + 1], tally)
+        end
     end
     local keys = {}
     for key in pairs(tally) do keys[#keys + 1] = key end
