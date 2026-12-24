@@ -1,6 +1,9 @@
 -- Render Settings Moved from 'Render/RenderPipeline' --
 Config.render.general = {
-    superSampleRate     = 1,   -- 1.0-2.0
+    superSampleRate     = 1,   -- the scene's size over the window's on each axis: 2 or 4 is supersampling, below 1
+                               -- the finished picture is scaled up (filter/upscale)
+    leastRenderRate     = 0.5, -- the smallest share of the window's size the scene is drawn at
+    upscaleStretch      = 0.8, -- how much longer than wide the upscaling's filter gets along an edge
     downSampleRate      = 4,
     thrusterLights      = false,
     pulseLights         = false,
