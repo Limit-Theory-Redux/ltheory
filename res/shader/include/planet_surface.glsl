@@ -16,6 +16,7 @@
 #include planet_detail
 #include planet_height
 #include planet_climate
+#include climate_place
 #include planet_ground
 #include scattering2
 #include draw_block
@@ -79,11 +80,25 @@ const vec3 kWaterAbsorb = vec3(0.45, 0.07, 0.04);
 // of it): the far body's depths, where it has no size in metres of its own.
 const float kFarMetresPerHeight = 0.012 * 0.25 * 6.371e6;
 
+// How the wind has laid snow `deep` metres deep at `pp` (its direction `n`), seen at the footprint `foot` (radians): x
+// how much deeper it lies than that (a share of it), yzw the slope of its drifts, its crust and its ripples, some
+// 15 cm apart where the wind lays them (Filhol & Sturm 2015).
+vec4 snowDrifts(PlanetPoint pp, vec3 n, float foot, float deep) {
+  uint salt = uint(seed * 65535.0) + 1300u;
+  vec4 wide = groundNoise(pp, 60.0, terrainRadiusM, foot, salt);
+  vec4 small = groundNoise(pp, 7.0, terrainRadiusM, foot, salt + 1u);
+  vec4 crust = groundNoise(pp, 0.6, terrainRadiusM, foot, salt + 2u);
+  vec4 ripples = groundNoise(pp, 0.15, terrainRadiusM, foot, salt + 3u);
+  vec3 slope = (deep * (0.45 * wide.yzw + 0.3 * small.yzw) + min(0.025, 0.1 * deep) * crust.yzw
+                + min(0.004, 0.02 * deep) * smoothstep(-0.2, 0.3, small.x) * ripples.yzw) / terrainRadiusM;
+  return vec4(0.45 * wide.x + 0.3 * small.x, slope - n * dot(slope, n));
+}
+
 // A lake's ice at `p` (unit), seen at the footprint `foot` (radians), `snowed` (0..1) of it under snow, as Lake
 // Baikal's looks from orbit: clear ice beside bubbly, crossed by the pale ridges of refrozen cracks, the snow in drifts
 // strung out along the parallels, as the prevailing winds blow. By a shore (`shoal`, 0..1) it is white, frozen to the
-// bottom, and holds more of the snow.
-vec3 floatingIce(vec3 p, float foot, float snowed, float shoal) {
+// bottom, and holds more of the snow. `bareIce` the share of it no snow hides.
+vec3 floatingIce(vec3 p, float foot, float snowed, float shoal, out float bareIce) {
   vec3 w = p + 0.0022 * gradNoiseDAt(floor(p * 30.0), fract(p * 30.0), 5300u).yzw;
   float bubbly = 0.3 * gradNoise(w * 14.0, 5306u) + 0.6 * shoal;
   float drift = 0.25 * shoal;
@@ -115,7 +130,8 @@ vec3 floatingIce(vec3 p, float foot, float snowed, float shoal) {
     wide *= 0.4;
   }
   bare = mix(bare, vec3(0.55), 0.8 * ridge);
-  return mix(bare, kIce, smoothstep(-0.2, 0.25, drift + 2.0 * snowed - 0.6));
+  bareIce = 1.0 - smoothstep(-0.2, 0.25, drift + 2.0 * snowed - 0.6);
+  return mix(kIce, bare, bareIce);
 }
 
 // The share of the sea at `p` (unit) under ice where it covers `amount` of it all round, seen at the footprint `foot`
@@ -203,6 +219,7 @@ void main() {
     float shoal = 0.0;                // how near its bank: 1 at it, 0 over its even bed
     float bed = 0.0;                  // the share of the pixel a river's floods sweep bare
     float damp = 0.0;                 // how damp a river keeps the ground beside it, 0..1
+    float iceShine = 0.0;             // how much of it is ice no snow hides, which mirrors the sky
     float playa = 0.0;                // how much of it is the salt and clay of a dried lake
     PlanetPoint pp = planetPoint(n0); // the point, precisely on the terrain's mesh (below)
 
@@ -340,11 +357,8 @@ void main() {
         float sandSea = planetSandCover(n0, h, ps);
         float plantShare = plants * (1.0 - sandSea);
         if (climateHere) {
-            // Read a fraction of a cell off, by noise: its cells' straight edges never show in its snow
-            // lines and its deserts' edges.
-            vec3 wobble = vec3(gradNoise(n0 * 20.0, 71u), gradNoise(n0 * 20.0, 72u), gradNoise(n0 * 20.0, 73u));
-            vec4 texel = texture(climate, normalize(n0 + 0.03 * wobble));
-            jitter = clamp(1.2 * (v - 0.5) + 0.7 * gradNoise(n0 * 80.0, 74u), -1.0, 1.0);
+            vec4 texel = texture(climate, climatePlace(n0));
+            jitter = climateJitter(n0, v);
             cl = planetClimate(texel, (h - 0.5) * climateRelief, season);
             clSea = planetClimate(texel, 0.0, season);
             cloudAmount = saturate(clouds * cloudiness(cl));
@@ -356,8 +370,9 @@ void main() {
                 plantShare = max(plantShare, plants * 0.85 * damp * (1.0 - bed)
                                              * smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
                 vec3 bare = mix(colorHigh, dryColor, smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
-                low = mix(bare, colorLow, plantShare);
-                high = mix(bare * 1.05, colorHigh, plantShare);
+                float straw = 0.8 * grassWithered(cl);
+                low = mix(bare, mix(colorLow, dryColor * 0.7, straw), plantShare);
+                high = mix(bare * 1.05, mix(colorHigh, dryColor * 0.75, straw), plantShare);
             }
         }
 
@@ -365,6 +380,7 @@ void main() {
         // far body's palette from tens of metres a pixel down: its colour, and its detail turning the light.
         float groundNear = 0.0;
         PlanetGround pg;
+        vec3 plainNormal = nb;  // without the detail of what the ground is made of
         if (terrainMesh) {
             float c = max(dot(nb, n0), 0.05);
             float steep = sqrt(max(1.0 - c * c, 0.0)) / c;
@@ -374,7 +390,8 @@ void main() {
             float footM = foot * terrainRadiusM;
             groundNear = (1.0 - smoothstep(20.0, 300.0, footM)) * smoothstep(0.495, 0.5, h);
             if (groundNear > 0.0) {
-                pg = planetGround(pp, n0, h, steep, foot, terrainRadiusM, high, colorPeak, plantColor,
+                vec3 grass = climateHere ? mix(plantColor, dryColor * 0.75, grassWithered(cl)) : plantColor;
+                pg = planetGround(pp, n0, h, steep, foot, terrainRadiusM, high, colorPeak, grass,
                                   plantShare, ice, seed);
                 nb = normalize(nb - groundNear * pg.slope);
                 Nb = normalize(mat3(mWorldIT) * nb);
@@ -430,56 +447,97 @@ void main() {
         ground *= 1.0 - 0.3 * damp;
         ground = mix(ground, sand * (0.65 + 0.3 * v), 0.6 * bed);
         ground = mix(ground, mix(sand, vec3(0.62, 0.6, 0.55), smoothstep(0.35, 0.65, v)), 0.85 * playa);
-        albedo = mix(ground, water, sea);
-
-        // Snow slides off rock steeper than its own angle of repose (~38 degrees), and is broken into drifts and
-        // patches close up.
-        float drift = 0.08 * (v - 0.5);
-        if (terrainMesh && groundNear > 0.0) {
-            uint snowSalt = uint(seed * 65535.0) + 1300u;
-            drift += groundNear * (0.05 * groundNoiseValue(pp, 60.0, terrainRadiusM, foot, snowSalt)
-                                 + 0.025 * groundNoiseValue(pp, 7.0, terrainRadiusM, foot, snowSalt + 1u));
-        }
-        float shed = 1.0 - smoothstep(0.22, 0.32, snowSlope + 0.5 * drift);
+        // The snow lying here, by its climate on a world with seas (snow needs their water), and what its weather has
+        // let fall in the last hours; without one its polar caps, reaching further over high ground, and snow above
+        // the snow line, lower toward the poles, where it has water to fall (a dry world's ice is its polar caps
+        // alone). Ice where its sea or its lakes freeze.
+        SnowPack pack = kNoSnow;
+        float frozen = 0.0, freshMm = 0.0;
         if (climateHere && ocean > 0.0) {
-            // By its climate on a world with seas (snow needs their water): ice sheets, snow lying where it is
-            // freezing, colder up its mountains, and sea ice.
-            float iceMask = mix(landSnow(cl, jitter) * shed, inland > 0.0 ? seaIce(cl, jitter) : seaIce(clSea, jitter),
-                                sea);
-            PlanetClimate afloat = clSea;
-            if (inland > 0.0) afloat = cl;
-            vec3 snow = kIce;
-            // Frozen to the bottom where a lake is shallow; from afar, round its edge.
-            float shoalIce = terrainMesh ? exp(-0.3 * max(depthM, 0.0)) : inland * (1.0 - smoothstep(0.6, 1.0, sea));
-            if (sea * iceMask > 0.0) {
-                float snowed = iceSnow(afloat, jitter);
-                vec3 iced;
-                if (inland > 0.0) {
-                    iced = floatingIce(n0, foot, snowed, shoalIce);
-                } else {
-                    // The sea's: in floes, snow lying evenly on them; calm from afar, where they run together.
-                    float tone;
-                    iceMask = mix(iceMask, packIce(n0, foot, 0.985 * seaIce(clSea, jitter), tone), sea);
-                    iced = mix(kSeaIce, kIce, 0.35 + 0.65 * snowed) * (1.0 + 0.1 * tone + 0.03 * jitter);
-                }
-                snow = mix(kIce, iced, sea);
-            }
-            albedo = mix(albedo, snow, iceMask);
-            sea *= 1.0 - iceMask;
-            bumpH *= 1.0 - 0.6 * iceMask;
+            pack = snowPack(cl, jitter);
+            frozen = inland > 0.0 ? seaIce(cl, jitter) : seaIce(clSea, jitter);
         } else if (ice > 0.0) {
-            // Else polar caps, reaching further over high ground, over the sea as well.
             float edge = 1.0 - ice;
-            float polar = abs(n0.y) + 0.08 * (v - 0.5) + 0.45 * ice * land;
-            float iceMask = smoothstep(edge - 0.03, edge + 0.05, polar);
-            albedo = mix(albedo, kIce, iceMask);
-            sea *= 1.0 - iceMask;
-            bumpH *= 1.0 - 0.6 * iceMask;
-            // And snow above the snow line, lower toward the poles, where it has water to fall: on a world with
-            // seas (a dry world's ice is its polar caps alone).
-            float snow = smoothstep(snowLand - 0.02, snowLand + 0.03, land + drift) * shed * (1.0 - sea)
+            frozen = smoothstep(edge - 0.03, edge + 0.05, abs(n0.y) + 0.08 * (v - 0.5) + 0.45 * ice * land);
+            float line = smoothstep(snowLand - 0.02, snowLand + 0.03, land + 0.08 * (v - 0.5))
                        * smoothstep(0.0, 0.1, ocean);
-            albedo = mix(albedo, kIce * 1.05, snow);
+            pack = SnowPack(0.7 * max(frozen, line), 180.0);
+        }
+        if (terrainMesh && air > 0.0 && ocean > 0.0) {
+            float near = cloudsStand((length(eye - origin) / rPlanet - 1.0) * terrainRadiusM);
+            if (near > 0.0) {
+                freshMm = near * snowFallen(n0, climateHere ? cl : weatherClimate(n0, (h - 0.5) * terrainRelief
+                                                                                      * terrainRadiusM));
+                pack = snowOnto(pack, freshMm);
+            }
+        }
+        // It lies on the ground as deep as it is: over its hollows first, its stones and clods standing out of a thin
+        // cover, its grass out of a deeper one; blown into drifts, and thin where the ground is steep, by its large
+        // forms more than by its bumps, so it fills bowls and shoulders and streaks the walls between them.
+        float snowed = 0.0;
+        if (pack.depth > 0.0 && sea < 1.0) {
+            float lump = 0.5 * (v - 0.5);
+            vec3 drifts = vec3(0.0);
+            float rough = 0.02, bump = 0.0;
+            if (terrainMesh && groundNear > 0.0) {
+                vec4 blown = groundNear * snowDrifts(pp, n0, foot, min(pack.depth, 0.6));
+                lump += blown.x;
+                drifts = blown.yzw;
+                rough = mix(rough, pg.rough, groundNear);
+                bump = groundNear * pg.bump;
+            }
+            float held = snowHeld(3.0 * mix(slope, snowSlope, 0.65));
+            float lies = pack.depth * held * max(1.0 + lump, 0.1);
+            snowed = snowCover(lies - 0.8 * bump, pack.dense, rough);
+            // From near by its patches end in an edge a pixel or two wide: there is snow at a place or none.
+            float edge = clamp(fwidth(snowed), 0.02, 0.2);
+            snowed = mix(snowed, smoothstep(0.5 - edge, 0.5 + edge, snowed), groundNear);
+            // Where it thaws, the ground between is wet.
+            if (climateHere) {
+                float thaw = smoothstep(kMelt - 1.0, kMelt + 2.0, cl.now);
+                ground *= 1.0 - 0.35 * thaw * saturate(8.0 * pack.depth);
+            }
+            ground = mix(ground, mix(snowColor(pack.dense), kFreshSnow, saturate(0.25 * freshMm)), snowed);
+            if (terrainMesh && groundNear > 0.0) {
+                // It buries what is lower than it lies deep, and its own drifts turn the light.
+                float buried = exp(-lies / 0.12);
+                vec3 snowNormal = normalize(plainNormal - groundNear * buried * pg.slope - drifts);
+                nb = normalize(mix(nb, snowNormal, snowed));
+                Nb = normalize(mat3(mWorldIT) * nb);
+            }
+            bumpH *= 1.0 - 0.6 * snowed;
+        }
+        albedo = mix(ground, water, sea);
+        if (sea * frozen > 0.0) {
+            // Frozen to the bottom where a lake is shallow; from afar, round its edge. A lake freezes from there, the
+            // sea in floes. Snow lies on it as on the land beside it, but for what the wind takes off a dry world's.
+            float shoalIce = terrainMesh ? exp(-0.3 * max(depthM, 0.0)) : inland * (1.0 - smoothstep(0.6, 1.0, sea));
+            float lying = snowCover(pack.depth, pack.dense, 0.01);
+            float dusted = climateHere ? max(iceSnow(cl, jitter) * lying, snowCover(freshMm / kSnowNew, kSnowNew, 0.01))
+                                       : lying;
+            float iced;
+            vec3 afloat;
+            if (inland > 0.0) {
+                float bareIce;
+                iced = smoothstep(0.35, 0.65, frozen + 0.4 * (shoalIce - 0.5));
+                afloat = floatingIce(n0, foot, dusted, shoalIce, bareIce);
+                iceShine = sea * iced * bareIce;
+            } else {
+                // The sea's: snow lies evenly on its floes; calm from afar, where they run together.
+                float tone;
+                iced = packIce(n0, foot, 0.985 * frozen, tone);
+                afloat = mix(kSeaIce, kIce, 0.35 + 0.65 * dusted) * (1.0 + 0.1 * tone + 0.03 * jitter);
+            }
+            albedo = mix(albedo, afloat, sea * iced);
+            // The wind drifts what lies on it as on land, some 0.3 m of it (Warren et al. 1999).
+            float iceNear = terrainMesh ? 1.0 - smoothstep(20.0, 300.0, foot * terrainRadiusM) : 0.0;
+            iceNear *= sea * iced * dusted;
+            if (iceNear > 0.0) {
+                nb = normalize(nb - iceNear * snowDrifts(pp, n0, foot, 0.3).yzw);
+                Nb = normalize(mat3(mWorldIT) * nb);
+            }
+            sea *= 1.0 - iced;
+            bumpH *= 1.0 - 0.6 * iced;
         }
 
         // Its settlements' lights, on its night side, on dry land.
@@ -876,6 +934,21 @@ void main() {
         color = mix(color, seaColor, sea * (1.0 - cover));
     }
 
+    // Bare ice mirrors the sky and its star as water does, but lies still: a little dulled by its cracks and scratches.
+    if (iceShine > 0.0 && terrainMesh) {
+        vec3 upW = normalize(mat3(mWorldIT) * n0);
+        float fresnel = 0.018 + 0.8 * pow(1.0 - max(dot(upW, -V), 0.0), 5.0);
+        vec3 R = reflect(V, upW);
+        float lowestR = 0.06;
+        if (dot(R, upW) < lowestR) R = normalize(R + upW * (lowestR - dot(R, upW)));
+        vec3 skyR = vec3(0.0), transR;
+        if (air > 0.0) skyR = atmospherePlanetSpan(R, pos - origin, 1e30, rPlanet, rPlanet, rAtmo, sky, haze, air,
+                                                   transR).xyz;
+        float glint = pow(max(dot(R, L), 0.0), 180.0) * 188.0 / 25.0;
+        color = mix(color, color * (1.0 - fresnel) + (skyR + sun * glint * shadow * terminator) * fresnel,
+                    iceShine * (1.0 - cover));
+    }
+
     // The clouds over it, lit with a soft edge (light through their tops past the terminator), and by the sky, as
     // those that stand over the ground near the eye are.
     float cloudLight = smoothstep(-0.12, 0.45, NL) * (0.75 + 0.25 * max(0.0, NL));
@@ -941,6 +1014,8 @@ void main() {
     setAlpha(1.0);
     setDepth();
     setNormal(N);
-    setRoughness(1.0);
+    // How white it is where neither clouds nor the air hide it: sand is under half as bright, old snow and ice over.
+    setGroundWhite(smoothstep(0.45, 0.65, dot(albedo, vec3(0.2126, 0.7152, 0.0722))) * (1.0 - cover) * (1.0 - ash.x)
+                   * clamp(dot(trans, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
     setMaterial(Material_NoShade);
 }

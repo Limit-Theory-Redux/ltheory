@@ -82,6 +82,9 @@ function HullBodyTest:checkHull(class, name, result)
         coarse, mesh:getRadius(), far:getRadius())
 end
 
+-- How far out a nozzle's rim reaches at most, in its radius: to the corner of a square one.
+local RIM_CORNER = math.sqrt(2) + 0.01
+
 ---The least and the most a mesh's nozzle faces lean toward their axis, by the rim's (`HullBuilder:nozzle`): what the
 ---hull's shader draws their throats and rims by.
 ---@return number least, number most
@@ -126,7 +129,7 @@ function HullBodyTest:checkShips()
                 local inner, rim = leans(result.mesh)
                 local farInner, farRim = leans(result.lods[#result.lods])
                 local throats = inner < 0.75 and farInner < 0.75
-                self:check(throats and rim > 0.9 and rim < 1.3 and farRim > 0.9 and farRim < 1.3,
+                self:check(throats and rim > 0.9 and rim < RIM_CORNER and farRim > 0.9 and farRim < RIM_CORNER,
                     "%s: its nozzles from throat to rim %.2f to %.2f, far %.2f to %.2f", name, inner, rim, farInner,
                     farRim)
                 if i == 1 then
