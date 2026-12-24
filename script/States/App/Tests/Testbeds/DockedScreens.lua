@@ -3,18 +3,27 @@
 -- hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo hold, Fleets,
 -- Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global market, Data &
 -- intel, Cartographic Agency), drawing each for a while, and checks that each draws (no Lua error ends
--- the run) and shows what it should; the Loadout screen draws a mount's card, the reactor's and the
+-- the run), fits the window at the layout's scale (so the docked frame keeps one scale from screen to
+-- screen) and shows what it should; the Contracts screen is drawn with a patrol taken, so its panel
+-- shows over the list, and a long message in the top strip; the Factions screen with more factions than
+-- it has room for, one with a long name; the Fleets screen and the Ship overview with a ship's name as
+-- long as one gets; a click on the ship's name types in it, and what was typed is its name once the
+-- screen changes; while a text field is typed in, the keys that undock, build the world again and open
+-- photo mode wait; the Loadout screen draws a mount's card, the reactor's and the
 -- mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon group and
 -- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
 -- counts the yard's hulls, asks before a Buy and works a design out again for another player. An
 -- operation whose step names the hauler assigns it while it runs, the ledger books the ships bought, the
--- finances add up the net worth, book the period and keep the moves, the price history samples the
--- markets and a course plotted while docked is kept; the Cargo hold's sale sells part of a stack (the
--- hold, the credits and the ledger follow); the operation's project report books its escrow as funds,
--- and a harbour fee its ship paid, a contractor its step paid and a hit on its ship as its own; an
--- Escort task fails when the ship is lost, and an emptied operations library isn't seeded again. With
--- LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the reactor's card).
+-- finances add up the net worth, book the period and keep the moves, and the price history samples the
+-- markets; the Global market is drawn with a course plotted to where a good in the hold sells best, one
+-- course takes the place of another, plotting it again clears it, none is plotted to a station that turns
+-- the player away, and undocking at the end flies it; the Cargo hold's sale sells part of a stack
+-- (the hold, the credits and the ledger follow); the operation's project report books its escrow as
+-- funds, and a harbour fee its ship paid, a contractor its step paid and a hit on its ship as its
+-- own; an Escort task fails when the ship is lost, and an emptied operations library isn't seeded
+-- again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the
+-- reactor's card).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -22,6 +31,7 @@
 
 local Registry            = require('Core.ECS.Registry')
 local PhysicsComponents   = require('Modules.Physics.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
 local Scenarios           = require('Config.Scenarios')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
 local Economy             = require('Modules.Economy.Components')
@@ -37,7 +47,10 @@ local PlayerOperations    = require('Modules.Player.Managers.PlayerOperations')
 local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem')
 local PlayerReports       = require('Modules.Player.Systems.PlayerReportsSystem')
 local AccountManager      = require('Modules.Economy.Managers.AccountManager')
+local FactionManager      = require('Modules.Factions.Managers.FactionManager')
+local FactionComponents   = require('Modules.Factions.Components')
 local ProjectManager      = require('Modules.Projects.Managers.ProjectManager')
+local ProjectSystem       = require('Modules.Projects.Systems.ProjectSystem')
 local DamageEvents        = require('Shared.Helpers.DamageEvents')
 local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
@@ -48,10 +61,18 @@ local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
 local ShipOverviewHold    = require('UI.HmGui.Views.Gameplay.Docked.ShipOverviewHold')
 local Finances            = require('UI.HmGui.Views.Gameplay.Docked.Finances')
 local Fleets              = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
+local GlobalMarket        = require('UI.HmGui.Views.Gameplay.Docked.GlobalMarket')
 local Shipyard            = require('UI.HmGui.Views.Gameplay.Docked.Shipyard')
 local FleetsLook          = require('UI.HmGui.Views.Gameplay.Docked.FleetsLook')
+local Style               = require('UI.HmGui.Views.Gameplay.Docked.Style')
+local TextField           = require('UI.HmGui.Views.Gameplay.Docked.TextField')
+local GeneralActions      = require('Input.ActionBindings.GeneralActions')
+local PhotoActions        = require('Input.ActionBindings.PhotoActions')
+local ShipActions         = require('Input.ActionBindings.ShipActions')
+local PhotoModeSystem     = require('Modules.Cameras.Systems.PhotoModeSystem')
 local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
+local Reputation          = require('Modules.Factions.Managers.Reputation')
 local SensorHudStyle      = require('UI.HmGui.Components.Hud.Sensor.SensorHudStyle')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -66,6 +87,14 @@ local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts"
     "Project reports", "Ship overview", "Loadout", "Global market", "Data & intel", "Cartographic Agency" }
 -- The test's own moves for the operation's report: a harbour fee its ship pays, a contractor its step pays.
 local FEE, CONTRACTOR = 25, 40
+-- The factions the test adds for the Factions screen: more than its list and relations have room for,
+-- the first with a long name and three sworn to it.
+local EXTRA_FACTIONS = 24
+local LONG_NAME = "The Most Serene and Ever-Expanding Mercantile Consortium of the Outer Reaches"
+-- A ship's name as long and as wide as one gets.
+local WIDE_NAME = ("W"):rep(PlayerFleet.NAME_LENGTH)
+-- What the test types over it.
+local TYPED_NAME = "The Wandering Merchant I"
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -94,24 +123,139 @@ function DockedScreensTest:loadoutCards(frame)
     if frame == 34 then self:check(Loadout.selected() == "mining-laser", "the loadout lists the mining laser") end
 end
 
+---A patrol open to the player, or nil.
+local function openPatrol()
+    for _, row in ipairs(PlayerContracts:open()) do
+        if row.kind == "patrol" then return row end
+    end
+end
+
+---The Contracts screen with a contract taken, so the panel for it shows over the list: a patrol (the
+---yard's Guard posts one once the project clock has planned and stepped it, so the test runs the clock
+---when none is open yet), given up again before the next screen.
+function DockedScreensTest:takenContract(frame)
+    if frame == 2 then
+        -- A message as long as a contract's, in the top strip beside the prices: the prices give way to it.
+        DockedScreen.notify("Contract taken: Deliver Transparent Aluminum to Parts Factory 1: +13 a unit")
+        for _ = 1, 2 do
+            if not openPatrol() then ProjectSystem:check() end
+        end
+        local patrol = openPatrol()
+        self:check(patrol ~= nil and PlayerContracts:accept(patrol), "a patrol is taken")
+    end
+    if frame == SCREEN_FRAMES - 2 then PlayerContracts:abandon() end
+end
+
+---The Factions screen with more factions than it has room for: its lists scroll and the long name is
+---cut, so it still fits the window (checked on its last frames, as every screen is).
+function DockedScreensTest:manyFactions(frame)
+    if frame ~= 2 then return end
+    local before = #FactionManager:all()
+    local liege
+    for i = 1, EXTRA_FACTIONS do
+        local name = i == 1 and LONG_NAME or string.format("Test Kingdom %d", i)
+        local faction = FactionManager:create({ type = Enums.FactionType.Kingdom, name = name, seed = i })
+        if i == 1 then
+            liege = faction
+        elseif i <= 4 then
+            faction:add(FactionComponents.Allegiance(liege.id, LONG_NAME, 0.6))
+        end
+    end
+    self:check(#FactionManager:all() == before + EXTRA_FACTIONS, "the test's factions are added")
+end
+
+---The screen fits the window at the scale the layout asks for, so the docked frame doesn't shrink for
+---it: every screen shows at the same scale.
+---@param name string
+function DockedScreensTest:checkFits(name)
+    local fits, w, h = DockedScreen.fits()
+    if not fits then Log.Warn("DockedScreens: the %s screen asks for %.0f x %.0f design pixels", name, w, h) end
+    self:check(fits, "the " .. name .. " screen fits the window")
+end
+
 ---The Fleets screen: the two ships put in groups (1 both, 3 the fighter), then the popup for an order the
----hauler lacks the equipment for (Mine), shot and closed.
+---hauler lacks the equipment for (Mine), shot and closed. The hauler has the longest name; the screen's
+---own shot is of the fighter, with a short one.
 function DockedScreensTest:fleetsPopup(frame)
     local hauler, fighter = PlayerFleet:ships()[1], PlayerFleet:ships()[2]
     if frame == 2 and fighter then
         PlayerFleet:setInGroup(hauler.ship, 1, true)
         PlayerFleet:setInGroup(fighter.ship, 1, true)
         PlayerFleet:setInGroup(fighter.ship, 3, true)
+        self:check(PlayerFleet:rename(hauler.ship, WIDE_NAME) == WIDE_NAME, "a ship takes the longest name")
     end
     if frame == 12 and hauler then
         Fleets.state().selected = hauler.ship.id
         Fleets.state().popup = { ship = hauler.ship, name = hauler.name, order = "mine" }
     end
-    if frame == 22 and SHOTS then self.shotPending = "Fleets popup" end
+    if frame == 22 then
+        if SHOTS then self.shotPending = "Fleets popup" end
+        self:checkFits("Fleets with the longest name")
+    end
     if frame == 24 then
+        Fleets.state().selected = fighter.ship.id
         self:check(Fleets.state().popup ~= nil, "the fleets screen asks before Mine orders for a ship without a laser")
         Fleets.state().popup = nil
     end
+end
+
+---Runs `act` with `binding` read as pressed this frame.
+---@param binding table
+---@param act fun()
+local function pressing(binding, act)
+    binding.isPressed = function() return true end
+    local ok, err = pcall(act)
+    binding.isPressed = nil -- the class's again
+    if not ok then error(err, 0) end
+end
+
+---The next text field drawn reads the mouse as pressed on it, and is kept as `self.clicked`.
+function DockedScreensTest:clickField()
+    local draw, hover, pressed = TextField.draw, Style.hover, Style.pressed
+    local function yes() return true end
+    TextField.draw = function(field, args)
+        self.clicked = field
+        TextField.draw, Style.hover, Style.pressed = draw, yes, yes
+        draw(field, args)
+        Style.hover, Style.pressed = hover, pressed
+    end
+end
+
+---The Ship overview with the longest name on the ship flown; then with its name clicked and typed over,
+---which is left at that when the next screen opens (`checkScreenData` reads the name).
+function DockedScreensTest:typesName(frame)
+    if frame == 2 then
+        self:check(PlayerFleet:rename(self.playerShip, WIDE_NAME) == WIDE_NAME
+            and PlayerShipInfo:summary().name == WIDE_NAME, "the ship flown takes the longest name")
+    end
+    if frame == 12 then self:keysWait() end
+    if frame == SCREEN_FRAMES - 4 then self:clickField() end
+    if frame == SCREEN_FRAMES - 2 then
+        self:check(self.clicked ~= nil and self:capturesText(), "a click on the ship's name types in it")
+        self.clicked.view.state.textData():setText(TYPED_NAME)
+    end
+    if frame == SCREEN_FRAMES - 1 and SHOTS then self.shotPending = "Ship overview typed" end
+end
+
+---With a text field typed in (the test says so in the field's place), the letters that undock, build the
+---world again and open photo mode are the field's, and so are the scenario's own keys: the ship stays
+---docked, in the same world, with the camera as it was.
+function DockedScreensTest:keysWait()
+    self:check(not self:capturesText(), "nothing is typed in until a field is clicked")
+    local isTyping, onInput, rebuilt, read = TextField.isTyping, self.scenario.onInput, false, false
+    TextField.isTyping = function() return true end
+    self.regenerateScenario = function() rebuilt = true end
+    self.scenario.onInput = function() read = true end
+    pressing(ShipActions.Dock, function() self:updateDocking() end)
+    pressing(ShipActions.Undock, function() self:updateDocking() end)
+    pressing(GeneralActions.Regenerate, function() self:handleGameKeys(0) end)
+    pressing(PhotoActions.Toggle, function() self:handleFilmingInput(0) end)
+    TextField.isTyping, self.regenerateScenario = isTyping, nil -- the class's again
+    self.scenario.onInput = onInput
+    self:check(PlayerDockingSystem:isDocked(), "typing F or J into a field doesn't undock")
+    self:check(not rebuilt, "typing B into a field doesn't build the world again")
+    self:check(not read, "typing into a field doesn't press the scenario's own keys")
+    self:check(not PhotoModeSystem:isActive(), "typing O into a field doesn't open photo mode")
 end
 
 ---The Shipyard screen: a hull put in stock, then the miner's Buy, which asks first; shot and closed.
@@ -125,6 +269,24 @@ function DockedScreensTest:shipyardAsk(frame)
         self:check(Shipyard.state().asking == "Miner", "the shipyard asks before a ship is bought")
         Shipyard.state().asking = nil
     end
+end
+
+---The Global market screen, on a good that sells best at another station: one of it is put in the hold
+---and the course to that station plotted, as its button does.
+function DockedScreensTest:sellCourse(frame)
+    if frame ~= 2 then return end
+    for _, row in ipairs(PlayerIntel:market()) do
+        local buy, sell = GlobalMarket.tradeOf(row, self.yard)
+        if sell and not sell.here then
+            self.buyStop, self.sellStop = buy, sell
+            InventoryManager:add(self.playerShip:get(Economy.Inventory), row.itemId, 1)
+            GlobalMarket.choose(row.itemId)
+            GlobalMarket.toggleCourse(DockedScreen, sell)
+            break
+        end
+    end
+    self:check(self.sellStop ~= nil and PlayerDockingSystem:getCourse() == self.sellStop.station,
+        "a course is plotted to the station a good sells best at")
 end
 
 ---A hauler bought at the shipyard: it costs its offer's price (its hull and its modules), is built on
@@ -345,7 +507,7 @@ function DockedScreensTest:setUpDocked()
     task.station, task.budget = self.yard.id, 500
     if hauler then PlayerOperations:toggleShip(task, hauler.ship) end
     self.run = PlayerOperations:start(PlayerOperations:newOperation(task))
-    require('Modules.Projects.Managers.ProjectManager'):create({ kind = "Guard", ownerId = self.yard.id,
+    ProjectManager:create({ kind = "Guard", ownerId = self.yard.id,
         takers = "anyone", target = { station = self.yard.id } })
     self:check(self.run ~= nil and hauler ~= nil, "an operation naming the hauler starts")
     self.screenIndex = 0
@@ -355,6 +517,8 @@ end
 ---What the screens read: the fleet, the hold, the contracts, the ledger, the cargo sale, the finances,
 ---the operation's project report, the ship overview, the global market and the intel.
 function DockedScreensTest:checkScreenData()
+    self:check(not self:capturesText() and PlayerShipInfo:summary().name == TYPED_NAME,
+        "a name being typed is kept when the screen changes")
     self:check(#PlayerFleet:ships() == 2, "the fleet lists the two ships")
     self:checkFleets()
     local cargo = PlayerManager:cargo()
@@ -431,14 +595,19 @@ function DockedScreensTest:checkOperations()
 end
 
 ---Step "screens": opens each screen in turn for SCREEN_FRAMES frames (asking for its shot near the
----end), then checks what they read and finishes.
+---end), then checks what they read and undocks on the course to the selling station.
 function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Loadout" then self:loadoutCards(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Global market" then self:sellCourse(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Fleets" then self:fleetsPopup(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Contracts" then self:takenContract(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Factions" then self:manyFactions(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Shipyard" then self:shipyardAsk(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Ship overview" then self:typesName(self.stepFrames % SCREEN_FRAMES) end
     if self.stepFrames % SCREEN_FRAMES ~= 1 then
-        if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then
-            self.shotPending = SCREENS[self.screenIndex]
+        if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 then
+            if SHOTS then self.shotPending = SCREENS[self.screenIndex] end
+            self:checkFits(SCREENS[self.screenIndex])
         end
         return
     end
@@ -456,6 +625,18 @@ function DockedScreensTest:showScreens()
     end
     self:checkScreenData()
     self:checkOperations()
+    if not self.sellStop then return self:finishTest() end
+    GlobalMarket.toggleCourse(DockedScreen, self.sellStop)
+    self:check(PlayerDockingSystem:undock(), "the player undocks")
+    self:go("undocking")
+end
+
+---Step "undocking": once the ship is out of its port, the autopilot flies the course plotted.
+function DockedScreensTest:flyCourse()
+    if PlayerDockingSystem.docking then return end
+    local autoPilot = self.playerShip:get(ConstructComponents.AutoPilot)
+    self:check(autoPilot:isActive() and autoPilot:getTargetEntity() == self.sellStop.station,
+        "undocking flies the course to the selling station")
     self:finishTest()
 end
 
@@ -465,10 +646,12 @@ local STEPS = {
     reach = DockedScreensTest.dockInReach,
     docking = DockedScreensTest.setUpDocked,
     screens = DockedScreensTest.showScreens,
+    undocking = DockedScreensTest.flyCourse,
 }
 
----The Global market's data: the price history has each market's prices, and a course plotted while
----docked is kept for undocking.
+---The Global market's data: the price history has each market's prices; the course plotted on the
+---screen is kept, another station's takes its place, and plotting that one again clears it. A station
+---that turns the player away gets no course, says why, and leaves the one plotted.
 function DockedScreensTest:checkGlobalMarket()
     local sampled = false
     for _, row in ipairs(PlayerIntel:market()) do
@@ -477,11 +660,20 @@ function DockedScreensTest:checkGlobalMarket()
         end
     end
     self:check(sampled, "the price history samples the markets' prices")
-    local target = PlayerIntel:stations()[1]
-    PlayerDockingSystem:setCourse(target and target.station)
-    self:check(target ~= nil and PlayerDockingSystem:getCourse() == target.station,
-        "a course plotted while docked is kept")
-    PlayerDockingSystem:setCourse(nil)
+    if not self.sellStop then return end
+    self:check(PlayerDockingSystem:getCourse() == self.sellStop.station, "a course plotted while docked is kept")
+    GlobalMarket.toggleCourse(DockedScreen, self.buyStop)
+    self:check(PlayerDockingSystem:getCourse() == self.buyStop.station, "another course takes its place")
+    -- Every station made to refuse the player, for this one call.
+    local refusal, told = Reputation.refusal, nil
+    Reputation.refusal = function() return "your standing is Hostile" end
+    GlobalMarket.toggleCourse({ notify = function(text) told = text end }, self.sellStop)
+    Reputation.refusal = refusal
+    self:check(PlayerDockingSystem:getCourse() == self.buyStop.station and told ~= nil
+        and told:find("your standing is Hostile", 1, true) ~= nil,
+        "no course is plotted to a station that turns the player away, and the message says why")
+    GlobalMarket.toggleCourse(DockedScreen, self.buyStop)
+    self:check(PlayerDockingSystem:getCourse() == nil, "plotting the same course again clears it")
 end
 
 ---Books moves for the operation's report through the game's own paths: a harbour fee its ship pays,

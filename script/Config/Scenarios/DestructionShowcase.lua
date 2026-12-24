@@ -1,7 +1,7 @@
 -- Destruction Showcase: a ship next to the player's, worn down hit by hit until it dies, to look at
 -- and tune how hulls take damage and come apart. The camera orbits it. It is hit every `HIT_S`:
 -- scorch spreads, breaches open with hot rims and vent; at the end it goes through its death
--- (`DestructionSystem`: secondary explosions, the flash, the gas shell and fireball) and breaks into a
+-- (`DestructionSystem`: secondary explosions, the flash and the blast's gas) and breaks into a
 -- debris field of its own hull that drifts apart and cools, or stays whole and burnt (Enter forces
 -- which). Regenerate (B) brings the next kind of ship in its faction's style; numpad keys: Enter
 -- toggles break-up / burn-out, + hits it now, 0 kills it now.

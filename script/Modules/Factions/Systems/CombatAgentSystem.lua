@@ -30,8 +30,9 @@ local People = require("Modules.People.Components")
 ---faction's den to sell, or, without one, fenced at once for part of its value), raises the threat at the victim's stations, turns the victim's
 ---faction against the raider, and sends it off to find another. A raider that a hostile patrol comes
 ---close to breaks off. An escort follows its ward and engages hostile ships within `guardRange` of
----it. The decisions are made every `scanS`; the flights are navigation
----orders (Patrol, Follow). The ships that patrol one station fly it as a wing (`FormationSystem`): the
+---it. A ship that defends itself against an attacker (`FactionManager:attackersOf`) engages it as an enemy; a
+---raider only turns its guns on it, and keeps to its raid. The decisions are made every `scanS`; the
+---flights are navigation orders (Patrol, Follow). The ships that patrol one station fly it as a wing (`FormationSystem`): the
 ---most experienced captain leads and flies the route, the others hold their slots, and an engagement
 ---(a Combat order) takes a wingman out of its slot until it ends. Runs at PreSim.
 ---@class CombatAgentSystem
@@ -252,11 +253,30 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range)
             local score = math.sqrt(d2) * (1 + crowding * (engagers[other.id] or 0)) * lean
             if prefers and prefers[row.sizeClass] then score = score * 0.25 end
             if (score < bestScore or (score == bestScore and best and other.id < best.id))
-                and FactionManager:isHostile(own, FactionManager:factionOf(other)) then
+                and FactionManager:engages(own, other) then
                 best, bestScore = other, score
             end
         end
     end)
+    return best
+end
+
+local NO_ATTACKERS = {}
+
+---The nearest of the attackers a ship defends itself against, or nil.
+---@param ship Entity
+---@param from Position
+---@return Entity|nil
+local function attackerOf(ship, from)
+    local attackers = FactionManager:attackersOf(ship.id)
+    if not attackers then return nil end
+    local best, bestD = nil, math.huge
+    for id in pairs(attackers) do
+        local other = Registry:alive(id)
+        local at = other and positionOf(other)
+        local d = at and distance(from, at)
+        if d and (d < bestD or (d == bestD and id < best.id)) then best, bestD = other, d end
+    end
     return best
 end
 
@@ -280,6 +300,12 @@ function CombatAgentSystem:decide(ship, agent, now)
     if forced then
         target = forced
     elseif not targetPos or distance(wardPos or pos, targetPos) > range * 1.5 then
+        target = nil
+    end
+    -- Any other target no longer an enemy (a peace made, a bounty paid) is let go; a raider's prey
+    -- stays prey.
+    if target and not forced and agent.task ~= Task.Raid and not FactionManager:engages(own, target)
+        and not (FactionManager:attackersOf(ship.id) or NO_ATTACKERS)[target.id] then
         target = nil
     end
 
@@ -320,7 +346,7 @@ function CombatAgentSystem:decide(ship, agent, now)
             if target and not virtual then require("Modules.Presence").DormantShips:wake(target) end
         end
     else
-        if not target then target = self:chooseEnemy(ship, wardPos or pos, own, self.guardRange) end
+        target = target or attackerOf(ship, pos) or self:chooseEnemy(ship, wardPos or pos, own, self.guardRange)
     end
 
     -- The others choosing after it this scan see whom it engages.
@@ -331,7 +357,8 @@ function CombatAgentSystem:decide(ship, agent, now)
     if target and agent.target ~= target.id then engagers[target.id] = (engagers[target.id] or 0) + 1 end
     local control = ship:get(ConstructComponents.WeaponControl)
     if control then
-        control:setFocusTarget(target and target.id or nil)
+        local focus = agent.task == Task.Raid and attackerOf(ship, pos) or target
+        control:setFocusTarget(focus and focus.id or nil)
         -- A raid is a hold-up: the prey is unarmed and gives up cargo; only armed ships are shot at.
         control:setArmedOnly(agent.task == Enums.CombatTask.Raid)
     end

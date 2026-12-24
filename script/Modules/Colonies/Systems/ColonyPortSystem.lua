@@ -305,7 +305,7 @@ local function landTest(look, faces)
         if sea and h <= 0.5 then return nil end
         local low = 1 - math.max(0, math.min(1, (h - 0.5) * 4))
         local coast = 0
-        if sea then
+        if sea and (look.lava or 0) <= 0 then
             for k = 1, 4 do
                 if near[k] and near[k] <= 0.5 then coast = 0.5 end
             end

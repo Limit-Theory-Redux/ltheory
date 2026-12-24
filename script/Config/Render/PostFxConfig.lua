@@ -18,6 +18,18 @@ Config.render.postFx = {
         glow     = 0.0,
         glowTint = { 0.1, 0.3, 1.0, 0.4 }
     },
+    -- The streaks an anamorphic lens draws out of small, very bright lights (RenderCoreSystem:streak):
+    -- `threshold` the exposed luminance one starts at, `most` the most a pixel gives, `stretch` how far they
+    -- reach (0..1), `limit` the brightest one gets (exposed), `coating` the lens coating's colour and its share.
+    streak = {
+        enable    = true,
+        strength  = 0.20,
+        threshold = 1.8,
+        most      = 8.0,
+        stretch   = 0.92,
+        limit     = 0.45,
+        coating   = { 0.25, 0.5, 1.0, 0.55 }
+    },
     radialblur = {
         enable    = false,
         strength  = 1.0,
@@ -89,17 +101,35 @@ Config.render.postFx = {
         -- 0.28 under the surfaces' light (1.5 x albedo, `kExposure` in material/planet), so a sunlit day
         -- keeps the exposure the art is tuned at. Moves with that light scale.
         key            = -1.25,
+        -- White ground (snow, ice, salt) is exposed up to this many EV over the mid-grey the meter takes it for..
+        whiteLift      = 0.8,
+        whiteHeadroom  = 0.5,   -- ..with the highlights this many EV over the key at most: its slopes in full sun
+                                -- keep their ripples and drifts
         lowCut         = 0.05,  -- the darkest share of the histogram the mean leaves out
         highCut        = 0.03,  -- the brightest share it leaves out
         highlightShare = 0.08,  -- the brightest share of the view (backdrop and all) that caps the exposure..
         headroom       = 1.5,   -- ..at this many EV over the key (the tonemap whites out near 3)
-        darkAdaptation = 0.6,   -- the share of the brightening a dark view asks for that the eye manages
+        darkAdaptation = 0.6,   -- the share of the brightening a dim view asks for that the eye manages..
+        -- ..once its surfaces are as dim as `dimLuminance` (cd/m^2); from `photopicLuminance` on it manages all of it
+        -- and sees no night look. The cones see fully from 5 cd/m^2 (CIE 191:2010's photopic range), but a night
+        -- side's ground, lit by the sky's backdrop, sits near 3 cd/m^2 (a real night's is under 0.005, below the
+        -- meter's reach): up to 5 the night is left as it was set, and the eye adapts fully from 20 (a dusk's ground
+        -- is some hundreds)
+        photopicLuminance = 20.0,
+        dimLuminance   = 5.0,
+        -- The cd/m^2 a scene luminance of 1 is: the Sun's light (1.5, material/planet's kExposure) is its
+        -- 128 klx over the air, a white surface under it 128000 / pi cd/m^2
+        luminance      = 128000 / math.pi / 1.5,
         coverageLo     = 0.03,  -- the share of the view on surfaces where the meter starts to count (the
         coverageHi     = 0.25,  -- backdrop alone, space, keeps the tonemap's own exposure), and where it counts fully
         skyWeight      = 0.1,   -- the weight of the backdrop's luminance in the mean against a surface's
         centreWeight   = 2.0,   -- a cell's extra weight at the middle of the view over one at its edge
         evMin          = -4.5,  -- the darkest exposure (a star's disc filling the view)
         evMax          = 5.0,   -- the brightest (a night side up close: dark, but there)
+        spaceEvMax     = 1.0,   -- the brightest in space: a dark rock up close is brightened this much and no more,
+                                -- so space looks alike near it and far from it..
+        groundLo       = 0.2,   -- ..up to a planet's disc of this radius in view (heights of the view), going to evMax
+        groundHi       = 0.6,   -- at this one: it fills the view
         tauBright      = 0.6,   -- seconds to adapt most of the way to a brighter view (1 - 1/e)..
         tauDark        = 4.0,   -- ..and to a darker one: the eye is slower to adapt to the dark
         -- The night look (the Purkinje shift): the rods' grey, tinted blue, over the dim parts of the scene
@@ -112,6 +142,17 @@ Config.render.postFx = {
         coneHi         = 1.0,   -- ..and where they see it fully
         grid           = 64,    -- the meter's cells across (down by the view's aspect)
         bands          = 16,    -- rows of the histogram (each sums a band of the meter's rows)
+        -- The local exposure (filter/exposure_local): on the meter's grid, how far a cell's surfaces' or backdrop's
+        -- light sits off the metered level past `headroom` EV is compressed, so a twilight sky over dark ground
+        -- reads with both: the frame is exposed for the ground and the sky held down where it is
+        localExposure = {
+            enable            = true,
+            highlightContrast = 0.5,  -- the share of a brighter cell's distance past the headroom kept (1: none)
+            shadowContrast    = 0.85, -- the share of a darker one's kept: shadows lift little, a night side stays dark
+            maxDrop           = 1.5,  -- most EV a cell is darkened by
+            maxLift           = 1.0,  -- most EV a cell's surfaces are brightened by (the backdrop never is)
+            tau               = 0.15, -- seconds to follow the view most of the way, both ways
+        },
     },
     colorgrade = {
         enable      = true,
@@ -138,8 +179,9 @@ Config.render.postFx = {
     fxaa = {
         enable           = true,
         strength         = 0.75,
+        -- The least contrast smoothed, on the light's square root: a share of the brighter side, and at all.
         edgeThreshold    = 0.125,
-        edgeThresholdMin = 0.0312
+        edgeThresholdMin = 0.008
     },
     dither = {
         enable   = true,

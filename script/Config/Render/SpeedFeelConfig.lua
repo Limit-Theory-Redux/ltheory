@@ -105,11 +105,12 @@ Config.render.speedFeel = {
     -- Space dust (SpaceDustEntity). Speeds in multiples of the ship's max
     -- speed; a layer with `fadeIn` fades in between those two speeds.
     dust = {
-        streakTime = 0.05, -- seconds of motion a streak shows
-        -- Third person: streaks converge on where the ship is heading; between
-        -- these speeds the dust moves on screen until they come from the ship
-        fromShip = { 0.25, 1.0 },
+        streakTime = 0.08, -- seconds of motion a streak shows
         layers = {
+            -- The closest specks, from a quarter of max speed up to where the travel drive takes over
+            -- (cube 1 km wide): what gives a ship near its top speed its pace
+            { cell = km(1), count = 500, widthPx = 1.2, color = { 0.24, 0.26, 0.31 },
+              maxSpeed = 5, fadeIn = { 0.25, 0.8 } },
             -- Close specks, from rest through boost and into travel mode
             -- (cube 3 km wide); they move at up to 5x max speed
             { cell = km(3), count = 1100, widthPx = 1.6, color = { 0.3, 0.32, 0.38 },

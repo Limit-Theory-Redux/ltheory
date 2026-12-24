@@ -24,6 +24,15 @@ PlanetLook.KEYS = KEYS
 -- Drawn after the palette's nudge, so that they leave the draws before them as they were.
 local WATER_KEYS = { "rain", "evaporation", "erodibility" }
 PlanetLook.WATER_KEYS = WATER_KEYS
+-- And after those, for the same reason: its loose rocks and its weather.
+local GROUND_KEYS = { "rocks", "rocksRough", "rainy", "dusty", "misty" }
+PlanetLook.GROUND_KEYS = GROUND_KEYS
+
+-- The top of a world's air, in its scale heights (include/scattering2's `kAirHeights`): 1 / 160000 of its density
+-- at the surface.
+local AIR_HEIGHTS = 12
+-- The highest an air's top may reach (radii): within its shell's mesh.
+local AIR_TOP = 1.45
 
 local Styles = { Terrain = 0, Bands = 1, Deck = 2 }
 PlanetLook.Styles = Styles
@@ -87,8 +96,30 @@ function PlanetLook.draw(rng, rules, context, label)
         local rule = rules[key]
         look[key] = tonumber(rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)) or 0
     end
-    look.atmoScale = 1.1
+    for _, key in ipairs(GROUND_KEYS) do
+        local rule = rules[key]
+        look[key] = tonumber(rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)) or 0
+    end
+    -- What its air is made of (grams a mole; an Earth's 29), which its rules may give.
+    look.airMass = tonumber(rules.airMass and RuleEvaluator.evaluate(rng, rules.airMass, context,
+        (label or "look") .. ".airMass")) or 29
+    PlanetLook.setAir(look, 1, 1, context and context:get("temperature") or 288)
+    -- Its radius in Earth radii, which sizes its ground's detail in metres (include/planet_height's
+    -- `PlanetSurface.size`): an Earth's until its maker gives the body's own.
+    look.earthRadii = 1
     return look
+end
+
+---Sets how high a body's air reaches (`look.atmoScale`, its top in the body's radii), by its scale height: the
+---height over which it thins to 1 / e, RT / Mg (an Earth's about 8 km). A cold or heavy air on a large world lies
+---thin along its ground, a light one on a small moon stands high over it.
+---@param look PlanetLookValues
+---@param radii number the body's radius (Earth radii)
+---@param gravity number at its surface (g)
+---@param temperature number K
+function PlanetLook.setAir(look, radii, gravity, temperature)
+    local metres = 8.314 * temperature / (look.airMass * 1e-3 * gravity * 9.81)
+    look.atmoScale = math.min(1 + AIR_HEIGHTS * metres / (radii * 6.371e6), AIR_TOP)
 end
 
 ---A look under no air: no sky, haze or clouds (a world whose atmosphere its star stripped, or that
@@ -113,8 +144,15 @@ function PlanetLook.bake(look, res)
         seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
         storms = look.storms, ocean = look.ocean, cracks = look.cracks,
         maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
-        lowlands = look.lowlands or 0, carve = carve,
+        lowlands = look.lowlands or 0, earthRadii = look.earthRadii or 1, carve = carve,
     }, { { drainage:view(), Samplers.Point } })
+end
+
+---The share of a world under water: its seas', none of a lava world's, whose seas are molten rock.
+---@param look PlanetLookValues
+---@return number 0..1
+function PlanetLook.water(look)
+    return (look.lava or 0) > 0 and 0 or look.ocean or 0
 end
 
 ---How the planet reflects the star's light, as one colour (its planetshine): its ground by its
@@ -126,7 +164,7 @@ function PlanetLook.albedo(look)
     local maria = Math.Saturate((look.maria or 0) * 0.5)
     ground = ground * (1 - maria) + look.low * maria
     if look.style ~= Styles.Terrain then ground = (look.low + look.high + look.peak) * (1 / 3) end
-    local sea = Math.Saturate(look.ocean)
+    local sea = Math.Saturate(PlanetLook.water(look))
     local c = ground * (1 - sea) + look.oceanColor * sea
     local ice = Math.Saturate(look.ice * 0.6)
     c = c * (1 - ice) + Vec3f(0.8, 0.82, 0.85) * ice

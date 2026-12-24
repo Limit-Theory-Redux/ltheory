@@ -173,6 +173,8 @@ return function(LimitTheoryRedux)
         job.started, job.holdingSim, job.holdingScene = true, true, true
         GameState:HoldSim("jump")
         GameState:HoldScene("jump")
+        -- A storm the ship left from stays behind at once, not when its system is torn down some frames on.
+        WeatherSystem:clear()
         FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
         UIRouter:setCurrentPage("Jump_Transit")
         self.lane = LaneScene()
@@ -440,6 +442,8 @@ return function(LimitTheoryRedux)
         local carried = FarAssets:carry(self.playerShip)
         -- Other direct orders to the player's ships end here: they fly their standing orders (`AgentCommands`).
         require('Modules.Economy.Managers.AgentCommands'):liftAll()
+        -- Hunters on the player's tail follow them through the gate (`HunterSystem`).
+        require('Modules.Factions.Systems.HunterSystem'):leave(self.galaxySystem, self.loadJob and self.loadJob.to)
         -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
         FarAssets:leave(self.galaxySystem, self, carried)
         -- The system's last facts go into the history before its stations and ships go.

@@ -401,7 +401,8 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             local spin = entity:add(AsteroidSpinSystem.spinFor(a.rotSeed, a.scale, true))
             local rotation = spin:rotationAt(AsteroidSpinSystem.clock())
             local variant = set:pick(a.rotSeed, a.scale, a.ore)
-            local material = set:material(variant, a.ore, a.richness)
+            local _, stream = AsteroidSpinSystem.baseRotation(a.rotSeed)
+            local material = set:material(variant, a.ore, a.richness, AsteroidSpinSystem.ownOf(stream))
             local spots = variant.veins and variant.veins.spots
             -- Its meshes by level of detail; the one drawn follows its size on screen
             -- (updateLods), starting coarse
@@ -558,7 +559,7 @@ function AsteroidFieldSystem:getSpawnedEntities()
                 if a then
                     table.insert(result, {
                         entity = entity,
-                        label = "Asteroid " .. idx,
+                        label = AsteroidFieldSystem.rockName(idx),
                         pos = Position(bx + a.px, by + a.py, bz + a.pz),
                         scale = a.scale,
                     })
@@ -762,6 +763,73 @@ local function spawnedOf(beltEntity)
         if field.id == beltEntity.id then return spawned end
     end
     return {}
+end
+
+--- A rock's entry in its field's data by its index (it keeps it), whether or not it is an entity now.
+---@param beltEntity Entity
+---@param index integer
+---@return table|nil rock Nil when the field is gone or the rock was cleared
+function AsteroidFieldSystem.rockOf(beltEntity, index)
+    local beltCmp = Registry:hasEntity(beltEntity) and beltEntity:get(CelestialComponents.AsteroidBeltData)
+    local a = beltCmp and beltCmp:getAsteroidData()[index]
+    return a and not a.cleared and a or nil
+end
+
+--- Where a rock of a field is now (it goes along with the field's planet).
+---@param beltEntity Entity
+---@param index integer
+---@return Position|nil Nil as in `rockOf`
+function AsteroidFieldSystem.rockPosition(beltEntity, index)
+    local a = AsteroidFieldSystem.rockOf(beltEntity, index)
+    if not a then return nil end
+    local x, y, z = AsteroidFieldSystem.originOf(beltEntity)
+    return Position(x + a.px, y + a.py, z + a.pz)
+end
+
+--- The entity a rock of a field is now, while the player is near it.
+---@param beltEntity Entity
+---@param index integer
+---@return Entity|nil
+function AsteroidFieldSystem:rockEntity(beltEntity, index)
+    local entity = spawnedOf(beltEntity)[index]
+    return entity and Registry:hasEntity(entity) and entity or nil
+end
+
+--- The mesh a rock of a field shows, by level of detail (1 the finest), as its field's draw and its entity
+--- pick it, and how it turns.
+---@param beltEntity Entity
+---@param index integer
+---@return Mesh[]|nil lods Nil as in `rockOf`, or when the field draws from no variants
+---@return SpinComponent|nil spin
+function AsteroidFieldSystem.rockShape(beltEntity, index)
+    local a = AsteroidFieldSystem.rockOf(beltEntity, index)
+    local set = a and beltEntity:get(CelestialComponents.AsteroidBeltData):getLodMesh()
+    if rawtype(set) ~= "table" or not set.variants then return nil end
+    return lodsOf(set:pick(a.rotSeed, a.scale, a.ore).lodMesh), AsteroidSpinSystem.spinFor(a.rotSeed, a.scale)
+end
+
+--- What a rock of a field is called.
+---@param index integer
+---@return string
+function AsteroidFieldSystem.rockName(index)
+    return "Asteroid " .. index
+end
+
+--- The planet or moon a ring goes along with; nil for a belt round the star, which stands still.
+---@param beltEntity Entity
+---@return Entity|nil
+function AsteroidFieldSystem.carrierOf(beltEntity)
+    local entity = beltEntity
+    for _ = 1, 4 do
+        local parent = entity:get(CoreComponents.Parent)
+        entity = parent and parent:getParent()
+        if not entity then return nil end
+        if entity:get(CelestialComponents.Planet) or entity:get(CelestialComponents.Moon) then
+            local rb = entity:get(PhysicsComponents.RigidBody)
+            return rb and rb:getRigidBody() and entity or nil
+        end
+    end
+    return nil
 end
 
 --- Clears the rocks of a field whose surface comes within `radius` of `centre` (world): they are

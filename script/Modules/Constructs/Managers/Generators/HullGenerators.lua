@@ -126,6 +126,8 @@ generators:register({
     id = HullGenerators.Legacy.LayeredCapital,
     generate = function(_, seed, params) return CapitalHullGenerator:generate(seed, params) end,
 })
+-- The styles' ships, drones to frigates: a family of form in the style's design language.
+generators:register(require("Shared.Generation.Hulls.Generators.ShipHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.HardSurfaceHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.OrganicHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.AncientHull"))

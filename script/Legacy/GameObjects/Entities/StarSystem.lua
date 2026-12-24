@@ -7,7 +7,6 @@ local Ship = requireAll('Legacy.GameObjects.Entities.Ship')
 local Effects = requireAll('Legacy.GameObjects.Entities.Effects')
 local Production = require('Legacy.Systems.Economy.Production')
 local Item = require('Legacy.Systems.Economy.Item')
-local Dust = require('Legacy.GameObjects.Entities.Effects.Dust')
 local Nebula = require('Legacy.GameObjects.Entities.Objects.Nebula')
 local Words = require('Shared.Generation.Words')
 local HUD = require('Legacy.Systems.Overlay.HUD')
@@ -44,7 +43,6 @@ local System = Subclass("System", Entity, function(self, seed)
     local starAngle      = self.rng:getDir2()
     self.starDir         = Vec3f(starAngle.x, 0, starAngle.y)
     self.nebula          = Nebula(self.rng:get64(), self.starDir)
-    self.dust            = Dust()
 
     self.players         = {}
     self.aiPlayers       = nil
@@ -297,8 +295,6 @@ function System:beginRender()
 end
 
 function System:render(state)
-    self:renderProjectiles(state)
-    self.dust:render(state)
     self.nebula:render(state)
 end
 

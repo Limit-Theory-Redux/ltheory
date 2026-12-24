@@ -12,14 +12,15 @@ local SensorTargetPanel = require("UI.HmGui.Components.Hud.Sensor.SensorTargetPa
 local SensorViewMarkers = require("UI.HmGui.Components.Hud.Sensor.SensorViewMarkers")
 
 --- Defines a sensor element. `def` is its declaration with `draw(ctx, element)`,
---- and optionally `setup(element, options)` and `tick(element, dt)`. Every
---- element has a painter of its own and a clock, and draws the picture the
---- `sensor` feed held at its last update, in a full-window layer: its parts
---- place themselves in window pixels.
+--- and optionally `setup(element, options)`, `tick(element, dt)` and
+--- `exists(picture)`, whether the picture has what it shows (default: it
+--- does). Every element has a painter of its own and a clock, and draws the
+--- picture the `sensor` feed held at its last update, in a full-window layer:
+--- its parts place themselves in window pixels.
 local function defineSensorElement(def)
     def.reads = { "sensor" }
-    local draw, setup, tick = def.draw, def.setup, def.tick
-    def.draw, def.setup, def.tick = nil, nil, nil
+    local draw, setup, tick, exists = def.draw, def.setup, def.tick, def.exists
+    def.draw, def.setup, def.tick, def.exists = nil, nil, nil, nil
     def.new = function(options)
         local element = { clock = 0 }
         local painter = HudPainter.new()
@@ -34,7 +35,7 @@ local function defineSensorElement(def)
         end
 
         function element:draw(view)
-            if not picture then return end
+            if not picture or (exists and not exists(picture)) then return end
             local s = view.s * view.size
             painter.begin(s, view.alpha)
             ctx.style, ctx.s, ctx.W, ctx.H, ctx.alpha = SensorHudStyle.STYLE, s, view.W, view.H, view.alpha
@@ -99,9 +100,10 @@ defineSensorElement {
     id = "target-panel", name = "Target panel", kind = "target",
     about = "What your sensor knows of your target, bottom right.",
     anchor = "br", home = { 1720, 858 },
-    box = { -140, -184, 140, 172 },
+    box = { -140, -184, 140, 187 }, -- down to the shield and hull numbers under the panel
     text = true,
     news = { "target", "tier", "scan" },
+    exists = function(picture) return picture.targeted end, -- nothing to show without a target
     draw = function(ctx) SensorTargetPanel.render(ctx) end,
 }
 

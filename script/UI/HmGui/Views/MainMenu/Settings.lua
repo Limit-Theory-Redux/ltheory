@@ -419,21 +419,21 @@ local graphicsTab = flatten {
         setIndex = function(step) GameState.render.superSampleRate = superSampleRates[step] end
     }),
     -- Speed effects (SpeedFeelSystem reads these every frame)
-    UIComponent.MenuLabel { x = 972, y = 400, h = 40, align = "right", size = 25, text = "SPEED EFFECTS" },
-    speedRow(454, "Field of View", "speedFov",
+    UIComponent.MenuLabel { x = 972, y = 458, h = 40, align = "right", size = 25, text = "SPEED EFFECTS" },
+    speedRow(512, "Field of View", "speedFov",
         "The view widens as you speed up, with a short push when boost\nstarts and when the travel drive engages."),
-    speedRow(508, "Camera Shake", "speedShake",
+    speedRow(566, "Camera Shake", "speedShake",
         "A rumble while boosting, charging the travel drive and in travel mode,\n"
             .. "and a jolt when boost starts and when the travel drive engages or drops."),
-    speedRow(562, "Motion Blur", "speedBlur",
+    speedRow(620, "Motion Blur", "speedBlur",
         "Blur streaking out from your ship when boosting and in travel mode."),
-    speedRow(616, "Chromatic Aberration", "speedAberration",
+    speedRow(674, "Chromatic Aberration", "speedAberration",
         "A red and blue colour split towards the edges when boosting and in travel mode."),
-    speedRow(670, "Speed Vignette", "speedVignette",
+    speedRow(728, "Speed Vignette", "speedVignette",
         "Darker, round screen edges when boosting and in travel mode."),
-    speedRow(724, "Travel Drive Effect", "speedTravelDrive",
+    speedRow(782, "Travel Drive Effect", "speedTravelDrive",
         "The travel drive's ring in front of the ship, its streaks,\nand the blink when you leave travel mode."),
-    speedRow(778, "Space Dust", "speedDust",
+    speedRow(836, "Space Dust", "speedDust",
         "Specks of dust streaking past, so you can see how fast you fly.\nIn travel mode the drive pushes them aside."),
     dropdownRow(972, 272, 260, "Volumetric Quality", {
         toolTip = "How finely the haze, the nebulae, the ion storms and the travel drive's gas are drawn.\n"
@@ -450,8 +450,16 @@ local graphicsTab = flatten {
         getIndex = function() return GameState.render.asteroidDetail end,
         setIndex = function(index) GameState.render.asteroidDetail = index end
     }),
+    checkRow(972, 388, "Local Exposure",
+        "Exposes bright and dark parts of the view apart, as the eye adapts:\n"
+            .. "dark ground under a bright sky stays readable at dusk.",
+        function() return GameState.render.localExposure ~= false end,
+        function(v)
+            GameState.render.localExposure = v
+            UserSettings.applyPostFx()
+        end),
     UIComponent.MenuSlider {
-        x = 700, y = 832, label = "Speed Effects Strength",
+        x = 700, y = 890, label = "Speed Effects Strength",
         toolTip = "Scales all the speed effects above together.\n100% is the default.",
         min = 0, max = 2, increment = 0.05, format = percent,
         get = function() return GameState.render.speedIntensity end,

@@ -231,6 +231,21 @@ function LawLedger.pay(ledger, owner, realm, what, factor)
     return math.floor(credits + 0.5)
 end
 
+---Ends an offender's bounty in a realm without payment: it was claimed (the offender's ship destroyed
+---for it) or the realm gave it up. A fine owed stays. The bounty it ended.
+---@param ledger table
+---@param owner string
+---@param realm string|integer
+---@return number bounty
+function LawLedger.forgive(ledger, owner, realm)
+    local row = LawLedger.row(ledger, owner, realm)
+    if not row then return 0 end
+    local bounty = row.bounty
+    row.bounty = 0
+    if row.fine <= 0 and next(row.flags) == nil then ledger.rows[LawLedger.key(owner, realm)] = nil end
+    return bounty
+end
+
 -- Watches --------------------------------------------------------------------------------------------
 
 ---@return { hits: table<integer, table<integer, table>>, pending: table[] }
@@ -300,6 +315,18 @@ end
 ---@param dueAt number
 function LawLedger.witnessed(watch, offence, witnesses, dueAt)
     watch.pending[#watch.pending + 1] = { offence = offence, witnesses = witnesses, dueAt = dueAt }
+end
+
+---Forgets an offender's offences in a realm that are still to be reported.
+---@param watch table
+---@param owner string
+---@param realm integer|string
+function LawLedger.drop(watch, owner, realm)
+    local keep = {}
+    for _, entry in ipairs(watch.pending) do
+        if entry.offence.owner ~= owner or entry.offence.realm ~= realm then keep[#keep + 1] = entry end
+    end
+    watch.pending = keep
 end
 
 ---The offences reported by `now`: those with a witness still alive (`alive(id)`). The others are

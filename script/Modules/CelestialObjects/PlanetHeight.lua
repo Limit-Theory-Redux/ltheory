@@ -22,6 +22,9 @@ PlanetHeight.FACES = {
 
 -- The relief the surface's shading gives a unit of height (material/planet), in planet radii.
 local RELIEF_PER_UNIT = 0.012
+-- The terrain geometry's relief as a share of that: mountains at a lifelike height (include/planet_height's
+-- kPlanetTerrainRelief; the light is turned as the far body's from high up).
+local TERRAIN_SHARE = 0.25
 
 local state = { vertex = VertexLayout.Fullscreen }
 local paramsType
@@ -31,6 +34,13 @@ local paramsType
 ---@return number
 function PlanetHeight.scale(look)
     return RELIEF_PER_UNIT * (look.relief or 1)
+end
+
+---Planet radii of height per unit of `h` as the terrain's geometry stands it (`PlanetTerrain`).
+---@param look PlanetLookValues
+---@return number
+function PlanetHeight.terrainScale(look)
+    return PlanetHeight.scale(look) * TERRAIN_SHARE
 end
 
 ---How far ground of height `h` stands above the sea's level, in planet radii (below 0: under it).
@@ -103,6 +113,9 @@ local function draw(look, face, rect, n, foot, format)
     local shader = Cache.Shader('fullscreen_ndc', 'gen/planet_height')
     paramsType = paramsType or shader:blockType('Params')
     local tex = Tex2D.Create(n, n, format or TexFormat.RGBA32F)
+    -- Before the pass: the first use uploads a texture, and an upload between `alloc` and the draw would flush the
+    -- block early.
+    local drainage, carve = PlanetChannelMap.of(look)
     local desc = RenderPassDesc.Create("PlanetHeight")
     desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
     local pass = Renderer:beginPass(desc)
@@ -115,9 +128,8 @@ local function draw(look, face, rect, n, foot, format)
     p.foot = foot
     p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
     p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
-    p.lowlands = look.lowlands or 0
-    local drainage, carve = PlanetChannelMap.of(look)
-    p.carve = carve
+    p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
+    p.lava, p.carve, p.texels = look.lava or 0, carve, n
     pass:setInput(0, drainage:view(), Samplers.Point)
     pass:drawFullscreen()
     pass:clearInput(0)
@@ -125,18 +137,19 @@ local function draw(look, face, rect, n, foot, format)
     return tex
 end
 
----The texels read back: for each, its height with detail, its terrain's height with none, its variation.
+---The texels read back: for each, its height with detail, its terrain's height with none, its variation and the depth
+---of its lake's water over it (`h`; below 0 for none).
 ---@param bytes Bytes RGBA32F texels
 ---@param n integer
----@return { heights: number[], base: number[], variation: number[], n: integer }
+---@return { heights: number[], base: number[], variation: number[], water: number[], n: integer }
 local function unpack(bytes, n)
-    local out = { heights = {}, base = {}, variation = {}, n = n }
+    local out = { heights = {}, base = {}, variation = {}, water = {}, n = n }
     bytes:rewind()
     for i = 1, n * n do
         out.heights[i] = bytes:readF32()
         out.base[i] = bytes:readF32()
         out.variation[i] = bytes:readF32()
-        bytes:readF32()
+        out.water[i] = bytes:readF32()
     end
     return out
 end

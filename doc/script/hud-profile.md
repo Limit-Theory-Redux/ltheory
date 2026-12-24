@@ -122,7 +122,8 @@ all on the quick switcher; the first mode is in use.
 |---|---|---|---|---|---|
 | Speed tape | popup | always | popup | always | hidden |
 | Your ship | popup | hidden | hidden | always | popup |
-| Travel drive and autopilot | popup | always | hidden | hidden | hidden |
+| Travel drive | popup | always | hidden | hidden | hidden |
+| Autopilot | popup | always | hidden | hidden | hidden |
 | Zone | popup | always | hidden | hidden | popup |
 | Camera | always | always | always | always | always |
 | Aiming reticle | always | always | always | always | always |

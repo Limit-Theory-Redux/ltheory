@@ -1,9 +1,10 @@
--- The Ship overview screen of the docked station screens: the ship the player flies, read only, as
--- the game menu's Ship tab shows it, in three columns. The ship (`ShipOverviewShip`): the Loadout
--- screen's hologram with its pins and the HUD's side view, its condition and its flight and power.
--- The hold (`ShipOverviewHold`): how full it is and each good with what this station bids against the
--- best bid known. The loadout (`ShipOverviewLoadout`): the slots by section with the weapon groups.
--- A loadout row and its pin light together. Data: `PlayerShipInfo` (doc/script/player.md).
+-- The Ship overview screen of the docked station screens: the ship the player flies, as the game menu's
+-- Ship tab shows it, in three columns; only its name can be changed here. The ship
+-- (`ShipOverviewShip`): its name to type over, the Loadout screen's hologram with its pins and the
+-- HUD's side view, its condition and its flight and power. The hold (`ShipOverviewHold`): how full it
+-- is and each good with what this station bids against the best bid known. The loadout
+-- (`ShipOverviewLoadout`): the slots by section with the weapon groups. A loadout row and its pin light
+-- together. Data: `PlayerShipInfo` (doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local FittingData = require("Modules.Fitting.FittingData")
@@ -48,7 +49,7 @@ function ShipOverview.draw(ctx)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(SPACING)
-    ShipOverviewShip.draw(ship, s, rows, state, SHIP_W, clock:getElapsed())
+    ShipOverviewShip.draw(ctx, ship, s, rows, state, SHIP_W, clock:getElapsed())
     ShipOverviewHold.draw(ctx, HOLD_W)
     ShipOverviewLoadout.draw(s, rows, state, nil)
     Gui:endContainer()

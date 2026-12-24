@@ -24,6 +24,7 @@ function Loader.defineType()
             void      TextData_SetScaleFactor    (TextData*, float scaleFactor);
             bool      TextData_IsMultiline       (TextData const*);
             void      TextData_SetMultiline      (TextData*, bool multiline);
+            void      TextData_SetMaxLength      (TextData*, uint64 maxLength);
             void      TextData_SetSectionStyle   (TextData*, uint64 startPos, uint64 endPos, TextStyle const* style);
             void      TextData_SetCursorPos      (TextData*, uint64 pos);
             void      TextData_SetSelectionColor (TextData*, Color const* color);
@@ -52,6 +53,7 @@ function Loader.defineType()
                 setScaleFactor    = libphx.TextData_SetScaleFactor,
                 isMultiline       = libphx.TextData_IsMultiline,
                 setMultiline      = libphx.TextData_SetMultiline,
+                setMaxLength      = libphx.TextData_SetMaxLength,
                 setSectionStyle   = libphx.TextData_SetSectionStyle,
                 setCursorPos      = libphx.TextData_SetCursorPos,
                 setSelectionColor = libphx.TextData_SetSelectionColor,

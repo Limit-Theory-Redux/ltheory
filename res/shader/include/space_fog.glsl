@@ -29,7 +29,8 @@ const float spaceFogBaseDensity = 0.8e-3; // per world unit: 21 % at 300, 55 % a
 const float spaceFogBaseMax     = 0.9;    // the most the haze takes: a far planet is mostly veiled, still a shape
 const float spaceBaseSkyHaze    = 0.3;    // how much haze lies over the backdrop (softens its wisps; its black stays dark)
 const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
-const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue
+const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue in the haze and the dust
+const float surfaceLightTint = 0.2;    // ..and on hulls and rocks: their own colours lead, as under a real star
 
 // The haze's strength, Settings > Graphics > Space Haze (Renderer:setSpaceHaze,
 // the w of the view block's star direction): 0 none, 1 the default, 2 twice as
@@ -60,15 +61,20 @@ vec3 spaceBackdropHaze(vec3 V) {
 // The haze in front of something (a planet, a station, a ring): the medium
 // lit by the nebula from all round, so the nebula's overall colour (the mean
 // of the irradiance map's coarsest mip over the six axes, the same in every
-// direction), leaning a quarter toward the side V looks to. Nothing of the
-// shapes behind the object: with them a far planet, mostly veiled, showed the
-// nebula's wisps as if see-through.
+// direction), leaning a quarter toward the side V looks to: a gradient across
+// the six axes, smooth in every direction. Nothing of the shapes behind the
+// object: with them (even the few texels of a coarse mip) a far planet, mostly
+// veiled, showed the nebula's bright places as if see-through.
 vec3 spaceFogColor(vec3 V) {
   const float lod = 8.0;
-  vec3 mean = (linear(textureLod(irMap, vec3( 1.0, 0.0, 0.0), lod).xyz) + linear(textureLod(irMap, vec3(-1.0, 0.0, 0.0), lod).xyz)
-             + linear(textureLod(irMap, vec3(0.0,  1.0, 0.0), lod).xyz) + linear(textureLod(irMap, vec3(0.0, -1.0, 0.0), lod).xyz)
-             + linear(textureLod(irMap, vec3(0.0, 0.0,  1.0), lod).xyz) + linear(textureLod(irMap, vec3(0.0, 0.0, -1.0), lod).xyz)) / 6.0;
-  vec3 h = mix(mean, linear(textureLod(irMap, V, lod).xyz), 0.25);
+  vec3 xp = linear(textureLod(irMap, vec3(1.0, 0.0, 0.0), lod).xyz);
+  vec3 xn = linear(textureLod(irMap, vec3(-1.0, 0.0, 0.0), lod).xyz);
+  vec3 yp = linear(textureLod(irMap, vec3(0.0, 1.0, 0.0), lod).xyz);
+  vec3 yn = linear(textureLod(irMap, vec3(0.0, -1.0, 0.0), lod).xyz);
+  vec3 zp = linear(textureLod(irMap, vec3(0.0, 0.0, 1.0), lod).xyz);
+  vec3 zn = linear(textureLod(irMap, vec3(0.0, 0.0, -1.0), lod).xyz);
+  vec3 mean = (xp + xn + yp + yn + zp + zn) / 6.0;
+  vec3 h = mean + 0.25 * 0.5 * ((xp - xn) * V.x + (yp - yn) * V.y + (zp - zn) * V.z);
   float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
 }

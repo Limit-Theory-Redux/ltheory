@@ -23,12 +23,23 @@ local function cellKey(cx, cy) return cx * 65536 + cy end
 local function byDistance(a, b) return a.dist < b.dist end
 local NONE = {}
 
+---What an entry's label says: what the player knows of it, which is nothing (nil: no label), its kind,
+---or its name (`DiscoveryThings`).
+---@param entry table
+---@return string|nil
+local function labelOf(entry)
+    local name = entry.ownName and DiscoveryThings.ownName(entry.entity) or entry.label
+    return DiscoveryThings.shownName(entry.entity, name)
+end
+
 --- WorldLabelRenderSystem — projects 3D entity labels onto the screen.
 ---@class WorldLabelRenderSystem
 local WorldLabelRenderSystem = {}
 
 --- Draw labels for a list of labeled entities
----@param labeledEntities table Array of { entity, label, isMoon, parentPos, visible }; `visible`, a function, hides the label while it returns false
+---@param labeledEntities table Array of { entity, label, isMoon, parentPos, visible, ownName }; `visible`, a
+---function, hides the label while it returns false; with `ownName` the entity's own name, which may
+---change, goes before `label`
 ---@param moonDistThreshold number|nil Max camera distance to parent for moon labels (default 100000)
 ---@param reserved table[]|nil Screen rectangles {x, y, w, h} other things show text in (the HUD's
 ---overlay): a label that would fall in one is left out
@@ -69,8 +80,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, moonDistThreshold, reserve
         if not px or not ScreenProjection.inViewport(projector, px, py, LABEL_MARGIN_PX) then goto next_label end
 
         if entry.visible and not entry.visible() then goto next_label end
-        -- What the player knows of it: nothing (no label), its kind, or its name (`DiscoveryThings`).
-        local label = DiscoveryThings.shownName(entity, entry.label)
+        local label = labelOf(entry)
         if not label then goto next_label end
 
         n = n + 1
@@ -107,7 +117,8 @@ function WorldLabelRenderSystem:draw(labeledEntities, moonDistThreshold, reserve
                     if cell then
                         for k = 1, cell.n do
                             local other = cell[k]
-                            if math.abs(item.x - other.x) < OVERLAP_X_PX and math.abs(item.y - other.y) < OVERLAP_Y_PX then
+                            if math.abs(item.x - other.x) < OVERLAP_X_PX
+                                and math.abs(item.y - other.y) < OVERLAP_Y_PX then
                                 free = false
                                 break
                             end

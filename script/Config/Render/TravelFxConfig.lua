@@ -57,11 +57,11 @@ Config.render.travelFx = {
         collapseS  = 0.25,
         -- The drive paths (DriveTraceSystem), soft ribbons of gas along the lines ships flew
         -- (effect/drive_path.glsl): `width` of the ship's radius across, spreading by `spread` of
-        -- it as they age, at `strength`; the structure of space they light up in cells of `cell`;
+        -- it as they age, at `strength`, in filaments `filament` radii wide, `drawnOut` times as long;
         -- drawn `window` of the ship's radii each way from their point nearest the
         -- eye, within `maxDistance` radii, never thinner than `minWidth` of their distance.
         paths = {
-            width = 2.5, spread = 3.0, strength = 0.25, cell = metres(300),
+            width = 2.5, spread = 3.0, strength = 0.25, filament = 2.5, drawnOut = 6,
             window = 1500, maxDistance = 4000, minWidth = 0.002,
             -- Near the eye (within `near` of the ship's radii) a trail is gas in the volume pass
             -- instead, its stretch `nearWindow` radii each way from its point nearest the eye,

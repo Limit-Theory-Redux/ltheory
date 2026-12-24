@@ -136,7 +136,10 @@ return function(MapView)
         if pilot and self:pilotPoint() then
             items[#items + 1] = { "Autopilot to it", function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
         end
-        if pilot and entity then
+        if pilot and self:pilotPlace() then
+            items[#items + 1] = { self:pilotAction() == "cancel" and "Cancel autopilot" or "Autopilot to it",
+                function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
+        elseif pilot and entity then
             local isShip = entity.id == (self.playerShip and self.playerShip.id)
             if isShip then
                 local state, canToggle = pilot.drive()
@@ -365,13 +368,12 @@ return function(MapView)
             local fine = kb:isDown(KeyboardButton.ControlLeft) or kb:isDown(KeyboardButton.ControlRight)
             self:stepPlane(scroll > 0 and 1 or -1, fine)
         elseif math.abs(scroll) > 0.001 then
-            cam:zoom(scroll, 0.25)
-            -- Zooming out of a followed body lets it go once the view is wider than its neighbourhood.
+            local mp = Input:mouse():position()
+            self:wheelZoom(scroll, mp.x, mp.y)
         end
         local mx, my = MapActions.MoveX:get(), MapActions.MoveZ:get()
         if keys and (math.abs(mx) > 0.001 or math.abs(my) > 0.001) then
-            self.follow = nil
-            cam:pan(mx * 0.9 * dt, my * 0.9 * dt)
+            self:panView(mx * 0.9 * dt, my * 0.9 * dt)
         end
         local mp = Input:mouse():position()
         local px, py = mp.x, mp.y
@@ -382,9 +384,8 @@ return function(MapView)
             self.dragging = true
         elseif MapActions.Pan:isDown() then
             if self.dragging then
-                self.follow = nil
                 local h = math.max(cam.h, 1)
-                cam:pan(-(px - self.lastX) / h * 1.1, (py - self.lastY) / h * 1.1)
+                self:panView(-(px - self.lastX) / h * 1.1, (py - self.lastY) / h * 1.1)
             end
             self.dragging = true
         else
@@ -409,7 +410,7 @@ return function(MapView)
             if MapActions.PrevMode:isPressed() then GameMenu.step(-1) end
             if MapActions.NextMode:isPressed() then GameMenu.step(1) end
             if MapActions.Overview:isPressed() then self:overview() end
-            if MapActions.Focus:isPressed() then self:flyTo(self.selected) end
+            if MapActions.Focus:isPressed() then self:flyTo(self:focusTarget()) end
         end
 
         -- A box dragged over empty space on the Command tab: it follows the cursor, and picks on release.

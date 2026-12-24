@@ -42,7 +42,10 @@ The optical depth is that of the ring's densest zones. Its structure thins it do
   - **Many scatterings:** a dense ring of bright rocks adds a near-Lambert term on its lit side, which makes a dense icy ring about as bright as its planet. On its unlit side, a soft glow comes through its middling parts.
   - **Ambient:** the nebula's irradiance on the face toward the eye. It is lifted 2.5×, the same as ships and rocks, so a dense band seen from its unlit side is dark but not black.
 - **The planet's shadow on the ring.** Each fragment casts a ray toward the star and tests it against the planet's sphere. The penumbra widens with distance behind the planet and reddens, as light through an atmosphere would. The planet's day side also lights the ring a little (planetshine).
-- **The ring's shadow on the planet.** `material/planet` includes the same `planet_ring` structure. Each surface point casts a ray toward the star, finds where it crosses the ring plane, and dims the light by the ring's optical depth there. So the bands the ring lays across the planet match its own gaps. `PlanetMaterials.planetRing` gives the planet the ring's normal, radii and seed.
+- **The ring's shadow on the planet.** `material/planet` includes the same `planet_ring` structure. Each surface point casts a ray toward the star and finds where it crosses the ring plane. So the bands the ring lays across the planet match its own gaps. `PlanetMaterials.planetRing` gives the planet the ring's normal, radii, seed and optics. What a band leaves is in `include/planet_ring_light`, the same for the ground, its rocks and grass and the clouds:
+  - the star's light, by the ring's optical depth: next to none under a dense band, as under Saturn's B ring;
+  - a little light scattered down through the ring, most from middling depths and bright particles;
+  - 65% or more of the sky's light. That is more than a real sky over so broad a band would keep, so the ground there is dark but can be read. An airless world has no sky to light it, so its bands stay darker.
 - **Up close.** Within 40 thicknesses the ring becomes a volume. The view ray is marched through the slab, with the same optical depth spread over a gaussian vertical profile. Its single scattering adds up to the flat model's, so you can't see the switch between the two.
 - **Fog.** The ring is drawn after the composite, so it looks the space fog up at its own depth (`applyFog`, `include/fog.glsl`). It sits in the same haze, clouds and storms as its planet.
 
@@ -59,7 +62,7 @@ The haze of the original Limit Theory: far things sink into the nebula behind th
 - **One medium.** The haze is held in the space fog's froxel grid with the local clouds and the ion storms, filled and lit once per frame; the passes are in [the renderer guide](../engine/renderer.md#the-space-fog). Noise finer than a froxel across gives its mean. Each frame samples another depth in each slice and blends it with the previous frame's grid, so the wisps along the view rays average out instead of banding.
 - **Its light.** The haze scatters two kinds of light toward the eye:
   - The star's glow: a forward phase function (Henyey-Greenstein g = 0.6, plus a quarter isotropic), tinted by the nebula round the star (`spaceFogGlowLight`). Planets and moons shadow it, and so do ships, rocks and stations through the star's shadow map, so the haze carries their shafts.
-  - The nebula's overall colour (`spaceFogColor`), until the haze has veiled `spaceFogMax` (0.9) of what lies behind it. A far planet keeps at least a tenth of itself: still a shape.
+  - The nebula's overall colour (`spaceFogColor`), leaning smoothly toward its brighter side and showing none of its shapes, until the haze has veiled `spaceFogMax` (0.9) of what lies behind it. A far planet keeps at least a tenth of itself: still a shape.
 - **What it veils.** Every surface takes the fog at its own depth: the composite for opaque things, `applyFog` for rings and atmospheres, `applyFogLight` for plumes, beams and shields. The local clouds' light stands out of the haze unveiled. The storms' is veiled by it only as far as a surface is.
 - **The backdrop** is the nebula itself, so the haze doesn't hide it. A share of it (`spaceSkyHaze`) is softened into its blurred mip, the clouds and storms in front of it dim it, and it gets the star's glow in the haze, so the shafts show against it.
 
@@ -79,6 +82,10 @@ Two guards keep a single bad pixel from spreading:
 - **`sourceCap`:** a tap counts at most 1 per channel (white, as the tone mapping shows it), so neither the disc's light past white (the bloom spreads that) nor one very bright pixel can flood the rays.
 - **NaN guard:** a tap that isn't a number is skipped (`c == c` fails for NaN), and the apply pass never adds a NaN or an infinity to the scene. Every pixel's march runs toward the star, so one bad texel near it would otherwise reach almost the whole screen, and bloom would then spread it further.
 
+## Starlight on surfaces
+
+The star's light is cast in the nebula's hue, as the original game cast its scene. The haze and the dust take all of it (`spaceLightTint` in `include/space_fog.glsl`); hulls, stations and rocks a fifth (`surfaceLightTint`), about as planets do, so a grey hull is grey in every system and a faction's paint can be told from another's.
+
 ## Ambient light
 
 - **The nebula's light.** `light/global` lights diffuse surfaces with the nebula's irradiance (`irMap`), lifted 2.5× (`ambientScale`). On its own it leaves a face turned from the star almost black. Metals reflect the environment map.
@@ -89,7 +96,7 @@ Two guards keep a single bad pixel from spreading:
   - A hull writes `Material_Paint` where its coat covers the metal and `Material_Metal` where scratches cut through to bare metal (`shiphull`).
   - So painted hulls show their colour with a satin sheen, and the bare metal shows in its scratches.
   - Each material's lanes (`ambient`, `starSpecular` in `SpaceLightConfig`) set how much of each term it takes.
-- **The clouds' light.** The local nebula clouds and the ion storms glow, but the nebula's maps hold only the backdrop, not them. So `light/global` also takes their light from the fog's froxel grid (`cloudLight`):
+- **The clouds' light.** The local dust clouds scatter the star's light and the ion storms glow, but the nebula's maps hold only the backdrop, not them. So `light/global` also takes their light from the fog's froxel grid (`cloudLight`):
   - It reads the media `light/fog_fill` put in the froxel at the surface, in those either side of it across the screen, and in those just in front of it and behind it. In front and behind count alike, so the side a ship is seen from doesn't change its light: behind a hull's sunlit side lies its own shadow, behind its dark side the sunlit medium. RenderCoreSystem fills the grid before the lighting pass for this.
   - It takes each froxel's light as it shines every way: `fog_fill` also stores the share of its light that is alike in every direction (its dust's scattering without the forward lobe, in the haze atlas's alpha). So a hull is no brighter for being seen toward the star.
   - Their glow, added up over `cloudReach` and less what their own gas and dust hide of it, lights the surface the same from every side. It shows in what the surface scatters and in what it reflects.

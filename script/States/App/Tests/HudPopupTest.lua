@@ -87,12 +87,14 @@ function HudPopupTest:onInit()
 
     -- events from the sensor
     local o1, o2 = { name = "o1" }, { name = "o2" }
-    local function picture(c1, target, scanning, pulseAge)
+    local function picture(c1, target, scanning, pulseAge, targetId)
         return {
             objects = {
                 { object = o1, reading = { tier = c1[1] }, known = c1[2] },
                 { object = o2, reading = { tier = 0 }, known = 0 },
             },
+            targeted = target ~= nil or targetId ~= nil,
+            targetId = targetId,
             target = target and { contact = { object = target } } or nil,
             scanning = scanning,
             pulseAge = pulseAge,
@@ -116,6 +118,10 @@ function HudPopupTest:onInit()
         "the same target, no scan, lost from hearing: no sensor event")
     sensorRefresh(picture({ 1, 2 }, o1, false, 1.2))
     check(at("contact"), "heard again: contact")
+    sensorRefresh(picture({ 1, 2 }, nil, false, 1.7, 7))
+    check(at("target"), "a new target the sensor hasn't heard: target")
+    sensorRefresh(picture({ 1, 2 }, o2, false, 2.2, 7))
+    check(not at("target"), "the same target, now one of the sensor's objects: no target event")
     HudFeeds:clear()
     check(next(HudFeeds.events) == nil and HudFeeds.time >= startTime, "clear forgets the events")
 

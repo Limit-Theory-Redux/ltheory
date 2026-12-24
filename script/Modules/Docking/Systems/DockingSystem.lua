@@ -40,6 +40,8 @@ function DockingSystem:registerVars()
     self.glideSpeed = ScaleConfig:toGameUnits(250, "starSystem")
     self.minGlideS = 3
     self.maxGlideS = 60
+    -- How long a ship takes to turn round in a port it has come into nose first, seconds.
+    self.turnRoundS = 5
     -- Navigation flies a docking ship to this gap off the station's hull, in metres.
     self.approachGapM = 1500
     -- A glide along a port's path (`pathRadii`), metres a second: outside the base, at the mouth (from
@@ -519,15 +521,33 @@ local function portPlace(port, radius, shipM)
 end
 DockingSystem.portPlace = portPlace
 
----The orientation of a ship in the port, relative to the station: nose out of the port.
+---The way straight out of a port, a unit direction along the station's axes: to its approach point, and for a
+---large berth, whose ship holds past the hull, out from the station's middle.
 ---@param port DockingPort
+---@return ApproachOffset
+local function wayOut(port)
+    local o, a = port.offsetRadii, port.approachRadii
+    local x, y, z = a.right - o.right, a.up - o.up, a.forward - o.forward
+    local length = math.sqrt(x * x + y * y + z * z)
+    if port.berth or length < 1e-6 then
+        x, y, z = o.right, o.up, o.forward
+        length = math.sqrt(x * x + y * y + z * z)
+    end
+    return { right = x / length, up = y / length, forward = z / length }
+end
+
+---The orientation of a ship in the port, relative to the station: nose out of the port, or with `inward` into it.
+---@param port DockingPort
+---@param inward boolean|nil
 ---@return Quat
-local function portFacing(port)
-    local o = port.offsetRadii
-    local length = math.sqrt(o.right * o.right + o.up * o.up + o.forward * o.forward)
-    -- A port out along the up axis (a large berth) has its ship's back to the station's forward.
-    local up = math.abs(o.up) > 0.99 * length and Vec3f(0, 0, 1) or Vec3f(0, 1, 0)
-    return Quat.FromLook(Vec3f(o.right / length, o.up / length, o.forward / length), up)
+local function portFacing(port, inward)
+    local d, u = wayOut(port), port.upRadii
+    if inward then d = { right = -d.right, up = -d.up, forward = -d.forward } end
+    -- In the station body's coordinates, whose z is back.
+    local look = Vec3f(d.right, d.up, -d.forward)
+    if u then return Quat.FromLook(look, Vec3f(u.right, u.up, -u.forward)) end
+    -- A port out along the up axis (a large berth) has its ship's back to the station's back.
+    return Quat.FromLook(look, math.abs(d.up) > 0.99 and Vec3f(0, 0, 1) or Vec3f(0, 1, 0))
 end
 
 ---@param v { right: number, up: number, forward: number }
@@ -573,13 +593,19 @@ end
 ---@param from table Where the ship is
 ---@param port DockingPort
 ---@param radius number The station's
----@param phase DockingPhase Entering: out or in to the approach ring, round it to the port and into
----the port; Leaving: from the port straight out to the ring
+---@param phase DockingPhase Entering: out or in to the approach ring, round it to where the port's way
+---out meets it and straight into the port; Leaving: from the port straight out to the ring
 ---@param shipM number|nil The ship's radius (metres), where the port places it by size (a large berth)
 ---@return table[] legs, number total
 local function gliderPath(from, port, radius, phase, shipM)
     local inPort, ring = portPlace(port, radius, shipM)
+    -- Where on the ring its way in starts: over the port, or for one that does not look straight out from the
+    -- station's middle, at its approach point.
     local portDir = times(inPort, 1 / length(inPort))
+    local out = wayOut(port)
+    if portDir.right * out.right + portDir.up * out.up + portDir.forward * out.forward < 1 - 1e-9 then
+        portDir = times(port.approachRadii, 1 / length(port.approachRadii))
+    end
     local legs = {}
     if phase == Enums.DockingPhase.Leaving then
         legs[1] = { kind = "line", a = from, b = times(portDir, ring) }
@@ -627,6 +653,30 @@ end
 local function smoothstep(t)
     t = math.max(0, math.min(1, t))
     return t * t * (3 - 2 * t)
+end
+
+-- A ship already where a port's way in starts turns its nose to the port over this much of that way.
+local TURN_IN = 0.4
+
+---A ship's orientation relative to the station `distance` along its glide into a port: from how it was, its
+---nose turns to the port by where the port's way in starts, and it flies in nose first. In the port it turns
+---round, nose out, by `turned`. Into a large berth, off the hull's end, it backs, its nose out all the way.
+---@param legs table[] `gliderPath`'s
+---@param distance number
+---@param turned number 0 to 1
+---@param from Quat How it was as its glide began
+---@param port DockingPort
+---@return Quat
+local function glideFacing(legs, distance, turned, from, port)
+    local out = portFacing(port)
+    if port.berth then
+        local total = legs[1].length + legs[2].length + legs[3].length
+        return from:slerp(out, distance / math.max(total, 1e-12))
+    end
+    local nose = portFacing(port, true)
+    if turned > 0 then return nose:slerp(out, smoothstep(turned)) end
+    local over = math.max(legs[1].length + legs[2].length, legs[3].length * TURN_IN)
+    return from:slerp(nose, smoothstep(distance / math.max(over, 1e-12)))
 end
 
 -- Paths along a port's waypoints ---------------------------------------------------------------------
@@ -791,6 +841,9 @@ function DockingSystem:beginGlide(ship, docking, station, phase)
     end
     docking.path, docking.pathLength = gliderPath(docking.from, port, radius, phase, docking.radiusM)
     docking.duration = math.max(self.minGlideS, math.min(self.maxGlideS, docking.pathLength / self.glideSpeed))
+    -- Into a port a ship turns round once it is in.
+    docking.turnS = phase == Enums.DockingPhase.Entering and not port.berth and self.turnRoundS or 0
+    docking.duration = docking.duration + docking.turnS
 end
 
 -- Traffic control --------------------------------------------------------------------------------------
@@ -1033,9 +1086,14 @@ function DockingSystem:updateDocking(ship, docking, dt)
     end
 
     docking.progress = math.min(1, docking.progress + dt / docking.duration)
-    local s = smoothstep(docking.progress)
-    local at = pointOnPath(docking.path, s * docking.pathLength)
-    local relative = phase == Enums.DockingPhase.Entering and docking.fromRot:slerp(facing, s) or facing
+    local flying, elapsed = docking.duration - docking.turnS, docking.progress * docking.duration
+    local distance = smoothstep(elapsed / flying) * docking.pathLength
+    local at = pointOnPath(docking.path, distance)
+    local relative = facing
+    if phase == Enums.DockingPhase.Entering then
+        local turned = docking.turnS > 0 and math.max(0, (elapsed - flying) / docking.turnS) or 0
+        relative = glideFacing(docking.path, distance, turned, docking.fromRot, port)
+    end
     bodyOf(ship):setKinematicTarget(toWorld(pos, rot, at), rot:mul(relative))
 
     if docking.progress >= 1 then
@@ -1126,5 +1184,6 @@ end
 -- The station paths' legs, for checks against them.
 DockingSystem.gliderPath = gliderPath
 DockingSystem.pointOnPath = pointOnPath
+DockingSystem.glideFacing = glideFacing
 
 return DockingSystem()

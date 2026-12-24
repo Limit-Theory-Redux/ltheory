@@ -15,8 +15,8 @@ In order, on the HDR scene:
 1. panini projection;
 2. downsample;
 3. chromatic aberration (`aberration`);
-4. bloom (`bloom`);
-5. FXAA and sharpening (`fxaa`, `sharpen`);
+4. bloom (`bloom`), then the anamorphic streaks (`streak`);
+5. FXAA and sharpening (`fxaa`, `sharpen`): the sharpening spares strong edges, so it does not undo the FXAA;
 6. the HDR colour grade (`colorgrade`), still before the tonemap;
 7. the tonemap (`tonemap`);
 8. the travel-drive and interference effects, dither, vignette, radial blur and film grain.
@@ -51,7 +51,8 @@ their passes, like every other value a look sets.
 The rules for a look's fields (`Looks` warns and skips a field that breaks them):
 - it may set only fields the config files have, so that switching can put them back;
 - it may not set a player setting's field: `tonemap.exposure` (Brightness), `bloom.enable`, `fxaa.enable`,
-  `film.enable` (Film Grain) and `spaceLight.haze` (Space Haze);
+  `film.enable` (Film Grain), `autoExposure.localExposure.enable` (Local Exposure) and `spaceLight.haze` (Space
+  Haze);
 - it may not set a field that sizes render targets: `autoExposure.grid` and `autoExposure.bands`;
 - a list (a colour, a curve's points) is one value: a look replaces it whole.
 
@@ -166,6 +167,22 @@ Josh's points give:
 `RenderCoreSystem:setSystemGrade` moves every control point by a Gaussian of this size, clamped to 2.5 of them. The
 Gaussians come from the system's seed, so a system always looks the same and two systems differ a little. It shows
 wherever the split tone is on: in the Limit Theory look.
+
+### Streaks
+
+`streak` (`RenderCoreSystem:streak`, `filter/streak_*`; off with the bloom): the line an anamorphic lens draws through a small, very
+bright light, added after the bloom and before the tone curve. It is taken from the picture, so any light bright enough
+gets one: an engine, a hit, a flash of lightning.
+- `streak_pre` keeps, at a quarter of the frame's size, what is brighter than `threshold` once exposed. A pixel whose
+  surroundings are as bright (two rings of eight looks) gives none: a lit hull, a planet or a fireball doesn't streak.
+  A tall light gives its streak from its middle, so it is a line and not a bar. The threshold rises with the brightness
+  setting, so the UI never streaks;
+- `streak_down` halves the width level by level until the light is spread over the whole frame, `streak_up` adds the levels
+  up again, so a streak falls off as one over the distance;
+- `streak` adds them, `coating`'s share of them in the lens coating's colour, never brighter than `limit`.
+
+The Realistic look has them fainter. Stars and explosions have a flare of their own on top, drawn in the same lens
+after the tone curve (`LensFlareSystem`, `filter/lensflare`: see [Stars](stars.md)).
 
 ### Bloom
 

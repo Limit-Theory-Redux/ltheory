@@ -32,9 +32,14 @@ end
 ---   danger, at most `escortMax` and `escortBudgetShare` of its balance, at least `escortMinPayout`;
 --- - a **Destroy** project (a bounty) on each attacker seen at a hotspot within `bountyWindowS`,
 ---   funded by its payer with `bountyShare` of its balance, at most `bountyMax`; given up after
----   `bountyS`.
+---   `bountyS`;
+--- - an **owner-keyed Destroy** project (a bounty on an offender, doc/script/law.md) for each owner a
+---   realm here wants (`LawSystem:wantedHere`), on the ship it flies here: funded by the realm with the
+---   bounty (as far as it has it), with no time limit. It follows the offender's ship, and ends when the
+---   bounty is paid off, decays or is given up, or the offender is gone from the system.
 ---
----It also keeps who hit each bounty's target last (`DamageEvents`), for the bounty. Runs at PreSim.
+---It also keeps who hit each bounty's target, and how hard, in the last `shareS` (`DamageEvents`): a
+---bounty is split by those shares. Runs at PreSim.
 ---@class SecurityProjectSystem
 local SecurityProjectSystem = Class("SecurityProjectSystem", function(self)
     self:registerVars()
@@ -63,23 +68,57 @@ function SecurityProjectSystem:registerVars()
     self.bountyMax = 600
     self.bountyMin = 50
     self.bountyS = 900
-    -- Bounty target id -> the id of whom hit it last.
-    self.lastHit = {}
+    -- A bounty is split by the damage each ship did its target in this many economy seconds before
+    -- the kill (a run of hits with no longer pause counts whole).
+    self.shareS = 60
+    -- Bounty target id -> { last = id of whom hit it last or false, by = { [attacker id] = { damage, at } } }
+    self.shares = {}
 end
 
 function SecurityProjectSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
-    DamageEvents:subscribe(function(victim, attacker)
-        if victim and attacker and self.lastHit[victim.id] ~= nil then self.lastHit[victim.id] = attacker.id end
+    DamageEvents:subscribe(function(victim, attacker, amount)
+        local shares = victim and attacker and self.shares[victim.id]
+        if not shares then return end
+        local now = MarketplaceSystem:now()
+        local share = shares.by[attacker.id]
+        if not share or now - share.at > self.shareS then
+            share = { damage = 0, at = now }
+            shares.by[attacker.id] = share
+        end
+        share.damage, share.at = share.damage + amount, now
+        shares.last = attacker.id
     end)
+end
+
+---Follows a bounty's target: its hits are counted from now on.
+---@param targetId integer
+function SecurityProjectSystem:follow(targetId)
+    if not self.shares[targetId] then self.shares[targetId] = { last = false, by = {} } end
 end
 
 ---Who hit a bounty's target last (its id), or nil.
 ---@param targetId integer
 ---@return integer|nil
 function SecurityProjectSystem:lastHitOn(targetId)
-    local id = self.lastHit[targetId]
-    return id ~= false and id or nil
+    local shares = self.shares[targetId]
+    return shares and shares.last or nil
+end
+
+---Who earns a bounty on a target: each ship that hit it in the last `shareS`, with the damage it did
+---then, most first.
+---@param targetId integer
+---@return { id: integer, damage: number }[]
+function SecurityProjectSystem:sharesOf(targetId)
+    local list = {}
+    local shares = self.shares[targetId]
+    if not shares then return list end
+    local now = MarketplaceSystem:now()
+    for id, share in pairs(shares.by) do
+        if now - share.at <= self.shareS and share.damage > 0 then list[#list + 1] = { id = id, damage = share.damage } end
+    end
+    table.sort(list, function(a, b) return a.damage > b.damage or (a.damage == b.damage and a.id < b.id) end)
+    return list
 end
 
 ---@param e EventData
@@ -151,12 +190,12 @@ function SecurityProjectSystem:check()
         end
     end
 
+    -- The offenders the realms here want: a bounty on each, on the ship it flies.
+    self:openWanted(now)
     -- Every open Destroy project's target is followed, whoever opened it (the player's too), so its
-    -- bounty finds who hit it last.
+    -- bounty finds who hit it.
     local bountied = covered("Destroy", "entity")
-    for id in pairs(bountied) do
-        if self.lastHit[id] == nil then self.lastHit[id] = false end
-    end
+    for id in pairs(bountied) do self:follow(id) end
     for _, spot in ipairs(threats:getHotspots()) do
         local payer = spot.payer
         if payer and Registry:hasEntity(payer) and spot.faction and Registry:hasEntity(spot.faction) then
@@ -175,7 +214,7 @@ function SecurityProjectSystem:check()
                     local budget = math.floor(math.min(self.bountyMax, AccountManager:balanceOf(payer) * self.bountyShare))
                     if budget >= self.bountyMin then
                         bountied[attackerId] = true
-                        self.lastHit[attackerId] = false
+                        self:follow(attackerId)
                         ProjectManager:create({ kind = "Destroy", ownerId = payer.id, budget = budget,
                             target = { entity = attackerId }, failIf = { "After", time = now + self.bountyS } })
                     end
@@ -187,8 +226,61 @@ function SecurityProjectSystem:check()
     self:openEscorts(now, threats)
 
     -- Bounty targets no open Destroy project covers any more are not followed.
-    for id in pairs(self.lastHit) do
-        if not bountied[id] then self.lastHit[id] = nil end
+    for id in pairs(self.shares) do
+        if not bountied[id] then self.shares[id] = nil end
+    end
+end
+
+---What a realm's leader may still set aside for a bounty that holds `held`: never more than stays in the
+---account, which pays for the realm's new ships too.
+---@param payer Entity
+---@param held number
+---@return number
+local function bountyMeans(payer, held)
+    return math.max(0, math.floor((AccountManager:balanceOf(payer) - held) / 2))
+end
+
+---Opens a bounty on each offender a realm here wants and that flies a ship here (`LawSystem:wantedHere`),
+---funded by the realm with the bounty, as far as its means go (`bountyMeans`); tops an open one up as the
+---bounty grows and moves it to the ship the offender flies now; and ends those whose offender is no longer
+---wanted here or is gone. One whose target was just destroyed is left as it is until it has paid.
+---@param now number
+function SecurityProjectSystem:openWanted(now)
+    local LawSystem = require("Modules.Factions.Systems.LawSystem")
+    local open = {}
+    for _, project in ipairs(ProjectManager:all()) do
+        local data = ProjectManager:dataOf(project)
+        if data.kind == "Destroy" and data:isOpen() and data.target.offender then
+            open[data.target.offender .. "@" .. tostring(data.target.realm)] = project
+        end
+    end
+    local def = ProjectDefs.get("Destroy")
+    for _, wanted in ipairs(LawSystem:wantedHere()) do
+        local key = wanted.owner .. "@" .. tostring(wanted.realm)
+        local project = open[key]
+        open[key] = nil
+        if project then
+            local data = ProjectManager:dataOf(project)
+            if Registry:alive(data.target.entity) then
+                if data.target.entity ~= wanted.ship.id then
+                    data.target.entity = wanted.ship.id
+                    data.condition = def.done(data.target)
+                    if data.contract then data.contract.entity = wanted.ship.id end
+                end
+                local short = math.min(math.floor(wanted.bounty) - data.escrow,
+                    bountyMeans(wanted.payer, data.escrow))
+                if short > 0 then ProjectManager:fund(project, short) end
+            end
+        else
+            ProjectManager:create({ kind = "Destroy", ownerId = wanted.payer.id,
+                budget = math.min(math.floor(wanted.bounty), bountyMeans(wanted.payer, 0)),
+                target = { entity = wanted.ship.id, offender = wanted.owner, realm = wanted.realm, name = wanted.name } })
+        end
+    end
+    -- Offenders no longer wanted here, or no longer here: their bounties end, the escrow goes back. A
+    -- target just destroyed is left to its project, which pays for it.
+    for _, project in pairs(open) do
+        if Registry:alive(ProjectManager:dataOf(project).target.entity) then ProjectManager:finish(project, "cancelled") end
     end
 end
 

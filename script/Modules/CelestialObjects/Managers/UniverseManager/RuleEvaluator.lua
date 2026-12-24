@@ -67,7 +67,8 @@ local function rangeHandler(key)
         local v = context:get(key or rule.condition.key)
         if v == nil then return unconditioned(rng, rule) end
         for _, range in ipairs(rule.condition.ranges) do
-            if v >= (range.min or -math.huge) and v <= (range.max or math.huge) then return fromEntry(rng, rule, range) end
+            if v >= (range.min or -math.huge) and v <= (range.max or math.huge) then return fromEntry(rng, rule,
+                range) end
         end
         return unconditioned(rng, rule)
     end
@@ -202,70 +203,80 @@ local conditionHandlers = {
                 if cond.type == Enums.Gen.Condition.SystemAge then
                     value = context:get("systemAge")
                     if not value or value < cond.min or value > cond.max then
-                        Log.Debug("SystemAge condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min, cond.max)
+                        Log.Debug("SystemAge condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min,
+                            cond.max)
                         allConditionsMet = false
                         break
                     end
                 elseif cond.type == Enums.Gen.Condition.StarCount then
                     value = context:get("starCount") or 1
                     if not value or value < cond.min or value > cond.max then
-                        Log.Debug("StarCount condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min, cond.max)
+                        Log.Debug("StarCount condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min,
+                            cond.max)
                         allConditionsMet = false
                         break
                     end
                 elseif cond.type == Enums.Gen.Condition.SystemMetallicity then
                     value = context:get("systemMetallicity") or 0.01
                     if not value or value < cond.min or value > cond.max then
-                        Log.Debug("SystemMetallicity condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min, cond.max)
+                        Log.Debug("SystemMetallicity condition unmet: value=%s, min=%s, max=%s", tostring(value),
+                            cond.min, cond.max)
                         allConditionsMet = false
                         break
                     end
                 elseif cond.type == Enums.Gen.Condition.PlanetCount then
                     value = context:get("planetCount")
                     if not value or value < cond.min or value > cond.max then
-                        Log.Debug("PlanetCount condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min, cond.max)
+                        Log.Debug("PlanetCount condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min,
+                            cond.max)
                         allConditionsMet = false
                         break
                     end
                 elseif cond.type == Enums.Gen.Condition.OrbitRadius then
                     value = context:get("orbitRadius")
                     if not value or value < cond.min or value > cond.max then
-                        Log.Debug("OrbitRadius condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min, cond.max)
+                        Log.Debug("OrbitRadius condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min,
+                            cond.max)
                         allConditionsMet = false
                         break
                     end
                 elseif cond.type == Enums.Gen.Condition.PlanetSize then
                     value = context:get("planetSize")
                     if not value or value < cond.min or value > cond.max then
-                        Log.Debug("PlanetSize condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min, cond.max)
+                        Log.Debug("PlanetSize condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min,
+                            cond.max)
                         allConditionsMet = false
                         break
                     end
                 elseif cond.type == Enums.Gen.Condition.StarType then
                     value = context:get("starType")
                     if not value or not cond.types or not cond.types[value] then
-                        Log.Debug("StarType condition unmet: value=%s, expected types=%s", tostring(value), table.tostring(cond.types))
+                        Log.Debug("StarType condition unmet: value=%s, expected types=%s", tostring(value),
+                            table.tostring(cond.types))
                         allConditionsMet = false
                         break
                     end
                 elseif cond.type == Enums.Gen.Condition.StarMass then
                     value = context:get("starMass")
                     if not value or value < cond.min or value > cond.max then
-                        Log.Debug("StarMass condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min, cond.max)
+                        Log.Debug("StarMass condition unmet: value=%s, min=%s, max=%s", tostring(value), cond.min,
+                            cond.max)
                         allConditionsMet = false
                         break
                     end
                 elseif cond.type == Enums.Gen.Condition.StarIndex then
                     value = context:get("starIndex")
                     if not value or value < cond.min or value > cond.max then
-                        Log.Debug("StarIndex condition failed: value=%s, min=%s, max=%s", tostring(value), cond.min, cond.max)
+                        Log.Debug("StarIndex condition failed: value=%s, min=%s, max=%s", tostring(value), cond.min,
+                            cond.max)
                         allConditionsMet = false
                         break
                     end
                 elseif cond.type == Enums.Gen.Condition.PlanetType then
                     value = context:get("planetType")
                     if not value or not cond.types or not cond.types[value] then
-                        Log.Debug("PlanetType condition unmet: value=%s, expected types=%s", tostring(value), table.tostring(cond.types))
+                        Log.Debug("PlanetType condition unmet: value=%s, expected types=%s", tostring(value),
+                            table.tostring(cond.types))
                         allConditionsMet = false
                         break
                     end
@@ -423,6 +434,21 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     end
     Log.Error("Weighted rule fallback to first value")
     return values[1].value
+end
+
+---The settings of `rules` drawn, each by its name, in a fixed order: the draws do not depend on the table's.
+---@param rng RNG
+---@param rules table<string, GenRule>
+---@param own table<string, GenRule>|nil Laid over them
+---@return table<string, any>
+function RuleEvaluator.evaluateAll(rng, rules, own)
+    local settings, names = {}, {}
+    for name in pairs(rules) do names[#names + 1] = name end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        settings[name] = RuleEvaluator.evaluate(rng, own and own[name] or rules[name], {}, name)
+    end
+    return settings
 end
 
 return RuleEvaluator
