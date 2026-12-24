@@ -231,20 +231,57 @@ end
 function SpawnerSystem:prepareDesigns(owner, kind, config)
     local key = owner.id .. ":" .. kind.name
     local seeds = self.designs[key]
-    if not seeds or self.designHulls[key] then return end
+    if seeds then self:makeHulls(key, seeds, kind, config) end
+end
+
+---Makes the hulls of `seeds` as a task over frames, each with its collision shape, and holds them under `key`
+---(`designHulls`) while the scene lasts; asked again, it does nothing. A hull that can't be made is held as false,
+---and its ship's own build says why.
+---@param key string
+---@param seeds integer[]
+---@param kind ShipKindDefinition
+---@param config table The hull config of a ship of the kind
+function SpawnerSystem:makeHulls(key, seeds, kind, config)
+    if self.designHulls[key] then return end
     local held = {}
     self.designHulls[key] = held
     local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
-    FrameScheduler:spawn("ship designs", function()
-        for i, seed in ipairs(seeds) do
-            local mesh = ShipGenerator:hull(seed, SpawnerSystem.designShape(kind, seed, config))
-            held[i] = mesh
-            -- Its collision shape too, on a thread of its own
-            local job = mesh:collisionJob()
-            while not job:poll() do FrameScheduler:nextFrame() end
-            FrameScheduler:checkpoint()
-        end
-    end)
+    for i, seed in ipairs(seeds) do
+        FrameScheduler:spawn("ship designs", function()
+            local ok, made = pcall(function()
+                local mesh = ShipGenerator:hull(seed, SpawnerSystem.designShape(kind, seed, config))
+                -- On a thread of its own
+                local job = mesh:collisionJob()
+                while not job:poll() do FrameScheduler:nextFrame() end
+                return mesh
+            end)
+            held[i] = ok and made or false
+        end)
+    end
+end
+
+---Whether a ship of `kind` can be built for `owner` without making its hull in the same frame: true once the hulls
+---of its designs (or of the design `seed`) are made. The first ask starts them, so whoever brings a ship into a
+---running game asks, and tries again later while it is false.
+---@param owner Entity|nil
+---@param kindName string A `ShipKindDefs` key
+---@param seed integer|nil The design it will be built on; any of the owner's by default
+---@return boolean
+function SpawnerSystem:designsReady(owner, kindName, seed)
+    local kind = ShipKinds[kindName]
+    if not owner or not kind then return true end
+    local key, seeds = owner.id .. ":" .. kind.name, self:designsOf(owner, kind)
+    if seed then
+        local known = false
+        for _, s in ipairs(seeds) do known = known or s == seed end
+        if not known then key, seeds = key .. ":" .. seed, { seed } end
+    end
+    self:makeHulls(key, seeds, kind, SpawnerSystem.hullConfigOf(kind, { owner = owner }))
+    local held = self.designHulls[key]
+    for i = 1, #seeds do
+        if held[i] == nil then return false end
+    end
+    return true
 end
 
 function SpawnerSystem:registerEvents()
@@ -336,6 +373,8 @@ function SpawnerSystem:offerShipyard()
             end
             local paid
             local role = data.target.role
+            -- Pricing a design and building its ship take its hull: made over frames, the order waits for it.
+            if not spawner:designsReady(leader, role, data.design) then return false end
             -- Its price, the hull's and its parts' (at `market`, priced when the design is first drawn), the
             -- escrow topped up from the owner when it falls short: false when it still does.
             local function afford(hullPrice, market)
@@ -1495,6 +1534,8 @@ function SpawnerSystem:upkeepFleets()
                 end
             end
         end
+        -- The hull of the kind it would buy is made first; it buys in a later round.
+        if kind and origin and not self:designsReady(entry.leader, kind) then goto continue end
         local paid = nil
         local stats = not marauders and kind and origin and self.fleetStats
         local byKind = stats and stats.byKind
@@ -1511,7 +1552,8 @@ function SpawnerSystem:upkeepFleets()
         local light = work and KIND_FOR_WORK[work]
         local tried = false
         for _, choice in ipairs(kind ~= light and { kind, light } or { kind }) do
-            if choice and origin and (fleet[choice] or 0) < self.maxFleetPerKind then
+            if choice and origin and (fleet[choice] or 0) < self.maxFleetPerKind
+                and self:designsReady(entry.leader, choice) then
                 tried = true
                 local hulls = HullClasses:weightOf(choice)
                 if not marauders and yards and self:hullInStock(choice) then
