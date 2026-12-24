@@ -17,6 +17,7 @@ Planets: terrain, water, air, clouds, rocks, snow
 |---|---|---|---|---|---|---|
 | [air](planets/air) | 13 | 2026-12-24 | 2026-12-22 | [`05ccc6b7b`](https://github.com/Limit-Theory-Redux/ltheory/commit/05ccc6b7b) | 5 to 121 | [#1236](https://github.com/Limit-Theory-Redux/ltheory/issues/1236), [#1099](https://github.com/Limit-Theory-Redux/ltheory/issues/1099) |
 | [ground-detail](planets/ground-detail) | 7 | 2026-12-24 | 2026-12-24 | [`c5b6a3e49`](https://github.com/Limit-Theory-Redux/ltheory/commit/c5b6a3e49) | 32 to 35 | [#1179](https://github.com/Limit-Theory-Redux/ltheory/issues/1179) |
+| [ground-once-a-pixel](planets/ground-once-a-pixel) | 1 | 2026-12-24 | 2026-12-24 | [`d3015e305`](https://github.com/Limit-Theory-Redux/ltheory/commit/d3015e305) | 0 | [#923](https://github.com/Limit-Theory-Redux/ltheory/issues/923) |
 | [ground](planets/ground) | 11 | 2026-12-24 | 2026-12-24 | [`69ade941f`](https://github.com/Limit-Theory-Redux/ltheory/commit/69ade941f) | 3 to 28 | [#1203](https://github.com/Limit-Theory-Redux/ltheory/issues/1203), [#1198](https://github.com/Limit-Theory-Redux/ltheory/issues/1198) |
 | [ring-shadow-light](planets/ring-shadow-light) | 4 | 2026-12-24 | 2026-12-24 | [`2b1c31ce6`](https://github.com/Limit-Theory-Redux/ltheory/commit/2b1c31ce6) | 39 to 48 | [#1173](https://github.com/Limit-Theory-Redux/ltheory/issues/1173) |
 | [snow](planets/snow) | 4 | 2026-12-24 | 2026-12-24 | [`4f36f5a18`](https://github.com/Limit-Theory-Redux/ltheory/commit/4f36f5a18) | 55 to 57 | [#1156](https://github.com/Limit-Theory-Redux/ltheory/issues/1156) |
