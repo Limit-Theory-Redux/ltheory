@@ -75,10 +75,11 @@ function StationKit:context(builder, rng, form, H, R)
     return { builder = builder, rng = rng, form = form, style = STYLES[form] or STYLES.industrial, H = H, R = R }
 end
 
----A spire segment from `z0` to `z1`, radius `r`, in the style's shape.
+---A spire segment from `z0` to `z1`, radius `r`, in the style's shape, on the axis or round `cx`, `cy` (a
+---module beside the spire).
 ---@return table profile {z, r} points
 ---@return table|nil footprint
-function StationKit:segment(ctx, z0, z1, r)
+function StationKit:segment(ctx, z0, z1, r, cx, cy)
     local builder, form, style = ctx.builder, ctx.form, ctx.style
     local first = #builder.vertices
     local L = z1 - z0
@@ -96,10 +97,10 @@ function StationKit:segment(ctx, z0, z1, r)
         profile = { { z0 + L * 0.03, r * 0.8 }, { z0 + L * 0.03 + c, r }, { z1 - L * 0.03 - c, r },
             { z1 - L * 0.03, r * 0.8 } }
     end
-    tube(builder, form, profile)
+    tube(builder, form, profile, cx, cy)
     if style.segment == "terrace" then
         builder:tagged(builder.Tag.Inlay, function()
-            tube(builder, form, { { z0 + L * 0.15, r * 1.04 }, { z0 + L * 0.22, r * 1.04 } })
+            tube(builder, form, { { z0 + L * 0.15, r * 1.04 }, { z0 + L * 0.22, r * 1.04 } }, cx, cy)
         end)
     end
     return profile, footprintSince(builder, first)
@@ -181,15 +182,46 @@ function StationKit:scatter(ctx, n, place)
     return footprintSince(builder, first)
 end
 
----A docking pier from `root` out along angle `a` at height `z`, `len` long; marks its port.
+---A docking pier from `root` out along angle `a` at height `z`, `len` long; marks its port. With `mouth`
+---{w, h, d} it ends in a hangar (`hangar`) `d` deep whose mouth, `w` across and `h` high, is the port, and
+---the pier is the connector to it, in the style's shape: an enclosed corridor braced by booms, a shard, a
+---curving stalk, a massive bridge. The port records its mouth's half sizes (`hw`, `hh`).
 ---@param rootR number The radius it starts at
+---@param mouth table|nil {w, h, d}
 ---@return table|nil footprint
-function StationKit:pier(ctx, rootR, a, z, len)
+function StationKit:pier(ctx, rootR, a, z, len, mouth)
     local builder, form, style, R, rng = ctx.builder, ctx.form, ctx.style, ctx.R, ctx.rng
     local first = #builder.vertices
     local c, s = math.cos(a), math.sin(a)
     local root, tipR = { c * rootR, s * rootR, z }, rootR + len
     local tip = { c * tipR, s * tipR, z }
+    if mouth then
+        local back = tipR - mouth.d
+        local to = { c * back, s * back, z }
+        if style.pier == "truss" then
+            builder:tagged(builder.Tag.Body, function()
+                beam(builder, root, to, R * 0.32, mouth.h * 0.3)
+            end)
+            for _, side in ipairs({ -1, 1 }) do
+                local dz = side * mouth.h * 0.42
+                beam(builder, { root[1], root[2], z + dz }, { to[1], to[2], z + dz }, R * 0.07, R * 0.07)
+            end
+        elseif style.pier == "shard" then
+            sweep(builder, path(root, to, 4), { R * 0.5, R * 0.46, R * 0.42, R * 0.4, R * 0.42 }, 6)
+        elseif style.pier == "stalk" then
+            local L = back - rootR
+            local bow = { -s * L * 0.1, c * L * 0.1, (rng:getUniform() < 0.5 and -1 or 1) * L * 0.08 }
+            sweep(builder, path(root, to, 8, bow),
+                { R * 0.5, R * 0.42, R * 0.36, R * 0.32, R * 0.3, R * 0.3, R * 0.32, R * 0.36, R * 0.42 }, 10)
+        else
+            beam(builder, root, to, R * 0.5, R * 0.35)
+        end
+        self:hangar(ctx, a, z, back, tipR, mouth.w, mouth.h)
+        builder:port(c * tipR, s * tipR, z, c, s, 0)
+        local port = builder.ports[#builder.ports]
+        port.hw, port.hh = mouth.w / 2, mouth.h / 2
+        return footprintSince(builder, first)
+    end
     local mouth
     if style.pier == "truss" then
         -- Two booms with crossbars, a box frame at the end round the berth.
@@ -252,16 +284,23 @@ end
 
 ---The moving part of a habitat ring `hab` {z, r, tr, th}, number `k`: it turns on its spokes about the spire
 ---(a moving part: `StationMotionSystem` spins it), how hard it pulls at its rim (g) and which way from the
----station's seed (no draw of the generator's own). Sets `hab.part`.
+---station's seed (no draw of the generator's own). Sets `hab.part`; none for a square ring, which stands still.
 function StationKit:habitatPart(ctx, seed, k, hab)
     local h = RNG.Create(seed + 7919 * k):getUniform()
+    -- Only a round ring turns: spin gravity needs a floor that stays level as it turns. A square one
+    -- stands still (no part: it is built into the hull).
+    if ctx.style.squareRing then
+        hab.part = nil
+        return nil
+    end
     hab.part = ctx.builder:part({ 0, 0, hab.z }, { 0, 0, 1 },
         { kind = "ring", gravity = 0.3 + 0.7 * h, sign = h < 0.5 and 1 or -1 })
     return hab.part
 end
 
----A habitat ring `hab` {z, r, tr, th, part} in its moving part: the ring, `spokes` spokes rooted at radius
----`inner` from the angle `turn`, and the needles on the ring's faces where the style has them.
+---A habitat ring `hab` {z, r, tr, th, part, bare} in its moving part: the ring, `spokes` spokes rooted at
+---radius `inner` from the angle `turn`, and the needles on the ring's faces where the style has them and
+---the ring is not `bare`.
 ---@return table|nil footprint
 function StationKit:habitat(ctx, hab, spokes, turn, inner)
     local builder, style, R, rng = ctx.builder, ctx.style, ctx.R, ctx.rng
@@ -283,7 +322,7 @@ function StationKit:habitat(ctx, hab, spokes, turn, inner)
                 beam(builder, a0, a1, R * 0.12, R * 0.12)
             end
         end
-        if style.ringNeedles then
+        if style.ringNeedles and not hab.bare then
             local n = spokes * rng:getInt(2, 4)
             for i = 1, n do
                 local a = turn + (i - 0.5) / n * math.pi * 2
@@ -365,17 +404,29 @@ function StationKit:strobe(ctx, z)
     return footprintSince(builder, first)
 end
 
----Green guides round every bay's mouth the builder has marked, on the structure just inside it.
+---Green guides round every bay's mouth the builder has marked, on the structure just inside it: a bay
+---that records its mouth's half sizes (`hw` across, `hh` along z) has them round its rim, at its corners
+---and the middles of its sides, sized to it.
 ---@return table|nil footprint
 function StationKit:bayLights(ctx)
     local builder, R = ctx.builder, ctx.R
     local first = #builder.vertices
     builder:tagged(builder.Tag.Light + HullBuilder.Light.Green, function()
         for _, p in ipairs(builder.ports) do
-            local x, y, z = p[1] - p[4] * R * 0.8, p[2] - p[5] * R * 0.8, p[3] - p[6] * R * 0.8
             local px, py = -p[5], p[4]
-            for _, o in ipairs({ { px, py, 0 }, { -px, -py, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
-                self:cube(builder, x + o[1] * R * 0.55, y + o[2] * R * 0.55, z + o[3] * R * 0.55, R * 0.04)
+            if p.hw then
+                local size = math.max(R * 0.03, math.min(p.hw, p.hh) * 0.06)
+                local x, y, z = p[1] - p[4] * size * 2, p[2] - p[5] * size * 2, p[3] - p[6] * size * 2
+                for _, o in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 }, { -1, 1 },
+                    { -1, -1 } }) do
+                    local across, up = o[1] * (p.hw - size), o[2] * (p.hh - size)
+                    self:cube(builder, x + px * across, y + py * across, z + up, size)
+                end
+            else
+                local x, y, z = p[1] - p[4] * R * 0.8, p[2] - p[5] * R * 0.8, p[3] - p[6] * R * 0.8
+                for _, o in ipairs({ { px, py, 0 }, { -px, -py, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+                    self:cube(builder, x + o[1] * R * 0.55, y + o[2] * R * 0.55, z + o[3] * R * 0.55, R * 0.04)
+                end
             end
         end
     end)
@@ -1310,6 +1361,204 @@ function StationKit:hardpoints(builder, decks, spireGirth, R, deckShape)
                 builder.Tag.Body)
         end
     end
+end
+
+---A hangar at angle `a` and height `z`, from radius `back` out to `front`: a deck and a roof on four
+---pillars and a back wall, open to the front (its port) and to both sides (the bays beside a pier dock
+---there), its mouth `w` across and `h` high. Sooted inside by the ships' engines; landing lights down
+---its deck.
+---@return table|nil footprint
+function StationKit:hangar(ctx, a, z, back, front, w, h)
+    local builder = ctx.builder
+    local first = #builder.vertices
+    local c, s = math.cos(a), math.sin(a)
+    local u, v, along = { c, s, 0 }, { -s, c, 0 }, { 0, 0, 1 }
+    local t = math.min(w, h) * 0.12
+    local half, depth, mid = w / 2 + t, (front - back) / 2, (front + back) / 2
+    local function at(r, across, dz) return { c * r - s * across, s * r + c * across, z + dz } end
+    builder:tagged(HullBuilder.grimed(0.35), function()
+        for _, side in ipairs({ -1, 1 }) do
+            self:orientedBox(builder, at(mid, 0, side * (h + t) / 2), u, v, along, depth, half, t / 2)
+            for _, r in ipairs({ front - t / 2, back + t * 1.5 }) do
+                self:orientedBox(builder, at(r, side * (half - t / 2), 0), u, v, along, t / 2, t / 2, h / 2)
+            end
+        end
+        self:orientedBox(builder, at(back + t / 2, 0, 0), u, v, along, t / 2, half, h / 2)
+    end)
+    builder:tagged(builder.Tag.Light + HullBuilder.Light.Steady, function()
+        local n = 5
+        for k = 1, n do
+            local p = at(back + t + (front - back - 2 * t) * (k - 0.5) / n, 0, h / 2 - t * 0.1)
+            self:cube(builder, p[1], p[2], p[3], t * 0.12)
+        end
+    end)
+    return footprintSince(builder, first)
+end
+
+---Bulk round the spire: module columns at `n` angles from `turn`, along z through each of `spans` ({z0, z1,
+---inner, outer}: from radius `inner` out to about `outer` there), each column split into pieces with gaps
+---between them. A piece is left out where `blocked(a, z0, z1)` says (a pier's way out). What a column is
+---follows its look (`looks[i]`), built in the style's shapes (`module`). Machinery and lights on each
+---piece's outer face.
+---@param spans table[] {z0, z1, inner, outer}
+---@param looks string[] Each column's: "habitat", "works", "tanks" or "power"
+---@param blocked fun(a: number, z0: number, z1: number): boolean
+---@return table pieces {a, z0, z1, d, r, look}: each piece's angle, ends, distance from the axis, half size
+---@return table|nil footprint
+function StationKit:bulk(ctx, spans, turn, n, looks, blocked)
+    local builder, R, rng = ctx.builder, ctx.R, ctx.rng
+    local first = #builder.vertices
+    local pieces = {}
+    for i = 1, n do
+        local a = turn + (i - 1) / n * math.pi * 2
+        local c, s = math.cos(a), math.sin(a)
+        local u, v, along = { c, s, 0 }, { -s, c, 0 }, { 0, 0, 1 }
+        for _, span in ipairs(spans) do
+            local L, inner = span[2] - span[1], span[3]
+            local reach = (span[4] - inner) / 2
+            local count = math.max(1, math.min(rng:getInt(1, 3), math.floor(L / (R * 1.5))))
+            local gap = R * 0.25
+            local step = (L - gap * (count - 1)) / count
+            for k = 1, count do
+                local z0 = span[1] + (k - 1) * (step + gap)
+                local z1 = z0 + step
+                local r = reach * rng:getUniformRange(0.8, 1.0)
+                if not blocked(a, z0, z1) then
+                    local d = inner + r
+                    -- No wider round the spire than the room between its neighbours
+                    local across = math.min(r, d * math.sin(math.pi / n) * 1.1)
+                    local face = self:module(ctx, looks[i], a, z0, z1, d, r, across)
+                    pieces[#pieces + 1] = { a = a, z0 = z0, z1 = z1, d = d, r = r, look = looks[i] }
+                    -- Machinery on its outer face, and a light at each end of it
+                    for _ = 1, math.floor(step / R * 1.2) do
+                        local zz = rng:getUniformRange(z0 + R * 0.2, z1 - R * 0.2)
+                        local off = rng:getUniformRange(-0.5, 0.5) * across
+                        local bh = R * rng:getUniformRange(0.05, 0.22)
+                        local p = { c * (face + bh) - s * off, s * (face + bh) + c * off, zz }
+                        self:orientedBox(builder, p, u, v, along, bh, R * rng:getUniformRange(0.08, 0.3),
+                            R * rng:getUniformRange(0.08, 0.3))
+                    end
+                    builder:tagged(builder.Tag.Light + self:lightPattern(i + k, 3), function()
+                        for _, zz in ipairs({ z0 + R * 0.1, z1 - R * 0.1 }) do
+                            self:cube(builder, c * face, s * face, zz, R * 0.04)
+                        end
+                    end)
+                end
+            end
+        end
+    end
+    return pieces, footprintSince(builder, first)
+end
+
+---A module of the bulk at angle `a`, from `z0` to `z1`, its middle `d` from the axis, reaching `r` either
+---way out from it and `across` either way round, in its look and the style's shapes:
+---  habitat  a drum of the style's segments, its decks lit (windows);
+---  works    a hall: a box (industrial), a diamond prism (crystalline), a cluster of domes (organic), a
+---           box banded with inlay (ancient);
+---  tanks    a row of round tanks in the style's section;
+---  power    a mast with panels out from it: plain (industrial), glass (crystalline), grown fins (organic),
+---           slabs edged with inlay (ancient).
+---@return number face How far from the axis its outer face is
+function StationKit:module(ctx, look, a, z0, z1, d, r, across)
+    local builder, form, style, R = ctx.builder, ctx.form, ctx.style, ctx.R
+    local c, s = math.cos(a), math.sin(a)
+    local u, v, along = { c, s, 0 }, { -s, c, 0 }, { 0, 0, 1 }
+    local L, zc = z1 - z0, (z0 + z1) / 2
+    local center = { c * d, s * d, zc }
+    if look == "works" then
+        if style.segment == "crystal" then
+            local k = math.sqrt(0.5)
+            local du, dv = { (c - s) * k, (s + c) * k, 0 }, { (-s - c) * k, (c - s) * k, 0 }
+            local h = math.min(r, across) * k
+            self:orientedBox(builder, center, du, dv, along, h, h, L / 2)
+            return d + h / k
+        elseif style.segment == "lobe" then
+            local domes = math.max(1, math.floor(L / (across * 1.6)))
+            local dl = L / domes
+            for j = 1, domes do
+                local dz = z0 + (j - 0.5) * dl
+                local profile = {}
+                for q = 0, 8 do
+                    local t = -1 + q / 4
+                    profile[#profile + 1] = { dz + t * dl * 0.48, across * math.max(math.sqrt(1 - t * t * 0.85), 0.2) }
+                end
+                tube(builder, form, profile, center[1], center[2])
+            end
+            return d + across
+        end
+        self:orientedBox(builder, center, u, v, along, r, across * 0.9, L / 2)
+        if style.segment == "terrace" then
+            builder:tagged(builder.Tag.Inlay, function()
+                for _, f in ipairs({ 0.2, 0.8 }) do
+                    self:orientedBox(builder, { c * d, s * d, z0 + L * f }, u, v, along, r * 1.03, across * 0.93,
+                        R * 0.08)
+                end
+            end)
+        end
+        return d + r
+    elseif look == "tanks" then
+        local tanks = math.max(1, math.floor(L / (across * 2.2)))
+        local tl = L / tanks
+        for j = 1, tanks do
+            local t0 = z0 + (j - 1) * tl
+            local profile = {}
+            for q = 0, 6 do
+                local t = -1 + q / 3
+                profile[#profile + 1] = { t0 + tl * (0.5 + 0.46 * t), across * 0.95 * math.max(math.sqrt(1 - t * t * 0.9), 0.3) }
+            end
+            tube(builder, form, profile, center[1], center[2])
+        end
+        return d + across
+    elseif look == "power" then
+        -- A converter drum along the column, and panels out from it either way round, a panel's gap apart
+        self:orientedBox(builder, center, u, v, along, r * 0.45, across * 0.45, L / 2)
+        local tag = form == "crystalline" and builder.Tag.Canopy or form == "organic" and builder.Tag.Hull
+            or form == "ancient" and builder.Tag.Inlay or nil
+        local panels = math.max(2, math.floor(L / (R * 0.5)))
+        local build = function()
+            for j = 1, panels do
+                local pz = z0 + (j - 0.5) * L / panels
+                if form == "organic" then
+                    local w = across * (0.75 + 0.25 * math.sin(j * 1.7))
+                    beam(builder, { c * (d - r), s * (d - r), pz }, { c * (d + r), s * (d + r), pz }, w, R * 0.06)
+                else
+                    local taper = form == "crystalline" and (0.6 + 0.4 * ((j % 2 == 0) and 1 or 0.7)) or 1
+                    self:orientedBox(builder, { c * d, s * d, pz }, u, v, along, r * taper, across * taper,
+                        R * (form == "ancient" and 0.14 or 0.08))
+                end
+            end
+        end
+        if tag then builder:tagged(tag, build) else build() end
+        return d + r
+    end
+    builder:tagged(builder.Tag.Body, function()
+        self:segment(ctx, z0, z1, across, center[1], center[2])
+    end)
+    return d + across
+end
+
+---A shipyard's build frame at angle `a`, from `z0` to `z1`: an open lattice slip as long as a capital
+---hull, its middle `d` from the axis and `w` from its line to its chords, on struts to the spire (its
+---girth `inner`), with work lights down it.
+---@return table|nil footprint
+function StationKit:buildFrame(ctx, a, z0, z1, d, w, inner)
+    local builder, R = ctx.builder, ctx.R
+    local first = #builder.vertices
+    local c, s = math.cos(a), math.sin(a)
+    local r = math.max(R * 0.04, w * 0.06)
+    self:lattice(ctx, { c * d, s * d, z0 }, { c * d, s * d, z1 }, w, r)
+    local struts = math.max(2, math.floor((z1 - z0) / (w * 2.5)))
+    for k = 0, struts - 1 do
+        local zz = z0 + (z1 - z0) * (k + 0.5) / struts
+        self:bar(builder, { c * inner, s * inner, zz }, { c * (d - w), s * (d - w), zz }, r * 1.6)
+    end
+    builder:tagged(builder.Tag.Light + HullBuilder.Light.Work, function()
+        for k = 0, struts do
+            local zz = z0 + (z1 - z0) * k / struts
+            self:cube(builder, c * (d + w), s * (d + w), zz, r * 1.2)
+        end
+    end)
+    return footprintSince(builder, first)
 end
 
 return StationKit()

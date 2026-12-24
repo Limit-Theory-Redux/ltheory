@@ -20,33 +20,72 @@ equator.
 - **The registry**: `HullGenerators` holds the station generators beside the ships' (`station`); the
   old generator stays registered as `legacy-station`.
 
+## Stations grown from a grammar
+
+A station kind with grammars (`Rulesets.Stations.Standard.grammar`: the works and factories, Colony and
+PowerPlant) is grown from one of them, drawn by weight from its seed (`StationHull:grow`;
+doc/script/hull-grammars.md). The grammars (`StationGrammars`) build from archetypes: a core with
+wheels (Wheel), a hub with pylons (Hub), a stack of modules (Stack), a reactor with radiators (Reactor)
+and a flat flight deck with booms ending in hangars, landing rings or sensor arrays (Deck). Each builds
+rough or elegant by its style's finish (`finish`), in the style's shape language. A deck is laid in its
+system's plane. The station is built in metres, so its hangars fit the ships that dock there; each
+hangar reserves its way in and is a port with green guides. A test grows every station from one
+grammar with `LTHEORY_STATION_GRAMMAR=<name>`, or from none with `0`. The scale chart draws these
+stations in plan view (looking down their axis).
+
 ## What a station is made of
 
-A station is a tall stacked spire ending in antenna needles, decks stacked round its hub like a
-wedding cake, a broad thin habitat ring on spokes round the hub (a second smaller one on some), long
-docking piers reaching out, and structures hanging under the lowest deck; machinery, lights and an
-accent band detail it as ships are detailed. Each style builds these of its own shapes:
+A station is a stacked spire ending in antenna needles, decks stacked round its hub like a wedding
+cake, a broad habitat ring on spokes round the hub (a second smaller one on some), and its bulk:
+columns of modules round the spire above and below the decks and rings, as far out as the rings.
+Docking piers are connectors out through gaps in the bulk to hangars. Machinery, lights and an accent
+band detail it as ships are detailed. Each style builds these of its own shapes:
 
 | Style | Spire, decks, ring, piers |
 |---|---|
-| Industrial | octagonal drums, a boxy ring with needles, truss piers ending in docking frames |
+| Industrial | octagonal drums, a boxy ring with needles, enclosed corridors braced by booms |
 | Crystalline | diamond segments, faceted lens decks, a hexagonal ring, shard piers, glass tips |
-| Alien | lobes and domes, a lumpy grown ring on curving spokes, pods on curving stalks |
-| Ancient | terraces banded with inlay, a square ring, massive bridges with towers at their ends |
+| Alien | lobes and domes, a lumpy grown ring on curving spokes, curving stalks |
+| Ancient | terraces banded with inlay, a square ring, massive bridges |
+
+**It reads at its size.** A station is kilometres across, so it is built as a mass, not a frame: in
+side view about half its box is solid (`Testbeds/ScaleChart` measures each kind). Its detail comes at
+three scales:
+- modules of a hundred metres or more;
+- machinery of about ten metres on their faces;
+- windows of a few metres, at their true size.
+
+Its hangars are sized in metres from the radius the station is spawned at (its kind's `radiusM`). Their
+mouths take the largest ship a port takes (larger ones use the berths), whatever the station's size.
 
 Its material is the ships' with a station's layout: windows in decks along the spire, every side
-windowed; plates and windows drawn larger (true sizes fall below a pixel at a station's size); the
-paint fuller and the wear lighter; its engine-tagged parts are its lights.
+windowed. Its plates and metal are drawn larger, since true-size plates would be a mosaic below a pixel.
+Its windows and decks keep their true size, because they show its scale. Its sections are busier or
+quieter. Where its panes are smaller than a pixel, blocks of them are lit or dark instead, as many lit
+as the panes would be on average, so far-off windows hold still. The paint is fuller and the wear
+lighter, and its engine-tagged parts are its lights.
 
-A station is a core plus modules chosen by its job (`StationEconomyDefs` kinds):
+A station's bulk houses what it runs. Its production modules (`StationEconomyDefs` kinds, of
+`ProductionModuleDefs` types) go through the station ruleset (`Config/Gen/Rulesets/Stations`). Each
+module type gives the looks of the hull modules that house it, by weight, and the features it adds.
+Each column of the bulk draws one of the station's modules (by size) and then that module's look. So a
+station of a new kind, or one that grows a module, is built of what it runs without code:
 
-| Kind | Modules |
-|---|---|
-| Power Plant | a reactor sphere in containment rings in place of one end's needles (some at both ends), radiator fins |
-| Refinery | tank clusters round the lower spire (ore works as well) |
-| Foundry | a smelter block and long radiator fins on the upper spire (fabricators, parts factories and shipyards as well) |
-| Outpost | a shorter spire, one deck, one pier |
-| Colony | a second habitat ring and more decks |
+| Look | What it houses | Industrial | Crystalline | Alien | Ancient |
+|---|---|---|---|---|---|
+| habitat | crew, farms, settlements | octagonal drums | diamond segments | lobes | terraces |
+| works | production halls | boxes | diamond prisms | clusters of domes | boxes banded with inlay |
+| tanks | refining, storage | octagonal tanks | faceted tanks | round pods | square tanks |
+| power | power, cooling | a mast with panels | glass panels | grown fins | slabs edged with inlay |
+
+| Feature | Added by | What it builds |
+|---|---|---|
+| reactor | a reactor | a reactor sphere in containment rings in place of one end's needles (some at both ends), radiator fins |
+| smelter | foundries, fabricators, electronics works, assembly halls | a smelter and long radiator fins on the upper spire |
+| frame | a drydock | an open build frame as long as a capital hull in place of a column |
+
+An outpost has a shorter spire, one deck, one pier and its bulk close round it. A colony has a second
+habitat ring and more decks.
 
 Every generated station has docking bays: the generator marks each bay's mouth and axis (like
 sockets), and the station's `DockingPorts` come from them instead of the generic equator points, so
@@ -61,10 +100,11 @@ each built through a `HullBuilder` (`part`, `socket`, `port`) in the shape of th
 | Piece | What it builds |
 |---|---|
 | `segment`, `deck`, `needle` | a spire segment, a deck round the spire, an antenna needle |
-| `pier` | a docking pier out to its bay; marks the port |
+| `pier`, `hangar` | a docking pier out to its bay, or a connector out to a hangar sized in metres; marks the port |
+| `bulk`, `module`, `buildFrame` | the module columns round the spire, a module in its look and the style's shapes, a drydock's build frame |
 | `habitatPart`, `habitat`, `habitatDetail` | a habitat ring's moving part, the ring on its spokes with needles, its machinery and lights |
 | `deckDetail`, `scatter`, `strobe`, `bayLights`, `cube`, `box` | machinery, lights and guides |
-| `pod` | a structure hanging under the lowest deck |
+| `pod` | a structure hanging under a deck |
 | `reactor`, `tanks`, `smelter` | a power plant's reactor, a refinery's tank cluster, a foundry's smelter block (radiator fins) |
 | `radar` | the radar mast and its turning bar |
 | `hardpoints` | the weapon sockets in mirrored pairs on the decks |
@@ -74,10 +114,10 @@ each built through a `HullBuilder` (`part`, `socket`, `port`) in the shape of th
 
 A piece builds alone in its local frame and returns the footprint of what it added: `{min, max, center,
 radius}`, the box of its vertices and the sphere about it (nil when it adds none). It draws from the
-context's random stream in the order of its code, so `StationHull` composing the pieces in one order draws
-what the monolithic builder did, and a seed keeps its station. `Gen/StationKitTest` holds the proof: every
-form x station kind x three seeds is hashed (mesh, moving parts, sockets, ports) against golden digests
-taken before the pieces were extracted, and each piece builds alone with a footprint.
+context's random stream in the order of its code, so a seed keeps its station. `Gen/StationKitTest` holds
+the proof: every form x station kind x three seeds is hashed (mesh, moving parts, sockets, ports)
+against golden digests, and each piece builds alone with a footprint. A change to how stations look
+takes new digests (`LTHEORY_STATION_KIT_DUMP`).
 
 ## Moving parts, lights and drones
 
@@ -89,9 +129,10 @@ the hull with its parts at rest. `StationMotionSystem` turns the parts about the
 closed form from the sim clock:
 
 - **Habitat rings** turn at the rate that pulls 0.3–1 g at their rim (`sqrt(g / r)`), each its own
-  way. Piers keep clear of the space a ring, its spokes and its needles sweep. The two bays that were
-  on the ring's rim now sit beside the first piers' ends, and keep their place in the port list (a
-  save holds a docked ship's port by its number).
+  way. Piers and the bulk keep clear of the space a ring, its spokes and its needles sweep. The two
+  bays that were on the ring's rim now sit in the sides of the first hangars, and keep their place in
+  the port list (a save holds a docked ship's port by its number). A hangar stands out past the bulk,
+  so the ways into its bays are clear.
 - **A radar** stands on the top deck's face, on `x = 0`, where no mount pair stands. Its bar turns at
   a steady rate.
 
@@ -106,8 +147,8 @@ draws each pattern on the shaders' time (`shaderTime`, simulated seconds from `R
 They are bodies drawn only, from a capped pool. Each flies an arc round the station's axis that swings
 out past the piers' ends, and waits out of sight in each bay.
 
-`Testbeds/StationLife` checks the parts' pivots, axes and rates and the drones' flight, and takes
-captures from down the axis, across it or from far off.
+`Testbeds/StationLife` checks the parts' pivots, axes and rates and the drones' flight. It takes captures
+from down the axis, across it, from far off or out along a port.
 
 ## Per style
 

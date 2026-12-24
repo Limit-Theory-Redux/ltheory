@@ -198,8 +198,15 @@ function StationGenerator:createStation(seed, config, stats)
                 rb:setScale(config.scale)
             end
 
-            if config.rotation then
-                rb:setRot(config.rotation)
+            -- A station grown flat (`flat`: a flight deck) lies in its system's plane, its orbits' (xz):
+            -- its axis (the hull's z) up, turned round it by its seed. A rotation given wins.
+            local rotation = config.rotation
+            if not rotation and result and result.flat then
+                local yaw = ((tonumber(seed) or 0) * 0.618034 % 1) * math.pi * 2
+                rotation = Quat.FromLookUp(Vec3f(0, -1, 0), Vec3f(math.cos(yaw), 0, math.sin(yaw)))
+            end
+            if rotation then
+                rb:setRot(rotation)
             end
 
             rbCmp:setRigidBody(rb)

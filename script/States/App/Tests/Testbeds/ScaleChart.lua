@@ -1,11 +1,13 @@
 -- Scale chart: one of each ship kind, drone kind, station kind and asteroid base type, each built as the game
--- spawns it and at that size, drawn as a flat outline at true relative scale. Each design gets a side view
--- (length across, height up) over a top view (length across, beam up), filled from its meshes' triangles, its
--- station parts included, and labelled with its kind and its largest size in metres. There are three bands,
--- each at its own scale with a scale bar and known lengths beside it: the stations (at the midpoint of their
--- `radiusM`), the asteroid bases and the largest ship; the big ships and capital hulls; and the small ships and
--- drones, zoomed in. A resize lays the chart out again.
--- Every design's sizes go to the log as well.
+-- spawns it and at that size, drawn as a flat outline at true relative scale (LTHEORY_SCALE_SEEDS=<n>: the
+-- stations grown from grammars, each kind from n seeds). Each design gets a side view (length across, height
+-- up) over a top view (length across, beam up; a station grown from a grammar, flat round its axis, its plan
+-- view: beam across, height up), filled from its meshes' triangles, its station parts included, and labelled
+-- with its kind and its largest size in metres. There are three bands, each at its own scale with a scale bar
+-- and known lengths beside it: the stations (at the midpoint of their `radiusM`), the asteroid bases and the
+-- largest ship; the big ships and capital hulls; and the small ships and drones, zoomed in. A resize lays the
+-- chart out again. Every design's sizes go to the log as well, and each design's build time (its hull generated
+-- and its occlusion baked: the first of a design, so nothing is cached).
 --
 -- LTHEORY_SCALE_SHOT=<png> saves the chart and quits; LTHEORY_SCALE_STYLE=<style> builds every design in
 -- that hull style (the independents' by default).
@@ -94,9 +96,11 @@ function ScaleChartTestbed:onInit()
         return Position(slot * metres(20000), 0, 0)
     end
     local function add(design, build)
+        local start = TimeStamp.Now()
         local ok, handle = pcall(build)
         if ok and handle then
             design.handle = handle
+            design.buildS = start:getElapsed()
             self.designs[#self.designs + 1] = design
         else
             Log.Warn("ScaleChart: no %s: %s", design.label, tostring(handle))
@@ -142,11 +146,33 @@ function ScaleChartTestbed:onInit()
         if ma ~= mb then return ma < mb end
         return a < b
     end)
-    for i, kind in ipairs(kinds) do
+    -- With LTHEORY_SCALE_SEEDS=<n>, the kinds grown from grammars only, each from n seeds: their variety.
+    local seeds = tonumber(os.getenv("LTHEORY_SCALE_SEEDS")) or 1
+    if seeds > 1 then
+        local grown = {}
+        for _, kind in ipairs(kinds) do
+            if Rulesets.Stations.Standard.grammar[kind] then grown[#grown + 1] = kind end
+        end
+        local each = {}
+        for _, kind in ipairs(grown) do
+            for v = 1, seeds do each[#each + 1] = { kind = kind, variant = v } end
+        end
+        kinds = each
+    end
+    for i, entry in ipairs(kinds) do
+        local kind = type(entry) == "table" and entry.kind or entry
+        local variant = type(entry) == "table" and entry.variant or 1
         local radius = metres(midpoint(StationEconomies[kind].radiusM))
-        add({ label = kind, band = "stations", station = true, spawnRadiusM = radius / metres(1) }, function()
+        -- A station grown from a grammar lies flat round its axis (z): its plan view in place of its top view.
+        local forced = os.getenv("LTHEORY_STATION_GRAMMAR")
+        local stations = Rulesets.Stations.Standard
+        local plan = forced ~= "0" and (stations.grammars[forced or ""] ~= nil or stations.grammar[kind] ~= nil)
+        local label = seeds > 1 and (kind .. " " .. variant) or kind
+        local spec = { label = label, band = "stations", station = true, spawnRadiusM = radius / metres(1),
+            plan = plan }
+        add(spec, function()
             local handle = self.constructs:createStation({
-                seed = SEED + i * 104729,
+                seed = SEED + i * 104729 + (variant - 1) * 7919,
                 config = { position = nextPosition(), scale = radius, isKinematic = true,
                     generation = HullStyles.stationGenerationOf(style, kind) },
             })
@@ -156,8 +182,9 @@ function ScaleChartTestbed:onInit()
         end)
     end
     -- An asteroid base of each type, of the type's own station kind, as large as its rock
-    -- (`SpawnerSystem:buildBase`).
-    for i, name in ipairs(namesOf(Rulesets.Bases.Standard.types)) do
+    -- (`SpawnerSystem:buildBase`); none with LTHEORY_SCALE_NO_BASE=1.
+    local bases = os.getenv("LTHEORY_SCALE_NO_BASE") == "1" and {} or Rulesets.Bases.Standard.types
+    for i, name in ipairs(namesOf(bases)) do
         add({ label = "Base: " .. name, band = "stations", station = true }, function()
             local base = AsteroidBaseGenerator:generate(SEED + i * 31, name, self.styleName)
             return self.constructs:createAsteroidBase({ base = base, position = nextPosition() })
@@ -182,10 +209,10 @@ function ScaleChartTestbed:readDesigns()
     end
     -- How solid each design is: its side view's area, the share of its length x height box that fills, and
     -- the side of a square of that area.
-    Log.Info("ScaleChart: %-24s %12s %8s %10s", "design", "side area", "filled", "solid side")
+    Log.Info("ScaleChart: %-24s %12s %8s %10s %9s", "design", "side area", "filled", "solid side", "build")
     for _, d in ipairs(self.designs) do
-        Log.Info("ScaleChart: %-24s %10.0f m2 %7.0f%% %8.0f m", d.label, d.sideArea,
-            100 * d.sideArea / math.max(d.length * d.height, 1e-6), math.sqrt(d.sideArea))
+        Log.Info("ScaleChart: %-24s %10.0f m2 %7.0f%% %8.0f m %7.0f ms", d.label, d.sideArea,
+            100 * d.sideArea / math.max(d.length * d.height, 1e-6), math.sqrt(d.sideArea), d.buildS * 1000)
     end
     self.measured = true
 end
@@ -242,9 +269,10 @@ local CARD_GAP, VIEW_GAP, LABEL_H, LABEL_W, BAR_H, TITLE_H, REF_W = 14, 6, 28, 6
 
 ---The width a card takes at `scale`, and its height.
 local function cardSize(d, scale)
-    local w = math.max(d.length * scale, LABEL_W) + CARD_GAP
+    local across = d.plan and math.max(d.length, d.beam) or d.length
+    local w = math.max(across * scale, LABEL_W) + CARD_GAP
     if d.ref then return w, BAR_H + LABEL_H end
-    return w, (d.height + d.beam) * scale + VIEW_GAP + LABEL_H
+    return w, (d.height + (d.plan and d.height or d.beam)) * scale + VIEW_GAP + LABEL_H
 end
 
 ---Lays a band's cards out in rows across `w` at the largest scale that fits them in `h`, and rasterizes
@@ -287,7 +315,7 @@ function ScaleChartTestbed:layoutBand(spec, x, y, w, h)
             local card = { design = d, x = cx, y = cy, rowH = row.h }
             if not d.ref then
                 card.side = HullOutline.rasterize(d.geometry, "side", scale * CELLS)
-                card.top = HullOutline.rasterize(d.geometry, "top", scale * CELLS)
+                card.top = HullOutline.rasterize(d.geometry, d.plan and "plan" or "top", scale * CELLS)
             end
             band.cards[#band.cards + 1] = card
             cx = cx + (cardSize(d, scale))

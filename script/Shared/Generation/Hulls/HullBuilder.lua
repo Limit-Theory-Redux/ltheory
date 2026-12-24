@@ -94,6 +94,7 @@ function HullBuilder:vertex(x, y, z, u, v)
     local vertices = self.vertices
     local roll = self.roll
     if roll then x, y = x * roll[1] - y * roll[2], x * roll[2] + y * roll[1] end
+    if self.frame then x, y, z = self:toWorld(x, y, z) end
     vertices[#vertices + 1] = { x, y, z, u or 0, v or self.tag or 0, self.partIndex }
     -- A large hull is built over frames in a task.
     if #vertices % 256 == 0 then checkpoint() end
@@ -154,6 +155,43 @@ function HullBuilder:rolled(angle, build)
     self.roll = { math.cos(total), math.sin(total), angle = total }
     build()
     self.roll = before
+end
+
+---Builds what `build` adds in `frame`, a placed and turned frame {o, x, y, z} (its origin and its unit
+---axes, each {x, y, z}, in the frame it is given in): a part built along its own z, set down along any
+---direction (a grammar's parts, `HullGrammar`). Frames nest, each in the one round it; `rolled` inside
+---a frame rolls about the frame's z, and a frame takes no roll from round it. The vertices and the ports
+---marked inside move with it; exhausts, sockets and parts' pivots keep where they are given.
+---@param frame table {o, x, y, z}
+---@param build fun()
+function HullBuilder:framed(frame, build)
+    local before = self.frame
+    if before then
+        local o = { self:toWorld(frame.o[1], frame.o[2], frame.o[3]) }
+        frame = { o = o, x = self:dirToWorld(frame.x), y = self:dirToWorld(frame.y), z = self:dirToWorld(frame.z) }
+    end
+    local beforeRoll = self.roll
+    self.frame, self.roll = frame, nil
+    build()
+    self.frame, self.roll = before, beforeRoll
+end
+
+---A point in the current frame (`framed`) in the hull's coordinates.
+function HullBuilder:toWorld(x, y, z)
+    local f = self.frame
+    if not f then return x, y, z end
+    local o, fx, fy, fz = f.o, f.x, f.y, f.z
+    return o[1] + fx[1] * x + fy[1] * y + fz[1] * z, o[2] + fx[2] * x + fy[2] * y + fz[2] * z,
+        o[3] + fx[3] * x + fy[3] * y + fz[3] * z
+end
+
+---A direction {x, y, z} in the current frame (`framed`) in the hull's coordinates.
+function HullBuilder:dirToWorld(d)
+    local f = self.frame
+    if not f then return { d[1], d[2], d[3] } end
+    local fx, fy, fz = f.x, f.y, f.z
+    return { fx[1] * d[1] + fy[1] * d[2] + fz[1] * d[3], fx[2] * d[1] + fy[2] * d[2] + fz[2] * d[3],
+        fx[3] * d[1] + fy[3] * d[2] + fz[3] * d[3] }
 end
 
 function HullBuilder:tri(a, b, c)
@@ -265,6 +303,7 @@ function HullBuilder:panel(root, tip)
     }
     -- Each face turned outward from the box's centre, whichever way its corners were listed.
     local mx, my, mz = (root[1] + tip[1]) / 2, (root[2] + tip[2]) / 2, (root[3] + tip[3]) / 2
+    if self.frame then mx, my, mz = self:toWorld(mx, my, mz) end
     local vs = self.vertices
     local function outward(i, j, k)
         local a, b, c = vs[i + 1], vs[j + 1], vs[k + 1]
@@ -614,8 +653,17 @@ function HullBuilder:exhaust(x, y, z, radius)
 end
 
 ---Marks a docking bay's mouth and the way out of it (unit), for a station's docking ports.
+---Inside a frame (`framed`) both are given in it.
+---@return table port {x, y, z, dx, dy, dz}, for what the caller records of it (a mouth's half sizes)
 function HullBuilder:port(x, y, z, dx, dy, dz)
-    self.ports[#self.ports + 1] = { x, y, z, dx, dy, dz }
+    if self.frame then
+        x, y, z = self:toWorld(x, y, z)
+        local d = self:dirToWorld({ dx, dy, dz })
+        dx, dy, dz = d[1], d[2], d[3]
+    end
+    local port = { x, y, z, dx, dy, dz }
+    self.ports[#self.ports + 1] = port
+    return port
 end
 
 ---The docking ports in the finished hull's coordinates (after `finish`): {x, y, z, dx, dy, dz}[].
