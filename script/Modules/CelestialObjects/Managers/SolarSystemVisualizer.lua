@@ -504,7 +504,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     local planetMat = planetRender and planetRender:getMeshes() and planetRender:getMeshes()[1]
     if planetMat and planetMat.material then
         PlanetMaterials.planetRing(planetMat.material, Vec3f(0, math.cos(tiltRad), math.sin(tiltRad)),
-            innerRadius, outerRadius, seed, optics.depth)
+            innerRadius, outerRadius, seed, optics)
     end
 
     -- ROCKS: the ring band is populated by the asteroid BELT system

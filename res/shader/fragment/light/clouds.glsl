@@ -8,6 +8,7 @@
 #include draw_block
 #include space_fog
 #include planet_material
+#include planet_ring_light
 #include planet_weather
 #include cloud_screen
 
@@ -48,8 +49,12 @@ void main() {
   // Their light is the same all over the view, so the ground's and the sky's meet evenly at the horizon.
   float groundM = max((textureLod(surface, up, 0.0).x - 0.5) * reliefM, 0.0);
   vec3 star = kExposure * (ubo_starLight.xyz / 1.5);
-  vec3 beam = star * sunThroughAir(cloudStand(up, groundM, radiusM) * rPlanet, toStar, rPlanet, rAtmo, sky, haze, air);
-  vec3 skyLit = weatherSky(star, sunThroughAir(ro, starDir, rPlanet, rAtmo, sky, haze, air), dot(up, toStar));
+  // What the ring's shadow leaves of it here (include/planet_ring_light): one band is far broader than this view.
+  vec2 ringed = ringLight(ro, starDir);
+  vec3 beam = star * ringed.x
+            * sunThroughAir(cloudStand(up, groundM, radiusM) * rPlanet, toStar, rPlanet, rAtmo, sky, haze, air);
+  vec3 skyLit = weatherSky(star * ringed.y, sunThroughAir(ro, starDir, rPlanet, rAtmo, sky, haze, air),
+                           dot(up, toStar));
   CloudView v = cloudsAlong(up * r, rd, open ? 1e3 : depth / rPlanet, radiusM, groundM, toStar, beam, skyLit,
                             2.0 / (mProj[1][1] * float(textureSize(texDepth, 0).y)), cloudJitter(gl_FragCoord.xy));
   if (v.trans >= 1.0) return;

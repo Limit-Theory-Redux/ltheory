@@ -7,26 +7,7 @@
 ----------------------------------------------------------------------------- */
 
 #include volcano
-#include planet_ring
-
-// The sunlight left past the planet's ring: the ray from this point toward the
-// sun against the ring plane, through the ring's optical depth where it hits
-// (the dark bands a ring lays across its planet).
-float ringTransmittance(vec3 p, vec3 L) {
-  if (ringOuter <= 0.0) return 1.0;
-  vec3 n = normalize(ringNormal);
-  float Ln = dot(L, n);
-  if (abs(Ln) < 1e-4) return 1.0;
-  float t = -dot(p, n) / Ln;
-  if (t <= 0.0) return 1.0;
-  float x = (length(p + L * t) - ringInner) / (ringOuter - ringInner);
-  if (x <= 0.0 || x >= 1.0) return 1.0;
-  ringSeedBits = floatBitsToUint(ringSeed);
-  float fine;
-  float tau = opticalDepth(x, 0.002, ringStructureSalt(), fine) * ringDepth;
-  // The same slant floor as the ring's own lighting (it has a thickness).
-  return exp(-tau / sqrt(Ln * Ln + 0.04));
-}
+#include planet_ring_light
 
 // The ash over `p` from the active volcanoes at time `t`: x its density, y how much of it its vent lights
 // from below; `fine` (0..1) adds its finer billows. Under air, a column over each vent blown downwind into
