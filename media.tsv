@@ -57,6 +57,8 @@ interface/ships-on-hud/nearby.jpg	2026-12-24	52108acd4	1224
 interface/sim-pace/flight.jpg	2026-12-24	8b9cc1610	1215
 interface/sim-pace/low-fps-half-speed.jpg	2026-12-24	0c9dfaaa1	1212
 interface/sim-pace/notice.jpg	2026-12-24	8b9cc1610	1215
+interface/target-crew/patrol.jpg	2026-12-24	0226d30b1	1225
+interface/target-crew/pirate.jpg	2026-12-24	0226d30b1	1225
 planets/air/after-air-14000km-close.jpg	2026-12-24	05ccc6b7b	1236
 planets/air/after-air-14000km.jpg	2026-12-24	05ccc6b7b	1236
 planets/air/after-air-3000km-close.jpg	2026-12-24	05ccc6b7b	1236
