@@ -4,7 +4,8 @@ local Pipelines = require("Render.Pipelines")
 -- Draws the map (doc/script/map.md): its field, the galaxy's grid, haze, links, stalks and points, and
 -- the star system's orbits and bodies, into the pass open when `draw` is called (the UI pass), all
 -- additive. Rocks large enough on screen to show their shape are drawn as their meshes, into a layer of
--- their own with depth (`addRock`, `drawRocks`), which `draw` adds to the rest. Every other layer is one instanced draw of a unit quad (or, for orbits, a strip of segments)
+-- their own with depth (`addRock`, `drawRocks`), and a mode's areas into another (`drawAreas`), which `draw`
+-- adds to the rest. Every other layer is one instanced draw of a unit quad (or, for orbits, a strip of segments)
 -- whose instances read their data from a texture by their index: the galaxy's two style textures
 -- (the old style and the new, blended while a mode switch fades) and the system's texture, written
 -- every frame. The renderer knows no mode: it draws what the texels say.
@@ -16,6 +17,9 @@ local Pipelines = require("Render.Pipelines")
 --                                       | width px, flow px/s, dash px, pulse | (unused)
 --   system body i    at i*4:            position relative to the eye, radius | colour rgb, intensity
 --                                       | kind, smallest px, seed, highlight | direction to the star, unused
+--   area puff n      at n*3 (a texture of its own, written when the areas change): place from its area's
+--                                       origin, radius (game units) | colour rgb, strength | key, detail,
+--                                       seed, smallest px
 --   system orbit k   at orbitBase+k*5:  centre relative to the eye, radius | u axis, width px
 --                                       | v axis, dash px | colour rgba | flow px/s, pulse,
 --                                       straight (1: a line along u, centre -+ radius), unused
@@ -91,6 +95,8 @@ local MapRenderer = Class("MapRenderer", function(self)
         edges = Cache.Shader("fullscreen_ndc", "map/territory_edge"),
         volume = Cache.Shader("fullscreen_ndc", "map/volume"),
         sweep = Cache.Shader("fullscreen_ndc", "map/sweep"),
+        area = Cache.Shader("map/area", "map/area"),
+        areaLayer = Cache.Shader("fullscreen_ndc", "map/area_layer"),
         rock = Cache.Shader("map/rock", "map/rock"),
         rockLayer = Cache.Shader("fullscreen_ndc", "map/rock_layer"),
     }
@@ -104,6 +110,7 @@ local MapRenderer = Class("MapRenderer", function(self)
     self.galaxy = nil
     self.territory = nil
     self.system = { tex = nil, height = 0, buffer = nil, capacity = 0, groups = nil }
+    self.areas = { tex = nil, buffer = nil, capacity = 0, group = nil, layer = nil, drawn = false }
     self.RockParams = self.shaders.rock:blockType("Params")
     -- The frame's rocks drawn as meshes: a list kept from frame to frame, `count` of it in use.
     self.rocks = { count = 0, list = {}, layer = nil, warmed = false, layerWarmed = false }
@@ -265,6 +272,71 @@ function MapRenderer:writeSystem(texels)
     s.tex:setDataBytes(bytesOf(s.buffer, s.capacity * 4), PixelFormat.RGBA, DataFormat.Float)
 end
 
+---The float buffer for the areas' puffs, at least `count` of them; `writeAreas` uploads it.
+---@param count integer
+---@return ffi.cdata* buffer
+function MapRenderer:areaBuffer(count)
+    local a = self.areas
+    if count * 3 > a.capacity then
+        local tex, height = dataTexture(math.max(count * 3, a.capacity * 2, TEX_W))
+        a.tex, a.capacity = tex, TEX_W * height
+        a.buffer = ffi.new("float[?]", a.capacity * 4)
+        a.group = bindGroup(self.shaders.area, { areaData = tex })
+    end
+    return a.buffer
+end
+
+---Uploads the areas' buffer. Call outside a pass.
+function MapRenderer:writeAreas()
+    local a = self.areas
+    if a.tex then a.tex:setDataBytes(bytesOf(a.buffer, a.capacity * 4), PixelFormat.RGBA, DataFormat.Float) end
+end
+
+---The areas' layer for a screen of `w` by `h` pixels: half its size (they are soft), in float, so that
+---however many puffs add up, their colour is still there to be read.
+local function areaLayer(self, w, h)
+    local l = self.areas.layer
+    if l and l.w == w and l.h == h then return l end
+    local color = Tex2D.Create(math.ceil(w / 2), math.ceil(h / 2), TexFormat.RGBA16F)
+    local pass = RenderPassDesc.Create("Map.areas")
+    pass:color(0, color:view(), LoadOp.Clear, 0, 0, 0, 0)
+    local group = BindGroupDesc.Create(self.shaders.areaLayer, 2)
+    group:texture("areaLayer", color:view(), Samplers.LinearClamp)
+    l = { w = w, h = h, color = color, pass = pass, group = Renderer:createBindGroup(group) }
+    self.areas.layer = l
+    return l
+end
+
+---Draws the frame's areas into their layer. Call outside a pass.
+---@param view Matrix Rotation only
+---@param proj Matrix
+---@param w integer
+---@param h integer
+---@param draws MapAreaDraw[]
+---@param count integer The first `count` of them
+---@param key number|nil The key whose puffs stay in front (nil: all)
+---@param heights number Heights in the system above its plane, as its bodies' (1: as they are)
+function MapRenderer:drawAreas(view, proj, w, h, draws, count, key, heights)
+    self.areas.drawn = count > 0
+    if count == 0 then return end
+    local layer = areaLayer(self, w, h)
+    local pass = Renderer:beginPass(layer.pass)
+    pass:setPipeline(Pipelines.get(self.shaders.area, ADDITIVE))
+    pass:setBindGroup(2, self.areas.group)
+    for i = 1, count do
+        local area, block = draws[i], pass:alloc(self.ParamsType)
+        ffi.copy(block.mapView, view.m, 64)
+        ffi.copy(block.mapProj, proj.m, 64)
+        block.mapScreen.x, block.mapScreen.y = w, h
+        block.mapOrigin.x, block.mapOrigin.y, block.mapOrigin.z = area.origin[1], area.origin[2], area.origin[3]
+        block.mapCounts.x = area.first
+        block.mapFade.y, block.mapFade.z = area.strength, key or -1
+        block.mapScale.z, block.mapShape.x = area.scale, heights
+        pass:drawInstancedIndices(self.quad, self:indicesFor(area.count), area.count)
+    end
+    pass:finish()
+end
+
 ---Starts the frame's list of rocks drawn as meshes.
 function MapRenderer:beginRocks()
     self.rocks.count = 0
@@ -410,6 +482,13 @@ end
 ---@field sweepWidth number|nil How far its light trails behind the front, px
 ---@field sweepStrength number|nil How bright its front is (0: none, and no sweep is drawn)
 
+---@class MapAreaDraw
+---@field first integer Its first puff in the areas' texture, from 0
+---@field count integer
+---@field origin number[] Its origin relative to the eye
+---@field scale number Map units a game unit
+---@field strength number
+
 local ORIGIN_ZERO = { 0, 0, 0 }
 local scratchCounts = { 0, 0, 0 }
 
@@ -476,6 +555,12 @@ function MapRenderer:draw(frame)
         self:submit(pass, s.point, ADDITIVE, groups.point, origin, frame.galaxyAlpha, counts)
         pass:drawInstancedIndices(self.quad, self:indicesFor(g.systems), g.systems)
         p.mapFade.z, p.mapFade.w = -1, 0
+    end
+
+    -- The mode's areas from their layer, under the system's orbits and bodies.
+    if self.areas.drawn and frame.systemAlpha > 0 then
+        self:submit(pass, s.areaLayer, VOLUME, self.areas.layer.group, ORIGIN_ZERO, frame.systemAlpha, nil)
+        pass:drawFullscreen()
     end
 
     local sys = self.system

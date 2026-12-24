@@ -200,10 +200,44 @@ afar, or a radius in pixels (`px`) where it only marks a thing. The marks are ma
 | Factions | each station's guard range (`CombatAgentSystem.guardRange`), brighter with its faction's ships in it; dashed and pulsing while an enemy is inside | the factions present, by stations | own ships and enemies in its guard range |
 | Economy | each working ship's leg now (to its job's source or destination) flowing, the leg after it faint; patrols ring the station they guard | ships by job | a station's cheapest offer and best bid; a ship's job, goods and margin |
 | Security | hostile ships' weapon reach, friendly stations' guard range, the danger hotspots of lately attacked ships (`ThreatSystem`) pulsing by danger | ships and stations by stance, danger zones | a hostile ship's weapon reach, a station's threat |
-| Resources | each ore field ringed in its ore's colour, a ring inside it as large as the share of its ore left; belts and rings in stretches (`BandOre`), each in the colour of the ore it holds most of, wider and brighter the richer; grey what isn't surveyed | the ores, with what is left of each in the fields, or how many belts have stretches of it | the ore left in its rocks |
+| Resources | soft clouds in the ores' colours where the belts, rings and ore fields are, as sharp as the player knows them ("Resource areas"); a surveyed field's extent as a thin ring | the ores, with how many places hold them, "likely" while none is sure; a picked one lists its best places and its buyer | what is known of a field's ore |
 | History | the sites the history left that the player knows (lasting discovery signals), wrecks of ships lost lately fading as they cool | sites by kind | |
 | Exploration | a dashed ring on what is located but not surveyed, the circle where a detected signal may be, what is being surveyed now | things by what is known, the survey under way | what is known of it and what to do next |
 | Realms | a ring round each planet governed apart from the system, in its governor's colour (`TerritoryManager`) | who governs the system and its planets | a planet's or station's governor, its levy and its liege |
+
+#### Areas
+
+A mode can fill volumes of the system with soft clouds (`areas`, `Modules/Map/MapAreas.lua`): each area is
+a list of puffs, with places and sizes in game units from the area's origin, which goes along with a belt
+or ring or stands at a point. The puffs are uploaded into a texture of their own only when a mode hands
+over other ones than before (so a mode keeps its lists while nothing changed), and each area is one
+instanced draw (`map/area` shaders) into a float layer half the screen's size, which goes under the orbits
+and bodies (`map/area_layer`): where puffs pile up their light levels off, so that a colour stays readable
+at any density. A puff fades as the eye comes into it; an
+area keeps a smallest size on screen, so that an ore field, a speck in its system, still tells of itself
+from afar and takes its true shape as the view closes in. A puff has a key: while the legend's filter holds
+another, it steps back.
+
+#### Resource areas
+
+The Resources mode shows where ore lies with such areas (`Modes/ResourceAreas.lua`), as sharp as the
+player knows it:
+
+| Stage | When | Clouds |
+|---|---|---|
+| Rocks | the belt, ring or field is located | wide and grey: rocks, their ore unknown |
+| Likely | the system scan ran, or a pulse read rocks there | wide and even, in the likely ore's colour, a belt or ring in twenty parts; brighter in three steps for richer ones |
+| Known | the ring's planet, the belt's star or the field is surveyed | at the rocks that hold the most, a belt or ring in sixty stretches (`BandOre`) each in the colour of the ore it holds most of, brighter the richer; a field dims as it is mined out |
+
+A likely ore comes from the player's own records of rocks in that part (`RockKnowledge`), else from
+`Prospecting.likelyOre`: right most of the time, and the same however often the player scans. Amounts show
+only once known. A field that is only detected shows no area: that it is a field isn't known yet.
+
+Picking an ore in the legend dims the rest and lists its places in the panel (`systemKeyInfo`), at most
+five: the known ones first, by what they hold for how far they are, then the likely ones, the nearest first;
+above them the known station that pays the most for it. A click on a place selects it and has the autopilot
+fly there; a belt's or ring's is the largest rock of the stretch that holds the most for
+how far it is.
 
 ## What the player knows
 

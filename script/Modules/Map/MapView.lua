@@ -431,7 +431,7 @@ function MapView:scanBodies()
             local name = def and def.name and def.name:gsub("(%l)(%u)", "%1 %2") or "Ore"
             local e = add({
                 kind = "field", fieldIndex = index, pos = Position(c[1], c[2], c[3]), radius = spec.halfExtent or 1,
-                label = name .. " field", itemName = name, color = NATURAL.field,
+                label = name .. " field", itemName = name, item = spec.item, color = NATURAL.field,
                 entity = { id = -index }, rocks = 0, ore = 0, oreMax = 0,
             })
             e.reach2 = (e.radius * 1.6) ^ 2
@@ -756,12 +756,19 @@ function MapView:matchSystems()
     return match
 end
 
----The panel of the filtered key (`MapMode.keyInfo`), made once a style write: it reads the whole galaxy.
+---The panel of the filtered key (`MapMode` keyInfo, or systemKeyInfo while the system's legend shows), made
+---once a style write or system scan: it reads the whole galaxy or system.
+---@return table|nil
 function MapView:keyInfo()
     local key = self.filter.key
     local cache = self.keyInfoCache
-    if not cache or cache.key ~= key or cache.mode ~= self.mode then
-        cache = { key = key, mode = self.mode, info = self.modes[self.mode].keyInfo(self.data, key) }
+    local mode = self.modes[self.mode]
+    local inSystem = mode.systemKeyInfo ~= nil and self.overlay:systemLegendShown()
+    local make = inSystem and mode.systemKeyInfo or mode.keyInfo
+    if not make then return nil end
+    local stamp = inSystem and self.scanStamp or 0
+    if not cache or cache.key ~= key or cache.mode ~= self.mode or cache.stamp ~= stamp then
+        cache = { key = key, mode = self.mode, stamp = stamp, info = make(inSystem and self or self.data, key) }
         self.keyInfoCache = cache
     end
     return cache.info
@@ -1156,6 +1163,7 @@ function MapView:prepare(dt)
     if self.sysAlpha > 0.001 then
         self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.sysAlpha)
     end
+    self:drawAreas(w, h, 1 + (VIEWS[self.view].orbits - 1) * self:worldAlpha())
     r:drawRocks(cam.view, cam.proj, w, h, cam.dist * ROCKS_NEAREST, self.time, self.rocks.count > 0)
     -- The labels' layout, the galaxy's projection and picking run only when they could change: the
     -- view moved (then at most every third frame: text placement need not keep up with every frame,
@@ -1311,6 +1319,7 @@ MapView.posOf = posOf
 MapView.smoothstep = smoothstep
 
 require("Modules.Map.MapRocks")(MapView)
+require("Modules.Map.MapAreas")(MapView)
 require("Modules.Map.MapPick")(MapView)
 require("Modules.Map.MapFocus")(MapView)
 require("Modules.Map.MapInput")(MapView)
