@@ -240,6 +240,12 @@ three seconds. What was found stays known and is saved; it is what the rock held
 ship points at it. A rock that wasn't scanned can be mined. Captains find ore by the same rules
 ([Finding rocks](economy.md#finding-rocks)). With discovery off a pulse reads the rocks as a scan does.
 
+**The scan view** (`PlayerScanView`, Z turns it on and off) shows where a scanned rock's ore is: while it is on,
+the rock ahead within the laser's reach turns dark and plain and its veins glow where they run, pale where the
+laser takes its whole rate and dim where it takes little. It tells by brightness alone, so it reads without
+telling colours apart. A rock that isn't scanned looks as always. How it is drawn:
+[The scan look](asteroids.md#the-scan-look).
+
 **What the HUD shows of it**: each fact has one place, and shows only while the player decides something by it.
 
 | What | Where |

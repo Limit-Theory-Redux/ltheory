@@ -1,11 +1,13 @@
 -- Finding ore (`Prospecting`, `RockKnowledge`): starts the Galaxy scenario knowing only home and checks that
 -- the player knows no rock; that a pulse tells the likely ore and signal of the rocks round the ship and no
 -- more, the same each time; that holding the nose on a rock from near by reads it, and not before its time;
--- that a miner's captain learns by the same calls the same of it, for its faction and not for the player;
+-- that the scan view (`PlayerScanView`) shows on a scanned rock only, and only while it is on; that a
+-- miner's captain learns by the same calls the same of it, for its faction and not for the player;
 -- that a faction keeps its best finds only; what the action line (`PlayerActions`) says at each point; and
 -- that a save brings all of it back. Logs each failed check and ends with a failure exit code.
 --
---   LTHEORY_ROCKS_SHOTS  a folder: screenshots of the marks after a pulse and of the scanned rock ahead
+--   LTHEORY_ROCKS_SHOTS  a folder: screenshots of the marks after a pulse, of the scanned rock ahead
+--                        and of it in the scan view
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Player/RockKnowledgeTest
 -- Design: doc/script/economy.md (Finding rocks)
@@ -21,6 +23,8 @@ local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local PlayerProspecting = require('Modules.Player.Managers.PlayerProspecting')
 local PlayerActions = require('Modules.Player.Managers.PlayerActions')
+local PlayerScanView = require('Modules.Player.Managers.PlayerScanView')
+local RockScanLook = require('Shared.Rendering.RockScanLook')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
@@ -195,12 +199,45 @@ function RockKnowledgeTest:checkScan()
     local used = PlayerActions.used
     PlayerActions.used = { mine = PlayerActions.learnedAfter }
     action, words = self:shown()
+    self:check(action.verb == "see its ore" and action.key ~= nil, "who knows the laser's key is told the scan view's (%s)",
+        words)
+    PlayerActions.used.scanView = PlayerActions.learnedAfter
+    action, words = self:shown()
     self:check(action.text ~= nil and action.key == nil and action.verb == nil,
         "a key used %d times is no longer shown (%s)", PlayerActions.learnedAfter, words)
     PlayerActions.used = used
     self:check((used.prospect or 0) >= 1 and (used.scanRock or 0) >= 1, "the pulse and the scan count as learned once")
     if SHOTS then self.shot = SHOTS .. "/rocks-scan.png" end
-    self:go("captain")
+    self:go("view")
+end
+
+---The scan view over the scanned rock ahead: it comes over the rock and goes again with its key.
+function RockKnowledgeTest:scanViewTurn()
+    if not self.viewAsked then
+        self:check(PlayerScanView.rock == nil and RockScanLook.shownOn(self.rock) == 0, "no scan view before its key")
+        PlayerScanView:toggle()
+        self.viewAsked = true
+    elseif not self.viewSeen then
+        if RockScanLook.shownOn(self.rock) < 1 then return end
+        self.viewSeen = true
+        self:check(PlayerScanView.rock == self.rock, "the scan view shows on the scanned rock ahead")
+        if SHOTS then self.shot = SHOTS .. "/rocks-view.png" end
+        -- What the player doesn't know of a rock it doesn't show.
+        local records = RockKnowledge:all(Player)
+        self.hidden, records[self.key] = records[self.key], nil
+    elseif self.hidden then
+        if RockScanLook.shownOn(self.rock) > 0 then return end
+        self:check(PlayerScanView.on, "and not on one that isn't scanned, though it is on")
+        RockKnowledge:all(Player)[self.key], self.hidden = self.hidden, nil
+        self.back = true
+    elseif self.back then
+        if RockScanLook.shownOn(self.rock) < 1 then return end
+        PlayerScanView:toggle()
+        self.back = false
+    elseif RockScanLook.shownOn(self.rock) == 0 then
+        self:check(PlayerScanView.rock == nil, "its key turns it off again")
+        self:go("captain")
+    end
 end
 
 ---A miner of a faction, for the captain's turn.
@@ -324,6 +361,9 @@ function RockKnowledgeTest:onInput(data)
             self:check(self.halfway == true, "the action line could show the scan's progress")
             self:checkScan()
         end
+    elseif step == "view" then
+        self:hold(self.playerShip, false)
+        self:scanViewTurn()
     elseif step == "captain" then
         self:captainsTurn()
     end

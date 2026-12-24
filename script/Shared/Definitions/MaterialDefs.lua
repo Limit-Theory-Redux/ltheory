@@ -4,6 +4,7 @@ local MaterialType = require("Shared.Types.MaterialType")
 
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SimClock = require("Shared.Helpers.SimClock")
+local RockScanLook = require("Shared.Rendering.RockScanLook")
 
 -- Every material is a `MaterialType`: the shader, the fixed-function state
 -- (the blend mode picks the scene bucket; cull and depth default to those of
@@ -35,7 +36,7 @@ MaterialType {
 ---@field AsteroidProc MaterialType
 -- A procedural asteroid (AsteroidProcMesh): surfA..E per variant, written by
 -- AsteroidProcMesh.writeSurface (the defaults are a plain S-type rock). Per draw: drawUser[0].x
--- how fine its ground is, by the Asteroid Detail setting.
+-- how fine its ground is, by the Asteroid Detail setting, y how far it shows the scan look (RockScanLook).
 local UserSettings
 MaterialType {
     name     = "AsteroidProc",
@@ -49,14 +50,16 @@ MaterialType {
         surfE = Vec4f(0.4, 0.4, 0.6, 0.35),
         veinXform = Vec4f(0, 0, 0, 0),
         own = Vec4f(0, 0, 0, 0),
+        scan = Vec4f(0, 0, 0, 0),
     },
     textures = {
         texNoise   = { sampler = Samplers.LinearMipRepeat }, -- as texVeins
         texVeins   = { sampler = Samplers.LinearClamp }, -- AsteroidOre.writeMaterial sets it
     },
-    perDraw = function(_, user)
+    perDraw = function(entity, user)
         UserSettings = UserSettings or require("Shared.UserSettings")
         user[0].x = UserSettings.asteroidGround()
+        user[0].y = RockScanLook.shownOn(entity)
     end,
 }
 
