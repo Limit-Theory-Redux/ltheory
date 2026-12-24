@@ -146,7 +146,7 @@ function MiningGuide.advise(ship, keys)
         if known and known.level >= RockKnowledge.Level.Scanned then
             return { step = "CUT", good = true, text = string.format("%s  Mine %s", keys.mine, name) }
         end
-        return { step = "FIND", text = "Fly closer to scan the rock ahead" }
+        return { step = "FIND", text = "Point at the rock ahead from close by to scan it" }
     end
     if ore and fill >= SELL_FROM then return selling(ore, fill) end
 

@@ -63,7 +63,7 @@ function PlayerProspecting:update(ship)
     local t = now()
     local dt = t - (self.steppedAt or t)
     self.steppedAt = t
-    if ship and dt > 0 and Prospecting.scan(self.closeScan, ship, Player, dt) then
+    if ship and dt > 0 and Knowledge:enabled() and Prospecting.scan(self.closeScan, ship, Player, dt) then
         local record = RockKnowledge:recordOf(Player, self.closeScan.key)
         require("UI.HmGui.Views.Gameplay.InGame"):noticef("Scanned: %s, %d units", Items:displayName(record.itemId),
             record.units)
