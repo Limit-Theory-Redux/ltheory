@@ -9,8 +9,6 @@
                           (world units)
 ----------------------------------------------------------------------------- */
 
-const float STORM_CLEAR = 0.6;   // how much of a storm's extinction the light seen meets
-
 // How strongly it lights the gas at camera-relative p, for a sample `across` long: from the nearest
 // of its channel, as a place's light is that part's.
 float strikeAt(vec3 p, float across) {

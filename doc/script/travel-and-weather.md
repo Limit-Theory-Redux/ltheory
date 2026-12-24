@@ -188,7 +188,7 @@ the ruleset `Config/Gen/Rulesets/Shared/IonStorms`), after what such gas is know
 - it has no surface: it thins out.
 
 `StormVolumes` bakes each storm once into a volume (`gen/storm.glsl`, spread over a few frames), which
-turns as a whole. The space fog reads it (`include/storm.glsl`): `light/fog_fill.glsl` per froxel, so the
+turns as a whole. The space fog reads it (`include/storm.glsl`, `include/storm_gas.glsl`): `light/fog_fill.glsl` per froxel, so the
 composite and every translucent shader (`include/fog.glsl`) see it at their own depth, and
 `light/fog_detail.glsl` per pixel, with the detail finer than the bake.
 
@@ -199,7 +199,7 @@ branching at 43 ± 12 degrees every few steps, as sparks in thin gas are seen to
 
 - A strike runs through the storm along its arms every `strikeEveryS` and lights the gas round its own
   channel, not the whole storm. That light comes and goes too fast to be blended over the frames as the
-  gas is, so it is added to each frame whole (`include/strike.glsl`): per pixel by `light/fog_detail.glsl`,
+  gas is, so it is added to each frame whole (`include/strike.glsl`): per pixel by `light/fog_strike.glsl`,
   and by `light/fog_segment.glsl` for what is drawn over the picture later.
 - Round an eye inside a storm a spark a few kilometres long goes off every `sparkEveryS`. A hull in a
   strong field draws one at its tips, so near a ship or a station it goes to the nose, a wing's end or a

@@ -129,8 +129,6 @@ layout(std140) uniform Params {
     vec4 stormDense[4];
     vec4 stormBolt[4];
     vec4 stormLit[4];
-    vec4 strikePath[6];
-    vec4 strikeLook;
     int stormCount;
 };
 

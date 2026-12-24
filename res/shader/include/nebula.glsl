@@ -33,11 +33,7 @@
                                 noise (where a march's steps go)
 ----------------------------------------------------------------------------- */
 
-// The noise volume at x (in its cells: it repeats every 8), for a froxel
-// `footprint` cells across (its mip: finer noise gives its mean).
-vec4 noiseAt(vec3 x, float footprint) {
-  return textureLod(fogNoise, x * 0.125, log2(max(footprint * 16.0, 1.0)));
-}
+#include volume
 
 // --- The star's light at a point -------------------------------------------------------
 // Past the planets and moons (soft-edged, the penumbra widening with distance).

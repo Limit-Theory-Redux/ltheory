@@ -36,6 +36,7 @@ layout(std140) uniform Params {
 uniform sampler2D texMedia; // light/fog_fill: outColor
 uniform sampler2D texHaze;  // light/fog_fill: outHaze
 
+#include storm_clear
 #include strike
 
 void main() {
