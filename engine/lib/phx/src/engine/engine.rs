@@ -16,6 +16,9 @@ use crate::system::*;
 use crate::ui::hmgui::HmGui;
 use crate::window::*;
 
+/// The longest a script can keep the window hidden after the first frame, in seconds.
+const HELD_LIMIT_S: f64 = 10.0;
+
 pub struct Engine {
     pub init_time: TimeStamp,
     pub window: Window,
@@ -42,6 +45,8 @@ pub struct Engine {
     /// A window size asked of the OS that no `Resized` event has answered yet (see
     /// `changed_window`).
     size_request: Option<PhysicalSize<u32>>,
+    /// When the first frame began: a held window (`Window::set_held`) shows `HELD_LIMIT_S` later at the latest.
+    first_frame: Option<TimeStamp>,
     pub winit_window: WinitWindow,
 }
 
@@ -190,6 +195,7 @@ impl Engine {
             applied_grab: CursorGrabMode::None,
             applied_cursor_visible: true,
             size_request: None,
+            first_frame: None,
         }
     }
 
@@ -270,6 +276,17 @@ impl Engine {
             .set_physical_resolution(size.width, size.height);
         self.cache.window.resolution = self.window.resolution.clone();
         self.renderer.try_resize(size.width, size.height);
+    }
+
+    /// Whether the window stays hidden this frame, as a script asked (`Window::set_held`). Ends the hold
+    /// `HELD_LIMIT_S` after the first frame, so that a script that never lets go can't hide the app.
+    pub fn window_is_held(&mut self) -> bool {
+        let first_frame = self.first_frame.get_or_insert_with(TimeStamp::now);
+        if self.window.held && first_frame.get_elapsed() > HELD_LIMIT_S {
+            warn!("The window was still held {HELD_LIMIT_S} s after the first frame: shown");
+            self.window.held = false;
+        }
+        self.window.held
     }
 
     pub fn changed_window(&mut self) {
@@ -528,14 +545,24 @@ impl Engine {
         }
 
         // === Update cache at the end ===
+        let mode = self.cache.window.mode;
         self.cache.window = self.window.clone();
+        if self.window_mode_waits() {
+            self.cache.window.mode = mode;
+        }
+    }
+
+    /// Whether a change of the window's mode waits until a held window shows: on macOS, going fullscreen
+    /// shows a hidden window.
+    fn window_mode_waits(&self) -> bool {
+        cfg!(target_os = "macos") && self.window.held
     }
 
     /// Puts the OS window in the mode the script asked for (`Window::set_fullscreen`), when it
     /// changed. A background run stays windowed: fullscreen would cover the user's screen, and on
     /// Windows the switch takes the focus, after which the game grabs the cursor.
     fn apply_window_mode(&mut self) {
-        if self.window.mode == self.cache.window.mode {
+        if self.window.mode == self.cache.window.mode || self.window_mode_waits() {
             return;
         }
         if run_in_background() {

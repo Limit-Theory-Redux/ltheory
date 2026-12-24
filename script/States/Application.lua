@@ -8,6 +8,7 @@ local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
 local GpuTimingLog = require("Shared.Tools.GpuTimingLog")
 local FrameTimeLog = require("Shared.Tools.FrameTimeLog")
+local StartupWindow = require("Shared.Tools.StartupWindow")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- The frame stages a fixed step (`Application.fixedSimStepS`) applies to and runs again (made on first
@@ -120,6 +121,7 @@ function Application:eventLoop()
     SubscriberProfile:frame()
     GpuTimingLog:frame()
     FrameTimeLog:frame()
+    StartupWindow.frame()
     self:jitProfileFrame()
 
     -- With a fixed step (`fixedSimStepS`), the simulation's stages see that step instead of the

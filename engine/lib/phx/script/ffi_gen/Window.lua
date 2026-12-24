@@ -40,6 +40,8 @@ function Loader.defineType()
             void         Window_SetPhysicalSize           (Window*, int width, int height);
             bool         Window_IsResizable               (Window const*);
             void         Window_SetResizable              (Window*, bool resizable);
+            bool         Window_IsHeld                    (Window const*);
+            void         Window_SetHeld                   (Window*, bool held);
             bool         Window_HasDecorations            (Window const*);
             void         Window_SetDecorations            (Window*, bool decorations);
             bool         Window_IsFocused                 (Window const*);
@@ -86,6 +88,8 @@ function Loader.defineType()
                 setPhysicalSize           = libphx.Window_SetPhysicalSize,
                 isResizable               = libphx.Window_IsResizable,
                 setResizable              = libphx.Window_SetResizable,
+                isHeld                    = libphx.Window_IsHeld,
+                setHeld                   = libphx.Window_SetHeld,
                 hasDecorations            = libphx.Window_HasDecorations,
                 setDecorations            = libphx.Window_SetDecorations,
                 isFocused                 = libphx.Window_IsFocused,
