@@ -185,6 +185,7 @@ function PlanetAltitudeTestbed:onInit()
     -- The ground under the camera (game units over the sphere), as the terrain has it.
     self.ground = 0
     if os.getenv("LTHEORY_TERRAIN") ~= "0" then
+        PlanetDrainage.prepare(self.look) -- its rivers' valleys, so the camera stands over the ground as carved
         local h = PlanetHeight.heightNow(self.look, SITE.x, SITE.y, SITE.z, 1e-8) or 0.5
         if (self.look.ocean or 0) > 0 then h = math.max(h, 0.5) end
         self.ground = (h - 0.5) * PlanetTerrain.reliefOf(self.look) * self.radius
