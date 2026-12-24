@@ -1,8 +1,8 @@
 -- The pieces a station is built of (`StationHull`; doc/script/station-generators.md): a spire segment, a
 -- deck, a needle, a docking pier, a habitat ring, a hanging pod, a reactor, radiator fins, a tank
 -- cluster, a smelter block, a radar, machinery and lights, the weapon hardpoints on the decks, and the
--- pieces a base on a rock adds (a footing, a strut, blocks, lattices, hazard stripes; its
--- entrances are in `CaveEntrances`). Each
+-- pieces a base on a rock adds (a footing, a strut, blocks, lattices, hazard stripes, and the entrances
+-- cut into a cave's throat: a blast door, a hangar slot, a mine's headframe). Each
 -- builds on its own in its local frame through a `HullBuilder` (`part`, `socket`, `port`), in the shape
 -- of the context's style, and returns the footprint of what it added: {min, max, center, radius}, the
 -- box of its vertices and the sphere about it (nil when it added none). A piece draws from the

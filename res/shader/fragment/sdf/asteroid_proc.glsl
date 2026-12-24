@@ -16,6 +16,9 @@
    What only roughens the surface is left out of texels far from it. The features
    are rolled in the rock's own units and `frame.x` scales the whole rock into
    the volume.
+
+   `AsteroidSurface.lua` says the same body in Lua, down to the craters: a change
+   to it here is made there too.
 ----------------------------------------------------------------------------- */
 
 #define MAX_LOBES    12
@@ -57,6 +60,9 @@ layout(std140) uniform Params {
     vec4 carveRoom[3];               // the chamber: xyz centre; xyz semi-axes; rotation quaternion
     vec4 carveMouth[3];  // the mouth's funnel: xyz mouth, w rim radius; xyz outward axis, w its depth;
                          // x outline wander, y rim blocks, z cap above the mouth, w radius at its foot
+    vec4 carveCut[4];    // the cut a base stands in: xyz its floor's middle, w half its length (0: none); xyz outward
+                         // axis, w half its width; xyz along it, w its corners' radius; x benches, y how high and
+                         // z how wide each is, w how far its broken walls step back
 };
 #define origin genOrigin.xyz
 #define du genDu.xyz
@@ -267,6 +273,30 @@ float mouthCut(vec3 p, float below, float seed) {
   return min(r - rd, k.z - s);
 }
 
+// How far p lies inside the cut (> 0): a level floor under steep walls that step back in benches, their faces broken
+// along the blocks the rock was blasted out in. The noise only widens it.
+float cutPit(vec3 p, float seed) {
+  vec3 rel = p - carveCut[0].xyz;
+  vec3 axis = carveCut[1].xyz;
+  vec3 along = carveCut[2].xyz;
+  float z = dot(rel, axis);
+  float rc = carveCut[2].w;
+  vec2 q = abs(vec2(dot(rel, along), dot(rel, cross(axis, along)))) - vec2(carveCut[0].w, carveCut[1].w) + rc;
+  float side = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - rc;
+  vec4 b = carveCut[3];
+  if (z < -0.05 || side > b.x * b.z + b.w + 0.3 * max(z, 0.0) + 0.05) return -max(-z, side);
+  side -= b.w * (0.55 * cellValue(p * 9.0 + seed) + 0.45 * vnoise(p * 14.0 + seed + 5.7));
+  side -= 0.12 * max(z, 0.0);  // the faces lean back
+  float inside = min(-side, z);
+  for (int i = 1; i < 6; i++) {
+    if (float(i) > b.x) break;
+    float k = float(i);
+    float ledge = b.y * (k + 0.25 * (vnoise(p * 5.0 + seed + k * 7.3) - 0.5));
+    inside = max(inside, min(b.z * k - side, z - ledge));
+  }
+  return inside;
+}
+
 float density(vec3 p) {
   float seed = noiseA.x;
 
@@ -435,6 +465,7 @@ float density(vec3 p) {
       cut = max(cut, widen - sdEllipsoid(lp, ra));
     }
     if (carveMouth[0].w > 0.0) cut = max(cut, mouthCut(p, max(-d, 0.0), seed));
+    if (carveCut[0].w > 0.0) cut = max(cut, cutPit(p, seed));
     d = smax(d, cut, 0.02);
   }
   return d;

@@ -97,7 +97,8 @@ code path is unchanged.
 - **Holding slots.** Every ship that asks, with a port or without, flies a `MoveTo` with a `Point`
   approach to a holding slot of its own: slots on a ring round the mouth's axis, past the planner's
   safe sphere round the base (the base is a station obstacle to it), as far apart as twice the largest
-  ship the base takes and more. Ships hold there as ordinary bodies, so physics and navigation keep
+  ship the base takes and more. A ship gets the free slot nearest it, so ships that come side by side do
+  not cross each other's ways. Ships hold there as ordinary bodies, so physics and navigation keep
   them off the rock and off one another. A ship without a port takes one as one frees, in the order
   ships asked; it never takes a held one.
 - **The lane.** One ship glides at a base at a time: it holds the lane from the start of its glide in

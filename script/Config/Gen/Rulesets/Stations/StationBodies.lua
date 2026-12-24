@@ -171,6 +171,15 @@ return {
             reach = range(0.45, 0.85), tilt = range(0.2, 0.95), other = weighted({ { 1, 1 }, { -0.8, 2 }, { 0.3, 1 } }),
             ring = range(0.42, 0.72), berths = count(4, 7),
         },
+        -- Straight crystals with short points (`point` of their own width, `aside` off its middle) out of one `root`,
+        -- the longest upright, the others leaning from `upright` to `spread` (radians off it). Only on a rock
+        -- (`BaseHulls`).
+        Druse = {
+            top = range(0.85, 1.15), root = range(0.35, 0.5), girth = range(0.14, 0.2), point = range(0.8, 1.5),
+            aside = range(0.25, 0.5), crystals = count(6, 11), upright = range(0.3, 0.5), spread = range(0.95, 1.3),
+            first = range(0, 6.28),
+            quartersAt = range(0.48, 0.6), berths = count(2, 4),
+        },
         -- Petals round a heart over a long root: how far they reach, curl round and lift; a second ring `inner` to
         -- them and one `under`.
         Bloom = {
