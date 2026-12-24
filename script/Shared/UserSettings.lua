@@ -51,13 +51,22 @@ UserSettings.volumeQualities = {
 
 ---How much small debris an asteroid field shows round the camera, for the Asteroid Detail
 ---setting (`GameState.render.asteroidDetail` is an index into this list): a quality of
----Config.render.asteroidDebris.qualities, or none (AsteroidDebrisSystem).
+---Config.render.asteroidDebris.qualities, or none (AsteroidDebrisSystem). `ground` is how fine
+---the ground of every asteroid is drawn (0 to 1, include/asteroid_surface: how many sizes of stones,
+---and how small each layer gets on screen before it is left out).
 UserSettings.asteroidDetails = {
-    { name = "Off" },
-    { name = "Low",    quality = "Low" },
-    { name = "Medium", quality = "Medium" },
-    { name = "High",   quality = "High" },
+    { name = "Off",    ground = 0 },
+    { name = "Low",    quality = "Low",    ground = 0 },
+    { name = "Medium", quality = "Medium", ground = 0.6 },
+    { name = "High",   quality = "High",   ground = 1 },
 }
+
+---How fine asteroids' ground is drawn now (0 to 1), by the Asteroid Detail setting.
+---@return number
+function UserSettings.asteroidGround()
+    local entry = UserSettings.asteroidDetails[GameState.render.asteroidDetail] or UserSettings.asteroidDetails[1]
+    return entry.ground
+end
 
 ---The Display Mode setting's choices, as GameState.render.fullscreen and
 ---fullscreenExclusive.
@@ -95,6 +104,7 @@ local defaults = {
         bloom               = Config.render.postFx.bloom.enable,
         smoothing           = Config.render.postFx.fxaa.enable,
         filmGrain           = Config.render.postFx.film.enable,
+        localExposure       = Config.render.postFx.autoExposure.localExposure.enable,
         textureQuality      = Config.render.general.textureQuality,
         effectQuality       = Config.render.general.effectQuality,
         volumeQuality       = Config.render.general.volumeQuality,
@@ -235,11 +245,12 @@ function UserSettings.applyBrightness()
     Config.render.postFx.tonemap.exposure = baseExposure * 2 ^ ((brightness - 0.5) * 2)
 end
 
----Bloom, Smoothing (FXAA) and Film Grain on or off: the renderer checks them every frame.
+---Bloom, Smoothing (FXAA), Film Grain and Local Exposure on or off: the renderer checks them every frame.
 function UserSettings.applyPostFx()
     Config.render.postFx.bloom.enable = GameState.render.bloom
     Config.render.postFx.fxaa.enable = GameState.render.smoothing
     Config.render.postFx.film.enable = GameState.render.filmGrain ~= false
+    Config.render.postFx.autoExposure.localExposure.enable = GameState.render.localExposure ~= false
 end
 
 ---The Look setting (Config.render.looks) onto the post-processing and lighting configs; LTHEORY_LOOK, when
@@ -310,7 +321,8 @@ local groups = {
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "panini" }, { "render", "brightness" },
         { "render", "spaceHaze" }, { "render", "look" },
-        { "render", "bloom" }, { "render", "smoothing" }, { "render", "filmGrain" }, { "render", "textureQuality" },
+        { "render", "bloom" }, { "render", "smoothing" }, { "render", "filmGrain" }, { "render", "localExposure" },
+        { "render", "textureQuality" },
         { "render", "effectQuality" }, { "render", "volumeQuality" }, { "render", "asteroidDetail" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },
         { "render", "speedAberration" }, { "render", "speedVignette" },

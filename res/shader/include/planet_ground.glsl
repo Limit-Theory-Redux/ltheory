@@ -38,7 +38,7 @@ void groundLattice(PlanetPoint p, float freq, out vec3 cell, out vec3 place) {
 
 #ifdef PLANET_GROUND_VOLUME
 // With PLANET_GROUND_VOLUME defined the noise is read from its volume (gen/ground_noise, baked by
-// `PlanetTerrain`): the same noise, one filtered read in place of its lattice's eight corners. Each salt
+// `GroundNoise`): the same noise, one filtered read in place of its lattice's eight corners. Each salt
 // reads it from its own whole-cell offset; the read's level of detail follows the pixel's footprint. The shader
 // that defines it declares `uniform sampler3D groundVolume` in its #group 3 before including this (the
 // preprocessor records #group declarations whatever the #ifdefs say, so the declaration stays out of the #ifdef).
@@ -124,6 +124,8 @@ GroundLayers groundLayers(float h, float steep, float patchy, float rough, float
 struct PlanetGround {
   vec3 albedo;
   vec3 slope;
+  float bump;   // how far its detail stands over its mean there (metres)
+  float rough;  // its roughness length (metres), which snow has to bury
 };
 
 // The ground at `p` (direction `n0`), of height `h` (include/planet_height: 0.5 the sea's level), whose
@@ -170,6 +172,9 @@ PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float fo
   g.albedo = rock * rockColor + soil * soilColor + plants * plantColor + shore * sandColor;
   vec3 s = rock * rockSlope + soil * soilSlope + plants * plantSlope + shore * sandSlope;
   g.slope = s - n0 * dot(s, n0);
+  g.bump = rock * (0.77 * d0.x + 0.055 * abs(d1.x) + 0.008 * d2.x) + soil * (0.13 * d0.x + 0.027 * d1.x + 0.007 * d2.x)
+         + plants * (0.016 * d1.x + 0.02 * d3.x) + shore * 0.006 * d2.x;
+  g.rough = 0.04 * rock + 0.01 * soil + 0.03 * plants + 0.005 * shore;
   return g;
 }
 

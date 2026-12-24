@@ -40,7 +40,7 @@ somewhere else has the ship put at its start; in the showcase the autopilot flie
 |---|---|
 | `start` | New Game's loading, from the menu to the first frame of play |
 | `belt` | flies along an asteroid belt's band into a rubble pocket and through it (40 s) |
-| `cloud` | flies through the densest part of a nebula cloud, turning, so the fog fills the view (25 s) |
+| `cloud` | flies through the densest part of a dust cloud, turning, so the fog fills the view (25 s) |
 | `battle` | out of the clouds' fog, two fleets fight through a sphere 10 km across, each side scattered through its half, and the ship flies in from just outside it; from 5 s on a ship is blown up every half second, then at 25 s all those left at once (30 s) |
 | `crowd` | adds a few hundred ships round a station and flies in from 45 km, where ships wake as it comes (35 s) |
 | `jump` | from 100 km before the nearest gate, the autopilot flies through it into the next system |

@@ -13,6 +13,10 @@ local INTERVAL = 1
 --- sensor's own `pos` (metres from it) and `entity`, reading everything else
 --- through from the signature.
 ---
+--- Its target is an entity: the state's target is that entity's object while
+--- the sensor has one (a view of its signature), and none while it hasn't, so
+--- a target it hasn't heard stays its target and reads as no contact.
+---
 --- The sensor works the model out (the readings, the state moved on) once per
 --- interval, and at once when a pulse waits; where its objects are follows
 --- every update in between (see SensorSystem).
@@ -23,6 +27,8 @@ local SensorComponent = Subclass("SensorComponent", Component, function(self, di
     self.state = SensorModel.newState(SensorModel.copyDials(dials))
     ---@type table<SensorSignatureComponent, SensorObject>
     self.views = {}
+    ---@type Entity|nil
+    self.targetEntity = nil
     ---@type table<SensorObject, SensorResult>
     self.readings = {}
     self.pulseRequested = false
@@ -80,14 +86,38 @@ function SensorComponent:getViews()
     return self.views
 end
 
+--- The target's object, while the sensor has one.
 ---@return SensorObject|nil
 function SensorComponent:getTarget()
     return self.state.target
 end
 
+--- Targets one of the sensor's objects (and so its entity); nil lets go.
 ---@param target SensorObject|nil
 function SensorComponent:setTarget(target)
     self.state.target = target
+    self.targetEntity = target and target.entity or nil
+end
+
+--- The entity the sensor targets, heard or not.
+---@return Entity|nil
+function SensorComponent:getTargetEntity()
+    return self.targetEntity
+end
+
+--- Targets `entity`, heard or not: its object is the target once the sensor
+--- has one (SensorSystem). nil lets go.
+---@param entity Entity|nil
+function SensorComponent:setTargetEntity(entity)
+    if entity == self.targetEntity then return end -- entities are equal by id
+    self.targetEntity = entity
+    self.state.target = nil
+end
+
+--- Whether the sensor has a target, heard or not.
+---@return boolean
+function SensorComponent:hasTarget()
+    return self.targetEntity ~= nil or self.state.target ~= nil
 end
 
 ---@return boolean
@@ -179,6 +209,7 @@ function SensorComponent:reset()
     state.echoes, state.reads, state.progress, state.memory = {}, {}, {}, {}
     state.target, state.scanning, state.heat = nil, false, 0
     state.pulseAge, state.pulseHeardBy = math.huge, 0
+    self.targetEntity = nil
     self.pulseRequested = false
     self.untilRun, self.sinceRun = 0, 0
 end

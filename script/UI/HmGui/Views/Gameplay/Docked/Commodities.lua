@@ -805,6 +805,13 @@ local function drawOrderForm(ctx, row)
     formLine("Fills now", fills, e.quantity < chosen.quantity and C.Warn or C.Ink)
     formLine("Est. total", function() Style.money(e.value, 13, C.Ink) end)
     formLine(string.format("Market tax %s%%", tostring(e.taxPercent)), function() Style.money(e.tax, 13, C.Ink2) end)
+    if (e.standingPercent or 0) ~= 0 then
+        local up = e.standingPercent > 0
+        formLine(string.format("Standing %s %s%.1f %% (%s)", up and "markup" or "discount", up and "+" or "-",
+            math.abs(e.standingPercent), e.standing or ""), function()
+            Style.money(e.standingTax, 13, up and C.Warn or C.Ink2)
+        end)
+    end
     if e.fee > 0 then formLine("Contract fees", function() Style.money(e.fee, 13, C.Warn) end) end
     formLine("Account after", function()
         local after = PlayerManager:credits() + e.total

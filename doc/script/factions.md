@@ -66,10 +66,42 @@ The weapons engage by the factions' hostility: `FactionSystem` gives `WeaponComb
 `FactionManager:teamsHostile`, so allied and neutral factions' ships don't fire at each other, while a
 team that is no faction's is an enemy of every other team as before.
 
+## Self-defence
+
+A ship under fire defends itself, whatever the factions' relations (`SelfDefenceSystem`). It goes ship by
+ship: the teams (`teamsHostile`, `teamsEngage`) say nothing of it, and the rest of the ship's faction stays
+out of it until the attacker is an enemy or wanted (law.md).
+
+- **The grace is the law's.** The hits that are no assault (`toleranceHits` within `toleranceS`, by the
+  victim's realm) provoke no one. One more starts a fight. A marauder's ship forgives nothing.
+- **Who defends.** The armed ones among the ship itself, its wing, and the escorts of it or of the ship it
+  escorts. The ship the player flies is one of them, but its guns stay the player's: it takes no target
+  by itself.
+- **An unarmed ship runs** (a `Combat` order over its work, which goes on after) and calls for help: the
+  nearest `maxHelpers` patrols of its faction within `helpM`, that engage no one, defend it. It runs from
+  an enemy's fire as well. One on its way into a port keeps to it, a miner leaves its rock and sells what it has,
+  and a player's direct order stands.
+- **What a defender does.** `FactionManager:attackersOf(ship)` names whom it fights: the weapons take
+  the attacker as a target (`WeaponCombatSystem.setDefence`), `CombatAgentSystem` engages it, a carrier's
+  drones too. A raider only turns its guns on it. An armed ship on other work fires as it flies.
+- **No crime.** A defender's fire is none (`FactionManager:defends`, `LawSystem:isCrime`), sours no
+  factions and starts no second fight: a fight has one side that started it. The player's own return fire
+  counts as a defender's.
+- **Whoever hits the player gets no free pass.** An attacker the player's ships fire back at fires at them
+  in turn, until `calmS` after their last hit on it, even if strays started the fight. It began it, so its
+  fire stays a crime. Between other ships the attacker does not answer.
+- **The end.** `calmS` after the attacker's last hit on any of the defenders, or once it is `giveUpM` from
+  all of them. Fights are not saved.
+
+A station does not defend itself this way: an attack on one makes the attacker wanted.
+
+A hit costs a few table lookups; the fights are walked every `tickS`, and nothing is done per ship.
+`Factions/SelfDefenceTest` checks it in a Galaxy game.
+
 ## Threat and fighting jobs
 
 - `ThreatSystem` keeps a threat per station: it rises when a ship of the station's faction is hit
-  within `radius` of it or raided there, and halves every `halfLifeS`.
+  within `radius` of it or raided there, and halves every `halfLifeS`. A hit a shield stops counts too.
 - Security jobs are the contracts of security projects ([projects](projects.md), step 4): a station
   with a threat of `minThreat` or more opens a **Secure** project funded with `securityShare`, a
   quarter, of what it earns (`AccountManager:earningRate`) over `stationBudgetS`, so a station that

@@ -43,8 +43,21 @@ neighbours fit in one view and the zoom between them stays short. Every layer is
 the camera's eye (positions are subtracted in Lua's doubles), so a moon beside its planet holds still
 at the deepest zoom while the galaxy is a thousand light years across.
 
-The closest zoom follows what the view follows (`MapView:nearest`): just outside a body's hull (1.4
-of its radii) when it flies with one, else about a small ship's length from the focus. Flying the
+The map first opens centred on the player's ship; opened again, it shows what it did when it was closed.
+What the view looks at is `Modules/Map/MapFocus.lua`'s:
+a selected body or ship is followed from where the view is, without a jump, until a pan or another
+selection lets it go. The wheel closes on the selection and draws it to the middle, wherever the cursor
+is. A body, ship or mark gives way to another system pointed at in the galaxy, which the wheel then closes
+on. With nothing selected it closes on the mark under the cursor, else on the point under the cursor
+(on the active plane, the ecliptic or the galaxy's middle plane), which keep their place on the screen
+(`MapCamera:hold`), and zooming out keeps following. A galaxy system counts as the selection only while the
+galaxy shows. During a flight the wheel changes how close the flight ends, and the flight goes on. A
+selection that is gone (a ship destroyed or out of contact) is deselected at the next scan, and a selected
+search area moves as a scan narrows it.
+
+The closest zoom follows what the view follows or closes on (`MapView:nearest`): just outside a body's
+hull (1.4 of its radii), else, also in an ore field or a search area, about a small ship's length from the
+focus. A view that is closer already is not pushed out. Flying the
 view to a station or a ship stops at five of its radii, where its model fills about half the view;
 to a planet or moon at eight, or wide enough for what orbits it. A station's or a ship's glyph grows
 with it only to 24 pixels; over the rendered scene it fades out as the model grows past that.
@@ -82,7 +95,9 @@ hologram, and the scene fades in as the system does.
 ## Drawing
 
 Everything is drawn into the UI pass, additively (light over a dark field), so draw order does not
-matter and no depth buffer is needed. There is one mesh, a unit quad, drawn instanced
+matter and no depth buffer is needed. The rocks of belts and rings seen up close are the exception:
+their meshes are drawn into a layer of their own that has depth (`MapRenderer:drawRocks`, before the UI
+pass), which is then added like the rest. For all else there is one mesh, a unit quad, drawn instanced
 (`pass:drawInstancedIndices`): an instance's index picks its data from a data texture
 (`RGBA32F`, read with `texelFetch`).
 
@@ -100,6 +115,7 @@ matter and no depth buffer is needed. There is one mesh, a unit quad, drawn inst
 | drop lines | per body | `map/stalk` | from a body down to its system's plane |
 | orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines |
 | bodies | per body | `map/body` | stars with a corona, planets as hologram spheres (lit side, rim, latitude lines), stations and ships as glyphs |
+| rocks up close | per rock, at most 32 a frame | `map/rock`, then `map/rock_layer` | the rock's own mesh and turning (`AsteroidFieldSystem.rockShape`): lit from the star, a bright rim, level lines once it is large; the layer is made when rocks first come into view |
 
 A star, planet or moon is a sphere in perspective, not a disc: its quad is the screen's box round
 its outline, and the fragment shader casts the eye's ray at it. Off the view's axis a sphere's
@@ -214,7 +230,22 @@ The map scans its bodies again when the player's knowledge changes (`Knowledge.v
   field's middle and its extent as a dashed ring on its plane. Selected, the panel gives the ore,
   the rocks counted round it, how much of their ore is left and the extent; the autopilot flies to
   its middle. A field shows once located, like the bodies.
-- **Belts and rings** stay soft bands round their parents.
+- **Belts and rings** are soft bands round their parents, tilted as their rocks lie, and shown once
+  the planet they go round is known. Closing in on one brings its **single rocks** (`MapRocks`), the
+  large ones first and all of them close by. A rock can be hovered, selected, followed (F) and flown
+  to. Its panel names it and tells its radius, and its ore only while the player's prospecting marks
+  it. The wheel over a band closes on the band, and the view then goes along with it.
+  The rocks are drawn and picked from the field's data (`AsteroidBeltDataComponent`): the map makes no
+  entities, and those near the player's ship (`AsteroidFieldSystem`) do not depend on where the map
+  looks. Each frame looks at no more than `MapView.ROCKS_LOOKED` rocks, however many a field holds: of
+  its angular buckets only those in view, in each the largest first. Large enough on screen (from about
+  ten pixels in radius) a rock is no longer a mark but the mesh the game draws for it, as a hologram in
+  every view, turned as it is there (`MapView:addRockMesh`); over the rendered scene it gives way to the
+  scene's own as it grows. A rock is its field and its index
+  there, so it stays selected while it goes along with its planet, becomes an entity and stops being
+  one; a cleared rock is let go.
+- **Wrecks and drifting cargo** show as contacts, like ships: within contact range of the player's ship
+  (one at a signal's site only once the signal is located), with the other ships' layer.
 - **The player's own ships and stations** (`PlayerAssets`) are drawn in their own colour (`OWN`),
   named where there is room and shown wherever they are. Their panel adds what they do, their
   orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
@@ -268,8 +299,10 @@ weapons are on or it speeds up or slows down hard, and cools otherwise, as the m
 The map has three cameras (`Modules/Map/MapTactical.lua`), stepped through with X or picked with the
 2D / 3D / TAC buttons: 2D looks down with the heights flattened, 3D orbits freely, and Tactical is a
 strategy camera. Tactical holds its pitch (about 55 degrees in a system, steepening as it zooms out
-until it looks almost straight down at the galaxy), turns only round the vertical, rides the active
-plane's height in the player's system, and pans at the screen's edges while the window has the focus.
+until it looks almost straight down at the galaxy), turns only round the vertical, goes to the active
+plane's height in the player's system when the plane moves or the view is panned, unless it follows
+something (as it does when the map first opens and after a click on a body or ship) or closes on it, which
+keeps its own height, and pans at the screen's edges while the window has the focus.
 
 In Command, in the player's system, orders and the cursor work on an active plane: a height above or
 below the system's plane. Shift + wheel steps it by a round tenth of what the view spans (with Ctrl,
@@ -315,10 +348,11 @@ again when the map scans its bodies, not every frame.
 | M | open and close the map (the game menu's Map tab) |
 | I, K, Y, L | the game menu's Ship, Command, Missions and Codex tabs |
 | Q / E, or the tab bar | the game menu's previous and next tab |
-| scroll | zoom, towards the focus (down to just outside the body the view follows) |
+| scroll | zoom, towards the selection; with nothing selected, or another system pointed at in the galaxy, towards what is under the cursor |
 | right drag | turn and tilt |
-| middle drag, WASD | pan |
-| left click | select; double click flies to it (into the system if it is the player's) |
+| middle drag, WASD | pan (the view no longer follows the selection) |
+| F | fly to the selection, else to what is under the cursor, else to your ship |
+| left click | select, and follow it from where the view is; double click flies to it (into the system if it is the player's) |
 | 1–8, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
@@ -332,6 +366,9 @@ again when the map scans its bodies, not every frame.
 | the Assets button | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
 | N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md) |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
+
+To a belt's or ring's rock, or a wreck, the autopilot flies to a point beside it
+(`AutoPilotSystem:engagePlace`, doc/script/nav/navigation.md).
 
 The flight strip (bottom right) shows the autopilot's target, or Off, with a button that cancels it,
 and the travel drive's state with a button that engages or stops it. The autopilot's route draws
@@ -353,6 +390,15 @@ and 1 for a system with stations and ships), the years of history to run first
 `Testbeds/PlayerAssets` buys the player a hauler, a miner and a fighter, gives them orders and checks
 the assets HUD, the Assets panel, the own ships and ore fields on the map, the orders menu and the
 layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
+
+`Map/MapFocusTest` works the map with a mouse and keys of its own: a mark and a point under the cursor
+stay there through the wheel's steps in the three cameras, the wheel closes on a selection, the view goes
+along with a selected ship, and F and the map's opening centre the player's ship.
+
+`Map/MapAsteroidsTest` closes in on a ring and on a belt of 100,000 rocks, checks how many rocks the map
+looks at and that a large one is drawn as the game's own mesh of it, selects single ones and flies the
+ship to them with the autopilot while the planet moves:
+one far from the ship, one near it, one mined empty, one cleared on the way; and to a wreck.
 
 `Map/RealmsMapTest` opens the map in the Realms mode in a Galaxy game with its history, in a system
 with planets governed apart, and checks the realms' legend, filters, rings and panels, and the

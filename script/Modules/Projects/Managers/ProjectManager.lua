@@ -110,6 +110,9 @@ function ProjectManager:pay(project, payee, amount, category)
     end
     data.escrow, data.spent = data.escrow - amount, data.spent + amount
     paid(self, project, payee, amount, category)
+    -- Work the player is paid for raises their standing with the issuer's realm.
+    local Reputation = require("Modules.Factions.Managers.Reputation")
+    if Reputation:isPlayers(payee) then Reputation:credit(Registry:alive(data.ownerId), amount) end
     return amount
 end
 
@@ -125,7 +128,10 @@ function ProjectManager:payContract(project, payee, amount, category, payer)
     local data = project and self:dataOf(project)
     if data and data:isOpen() then return self:pay(project, payee, amount, category) end
     local note = project and { project = project.id } or nil
-    return payer and AccountManager:payUpTo(payer, payee, amount, category, note) or 0
+    local given = payer and AccountManager:payUpTo(payer, payee, amount, category, note) or 0
+    local Reputation = require("Modules.Factions.Managers.Reputation")
+    if given > 0 and Reputation:isPlayers(payee) then Reputation:credit(payer, given) end
+    return given
 end
 
 ---Moves up to `amount` more from the owner's account into a project's escrow (a standing project

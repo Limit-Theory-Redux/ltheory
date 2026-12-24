@@ -11,6 +11,7 @@
      latticeValue(cell, salt)       0..1, one value per cell
      valueNoise3(base, q, salt)     0..1, smooth between the cells
      smoothValueNoise3(base, q, salt)  0..1, smoother still (quintic: no grid shows)
+     valueNoise1(x, row, salt)      0..1, smooth along a line, a line for each `row`
 ----------------------------------------------------------------------------- */
 
 // One integer hash of the cell's combined key.
@@ -31,6 +32,13 @@ float latticeBlend(ivec3 c, vec3 f, uint salt) {
     float d = mix(latticeValue(c + ivec3(0, 0, 1), salt),  latticeValue(c + ivec3(1, 0, 1), salt), f.x);
     float e = mix(latticeValue(c + ivec3(0, 1, 1), salt),  latticeValue(c + ivec3(1, 1, 1), salt), f.x);
     return mix(mix(a, b, f.y), mix(d, e, f.y), f.z);
+}
+
+float valueNoise1(float x, int row, uint salt) {
+    float fl = floor(x);
+    float f = x - fl;
+    ivec3 c = ivec3(int(fl), row, 0);
+    return mix(latticeValue(c, salt), latticeValue(c + ivec3(1, 0, 0), salt), f * f * (3.0 - 2.0 * f));
 }
 
 float valueNoise3(ivec3 base, vec3 q, uint salt) {

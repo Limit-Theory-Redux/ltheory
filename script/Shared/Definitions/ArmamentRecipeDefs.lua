@@ -145,6 +145,17 @@ local function proceduralOf(options)
     return list
 end
 
+---How mount discovery takes the sockets of a hull a generator built (`HullGenerators`). Its pairs mirror about the
+---hull's own plane, x = 0: a part on one side alone moves its box's middle off it. Its sockets carry their sides and
+---zones, so they are not judged again by its box, which wide wings stretch. Its vertices are floats and its faces
+---bent, so they get a little slack.
+---@param minNormalDot number
+---@return table
+local function builtHull(minNormalDot)
+    return { mirrorX = 0, enforceZoneSide = false, minNormalDot = minNormalDot, requireStructuralSockets = true,
+        mirrorTolerance = 0.003, socketTolerance = 0.003 }
+end
+
 ---Medium guns (by its style's doctrine, rolled from the design's seed: every ship of a design gets the
 ---same) and the banks they fire from: on the hardpoints of a styled hull (`HullStyleDefs`: its sockets
 ---name the mounts), else a mirrored pair found on the top of the fore hull.
@@ -171,8 +182,7 @@ function ArmamentRecipes.Fighter(seed, config)
         seed = seed,
         ship = { shipType = Enums.ShipType.Fighter, config = config },
         mountDiscovery = styled and {
-            -- A generated hull's float vertices and bent faces: a little slack for its sockets.
-            options = { minNormalDot = 0.2, requireStructuralSockets = true, mirrorTolerance = 0.003, socketTolerance = 0.003 },
+            options = builtHull(0.2),
         } or {
             specifications = { mount(Weapon.MountSide.Port), mount(Weapon.MountSide.Starboard) },
             options = { minNormalDot = 0.2 },
@@ -224,7 +234,7 @@ function ArmamentRecipes.Bomber(seed, config)
         seed = seed,
         ship = { shipType = Enums.ShipType.Fighter, config = config },
         mountDiscovery = styled and {
-            options = { minNormalDot = 0.2, requireStructuralSockets = true, mirrorTolerance = 0.003, socketTolerance = 0.003 },
+            options = builtHull(0.2),
         } or {
             specifications = { mount(Weapon.MountSide.Port), mount(Weapon.MountSide.Starboard) },
             options = { minNormalDot = 0.2 },
@@ -273,8 +283,8 @@ function ArmamentRecipes.Frigate(seed, config)
         seed = seed,
         ship = { shipType = Enums.ShipType.Capital, config = generationConfig },
         mountDiscovery = {
-            options = { minNormalDot = 0.35, mirrorTolerance = config.generation and 0.003 or 0.0001,
-                socketTolerance = config.generation and 0.003 or nil, requireStructuralSockets = true },
+            options = config.generation and builtHull(0.35)
+                or { minNormalDot = 0.35, mirrorTolerance = 0.0001, requireStructuralSockets = true },
         },
         proceduralWeapons = proceduralOf({ decks.pointDefense, decks.heavy, decks.line }),
         loadoutPolicy = {
@@ -339,7 +349,7 @@ function ArmamentRecipes.Station(seed, config)
             -- view out 0.4 of its hull's radius, or its hull within 0.1 straight off it, from 0.04
             -- off its deck at the least.
             options = { mirrorX = 0, enforceZoneSide = false, minNormalDot = 0.35, requireStructuralSockets = true,
-                mirrorTolerance = 0.003, socketTolerance = 0.003,
+                skipUnfit = true, mirrorTolerance = 0.003, socketTolerance = 0.003,
                 minimumFootprintRadius = share and STATION_FOOTPRINT * share,
                 minimumForwardClearance = share and STATION_CLEARANCE * share,
                 walledIn = { reach = 0.4, least = 1 / 3, over = 0.1, lift = 0.04 } },
@@ -388,7 +398,7 @@ function ArmamentRecipes.Drone(seed, config)
         seed = seed,
         ship = { shipType = Enums.ShipType.Fighter, config = config },
         mountDiscovery = {
-            options = { minNormalDot = 0.2, requireStructuralSockets = true, mirrorTolerance = 0.003, socketTolerance = 0.003 },
+            options = builtHull(0.2),
         },
         proceduralWeapons = proceduralOf({ gun }),
         loadoutPolicy = {

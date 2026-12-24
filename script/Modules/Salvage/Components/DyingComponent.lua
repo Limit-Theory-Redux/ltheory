@@ -11,6 +11,7 @@ local SimClock = require("Shared.Helpers.SimClock")
 ---@field secondaries integer Secondary explosions still to go off
 ---@field breaksUp boolean Whether it breaks into a debris field at the blast (else its hull stays, burnt)
 ---@field seed integer
+---@field pieces FrameTask|nil What cuts the pieces it breaks into: its final blast waits for them a while
 ---@field blasted boolean Whether the final blast has come
 ---@field total integer Secondary explosions it had in all (how far along its death is)
 ---@field sites table[]|nil Where its explosions and fires break out, a station's: points on its hull

@@ -14,6 +14,7 @@ local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
+local TextField = require("UI.HmGui.Views.Gameplay.Docked.TextField")
 local Commodities = require("UI.HmGui.Views.Gameplay.Docked.Commodities")
 local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
 local CargoHold = require("UI.HmGui.Views.Gameplay.Docked.CargoHold")
@@ -135,12 +136,21 @@ function DockedScreen.update(station)
     if not station then return end
     visit.creditsAtDock = PlayerManager:credits()
     Cache.clear()
+    TextField.reset()
     message = nil
     ctx.station, ctx.stationName = station, nameOf(station)
     local faction = FactionManager:factionOf(station)
     local data = faction and faction:get(Factions.Faction)
     ownerName = data and data:getName() or "Independent"
     Commodities.resetVisit()
+    -- The realm hails a player who owes it a fine.
+    local LawSystem = require("Modules.Factions.Systems.LawSystem")
+    for _, due in ipairs(LawSystem:duesAt(station)) do
+        if due.factor == 1 then
+            DockedScreen.notify(string.format("%s hails you: you owe it %s cr. Settle on the Factions screen, or it "
+                .. "becomes a bounty.", due.name, Style.thousands(due.credits)))
+        end
+    end
 end
 
 -- The scale the frame was drawn at last frame, and the `wanted` scale it was found for.
@@ -459,6 +469,7 @@ function DockedScreen.draw()
         end
     end
     if newsOpen then drawNews() end
+    TextField.endFrame()
     Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()

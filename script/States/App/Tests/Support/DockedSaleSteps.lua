@@ -1,9 +1,10 @@
--- The last steps of the docked screens testbed (`Testbeds/DockedScreens.lua`, whose methods these become):
--- the test's two ships are ordered in to the shipyard with the Sell tab's own button and sold, at their
--- hull and parts less damage and wear, and never while a ship is away, its cargo doesn't fit the player's
--- hold or the yard can't pay, nor for more than its usual worth when the player drove a price up: the
--- hauler checked to the credit (the credits, the ledger, the fleet, its cargo, its crew and the yard's
--- stock follow), the fighter with Sell and Confirm. The one picked keeps its port from the traders.
+-- The steps of the docked screens testbed before it undocks (`Testbeds/DockedScreens.lua`, whose
+-- methods these become): the test's two ships are ordered in to the shipyard with the Sell tab's own
+-- button and sold, at their hull and parts less damage and wear, and never while a ship is away, its
+-- cargo doesn't fit the player's hold or the yard can't pay, nor for more than its usual worth when the
+-- player drove a price up: the hauler checked to the credit (the credits, the ledger, the fleet, its
+-- cargo, its crew and the yard's stock follow), the fighter with Sell and Confirm. The one picked keeps
+-- its port from the traders.
 
 local Registry            = require('Core.ECS.Registry')
 local Economy             = require('Modules.Economy.Components')
@@ -214,7 +215,7 @@ local ASK = {
         self:checkFits("empty Shipyard sell")
         if SHOTS then self.shotPending = "Shipyard sell none" end
     end,
-    [92] = function(self) self:finishTest() end,
+    [92] = function(self) self:undockOnCourse() end,
 }
 
 ---Runs what a step does at each frame since its ship docked at the yard.
@@ -245,9 +246,9 @@ end
 function DockedSaleSteps:sellOne()
     if self.stepFrames == 10 then
         self:check(PlayerShipSales.isCalledTo(self.yard, self.hauler), "the Shipyard orders a ship in to dock")
-        local told = 0
+        local told, name = 0, rowOf(self.hauler).name
         for _, text in ipairs(self.told) do
-            if text:find("^Hauler.*docking at") then told = told + 1 end
+            if text:find(name, 1, true) == 1 and text:find("docking at", 1, true) then told = told + 1 end
         end
         self:check(told == 1, "the top strip tells the player of the order, once")
         if SHOTS then self.shotPending = "Shipyard sell ordered" end

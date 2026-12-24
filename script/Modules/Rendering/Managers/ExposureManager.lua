@@ -18,18 +18,26 @@ local RESET_GAP = 0.5
 local RESET_FRAMES = 3
 -- Most seconds one frame adapts by: after a hitch the exposure moves by a step, not a jump
 local MAX_STEP = 0.25
+-- How fast the hold on the brightening (`holdBrightening`) follows what is asked for: the share of the way a second
+local HOLD_RATE = 4
 -- LTHEORY_EXPOSURE_LOG=<seconds>: log the meter's state that often (a readback, a few frames late)
 local LOG_EVERY = tonumber(os.getenv('LTHEORY_EXPOSURE_LOG') or '')
 -- LTHEORY_EXPOSURE_AB=<frames>: its cost, measured: on and off by turns that many frames each, the GPU's
 -- frame time of each logged (the first frames of a turn left out: the stats come a few frames late)
 local AB_FRAMES = tonumber(os.getenv('LTHEORY_EXPOSURE_AB') or '')
 local AB_SKIP = 10
+-- LTHEORY_EXPOSURE_AB_LOCAL=1: the A/B turns only the local exposure on and off, the auto exposure staying on
+local AB_LOCAL = os.getenv('LTHEORY_EXPOSURE_AB_LOCAL') == '1'
+-- LTHEORY_LOCAL_EXPOSURE=0|1: the local exposure off or on whatever the config says (for A/B captures)
+local LOCAL_ENV = os.getenv('LTHEORY_LOCAL_EXPOSURE')
 
 ---Auto exposure: the scene's luminance metered on the GPU into a log2 histogram, the exposure adapted
 ---toward what it asks for over time, as an eye adapts (Config.render.postFx.autoExposure,
----include/exposure.glsl). Four small passes a frame, nothing read back to the CPU: the scene's
+---include/exposure.glsl). Five small passes a frame, nothing read back to the CPU: the scene's
 ---composite (ui/composite) reads the adapted state, a texel, and exposes the scene with it before the
----post-processing and the HUD.
+---post-processing and the HUD. A sixth makes the local exposure (filter/exposure_local, its config's
+---`localExposure`): per cell of the meter's grid, how far the surfaces and the backdrop there are exposed
+---off the frame's exposure, so a bright sky and dark ground under it both read.
 ---
 ---A scene sets its bias with `setCompensation` (EV, kept until changed).
 ---@class ExposureManager
@@ -37,6 +45,12 @@ local AB_SKIP = 10
 local ExposureManager = Class("ExposureManager", function(self)
     self.compensation = 0
     self.resetPending = true
+    self.hold, self.holdWanted = 0, 0
+    -- How large a planet's ground is in this frame's view (`groundInView`; 0: none), and whether its white ground
+    -- is metered
+    self.ground, self.whiteMetered = 0, false
+    -- That size for the view `update` meters
+    self.groundMetered = 0
     self.logClock = 0
     ---@type table|nil the last state read back (`getState`)
     self.state = nil
@@ -45,7 +59,7 @@ end)
 ---Whether the exposure adapts: the config's switch, LTHEORY_AUTO_EXPOSURE, and off in captures.
 ---@return boolean
 function ExposureManager:isEnabled()
-    if self.abOff then return false end
+    if self.abOff and not AB_LOCAL then return false end
     if ENV == '0' then return false end
     if ENV == '1' then return true end
     if CAPTURE then return false end
@@ -57,6 +71,14 @@ end
 ---@param ev number
 function ExposureManager:setCompensation(ev)
     self.compensation = ev or 0
+end
+
+---Holds the exposure back from brightening the view, by `share` (0..1; 1: never over the tonemap's own): a
+---body that glows dimly fills it and should look dim, where the meter would bring it to any light's level.
+---The largest share asked for since the last frame counts, eased in, and out again once none is asked for.
+---@param share number
+function ExposureManager:holdBrightening(share)
+    self.holdWanted = math.max(self.holdWanted, share)
 end
 
 ---@return number
@@ -103,13 +125,17 @@ function ExposureManager:targets(w, h)
     if t and t.gx == gx and t.gy == gy and t.bands == bands then return t end
     t = { gx = gx, gy = gy, bands = bands, flip = 1 }
     t.meter = dataTex(gx, gy, TexFormat.RGBA32F)
+    t.white = dataTex(gx, gy, TexFormat.R32F)
     t.histogram = dataTex(BINS + 1, bands, TexFormat.RGBA32F)
     t.reduced = dataTex(BINS + 1, 1, TexFormat.RGBA32F)
     t.states = { dataTex(2, 1, TexFormat.RGBA32F), dataTex(2, 1, TexFormat.RGBA32F) }
+    t.locals = { dataTex(gx, gy, TexFormat.RGBA32F), dataTex(gx, gy, TexFormat.RGBA32F) }
     t.meterDesc = passDesc('Exposure.meter', t.meter)
+    t.whiteDesc = passDesc('Exposure.white', t.white)
     t.histogramDesc = passDesc('Exposure.histogram', t.histogram)
     t.reduceDesc = passDesc('Exposure.reduce', t.reduced)
     t.stateDesc = { passDesc('Exposure.adapt', t.states[1]), passDesc('Exposure.adapt', t.states[2]) }
+    t.localDesc = { passDesc('Exposure.local', t.locals[1]), passDesc('Exposure.local', t.locals[2]) }
     self.tex = t
     -- The state starts over with the new textures
     self.resetPending = true
@@ -123,19 +149,78 @@ function ExposureManager:neutralView()
     return self.neutral:view()
 end
 
----Meters the scene and adapts the exposure (see the class); returns the state the composite reads.
+---The local exposure a composite reads with it off: one cell, 0 EV, no weight.
+---@return TexView
+function ExposureManager:neutralLocalView()
+    if not self.neutralLocal then self.neutralLocal = dataTex(1, 1, TexFormat.RGBA32F) end
+    return self.neutralLocal:view()
+end
+
+---Whether the local exposure runs (with the auto exposure): its config's switch, LTHEORY_LOCAL_EXPOSURE.
+---@return boolean
+function ExposureManager:isLocalEnabled()
+    if self.abOff and AB_LOCAL then return false end
+    if LOCAL_ENV == '0' then return false end
+    if LOCAL_ENV == '1' then return true end
+    local cfg = Config.render.postFx.autoExposure.localExposure
+    return cfg ~= nil and cfg.enable == true
+end
+
+---Tells of a planet's ground in this frame's view, large enough to matter: without, no white ground is looked for.
+---A view is brightened by the config's `spaceEvMax` at most, unless a planet fills it (`groundLo`..`groundHi`).
+---@param radius? number its disc's radius in heights of the view (all of it when left out)
+function ExposureManager:groundInView(radius)
+    self.ground = math.max(self.ground, radius or math.huge)
+end
+
+---The most EV the view `update` meters is brightened by.
+---@return number
+function ExposureManager:liftMax()
+    local cfg = Config.render.postFx.autoExposure
+    local t = Math.Clamp((self.groundMetered - cfg.groundLo) / (cfg.groundHi - cfg.groundLo), 0, 1)
+    -- (past the clamps by the margin the adapted level has)
+    return Math.Lerp(cfg.spaceEvMax, math.max(cfg.evMax, cfg.nightHi) + 1, t)
+end
+
+---Meters how much of the view is white ground, for this frame's `update`: called while the G-buffer still holds the
+---surfaces (before the lighting's composite). A frame without ground in view (`groundInView`) has none and draws
+---nothing here.
+---@param normalMat TexView the G-buffer's normals and materials
+---@param w number the scene's width (pixels)
+---@param h number its height
+function ExposureManager:meterWhite(normalMat, w, h)
+    local ground = self.ground
+    self.ground, self.groundMetered = 0, ground
+    if ground == 0 or not self:isEnabled() then return end
+    local t = self:targets(w, h)
+    local pass = Renderer:beginPass(t.whiteDesc)
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/exposure_white')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(normalMat, Samplers.Point)
+    local p = pass:alloc(shader:blockType('Params'))
+    p.grid.x, p.grid.y = t.gx, t.gy
+    pass:drawFullscreen()
+    pass:finish()
+    self.whiteMetered = true
+end
+
+---Meters the scene and adapts the exposure (see the class); returns the state and the local exposure the
+---composite reads.
 ---@param scene TexView the scene's HDR colour, before any exposure
 ---@param depth TexView its linear depth (0 where nothing was drawn: the backdrop)
 ---@param w number the scene's width (pixels)
 ---@param h number its height
 ---@param dt number seconds since the last frame
----@return TexView
+---@return TexView state
+---@return TexView localExposure
 function ExposureManager:update(scene, depth, w, h, dt)
     if AB_FRAMES then self:abTick() end
     if not self:isEnabled() then
-        self.resetPending = true
-        return self:neutralView()
+        self.resetPending, self.holdWanted = true, 0
+        return self:neutralView(), self:neutralLocalView()
     end
+    local lcfg = Config.render.postFx.autoExposure.localExposure
+    local localOn = self:isLocalEnabled()
     local cfg = Config.render.postFx.autoExposure
     local t = self:targets(w, h)
     -- A gap in the scene's frames (a loading screen, a menu without the scene) is a cut
@@ -161,9 +246,10 @@ function ExposureManager:update(scene, depth, w, h, dt)
         local pass = Renderer:beginPass(t.histogramDesc)
         local shader = Cache.Shader('fullscreen_ndc', 'filter/exposure_histogram')
         pass:setPipeline(Pipelines.get(shader, FullscreenState))
-        pass:setInputs(t.meter:view(), Samplers.Point)
+        pass:setInputs(t.meter:view(), Samplers.Point, t.white:view(), Samplers.Point)
         local p = pass:alloc(shader:blockType('Params'))
         p.grid.x, p.grid.y = t.gx, t.gy
+        p.whiteOn = self.whiteMetered and 1 or 0
         p.rowsPerBand = t.gy / t.bands
         pass:drawFullscreen()
         pass:finish()
@@ -179,6 +265,11 @@ function ExposureManager:update(scene, depth, w, h, dt)
         pass:drawFullscreen()
         pass:finish()
     end
+
+    -- (at once after a cut, as the exposure)
+    local follow = self.resetPending and 1 or math.min(math.max(dt or 0, 0) * HOLD_RATE, 1)
+    self.hold = self.hold + (self.holdWanted - self.hold) * follow
+    self.holdWanted = 0
 
     local prev, nextIndex = t.states[t.flip], 3 - t.flip
     do
@@ -196,18 +287,48 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.highlightShare, p.headroom = cfg.highlightShare, cfg.headroom
         p.darkAdaptation = cfg.darkAdaptation
         p.coverageLo, p.coverageHi = cfg.coverageLo, cfg.coverageHi
-        p.evMin, p.evMax = cfg.evMin, cfg.evMax
+        p.evMin, p.evMax = cfg.evMin, cfg.evMax * (1 - self.hold)
         p.compensation = self.compensation
         p.tauBright, p.tauDark = cfg.tauBright, cfg.tauDark
         p.nightLo, p.nightHi = cfg.nightLo, cfg.nightHi
+        p.localKnee = cfg.headroom
+        p.localHighlightContrast = localOn and lcfg.highlightContrast or 1
+        p.localMaxDrop = localOn and lcfg.maxDrop or 0
+        p.luminanceLog2 = math.log(cfg.luminance) / math.log(2)
+        p.photopicLog2 = math.log(cfg.photopicLuminance) / math.log(2)
+        p.dimLog2 = math.log(cfg.dimLuminance) / math.log(2)
+        p.whiteLift, p.whiteHeadroom = cfg.whiteLift, cfg.whiteHeadroom
+        p.liftMax = self:liftMax()
         pass:drawFullscreen()
         pass:finish()
     end
+
+    local localView = self:neutralLocalView()
+    if localOn then
+        local pass = Renderer:beginPass(t.localDesc[nextIndex])
+        local shader = Cache.Shader('fullscreen_ndc', 'filter/exposure_local')
+        pass:setPipeline(Pipelines.get(shader, FullscreenState))
+        pass:setInputs(t.meter:view(), Samplers.Point, t.states[nextIndex]:view(), Samplers.Point,
+            t.locals[t.flip]:view(), Samplers.Point)
+        local p = pass:alloc(shader:blockType('Params'))
+        p.dt = math.min(math.max(dt or 0, 0), MAX_STEP)
+        p.reset = (self.resetPending or not self.localWasOn) and 1 or 0
+        p.knee = cfg.headroom
+        p.highlightContrast, p.shadowContrast = lcfg.highlightContrast, lcfg.shadowContrast
+        p.maxDrop, p.maxLift = lcfg.maxDrop, lcfg.maxLift
+        p.tau = lcfg.tau
+        p.coverageLo, p.coverageHi = cfg.coverageLo, cfg.coverageHi
+        pass:drawFullscreen()
+        pass:finish()
+        localView = t.locals[nextIndex]:view()
+    end
+    self.localWasOn = localOn
     t.flip = nextIndex
+    self.whiteMetered, self.groundMetered = false, 0
     self.resetPending = false
 
     if LOG_EVERY then self:logState(t.states[nextIndex], dt) end
-    return t.states[nextIndex]:view()
+    return t.states[nextIndex]:view(), localView
 end
 
 ---LTHEORY_EXPOSURE_AB: turns the exposure on and off by turns and logs the GPU's frame time of each.
@@ -222,7 +343,8 @@ function ExposureManager:abTick()
         if self.abOff then ab.off, ab.offN = ab.off + us, ab.offN + 1 else ab.on, ab.onN = ab.on + us, ab.onN + 1 end
     end
     if inTurn == 0 and turn > 0 and turn % 2 == 0 and ab.onN > 0 and ab.offN > 0 then
-        Log.Info("[Exposure] A/B after %d turns: gpu on %.3f ms, off %.3f ms, cost %.3f ms", turn,
+        Log.Info("[Exposure] A/B%s after %d turns: gpu on %.3f ms, off %.3f ms, cost %.3f ms",
+            AB_LOCAL and " (local)" or "", turn,
             ab.on / ab.onN / 1000, ab.off / ab.offN / 1000, (ab.on / ab.onN - ab.off / ab.offN) / 1000)
     end
     self.abOff = turn % 2 == 1
