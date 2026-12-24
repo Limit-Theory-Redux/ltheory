@@ -27,7 +27,7 @@ function Loader.defineType()
         InstantTime = {
             Now           = function()
                 local _instance = libphx.InstantTime_Now()
-                return Core.ManagedObject(_instance, libphx.InstantTime_Free)
+                return (Core.ManagedObject(_instance, libphx.InstantTime_Free))
             end,
         }
 

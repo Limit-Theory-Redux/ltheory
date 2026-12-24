@@ -24,7 +24,8 @@
    drawUser[3]  x its first heat (K), y its dust (0..1), z how far it breaks into fingers (0..1),
                 w how opaque it starts
    drawUser[4]  rgb the colour its gas shines in as it clears, w how strongly
-   drawUser[5]  xyz the way it is thrown (unit), w how much of it goes that way (0 all round, 1 a jet)
+   drawUser[5]  xyz the way it is thrown (unit), w how much of it goes that way (0 all round, 1 a jet,
+                SPLASH: out along the surface it struck, all round that way)
    drawUser[6]  its solid pieces: x the largest one's half width, y how fast they cool, z the seconds
                 the eye sees at once (how long their streaks are); w the brightness of it all
 ----------------------------------------------------------------------------- */
@@ -53,6 +54,7 @@
 // The cloud's reach when it is let go and when its life ends, in sizes.
 const float FIRST_REACH = 0.12;
 const float LAST_REACH = 2.6;
+const float SPLASH = 2.0;
 // The fastest gas, in reaches (the fingers' tips).
 const float FASTEST = 1.25;
 

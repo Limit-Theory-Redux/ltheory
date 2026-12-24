@@ -30,7 +30,7 @@ function Loader.defineType()
         RenderPassDesc = {
             Create          = function(label)
                 local _instance = libphx.RenderPassDesc_Create(label)
-                return Core.ManagedObject(_instance, libphx.RenderPassDesc_Free)
+                return (Core.ManagedObject(_instance, libphx.RenderPassDesc_Free))
             end,
         }
 

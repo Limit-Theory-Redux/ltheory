@@ -37,8 +37,9 @@ Gas gasAt(vec3 q, float r, vec3 dir, float lod, float close, float tear) {
   vec4 ways = volume(dir * 0.9 + place, 0.0);
   float speed = clamp(0.92 + 2.6 * (ways.r - 0.51), 0.5, 1.0);
   float along = dot(dir, seedTurn(throwWay));
-  float cone = smoothstep(0.35, 0.97, along);
-  speed *= mix(1.0, 0.16 + 0.84 * cone, throwShare);
+  float cone = throwShare >= SPLASH ? smoothstep(-0.05, 0.12, along) * (1.0 - smoothstep(0.35, 0.8, along))
+                                    : smoothstep(0.35, 0.97, along);
+  speed *= mix(1.0, 0.16 + 0.84 * cone, min(throwShare, 1.0));
 
   // Lumps drawn out into fingers along the way they fly (`stretch`: the middle flies no way), finer
   // ones inside them.

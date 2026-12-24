@@ -338,9 +338,10 @@ What a captain's run takes on average (`expectedRate`) is the laser's best (`sus
 less the refills) times the share of it that flown runs have taken so far (`observedShare`). The planner
 counts on it for each ship's own laser, and ships far from the camera mine at it.
 
-`MiningEffectsSystem` shows it: the laser flickers; sparks flash at the spot; chips of ore break off
-it and drift into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined
-out, grows back as it regrows, and tumbles slowly.
+`MiningEffectsSystem` shows it: the laser flickers; glowing drops of melt, chips of stone and a thin
+plume of vapour and dust stream out of the spot (`RockSpray`); chips of ore break off it and drift
+into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined out, grows back
+as it regrows, and tumbles slowly.
 
 `Testbeds/Mining` is a light scene to watch it in: an ore field, a refinery and three miners, no
 player ship, the orbit camera on the miner that starts mining first (Left and Right pick another).

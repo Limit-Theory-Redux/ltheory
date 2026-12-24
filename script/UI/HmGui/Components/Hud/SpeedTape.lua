@@ -291,7 +291,7 @@ local function new(_, args)
         if not input or opacity <= 0 or not self.state.visible() then
             return
         end
-        local function faded(c, a) return Color(c.r, c.g, c.b, c.a * a * opacity) end
+        local function faded(c, a) return (Color(c.r, c.g, c.b, c.a * a * opacity)) end
 
         local scale = self.state.scale()
         local style = currentStyle()
