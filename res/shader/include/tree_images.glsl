@@ -15,10 +15,10 @@
 
 const int kTreeViews = 8;
 const int kTreeFrame = 128;     // a view's side (texels)
-const int kSpraySide = 256;     // a spray's
+const int kSpraySide = 512;     // a spray's
 const int kSprayRow = 2048;     // the first row of the sprays
 const float kTreeFill = 0.92;   // how much of a view the ball fills
-const float kTreeAtlasX = 4096.0, kTreeAtlasY = 2304.0;
+const float kTreeAtlasX = 4096.0, kTreeAtlasY = 2560.0;
 
 // The direction `d` (toward the viewer) as a place over the views (0..kTreeViews - 1), one from beneath as from level.
 vec2 treeViewAt(vec3 d) {

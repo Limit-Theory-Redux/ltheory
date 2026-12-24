@@ -12,7 +12,7 @@ local TreeImages  = require('Modules.CelestialObjects.TreeImages')
 local TreeImagesTest = Subclass('TreeImagesTest', Application)
 
 -- As include/tree_images.
-local VIEWS, FRAME, SPRAY, SPRAY_ROW = 8, 128, 256, 2048
+local VIEWS, FRAME, SPRAY, SPRAY_ROW = 8, 128, 512, 2048
 -- The share of a view a tree covers: a slim one's least, the fullest one's most.
 local LEAST, MOST = 0.03, 0.75
 

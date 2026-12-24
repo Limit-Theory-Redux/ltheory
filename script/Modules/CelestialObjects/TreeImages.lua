@@ -15,16 +15,17 @@ local TreeImages = {}
 
 -- As include/tree_images has them: the views a side, a view's side and a spray's (texels), the sprays' first row; and
 -- how many samples a side a texel is gathered from (gen/tree_resolve).
-local VIEWS, FRAME, SPRAY, SPRAY_ROW = 8, 128, 256, 2048
+local VIEWS, FRAME, SPRAY, SPRAY_ROW = 8, 128, 512, 2048
 local WIDTH, HEIGHT = 4096, SPRAY_ROW + SPRAY
 local OVER = 4
 -- The pictures of sprays (`TreeGrowth`'s `leaf`, then each as a whole bough's), and the quads a view is drawn with:
 -- all a tree has.
 local SPRAYS = 8
 local QUADS = 1460
--- The time a frame grows trees for (seconds), and the views' rows it draws.
+-- The time a frame grows trees for (seconds), the views' rows it draws, and a spray's rows of texels.
 local GROW_TIME = 0.002
 local ROWS = 2
+local STRIP = 64
 
 local made = {}
 local work
@@ -118,14 +119,16 @@ local function drawSprays(frame)
     local Params = shader:blockType("Params")
     local pipeline = Pipelines.get(shader, { vertex = VertexLayout.Fullscreen })
     for k = 0, SPRAYS - 1 do
-        local pass = Renderer:beginPass(picturesDesc(k == 0 and LoadOp.Clear or LoadOp.Load))
-        pass:setPipeline(pipeline)
-        pass:setViewport(k * SPRAY, SPRAY_ROW, SPRAY, SPRAY)
-        local p = pass:alloc(Params)
-        p.place.x, p.place.y, p.place.z, p.place.w = k * SPRAY, SPRAY_ROW, SPRAY, k
-        pass:drawFullscreen()
-        pass:finish()
-        frame()
+        for y = 0, SPRAY - 1, STRIP do
+            local pass = Renderer:beginPass(picturesDesc(k + y == 0 and LoadOp.Clear or LoadOp.Load))
+            pass:setPipeline(pipeline)
+            pass:setViewport(k * SPRAY, SPRAY_ROW + y, SPRAY, STRIP)
+            local p = pass:alloc(Params)
+            p.place.x, p.place.y, p.place.z, p.place.w = k * SPRAY, SPRAY_ROW, SPRAY, k
+            pass:drawFullscreen()
+            pass:finish()
+            frame()
+        end
     end
     made.look:genMipmap()
     made.form:genMipmap()
