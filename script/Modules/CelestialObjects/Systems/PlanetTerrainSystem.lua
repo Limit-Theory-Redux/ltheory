@@ -119,6 +119,7 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
         active = false,
         showing = false,
     }
+    body.drawClouds = function() PlanetClouds.draw(RenderCoreSystem, body.terrain) end
     local drawer = Registry:createEntity()
     drawer:add(RenderComp(function(_, blendMode)
         if not body.showing then return end
@@ -134,7 +135,7 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
         local motion = planet:get(CelestialComponents.Simulation.CloudMotion)
         body.terrain:draw(rb, motion and motion:getTime() or 0)
         if body.cloudsNear and body.terrain.drawFrame then
-            RenderCoreSystem:setOverLit(function() PlanetClouds.draw(RenderCoreSystem, body.terrain) end)
+            RenderCoreSystem:setOverLit(body.drawClouds)
         end
     end))
     -- Its ground casts the star's shadow (the patches drawn this frame, into each cascade).

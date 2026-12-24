@@ -36,11 +36,11 @@ function Loader.defineType()
         Shader = {
             Create     = function(r, vs, fs)
                 local _instance = libphx.Shader_Create(r, vs, fs)
-                return Core.ManagedObject(_instance, libphx.Shader_Free)
+                return (Core.ManagedObject(_instance, libphx.Shader_Free))
             end,
             Load       = function(r, vsName, fsName)
                 local _instance = libphx.Shader_Load(r, vsName, fsName)
-                return Core.ManagedObject(_instance, libphx.Shader_Free)
+                return (Core.ManagedObject(_instance, libphx.Shader_Free))
             end,
         }
 
@@ -62,7 +62,7 @@ function Loader.defineType()
                 resourceId = libphx.Shader_ResourceId,
                 clone      = function(self)
                     local _instance = libphx.Shader_Clone(self)
-                    return Core.ManagedObject(_instance, libphx.Shader_Free)
+                    return (Core.ManagedObject(_instance, libphx.Shader_Free))
                 end,
             },
         }

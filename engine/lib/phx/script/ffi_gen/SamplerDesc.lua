@@ -34,7 +34,7 @@ function Loader.defineType()
         SamplerDesc = {
             Create     = function()
                 local _instance = libphx.SamplerDesc_Create()
-                return Core.ManagedObject(_instance, libphx.SamplerDesc_Free)
+                return (Core.ManagedObject(_instance, libphx.SamplerDesc_Free))
             end,
         }
 

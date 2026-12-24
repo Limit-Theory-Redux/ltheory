@@ -54,7 +54,7 @@ function Loader.defineType()
                 startEventIteration = libphx.EventBus_StartEventIteration,
                 nextEvent           = function(self)
                     local _instance = libphx.EventBus_NextEvent(self)
-                    return Core.ManagedObject(_instance, libphx.EventData_Free)
+                    return (Core.ManagedObject(_instance, libphx.EventData_Free))
                 end,
                 printFrameStageMap  = libphx.EventBus_PrintFrameStageMap,
             },
