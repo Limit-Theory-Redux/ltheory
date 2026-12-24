@@ -127,6 +127,5 @@ void main() {
     }
   }
   VS_END
-  if (ahead > 0.0) gl_Position.z = logDepth(gl_Position - vec4(0.0, 0.0, 0.0, ahead)).z * gl_Position.w
-                                 / max(gl_Position.w - ahead, 1e-9);
+  sceneClipZ *= gl_Position.w / (gl_Position.w - ahead);
 }

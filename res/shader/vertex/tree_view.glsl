@@ -26,7 +26,6 @@ out vec3 treeOut;
 void main() {
   VS_BEGIN
   pos = normal = vec3(0.0);
-  flogz = 1.0;
   int kind = int(view.x + 0.5);
   vec3 from = treeViewFrom(view.yz), across, over;
   treeViewAxes(from, across, over);
