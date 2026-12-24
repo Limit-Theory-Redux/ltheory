@@ -332,22 +332,30 @@ impl WgpuCommandExecutor {
 
     /// The swapchain image to present into, the swapchain made at the first
     /// call (see `reconfigure_surface`). None without a surface, and none when
-    /// the swapchain gives no image (outdated, lost): it is then reconfigured
-    /// and the frame skipped.
+    /// the swapchain gives no image: the frame is skipped. An outdated or lost
+    /// one is reconfigured, which waits for the GPU; while the window is
+    /// covered or hidden there is nothing to remake, only no image.
     fn acquire_frame(&mut self) -> Option<wgpu::SurfaceTexture> {
         if !self.surface_configured {
             self.surface_configured = true;
             self.reconfigure_surface();
         }
-        let frame = match self.surface.as_ref()?.get_current_texture() {
+        let current = self.surface.as_ref()?.get_current_texture();
+        let covered = matches!(current, wgpu::CurrentSurfaceTexture::Occluded);
+        if covered != self.surface_covered {
+            self.surface_covered = covered;
+            let state = if covered { "covered" } else { "in view" };
+            tracing::debug!("wgpu: the window is {state}");
+        }
+        match current {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => Some(frame),
-            _ => None,
-        };
-        if frame.is_none() {
-            self.reconfigure_surface();
+            wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => None,
+            _ => {
+                self.reconfigure_surface();
+                None
+            }
         }
-        frame
     }
 
     /// Present: submit the frame's work, copy the backbuffer onto the
