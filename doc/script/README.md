@@ -3,6 +3,7 @@
 1. [Lua Workers](workers.md)
 1. [Writing Lua the JIT can compile](luajit.md)
 1. [Entity Component System](ecs.md)
+1. [The world's speed at very low frame rates](sim-pace.md)
 1. [Modules](modules.md)
 1. [Ship flight control](flight.md)
 1. [Zones and gravity wells](zones.md)
