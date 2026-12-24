@@ -211,32 +211,35 @@ function RockKnowledgeTest:checkScan()
     self:go("view")
 end
 
----The scan view over the scanned rock ahead: it comes over the rock and goes again with its key.
+---The scan view over the scanned rock ahead: it comes over the rock with its key, goes while the rock isn't
+---known, and goes with its key again.
 function RockKnowledgeTest:scanViewTurn()
-    if not self.viewAsked then
-        self:check(PlayerScanView.rock == nil and RockScanLook.shownOn(self.rock) == 0, "no scan view before its key")
+    local shown, records = RockScanLook.shownOn(self.rock), RockKnowledge:all(Player)
+    if not self.view then
+        self:check(PlayerScanView.rock == nil and shown == 0, "no scan view before its key")
         PlayerScanView:toggle()
-        self.viewAsked = true
-    elseif not self.viewSeen then
-        if RockScanLook.shownOn(self.rock) < 1 then return end
-        self.viewSeen = true
+        self.view = "coming"
+    elseif self.view == "coming" and shown == 1 then
         self:check(PlayerScanView.rock == self.rock, "the scan view shows on the scanned rock ahead")
         if SHOTS then self.shot = SHOTS .. "/rocks-view.png" end
-        -- What the player doesn't know of a rock it doesn't show.
-        local records = RockKnowledge:all(Player)
-        self.hidden, records[self.key] = records[self.key], nil
-    elseif self.hidden then
-        if RockScanLook.shownOn(self.rock) > 0 then return end
-        self:check(PlayerScanView.on, "and not on one that isn't scanned, though it is on")
-        RockKnowledge:all(Player)[self.key], self.hidden = self.hidden, nil
-        self.back = true
-    elseif self.back then
-        if RockScanLook.shownOn(self.rock) < 1 then return end
+        self.view = "shown"
+    elseif self.view == "shown" then
+        self.record, records[self.key] = records[self.key], nil
+        self.view = "unknown"
+    elseif self.view == "again" and shown == 1 then
         PlayerScanView:toggle()
-        self.back = false
-    elseif RockScanLook.shownOn(self.rock) == 0 then
+        self.view = "going"
+    elseif self.view == "going" and shown == 0 then
         self:check(PlayerScanView.rock == nil, "its key turns it off again")
         self:go("captain")
+    end
+    if self.view == "unknown" then
+        -- Not read again meanwhile.
+        PlayerProspecting.closeScan = Prospecting.newScan()
+        if shown > 0 then return end
+        self:check(PlayerScanView.on, "and not on one that isn't scanned, though it is on")
+        records[self.key] = self.record
+        self.view = "again"
     end
 end
 
