@@ -42,10 +42,10 @@ float woodsChance(PlanetPoint p, float radiusM, float foot, float seed, out floa
   uint salt = uint(seed * 65535.0) + 1500u;
   known = detailFade(foot, radiusM / 24000.0);
   if (known <= 0.0) return 0.0;
-  return 1.5 * (groundNoiseValue(p, 24000.0, radiusM, foot, salt)
-                + 0.45 * groundNoiseValue(p, 5200.0, radiusM, foot, salt + 1u)
-                + 0.22 * groundNoiseValue(p, 1100.0, radiusM, foot, salt + 2u)
-                + 0.12 * groundNoiseValue(p, 260.0, radiusM, foot, salt + 3u));
+  return 1.5 * (placeNoiseValue(p, 24000.0, radiusM, foot, salt)
+                + 0.45 * placeNoiseValue(p, 5200.0, radiusM, foot, salt + 1u)
+                + 0.22 * placeNoiseValue(p, 1100.0, radiusM, foot, salt + 2u)
+                + 0.12 * placeNoiseValue(p, 260.0, radiusM, foot, salt + 3u));
 }
 
 // How damp (0..1) a river keeps the ground beside it as far as its water soaks: `wide` the river's half-width, `beside`
@@ -135,15 +135,26 @@ float woodsShade(float trees, float height, float crown, float high) {
   return 1.0 - pow(1.0 - min(trees, 0.98), along);
 }
 
-// The light a wood leaves what stands on its ground, on the whole, where the climate is `c` at the direction `n`: x of
-// the star's, `high` the sine of its elevation, y of the sky's. `plants` the world's share of plants.
+// How much higher than broad the crowns are that a wood is given as where its share of crowns alone is kept, and that
+// share, so that it shades as the wood does.
+const float kWoodTall = 1.7;
+float woodsAlike(float trees, float height, float crown) {
+  return 1.0 - pow(1.0 - min(trees, 0.98), height / (kWoodTall * max(crown, 0.1)));
+}
+
+// The light a wood leaves what stands on its ground, on the whole: x of the star's, `high` the sine of its elevation, y
+// of the sky's. The wood as `woodsShade` has it.
+vec2 woodsLight(float trees, float height, float crown, float high) {
+  return vec2(1.0 - 0.85 * woodsShade(trees, height, crown, high), 1.0 - 0.6 * trees);
+}
+
+// The same where the climate is `c` at the direction `n`. `plants` the world's share of plants.
 vec2 woodsLeave(PlanetClimate c, vec3 n, float radiusM, float seed, float plants, float high) {
   if (plants <= 0.0) return vec2(1.0);
   float known;
   float chance = woodsChance(planetPoint(n), radiusM, 0.0, seed, known);
   Woods w = woodsAt(c, chance, known, 0.0, 0.0);
-  float trees = w.trees * plants;
-  return vec2(1.0 - 0.85 * woodsShade(trees, w.height, w.crown, high), 1.0 - 0.6 * trees);
+  return woodsLight(w.trees * plants, w.height, w.crown, high);
 }
 
 #endif

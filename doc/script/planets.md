@@ -455,7 +455,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
   catches new snow on its blades, and withers to straw in the cold half of the year, as the ground's plants do.
 - **Woods.** `include/planet_plants` says how much of the ground trees and shrubs cover, how high they stand and of
   which kind, from the climate there. The trees near the eye and the ground that shows them from farther off both
-  read it, so a wood lies in the same place from orbit and from beside it.
+  read it, so a wood lies in the same place from orbit and from beside it. Its noise is `placeNoiseValue`, worked out
+  from the lattice in every shader: the baked volume (`groundNoiseValue`) holds another pattern. The grass's tile keeps
+  the woods over each tuft, for its shade.
   - *Water* is M, the rain over what the ground's warmth can give back (Holdridge). Trees grow from 0.15 of it, as
     many as they may be from 0.75 (Sankaran et al. 2005). From 0.6 to 1.6 land is either closed forest or open
     savanna, hardly ever half wooded, as fire keeps it one or the other (Staver et al. 2011): noise tens of

@@ -4,6 +4,8 @@
 --   its trees' heights lie in their range;
 -- - a dry one has few trees and more shrubs, a desert and a polar land none;
 -- - a cold one's are conifers, a temperate one's mostly not;
+-- - land between wet and dry is forest in some places and open in others, and the grass's tiles, whose shader reads the
+--   ground's noise from its volume, have each in the same places as the trees;
 -- - a patch's border holds its neighbours' trees, and a patch placed again has the same;
 -- - none before its climate is known, on a world without plants, or under the sea.
 local Application   = require('States.Application')
@@ -22,6 +24,9 @@ local SIDE = 2
 local PLACE = { face = 3, x = 0.231, y = -0.318 }
 -- The share of a border's trees its neighbour must have too (all but those a rounding of the ground turns).
 local SHARED = 0.98
+-- Places far apart (a row over a face, some 370 km each) to look for forest and open land in, and how many of them must
+-- agree: a stretch's edge may run through one's patches.
+local PLACES, AGREE = 16, 14
 -- A crown's half breadth over its height (include/terrain_tree_shape `treeCrown`), by kind; the conifers.
 local BREADTH = { [0] = 0.31, 0.3, 0.17, 0.21, 0.48, 0.65, 0.65, 0.75 }
 local SPRUCE, PINE = 2, 3
@@ -59,32 +64,45 @@ local function placeTrees(terrain)
     end
 end
 
----A terrain with its patches round `PLACE` made and their trees placed.
-local function place(look, mat)
+---A terrain with its patches round `at` made (`side` a side; as `PLACE` without) and their trees placed. With `grass`
+---the finest patch there has its grass too.
+local function place(look, mat, at, side, grass)
+    at, side = at or PLACE, side or SIDE
     local terrain = PlanetTerrain(look, mat)
     terrain.r = ScaleConfig:earthRadiiToGameUnits(1)
     terrain.maxLevel, terrain.colliderLevel = FINEST_LEVEL, 0
-    local wanted = {}
-    for _, tier in ipairs(TerrainTrees.TIERS) do
-        local level = FINEST_LEVEL - tier.up
+    terrain.at, terrain.side = at, side
+    local wanted, levels = {}, {}
+    for i, tier in ipairs(TerrainTrees.TIERS) do levels[i] = FINEST_LEVEL - tier.up end
+    if grass then levels[#levels + 1] = FINEST_LEVEL end
+    for _, level in ipairs(levels) do
         local size = 2 / 2 ^ level
-        local ix, iy = math.floor((PLACE.x + 1) / size), math.floor((PLACE.y + 1) / size)
-        for k = 0, SIDE * SIDE - 1 do
-            local x, y = ix + k % SIDE, iy + math.floor(k / SIDE)
-            wanted[#wanted + 1] = { key = PlanetTerrain.keyOf(PLACE.face, level, x, y), level = level, ix = x, iy = y }
+        local ix, iy = math.floor((at.x + 1) / size), math.floor((at.y + 1) / size)
+        for k = 0, side * side - 1 do
+            local x, y = ix + k % side, iy + math.floor(k / side)
+            wanted[#wanted + 1] = { key = PlanetTerrain.keyOf(at.face, level, x, y), level = level, ix = x, iy = y }
         end
     end
     -- A frame makes some of what is asked for and forgets the rest: asked again until all are made.
     for _ = 1, #wanted do
-        for _, w in ipairs(wanted) do terrain:queueTile(PLACE.face, w.level, w.ix, w.iy, 0) end
+        for _, w in ipairs(wanted) do terrain:queueTile(at.face, w.level, w.ix, w.iy, 0) end
         if #terrain.queue == 0 then break end
         terrain:generate()
     end
     terrain.drawn = { n = #wanted }
     for k, w in ipairs(wanted) do
-        terrain.drawn[k] = { tile = terrain.tiles[w.key], level = w.level, face = PLACE.face, near = 0 }
+        local size = 2 / 2 ^ w.level
+        local x, y = -1 + w.ix * size, -1 + w.iy * size
+        local dx, dy, dz = PlanetTerrain.faceDir(at.face, x + 0.5 * size, y + 0.5 * size)
+        terrain.drawn[k] = { tile = terrain.tiles[w.key], level = w.level, face = at.face, near = 0, firstX = x,
+            firstY = y, spacing = size / PlanetTerrain.N, dx = dx, dy = dy, dz = dz }
     end
     placeTrees(terrain)
+    if grass then
+        terrain:wantGrass(terrain.r, FINEST_LEVEL)
+        terrain:makeGrass()
+        terrain.wood = terrain:readWood(terrain.drawn[#wanted].tile)
+    end
     return terrain
 end
 
@@ -110,14 +128,15 @@ end
 local function count(terrain)
     local found = { trees = 0, shrubs = 0, conifers = 0, least = math.huge, most = 0 }
     local area = { trees = 0, shrubs = 0 }
+    local at = terrain.at
     for k = 1, terrain.trees.seen.n do
         local s = terrain.trees.seen[k]
         local of = TerrainTrees.TIERS[s.tier].shrubs > 0 and 'shrubs' or 'trees'
-        local side = s.spacing * PlanetTerrain.N * EARTH_M / (1 + PLACE.x ^ 2 + PLACE.y ^ 2) ^ 0.75
+        local side = s.spacing * PlanetTerrain.N * EARTH_M / (1 + at.x ^ 2 + at.y ^ 2) ^ 0.75
         for _, t in ipairs(terrain.trees:read(s) or {}) do
             local kind = math.floor(t.w / 256)
             found[of] = found[of] + 1
-            area[of] = area[of] + 0.85 * math.pi * (BREADTH[kind] * t.size) ^ 2 / (side * side * SIDE * SIDE)
+            area[of] = area[of] + 0.85 * math.pi * (BREADTH[kind] * t.size) ^ 2 / (side * terrain.side) ^ 2
             if of == 'trees' then
                 if kind == SPRUCE or kind == PINE then found.conifers = found.conifers + 1 end
                 found.least, found.most = math.min(found.least, t.size), math.max(found.most, t.size)
@@ -186,6 +205,20 @@ function TerrainTreesTest:run()
     self:check(b.trees > 300 and b.conifers > 0.8 and b.wooded > 0.35 and b.wooded < 0.7,
         "a cold land's woods are conifers, more open: %d trees over %.2f of it (0.55), %.2f of them conifers", b.trees,
         b.wooded, b.conifers)
+    -- 12 C and 780 mm: about as much of it forest as savanna.
+    local between = material(climate(285, 9, 780))
+    local agree, forests, seen = 0, 0, {}
+    for k = 1, PLACES do
+        local terrain = place(wooded, between, { face = PLACE.face, x = -0.93 + 0.116 * (k - 1), y = PLACE.y }, 1, true)
+        local trees, grass = count(terrain).wooded, terrain.wood or -1
+        if trees > 0.5 then forests = forests + 1 end
+        if (trees > 0.5) == (grass > 0.5) then agree = agree + 1 end
+        seen[k] = string.format("%.2f %.2f", trees, grass)
+        terrain:release()
+    end
+    self:check(forests >= 3 and forests <= PLACES - 3 and agree >= AGREE,
+        "land between wet and dry is forest in %d of %d places, and the grass has the trees' woods in %d (%s)", forests,
+        PLACES, agree, table.concat(seen, ", "))
     local none = {
         { "a desert", wooded, climate(298, 6, 25) }, { "a polar land", wooded, climate(255, 12, 300) },
         { "a world without plants", world(0), wet }, { "a world whose climate is not known", wooded, nil },

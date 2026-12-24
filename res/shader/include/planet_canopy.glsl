@@ -78,8 +78,8 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
   // Both stand in the clumps gen/terrain_trees has.
   float clumps = detailFade(foot, radiusM / 70.0);
   if (clumps > 0.0) {
-    float shrubby = smoothstep(-0.4, 0.4, groundNoiseValue(p, 70.0, radiusM, foot, salt + 908u));
-    float treed = smoothstep(-0.35, 0.35, groundNoiseValue(p, 70.0, radiusM, foot, salt + 907u));
+    float shrubby = smoothstep(-0.4, 0.4, placeNoiseValue(p, 70.0, radiusM, foot, salt + 908u));
+    float treed = smoothstep(-0.35, 0.35, placeNoiseValue(p, 70.0, radiusM, foot, salt + 907u));
     shrubs *= mix(1.0, mix(0.3, 1.7, shrubby), clumps);
     trees *= mix(1.0, mix(0.25, 1.75, treed), clumps * (1.0 - smoothstep(0.35, 0.7, w.trees)));
   }

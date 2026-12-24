@@ -108,7 +108,7 @@ void main() {
   float height = w.height * mix(0.62, 1.2, sqrt(where.z));
   float cover = w.trees * grows;
   // Open woods stand in clumps.
-  float clumps = groundNoiseValue(pp, 70.0, relief.y, 0.0, salt + 7u);
+  float clumps = placeNoiseValue(pp, 70.0, relief.y, 0.0, salt + 7u);
   if (shrubs > 0.5) {
     height = mix(0.6, 2.2, where.z * where.z);
     cover = w.shrubs * grows * (1.0 - w.trees) * mix(0.3, 1.7, smoothstep(-0.4, 0.4, clumps));

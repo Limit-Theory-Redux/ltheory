@@ -8,7 +8,8 @@
      light through it when the star is behind it.
    - Winter: straw where the cold half of the year has withered it; new snow round its foot and caught on its blades.
    - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's up, as long as the
-     blade is high (metres); `vertPos` x the share of the sky its ground sees.
+     blade is high (metres); `vertPos` x the share of the sky its ground sees, y the wood's
+     crowns over it (gen/terrain_scatter).
 ----------------------------------------------------------------------------- */
 
 #include fragment
@@ -67,8 +68,7 @@ void main() {
   Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   if (air > 0.0) w = weatherAt(nP, groundM, upL);
   vec2 misted = mistLight(w.mist, upL);
-  vec2 left = hasClimate > 0.5 ? woodsLeave(cl, nP, radiusM, seed, plants, upL) : vec2(1.0);
-  shadow *= over.x * misted.x * left.x;
+  shadow *= over.x * misted.x * woodsLight(vertPos.y, kWoodTall, 1.0, upL).x;
   float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
   // Through the blade, toward the eye, when the star is behind it.
   float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator;
@@ -77,7 +77,7 @@ void main() {
   if (air > 0.0) {
     vec3 level = beamT * max(upL, 0.0) * (ringed.x / ringed.y);
     vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y;
-    color += albedo * sunSky * skyLit * (0.5 + 0.5 * along) * (vertPos.x * left.y);
+    color += albedo * sunSky * skyLit * (0.5 + 0.5 * along) * vertPos.x;
   }
   vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;

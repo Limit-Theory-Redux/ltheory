@@ -259,7 +259,7 @@ local grassMeshes = {}
 local function grassAtlasTex()
     if not grassAtlas then
         grassAtlas = Tex2D.CreateDesc(Renderer, GRASS_PER_ROW * GRASS_TUFTS, GRASS_ROWS * GRASS_TUFTS,
-            TexFormat.RGBA32F, 1, bit.bor(TexUsage.Attachment, TexUsage.Sampled))
+            TexFormat.RGBA32F, 1, bit.bor(TexUsage.Attachment, TexUsage.Sampled, TexUsage.CopySrc))
         grassDesc = RenderPassDesc.Create("Terrain.grass")
         grassDesc:color(0, grassAtlas:view(), LoadOp.Load, 0, 0, 0, 0)
     end
@@ -593,6 +593,21 @@ function PlanetTerrain:makeGrass()
     pass:clearInput(2)
     pass:finish()
     q.n = 0
+end
+
+---The share of a patch's ground the grass's tile has under trees (gen/terrain_scatter), read now (tests); nil without.
+---@return number|nil
+function PlanetTerrain:readWood(tile)
+    if not tile.grass or grassOwner[tile.grass] ~= tile then return nil end
+    local x, y = grassOrigin(tile.grass)
+    local bytes = Renderer:readSync(grassAtlas:view(), x, y, GRASS_TUFTS, GRASS_TUFTS, TexFormat.RGBA32F)
+    bytes:rewind()
+    local sum, tufts = 0, GRASS_TUFTS * GRASS_TUFTS
+    for _ = 1, tufts do
+        for _ = 1, 3 do bytes:readF32() end
+        sum = sum + math.floor(bytes:readF32() / 3200) / 15
+    end
+    return sum / tufts
 end
 
 ---Places the rocks and trees the patches drawn near the eye still lack (`TerrainRocks`, `TerrainTrees`), after this
