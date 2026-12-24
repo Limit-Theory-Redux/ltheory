@@ -9,6 +9,7 @@
 local Application   = require('States.Application')
 local PlanetTerrain = require('Modules.CelestialObjects.PlanetTerrain')
 local TerrainTrees  = require('Modules.CelestialObjects.TerrainTrees')
+local TreeImages    = require('Modules.CelestialObjects.TreeImages')
 local ScaleConfig   = require('Config.Gen.UniverseScaleConfig')
 
 ---@class TerrainTreesTest: Application
@@ -21,11 +22,9 @@ local SIDE = 2
 local PLACE = { face = 3, x = 0.231, y = -0.318 }
 -- The share of a border's trees its neighbour must have too (all but those a rounding of the ground turns).
 local SHARED = 0.98
--- A crown's half breadth from its height (include/terrain_tree_shape `treeCrown`), by kind.
-local BREADTH = {
-    [0] = function(h) return 0.18 * h + 1.1 end, function(h) return 0.12 * h + 0.9 end,
-    function(h) return 0.3 * h + 0.4 end, function(h) return 0.6 * h end,
-}
+-- A crown's half breadth over its height (include/terrain_tree_shape `treeCrown`), by kind; the conifers.
+local BREADTH = { [0] = 0.31, 0.3, 0.17, 0.21, 0.48, 0.65, 0.65, 0.75 }
+local SPRUCE, PINE = 2, 3
 
 local function world(plants)
     return {
@@ -116,11 +115,11 @@ local function count(terrain)
         local of = TerrainTrees.TIERS[s.tier].shrubs > 0 and 'shrubs' or 'trees'
         local side = s.spacing * PlanetTerrain.N * EARTH_M / (1 + PLACE.x ^ 2 + PLACE.y ^ 2) ^ 0.75
         for _, t in ipairs(terrain.trees:read(s) or {}) do
-            local kind = math.floor(t.w / 512)
+            local kind = math.floor(t.w / 256)
             found[of] = found[of] + 1
-            area[of] = area[of] + 0.85 * math.pi * BREADTH[kind](t.size) ^ 2 / (side * side * SIDE * SIDE)
+            area[of] = area[of] + 0.85 * math.pi * (BREADTH[kind] * t.size) ^ 2 / (side * side * SIDE * SIDE)
             if of == 'trees' then
-                if kind == 1 then found.conifers = found.conifers + 1 end
+                if kind == SPRUCE or kind == PINE then found.conifers = found.conifers + 1 end
                 found.least, found.most = math.min(found.least, t.size), math.max(found.most, t.size)
             end
         end
@@ -157,6 +156,7 @@ local function borders(terrain)
 end
 
 function TerrainTreesTest:run()
+    TreeImages.finish()
     local wooded = world(1)
     local wet = climate(285, 9, 2600)
     local forest = place(wooded, material(wet))

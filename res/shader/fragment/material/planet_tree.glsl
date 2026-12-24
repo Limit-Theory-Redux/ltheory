@@ -1,13 +1,15 @@
 /* -- Trees and shrubs on a planet's terrain (vertex/terrain_tree) ---------------------------------------
    Lit as the ground they stand on (include/planet_surface) and its rocks (material/planet_rock).
-   - Shape: a quad is cut to a clump of leaves, or to its whole crown (an ellipsoid, a cone, a flat top), its edge
-     ragged at the sizes of boughs and leaves, each until it is a pixel's.
-   - Light: a crown turns it as the round body it is, its leaves let some through toward the eye; it shades its own far
-     side and its inside, and in a closed wood the crowns round it shade its lower half.
+   - Near by a tree's branches and its sprays of leaves, cut out by their pictures; farther off the tree's own picture:
+     the three views nearest to the eye's (include/tree_images), each moved by the depth it holds so its boughs lie
+     where they do, and blended.
+   - Light: a leaf turns it as it faces, and lets some through from behind; over a texel of many leaves, as their mean
+     does. The crown shades itself: as deep as a point lies behind what the star's own view of the tree shows (Beer's
+     law through its leaves), and each spray sees as much of the sky as the others leave it. In a closed wood the crowns
+     round it shade its lower half.
    - Colour: its world's plants' (include/planet_plants `crownColor`), by its kind and season, each a little its own;
      snow on its tops, as much as a crown holds.
 ----------------------------------------------------------------------------- */
-
 #include fragment
 #include planet_sun_shadow
 #include deferred
@@ -25,84 +27,137 @@
 #include planet_plants
 #include climate_place
 #include planet_weather
+#include tree_images
 
 in vec4 treeAt;
 in vec4 treeCard;
+in vec3 treeAcross;
+in vec3 treeFace;
+flat in vec3 treeEast;
 flat in vec4 treeSelf;
+flat in vec2 treeView;
+
+#group 3
+uniform sampler2D treeLook;
+uniform sampler2D treeForm;
+
+#include tree_leaf
 
 #define radiusM (drawUser[5].y)
 #define cloudTime (drawUser[6].x) // the time its ash drifts by
 
-// Noise of wavelength `metres` over a quad, faded out as a pixel (`footM`) comes to span it.
-float leaves(vec2 q, float metres, float footM, uint salt) {
-  float fade = detailFade(footM, 1.0 / metres);
-  return fade > 0.0 ? fade * gradNoise(vec3(q / metres, 0.0) + vertPos, salt) : 0.0;
+// The tree's picture where the eye's ray `ray` (tree's space) meets it at `p` (over the ball, from its middle), `lod`
+// levels down: `look` and `form` as include/tree_images has them, still times the coverage. How far along the ray it
+// lies from `p`.
+float treePicture(int kind, vec3 p, vec3 ray, float lod, out vec4 look, out vec4 form) {
+  vec2 base = min(floor(treeView), vec2(float(kTreeViews - 2))), f = treeView - base;
+  bool far = f.x + f.y > 1.0;
+  vec3 w = far ? vec3(f.x + f.y - 1.0, 1.0 - f.y, 1.0 - f.x) : vec3(1.0 - f.x - f.y, f.x, f.y);
+  // The nearest view's all but where two are as near: a blend of all three would blur the leaves.
+  w = w * w * w;
+  w /= w.x + w.y + w.z;
+  look = form = vec4(0.0);
+  float along = 0.0;
+  for (int k = 0; k < 3; ++k) {
+    if (w[k] < 0.04) continue;
+    vec2 v = base + (k == 0 ? vec2(far ? 1.0 : 0.0) : k == 1 ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+    vec3 from = treeViewFrom(v), across, over;
+    treeViewAxes(from, across, over);
+    // Along the ray to the depth this view holds there, twice.
+    float slope = min(dot(ray, from), -0.35), t = -dot(p, from) / slope;
+    if (lod < 2.5) {
+      for (int i = 0; i < 2; ++i) {
+        vec3 at = p + ray * t;
+        vec2 uv0 = treeViewUv(kind, v, vec2(dot(at, across), dot(at, over)), lod + 1.0);
+        float cover = textureLod(treeLook, uv0, lod + 1.0).w;
+        if (cover < 0.05) break;
+        float near = textureLod(treeForm, uv0, lod + 1.0).w / cover * 2.0 - 1.0;
+        t = (near - dot(p, from)) / slope;
+      }
+    }
+    vec3 at = p + ray * t;
+    vec2 uv1 = treeViewUv(kind, v, vec2(dot(at, across), dot(at, over)), lod);
+    look += w[k] * textureLod(treeLook, uv1, lod);
+    form += w[k] * textureLod(treeForm, uv1, lod);
+    along += w[k] * t;
+  }
+  return along;
+}
+
+// What the tree's own leaves leave of the star's light at `p` (over the ball), the star along `toStar`.
+float treeOwnShade(int kind, vec3 p, vec3 toStar) {
+  vec2 v = floor(treeViewAt(toStar) + 0.5);
+  vec3 from = treeViewFrom(v), across, over;
+  treeViewAxes(from, across, over);
+  vec2 at = treeViewUv(kind, v, vec2(dot(p, across), dot(p, over)), 2.0);
+  float cover = textureLod(treeLook, at, 2.0).w;
+  if (cover < 0.05) return 1.0;
+  float near = textureLod(treeForm, at, 2.0).w / cover * 2.0 - 1.0;
+  float deep = max(near - dot(p, from) - 0.05, 0.0);
+  return mix(1.0, exp(-(treeNeedles(kind) ? 5.0 : 3.6) * deep), cover);
 }
 
 void main() {
   vec3 L = starDir;
   vec3 V = normalize(pos - eye);
   vec3 up = normalize(vertNormal);
-  float height = length(vertNormal);
-  vec2 q = treeCard.xy;
-  float footM = max(length(fwidth(q)) * treeCard.z, 1e-4);
-  TreeKind tree = treeUnpack(treeSelf.z);
-  vec3 crown = vec3(treeSelf.xy, 0.0);
-  bool trunk = treeCard.w < 0.5, whole = treeCard.w > 1.5;
-  float cone = tree.kind == kTreeConifer ? 1.0 : 0.0;
-  float bare = tree.kind == kTreeConifer ? 0.0 : smoothstep(0.5, 1.0, tree.shed);
+  float height = treeSelf.x, ball = treeSelf.w;
+  mat3 toWorld = mat3(treeEast, up, cross(treeEast, up));
+  TreeKind tree = treeUnpack(treeSelf.y);
+  float cone = treeNeedles(tree.kind) ? 1.0 : 0.0;
+  float bare = cone > 0.5 ? 0.0 : smoothstep(0.5, 1.0, tree.shed);
+  vec3 atT = treeAt.xyz / ball;       // over the ball, from its middle
+  float footM = max(uv.x * drawUser[1].w, 1e-4);
 
-  vec3 at = treeAt.xyz;  // from the crown's middle (world's axes, metres)
-  vec3 N;
+  float tone = 0.5, leafy = 0.0, skySeen = treeAt.w, spread = 1.0, moved = 0.0;
+  vec3 nT;  // its normal in the tree's space
   float grain = 0.0;
-  if (trunk) {
-    // Broad at its foot (the tenth of it that is in the ground), then slowly thinner.
-    float t = 0.5 + 0.5 * q.y;
-    q.x /= (1.0 - 0.5 * t) * (1.0 + 0.7 * exp(-45.0 * max(t - 0.08, 0.0))) / 1.7;
-    if (abs(q.x) > 1.0) discard;
-    float fade = detailFade(footM, 1.0 / 0.05);
-    grain = fade * gradNoise(vec3(asin(q.x) * treeCard.z / 0.05, q.y * height / 0.7, 0.0) + vertPos, 44u);
-    vec3 side = normalize(cross(up, normal));
-    N = normalize(side * q.x + normal * sqrt(max(1.0 - q.x * q.x, 0.0)));
-  } else {
-    vec2 onM = q * treeCard.z;
-    float broad = leaves(onM, max(0.55 * treeCard.z, 0.5), footM, 41u);
-    float fine = leaves(onM, max(0.2 * treeCard.z, 0.22), footM, 42u);
-    float leaf = leaves(onM, 0.13, footM, 43u) + 0.6 * leaves(onM, 0.05, footM, 45u);
-    grain = 0.5 * broad + 0.35 * fine + 0.35 * leaf;
-    float r = length(q);
-    if (whole && cone > 0.5) {
-      // From beside it a cone, from over it round.
-      float over = abs(dot(up, normal));
-      float side = abs(q.x) + 0.52 * (q.y + 1.0) + 0.02;
-      r = mix(side, r, over * over);
-    }
+  if (treeCard.z < -1.5) {
+    vec4 look, form;
+    float lod = clamp(log2(footM / (2.0 * ball * height / (kTreeFill * float(kTreeFrame)))), 0.0, 4.5);
+    vec3 ray = V * toWorld;
+    moved = treePicture(tree.kind, atT, ray, lod, look, form);
     // Winter's twigs leave the sky between them.
-    float inside = 1.0 - r + 0.5 * broad + 0.45 * fine + 0.5 * leaf - 0.5 * bare * (0.35 + abs(fine + leaf));
-    if (inside < (whole ? 0.0 : 0.22)) discard;
-    if (whole) at += normal * (crown.x * sqrt(max(1.0 - min(r * r, 1.0), 0.0)));
-    float upAt = dot(at, up);
-    vec3 around = at - up * upAt;
-    if (cone > 0.5) {
-      N = normalize(normalize(around + 1e-4 * normal) + 0.35 * up);
-      N = normalize(mix(N, up, 0.25));
-    } else {
-      N = normalize(around / (crown.x * crown.x) + up * (upAt / (crown.y * crown.y)) + 1e-5 * up);
+    float cover = look.w - 0.85 * bare * look.y;
+    if (cover < mix(0.42, 0.3, saturate(0.5 * lod))) discard;
+    look.xyz /= look.w;
+    form /= look.w;
+    tone = look.x;
+    leafy = look.y;
+    skySeen = look.z;
+    nT = form.xyz * 2.0 - 1.0;
+    spread = clamp(length(nT), 0.2, 1.0);
+    nT = normalize(nT + vec3(0.0, 1e-4, 0.0));
+    atT += ray * moved;
+  } else if (treeCard.z < -0.5) {
+    nT = branchNormal(treeCard.x, treeAcross, treeFace);
+    float fade = detailFade(footM, 1.0 / 0.05);
+    if (fade > 0.0) {
+      // Bark, in ridges along the trunk.
+      vec3 r = treeAt.xyz * height;
+      grain = fade * gradNoise(vec3(r.x / 0.045, r.y / 0.35, r.z / 0.045) + vertPos, 44u);
     }
-    N = normalize(N + 0.55 * (q.x * normalize(cross(up, normal)) + q.y * up) * (whole ? 0.0 : 0.6)
-                  + 0.8 * grain * normalize(up + normal));
-  }
-
-  float tint = treeSelf.w;
-  vec3 albedo;
-  if (trunk) {
-    albedo = mix(vec3(0.09, 0.07, 0.055), vec3(0.14, 0.12, 0.1), tint) * (1.0 + 0.9 * grain);
   } else {
-    albedo = crownColor(plantColor, cone, bare, smoothstep(0.0, 0.5, tree.shed), tint);
-    if (tree.kind == kTreeShrub) albedo = mix(albedo, dryColor * 0.32, 0.4);
-    if (tree.kind == kTreeUmbrella) albedo = mix(albedo, dryColor * 0.3, 0.25);
-    albedo *= 1.0 + 0.7 * grain;
+    vec2 uvAt = sprayUv(int(treeCard.z + 0.5), treeCard.xy);
+    vec4 look = texture(treeLook, uvAt), form = texture(treeForm, uvAt);
+    // Coarser levels have fewer texels past a half: the edge comes down with them, so a spray keeps its breadth.
+    if (look.w < 0.42 - 0.14 * saturate(footM / 0.03)) discard;
+    look.xyz /= look.w;
+    form.xyz /= look.w;
+    tone = look.x;
+    leafy = look.y;
+    skySeen *= look.z;
+    nT = sprayNormal(form.xyz, treeAcross, treeFace, treeAt.xyz - vec3(0.0, 0.1, 0.0));
   }
+  vec3 N = normalize(toWorld * nT);
+
+  float tint = treeSelf.z;
+  vec3 bark = mix(vec3(0.085, 0.068, 0.054), vec3(0.15, 0.135, 0.115), tint) * (1.0 + 1.1 * grain);
+  vec3 leaf = crownColor(plantColor, cone, bare, smoothstep(0.0, 0.5, tree.shed), tint);
+  if (tree.kind == kTreeScrub) leaf = mix(leaf, dryColor * 0.32, 0.45);
+  if (tree.kind == kTreeUmbrella) leaf = mix(leaf, dryColor * 0.3, 0.2);
+  leaf *= 0.45 + 1.1 * tone;
+  vec3 albedo = mix(bark, leaf, leafy);
 
   mat3 toLocal = transpose(mat3(mWorldIT));
   vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
@@ -113,19 +168,18 @@ void main() {
     vec3 cAt = hasClimate > 0.5 ? climatePlace(nP) : nP;
     pack = snowOnto(pack, 0.5 * snowFallen(nP, weatherClimate(cAt, groundM)));
   }
-  if (pack.depth > 0.0 && !trunk) {
+  if (pack.depth > 0.0) {
     float held = smoothstep(0.0, 0.15, pack.depth) * mix(mix(0.5, 0.15, bare), 0.6, cone);
-    float snow = held * smoothstep(0.1, 0.7, dot(N, up) + 0.5 * grain);
+    float snow = held * smoothstep(0.1, 0.7, dot(N, up) + 0.5 * (tone - 0.5));
     albedo = mix(albedo, snowColor(pack.dense), snow);
   }
 
-  // How much of the light its own leaves and the crowns round it leave: of the star's, less on its far side and low
-  // in a closed wood; of the sky's, less low down and inside.
-  vec3 unitAt = (at - up * dot(at, up)) / crown.x + up * (dot(at, up) / max(crown.y, 0.1));
-  float high = treeAt.w;
+  // How much of the light its own leaves and the crowns round it leave: of the star's, and of the sky's.
+  float high = saturate(atT.y * ball + 0.5);
   float among = mix(1.0, smoothstep(0.25, 0.95, high), 0.85 * tree.dense);
-  float self = trunk ? 0.6 : mix(0.22, 1.0, smoothstep(-0.75, 0.75, dot(unitAt, L)));
-  float open = among * (trunk ? 0.5 : mix(0.4, 1.0, smoothstep(-1.0, 0.8, dot(unitAt, up))));
+  if (treeShrub(tree.kind)) among = 1.0 - 0.75 * tree.dense;
+  float self = treeOwnShade(tree.kind, atT, L * toWorld);
+  float open = among * mix(0.12, 1.0, skySeen);
 
   float shadow = planetSunShadow(pos, up, L);
   vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringTransmittance(pos - mWorld[3].xyz, L);
@@ -148,12 +202,15 @@ void main() {
     vec3 level = beamT * max(upL, 0.0);
     skyLit = sun * (cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y);
   }
-  // Leaves face every way: a crown's light falls off softer than a wall's; and some comes through them.
-  float lit = trunk ? max(dot(N, L), 0.0) : saturate(0.75 * dot(N, L) + 0.25);
-  float through = trunk ? 0.0 : 0.18 * (1.0 - bare) * pow(saturate(dot(V, L)), 4.0);
+  // Its leaves turned one way as a face is; turned every way, a quarter of it each way they could.
+  float facingL = dot(N, L);
+  float lit = mix(0.25, max(facingL, 0.0), spread);
+  // Through a leaf comes about half of what it sends back, a yellower green, toward the eye before it most.
+  float through = leafy * (1.0 - bare) * mix(0.25, max(-facingL, 0.0), spread)
+                * (0.45 + 0.5 * pow(saturate(dot(V, L)), 3.0));
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
-  vec3 color = albedo * (beam * (among * self * (lit + through * vec3(1.0, 1.05, 0.45)))
-                         + skyLit * ((0.5 + 0.5 * facing) * open)
+  vec3 color = albedo * (beam * (among * self * (lit + through * vec3(1.05, 1.0, 0.35)))
+                         + skyLit * ((0.55 + 0.45 * facing) * open)
                          + 0.12 * levelLit * (0.5 - 0.5 * facing) * open);
   color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * 0.4 * open;
 
@@ -168,11 +225,13 @@ void main() {
   color = throughHaze(color, w, normalize(toLocal * V), distM, eyeP, radiusM, normalize(toLocal * L),
                       kExposure * (ubo_starLight.xyz / 1.5), beamT, dryColor);
 
-  FRAGMENT_CORRECT_DEPTH;
+  // As deep as the picture's bough lies there, not the quad.
+  float nearer = 1.0 + moved * ball * height * drawScale.x / (radiusM * max(length(pos - eye), 1e-9));
+  gl_FragDepth = log2(1.0 + (flogz - 1.0) * nearer) * (0.5 * Fcoef);
 
   setAlbedo(color);
   setAlpha(1.0);
-  setDepth();
+  outGBuffer2.x = length(pos - eye) * nearer;
   setNormal(N);
   setRoughness(1.0);
   setMaterial(Material_NoShade);

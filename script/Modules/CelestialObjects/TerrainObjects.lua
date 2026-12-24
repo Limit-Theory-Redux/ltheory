@@ -73,7 +73,8 @@ end
 --- drawn (metres from the eye) }.
 ---Design: doc/script/planets.md
 ---@class TerrainObjects
----@field kind { name: string, tiers: table[], placing: string, shaders: string[] } its kind, the same for every world
+---@field kind { name: string, tiers: table[], placing: string, shaders: string[], inputs: integer|nil } its kind, the
+---same for every world: its placing shader, those it is drawn with and the last input they read (3)
 ---@overload fun(self: TerrainObjects): TerrainObjects class internal
 ---@overload fun(): TerrainObjects class external
 local TerrainObjects = Class("TerrainObjects", function(self)
@@ -257,7 +258,7 @@ function TerrainObjects:draw(pass, terrain, terrainAtlas, f, it)
                     pass:setPipeline(Pipelines.get(shader, terrain.pipelineState()))
                     pass:setInput(0, terrainAtlas:view(), Samplers.Point)
                     pass:setInput(1, atlas:view(), Samplers.Point)
-                    terrain:bindShadow(pass, 2)
+                    self:bindDrawing(pass, terrain)
                     open = true
                 end
                 local b = pass:alloc(DrawBlock)
@@ -276,7 +277,7 @@ function TerrainObjects:draw(pass, terrain, terrainAtlas, f, it)
         end
     end
     if open then
-        for k = 0, 3 do pass:clearInput(k) end
+        for k = 0, self.kind.inputs or 3 do pass:clearInput(k) end
     end
 end
 
@@ -295,6 +296,13 @@ function TerrainObjects:eachUnder(terrain, d, radiusM, take)
         if slot then take(t, slot + 1, px + tier.across * py) end
     end
     return true
+end
+
+---Binds what the kind's shaders read besides the two atlases, as inputs from 2 to its `inputs`.
+---@param pass RenderPass
+---@param terrain PlanetTerrain
+function TerrainObjects:bindDrawing(pass, terrain)
+    terrain:bindShadow(pass, 2)
 end
 
 ---Binds what the kind's placing shader reads besides the terrain's atlas and its climate, as inputs from `first`.

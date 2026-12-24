@@ -97,7 +97,7 @@ Woods woodsAt(PlanetClimate c, float chance, float known, float steep, float dam
   float tall = mix(mix(20.0, 30.0, hot), 18.0, w.conifer);
   w.height = mix(8.0, tall, forest) * mix(0.35, 1.0, warm);
   w.crown = 2.0 * mix(mix(treeCrown(kTreeBroad, w.height).x, treeCrown(kTreeUmbrella, w.height).x, w.umbrella),
-                      treeCrown(kTreeConifer, w.height).x, w.conifer);
+                      treeCrown(kTreeSpruce, w.height).x, w.conifer);
   // Shrubs: past the trees' reach where it is dry or cold, and among them.
   float dry = smoothstep(0.08, 0.2, w.water) * (1.0 - smoothstep(0.55, 1.2, w.water));
   float cool = (1.0 - warm) * smoothstep(0.25, 0.6, w.water) * smoothstep(5.0, 9.0, c.warmest - kMelt);

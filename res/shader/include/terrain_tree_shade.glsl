@@ -66,10 +66,10 @@ float treeShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, floa
       vec3 L = normalize(toStar + r.up * (r.high * squeeze));
       float along = dot(d, L);
       if (along <= 0.0) continue;
-      float radius = (kind.kind == kTreeConifer ? 0.8 : 0.95) * crown.x;
+      float radius = (treeNeedles(kind.kind) ? 0.8 : 0.95) * crown.x;
       float blur = 0.25 * radius + 0.006 * along + 0.5 * footM;
       float dark = 1.0 - smoothstep(radius - blur, radius + blur, length(d - along * L));
-      left *= 1.0 - dark * (kind.kind == kTreeConifer ? 0.85 : 0.85 - 0.45 * smoothstep(0.5, 1.0, kind.shed));
+      left *= 1.0 - dark * (treeNeedles(kind.kind) ? 0.85 : 0.85 - 0.45 * smoothstep(0.5, 1.0, kind.shed));
     }
   }
   return mix(mean, left, near);

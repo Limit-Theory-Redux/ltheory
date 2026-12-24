@@ -1,0 +1,124 @@
+#include common
+
+// A spray of leaves, the picture a tree's leaves are drawn with (include/tree_images): a twig up the middle from the
+// lower edge, side twigs off it, leaves along them. Each picture's leaves by their kind: broad ones, small leaflets,
+// a conifer's needles, a fern's frond.
+
+layout(location = 0) out vec4 outLook;
+layout(location = 1) out vec4 outForm;
+
+#group 2
+layout(std140) uniform Params {
+  vec4 place;  // x, y: the picture's first texel; z: its side (texels); w: which
+};
+
+const int kOver = 4;
+
+float chanceOf(float k, float salt) {
+  return fract(sin(k * 12.9898 + salt * 78.233) * 43758.5453);
+}
+
+// The leaf that starts at `base`, its axis at the angle `turn` from up, `size` long and `wide` broad at most (halves),
+// over the point `p`: x how far along it (0..1), y across (-1..1); outside when z is 0.
+vec3 leafAt(vec2 p, vec2 base, float turn, float size, float wide, float blunt) {
+  vec2 d = p - base, axis = vec2(sin(turn), cos(turn));
+  float u = dot(d, axis) / size, v = dot(d, vec2(axis.y, -axis.x));
+  if (u <= 0.0 || u >= 1.0) return vec3(0.0);
+  float w = wide * pow(sin(3.14159265 * pow(u, blunt)), 0.85);
+  return abs(v) < w ? vec3(u, v / w, 1.0) : vec3(0.0);
+}
+
+// Whether `p` lies on a twig from `a` to `b`.
+bool onTwig(vec2 p, vec2 a, vec2 b, float thick) {
+  vec2 d = b - a;
+  float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0);
+  return length(p - a - d * t) < thick * (1.0 - 0.6 * t);
+}
+
+// What the spray shows at `p` (x -0.5..0.5, y 0..1): its tone, whether leaf, 0, 1 where there is any; its tilt.
+void sprayAt(vec2 p, int kind, out vec4 look, out vec3 tilt) {
+  look = vec4(0.0);
+  tilt = vec3(0.0, 0.0, 1.0);
+  bool frond = kind == 3;
+  if (onTwig(p, vec2(0.0), vec2(0.0, 0.92), frond ? 0.008 : 0.011)) look = vec4(0.5, frond ? 1.0 : 0.0, 1.0, 1.0);
+  int twigs = kind == 0 ? 9 : kind == 1 ? 13 : kind == 2 ? 15 : 1;
+  for (int t = 0; t < twigs; ++t) {
+    float ft = float(t), last = float(twigs - 1);
+    float aside = t == twigs - 1 ? 0.0 : (t % 2 == 0 ? 1.0 : -1.0);
+    float at = kind == 3 ? 0.0 : (0.06 + 0.72 * ft / max(last, 1.0));
+    float turn = aside * (0.95 - 0.35 * ft / max(last, 1.0)) * (0.9 + 0.2 * chanceOf(ft, 1.0));
+    float size = kind == 3 ? 1.0 : (kind == 2 ? 0.46 : 0.42) * (1.0 - 0.45 * ft / max(last, 1.0));
+    if (aside == 0.0 && kind != 3) size = 0.24;
+    vec2 base = vec2(0.0, at), axis = vec2(sin(turn), cos(turn));
+    // Past the reach of this twig's leaves.
+    vec2 d = p - base;
+    float along = dot(d, axis), off = abs(dot(d, vec2(axis.y, -axis.x)));
+    if (kind != 3 && (along < -0.12 || along > size + 0.14 || off > 0.15)) continue;
+    if (kind == 2) {
+      // Needles round the twig, as a brush with their tips apart.
+      float u = along / size;
+      if (u > -0.02 && u < 1.05) {
+        float w = 0.036 * (1.0 - 0.5 * u * u);
+        float comb = abs(fract((along - 0.9 * off) * 95.0 + 0.5 * ft) - 0.5) * 2.0;
+        if (off < w * (0.45 + 0.6 * comb)) {
+          look = vec4(0.3 + 0.35 * comb * smoothstep(0.0, w, off) + 0.25 * chanceOf(ft, 4.0), 1.0, 1.0, 1.0);
+          tilt = vec3(0.7 * dot(d, vec2(axis.y, -axis.x)) / w, 0.0, 0.7);
+        }
+      }
+      continue;
+    }
+    if (kind != 3 && onTwig(p, base, base + axis * size, 0.007)) look = vec4(0.5, 0.0, 1.0, 1.0);
+    int leaves = kind == 0 ? 11 : kind == 1 ? 22 : 40;
+    for (int l = 0; l < leaves; ++l) {
+      float fl = float(l), id = ft * 41.0 + fl;
+      float s = (fl + 0.5) / float(leaves);
+      float hand = l == leaves - 1 ? 0.0 : (l % 2 == 0 ? 1.0 : -1.0);
+      vec2 from = base + axis * (size * (0.12 + 0.88 * s));
+      float len, wide, open, blunt;
+      if (kind == 0) {
+        len = 0.115 * (0.7 + 0.6 * chanceOf(id, 2.0));
+        wide = 0.33 * len;
+        open = hand * (0.95 + 0.5 * (chanceOf(id, 3.0) - 0.5));
+        blunt = 0.8;
+      } else if (kind == 1) {
+        len = 0.05 * (0.8 + 0.4 * chanceOf(id, 2.0));
+        wide = 0.24 * len;
+        open = hand * (1.15 + 0.3 * (chanceOf(id, 3.0) - 0.5));
+        blunt = 0.9;
+      } else {
+        // A frond's blades, longest a third of the way up.
+        len = 0.4 * pow(sin(3.14159265 * pow(0.04 + 0.95 * s, 0.6)), 0.8) + 0.015;
+        wide = 0.017;
+        open = hand * (1.35 - 0.5 * s);
+        blunt = 0.55;
+      }
+      vec3 leaf = leafAt(p, from, turn + open, len, wide, blunt);
+      if (leaf.z < 0.5) continue;
+      // A frond's blades are cut to small teeth.
+      if (kind == 3 && abs(leaf.y) > 0.55 + 0.45 * abs(fract(leaf.x * 13.0) - 0.5) * 2.0) continue;
+      float rib = 1.0 - smoothstep(0.03, 0.12, abs(leaf.y));
+      float vein = 0.5 + 0.5 * sin((leaf.x - 0.35 * abs(leaf.y)) * 34.0);
+      look = vec4(0.32 + 0.36 * chanceOf(id, 5.0) + 0.1 * rib + (kind == 0 ? 0.06 * vein : 0.0), 1.0, 1.0, 1.0);
+      // Folded along its rib, its tip hanging, turned at chance.
+      vec2 turned = 0.8 * (vec2(chanceOf(id, 6.0), chanceOf(id, 7.0)) - 0.5);
+      tilt = vec3(0.35 * leaf.y + turned.x, 0.35 * (leaf.x - 0.4) + turned.y, 1.0);
+    }
+  }
+}
+
+void main() {
+  vec4 look = vec4(0.0);
+  vec3 form = vec3(0.0);
+  for (int j = 0; j < kOver; ++j) {
+    for (int i = 0; i < kOver; ++i) {
+      vec2 p = (gl_FragCoord.xy - 0.5 - place.xy + (vec2(ivec2(i, j)) + 0.5) / float(kOver)) / place.z;
+      vec4 s;
+      vec3 tilt;
+      sprayAt(vec2(p.x - 0.5, p.y), int(place.w + 0.5), s, tilt);
+      look += vec4(s.xyz * s.w, s.w);
+      form += (0.5 + 0.5 * normalize(tilt)) * s.w;
+    }
+  }
+  outLook = look / float(kOver * kOver);
+  outForm = vec4(form / float(kOver * kOver), 0.5 * look.w / float(kOver * kOver));
+}

@@ -1,38 +1,22 @@
 local TerrainObjects   = require("Modules.CelestialObjects.TerrainObjects")
+local TreeImages       = require("Modules.CelestialObjects.TreeImages")
 local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
+local ScaleConfig      = require("Config.Gen.UniverseScaleConfig")
 
--- Trees, then shrubs: the patches they lie on (as `TerrainObjects` has a tier), and how many quads a crown is of by how
--- near it is ({ metres, quads }, nearest first; else one, the crown whole); the trees' border as wide as the shade the
+-- Trees, then shrubs: the patches they lie on (as `TerrainObjects` has a tier), and how many quads one is of by how
+-- near it is ({ metres, quads }, nearest first; else one, its picture); the trees' border as wide as the shade the
 -- ground looks for reaches. include/terrain_tree_shade has the same.
 local TIERS = TerrainObjects.tiers {
-    { up = 2, across = 4, cells = 48, shrubs = 1, far = 150, finer = { { 14, 14 }, { 45, 5 } } },
-    { up = 4, across = 16, cells = 64, border = 8, shrubs = 0, far = 900, finer = { { 35, 36 }, { 110, 12 } } },
+    { up = 2, across = 4, cells = 48, shrubs = 1, far = 150, finer = { { 12, 150 }, { 40, 50 } } },
+    { up = 4, across = 16, cells = 64, border = 8, shrubs = 0, far = 900,
+        finer = { { 18, 1400 }, { 45, 520 }, { 110, 160 } } },
 }
 
--- The most quads a mesh is made of, but for its crowns drawn whole: a coarse patch near the eye is about to be parted.
-local MOST_QUADS = 16384
-
--- The shared mesh of `cells` x `cells` trees (vertex/terrain_tree), each a trunk and a crown of `quads`.
-local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
-local meshes = {}
-local function treeMesh(cells, quads)
-    local key = cells * 64 + quads
-    if meshes[key] then return meshes[key] end
-    local mesh = Mesh.Create()
-    local first = 0
-    for j = 0, cells - 1 do
-        for i = 0, cells - 1 do
-            for k = 0, quads do
-                for _, c in ipairs(CORNERS) do mesh:addVertex(c[1], c[2], k, quads, 0, 0, i, j) end
-                mesh:addTri(first, first + 1, first + 2)
-                mesh:addTri(first, first + 2, first + 3)
-                first = first + 4
-            end
-        end
-    end
-    meshes[key] = mesh
-    return mesh
-end
+-- The most quads a mesh is made of, but for its trees drawn as pictures: a coarse patch near the eye is about to be
+-- parted.
+local MOST_QUADS = 24000
+-- How near the eye is to wooded ground when the trees' pictures are made (metres).
+local MAKE_FROM = 6000
 
 --- The trees and shrubs on a planet's ground near the eye (`TerrainObjects`), where its climate has them
 --- (gen/terrain_trees, include/planet_plants); vertex/terrain_tree and material/planet_tree draw them. The ground finds
@@ -43,14 +27,31 @@ end
 local TerrainTrees = Subclass("TerrainTrees", TerrainObjects, function(self, look)
     self.look = look
     self.kind = { name = "trees", tiers = TIERS, placing = "gen/terrain_trees",
-        shaders = { "terrain_tree", "material/planet_tree" } }
+        shaders = { "terrain_tree", "material/planet_tree" }, inputs = 6 }
 end)
 
 TerrainTrees.TIERS = TIERS
 
--- None before its climate is known, which has them.
+-- None before its climate is known, which has them, nor before their pictures are made.
 function TerrainTrees:grows(terrain)
-    return (self.look.plants or 0) > 0 and terrain:groundClimate() ~= false
+    self.wanted = false
+    if (self.look.plants or 0) <= 0 or terrain:groundClimate() == false then return false end
+    local nearest = terrain.drawn[1]
+    self.wanted = terrain.drawn.n > 0 and nearest.near * terrain.r < ScaleConfig:toGameUnits(MAKE_FROM, "planet")
+    return TreeImages.ready()
+end
+
+function TerrainTrees:make(terrain, terrainAtlas)
+    if self.wanted then TreeImages.step() end
+    TerrainObjects.make(self, terrain, terrainAtlas)
+end
+
+function TerrainTrees:bindDrawing(pass, terrain)
+    local look, form = TreeImages.pictures()
+    pass:setInput(2, TreeImages.shapes():view(), Samplers.Point)
+    terrain:bindShadow(pass, 3)
+    pass:setInput(5, look:view(), Samplers.LinearMipClamp)
+    pass:setInput(6, form:view(), Samplers.LinearMipClamp)
 end
 
 function TerrainTrees:bindPlacing(pass, first)
@@ -66,9 +67,9 @@ end
 
 function TerrainTrees:meshFor(tier, cells, nearM)
     for _, f in ipairs(tier.finer) do
-        if nearM < f[1] and cells * cells * f[2] <= MOST_QUADS then return treeMesh(cells, f[2]) end
+        if nearM < f[1] and cells * cells * f[2] <= MOST_QUADS then return TreeImages.mesh(cells, f[2]) end
     end
-    return treeMesh(cells, 1)
+    return TreeImages.mesh(cells, 1)
 end
 
 local found

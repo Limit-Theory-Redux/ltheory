@@ -103,7 +103,7 @@ void main() {
   float grows = plants * (1.0 - planetSandCover(dir, h, s)) * (river.bed > 0.0 && river.beside < 0.0 ? 0.1 : 1.0);
   float side = run * relief.y * n / float(cells);
 
-  TreeKind tree = TreeKind(kTreeShrub, 0.0, w.trees, 0.0);
+  TreeKind tree = TreeKind(kTreeBush, 0.0, w.trees, 0.0);
   // Smaller and larger ones: most near the wood's own height, a few well under it.
   float height = w.height * mix(0.62, 1.2, sqrt(where.z));
   float cover = w.trees * grows;
@@ -113,15 +113,23 @@ void main() {
     height = mix(0.6, 2.2, where.z * where.z);
     cover = w.shrubs * grows * (1.0 - w.trees) * mix(0.3, 1.7, smoothstep(-0.4, 0.4, clumps));
     // And a wood's undergrowth, in its gaps.
-    cover += 0.2 * grows * w.trees * (1.0 - 0.6 * w.conifer) * smoothstep(-0.25, 0.45, clumps);
+    float under = 0.35 * grows * w.trees * (1.0 - 0.6 * w.conifer) * smoothstep(-0.3, 0.35, clumps);
+    // Ferns mostly, where it is damp enough.
+    bool fern = chance.y * (cover + under) < under * smoothstep(0.7, 1.2, w.water);
+    tree.kind = fern ? kTreeFern : chance.z < smoothstep(0.9, 0.35, w.water) ? kTreeScrub : kTreeBush;
+    if (fern) height = mix(0.5, 1.2, where.z);
+    cover += under;
   } else {
     cover *= mix(mix(0.25, 1.75, smoothstep(-0.35, 0.35, clumps)), 1.0, smoothstep(0.35, 0.7, w.trees));
-    tree.kind = chance.y < w.conifer ? kTreeConifer : chance.z < w.umbrella ? kTreeUmbrella : kTreeBroad;
+    // Pines on the drier of the cold ground; high crowns over warm wet forests.
+    tree.kind = chance.y < w.conifer ? (chance.z < 0.15 + 0.6 * smoothstep(1.3, 0.6, w.water) ? kTreePine : kTreeSpruce)
+              : chance.z < w.umbrella ? kTreeUmbrella
+              : chance.z < 0.8 * smoothstep(21.0, 27.0, w.height) ? kTreeTall : kTreeBroad;
   }
   float wide = treeCrown(tree.kind, height).x;
   float area = 0.85 * PI * wide * wide;
   if (chance.x >= -log(1.0 - min(cover, 0.97)) * side * side / area) return;
-  if (tree.kind != kTreeConifer) tree.shed = 0.5 * w.autumn + 0.5 * w.bare;
+  if (!treeNeedles(tree.kind)) tree.shed = 0.5 * w.autumn + 0.5 * w.bare;
   float snow = ocean > 0.0 ? snowPack(c, climateJitter(dir, 0.5)).depth * snowHeld(steep) : 0.0;
   if (snow > 0.6 * height) return;  // buried
   tree.snow = snow / (snow + 0.5);
