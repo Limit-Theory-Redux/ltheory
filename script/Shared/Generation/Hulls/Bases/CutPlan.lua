@@ -39,7 +39,7 @@ end)
 -- The least a lot reaches from the wall and runs along it.
 local LEAST_DEEP, LEAST_LONG = 0.8, 2.0
 -- A cut's corners tighter than this are left to the walls: a works does not bend round them.
-local TIGHT = 3.2
+local TIGHT = 2.2
 -- How finely the room before the walls is measured.
 local STEP = 0.35
 
