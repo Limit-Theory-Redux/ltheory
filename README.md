@@ -55,6 +55,7 @@ Exposure, shadows, haze, antialiasing: what the renderer does to every scene
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
 | [belt-cull](rendering/belt-cull) | 2 | 2026-12-24 | 2026-12-24 | [`8bf281bf0`](https://github.com/Limit-Theory-Redux/ltheory/commit/8bf281bf0) | 20 | [#1163](https://github.com/Limit-Theory-Redux/ltheory/issues/1163) |
+| [fog-detail](rendering/fog-detail) | 2 | 2026-12-24 | 2026-12-24 | [`eab2a4157`](https://github.com/Limit-Theory-Redux/ltheory/commit/eab2a4157) | 1 | [#1197](https://github.com/Limit-Theory-Redux/ltheory/issues/1197) |
 | [render-resolution](rendering/render-resolution) | 4 | 2026-12-24 | 2026-12-24 | [`757a5e9d3`](https://github.com/Limit-Theory-Redux/ltheory/commit/757a5e9d3) | 4 | [#1190](https://github.com/Limit-Theory-Redux/ltheory/issues/1190), [#1077](https://github.com/Limit-Theory-Redux/ltheory/issues/1077) |
 | [scene-depth](rendering/scene-depth) | 4 | 2026-12-24 | 2026-12-24 | [`32c0de059`](https://github.com/Limit-Theory-Redux/ltheory/commit/32c0de059) | 3 | [#1185](https://github.com/Limit-Theory-Redux/ltheory/issues/1185) |
 | [space-exposure](rendering/space-exposure) | 4 | 2026-12-24 | 2026-12-24 | [`9a83d34a9`](https://github.com/Limit-Theory-Redux/ltheory/commit/9a83d34a9) | 19 | [#1168](https://github.com/Limit-Theory-Redux/ltheory/issues/1168) |
