@@ -47,7 +47,7 @@ end
 
 -- How wide a disc gives the light of a shield hit's patch, as a share of the patch: it is thin lines and
 -- fading cells, dark between, not a burst's solid fire.
-ImpactGlare.PATCH_LIT = 0.4
+ImpactGlare.PATCH_LIT = 0.25
 
 ---The brightness a hit's patch on a shield keeps for how much of the screen it covers, as a burst does
 ---(`burstDim`), by the part of it that shines.
