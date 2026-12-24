@@ -471,7 +471,7 @@ function CargoKit:processStack(ctx, x, y, z, w, h, columns, flare)
         local side = rng:getUniform() < 0.5 and -1 or 1
         local tip = { x + side * (w + h * 0.8), y + h * 0.9, z }
         beam(builder, { x + side * w * 0.5, y + h * 0.3, z }, tip, W * 0.18, W * 0.18)
-        builder:tagged(builder.Tag.Engine, function()
+        builder:tagged(builder.Tag.Light, function()
             column(ctx, tip[1], tip[2], tip[3], tip[2] + W * 0.8, W * 0.35)
         end)
     end
@@ -528,13 +528,14 @@ end
 ---@param bay table
 ---@param fill number
 ---@param seed integer
+---@param most integer|nil The most stacks along it
 ---@return table|nil footprint
-function CargoKit:girders(ctx, bay, fill, seed)
+function CargoKit:girders(ctx, bay, fill, seed, most)
     local builder, W = ctx.builder, ctx.W
     local first = #builder.vertices
     if fill <= 0 then return nil end
     local rng = RNG.Create(seed)
-    local stacks = math.max(1, math.floor((bay.z1 - bay.z0) / (bay.hw * 1.5)))
+    local stacks = math.max(1, math.min(most or math.huge, math.floor((bay.z1 - bay.z0) / (bay.hw * 1.5))))
     local pitch = (bay.z1 - bay.z0) / stacks
     for s = 1, stacks do
         local zc = bay.z0 + pitch * (s - 0.5)

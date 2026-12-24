@@ -325,7 +325,7 @@ function StormLightningSystem:advance(dt, flashAt)
     end
 end
 
----Ends every spark at once, one still growing too.
+---Ends every spark at once, one still growing too, and takes down what draws them (made again with the next frame).
 function StormLightningSystem:clear()
     self.round, self.growing = self.round + 1, nil
     for i = #self.sparks, 1, -1 do
@@ -333,6 +333,8 @@ function StormLightningSystem:clear()
         if Registry:hasEntity(light) then Registry:destroyEntity(light) end
         self.sparks[i] = nil
     end
+    if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
+    self.drawer = nil
 end
 
 -- Drawing ------------------------------------------------------------------------------------------

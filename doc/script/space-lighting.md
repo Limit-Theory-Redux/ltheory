@@ -82,6 +82,10 @@ Two guards keep a single bad pixel from spreading:
 - **`sourceCap`:** a tap counts at most 1 per channel (white, as the tone mapping shows it), so neither the disc's light past white (the bloom spreads that) nor one very bright pixel can flood the rays.
 - **NaN guard:** a tap that isn't a number is skipped (`c == c` fails for NaN), and the apply pass never adds a NaN or an infinity to the scene. Every pixel's march runs toward the star, so one bad texel near it would otherwise reach almost the whole screen, and bloom would then spread it further.
 
+## Starlight on surfaces
+
+The star's light is cast in the nebula's hue, as the original game cast its scene. The haze and the dust take all of it (`spaceLightTint` in `include/space_fog.glsl`); hulls, stations and rocks a fifth (`surfaceLightTint`), about as planets do, so a grey hull is grey in every system and a faction's paint can be told from another's.
+
 ## Ambient light
 
 - **The nebula's light.** `light/global` lights diffuse surfaces with the nebula's irradiance (`irMap`), lifted 2.5× (`ambientScale`). On its own it leaves a face turned from the star almost black. Metals reflect the environment map.

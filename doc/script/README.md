@@ -46,3 +46,7 @@
 1. [The star's shadow map](star-shadows.md)
 1. [Local dust clouds](nebula-clouds.md)
 1. [Space lighting: rings, haze, god rays and ambient light](space-lighting.md)
+1. [Hull surfaces: one body, one language per faction](hull-skin.md)
+1. [Stations as one body](station-bodies.md)
+1. [Ships as one body](ship-bodies.md)
+1. [Gates as one body](gate-bodies.md)

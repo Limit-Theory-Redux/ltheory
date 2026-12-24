@@ -8,7 +8,7 @@ local DEFAULT_SIZE_M, DEFAULT_LIGHT_M = 100, 150
 ---@overload fun(config?: table): ExplosionEffectComponent
 ---Data-only parameters and runtime state for a volumetric explosion effect.
 ---Behavior (aging, looping, teardown, light envelope) lives in
----ExplosionEffectSystem; rendering reads this component in the additive pass.
+---ExplosionEffectSystem; rendering reads this component in the scene passes.
 ---
 ---Loop mode: when `loop` is true the system restarts the effect every
 ---`duration` seconds instead of destroying the entity - one persistent
@@ -26,7 +26,13 @@ local ExplosionEffectComponent = Subclass("ExplosionEffectComponent", Component,
     -- Static visual parameters.
     ---Deterministic shader seed (per-instance noise variation).
     self.seed = config.seed or 0
-    ---World-unit fireball radius (billboard half-extent).
+    ---What blew up, a name in `VacuumBlast.Kind`.
+    self.kind = config.kind or "ship"
+    ---The way it is thrown (a unit Vec3f), for a kind that throws.
+    self.way = config.way
+    ---More gas than its kind has, as a share of it (a hold's).
+    self.gas = config.gas or 0
+    ---About how far its fire shows, in world units.
     self.size = config.size or ScaleConfig:toGameUnits(DEFAULT_SIZE_M, "starSystem")
 
     -- Lifetime state (owned by ExplosionEffectSystem).
@@ -40,7 +46,7 @@ local ExplosionEffectComponent = Subclass("ExplosionEffectComponent", Component,
     self.lightColor = config.lightColor or Color(1.0, 0.55, 0.25, 1.0)
     self.lightIntensity = config.lightIntensity or 3.0
     self.lightRadius = config.lightRadius or ScaleConfig:toGameUnits(DEFAULT_LIGHT_M, "starSystem")
-    -- Game units a second: the fireball carries on with the ship that blew up (nil: it stays put).
+    -- Game units a second: it carries on with the ship that blew up (nil: it stays put).
     self.velocity = config.velocity
 end)
 
