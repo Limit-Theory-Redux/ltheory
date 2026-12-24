@@ -249,11 +249,7 @@ function SpawnerSystem:makeHulls(key, seeds, kind, config)
     for i, seed in ipairs(seeds) do
         FrameScheduler:spawn("ship designs", function()
             local ok, made = pcall(function()
-                local mesh = ShipGenerator:hull(seed, SpawnerSystem.designShape(kind, seed, config))
-                -- On a thread of its own
-                local job = mesh:collisionJob()
-                while not job:poll() do FrameScheduler:nextFrame() end
-                return mesh
+                return ShipGenerator:prepare(seed, SpawnerSystem.designShape(kind, seed, config))
             end)
             held[i] = ok and made or false
         end)

@@ -255,10 +255,7 @@ function DroneSystem:hullReady(carrier, bay)
                 for k, v in pairs(ship.config or {}) do hullConfig[k] = v end
                 for k, v in pairs(config) do hullConfig[k] = v end
                 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
-                local mesh = ShipGenerator:hull(seed, ship.shipType, hullConfig)
-                local job = mesh:collisionJob()
-                while not job:poll() do FrameScheduler:nextFrame() end
-                return mesh
+                return ShipGenerator:prepare(seed, ship.shipType, hullConfig)
             end)
             hulls[key] = ok and made or true
         end)
