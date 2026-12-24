@@ -70,7 +70,7 @@ Config.render.travelFx = {
             wake       = 6.0,
             -- The ship's size shapes its gas, on a log scale of its radius: at
             -- `sizeSmall` and below a wedge with a long, thin, fast wake, at `sizeLarge` and above a
-            -- blunt bubble with heavy billows and a wider, slower wake
+            -- fuller sheath with heavy billows and a wider, slower wake
             -- How thick the gas is (x its shape's density): less is fainter and more see-through
             density    = 1.1,
             -- How bright the gas of the ship the eye is in is, seen from its cockpit (0: none)
@@ -90,11 +90,11 @@ Config.render.travelFx = {
             --               small one takes fewer steps
             quality = "high",
             qualities = {
-                low    = { resolution = 3, maxSteps = 14, stepRadii = 0.6, skip = 3.0, temporal = true,
+                low    = { resolution = 3, maxSteps = 14, stepRadii = 0.42, skip = 3.0, temporal = true,
                            maxVolumes = 4, minPixels = 28 },
-                medium = { resolution = 2, maxSteps = 20, stepRadii = 0.5, skip = 2.5, temporal = true,
+                medium = { resolution = 2, maxSteps = 20, stepRadii = 0.34, skip = 2.5, temporal = true,
                            maxVolumes = 6, minPixels = 18 },
-                high   = { resolution = 2, maxSteps = 28, stepRadii = 0.45, skip = 2.0, temporal = false,
+                high   = { resolution = 2, maxSteps = 28, stepRadii = 0.28, skip = 2.0, temporal = false,
                            maxVolumes = 8, minPixels = 10 },
             },
         },

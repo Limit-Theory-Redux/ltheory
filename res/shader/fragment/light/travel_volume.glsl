@@ -14,8 +14,8 @@
    within: the outermost is the front the gas piles up at, close ahead of the nose and hot
    there, opening down the hull. The hull's distance
    field (Shared/Helpers/HullField) gives the layers its own shape: a place's `height` is how
-   far off the hull it lies, of the way to the front. A shield that is up keeps the gas off the
-   hull: it piles up at the bubble and streams round that instead. Behind the stern the layers close into a tube
+   far off the hull it lies, of the way to the front. A shield that is up keeps
+   to the hull like a skin, and glows where the gas meets it. Behind the stern the layers close into a tube
    that draws in slowly to the trail the ship leaves (effect/drive_path). Between them hangs a faint
    haze.
 
@@ -64,9 +64,7 @@ layout(std140) uniform Params {
     vec4 fieldHi[8];     // its far corner; w the hull's middle along y
     vec4 fieldSlot[8];   // xy where its slot starts in the atlas (cells), zw its cells along x and y
     vec4 volumeLook[8];  // x strength (0..1), y stretch (half lengths, the snap in), z dissolve (0..1), w ball (0..1)
-    vec4 shieldAt[8];     // the shield bubble's middle, mesh space; w how much of it is up (0 the gas meets the bare hull .. 1)
-    vec4 shieldHalf[8];   // its half extents (mesh units)
-    vec4 volumeShape[8]; // x the ship's size (0 a fighter's .. 1 a capital ship's), y the gas's density, z what it is made of (`driveGas`)
+    vec4 volumeShape[8]; // x the ship's size (0 a fighter's .. 1 a capital ship's), y the gas's density, z what it is made of (`driveGas`), w how much of its shield is up (0..1)
     vec4 ownFwd;         // the ship the eye is in: its forward, w a seed
     vec4 ownUp;          // its up, w its radius (world units; 0: the eye is in none)
     vec4 ownLook;        // x strength, y how much of its shield is up, z dissolve, w ball (as `volumeLook`)
@@ -116,24 +114,9 @@ vec4 hullNormal(int k, vec3 lp) {
   return vec4(n, d);
 }
 
-// What the gas streams round: hull k, or its shield's bubble as far as it is up (as `hullNormal`).
-vec4 bodyNormal(int k, vec3 lp) {
-  float up = shieldAt[k].w;
-  vec4 hull = up < 1.0 ? hullNormal(k, lp) : vec4(0.0);
-  if (up <= 0.0) return hull;
-  vec3 h = shieldHalf[k].xyz;
-  vec3 q = (lp - shieldAt[k].xyz) / h, g = q / h;
-  float l = length(q), gl = max(length(g), 1e-6);
-  // To first order the distance to an ellipsoid: exact on it, and what counts is close to it.
-  vec4 shell = vec4(g / gl, min(l * (l - 1.0) / gl / hullSpan[k].z, fieldRange.x + fieldRange.y));
-  if (up >= 1.0) return shell;
-  vec3 n = mix(hull.xyz, shell.xyz, up);
-  return vec4(n / max(length(n), 1e-4), mix(hull.w, shell.w, up));
-}
-
 // Where a place lies in a ship's gas.
 struct Place {
-  float height;  // off the hull (or its shield), of the way to the front: 0 on it, 1 at the front
+  float height;  // off the hull, of the way to the front: 0 on it, 1 at the front
   float slope;   // how fast that changes along the ray (a radius)
   float lift;    // off the hull (radii)
   float down;    // 0 the nose .. 1 the stern's wake
@@ -146,7 +129,7 @@ struct Place {
 
 // How far off its axis the gas in the wake reaches: as wide as it left the hull, drawing in slowly.
 float wakeWidth(float u, float size) {
-  return mix(1.9, 2.5, size) * (1.0 - 0.3 * smoothstep(-1.5, -1.0 - march.w, u));
+  return mix(1.05, 1.25, size) * (1.0 - 0.3 * smoothstep(-1.5, -1.0 - march.w, u));
 }
 
 // The place at mesh-space `lp`, on a ray that runs `dir` (unit, mesh space).
@@ -161,17 +144,17 @@ Place placeOf(int k, vec3 lp, vec3 dir) {
   // Behind the stern the gas keeps the shape the hull gave it: the distance there is from the hull's outline.
   float stern = hullSpan[k].x + 0.85 * hullSpan[k].y;
   bool past = lp.z > stern && ball < 1.0;
-  vec4 nd = bodyNormal(k, vec3(lp.xy, past ? mix(stern, lp.z, ball) : lp.z));
+  vec4 nd = hullNormal(k, vec3(lp.xy, past ? mix(stern, lp.z, ball) : lp.z));
   g.lift = max(nd.w, 0.0);
   g.facing = past ? 0.0 : clamp(-nd.z, 0.0, 1.0);
   g.down = clamp((1.05 - u) / 2.5, 0.0, 1.0);
-  g.wake = smoothstep(-0.9, -2.6, u) * (1.0 - ball);
+  g.wake = smoothstep(-0.9, -4.5, u) * (1.0 - ball);
   // The front opens like a bow wave, quickly at the nose and ever less behind it, and stays open past the
   // stern. It billows, gently at the nose and more down the hull; the wake's axis wanders a little.
   vec4 roll = noise4(vec3(g.across * 0.35, g.along * 0.16 + time * 1.1) + seed * 2.0) - 0.5;
-  float front = mix(0.12, 0.25, size) + mix(1.05, 1.5, size) * sqrt(g.down);
+  float front = mix(0.07, 0.10, size) + mix(0.55, 0.70, size) * sqrt(g.down);
   // Loose round the whole hull while the drive charges, drawn in as it fills.
-  front = mix(front, 1.7 - 0.95 * volumeLook[k].x, ball) * (1.0 + 0.4 * roll.x * (0.2 + g.down));
+  front = mix(front, 0.95 - 0.45 * volumeLook[k].x, ball) * (1.0 + 0.4 * roll.x * (0.2 + g.down));
   // Let go: it flies off, on ahead most of all.
   front *= 1.0 + dissolve * (1.3 + 1.6 * smoothstep(-0.2, 1.0, u));
   vec2 off = g.across - roll.yz * 0.6 * g.wake;
@@ -238,6 +221,9 @@ float hullGas(int k, vec3 q, vec2 from, vec3 p, Place g, vec4 cyl, float rad, ou
              * smoothstep(0.0, 0.08 * cyl.w, cyl.w - ax);
   // Struck hardest where the hull meets it squarely: the nose and the leading edges.
   float struck = max(exp(-g.down * 7.0), 0.7 * g.facing * exp(-1.5 * g.height)) * (1.0 - ball) * (1.0 - dissolve);
+  // A shield lies on the hull like a skin under the drive: the gas glows along the whole of it.
+  float skin = volumeShape[k].w * 0.5 * (veilIntegral(from.x, between, 0.14, 0.14) + veilIntegral(between, g.height, 0.14, 0.14))
+             * (1.0 - g.wake) * (1.0 - ball) * (1.0 - dissolve);
   // Its smoke where the ray crosses the veil; between the veils, where it is.
   Place c = g;
   if (most >= 0.004) {
@@ -253,8 +239,9 @@ float hullGas(int k, vec3 q, vec2 from, vec3 p, Place g, vec4 cyl, float rad, ou
   float dense = smoke(c, row, seed, 0.6 * dissolve, hue);
   // Its billows stand out: bright where it is thick, near nothing in the gaps.
   dense *= 0.3 + 1.3 * smoothstep(0.12, 0.8, dense);
-  float amount = all * mix(dense, 0.6, 0.45 * struck) * 0.55 * (1.0 + 1.5 * struck) + haze * dense * 0.24;
-  float heat = mix(0.56 + 0.28 * exp(-g.down * 3.5), 0.95, struck) * (1.0 - 0.62 * dissolve) - 0.05 * row;
+  float amount = all * mix(dense, 0.6, 0.45 * struck) * 0.55 * (1.0 + 1.5 * struck) + haze * dense * 0.24
+               + skin * (0.25 + 0.9 * dense);
+  float heat = mix(0.56 + 0.28 * exp(-g.down * 3.5), 0.95, max(struck, 0.8 * skin)) * (1.0 - 0.62 * dissolve) - 0.05 * row;
   col = driveGas(clamp(heat, 0.0, 1.0), driveKind(volumeShape[k].z, hue)) * volumeLook[k].x;
   return amount * ends * (1.0 - dissolve) * volumeShape[k].y * 0.6 / (hullSpan[k].z * hullPos[k].w);
 }
@@ -301,7 +288,7 @@ vec2 volumeSpan(int k, vec3 V, float dist, out vec4 cyl, out float rad) {
   float spreadOut = 1.0 + 0.6 * volumeLook[k].z;
   float front = max(1.35, (Lr + 1.5) / Lr) * Lm * spreadOut;
   float rear = (1.2 + march.w + stretch) * Lm;
-  rad = 4.2 * Rm * spreadOut * scale;
+  rad = 2.6 * Rm * spreadOut * scale;
   vec3 middle = o + (Rt * fieldLo[k].w + U * fieldHi[k].w - F * zc) * scale;
   vec3 c0 = middle + F * (0.5 * (front - rear)) * scale;
   float halfLen = 0.5 * (front + rear) * scale;
@@ -331,8 +318,7 @@ vec3 ownGas(vec3 V, float dist, out float through) {
   float wide = mix(1.0, 1.7 - 0.7 * strength, ball) * (1.0 + 1.8 * dissolve) * mix(1.0, 1.3, ownShape.x);
   for (int i = 0; i < BOWLS; i++) {
     float fi = float(i);
-    // Off a shield they stand farther out, and closer together: the gas piles up at the bubble.
-    float spread = (mix(0.75, 1.15, shield) + mix(0.34, 0.2, shield) * fi) * wide * (1.0 + 0.45 * (i % 2 == 0 ? sway.x : sway.y));
+    float spread = (0.75 + 0.34 * fi) * wide * (1.0 + 0.45 * (i % 2 == 0 ? sway.x : sway.y));
     // The bowl is where r * r = open * (tip - x), x ahead of the eye and r off its axis (radii).
     float tip = 2.6 * spread, open = 1.15 * spread;
     float t = 2.0 * open * tip
@@ -351,8 +337,8 @@ vec3 ownGas(vec3 V, float dist, out float through) {
     float amount = dense * clear / max(square, 0.4) * exp(-0.12 * t) * (1.0 - 0.09 * fi)
                  * step(t * ownUp.w, dist) * (1.0 - dissolve) * ownShape.y;
     float a = 1.0 - exp(-amount * 0.55);
-    // Hottest where it has just been struck, ahead; the shield's edge most of all.
-    float struck = exp(-0.9 * max(tip - ahead * t, 0.0) / spread) * (1.0 - ball) + (i == 0 ? 0.25 * shield : 0.0);
+    // Hottest where it has just been struck, ahead; more so with a shield up.
+    float struck = exp(-0.9 * max(tip - ahead * t, 0.0) / spread) * (1.0 - ball) + (i == 0 ? 0.2 * shield : 0.0);
     float heat = (0.58 + 0.24 * struck) * (1.0 - 0.62 * dissolve) - 0.03 * fi;
     light += through * a * strength * driveGas(clamp(heat, 0.0, 1.0), driveKind(ownShape.z, hue));
     through *= 1.0 - 0.35 * a * strength;

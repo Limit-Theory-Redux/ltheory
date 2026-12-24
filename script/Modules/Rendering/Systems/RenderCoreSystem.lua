@@ -260,7 +260,7 @@ function RenderCoreSystem:registerVars()
     -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
     -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
     -- spear), size (0..1), density, kind (what it is made of, 0..1), shield (how much of its shield is up,
-    -- 0..1), shieldAt, shieldHalf (the bubble's middle and half extents, mesh space) }.
+    -- 0..1) }.
     self.travelVolumes   = {}
     self.travelOwn       = nil
 
@@ -2367,10 +2367,8 @@ function RenderCoreSystem:travelVolumesMarch()
         p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
         p.fieldSlot[b], p.fieldSlot[b + 1], p.fieldSlot[b + 2], p.fieldSlot[b + 3] = v.slotX, v.slotY, v.nx, v.ny
         p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
-        local c, h = v.shieldAt, v.shieldHalf
-        p.shieldAt[b], p.shieldAt[b + 1], p.shieldAt[b + 2], p.shieldAt[b + 3] = c.x, c.y, c.z, v.shield
-        p.shieldHalf[b], p.shieldHalf[b + 1], p.shieldHalf[b + 2] = h.x, h.y, h.z
-        p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2] = v.size, v.density, v.kind
+        p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2], p.volumeShape[b + 3] = v.size, v.density, v.kind,
+            v.shield
     end
     p.volumeCount = n
     -- The ship the eye is in (a radius of 0: none)

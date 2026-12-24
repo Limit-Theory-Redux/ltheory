@@ -47,7 +47,7 @@ smaller than a tenth of that, or beyond `maxDistance`, is skipped first.
 From the moment its drive spools up a flown ship is wrapped in glowing gas
 (`Config.render.travelFx.sheath`):
 
-- while the drive charges it gathers round the ship as a soft, roiling cocoon, a few hull radii off
+- while the drive charges it gathers round the ship as a soft, roiling cocoon, about a hull radius off
   it, growing with the charge;
 - at the jump the cocoon collapses (`collapseS`) into a sheath whose shape is the hull's own: the
   hull's distance field sets how far the gas lies off its surface, thin at the nose (so its tip is
@@ -58,10 +58,8 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
   into the gas. Its light is dim, blue to indigo with patches of violet and grey-teal
   (`include/drive_gas.glsl`; every ship's gas has a kind of its own), and it billows, gently at the
   nose and more down the hull; past the stern it stays open and draws in slowly to the trail (`volume.wake`);
-- a shield that is up keeps the gas off the hull: the veils lie round its bubble (`ShieldSystem:bubble`)
-  instead, and close on the bare hull as it fails. Where the gas strikes the shield, at the bow, its
-  lattice glows in slow waves that run back along the flanks, and the grains of dust in it glance off as
-  white glints (`ShieldSystem:setSwept`, `effect/shield_draw.glsl`);
+- a shield that is up doesn't change that shape: under the drive it lies on the hull like a skin, which
+  glows white-blue where the gas meets it, and goes dark as it fails (`ShieldSystem:raised`);
 - its size sets how full it is, on a log scale of the ship's radius (`volume.sizeSmall` ..
   `sizeLarge`): a small ship's sheath is thin and its wake long, thin and fast; a big ship's fuller,
   with heavy billows and a wider, shorter, slower wake;
@@ -103,8 +101,7 @@ sets them swirling where the flow leaves the hull's edges and behind its stern.
 
 Beneath the gas the hull's own meshes are drawn again a little outside themselves
 (`vertex/travel_sheath.glsl`, `fragment/effect/travel_sheath.glsl`) with fine lanes of coloured
-motes racing nose to tail, at `volume.lanes` of their strength once the gas is a spear, unless a shield
-keeps the gas off it; at the drop
+motes racing nose to tail, at `volume.lanes` of their strength once the gas is a spear; at the drop
 out they break into grains that drift off the hull and go out one by one. Only the ships with their
 drive on (from `JumpEvents`) are looked at, the nearest `maxSheaths` drawn, one draw per hull mesh.
 
@@ -170,7 +167,7 @@ round it, so that would show as no more than a haze along the bottom of the view
   march of up to `maxSteps`, and no grain;
 - it shows only round the rim of the view, faintest while the drive charges: the player steers and aims
   over the rest, with thin marks that bright smoke would drown;
-- a shield that is up pushes the bowls out and closer together, the innermost hotter;
+- a shield that is up makes the innermost hotter;
 - they lie loose while the drive charges, are drawn in as it fills, and fly off as it drops out;
 - its brightness is `volume.cockpit`, times the player's Speed Effects settings (none with the travel drive's off).
 

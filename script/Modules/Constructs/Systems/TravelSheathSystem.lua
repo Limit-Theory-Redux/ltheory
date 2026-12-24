@@ -17,10 +17,8 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 local NebulaCloudComponent = require("Modules.CelestialObjects.Components.NebulaCloudComponent")
 local ffi = require("ffi")
 
--- How fast the gas closes on the hull as its shield fails, or is pushed off it as it comes up (1/s).
+-- How fast the gas's glow on the shield comes and goes as it comes up or fails (1/s).
 local SHIELD_RATE = 5
--- The bubble of a ship without one.
-local NO_SHIELD, ONE = Vec3f(0, 0, 0), Vec3f(1, 1, 1)
 
 ---The sheath of a ship under its travel drive (Config.render.travelFx.sheath): its own hull drawn
 ---again a little outside itself with light streaming past it, nose to tail, as in a wind tunnel
@@ -72,11 +70,10 @@ function TravelSheathSystem:registerEvents()
     end)
 end
 
----Forgets the sheath of ship `id`; its shield glows with the gas no longer.
+---Forgets the sheath of ship `id`.
 ---@param id integer
 function TravelSheathSystem:forget(id)
     self.sheaths[id] = nil
-    ShieldSystem:setSwept(id, nil)
 end
 
 function TravelSheathSystem:forgetSheaths()
@@ -122,11 +119,10 @@ function TravelSheathSystem:onPreRender(e)
         if (s.out and s.out >= outS) or not self:stillJumping(s) then
             self:forget(id)
         else
-            -- The gas meets the shield while it is up, the bare hull once it is gone.
+            -- The gas glows brighter where it meets the ship while its shield is up.
             local up = ShieldSystem:raised(s.ship) and 1 or 0
             s.shield = s.shield and s.shield + (up - s.shield) * (1 - math.exp(-dt * SHIELD_RATE)) or up
             if math.abs(up - s.shield) < 0.01 then s.shield = up end
-            s.shieldAt, s.hx, s.hy, s.hz = ShieldSystem:bubble(s.ship)
         end
     end
     -- No eye yet while a new game is still being built behind the loading screen.
@@ -200,13 +196,12 @@ function TravelSheathSystem:ownGas(id, s, body, radius)
     local rot = body:getRot()
     local f, u = rot:getForward(), rot:getUp()
     local strength, _, dissolve, _, ball = envelope(s)
-    ShieldSystem:setSwept(id, (s.shield or 0) * strength * (1 - ball) * (1 - dissolve))
     return {
         fx = f.x, fy = f.y, fz = f.z, ux = u.x, uy = u.y, uz = u.z,
         seed = (id % 97) * 0.731, radius = radius,
         strength = strength * Config.render.travelFx.sheath.volume.cockpit
             * SpeedFeelSystem:getDriveIntensity(),
-        shield = s.shieldAt and s.shield or 0, dissolve = dissolve, ball = ball,
+        shield = s.shield or 0, dissolve = dissolve, ball = ball,
         size = gasSize(radius), density = Config.render.travelFx.sheath.volume.density, kind = gasKind(id),
     }
 end
@@ -222,7 +217,6 @@ function TravelSheathSystem:fillVolumes()
     local volumes = RenderCoreSystem.travelVolumes
     for i = #volumes, 1, -1 do volumes[i] = nil end
     RenderCoreSystem.travelOwn = nil
-    for id in pairs(self.sheaths) do ShieldSystem:setSwept(id, nil) end
     if not next(self.sheaths) then return end
     local cfg = Config.render.travelFx.sheath
     local q = RenderCoreSystem:travelVolumeQuality()
@@ -262,7 +256,6 @@ function TravelSheathSystem:fillVolumes()
             local pos, rot = body:getPos(), body:getRot()
             local f, u = rot:getForward(), rot:getUp()
             local strength, stretch, dissolve, _, ball = envelope(s)
-            ShieldSystem:setSwept(id, (s.shield or 0) * strength * (1 - ball) * (1 - dissolve))
             volumes[#volumes + 1] = {
                 x = pos.x, y = pos.y, z = pos.z, scale = rbc:getScale(),
                 fx = f.x, fy = f.y, fz = f.z, ux = u.x, uy = u.y, uz = u.z,
@@ -280,11 +273,7 @@ function TravelSheathSystem:fillVolumes()
                 size = gasSize(rbc:getRadius()),
                 density = cfg.volume.density,
                 kind = gasKind(id),
-                shield = s.shieldAt and s.shield or 0,
-                shieldAt = s.shieldAt and Vec3f(s.shieldAt.x / rbc:getScale(), s.shieldAt.y / rbc:getScale(),
-                    s.shieldAt.z / rbc:getScale()) or NO_SHIELD,
-                shieldHalf = s.shieldAt and Vec3f(s.hx / rbc:getScale(), s.hy / rbc:getScale(), s.hz / rbc:getScale())
-                    or ONE,
+                shield = s.shield or 0,
             }
         end
     end
@@ -500,9 +489,8 @@ function TravelSheathSystem:render(blendMode)
                 u[0], u[1], u[2], u[3] = p.x - eye.x, p.y - eye.y, p.z - eye.z, r
                 u[4], u[5], u[6], u[7] = f.x, f.y, f.z, (cfg.inflate + drift) * r
                 u[8], u[9], u[10], u[11] = ri.x, ri.y, ri.z, stretch * r
-                -- The hull's streams show once the gas is the spear, not while it is a ball, and only
-                -- where no shield keeps the gas off the hull.
-                u[12], u[13], u[14], u[15] = strength * lanes * (1 - ball) * (1 - (s.shield or 0)), now, id % 97, 0
+                -- The hull's streams show once the gas is the spear, not while it is a ball.
+                u[12], u[13], u[14], u[15] = strength * lanes * (1 - ball), now, id % 97, 0
                 u[16] = dissolve
                 pass:drawMesh(mm.mesh)
             end
