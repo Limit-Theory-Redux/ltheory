@@ -65,18 +65,16 @@ layout(std140) uniform Params {
     vec4 blobGlow[16];    // its glow in the star's full light (hot)
     vec4 sparse;          // xy where in its 2x2 output pixels this pixel marches this frame (in
                           // its own pixels, from its centre), z 1 marching sparsely (else xy 0)
-    vec4 bandOrigin[4];   // the rings' and belts' bands: camera-relative origin, w the band's mid radius
+    vec4 bandOrigin[4];   // the rings' bands: camera-relative origin, w the band's mid radius
     vec4 bandAxis[4];     // the plane's normal, w half the band's width
     vec4 bandLook[4];     // x the dust's extinction where densest, y 1 where the froxel grid holds
                           // this field's dust round the eye (light/fog_fill), z the share of the
                           // star's light its dust scatters, w its spread across its plane (sigma)
-    vec4 bandKind[4];     // x 1 a star's belt, whose dust is dark rock's, 0 a planet's ring
     int bandCount;
     int bandSteps;        // samples through each band's slab
     float bandReach;      // where the grid's dust round the eye thins out: 0.8..1.5 x this
     float bandAmbient;    // share of the nebula's light the bands' dust scatters
     float bandPhaseMax;   // the most its forward lobe brightens it toward the star (x its mean)
-    float beltPhaseMax;   // a belt's
     float bandMaxDepth;   // the most a band hides along any ray
     // The dust clouds (include/dust_cloud)
     vec4 dustPos[4];
@@ -401,7 +399,7 @@ void main() {
     }
   }
 
-  // The rings' and belts' dust from afar: each band through the slab where it lies, at
+  // The rings' dust from afar: each band through the slab where it lies, at
   // its own thin extinction, lit as the grid lights the dust round the eye. Where the
   // grid holds a field's dust (round the eye, thinning out from 0.8 to 1.5 x bandReach)
   // the band takes over as the grid's thins out.
@@ -412,8 +410,9 @@ void main() {
     float t0 = max(span.x, nearGrid ? 0.8 * bandReach : 0.0);
     float t1 = backdrop ? span.y : min(span.y, depth);
     if (t1 <= t0) continue;
-    float belt = bandKind[i].x;
-    float phase = fieldPhase(dot(V, lightDir), belt, belt > 0.5 ? beltPhaseMax : bandPhaseMax);
+    // The grid's dust's milder forward lobe (Henyey-Greenstein, mean 1)
+    const float g = 0.3;
+    float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), bandPhaseMax);
     vec3 sun = lightColor * nebulaLightTint(lightDir, spaceLightTint) * (0.25 * phase * bandLook[i].z);
     vec3 ambient = spaceFogColor(V) * bandAmbient;
     vec3 S = vec3(0.0);

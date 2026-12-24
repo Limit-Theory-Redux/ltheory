@@ -1407,7 +1407,7 @@ function RenderCoreSystem:setStorms(storms, eye)
     StormVolumes:update(storms, eye, Engine:getTime())
 end
 
---- The asteroid fields round the eye (AsteroidFieldSystem:dustFieldsNear, at
+--- The planets' rings round the eye (AsteroidFieldSystem:dustFieldsNear, at
 --- most 2): their dust is one of the space fog's media, lit past the star's
 --- shadow map, so the rocks, ships and stations carve light shafts into it.
 ---@param fields AsteroidDustField[]|nil
@@ -1415,32 +1415,29 @@ function RenderCoreSystem:setDustFields(fields)
     self.dustFields = fields
 end
 
--- LTHEORY_NO_DUST_BANDS=1 leaves the rings' and belts' dust from afar out (for before/after captures)
+-- LTHEORY_NO_DUST_BANDS=1 leaves the rings' dust from afar out (for before/after captures)
 local NO_DUST_BANDS = os.getenv('LTHEORY_NO_DUST_BANDS') == '1'
 
---- Every ring's and belt's band (AsteroidFieldSystem:dustBands): the space fog draws their dust
+--- Every ring's band (AsteroidFieldSystem:dustBands): the space fog draws their dust
 --- from afar (light/fog_detail), past the reach of the dust round the eye (`setDustFields`).
 ---@param bands AsteroidDustBand[]|nil
 function RenderCoreSystem:setDustBands(bands)
     self.dustBands = bands
 end
 
---- The rings' and belts' bands into light/fog_detail's Params: where each lies (camera-relative),
+--- The rings' bands into light/fog_detail's Params: where each lies (camera-relative),
 --- its dust's extinction where densest, whether the froxel grid holds its dust round the eye, and the
 --- share of the star's light its dust scatters.
 ---@param p ffi.cdata*
 function RenderCoreSystem:packDustBands(p)
     local cfg = Config.render.spaceLight.dustBands
-    local shadows, belt = Config.render.spaceLight.shadows, Config.render.spaceLight.beltDust
+    local shadows = Config.render.spaceLight.shadows
     local bands = cfg.enable and not NO_DUST_BANDS and self.dustBands
     local n = bands and math.min(#bands, cfg.maxBands, 4) or 0
     -- The fields whose dust the grid holds round the eye (light/fog_fill)
     local near = {}
-    if self.dustFields then
-        for i = 1, math.min(#self.dustFields, 2) do
-            local f = self.dustFields[i]
-            near[f.entity.id] = (f.belt and belt.shaft or shadows.shaftDust) > 0
-        end
+    if shadows.shaftDust > 0 and self.dustFields then
+        for i = 1, math.min(#self.dustFields, 2) do near[self.dustFields[i].entity.id] = true end
     end
     for i = 1, n do
         local b, k = bands[i], (i - 1) * 4
@@ -1449,22 +1446,18 @@ function RenderCoreSystem:packDustBands(p)
         -- Its extinction where densest: `depth` straight across its plane (a gaussian of its sigma:
         -- include/field_band), by its density and, a ring's, by its optical depth's share of a dense
         -- ring's (a faint ring's dust is faint from afar too); never denser than the dust round the eye
-        local depth = (b.belt and belt.depth or cfg.depth) * (b.density / 0.5) * (b.depth and math.min(1, b.depth) or 1)
+        local depth = cfg.depth * (b.density / 0.5) * (b.depth and math.min(1, b.depth) or 1)
         local ext = depth / (b.sigma * math.sqrt(2 * math.pi))
-        local round = b.belt and belt.shaft * b.density / 0.5 or shadows.shaftDust
-        if round > 0 then ext = math.min(ext, round) end
+        if shadows.shaftDust > 0 then ext = math.min(ext, shadows.shaftDust) end
         p.bandLook[k], p.bandLook[k + 1] = ext, near[b.entity.id] and 1 or 0
-        -- The share of the light it scatters: a belt's dark rock's, or `albedo` for an icy ring's dust, a
-        -- ring's by its particles' albedo (`RingOptics`) against an icy ring's 0.6
-        p.bandLook[k + 2] = b.belt and belt.albedo or cfg.albedo * (b.albedo and b.albedo / 0.6 or 1)
-        p.bandLook[k + 3] = b.sigma
-        p.bandKind[k] = b.belt and 1 or 0
+        -- The share of the light it scatters: `albedo` for an icy ring's or a belt's dust, a ring's by its
+        -- particles' albedo (`RingOptics`) against an icy ring's 0.6
+        p.bandLook[k + 2], p.bandLook[k + 3] = cfg.albedo * (b.albedo and b.albedo / 0.6 or 1), b.sigma
     end
     p.bandCount = n
     p.bandSteps = cfg.steps
     p.bandReach = shadows.cascades[#shadows.cascades]
     p.bandAmbient, p.bandPhaseMax, p.bandMaxDepth = cfg.ambient, cfg.phaseMax, cfg.maxDepth
-    p.beltPhaseMax = belt.phaseMax
 end
 
 --- Enable or disable the deferred lighting pass for the active scene
@@ -2223,22 +2216,19 @@ function RenderCoreSystem:fogGrid(eye)
     packShadow(p, self.shadowFrame)
     self:packNebulae(p, eye)
 
-    -- The dust of the rings and belts round the eye (camera-relative)
-    local shadows, belt = Config.render.spaceLight.shadows, Config.render.spaceLight.beltDust
+    -- The dust of the rings round the eye (camera-relative)
+    local shadows = Config.render.spaceLight.shadows
     local fields = self.dustFields
-    local nf = fields and math.min(#fields, 2) or 0
+    local nf = (shadows.shaftDust > 0 and fields) and math.min(#fields, 2) or 0
     for i = 1, nf do
         local f, k = fields[i], (i - 1) * 4
         p.dustOrigin[k], p.dustOrigin[k + 1], p.dustOrigin[k + 2], p.dustOrigin[k + 3] = f.x, f.y, f.z, f.radius
         p.dustAxis[k], p.dustAxis[k + 1], p.dustAxis[k + 2], p.dustAxis[k + 3] = f.nx, f.ny, f.nz, f.halfWidth
-        p.dustField[k] = f.belt and belt.shaft * f.density / 0.5 or shadows.shaftDust
-        -- Its grains' share of the light, against a cloud's (include/dust_cloud's `dustGrain`)
-        p.dustField[k + 1] = f.belt and belt.albedo / 0.6 or 1
-        p.dustField[k + 2], p.dustField[k + 3] = f.belt and 1 or 0, f.sigma
+        if i == 1 then p.dustSigma.x = f.sigma else p.dustSigma.y = f.sigma end
     end
     p.dustFieldCount = nf
-    p.dustAmbient = shadows.dustAmbient
-    p.dustPhaseMax, p.beltPhaseMax = shadows.dustPhaseMax or 1e3, belt.phaseMax
+    p.shaftDust, p.dustAmbient = shadows.shaftDust, shadows.dustAmbient
+    p.dustPhaseMax = shadows.dustPhaseMax or 1e3
     p.dustReach = shadows.cascades[#shadows.cascades]
 
     StormVolumes:pack(p, eye)
