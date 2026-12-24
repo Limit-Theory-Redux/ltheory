@@ -111,6 +111,21 @@ function PlayerMiningTest:pointAt(rock, dir)
     ship:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
+---Puts the ship beside the marked rocks, still, its nose at their middle.
+---@param marks ProspectMark[]
+function PlayerMiningTest:overlook(marks)
+    local x, y, z, far = 0, 0, 0, 0
+    for _, mark in ipairs(marks) do
+        x, y, z = x + mark.pos.x / #marks, y + mark.pos.y / #marks, z + mark.pos.z / #marks
+    end
+    local middle = Position(x, y, z)
+    for _, mark in ipairs(marks) do far = math.max(far, middle:distance(mark.pos)) end
+    local ship = body(self.playerShip)
+    ship:setPos(Position(x, y, z + 1.2 * far))
+    ship:setRot(Quat.FromLookUp(Vec3f(0, 0, -1), Vec3f(0, 1, 0)))
+    ship:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+end
+
 ---The direction from the rock's centre to its first vein (world axes), and the one furthest from all.
 function PlayerMiningTest:veinDirections(rock)
     local rb = body(rock)
@@ -264,9 +279,13 @@ function PlayerMiningTest:onPreSim(data)
         end
         self:check(#marks > 0, "the pulse marks the rocks with ore round the ship (%d)", #marks)
         self:check(within and held, "each one within its reach, and holding ore")
-        if SHOT then self.shot = SHOT .. "/mining-pulse.png" end
         self:check(not PlayerProspecting:pulse(ship) and PlayerProspecting:cooldown() > 0, "it can't pulse again at once")
-        if SHOT then self.shot = SHOT .. "/mining-prospect.png" end
+        self:go(SHOT and "field" or "buyers")
+    elseif step == "field" then
+        -- For the picture: from outside, looking at the middle of the marked rocks.
+        self:overlook(PlayerProspecting:marks())
+        if now - self.stepAt < 3 then return end
+        self.shot = SHOT .. "/mining-prospect.png"
         self:go("buyers")
     elseif step == "buyers" then
         -- The stations repost their orders every few seconds: waited for.
