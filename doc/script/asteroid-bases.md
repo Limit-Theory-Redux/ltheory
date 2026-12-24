@@ -4,7 +4,7 @@ In belts, rings and ore fields some stations are built into a big rock: a pirate
 mining outpost on a belt's biggest body; a smuggler's hideout. Every base is dug in, as a mine is: a cut with a level
 floor in the rock's broadest face, one works filling it, a way in at its floor down a tunnel to a cave. Its works back
 into the walls of the cut and step down to a paved floor. Many have more: a station's body grown out of the rock, laid
-over a gap in it or holding it, or a band round its waist (see "What is outside the cut"). Small ships berth in the
+holding it, or a band round its waist (see "What is outside the cut"). Small ships berth in the
 cave, larger ones over pads in the cut and at the hulls outside. All of it is in the style of the faction that built
 it, and as rough as the people who keep it.
 
@@ -26,7 +26,7 @@ What a base type is built of is data: `Config/Gen/Rulesets/Bases/StandardBases.l
 | `host.radiusM` | the rock's radius, metres |
 | `cave` | the cave's `capsules` (its tunnel's length in bent legs), `bend`, `chamberR` (`Config.gen.asteroids.carve` fields) |
 | `cut` | the cut: `long`, `wide` (half sizes), `round` (its corners), `deep`, `gate` (how far along it the way in lies), `tunnel` (that one's radius), `benches`, `benchHigh`, `benchWide` (the steps its walls go back in), `noise` (how broken they are); lengths in shares of the rock's |
-| `outside` | what it has outside its cut: `pit` (nothing), `grown`, `threaded`, `held`, `bridged`, `clasped` |
+| `outside` | what it has outside its cut: `pit` (nothing) or `hulls`, of a kind that suits its form (`BaseHulls`) |
 | `cutBeside` | the rules of `cut` that differ for a base with something outside: a smaller cut |
 | `works` | how the works stand along the cut's walls: `lotLong`, `lotDeep`, `lotGap`, `even` (both sides alike), `lining` and `bare` (how high its walls are lined, how much is left bare rock), `crossings` (galleries over the floor), and its `zones` |
 | `kitUnitM` | how large a kit unit (a station's girth scale) is, metres |
@@ -203,7 +203,6 @@ deep in the rock and which bodies a form builds with is in `Config/Gen/Rulesets/
 | `grown` | a station's body as massive as the rock's end it breaks out of, about half of it still in the rock |
 | `threaded` | the same at both ends of the rock, as if one shaft ran right through |
 | `held` | a broad body with the rock in its middle: arms out of it all round, or a crescent that holds it |
-| `bridged` | a long body over the gap between two humps of the rock, an end buried in each |
 | `clasped` | a heavy band round the rock's waist, works and pads on it, gripping the rock with claws |
 
 - **The hulls are the faction's own.** A body is one of the stations' (`StationBodies`), of the families its form
@@ -216,7 +215,8 @@ deep in the rock and which bodies a form builds with is in `Config/Gen/Rulesets/
   from its flanks into the ground. A body that stands head first (a bloom) holds the rock with its petals.
 - **What spins stays clear.** A ring that turns round a hull's length never meets the rock: the hull is raised until it
   does not. Other moving parts that end up inside the rock are left out.
-- **A kind the rock has no place for gives way** to `grown`, and that to `pit` (`fallbacks.outside`).
+- **Each form has its kinds** (`BaseHulls.suits`). One that does not suit it, or that the rock has no place for, gives
+  way to the form's `other` one, and that to `pit` (`fallbacks.outside`).
 
 ## Fallbacks
 

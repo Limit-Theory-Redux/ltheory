@@ -66,11 +66,9 @@ local den = {
         deep = range(0.2, 0.28), gate = range(-0.17, -0.1), tunnel = range(0.08, 0.088), benches = count(0, 1),
         benchHigh = range(0.09, 0.12), benchWide = range(0.03, 0.045), noise = range(0.035, 0.05),
     },
-    -- What it has outside its cut (`AsteroidBaseHulls`): nothing (`pit`), a station's body `grown` out of the rock's
-    -- far end or `threaded` out of both, one `bridged` over a gap in it, a band `clasped` round its waist; and the cut of a
-    -- base that has something, where it differs.
-    outside = weighted({ { "pit", 4 }, { "grown", 2 }, { "threaded", 1 }, { "held", 2 }, { "bridged", 1 },
-        { "clasped", 2 } }),
+    -- Whether it has something outside its cut: nothing (`pit`), or `hulls` of a kind that suits its form (`BaseHulls`);
+    -- and the cut of a base that has something, where it differs.
+    outside = weighted({ { "pit", 1 }, { "hulls", 2 } }),
     cutBeside = { long = range(0.27, 0.34), wide = range(0.17, 0.21), gate = range(-0.12, -0.07) },
     -- Its works along the cut's walls (`CutPlan`): how long and deep a lot is and the gap to the next, kit units;
     -- whether both sides are alike; how high its walls are lined (a share of a step), how much of them is left
@@ -188,8 +186,7 @@ return {
                 deep = range(0.2, 0.26), gate = range(-0.2, -0.12), tunnel = range(0.074, 0.084), benches = count(1, 2),
                 benchHigh = range(0.08, 0.1), benchWide = range(0.03, 0.05), noise = range(0.015, 0.025),
             },
-            outside = weighted({ { "pit", 3 }, { "grown", 3 }, { "threaded", 1.5 }, { "held", 2 }, { "bridged", 1 },
-                { "clasped", 2.5 } }),
+            outside = weighted({ { "pit", 1 }, { "hulls", 3 } }),
             cutBeside = { long = range(0.28, 0.35), wide = range(0.18, 0.22), gate = range(-0.13, -0.08),
                 deep = range(0.17, 0.21) },
             works = {

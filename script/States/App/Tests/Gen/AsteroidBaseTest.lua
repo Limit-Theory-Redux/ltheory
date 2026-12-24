@@ -30,7 +30,7 @@ local bit                   = require("bit")
 local AsteroidBaseTest = Subclass("GenAsteroidBaseTest", Application)
 
 -- What the bases have outside, in turn.
-local OUTSIDE = { "pit", "grown", "clasped", "held", "threaded", "bridged" }
+local OUTSIDE = { "pit", "grown", "clasped", "held", "threaded", "hulls" }
 local TYPES = { "den", "miningOutpost", "smugglerHideout" }
 -- The archetypes whose bases are built twice, for their digests.
 local TWICE = 2

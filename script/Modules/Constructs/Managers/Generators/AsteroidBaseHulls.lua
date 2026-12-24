@@ -23,7 +23,7 @@ local AsteroidBaseHulls = {}
 -- How far out rays at the rock start.
 local OUT = 3
 -- The ways out of the rock its ends are looked for along, and its gaps.
-local WAYS, HUMPS = 96, 40
+local WAYS = 96
 -- The rays round a foot, and round a waist.
 local ROUND, WAIST = 14, 72
 -- How far what turns on a hull stays off the rock (rock units), and the least of a hull's length that is buried.
@@ -133,7 +133,7 @@ local bodyOf
 function bodyOf(p, rng, use, size, known)
     local rules = Rulesets.Bases.Hulls
     local names, values = rules.families[p.form] or rules.families.industrial, {}
-    for name, weight in pairs(names[use] or names.ends) do values[#values + 1] = { value = name, weight = weight } end
+    for name, weight in pairs(names[use]) do values[#values + 1] = { value = name, weight = weight } end
     table.sort(values, function(a, b) return a.value < b.value end)
     local family = known and known.family or p.draw(rng, { type = Enums.Gen.Rule.Weighted, values = values }, "family")
     local radiusM = size * p.mPerUnit
@@ -369,16 +369,23 @@ function KINDS.grown(self, p, rng, d)
     return true
 end
 
----The rock's reach across the way `e` from its middle: the most and the mean.
-local function reachAcross(p, e)
+---The slice of the rock across the way `e` through its middle: its own middle there, and how far its edge lies from
+---that at most and on average. A lopsided rock's slice lies well off the rock's middle.
+local function sliceOf(p, e)
     local u, v = across(e, 0)
-    local most, mean = 0, 0
-    for i = 0, 23 do
-        local w = i * pi / 12
-        local h = heightAt(p.rays, { 0, 0, 0 }, add(mul(u, cos(w)), mul(v, sin(w))))
-        most, mean = max(most, h), mean + h / 24
+    local function round(o)
+        local most, mean, sum = 0, 0, { 0, 0, 0 }
+        for i = 0, 23 do
+            local w = i * pi / 12
+            local d = add(mul(u, cos(w)), mul(v, sin(w)))
+            local h = max(heightAt(p.rays, o, d), 0)
+            most, mean, sum = max(most, h), mean + h / 24, madd(sum, d, h)
+        end
+        return most, mean, madd(o, sum, 1 / 24)
     end
-    return most, mean
+    local _, _, o = round({ 0, 0, 0 })
+    local most, mean = round(o)
+    return most, mean, o
 end
 
 function KINDS.held(self, p, rng, d)
@@ -388,9 +395,11 @@ function KINDS.held(self, p, rng, d)
         local e = wayOf(i, 96)
         local lies = cut and math.abs(dot(e, norm(cut.floor))) or 1
         if lies > 0.8 then
-            local most, mean = reachAcross(p, e)
+            local most, mean, middle = sliceOf(p, e)
             local score = mean + 0.5 * (most - mean)
-            if not best or score < best.score then best = { score = score, e = e, most = most, mean = mean } end
+            if not best or score < best.score then
+                best = { score = score, e = e, most = most, mean = mean, middle = middle }
+            end
         end
     end
     if not best then return false end
@@ -399,7 +408,7 @@ function KINDS.held(self, p, rng, d)
     local v
     u, v = across(e, rng:getUniform() * 2 * pi)
     local family = bodyOf(p, rng, "round", 1)
-    local size, o = best.most * d.size, { 0, 0, 0 }
+    local size, o = best.most * d.size, best.middle
     if family.family == "Crescent" then
         -- Its inner edge at the rock's flanks, biting in at the broadest of them.
         local inner = math.huge
@@ -424,65 +433,10 @@ function KINDS.threaded(self, p, rng, d)
     -- One shaft: the second runs on the first's line.
     second.axis = norm(sub(second.axis, mul(first.axis, 0.8)))
     for i, site in ipairs({ first, second }) do
-        local hull = bodyOf(p, rng, "through", d.size * (i == 1 and 1 or d.second))
+        local hull = bodyOf(p, rng, "ends", d.size * (i == 1 and 1 or d.second))
         measure(hull)
         raise(self, p, seat(p, hull, site, rootOf(p, rng, hull, d)), d, rng, d.berths)
     end
-    return true
-end
-
----The widest gap between two of the rock's humps, clear of its cut: {a, b (on the humps), out}, nil without one as deep
----as `gap`.
-local function gapOf(p, gap)
-    local cut, humps, best = cutOf(p), {}, nil
-    for i = 0, HUMPS - 1 do
-        local d = wayOf(i, HUMPS)
-        humps[i + 1] = mul(d, max(heightAt(p.rays, { 0, 0, 0 }, d), 0))
-    end
-    for i = 1, HUMPS - 1 do
-        for j = i + 1, HUMPS do
-            local a, b = humps[i], humps[j]
-            local l = len(sub(b, a))
-            if l > 0.75 and l < 1.6 then
-                local least = math.huge
-                for _, t in ipairs({ 0.3, 0.5, 0.7 }) do
-                    local q = add(mul(a, 1 - t), mul(b, t))
-                    local out = norm(q)
-                    least = min(least, len(q) - heightAt(p.rays, { 0, 0, 0 }, out))
-                    if least < gap then break end
-                end
-                local q = mul(add(a, b), 0.5)
-                if least >= gap and (not cut or len(sub(q, cut.floor)) > cut.reach + 0.25
-                    and len(sub(a, cut.floor)) > cut.reach and len(sub(b, cut.floor)) > cut.reach)
-                    and (not best or least > best.least) then
-                    best = { a = a, b = b, out = norm(q), least = least }
-                end
-            end
-        end
-    end
-    return best
-end
-
-function KINDS.bridged(self, p, rng, d)
-    local gap = gapOf(p, d.gap)
-    if not gap then return false end
-    local a = norm(sub(gap.b, gap.a))
-    local out = norm(sub(gap.out, mul(a, dot(gap.out, a))))
-    -- As long as the gap and what is buried of it at either end.
-    local hull = bodyOf(p, rng, "over", 1)
-    measure(hull)
-    local long = len(sub(gap.b, gap.a))
-    local size = min(long / (1 - 2 * d.root) / (hull.hi - hull.lo), 0.95)
-    hull = hull.again(size)
-    measure(hull)
-    local mid = madd(mul(add(gap.a, gap.b), 0.5), out, d.out)
-    local o = madd(mid, a, -(hull.lo + hull.hi) / 2 * size)
-    hull.frame = hull.k == 2 and frameOf(o, cross(a, out), a, out, size) or frameOf(o, out, cross(a, out), a, size)
-    hull.u, hull.v, hull.axis, hull.middle = cross(a, out), out, a, o
-    hull.z = hull.lo + d.root * (hull.hi - hull.lo)
-    hull.far = hull.hi - d.root * (hull.hi - hull.lo)
-    hull.at = madd(o, a, hull.z * size)
-    raise(self, p, hull, d, rng, d.berths, true)
     return true
 end
 
@@ -671,24 +625,32 @@ function KINDS.clasped(self, p, rng, d)
     return true
 end
 
----Builds what the base has outside its cut by its kind, into the placer's builders: its hulls (`base.hulls`), their
----berths and guns. A kind the rock has no place for gives way to one it has (`fallbacks.outside`).
+---Builds what the base has outside its cut into the placer's builders: its hulls (`base.hulls`), their berths and guns.
+---Its kind is one that suits its form (`BaseHulls.suits`), drawn where the base's rules say no more than `hulls`. One
+---that does not suit it, or that the rock has no place for, gives way to the form's `other` one, that to none
+---(`fallbacks.outside`).
 ---@param self AsteroidBaseGenerator
 ---@param p table The base being placed (`AsteroidBaseGenerator:fit`)
 ---@param rng RNG
 function AsteroidBaseHulls.build(self, p, rng)
     local base, rules = p.base, Rulesets.Bases.Hulls
     base.hulls = {}
-    if not KINDS[base.outside] then return end
-    for _, kind in ipairs({ base.outside, "grown" }) do
+    if base.outside == "pit" then return end
+    local suits, values = rules.suits[p.form] or rules.suits.industrial, {}
+    for kind, weight in pairs(suits.kinds) do values[#values + 1] = { value = kind, weight = weight } end
+    table.sort(values, function(a, b) return a.value < b.value end)
+    local drawn = p.draw(rng, { type = Enums.Gen.Rule.Weighted, values = values }, "outside")
+    local asked = base.outside == "hulls" and drawn or base.outside
+    for _, kind in ipairs({ suits.kinds[asked] and asked or suits.other, suits.other }) do
         local d = RuleEvaluator.evaluateAll(rng, rules[kind])
         d.guns = d.guns or 4
         if KINDS[kind](self, p, rng, d) then
-            if kind ~= base.outside then base.fallbacks.outside, base.outside = base.outside, kind end
+            base.outside = kind
+            if kind ~= asked then base.fallbacks.outside = asked end
             return
         end
     end
-    base.fallbacks.outside, base.outside = base.outside, "pit"
+    base.fallbacks.outside, base.outside = asked, "pit"
 end
 
 return AsteroidBaseHulls

@@ -29,38 +29,29 @@ return {
     -- A broad body with the rock in its middle: arms out of the rock all round, or a crescent that holds it between its
     -- horns. `size`: how far it reaches past the rock across it; `tilt` off the plane the rock is slimmest in.
     held = {
-        size = range(1.25, 1.55), tilt = range(-0.25, 0.25), claws = count(0, 0), reach = range(0.1, 0.1),
+        size = range(1.35, 1.65), tilt = range(-0.25, 0.25), claws = count(0, 0), reach = range(0.1, 0.1),
         berths = count(3, 5),
-    },
-    -- One long body over the gap between two humps of the rock, an end buried in each: at least `gap` over the ground
-    -- between them, `out` further out than the straight line.
-    bridged = {
-        root = range(0.12, 0.2), claws = count(4, 6), reach = range(0.12, 0.22), berths = count(2, 4),
-        gap = range(0.1, 0.1), out = range(-0.09, -0.03),
     },
     -- A band round the rock's waist that grips it with claws, works let into it and pads for ships on it.
     clasped = {
-        half = range(3.8, 5.4), high = range(2.2, 3.2), claws = count(8, 13), reach = range(2.6, 4.4),
-        works = count(6, 10), berths = count(2, 4), bands = weighted({ { 1, 3 }, { 2, 1 } }),
+        half = range(4.6, 6.2), high = range(2.8, 3.8), claws = count(8, 13), reach = range(2.6, 4.4),
+        works = count(6, 10), berths = count(2, 4), bands = weighted({ { 1, 1 }, { 2, 1 } }),
     },
-    -- The bodies each form builds with (`StationBodies`' families), by where they are: out of one end, `through` the
-    -- rock's both ends (as out of one where not given), `over` a gap, `round` the rock. A tower stands only in a pair,
-    -- the rock between them: a single one would look like a building on a hill.
+    -- The `kinds` each form builds outside, by weight, and the `other` one it builds where the rock has no place for
+    -- that. The body and the rock must read as one thing: a body that only stands on the rock looks like a building on
+    -- a hill, so only shapes that point away from it or hold it are here.
+    suits = {
+        industrial = { kinds = { held = 3, clasped = 3 }, other = "clasped" },
+        crystalline = { kinds = { grown = 3, threaded = 2, held = 2 }, other = "grown" },
+        organic = { kinds = { held = 3, clasped = 2 }, other = "clasped" },
+        ancient = { kinds = { held = 3, clasped = 2 }, other = "clasped" },
+    },
+    -- The bodies (`StationBodies`' families) each form builds them with: out of the rock's `ends`, `round` it.
     families = {
-        industrial = {
-            ends = { Stack = 3, Works = 2, Rig = 1 }, over = { Stack = 2, Works = 2, Spine = 2 },
-            round = { Star = 3, Crescent = 2 },
-        },
-        crystalline = {
-            ends = { Shards = 1 }, over = { Stack = 2, Spine = 2 }, round = { Crescent = 3, Star = 1 },
-        },
-        organic = {
-            ends = { Bloom = 1 }, over = { Stack = 2, Spine = 2 }, round = { Crescent = 2, Star = 2 },
-        },
-        ancient = {
-            ends = { Stack = 3, Works = 1 }, through = { Monolith = 3, Stack = 1 }, over = { Stack = 3, Works = 1 },
-            round = { Crescent = 1, Star = 2 },
-        },
+        industrial = { round = { Crescent = 1 } },
+        crystalline = { ends = { Shards = 1 }, round = { Crescent = 1 } },
+        organic = { round = { Crescent = 1 } },
+        ancient = { round = { Star = 2, Crescent = 1 } },
     },
     -- Which of a body's axes is its length.
     lengths = { Spindle = "z", Monolith = "z", Shards = "z", Saucer = "z", Bloom = "y", Stack = "y", Spine = "y",
