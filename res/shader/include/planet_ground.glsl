@@ -177,7 +177,8 @@ PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float fo
   vec3 s = rock * rockSlope + soil * soilSlope + plants * plantSlope + shore * sandSlope;
   g.slope = s - n0 * dot(s, n0);
   g.bump = rock * (0.11 * d0.x + 0.26 * abs(d0.x) + 0.077 * abs(d1.x) + 0.017 * d2.x)
-         + soil * (0.13 * d0.x + 0.027 * d1.x + 0.007 * d2.x) + plants * (0.016 * d1.x + 0.02 * d3.x) + shore * 0.006 * d2.x;
+         + soil * (0.13 * d0.x + 0.027 * d1.x + 0.007 * d2.x) + plants * (0.016 * d1.x + 0.02 * d3.x)
+         + shore * 0.006 * d2.x;
   g.rough = 0.04 * rock + 0.01 * soil + 0.03 * plants + 0.005 * shore;
   g.layers = l;
   g.broad = vec2(m0.x, m1.x);

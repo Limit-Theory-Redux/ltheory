@@ -387,8 +387,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - **Detail.** Octaves from 40 m down to a centimetre give each layer its colour variation and its own
   slope (cracked rock, clods, a tangle of plants, sand ripples). Rock is about as steep in each octave, near 9
   degrees: measured ground's slopes hardly fall with scale (Hurst exponents of 0.5 to 0.95, the Moon's near 0.9 from
-  metres to hundreds of metres). Each octave fades out where a pixel covers it. The lattice wraps every 65536 cells exactly, so the noise holds its precision at any
-  frequency.
+  metres to hundreds of metres). Each octave fades out where a pixel covers it. The lattice wraps
+  every 65536 cells exactly, so the noise holds its precision at any frequency.
 - **Marks.** Over its layers the ground bears what its world does to it (`include/ground_marks`), at the sizes such
   marks have, each where its cause is. So worlds differ by their wind, water, frost, heat and impacts rather than by a
   list of types.
