@@ -291,9 +291,10 @@ fires again. The run follows the rock the laser is on, and ends when the hold is
 finished. The laser's stats are the ship's `MiningLaserComponent`'s (`Config.game.mining.laser` by
 default: 1.5 km, 1.2 units a second on a vein, 10 s of firing, 6 s to refill).
 
-`MiningEffectsSystem` shows it: the laser flickers; sparks flash at the spot; chips of ore break off
-it and drift into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined
-out, grows back as it regrows, and tumbles slowly.
+`MiningEffectsSystem` shows it: the laser flickers; glowing drops of melt, chips of stone and a thin
+plume of vapour and dust stream out of the spot (`RockSpray`); chips of ore break off it and drift
+into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined out, grows back
+as it regrows, and tumbles slowly.
 
 `Testbeds/Mining` is a light scene to watch it in: an ore field, a refinery and three miners, no
 player ship, the orbit camera on the miner that starts mining first (Left and Right pick another).
