@@ -28,5 +28,4 @@ void main() {
   // The muzzle's glow, dying within a few widths; both ends soft.
   c += color * exp(-b.along * 0.25) * exp(-pow2(b.s * 1.8)) * 0.9;
   outColor = vec4(c * (alpha * b.light * vFog), 0.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

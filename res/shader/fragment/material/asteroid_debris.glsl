@@ -56,8 +56,6 @@ void main() {
   s.albedo *= ao * mix(1.0, 2.2, chip);
   s.rough = mix(s.rough, 0.7, chip);
 
-  FRAGMENT_CORRECT_DEPTH;
-
   setAlbedo(s.albedo);
   setAlpha(1.0);
   setDepth();

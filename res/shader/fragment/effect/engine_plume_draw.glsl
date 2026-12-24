@@ -169,5 +169,5 @@ void main() {
   light *= 0.2 + 0.8 * throttle;
   outColor = vec4(light * vFog, 0.0);
   float where = -(mView * vec4(d * (depth / sum), 0.0)).z;
-  gl_FragDepth = log2(1.0 + max(where, 0.0)) * (0.5 * Fcoef);
+  gl_FragDepth = sceneDepthAt(where);
 }

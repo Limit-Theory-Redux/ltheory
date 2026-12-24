@@ -16,6 +16,7 @@
 
 #include common
 #include view_block
+#include scene_depth
 
 in vec3 vertex_position;
 in vec3 vertex_normal;
@@ -34,7 +35,6 @@ out vec3 normal;
 out vec3 vertNormal;
 out vec3 vertPos;
 out vec4 instColor;
-out float flogz;
 
 #define VS_INSTANCED_BEGIN                                                    \
   uv = vertex_uv;                                                             \
@@ -46,11 +46,4 @@ out float flogz;
   mat4 mWorldIT = transpose(inverse(mWorld));
 
 #define VS_INSTANCED_END                                                      \
-  gl_Position = logDepth(gl_Position);
-
-vec4 logDepth(vec4 p) {
-  p.z = log2(max(1e-6, 1.0 + abs(p.w))) * Fcoef - 1.0;
-  p.z *= p.w;
-  flogz = 1.0 + p.w;
-  return p;
-}
+  gl_Position = sceneDepth(gl_Position);

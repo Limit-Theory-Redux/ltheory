@@ -76,6 +76,8 @@ pub struct Window {
     //
     //  **`iOS`**, **`Android`**, and the **`Web`** do not have decorations.
     pub decorations: bool,
+    /// Kept hidden after its creation until this is false (see `set_held`).
+    pub held: bool,
     /// Get/set whether the window is focused.
     pub focused: bool,
     /// The "html canvas" element selector.
@@ -147,6 +149,7 @@ impl Default for Window {
             ime_position: Default::default(),
             resizable: true,
             decorations: true,
+            held: false,
             focused: true,
             fit_canvas_to_parent: false,
             prevent_default_event_handling: true,
@@ -325,6 +328,17 @@ impl Window {
     /// Should the window be resizable?
     pub fn set_resizable(&mut self, resizable: bool) {
         self.resizable = resizable;
+    }
+
+    /// Is the window kept hidden since its creation?
+    pub fn is_held(&self) -> bool {
+        self.held
+    }
+
+    /// Keeps the window hidden after its creation, until it is let go (`false`), or some seconds after the
+    /// first frame at the latest. A window that shows already stays.
+    pub fn set_held(&mut self, held: bool) {
+        self.held = held;
     }
 
     /// Has the window decorations?

@@ -116,6 +116,15 @@ function Window:isResizable() end
 ---@param resizable boolean
 function Window:setResizable(resizable) end
 
+-- Is the window kept hidden since its creation?
+---@return boolean
+function Window:isHeld() end
+
+-- Keeps the window hidden after its creation, until it is let go (`false`), or some seconds after the
+-- first frame at the latest. A window that shows already stays.
+---@param held boolean
+function Window:setHeld(held) end
+
 -- Has the window decorations?
 ---@return boolean
 function Window:hasDecorations() end

@@ -268,7 +268,7 @@ function RenderCoreSystem:registerVars()
     self.travelTrails    = {}
 
     local win            = Window:size()
-    self.resX, self.resY = win.x, win.y
+    self.resX, self.resY = self:renderSize(win.x, win.y)
     local ssRate         = self:fittingSuperSampleRate(self.resX, self.resY)
     self.ssResX          = self.resX * ssRate
     self.ssResY          = self.resY * ssRate
@@ -457,7 +457,7 @@ function RenderCoreSystem:registerPasses()
 
     pass(Enums.RenderingPasses.Opaque,
         { Enums.BufferName.buffer0, Enums.BufferName.buffer1, Enums.BufferName.zBufferL, Enums.BufferName.zBuffer },
-        { color = { 0, 0, 0, 0 }, depth = 1 })
+        { color = { 0, 0, 0, 0 }, depth = Pipelines.SceneDepthClear })
 
     pass(Enums.RenderingPasses.Additive,
         { Enums.BufferName.buffer0, Enums.BufferName.zBuffer })
@@ -501,7 +501,7 @@ function RenderCoreSystem:scenePassDesc(spec)
         local tex = buffers[order[i]]
         textures[i] = tex
         if TexFormat.IsDepth(tex:getFormat()) then
-            desc:depth(tex:view(), d and LoadOp.Clear or LoadOp.Load, d or 1.0)
+            desc:depth(tex:view(), d and LoadOp.Clear or LoadOp.Load, d or 0)
         else
             if c then
                 desc:color(colorIndex, tex:view(), LoadOp.Clear, c[1], c[2], c[3], c[4])
@@ -796,21 +796,21 @@ end
 
 function RenderCoreSystem:handleResize()
     local win = Window:size()
-    local rx, ry = win.x, win.y
+    local rx, ry = self:renderSize(win.x, win.y)
     local ssRate = self:fittingSuperSampleRate(rx, ry)
-    -- A hi-res shot: this frame renders at its scale, without supersampling,
+    -- A hi-res shot: this frame renders at its scale of the window, without supersampling,
     -- so the finished image is mip 0 of buffer0 (see `saveHiResShot`).
     self.shotFrame = self.hiResShot ~= nil
     self.shotScale = 1
     if self.shotFrame then
-        self.shotScale = self:fittingShotScale(rx, ry, self.hiResShot.scale)
-        rx, ry, ssRate = rx * self.shotScale, ry * self.shotScale, 1
+        self.shotScale = self:fittingShotScale(win.x, win.y, self.hiResShot.scale)
+        rx, ry, ssRate = win.x * self.shotScale, win.y * self.shotScale, 1
     end
     local ssx = rx * ssRate
     local dsx = rx / self.settings.downSampleRate
 
     if self.resX ~= rx or self.resY ~= ry or self.ssResX ~= ssx then
-        if ssRate ~= GameState.render.superSampleRate and not self.shotFrame then
+        if ssRate < GameState.render.superSampleRate and not self.shotFrame then
             Log.Warn("Supersampling %sx does not fit a %dx%d window (texture limit %d), using %sx",
                 GameState.render.superSampleRate, rx, ry, MAX_TEXTURE_DIMENSION, ssRate)
         end
@@ -829,11 +829,25 @@ function RenderCoreSystem:handleResize()
     self.level = 0
 end
 
+--- The size the scene is drawn and post-processed at in a window of the given size: the window's, or a
+--- share of it when the player's rate (`GameState.render.superSampleRate`) is below 1. `present` scales the
+--- finished picture up; the UI is drawn over it at the window's size.
+---@param winX integer window width
+---@param winY integer window height
+---@return integer resX
+---@return integer resY
+function RenderCoreSystem:renderSize(winX, winY)
+    local rate = GameState.render.superSampleRate
+    if not (type(rate) == "number" and rate < 1) then return winX, winY end
+    rate = math.max(rate, Config.render.general.leastRenderRate)
+    return math.max(1, math.floor(winX * rate + 0.5)), math.max(1, math.floor(winY * rate + 0.5))
+end
+
 --- The supersampling rate the scene buffers use for a window of the given
 --- size. The scene renders at this multiple of the window size per axis and
 --- is resolved down before post-processing.
 ---
---- The player's rate is `GameState.render.superSampleRate` (1 = off, 2 or 4;
+--- The player's rate is `GameState.render.superSampleRate` (1 = off, 2 or 4; below 1 see `renderSize`;
 --- the Graphics settings page sets it, user.ini keeps it). A change takes
 --- effect on the next frame: `handleResize` reallocates the buffers. The rate
 --- is halved until the buffers fit the device's texture size limit (halving
@@ -2926,6 +2940,17 @@ end
 --- is needed (the old y-down flipped rectangle did exactly this).
 ---@param pass RenderPass the open backbuffer pass
 function RenderCoreSystem:present(pass)
+    local win = Window:size()
+    if self.resX < win.x and not self.shotFrame then
+        local upscale = Cache.Shader('fullscreen_ndc', 'filter/upscale')
+        pass:setPipeline(Pipelines.get(upscale, FullscreenState))
+        pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), Samplers.Point)
+        local p = allocParams(pass, upscale, 'upscale')
+        p.size.x, p.size.y = self.resX, self.resY
+        p.stretch = Config.render.general.upscaleStretch
+        pass:drawFullscreen()
+        return
+    end
     local sh = Cache.Shader('fullscreen_ndc', 'filter/identity')
     pass:setPipeline(Pipelines.get(sh, FullscreenState))
     -- The buffer is the size of the window, so this is a copy: sample exactly one texel per

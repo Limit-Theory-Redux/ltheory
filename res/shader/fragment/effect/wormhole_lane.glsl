@@ -81,14 +81,14 @@ void main() {
   setAlbedo(c);
   setAlpha(1.0);
   if (shell) {
-    // The shell at `lanePortal.y` along the view ray, in the scene's logarithmic depth: it hides what
+    // The shell at `lanePortal.y` along the view ray, in the scene's depth: it hides what
     // lies behind it. The distance the fog and the haze read (the G-buffer's) stays the backdrop's: the
     // lane's gas and the haze over its sky go on as they were at the far plane.
     float D = lanePortal.y;
     vec4 clip = mProj * vec4((mView * vec4(V * D, 0.0)).xyz, 1.0);
-    gl_FragDepth = log2(1.0 + clip.w) * (0.5 * Fcoef);
+    gl_FragDepth = sceneDepthAt(clip.w);
   } else {
-    gl_FragDepth = 1.0;
+    gl_FragDepth = 0.0;
   }
   setDepth();
   setNormal(-V);

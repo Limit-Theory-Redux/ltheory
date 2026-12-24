@@ -126,8 +126,6 @@ void main() {
   color = throughHaze(color, w, normalize(toLocal * V), distM, eyeP, radiusM, normalize(toLocal * L),
                       kExposure * (ubo_starLight.xyz / 1.5), beamT, plants > 0.0 ? dryColor : colorHigh);
 
-  FRAGMENT_CORRECT_DEPTH;
-
   setAlbedo(color);
   setAlpha(1.0);
   setDepth();

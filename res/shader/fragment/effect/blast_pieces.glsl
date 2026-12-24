@@ -11,5 +11,4 @@ void main() {
   float across = exp(-pow2(1.8 * uv.y));
   float along = mix(1.0, 0.15, uv.x);
   outColor = vec4(applyFogLight(vShine * (across * along), pos), 0.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

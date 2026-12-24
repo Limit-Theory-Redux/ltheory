@@ -26,5 +26,4 @@ void main() {
   // c = texture(texDiffuse, uvSphere).xyz;
   c = texture(texEnv, dir * vec3(1, 1, 1)).xyz;
   outColor = vec4(c, 1.0);
-  gl_FragDepth = 1.0;
 }

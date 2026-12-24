@@ -15,6 +15,7 @@ local DroneKinds = require("Shared.Definitions.DroneKindDefs")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- Design: doc/script/drones.md
 
@@ -56,6 +57,11 @@ function DroneSystem:registerVars()
     self.leashM = 15000
     self.now = 0
     self.serial = 0
+    -- The drones' hulls by design (`hullReady`), held while the scene lasts: false while one is being made, true for
+    -- one that can't be (its launch says why).
+    ---@type table<string, Mesh|boolean>
+    self.hulls = {}
+    self.hullsOf = nil
 end
 
 function DroneSystem:registerEvents()
@@ -90,6 +96,7 @@ function DroneSystem:update(dt)
     self.now = self.now + (dt or 0)
     local spawner = require("Modules.Spawning.Systems.SpawnerSystem")
     self.constructs = spawner.constructs
+    if self.hullsOf ~= self.constructs then self.hulls, self.hullsOf = {}, self.constructs end
     self.weaponCombat = spawner.hooks and spawner.hooks.weaponCombat
     for carrier, bay in Registry:view(DroneComponents.DroneBay) do
         self:updateBay(carrier, bay)
@@ -172,12 +179,14 @@ function DroneSystem:updateBay(carrier, bay)
     if now < bay.nextThinkAt then return end
     -- Staggered: carriers think in different frames.
     bay.nextThinkAt = now + self.bayThinkS * (0.9 + 0.2 * ((carrier.id * 2654435761) % 1000) / 1000)
+    -- Asked before there is anyone to fight, so its first drone finds its hull made.
+    local hullReady = self:hullReady(carrier, bay)
     local team = teamOfDrones(carrier)
     local pos = bodyOf(carrier):getPos()
     bay.targets = hostilesNear(carrier, pos, bay.rangeM * M, team, 3)
     if #bay.targets > 0 then
         bay.quietSince = nil
-        if bay.aboard > 0 and now >= bay.nextLaunchAt and self.constructs and self.weaponCombat then
+        if hullReady and bay.aboard > 0 and now >= bay.nextLaunchAt and self.constructs and self.weaponCombat then
             if self:launch(carrier, bay) then
                 bay.aboard = bay.aboard - 1
                 bay.nextLaunchAt = now + bay.launchS
@@ -207,6 +216,53 @@ local function generationFor(carrier)
         faction
 end
 
+---The design a carrier's drones of a kind are built on, one per faction and kind: its seed and hull config.
+---@param carrier Entity
+---@param kind table A `DroneKindDefs` entry
+---@return integer seed
+---@return table config
+---@return Entity|nil faction
+local function designOf(carrier, kind)
+    local generation, faction = generationFor(carrier)
+    local seed = ((faction and faction.id or 0) * 7919 + #kind.name * 104729) % 2147483647
+    return seed, {
+        hull = Enums.ShipHulls.Solo,
+        scale = kind.scale,
+        isKinematic = false,
+        flightProfile = Enums.FlightProfile[kind.flightProfile],
+        sizeClass = kind.sizeClass,
+        generation = generation,
+    }, faction
+end
+
+---Whether the hull of the bay's drones is made. The first ask starts it, as a task over frames: made in the frame of
+---the first launch, it stalled that frame for over half a second.
+---@param carrier Entity
+---@param bay DroneBayComponent
+---@return boolean
+function DroneSystem:hullReady(carrier, bay)
+    local kind = DroneKinds[bay.kind]
+    if not kind then return true end
+    local seed, config = designOf(carrier, kind)
+    local key = seed .. ":" .. bay.kind
+    local hulls = self.hulls
+    if hulls[key] == nil then
+        hulls[key] = false
+        FrameScheduler:spawn("drone hulls", function()
+            local ok, made = pcall(function()
+                local ship = ArmamentRecipes[kind.armament](seed, config).ship
+                local hullConfig = {}
+                for k, v in pairs(ship.config or {}) do hullConfig[k] = v end
+                for k, v in pairs(config) do hullConfig[k] = v end
+                local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+                return ShipGenerator:prepare(seed, ship.shipType, hullConfig)
+            end)
+            hulls[key] = ok and made or true
+        end)
+    end
+    return hulls[key] ~= false
+end
+
 ---Launches one drone of the bay from the carrier's back.
 ---@param carrier Entity
 ---@param bay DroneBayComponent
@@ -223,18 +279,8 @@ function DroneSystem:launch(carrier, bay)
     local side = (slot % 2 == 0 and 1 or -1) * radius * 0.4
     local start = Position(pos.x + up.x * radius * 1.3 + right.x * side, pos.y + up.y * radius * 1.3 + right.y * side,
         pos.z + up.z * radius * 1.3 + right.z * side)
-    local generation, faction = generationFor(carrier)
-    -- One design per faction and kind: its hull is made once and shared.
-    local seed = ((faction and faction.id or 0) * 7919 + #kind.name * 104729) % 2147483647
-    local config = {
-        hull = Enums.ShipHulls.Solo,
-        position = start,
-        scale = kind.scale,
-        isKinematic = false,
-        flightProfile = Enums.FlightProfile[kind.flightProfile],
-        sizeClass = kind.sizeClass,
-        generation = generation,
-    }
+    local seed, config, faction = designOf(carrier, kind)
+    config.position = start
     local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
     local ok, construction = pcall(function()
         return ArmedShipBuilder:build(ArmamentRecipes[kind.armament](seed, config),

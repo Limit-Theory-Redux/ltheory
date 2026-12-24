@@ -23,7 +23,6 @@ void main() {
   vec4 c0 = texelFetch(placeA, at, 0);
   pos = vec3(0.0);
   normal = vec3(0.0);
-  flogz = 1.0;
   if (c0.w <= 0.0) {
     shadowDepth = 0.0;
     gl_Position = vec4(0.0, 0.0, -2.0, 1.0);

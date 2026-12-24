@@ -38,14 +38,19 @@ function AsteroidOre.lookOf(itemId)
     return cfg().looks[(def.name:gsub("%s+", ""))]
 end
 
--- A smooth 1-D noise over a circle: the sum of a few seeded sines
-local function ringNoise(seed, angle, regions)
+-- What shifts the sines of the ring noise of a seed round the circle.
+local function ringPhases(seed)
     local rng = RNG.Create(seed)
+    return { rng:getUniform() * 6.2832, rng:getUniform() * 6.2832, rng:getUniform() * 6.2832 }
+end
+
+-- A smooth 1-D noise over a circle: the sum of a few seeded sines
+local function ringNoise(phases, angle, regions)
     local v, w = 0, 0
     for k = 1, 3 do
         local f = math.floor(regions * k)
         local amp = 1 / k
-        v = v + amp * math.sin(angle * f + rng:getUniform() * 6.2832)
+        v = v + amp * math.sin(angle * f + phases[k])
         w = w + amp
     end
     return 0.5 + 0.5 * v / w
@@ -74,15 +79,19 @@ function AsteroidOre.assignBelt(asteroids, composition, seed, params)
         end
     end
     if #weights == 0 then return end
+    -- One generator and one table for all of them: a belt has up to 100k rocks.
+    local phases, richPhases = {}, ringPhases(seed + 104729)
+    for k = 1, #weights do phases[k] = ringPhases(seed + k * 7907) end
+    local rng, shares = RNG.Create(seed), {}
     for i, a in ipairs(asteroids) do
         local angle = math.atan2(a.pz, a.px)
-        local total, shares = 0, {}
+        local total = 0
         for k, w in ipairs(weights) do
-            local s = w.weight * (c.regionFloor + (1 - c.regionFloor) * ringNoise(seed + k * 7907, angle, c.regions) ^ 2)
+            local s = w.weight * (c.regionFloor + (1 - c.regionFloor) * ringNoise(phases[k], angle, c.regions) ^ 2)
             shares[k] = s
             total = total + s
         end
-        local rng = RNG.Create(a.rotSeed + 17)
+        rng:reseed(a.rotSeed + 17)
         local u = rng:getUniform() * total
         local pick = weights[#weights].id
         for k, w in ipairs(weights) do
@@ -91,7 +100,7 @@ function AsteroidOre.assignBelt(asteroids, composition, seed, params)
         end
         a.ore = pick
         local rich = c.richness or { 0.4, 1.2 }
-        a.richness = math.min(1, ringNoise(seed + 104729, angle, c.regions * 1.5) * (rich[1] + (rich[2] - rich[1]) * rng:getUniform()))
+        a.richness = math.min(1, ringNoise(richPhases, angle, c.regions * 1.5) * (rich[1] + (rich[2] - rich[1]) * rng:getUniform()))
         -- A ring's 100k rocks: in a task (New Game, a load), spread over frames.
         if i % 1024 == 0 then FrameScheduler:checkpoint() end
     end

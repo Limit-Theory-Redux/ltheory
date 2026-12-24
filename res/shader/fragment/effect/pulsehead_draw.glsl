@@ -18,5 +18,4 @@ void main() {
   vec3 c = color;
   c *= c / avg(c);
   outColor = vec4(applyFogLight(a * alpha * c, pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

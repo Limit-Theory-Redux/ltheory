@@ -54,8 +54,6 @@ void main() {
   AsSurface s = asteroidSurface(vertPos, n, px, py, view, away, metres, ao, sA, sB, vSurfC, surfD, surfE, ore,
                                 asStoneCell(metres), 7);
 
-  FRAGMENT_CORRECT_DEPTH;
-
   setAlbedo(s.albedo * ao);
   setAlpha(1.0);
   setDepth();

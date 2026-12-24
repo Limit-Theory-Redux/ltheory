@@ -11,5 +11,4 @@ void main() {
                                : (1.0 - uv.x * uv.x) * (1.0 - smoothstep(0.5, 1.0, abs(uv.y)));
   float a = vertPos.x * soft;
   outColor = vec4(vertNormal * a, a);
-  FRAGMENT_CORRECT_DEPTH;
 }

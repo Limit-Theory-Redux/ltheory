@@ -45,7 +45,8 @@
 //!    OpenGL.
 //! 3. **Clip depth.** GL clips z to `-w..w`, wgpu to `0..w`: the same wrapper
 //!    maps `z' = (z + w) / 2`. `gl_FragDepth` already is a window-space
-//!    `0..1` value in both, so logarithmic depth works unchanged.
+//!    `0..1` value in both. The scene's shaders hand over a clip z of
+//!    `0..w` themselves (`include/scene_depth`: reversed, 0 infinitely far).
 //!
 //! Surface format is the linear twin of the preferred swapchain format: the
 //! shaders write display-referred values, as to a non-sRGB OpenGL default
@@ -135,6 +136,8 @@ pub struct WgpuCommandExecutor {
     surface_config: Option<wgpu::SurfaceConfiguration>,
     /// Whether the swapchain is made (at the first present, `cmd_swap_buffers`).
     surface_configured: bool,
+    /// The window is covered or hidden: the surface gives no images.
+    surface_covered: bool,
     surface_size: (u32, u32),
 
     // === Resources ===
@@ -251,6 +254,7 @@ impl WgpuCommandExecutor {
             surface: None,
             surface_config: None,
             surface_configured: false,
+            surface_covered: false,
             surface_size: (1, 1),
             resources: HashMap::new(),
             generations: HashMap::new(),
@@ -1100,7 +1104,7 @@ mod tests {
             eprintln!("no adapter, skipping");
             return;
         };
-        // gl_FragDepth overrides the rasterized depth, as the engine's logarithmic depth does.
+        // gl_FragDepth overrides the rasterized depth, as a volume of the scene's does.
         create_shader(
             &mut ex,
             1,

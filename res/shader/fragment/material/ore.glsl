@@ -5,7 +5,6 @@
 #include color
 #include math
 
-
 uniform sampler2D texDiffuse;
 uniform float scale;
 
@@ -27,8 +26,6 @@ void main() {
   float rough = saturate(c.x * c.x);
   vec3 env = textureLod(envMap, R, 0.0).xyz;
   c = sqrt(c * env * env);
-
-  FRAGMENT_CORRECT_DEPTH;
 
   setAlbedo(c);
   setAlpha(1.0);

@@ -163,5 +163,5 @@ void main() {
   vec3 place = eye + rd * where;
   outColor = applyFogPremult(vec4(light, coverage), place);
   float view = -(mView * vec4(place, 1.0)).z;
-  gl_FragDepth = log2(1.0 + max(view, 0.0)) * (0.5 * Fcoef);
+  gl_FragDepth = sceneDepthAt(view);
 }

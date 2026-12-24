@@ -28,5 +28,4 @@ void main() {
     tailDim = mix(tailDim, mix(1.0, 0.3, uv.x), travelTint);
   }
   outColor = vec4(color * (speck.x * across * ends * tailDim), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

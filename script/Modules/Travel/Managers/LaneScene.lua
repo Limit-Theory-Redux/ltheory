@@ -86,7 +86,7 @@ local WARM_SETTLE = 4
 -- with the throat cut out of it (`open`). One pipeline for all three, made as the lane begins.
 local PortalBackdrop = {
     blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true,
-    vertex = VertexLayout.Imm3D,
+    depthFunc = Pipelines.SceneDepthFunc, vertex = VertexLayout.Imm3D,
 }
 
 ---Has the lane's sky made ahead (`RenderCoreSystem:warm`): its shader is the largest the game has, and
