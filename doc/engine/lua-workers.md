@@ -70,7 +70,9 @@ leaves stopping it to the engine at shutdown:
   it plans on the main thread instead, spread over frames (`:92`).
 - Hull generation: `HullJobs` runs hull generators on two `HullWorker` instances
   (`script/Shared/Generation/Hulls/`): the gates' (`GateManager`), and those of every ship and
-  station built in a `FrameScheduler` task (`ShipGenerator`, `StationGenerator`, `HullJobs.generate`).
+  station (`ShipGenerator`, `StationGenerator`, `HullJobs.generate`). In a `FrameScheduler` task the
+  frames go on meanwhile; outside one the main thread waits, and keeps the tables a hull is made of
+  out of its own heap.
   The pieces a hull breaks into are cut there too (`HullJobs.cut`, `DebrisFieldSystem`), and an
   asteroid base's fittings are built there on its rock's mesh (`HullJobs.fit`). `HullTransfer` carries what comes back: plain values as they are, vectors as their numbers, each mesh as its bytes
   in a file that the main thread reads back. A generator says that a worker can make its hulls with
