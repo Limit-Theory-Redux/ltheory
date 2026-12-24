@@ -19,6 +19,9 @@ local SMALL = 256
 local FULL_PX, SMALL_PX = 90, 45
 -- GPU seconds a frame a full map's rows may take in play, and in a load.
 local PLAY_SECONDS, LOAD_SECONDS = 0.002, 0.025
+-- Seconds a full map takes in play at most, whatever its rows are thought to cost: a player closes in on a world
+-- within some seconds, and the first small map's time holds its shader's compile.
+local PLAY_LONGEST = 3
 ---Worlds drawn: { entity, look, material, full, small, large, cost }, `cost` the GPU's seconds a texel.
 ---@type table[]
 local worlds = {}
@@ -105,14 +108,19 @@ local function finish()
 end
 
 ---Once a frame: the full map being drawn gets its next rows, without waiting for them; how many comes from
----what the world's small map took.
+---what the world's small map took, and from how long the full one may take (`PLAY_LONGEST`).
 function PlanetSurfaceMaps:update()
     if #worlds == 0 then return end
     local next = survey(CameraManager:getEye())
     if not running and next then begin(next) end
     if not running then return end
     local world = running.world
-    local rows = math.max(1, math.floor(PLAY_SECONDS / math.max(world.cost * world.full, 1e-9)))
+    local now = Engine:getTime()
+    running.rows = (running.rows or 0) + 6 * world.full * (now - (running.at or now)) / PLAY_LONGEST
+    running.at = now
+    local due = math.floor(running.rows)
+    running.rows = running.rows - due
+    local rows = math.max(1, due, math.floor(PLAY_SECONDS / math.max(world.cost * world.full, 1e-9)))
     if running.job:drawRows(Renderer, rows) then finish() end
 end
 
