@@ -9,7 +9,7 @@
      air a second kind everywhere, 1 to 5 m apart (Lapotre et al. 2016).
    - Steep rock: its beds, hard ones standing out over soft ones.
    - Dry plains: a pavement of pebbles (65 to 95% cover: Wood et al. 2005).
-   - Dried lakes: salt's polygons, 1 to 2 m across, their edges raised (Lasser et al. 2019), and cracked mud, 10 cm.
+   - Dried lakes: salt's polygons, 1 to 2 m across, their edges raised (Lasser et al. 2023), and cracked mud, 10 cm.
    - Ground frozen for good (below -4 C): polygons some 12 m across, troughs over their wedges of ice.
    - Airless ground: craters down to a step's width, each doubling of size about as much of the ground (2%: Minton et
      al. 2019).

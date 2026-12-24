@@ -166,13 +166,13 @@ works the same way with stride alignment rather than 256 alignment.
 
 | Group | Contents | Set by | Changes | GL binding points / units |
 |---|---|---|---|---|
-| 0 frame/view | `ViewBlock` (ring, dynamic offset) + `envMap`, `irMap` | pass begin (`Renderer:setCamera/setEnvironment` state) | per pass | UBO 0, units 0–1 |
-| 1 material | `MaterialParams` block (material arena slice) + material textures | `Material` | on material change (sort key) | UBO 4, units 2–6 |
-| 2 draw | `DrawBlock` or shader-declared draw/filter block (ring, dynamic offset); instance data texture | scene list / `pass:alloc` | per draw | UBO 8, units 7–8 |
-| 3 pass inputs | textures produced earlier in the frame (`texDepth`, `texNormalMat`, `src`, ...) | `pass:setInputs` | per fullscreen draw | units 9–15 |
+| 0 frame/view | `ViewBlock` (ring, dynamic offset) + `envMap`, `irMap`, `fogGrid` | pass begin (`Renderer:setCamera/setEnvironment` state) | per pass | UBO 0, up to 3 samplers |
+| 1 material | `MaterialParams` block (material arena slice) + material textures | `Material` | on material change (sort key) | UBO 4, up to 5 samplers |
+| 2 draw | `DrawBlock` or shader-declared draw/filter block (ring, dynamic offset); instance data texture | scene list / `pass:alloc` | per draw | UBO 8, up to 2 samplers |
+| 3 pass inputs | textures produced earlier in the frame (`texDepth`, `texNormalMat`, `src`, ...) | `pass:setInputs` | per fullscreen draw | up to 7 samplers |
 
-All sixteen units fit in the GL 3.3 minimum `MAX_TEXTURE_IMAGE_UNITS` (16,
-which is also macOS's limit). Block bindings are `group*4 + k`, which fits the
+A shader's groups hold at most sixteen samplers together (`MAX_UNITS`): the GL
+3.3 minimum `MAX_TEXTURE_IMAGE_UNITS`, macOS's limit and wgpu's default one. Block bindings are `group*4 + k`, which fits the
 GL 3.3 minimum of 36. wgpu uses `set = group`, with bindings numbered in
 declaration order (§2).
 
