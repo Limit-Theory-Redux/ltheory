@@ -111,7 +111,11 @@ ChannelPlace channelPlace(PlanetPoint pp) {
   float fn = float(o.n);
   vec3 p = pp.hi + pp.lo;
   int f = channelFaceOf(p);
-  channelFace(f, o.look, o.up);
+  // Through locals: naga's Vulkan backend panics on a struct's member as an `out` argument.
+  vec3 look, up;
+  channelFace(f, look, up);
+  o.look = look;
+  o.up = up;
   o.right = cross(o.up, o.look);
   float ahead = dot(p, o.look);
   vec2 xy = vec2(dot(p, o.right), -dot(p, o.up)) / ahead;
