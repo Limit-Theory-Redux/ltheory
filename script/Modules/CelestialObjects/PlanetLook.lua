@@ -167,7 +167,7 @@ end
 ---@return table opts for `TexGen.FinishCubeJob`
 function PlanetLook.bakeJob(look, res)
     local args, inputs = surfaceShader(look)
-    local opts = GenUtil.cubeOptions(res, TexFormat.RGBA16F, 'gen/planet', args, inputs)
+    local opts = require("Core.ECS.Mesh.Util.GenUtil").cubeOptions(res, TexFormat.RGBA16F, 'gen/planet', args, inputs)
     return TexGen.CubeJob(opts), opts
 end
 
