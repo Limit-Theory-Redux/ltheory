@@ -311,12 +311,13 @@ impl ApplicationHandler for MainLoop {
             return;
         }
 
-        // If the window is hidden, we can now show it.
-        if !engine
-            .winit_window
-            .window()
-            .is_visible()
-            .unwrap_or_default()
+        // If the window is hidden, we can now show it, unless a script still holds it.
+        if !engine.window_is_held()
+            && !engine
+                .winit_window
+                .window()
+                .is_visible()
+                .unwrap_or_default()
         {
             engine.winit_window.window().set_visible(true);
         }

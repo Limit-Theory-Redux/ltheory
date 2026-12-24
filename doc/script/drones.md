@@ -22,7 +22,8 @@ carry four strike drones). `SpawnerSystem:spawnAgent` adds the bay.
 
 - **Bay**: every second (staggered per carrier) the bay scans the targets once
   for hostiles within its range of the carrier and keeps the nearest three. With
-  any, it launches a drone every `launchS` until all are out; with none for
+  any, it launches a drone every `launchS` until all are out (once their hull
+  is made, over frames from the bay's first scan near the camera); with none for
   `quietS`, its drones return. A drone lost is rebuilt after `rebuildS`.
 - **Drone**: thinks every half second (staggered) and never scans: it takes its
   pick among its bay's targets by its slot, so the drones spread over them. It

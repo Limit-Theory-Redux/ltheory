@@ -136,6 +136,8 @@ pub struct WgpuCommandExecutor {
     surface_config: Option<wgpu::SurfaceConfiguration>,
     /// Whether the swapchain is made (at the first present, `cmd_swap_buffers`).
     surface_configured: bool,
+    /// The window is covered or hidden: the surface gives no images.
+    surface_covered: bool,
     surface_size: (u32, u32),
 
     // === Resources ===
@@ -252,6 +254,7 @@ impl WgpuCommandExecutor {
             surface: None,
             surface_config: None,
             surface_configured: false,
+            surface_covered: false,
             surface_size: (1, 1),
             resources: HashMap::new(),
             generations: HashMap::new(),
