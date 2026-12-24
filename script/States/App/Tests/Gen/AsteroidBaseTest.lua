@@ -2,7 +2,7 @@
 -- kinds and seeds in turn), some built twice:
 -- - it builds without an error (a fallback is never one);
 -- - it has works, and each stands in its cut: the rock as it is seen from near is close under it and behind it, none
---   over it, and the kit's mesh is where it was laid out;
+--   over it, and the kit's mesh is where it was laid out; on average the cuts are full;
 -- - each kind of base (`AsteroidBaseHulls`) in turn: what it has outside is there, and each hull's foot is in the rock;
 -- - every berth is clear round it, and its path out (the chamber, the tunnel, the mouth) meets neither
 --   the rock nor the kit, and ends in open space;
@@ -33,6 +33,10 @@ local OUTSIDE = { "pit", "ringed", "grown", "clasped", "held", "threaded", "hull
 local TYPES = { "den", "miningOutpost", "smugglerHideout" }
 -- The archetypes whose bases are built twice, for their digests; how often each archetype and style is built.
 local TWICE, ROUNDS = 1, 2
+
+-- How many works the bases have on average, at the least: a cut that stays nearly empty now and then is the rock's
+-- doing, many of them are not.
+local LEAST_WORKS = 4.5
 
 local function seedOf(archetypeIndex, k) return 5000 + k * 7919 + archetypeIndex * 104729 end
 
@@ -288,6 +292,8 @@ function AsteroidBaseTest:onInit()
             end
         end
     end
+    self:check(tally.modules >= tally.bases * LEAST_WORKS, "%d works in %d bases, at least %.1f each on average",
+        tally.modules, tally.bases, LEAST_WORKS)
     local keys = {}
     for key in pairs(tally) do keys[#keys + 1] = key end
     table.sort(keys)

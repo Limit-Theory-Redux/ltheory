@@ -135,11 +135,14 @@ function CutPlan:room(s, most)
     return v
 end
 
----The least a lot at `s` reaches from the wall.
-local function least(self, s)
+---Whether the wall at `s` is a tight bend.
+local function tight(self, s)
     local _, _, nx, ny = self:at(s)
-    return self.rc < ROUND and abs(nx) > 1e-6 and abs(ny) > 1e-6 and LEAST_BENT or LEAST_DEEP
+    return self.rc < ROUND and abs(nx) > 1e-6 and abs(ny) > 1e-6
 end
+
+---The least a lot at `s` reaches from the wall.
+local function least(self, s) return tight(self, s) and LEAST_BENT or LEAST_DEEP end
 
 ---Lays lots along the wall from `from` to `to`.
 local function along(self, rng, rules, from, to, evaluate)
@@ -224,13 +227,14 @@ function CutPlan:measure()
     end
 end
 
----Fits the lots to the rock as it is: one that does not stand in it (`stands(lot)`) reaches further from its wall while
----there is room before it, and is left out where that does not help, unless it is the only one.
+---Fits the lots on tight bends to the rock as it is: one that does not stand in it (`stands(lot)`) reaches further from
+---its wall while there is room before it, and is left out where that does not help, unless it is the only one. Along a
+---straight wall the rock is as it was dug.
 ---@param stands fun(lot: CutLot): boolean
 function CutPlan:settle(stands)
     local all, kept, index = self.lots, {}, {}
     for i, lot in ipairs(all) do
-        local deep, ok = lot.deep, stands(lot)
+        local deep, ok = lot.deep, not tight(self, (lot.s0 + lot.s1) / 2) or stands(lot)
         if not ok then
             self.lots = {}
             for k, other in ipairs(all) do if k ~= i then self.lots[#self.lots + 1] = other end end
