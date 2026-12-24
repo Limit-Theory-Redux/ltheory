@@ -20,7 +20,7 @@ local Component = require("Core.ECS.Component")
 ---@field lasing boolean Whether the laser is on an ore spot this frame
 ---@field charge number 0 to 1: what is left of the laser's capacitor
 ---@field recharging boolean Whether the capacitor is refilling, the laser off
----@field lasers integer|nil Lasers the ship fires at once; the run takes ore that many times as fast
+---@field share number|nil How much of its rate the laser takes where it hits, by how near a vein (`MiningSystem:veinShare`)
 ---@overload fun(self: MiningComponent, rock: integer, itemId: integer, quantity: integer, untilTime: number): MiningComponent subclass internal
 ---@overload fun(rock: integer, itemId: integer, quantity: integer, untilTime: number): MiningComponent subclass external
 local MiningComponent = Subclass("MiningComponent", Component, function(self, rock, itemId, quantity, untilTime)

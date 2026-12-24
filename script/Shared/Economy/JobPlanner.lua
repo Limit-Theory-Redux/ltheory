@@ -21,11 +21,11 @@ JobPlanner.Layout = {
     -- project its owner assigned it to (`Project`, 0: none): an assigned ship takes that project's
     -- contracts only (and sells what it carries, or parks), whatever its orders. `Size` is the ship's
     -- radius in metres (0: unknown, a small ship) and `Hold` its hold's whole mass (-1: no limit).
-    -- `Lasers` is how many mining lasers it fires at once (0: none) and `Lines` its on-board refinery's
-    -- lines (0: none).
+    -- `MineRate` is the units of ore a second its mining lasers take on a run (0: none) and `Lines` its
+    -- on-board refinery's lines (0: none).
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
         FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Project = 16,
-        Size = 17, Hold = 18, Lasers = 19, Lines = 20, Stride = 21 },
+        Size = 17, Hold = 18, MineRate = 19, Lines = 20, Stride = 21 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports
     -- for small ships, `Open` 1 for a black market (a fence), where captains of any faction trade, its
     -- large berths (`DockingSystem`): the largest ship radius (metres) one takes (`Berths`) and a free
@@ -297,7 +297,7 @@ function JobPlanner.planAll(s, checkpoint)
     end
 
     local now, dock, minProfit = p.now or 0, p.dockOverheadS or 0, p.minProfit or 0
-    local miningRate, miningRunS = max(p.miningRate or 0.1, 1e-6), p.miningRunS or 180
+    local miningRunS = p.miningRunS or 180
     local refineRunS = p.refineRunS or miningRunS
     local maxMiners, raidS, raidValue = p.maxMinersPerAsteroid or 1, p.raidS or 60, p.raidValue or 0
     local salvageRate = max(p.salvageRate or 0.5, 1e-6)
@@ -416,8 +416,7 @@ function JobPlanner.planAll(s, checkpoint)
             end
         end
 
-        -- A ship firing several lasers mines that many times as fast.
-        local rate = miningRate * max(1, a.Lasers or 1)
+        local rate = max(a.MineRate or 0, 1e-6)
 
         -- A mining run, of the length miners make, counting what the station uses meanwhile as demand.
         -- An industry ship refines what it mines instead (below).
