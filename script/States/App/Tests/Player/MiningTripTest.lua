@@ -183,8 +183,8 @@ function MiningTripTest:endTrip(sold)
         .. "no buyer %.0f, back %.0f, docking %.0f, no buyer in port %.0f; %d rocks, laser share %.2f; "
         .. "sold %d %s for %d credits (%.0f an hour), %d left unsold",
         self.trip, total, t.undock or 0, t.out or 0, t.mining or 0, t["no buyer"] or 0, t.back or 0, t.docking or 0,
-        t["in port"] or 0, self.rocks, self.shareSum / math.max(1, self.shareCount), sold, Items:displayName(self.itemId),
-        earned, earned / math.max(1, total) * 3600, self:held())
+        t["in port"] or 0, self.rocks, self.shareSum / math.max(1, self.shareCount), sold,
+        Items:displayName(self.itemId), earned, earned / math.max(1, total) * 3600, self:held())
     -- What didn't sell is dropped: the next trip starts with an empty hold.
     InventoryManager:remove(self.playerShip:get(Economy.Inventory), self.itemId, self:held())
 end
