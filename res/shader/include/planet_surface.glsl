@@ -574,12 +574,11 @@ void main() {
         }
         // The woods on it, those not drawn as trees.
         if (woods.trees + woods.shrubs > 0.0 && sea < 1.0) {
-            vec3 crowns;
             float cover0;
             ground = wooded(ground, woods, treesNear, pp, n0, -normalize(toLocal * V), Lp, foot,
                             terrainMesh ? terrainRadiusM : earthRadii * 6.371e6, plantColor, dryColor, pack.depth, seed,
-                            crowns, cover0);
-            nb = normalize(mix(nb, plainNormal, cover0) - crowns);
+                            cover0);
+            nb = normalize(mix(nb, plainNormal, cover0));
             Nb = normalize(mat3(mWorldIT) * nb);
         }
         albedo = mix(ground, water, sea);

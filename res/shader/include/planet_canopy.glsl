@@ -5,7 +5,8 @@
    The trees and shrubs of a world's woods (include/planet_plants) where none are drawn as such: from near the end of
    the trees' own range out to orbit.
    - While a pixel is smaller than a crown, each tree's crown as the round body it is, at its height over the ground: it
-     hides what is behind it, turns the light, is darker toward its foot and lies in the shade of the crown before it.
+     hides what is behind it, takes the light by its shape, is darker toward its foot and lies in the shade of the crown
+     before it.
      A shrub is a dome on the ground with its shadow beside it.
    - Past that their mean: more of the crowns and less of the ground between the lower the eye looks (a crown hides what
      is behind it), that ground in their shade.
@@ -65,11 +66,10 @@ vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, 
 }
 
 // The ground `ground` with the woods `w` on it, but for the shares `drawn` of its trees (x) and shrubs (y) that are
-// drawn themselves; `slope` how its crowns turn it (rise over run, up it). `n` its direction, `toEye` and `toStar` the
-// ways to the eye and the star (planet frame). `cover` how much of what is seen is crowns.
+// drawn themselves. `n` its direction, `toEye` and `toStar` the ways to the eye and the star (planet frame). `cover` how
+// much of what is seen is crowns.
 vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye, vec3 toStar, float foot,
-            float radiusM, vec3 plant, vec3 dry, float snowM, float seed, out vec3 slope, out float cover) {
-  slope = vec3(0.0);
+            float radiusM, vec3 plant, vec3 dry, float snowM, float seed, out float cover) {
   cover = 0.0;
   float trees = w.trees * (1.0 - drawn.x), shrubs = w.shrubs * (1.0 - w.trees) * (1.0 - drawn.y);
   if (trees + shrubs <= 0.0) return ground;
@@ -126,8 +126,10 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
 #endif
     float share = woodsShade(trees, w.height, broad, look), shade = woodsShade(trees, w.height, broad, high);
     // A low star strikes the sides of the crowns and through their leaves, more than level ground.
-    float struck = mix(1.9, 1.0, smoothstep(0.0, 0.8, high));
-    vec3 mean = mix(seen * (1.0 - 0.7 * shade), crown * struck * kCrownDeep, share);
+    vec3 lit = crown * mix(1.9, 1.0, smoothstep(0.0, 0.8, high)) * kCrownDeep;
+    // An eye looking toward the star sees the crowns' shaded sides, one with the star behind it their lit ones.
+    float facing = dot(toEye - n * dot(toEye, n), toStar - n * high);
+    vec3 mean = mix(seen * (1.0 - 0.7 * shade), lit * (1.0 + 0.38 * facing), share);
     vec3 fine = mean;
     float fineShare = share;
 #ifdef PLANET_GROUND_MARKS
@@ -140,8 +142,7 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
       // Down the line of sight through the crowns' heights, front to back.
       vec3 sight = (toEye - n * dot(toEye, n)) / max(look, 0.15);
       vec3 sun = (toStar - n * high) / max(high, 0.12);
-      vec3 tops = vec3(0.0), lean = vec3(0.0);
-      float dome = 0.0;
+      float tops = 0.0, dome = 0.0;
       for (int i = 0; i < 5; ++i) {
         float z = mid + deep * (0.8 - 0.35 * float(i));
         vec3 own;
@@ -155,8 +156,9 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
         // Where it is met: off the crown's middle, along the ground and in height.
         vec3 at = d + sight * meets.y;
         float up = z + meets.y - mid;
-        vec3 side = at / (wide * wide);
-        float over = max(up / (deep * deep), 0.45 * length(side) + 1e-3);
+        // The star's light on it to that on level ground, and what comes through its leaves.
+        float strikes = max(dot(normalize(at / (wide * wide) + n * up / (deep * deep)), toStar), 0.0);
+        float light = 0.6 + 0.4 * min(strikes / max(high, 0.25), 2.0);
         // The crown next to it toward the star shades it.
         vec3 nextOwn;
         vec3 reach = sun * min(1.0, 0.95 / max(length(sun), 1e-3));
@@ -164,16 +166,16 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
         vec3 off = s.yzw - n * dot(s.yzw, n) - reach;
         float passes = sqrt(crownMeets(off, up, sun, mix(0.4, 0.56, nextOwn.y), deep).x);
         float dark = nextOwn.x < held && dot(off, sun) < -0.3 * length(sun) ? 1.0 - smoothstep(0.6, 1.1, passes) : 0.0;
-        tops += shows * mix(0.75, 1.25, own.z) * mix(0.4, 1.0, saturate(0.5 + 0.5 * up / deep)) * (1.0 - 0.6 * dark);
-        lean += shows * side / over;
+        // (1.25: such crowns send back as much together as their mean does.)
+        tops += shows * 1.25 * light * mix(0.75, 1.25, own.z) * mix(0.55, 1.0, saturate(0.5 + 0.5 * up / deep))
+              * (1.0 - 0.35 * dark);
         dome += shows;
         if (dome > 0.95) break;
       }
       // Between them the ground in their shade, and for a low eye the sides of the crowns farther back.
-      vec3 between = mix(seen * (1.0 - 0.75 * shade), crown * 0.5 * kCrownDeep, share);
-      fine = between * (1.0 - dome) + crown * tops;
+      vec3 between = mix(seen * (1.0 - 0.75 * shade), 0.5 * lit, share);
+      fine = between * (1.0 - dome) + lit * tops;
       fineShare = max(dome, share);
-      slope -= (1.0 - far) * lean;
     }
 #endif
     seen = mix(fine, mean, far);
