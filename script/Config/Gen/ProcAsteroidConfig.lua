@@ -54,6 +54,8 @@ Config.gen.asteroids = {
     -- `rimBlocks` of it. A path that would break out of the rock is rolled again up to `rerolls`
     -- times, then the cave becomes a shallow `dent` at the mouth (a funnel `depth` deep to a rim of
     -- `radius`, its foot `core` tunnel radii wide, its axis tilted up to `tilt`), then none.
+    -- A carve table's `cut` (`AsteroidCuts`; a base's rules give it) digs a pit with a level floor, the
+    -- mouth in it: neither funnel nor shafts then.
     carve = {
         tunnelR = 0.075,
         capsules = { 3, 5 },
