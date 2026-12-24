@@ -8,7 +8,7 @@ local Constructs = require("Modules.Constructs.Components")
 --- `StationMotionSystem` places it.
 ---@param station Entity its owner
 ---@param meshes MeshWithMaterial[]
----@param part table {pivot: Vec3f, axis: Vec3f, radius, gravity, sign, phase, rate, swing, when}
+---@param part table {pivot: Vec3f, axis: Vec3f, radius, gravity, sign, phase, rate, swing, when, slide}
 ---@return Entity
 return function(station, meshes, part)
     local entity = Entity.CreateKind(
@@ -17,7 +17,7 @@ return function(station, meshes, part)
         Physics.RigidBody(),
         Rendering.Render(meshes),
         Constructs.StationPart(station, part.pivot, part.axis, part.radius, part.gravity, part.sign, part.phase,
-            part.rate, part.swing, part.when)
+            part.rate, part.swing, part.when, part.slide)
     )
     local rb = RigidBody.CreateBox()
     rb:setKinematic(true)

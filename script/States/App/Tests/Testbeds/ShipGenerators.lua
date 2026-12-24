@@ -7,6 +7,7 @@
 -- Camera: right mouse turns, the wheel zooms. LTHEORY_GALLERY_ZOOM, _PITCH and _YAW set where it starts;
 -- LTHEORY_GALLERY_TURN turns the ships; LTHEORY_GALLERY_BURNT shows them burnt out;
 -- LTHEORY_GALLERY_BREAKUP breaks them up; LTHEORY_GALLERY_FIRE sets them burning;
+-- LTHEORY_GALLERY_THRUST=<0..1|ramp> burns their drives that hard (ramp: idle to full along a row; else cold);
 -- LTHEORY_GALLERY_SHIELD strikes their shields; LTHEORY_GALLERY_STATIONS=1 shows the styles' stations;
 -- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
 -- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
@@ -22,6 +23,7 @@
 -- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look;
 -- LTHEORY_GALLERY_COLUMNS=<n> designs a row (5 by default): fewer is a closer look. The gallery is lit
 -- like a studio: the star behind and above the camera as the key, point lights as fill and rim.
+-- LTHEORY_GALLERY_SKY=neutral shows them in white light before a dark sky, to judge their own colours.
 -- Design: doc/script/ship-generators.md
 
 local Application             = require("States.Application")
@@ -50,6 +52,8 @@ local ScreenProjection        = require("Shared.Helpers.ScreenProjection")
 local FittingComponents       = require("Modules.Fitting.Components")
 local SlotLayout              = require("Modules.Fitting.SlotLayout")
 local StudioLights            = require("States.App.Tests.Support.StudioLights")
+local WeatherSystem           = require("Modules.Weather.Systems.WeatherSystem")
+local CelestialComponents     = require("Modules.CelestialObjects.Components")
 
 ---@class ShipGeneratorsTestbed: Application
 local ShipGeneratorsTestbed = Subclass("ShipGeneratorsTestbed", Application)
@@ -73,6 +77,9 @@ local BURNT = tonumber(os.getenv("LTHEORY_GALLERY_BURNT"))
 local BREAKUP = os.getenv("LTHEORY_GALLERY_BREAKUP") == "1"
 -- Set the hulls burning for that many seconds: LTHEORY_GALLERY_FIRE=<seconds>.
 local FIRE = tonumber(os.getenv("LTHEORY_GALLERY_FIRE"))
+-- Their forward thrust: a number 0..1, or "ramp" for none to full along each row. Without it they have no
+-- controls, and their drives are cold.
+local THRUST = os.getenv("LTHEORY_GALLERY_THRUST")
 -- The big ships' cargo fill: a number 0..1, or "ramp" for empty to full along each row.
 local FILL = os.getenv("LTHEORY_GALLERY_FILL")
 local WORK = os.getenv("LTHEORY_GALLERY_WORK") == "1"
@@ -91,6 +98,8 @@ local GATE_STATES = { "active", "building", "damaged", "derelict", "closed" }
 local SHOT = os.getenv("LTHEORY_GALLERY_SHOT")
 -- The fill's and the rim's light at the gallery's centre (`StudioLights`): the star, the key, is about 1.5.
 local STUDIO_FILL, STUDIO_RIM = 0.4, 0.5
+
+local NEUTRAL = os.getenv("LTHEORY_GALLERY_SKY") == "neutral"
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -119,7 +128,7 @@ function ShipGeneratorsTestbed:onInit()
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
     -- A bright nebula behind the ships, to see their silhouettes against it.
-    GameState.gen.nebulaBrightnessScale = 9.5
+    GameState.gen.nebulaBrightnessScale = NEUTRAL and 0.4 or 9.5
     self.skybox = Skybox.Create(SEED, true) -- the star below lights the scene
 
     local star = CelestialEntities.Star(SEED)
@@ -130,8 +139,11 @@ function ShipGeneratorsTestbed:onInit()
     transform:setPos(Position(d * 0.45, d * 0.55, d * 0.7))
     SolarSystemVisualizer:materializeEntity(star, self.world)
     self.star = star
+    if NEUTRAL then star:get(CelestialComponents.Gen.Star).look.color = Vec3f(1, 1, 1) end
 
     self.constructs = ConstructManager(Registry, self.world)
+    -- Ion storms form between close stations and gates: none in the gallery.
+    WeatherSystem.enabled = false
     -- Each row: a label and the generation of each column's design.
     self.rows = {}
     if os.getenv("LTHEORY_GALLERY_STYLES") == "1" then
@@ -282,6 +294,12 @@ function ShipGeneratorsTestbed:onInit()
                     local fill = FILL == "ramp" and (column - 1) / math.max(COLUMNS - 1, 1) or tonumber(FILL) or 0
                     require("Modules.Constructs.Managers.CargoLook"):show(handle.root, fill)
                 end
+                if THRUST then
+                    local ControlInput = require("Modules.Constructs.Components").ControlInput
+                    if not handle.root:get(ControlInput) then handle.root:add(ControlInput()) end
+                    local thrust = THRUST == "ramp" and (column - 1) / math.max(COLUMNS - 1, 1) or tonumber(THRUST) or 0
+                    handle.root:get(ControlInput):setThrustForward(thrust)
+                end
                 -- Burnt out, as a wreck's hulk is, that many seconds ago.
                 if BURNT then
                     local now = require("Shared.Helpers.SimClock"):now()
@@ -319,9 +337,10 @@ function ShipGeneratorsTestbed:onInit()
     CameraManager:setActiveCamera(CAMERA_NAME)
     self.camera:enable()
     -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape.
+    local white = Color(1, 1, 1, 1)
     StudioLights.add(SPACING * math.max(COLUMNS, rowCount), {
-        { offset = { -1, -0.3, 0.8 }, color = Color(0.55, 0.7, 1.0, 1.0), level = STUDIO_FILL },
-        { offset = { 0.2, 0.6, -1.2 }, color = Color(1.0, 0.8, 0.6, 1.0), level = STUDIO_RIM },
+        { offset = { -1, -0.3, 0.8 }, color = NEUTRAL and white or Color(0.55, 0.7, 1.0, 1.0), level = STUDIO_FILL },
+        { offset = { 0.2, 0.6, -1.2 }, color = NEUTRAL and white or Color(1.0, 0.8, 0.6, 1.0), level = STUDIO_RIM },
     })
     -- What the camera orbits: the gallery's centre.
     self.focus = Registry:createEntity()

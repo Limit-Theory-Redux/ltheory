@@ -879,7 +879,7 @@ these paths correctly. S11 replaced it (see the S11 notes).
   functions are behind `#if CLOUDS_ENABLED` (it is 0), and two dead `getClouds` calls in `atmosphere()` are gone.
 - Define macros over `drawUser` after the includes (see `planet.glsl`, `star.glsl`).
 - Effects that draw in a scene pass with their own pipeline use the same block: the new `billboard/quad_draw`,
-  `billboard/axis_draw`, `effect/pulsehead_draw` and `effect/beam_draw` read color, alpha, size and seed from
+  `effect/pulsehead_draw` and `effect/beam_draw` read color, alpha, size and seed from
   `drawUser` (the Legacy effect objects keep the loose-uniform originals). `starbg.glsl` has a group-2
   `StarBackgroundParams { brightnessScale }`. `wvp_instanced_tex.glsl` has a group-2 `InstanceParams` block and the
   `instanceDataTex` sampler in group 2.
@@ -1162,7 +1162,7 @@ a `Params` block (their sizes and `radius`) and `Samplers.Point` inputs (`fragme
 
 *Shaders.* `create_shader` rejects a program with an active uniform that is neither in a block nor a sampler, with the
 names in the error (the shader falls back to the error shader and the overlay shows it). The wgpu executor has no such
-check. The loose-uniform effect shaders that active code used move to draw-block variants (`quad_draw`, `axis_draw`,
+check. The loose-uniform effect shaders that active code used move to draw-block variants (`quad_draw`,
 `quadpos_draw`, `*head_draw`, `*tail_draw`, `explosion_draw`; the originals that no active or ported code loads are
 deleted).
 

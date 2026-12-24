@@ -9,6 +9,10 @@ local LightEffectComponent = Subclass("LightEffectComponent", Component, functio
     self.fadeOutDuration = math.max(0, fadeOutDuration or self.duration)
     self.kind = kind or "transient"
     self.baseDim = nil
+    -- Seconds its light lasts, fading from the first, when what else it shows lasts longer (nil: `fadeOutDuration`).
+    self.lightS = nil
+    -- Game units a second it moves at (nil: it stays put).
+    self.velocity = nil
 end)
 
 ---@return number

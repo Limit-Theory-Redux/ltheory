@@ -565,7 +565,8 @@ local function discoveryKey(mountSpecs, seed, options)
             tostring(spec.surfaceBand), tostring(spec.mountSizeClass), tostring(spec.mountRole), tostring(spec.pairId) }, ",")
     end
     for _, name in ipairs({ "maxAttempts", "minSpacing", "minNormalDot", "requireStructuralSockets", "enforceZoneSide",
-        "minimumFootprintRadius", "mirrorTolerance", "socketTolerance", "minimumForwardClearance", "mirrorX" }) do
+        "minimumFootprintRadius", "mirrorTolerance", "socketTolerance", "minimumForwardClearance", "mirrorX",
+        "skipUnfit" }) do
         parts[#parts + 1] = tostring(options[name])
     end
     parts[#parts + 1] = signature(options.structuralSockets)
@@ -599,7 +600,8 @@ end
 ---@param mesh Mesh Generated hull mesh in local coordinates
 ---@param seed integer Deterministic discovery seed
 ---@param mountSpecs table[] Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
----@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide, mirrorX, walledIn}
+---@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide, mirrorX, walledIn, skipUnfit
+---(a pair that finds no place, too near another, is left out; without it, an error)}
 ---@return table[] mounts A copy of the discovery for this mesh, seed, specifications and options, made
 ---once (discovery is deterministic in them)
 function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
@@ -936,7 +938,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                     end
                 end
 
-                assert(foundPort and foundStarboard,
+                assert(foundPort and foundStarboard or options.skipUnfit,
                     string.format(
                         "unable to discover mirrored hull mount pair %s (seed=%d tolerance=%.6f candidates=%d/%d)",
                         tostring(spec.pairId),
@@ -944,7 +946,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                         mirrorTolerance,
                         #portCandidates,
                         #starboardCandidates))
-                if enforceZoneSide then
+                if foundPort and enforceZoneSide then
                     assert(foundPortZoneMatch and foundStarboardZoneMatch,
                         string.format(
                             "mirrored hull mount pair %s does not satisfy its requested zone "
@@ -961,16 +963,18 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                             .. " does not satisfy its requested side")
                 end
 
-                mounts[portIndex] = createMount(
-                    portSpec,
-                    foundPort,
-                    foundPortZoneMatch,
-                    foundPortSideMatch)
-                mounts[starboardIndex] = createMount(
-                    starboardSpec,
-                    foundStarboard,
-                    foundStarboardZoneMatch,
-                    foundStarboardSideMatch)
+                if foundPort then
+                    mounts[portIndex] = createMount(
+                        portSpec,
+                        foundPort,
+                        foundPortZoneMatch,
+                        foundPortSideMatch)
+                    mounts[starboardIndex] = createMount(
+                        starboardSpec,
+                        foundStarboard,
+                        foundStarboardZoneMatch,
+                        foundStarboardSideMatch)
+                end
                 processed[portIndex] = true
                 processed[starboardIndex] = true
             else
@@ -1040,8 +1044,8 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
 
     local orderedMounts = {}
     for index = 1, #mountSpecs do
-        assert(mounts[index], "hull discovery did not produce mount " .. tostring(index))
-        orderedMounts[index] = mounts[index]
+        assert(mounts[index] or options.skipUnfit, "hull discovery did not produce mount " .. tostring(index))
+        orderedMounts[#orderedMounts + 1] = mounts[index]
     end
     if options.walledIn then return withoutWalledIn(mesh, orderedMounts, options.walledIn) end
     return orderedMounts

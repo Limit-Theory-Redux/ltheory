@@ -7,6 +7,17 @@
 ---@overload fun(): HullCommon class external
 local HullCommon = Class("HullCommon", function() end)
 
+---What a kind and a style's form add to a seed: two kinds of one seed, or two factions', are two designs, not one at
+---two sizes or in two coats.
+---@param kind string|nil
+---@param form string|nil
+---@return integer
+function HullCommon.saltOf(kind, form)
+    local name, salt = (kind or "") .. (form or ""), 0
+    for i = 1, #name do salt = (salt * 31 + name:byte(i)) % 1000003 end
+    return salt
+end
+
 ---@param id string
 ---@param seed integer
 ---@param params table

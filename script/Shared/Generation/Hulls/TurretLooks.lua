@@ -16,7 +16,9 @@ local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 local Type = Enums.Weapon.Type
-local Tag = HullBuilder.Tag
+local Tag, Fitted = HullBuilder.Tag, HullBuilder.Fitted
+---The tag of a modelled face in a tone (`HullBuilder.Fitted`), as the hulls' surfaces have (`HullSkin`).
+local function toned(tone) return Fitted.Base + Fitted.Step * tone end
 
 ---@class TurretLooks
 ---@overload fun(self: TurretLooks): TurretLooks class internal
@@ -149,7 +151,8 @@ local function parts(builder, form)
 
     ---A block of half-sizes hx, hy, hz centred at (cx, cy, cz), square in every form.
     function P.block(cx, cy, cz, hx, hy, hz)
-        P.tube({ { cx, cy, cz + hz }, { cx, cy, cz }, { cx, cy, cz - hz } }, { { hx, hy }, { hx, hy }, { hx, hy } }, SQUARE)
+        P.tube({ { cx, cy, cz + hz }, { cx, cy, cz }, { cx, cy, cz - hz } }, { { hx, hy }, { hx, hy }, { hx, hy } },
+            SQUARE)
     end
 
     ---A tube along z through `profile` ({ {z, r}, ... }, nose last) at (x, y).
@@ -165,21 +168,87 @@ local function parts(builder, form)
     ---What `build` adds in the hull's accent (`HullBuilder.Tag.Inlay`): lenses, coils, emitters.
     function P.lit(build) builder:tagged(Tag.Inlay, build) end
 
+    ---What `build` adds in a tone of the hulls' plating (`HullBuilder.Fitted`), but for what it lights.
+    function P.toned(tone, build) builder:tagged(toned(tone), build) end
+
     return P
 end
 
 ---The base every look stands on: its ring, half sunk in the hull, and a housing over it, both in the
----form's shape (an industrial box, a crystalline spire, an ancient dome, a grown mound).
+---form's shape: an industrial box between bolted cheek plates, a crystalline spire with swept fins, an
+---ancient terraced keep, a grown mound in lobes. Each has a mantlet its weapon comes out of and a sight.
 local function base(P, form)
     local RING, SEAT = TurretLooks.RING, TurretLooks.SEAT
-    P.rod({ 0, -SEAT - 0.18, 0 }, { 0, -SEAT + 0.18, 0 }, RING, RING * 0.97, 1)
+    P.toned(Fitted.Dark, function()
+        P.rod({ 0, -SEAT - 0.18, 0 }, { 0, -SEAT + 0.18, 0 }, RING, RING * 0.97, 1)
+    end)
+    -- The race it turns on, proud of the ring.
+    P.toned(Fitted.Light, function()
+        P.rod({ 0, -SEAT + 0.16, 0 }, { 0, -SEAT + 0.24, 0 }, RING * 0.86, RING * 0.82, 1)
+    end)
     if form == "industrial" then
-        P.block(0, -0.06, 0.08, 0.6, 0.38, 0.7)
+        P.toned(Fitted.Hull, function()
+            P.block(0, -0.06, 0.08, 0.5, 0.36, 0.62)
+            for _, s in ipairs({ -1, 1 }) do
+                P.tube({ { s * 0.56, -0.08, 0.6 }, { s * 0.6, -0.04, 0.3 }, { s * 0.6, -0.04, -0.3 },
+                    { s * 0.54, -0.08, -0.62 } },
+                    { { 0.06, 0.2 }, { 0.07, 0.34 }, { 0.07, 0.34 }, { 0.06, 0.18 } }, SQUARE)
+            end
+        end)
+        P.toned(Fitted.Dark, function()
+            for _, z in ipairs({ 0.62, 0.74 }) do P.block(0, -0.08, z, 0.36, 0.22, 0.03) end
+            for _, s in ipairs({ -1, 1 }) do P.block(s * 0.68, -0.06, 0, 0.03, 0.09, 0.09) end
+        end)
+        P.toned(Fitted.Light, function()
+            P.block(0, 0.32, 0.2, 0.3, 0.03, 0.3)
+            P.block(0.3, 0.36, -0.28, 0.08, 0.07, 0.14)
+        end)
+        P.toned(Fitted.Panel, function() P.block(0, -0.02, -0.56, 0.4, 0.22, 0.1) end)
+        P.lit(function() P.block(0.3, 0.36, -0.43, 0.05, 0.035, 0.012) end)
     elseif form == "crystalline" then
-        P.tube({ { 0, -0.44, 0.05 }, { 0, -0.1, 0.05 }, { 0, 0.22, 0.05 }, { 0, 0.36, 0.05 } }, { 0.74, 0.66, 0.46, 0.2 })
+        P.toned(Fitted.Hull, function()
+            P.tube({ { 0, -0.44, 0.05 }, { 0, -0.1, 0.05 }, { 0, 0.22, 0.05 }, { 0, 0.36, 0.05 } },
+                { 0.7, 0.62, 0.4, 0.14 })
+        end)
+        P.toned(Fitted.Light, function()
+            for _, s in ipairs({ -1, 1 }) do
+                P.tube({ { s * 0.5, -0.2, -0.62 }, { s * 0.6, -0.08, -0.05 }, { s * 0.66, 0.16, 0.72 } },
+                    { { 0.02, 0.05 }, { 0.05, 0.2 }, { 0.015, 0.03 } })
+            end
+        end)
+        P.toned(Fitted.Panel, function() P.block(0, 0, -0.42, 0.36, 0.13, 0.16) end)
+        P.lit(function() P.tube({ { 0, 0.3, -0.1 }, { 0, 0.34, 0.1 }, { 0, 0.3, 0.32 } },
+            { { 0.02, 0.02 }, { 0.03, 0.06 }, { 0.02, 0.02 } }) end)
+    elseif form == "ancient" then
+        P.toned(Fitted.Hull, function()
+            for k, s in ipairs({ { -0.4, 0.72 }, { -0.12, 0.6 }, { 0.12, 0.46 } }) do
+                P.tube({ { 0, s[1], 0.05 }, { 0, s[1] + 0.22, 0.05 }, { 0, s[1] + 0.27, 0.05 } },
+                    { s[2], s[2] * 0.97, s[2] * (k == 3 and 0.7 or 0.88) })
+            end
+        end)
+        P.toned(Fitted.Dark, function()
+            for _, a in ipairs({ 0.9, 2.24, 4.04, 5.38 }) do
+                P.block(math.sin(a) * 0.62, -0.24, 0.05 + math.cos(a) * 0.62, 0.09, 0.18, 0.09)
+            end
+        end)
+        P.toned(Fitted.Light, function() P.block(0, 0, -0.48, 0.42, 0.2, 0.12) end)
+        P.lit(function() P.block(0, 0.3, -0.27, 0.16, 0.02, 0.015) end)
     else
-        P.tube({ { 0, -0.44, 0.05 }, { 0, -0.2, 0.05 }, { 0, 0.05, 0.05 }, { 0, 0.26, 0.05 }, { 0, 0.36, 0.05 } },
-            { 0.74, 0.72, 0.62, 0.42, 0.12 })
+        P.toned(Fitted.Hull, function()
+            P.tube({ { 0, -0.44, 0.05 }, { 0, -0.2, 0.05 }, { 0, 0.05, 0.05 }, { 0, 0.26, 0.05 }, { 0, 0.36, 0.05 } },
+                { 0.7, 0.68, 0.58, 0.38, 0.1 })
+        end)
+        P.toned(Fitted.Light, function()
+            for _, s in ipairs({ -1, 1 }) do
+                P.tube({ { s * 0.34, -0.12, -0.6 }, { s * 0.56, -0.08, -0.2 }, { s * 0.58, -0.06, 0.25 },
+                    { s * 0.36, -0.1, 0.7 } },
+                    { 0.06, 0.19, 0.2, 0.05 })
+            end
+        end)
+        P.toned(Fitted.Dark, function()
+            P.tube({ { 0, 0, -0.3 }, { 0, 0, -0.48 }, { 0, 0, -0.62 } }, { 0.36, 0.33, 0.22 })
+        end)
+        P.lit(function() P.tube({ { 0, 0.3, -0.12 }, { 0, 0.36, 0.02 }, { 0, 0.32, 0.18 } }, { 0.03, 0.06, 0.03 }) end)
     end
 end
 
@@ -313,7 +382,7 @@ function TurretLooks:muzzleReach(look)
 end
 
 ---A look's mesh in a form, built once and shared: its base and its weapon, shaded by its occlusion
----(`uv.x`, which the hull's metal shades it by), its plating untagged and its emitters in the accent
+---(`uv.x`, which the hull's metal shades it by), its plating in the hulls' tones and its emitters in the accent
 ---(`uv.y`, `HullBuilder.Tag`). Built here if `warm` has not built it yet.
 ---@param look string
 ---@param form string
@@ -355,7 +424,7 @@ function TurretLooks:build(look, form)
     local builder = HullBuilder()
     local P = parts(builder, form)
     base(P, form)
-    LOOKS[look].build(P)
+    P.toned(Fitted.Dark, function() LOOKS[look].build(P) end)
     FrameScheduler:checkpoint()
     -- Kept where it was built: the origin the turret turns about, at the scale its mount sets.
     local far = 0
