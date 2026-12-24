@@ -180,12 +180,15 @@ the ruleset `Config/Gen/Rulesets/Shared/IonStorms`), after what such gas is know
 - charge turns it round its axis and rolls it up: a disc with spiral arms, a rope of two columns wound
   round each other, or an eye with a wall round it;
 - where gas sweeps into gas it piles up in fronts, sharp on one side and trailing off on the other;
+- most of its gas lies in dense round lumps along the arms, creased where they meet;
 - its currents pinch into glowing cords that run along the arms;
-- its glow goes with the square of its density, so it needs no light from outside, and it has no
-  surface: it thins out.
+- thin gas glows with the square of its density, a dense lump with the starlight that reaches it: bright in
+  a skin on the star's side, dim behind, and it hides the lumps farther off;
+- it is not as hot everywhere: broad regions of it glow in different colours of its palette;
+- it has no surface: it thins out.
 
 `StormVolumes` bakes each storm once into a volume (`gen/storm.glsl`, spread over a few frames), which
-turns as a whole. The space fog reads it (`include/storm.glsl`): `light/fog_fill.glsl` per froxel, so the
+turns as a whole. The space fog reads it (`include/storm.glsl`, `include/storm_gas.glsl`): `light/fog_fill.glsl` per froxel, so the
 composite and every translucent shader (`include/fog.glsl`) see it at their own depth, and
 `light/fog_detail.glsl` per pixel, with the detail finer than the bake.
 
@@ -195,7 +198,9 @@ composite and every translucent shader (`include/fog.glsl`) see it at their own 
 branching at 43 ± 12 degrees every few steps, as sparks in thin gas are seen to.
 
 - A strike runs through the storm along its arms every `strikeEveryS` and lights the gas round its own
-  channel, not the whole storm.
+  channel, not the whole storm. That light comes and goes too fast to be blended over the frames as the
+  gas is, so it is added to each frame whole (`include/strike.glsl`): per pixel by `light/fog_strike.glsl`,
+  and by `light/fog_segment.glsl` for what is drawn over the picture later.
 - Round an eye inside a storm a spark a few kilometres long goes off every `sparkEveryS`. A hull in a
   strong field draws one at its tips, so near a ship or a station it goes to the nose, a wing's end or a
   mast; with the shield up it lands on the shield and spreads over it. It does no damage.

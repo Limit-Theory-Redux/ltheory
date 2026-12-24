@@ -52,7 +52,7 @@ local KM = ScaleConfig:toGameUnits(1000, "starSystem")
 -- A strike's channel, in the storm's unit: its width, its nodes' distance, how many each way.
 local WIDTH, STEP, OUT, BACK = 0.0026, 0.055, 12, 9
 -- How far a strike lights the gas, in the storm's unit, and how brightly.
-local REACH, GAS_LIGHT = 0.24, 0.8
+local REACH, GAS_LIGHT = 0.24, 0.45
 -- The share of its brightness a strike keeps with the eye inside its storm: it covers more of the view.
 local INSIDE = 0.45
 -- The share of a flash the channel takes to grow out.

@@ -455,6 +455,45 @@ Within a few hundred metres, the ground's own material takes over from the far b
   lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
   light through a blade when the star is behind it. Grass stands out of the snow by what it is taller than it,
   catches new snow on its blades, and withers to straw in the cold half of the year, as the ground's plants do.
+- **Woods.** `include/planet_plants` says how much of the ground trees and shrubs cover, how high they stand and of
+  which kind, from the climate there. The trees near the eye and the ground that shows them from farther off both
+  read it, so a wood lies in the same place from orbit and from beside it. Its noise is `placeNoiseValue`, worked out
+  from the lattice in every shader: the baked volume (`groundNoiseValue`) holds another pattern. The grass's tile keeps
+  the woods over each tuft, for its shade.
+  - *Water* is M, the rain over what the ground's warmth can give back (Holdridge). Trees grow from 0.15 of it, as
+    many as they may be from 0.75 (Sankaran et al. 2005). From 0.6 to 1.6 land is either closed forest or open
+    savanna, hardly ever half wooded, as fire keeps it one or the other (Staver et al. 2011): noise tens of
+    kilometres broad picks which, with a sharp edge. Past that it is forest.
+  - *Warmth*: the tree line is where the days over 0.9 °C last about three months and have a mean of 6.4 °C
+    (Paulsen and Körner 2014), its last trees low and scattered.
+  - *Kinds*: broadleaf trees, conifers where winters freeze hard or summers are short (fewer than some 900
+    degree-days over 5 °C, Dallmeyer et al. 2019), flat-topped trees over warm savanna, and shrubs, most where it is too dry or too cold for trees. Broadleaf trees turn below 12 °C on the way into winter and
+    stand bare in it. Rivers have a strip of trees whatever the rain.
+  - `TreeGrowth` grows one tree of each of eight kinds, the same on every machine. Its twigs grow toward points
+    strewn through the crown's envelope until those are used up (space colonization, Runions et al. 2007), and a
+    branch is as thick as what it carries (the pipe model). A spruce is built in whorls, a fern of fronds. The points
+    lie in clumps, so a crown has boughs with gaps between them.
+  - `TreeImages` keeps their branches and sprays of leaves in a texture, and bakes each kind's pictures from 64 sides
+    of the half sphere over it (an octahedral impostor): how light its leaves are, where they are wood, how much sky
+    they see, their normals and depths. It does so once for all planets, a little each frame, when the eye first comes
+    near wooded ground.
+  - `TerrainTrees` draws them near the eye, trees to 900 m and shrubs to 150 m (`gen/terrain_trees` places as many
+    as cover the ground as much as the woods do, their kinds by the climate). To 110 m a tree, to 40 m a shrub, is
+    its branches and sprays (`vertex/terrain_tree`), fewer and larger sprays farther off, each then the picture of a
+    whole bough. A conifer's spray is drawn needle by needle, so the sky and its wood show between them. Each tree is
+    broader or slimmer than the next, leans its own way and has its own shade of leaf. Past that it is one quad,
+    which `material/planet_tree` fills from the three pictures nearest the eye's way, moved by their depths so that
+    they agree. Either is lit as leaves are: through them as well as on them,
+    and shaded by the crown toward the star and by the wood round it.
+  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to
+    cell toward the star.
+  - Past them the ground shows its woods itself (`include/planet_canopy`): while a pixel is smaller than a crown, each
+    crown as a round body at its height, found along the line of sight, so it hides what is behind it and shades its
+    neighbour; then their mean, in which a low view shows more of the crowns and a low star more of the ground in
+    shade. Both are darker toward the star and brighter away from it, and as bright as each other.
+  - Only worlds with `plants` have any: no plants grow without liquid water and air. Nothing collides with a tree.
+- **Rocks and trees** are both `TerrainObjects`, each kind in tiers of patches as wide as it is seen far, placed
+  once on the GPU in tiles of one atlas they share.
 - **Rocks.** `TerrainRocks` scatters loose rocks near the eye in three ranges of size, each on patches as wide
   as it is seen far: stones of 0.1 to 0.35 m to 55 m, rocks to 1 m to 160 m, boulders to 5 m to 650 m.
   - `gen/terrain_rocks` places a patch's once, a tile of an atlas, one rock a cell at most. How many of each
@@ -620,13 +659,21 @@ Within a few hundred metres, the ground's own material takes over from the far b
   many closed basins; that the ground read back is carved by each cell's depth and its lakes stand at their level over
   their own cells alone; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
   type's map as an equirectangular image.
+- `Gen/TerrainTreesTest` places the trees of a square of patches under one climate at a time and checks that a wet
+  temperate land is closed forest, its crowns over as much of the ground as its rule has; that a dry one has few
+  trees and more shrubs, a desert and a polar land none; that a cold one's are conifers; that a patch's border
+  holds its neighbours' trees and a patch placed again has the same.
+- `Gen/TreeImagesTest` checks that each kind of tree grows the same twice inside its ball, that each of its pictures
+  shows it and none cuts it off, and that a spray's picture covers a fair share of its square.
+  `LTHEORY_TREES=<dir>` saves the pictures.
 - `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
   low ahead, with the terrain's patches, tiles and level of detail on screen;
   `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves views from
   300 km down to a walker's 2 m (below 20 m the camera looks ahead, nearly level).
-  `LTHEORY_ALTITUDE_SUN`, `_SITE`, `_LAND` (stand on ground at least that high), `_SEA=1` (over the
-  nearest sea) and `_NEBULA` set the scene, `_RING=dense` lays a ring's shadow over it;
-  `LTHEORY_TERRAIN=0` draws the sphere alone.
+  `LTHEORY_ALTITUDE_SUN`, `_SUN_TURN`, `_SITE`, `_LAND` (stand on ground at least that high), `_SEA=1` (over the
+  nearest sea), `_COLD=<C>` with `_RAIN=<mm>` (land of that climate), `_PLAIN=1` (the most level ground within about
+  100 km) and `_NEBULA` set the scene, `_RING=dense` lays a ring's shadow over it; `LTHEORY_TERRAIN=0` draws the
+  sphere alone.
 - `Testbeds/PlanetGallery` draws:
   - every type side by side;
   - one type at six seeds;

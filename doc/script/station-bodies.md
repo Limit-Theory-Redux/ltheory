@@ -17,6 +17,7 @@ docks, mounts, moving parts and far level.
 | Spine | a long spine through turning drums, no two alike, a dock fork at one end, its power far off at the other |
 | Monolith | one to three terraced masses foot to foot; round their waist a ring, an open arc, a square frame or two wharves; obelisks out on causeways |
 | Shards | long crystals grown out of one heart, a slender dock ring round them |
+| Druse | straight crystals with short points fanned out of one root; only on [asteroid bases](asteroid-bases.md) |
 | Rig | a broad deck, blunt at both ends, low blocks of works on both faces, a command tower through one end, piers off its edges |
 | Stack | halls one after another on a trunk, some hung off it to a side, piers where it is widest, a large port at its head |
 | Bloom | petals opening round a heart that hangs over a long root |

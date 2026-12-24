@@ -1,3 +1,6 @@
+#ifndef include_planet_climate
+#define include_planet_climate
+
 // A world's climate where it is shaded (`ClimateMap`, doc/script/climate.md), from its climate map's
 // texel there (its mean at its sea's level and its seasons' harmonic, K; its rain, mm a year), and
 // what grows, lies and floats on its ground and sea by it.
@@ -37,7 +40,7 @@ float plantCover(PlanetClimate c, float jitter) {
     bio += clamp(t - kMelt, 0.0, 30.0);
   }
   float evaporation = 58.93 * bio / 6.0;
-  float wet = smoothstep(0.12, 0.9, c.rain / max(evaporation, 1.0) * (1.0 + 0.3 * jitter));
+  float wet = smoothstep(0.1, 0.65, c.rain / max(evaporation, 1.0) * (1.0 + 0.3 * jitter));
   float warm = smoothstep(kMelt, kMelt + 10.0, c.warmest + 2.0 * jitter);
   return wet * mix(0.25, 1.0, warm) * smoothstep(kMelt - 2.0, kMelt + 2.0, c.warmest);
 }
@@ -122,3 +125,5 @@ float iceSnow(PlanetClimate c, float jitter) {
 float cloudiness(PlanetClimate c) {
   return mix(0.45, 1.4, smoothstep(5.0, 8.0, log(c.rain + 1.0)));
 }
+
+#endif

@@ -16,6 +16,7 @@ local Rules             = require("Config.Gen.Rulesets.Shared.IonStorms")
 ---@field contrast number
 ---@field hollow number
 ---@field lean number
+---@field lumps number
 ---@field fronts number
 ---@field haze number
 ---@field cords number
@@ -65,6 +66,7 @@ function StormShape.roll(seed)
     local z = Vec3f(s * math.cos(a), c, s * math.sin(a))
     local x = z:cross(math.abs(z.y) < 0.9 and Vec3f(0, 1, 0) or Vec3f(1, 0, 0)):normalize()
     shape.x, shape.y, shape.z = x, z:cross(x), z
+    shape.lumps = draw(Rules.lumps, "lumps", 0)
     -- A disc is thickest at its axis (`thickness` in gen/storm); a rope is as thick all along
     if shape.form == "rope" then
         shape.half = Vec3f(0.95, 0.95, REACH)

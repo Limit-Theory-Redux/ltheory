@@ -848,6 +848,15 @@ end
 
 -- Traffic control --------------------------------------------------------------------------------------
 
+---How far out (station radii) the holding slots of a base's ring `ring` stand, and how many it has.
+---@param traffic DockingTraffic
+---@param ring integer
+---@return number r, integer count
+local function ringOf(traffic, ring)
+    local r = traffic.ringRadii + (ring - 1) * traffic.spacingRadii
+    return r, math.max(4, math.floor(2 * math.pi * r / traffic.spacingRadii))
+end
+
 ---The place of holding slot `k` round a base's holding ring (`DockingTraffic`), in station radii: the
 ---slots of a ring `spacingRadii` apart, ring after ring outward.
 ---@param traffic DockingTraffic
@@ -855,12 +864,10 @@ end
 ---@return ApproachOffset
 local function slotRadii(traffic, k)
     local ring, first = 1, 1
-    local r = traffic.ringRadii
-    local count = math.max(4, math.floor(2 * math.pi * r / traffic.spacingRadii))
+    local r, count = ringOf(traffic, ring)
     while k >= first + count do
         first, ring = first + count, ring + 1
-        r = traffic.ringRadii + (ring - 1) * traffic.spacingRadii
-        count = math.max(4, math.floor(2 * math.pi * r / traffic.spacingRadii))
+        r, count = ringOf(traffic, ring)
     end
     local a = ((k - first) + (ring - 1) * 0.5) / count * 2 * math.pi
     local c, u, v = traffic.holdRadii, traffic.acrossA, traffic.acrossB
@@ -884,16 +891,44 @@ local function slotHeld(traffic, k, stationId)
     return false
 end
 
----Sends a ship docking at a station with traffic control to the first free holding slot outside it,
----where it waits for a berth and the lane.
+---The holding slot for a ship that comes to a station: the free one nearest it, of the innermost ring that has one,
+---so that ships that come side by side do not cross each other's ways.
+---@param ship Entity
+---@param station Entity
+---@param traffic DockingTraffic
+---@return integer k
+local function slotFor(ship, station, traffic)
+    local body, own = bodyOf(station), bodyOf(ship)
+    local radius = body:getBoundingRadius()
+    local from = own and toLocal(body:getPos(), body:getRot(), own:getPos()) or { right = 0, up = 0, forward = 0 }
+    local k, ring = 1, 1
+    while true do
+        local best, nearest
+        local _, count = ringOf(traffic, ring)
+        for _ = 1, count do
+            if not slotHeld(traffic, k, station.id) then
+                local at = slotRadii(traffic, k)
+                local x, y = at.right * radius - from.right, at.up * radius - from.up
+                local z = at.forward * radius - from.forward
+                local d = x * x + y * y + z * z
+                if not nearest or d < nearest then best, nearest = k, d end
+            end
+            k = k + 1
+        end
+        if best then return best end
+        ring = ring + 1
+    end
+end
+
+---Sends a ship docking at a station with traffic control to a free holding slot outside it, where it waits
+---for a berth and the lane.
 ---@param ship Entity
 ---@param docking DockingComponent
 ---@param station Entity
 ---@param ports DockingPortsComponent
 function DockingSystem:sendToHold(ship, docking, station, ports)
     local traffic = ports.traffic
-    local k = 1
-    while slotHeld(traffic, k, station.id) do k = k + 1 end
+    local k = slotFor(ship, station, traffic)
     traffic.slots[k] = ship.id
     docking.slot = k
     docking.order = Nav.order(ship, Nav.Orders.MoveTo {

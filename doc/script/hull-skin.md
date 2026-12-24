@@ -1,6 +1,6 @@
 # Hull surfaces: one body, one language per faction
 
-Stations, ships, gates, big ships and turrets are built as single bodies whose detail
+Stations, ships, gates, big ships, turrets and asteroid bases are built as single bodies whose detail
 belongs to them, not as boxes laid on a hull. Three things do it:
 
 - **A dominant form.** Each hull is one *family* of shape (a wedge, a crescent, a ring), chosen and

@@ -56,8 +56,9 @@ void main() {
   float along = vertex_normal.x;
   float side = vertex_normal.y;
   vec4 t = texelFetch(scatterAtlas, ivec2(tileOrigin) + tuft, 0);
-  float seen = floor(t.w / 100.0);
-  float tint = (floor(t.w) - 100.0 * seen) / 99.0;
+  float wood = floor(t.w / 3200.0);
+  float seen = floor(t.w / 100.0) - 32.0 * wood;
+  float tint = (floor(t.w) - 3200.0 * wood - 100.0 * seen) / 99.0;
   float tall = fract(t.w);
 
   mat3 toWorld = mat3(mWorld);
@@ -90,7 +91,7 @@ void main() {
   // Along the blade: up and out, curving over toward its tip.
   float a = along;
   vec3 spine = up * height * (a - 0.25 * lean * a * a) + leanDir * height * lean * a * a;
-  float width = (0.016 + 0.012 * h1.x) * widen * (1.0 - a);
+  float width = (0.008 + 0.008 * h1.x) * widen * (1.0 - a * a);
   // At least a fraction of a pixel wide at its distance.
   width = max(width, 0.6 * pixelAngle * distM * (1.0 - a));
   vec3 localM = out1 * ring + spine + across * width * side;
@@ -103,7 +104,7 @@ void main() {
   // The ground's up (world) for the light through and round the blade, as long as the blade is high (metres).
   vertNormal = normalize(mat3(mWorldIT) * up) * max(height, 1e-3);
   uv = vec2(along, tint + 0.25 * (h1.y - 0.5));
-  vertPos = vec3(seen / 31.0, h1.z, distM);
+  vertPos = vec3(seen / 31.0, wood / 15.0, distM);
   gl_Position = mProj * (mView * vec4(pos, 1.0));
   VS_END
 }

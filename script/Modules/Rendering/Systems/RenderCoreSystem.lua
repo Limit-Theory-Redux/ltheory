@@ -425,7 +425,9 @@ function RenderCoreSystem:initializeBuffers()
     -- or every reallocation keeps its set alive.
     for _, spec in pairs(self.passes or {}) do spec.descs = {} end
     for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
-    self.streaks = nil -- made again at the new size (`streakLevels`)
+    for _, blur in ipairs(self.bloomRounds or {}) do self.passDescCache[blur] = nil end
+    -- Made again at the new size (`streakLevels`, `bloomBlurs`)
+    self.streaks, self.bloomRounds = nil, nil
 
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
@@ -1294,7 +1296,7 @@ end
 ---@param fragName string
 ---@param fill fun(p: ffi.cdata*)|nil
 ---@param extra TexView|nil
-function RenderCoreSystem:applyFilter(fragName, fill, extra)
+function RenderCoreSystem:applyFilter(fragName, fill, extra, extra2, extra3)
     local shader = Cache.Shader('fullscreen_ndc', 'filter/' .. fragName)
     local level = self.level or 0
     local target = self.buffers[Enums.BufferName.buffer1]
@@ -1302,7 +1304,10 @@ function RenderCoreSystem:applyFilter(fragName, fill, extra)
 
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     local src = self.buffers[Enums.BufferName.buffer0]:mipView(level)
-    if extra then
+    if extra3 then
+        pass:setInputs(src, Samplers.LinearClamp, extra, Samplers.LinearClamp,
+            extra2, Samplers.LinearClamp, extra3, Samplers.LinearClamp)
+    elseif extra then
         pass:setInputs(src, Samplers.LinearClamp, extra, Samplers.LinearClamp)
     else
         pass:setInputs(src, Samplers.LinearClamp)
@@ -1642,6 +1647,14 @@ function RenderCoreSystem:deferredLighting()
         detail:mipView(0), Samplers.LinearClamp)  -- texDetail
     pass:drawFullscreen()
     pass:finish()
+
+    -- A discharge's light on its storm's gas (at a quality without the detail march the grid has it). What is
+    -- drawn over the picture from here on (atmospheres, plumes, shields) covers the gas in front of it and
+    -- takes the light there from the grid: it has to be in it now.
+    if fogOn and (self:fogQuality().detail or 0) > 0 and StormVolumes:brightestStrike() then
+        self:strikeLight(depth, eye, buffer1)
+        self:accumulateFog(eye, true)
+    end
 
     -- Swap buffer1 (lit result) into buffer0 (main scene buffer)
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] =
@@ -2026,8 +2039,8 @@ local SPARSE_ORDER = { { 0, 0 }, { 1, 1 }, { 1, 0 }, { 0, 1 } }
 
 --- The detail's targets, at the fog quality's `detailScale` (the screen's pixels across one of
 --- theirs): this frame's march (with `detailSparse` one texel per 2x2 of them) with the distance
---- each texel's detail lies at, and the accumulated detail twice over (each frame's resolve blends
---- with the frame before).
+--- each texel's detail lies at, a discharge's light (`strikeLight`), and the accumulated detail twice
+--- over (each frame's resolve blends with the frame before).
 ---@return table
 function RenderCoreSystem:fogDetailTargets()
     local quality = self:fogQuality()
@@ -2041,6 +2054,7 @@ function RenderCoreSystem:fogDetailTargets()
     t = { w = w, h = h, sparse = sparse, frame = 0, fresh = true,
         march = Tex2D.Create(mw, mh, TexFormat.RGBA16F),
         dist = Tex2D.Create(mw, mh, TexFormat.R32F),
+        strike = Tex2D.Create(mw, mh, TexFormat.RGBA16F),
         history = { Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F) } }
     self.fogDetailTex = t
     return t
@@ -2126,6 +2140,36 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
     return targets.history[cur]
 end
 
+--- The light a storm's discharge gives its gas, added to `picture`: marched at the detail march's
+--- resolution (light/fog_strike), then upsampled by depth (light/fog_strike_apply).
+---@param depth any the linear depth view
+---@param eye Position
+---@param picture Tex2D
+function RenderCoreSystem:strikeLight(depth, eye, picture)
+    local target = self:fogDetailTargets().strike
+    local pass = Renderer:beginPass(self:colorPassDesc('Fog.strike', target, 0, true))
+    local shader = Cache.Shader('fullscreen_ray', 'light/fog_strike')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        depth, Samplers.LinearClamp,                       -- texDepth
+        self.fogNoiseTex:view(), Samplers.LinearMipRepeat) -- fogNoise
+    StormVolumes:bind(pass, shader, 'fog_strike')
+    local p = allocParams(pass, shader, 'fog_strike')
+    p.grid.x = target:getSize().y
+    StormVolumes:packGas(p, eye)
+    StormVolumes:packStrike(p, eye)
+    pass:drawFullscreen()
+    pass:finish()
+
+    pass = Renderer:beginPass(self:colorPassDesc('Fog.strikeApply', picture, 0, false))
+    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/fog_strike_apply'), FullscreenAdditive))
+    pass:setInputs(
+        depth, Samplers.LinearClamp,               -- texDepth
+        target:mipView(0), Samplers.LinearClamp)   -- texStrike
+    pass:drawFullscreen()
+    pass:finish()
+end
+
 --- The space fog as a froxel grid (include/fog_grid): light/fog_fill puts the media in each
 --- froxel (the global haze with its nebula wisps, the dust clouds and blobs, the ion
 --- storms), lit by the star past the planets and the star's shadow map and by the nebula;
@@ -2191,19 +2235,35 @@ function RenderCoreSystem:fogGrid(eye)
     pass:drawFullscreen()
     pass:finish()
 
-    -- 2. Accumulated within each group of slices (a row of tiles)...
-    pass = Renderer:beginPass(atlases.segmentDesc)
-    shader = Cache.Shader('fullscreen_ray', 'light/fog_segment')
+    -- 2. Accumulated from the eye; a discharge's light with it unless `strikeLight` adds that
+    self:accumulateFog(eye, (self:fogQuality().detail or 0) == 0)
+
+    Renderer:setFogGrid(atlases.fog)
+    return atlases.sky
+end
+
+--- The froxels' media accumulated from the eye into the fog's grid.
+---@param eye Position
+---@param strikes boolean with the light a storm's discharge gives its gas
+function RenderCoreSystem:accumulateFog(eye, strikes)
+    local atlases = self.fogAtlas
+    local light = self.directionalLights and self.directionalLights[1]
+    local cur = atlases.frame % 2 + 1
+
+    -- 1. Within each group of slices (a row of tiles)...
+    local pass = Renderer:beginPass(atlases.segmentDesc)
+    local shader = Cache.Shader('fullscreen_ray', 'light/fog_segment')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(
         atlases.media[cur]:mipView(0), Samplers.Point, -- texMedia
         atlases.haze[cur]:mipView(0), Samplers.Point)  -- texHaze
-    p = allocParams(pass, shader, 'fog_segment')
+    local p = allocParams(pass, shader, 'fog_segment')
     p.grid.x, p.grid.y = atlases.x, atlases.y
+    if strikes then StormVolumes:packStrike(p, eye) else p.strikeLook.x = -1 end
     pass:drawFullscreen()
     pass:finish()
 
-    -- 3. ...then from the eye, the haze lit per view ray
+    -- 2. ...then from the eye, the haze lit per view ray
     pass = Renderer:beginPass(atlases.integrateDesc)
     shader = Cache.Shader('fullscreen_ray', 'light/fog_integrate')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
@@ -2215,9 +2275,6 @@ function RenderCoreSystem:fogGrid(eye)
     p.grid.x, p.grid.y = atlases.x, atlases.y
     pass:drawFullscreen()
     pass:finish()
-
-    Renderer:setFogGrid(atlases.fog)
-    return atlases.sky
 end
 
 -- The noise the travel drive's gas is shaped with (light/travel_volume.glsl): 64^3 random lattice
@@ -2399,6 +2456,18 @@ function RenderCoreSystem:godRays()
     pass:finish()
 end
 
+---The bloom's three blurs, each round's kept for the composite, at the downsampled size.
+---@return Tex2D[]
+function RenderCoreSystem:bloomBlurs()
+    local blurs = self.bloomRounds
+    if blurs and blurs.x == self.dsResX and blurs.y == self.dsResY then return blurs end
+    blurs = { x = self.dsResX, y = self.dsResY }
+    local w, h = math.max(1, math.floor(self.dsResX)), math.max(1, math.floor(self.dsResY))
+    for i = 1, 3 do blurs[i] = Tex2D.Create(w, h, TexFormat.RGBA16F) end
+    self.bloomRounds = blurs
+    return blurs
+end
+
 function RenderCoreSystem:bloom(radius)
     if not self.postSettings.bloom.enable then return end
 
@@ -2418,23 +2487,23 @@ function RenderCoreSystem:bloom(radius)
         pass:finish()
     end
 
-    -- Each round blurs the last round's blur again (wider each time) and composites it: the glow added
-    -- three times over three widths falls off with a long, soft tail
+    -- Each round blurs the last round's blur again (wider each time), and the composite adds the three one
+    -- after the other: the glow over three widths falls off with a long, soft tail
     local settings = self.postSettings.bloom
     local tint = settings.glowTint
     local photo = self.photoFx.active and self.photoFx or nil
     local glow = photo and photo.glow or settings.glow
+    local blurs = self:bloomBlurs()
     for i = 1, 3 do
-        self:blur(B, A, 1, 0, radius, width)
-        self:blur(A, B, 0, 1, radius, width)
-
-        self:applyFilter('bloomcomposite', function(p)
-            p.spread = settings.spread
-            p.haze = settings.haze
-            p.glow = glow / 3
-            p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
-        end, A:mipView(0))
+        self:blur(B, i == 1 and A or blurs[i - 1], 1, 0, radius, width)
+        self:blur(blurs[i], B, 0, 1, radius, width)
     end
+    self:applyFilter('bloomcomposite', function(p)
+        p.spread = settings.spread
+        p.haze = settings.haze
+        p.glow = glow / 3
+        p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
+    end, blurs[1]:mipView(0), blurs[2]:mipView(0), blurs[3]:mipView(0))
 end
 
 -- The narrowest level of the streak's chain (texels across): its light spread over the whole frame.

@@ -8,7 +8,8 @@
      light through it when the star is behind it.
    - Winter: straw where the cold half of the year has withered it; new snow round its foot and caught on its blades.
    - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's up, as long as the
-     blade is high (metres); `vertPos` x the share of the sky its ground sees.
+     blade is high (metres); `vertPos` x the share of the sky its ground sees, y the wood's
+     crowns over it (gen/terrain_scatter).
 ----------------------------------------------------------------------------- */
 
 #include fragment
@@ -25,6 +26,7 @@
 #include planet_ring_light
 #include planet_height
 #include planet_climate
+#include planet_plants
 #include climate_place
 #include planet_weather
 
@@ -43,7 +45,7 @@ void main() {
   vec3 nP = normalize(transpose(mat3(mWorldIT)) * (pos - mWorld[3].xyz));
   float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
   PlanetClimate cl = weatherClimate(hasClimate > 0.5 ? climatePlace(nP) : nP, groundM);
-  float withered = hasClimate > 0.5 ? grassWithered(cl) : 0.0;
+  float withered = hasClimate > 0.5 ? max(grassWithered(cl), grassParched(groundWater(cl))) : 0.0;
   vec3 albedo = mix(plantColor, dryColor * 0.75, withered) * mix(vec3(0.85, 1.0, 0.95), vec3(1.25, 1.15, 0.75), tint);
   albedo *= mix(0.6, 1.0, pow(along, 0.6)) * mix(1.0, 1.25, smoothstep(0.7, 1.0, along));
   if (air > 0.0) {
@@ -66,7 +68,7 @@ void main() {
   Weather w = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   if (air > 0.0) w = weatherAt(nP, groundM, upL);
   vec2 misted = mistLight(w.mist, upL);
-  shadow *= over.x * misted.x;
+  shadow *= over.x * misted.x * woodsLight(vertPos.y, kWoodTall, 1.0, upL).x;
   float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
   // Through the blade, toward the eye, when the star is behind it.
   float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator;
