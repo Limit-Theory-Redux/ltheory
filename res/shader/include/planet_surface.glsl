@@ -135,7 +135,8 @@ vec3 floatingIce(vec3 p, float foot, float snowed, float shoal, out float bareIc
     wide *= 0.4;
   }
   bare = mix(bare, vec3(0.55), 0.8 * ridge);
-  bareIce = 1.0 - smoothstep(-0.2, 0.25, drift + 2.0 * snowed - 0.6);
+  // (No drifts where no snow lies.)
+  bareIce = 1.0 - smoothstep(-0.2, 0.25, drift * min(1.0, 5.0 * snowed) + 2.0 * snowed - 0.6);
   return mix(kIce, bare, bareIce);
 }
 
@@ -600,6 +601,9 @@ void main() {
                 iced = smoothstep(0.35, 0.65, frozen + 0.4 * (shoalIce - 0.5));
                 afloat = floatingIce(n0, foot, dusted, shoalIce, bareIce);
                 iceShine = sea * iced * bareIce;
+                // It lies flat over its bed, and shows none of the ground's marks.
+                nb = normalize(mix(nb, plainNormal, sea * iced));
+                Nb = normalize(mat3(mWorldIT) * nb);
             } else {
                 // The sea's: snow lies evenly on its floes; calm from afar, where they run together.
                 float tone;
