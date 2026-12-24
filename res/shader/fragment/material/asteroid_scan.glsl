@@ -44,7 +44,7 @@ void main() {
   vec3 up = vec3(mView[0][1], mView[1][1], mView[2][1]);
   float height = dot(pos - mWorld[3].xyz, up) / scale;
   float swept = 1.0 - min(strength / kSweep, 1.0);
-  float sweep = mix(1.5, -1.0, swept * swept);
+  float sweep = mix(1.25, -1.0, swept * swept);
   float behind = sweep - height;
   float cover = smoothstep(0.0, 0.1, behind);
   float sweeping = smoothstep(0.0, 0.04, strength) * (1.0 - smoothstep(0.9 * kSweep, kSweep, strength));
@@ -66,7 +66,7 @@ void main() {
   light += 0.05 * band * form.w;
 
   // The veins, lit up once the plane has passed: from the ground inward, for a moment brighter than they stay
-  float lit = clamp((strength - 0.5) / 0.5, 0.0, 1.0);
+  float lit = clamp((strength - 0.4) / 0.6, 0.0, 1.0);
   vec3 ore = vec3(0.0);
   if (lit > 0.0) {
     uint salt = uint(max(surfA.y, 0.0) * 64.0) * 16u + 40u;
