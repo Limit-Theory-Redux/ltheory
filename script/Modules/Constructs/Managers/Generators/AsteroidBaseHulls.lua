@@ -230,9 +230,12 @@ local function seat(p, hull, site, root)
     return hull
 end
 
----How much of `hull`'s length is buried (its family's own share, else its kind's).
+---How much of `hull`'s length is buried: up to its heart where its family grows from one, else its family's own share
+---or its kind's.
 local function rootOf(p, rng, hull, d)
-    local own = Rulesets.Bases.Hulls.roots[hull.family]
+    local rules = Rulesets.Bases.Hulls
+    local heart, own = rules.hearts[hull.family], rules.roots[hull.family]
+    if heart then return (-p.draw(rng, heart, "heart") - hull.lo) / (hull.hi - hull.lo) end
     return own and p.draw(rng, own, "root") or d.root
 end
 
@@ -327,7 +330,8 @@ local function raise(self, p, hull, d, rng, berths, bothEnds, round)
             Clasp.foot(BaseModules:body(builder, own, p.form, p.look, p.base.kitUnitM, coarse), claws)
         end)
     end
-    if not round then brace(hull.z, 1) end
+    -- What grew out of the rock needs none.
+    if not round and not Rulesets.Bases.Hulls.hearts[hull.family] then brace(hull.z, 1) end
     if bothEnds then brace(hull.far, -1) end
     -- Where to look at it: its first dock, or where it leaves the rock.
     local first = made > 0 and p.base.berths[#p.base.berths - made + 1]
@@ -414,7 +418,7 @@ function KINDS.held(self, p, rng, d)
     local v
     u, v = across(e, rng:getUniform() * 2 * pi)
     local family = bodyOf(p, rng, "round", 1)
-    local size, o = best.most * d.size, best.middle
+    local size, o = best.most * d.least, best.middle
     if family.family == "Crescent" then
         -- Its inner edge at the rock's flanks, biting in at the broadest of them.
         local inner = math.huge
@@ -422,7 +426,7 @@ function KINDS.held(self, p, rng, d)
             if not q[6] and math.abs(q[3]) < 0.03 then inner = min(inner, math.sqrt(q[1] * q[1] + q[2] * q[2])) end
         end
         -- And its back well out of the rock all round.
-        size = min(max(best.mean * 0.97 / max(inner, 0.3), best.most * d.size), 1.9)
+        size = min(max(best.mean * d.grip / max(inner, 0.3), best.most * d.least), 1.9)
     end
     local hull = family.again(size)
     measure(hull)

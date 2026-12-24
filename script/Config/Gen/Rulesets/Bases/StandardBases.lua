@@ -63,7 +63,7 @@ local den = {
     -- is a narrow rift.
     cut = {
         long = range(0.36, 0.46), wide = range(0.2, 0.25), round = weighted({ { 0.35, 2 }, { 0.7, 2 }, { 1, 1 } }),
-        deep = range(0.2, 0.28), gate = range(-0.17, -0.1), tunnel = range(0.08, 0.088), benches = count(0, 1),
+        deep = range(0.2, 0.28), gate = range(-0.17, -0.1), tunnel = range(0.066, 0.074), benches = count(0, 1),
         benchHigh = range(0.09, 0.12), benchWide = range(0.03, 0.045), noise = range(0.035, 0.05),
     },
     -- Whether it has something outside its cut: nothing (`pit`), or `hulls` of a kind that suits its form

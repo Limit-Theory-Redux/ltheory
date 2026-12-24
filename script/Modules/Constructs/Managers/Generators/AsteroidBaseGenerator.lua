@@ -59,6 +59,9 @@ local CHECK_STEP, ROOM, SPACING = 0.25, 0.08, 0.15
 -- A clamp (`BerthClamp`): how far it swings open from the ship (radians), and how near a ship its pad
 -- stops (a share of the berth's ship radius).
 local CLAMP_OPEN, CLAMP_REACH = math.rad(65), 0.85
+-- The least floor there is beside the way in, in kit units: in a narrower cut the unit is smaller, down to this share
+-- of it.
+local LEAST_BESIDE, LEAST_KIT = 1.6, 0.7
 
 local function streamOf(seed, stage) return RNG.Create(seed * 8 + stage) end
 
@@ -272,6 +275,12 @@ function AsteroidBaseGenerator:fit(base, rock)
     local form = generation and generation.params and generation.params.form or "industrial"
     base.kitUnitM = draw(kitRng, rules.kitUnitM, "kitUnitM")
     local s = base.kitUnitM / base.hostRadiusM * Config.gen.asteroids.radius
+    -- In a narrow cut everything is smaller, so its works still find room round the way in.
+    local cut = cave.cut
+    if cut then
+        local k = math.max(math.min(AsteroidBaseLayout.kitFor(cut, cave.radius, LEAST_BESIDE) / s, 1), LEAST_KIT)
+        base.kitUnitM, s = base.kitUnitM * k, s * k
+    end
 
     -- What is built, and its shape alone beside it (its far level, and what it collides as).
     local builder, shape = HullBuilder(), HullBuilder()

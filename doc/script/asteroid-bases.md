@@ -29,7 +29,7 @@ What a base type is built of is data: `Config/Gen/Rulesets/Bases/StandardBases.l
 | `outside` | what it has outside its cut: `pit` (nothing) or `hulls`, of a kind that suits its form (`BaseHulls`) |
 | `cutBeside` | the rules of `cut` that differ for a base with something outside: a smaller cut |
 | `works` | how the works stand along the cut's walls: `lotLong`, `lotDeep`, `lotGap`, `even` (both sides alike), `lining` and `bare` (how high its walls are lined, how much is left bare rock), `crossings` (galleries over the floor), and its `zones` |
-| `kitUnitM` | how large a kit unit (a station's girth scale) is, metres |
+| `kitUnitM` | how large a kit unit (a station's girth scale) is, metres; smaller in a narrow cut, so works fit round its way in |
 | `mount` | a weapon socket's mount (role and size class) |
 | `stealth` | how large a thing its signal is (a station is 1) |
 | `berths`, `outerBerths` | berths in the cave (a den 2 to 4, an outpost 3 to 6), and over the pads in the cut |
@@ -203,7 +203,7 @@ deep in the rock and which bodies a form builds with is in `Config/Gen/Rulesets/
 | Kind | What it is |
 |---|---|
 | `pit` | nothing: the cut is all there is |
-| `grown` | a station's body as massive as the rock's end it breaks out of, about half of it still in the rock |
+| `grown` | a station's body as massive as the rock's end it breaks out of, about half of it still in the rock; crystalline: a cluster of straight prisms fanned out of one buried root (`Druse`) |
 | `threaded` | the same at both ends of the rock, as if one shaft ran right through |
 | `held` | a crescent with the rock in its middle, held between its horns (organic only: plates and spires make it a ship) |
 | `ringed` | a wheel round the rock on struts rooted in it, ships' pads on its rim, a round ring turning beside it |

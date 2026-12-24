@@ -111,8 +111,9 @@ end
 ---@field floor number[] Its floor's middle; axis (out), e1 (along it), e2 (across)
 ---@field down number How far its floor lies under the ground at its middle
 
--- The narrowest its tunnel is, in the rock's units: what the rock's middle levels still hold open.
-local TUNNEL = 0.045
+-- The narrowest its tunnel is, over how much of its volume the rock fills (`fit`): a cell and a third of the
+-- rock's middle levels, which still hold it open.
+local TUNNEL = 0.042
 
 -- Its sizes that are given as shares of the rock's.
 local SHARES = { "long", "wide", "deep", "gate", "tunnel", "benchHigh", "benchWide", "noise" }
@@ -140,7 +141,6 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach)
     local c = {}
     for k, v in pairs(asked) do c[k] = v end
     for _, k in ipairs(SHARES) do c[k] = asked[k] * mean end
-    c.tunnel = max(c.tunnel, TUNNEL)
     local wide = math.sqrt(c.long * c.wide)
     -- How far its walls' tops stand out past their feet.
     local out = c.benches * c.benchWide + c.noise + LEAN * c.deep
@@ -198,6 +198,8 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach)
         local low, _, mean = ground(s, m, f, (c.long + out) * PAST, (c.wide + out) * PAST, c.round, RIM, SPILL)
         best.low, best.mean = low, mean
     end
+    -- And the tunnel with it, or the way in would fill its floor.
+    c.tunnel = max(asked.tunnel / asked.wide * c.wide, TUNNEL / s.fit)
     -- Its floor lies under the low side of its rim: deeper in the middle, where the rock bulges.
     local down = min(best.low - LEAST * c.deep - rough(s), -c.deep)
     c.floor, c.axis = { m[1] + f[7] * down, m[2] + f[8] * down, m[3] + f[9] * down }, { f[7], f[8], f[9] }

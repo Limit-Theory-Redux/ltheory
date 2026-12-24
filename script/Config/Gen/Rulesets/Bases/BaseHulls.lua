@@ -26,11 +26,12 @@ return {
         size = range(0.7, 0.9), root = range(0.42, 0.54), lean = range(0, 0.25), claws = count(5, 8),
         reach = range(0.08, 0.14), berths = count(1, 3), second = range(0.7, 0.9),
     },
-    -- A broad body with the rock in its middle: a crescent that holds it between its horns. `size`: how far it
-    -- reaches past the rock across it; `tilt` off the plane the rock is slimmest in.
+    -- A broad body with the rock in its middle: a crescent that holds it between its horns. `grip`: how wide its inner
+    -- side is beside the rock there (below 1 it bites in); `least`: how far it reaches past the rock at the least;
+    -- `tilt` off the plane the rock is slimmest in.
     held = {
-        size = range(1.35, 1.65), tilt = range(-0.25, 0.25), claws = count(0, 0), reach = range(0.1, 0.1),
-        berths = count(3, 5),
+        grip = range(0.84, 0.95), least = range(1.04, 1.12), tilt = range(-0.25, 0.25), claws = count(0, 0),
+        reach = range(0.1, 0.1), berths = count(3, 5),
     },
     -- A band round the rock's waist that grips it with claws, works let into it and pads for ships on it.
     clasped = {
@@ -58,14 +59,17 @@ return {
     -- The bodies (`StationBodies`' families) each form that has such a kind builds it with: out of the rock's
     -- `ends`, `round` it.
     families = {
-        crystalline = { ends = { Shards = 1 } },
+        crystalline = { ends = { Druse = 1 } },
         organic = { round = { Crescent = 1 } },
     },
     -- Which of a body's axes is its length.
-    lengths = { Spindle = "z", Monolith = "z", Shards = "z", Saucer = "z", Bloom = "y", Stack = "y", Spine = "y",
+    lengths = { Spindle = "z", Monolith = "z", Druse = "z", Saucer = "z", Bloom = "y", Stack = "y", Spine = "y",
         Works = "y", Rig = "y", Crescent = "z", Star = "z" },
     -- How much of its length is buried, of a body whose middle must stand clear of the ground.
-    roots = { Bloom = range(0.46, 0.54), Shards = range(0.26, 0.38) },
+    roots = { Bloom = range(0.46, 0.54) },
+    -- How far over the ground the heart stands of a body that grows from one (its own radius): crystals break out of
+    -- the rock there, they do not stand on it.
+    hearts = { Druse = range(-0.02, 0.06) },
     -- Bodies that stand head first: a bloom's petals hold the rock, its root with the berths leads away from it.
     headFirst = { Bloom = true },
     -- How large its surface's detail is beside a free station's: only a part of a base.

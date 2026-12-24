@@ -72,6 +72,12 @@ local AsteroidBaseLayout = Class("AsteroidBaseLayout", function(self, cut, radiu
     for i, bay in ipairs(bays) do self.berths[i] = self:over(bay.x, ship, CutWorks.PAD) end
 end)
 
+---The largest kit unit (rock units) that leaves `beside` of it free between the way in, its tunnel `radius` broad, and
+---the walls of `cut`.
+function AsteroidBaseLayout.kitFor(cut, radius, beside)
+    return (cut.wide - radius * WAY * COLLAR) / (APRON + beside)
+end
+
 ---Where a ship of the radius `ship` (kit units) lies over the cut's middle line at `x`, and what is under it.
 function AsteroidBaseLayout:over(x, ship, on)
     local point = self.frame.point
