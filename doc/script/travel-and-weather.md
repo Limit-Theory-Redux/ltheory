@@ -175,7 +175,7 @@ ripple gently, the middle, where the player aims, lying still; behind the ship t
 (`thirdPerson.travelBlur`), so the ship and its gas stay sharp and the view never becomes a tunnel. The space dust rushing past the eye takes the drive's colours as it takes over
 (`dust.travel`), and is left out under the drive (`travel.left`, `firstPerson.dust`): the looks
 above stand for it. The picture also shimmers round the ship while the drive spools up
-(`travelBend`), and blinks as the drive drops out.
+(`travelBend`).
 
 From the cockpit the ship's own gas is seen from inside (`ownGas` in `light/travel_volume.glsl`,
 `TravelSheathSystem:ownGas`). The pilot sits above the hull, over most of the gas the shader marches

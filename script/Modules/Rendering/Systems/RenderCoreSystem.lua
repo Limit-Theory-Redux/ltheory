@@ -226,7 +226,6 @@ function RenderCoreSystem:registerVars()
         ringX       = 0.5, -- the overlay's ring on screen (0..1, y down)
         ringY       = 0.5,
         ringRadius  = 0.15, -- its radius, share of the screen height
-        travelFlash = 0,   -- a blink over the overlay (leaving travel mode)
         travelCharge = 0,  -- the drive spooling up: the picture shimmers round the ring (0..1)
         firstPerson = false, -- the view is from the cockpit (the drive's overlay has its own look there)
         ringDistance = 1e30, -- game units from the camera to the ring: what's closer hides it
@@ -2645,16 +2644,15 @@ end
 --- The travel drive overlay (filter/traveldrive.glsl): a pulsing ring in
 --- front of the ship and star streaks, added after tone mapping (its colours are
 --- display colours; before bloom it blew out to white). Runs only while
---- `motionFx.travelDrive` or its blink is above 0.
+--- `motionFx.travelDrive` or `travelCharge` is above 0.
 function RenderCoreSystem:travelDrive()
     local fx = self.motionFx
-    if fx.travelDrive <= 0 and fx.travelFlash <= 0 and fx.travelCharge <= 0 then return end
+    if fx.travelDrive <= 0 and fx.travelCharge <= 0 then return end
     self:applyFilter('traveldrive', function(p)
         p.driveSpeed = fx.driveSpeed
         p.time = Engine:getTime() % 1000 -- keeps the float's precision
         p.aspect = self.resX / self.resY
         p.ringCenter.x, p.ringCenter.y = fx.ringX, 1 - fx.ringY
-        p.flash = fx.travelFlash
         p.ringDistance = fx.ringDistance
         p.charge = fx.travelCharge
         local tc = Config.render.speedFeel.travelDrive

@@ -203,19 +203,20 @@ float smoke(Place g, float row, float seed, float torn, float stream, out float 
 float hullGas(int k, vec3 q, Place f, vec3 p, Place g, vec4 cyl, float rad, out vec3 col) {
   col = vec3(0.0);
   float dissolve = volumeLook[k].z, ball = volumeLook[k].w, seed = hullFwd[k].w;
+  float loose = dissolve * (2.0 - dissolve);
   // Halfway the height follows its slopes at both ends (a ray that only grazes a veil dips into it and out).
   float way = length(p - q) / (hullPos[k].w * hullSpan[k].z);
   float dip = clamp(0.125 * way * (f.slope - g.slope), -0.6, 0.6);
   float between = max(0.5 * (f.height + g.height) + dip, 0.0);
   float down = 0.5 * (f.down + g.down);
-  // The veils, the front first; `at`: where between the two steps the middle of their light lies, `row`: which
+  // The veils, the front first, sharp on their outer side until the gas is let go; `at`: where between the two steps the middle of their light lies, `row`: which
   // veil it is of, on average.
   float all = 0.0, at = 0.0, row = 0.0;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
     float from = f.height - (1.0 - 0.36 * fi + 0.35 * fi * f.fold), to = g.height - (1.0 - 0.36 * fi + 0.35 * fi * g.fold);
     float mid = between - (1.0 - 0.36 * fi + 0.175 * fi * (f.fold + g.fold));
-    float inner = 0.34 - 0.07 * fi, outer = 0.05 + 0.05 * fi + 0.06 * down;
+    float inner = 0.34 - 0.07 * fi, outer = 0.05 + 0.05 * fi + 0.06 * down + 0.4 * loose;
     float a = 0.5 * (1.0 - 0.25 * fi) * veilIntegral(from, mid, inner, outer);
     float b = 0.5 * (1.0 - 0.25 * fi) * veilIntegral(mid, to, inner, outer);
     all += a + b;

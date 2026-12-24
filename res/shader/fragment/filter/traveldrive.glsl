@@ -9,8 +9,8 @@
 // refractive waves flowing outward along a tube, as through moving glass. From
 // the cockpit (`firstPerson`) the edges of the view ripple gently; the gas streaming
 // past it is light/travel_volume's.
-// It also shimmers round the ship while the drive spools up, darkens the edges
-// a little at speed, and blinks as the drive drops out. The streams of light
+// It also shimmers round the ship while the drive spools up, and darkens the edges
+// a little at speed. The streams of light
 // rushing past are the space dust's (effect/dust_streak), in the world.
 #group 2
 layout(std140) uniform Params {
@@ -18,7 +18,6 @@ layout(std140) uniform Params {
     float time;         // seconds
     float aspect;       // screen width / height
     vec2 ringCenter;    // the point ahead on screen, in uv (0..1)
-    float flash;        // a blink: white light over the screen, brightest at the centre
     float ringDistance; // game units from the camera to the point ahead
     float charge;       // 0-1: the drive spooling up, the picture shimmers round the centre
     float firstPerson;  // 1: the view from the cockpit, 0: from behind the ship
@@ -91,9 +90,6 @@ void main() {
   float tunnelFactor = clamp((driveSpeed - 10.0) / 80.0, 0.0, 1.0);
   float tunnel = smoothstep(0.7, 0.3, dist) * tunnelFactor * 0.3;
   finalColor += vec3(0.02, 0.03, 0.06) * tunnel;
-
-  // Blink (leaving travel mode)
-  finalColor += vec3(0.8, 0.9, 1.0) * flash * (0.35 + 0.65 * exp(-3.0 * dist));
 
   // It lies in front of the ship: whatever is closer (the ship, a rock) is
   // left as it is. 0 = nothing drawn there (cleared), so far away.

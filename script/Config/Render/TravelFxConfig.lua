@@ -1,6 +1,6 @@
 -- The travel drive's effects in the world (JumpEffectSystem) and the arrival's shockwave
 -- (JumpShockwaveSystem), for every ship: the player's, NPCs' and virtual ships'. Sizes are in ship
--- radii; times in seconds. The player's own view (the ring, streaks and blink over the screen) is
+-- radii; times in seconds. The player's own view (space bending over the screen) is
 -- Config.render.speedFeel's.
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end

@@ -18,6 +18,8 @@ local NebulaCloudComponent = require("Modules.CelestialObjects.Components.Nebula
 
 -- How fast the gas's glow on the shield comes and goes as it comes up or fails (1/s).
 local SHIELD_RATE = 5
+-- How far the ship has gone from a cocoon it left behind when that begins to show, and shows whole (radii).
+local LEFT_FROM, LEFT_TO = 0.8, 4
 
 ---The glowing gas round a ship under its travel drive (Config.render.travelFx.sheath): it gathers while
 ---the drive charges, streams back round the hull under way, and breaks up round the ship at the drop out
@@ -293,9 +295,14 @@ function TravelSheathSystem:fillVolumes()
         -- A pilot flies out of the ship's own without seeing it: it would only flash past the cockpit.
         if l.ship.id ~= inside and d < cfg.maxDistance * l.radius and px >= q.minPixels then
             local u = l.age / cfg.leftS
+            -- It shows as the ship comes clear of it, or its gas and the ship's own would shine through each other.
+            local rbc = Registry:hasEntity(l.ship) and l.ship:get(Physics.RigidBody)
+            local at = rbc and rbc:getRigidBody() and rbc:getRigidBody():getPos()
+            local x, y, z = l.x, l.y, l.z
+            local gone = at and math.sqrt((at.x - x) ^ 2 + (at.y - y) ^ 2 + (at.z - z) ^ 2) / l.radius or math.huge
+            l.clear = math.max(l.clear or 0, Math.SmoothStep3(Math.Clamp01((gone - LEFT_FROM) / (LEFT_TO - LEFT_FROM))))
             order[#order + 1] = { ship = l.ship, pixels = px, x = l.x, y = l.y, z = l.z, radius = l.radius,
-                -- It comes out as the ship's own cocoon collapses.
-                scale = l.scale, forward = l.forward, up = l.up, strength = 1 - collapsing(l.age),
+                scale = l.scale, forward = l.forward, up = l.up, strength = l.clear * (1 - collapsing(l.age)),
                 drift = cfg.drawnOut * u * (2 - u), dissolve = u, ball = 1, shield = 0 }
         end
     end

@@ -153,8 +153,7 @@ function SpeedFeelSystem:getDustWidth()
 end
 
 ---@param style string|nil leaving travel mode: "expand" (the ring and bubble
----grow and fade, a blink as it drops) or "collapse" (they shrink to a point,
----then a blink); nil = Config.render.speedFeel.travelExit.style
+---grow and fade) or "collapse" (they shrink to a point); nil = Config.render.speedFeel.travelExit.style
 function SpeedFeelSystem:setExitStyle(style)
     self.exitStyle = style
 end
@@ -196,14 +195,13 @@ function SpeedFeelSystem:clearOutputs()
     CameraManager:getShake():reset()
     local fx = RenderCoreSystem.motionFx
     fx.aberration, fx.vignette, fx.radialBlur, fx.travelDrive = 0, 0, 0, 0
-    fx.travelFlash, fx.blurClearRadius = 0, 0
+    fx.blurClearRadius = 0
     fx.travelCharge = 0
 end
 
 local MIN_LENGTH = 1e-9           -- a speed or depth at or below this has no direction to show
 local SCREEN_CENTER = 0.5         -- screen points are 0..1
 local BOOST_PRESSED = 0.5         -- the boost input counts as pressed above this
-local BLINK_TAIL = 4              -- a collapse's blink is over this many blink times after it
 local DEFAULT_RING_RADIUS = 0.15  -- the ring's radius (share of the screen height) when behind the camera
 local MAX_RING_RADIUS = 0.4       -- ... and its largest on screen
 local OVERLAY_ENGAGED = 0.7       -- the overlay's strength as the drive engages
@@ -298,14 +296,12 @@ function SpeedFeelSystem:readMoments()
 end
 
 ---@private
----Leaving travel mode: the ring and the bubble expand and fade with a blink as
----the drive drops, or collapse to a point and then blink.
+---Leaving travel mode: the ring and the bubble expand and fade, or collapse to a point.
 ---@param tc table Config.render.speedFeel.travelExit
 ---@param dropped boolean the drive dropped out this frame
 ---@param dt number seconds since the last frame (0 while paused)
 ---@return number scale sizes the ring and the bubble
 ---@return number fade 1 -> 0, holds what travel mode showed
----@return number flash the blink
 function SpeedFeelSystem:updateTravelExit(tc, dropped, dt)
     local d = self.drive
     if dropped then
@@ -316,23 +312,19 @@ function SpeedFeelSystem:updateTravelExit(tc, dropped, dt)
         self.exitT = nil
     end
     local t = self.exitT
-    if not t then return 1, 0, 0 end
+    if not t then return 1, 0 end
 
     local k = clamp01(t / tc.duration)
-    local scale, fade, flash, done
+    local scale, fade
     if self:getExitStyle() == "collapse" then
         scale = (1 - k) ^ 2
         fade = t < tc.duration and 1 or 0
-        flash = t >= tc.duration and tc.blink * math.exp(-(t - tc.duration) / tc.blinkTime) or 0
-        done = t > tc.duration + BLINK_TAIL * tc.blinkTime
     else
         scale = 1 + (tc.expandTo - 1) * (1 - (1 - k) ^ 2)
         fade = (1 - k) ^ 2
-        flash = tc.blink * math.exp(-t / tc.blinkTime)
-        done = t > tc.duration
     end
-    self.exitT = (not done) and (t + dt) or nil
-    return scale, fade, flash
+    self.exitT = t <= tc.duration and (t + dt) or nil
+    return scale, fade
 end
 
 ---@private
@@ -449,10 +441,10 @@ function SpeedFeelSystem:updatePostFx(cfg, cues, intensity, fp)
 end
 
 ---@private
----The travel drive overlay (the ring and its streaks) and the exit's blink.
+---The travel drive overlay (the ring and its streaks).
 ---@param c table Config.render.speedFeel.travelDrive
 ---@param fp table|nil Config.render.speedFeel.firstPerson, in first person
-function SpeedFeelSystem:updateOverlay(c, on, intensity, fp, exitFade, flash, ringU, ringV, ringR)
+function SpeedFeelSystem:updateOverlay(c, on, intensity, fp, exitFade, ringU, ringV, ringR)
     local fx = RenderCoreSystem.motionFx
     local overlay = 0
     if on then
@@ -461,7 +453,6 @@ function SpeedFeelSystem:updateOverlay(c, on, intensity, fp, exitFade, flash, ri
         fx.ringX, fx.ringY, fx.ringRadius = ringU, ringV, ringR
     end
     fx.travelDrive = intensity * c.gain * overlay
-    fx.travelFlash = on and intensity * flash or 0
     fx.driveSpeed = self.drive.multiplier
 end
 
@@ -493,7 +484,7 @@ function SpeedFeelSystem:onPreRender(e)
     local unpausedDt = paused and 0 or dt
 
     local boostStarted, engaged, dropped = self:readMoments()
-    local exitScale, exitFade, flash = self:updateTravelExit(cfg.travelExit, dropped, unpausedDt)
+    local exitScale, exitFade = self:updateTravelExit(cfg.travelExit, dropped, unpausedDt)
     -- What the dust and the bubble show of travel mode: fading out on exit
     local travelShown = math.max(d.travel, exitFade * (self.exitTravel or 0))
 
@@ -525,8 +516,7 @@ function SpeedFeelSystem:onPreRender(e)
     fx.blurClearX, fx.blurClearY = ringU, ringV
     fx.blurClearRadius = travelShown > 0 and cfg.dust.travel.bubbleRadius * ringR or 0
 
-    self:updateOverlay(cfg.travelDrive, cues.travelDrive, intensity, fp, exitFade, flash,
-        ringU, ringV, ringR)
+    self:updateOverlay(cfg.travelDrive, cues.travelDrive, intensity, fp, exitFade, ringU, ringV, ringR)
     self:updateBend(cfg.travelBend, cues.travelDrive, intensity)
 
     fx.firstPerson = firstPerson
