@@ -425,7 +425,9 @@ function RenderCoreSystem:initializeBuffers()
     -- or every reallocation keeps its set alive.
     for _, spec in pairs(self.passes or {}) do spec.descs = {} end
     for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
-    self.streaks = nil -- made again at the new size (`streakLevels`)
+    for _, blur in ipairs(self.bloomRounds or {}) do self.passDescCache[blur] = nil end
+    -- Made again at the new size (`streakLevels`, `bloomBlurs`)
+    self.streaks, self.bloomRounds = nil, nil
 
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
