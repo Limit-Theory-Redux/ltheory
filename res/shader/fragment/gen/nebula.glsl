@@ -20,17 +20,24 @@ layout(std140) uniform Params {
     float tint;     // how far the result's hue goes to `color`'s (the system's hue), 0..1
     float saturation; // how much of its saturation it keeps after that
     float dim;      // its brightness
+    float nearOnly; // 1: writes what the near samples let through (`nearPart`), 0: the sky
+    vec4 injected[22]; // the noise each iteration adds: gen/nebula_noise's
 };
 #group 3
 uniform sampler1D lutR;
 uniform sampler1D lutG;
 uniform sampler1D lutB;
+uniform samplerCube nearPart; // what the near samples let through, baked before the sky
 
 #include texcube
 
 const float kScale      = 0.040;
 const float kSamples    = 128.00;
-const int kIterations   = 30;
+// The samples along a ray up to here lie close together in the noise: they are smooth across the sky, and
+// baked at a lower resolution.
+const float kNear       = 64.00;
+// Later ones weigh next to nothing (`roughness`^18 at 0.7 is 0.0016).
+const int kIterations   = 22;
 
 const float kBrightConstant = 0.015;
 const float kBrightCell     = 0.001;
@@ -43,7 +50,7 @@ float magic(vec3 p) {
   for (int i = 0; i < kIterations; ++i) {
     float m = dot(z, z);
     z = abs(z) / m - c;
-    z += 0.02 * log(1.e-10 + noise4(float(i) + seed));
+    z += injected[i];
     z += 0.25 * sin(z);
     a += w * exp(-2.0 * pow2(l - m));
     tw += w;
@@ -59,6 +66,7 @@ float bgDensity(vec3 p) {
 }
 
 vec4 generate(vec3 dir) {
+  vec3 look = dir;
   float stretch = 1.0 + exp(-8.0 * abs(dir.y));
   vec3 c = vec3(0.0);
   c += vec3(bgDensity(dir));
@@ -77,13 +85,17 @@ vec4 generate(vec3 dir) {
     c += dd * color;
   }
 
+  // The samples only multiply: the near ones' product is a factor of the whole.
+  bool isNear = nearOnly > 0.5;
+  c = isNear ? vec3(1.0) : c * textureLod(nearPart, look, 0.0).rgb;
+
   /* Absorption. */ {
     vec3 cEmit = color;
     dir *= kScale;
     #if ENABLE_HORIZON
       dir *= stretch;
     #endif
-    for (float i = 0.0; i < kSamples; ++i) {
+    for (float i = isNear ? 0.0 : kNear; i < (isNear ? kNear : kSamples); ++i) {
       vec3 p = dir * i * w;
       float t = magic(p);
       t = exp(-t * t);
@@ -132,5 +144,6 @@ vec4 grade(vec4 c) {
 
 void main() {
   vec3 dir = cubeMapDir(uv);
-  outColor = grade(generate(dir));
+  vec4 c = generate(dir);
+  outColor = nearOnly > 0.5 ? c : grade(c);
 }
