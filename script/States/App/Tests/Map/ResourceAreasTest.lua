@@ -98,8 +98,16 @@ local function look(map, pos, dist)
         local x, y, z = map:toMap(pos)
         map.camera:set(x, y, z, dist * map.sysScale)
     else
+        -- The system out to its widest belt, close enough to read it.
+        local reach = 0
+        for _, area in ipairs(ResourceAreas.of(map)) do
+            local body = area.field and map.bodyAbove(area.field)
+            if area.field and not (body and body:get(CelestialComponents.Planet)) then
+                reach = math.max(reach, area.reach)
+            end
+        end
         local x, y, z = map:systemCenter()
-        map.camera:set(x, y, z, map.sysRadius * 2.1)
+        map.camera:set(x, y, z, reach > 0 and reach * map.sysScale * 2.8 or map.sysRadius * 2.1)
     end
 end
 

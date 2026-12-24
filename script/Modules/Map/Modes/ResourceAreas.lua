@@ -141,7 +141,7 @@ local function roughBand(data, ores)
             local seed = part * n + i
             local x, y, z = BandOre.pointAt(data, (part + (i - 0.5) / n) * PART, (dice(seed) - 0.5) * 0.7, 0)
             puffs[#puffs + 1] = { x = x, y = y, z = z, r = r, color = color, key = name, detail = 0.15, px = 6,
-                strength = likely and 0.12 + 0.2 * likely.rich or 0.13 }
+                strength = likely and 0.18 + 0.25 * likely.rich or 0.15 }
         end
     end
     return puffs
