@@ -29,7 +29,7 @@ function Loader.defineType()
         Timer = {
             Create      = function()
                 local _instance = libphx.Timer_Create()
-                return Core.ManagedObject(_instance, libphx.Timer_Free)
+                return (Core.ManagedObject(_instance, libphx.Timer_Free))
             end,
         }
 

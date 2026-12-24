@@ -66,6 +66,7 @@ local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirec
 local CursorManager            = require('Input.CursorManager')
 local UniverseManager          = require('Modules.CelestialObjects.Managers.UniverseManager')
 local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
+local PlanetSurfaceMaps        = require('Modules.CelestialObjects.PlanetSurfaceMaps')
 local CoordinateRebaser        = require('Modules.CelestialObjects.Managers.CoordinateRebaser')
 local OrbitalSystem            = require('Modules.CelestialObjects.Systems.OrbitalSystem')
 local MapView                  = require('Modules.Map.MapView')
@@ -105,6 +106,8 @@ local PlayerMining             = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
 local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
+local SlowWorldNotice          = require('Modules.UI.Systems.SlowWorldNotice')
+local SimPace                  = require('Core.Util.SimPace')
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
@@ -195,6 +198,10 @@ local function setGameScale()
     GameState.render.zNear    = Config.gen.zNearReal
     GameState.render.zFar     = Config.gen.zFarReal
 end
+
+---In photo mode the world keeps the clock's speed, unless the player slows it down there.
+---@diagnostic disable-next-line: duplicate-set-field
+function LimitTheoryRedux:keepsClock() return PhotoModeSystem:isActive() end
 
 ---@diagnostic disable-next-line: duplicate-set-field
 function LimitTheoryRedux:onInit()
@@ -670,6 +677,10 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The system's gates to its linked systems (a galaxy's), at its edge.
     GravityWellSystem:collectZones()
     self:materializeGates()
+    if self.playerShip then
+        local ship = self.playerShip:get(PhysicsComponents.Transform)
+        if ship then PlanetSurfaceMaps.settle(ship:getPos()) end
+    end
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()
@@ -1566,9 +1577,11 @@ function LimitTheoryRedux:onRender(data)
             -- The tracked mission's mark and the tracker (Settings > Interface > Mission Tracker), and the missions'
             -- cards (over the docked screens too).
             local trackerBottom
+            -- The panels that go without news stay while the cursor is free to click them.
+            local holdPanels = self.player and self.player:isCursorFree()
             if self.mapMode == 0 and showHud and GameState.ui.hudMissions ~= "off" then
                 MissionRenderSystem:drawFlight(ScreenProjection.active(flightProjector))
-                local bottom, x, y, w, h = MissionRenderSystem:drawTracker(Window:width(), Window:height())
+                local bottom, x, y, w, h = MissionRenderSystem:drawTracker(Window:width(), Window:height(), holdPanels)
                 trackerBottom = bottom
                 if x then FlightPointer:spot(x, y, w, h, "missions") end
             end
@@ -1582,11 +1595,16 @@ function LimitTheoryRedux:onRender(data)
             if self.mapMode == 0 and showHud then
                 local projector = ScreenProjection.active(flightProjector)
                 DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
-                local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height())
+                local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height(), holdPanels)
                 if x then FlightPointer:spot(x, y, w, h, "scan") end
                 -- Mining: the prospected rocks' marks, the pulse's ring and the mining panel.
                 MiningRenderSystem:drawMarks(ScreenProjection.toScreen, projector)
                 MiningRenderSystem:drawPanel(Window:width(), Window:height())
+            end
+            -- The world slowed down by a very low frame rate.
+            if showHud then
+                SlowWorldNotice.draw(Window:width(), Window:height(),
+                    SimPace.ofClock(self.simPace.speed, self.simPace:typical()))
             end
             if not self.hudHidden and not self.pauseMenuOpen and not filming then
                 MissionRenderSystem:drawCards(Window:width(), Window:height())

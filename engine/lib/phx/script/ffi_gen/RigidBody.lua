@@ -80,31 +80,31 @@ function Loader.defineType()
         RigidBody = {
             CreateBox                         = function()
                 local _instance = libphx.RigidBody_CreateBox()
-                return Core.ManagedObject(_instance, libphx.RigidBody_Free)
+                return (Core.ManagedObject(_instance, libphx.RigidBody_Free))
             end,
             CreateBoxFromMesh                 = function(mesh)
                 local _instance = libphx.RigidBody_CreateBoxFromMesh(mesh)
-                return Core.ManagedObject(_instance, libphx.RigidBody_Free)
+                return (Core.ManagedObject(_instance, libphx.RigidBody_Free))
             end,
             CreateSphere                      = function()
                 local _instance = libphx.RigidBody_CreateSphere()
-                return Core.ManagedObject(_instance, libphx.RigidBody_Free)
+                return (Core.ManagedObject(_instance, libphx.RigidBody_Free))
             end,
             CreateSphereFromMesh              = function(mesh)
                 local _instance = libphx.RigidBody_CreateSphereFromMesh(mesh)
-                return Core.ManagedObject(_instance, libphx.RigidBody_Free)
+                return (Core.ManagedObject(_instance, libphx.RigidBody_Free))
             end,
             CreateConvexHullFromMesh          = function(mesh)
                 local _instance = libphx.RigidBody_CreateConvexHullFromMesh(mesh)
-                return Core.ManagedObject(_instance, libphx.RigidBody_Free)
+                return (Core.ManagedObject(_instance, libphx.RigidBody_Free))
             end,
             CreateConvexDecompositionFromMesh = function(mesh)
                 local _instance = libphx.RigidBody_CreateConvexDecompositionFromMesh(mesh)
-                return Core.ManagedObject(_instance, libphx.RigidBody_Free)
+                return (Core.ManagedObject(_instance, libphx.RigidBody_Free))
             end,
             CreateTrimeshFromMesh             = function(mesh)
                 local _instance = libphx.RigidBody_CreateTrimeshFromMesh(mesh)
-                return Core.ManagedObject(_instance, libphx.RigidBody_Free)
+                return (Core.ManagedObject(_instance, libphx.RigidBody_Free))
             end,
         }
 
@@ -130,12 +130,12 @@ function Loader.defineType()
                 getSpeed                    = libphx.RigidBody_GetSpeed,
                 getToWorldMatrix            = function(self, cameraPos)
                     local _instance = libphx.RigidBody_GetToWorldMatrix(self, cameraPos)
-                    return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                    return (Core.ManagedObject(_instance, libphx.Matrix_Free))
                 end,
                 getToWorldMatrixInto        = libphx.RigidBody_GetToWorldMatrixInto,
                 getToLocalMatrix            = function(self, cameraPos)
                     local _instance = libphx.RigidBody_GetToLocalMatrix(self, cameraPos)
-                    return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                    return (Core.ManagedObject(_instance, libphx.Matrix_Free))
                 end,
                 getToLocalMatrixInto        = libphx.RigidBody_GetToLocalMatrixInto,
                 getVelocity                 = libphx.RigidBody_GetVelocity,

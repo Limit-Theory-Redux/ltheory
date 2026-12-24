@@ -52,7 +52,7 @@ end
 ---@generic T: Component
 ---@return T
 function Component:getArchetype()
-    return type(self)
+    return (type(self))
 end
 
 ---@param entityId integer
