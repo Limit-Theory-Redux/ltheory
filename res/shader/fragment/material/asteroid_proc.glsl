@@ -23,8 +23,6 @@ layout(std140) uniform MaterialParams {
   vec4 oreD;
   vec4 veinXform;   // the mesh in its vein volume: xyz centre, w scale (0: no veins)
   vec4 own;         // x its own number (asOwn), where y is 1: a field's rock
-  vec4 scan;        // the scan view (asScanLight): x how many spots, y the cosine a laser takes its all within
-  vec4 scanSpots[24];
 };
 uniform sampler3D texVeins;   // AsteroidProcMesh.bakeVeins
 uniform sampler3D texNoise;   // GroundNoise
@@ -52,20 +50,6 @@ void main() {
     vec2 vein = asVein(vertPos, veinXform);
     s.albedo = vec3(clamp(1.0 - vein.y * 10.0, 0.0, 1.0), 0.0, 1.0 - step(1.0, abs(vein.x)));
     s.material = Material_NoShade;
-  }
-
-  // The scan view, drawn over the rock from its near side to its rim as drawUser[0].y goes from 0 to 1
-  float scanned = drawUser[0].y;
-  if (scanned > 0.0) {
-    vec3 dir = normalize(vertPos + vec3(0.0, 1e-5, 0.0));
-    float front = 1.05 * scanned - (0.5 - 0.5 * dot(dir, view));
-    if (front > 0.0) {
-      float share = asScanShare(dir, scanSpots, int(scan.x), scan.y);
-      s.albedo = asScanLight(vertPos, n, px, py, view, ao, veinXform, share, uint(max(surfA.y, 0.0) * 64.0) * 16u + 40u);
-      s.albedo += kScanDim * (1.0 - smoothstep(0.0, 0.04, front)) * (1.0 - smoothstep(0.9, 1.0, scanned));
-      s.material = Material_NoShade;
-      ao = 1.0;
-    }
   }
 
   setAlbedo(s.albedo * ao);

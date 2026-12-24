@@ -36,7 +36,7 @@ MaterialType {
 ---@field AsteroidProc MaterialType
 -- A procedural asteroid (AsteroidProcMesh): surfA..E per variant, written by
 -- AsteroidProcMesh.writeSurface (the defaults are a plain S-type rock). Per draw: drawUser[0].x
--- how fine its ground is, by the Asteroid Detail setting, y how far it shows the scan look (RockScanLook).
+-- how fine its ground is, by the Asteroid Detail setting.
 local UserSettings
 MaterialType {
     name     = "AsteroidProc",
@@ -50,13 +50,30 @@ MaterialType {
         surfE = Vec4f(0.4, 0.4, 0.6, 0.35),
         veinXform = Vec4f(0, 0, 0, 0),
         own = Vec4f(0, 0, 0, 0),
-        scan = Vec4f(0, 0, 0, 0),
     },
     textures = {
         texNoise   = { sampler = Samplers.LinearMipRepeat }, -- as texVeins
         texVeins   = { sampler = Samplers.LinearClamp }, -- AsteroidOre.writeMaterial sets it
     },
-    perDraw = function(entity, user)
+    perDraw = function(_, user)
+        UserSettings = UserSettings or require("Shared.UserSettings")
+        user[0].x = UserSettings.asteroidGround()
+    end,
+}
+
+---@class Materials
+---@field AsteroidScan MaterialType
+-- The scan look over an `AsteroidProc` rock, drawn on its mesh (`RockScanLayer` writes it from the rock's own
+-- material). Per draw: drawUser[0].x as the rock's, y how far the look has come over it, 0..1.
+MaterialType {
+    name     = "AsteroidScan",
+    shader   = { "wvp", "material/asteroid_scan" },
+    state    = { blend = BlendMode.Alpha, cull = CullFace.Back },
+    textures = {
+        texNoise = { sampler = Samplers.LinearMipRepeat },
+        texVeins = { sampler = Samplers.LinearClamp },
+    },
+    perDraw  = function(entity, user)
         UserSettings = UserSettings or require("Shared.UserSettings")
         user[0].x = UserSettings.asteroidGround()
         user[0].y = RockScanLook.shownOn(entity)

@@ -310,12 +310,22 @@ to `EconomySetup.equipAsteroid`).
 
 ### The scan look
 
-The rock the player looks at in the mining scan view (`PlayerScanView`) is drawn by the same material in another
-look (`asScanLight`): its ground dark and plain, with only its form left, and the veins of its volume as lines of
-light with a soft halo, never thinner than the pixels show. A vein is as bright as what a laser takes for hitting
-the rock there, by the same rule as `MiningSystem:veinShare`. `RockScanLook` writes the mining spots into the
-rock's material and says which rock shows the look and how far it has come over it, from the rock's near side to
-its rim.
+The rock the player looks at in the mining scan view (`PlayerScanView`) wears a layer over its lit surface
+(`RockScanLayer`): its own mesh drawn once more in the alpha pass, with `material/asteroid_scan`. The layer takes
+part of the rock's light away, so that its form, its relief and its shadows still read, and adds the light of its ore:
+
+- **On the surface** the ore the rock really shows, seams and specks, by the same function that draws it
+  (`asteroidSurface`, its `ore`).
+- **Below it** the veins as light from inside (`asVeinLight` in `include/asteroid_scan`): the view ray, bent into the
+  ground as into glass, is followed through the vein volume. A vein is sharp where it breaks the surface and a soft
+  sheet where it leads down.
+
+Both are as bright as what a laser takes for hitting the rock there, by the same rule as `MiningSystem:veinShare`
+(`asScanShare`). `Config.render.rockScan` holds how much it dims, the light's colour and how far that turns to the
+ore's own.
+
+`RockScanLook` says which rock shows the look and how far it has come over it: a soft front from the rock's near side
+to its far one. Only that rock is drawn twice; the shader of every other rock knows nothing of it.
 
 ### Mining belts and rings
 

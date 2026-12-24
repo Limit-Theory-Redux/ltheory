@@ -31,6 +31,7 @@ struct AsSurface {
   vec3 albedo;
   float rough;
   float material;
+  float ore;        // how much of the ground here is ore (0..1): the seams, and the specks beside them
 };
 
 // Smooth noise around 0.5 (0..1) at `freq` over p, `octaves` of it: each fades to its mean, and is left
@@ -141,50 +142,11 @@ void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float 
   float share = max(smoothstep(0.66 - 0.3 * rich, 0.78 - 0.3 * rich, bleb), step(seam * bare, strewn));
   vec3 fill = mix(ore.d.rgb, ore.a.rgb, 0.85 * share) * (0.6 + 0.7 * grit) * dirt;
   s.albedo = mix(s.albedo, fill, 0.9 * body);
+  s.ore = body * mix(0.55, 1.0, share);
   // What is too fine to draw still turns the light every way: from afar ore is rougher, or it would look wet
   float matt = smoothstep(0.0005, 0.004, foot);
   s.rough = mix(s.rough, mix(0.6, 0.9, matt), body);
   if (ore.b.x > 0.5 && body * share > 0.45) { s.material = Material_Metal; s.rough = mix(0.4, 0.7, matt); }
-}
-
-/* -- The scan view ----------------------------------------------------------------
-   A scanned rock as the player's mining scan draws it (PlayerScanView): the ground dark and plain, only its
-   form left, the veins glowing where they run. A vein is as bright as the ore a laser takes for hitting the
-   rock there (MiningSystem:veinShare), told by brightness alone: pale where it takes all, dim where little.
-     spots  xyz the directions the deposit is worked from (YieldComponent:getSpots), `count` of them
-     full   the cosine within which of one a laser takes its whole rate (Config.game.mining.veinCos) */
-const vec3 kScanGround = vec3(0.010, 0.013, 0.017);
-const vec3 kScanDim = vec3(0.03, 0.16, 0.22);
-const vec3 kScanBright = vec3(1.1, 1.5, 1.6);
-
-// How much of the laser's gain from hitting a vein there is in the direction `dir` from the middle: 0 to 1.
-float asScanShare(vec3 dir, vec4 spots[24], int count, float full) {
-  float best = -1.0;
-  for (int i = 0; i < min(count, 24); ++i) best = max(best, dot(dir, spots[i].xyz));
-  return smoothstep(2.0 * full - 1.0, full, best);
-}
-
-// The light of the scanned ground at `p`: `n` the mesh's normal there, `view` the way to the eye.
-vec3 asScanLight(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float ao, vec4 xform, float share, uint salt) {
-  float facing = saturate(dot(n, view));
-  vec3 light = kScanGround * (0.35 + 0.65 * facing) * mix(0.5, 1.0, ao);
-  if (xform.w <= 0.0) return light;
-  float foot = max(max(length(px), length(py)), 1e-7);
-  // The seams' own wander (asOre)
-  vec4 w1 = asNoise(p * 4.3, salt + 201u);
-  vec3 q = p + 0.006 * w1.yzw;
-  vec2 v = asVein(q, xform);
-  float step_ = max(1.0, xform.w / (float(textureSize(texVeins, 0).x) * foot));
-  float across = max(abs(asVein(q + px * step_, xform).x - v.x), abs(asVein(q + py * step_, xform).x - v.x))
-               / (foot * step_);
-  // How far off the vein's middle along the ground, and a line there no thinner than the pixels show
-  float off = abs(v.x) / max(across, 1e-3);
-  float wide = max(0.006, 1.2 * foot);
-  float near_ = 1.0 - smoothstep(0.02, 0.05, v.y);
-  float line = (1.0 - smoothstep(wide, 2.0 * wide, off)) * near_ * min(1.0, 0.006 / wide + 0.45);
-  float halo = exp(-v.y / 0.028);
-  float glow = line + 0.22 * halo;
-  return light + mix(kScanDim, kScanBright, share * share) * glow;
 }
 
 #endif
@@ -321,6 +283,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float awa
   s.albedo = c;
   s.rough = 1.0;
   s.material = Material_Diffuse;
+  s.ore = 0.0;
 
   // Bare metal: an M-type's steep faces, crater walls and some of its stones, rubbed clean in places
   if (surfA.w > 0.0) {
