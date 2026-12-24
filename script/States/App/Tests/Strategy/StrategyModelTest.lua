@@ -104,7 +104,8 @@ function StrategyModelTest:rules()
     end
     local want = math.max(0, fleet - 5 * worth)
     local left = model.factions[a].fleet
-    self:check(math.abs(left - want) < 1e-6, "ships lost at war leave the faction's fleet (%.2f, want %.2f)", left, want)
+    self:check(math.abs(left - want) < 1e-6, "ships lost at war leave the faction's fleet (%.2f, want %.2f)",
+        left, want)
     self:check(model:relation(a, b).tension > tension or model:relation(a, b).tension >= 1, "losses raise the pair's tension")
     self:check(model.factions[a].treasury > treasury, "trade earns the treasury its tax")
     local kinds = {}

@@ -27,8 +27,8 @@ end
 ---   destroyed, by whom; trade; the player's kills, from `WorldEvents`) into counters (`Signals`), and
 ---   each tick (`StrategyConfig.tickS` of simulated time) they, with the live factions' stations and
 ---   ships, go into the model (`Mind`): the live game is the authority on what exists in its system.
---- - **The history runs.** Its market steps every tick, the rest a year at a time
----   (`StrategyConfig.yearS`), spread over frames; every system the player is not in is the model's
+--- - **The history runs.** Every process steps by the tick's part of a year (`StrategyConfig.yearS`),
+---   spread over frames; every system the player is not in is the model's
 ---   alone, so thousands of them cost what its processes cost.
 --- - **Back into the live game.** What a year decided for the live system becomes directives, applied
 ---   here (`apply`): a station built, ships ordered, a war front's strike, a war or a peace between
@@ -375,7 +375,8 @@ function LiveHistorySystem:effect_raid(d)
     local WarFrontSystem = require("Modules.Factions.Systems.WarFrontSystem")
     for _, front in ipairs(WarFrontSystem:getFronts()) do
         if front.enemy == d.faction then
-            if WarFrontSystem:sendWave(front) then return "applied", "a strike through the gate" end
+            local came = WarFrontSystem:sendWave(front) or WarFrontSystem:callHelp(front.enemyEntry)
+            if came then return "applied", "a strike through the gate" end
             return "skipped", "no ships next door"
         end
     end

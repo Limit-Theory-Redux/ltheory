@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FactionsComponents = require("Modules.Factions.Components")
+local AdmiralSystem = require("Modules.Factions.Systems.AdmiralSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
@@ -19,20 +20,21 @@ local NameCulture = require("Shared.History.NameCulture")
 ---system is on a front where a faction holding stations here is at war with the owner of a system
 ---next to it, a gate between them.
 ---
----Every ship is one the history has. The war fleets it has in the system (`SpawnedFaction.warships`) meet
----when the player comes in: one attacks a station of its enemy, the other defends it (`deploy`). Strike
----wings through the gate are taken from the enemy's ships in the system behind it (`sendWave`, each
----`waveIntervalS` while there are any to spare), and what its fleet sends later comes the same way
----(`reinforce`). A ship lost here is gone from its faction's fleet (`LiveHistorySystem`). There is no limit
----to how many fight.
+---Every ship is one the history has, and each faction's fleet here is led by its admiral (`AdmiralSystem`), who
+---decides where it fights; this system brings the ships in and out. The war fleets the history has in the
+---system (`SpawnedFaction.warships`) are there when the player comes in (`deploy`). A faction next door with no
+---fleet here strikes through the gate on its own (`sendWave`); one with a fleet here sends more when its
+---admiral calls (`callHelp`), both of the ships it has behind the gate, and what the history sends later comes
+---the same way (`reinforce`). A fleet that withdraws goes back through the gate (`departed`) and comes again
+---when it has regrouped. A ship lost here is gone from its faction's fleet (`LiveHistorySystem`). There is no
+---limit to how many fight.
 ---
 ---The defenders answer as to any attack (the threat board's hotspots, security jobs) and go on a war
 ---footing: their battle group (`SpawnerSystem`) needs no budget, and a war chest pays for its ships once.
----The enemy's sub-factions that joined its war on a defender (`DiplomacyProcess`) send every other wave in
----its stead, in turn.
+---The enemy's sub-factions that joined its war on a defender (`DiplomacyProcess`) strike in turn with it.
 ---
 ---Nothing is saved: on entering a system (a load included) the fronts are found again; the ships that
----fight there are the scene's.
+---fight there and their admirals are the scene's.
 ---@class WarFrontSystem
 local WarFrontSystem = Class("WarFrontSystem", function(self)
     -- The first wave comes this long after the player arrives; then one each interval, give or take
@@ -45,11 +47,8 @@ local WarFrontSystem = Class("WarFrontSystem", function(self)
     self.waveShare = 0.5
     self.leastWave = 3
     self.garrisonShare = 0.5
-    -- War fleets meet this far from the station they fight over, in wings of so many ships.
+    -- A war fleet without a station here is this far from its enemy's when the player comes in.
     self.fleetRange = ScaleConfig:toGameUnits(45e3, "starSystem")
-    self.wingSize = 8
-    -- The strike wing patrols round its target this far out, until it meets its enemies.
-    self.patrolRadius = ScaleConfig:toGameUnits(6e3, "starSystem")
     -- Its ships come out this many mouth radii in front of the gate, and this far apart.
     self.arriveAt = 3
     self.spacing = ScaleConfig:toGameUnits(300, "starSystem")
@@ -68,12 +67,19 @@ end)
 ---@field defenders SpawnedFaction[] The live factions here at war with it
 ---@field waves integer Waves sent
 ---@field nextWaveAt number Sim seconds
+---@field came Entity[]|nil The last wave's ships
 
 ---Forgets the fronts (another system, or the game ended).
 function WarFrontSystem:clear()
     ---@type WarFront[]
     self.fronts = {}
     self.time = 0
+    ---@type LimitTheoryRedux|nil
+    self.game = nil
+    ---@type table<SpawnedFaction, number> When its admiral can call for more ships, by this system's clock
+    self.callAt = {}
+    ---@type table<SpawnedFaction, number> Until when a fleet that withdrew regroups
+    self.regroupUntil = {}
 end
 
 ---The history's model of the game, or nil without one.
@@ -136,12 +142,13 @@ function WarFrontSystem:entryOf(id)
     return enemyEntryOf(model, id)
 end
 
----Sends the war fleets here at each other, finds the system's war fronts (`game.gates`, the history's
+---Hands the war fleets here to their admirals, finds the system's war fronts (`game.gates`, the history's
 ---owners and wars) and puts the defenders on a war footing. Called once the system's factions and gates
 ---are in the scene.
 ---@param game LimitTheoryRedux
 function WarFrontSystem:enter(game)
     self:clear()
+    self.game = game
     local model = historyModel()
     if model then self:deploy(model) end
     local here = model and game.galaxySystem and model.systems[game.galaxySystem]
@@ -212,34 +219,47 @@ end
 ---The live history, which knows what a live ship stands for.
 local function liveHistory() return require("Modules.Strategy.Systems.LiveHistorySystem") end
 
----The ships a faction can spare in the system a front's gate leads to, worth in solo hulls here.
----@param front WarFront
+---The ships a faction can spare in another system, worth in solo hulls here; none while its fleet that
+---withdrew regroups.
 ---@param entry SpawnedFaction
+---@param system integer The history's system
 ---@return number
-function WarFrontSystem:spareOf(front, entry)
+function WarFrontSystem:spareIn(entry, system)
     local model = historyModel()
-    local there = model and model.systems[front.toward]
+    local there = model and model.systems[system]
     local holding = there and entry.history and model:holding(there, entry.history)
-    if not holding then return 0 end
+    if not holding or self:regrouping(entry) then return 0 end
     local spare = holding.fleet - holding.stations * CivRates.fleetPerStation * self.garrisonShare
     return math.max(0, spare) / liveHistory():shipRatio(entry.history)
 end
 
----The front's next wave, and who sends it: every other one a sub-faction that joined the war, in turn. Nil
----while whoever's turn it is has no ships to spare.
+---Whether a faction's fleet withdrew from here not long ago.
+---@param entry SpawnedFaction
+---@return boolean
+function WarFrontSystem:regrouping(entry)
+    return self.time < (self.regroupUntil[entry] or 0)
+end
+
+---The ships of a wing sent out of so many to spare.
+---@param spare number In solo hulls
+---@return { kind: string, count: integer }[]
+function WarFrontSystem:wingOf(spare)
+    return WarFleetDefs.compose(math.max(self.leastWave, spare * self.waveShare))
+end
+
+---The front's next wave, and who sends it: the enemy and its sub-factions that joined the war in turn, those
+---that have ships to spare and no fleet here (whose admiral calls for more instead). Nil with none.
 ---@param front WarFront
 ---@return { kind: string, count: integer }[]|nil ships
----@return SpawnedFaction attacker
+---@return SpawnedFaction|nil attacker
 function WarFrontSystem:waveOf(front)
-    local attacker, n = front.enemyEntry, front.waves + 1
-    local allies = front.allies or {}
-    if #allies > 0 and n % 2 == 0 then
-        local ally = allies[(n / 2 - 1) % #allies + 1]
-        if self:spareOf(front, ally) >= self.leastWave then attacker = ally end
+    local attackers = { front.enemyEntry, unpack(front.allies or {}) }
+    for i = 1, #attackers do
+        local attacker = attackers[(front.waves + i - 1) % #attackers + 1]
+        local spare = AdmiralSystem:admiralOf(attacker) and 0 or self:spareIn(attacker, front.toward)
+        if spare >= self.leastWave then return self:wingOf(spare), attacker end
     end
-    local spare = self:spareOf(front, attacker)
-    if spare < self.leastWave then return nil, attacker end
-    return WarFleetDefs.compose(math.max(self.leastWave, spare * self.waveShare)), attacker
+    return nil, nil
 end
 
 ---Whether the hulls of ships are made (`SpawnerSystem:designsReady`); the first ask starts them.
@@ -250,26 +270,6 @@ local function hullsReady(ships, entry)
     local ready = true
     for _, s in ipairs(ships) do ready = SpawnerSystem:designsReady(entry.leader, s.kind) and ready end
     return ready
-end
-
----Sends ships on a patrol round a station: they fight whatever is hostile to them there, in wings.
----@param ships Entity[]
----@param target Entity
----@param key string Names their wings
-function WarFrontSystem:sendTo(ships, target, key)
-    local at = EntityPosition.Get(target)
-    for i, ship in ipairs(ships) do
-        local wing = math.floor((i - 1) / self.wingSize)
-        local patrol = {}
-        for k = 0, 3 do
-            local angle = (k + wing * 0.31) * math.pi / 2
-            patrol[k + 1] = Position(at.x + math.cos(angle) * self.patrolRadius, at.y + (wing % 5 - 2) * self.spacing,
-                at.z + math.sin(angle) * self.patrolRadius)
-        end
-        local combat = FactionsComponents.CombatAgent(Enums.CombatTask.Patrol, patrol)
-        combat.wingKey = string.format("%s:%d", key, wing)
-        ship:add(combat)
-    end
 end
 
 ---Sets ships in rows facing `forward`, behind `at`.
@@ -290,64 +290,44 @@ function WarFrontSystem:drawUp(ships, at, forward)
     end
 end
 
----The war fleets the history has here meet: of two at war, the one without a station here, or else the
----larger, attacks the other's station nearest it; the other's fleet defends that station.
+---Hands the war fleets the history has here to their admirals. One of a faction without a station here stands
+---off the nearest station of an enemy.
 ---@param model table
 function WarFrontSystem:deploy(model)
-    local entries = {}
     for _, entry in ipairs(SpawnerSystem.factions) do
-        if entry.history and model.factions[entry.history] then entries[#entries + 1] = entry end
-    end
-    local sent = {}
-    local function fleetOf(entry) return sent[entry] and {} or entry.warships or {} end
-    for _, attacker in ipairs(entries) do
-        for _, defender in ipairs(entries) do
-            local ships, others = fleetOf(attacker), fleetOf(defender)
-            local attacks = #attacker.stations == 0 or #ships > #others
-            if attacker ~= defender and attacks and #ships > 0 and #defender.stations > 0
-                and model:atWar(attacker.history, defender.history) then
-                local from = EntityPosition.Get(ships[1])
-                local target, near = nil, math.huge
-                for _, station in ipairs(defender.stations) do
+        local ships = entry.history and model.factions[entry.history] and entry.warships or {}
+        if #ships > 0 and #entry.stations == 0 then
+            local from = EntityPosition.Get(ships[1])
+            local target, near = nil, math.huge
+            for _, enemy in ipairs(SpawnerSystem.factions) do
+                local fights = enemy ~= entry and enemy.history and model:atWar(entry.history, enemy.history)
+                for _, station in ipairs(fights and enemy.stations or {}) do
                     local d = Registry:hasEntity(station) and EntityPosition.Get(station):distance(from)
                     if d and d < near then target, near = station, d end
                 end
-                if target then
-                    local at = EntityPosition.Get(target)
-                    local dx, dz = at.x - from.x, at.z - from.z
-                    local len = math.max(math.sqrt(dx * dx + dz * dz), 1e-6)
-                    local forward = len > 1e-3 and { x = dx / len, z = dz / len } or { x = 1, z = 0 }
-                    local off = self.fleetRange
-                    self:drawUp(ships, Position(at.x - forward.x * off, at.y, at.z - forward.z * off), forward)
-                    self:sendTo(ships, target, "war:fleet" .. attacker.history)
-                    self:sendTo(others, target, "war:fleet" .. defender.history)
-                    sent[attacker] = true
-                    if #others > 0 then sent[defender] = true end
-                    local a, b = model.factions[attacker.history].name, model.factions[defender.history].name
-                    Log.Info("[WarFront] %d ships of %s attack %s, %d of %s defend it", #ships, a, tostring(target),
-                        #others, b)
-                end
+            end
+            if target then
+                local at = EntityPosition.Get(target)
+                local dx, dz = at.x - from.x, at.z - from.z
+                local len = math.sqrt(dx * dx + dz * dz)
+                local forward = len > 1e-3 and { x = dx / len, z = dz / len } or { x = 1, z = 0 }
+                local off = self.fleetRange
+                self:drawUp(ships, Position(at.x - forward.x * off, at.y, at.z - forward.z * off), forward)
             end
         end
-    end
-    -- One with no enemy to meet keeps watch at its own station.
-    for _, entry in ipairs(entries) do
-        local ships = fleetOf(entry)
-        if #ships > 0 and entry.stations[1] then self:sendTo(ships, entry.stations[1], "war:fleet" .. entry.history) end
+        AdmiralSystem:join(entry, ships)
         entry.warships = nil
     end
 end
 
----Brings ships of a faction through a front's gate, at the defenders' station nearest it.
----@param front WarFront
+---Brings ships of a faction through a gate, to its admiral's fleet.
+---@param gate Entity
+---@param toward integer The system it leads to
 ---@param entry SpawnedFaction
 ---@param ships { kind: string, count: integer }[]
----@return boolean came
-function WarFrontSystem:arrive(front, entry, ships)
-    local target = Registry:hasEntity(front.gate) and targetOf(front)
-    if not target then return false end
-    front.waves = front.waves + 1
-    local mouth, radius, forward, right = GateManager:frameOf(front.gate)
+---@return Entity[] came
+function WarFrontSystem:comeThrough(gate, toward, entry, ships)
+    local mouth, radius, forward, right = GateManager:frameOf(gate)
     local came = {}
     for _, s in ipairs(ships) do
         for _ = 1, s.count do
@@ -357,30 +337,45 @@ function WarFrontSystem:arrive(front, entry, ships)
             local position = Position(mouth.x + forward.x * along + right.x * side,
                 mouth.y + forward.y * along + right.y * side, mouth.z + forward.z * along + right.z * side)
             came[count + 1] = SpawnerSystem:spawnAgent({ kind = s.kind, position = position, owner = entry.leader,
-                economy = false })
+                awaitsOrders = true })
         end
     end
-    self:sendTo(came, target, string.format("war:%d:%d", front.toward, front.waves))
-    local name, wave = tostring(entry.entity:get(FactionsComponents.Faction):getName()), WarFleetDefs.nameOf(ships)
-    Log.Info("[WarFront] wave %d (%s, %d ships) of %s through the gate to %s, at %s", front.waves, wave, #came, name,
-        tostring(front.toward), tostring(target))
-    WorldEvents:report("WarStrike", { attacker = entry.entity, target = target, ships = #came, wave = wave })
+    AdmiralSystem:join(entry, came)
+    Log.Info("[WarFront] %d ships of %s through the gate to %s", #came,
+        tostring(entry.entity:get(FactionsComponents.Faction):getName()), tostring(toward))
+    return came
+end
+
+---Brings an attacker's ships through a front's gate, and tells of the strike.
+---@param front WarFront
+---@param entry SpawnedFaction
+---@param ships { kind: string, count: integer }[]
+---@return boolean came
+function WarFrontSystem:arrive(front, entry, ships)
+    local target = Registry:hasEntity(front.gate) and targetOf(front)
+    if not target then return false end
+    front.waves = front.waves + 1
+    front.came = self:comeThrough(front.gate, front.toward, entry, ships)
+    WorldEvents:report("WarStrike", { attacker = entry.entity, target = target, ships = #front.came,
+        wave = WarFleetDefs.nameOf(ships) })
     return true
 end
 
----Moves ships between the history's holdings of a faction, so that its fleet stays as large as it was.
+---Moves ships between the history's holdings of a faction, so that its fleet stays as large as it was. Its
+---callers wait while the history steps (`yearUnderWay`), which moves the fleets itself.
 ---@param entry SpawnedFaction
 ---@param from integer|nil The history's system they leave; nil when the history moved them already
+---@param to integer
 ---@param worth number In solo hulls here
----@return boolean moved False when the history has no room for them here
-local function moveHere(entry, from, worth)
+---@return boolean moved False when the history has no room for them there
+local function moveShips(entry, from, to, worth)
     local model, live = historyModel(), liveHistory()
-    local here = model and live.system and model:hold(model.systems[live.system], entry.history)
-    if not here then return false end
+    local there = model and model.systems[to] and entry.history and model:hold(model.systems[to], entry.history)
+    if not there then return false end
     local ships = worth * live:shipRatio(entry.history)
-    local there = from and model:holding(model.systems[from], entry.history)
-    if there then there.fleet = math.max(0, there.fleet - ships) end
-    here.fleet = here.fleet + ships
+    local left = from and model:holding(model.systems[from], entry.history)
+    if left then left.fleet = math.max(0, left.fleet - ships) end
+    there.fleet = there.fleet + ships
     model:changed()
     return true
 end
@@ -389,13 +384,122 @@ end
 ---@param front WarFront
 ---@return boolean sent
 function WarFrontSystem:sendWave(front)
-    -- While a year of the history runs, its fleets are on the move.
-    if liveHistory():yearUnderWay() then return false end
+    local live = liveHistory()
+    if live:yearUnderWay() or not live.system then return false end
     local ships, attacker = self:waveOf(front)
     if not ships or not Registry:hasEntity(front.gate) or not targetOf(front) then return false end
     if not hullsReady(ships, attacker) then return false end
-    if not moveHere(attacker, front.toward, WarFleetDefs.worthOf(ships)) then return false end
+    if not moveShips(attacker, front.toward, live.system, WarFleetDefs.worthOf(ships)) then return false end
     return self:arrive(front, attacker, ships)
+end
+
+---The front a faction attacks here on, through the gate to a system (any, without one), or nil.
+---@param entry SpawnedFaction
+---@param toward integer|nil
+---@return WarFront|nil
+function WarFrontSystem:frontOf(entry, toward)
+    for _, front in ipairs(self.fronts) do
+        local with = front.enemyEntry == entry
+        for _, ally in ipairs(front.allies or {}) do with = with or ally == entry end
+        if with and (not toward or front.toward == toward) and Registry:hasEntity(front.gate) then return front end
+    end
+    return nil
+end
+
+---The gates of the system, by the system each leads to, in order.
+---@return { toward: integer, gate: Entity }[]
+function WarFrontSystem:gates()
+    local list = {}
+    for toward, gate in pairs(self.game and self.game.gates or {}) do
+        if Registry:hasEntity(gate) then list[#list + 1] = { toward = toward, gate = gate } end
+    end
+    table.sort(list, function(a, b) return a.toward < b.toward end)
+    return list
+end
+
+---Where help for a faction's fleet here could come from now: the system next door with the most ships to
+---spare, and how many.
+---@param entry SpawnedFaction
+---@return integer|nil toward, Entity|nil gate, number spare In solo hulls
+function WarFrontSystem:helpFor(entry)
+    if self.time < (self.callAt[entry] or 0) then return nil, nil, 0 end
+    local toward, gate, most = nil, nil, 0
+    for _, g in ipairs(self:gates()) do
+        local spare = self:spareIn(entry, g.toward)
+        if spare >= self.leastWave and spare > most then toward, gate, most = g.toward, g.gate, spare end
+    end
+    return toward, gate, most
+end
+
+---An admiral calls for help: ships of their faction next door come through the gate. The next call is heard a
+---wave's interval later.
+---@param entry SpawnedFaction
+---@return boolean came
+function WarFrontSystem:callHelp(entry)
+    local live = liveHistory()
+    local toward, gate, spare = self:helpFor(entry)
+    if not toward or not gate or live:yearUnderWay() or not live.system then return false end
+    local ships = self:wingOf(spare)
+    if not hullsReady(ships, entry) then return false end
+    if not moveShips(entry, toward, live.system, WarFleetDefs.worthOf(ships)) then return false end
+    self.callAt[entry] = self.time + self:interval()
+    local front = self:frontOf(entry, toward)
+    if not front or not self:arrive(front, entry, ships) then self:comeThrough(gate, toward, entry, ships) end
+    return true
+end
+
+---The system a faction's fleet here withdraws to: next door, where it has the most stations, or the one it
+---attacks from. Nil with none.
+---@param entry SpawnedFaction
+---@return integer|nil
+function WarFrontSystem:homeOf(entry)
+    local model = historyModel()
+    if not model or not entry.history then return nil end
+    local home, most = nil, 0
+    for _, g in ipairs(self:gates()) do
+        local holding = model.systems[g.toward] and model:holding(model.systems[g.toward], entry.history)
+        if holding and holding.stations > most then home, most = g.toward, holding.stations end
+    end
+    local front = not home and self:frontOf(entry)
+    return home or front and front.toward or nil
+end
+
+---The gate a faction's fleet here has at its back.
+---@param entry SpawnedFaction
+---@return Entity|nil
+function WarFrontSystem:gateOf(entry)
+    local home = self:homeOf(entry)
+    local gate = home and self.game.gates[home]
+    return gate and Registry:hasEntity(gate) and gate or nil
+end
+
+---A faction's ship went through the gate on a jump order: it and its crew are the history's again, in the
+---system it left for, and its fleet regroups for `regroupS` before it comes here again.
+---@param ship Entity
+---@param to integer
+---@return boolean departed False while it has to wait
+function WarFrontSystem:departed(ship, to)
+    local live = liveHistory()
+    if live:yearUnderWay() or not live.system then return false end
+    local spawned, entry = nil, nil
+    for _, agent in ipairs(SpawnerSystem:getAgents()) do
+        if agent.entity == ship then spawned = agent break end
+    end
+    local ownership = ship:get(require("Modules.Economy.Components").Ownership)
+    for _, faction in ipairs(SpawnerSystem.factions) do
+        if ownership and faction.leader.id == ownership:getOwner() then entry = faction break end
+    end
+    if not spawned or not entry then return false end
+    local worth = require("Shared.Economy.HullClasses"):weightOf(spawned.kind)
+    if not moveShips(entry, live.system, to, worth) then return false end
+    self.regroupUntil[entry] = self.time + Config.game.admirals.regroupS
+    local crew = require("Modules.People.Managers.PeopleManager"):membersOf(ship)
+    Log.Info("[WarFront] %s left for system %s", spawned.name, tostring(to))
+    require("Modules.Spawning.Managers.ShipRemoval").takeOut(SpawnerSystem, spawned)
+    for _, member in ipairs(crew) do
+        if Registry:hasEntity(member.person) then Registry:destroyEntity(member.person) end
+    end
+    return true
 end
 
 ---Ships the history's fleet of a faction sent here since: they come through its front's gate.
@@ -403,30 +507,28 @@ end
 ---@param worth number In solo hulls
 ---@return boolean came
 function WarFrontSystem:reinforce(entry, worth)
-    for _, front in ipairs(self.fronts) do
-        local with = front.enemyEntry == entry
-        for _, ally in ipairs(front.allies or {}) do with = with or ally == entry end
-        if with and targetOf(front) and Registry:hasEntity(front.gate) then
-            local ships = WarFleetDefs.compose(worth)
-            return moveHere(entry, nil, WarFleetDefs.worthOf(ships)) and self:arrive(front, entry, ships)
-        end
-    end
-    return false
+    local front, live = self:frontOf(entry), liveHistory()
+    if not front or not live.system or not targetOf(front) or self:regrouping(entry) then return false end
+    local ships = WarFleetDefs.compose(worth)
+    return moveShips(entry, nil, live.system, WarFleetDefs.worthOf(ships)) and self:arrive(front, entry, ships)
+end
+
+---@return number seconds To the next wave, or until an admiral's next call is heard
+function WarFrontSystem:interval()
+    return self.waveIntervalS * (1 + (SimRandom.get("WarFrontSystem"):getUniform() * 2 - 1) * self.waveJitter)
 end
 
 ---@param e EventData
 function WarFrontSystem:onPostSim(e)
-    if #self.fronts == 0 then return end
     local dt = e:deltaTime()
     if dt <= 0 then return end
     self.time = self.time + dt
     for _, front in ipairs(self.fronts) do
         if self.time >= front.nextWaveAt then
             local ships, attacker = self:waveOf(front)
-            -- With none to spare, or once they are sent, the next is due an interval on; else as soon as it can.
-            if not ships or (hullsReady(ships, attacker) and self:sendWave(front)) then
-                local jitter = 1 + (SimRandom.get("WarFrontSystem"):getUniform() * 2 - 1) * self.waveJitter
-                front.nextWaveAt = self.time + self.waveIntervalS * jitter
+            -- With none to come, or once they are sent, the next is due an interval on; else as soon as it can.
+            if not ships or not attacker or (hullsReady(ships, attacker) and self:sendWave(front)) then
+                front.nextWaveAt = self.time + self:interval()
             end
         end
     end

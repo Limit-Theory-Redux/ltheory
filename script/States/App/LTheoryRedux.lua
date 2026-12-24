@@ -1094,6 +1094,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- What systems keep about the old world's stations and ships
     require('Modules.Factions.Systems.ThreatSystem'):clear()
     require('Modules.Factions.Systems.WarFrontSystem'):clear()
+    require('Modules.Factions.Systems.AdmiralSystem'):clear()
     -- The system's offences and its own ledger (the history's keeps the lasting rows)
     require('Modules.Factions.Systems.LawSystem'):clear()
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()

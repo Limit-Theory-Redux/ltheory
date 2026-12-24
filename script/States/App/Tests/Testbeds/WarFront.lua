@@ -4,9 +4,10 @@
 -- open a battle group, the enemy's first strike wing comes through the gate hostile to them, and it
 -- fights there (damage taken or dealt by its ships). Every ship is one of the history's: the war fleets here
 -- are as large as it says, the wing is taken from the enemy's ships behind the gate, ships lost are gone
--- from their faction's fleet, and what is left is there again after leaving and coming back. Saves
--- screenshots of the wing's arrival and of the fight to LTHEORY_WAR_SHOTS (default: the working folder). Logs each failed check and ends with a
--- failure exit code.
+-- from their faction's fleet, and what is left is there again after leaving and coming back. Each fleet is led
+-- by an admiral, a captain of its own (`AdmiralSystem`), whose orders its ships fly; one ordered out through
+-- the gate is in the system behind it. Saves screenshots of the wing's arrival and of the fight to
+-- LTHEORY_WAR_SHOTS (default: the working folder). Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/WarFront
 --
@@ -14,7 +15,11 @@
 
 local Scenarios      = require('Config.Scenarios')
 local Registry       = require('Core.ECS.Registry')
-local Factions       = require('Modules.Factions.Components')
+local Economy        = require('Modules.Economy.Components')
+local FleetOrders    = require('Modules.Economy.Managers.FleetOrders')
+local PeopleManager  = require('Modules.People.Managers.PeopleManager')
+local People         = require('Modules.People.Components')
+local AdmiralSystem  = require('Modules.Factions.Systems.AdmiralSystem')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local ProjectManager = require('Modules.Projects.Managers.ProjectManager')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -35,6 +40,9 @@ local MAX_HOPS = 8
 -- Simulated seconds the first wave has to come, and then to fight.
 local WAVE_LIMIT_S = 200
 local FIGHT_LIMIT_S = 900
+-- Simulated seconds an admiral has to give the fleet their orders, and a ship to be out through the gate.
+local ORDERS_LIMIT_S = 60
+local LEAVE_LIMIT_S = 120
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -159,6 +167,76 @@ function WarFrontTest:checkLosses()
         "the history has the ships that are here (%.1f)", here))
 end
 
+---The enemy's admiral leads their fleet: a person of the faction, captain of one of its ships, whose orders
+---the others fly. False while the orders are still going out.
+---@return boolean done
+function WarFrontTest:checkAdmiral()
+    local entry = self.front.enemyEntry
+    local command = AdmiralSystem:commandOf(entry.leader.id)
+    local person = command and command.person
+    local plan = command and command.admiral.plan
+    local ordered, ships = 0, command and #command.order or 0
+    for _, id in ipairs(command and command.order or {}) do
+        local agent = FleetOrders.captainOf(entry.leader, Registry:alive(id))
+        if agent and agent.command and command.given[id] == command.number then ordered = ordered + 1 end
+    end
+    if (not plan or ordered < ships) and self.clock - self.waitStart < ORDERS_LIMIT_S then return false end
+    local flagship = person and PeopleManager:postOf(person)
+    self:check(flagship ~= nil and command.admiral.ships[flagship.id] ~= nil
+        and PeopleManager:commanderOf(flagship).id == person.id, "the enemy's fleet is led from one of its ships")
+    self:check(person ~= nil and FactionManager:factionOf(person) == entry.entity
+        and person:get(People.Career):getEmployer() == entry.leader.id
+        and person:get(Economy.EconomyAgent) ~= nil, "by a captain of the faction, in its pay")
+    self:check(plan ~= nil and ships > 0 and ordered == ships, string.format(
+        "who decided (%s) and ordered the fleet (%d of %d ships)", tostring(plan), ordered, ships))
+    return true
+end
+
+---Orders one of the enemy's ships out through the gate, from right in front of it.
+function WarFrontTest:orderOut()
+    local entry, toward = self.front.enemyEntry, self.front.toward
+    LiveHistory:tick(0)
+    local command = AdmiralSystem:commandOf(entry.leader.id)
+    local flagship = command and PeopleManager:postOf(command.person)
+    for _, ship in ipairs(SpawnerSystem.agents) do
+        local ordered = command and flagship and Registry:hasEntity(ship.entity) and ship.entity.id ~= flagship.id
+            and command.admiral.ships[ship.entity.id] and FleetOrders.captainOf(entry.leader, ship.entity)
+        if ordered then
+            local FarAssets = require('Modules.Player.Managers.FarAssets')
+            local point = FarAssets:gateToward(toward)
+            self:check(point ~= nil, "there is a way out through the gate")
+            if not point then break end
+            ship.entity:get(require('Modules.Physics.Components').RigidBody):getRigidBody():setPos(point)
+            local there = self:holdings()
+            -- Out of the fleet, whose admiral would call it back.
+            command.admiral.ships[ship.entity.id] = nil
+            for i, id in ipairs(command.order) do
+                if id == ship.entity.id then table.remove(command.order, i) break end
+            end
+            FleetOrders.give(entry.leader, { ship.entity }, "jump", toward)
+            self.out = { ship = ship.entity, there = there, at = self.clock,
+                fleet = LiveHistory:model().factions[self.front.enemy].fleet,
+                worth = HullClasses:weightOf(ship.kind) * LiveHistory:shipRatio(self.front.enemy) }
+            return
+        end
+    end
+    self:check(false, "a ship of the enemy's is left to order out")
+end
+
+---Whether the ship ordered out is gone, into the system behind the gate.
+---@return boolean done
+function WarFrontTest:checkOut()
+    local out = self.out
+    if Registry:hasEntity(out.ship) and self.clock - out.at < LEAVE_LIMIT_S then return false end
+    local there = self:holdings()
+    self:check(not Registry:hasEntity(out.ship), "a ship ordered out leaves through the gate")
+    self:check(math.abs(there - out.there - out.worth) < 1e-6 * math.max(1, there), string.format(
+        "it is in the system behind it (%.2f there, %.2f before)", there, out.there))
+    self:check(LiveHistory:model().factions[self.front.enemy].fleet == out.fleet, "and no loss to its faction")
+    self:check(WarFrontSystem:regrouping(self.front.enemyEntry), "whose fleet regroups")
+    return true
+end
+
 local function busy(self)
     return self.historyTimelapse or (self.loadJob and not self.loadJob.done) or not self.playerShip
 end
@@ -194,7 +272,8 @@ function WarFrontTest:onInput(data)
         self.front = fronts[1]
         local d = self.front.defenders[1]
         self:check(d.warFooting == true, "the defender is on a war footing")
-        self:check(FactionManager:isHostile(self.front.enemyEntry.entity, d.entity), "the enemy and the defender are hostile")
+        self:check(FactionManager:isHostile(self.front.enemyEntry.entity, d.entity),
+            "the enemy and the defender are hostile")
         self:checkFleets()
         -- Waves come sooner in the test; the player waits by the gate to see the first one.
         self.front.nextWaveAt = WarFrontSystem.time + 20
@@ -213,19 +292,19 @@ function WarFrontTest:onInput(data)
     end
 
     if not self.wave then
+        -- An enemy with a fleet here sends more when its admiral calls: the test calls for them.
+        if self.front.waves == 0 and AdmiralSystem:admiralOf(self.front.enemyEntry)
+            and WarFrontSystem.time >= self.front.nextWaveAt then
+            WarFrontSystem:callHelp(self.front.enemyEntry)
+        end
         if self.front.waves > 0 then
-            self.wave = {}
-            for _, ship in ipairs(SpawnerSystem.agents) do
-                local combat = Registry:hasEntity(ship.entity) and ship.entity:get(Factions.CombatAgent)
-                if combat and combat.wingKey and combat.wingKey:find("^war:%d") then
-                    self.wave[#self.wave + 1] = ship.entity
-                end
-            end
+            self.wave = self.front.came
             self:check(#self.wave >= 3, "the first strike wing came through the gate (" .. #self.wave .. " ships)")
             local there, here = self:holdings()
             local kept = math.abs(there + here - self.sentFrom) < 1e-6 * math.max(1, self.sentFrom)
             self:check(kept and there < self.thereBefore, string.format(
-                "its ships left the system behind the gate (%.1f there, %.1f here, %.1f before)", there, here, self.sentFrom))
+                "its ships left the system behind the gate (%.1f there, %.1f here, %.1f before)",
+                there, here, self.sentFrom))
             EventBus:setTimeScale(1)
             self.shotAt = self.clock + 3
             self.waitStart = self.clock
@@ -234,6 +313,11 @@ function WarFrontTest:onInput(data)
             return self:finishTest()
         end
         return
+    end
+
+    if not self.admiralSeen then
+        self.admiralSeen = self:checkAdmiral()
+        if not self.admiralSeen then return end
     end
 
     if self.shotAt and self.clock >= self.shotAt then
@@ -273,7 +357,14 @@ function WarFrontTest:onInput(data)
         if not self.groupSeen then self:check(false, "the defender opened a battle group") end
         self:checkLosses()
         self.pendingShot = SHOTS .. "/war-fight.png"
-        self.leaveNext = true
+        self:orderOut()
+        EventBus:setTimeScale(TIME_SCALE)
+        if not self.out then self.leaveNext = true end
+        return
+    end
+    if self.out and not self.outSeen then
+        self.outSeen = self:checkOut()
+        self.leaveNext = self.outSeen
         return
     end
 
