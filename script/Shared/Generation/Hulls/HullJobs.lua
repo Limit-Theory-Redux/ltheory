@@ -152,8 +152,10 @@ function HullJobs.wait(job)
     return HullTransfer.unpack(j.result.made)
 end
 
----The generator `id`'s hull, as `HullGenerators:generate` gives it: in a task made on a worker while the frames go on,
----if the generator can be (`onWorker`); at once, here, otherwise.
+---The generator `id`'s hull, as `HullGenerators:generate` gives it: made on a worker if the generator can be
+---(`onWorker`), while the frames go on in a task, waited for outside one; here otherwise. A hull leaves a hundred
+---megabytes of tables behind: a worker drops them before its next, where here they would lie in the game's own heap,
+---which a scene built in one go (outside a task) collects nothing of until it stands.
 ---@param id string
 ---@param seed integer
 ---@param params table|nil
@@ -161,7 +163,7 @@ end
 function HullJobs.generate(id, seed, params)
     local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
     local generator = HullGenerators:get(id)
-    if not (FrameScheduler:inTask() and generator and generator.onWorker) then
+    if not (generator and generator.onWorker) then
         return HullGenerators:generate(id, seed, params)
     end
     return HullJobs.wait(HullJobs.request(id, seed, params))
