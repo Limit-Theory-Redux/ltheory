@@ -3,6 +3,24 @@
 Travel between places is something you see happen, and space between the stations has weather:
 ion storms that slow and push ships, blind their sensors and change which routes captains take.
 
+## Why it looks as it does
+
+The story every effect and text about the travel drive follows:
+
+- **The gas.** The space between the planets holds a little gas, a few atoms in a cubic centimetre. The
+  drive's field gathers it along the way and squeezes it until it glows, hardest at the nose.
+- **The shape.** The field is made by the hull and lies close along it, so the gas flows along the hull.
+- **The shield.** In normal flight it is a wide bubble that stops shots well clear of the hull. At the drive's
+  speed a bubble would plough into far too much gas, so the field presses it flat onto the hull, where it glows
+  as a skin; at the drop out it springs back. It protects the ship the same either way.
+- **The colours.** Gas just struck is white-blue. It cools as it streams back, through violet and rose to a
+  deep red, and goes out: that is the trail. What the gas is made of differs from ship to ship, and so its tint.
+- **Charging and dropping out.** The field builds up round the ship and draws the gas in; once it is
+  gone nothing holds the gas, which drifts apart.
+
+The thin gas, its glow where something fast strikes it and its colours as it cools are real. The field is invented,
+and with it how much there is to see: ungathered, the gas is far too thin.
+
 ## The travel drive's moments
 
 The travel drive (`TravelDriveSystem`, `Config.game.travelDrive`) goes idle → charging → active →
