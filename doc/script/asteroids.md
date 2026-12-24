@@ -100,8 +100,11 @@ gives the rock a cave a base can sit in and ships can fly into, `spec.shape.carv
 **A cut** (`carve.cut`, asked for by a base's rules; `doc/script/asteroid-bases.md`) takes the place of the funnel and
 the shafts: a pit with a level floor, the tunnel's mouth in it. `AsteroidCuts` looks for the place among directions
 spread over the rock, then turns the cut on the best of them, by how high and even the ground stands round the tops of
-its walls. Where that ground lies too unevenly (a narrow face, a spur), it is dug smaller; and its floor always goes
-most of its depth under the low side of its rim, so a wall stands on every side of it. Its sizes are shares of how far
+its walls. That ground is the shader's own body said again in Lua (`AsteroidSurface`: warp, broken faces, rubble,
+chips, craters), as the plain lobes stand well over it where a face broke off; the two are changed together. Where
+that ground lies too unevenly (a narrow face, a spur), it is dug smaller; and its floor always goes most of its depth
+under the low side of its rim, so a wall stands on every side of it. A place with a hollow under its floor counts for
+less, and the chamber moves away from it and shrinks until a wall stands between them. Its sizes are shares of how far
 the surface lies from the middle. The shader digs a rectangle with rounded corners, its walls broken into blocks by
 noise that only widens it, and going back in `benches`. A rock that holds no tunnel under the cut keeps the cut alone
 (`dent`).

@@ -336,7 +336,13 @@ function AsteroidBaseGenerator:fit(base, rock)
     self:sockets(placer)
     pause()
     -- The berths' glides checked against the rock and the kit, each berth's clamp built.
+    base.fallbacks.berthsDropped = 0
     self:fitBerths(placer)
+    if #base.berths == 0 and placer.layout then
+        -- No ship gets through to its cave: they lie over its cut's floor.
+        self:yardBerths(placer, 1)
+        self:fitBerths(placer)
+    end
     pause()
     self:clamps(placer)
     for _, b in ipairs(base.berths) do
@@ -636,7 +642,6 @@ function AsteroidBaseGenerator:fitBerths(p)
     end
     local function clearOf(body, q, r) return roomAt({ body }, q, r) end
     local kept = {}
-    base.fallbacks.berthsDropped = 0
     for _, b in ipairs(base.berths) do
         b.via = b.via or { madd(b.at, b.out, GATE) }
         local gate = b.via[1]

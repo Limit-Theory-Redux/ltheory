@@ -134,7 +134,8 @@ local function tryTunnel(rng, s, o, nx, ny, nz, c, need, edge, rel, at, down)
     if at then mx, my, mz = at[1], at[2], at[3] else mx, my, mz = supportPoint(s, nx, ny, nz) end
     local out = rel + o.tunnelR * (1 + o.noise) + (down or 0)
     local ox, oy, oz = inside(edge, mx + nx * out, my + ny * out, mz + nz * out)
-    local entry = 2 * o.tunnelR + (at and 0 or rel)
+    -- Under a cut's floor it turns no sooner than a wall is left over it.
+    local entry = at and (2 + o.noise) * o.tunnelR + o.wall or 2 * o.tunnelR + rel
     local ex, ey, ez = mx - nx * entry, my - ny * entry, mz - nz * entry
     if bodyDist(s, ex, ey, ez) >= 0 then return nil end
     local vx, vy, vz = c[1] - ex, c[2] - ey, c[3] - ez
@@ -218,12 +219,38 @@ local function tryDent(rng, s, o, nx, ny, nz, edge, rel)
     }
 end
 
+-- The steps the chamber is moved away from a cut at most, and how long each is.
+local AWAY, AWAY_STEP = 12, 0.02
+
+--- Moves the chamber (its radius `rC`) away from the cut over it, and makes it smaller, until a wall stands between
+--- them: where the rock has room for the largest.
+local function clearOfCut(s, o, cut, chamber, rC, rel)
+    local c, n, f, e1, e2 = chamber.c, cut.axis, cut.floor, cut.e1, cut.e2
+    local best, at = -1e9, c
+    for i = 0, AWAY do
+        local x, y, z = c[1] - n[1] * i * AWAY_STEP, c[2] - n[2] * i * AWAY_STEP, c[3] - n[3] * i * AWAY_STEP
+        local rx, ry, rz = x - f[1], y - f[2], z - f[3]
+        local u = math.max(math.abs(rx * e1[1] + ry * e1[2] + rz * e1[3]) - cut.long, 0)
+        local v = math.max(math.abs(rx * e2[1] + ry * e2[2] + rz * e2[3]) - cut.wide, 0)
+        local w = math.max(-(rx * n[1] + ry * n[2] + rz * n[3]), 0)
+        -- The rock is noisy on its outside, not at the cut's floor.
+        local room = math.min(-bodyDist(s, x, y, z) - rel, math.sqrt(u * u + v * v + w * w))
+        local r = math.min((room - o.wall) / (1 + o.noise), rC)
+        if r > best + 1e-6 then best, at = r, { x, y, z } end
+    end
+    local k = best / rC
+    if best > 0 then chamber.c, chamber.a = at, { chamber.a[1] * k, chamber.a[2] * k, chamber.a[3] * k } end
+    return best
+end
+
 --- The cut `o.cut` dug for a base (`AsteroidCuts.dig`), the cave's mouth in its floor: a tunnel from there to the
 --- chamber, or where the rock holds none the cut alone (a dent).
 local function cutWith(rng, s, o, chamber, rC, edge, rel, reach, carve)
     local c = chamber.c
-    local cut = AsteroidCuts.dig(RNG.Create(rng:get31()), s, o.cut, c[1], c[2], c[3], reach, rel)
+    local cut = AsteroidCuts.dig(RNG.Create(rng:get31()), s, o.cut, c[1], c[2], c[3], reach)
     o.tunnelR, carve.radius = cut.tunnel, cut.tunnel
+    if rC > 0 then rC = clearOfCut(s, o, cut, chamber, rC, rel) end
+    c = chamber.c
     local need = o.tunnelR * (1 + o.noise) + o.wall + rel
     local n, f, e = cut.axis, cut.floor, cut.e1
     local mouth = { f[1] + e[1] * cut.gate, f[2] + e[2] * cut.gate, f[3] + e[3] * cut.gate }

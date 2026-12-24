@@ -138,8 +138,8 @@ end
 local bodyOf
 function bodyOf(p, rng, use, size, known)
     local rules = Rulesets.Bases.Hulls
-    local names, values = rules.families[p.form] or rules.families.industrial, {}
-    for name, weight in pairs(names[use]) do values[#values + 1] = { value = name, weight = weight } end
+    local values = {}
+    for name, weight in pairs(rules.families[p.form][use]) do values[#values + 1] = { value = name, weight = weight } end
     table.sort(values, function(a, b) return a.value < b.value end)
     local family = known and known.family or p.draw(rng, { type = Enums.Gen.Rule.Weighted, values = values }, "family")
     local radiusM = size * p.mPerUnit

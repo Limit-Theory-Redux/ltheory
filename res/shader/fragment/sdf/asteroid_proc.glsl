@@ -16,6 +16,9 @@
    What only roughens the surface is left out of texels far from it. The features
    are rolled in the rock's own units and `frame.x` scales the whole rock into
    the volume.
+
+   `AsteroidSurface.lua` says the same body in Lua, down to the craters: a change
+   to it here is made there too.
 ----------------------------------------------------------------------------- */
 
 #define MAX_LOBES    12

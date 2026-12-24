@@ -62,12 +62,13 @@ the others' alone:
 1. **Host.** The base's kind, builders, place and stealth; the rock's archetype (or `opts.archetype`),
    its radius and its seed. The rock is `AsteroidProcMesh.roll(seed, { sizeClass = "large",
    archetype, carve })`, generated once per fingerprint while a base uses it.
-2. **Carve.** The cave's and the cut's parameters from the type's `cave` and `cut` rules, handed to the roll as `carve`.
-   The rock digs the cut where its rim lies highest and most even (`AsteroidCuts`), smaller on a narrow face, its floor
-   deeper by how far the rock's relief may lie under the smooth shape it is measured on; boulders over it go. It rolls
-   the tunnel from the way in at its floor; where no tunnel holds, the cut is all there is (`doc/script/asteroids.md`,
-   "Carved caves"). The cave frame (`stats.cave`) gives the cut, the mouth, axis, path and chamber in the mesh's own
-   coordinates.
+2. **Carve.** The cave's and the cut's parameters from the type's `cave` and `cut` rules, handed to the roll as
+   `carve`. The rock digs the cut where its rim lies highest and most even (`AsteroidCuts`), smaller on a narrow face;
+   boulders over it go. The rim is measured on the rock as the density shader makes it (`AsteroidSurface`), a thin
+   shelf over a gap left out: on the plain lobes a rim stands where the rock's faces broke off, and the cut would lie
+   open there. It rolls the tunnel from the way in at its floor; where no tunnel holds, the cut is all there is
+   (`doc/script/asteroids.md`, "Carved caves"). The cave frame (`stats.cave`) gives the cut, the mouth, axis, path and
+   chamber in the mesh's own coordinates.
 3. **Kit.** How large a kit unit is, what the works are built of, its guns' mounts.
 4. **Placement.** The cut laid out (`AsteroidBaseLayout`), rays on the rock's 64³ level (`HullRays`): see below. Then
    what it has outside its cut (`AsteroidBaseHulls`), on a stream of its own, and the berths; then each berth's glide is
@@ -164,7 +165,8 @@ their own (`kit.shape`): the kit's far level and what ships collide with. A Lega
 - **Glides.** Each berth's glide, the smooth curve in from outside its gate through its `via` to it
   (`DockPath`, as the docking flies it), and the straight line out from its gate until past the base,
   keep a ship's radius off the rock and the kit at every sample (rays round each); and no berth's ship
-  stands in another's glide. A berth that fails is dropped (`berthsDropped`).
+  stands in another's glide. A berth that fails is dropped (`berthsDropped`). Where none is
+  left, ships lie over the cut's floor, as in a cut without a cave.
 - **Clamps.** A berth gets a clamp: an arm (`Shared/Generation/Hulls/BerthClamp.lua`, built alone, so its look is its
   own) hinged on the wall or the pad behind it, reaching to just off a docked ship's hull. It is a moving part
   (`info.kind` `clamp`, rate 0) that stands open (`info.open`) until the docking closes it.
@@ -203,7 +205,7 @@ deep in the rock and which bodies a form builds with is in `Config/Gen/Rulesets/
 | `pit` | nothing: the cut is all there is |
 | `grown` | a station's body as massive as the rock's end it breaks out of, about half of it still in the rock |
 | `threaded` | the same at both ends of the rock, as if one shaft ran right through |
-| `held` | a crescent with the rock in its middle, held between its horns |
+| `held` | a crescent with the rock in its middle, held between its horns (organic only: plates and spires make it a ship) |
 | `ringed` | a wheel round the rock on struts rooted in it, ships' pads on its rim, a round ring turning beside it |
 | `clasped` | a heavy band round the rock's waist, works and pads on it, gripping the rock with claws |
 

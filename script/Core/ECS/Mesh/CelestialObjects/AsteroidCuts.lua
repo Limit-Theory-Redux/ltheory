@@ -4,29 +4,37 @@
 --- `AsteroidCaves` rolls it with the cave whose mouth is in its floor; the density shader carves it.
 
 local AsteroidLobes = require("Core.ECS.Mesh.CelestialObjects.AsteroidLobes")
+local AsteroidSurface = require("Core.ECS.Mesh.CelestialObjects.AsteroidSurface")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
-local norm, randQuat, rotate, bodyDist = AsteroidLobes.norm, AsteroidLobes.randQuat, AsteroidLobes.rotate,
-    AsteroidLobes.bodyDist
+local norm, randQuat, rotate = AsteroidLobes.norm, AsteroidLobes.randQuat, AsteroidLobes.rotate
+local dist = AsteroidSurface.dist
 local cos, sin, pi, max, min = math.cos, math.sin, math.pi, math.max, math.min
 
 local AsteroidCuts = {}
 
 -- The ways out of the rock a place is looked for along, the places looked at closely, the turns each is tried at.
 local WAYS, CLOSE, TURNS = 72, 14, 6
--- The steps a ray to the surface takes at most, and how near it comes.
-local STEPS, NEAR = 14, 0.008
+-- The steps a ray to the surface takes at most, how near it comes, and how deep in the rock that is: a shelf thinner
+-- than this over a gap is no ground.
+local STEPS, NEAR, SOLID = 24, 0.008, 0.02
 
----How far from p along the unit direction d the noiseless rock is first met; `most` where it is not.
+---How far from p along the unit direction d solid rock is first met; `most` where it is not.
 local function toRock(s, x, y, z, dx, dy, dz, most)
     local t = 0
     for _ = 1, STEPS do
-        local d = bodyDist(s, x + dx * t, y + dy * t, z + dz * t)
+        local d = dist(s, x + dx * t, y + dy * t, z + dz * t) + SOLID
         if d < NEAR then return t end
-        t = t + max(d * 0.9, NEAR)
+        t = t + max(d * 0.8, NEAR)
         if t >= most then return most end
     end
     return t
+end
+
+---How far what the measured surface leaves out (`AsteroidSurface`) may dig into the rock, about.
+local function rough(s)
+    return 0.5 * (s.broken[2] + s.bump[1] + (s.fracture and s.fracture[1] or 0) + (s.ridge and s.ridge[1] * 0.5 or 0)
+        + (s.strata and s.strata[1] or 0))
 end
 
 ---Two unit directions across the unit direction n, turned `turn` about it.
@@ -71,6 +79,28 @@ local function ground(s, m, f, a, b, round, n, spill)
     return heights[1 + spill], heights[n], sum / n, heights[1]
 end
 
+-- The places its floor is measured at on each of its two rounds, and what a hollow under all of it counts against a
+-- place.
+local FLOOR, HOLLOW = 8, 0.6
+
+---The share of the floor of half sizes `a` and `b`, `down` along the frame's axis from m, that has no rock under it.
+local function hollow(s, m, f, a, b, down)
+    local open = 0
+    local function probe(x, y)
+        if dist(s, m[1] + f[7] * down + f[1] * x + f[4] * y, m[2] + f[8] * down + f[2] * x + f[5] * y,
+                m[3] + f[9] * down + f[3] * x + f[6] * y) > -SOLID then
+            open = open + 1
+        end
+    end
+    probe(0, 0)
+    for i = 0, FLOOR - 1 do
+        local c, d = cos((i + 0.5) * 2 * pi / FLOOR), sin((i + 0.5) * 2 * pi / FLOOR)
+        probe(a * c * 0.5, b * d * 0.5)
+        probe(a * c, b * d)
+    end
+    return open / (2 * FLOOR + 1)
+end
+
 ---@class AsteroidCut
 ---@field long number Half its length, `wide` half its width, `deep` how far its floor lies under the ground
 ---@field round number Its corners' radius, a share of the lesser half
@@ -81,19 +111,21 @@ end
 ---@field floor number[] Its floor's middle; axis (out), e1 (along it), e2 (across)
 ---@field down number How far its floor lies under the ground at its middle
 
+-- The narrowest its tunnel is, in the rock's units: what the rock's middle levels still hold open.
+local TUNNEL = 0.045
+
 -- Its sizes that are given as shares of the rock's.
 local SHARES = { "long", "wide", "deep", "gate", "tunnel", "benchHigh", "benchWide", "noise" }
 
 ---Digs the cut `asked` (its sizes in shares of how far the rock's surface lies from its middle, on average) into the
 ---rock `s` about its middle (cx, cy, cz), at the place whose rim lies highest and most even, with the fewest gaps in
----its walls.
+---its walls and hollows under its floor.
 ---@param rng RNG
 ---@param s table The rock's shape
 ---@param asked table An `AsteroidCut`'s sizes
 ---@param reach number How far the rock reaches from its middle
----@param relief number How far its surface may lie under the noiseless one the places are measured on
 ---@return AsteroidCut cut In the rock's units
-function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach, relief)
+function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach)
     -- The ways out, spread evenly and turned by the seed.
     local q, golden, found = randQuat(rng), pi * (3 - math.sqrt(5)), {}
     local ways, mean = {}, 0
@@ -108,6 +140,7 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach, relief)
     local c = {}
     for k, v in pairs(asked) do c[k] = v end
     for _, k in ipairs(SHARES) do c[k] = asked[k] * mean end
+    c.tunnel = max(c.tunnel, TUNNEL)
     local wide = math.sqrt(c.long * c.wide)
     -- How far its walls' tops stand out past their feet.
     local out = c.benches * c.benchWide + c.noise + LEAN * c.deep
@@ -116,9 +149,9 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach, relief)
         local m = { cx + dx * t, cy + dy * t, cz + dz * t }
         -- The ground's way out there, over a cut's width.
         local e = wide * 0.5
-        local gx = bodyDist(s, m[1] + e, m[2], m[3]) - bodyDist(s, m[1] - e, m[2], m[3])
-        local gy = bodyDist(s, m[1], m[2] + e, m[3]) - bodyDist(s, m[1], m[2] - e, m[3])
-        local gz = bodyDist(s, m[1], m[2], m[3] + e) - bodyDist(s, m[1], m[2], m[3] - e)
+        local gx = dist(s, m[1] + e, m[2], m[3]) - dist(s, m[1] - e, m[2], m[3])
+        local gy = dist(s, m[1], m[2] + e, m[3]) - dist(s, m[1], m[2] - e, m[3])
+        local gz = dist(s, m[1], m[2], m[3] + e) - dist(s, m[1], m[2], m[3] - e)
         local nx, ny, nz = norm(gx, gy, gz)
         local lean = nx * dx + ny * dy + nz * dz
         if lean > 0.6 then
@@ -143,6 +176,9 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach, relief)
             -- How unevenly its rim lies, how far under its middle (what must be dug deeper for it), and how deep a gap
             -- there is in it.
             local score = (mean - low) * 1.5 - low * 0.4 + (low - least) * GAP + 0.004 * k
+            if not best or score < best.score then
+                score = score + HOLLOW * hollow(s, p.m, f, c.long, c.wide, min(low - LEAST * c.deep, -c.deep) - SOLID)
+            end
             if not best or score < best.score then best = { score = score, p = p, f = f, low = low, mean = mean } end
         end
     end
@@ -163,7 +199,7 @@ function AsteroidCuts.dig(rng, s, asked, cx, cy, cz, reach, relief)
         best.low, best.mean = low, mean
     end
     -- Its floor lies under the low side of its rim: deeper in the middle, where the rock bulges.
-    local down = min(best.low - LEAST * c.deep - relief, -c.deep)
+    local down = min(best.low - LEAST * c.deep - rough(s), -c.deep)
     c.floor, c.axis = { m[1] + f[7] * down, m[2] + f[8] * down, m[3] + f[9] * down }, { f[7], f[8], f[9] }
     c.e1, c.e2, c.down = { f[1], f[2], f[3] }, { f[4], f[5], f[6] }, -down
     return c

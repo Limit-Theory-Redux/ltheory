@@ -47,17 +47,18 @@ return {
     },
     -- The kinds each form builds outside, by weight. Where the rock has no place for one, the others are tried. The
     -- body and the rock must read as one thing: a body that only stands on the rock looks like a building on a hill, so
-    -- only shapes that point away from it or hold it are here. An ancient crescent with its spires is a sailing ship.
+    -- only shapes that point away from it or hold it are here. A crescent of straight plates with its spires is a
+    -- sailing ship: only the organic form, whose scales make it a claw, holds a rock in one.
     suits = {
-        industrial = { ringed = 3, clasped = 3, held = 2 },
-        crystalline = { grown = 3, ringed = 2, threaded = 2, held = 1 },
+        industrial = { ringed = 3, clasped = 3 },
+        crystalline = { grown = 3, ringed = 3, threaded = 2 },
         organic = { held = 3, ringed = 2, clasped = 2 },
         ancient = { ringed = 3, clasped = 3 },
     },
-    -- The bodies (`StationBodies`' families) each form builds them with: out of the rock's `ends`, `round` it.
+    -- The bodies (`StationBodies`' families) each form that has such a kind builds it with: out of the rock's
+    -- `ends`, `round` it.
     families = {
-        industrial = { round = { Crescent = 1 } },
-        crystalline = { ends = { Shards = 1 }, round = { Crescent = 1 } },
+        crystalline = { ends = { Shards = 1 } },
         organic = { round = { Crescent = 1 } },
     },
     -- Which of a body's axes is its length.

@@ -8,13 +8,15 @@
 -- - its plain roll's fingerprint is the golden one: the cave draws on a stream of its own, so rocks
 --   without one (and their disk cache) are unchanged;
 -- - a cached mesh gives the same cave frame as a generated one;
--- - on the kinds of rock a base may have, a base's cut is dug whole, with its way in clear.
+-- - on the kinds of rock a base may have, a base's cut is dug whole, with its way in clear, and the rock the shader
+--   makes is the one the cut's place was measured on (`AsteroidSurface`).
 -- The caves are counted by mode (tunnel, dent, none) and re-rolls and logged; a fallback is never a
 -- failure. Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Gen/AsteroidCaveTest
 local Application      = require("States.Application")
 local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
+local AsteroidSurface  = require("Core.ECS.Mesh.CelestialObjects.AsteroidSurface")
 local AsteroidMeshPool = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local HullRays         = require("Shared.Helpers.HullRays")
 local Rulesets         = require("Config.Gen.Rulesets")
@@ -26,6 +28,9 @@ local SEEDS, CUTS = 6, 4
 local RAY_LOD = 2        -- the 64^3 level
 local CHAMBER_RAYS = 160
 local CHAMBER_CLOSED = 0.8
+-- The share of a rock's vertices that lie on `AsteroidSurface`, but for its relief (rock units): the others are its
+-- boulders, its cut and its cave.
+local ON_SURFACE, RELIEF = 0.7, 0.04
 
 -- The fingerprints of the plain (uncarved) large rocks of each archetype, seeds `seedOf(a, 1..6)`.
 -- They change only with the generator's cache version, lod grids or radius (Config.gen.asteroids).
@@ -136,6 +141,19 @@ function AsteroidCaveTest:checkRock(a, kind, k, tally)
     end
 end
 
+---The share of the vertices of `mesh` that lie on the surface its spec's `shape` has in Lua.
+local function onSurface(mesh, shape, xform)
+    local on, n = 0, 0
+    for i = 0, mesh:getVertexCount() - 1, 23 do
+        local v = mesh:getVertex(i)
+        local d = AsteroidSurface.dist(shape, (v.px / xform[4] + xform[1]) / shape.fit,
+            (v.py / xform[4] + xform[2]) / shape.fit, (v.pz / xform[4] + xform[3]) / shape.fit)
+        n = n + 1
+        if math.abs(d) < RELIEF then on = on + 1 end
+    end
+    return on / n
+end
+
 ---A rock with a cut dug for a base (`AsteroidCuts`): its floor is level and open to space, walls stand round it, and
 ---the tunnel's mouth lies in its floor.
 function AsteroidCaveTest:checkCut(a, kind, k)
@@ -147,7 +165,10 @@ function AsteroidCaveTest:checkCut(a, kind, k)
     local lodMesh, stats = AsteroidProcMesh.generate(spec)
     local cut = stats.cave and stats.cave.cut
     if not self:check(cut ~= nil, "%s: its cave frame has the cut", name) then return end
-    local body = HullRays.of(AsteroidMeshPool.meshAt(lodMesh, RAY_LOD))
+    local mesh = AsteroidMeshPool.meshAt(lodMesh, RAY_LOD)
+    local on = onSurface(mesh, spec.shape, stats.xform)
+    self:check(on >= ON_SURFACE, "%s: %.2f of it lies on its surface in Lua", name, on)
+    local body = HullRays.of(mesh)
     local up, open, level, walls, n = cut.axis, 0, 0, 0, 24
     for i = 0, n - 1 do
         local w = i * 2 * math.pi / n
@@ -159,19 +180,22 @@ function AsteroidCaveTest:checkCut(a, kind, k)
             out[k] = cut.e1[k] * c * cut.long + cut.e2[k] * s * cut.wide
         end
         if body:castLocalRay(v3(at), Vec3f(up[1] * 3, up[2] * 3, up[3] * 3), 1) < 0 then open = open + 1 end
-        -- The way in's hole goes on down.
+        -- The way in's hole goes on down, its edge rounded.
         local down = body:castLocalRay(v3(at), Vec3f(-up[1] * cut.deep, -up[2] * cut.deep, -up[3] * cut.deep), 1)
-        if down < 0 or math.abs(down - 0.4) < 0.15 then level = level + 1 end
+        local hole = math.sqrt((c * cut.long * 0.6 - cut.gate) ^ 2 + (s * cut.wide * 0.6) ^ 2)
+        if down < 0 or math.abs(down - 0.4) < 0.15 or hole < stats.cave.radius * 1.6 then level = level + 1 end
         if body:castLocalRay(v3(at), Vec3f(out[1], out[2], out[3]), 1) >= 0 then walls = walls + 1 end
     end
     self:check(open == n and level >= n - 2, "%s: its floor is open and level (%d, %d of %d)", name, open, level, n)
     self:check(walls >= n * 0.6, "%s: walls stand round it (%d of %d)", name, walls, n)
     -- The ground past its walls' tops, seen from above: at least half its walls' height over its floor, but for a
-    -- spill or two.
-    local off, high = cut.benches * cut.benchWide + cut.noise + 0.12 * cut.deep, 0
+    -- spill or two. Its outline is a rounded rectangle: an ellipse would pass inside its corners.
+    local off, high = cut.benches * cut.benchWide + cut.noise + 0.12 * math.max(cut.deep, cut.down), 0
+    local corner = 0.45 + 0.55 * cut.round / math.min(cut.long, cut.wide)
+    local function squared(v) return (v < 0 and -1 or 1) * math.abs(v) ^ corner end
     for i = 0, n - 1 do
-        local w = i * 2 * math.pi / n
-        local c, s = math.cos(w), math.sin(w)
+        local w = (i + 0.5) * 2 * math.pi / n
+        local c, s = squared(math.cos(w)), squared(math.sin(w))
         local at = {}
         for k = 1, 3 do
             at[k] = cut.floor[k] + (cut.e1[k] * c * (cut.long + off) + cut.e2[k] * s * (cut.wide + off)) * 1.1
@@ -188,7 +212,8 @@ function AsteroidCaveTest:checkCut(a, kind, k)
         self:check(seg == nil, "%s: the way in is clear (leg %s of %d meets rock at %.2f)", name, tostring(seg),
             #stats.cave.path - 1, t or 0)
     end
-    Log.Info("GenAsteroidCaveTest: %s: %s, %d of %d walls", name, stats.cave.mode, walls, n)
+    Log.Info("GenAsteroidCaveTest: %s: %s, %d of %d walls, %d of %d rim, %.2f on its surface", name, stats.cave.mode,
+        walls, n, high, n, on)
 end
 
 ---A generated mesh saved to a disk cache and loaded back gives the same cave frame.

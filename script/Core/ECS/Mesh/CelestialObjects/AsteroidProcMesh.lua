@@ -530,19 +530,19 @@ function AsteroidProcMesh.roll(seed, opts)
     -- Larger bodies: finer, gentler bumps (more octaves); small ones keep coarse relief
     s.bumpOctaves = 4 + math.floor(2 * big + 0.5)
 
-    -- A carved cave, last and on its own stream: the rest of the shape does not depend on it
-    if opts.carve then
-        s.carve = AsteroidCaves.roll(seed, s, AsteroidCaves.options(opts.carve), reach, 0.97 / s.fit)
-    end
-
-    -- How the surface is broken, on a stream of its own, and the loose parts put right: after the fit
-    -- and the cave, which like the veins are laid out over the lobes, planes and craters as rolled
+    -- How the surface is broken, on a stream of its own, and the loose parts put right: after the fit, which like the
+    -- veins is laid out over the lobes, planes and craters as rolled
     local extraRng = RNG.Create(seed * 53 + 29)
     settle(s)
     bridge(s)
     s.broken = { range(extraRng, table.unpack(s.brokenBy.faces)), range(extraRng, table.unpack(s.brokenBy.step)),
         range(extraRng, table.unpack(s.brokenBy.freq)) }
     s.brokenBy = nil
+
+    -- A carved cave, last and on its own stream: the rest of the shape does not depend on it
+    if opts.carve then
+        s.carve = AsteroidCaves.roll(seed, s, AsteroidCaves.options(opts.carve), reach, 0.97 / s.fit)
+    end
 
     local surface = AsteroidProcMesh.rollSurface(seed, composition, opts.albedo, archetype)
 
