@@ -2,7 +2,7 @@
 -- game survives it whole: starts the Galaxy scenario with its economy, runs it a while, jumps to a
 -- linked system, runs there, and jumps back. After each jump: it ended well, the player is in the
 -- system asked for, in the same ship, at rest at the system's edge on the side it came from; the old
--- system left nothing behind (`sweepSystem`: not its signals, and the player's missions are kept); no
+-- system left nothing behind (`sweepSystem`: not its signals nor a fire, and the player's missions are kept); no
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
 -- first visit. A ship the player bought there before the first jump waits there while they are away
@@ -41,6 +41,8 @@ local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local NameComponent = require('Modules.Core.Components.NameComponent')
 local PlayerFinances = require('Modules.Player.Systems.PlayerFinancesSystem')
+local SimClock = require('Shared.Helpers.SimClock')
+local FireSystem = require('Modules.Salvage.Systems.FireSystem')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
@@ -515,6 +517,8 @@ function SystemSwitchTest:onInput(data)
     if not self.phase and self.frames == math.floor(FRAMES / 2) then
         self:buyFleetShip()
         self:stockWarehouse()
+        -- What burns in a system goes out with it (the sweep finds none of it).
+        FireSystem:ignite(self.playerShip, SimClock:now() + 1000, { count = 1 })
     end
     if os.getenv('LTHEORY_SWITCH_RECALL') == '1' and self.frames >= 10 and self:recallStep() then return end
     if self.frames < FRAMES then return end

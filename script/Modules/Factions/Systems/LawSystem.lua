@@ -160,7 +160,8 @@ end
 
 ---Whether attacking the victim is a crime for the attacker now: not on their own side (the same owner's
 ---or faction's), nor when their sides are already enemies or the attacker's faction hunts the victim's
----owner, unless the attacker is a marauder. Two walks up to the factions and a relation lookup, and
+---owner, unless the attacker is a marauder; nor when the attacker defends itself against the victim
+---(`FactionManager:defends`). Two walks up to the factions and a relation lookup, and
 ---while anyone is hunted a team lookup; no strings are made.
 ---@param attacker Entity
 ---@param victim Entity
@@ -171,6 +172,7 @@ function LawSystem:isCrime(attacker, victim)
     local owner = ownerIdOf(attacker)
     if owner and owner == ownerIdOf(victim) then return false end
     if FactionManager:isMarauders(faction) then return true end
+    if FactionManager:defends(attacker, victim) then return false end
     if next(FactionManager.hunts) ~= nil and FactionManager:hunting(faction, FactionManager:teamOf(victim)) then
         return false
     end
@@ -324,9 +326,15 @@ end
 function LawSystem:commit(offence)
     local ledger = offence.lasting and self:historyLedger() or self.localLedger
     local law = self:lawOfRealm(offence.realm)
+    local key = LawLedger.key(offence.owner, offence.realm)
+    -- The ship a bounty is on stays its target while it lives, whichever of the offender's ships
+    -- offends next.
+    local before = LawLedger.row(ledger, offence.owner, offence.realm)
+    local status = before and LawLedger.status(before, law)
+    local bountied = (status == "wanted" or status == "hunted") and Registry:alive(self.lastShipOf[key]) ~= nil
     local row, standing = LawLedger.record(ledger, law, offence)
     if not row then return end
-    if offence.ship then self.lastShipOf[LawLedger.key(offence.owner, offence.realm)] = offence.ship end
+    if offence.ship and not bountied then self.lastShipOf[key] = offence.ship end
     local model = liveHistory():model()
     if offence.owner == "player" and model and type(offence.realm) == "number" and model.factions[offence.realm] then
         local player = model.player
@@ -415,7 +423,7 @@ end
 ---@field name string|nil The ship's name
 
 ---The offenders the realms here want, each with the ship it flies here: the player's own, or the
----ship of its last offence here. For the bounties on them (`SecurityProjectSystem`). Sorted by key.
+---ship whose offence made it wanted here (once that is gone, its last offence's). For the bounties on them (`SecurityProjectSystem`). Sorted by key.
 ---@return LawWanted[]
 function LawSystem:wantedHere()
     local list = {}
@@ -457,6 +465,16 @@ function LawSystem:forgive(owner, realm, why)
         self:refreshHunts()
     end
     return bounty
+end
+
+---A realm gives an offender's bounty up, with the offences its witnesses have yet to report: they
+---would make the offender wanted again moments later.
+---@param owner string
+---@param realm integer|string
+---@return number bounty
+function LawSystem:giveUp(owner, realm)
+    LawLedger.drop(self.watch, owner, realm)
+    return self:forgive(owner, realm, "given up")
 end
 
 ---An offender's bounty was claimed: its ship was destroyed for it.

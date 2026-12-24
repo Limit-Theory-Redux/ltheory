@@ -18,6 +18,7 @@
      drawUser[4]  xyz: the centre's direction in the planet's frame; w: the patch's salt for its blades
      drawUser[5]  x: world units a metre; yzw: the patch's centre (metres, planet frame) wrapped to a few
                   kilometres, where the wind's gusts are
+     drawUser[6]  y: the planet's radius (metres), for material/planet_grass
 ----------------------------------------------------------------------------- */
 
 #include vertex_scene
@@ -99,8 +100,8 @@ void main() {
   vec3 n = normalize(cross(across, bladeDir));
   pos = footEye + toWorld * (localM * metreRadii);
   normal = normalize(mat3(mWorldIT) * n);
-  // The ground's up (world) for the light through and round the blade.
-  vertNormal = normalize(mat3(mWorldIT) * up);
+  // The ground's up (world) for the light through and round the blade, as long as the blade is high (metres).
+  vertNormal = normalize(mat3(mWorldIT) * up) * max(height, 1e-3);
   uv = vec2(along, tint + 0.25 * (h1.y - 0.5));
   vertPos = vec3(seen / 31.0, h1.z, distM);
   gl_Position = mProj * (mView * vec4(pos, 1.0));

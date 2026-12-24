@@ -352,26 +352,17 @@ macros after the includes (a macro would also rewrite identifiers inside an incl
 with its own pipeline (`Render/Pipelines.lua`) allocates a `DrawBlock` per draw with `pass:alloc` and uses
 `drawUser` the same way (see `vertex/billboard/quad_draw.glsl`).
 
-### Point light block (group 2)
+### Packed instances
 
-`res/shader/include/light_block.glsl`, included only by `fragment/light/point.glsl`. It is the shader's
-group-2 block (binding 8), written with `pass:alloc` before each light's `drawFullscreen`:
+A shader drawn with `pass:drawMeshInstanced` gets no draw block. Its instances' matrix and colour (20 floats, see
+`include/instanced.glsl`) may carry values of its own instead of a transform, listed at the top of its vertex shader:
+`vertex/point_light.glsl` (every point light of a frame in one draw, each cut to the rectangle its sphere covers),
+`vertex/billboard/shot.glsl` and `vertex/billboard/smoke_trail.glsl`. `Render/InstanceList.lua` collects them.
 
-```glsl
-#group 2
-layout(std140) uniform PointLight {
-    vec4 positionRadius;    // xyz = position, w = radius (0 = no falloff)
-    vec4 colorIntensity;    // rgb = color, w = intensity
-};
-
-#define lightPos positionRadius.xyz
-#define lightRadius positionRadius.w
-#define lightColor (colorIntensity.rgb * colorIntensity.w)
-#define lightIntensity colorIntensity.w
-```
+### Directional light block (group 2)
 
 `fragment/light/directional.glsl` has its own group-2 `Params { vec3 lightDir; vec3 lightColor; }`: a
-directional light has no position or radius, so it does not fit the point-light block's shape.
+directional light covers the screen, one `drawFullscreen` each.
 
 ### Lua Usage
 
@@ -387,12 +378,15 @@ Renderer:setCamera(mView, mProj, starDir)
 -- Environment maps (group 0): when the skybox's nebula is generated.
 Renderer:setEnvironment(envMap, irMap)
 
--- Light: once per point light in the deferred lighting pass
--- (RenderCoreSystem:deferredLighting()), immediately before its drawFullscreen:
-local p = pass:alloc(pointShader:blockType('PointLight'))
-p.positionRadius.x, p.positionRadius.y, p.positionRadius.z, p.positionRadius.w = x, y, z, radius
-p.colorIntensity.x, p.colorIntensity.y, p.colorIntensity.z, p.colorIntensity.w = r, g, b, intensity
-pass:drawFullscreen()
+-- Packed instances: refill the list every frame, then draw it all at once. A point light's place
+-- is against the eye; its colour is times its intensity.
+lights:reset() -- local lights = InstanceList()
+for _, light in ipairs(visible) do
+    local m, color = lights:add()
+    m[0], m[1], m[2], m[3] = light.x, light.y, light.z, light.radius
+    color[0], color[1], color[2], color[3] = light.r, light.g, light.b, light.limited
+end
+lights:draw(pass, quad) -- after pass:setPipeline(...)
 ```
 
 ### Nebula Generation — `genStarDir`, Not `starDir`

@@ -1,5 +1,5 @@
 -- Space weather (Modules/Weather): ion storms, dense clouds of charged nebula gas that form in the
--- open space between a system's stations. Inside one the fog thickens and lightning runs through
+-- open space between a system's stations. Inside one the gas glows and lightning runs through
 -- it, sensors and the HUD lose the picture, travel drives can't reach their speed and the ship is
 -- pushed off its line; navigation plans around them and captains price the risk of a route through
 -- one (Shared/Economy/JobPlanner), and the stations cut off by one bid more for what they need.
@@ -29,19 +29,15 @@ Config.game.weather = {
     -- inside a storm takes 1 / this longer
     virtualSlow = 0.25,
 
-    -- Lightning: strikes per second at full severity, and each strike's flash
-    strikesPerS = 1.5,
-    flashS      = 0.45,
+    -- Lightning: seconds between a storm's strikes (up to twice as long in a mild one), seconds between
+    -- the small discharges round an eye inside it (at full severity), and how long each flashes
+    strikeEveryS = { 30, 90 },
+    sparkEveryS  = { 6, 20 },
+    flashS       = 0.6,
     -- Sensors and the HUD: the interference at a storm's centre (0..1), and how far out of its edge
     -- it reaches, as a share of the radius
     interference = 0.85,
     interferenceReach = 0.35,
-
-    -- The look (linear colours): the cloud's own glow, the lightning's light
-    tint      = { 0.42, 0.22, 0.95 },
-    lightning = { 0.75, 0.85, 1.0 },
-    -- How thick the cloud is: optical depth across its middle
-    density   = 10.0,
 
     -- The economy: captains weigh a storm on a route as `risk` x its severity (beside the danger of
     -- hotspots), and a station within `premiumReach` radii of a storm's centre bids up to `premium`

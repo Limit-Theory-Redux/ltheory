@@ -46,10 +46,15 @@ layout(std140) uniform MaterialParams {
   float cities;      // its settlements' records in `cityData` (include/city_lights); 0 none
   float roads;       // the highways' records after them
   vec3 dryColor;     // a world with plants: its bare ground where too dry or too cold for them
-  float hasClimate;  // 1 once its climate map is given (`climate`, `climateWind`: `PlanetClimate`)
+  float hasClimate;  // 1 once its climate map is given (`climate`: `PlanetClimate`)
   float climateRelief; // m of height per unit of its surface map's (`ClimateMap.relief`)
   float season;      // 0..1 of its year from its northern spring equinox, its climate's
   float ringDepth;   // its ring's densest zones' optical depth (RingOptics: a dense ring's ~3, a faint one's far less)
+  float ringAlbedo;  // its ring's particles' albedo: how much of its light they scatter on (RingOptics)
+  vec3 weatherOften; // how often it rains, blows dust and lies under mist (include/planet_weather; 1 the usual)
+  float drained;     // 1 with a drainage map (`PlanetChannelMap`): its lakes and rivers in its surface map's w
+  vec4 weatherTurn;  // how far its weather's layers have turned: the first's cosine and sine, the second's
+  float eyeGroundM;  // the terrain's height under the eye (metres over its sea), which its haze lies over
   // Its sky's light on its level ground (gen/planet_sky_light, `PlanetMaterials`) at five heights of its star:
   // rgb the light, w the sine of the star's elevation, rising from the first to the last; all 0 until made.
   vec4 skyLight0;
@@ -60,7 +65,7 @@ layout(std140) uniform MaterialParams {
 };
 uniform samplerCube surface;
 uniform samplerCube climate;      // its climate map (`ClimateMap.cubes`), a texel a cell
-uniform samplerCube climateWind;  // and its winds
+uniform sampler3D cloudNoise;     // its clouds' shape close up (gen/cloud_noise)
 uniform sampler2D cityLights;  // its settlements' light maps (include/city_lights), a tile each
 uniform sampler2D cityData;   // its settlements (include/city_lights), read texel by texel
 

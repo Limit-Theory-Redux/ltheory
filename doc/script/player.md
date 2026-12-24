@@ -30,7 +30,7 @@ key and the station's name.
 - **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
   [docked station screens](docked-screens.md) replace the flight HUD.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
-  A course plotted while docked (`setCourse`, the Global market's Plot course) is flown instead: the
+  A course plotted while docked (`setCourse`, the Global market's course buttons) is flown instead: the
   autopilot takes the ship there once it is clear of the port.
 
 ## Flying
@@ -272,6 +272,12 @@ refineries, ore works and power plants.
   jobs earned (`EconomyAgentComponent.payouts`), its captain's state, job and direct order, and what
   it carries for its orders (a mining laser, weapons). Docked, the Shipyard screen shows the
   offers and the Fleets screen the fleet (`docked-screens.md`).
+- **Names** (`rename`): the player names any of these ships, and the one they fly, on the docked Fleets
+  and Ship overview screens. A name is at most `NAME_LENGTH` characters, with spaces tidied
+  (`EntityName.clean`); an empty one is refused. It is the ship's `NameComponent`, saved with it, so
+  whatever names the ship (reports, the ledger, the map, its label) has the new name from then on;
+  a line a report's log already holds keeps the old one. Its hull looks as worn as before: that comes
+  from the ship's first name (`NameComponent:getFirstName`).
 - **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
   0 to 9, the classic way (`FleetGroupKeys`, the `ShipActions.FleetGroup0`-`9` bindings). Ctrl+digit
   makes group n the ships picked now (none picked: it empties the group), a digit picks group n, and
@@ -602,7 +608,9 @@ checks that the contract given up is reported, that they form on the player's sh
 them working again within 10 s. `Tests/Player/FleetAttackTest`
 has three fighters attack a marauder the player targets and checks that they engage it and no other,
 that they resume when it dies, that an unarmed hauler says it can't, that a guarded station is
-patrolled, and that Dock docks the group. `Tests/Player/FleetGroupsTest`
+patrolled, and that Dock docks the group. `Tests/Player/ShipRenameTest`
+names a ship of the fleet and the one flown, and finds the names again after a save and a load.
+`Tests/Player/FleetGroupsTest`
 buys three ships, makes two groups that share one with Ctrl+1 and Ctrl+2, picks them again with the
 digits and every ship with a double tap, checks the groups through a save and a load, a box on the
 Command tab that picks the three for the menu, the digits still switching views on the other tabs,

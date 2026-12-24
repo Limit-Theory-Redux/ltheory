@@ -51,6 +51,7 @@ function TerrainRocksTest:check(ok, fmt, ...)
         self.failed = self.failed + 1
         Log.Warn("TerrainRocksTest: FAILED: %s", text)
     end
+    return ok
 end
 
 ---Places the rocks of all the patches that wait for them; returns how many waited at first.
@@ -64,8 +65,9 @@ local function placeRocks(terrain)
     return waited
 end
 
----A terrain with its patches round `PLACE` made and their rocks placed.
-local function place(look, material)
+---A terrain with its patches round `at` (`PLACE` when nil) made and their rocks placed.
+local function place(look, material, at)
+    at = at or PLACE
     local terrain = PlanetTerrain(look, material)
     terrain.r = ScaleConfig:earthRadiiToGameUnits(1)
     terrain.maxLevel, terrain.colliderLevel = FINEST_LEVEL, 0
@@ -73,25 +75,85 @@ local function place(look, material)
     for _, tier in ipairs(TerrainRocks.TIERS) do
         local level = FINEST_LEVEL - tier.up
         local size = 2 / 2 ^ level
-        local ix, iy = math.floor((PLACE.x + 1) / size), math.floor((PLACE.y + 1) / size)
+        local ix, iy = math.floor((at.x + 1) / size), math.floor((at.y + 1) / size)
         for k = 0, SIDE * SIDE - 1 do
             local x, y = ix + k % SIDE, iy + math.floor(k / SIDE)
-            wanted[#wanted + 1] = { key = PlanetTerrain.keyOf(PLACE.face, level, x, y), level = level, ix = x, iy = y }
+            wanted[#wanted + 1] = { key = PlanetTerrain.keyOf(at.face, level, x, y), level = level, ix = x, iy = y }
         end
     end
     -- A frame makes some of what is asked for and forgets the rest: asked again until all are made.
     for _ = 1, #wanted do
-        for _, w in ipairs(wanted) do terrain:queueTile(PLACE.face, w.level, w.ix, w.iy, 0) end
+        for _, w in ipairs(wanted) do terrain:queueTile(at.face, w.level, w.ix, w.iy, 0) end
         if #terrain.queue == 0 then break end
         terrain:generate()
     end
     -- As if each were drawn this frame, near the eye.
     terrain.drawn = { n = #wanted }
     for k, w in ipairs(wanted) do
-        terrain.drawn[k] = { tile = terrain.tiles[w.key], level = w.level, face = PLACE.face, near = 0 }
+        terrain.drawn[k] = { tile = terrain.tiles[w.key], level = w.level, face = at.face, near = 0 }
     end
     placeRocks(terrain)
     return terrain
+end
+
+---A place on the shore of a lava world's lava, the crust on its right: from tile to finer tile, each round the last
+---one's vertex nearest such a shore.
+---@param face integer
+---@return table|nil
+local function lavaShore(look, face)
+    local terrain = PlanetTerrain(look)
+    terrain.r = ScaleConfig:earthRadiiToGameUnits(1)
+    terrain.maxLevel, terrain.colliderLevel = FINEST_LEVEL, 0
+    local at
+    for level = 0, FINEST_LEVEL - 1, 3 do
+        local size = 2 / 2 ^ level
+        local ix = at and math.floor((at.x + 1) / size) or 0
+        local iy = at and math.floor((at.y + 1) / size) or 0
+        terrain:queueTile(face, level, ix, iy, 0)
+        terrain:generate()
+        local tile = terrain:readTile(PlanetTerrain.keyOf(face, level, ix, iy))
+        local least
+        for j = 0, PlanetTerrain.N - 1 do
+            for i = 0, PlanetTerrain.N - 1 do
+                local k = (j + tile.border) * tile.size + i + tile.border + 1
+                local here, beside = tile.water[k], tile.water[k + 1]
+                if here > 0 and beside <= 0 and (not least or here < least) then
+                    least = here
+                    local f = here / (here - beside)
+                    at = { face = face, x = -1 + (ix + (i + f) / PlanetTerrain.N) * size,
+                        y = -1 + (iy + j / PlanetTerrain.N) * size }
+                end
+            end
+        end
+        if not at then break end
+    end
+    terrain:release()
+    return at
+end
+
+---Of the vertices of a placed terrain's patches the share under lava, and how many of its rocks lie at one.
+local function onLava(terrain, face)
+    local seen, under, vertices, rocks = terrain.rocks.seen, 0, 0, 0
+    for k = 1, seen.n do
+        local s = seen[k]
+        local level = FINEST_LEVEL - TerrainRocks.TIERS[s.tier].up
+        local tile = terrain:readTile(PlanetTerrain.keyOf(face, level, s.ix, s.iy))
+        local function water(i, j) return tile.water[(j + tile.border) * tile.size + i + tile.border + 1] end
+        for j = 0, PlanetTerrain.N do
+            for i = 0, PlanetTerrain.N do
+                vertices = vertices + 1
+                if water(i, j) > 0 then under = under + 1 end
+            end
+        end
+        for _, rock in ipairs(terrain.rocks:read(s) or {}) do
+            local i, j = math.floor(rock.x * PlanetTerrain.N), math.floor(rock.y * PlanetTerrain.N)
+            -- Among four vertices under it.
+            if math.min(water(i, j), water(i + 1, j), water(i, j + 1), water(i + 1, j + 1)) > 0 then
+                rocks = rocks + 1
+            end
+        end
+    end
+    return under / math.max(vertices, 1), rocks
 end
 
 ---How many rocks of each tier a placed terrain has, the share of the ground they cover, and whether each has a size
@@ -254,15 +316,28 @@ function TerrainRocksTest:run()
     local c = place(bare)
     self:check(c.rocks.seen.n == 0, "a world without rocks has none")
 
-    -- A lava world whose map lies all at the lowest height: its lava's seas cover it.
+    -- On a lava world's shore.
     local molten = world("Molten", 0.3, 0.3)
     molten.lava = 0.6
     local params = { hasClimate = 0, climateRelief = 0, season = 0 }
-    local material = { textures = { surface = PlanetMaterials.emptyClimate() }, params = function() return params end }
-    local d = place(molten, material)
-    local onLava = self:count(d)
-    self:check(onLava[1] + onLava[2] + onLava[3] == 0, "no rock lies on molten lava (%d, %d, %d)", onLava[1],
-        onLava[2], onLava[3])
+    local material = { textures = {}, params = function() return params end }
+    -- The first of the faces' shores with enough of both lava and crust to tell; no shore looked at has a rock on lava.
+    local d, share, astray = nil, 0, 0
+    for face = 1, 6 do
+        local shore = lavaShore(molten, face)
+        if shore then
+            if d then d:release() end
+            d = place(molten, material, shore)
+            local under, wrong = onLava(d, face)
+            share, astray = under, astray + wrong
+            if share > 0.05 and share < 0.95 then break end
+        end
+    end
+    if not self:check(d ~= nil, "a lava world has a shore") then return end
+    local crust = self:count(d)
+    self:check(share > 0.02 and share < 0.98 and crust[1] + crust[2] + crust[3] > 0 and astray == 0,
+        "rocks lie on the crust beside lava (%d, %d, %d), none on it (%d; it covers %.2f)", crust[1], crust[2],
+        crust[3], astray, share)
 
     -- The same world's climate map comes: every patch's rocks once more, and then no more.
     material.textures.climate, params.hasClimate = PlanetMaterials.emptyClimate(), 1

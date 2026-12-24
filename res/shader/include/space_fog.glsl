@@ -29,7 +29,8 @@ const float spaceFogBaseDensity = 0.8e-3; // per world unit: 21 % at 300, 55 % a
 const float spaceFogBaseMax     = 0.9;    // the most the haze takes: a far planet is mostly veiled, still a shape
 const float spaceBaseSkyHaze    = 0.3;    // how much haze lies over the backdrop (softens its wisps; its black stays dark)
 const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
-const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue
+const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue in the haze and the dust
+const float surfaceLightTint = 0.2;    // ..and on hulls and rocks: their own colours lead, as under a real star
 
 // The haze's strength, Settings > Graphics > Space Haze (Renderer:setSpaceHaze,
 // the w of the view block's star direction): 0 none, 1 the default, 2 twice as

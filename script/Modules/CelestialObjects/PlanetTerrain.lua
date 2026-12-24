@@ -3,6 +3,7 @@ local Cache         = require("Render.Cache")
 local Pipelines     = require("Render.Pipelines")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PlanetHeight  = require("Modules.CelestialObjects.PlanetHeight")
+local GroundNoise   = require("Modules.CelestialObjects.GroundNoise")
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
@@ -12,7 +13,8 @@ local TerrainRocks  = require("Modules.CelestialObjects.TerrainRocks")
 local N = 64
 local BORDER = 2
 local TILE = N + 1 + 2 * BORDER
--- The atlas (two floats a texel: altitude and morph): its size, tiles a row, rows, and tiles in all.
+-- The atlas (two floats a texel: altitude; morph, water and the share of the sky in one): its size, tiles a row,
+-- rows, and tiles in all.
 local ATLAS_W, ATLAS_H = 4096, 2048
 local PER_ROW, ROWS = math.floor(ATLAS_W / TILE), math.floor(ATLAS_H / TILE)
 local SLOTS = PER_ROW * ROWS
@@ -210,7 +212,7 @@ end
 -- Where a frame's tiles are made before they reach the atlas: gen/terrain_patch's with their reach round them,
 -- and gen/terrain_sky's finished ones (a texture can't be read while it is drawn to, and terrain_sky reads what
 -- the parents' tiles keep for it in `carry`).
-local staged, stagedDesc, finished, finishedDesc, carry, copyDesc
+local staged, stagedWater, stagedDesc, finished, finishedDesc, carry, copyDesc
 local function stagedTex()
     if not staged then
         local rows = math.ceil(GEN_PER_FRAME / STAGED_PER_ROW)
@@ -218,6 +220,10 @@ local function stagedTex()
             bit.bor(TexUsage.Attachment, TexUsage.Sampled))
         stagedDesc = RenderPassDesc.Create("Terrain.staged")
         stagedDesc:color(0, staged:view(), LoadOp.Load, 0, 0, 0, 0)
+        -- And the water over their ground.
+        stagedWater = Tex2D.CreateDesc(Renderer, STAGED_PER_ROW * STAGED, rows * STAGED, TexFormat.R16F, 1,
+            bit.bor(TexUsage.Attachment, TexUsage.Sampled))
+        stagedDesc:color(1, stagedWater:view(), LoadOp.Load, 0, 0, 0, 0)
         finished = Tex2D.CreateDesc(Renderer, STAGED_PER_ROW * TILE, rows * TILE, TexFormat.RGBA32F, 1,
             bit.bor(TexUsage.Attachment, TexUsage.Sampled))
         finishedDesc = RenderPassDesc.Create("Terrain.sky")
@@ -248,35 +254,6 @@ end
 local grassAtlas, grassDesc
 local grassOwner, grassUsed, grassTick = {}, {}, 0
 local grassMeshes = {}
-
--- The ground's noise volume (fragment/gen/ground_noise; include/planet_ground): texels and lattice cells a
--- side, and its noise's salt.
-local GROUND_NOISE_SIZE, GROUND_NOISE_CELLS, GROUND_NOISE_SALT = 64, 16, 1200
-local groundNoiseTex
-
---- The ground's tiling noise volume, baked on first use (a slice a pass; small enough for one frame).
----@return Tex3D
-local function groundNoise()
-    if groundNoiseTex then return groundNoiseTex end
-    local size = GROUND_NOISE_SIZE
-    local tex = Tex3D.Create(size, size, size, TexFormat.RGBA16F, { mips = true })
-    local shader = Cache.Shader('fullscreen_ndc', 'gen/ground_noise')
-    local pipeline = Pipelines.get(shader, { vertex = VertexLayout.Fullscreen })
-    local Params = shader:blockType('Params')
-    for z = 0, size - 1 do
-        local desc = RenderPassDesc.Create("Terrain.groundNoise")
-        desc:color(0, tex:layerView(z), LoadOp.Clear, 0, 0, 0, 0)
-        local pass = Renderer:beginPass(desc)
-        pass:setPipeline(pipeline)
-        local p = pass:alloc(Params)
-        p.slice, p.size, p.cells, p.salt = z, size, GROUND_NOISE_CELLS, GROUND_NOISE_SALT
-        pass:drawFullscreen()
-        pass:finish()
-    end
-    tex:genMipmap()
-    groundNoiseTex = tex
-    return tex
-end
 
 local function grassAtlasTex()
     if not grassAtlas then
@@ -572,6 +549,7 @@ end
 ---their tiles of the terrain atlas (after this frame's tiles are made).
 function PlanetTerrain:makeGrass()
     local q = self.grassQueue
+    self.stats.grass = math.min(GRASS_PER_FRAME, q.n)
     if q.n == 0 or not atlas then return end
     local tex = grassAtlasTex()
     local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_scatter')
@@ -581,14 +559,13 @@ function PlanetTerrain:makeGrass()
     local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
     local pass = Renderer:beginPass(grassDesc)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
-    pass:setInput(0, groundNoise():view(), Samplers.LinearMipRepeat)
+    pass:setInput(0, GroundNoise.volume():view(), Samplers.LinearMipRepeat)
     pass:setInput(1, atlas:view(), Samplers.Point)
     -- Its climate, as its material has it (`PlanetMaterials.climate`), else none yet.
     local climate = self:groundClimate()
     local mp = self.material and self.material:params()
     pass:setInput(2, (climate or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
-    local made = 0
-    for k = 1, math.min(GRASS_PER_FRAME, q.n) do
+    for k = 1, self.stats.grass do
         local d = q[k]
         local slot = claimGrassSlot(d.tile)
         if not slot then break end
@@ -608,14 +585,12 @@ function PlanetTerrain:makeGrass()
         p.climateRelief, p.season = mp and mp.climateRelief or 0, mp and mp.season or 0
         p.dunes, p.earthRadii = look.dunes or 0, look.earthRadii or 1
         pass:drawFullscreen()
-        made = made + 1
     end
     pass:clearInput(0)
     pass:clearInput(1)
     pass:clearInput(2)
     pass:finish()
     q.n = 0
-    self.stats.grass = made
 end
 
 ---Places the rocks the patches drawn near the eye still lack (`TerrainRocks`), after this frame's tiles are made.
@@ -637,11 +612,28 @@ function PlanetTerrain:queueTile(face, level, ix, iy, dist)
     return key
 end
 
----A made tile's texels, read now (tests, tools): for each of its `size` x `size` texels (the patch's grid
----with its border, row by row), the ground's altitude (planet radii above the sphere) and how far it moves
----for the parent's footprint, and the unit direction of its vertex; nil if it is not made.
+-- A texel's second value as include/terrain_grid's `terrainPack` holds it: its bits, and its morph's float.
+local packed = ffi.new("union { float f; uint32_t u; }")
+
+---The morph (planet radii) and the water over a vertex (metres; below 0 how far the ground stands over it) in the
+---second value of its texel.
+---@param value number
+---@return number morph, number waterM
+local function unpackTexel(value)
+    packed.f = value
+    local bits = packed.u
+    local size = 0.05 * (2 ^ (bit.band(bit.rshift(bits, 5), 1023) * 0.0182) - 1)
+    local wet = bit.band(bits, 0x8000) ~= 0
+    packed.u = bit.band(bits, 0xffff0000)
+    return packed.f, wet and size or -size
+end
+
+---A made tile's texels, read now (tests, tools), row by row with its border: the ground's altitude (planet radii above
+---the sphere), how far it moves for the parent's footprint, the lake or river over it (metres deep; below 0 how far the
+---ground stands over one) and the unit direction of its vertex; nil if it is not made.
 ---@param key number
----@return { size: integer, border: integer, altitude: number[], morph: number[], dirs: number[][] }|nil
+---@return { size: integer, border: integer, altitude: number[], morph: number[], water: number[],
+---dirs: number[][] }|nil
 function PlanetTerrain:readTile(key)
     local tile = self.tiles[key]
     if not tile or not atlas then return nil end
@@ -650,12 +642,13 @@ function PlanetTerrain:readTile(key)
     local bytes = Renderer:readSync(atlas:view(), tx, ty, TILE, TILE, TexFormat.RG32F)
     if bytes:isEmpty() then return nil end
     bytes:rewind()
-    local out = { size = TILE, border = BORDER, altitude = {}, morph = {}, dirs = {} }
+    local out = { size = TILE, border = BORDER, altitude = {}, morph = {}, water = {}, dirs = {} }
     local size = 2 / 2 ^ level
     for j = 0, TILE - 1 do
         for i = 0, TILE - 1 do
             local k = j * TILE + i + 1
-            out.altitude[k], out.morph[k] = bytes:readF32(), bytes:readF32()
+            out.altitude[k] = bytes:readF32()
+            out.morph[k], out.water[k] = unpackTexel(bytes:readF32())
             local x = -1 + ix * size + (i - BORDER) * size / N
             local y = -1 + iy * size + (j - BORDER) * size / N
             out.dirs[k] = { faceDir(FACES[face], x, y) }
@@ -725,7 +718,7 @@ function PlanetTerrain:generate()
         p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
         p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
         p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
-        p.carve = carve
+        p.lava, p.carve = look.lava or 0, carve
         pass:drawFullscreen()
         self.tiles[q.key] = { slot = slot, used = self.frame, face = q.face, level = q.level, ix = q.ix, iy = q.iy }
         if q.level == self.colliderLevel and not self.colliders[q.key] then reads[#reads + 1] = q.key end
@@ -787,7 +780,8 @@ function PlanetTerrain:finishTiles(made, stage)
         local spass = Renderer:beginPass(finishedDesc)
         spass:setPipeline(Pipelines.get(skyShader, { vertex = VertexLayout.Fullscreen }))
         spass:setInput(0, stage:view(), Samplers.Point)
-        spass:setInput(1, carry:view(), Samplers.Point)
+        spass:setInput(1, stagedWater:view(), Samplers.Point)
+        spass:setInput(2, carry:view(), Samplers.Point)
         for i = k, last do
             local q = queue[i]
             local fx, fy = (i - 1) % STAGED_PER_ROW * TILE, math.floor((i - 1) / STAGED_PER_ROW) * TILE
@@ -810,6 +804,7 @@ function PlanetTerrain:finishTiles(made, stage)
         end
         spass:clearInput(0)
         spass:clearInput(1)
+        spass:clearInput(2)
         spass:finish()
         local cpass = Renderer:beginPass(copyDesc)
         cpass:setPipeline(Pipelines.get(copyShader, { vertex = VertexLayout.Fullscreen }))
@@ -970,7 +965,7 @@ end
 
 function PlanetTerrain:prepareDraw()
     self.shadowMap = shadowInputs()
-    groundNoise()
+    GroundNoise.volume()
     TerrainRocks.atlas()
 end
 
@@ -1017,8 +1012,9 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:setMaterial(self.material.handle)
     pass:setInput(0, atlas:view(), Samplers.Point)
     self:bindShadow(pass, 1)
-    pass:setInput(3, groundNoise():view(), Samplers.LinearMipRepeat)
-    pass:setInput(4, TerrainRocks.atlas():view(), Samplers.Point)
+    pass:setInput(3, GroundNoise.volume():view(), Samplers.LinearMipRepeat)
+    pass:setInput(4, (PlanetChannelMap.of(self.look)):view(), Samplers.Point)
+    pass:setInput(5, TerrainRocks.atlas():view(), Samplers.Point)
     for k = 1, drawn.n do
         local b = pass:alloc(DrawBlock)
         fillPatch(b, drawn[k], f)
@@ -1029,6 +1025,7 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:clearInput(0)
     pass:clearInput(3)
     pass:clearInput(4)
+    pass:clearInput(5)
     self:drawGrass(pass, f, it)
     pass:clearInput(1)
     pass:clearInput(2)
@@ -1087,6 +1084,7 @@ function PlanetTerrain:drawGrass(pass, f, it)
             u[19] = (d.firstX * 3.1e5 + d.firstY * 1.7e5 + d.face * 13) % 97
             u[20] = worldMetre
             u[21], u[22], u[23] = (d.dx * radiusM) % 4096, (d.dy * radiusM) % 4096, (d.dz * radiusM) % 4096
+            u[25] = radiusM
             pass:drawMesh(grassMesh(step))
         end
     end

@@ -3,6 +3,8 @@
 #include color
 #include noise
 #include scattering2
+#include planet_height
+#include planet_climate
 #include draw_block
 #include space_fog
 #include fog
@@ -17,7 +19,77 @@ layout(std140) uniform MaterialParams {
   float atmoScale;  // atmosphere radius / planet radius
   float haze;       // dust and droplets (Mie)
   float air;        // how thick it is (0: none)
+  float clouds;     // its clouds, and what else its weather needs (include/planet_weather)
+  vec3 dustColor;   // the dust its storms raise
+  float ocean;
+  vec3 weatherOften;
+  float hasClimate;
+  float season;
+  float seed;
+  float radiusM;    // its radius (metres), 0 without weather close up
+  float reliefM;    // metres of height per unit of its surface map's
+  vec4 weatherTurn;
+  float eyeGroundM; // the terrain's height under the eye (metres over its sea)
 };
+uniform samplerCube surface;
+uniform samplerCube climate;
+uniform sampler3D cloudNoise;
+uniform sampler2D cloudScreen;  // its clouds near the eye, marched this frame (light/clouds)
+
+#include planet_weather
+#include cloud_screen
+
+// Albedo to the light the planet's pixels are drawn at (include/planet_material's `kExposure`).
+const float kSkyExposure = 1.5;
+
+// The clouds before the sky at this pixel: rgb their light, a what they let through.
+vec4 cloudsHere() {
+  ivec2 size = textureSize(cloudScreen, 0);
+  vec2 at = (gl_FragCoord.xy - ubo_viewport.xy) / ubo_viewport.zw * vec2(size) - 0.5;
+  ivec2 first = ivec2(floor(at));
+  vec2 f = at - vec2(first);
+  vec4 sum = vec4(0.0);
+  float all = 0.0;
+  for (int k = 0; k < 4; ++k) {
+    ivec2 o = ivec2(k & 1, k >> 1);
+    vec4 texel = texelFetch(cloudScreen, clamp(first + o, ivec2(0), size - 1), 0);
+    float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) + 1e-3;
+    w *= cloudOpen(texel) ? 1.0 : 1e-3;
+    sum += w * cloudTexel(texel);
+    all += w;
+  }
+  return sum / all;
+}
+
+// The clouds and the haze under them over the sky `c` (rgb its light, a how much of what lies beyond it hides).
+vec4 weatherOver(vec4 c, vec3 V, vec3 ro) {
+  mat3 toLocal = transpose(mat3(mWorldIT));
+  float r = length(ro) / rPlanet;
+  float eyeAltM = (r - 1.0) * radiusM;
+  float near = cloudsStand(eyeAltM);
+  if (near <= 0.0) return c;
+  vec3 up = normalize(toLocal * ro);
+  vec3 rd = normalize(toLocal * V), Lp = normalize(toLocal * starDir);
+  // The weather at the eye, and where the ray comes nearest the ground: at the horizon the ground's own there.
+  Weather w = weatherAt(up, max((textureLod(surface, up, 0.0).x - 0.5) * reliefM, 0.0), dot(up, Lp));
+  float rise = dot(rd, up);
+  float wayM = max(-rise, 0.0) * r * radiusM;
+  vec3 low = normalize(up * r + rd * max(-rise * r, 0.0));
+  float landM = max((textureLod(surface, low, 0.0).x - 0.5) * reliefM, 0.0);
+  Weather there = w;
+  if (rise < 0.0) there = weatherAt(low, landM, dot(low, Lp));
+  vec4 clouded = cloudsHere();
+  vec3 light = c.rgb * clouded.a + clouded.rgb;
+  float trans = (1.0 - c.a) * clouded.a;
+  vec3 star = kSkyExposure * (ubo_starLight.xyz / 1.5);
+  vec3 beamEye, skyEye;
+  hazeLights(up * r, Lp, star, sunThroughAir(ro, starDir, rPlanet, rAtmo, sky, haze, air), beamEye, skyEye);
+  float lowM = eyeAltM - (rise < 0.0 ? r * radiusM * rise * rise / (1.0 + sqrt(max(1.0 - rise * rise, 0.0))) : 0.0);
+  vec3 depth = hazeSky(w, there, eyeAboveM(up * r, radiusM), rise, lowM - hazeGroundM(landM, wayM), wayM, radiusM);
+  vec4 airborne = weatherHaze(depth, beamEye, skyEye, dustColor, dot(rd, Lp));
+  airborne = mix(vec4(0.0, 0.0, 0.0, 1.0), airborne, near);
+  return vec4(light * airborne.a + airborne.rgb, 1.0 - trans * airborne.a);
+}
 
 void main() {
   // One layer of the shell: its outside seen from outside, its inside from
@@ -46,10 +118,12 @@ void main() {
   } else {
     // From within, the space fog lies beyond the air as well: its light shows only through what the sky lets
     // through, as the stars' does.
+    vec4 over = vec4(atmo.xyz, a);
+    if (radiusM > 0.0) over = weatherOver(over, V, ro);
     vec4 fog = fogTo(pos);
-    float through = 1.0 - a;
+    float through = 1.0 - over.a;
     float cover = 1.0 - through * fog.a;
-    c = vec4((atmo.xyz + fog.rgb * through) / max(cover, 1e-4), cover);
+    c = vec4((over.rgb + fog.rgb * through) / max(cover, 1e-4), cover);
   }
   // Drawn after the composite fogs the planet: from outside through the same fog at its own depth (the
   // haze with the star's glow in it, the clouds, the storms).

@@ -29,14 +29,16 @@ local EntityPosition = require('Shared.Helpers.EntityPosition')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
 local LawSystem = require('Modules.Factions.Systems.LawSystem')
+local SelfDefence = require('Modules.Factions.Systems.SelfDefenceSystem')
 local LawLedger = require('Shared.Law.LawLedger')
 local Game = require('States.App.LTheoryRedux')
 
 local PoliceResponseTest = Subclass("PoliceResponseTest", Game)
 
 local STEP_S = 120
--- Seconds the patrol has to engage the wanted player, and to let them go once they paid.
-local ENGAGE_S, RELEASE_S = 40, 20
+-- Seconds the patrol has to engage the wanted player, and to let them go once they paid: it came to the
+-- hauler's help, and that fight lasts `calmS` after the player's last hit, paid or not.
+local ENGAGE_S, RELEASE_S = 40, SelfDefence.calmS + 20
 -- Seconds the patrol is watched leaving a player who has done nothing.
 local CALM_S = 10
 

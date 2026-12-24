@@ -142,6 +142,7 @@ function AsteroidPockets.hazeBlobs(eye, list, max, maxDistance)
             radii = Vec3f(r, r, r),
             density = cfg.haze,
             color = Vec3f(cfg.hazeColor[1], cfg.hazeColor[2], cfg.hazeColor[3]),
+            dust = true,
             dist = o.dist,
         }
     end

@@ -32,6 +32,11 @@ function TextData:isMultiline() end
 ---@param multiline boolean
 function TextData:setMultiline(multiline) end
 
+-- Sets the most characters the user can type or paste the text up to (0 for no limit): what
+-- goes past it is left out. A text that is longer already can only be made shorter.
+---@param maxLength integer
+function TextData:setMaxLength(maxLength) end
+
 -- Set style of the text section beginning at 'start_pos' position and up to 'end_pos'.
 ---@param startPos integer
 ---@param endPos integer

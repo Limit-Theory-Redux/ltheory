@@ -70,15 +70,18 @@ local PointLightSystem = Class("PointLightSystem", function() end)
 ---@param color table|nil Vec3f or r, g, b
 ---@param radius number
 ---@param intensity number
+---@param limited boolean|nil whether it lights a surface up to a limit (`PointLightComponent:setLimited`)
+---@param dim number|nil how much of its light is left (`PointLightComponent:setDim`; default 1)
 ---@param sourceIndex integer|nil
 ---@param sourceCount integer|nil
-local function appendValues(lights, id, position, color, radius, intensity, sourceIndex, sourceCount)
+local function appendValues(lights, id, position, color, radius, intensity, limited, dim, sourceIndex, sourceCount)
     if not position then
         return
     end
     radius = math.max(0, radius)
     if radius <= 0 then radius = UNBOUNDED_REACH end
-    intensity = math.max(0, intensity)
+    dim = dim or 1
+    intensity = math.max(0, intensity) * dim
     local red, green, blue = colorOf(color)
     if not red or intensity <= 0 then
         return
@@ -97,6 +100,8 @@ local function appendValues(lights, id, position, color, radius, intensity, sour
     record.color.x, record.color.y, record.color.z = red, green, blue
     record.radius = radius
     record.intensity = intensity
+    -- 0 without a limit, else what is left of it
+    record.limited = limited and dim or 0
     lights[index] = record
 end
 
@@ -113,7 +118,7 @@ local function appendLight(lights, entity, component, position, source, sourceIn
     end
     appendValues(lights, entity.id, position, (source and source.color) or component:getColor(),
         (source and source.radius) or component:getRadius(), (source and source.intensity) or component:getIntensity(),
-        sourceIndex, sourceCount)
+        component:isLimited(), component:getDim(), sourceIndex, sourceCount)
 end
 
 ---@param dt number
@@ -128,14 +133,21 @@ function PointLightSystem:advance(dt)
             effect.remaining = effect.remaining - dt
             local pointLight = entity:get(Rendering.PointLight)
             if pointLight then
-                effect.baseIntensity = effect.baseIntensity
-                    or pointLight:getIntensity()
+                effect.baseDim = effect.baseDim or pointLight:getDim()
                 local fade = 1
-                if effect.fadeOutDuration > 0 then
+                if effect.lightS then
+                    fade = math.max(0, 1 - (effect.duration - effect.remaining) / math.max(effect.lightS, 1e-3))
+                elseif effect.fadeOutDuration > 0 then
                     fade = math.min(1, math.max(0,
                         effect.remaining / effect.fadeOutDuration))
                 end
-                pointLight:setIntensity(effect.baseIntensity * fade)
+                pointLight:setDim(effect.baseDim * fade)
+            end
+            local v = effect.velocity
+            local transform = v and entity:get(Physics.Transform)
+            if transform then
+                local pos = transform:getPos()
+                transform:setPos(Position(pos.x + v.x * dt, pos.y + v.y * dt, pos.z + v.z * dt))
             end
             if effect.remaining <= 0 then
                 table.insert(expired, entity)

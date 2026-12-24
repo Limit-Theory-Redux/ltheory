@@ -7,36 +7,57 @@ local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 local GenerationContext   = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local RuleEvaluator       = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local Rules               = require("Config.Gen.Rulesets.Shared.NebulaClouds")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local OrbitMath           = require("Shared.Helpers.OrbitMath")
 local EntityPosition      = require("Shared.Helpers.EntityPosition")
+local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 
---- NebulaCloudSystem — local dust clouds (NebulaCloudComponent): generates them at the Lagrange
---- points L4 and L5 of a star system's planets, by each planet's seed and the rules in
---- `Config/Gen/Rulesets/Shared/NebulaClouds`, and gives the renderer the blobs nearest the eye each
---- frame for the space fog's froxel grid. A cloud orbits its planet's parent on the planet's orbit,
---- 60 degrees ahead of the planet or behind it, and stays clear of every planet and moon.
+--- NebulaCloudSystem — local dust clouds (NebulaCloudComponent): generates them where dust stays or is
+--- made in a star system, by the seeds of its planets and belts and the rules in
+--- `Config/Gen/Rulesets/Shared/NebulaClouds`: at a planet's Lagrange points L4 and L5, some way behind
+--- a small planet on its orbit, and in a star's belts where asteroids have met. A planet's clouds go
+--- round with it and stay clear of every planet and moon. Gives the renderer the clouds round the eye
+--- each frame, for the space fog.
 ---@class NebulaCloudSystem
 local NebulaCloudSystem = {
-    clouds   = {}, -- [cloud entity id] = { entity, planetId, world }
-    blobList = {}, -- reused per frame: the blobs handed to the renderer
+    clouds = {}, -- [cloud entity id] = { entity, planetId, kind, angle, world }
+    near   = {}, -- reused per frame: the clouds handed to the renderer
 }
 
----A blob as the renderer takes it: camera-relative centre, radii, signed
----density and colours (see RenderCoreSystem:setNebulaBlobs).
----@class NebulaRenderBlob
+---A dust cloud as the renderer takes it (RenderCoreSystem:setDustClouds): its shape, where its middle
+---is from the eye, its axes in the world (x along its orbit, y across the orbit's plane, z toward the
+---body it orbits) and the way to the star from there.
+---@class DustCloudNear
+---@field shape DustCloudShape
 ---@field x number
 ---@field y number
 ---@field z number
----@field radii Vec3f
----@field density number absolute (the cloud's density times the blob's); < 0 carves
----@field color Vec3f the gas's deep glow
----@field glow Vec3f its hot glow
----@field dist number from the eye to its surface, for keeping the nearest
-
-local function lerp(range, t) return range[1] + (range[2] - range[1]) * t end
+---@field xAxis Vec3f
+---@field yAxis Vec3f
+---@field zAxis Vec3f
+---@field sun Vec3f
+---@field dist number from the eye to its middle
+---@field fade number 1, down to 0 where it is as far as clouds are drawn
 
 -- A trojan point's angle along its planet's orbit (L4 leads the planet, L5 trails it).
 local POINT_ANGLE = { L4 = math.pi / 3, L5 = -math.pi / 3 }
+
+---@param entity Entity
+---@return Entity|nil
+local function parentOf(entity)
+    local parentCmp = entity:get(CoreComponents.Parent)
+    return parentCmp and parentCmp:getParent() or nil
+end
+
+--- Whether a field of rocks is a star's belt, not the rocks of a planet's ring. A ring's are ground too
+--- fine, and lie too near their planet, for a trail to last in them.
+---@param belt Entity
+---@return boolean
+local function isStarBelt(belt)
+    local parent = parentOf(belt)
+    return belt:get(CelestialComponents.AsteroidBelt) ~= nil
+        and not (parent and parent:get(CelestialComponents.AsteroidRing))
+end
 
 --- Forgets the clouds' records, and with them the physics world they were made in. Their
 --- entities go with their scene.
@@ -44,9 +65,8 @@ function NebulaCloudSystem:clear()
     self.clouds = {}
 end
 
---- Generate the clouds of every planet in the registry that has none yet (the
---- star system's planets after SolarSystemVisualizer materialized them), each
---- by its planet's seed.
+--- Generate the clouds of every planet and belt in the registry that has none yet (a star system's
+--- after SolarSystemVisualizer materialized them), each by its planet's or belt's seed.
 ---@param physicsWorld Physics the scene's (a new scene brings a new one)
 function NebulaCloudSystem:populate(physicsWorld)
     -- Clouds of a scene torn down since are gone: the registry reuses ids, so a
@@ -70,16 +90,27 @@ function NebulaCloudSystem:populate(physicsWorld)
                     -- Both points draw, whichever hold a cloud, so a cloud's look does not depend on the other's
                     local cloudRng = RNG.Create(rng:get64())
                     if points == "both" or points == point then
-                        local cloud = self:_makeTrojan(planet, transform, point, cloudRng, context, bodies,
-                            physicsWorld)
-                        if cloud then
-                            Log.Debug("NebulaCloudSystem: a cloud of %d blobs, radius %.0f, at %s's %s",
-                                #cloud:get(CelestialComponents.NebulaCloud):getBlobs(),
-                                cloud:get(CelestialComponents.NebulaCloud):getBoundingRadius(), tostring(planet), point)
-                        end
+                        local size = RuleEvaluator.evaluateOr(cloudRng, Rules.size, context, "nebulaClouds.size", 20)
+                        local stretch = RuleEvaluator.evaluateOr(cloudRng, Rules.stretch, context,
+                            "nebulaClouds.stretch", 2)
+                        local trail = RuleEvaluator.evaluateOr(cloudRng, Rules.trail, context, "nebulaClouds.trail", 0)
+                        self:_makeOnOrbit(planet, "trojan", POINT_ANGLE[point], size * transform:getScale(), stretch,
+                            trail, cloudRng, bodies, physicsWorld)
                     end
                 end
             end
+            local wakeRng = RNG.Create(rng:get64())
+            if RuleEvaluator.evaluateOr(wakeRng, Rules.wake, context, "nebulaClouds.wake", false) then
+                local angle = RuleEvaluator.evaluateOr(wakeRng, Rules.wakeAngle, context, "nebulaClouds.wakeAngle", 18)
+                local size = RuleEvaluator.evaluateOr(wakeRng, Rules.wakeSize, context, "nebulaClouds.wakeSize", 16)
+                self:_makeOnOrbit(planet, "wake", -math.rad(angle), size * transform:getScale(), 1, 0, wakeRng, bodies,
+                    physicsWorld)
+            end
+        end
+    end
+    for belt in Registry:view(CelestialComponents.AsteroidBeltData) do
+        if isStarBelt(belt) and not self:_hasCloudOf(belt) then
+            self:_makeCollisions(belt, physicsWorld)
         end
     end
 end
@@ -90,11 +121,11 @@ function NebulaCloudSystem:_isCloud(entity)
     return entity:isValid() and entity:get(CelestialComponents.NebulaCloud) ~= nil
 end
 
----@param planet Entity
+---@param body Entity a planet or a belt
 ---@return boolean
-function NebulaCloudSystem:_hasCloudOf(planet)
+function NebulaCloudSystem:_hasCloudOf(body)
     for _, c in pairs(self.clouds) do
-        if c.planetId == planet.id then return true end
+        if c.planetId == body.id then return true end
     end
     return false
 end
@@ -114,22 +145,14 @@ function NebulaCloudSystem:_bodies()
     return bodies
 end
 
----@param entity Entity
----@return Entity|nil
-local function parentOf(entity)
-    local parentCmp = entity:get(CoreComponents.Parent)
-    return parentCmp and parentCmp:getParent() or nil
-end
-
---- Where a trojan point of `planet` is (relative to the planet's parent), and the orbit that keeps a
---- body there: the planet's own, its phase turned by the point's angle. A planet with no orbit gets
---- its place turned about the parent's vertical axis, and no orbit.
+--- Where a cloud `angle` ahead of `planet` on its orbit is (relative to the planet's parent), and the
+--- orbit that keeps it there: the planet's own, its phase turned by the angle. A planet with no orbit
+--- gets its place turned about the parent's vertical axis, and no orbit.
 ---@param planet Entity
----@param point string "L4" or "L5"
+---@param angle number radians, negative behind it
 ---@return number x, number y, number z, OrbitComponent|nil orbit
 ---@return number tx, number ty, number tz the orbit's direction there
-local function trojanPlace(planet, point)
-    local angle = POINT_ANGLE[point]
+local function placeOnOrbit(planet, angle)
     local orbit = planet:get(SpatialComponents.Orbit)
     local radius = orbit and orbit:getOrbitRadius() or 0
     if radius > 0 then
@@ -152,176 +175,149 @@ local function trojanPlace(planet, point)
     return x, p.y - c.y, z, nil, -z, 0, x
 end
 
---- One trojan cloud of `planet` at `point`: additive blobs drawn out along the orbit there, flattened
---- and stretched at random, and a few carving blobs for lanes and holes, all in one palette (a deep
---- and a hot glow) varied per blob. Shrunk to stay clear of every planet and moon (`clearRadii`), and
---- left out if that would leave too little of it.
----@param planet Entity
----@param transform TransformComponent the planet's
----@param point string "L4" or "L5"
+--- The shape of a cloud of `kind` (Config.gen.nebulaClouds.kinds), its place in the noise drawn.
+---@param kind string
+---@param size number world units
+---@param stretch number of its body along the orbit
+---@param taper number
 ---@param rng RNG
----@param context GenerationContext
----@param bodies { pos: Position, radius: number }[]
----@param physicsWorld Physics the scene's
----@return Entity|nil
-function NebulaCloudSystem:_makeTrojan(planet, transform, point, rng, context, bodies, physicsWorld)
-    local cfg = Config.gen.nebulaClouds
-    local R = transform:getScale()
-    local size = RuleEvaluator.evaluateOr(rng, Rules.size, context, "nebulaClouds.size", 20) * R
-    local stretch = RuleEvaluator.evaluateOr(rng, Rules.stretch, context, "nebulaClouds.stretch", 2)
-    local palette = cfg.palettes[rng:getInt(1, #cfg.palettes)]
+---@param along Vec3f the way it moves along its orbit
+---@param out Vec3f from the body it orbits to it
+---@return DustCloudShape
+local function makeShape(kind, size, stretch, taper, rng, along, out)
+    local cfg = Config.gen.nebulaClouds.kinds[kind]
+    local x = along:normalize()
+    local y = x:cross(out):normalize() -- with z back toward the body, x, y and z are right-handed
+    return {
+        kind = kind, size = size, taper = taper, bow = cfg.bow, shear = cfg.shear, depth = cfg.depth,
+        body = Vec3f(cfg.body[1] * stretch, cfg.body[2], cfg.body[3]),
+        seed = Vec3f(rng:getUniform() * 8, rng:getUniform() * 8, rng:getUniform() * 8),
+        normal = y, along = x,
+    }
+end
 
-    local x, y, z, orbit, tx, ty, tz = trojanPlace(planet, point)
-    local parent = parentOf(planet)
-    local c = parent and EntityPosition.Get(parent) or Position(0, 0, 0)
-    local centre = Position(c.x + x, c.y + y, c.z + z)
-
-    -- The cloud's axes: along the orbit (t), out from the parent (n) and across the orbit's plane (b)
-    local tl = math.sqrt(tx * tx + ty * ty + tz * tz)
-    local t = tl > 0 and Vec3f(tx / tl, ty / tl, tz / tl) or Vec3f(1, 0, 0)
-    local nl = math.sqrt(x * x + y * y + z * z)
-    local n = nl > 0 and Vec3f(x / nl, y / nl, z / nl) or Vec3f(0, 0, 1)
-    local b = Vec3f(t.y * n.z - t.z * n.y, t.z * n.x - t.x * n.z, t.x * n.y - t.y * n.x)
-    local spread = { size * 0.55 * stretch, size * 0.45, size * 0.25 }
-    local function offset(share)
-        local d = rng:getDir3()
-        local u = rng:getUniform() ^ 0.7 * share
-        -- Along the orbit, outward and across its plane
-        local along, out, across = d.x * spread[1] * u, d.y * spread[2] * u, d.z * spread[3] * u
-        return Vec3f(t.x * along + n.x * out + b.x * across, t.y * along + n.y * out + b.y * across,
-            t.z * along + n.z * out + b.z * across)
-    end
-
-    local function radii(scale)
-        local long = size * scale
-        local f1 = lerp(cfg.flatten, rng:getUniform())
-        local f2 = lerp(cfg.flatten, rng:getUniform())
-        -- A pillar: a column a little longer, thin across
-        if rng:getUniform() < (cfg.pillars or 0) then
-            long, f1, f2 = long * 1.3, 0.12 + 0.08 * rng:getUniform(), 0.12 + 0.08 * rng:getUniform()
-        end
-        -- one long axis, two shorter, in a random order
-        local r = { long, long * f1, long * f2 }
-        local i = rng:getInt(1, 3)
-        r[1], r[i] = r[i], r[1]
-        return Vec3f(r[1], r[2], r[3])
-    end
-
-    local blobs = {}
-    for _ = 1, rng:getInt(cfg.blobs[1], cfg.blobs[2]) do
-        local v = 0.85 + 0.3 * rng:getUniform()
-        blobs[#blobs + 1] = {
-            offset  = offset(1.0),
-            radii   = radii(lerp({ 0.35, 0.7 }, rng:getUniform())),
-            density = lerp({ 0.6, 1.0 }, rng:getUniform()),
-            color   = Vec3f(palette.deep[1] * v, palette.deep[2] * v, palette.deep[3] * v),
-            glow    = Vec3f(palette.hot[1] * v, palette.hot[2] * v, palette.hot[3] * v),
-        }
-    end
-    for _ = 1, rng:getInt(cfg.carves[1], cfg.carves[2]) do
-        blobs[#blobs + 1] = {
-            offset  = offset(0.8),
-            radii   = radii(lerp({ 0.2, 0.45 }, rng:getUniform())),
-            density = -lerp({ 0.7, 1.0 }, rng:getUniform()),
-            color   = Vec3f(1, 1, 1),
-            glow    = Vec3f(1, 1, 1),
-        }
-    end
-
-    -- Its reach: the farthest any additive blob goes from its centre
-    local reach = 0
-    for _, bl in ipairs(blobs) do
-        if bl.density > 0 then
-            local o = bl.offset
-            reach = math.max(reach, math.sqrt(o.x * o.x + o.y * o.y + o.z * o.z)
-                + math.max(bl.radii.x, bl.radii.y, bl.radii.z))
-        end
-    end
-    -- Clear of every planet and moon: shrunk to the room left, or none if that is too little
-    local room = math.huge
-    for _, body in ipairs(bodies) do
-        local d = centre:distance(body.pos)
-        room = math.min(room, d - cfg.clearRadii * body.radius)
-    end
-    local scale = reach > 0 and math.min(1, room / reach) or 1
-    if scale < cfg.minScale then return nil end
-    if scale < 1 then
-        for _, bl in ipairs(blobs) do
-            bl.offset = Vec3f(bl.offset.x * scale, bl.offset.y * scale, bl.offset.z * scale)
-            bl.radii = Vec3f(bl.radii.x * scale, bl.radii.y * scale, bl.radii.z * scale)
-        end
-    end
-
-    local cloud = CelestialEntities.NebulaCloud(rng:get31(), blobs, cfg.density)
+--- Puts a cloud of `shape` in the world: a child of `parent`, so it goes with the star system when the
+--- scene is torn down (the universe is destroyed with its children) and, with an `orbit`, round it.
+---@param shape DustCloudShape
+---@param centre Position
+---@param parent Entity
+---@param orbit OrbitComponent|nil
+---@param record table its record in `clouds`
+---@param rng RNG
+---@return Entity
+function NebulaCloudSystem:_add(shape, centre, parent, orbit, record, rng)
+    local cloud = CelestialEntities.NebulaCloud(rng:get31(), shape)
     cloud:get(PhysicsComponents.Transform):setPos(centre)
-    -- On the planet's orbit round the planet's parent: a child of that parent, it goes with the star
-    -- system when the scene is torn down (the universe is destroyed with its children), and the orbits
-    -- move it with the planet
     if orbit then cloud:add(orbit) end
-    Registry:attachEntity(parent or planet, cloud)
-
-    self.clouds[cloud.id] = { entity = cloud, planetId = planet.id, world = physicsWorld }
+    Registry:attachEntity(parent, cloud)
+    record.entity, record.kind = cloud, shape.kind
+    self.clouds[cloud.id] = record
+    Log.Debug("NebulaCloudSystem: a %s cloud, radius %.0f, at %s", shape.kind,
+        cloud:get(CelestialComponents.NebulaCloud):getBoundingRadius(), tostring(centre))
     return cloud
 end
 
---- The blobs of the clouds nearest the eye, camera-relative, at most `max`,
---- nearest first (the fog keeps the nearest when there are too many): the additive
---- blobs nearest by the distance to their surface, then the carving blobs of
---- the clouds those belong to (so a cloud keeps its lanes and holes), within
---- `max` together.
+--- A cloud `angle` ahead of `planet` on its orbit (negative: behind it), drawn out along the orbit.
+--- Shrunk to stay clear of every planet and moon (`clearRadii`), and left out if that would leave too
+--- little of it.
+---@param planet Entity
+---@param kind string "trojan" or "wake"
+---@param angle number radians
+---@param size number world units
+---@param stretch number
+---@param taper number
+---@param rng RNG
+---@param bodies { pos: Position, radius: number }[]
+---@param physicsWorld Physics the scene's
+---@return Entity|nil
+function NebulaCloudSystem:_makeOnOrbit(planet, kind, angle, size, stretch, taper, rng, bodies, physicsWorld)
+    local cfg = Config.gen.nebulaClouds
+    local x, y, z, orbit, tx, ty, tz = placeOnOrbit(planet, angle)
+    local parent = parentOf(planet)
+    local c = parent and EntityPosition.Get(parent) or Position(0, 0, 0)
+    local centre = Position(c.x + x, c.y + y, c.z + z)
+    if tx * tx + ty * ty + tz * tz <= 0 then return nil end
+    local shape = makeShape(kind, size, stretch, taper, rng, Vec3f(tx, ty, tz), Vec3f(x, y, z))
+
+    local reach, room = CelestialComponents.NebulaCloud.reachOf(shape), math.huge
+    for _, body in ipairs(bodies) do
+        room = math.min(room, centre:distance(body.pos) - cfg.clearRadii * body.radius)
+    end
+    local scale = math.min(1, room / reach)
+    if scale < cfg.minScale then return nil end
+    shape.size = shape.size * scale
+    return self:_add(shape, centre, parent or planet, orbit,
+        { planetId = planet.id, angle = angle, world = physicsWorld }, rng)
+end
+
+--- The trails asteroids left where they met in a star's belt: each at a place of its own in the belt's
+--- middle, along it, and thin enough to lie inside it.
+---@param belt Entity
+---@param physicsWorld Physics the scene's
+function NebulaCloudSystem:_makeCollisions(belt, physicsWorld)
+    local cmp = belt:get(CelestialComponents.AsteroidBeltData)
+    local seedCmp = belt:get(CoreComponents.Seed)
+    if cmp:getWidth() <= 0 or not seedCmp then return end
+    local rng = RNG.Create(seedCmp:getSeed() + 0x545241494CULL)
+    local context = GenerationContext()
+    local ox, oy, oz = AsteroidFieldSystem.originOf(belt)
+    local ci, si = math.cos(cmp:getInclination()), math.sin(cmp:getInclination())
+    for _ = 1, RuleEvaluator.evaluateOr(rng, Rules.collisions, context, "nebulaClouds.collisions", 0) do
+        local km = RuleEvaluator.evaluateOr(rng, Rules.collisionSize, context, "nebulaClouds.collisionSize", 5e5)
+        local size = math.min(ScaleConfig:toGameUnits(km * 1000, "starSystem"), 0.25 * cmp:getWidth())
+        local angle = rng:getUniform() * 2 * math.pi
+        local r = cmp:getOrbitRadius() + (rng:getUniform() - 0.5) * 0.4 * cmp:getWidth()
+        -- The belt's plane is turned about +x by its inclination (as its rocks are)
+        local ca, sa = math.cos(angle), math.sin(angle)
+        local out = Vec3f(ca * r, -sa * r * si, sa * r * ci)
+        local shape = makeShape("collision", size, 1, 1, rng, Vec3f(-sa, -ca * si, ca * ci), out)
+        self:_add(shape, Position(ox + out.x, oy + out.y, oz + out.z), parentOf(belt) or belt, nil,
+            { planetId = belt.id, world = physicsWorld }, rng)
+    end
+end
+
+--- A cloud's axes in the world as it is now: its orbit carries it round the body it orbits, and its z
+--- axis keeps pointing there.
+---@param cloud Entity
+---@return Vec3f x, Vec3f y, Vec3f z
+function NebulaCloudSystem.axesOf(cloud)
+    local shape = cloud:get(CelestialComponents.NebulaCloud):getShape()
+    local y, x = shape.normal, shape.along
+    local parent = cloud:get(SpatialComponents.Orbit) and parentOf(cloud)
+    if parent then
+        local inward = EntityPosition.Get(parent):relativeTo(cloud:get(PhysicsComponents.Transform):getPos())
+        local across = y:cross(inward)
+        if across:length() > 0 then x = across:normalize() end
+    end
+    return x, y, x:cross(y)
+end
+
+--- The clouds within `maxReaches` times their own reach of the eye, so each is drawn until it is as
+--- small in the view as any other, fading out over the last quarter of the way.
 ---@param eye Position
----@param max integer
----@param maxDistance number
----@return NebulaRenderBlob[]
-function NebulaCloudSystem:blobsNear(eye, max, maxDistance)
-    local adds, carves = self.addList or {}, self.carveList or {}
-    self.addList, self.carveList = adds, carves
-    local na, nc = 0, 0
+---@param star Position
+---@param maxReaches number
+---@return DustCloudNear[]
+function NebulaCloudSystem:cloudsNear(eye, star, maxReaches)
+    local list, n = self.near, 0
     for cloud in Registry:view(CelestialComponents.NebulaCloud) do
-        local transform = cloud:get(PhysicsComponents.Transform)
+        local pos = cloud:get(PhysicsComponents.Transform):getPos()
         local cmp = cloud:get(CelestialComponents.NebulaCloud)
-        local rel = transform:getPos():relativeTo(eye)
-        if rel:length() - cmp:getBoundingRadius() < maxDistance then
-            for _, b in ipairs(cmp:getBlobs()) do
-                local o
-                if b.density > 0 then
-                    na = na + 1; o = adds[na] or {}; adds[na] = o
-                else
-                    nc = nc + 1; o = carves[nc] or {}; carves[nc] = o
-                end
-                o.cloud = cloud.id
-                o.x, o.y, o.z = rel.x + b.offset.x, rel.y + b.offset.y, rel.z + b.offset.z
-                o.radii, o.color, o.glow = b.radii, b.color, b.glow or b.color
-                o.density = cmp:getDensity() * b.density
-                o.dist = math.sqrt(o.x * o.x + o.y * o.y + o.z * o.z) - math.max(b.radii.x, b.radii.y, b.radii.z)
-            end
+        local rel = pos:relativeTo(eye)
+        local dist = rel:length()
+        local left = 1 - dist / (maxReaches * cmp:getBoundingRadius())
+        if left > 0 then
+            n = n + 1
+            local o = list[n] or {}
+            list[n] = o
+            o.shape, o.x, o.y, o.z, o.dist = cmp:getShape(), rel.x, rel.y, rel.z, dist
+            o.xAxis, o.yAxis, o.zAxis = self.axesOf(cloud)
+            local sun = star:relativeTo(pos)
+            o.sun = sun:length() > 0 and sun:normalize() or Vec3f(0, 1, 0)
+            o.fade = math.min(1, left * 4)
         end
     end
-    for i = #adds, na + 1, -1 do adds[i] = nil end
-    for i = #carves, nc + 1, -1 do carves[i] = nil end
-    local byDist = function(p, q) return p.dist < q.dist end
-    table.sort(adds, byDist)
-    table.sort(carves, byDist)
-
-    -- Additive blobs first, leaving room for the carving blobs of their clouds
-    local list = self.blobList
-    for i = #list, 1, -1 do list[i] = nil end
-    local picked = {}
-    local addBudget = math.max(max - math.min(nc, math.floor(max / 4)), 1)
-    for i = 1, math.min(na, addBudget) do
-        list[#list + 1] = adds[i]
-        picked[adds[i].cloud] = true
-    end
-    for i = 1, nc do
-        if #list >= max then break end
-        if picked[carves[i].cloud] then list[#list + 1] = carves[i] end
-    end
-    -- Room left (few carving blobs): the next additive ones
-    for i = addBudget + 1, na do
-        if #list >= max then break end
-        list[#list + 1] = adds[i]
-    end
-    table.sort(list, byDist)
+    for i = #list, n + 1, -1 do list[i] = nil end
     return list
 end
 

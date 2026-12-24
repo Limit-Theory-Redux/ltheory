@@ -51,15 +51,14 @@ Enums.Weapon = {
         Arc = 3,
     },
     -- How a projectile looks in flight (`ProjectileRenderSystem`, res/shader/fragment/effect/
-    -- projectile_head.glsl and projectile_tail.glsl pick their look by it): the numbers are the
-    -- shaders' style indices.
+    -- shot.glsl picks its look by it): the numbers are the shader's style indices.
     ProjectileStyle = {
         Bolt = 0,     -- a laser bolt: a hot needle with a short sharp streak
         Plasma = 1,   -- a churning plasma glob with a fading wake
-        Slug = 2,     -- a hypervelocity slug: a pin-point and a long ionised trail with rings
+        Slug = 2,     -- a hypervelocity slug: white-hot metal in one long clean line
         Tracer = 3,   -- a kinetic tracer: a flickering ember and a thin streak
         Ion = 4,      -- an ion orb: a crackling sphere with arcs and a faint wake
-        Missile = 5,  -- a missile: a burning motor with a smoke trail
+        Missile = 5,  -- a missile: a burning motor, its gas opening wide, and a trail of dust
         Torpedo = 6,  -- a torpedo: a pulsing warhead, a heavy motor and a broad trail
         Wave = 7,     -- a disruptor wave: a spinning ring with a rippling wake
     },
