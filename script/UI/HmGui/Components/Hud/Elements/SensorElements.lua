@@ -126,8 +126,8 @@ defineViewLayer("edge-glow", "Edge glow", "cues",
     "The screen's edge glowing toward unknown and hostile contacts off screen.",
     "glow", false, { "contact" })
 defineViewLayer("contacts-in-view", "Contacts in view", "markers",
-    "Each contact's icon where it is in your view.",
-    "markers", false, { "contact", "tier", "scan" })
+    "Each contact's icon where it is in your view, and what the nearest ones are.",
+    "markers", true, { "contact", "tier", "scan" })
 defineViewLayer("target-brackets", "Target brackets", "brackets",
     "Brackets round your target with its distance, or an arrow toward it off screen.",
     "brackets", true, { "target", "tier" })

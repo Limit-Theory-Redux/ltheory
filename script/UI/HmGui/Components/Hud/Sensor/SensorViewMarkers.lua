@@ -1,4 +1,5 @@
--- In the view: each contact's icon where it is on the screen, the target in
+-- In the view: each contact's icon where it is on the screen, the nearest ones
+-- with their name in faint words (or their class until identified), the target in
 -- brackets with its distance (and its name once it's identified). Off screen:
 -- the screen's edge glows toward unknown and hostile contacts, a chevron with
 -- its icon points to each classed contact, and a white arrow with its
@@ -12,12 +13,21 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 
 local clamp = Style.clamp
-local contactColor, ghostAlpha, hullIcon = Style.contactColor, Style.ghostAlpha, Style.hullIcon
+local contactColor, ghostAlpha, hullIcon, classOf = Style.contactColor, Style.ghostAlpha, Style.hullIcon, Style.classOf
 
 -- In the view: icons; none once the object itself is this big on screen
 -- (1080p pixels, radius); on screen means this far inside the window's edge
 local MARKER_ICON, MARKER_BLOB, MARKER_MAX_SIZE, ON_SCREEN_MARGIN = 18, 12, 24, 20
 local BRACKET = { half = 30, arm = 10 }
+-- The words under a contact: on the `max` nearest that are classed, none over another's (their own width
+-- with `gap` between, `height`). The first line is `below` its middle, or `under` its own edge once it is
+-- larger, the second `line` further; they fade out as it fills the view (its radius from `fade` to `gone`).
+-- They are faint (`quiet`), and clear, with the second line, only near the middle of the view, where the
+-- pilot looks: full within `look` of it, faint again `lookFade` further out.
+local LABEL = {
+    max = 4, gap = 8, height = 24, below = 21, under = 14, line = 12, size = 10, fade = 160, gone = 240,
+    quiet = 0.4, look = 110, lookFade = 90,
+}
 -- A contact's mark fades in over APPEAR seconds once it gets one (again after a frame without), and its
 -- icon fades out as the object grows on the screen from ICON_FADE_FROM to MARKER_MAX_SIZE, where its
 -- mesh takes over
@@ -194,6 +204,45 @@ local function drawMarker(ctx, m)
         (shown >= 3 and 0.8 or 0.35) * stale, m.icon)
 end
 
+--- What the nearest classed contacts of `marks` are, in a word or two under
+--- them: the name once they're identified, else the class; near the middle of
+--- the view the class under the name too. The words stay when the icon gives
+--- way to the object itself.
+local function drawLabels(ctx, view, marks)
+    local P, pale = ctx.painter, ctx.style.pale
+    table.sort(marks, function(a, b)
+        if a.c.distance ~= b.c.distance then return a.c.distance < b.c.distance end
+        return a.c.index < b.c.index
+    end)
+    local drawn = {}
+    for _, m in ipairs(marks) do
+        if #drawn >= LABEL.max then return end
+        local class, name = classOf(m.o, m.icon), m.shown >= 3 and m.o.name or nil
+        local half = math.max(P.textWidth(class, LABEL.size), name and P.textWidth(name, LABEL.size) or 0) / 2
+        local free, y = true, m.py + math.max(LABEL.below, m.size + LABEL.under)
+        m.wordsY, m.wordsHalf = y, half
+        for _, other in ipairs(drawn) do
+            if math.abs(m.px - other.px) < half + other.wordsHalf + LABEL.gap
+                and math.abs(y - other.wordsY) < LABEL.height then
+                free = false
+                break
+            end
+        end
+        if free then
+            drawn[#drawn + 1] = m
+            local near = clamp((LABEL.gone - m.size) / (LABEL.gone - LABEL.fade), 0, 1)
+            local alpha = m.alpha * near * (m.c.stale and 0.6 or 1)
+            local off = math.sqrt((m.px - view.cx) ^ 2 + (m.py - view.cy) ^ 2)
+            local looked = clamp(1 - (off - LABEL.look) / LABEL.lookFade, 0, 1)
+            P.text(name or class, m.px, y, LABEL.size, pale, (LABEL.quiet + (0.9 - LABEL.quiet) * looked) * alpha,
+                "center")
+            if name and looked > 0 then
+                P.text(class, m.px, y + LABEL.line, LABEL.size, pale, 0.65 * looked * alpha, "center")
+            end
+        end
+    end
+end
+
 --- Toward an unknown or hostile contact off the screen, the edge glows:
 --- yellow softly, red brighter and with a quicker pulse.
 local function glowToward(ctx, view, m)
@@ -230,14 +279,18 @@ local function drawChevron(ctx, view, m)
 end
 
 --- Draws what the layers ask for at one contact's mark; edge marks go on
---- `offScreen`, to be drawn after (over) the glows.
-local function markContact(ctx, view, m, offScreen)
+--- `offScreen`, to be drawn after (over) the glows, and classed ones in the
+--- view on `classed`, for their words.
+local function markContact(ctx, view, m, offScreen, classed)
     local layers = ctx.layers
     if m.onScreen and m.isTarget then
         if layers.brackets then drawBrackets(ctx, m) end
-    elseif m.small then
-        if layers.markers then drawMarker(ctx, m) end
-    elseif not m.onScreen then
+    elseif m.onScreen then
+        if layers.markers then
+            if m.small then drawMarker(ctx, m) end
+            if m.shown >= 2 and m.size < LABEL.gone then classed[#classed + 1] = m end
+        end
+    else
         if layers.edges then offScreen[#offScreen + 1] = m end
         if layers.glow then glowToward(ctx, view, m) end
     end
@@ -245,7 +298,7 @@ end
 
 local SensorViewMarkers = {}
 
---- Draws the layers `ctx.layers` names (`markers`: contacts in the view, `brackets`:
+--- Draws the layers `ctx.layers` names (`markers`: contacts in the view and their words, `brackets`:
 --- the target's brackets, `glow`: the edge glow, `edges`: the edge markers and the
 --- arrow to the target) for `ctx`: the frame's picture, painter, scale, window size
 --- and clock. Placed in window pixels: they follow what they mark. Planets and
@@ -255,11 +308,12 @@ function SensorViewMarkers.render(ctx)
     if not view then return end
     ctx.painter.anchor(0, 0) -- places below are window pixels / s
     ctx.hud.markRender = (ctx.hud.markRender or 0) + 1
-    local offScreen = {}
+    local offScreen, classed = {}, {}
     for _, c in ipairs(ctx.picture.objects) do
         local isTarget = c.object == ctx.targetObject
-        if marked(c, isTarget) then markContact(ctx, view, markOf(ctx, view, c, isTarget), offScreen) end
+        if marked(c, isTarget) then markContact(ctx, view, markOf(ctx, view, c, isTarget), offScreen, classed) end
     end
+    if #classed > 0 then drawLabels(ctx, view, classed) end
     for _, m in ipairs(offScreen) do
         if m.isTarget then
             drawTargetArrow(ctx, view, m)

@@ -39,7 +39,7 @@ local LIMITED = {
     ["missile-warning"] = "always", ["fleet-strip"] = "popup", ["weapon-groups"] = "popup",
     radar = "popup",
     ["target-panel"] = "popup",
-    ["edge-glow"] = "always", ["contacts-in-view"] = "popup", ["target-brackets"] = "always",
+    ["edge-glow"] = "always", ["contacts-in-view"] = "always", ["target-brackets"] = "always",
     ["edge-markers"] = "hidden",
 }
 

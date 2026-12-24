@@ -62,7 +62,7 @@ local PRESETS = {
             ["zone-line"] = "pahhp",
             ["camera-label"] = "aaaaa", ["aim-reticle"] = "aaaaa", capacitor = "phaah", ["weapon-groups"] = "phaah",
             ["heat-warning"] = "ppppp", ["missile-warning"] = "aaaaa", ["fleet-strip"] = "pppap",
-            radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa", ["contacts-in-view"] = "phaah",
+            radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa", ["contacts-in-view"] = "ahaah",
             ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
         },
         rules = {

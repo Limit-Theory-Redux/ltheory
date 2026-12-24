@@ -133,7 +133,7 @@ all on the quick switcher; the first mode is in use.
 | Tilted radar | popup | hidden | always | always | popup |
 | Target panel | popup | hidden | always | always | always |
 | Edge glow | always | always | always | always | always |
-| Contacts in view | popup | hidden | always | always | hidden |
+| Contacts in view | always | hidden | always | always | hidden |
 | Target brackets | always | hidden | always | always | always |
 | Edge markers | hidden | hidden | always | always | hidden |
 
