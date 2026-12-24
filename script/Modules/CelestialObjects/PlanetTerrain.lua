@@ -1159,7 +1159,7 @@ local pipelineState
 ---The terrain's pipeline state: the opaque pass's, drawing both sides (the skirts face either way).
 function PlanetTerrain.pipelineState()
     pipelineState = pipelineState or { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true,
-        depthWrite = true }
+        depthWrite = true, depthFunc = Pipelines.SceneDepthFunc }
     return pipelineState
 end
 

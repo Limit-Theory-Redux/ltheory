@@ -276,5 +276,4 @@ void main() {
   c *= brightness;
   c += (mix(color, vec3(1.0), 0.22) * (gone * 1.7) + color * (held * (0.3 + 1.1 * rim))) * breakBright;
   outColor = vec4(applyFogLight(clamp(c * 0.6, 0.0, 64.0), pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

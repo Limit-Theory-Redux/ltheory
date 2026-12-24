@@ -128,6 +128,11 @@ float starShadow(vec3 p, vec3 N, vec3 L) {
 
 void main () {
   vec4 normalMat = texture(texNormalMat, uv);
+  // The sky and whatever has its own light take none
+  if (normalMat.w == Material_NoShade) {
+    outColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
   float depth = texture(texDepth, uv).x;
   vec3 N = decodeNormal(normalMat.xy);
   float rough = normalMat.z;
@@ -136,27 +141,24 @@ void main () {
   vec3 p = worldOrigin + depth * normalize(worldDir);
   vec3 L = -lightDir;  // direction toward light
 
-  vec3 light = vec3(0.0);
   float vis = lightVisibility(p, L);
   vec3 tintedLight = lightColor * nebulaLightTint(L, surfaceLightTint);
 
-  if (mat != Material_NoShade) {
-    float NdotL = max(0.0, dot(N, L));
-    // The ships', rocks' and stations' shadows (only where the light falls)
-    if (NdotL * vis > 0.0) vis *= starShadow(p, N, L);
-    // The diffuse light, and the star's highlight (a glint on smooth plating, a broad sheen on rough)
-    float spec = materialLane(specular, mat);
-    float glint = 0.0;
-    if (spec > 0.0 && NdotL * vis > 0.0) {
-      glint = spec * ggxSpecular(N, normalize(eye - p), L, clamp(rough, 0.04, 1.0), materialLane(specularF0, mat));
-    }
-    // Planetshine is light from a large part of the sky: occluded like the ambient. The highlight is
-    // in the surface's specular colour (a metal's own, white off paint, rock and ice).
-    vec3 albedo = texture(texAlbedo, uv).xyz;
-    float lit = mat == Material_Diffuse ? roughDiffuse(N, normalize(eye - p), L) : NdotL;
-    light += tintedLight * (albedo * (lit * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth))
-      + specularColor(albedo, mat) * glint * vis);
+  float NdotL = max(0.0, dot(N, L));
+  // The ships', rocks' and stations' shadows (only where the light falls)
+  if (NdotL * vis > 0.0) vis *= starShadow(p, N, L);
+  // The diffuse light, and the star's highlight (a glint on smooth plating, a broad sheen on rough)
+  float spec = materialLane(specular, mat);
+  float glint = 0.0;
+  if (spec > 0.0 && NdotL * vis > 0.0) {
+    glint = spec * ggxSpecular(N, normalize(eye - p), L, clamp(rough, 0.04, 1.0), materialLane(specularF0, mat));
   }
+  // Planetshine is light from a large part of the sky: occluded like the ambient. The highlight is
+  // in the surface's specular colour (a metal's own, white off paint, rock and ice).
+  vec3 albedo = texture(texAlbedo, uv).xyz;
+  float lit = mat == Material_Diffuse ? roughDiffuse(N, normalize(eye - p), L) : NdotL;
+  vec3 light = tintedLight * (albedo * (lit * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth))
+    + specularColor(albedo, mat) * glint * vis);
 
   outColor = vec4(light, 1.0);
 }

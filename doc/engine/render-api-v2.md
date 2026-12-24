@@ -869,7 +869,7 @@ these paths correctly. S11 replaced it (see the S11 notes).
 - `DrawBlock` members are named `mWorld`, `mWorldIT`, `drawScale`, `drawUser[7]` (no `ubo_` prefix: the shaders use
   them directly). Size 256 bytes, binding 8, checked at link like `ViewBlock`
   (`draw_block_matches_the_rust_struct` covers a vertex and a fragment user in the parity test).
-- `include/vertex.glsl` is split: `vertex_base.glsl` (attributes, varyings, `VS_BEGIN/VS_END`, `logDepth`),
+- `include/vertex.glsl` is split: `vertex_base.glsl` (attributes, varyings, `VS_BEGIN/VS_END`),
   `vertex.glsl` (base plus the loose `mWorld`/`mWorldIT`, for the shaders that are not scene materials until S6) and
   `vertex_scene.glsl` (base plus the draw block). `wvp.glsl` and `traveldrive.glsl` use `vertex_scene`.
   `fragment.glsl` no longer declares the loose `mWorldIT`, which no fragment shader read.
@@ -1502,8 +1502,9 @@ ships several times slower than on GL.
 `y = -1`, wgpu's at `y = +1`, while textures are indexed identically. Every vertex shader is wrapped (`main` renamed, then
 `gl_Position.y = -y; z = (z + w) / 2`), so **every render target, the window included, is a GL-convention texture**: row 0 is
 the bottom, uv `v = 0` is the bottom, viewports and scissors need no conversion (rows count from the same origin),
-`gl_FragCoord` and `dFdy` keep their GL meaning, and logarithmic depth works unchanged (`gl_FragDepth` is a `0..1` window
-value in both APIs; the clip-space z remap keeps `z/w = 1` of the far plane at depth 1). The backbuffer is an `RGBA8`
+`gl_FragCoord` and `dFdy` keep their GL meaning, and `gl_FragDepth` is a `0..1` window value in both APIs (the clip-space
+z remap keeps `z/w = 1` of the far plane at depth 1; the scene's reversed depth goes past it, see "Scene depth" in
+[renderer.md](renderer.md)). The backbuffer is an `RGBA8`
 texture with a `Depth32Float` buffer; `SwapBuffers` flips it onto the swapchain with a blit (`textureLoad`, one texel per
 pixel), and `ReadSource::Backbuffer` reads the same rows GL does. The surface uses the linear twin of the
 default sRGB format (the GL default framebuffer is not sRGB). A fragment output that goes to a fixed-point target is clamped

@@ -339,16 +339,29 @@ local function buildStaticTex(asteroidData, list)
     local H = math.max(1, math.ceil(n * 5 / W))
     local bytes = ffi.new('uint8_t[?]', W * H * 16)
     local f = ffi.cast('float*', bytes)
+    local looks = {} -- ore -> its look's number in the texture
     for k = 1, n do
         local a = asteroidData[list[k]]
         local rot, rng = AsteroidSpinSystem.baseRotation(a.rotSeed)
-        local m = Matrix.FromPosRotScale(Vec3f(0, 0, 0), rot, a.scale)
         local sx, sy, sz, rate = AsteroidSpinSystem.spinOf(a.rotSeed, a.scale)
-        local look = a.ore and AsteroidOre.lookOf(a.ore)
+        local lookNumber = 0
+        if a.ore then
+            lookNumber = looks[a.ore]
+            if not lookNumber then
+                local look = AsteroidOre.lookOf(a.ore)
+                lookNumber = look and look.index + 1 or 0
+                looks[a.ore] = lookNumber
+            end
+        end
+        -- The columns Matrix.FromPosRotScale gives, without making a matrix for each of up to 100k rocks
+        local x, y, z, w, s = rot.x, rot.y, rot.z, rot.w, a.scale
         local b = (k - 1) * 20
-        f[b + 0], f[b + 1], f[b + 2], f[b + 3] = m.m[0], m.m[1], m.m[2], AsteroidSpinSystem.ownOf(rng)
-        f[b + 4], f[b + 5], f[b + 6], f[b + 7] = m.m[4], m.m[5], m.m[6], look and look.index + 1 or 0
-        f[b + 8], f[b + 9], f[b + 10], f[b + 11] = m.m[8], m.m[9], m.m[10], a.richness or 0
+        f[b + 0], f[b + 1], f[b + 2], f[b + 3] =
+            (1 - 2 * (y * y + z * z)) * s, 2 * (x * y + w * z) * s, 2 * (x * z - w * y) * s, AsteroidSpinSystem.ownOf(rng)
+        f[b + 4], f[b + 5], f[b + 6], f[b + 7] =
+            2 * (x * y - w * z) * s, (1 - 2 * (x * x + z * z)) * s, 2 * (y * z + w * x) * s, lookNumber
+        f[b + 8], f[b + 9], f[b + 10], f[b + 11] =
+            2 * (x * z + w * y) * s, 2 * (y * z - w * x) * s, (1 - 2 * (x * x + y * y)) * s, a.richness or 0
         f[b + 12], f[b + 13], f[b + 14], f[b + 15] = a.px, a.py, a.pz, a.scale
         f[b + 16], f[b + 17], f[b + 18], f[b + 19] = sx, sy, sz, rate
     end

@@ -21,21 +21,27 @@
 
 local Pipelines = {}
 
+--- The depth test of everything drawn into the scene's depth buffer: nearer is greater
+--- (res/shader/include/scene_depth). A pass that clears that buffer clears it to `SceneDepthClear`.
+Pipelines.SceneDepthFunc = CompareFn.GreaterEqual
+Pipelines.SceneDepthClear = 0
+
 -- The scene states are built on first use: this module is loaded by
 -- `requireAll` before `Config` exists, and the opaque pass reads
 -- `Config.render.renderState.cullFace`.
 local function buildSceneStates()
+    local nearer = Pipelines.SceneDepthFunc
     local opaqueCull = Config.render.renderState.cullFace and CullFace.Back or CullFace.None
 
     --- State of the scene passes, in the order they run. Materials draw with
     --- the table of their blend mode; code with its own shaders picks a pass
     --- table or one of the variants.
     ---@type PipelineState
-    local opaque = { blend = BlendMode.Disabled, cull = opaqueCull, depthTest = true, depthWrite = true }
+    local opaque = { blend = BlendMode.Disabled, cull = opaqueCull, depthTest = true, depthWrite = true, depthFunc = nearer }
     ---@type PipelineState
-    local additive = { blend = BlendMode.Additive, cull = CullFace.None, depthTest = true, depthWrite = false }
+    local additive = { blend = BlendMode.Additive, cull = CullFace.None, depthTest = true, depthWrite = false, depthFunc = nearer }
     ---@type PipelineState
-    local alpha = { blend = BlendMode.Alpha, cull = CullFace.None, depthTest = true, depthWrite = false }
+    local alpha = { blend = BlendMode.Alpha, cull = CullFace.None, depthTest = true, depthWrite = false, depthFunc = nearer }
     return {
         Opaque = opaque,
         Additive = additive,
@@ -43,13 +49,13 @@ local function buildSceneStates()
         --- Alpha pass, for a shader whose color is already multiplied by its coverage (a volume
         --- marched front to back: what it hides of the scene behind is its alpha).
         ---@type PipelineState
-        PreMultAlpha = { blend = BlendMode.PreMultAlpha, cull = CullFace.None, depthTest = true, depthWrite = false },
+        PreMultAlpha = { blend = BlendMode.PreMultAlpha, cull = CullFace.None, depthTest = true, depthWrite = false, depthFunc = nearer },
         --- Opaque pass, but no culling and no depth writes (skyboxes). The box is
         --- drawn through the immediate batcher (`Imm.Box3`).
         ---@type PipelineState
         OpaqueBackdrop = {
             blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = false,
-            vertex = VertexLayout.Imm3D,
+            depthFunc = nearer, vertex = VertexLayout.Imm3D,
         },
         --- The star's shadow casters (RenderCoreSystem:starShadows): depth only, both
         --- faces (thin hull parts and open meshes must block the light too).

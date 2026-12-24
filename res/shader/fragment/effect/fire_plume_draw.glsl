@@ -144,5 +144,5 @@ void main() {
   float where = depth > 0.0 ? depth / max(1.0 - through, 1e-6) : ray.mid;
   outColor = vec4(light, saturate(alpha)) * vFog;
   float view = -(mView * vec4(d * where, 0.0)).z;
-  gl_FragDepth = log2(1.0 + max(view, 0.0)) * (0.5 * Fcoef);
+  gl_FragDepth = sceneDepthAt(view);
 }

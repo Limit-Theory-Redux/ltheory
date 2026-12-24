@@ -59,7 +59,6 @@ void main() {
     pos = eye + mat3(mViewInv) * (near.xyz / near.w);
     vFog = fogTo(eye + nearest).a;
     gl_Position = vec4(ndc, 0.0, 1.0);
-    flogz = 1.0;
     return;
   }
 
@@ -87,7 +86,4 @@ void main() {
   vFog = fogTo(pos).a;
   gl_Position = mProj * (mView * vec4(pos, 1.0));
   VS_INSTANCED_END
-  // The log depth isn't linear, so a quad reaching behind the eye would be clipped well in front of it: the
-  // fragment stage writes the depth, and only what is behind the eye is clipped here.
-  gl_Position.z = 0.0;
 }

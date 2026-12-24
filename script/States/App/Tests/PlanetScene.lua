@@ -564,11 +564,7 @@ function PlanetScene:onRender(data)
                 math.deg(self.orbitAngle), math.deg(self.orbitPitch), self.orbitRadius),
             string.format("Ocean: %.2f | Clouds: %.2f | Ice: %.2f", self.look.ocean, self.look.clouds, self.look.ice),
             string.format("Lua Memory: %.2f KB", mem),
-            -- GC debug info
-            string.format("GC Step Size: %d", GC.debug.stepSize),
-            string.format("GC Last Mem After Cleanup: %.2f KB", GC.debug.lastMem or 0),
-            string.format("GC Emergency: %s", GC.debug.emergencyTriggered and "YES" or "NO"),
-            string.format("GC Spread Frames: %d", GC.debug.spreadFrames)
+            string.format("GC slice: %.1f ms, goal: %.0f KB", self.gcPacer.sliceMs, self.gcPacer.goalKB)
         }
 
         local y = 40

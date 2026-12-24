@@ -266,11 +266,11 @@ return function(MapView)
 
     ---Ends a box drag: the ships in it are picked (with Shift, added to those picked); a box too small
     ---to count is the click it started as.
-    ---@param box { x: number, y: number, x2: number, y2: number, add: boolean }
+    ---@param box { x: number, y: number, x2: number, y2: number, add: boolean, click: boolean|nil } `click`: the click selected a body
     function MapView:endBox(box)
         local moved = math.abs(box.x2 - box.x) + math.abs(box.y2 - box.y)
         if moved < BOX_MIN_PX * MapStyle.scale then
-            if not box.add then PlayerFleet:select({}) end
+            if not box.add and not box.click then PlayerFleet:select({}) end
             return
         end
         local ships = self:shipsInBox(box.x, box.y, box.x2, box.y2)
@@ -428,8 +428,10 @@ return function(MapView)
             local menu = self.menu
             -- A click closes the menu: on one of its rows (or another control) it also does that.
             self.menu = nil
-            if command and not button and not menu and not self.hovered then
-                self.box = { x = px, y = py, x2 = px, y2 = py, add = shift }
+            -- A body that fills the view is no empty space, but a box may start on it.
+            local surface = self.hovered and self.hovered.surface
+            if command and not button and not menu and (not self.hovered or surface) then
+                self.box = { x = px, y = py, x2 = px, y2 = py, add = shift, click = surface }
             end
             if button then
                 button.action()

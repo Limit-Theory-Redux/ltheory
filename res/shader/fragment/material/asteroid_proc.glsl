@@ -52,8 +52,6 @@ void main() {
     s.material = Material_NoShade;
   }
 
-  FRAGMENT_CORRECT_DEPTH;
-
   setAlbedo(s.albedo * ao);
   setAlpha(1.0);
   setDepth();

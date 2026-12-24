@@ -57,5 +57,4 @@ void main() {
   // Nothing at the quad's edge.
   float edge = shape > 1.5 && shape < 2.5 ? 1.0 : smoothstep(1.0, 0.9, length(p));
   outColor = vec4(applyFogLight(c * strength * edge, pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

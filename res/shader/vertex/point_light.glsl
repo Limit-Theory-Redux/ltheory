@@ -37,7 +37,6 @@ void main() {
   normal = vertex_normal;
   instColor = instance_color;
   pos = vec3(0.0);
-  flogz = 1.0;
   worldOrigin = vec3(0.0);
 
   float r = vLight.w;

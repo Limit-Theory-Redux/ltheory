@@ -29,8 +29,6 @@ void main() {
   c *= c;
   // c *= textureLod(envMap, N, 9.0).xyz;
 
-  FRAGMENT_CORRECT_DEPTH;
-
   setAlbedo(c);
   setAlpha(1.0);
   setDepth();

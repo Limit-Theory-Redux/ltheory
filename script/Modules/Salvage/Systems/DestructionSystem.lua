@@ -543,6 +543,9 @@ function DestructionSystem:onPreRender()
             end
             local ready = not dying.pieces or dying.pieces:isDone() or now >= dying.blastAt + PIECES_WAIT_S
             if now >= dying.blastAt and ready then
+                -- Its pieces not cut in time (many hulls dying at once): it stays whole, rather than being cut in
+                -- this frame.
+                if dying.pieces and not dying.pieces:isDone() then dying.breaksUp = false end
                 self:blast(hull, dying, body)
                 done[#done + 1] = id
             end

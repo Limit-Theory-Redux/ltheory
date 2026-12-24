@@ -3,12 +3,9 @@
 #include gamma
 #include color
 
-
 void main() {
   vec3 V = normalize(vertPos);
   vec3 c = texture(envMap, V).xyz;
-
-  gl_FragDepth = 1.0;
 
   setAlbedo(linear(c.xyz));
   setAlpha(1.0);
