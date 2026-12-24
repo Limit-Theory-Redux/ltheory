@@ -27,23 +27,23 @@ void main() {
   vec3 ambientLighting = ambientColor * albedo;
 
   // The nebulae's detail (light/fog_detail) at this pixel: a joint bilateral
-  // upsample over the 4x4 texels round it, each weighted by its distance (a tent
+  // upsample over the 3x3 texels round it, each weighted by its distance (a tent
   // 1.5 texels out: soft enough to hide the texels, close enough to keep the
   // filaments; at 2 they blur) and by how close the depth it was marched to is to this pixel's, so a
   // silhouette takes neither the detail of what lies behind it nor lends its own.
   vec2 fsize = vec2(textureSize(texDetail, 0));
   ivec2 dsize = textureSize(texDepth, 0);
   vec2 fp = uv * fsize - 0.5;
-  ivec2 f0 = ivec2(floor(fp));
+  ivec2 f0 = ivec2(floor(fp + 0.5));
   vec2 ff = fp - vec2(f0);
   float dc = fogDepthOf(depth);
   vec4 detail = vec4(0.0);
   float wsum = 0.0;
-  for (int y = -1; y <= 2; y++) {
-    for (int x = -1; x <= 2; x++) {
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
       ivec2 f = clamp(f0 + ivec2(x, y), ivec2(0), ivec2(fsize) - 1);
       vec2 dxy = vec2(float(x), float(y)) - ff;
-      float ws = max(0.0, 1.0 - abs(dxy.x) / 1.5) * max(0.0, 1.0 - abs(dxy.y) / 1.5);
+      float ws = (1.0 - abs(dxy.x) / 1.5) * (1.0 - abs(dxy.y) / 1.5);
       float dt = fogDepthOf(texelFetch(texDepth, fogDepthPixel((vec2(f) + 0.5) / fsize, dsize), 0).x);
       float wd = 1.0 / (1.0 + 64.0 * abs(dt - dc) / min(dt, dc));
       float w = ws * wd + 1e-6 * ws;
