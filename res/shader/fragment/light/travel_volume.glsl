@@ -478,11 +478,13 @@ vec3 ownBurn(vec3 V) {
   vec4 n = noise4(vec3(round_ * 2.2, along * 0.5 + time * 1.1));
   vec4 m = noise4(vec3(round_ * 7.0 + 0.8 * n.yz, along * 0.9 + time * 2.3));
   vec4 l = noise4(vec3(round_ * 17.0 + 1.5 * m.yz, along * 1.5 + time * 3.6));
-  float tongues = smoothstep(0.42, 0.8, 0.35 * n.x + 0.4 * m.x + 0.25 * l.x);
+  float tongues = smoothstep(0.38, 0.72, 0.35 * n.x + 0.4 * m.x + 0.25 * l.x);
   // However hot it burns, it is about as bright, and never outshines the view.
   vec3 c = airWake(ownAir.w * (0.6 + 0.25 * m.w));
   c *= 0.4 / max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.2);
-  return c * airShown(ownAir.w) * clear * clear * (0.03 + 0.4 * tongues);
+  // Under the drive the ship's own gas shines there too.
+  float share = ownUp.w > 0.0 ? 0.3 : 1.5;
+  return c * airShown(ownAir.w) * clear * clear * (share * (0.03 + 0.5 * tongues));
 }
 
 void main() {

@@ -16,6 +16,7 @@ local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
 local SpeedFeelSystem = require("Modules.Rendering.Systems.SpeedFeelSystem")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local NebulaCloudComponent = require("Modules.CelestialObjects.Components.NebulaCloudComponent")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- How fast the gas's glow on the shield comes and goes as it comes up or fails (1/s).
 local SHIELD_RATE = 5
@@ -24,7 +25,8 @@ local LEFT_FROM, LEFT_TO = 0.8, 4
 
 ---The glowing gas round a ship under its travel drive (Config.render.travelFx.sheath): it gathers while
 ---the drive charges, streams back round the hull under way, and breaks up round the ship at the drop out
----(light/travel_volume.glsl); the air that burns round a ship flying fast through it (AirBurnSystem), drawn with it; and the trails the drives leave (DriveTraceSystem, effect/drive_path.glsl).
+---(light/travel_volume.glsl); the air that burns round a ship flying fast through it (AirBurnSystem), drawn
+---with it; and the trails the drives leave (DriveTraceSystem, effect/drive_path.glsl).
 ---
 ---Per-ship cost: none for ships whose drive is off. The flown ships under way come from
 ---`JumpEvents` (the jump out adds one, the drop out starts its fade); the largest on screen within
@@ -428,6 +430,28 @@ function TravelSheathSystem:pathStretches(eye)
     return found
 end
 
+---The air a trail's ship burns through (AirBurnSystem) as a streak behind it, cooling once the drive let go.
+---@param t DriveTrace
+---@param head number How long the trail is
+---@return number kelvin How hot the air is at the trail's newest end (0: no streak)
+---@return number reach How far the streak goes from there
+local function streakOf(t, head)
+    local cfg = Config.render.airBurn
+    local burn = t.ship and AirBurnSystem.burning[t.shipId]
+    if burn then
+        -- It starts where the ship came into the air.
+        t.streak = t.streak or { from = head }
+        t.streak.kelvin = burn.kelvin
+        t.streak.reach = math.min(head - t.streak.from, ScaleConfig:toGameUnits(burn.speed * cfg.streakS, "starSystem"))
+        return burn.kelvin, t.streak.reach
+    end
+    if t.ship then t.streak = nil end
+    if not t.streak then return 0, 0 end
+    local out = (DriveTraceSystem.time - t.headAt) / cfg.streakOutS
+    if out >= 1 then t.streak = nil return 0, 0 end
+    return t.streak.kelvin * (1 - out), t.streak.reach
+end
+
 ---Draws the drive trails near the eye (DriveTraceSystem), added to the picture at the end of the
 ---alpha pass: one quad for each straight stretch, placed at its point nearest the eye, whose shader
 ---works out the light of its gas along each pixel's ray (effect/drive_path.glsl).
@@ -498,7 +522,9 @@ function TravelSheathSystem:renderPaths()
                 local at = -back + (back + on) * j * 0.5
                 u[20 + j] = dustAt(s.dx + ax * at, s.dy + ay * at, s.dz + az * at)
             end
-            u[23] = 0
+            -- The air it burns, at the trail's newest end, and how far back that glows
+            local kelvin, reach = streakOf(t, p.along + l + toHead)
+            u[23], u[24] = kelvin, reach / r
             pass:drawMesh(pathMesh)
         end
     end

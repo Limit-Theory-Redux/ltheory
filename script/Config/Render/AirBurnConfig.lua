@@ -19,6 +19,10 @@ Config.render.airBurn = {
     followS = 0.25,
     heatS = 1.6,
     coolS = 5.0,
+    -- The streak a ship under its drive leaves glowing in the air, by TravelSheathSystem: how many seconds of its
+    -- way, and in how many it goes out once the drive lets go
+    streakS = 1.2,
+    streakOutS = 0.8,
     -- How often the ships in some planet's air are looked for (seconds)
     lookS = 0.25,
 }
