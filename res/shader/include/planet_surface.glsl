@@ -64,7 +64,6 @@ float aaStep(float edge, float aa, float x) {
   return saturate((x - edge) / max(2.0 * aa, 1e-6) + 0.5);
 }
 
-
 // A pixel's footprint over the terrain's mesh (radians over the planet) where it faces `nWorld`: its size at its
 // distance, the mean (geometric) of its width and its length stretched by a slanting view, so detail fades on
 // the ground as the mesh's own does with distance. Smooth across the mesh's triangles, where a derivative of
@@ -1007,12 +1006,6 @@ void main() {
         vec4 airborne = weatherHaze(depth, beamEye, skyEye, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
         color = airborne.rgb * airNear + color * mix(1.0, airborne.a, airNear);
     }
-
-    // The depth the vertices gave, unless a far body's large triangles need it per pixel: written here, it
-    // would keep the GPU from skipping ground hidden behind nearer ground before shading it.
-#ifndef PLANET_VERTEX_DEPTH
-    FRAGMENT_CORRECT_DEPTH;
-#endif
 
     setAlbedo(color);
     setAlpha(1.0);

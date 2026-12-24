@@ -54,7 +54,6 @@ const float ALONG_MAX = 2.0;
 void main() {
   // The ribbon reaches from beside the eye far out along the path: its depth is worked out here,
   // per pixel, or the corners' depths drawn across it would cut it off.
-  FRAGMENT_CORRECT_DEPTH;
   float s = uv.y * 0.5 + 0.5;
   float age = mix(ageBack, ageOn, s);
   if (age >= 1.0) discard;

@@ -13,7 +13,14 @@
                                      radius x (0 inner edge, 1 outer edge);
                                      dr is the footprint in x (finer octaves
                                      fade to their mean)
+
+   Where its division and gaps lie are random numbers of the seed alone, some
+   forty a call. A shader that looks a ring up many times over has them in its
+   material instead (`PlanetMaterials.ringLayout`, the same numbers): it defines
+   RING_LAYOUT and has `vec4 ringDivision` and `vec4 ringGaps[RING_GAPS]`.
 ----------------------------------------------------------------------------- */
+
+#define RING_GAPS 10
 
 uint ringSeedBits;
 
@@ -44,6 +51,25 @@ float toUnit(uint h) {
 float ringRandom(int index, int channel) {
     return toUnit(ringHash(ringSeedBits ^ ringHash(uint(index * 8 + channel) + 0x9e3779b9u)));
 }
+
+#ifndef RING_LAYOUT
+// The main division: its middle, its half width, how far off its middle its ringlet is (half
+// widths), and where the ring's sharp outer edge is.
+vec4 ringDivisionAt() {
+    return vec4(0.52 + 0.22 * ringRandom(0, 3), 0.012 + 0.014 * ringRandom(0, 4),
+                ringRandom(0, 5) - 0.5, 0.92 + 0.02 * ringRandom(0, 6));
+}
+
+// A narrow gap: its middle, its half width and how empty it is.
+vec4 ringGapAt(int i) {
+    return vec4(0.08 + 0.82 * ringRandom(i + 1, 0), 0.001 + 0.004 * ringRandom(i + 1, 1),
+                0.5 + 0.48 * ringRandom(i + 1, 2), 0.0);
+}
+#define ringDivision ringDivisionAt()
+#define ringGap(i) ringGapAt(i)
+#else
+#define ringGap(i) ringGaps[i]
+#endif
 
 float hash1(int i, uint salt) {
     return toUnit(ringHash(uint(i) ^ salt));
@@ -96,22 +122,18 @@ float opticalDepth(float x, float dr, uint salt, out float fine) {
     tau *= exp(4.5 * (fine - 0.5));
 
     // Main division, with a narrow ringlet inside it.
-    float g0 = 0.52 + 0.22 * ringRandom(0, 3);
-    float gw = 0.012 + 0.014 * ringRandom(0, 4);
-    float division = band(x, g0, gw, aa);
-    tau *= 1.0 - 0.96 * division;
-    tau += 0.3 * band(x, g0 + gw * (ringRandom(0, 5) - 0.5), 0.0012, aa);
+    vec4 division = ringDivision;
+    tau *= 1.0 - 0.96 * band(x, division.x, division.y, aa);
+    tau += 0.3 * band(x, division.x + division.y * division.z, 0.0012, aa);
 
     // Narrow gaps.
-    for (int i = 0; i < 10; i++) {
-        float c = 0.08 + 0.82 * ringRandom(i + 1, 0);
-        float hw = 0.001 + 0.004 * ringRandom(i + 1, 1);
-        float depth = 0.5 + 0.48 * ringRandom(i + 1, 2);
-        tau *= 1.0 - depth * band(x, c, hw, aa);
+    for (int i = 0; i < RING_GAPS; i++) {
+        vec4 gap = ringGap(i);
+        tau *= 1.0 - gap.z * band(x, gap.x, gap.y, aa);
     }
 
     // A sharp outer edge, a gap, a narrow outer ringlet, and a soft inner edge.
-    float edge = 0.92 + 0.02 * ringRandom(0, 6);
+    float edge = division.w;
     tau *= 1.0 - smoothstep(edge - aa, edge + aa, x);
     tau += 0.45 * band(x, edge + 0.035, 0.0035, aa);
     tau *= smoothstep(0.0, 0.05, x) * (1.0 - smoothstep(0.985, 1.0, x));

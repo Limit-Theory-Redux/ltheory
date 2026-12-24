@@ -153,6 +153,32 @@ function ShipGenerator:hull(seed, shipType, config)
     return mesh, material
 end
 
+---Waits for the convex decomposition of a hull's collision shape: a new design's is built on a thread of
+---its own while the frames go on; a design built before has it already. Only in a task.
+---@param mesh Mesh
+---@param generated table|nil
+---@return Mesh shape Its generator's collision shape (a coarser one of the hull), else the hull's
+local function collisionOf(mesh, generated)
+    local shape = generated and generated.collision or mesh
+    if FrameScheduler:inTask() then
+        local job = shape:collisionJob()
+        while not job:poll() do FrameScheduler:nextFrame() end
+    end
+    return shape
+end
+
+---Makes all that a design's first ship would make in its frame, its hull and its collision shape. For a task,
+---ahead of the ships; the design stays made while something holds the mesh.
+---@param seed integer
+---@param shipType ShipType
+---@param config table As `hull` takes it
+---@return Mesh mesh
+function ShipGenerator:prepare(seed, shipType, config)
+    local mesh, generated = hullOf(seed, shipType, config)
+    collisionOf(mesh, generated)
+    return mesh
+end
+
 ---A hull's slots, from its sockets and nozzles at its size, with its loadout's modules in them.
 ---@return SlotsComponent
 local function slotsOf(mesh, generated, config)
@@ -235,14 +261,7 @@ local function build(seed, shipType, config, stats)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
-            -- Its generator's collision shape (a big hull's envelope), else the hull's.
-            local shape = generated and generated.collision or mesh
-            -- A new design's decomposition is built on a thread of its own while the frames go on;
-            -- a design built before has it already.
-            if FrameScheduler:inTask() then
-                local job = shape:collisionJob()
-                while not job:poll() do FrameScheduler:nextFrame() end
-            end
+            local shape = collisionOf(mesh, generated)
             FrameScheduler:checkpoint()
             local rb = RigidBody.CreateConvexDecompositionFromMesh(shape)
             if config.isKinematic then rb:setKinematic(true) end

@@ -157,6 +157,27 @@ uniform sampler2D src;
 
 None of these belong in per-frame rendering except the automatic frame pacing.
 
+## Scene depth
+
+The scene's depth buffer holds the near plane's distance over the distance
+ahead of the eye (`include/scene_depth`): 1 at the near plane, 0 infinitely
+far. That is linear across the screen, so the rasteriser interpolates it, and
+in a 32-bit float it is about as precise next to the ship as at a far planet.
+
+- **Nearer is greater.** Pipelines that draw into it test with
+  `Pipelines.SceneDepthFunc` (the states in `Render/Pipelines` and every
+  material do), and a pass that clears it clears it to
+  `Pipelines.SceneDepthClear`.
+- **A vertex shader** ends with `VS_END`, or calls `sceneDepth` (a surface) or
+  `sceneBackdrop` (infinitely far) itself.
+- **A surface's fragment shader writes no `gl_FragDepth`.** Writing it, or a
+  `discard`, keeps the GPU from throwing hidden surfaces out before they are
+  shaded: every layer of a hull then costs its full shading. Only a volume that
+  finds its own place along the ray writes it, with `sceneDepthAt`.
+- The linear distance the effects read is another buffer (`zBufferL`,
+  `setDepth`). The star's shadow map and the map's own layers keep the usual
+  depth: nearer is smaller, cleared to 1.
+
 ## The star's shadow pass
 
 `RenderCoreSystem:starShadows` runs before the deferred lighting and renders the shadow casters `buildPassLists` collected into the star's shadow map. What casts, and how the map is read, is in [The star's shadow map](../script/star-shadows.md).
@@ -344,6 +365,14 @@ The view block carries what every shader needs for this lighting:
 - the star's light colour (`Renderer:setStarLight`).
 
 Materials drawn after the composite (rings, atmospheres, effects) fog themselves from the grid (see [The space fog](#the-space-fog)). `dsBuffer1` holds the ambient occlusion until the lighting pass has read it, then the god rays; both downsampled buffers belong to bloom after that.
+
+## Render resolution
+
+`GameState.render.superSampleRate` ("Render Resolution" in the settings, kept in user.ini) is the scene's size over the window's on each axis.
+
+- **Above 1** (2 or 4) is supersampling: the scene is drawn larger and brought down before the post filters.
+- **Below 1** (down to `Config.render.general.leastRenderRate`) the scene and its post filters run at that share of the window (`RenderCoreSystem:renderSize`), and `present` scales the finished picture up with `filter/upscale`: a cubic over twelve texels, turned and stretched along the edge that runs there, held within the four nearest texels. The UI is drawn over it at the window's size, so text stays sharp.
+- A hi-res shot is drawn at its own scale of the window, whatever the rate.
 
 ## Auto exposure
 

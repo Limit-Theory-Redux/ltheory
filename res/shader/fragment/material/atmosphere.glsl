@@ -129,5 +129,4 @@ void main() {
   // haze with the star's glow in it, the clouds, the storms).
   if (outside) c.xyz = applyFog(c.xyz, pos);
   outColor = c;
-  FRAGMENT_CORRECT_DEPTH;
 }

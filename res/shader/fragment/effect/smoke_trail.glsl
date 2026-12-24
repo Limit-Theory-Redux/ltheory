@@ -38,5 +38,4 @@ void main() {
 
   vec4 layer = vec4((ember + smoke) * density, saturate(density * 0.45));
   outColor = vec4(layer.rgb * vFog.a + vFog.rgb * layer.a, layer.a);
-  FRAGMENT_CORRECT_DEPTH;
 }

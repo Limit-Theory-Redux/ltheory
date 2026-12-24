@@ -91,7 +91,7 @@ impl Material {
         template.depth = DepthState {
             test: depth_test,
             write: depth_write,
-            compare: CompareFn::LessEqual,
+            compare: CompareFn::GreaterEqual,
         };
         Material {
             shader: shader.clone(),

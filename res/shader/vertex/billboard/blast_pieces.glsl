@@ -62,7 +62,6 @@ void main() {
   if (c0.w < NEAR_W || left <= 0.0) {
     vShine = vec3(0.0);
     pos = now;
-    flogz = 1.0;
     gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
     return;
   }

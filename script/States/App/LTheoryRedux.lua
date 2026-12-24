@@ -125,6 +125,7 @@ local SaveGame = require('Core.Save.SaveGame')
 local SaveArchetypes = require('Core.Save.SaveArchetypes')
 local GameSave = require('States.GameSave')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
+local StartupWindow  = require('Shared.Tools.StartupWindow')
 local UIPageLoadingGame = require('UI.HmGui.Pages.LoadingGame')
 local UIPageJumpTransit = require('UI.HmGui.Pages.JumpTransit')
 
@@ -165,7 +166,7 @@ local function releaseGpuMemory()
         -- a large world in the heap (its rings' rocks), a full collection takes most of a second.
         for _ = 1, 2 do
             for _ = 1, 100000 do
-                local finished = collectgarbage('step', 256)
+                local finished = GC.Step(256)
                 FrameScheduler:checkpoint()
                 if finished then break end
             end
@@ -204,6 +205,9 @@ function LimitTheoryRedux:onInit()
     -- Presentation: borderless fullscreen with VSync off, unless user.ini says
     -- otherwise (exclusive mode forces a mode switch that lowers frame rates).
     UserSettings.useGameDisplayDefaults()
+    -- The window shows once the menu (or the loading screen) is drawn. Soon after, StartupWindow logs
+    -- LTR_LAUNCHER_READY; the launcher waits for that line only if it finds its text in this file.
+    StartupWindow.hold()
     -- Before user.ini: init lists the soundtracks that its menuTheme is matched
     -- against. The tracks get the saved volumes in loadMusic below.
     MusicPlayer:init()

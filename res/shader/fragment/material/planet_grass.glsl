@@ -85,8 +85,6 @@ void main() {
                       transpose(mat3(mWorldIT)) * (eye - mWorld[3].xyz), radiusM, starP,
                       kExposure * (ubo_starLight.xyz / 1.5), beamT, dryColor);
 
-  FRAGMENT_CORRECT_DEPTH;
-
   setAlbedo(color);
   setAlpha(1.0);
   setDepth();
