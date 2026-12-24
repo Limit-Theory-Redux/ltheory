@@ -559,9 +559,10 @@ function PlanetTerrain:makeGrass()
     local look = self.look
     local r = self.r
     local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
+    local noise = GroundNoise.volume()  -- its first use bakes it, in passes of its own
     local pass = Renderer:beginPass(grassDesc)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
-    pass:setInput(0, GroundNoise.volume():view(), Samplers.LinearMipRepeat)
+    pass:setInput(0, noise:view(), Samplers.LinearMipRepeat)
     pass:setInput(1, atlas:view(), Samplers.Point)
     -- Its climate, as its material has it (`PlanetMaterials.climate`), else none yet.
     local climate = self:groundClimate()
