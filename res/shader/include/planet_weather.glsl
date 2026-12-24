@@ -21,7 +21,7 @@
    - Rain, dust and mist: haze of their own depths over the ground, in closed form.
 
    Lengths in metres, directions in the planet's frame. The including shader declares, by these names:
-     samplerCube surface, climate; sampler3D cloudNoise; float clouds, ocean, hasClimate, season, seed;
+     samplerCube surface, climate; sampler3D cloudNoise; float clouds, cloudDepth, ocean, hasClimate, season, seed;
      vec3 weatherOften (how often it rains, blows dust and lies under mist, against the usual: 1);
      vec4 weatherTurn (how far the layers have turned: the first's cosine and sine, the second's);
      float eyeGroundM (the ground's height under the eye, as the terrain is drawn there: `PlanetTerrain`);
@@ -228,10 +228,16 @@ vec4 cloudWinds(vec3 p) {
   return vec4(cross(p, slopes), blows);
 }
 
-// How thick a cloud seen from far over it is (its optical depth), `deep` into it: a thin veil at its edges.
+// How thick a cloud seen from far over it is (its optical depth), `deep` into it: a thin veil at its edges. An Earth's:
+// a world's own are `cloudDepth` as thick.
 float cloudThick(float deep) {
   float in0 = max(deep + 0.07, 0.0);
   return 32.0 * in0 * in0 + 2.0 * in0;
+}
+
+// How much of what lies behind them a world's clouds hide where they are closed (0..1).
+float cloudHides() {
+  return 1.0 - exp(-12.0 * cloudDepth);
 }
 
 struct CloudPaint {
@@ -569,7 +575,7 @@ CloudView cloudsAlong(vec3 ro, vec3 rd, float tMax, float radiusM, float groundM
     float depth = 180.0 * cloudShape(near * tiles, (length(near) - base) * radiusM / kCloudDepthM, cover, lod + 0.5,
                                      true);
     depth += 500.0 * cloudShape(away * tiles, (length(away) - base) * radiusM / kCloudDepthM, cover, lod + 1.0, false);
-    depth *= kCloudDense;
+    depth *= kCloudDense * cloudDepth;
     float lit = 0.5 * forward * exp(-depth) + 0.3 * exp(-0.35 * depth) + 0.17 * exp(-0.1 * depth);
     vec3 source = beam * lit + skyLit * (0.45 + 0.55 * saturate(f));
     // Low in it, what comes down through the cloud overhead: a dark belly under a thick one, bright where it is thin.
@@ -580,11 +586,11 @@ CloudView cloudsAlong(vec3 ro, vec3 rd, float tMax, float radiusM, float groundM
       float short0;
       cloudShape(over * tiles, 0.55, cover, lod, false, short0);
       float tall = 0.6 * (textureLod(cloudNoise, over * tiles * 3.1, lod + 1.63).y - 0.5) - short0;
-      float column = kCloudDepthM * kCloudDense * smoothstep(-0.1, 0.55, tall);
+      float column = kCloudDepthM * kCloudDense * cloudDepth * smoothstep(-0.1, 0.55, tall);
       vec3 down = (0.35 * max(dot(p, sun1), 0.0) * beam + 0.6 * skyLit) / (1.0 + kCloudBack * column);
       source = mix(source, beam * (lit - 0.17 * exp(-0.1 * depth)) + down, low);
     }
-    float pass = exp(-kCloudDense * d * stride * radiusM);
+    float pass = exp(-kCloudDense * cloudDepth * d * stride * radiusM);
     v.light += v.trans * (1.0 - pass) * source;
     seen += v.trans * (1.0 - pass) * at;
     v.trans *= pass;
@@ -613,7 +619,7 @@ float cloudShade(vec3 n, vec3 toStar, float mu, float radiusM, float groundM, fl
   vec3 q = turned(dir * (1.0 + (base + 0.35 * kCloudDepthM) / radiusM), weatherTurn.xy);
   q *= radiusM / kCloudTileM;
   float d = cloudShape(q, 0.35, cloudGroups(q, cover), 2.0, false);
-  return mix(1.0, 0.12, 1.0 - exp(-5.0 * d));
+  return mix(1.0, 0.12, 1.0 - exp(-5.0 * cloudDepth * d));
 }
 
 // The sky's light under cloud: thick cloud passes on about a third of all that falls on it, white and from all over.
@@ -634,14 +640,14 @@ vec2 mistLight(float mist, float mu) {
 float cloudsOverhead(vec3 n) {
   if (clouds <= 0.0) return 0.0;
   float amount = hasClimate > 0.5 ? cloudsUnder(weatherClimate(n, 0.0), clouds) : clouds;
-  return cloudCover(cloudPlace(n), amount);
+  return cloudHides() * cloudCover(cloudPlace(n), amount);
 }
 
 // What the clouds over a point do to its light: x how much of its star's they let through, y the cover over it.
 vec2 cloudsOver(vec3 n, vec3 toStar, float mu, float radiusM, float groundM) {
   if (clouds <= 0.0) return vec2(1.0, 0.0);
   float amount = hasClimate > 0.5 ? cloudsUnder(weatherClimate(n, 0.0), clouds) : clouds;
-  return vec2(cloudShade(n, toStar, mu, radiusM, groundM, amount), cloudCover(cloudPlace(n), amount));
+  return vec2(cloudShade(n, toStar, mu, radiusM, groundM, amount), cloudHides() * cloudCover(cloudPlace(n), amount));
 }
 
 // The sky's light at the sine `mu` of its star's elevation, `star` the star's light over the air and `beamT` what the

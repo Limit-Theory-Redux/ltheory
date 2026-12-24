@@ -30,6 +30,7 @@ layout(std140) uniform MaterialParams {
   float reliefM;    // metres of height per unit of its surface map's
   vec4 weatherTurn;
   float eyeGroundM; // the terrain's height under the eye (metres over its sea)
+  float cloudDepth; // how thick its clouds are against an Earth's
 };
 uniform samplerCube surface;
 uniform samplerCube climate;

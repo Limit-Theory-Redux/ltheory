@@ -538,6 +538,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - From higher than 30 km the clouds are painted on the ground with that structure: denser toward its middle, thin at
     its edges, brighter where it falls off toward the star, and casting their shadow away from it. From orbit they
     hide the ground by their thickness (`cloudThick`): thin ones are veils, and only the thickest are white.
+  - Clouds of water and ice are as thick as the air has vapour for (`PlanetLook.cloudDepth`): an Earth's from 0.8 of its
+    air up, thin veils on a Mars, whose clouds have an optical depth of 0.1 to 0.5. A lava world's are ash, thick in any
+    air.
   - From lower they stand over the ground, crossing over between 30 and 15 km: a layer 1.3 to 3.2 km up, its cover as
     much as the structure's broad part hides from orbit, its shape the same volume's. So one weather is as broken from
     near as from far, and a sky closes only where its clouds are thick; the wettest climates come near full cover, but
@@ -635,6 +638,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
     Haze is also what lights a desert's shaded slopes: clean thin air leaves them near black.
   - The star's light reaches each sample through the air's column toward it in closed form
     (`airColumn`, a Chapman function), not by a march of its own.
+  Light the air has scattered before lights it again (`kAgain`), from all round and through a quarter of the depth the
+  star's beam meets. An Earth's sky gets about a third of its light that way; a thick air's horizon nearly all, so it
+  stays pale under a low star instead of going dark. A desert's dust takes in blue, so its sky is yellow-brown, the
+  darker and bluer the less dust there is (Mars's: Bell et al. 2006).
 
 ## Checking it
 
