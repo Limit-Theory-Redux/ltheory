@@ -270,6 +270,9 @@ local function leafOut(t)
     end
 end
 
+-- The nodes of a spruce's bough.
+local BOUGH = 4
+
 -- A spruce: whorls of boughs round a straight trunk, bent down at its foot and up at its top, sprays along both sides.
 local function growSpruce(t)
     local kind, chance = t.kind, t.chance
@@ -290,16 +293,15 @@ local function growSpruce(t)
             local fall = -0.5 + 1.15 * y + 0.2 * (chance() - 0.5)
             local x, z, yy = 0, 0, y
             local at = trunk[min(steps, floor(y * steps + 0.5))]
-            local pieces = 4
-            for p = 1, pieces do
-                local s = p / pieces
+            for p = 1, BOUGH do
+                local s = p / BOUGH
                 local slope = fall + 0.55 * s * s
                 local dx, dy, dz = unit(cos(a), slope, sin(a))
-                local l = long / pieces
+                local l = long / BOUGH
                 x, yy, z = x + dx * l, yy + dy * l, z + dz * l
                 at = addNode(t, x, yy, z, at)
                 local size = kind.spray * (0.55 + 0.6 * (1 - y)) * (0.85 + 0.3 * chance())
-                if p == pieces then
+                if p == BOUGH then
                     addSpray(t, x, yy, z, dx, dy - 0.1, dz, 0, 1, 0.2 * (chance() - 0.5), size)
                 end
                 -- To both sides, hanging off the bough.
@@ -405,6 +407,8 @@ function TreeGrowth.grow(k, pause)
         thicken(t)
         -- A spruce's trunk tapers evenly to its top.
         for n = 1, 41 do t.r[n] = kind.trunk * (1 - t.py[n]) ^ 0.9 * (1 + 0.8 * math.exp(-70 * t.py[n])) + 0.0008 end
+        -- And each bough to its tip: `BOUGH` nodes, one after another.
+        for n = 42, t.n do t.r[n] = 0.0017 * (1 - 0.85 * ((n - 42) % BOUGH + 1) / BOUGH) end
     elseif kind.fronds then
         growFern(t)
         t.r, t.bears, t.weight = {}, {}, {}

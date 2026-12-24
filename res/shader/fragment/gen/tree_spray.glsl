@@ -46,7 +46,7 @@ void needlesAt(float along, float across, float size, float seed, float tone, fl
   float wood = 0.0028 * (1.0 - 0.5 * clamp(along / size, 0.0, 1.0));
   if (off < wood && along >= 0.0 && along <= size) look = vec4(0.42, 0.0, 1.0, 1.0);
   for (int row = 0; row < 2; ++row) {
-    float lean = row == 0 ? 0.95 : 0.6, gap = row == 0 ? 0.0078 : 0.0062, most = row == 0 ? 0.027 : 0.017;
+    float lean = row == 0 ? 0.95 : 0.6, gap = row == 0 ? 0.0088 : 0.0105, most = row == 0 ? 0.028 : 0.018;
     float first = floor((along - off / tan(lean)) / gap) - 1.0;
     for (int k = 0; k < 4; ++k) {
       float n = first + float(k), id = n + (hand > 0.0 ? 0.0 : 311.0) + 97.0 * float(row) + 61.0 * seed;
@@ -57,8 +57,11 @@ void needlesAt(float along, float across, float size, float seed, float tone, fl
       vec2 d = vec2(along - s, off);
       float u = (d.x * cos(a) + d.y * sin(a)) / len, v = abs(d.x * sin(a) - d.y * cos(a));
       if (u < 0.0 || u > 1.0 || v > thick * (1.0 - 0.55 * u * u)) continue;
-      look = vec4((0.22 + 0.34 * chanceOf(id, 5.0) + 0.22 * u + 0.1 * float(row)) * tone, 1.0, 1.0, 1.0);
-      tilt = vec3(hand * (row == 0 ? 0.75 : 0.35), 0.25, 0.8);
+      // Each faces its own way and has its own shade, palest at its tip; those beneath, and all at the twig, lie in
+      // the others' shade.
+      float shown = (row == 0 ? 0.55 : 0.8) + 0.2 * u;
+      look = vec4((0.08 + 0.55 * chanceOf(id, 5.0) + 0.25 * u) * (row == 0 ? 0.8 : 1.15) * tone, 1.0, shown, 1.0);
+      tilt = vec3(0.3 * hand + 1.5 * (chanceOf(id, 6.0) - 0.5), 0.25 + 1.2 * (chanceOf(id, 7.0) - 0.5), 0.9);
     }
   }
 }
@@ -218,7 +221,7 @@ void main() {
       int which = int(place.w + 0.5);
       if (which == 4 || which == 5) leavesAt(vec2(p.x - 0.5, p.y), which % 4, s, tilt);
       else if (which % 4 == 3) sprayAt(0.5 * vec2(p.x - 0.5, p.y + (which == 7 ? 1.0 : 0.0)), 3, s, tilt);
-      else if (which == 2) needleSpray(vec2(p.x - 0.5, p.y), 0.0022, s, tilt);
+      else if (which == 2) needleSpray(vec2(p.x - 0.5, p.y), 0.0019, s, tilt);
       else if (which != 6) sprayAt(vec2(p.x - 0.5, p.y), which % 4, s, tilt);
       else boughAt(vec2(p.x - 0.5, p.y), s, tilt);
       look += vec4(s.xyz * s.w, s.w);

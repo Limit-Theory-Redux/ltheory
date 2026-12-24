@@ -231,7 +231,8 @@ void main() {
   float facingL = dot(N, L);
   float lit = mix(0.25, max(facingL, 0.0), spread);
   // Through a leaf comes about half of what it sends back, a yellower green, toward the eye before it most.
-  float through = leafy * (1.0 - bare) * mix(0.25, max(-facingL, 0.0), spread)
+  // A needle is too thick to let much through.
+  float through = leafy * (1.0 - bare) * (1.0 - 0.65 * cone) * mix(0.25, max(-facingL, 0.0), spread)
                 * (1.0 - 0.75 * dried) * (0.45 + 0.5 * pow(saturate(dot(V, L)), 3.0));
   vec3 throughLeaf = mix(vec3(0.95, 1.0, 0.45), vec3(1.0, 0.8, 0.35), dried);
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
