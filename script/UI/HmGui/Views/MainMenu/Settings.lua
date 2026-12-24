@@ -431,6 +431,7 @@ local graphicsTab = flatten {
             .. "Below 100% runs faster and is scaled up; text and menus stay sharp.\n"
             .. "2x and 4x smooth edges and cost frame rate. 4x fits screens up to 2048 pixels wide.",
         selections = getSuperSampleNames,
+        size = 22, -- so its longest name fits the field
         getIndex = getSuperSampleStep,
         setIndex = function(step) GameState.render.superSampleRate = superSampleRates[step] end
     }),
