@@ -2,6 +2,7 @@
 #include math
 #include space_fog
 #include drive_gas
+#include air_burn
 
 /* -- The travel drive's gas round a ship under way --------------------------------
    Up to eight ships (TravelSheathSystem), each wrapped in the thin gas its drive sweeps
@@ -38,6 +39,12 @@
    half of the pixels (a checkerboard) is marched this frame; the others keep last frame's
    (`prevVolume`).
 
+   A ship that flies fast through a planet's air burns (AirBurnSystem, include/air_burn). Without the drive the
+   air strikes the hull itself: a thin glowing layer lies before what faces the way it moves (`airWay`, not the
+   way it points), and closes behind it into a wake; what it strikes heats up and glows on after it (`airLook.z`).
+   Such a ship has no gas of its own, and its volume lies along its way. Under the drive the front of the gas
+   catches the air before it reaches the hull, and burns along its outside.
+
    The ship the eye is in is not one of them: its pilot sits above the hull, over most of its gas.
    `ownGas` draws the same smoke as it looks from inside: a few open bowls round the way ahead, the
    gas parting before the nose and streaming past round the rim of the view, the rest of it clear. A ray crosses
@@ -68,6 +75,9 @@ layout(std140) uniform Params {
     vec4 fieldSlot[8];   // xy where its slot starts in the atlas (cells), zw its cells along x and y
     vec4 volumeLook[8];  // x strength (0..1), y how far the gas has run on ahead of the hull (half lengths), z dissolve (0..1), w ball (0..1)
     vec4 volumeShape[8]; // x the ship's size (0 a fighter's .. 1 a capital ship's), y the gas's density, z what it is made of (`driveGas`), w how much of its shield is up (0..1)
+    vec4 airWay[8];      // xyz the way the ship moves through the air (unit), w how hot the air is it strikes (K; 0: none)
+    vec4 airLook[8];     // x how far that stands off the hull (radii), y how far its wake reaches (radii), z how hot the hull itself is (K)
+    vec4 ownAir;         // `airWay` of the ship the eye is in
     vec4 ownFwd;         // the ship the eye is in: its forward, w a seed
     vec4 ownUp;          // its up, w its radius (world units; 0: the eye is in none)
     vec4 ownLook;        // x strength, y how much of its shield is up, z dissolve, w ball (as `volumeLook`)
@@ -256,7 +266,83 @@ float hullGas(int k, vec3 q, Place f, vec3 p, Place g, vec4 cyl, float rad, out 
                + skin * (0.25 + 0.9 * dense);
   float heat = mix(0.56 + 0.28 * exp(-c.down * 3.5), 0.95, max(struck, 0.8 * skin)) * (1.0 - 0.62 * dissolve) - 0.05 * row;
   col = driveGas(clamp(heat, 0.0, 1.0), driveKind(volumeShape[k].z, hue)) * volumeLook[k].x;
+  if (airWay[k].w > 0.0) {
+    // The air burns where the front meets it, on its outside, most of all before the nose.
+    float burn = 0.7 * (veilIntegral(f.height - 1.12, between - 1.12, 0.2, 0.12) + veilIntegral(between - 1.12, g.height - 1.12, 0.2, 0.12))
+               * exp(-2.6 * c.down) * (0.45 + 0.9 * dense) * (1.0 - ball) * (1.0 - dissolve);
+    col = (col * amount + airGlow(airWay[k].w * (1.0 - 0.45 * c.down)) * burn) / max(amount + burn, 1e-5);
+    amount += burn;
+  }
   return amount * ends * (1.0 - dissolve) * volumeShape[k].y * 0.6 / (hullSpan[k].z * hullPos[k].w);
+}
+
+// Volume k's way through the air in its mesh space.
+vec3 airWayOf(int k) {
+  vec3 F = hullFwd[k].xyz, U = hullUp[k].xyz, w = airWay[k].xyz;
+  return vec3(dot(w, cross(F, U)), dot(w, U), -dot(w, F));
+}
+
+// Half the length of volume k's hull along its way (radii), about.
+float airHalf(vec3 way, int k) {
+  return mix(1.0, hullSpan[k].y / hullSpan[k].z, abs(way.z));
+}
+
+// Where a place lies in the air a hull strikes.
+struct Air {
+  float lift;    // off the hull (radii)
+  float facing;  // how squarely the hull there meets the air (1), or lies in its lee (-1)
+  float back;    // how far back along the way from the hull's middle (radii)
+  vec2 across;   // from the line it flies along (radii)
+};
+
+Air airAt(int k, vec3 lp, vec3 way) {
+  Air a;
+  vec4 nd = hullNormal(k, lp);
+  a.lift = max(nd.w, 0.0);
+  a.facing = dot(nd.xyz, way);
+  vec3 rel = (lp - vec3(fieldLo[k].w, fieldHi[k].w, hullSpan[k].x)) / hullSpan[k].z;
+  a.back = -dot(rel, way);
+  vec3 side = normalize(cross(way, abs(way.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  a.across = vec2(dot(rel, side), dot(rel, cross(way, side)));
+  return a;
+}
+
+// The air volume k's hull strikes between two steps of the march (`f`, `g`): how much of it glows on average,
+// and its light (`col`).
+float struckAir(int k, Air f, Air g, vec3 way, out vec3 col) {
+  float kelvin = airWay[k].w, reach = airLook[k].y, half_ = airHalf(way, k);
+  float facing = 0.5 * (f.facing + g.facing), back = 0.5 * (f.back + g.back);
+  vec2 across = 0.5 * (f.across + g.across);
+  // The layer before the hull, thickest where the air slides off sideways.
+  float thick = airLook[k].x * (1.0 + 1.6 * (1.0 - clamp(facing, 0.0, 1.0)));
+  float layer = veilIntegral(f.lift / thick - 0.5, g.lift / thick - 0.5, 0.55, 0.35) * smoothstep(-0.3, 0.55, facing);
+  // Behind it the air closes in to a neck, then spreads slowly.
+  float past = back - half_;
+  float width = mix(0.85, 0.4, smoothstep(-0.6 * half_, 1.6, past)) + 0.05 * max(past - 1.6, 0.0);
+  float r = length(across) / width;
+  float wake = exp(-r * r) * smoothstep(-1.1 * half_, 0.3, past) * exp(-max(past, 0.0) / reach)
+             * (1.0 - smoothstep(1.7, 2.2, past / reach));
+  // Flames: streaked along the way, streaming back.
+  Place c;
+  c.across = across * 1.5;
+  c.along = -back * 0.8;
+  float hue;
+  float dense = smoke(c, 1.0, hullFwd[k].w, 0.5, time * 2.2, hue);
+  layer *= (0.75 + 0.35 * dense) * 0.8 / airLook[k].x;
+  wake *= dense * 1.5;
+  float cool = exp(-max(past + 0.5 * half_, 0.0) / (1.4 * reach));
+  vec3 hot = airGlow(kelvin * mix(0.7, 1.0, clamp(facing, 0.0, 1.0)));
+  vec3 tail = airWake(kelvin * mix(0.42, 0.82, cool) * (0.85 + 0.3 * hue));
+  col = (hot * layer + tail * wake) / max(layer + wake, 1e-5);
+  float edge = 1.0 - smoothstep(1.7, 2.3, length(across));
+  return (layer + wake) * edge * airShown(kelvin) / (hullSpan[k].z * hullPos[k].w);
+}
+
+// The glow of volume k's hull itself at mesh-space `lp` on it, by how squarely it met the air there.
+vec3 hotHull(int k, vec3 lp) {
+  vec4 nd = hullNormal(k, lp);
+  float facing = clamp(dot(nd.xyz, airWayOf(k)), 0.0, 1.0);
+  return thermalGlow(airLook[k].z * mix(0.5, 1.0, pow(facing, 0.4))) * (1.0 - smoothstep(0.05, 0.12, abs(nd.w)));
 }
 
 // Where the eye's ray `V` enters and leaves the cylinder `cyl` (xyz its centre, w its half length)
@@ -297,12 +383,20 @@ vec2 volumeSpan(int k, vec3 V, float dist, out vec4 cyl, out float rad) {
   vec3 Rt = cross(F, U);
   float zc = hullSpan[k].x, Lm = hullSpan[k].y, Rm = hullSpan[k].z;
   float Lr = Lm / Rm;
+  vec3 middle = o + (Rt * fieldLo[k].w + U * fieldHi[k].w - F * zc) * scale;
+  if (volumeLook[k].x <= 0.0) {
+    // Only air: along the way it moves, from just ahead of it to the end of its wake.
+    float half_ = airHalf(airWayOf(k), k);
+    float before = half_ + 1.0, behind = half_ + 2.2 * airLook[k].y;
+    rad = 2.3 * Rm * scale;
+    cyl = vec4(middle + airWay[k].xyz * (0.5 * (before - behind)) * Rm * scale, 0.5 * (before + behind) * Rm * scale);
+    return cylinderSpan(cyl, airWay[k].xyz, rad, V, dist);
+  }
   float drift = volumeLook[k].y;
   float spreadOut = 1.0 + 0.6 * volumeLook[k].z;
   float front = max(1.35, (Lr + 1.5) / Lr) * Lm * spreadOut + drift * Lm;
   float rear = (1.2 + march.w - drift) * Lm;
   rad = 2.6 * Rm * spreadOut * scale;
-  vec3 middle = o + (Rt * fieldLo[k].w + U * fieldHi[k].w - F * zc) * scale;
   vec3 c0 = middle + F * (0.5 * (front - rear)) * scale;
   float halfLen = 0.5 * (front + rear) * scale;
   cyl = vec4(c0, halfLen);
@@ -359,6 +453,20 @@ vec3 ownGas(vec3 V, float dist, out float through) {
   return light;
 }
 
+// The burning air round the ship the eye is in: tongues of it over the rim of the view, the way ahead clear.
+vec3 ownBurn(vec3 V) {
+  vec3 way = ownAir.xyz;
+  float ahead = dot(V, way);
+  vec3 side = normalize(cross(way, abs(way.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec2 aside = vec2(dot(V, side), dot(V, cross(way, side)));
+  float clear = ahead < 0.0 ? 1.0 : smoothstep(0.3, 0.9, length(aside));
+  vec2 round_ = aside / max(length(aside), 0.2);
+  vec4 n = noise4(vec3(round_ * 1.8, ahead * 1.6 + time * 1.7));
+  vec4 m = noise4(vec3(round_ * 4.0 + n.yz, ahead * 3.0 + time * 3.1));
+  float tongues = smoothstep(0.3, 0.85, 0.6 * n.x + 0.4 * m.x);
+  return airWake(ownAir.w * (0.62 + 0.2 * n.w)) * airShown(ownAir.w) * clear * clear * (0.12 + 0.6 * tongues);
+}
+
 void main() {
   // The checkerboard: the half not marched this frame keeps last frame's.
   if (march.z >= 0.0) {
@@ -381,6 +489,7 @@ void main() {
   float stepOf[8];
   // Where the last step lay in the gas, and on the ray (under 0: none yet).
   Place was[8];
+  Air airWas[8];
   float last[8];
   // The volumes this ray crosses, in the order it enters them: each step looks only at those it
   // has entered, and stops at the first it has not.
@@ -420,6 +529,7 @@ void main() {
   vec3 light = vec3(0.0);
   float T = 1.0;
   if (ownUp.w > 0.0) light = ownGas(V, dist, T);
+  if (ownAir.w > 0.0) light += ownBurn(V);
   if (tStart < tEnd) {
     float t = tStart, before = tStart;
     for (int i = 0; i < 96; i++) {
@@ -444,8 +554,25 @@ void main() {
         vec3 F = hullFwd[k].xyz, U = hullUp[k].xyz, off = p - hullPos[k].xyz;
         // Mesh space: x right, y up, z toward the tail.
         vec3 R = cross(F, U);
-        Place g = placeOf(k, vec3(dot(off, R), dot(off, U), -dot(off, F)) / hullPos[k].w,
-                          vec3(dot(V, R), dot(V, U), -dot(V, F)));
+        vec3 lp = vec3(dot(off, R), dot(off, U), -dot(off, F)) / hullPos[k].w;
+        if (volumeLook[k].x <= 0.0) {
+          vec3 way = airWayOf(k);
+          Air a = airAt(k, lp, way);
+          if (last[k] >= 0.0) {
+            Air b = airWas[k];
+            vec3 c;
+            float e = struckAir(k, b, a, way, c);
+            float near = t / (t + 1.5 * hullSpan[k].z * hullPos[k].w);
+            e *= near * near;
+            ext += e;
+            glow += e * c;
+          }
+          airWas[k] = a;
+          last[k] = t;
+          lowest = min(lowest, min(a.lift / (3.0 * airLook[k].x), a.back < -airHalf(way, k) ? 9.0 : length(a.across) * 0.9));
+          continue;
+        }
+        Place g = placeOf(k, lp, vec3(dot(V, R), dot(V, U), -dot(V, F)));
         if (last[k] < 0.0) {
           was[k] = g;
           last[k] = t;
@@ -480,6 +607,14 @@ void main() {
       // The last ends where the ray does.
       t = min(t + mix(1.0, march.y, smoothstep(1.2, 2.4, lowest)) * dt, tEnd);
     }
+  }
+  // The hull the ray ends on, still hot.
+  for (int j = 0; j < 8; j++) {
+    if (j >= hits) break;
+    int k = hit[j];
+    if (airLook[k].z <= 0.0 || dist > span[k].y * 1.001) continue;
+    vec3 F = hullFwd[k].xyz, U = hullUp[k].xyz, off = V * dist - hullPos[k].xyz;
+    light += T * hotHull(k, vec3(dot(off, cross(F, U)), dot(off, U), -dot(off, F)) / hullPos[k].w);
   }
   outColor = vec4(light, T);
 }

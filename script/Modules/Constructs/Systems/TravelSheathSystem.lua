@@ -10,6 +10,7 @@ local JumpEvents = require("Shared.Helpers.JumpEvents")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local HullField = require("Shared.Helpers.HullField")
 local DriveTraceSystem = require("Modules.Constructs.Systems.DriveTraceSystem")
+local AirBurnSystem = require("Modules.Constructs.Systems.AirBurnSystem")
 local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
 local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
 local SpeedFeelSystem = require("Modules.Rendering.Systems.SpeedFeelSystem")
@@ -23,7 +24,7 @@ local LEFT_FROM, LEFT_TO = 0.8, 4
 
 ---The glowing gas round a ship under its travel drive (Config.render.travelFx.sheath): it gathers while
 ---the drive charges, streams back round the hull under way, and breaks up round the ship at the drop out
----(light/travel_volume.glsl); and the trails the drives leave (DriveTraceSystem, effect/drive_path.glsl).
+---(light/travel_volume.glsl); the air that burns round a ship flying fast through it (AirBurnSystem), drawn with it; and the trails the drives leave (DriveTraceSystem, effect/drive_path.glsl).
 ---
 ---Per-ship cost: none for ships whose drive is off. The flown ships under way come from
 ---`JumpEvents` (the jump out adds one, the drop out starts its fade); the largest on screen within
@@ -113,6 +114,7 @@ function TravelSheathSystem:clear()
     self.drawer = nil
     self:forgetSheaths()
     DriveTraceSystem:clear()
+    AirBurnSystem:clear()
 end
 
 ---@param e EventData
@@ -122,6 +124,7 @@ function TravelSheathSystem:onPreRender(e)
         self.drawer = Entity.Create("TravelSheaths", Rendering.Render(function(_, blendMode) self:render(blendMode) end))
         self:forgetSheaths()
         DriveTraceSystem:clear()
+        AirBurnSystem:clear()
     end
     if GameState.paused then return end
     local dt = e:deltaTime()
@@ -148,6 +151,7 @@ function TravelSheathSystem:onPreRender(e)
     end
     -- No eye yet while a new game is still being built behind the loading screen.
     if not CameraManager:getActiveCameraEntity() then return end
+    AirBurnSystem:update(dt)
     self:fillVolumes()
 end
 
@@ -263,8 +267,9 @@ end
 function TravelSheathSystem:fillVolumes()
     local volumes = RenderCoreSystem.travelVolumes
     for i = #volumes, 1, -1 do volumes[i] = nil end
-    RenderCoreSystem.travelOwn = nil
-    if not next(self.sheaths) and not self.left[1] then return end
+    RenderCoreSystem.travelOwn, RenderCoreSystem.travelOwnAir = nil, nil
+    local burning = AirBurnSystem.burning
+    if not next(self.sheaths) and not self.left[1] and not next(burning) then return end
     local cfg = Config.render.travelFx.sheath
     local q = RenderCoreSystem:travelVolumeQuality()
     local eye = CameraManager:getEye()
@@ -280,13 +285,32 @@ function TravelSheathSystem:fillVolumes()
             local px, d = onScreen(eye, p.x, p.y, p.z, r)
             if inCockpit(p.x - eye.x, p.y - eye.y, p.z - eye.z, body, r) then
                 RenderCoreSystem.travelOwn = self:ownGas(id, s, body, r)
+                RenderCoreSystem.travelOwnAir = burning[id]
                 inside = id
             elseif d < cfg.maxDistance * r and px >= q.minPixels then
                 local rot = body:getRot()
                 local strength, drift, dissolve, ball = envelope(s)
                 order[#order + 1] = { ship = s.ship, pixels = px, x = p.x, y = p.y, z = p.z, radius = r,
                     scale = rbc:getScale(), forward = rot:getForward(), up = rot:getUp(), strength = strength,
-                    drift = drift, dissolve = dissolve, ball = ball, shield = s.shield or 0 }
+                    drift = drift, dissolve = dissolve, ball = ball, shield = s.shield or 0, air = burning[id] }
+            end
+        end
+    end
+    -- Ships that burn with no gas of their own round them.
+    for id, burn in pairs(burning) do
+        local rbc = not self.sheaths[id] and burn.ship:get(Physics.RigidBody)
+        local body = rbc and rbc:getRigidBody()
+        local r = rbc and rbc:getRadius() or 0
+        if body and r > 0 then
+            local p = body:getPos()
+            local px, d = onScreen(eye, p.x, p.y, p.z, r)
+            if inCockpit(p.x - eye.x, p.y - eye.y, p.z - eye.z, body, r) then
+                RenderCoreSystem.travelOwnAir = burn
+            elseif d < cfg.maxDistance * r and px >= q.minPixels then
+                local rot = body:getRot()
+                order[#order + 1] = { ship = burn.ship, pixels = px, x = p.x, y = p.y, z = p.z, radius = r,
+                    scale = rbc:getScale(), forward = rot:getForward(), up = rot:getUp(), strength = 0, drift = 0,
+                    dissolve = 0, ball = 0, shield = 0, air = burn }
             end
         end
     end
@@ -333,6 +357,7 @@ function TravelSheathSystem:fillVolumes()
                 density = cfg.volume.density,
                 kind = gasKind(id),
                 shield = g.shield,
+                air = g.air,
             }
         end
     end
