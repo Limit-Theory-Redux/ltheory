@@ -388,7 +388,10 @@ local function strike(self, field, i, record, entity)
     if not onShield and Shields:guards(entity.id, component.origin) then return false, false end
     local hitPosition = onShield or at
     field:setPos(record.slot, hitPosition.x, hitPosition.y, hitPosition.z)
-    if not impactHealth then return true, false end
+    if not impactHealth then
+        self:spawnImpactEffect(record.battery, component.visual, hitPosition, false, entity.id, component:getDamage())
+        return true, false
+    end
     local defense = entity:get(Components.Constructs.Defense)
     -- A shot may hit shields harder or softer than hulls (`shieldMultiplier`, `hullMultiplier`).
     local totalDamage = component:getDamage()

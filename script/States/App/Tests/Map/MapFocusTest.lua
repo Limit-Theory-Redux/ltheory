@@ -5,6 +5,10 @@
 -- 4 px through ten steps of the wheel in and five out; that a click selects without moving the view and
 -- the wheel then closes on the selection, wherever the cursor is; that the view goes along with a
 -- selected ship that moves, until a pan lets it go; and that F with nothing selected centres the ship.
+-- Also that the wheel during a flight leaves the flight its end, and zooming out after it keeps following;
+-- that the view goes into an ore field and a search area without being pushed out; that a selection that
+-- is gone is deselected and a search area moves as it narrows; and that another system pointed at in the
+-- galaxy wins over a selected body.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Map/MapFocusTest
@@ -12,6 +16,9 @@
 
 local Scenarios = require('Config.Scenarios')
 local MapView = require('Modules.Map.MapView')
+local Entity = require('Core.ECS.Entity')
+local DiscoveryDefs = require('Shared.Definitions.DiscoveryDefs')
+local DiscoveryRenderSystem = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class MapFocusTest: LimitTheoryRedux
@@ -330,6 +337,204 @@ add(function(self, n)
         self:check(off < map.camera.h * 0.05, "the wheel closes on the selection (%.1f px off the middle)", off)
         if SHOTS then self.shot = string.format("%s/focus-selected.png", SHOTS) end
         return true
+    end
+end)
+
+-- The wheel during a flight: it ends at its target. Zooming out then stays with that.
+add(function(self)
+    frame(self:map())
+    return true
+end)
+settle()
+add(function(self, n)
+    local map = self:map()
+    if n == 1 then
+        local x, y = pickEmpty(map)
+        if not self:check(x ~= nil, "empty space for the cursor") then return self:finish() end
+        cursor = { x = x, y = y }
+    elseif n == 5 then
+        self:check(map.hovered == nil and map.selected == nil, "nothing is selected or under the cursor")
+        tapped[Button.KeyboardF] = true
+    elseif n == 9 then
+        self:check(map.camera:flying(), "F flies to the player's ship")
+        self.flightEnd = map.camera.distTarget
+        wheel = 1
+    elseif n > 12 then
+        return true
+    end
+end)
+settle()
+add(function(self, n)
+    local map = self:map()
+    local x, y = at(map, map:playerEntry())
+    local off = apart(x, y, map.camera.w / 2, map.camera.h / 2)
+    if n == 1 then
+        self:check(off < 2 and map.follow == map:playerEntry(), "a wheel step on the way leaves the flight its end (%.2f px off)", off)
+        self:check(map.camera.dist < self.flightEnd * 0.9, "but nearer (%.2f of it)", map.camera.dist / self.flightEnd)
+        self.distBefore = map.camera.dist
+    elseif n <= 1 + 4 * WHEEL_FRAMES then
+        if n % WHEEL_FRAMES == 0 then wheel = -1 end
+    elseif n > 100 then
+        self:check(map.camera.dist > self.distBefore * 2 and map.follow == map:playerEntry() and off < 2,
+            "zooming out, the cursor elsewhere, keeps following (%.2f px off)", off)
+        return true
+    end
+end)
+
+---Looks at a place from `share` of a radius away, with nothing selected.
+local function lookInto(map, pos, radius, share)
+    map:select(nil)
+    local x, y, z = map:toMap(pos)
+    map.camera:set(x, y, z, radius * share * map.sysScale)
+end
+
+---From inside something wide the view is not pushed out by selecting it, and the wheel goes on in.
+local function goesInto(what, entry)
+    for _, selected in ipairs({ true, false }) do
+        add(function(self, n)
+            local map = self:map()
+            local e = entry(self, map)
+            if n == 1 then
+                if not self:check(e ~= nil, "%s to look into", what) then return self:finish() end
+                lookInto(map, e.pos, e.radius, 0.3)
+                self.most, self.distBefore = 0, map.camera.dist
+                cursor = { x = map.camera.w / 2, y = map.camera.h / 2 }
+            elseif n == 5 then
+                if selected then
+                    map:select({ entry = e })
+                else
+                    local hov = map.hovered and map.hovered.entry
+                    self:check(hov ~= nil and hov.kind == e.kind, "the cursor is on the %s's mark", what)
+                end
+            elseif n > 20 and n <= 20 + 6 * WHEEL_FRAMES then
+                if n % WHEEL_FRAMES == 0 then wheel = 1 end
+            elseif n > 20 + 6 * WHEEL_FRAMES + 60 then
+                self:check(self.most <= self.distBefore * 1.001, "%s, %s: the view is not pushed out (%.2f times as far at most)", what,
+                    selected and "selected" or "pointed at", self.most / self.distBefore)
+                self:check(map.camera.dist < self.distBefore * 0.35, "and the wheel goes on in (%.2f)", map.camera.dist / self.distBefore)
+                map:select(nil)
+                return true
+            end
+            self.most = math.max(self.most, map.camera.dist)
+        end)
+    end
+end
+goesInto("an ore field", function(_, map)
+    for _, e in ipairs(map.entries) do
+        if e.kind == "field" then return e end
+    end
+end)
+
+-- A search area, of the test's own: the game's marks are read from what is known (everything, here).
+local markOf, marks = DiscoveryRenderSystem.markOf, DiscoveryRenderSystem.marks
+local searchMark
+add(function(self)
+    local map = self:map()
+    local p = map.posOf(map:playerEntry())
+    searchMark = {
+        thing = { what = "signal", space = "test", key = "area", entity = Entity.Create("Signal") }, level = DiscoveryDefs.Level.Detected,
+        pos = Position(p.x + 4000, p.y + 500, p.z), fuzz = { r = 300 },
+    }
+    function DiscoveryRenderSystem.markOf(thing)
+        if thing.key == "area" then return searchMark end
+        return markOf(thing)
+    end
+    function DiscoveryRenderSystem.marks() return { searchMark } end
+    return true
+end)
+goesInto("a search area", function(_, map) return map:markEntry(searchMark) end)
+add(function(self, n)
+    local map = self:map()
+    if n == 1 then
+        lookInto(map, searchMark.pos, searchMark.fuzz.r, 3)
+        map:select({ entry = map:markEntry(searchMark) })
+    elseif n == 5 then
+        -- A scan narrows it to a part of the area.
+        local p = searchMark.pos
+        searchMark = { thing = searchMark.thing, level = searchMark.level, pos = Position(p.x + 120, p.y, p.z), fuzz = { r = 100 } }
+        map:scanBodies()
+        local e = map.selected and map.selected.entry
+        self:check(e ~= nil and e.pos.x == searchMark.pos.x and e.radius == 100, "a selected search area moves as it narrows")
+    elseif n > 10 and n <= 10 + 6 * WHEEL_FRAMES then
+        if n % WHEEL_FRAMES == 0 then wheel = 1 end
+    elseif n > 10 + 6 * WHEEL_FRAMES + 60 then
+        local x, y = at(map, map.selected.entry)
+        local off = apart(x, y, map.camera.w / 2, map.camera.h / 2)
+        self:check(off < map.camera.h * 0.1, "and the wheel closes on where it is now (%.1f px off the middle)", off)
+        searchMark = nil
+        map:scanBodies()
+        self:check(map.selected == nil, "gone, it is deselected")
+        DiscoveryRenderSystem.markOf, DiscoveryRenderSystem.marks = markOf, marks
+        return true
+    end
+end)
+
+-- A selected ship that the scan no longer finds.
+add(function(self, n)
+    local map = self:map()
+    if n == 1 then
+        frame(map)
+        local p = map.posOf(map:playerEntry())
+        map:select({ entry = { kind = "ship", entity = Entity.Create("Gone"), radius = 0.01, label = "Gone",
+            pos = Position(p.x + 3000, p.y, p.z) } })
+        self:check(map.follow ~= nil, "a selected ship is followed")
+        map:scanBodies()
+        self:check(map.selected == nil and map.follow == nil, "gone, it is deselected and let go")
+        local x, y = pickEmpty(map)
+        cursor = { x = x or 640, y = y or 360 }
+    elseif n == 10 then
+        self.point = { map:pointUnder(cursor.x, cursor.y) }
+        wheel = 1
+    elseif n > 60 then
+        local x, y = map.camera:project(self.point[1], self.point[2], self.point[3])
+        self:check(apart(x, y, cursor.x, cursor.y) < HELD_PX, "and the wheel closes on what is under the cursor")
+        return true
+    end
+end)
+
+-- A body selected, another system pointed at in the galaxy: the wheel goes there, all the way.
+add(function(self)
+    local map = self:map()
+    frame(map)
+    for _, e in ipairs(map.entries) do
+        if e.kind == "planet" then self.target = e.entity end
+    end
+    map:selectEntity(self.target)
+    map:overview()
+    return true
+end)
+settle()
+add(function(self, n)
+    local map = self:map()
+    if n == 1 then
+        local best = math.huge
+        for i = 1, map.data.count do
+            local x, y = map:systemScreen(i)
+            if x and i ~= map.here and free(map, x, y) then
+                local off = math.abs(apart(x, y, map.camera.w / 2, map.camera.h / 2) - map.camera.h * 0.2)
+                if off < best then best, cursor = off, { x = x, y = y } end
+            end
+        end
+    elseif n == 5 then
+        self.system = map.hovered and map.hovered.system
+        if not self:check(self.system ~= nil and map.selected ~= nil, "a planet selected, the cursor on another system") then
+            return self:finish()
+        end
+        local x, y = map:systemScreen(self.system)
+        cursor = { x = x, y = y }
+        self.strayed = 0
+    elseif n > 5 and n <= 5 + 24 * WHEEL_FRAMES then
+        if n % WHEEL_FRAMES == 0 then wheel = 1 end
+    elseif n > 5 + 24 * WHEEL_FRAMES + 60 then
+        self:check(self.strayed < HELD_PX, "the wheel closes on that system (%.2f px off at most)", self.strayed)
+        self:check(map:systemAlpha() > 0.5, "down to a system's scale")
+        local s = map.selected and map.selected.entry
+        self:check(s ~= nil and s.entity.id == self.target.id, "and the planet stays selected")
+        return true
+    end
+    if n > 6 then
+        local x, y = map:systemScreen(self.system)
+        self.strayed = math.max(self.strayed, apart(x, y, cursor.x, cursor.y))
     end
 end)
 

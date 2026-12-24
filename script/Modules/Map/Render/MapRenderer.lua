@@ -3,7 +3,8 @@ local Pipelines = require("Render.Pipelines")
 
 -- Draws the map (doc/script/map.md): its field, the galaxy's grid, haze, links, stalks and points, and
 -- the star system's orbits and bodies, into the pass open when `draw` is called (the UI pass), all
--- additive. Every layer is one instanced draw of a unit quad (or, for orbits, a strip of segments)
+-- additive. Rocks large enough on screen to show their shape are drawn as their meshes, into a layer of
+-- their own with depth (`addRock`, `drawRocks`), which `draw` adds to the rest. Every other layer is one instanced draw of a unit quad (or, for orbits, a strip of segments)
 -- whose instances read their data from a texture by their index: the galaxy's two style textures
 -- (the old style and the new, blended while a mode switch fades) and the system's texture, written
 -- every frame. The renderer knows no mode: it draws what the texels say.
@@ -28,6 +29,8 @@ local ADDITIVE = { blend = BlendMode.Additive }
 local CLAIM = { blend = BlendMode.Disabled, depthTest = true, depthWrite = true, depthFunc = CompareFn.Less }
 local EDGES = { blend = BlendMode.Disabled, vertex = VertexLayout.Fullscreen }
 local VOLUME = { blend = BlendMode.Additive, vertex = VertexLayout.Fullscreen }
+-- The rocks' meshes, in their own layer: each hides its far side and what is behind it.
+local ROCK = { blend = BlendMode.Disabled, depthTest = true, depthWrite = true }
 -- The territory texture's side, texels.
 local TERRITORY_SIZE = 2048
 
@@ -88,6 +91,8 @@ local MapRenderer = Class("MapRenderer", function(self)
         edges = Cache.Shader("fullscreen_ndc", "map/territory_edge"),
         volume = Cache.Shader("fullscreen_ndc", "map/volume"),
         sweep = Cache.Shader("fullscreen_ndc", "map/sweep"),
+        rock = Cache.Shader("map/rock", "map/rock"),
+        rockLayer = Cache.Shader("fullscreen_ndc", "map/rock_layer"),
     }
     self.ParamsType = self.shaders.point:blockType("Params")
     -- The frame's parameters: filled once a layer, copied into each draw's block.
@@ -99,6 +104,9 @@ local MapRenderer = Class("MapRenderer", function(self)
     self.galaxy = nil
     self.territory = nil
     self.system = { tex = nil, height = 0, buffer = nil, capacity = 0, groups = nil }
+    self.RockParams = self.shaders.rock:blockType("Params")
+    -- The frame's rocks drawn as meshes: a list kept from frame to frame, `count` of it in use.
+    self.rocks = { count = 0, list = {}, layer = nil, warmed = false, layerWarmed = false }
 end)
 
 MapRenderer.TEX_W = TEX_W
@@ -257,6 +265,82 @@ function MapRenderer:writeSystem(texels)
     s.tex:setDataBytes(bytesOf(s.buffer, s.capacity * 4), PixelFormat.RGBA, DataFormat.Float)
 end
 
+---Starts the frame's list of rocks drawn as meshes.
+function MapRenderer:beginRocks()
+    self.rocks.count = 0
+end
+
+---Adds a rock to the frame's meshes.
+---@param mesh Mesh
+---@param model Matrix The mesh to its place relative to the eye
+---@param color number[]
+---@param alpha number
+---@param px number Its radius on screen
+---@param lx number The way to the star
+---@param ly number
+---@param lz number
+function MapRenderer:addRock(mesh, model, color, alpha, px, lx, ly, lz)
+    local r = self.rocks
+    r.count = r.count + 1
+    local e = r.list[r.count] or {}
+    r.list[r.count] = e
+    e.mesh, e.model, e.color, e.alpha, e.px, e.lx, e.ly, e.lz = mesh, model, color, alpha, px, lx, ly, lz
+end
+
+---The rocks' layer, `w` by `h` pixels: a colour and a depth texture, made on first use and again when
+---the size changes.
+local function rockLayer(self, w, h)
+    local l = self.rocks.layer
+    if l and l.w == w and l.h == h then return l end
+    local color = Tex2D.Create(w, h, TexFormat.RGBA8)
+    local depth = Tex2D.Create(w, h, TexFormat.Depth32F)
+    local pass = RenderPassDesc.Create("Map.rocks")
+    pass:color(0, color:view(), LoadOp.Clear, 0, 0, 0, 0)
+    pass:depth(depth:view(), LoadOp.Clear, 1.0)
+    local group = BindGroupDesc.Create(self.shaders.rockLayer, 2)
+    group:texture("rockLayer", color:view(), Samplers.LinearClamp)
+    l = { w = w, h = h, color = color, depth = depth, pass = pass, group = Renderer:createBindGroup(group) }
+    self.rocks.layer = l
+    return l
+end
+
+---Draws the frame's rock meshes into their layer. Call outside a pass. With no mesh to draw yet but
+---rocks in view (`near`), it has their pipeline made, so that the first to grow large does not wait for it.
+---@param view Matrix Rotation only
+---@param proj Matrix
+---@param w integer
+---@param h integer
+---@param nearest number The nearest distance drawn
+---@param time number
+---@param near boolean
+function MapRenderer:drawRocks(view, proj, w, h, nearest, time, near)
+    local r = self.rocks
+    if r.count == 0 and (r.warmed or not near) then return end
+    local layer = rockLayer(self, w, h)
+    -- An upload between a draw's block and the draw would flush the block early: the meshes first.
+    for i = 1, r.count do r.list[i].mesh:resourceId(Renderer) end
+    local pass = Renderer:beginPass(layer.pass)
+    local pipeline = Pipelines.get(self.shaders.rock, ROCK)
+    if r.count == 0 then
+        pass:warmPipelineMeshes(pipeline)
+    else
+        pass:setPipeline(pipeline)
+        for i = 1, r.count do
+            local e = r.list[i]
+            local p = pass:alloc(self.RockParams)
+            ffi.copy(p.rockView, view.m, 64)
+            ffi.copy(p.rockProj, proj.m, 64)
+            ffi.copy(p.rockModel, e.model.m, 64)
+            p.rockColor.x, p.rockColor.y, p.rockColor.z, p.rockColor.w = e.color[1], e.color[2], e.color[3], e.alpha
+            p.rockLight.x, p.rockLight.y, p.rockLight.z, p.rockLight.w = e.lx, e.ly, e.lz, nearest
+            p.rockLook.x, p.rockLook.y = e.px, time
+            pass:drawMesh(e.mesh)
+        end
+    end
+    pass:finish()
+    r.warmed = true
+end
+
 ---Fills the frame's parameters shared by every layer.
 ---@param frame MapFrame
 function MapRenderer:beginFrame(frame)
@@ -413,6 +497,16 @@ function MapRenderer:draw(frame)
             self:submit(pass, s.body, ADDITIVE, sys.groups.body, ORIGIN_ZERO, frame.systemAlpha, counts)
             pass:drawInstancedIndices(self.quad, self:indicesFor(frame.bodies), frame.bodies)
         end
+    end
+
+    -- The rocks drawn as meshes, from their layer.
+    local rocks = self.rocks
+    if rocks.count > 0 and frame.systemAlpha > 0 then
+        self:submit(pass, s.rockLayer, VOLUME, rocks.layer.group, ORIGIN_ZERO, frame.systemAlpha, nil)
+        pass:drawFullscreen()
+    elseif rocks.warmed and not rocks.layerWarmed then
+        pass:warmPipeline(Pipelines.get(s.rockLayer, VOLUME))
+        rocks.layerWarmed = true
     end
 
     -- The sweep's front over everything, only while it runs.

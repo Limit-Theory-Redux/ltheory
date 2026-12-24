@@ -1,8 +1,10 @@
 -- Writing the map's buffers: the galaxy's per-system and per-link styles, the territory's claims,
 -- and the player's system's bodies, footprints and orbits.
 
+local MapStyle = require("Modules.Map.MapStyle")
+
 -- Body kinds as the body shader draws them.
-local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8 }
+local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8, asteroid = 9, wreck = 10, cargo = 11 }
 local ZERO3 = { 0, 0, 0 }
 local ORBIT_COLOR = {
     planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 },
@@ -202,7 +204,12 @@ return function(MapView)
         for _, e in ipairs(entries) do
             if e.kind ~= "star" and e.kind ~= "ship" then feet = feet + 1 end
         end
-        local orbitBase = (nBodies + feet) * 4
+        -- The rocks in view (`MapRocks`) after the footprints, and the selected one wherever it is.
+        local rocks = self.rocks
+        local selectedRock = self.selected and self.selected.entry
+        selectedRock = selectedRock and selectedRock.kind == "asteroid" and selectedRock or nil
+        local nRocks = (rocks and rocks.count or 0) + (selectedRock and 1 or 0)
+        local orbitBase = (nBodies + feet + nRocks) * 4
         local buf = r:systemBuffer(orbitBase + nOrbits * 5)
         local cam = self.camera
         local ex, ey, ez = cam.eye[1], cam.eye[2], cam.eye[3]
@@ -241,7 +248,8 @@ return function(MapView)
             if o.kind == "belt" then
                 -- A belt or a planet's ring: a soft band, as wide as it is (within reason).
                 width = Math.Clamp((o.width or 0) * k * cpx / depth, 2.5, 28)
-                dash, a = 0, a * 0.45
+                -- Up close its single rocks (`MapRocks`) show where it is.
+                dash, a = 0, a * 0.45 * (1 - 0.85 * (self.rocksShown and self.rocksShown[o.entity.id] or 0))
             elseif o.kind == "field" then
                 -- An ore field's extent: a thin dashed ring, shown from a few pixels across.
                 width, dash, a = 1.1, 8, c[4] * smoothstep(3, 10, radiusPx)
@@ -272,6 +280,7 @@ return function(MapView)
             -- Over the rendered scene the bodies are the scene's; stations, ships and gates keep a glyph,
             -- until the scene shows them larger than a glyph grows (24 pixels, in the body shader).
             local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player" or e.kind == "gate" or e.kind == "field"
+                or e.kind == "wreck" or e.kind == "cargo"
             local strength = glyph and view.glyphs or view.bodies
             local a = out.a * (1 + (strength - 1) * worldA)
             if glyph and worldA > 0 then
@@ -298,6 +307,9 @@ return function(MapView)
                 buf[g + 12], buf[g + 13], buf[g + 14], buf[g + 15] = 0, 1, 0, squash
                 foot = foot + 1
             end
+        end
+        if nRocks > 0 then
+            self:writeRocks(buf, (nBodies + feet) * 16, selectedRock, key ~= nil and 0.35 or 1, view, worldA)
         end
         -- The mode's marks: rings on the system's plane round a body or a point, and straight lanes
         -- between two (`MapMode` zones and lanes), after the orbits.
@@ -341,6 +353,65 @@ return function(MapView)
             buf[f + 16], buf[f + 17], buf[f + 18], buf[f + 19] = mark.flow or 0, mark.pulse or 0, mark.from and 1 or 0, 0
         end
         r:writeSystem(orbitBase + nOrbits * 5)
-        return nBodies + feet, nOrbits, orbitBase, nBodies
+        return nBodies + feet + nRocks, nOrbits, orbitBase, nBodies
+    end
+
+    ---The smallest mark of a rock, pixels in radius: far off, a larger rock still has the larger one (from
+    ---500 m in radius to 16 km, twice as large).
+    ---@param radius number Game units
+    ---@return number
+    function MapView.rockMinPx(radius)
+        return MIN_PX.asteroid * MapStyle.scale * (1 + math.max(0, math.min(1, math.log(radius * 20) / 3.47)))
+    end
+
+    ---Writes the rocks in view (`findRocks`) and the selected one into the system's buffer from `at` on,
+    ---and those large enough on screen into the renderer's meshes.
+    ---@param buf ffi.cdata*
+    ---@param at integer
+    ---@param selected table|nil The selected rock's entry
+    ---@param strength number
+    ---@param view table The view (`VIEWS`)
+    ---@param worldA number How much of the rendered scene shows
+    function MapView:writeRocks(buf, at, selected, strength, view, worldA)
+        local rocks, c, k = self.rocks, MapView.NATURAL.asteroid, self.sysScale
+        -- Over the rendered scene a rock's mark gives way to the rock, as a ship's does.
+        strength = strength * (1 + (view.glyphs - 1) * worldA)
+        local function write(field, index, x, y, z, radius, px, alpha, highlight, lx, ly, lz)
+            if worldA > 0 then alpha = alpha * (1 - worldA * smoothstep(24, 60, px)) end
+            -- Large, it is its mesh (`addRockMesh`), and its mark goes.
+            alpha = alpha * (1 - self:addRockMesh(field, index, x, y, z, radius, px, alpha, lx, ly, lz, highlight == 1))
+            buf[at], buf[at + 1], buf[at + 2], buf[at + 3] = x, y, z, radius
+            buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7] = c[1], c[2], c[3], alpha
+            buf[at + 8], buf[at + 9], buf[at + 10], buf[at + 11] = KIND.asteroid, MapView.rockMinPx(radius / k), index % 97 / 97, highlight
+            buf[at + 12], buf[at + 13], buf[at + 14], buf[at + 15] = lx, ly, lz, 0
+            at = at + 16
+        end
+        local hov = self.hovered and self.hovered.entry
+        hov = hov and hov.kind == "asteroid" and hov or nil
+        for i = 1, 2 do
+            -- Where the labels, the reticles and the panel read them.
+            local e = i == 1 and selected or hov
+            if e then
+                local p = posOf(e)
+                e.mx, e.my, e.mz = self:toMap(p)
+                e.wx, e.wy, e.wz = p.x, p.y, p.z
+            end
+        end
+        -- The selected one first: of the rocks drawn as meshes there are only so many.
+        if selected then
+            local cam, o = self.camera, self.originPos
+            local eye = cam.eye
+            local x, y, z = selected.mx - eye[1], selected.my - eye[2], selected.mz - eye[3]
+            local depth = math.max(math.sqrt(x * x + y * y + z * z), 1e-30)
+            local radius = selected.radius * k
+            local lx, ly, lz = o.x - selected.wx, o.y - selected.wy, o.z - selected.wz
+            local ll = math.max(math.sqrt(lx * lx + ly * ly + lz * lz), 1e-30)
+            write(selected.field, selected.index, x, y, z, radius, cam:pixels(radius, depth), 1.2 * strength, 1, lx / ll, ly / ll, lz / ll)
+        end
+        for i = 1, rocks and rocks.count or 0 do
+            local over = hov and rocks.index[i] == hov.index and same(rocks.field[i], hov.field)
+            write(rocks.field[i], rocks.index[i], rocks.x[i], rocks.y[i], rocks.z[i], rocks.radius[i], rocks.px[i],
+                rocks.alpha[i] * strength, over and 0.6 or 0, rocks.lx[i], rocks.ly[i], rocks.lz[i])
+        end
     end
 end
