@@ -49,7 +49,7 @@ local PALETTES = {
     basilisk        = { paint = { 0.34, 0.58, 0.94, 0.64 }, glow = { 0.35, 0.88, 1.00 }, trim = { 0.45, 0.85, 1.00 }, hullTex = "01",       trimTex = "03" },
     minotaur        = { paint = { 0.84, 0.36, 0.22, 0.68 }, glow = { 1.00, 0.58, 0.22 }, trim = { 1.00, 0.50, 0.20 }, hullTex = "01",       trimTex = "03" },
     titan           = { paint = { 0.32, 0.56, 0.78, 0.58 }, glow = { 0.32, 0.90, 1.00 }, trim = { 0.40, 0.88, 1.00 }, hullTex = "01",       trimTex = "03" },
-    wisp            = { paint = { 0.90, 0.90, 0.84, 0.55 }, glow = { 0.55, 0.90, 1.00 }, trim = { 0.95, 0.70, 0.30 }, hullTex = "02_gray",  trimTex = "03" },
+    wisp            = { paint = { 0.94, 0.55, 0.18, 0.62 }, glow = { 0.55, 0.90, 1.00 }, trim = { 0.95, 0.70, 0.30 }, hullTex = "02_gray",  trimTex = "03" },
     banshee         = { paint = { 0.36, 0.30, 0.52, 0.66 }, glow = { 0.70, 0.55, 1.00 }, trim = { 0.75, 0.60, 1.00 }, hullTex = "02_gray",  trimTex = "03" },
     gargoyle        = { paint = { 0.42, 0.44, 0.42, 0.62 }, glow = { 1.00, 0.62, 0.22 }, trim = { 0.90, 0.60, 0.30 }, hullTex = "01",       trimTex = "03" },
     gorgon          = { paint = { 0.30, 0.46, 0.34, 0.66 }, glow = { 0.55, 1.00, 0.45 }, trim = { 0.70, 0.90, 0.45 }, hullTex = "01",       trimTex = "03" },
@@ -555,6 +555,97 @@ function Frame:canopy(y, z)
     })
 end
 
+-- A part turned on a lathe round the line of flight: rows of distance along
+-- the keel and radius (in half-heights). Rows running aft face outward, rows
+-- running forward face inward, so one list can go up the inside of an open
+-- bell, over its lip and back down the outside.
+---@param mesh MeshBuilder
+---@param x number
+---@param y number
+---@param rows number[][]
+---@param sides integer
+function Frame:lathe(mesh, x, y, rows, sides)
+    ---@param row number[]
+    ---@param i integer
+    ---@return number[]
+    local function at(row, i)
+        local a = i * 2 * math.pi / sides
+        local r = row[2] * self.h
+        return { self.b * x + math.cos(a) * r, self.h * y + math.sin(a) * r, self.l * row[1] }
+    end
+    for k = 2, #rows do
+        local a, b = rows[k - 1], rows[k]
+        for i = 0, sides - 1 do
+            mesh:addQuadSym(at(a, i), at(a, i + 1), at(b, i + 1), at(b, i), b[1] < a[1] and 0.62 or 0.9, x > 0)
+        end
+    end
+end
+
+-- A pipe bent smoothly through `points`, both sides of the ship, with a
+-- clamp where it passes each one between its ends. The radius runs from
+-- `radius` to `last` (in half-heights).
+---@param mesh MeshBuilder
+---@param points number[][]
+---@param radius number
+---@param last number
+function Frame:conduit(mesh, points, radius, last)
+    local steps = 5
+    local n = #points - 1
+    ---@type number[]
+    local from = points[1]
+    for k = 1, n do
+        local p0, p1, p2, p3 = points[math.max(1, k - 1)], points[k], points[k + 1], points[math.min(n + 1, k + 2)]
+        for i = 1, steps do
+            local t = i / steps
+            ---@type number[]
+            local to = {}
+            for axis = 1, 3 do -- Catmull-Rom
+                local a, b, c, d = p0[axis], p1[axis], p2[axis], p3[axis]
+                to[axis] = 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t
+                    + (3 * b - a - 3 * c + d) * t * t * t)
+            end
+            local size = radius + (last - radius) * (k - 1 + t) / n
+            mesh:addStrut(self:point(unpack(from)), self:point(unpack(to)), size * self.h,
+                { mirror = true, sides = 8, ao = 0.86, caps = false })
+            if i == 1 and k > 1 then
+                self.trim:addStrut(self:point(unpack(from)), self:point(unpack(to)), size * 1.3 * self.h,
+                    { mirror = true, sides = 8, ao = 0.7 })
+            end
+            from = to
+        end
+    end
+end
+
+-- How far out the side of a profile is at `z` along the keel.
+---@param rows number[][]
+---@param z number
+---@return number
+local function flank(rows, z)
+    for i = 2, #rows do
+        local a, b = rows[i - 1], rows[i]
+        if z <= b[1] or i == #rows then
+            local t = math.max(0, math.min(1, (z - a[1]) / (b[1] - a[1])))
+            return a[2] + (a[5] or 0) + (b[2] + (b[5] or 0) - a[2] - (a[5] or 0)) * t
+        end
+    end
+    return rows[1][2]
+end
+
+-- Lit ports along both flanks of a profile, each standing just proud of it.
+---@param rows number[][]
+---@param y number
+---@param first number
+---@param last number
+---@param count integer
+---@param height number
+function Frame:ports(rows, y, first, last, count, height)
+    local pitch = (last - first) / math.max(1, count - 1)
+    for i = 0, count - 1 do
+        local z = first + i * pitch
+        self:box(self.glow, flank(rows, z) - 0.004, y, z, 0.012, height, pitch * (i % 3 == 1 and 0.20 or 0.31), true)
+    end
+end
+
 -- Imp, Wraith and raiders. A narrow keel between two intake trunks.
 -- The raised scythes of the raiders reverse the interceptor's sweep.
 ---@param f ShipModelFrame
@@ -1052,82 +1143,157 @@ local function courier(f)
     })
     f:profile(f.trim, { { -1.05, 0.012, 0.02, -0.01 }, { -0.60, 0.05, 0.03, 0.19 }, { -0.36, 0.05, 0.03, 0.30 } })
     f:canopy(0.40, -0.18)
-    -- Drive trunks, half the ship's length
+    -- A spine fairs the canopy into the tail, between two coolant lines
     f:profile(f.hull, {
-        { -0.34, 0.05, 0.10, -0.05, 0.56 }, { -0.12, 0.17, 0.30, 0, 0.58 }, { 0.30, 0.22, 0.42, 0.02, 0.60 },
+        { 0.10, 0.05, 0.05, 0.50 }, { 0.30, 0.085, 0.09, 0.51 }, { 0.62, 0.07, 0.10, 0.42 }, { 0.88, 0.03, 0.05, 0.27 },
+    })
+    f:brace({ 0.13, 0.47, 0.16 }, { 0.11, 0.40, 0.56 }, 0.035)
+    f:brace({ 0.11, 0.40, 0.56 }, { 0.06, 0.24, 0.84 }, 0.035)
+    -- Drive trunks, half the ship's length, each breathing through a scoop
+    local trunk = {
+        { -0.36, 0.105, 0.19, -0.02, 0.56 }, { -0.12, 0.18, 0.32, 0, 0.58 }, { 0.30, 0.22, 0.42, 0.02, 0.60 },
         { 0.74, 0.21, 0.40, 0.02, 0.60 }, { 0.90, 0.17, 0.33, 0.02, 0.60 },
-    }, true)
-    f:profile(f.trim, { { -0.30, 0.03, 0.05, -0.05, 0.56 }, { -0.36, 0.09, 0.17, -0.03, 0.57 },
-        { -0.10, 0.12, 0.22, 0, 0.58 } }, true)
-    for i = 0, 4 do f:box(f.glow, 0.80, 0.05, 0.10 + i * 0.10, 0.012, 0.05, 0.030, true) end
+    }
+    f:profile(f.hull, trunk, true)
+    f:lathe(f.trim, 0.56, -0.02, {
+        { -0.352, 0.03 }, { -0.352, 0.15 }, { -0.41, 0.17 }, { -0.43, 0.20 }, { -0.42, 0.235 }, { -0.33, 0.25 },
+    }, 16)
+    f.trim:addPrism(f:point(0.56, -0.02, -0.40), f.l * 0.10, { radiusA = f.h * 0.012, radiusB = f.h * 0.085,
+        sides = 12, mirror = true })
+    f:ports(trunk, 0.05, 0.02, 0.50, 7, 0.045)
+    f:box(f.trim, 0.815, -0.13, 0.30, 0.012, 0.030, 0.30, true)
     f:vent(0.60, 0.44, 0.46, 0.10, 0.16, 6)
-    f:wing(f.trim, { { 0.18, 0.16, 0.14, 0.05, 0.10 }, { 0.50, 0.14, 0.12, 0, 0.14 } })
+    -- Pylons: a broad one ahead, and pumps between the drives
+    f:wing(f.hull, { { 0.16, 0.24, 0.17, 0.08, 0.06 }, { 0.50, 0.19, 0.13, 0.02, 0.10 } })
+    f:wing(f.trim, { { 0.16, 0.05, 0.22, 0.08, -0.04 }, { 0.48, 0.04, 0.17, 0.02, 0.02 } })
+    f:wing(f.hull, { { 0.10, 0.10, 0.12, 0.10, 0.64 }, { 0.50, 0.11, 0.14, 0.04, 0.66 } })
+    f:manifold(0.83, 0.60, 0.10, 0.86)
     -- Canards forward, blades aft
     f:wing(f.hull, { { 0.14, 0.12, 0.08, -0.02, -0.62 }, { 0.62, 0.035, 0.03, -0.12, -0.44 } })
     f:wing(f.hull, { { 0.72, 0.24, 0.12, 0.12, 0.52 }, { 1.05, 0.12, 0.08, 0.72, 0.76 }, { 1.18, 0.03, 0.03, 1.10, 0.96 } })
     f:wing(f.hull, { { 0.72, 0.16, 0.10, -0.12, 0.58 }, { 0.96, 0.05, 0.05, -0.62, 0.78 } })
+    f:box(f.glow, 1.18, 1.10, 0.95, 0.012, 0.035, 0.028, true)
     -- The crate, strapped into its cradle
     f.hull:addBeveledBox(f:point(0, -0.72, 0.10), f:point(0.26, 0.30, 0.22), 0.06 * f.h, { ao = 0.95 })
-    for _, z in ipairs({ -0.03, 0.10, 0.23 }) do f:box(f.trim, 0, -0.72, z, 0.285, 0.33, 0.016) end
+    for _, z in ipairs({ -0.03, 0.10, 0.23 }) do
+        f.trim:addBeveledBox(f:point(0, -0.72, z), f:point(0.275, 0.325, 0.013), 0.07 * f.h, { ao = 0.7 })
+        f:box(f.trim, 0.279, -0.62, z, 0.016, 0.06, 0.020, true)
+    end
+    f:box(f.trim, 0, -0.39, 0.10, 0.13, 0.05, 0.27)
     f:brace({ 0.16, -0.10, -0.12 }, { 0.22, -0.52, -0.06 }, 0.05)
     f:brace({ 0.16, -0.10, 0.34 }, { 0.22, -0.52, 0.27 }, 0.05)
     f:drive(0.60, 0.02, 1.10, 0.36, "vector")
 end
 
--- Banshee: a throat between two combs of tuned aerials, longest at the
--- middle like the strings of a harp.
+-- Banshee: a throat between two fans of tuned aerials, spread from the wrist
+-- of each boom like the fingers of a bat's wing.
 ---@param f ShipModelFrame
 local function jammer(f)
-    f:profile(f.hull, {
+    local body = {
         { -0.46, 0.10, 0.20 }, { -0.28, 0.24, 0.46 }, { 0.12, 0.31, 0.60, 0.04 },
         { 0.56, 0.25, 0.48, 0.02 }, { 0.84, 0.15, 0.28 },
-    })
+    }
+    f:profile(f.hull, body)
     f:canopy(0.58, 0.12)
-    -- The horn
-    f.trim:addPrism(f:point(0, -0.06, -0.60), f.l * 0.36, { radiusA = f.h * 0.52, radiusB = f.h * 0.24, sides = 16 })
-    f.glow:addPrism(f:point(0, -0.06, -0.77), f.l * 0.012, { radius = f.h * 0.42, sides = 16 })
-    f.hull:addTorus(f:point(0, -0.06, -0.78), f.h * 0.55, f.h * 0.07, { axis = "z", ringSegs = 24, tubeSegs = 6 })
-    -- Crescent boom that carries the aerials
-    f:wing(f.hull, {
-        { 0.12, 0.34, 0.24, 0, 0.14 }, { 0.48, 0.25, 0.20, 0.04, 0.12 },
-        { 0.86, 0.17, 0.16, 0.10, -0.06 }, { 1.06, 0.08, 0.10, 0.12, -0.34 },
-    })
-    local tines = { { 0.36, -0.96 }, { 0.52, -1.10 }, { 0.68, -1.14 }, { 0.84, -1.06 }, { 1.00, -0.88 } }
-    for i, tine in ipairs(tines) do
-        local x, tip = tine[1], tine[2]
-        local root = 0.02 - 0.30 * math.max(0, x - 0.5)
-        f.hull:addStrut(f:point(x, 0.06, root), f:point(x, 0.06, tip), f.h * 0.052, { mirror = true, sides = 6 })
-        f:box(f.trim, x, 0.06, root - 0.16, 0.030, 0.12, 0.10, true)
-        f:box(f.glow, x, 0.06, tip, 0.016, 0.055, 0.030, true)
-        if i > 1 then
-            f:brace({ tines[i - 1][1], 0.06, root - 0.28 }, { x, 0.06, root - 0.28 }, 0.028)
-        end
+    -- The horn: a corrugated bell, open to a lit throat
+    f:lathe(f.trim, 0, -0.06, {
+        { -0.50, 0.04 }, { -0.50, 0.17 }, { -0.57, 0.20 }, { -0.575, 0.26 }, { -0.635, 0.29 }, { -0.64, 0.35 },
+        { -0.70, 0.39 }, { -0.705, 0.45 }, { -0.775, 0.52 }, { -0.79, 0.57 },
+    }, 24)
+    f:lathe(f.hull, 0, -0.06, {
+        { -0.79, 0.57 }, { -0.80, 0.61 }, { -0.785, 0.65 }, { -0.745, 0.65 }, { -0.735, 0.58 }, { -0.62, 0.43 },
+        { -0.52, 0.34 }, { -0.36, 0.31 },
+    }, 24)
+    f.glow:addPrism(f:point(0, -0.06, -0.505), f.l * 0.016, { radius = f.h * 0.115, sides = 16 })
+    for i = 0, 5 do -- stays, from the lip to the collar
+        local a = (i + 0.5) * math.pi / 3
+        local c, d = math.cos(a) * f.h, math.sin(a) * f.h
+        f.trim:addStrut({ c * 0.62, d * 0.62 - 0.06 * f.h, -0.755 * f.l }, { c * 0.40, d * 0.40 - 0.06 * f.h, -0.40 * f.l },
+            f.h * 0.032, { sides = 6 })
     end
+    f:lathe(f.trim, 0, -0.06, { { -0.45, 0.30 }, { -0.44, 0.44 }, { -0.39, 0.44 }, { -0.38, 0.30 } }, 16)
+    -- Arm that carries the aerials. Its leading edge runs out flush with the
+    -- housing of the first one.
+    f:wing(f.hull, {
+        { 0.12, 0.34, 0.24, 0, 0.14 }, { 0.42, 0.265, 0.20, 0.04, 0.065 },
+        { 0.64, 0.186, 0.16, 0.08, -0.086 }, { 0.76, 0.084, 0.13, 0.10, -0.193 },
+    })
+    -- Each aerial: a housing in the arm's edge, a stiff lower mast, insulators,
+    -- and a thin whip with a lamp at its end. Rows are the root, the bearing
+    -- (degrees from dead ahead, outboard) and the length in half-beams. The
+    -- leading one stands square to the hull; each one inboard of it points
+    -- further astern, and its whip bends further aft.
+    for _, tine in ipairs({
+        { 0.765, -0.245, 90, 0.67 }, { 0.755, -0.155, 107, 0.66 }, { 0.725, -0.06, 124, 0.64 },
+        { 0.670, 0.03, 141, 0.64 }, { 0.600, 0.11, 158, 0.70 },
+    }) do
+        local root = f:point(tine[1], 0.02 + 0.09 * tine[1], tine[2])
+        local mast, whip = math.rad(tine[3]), math.rad(tine[3] + (tine[3] - 90) * 0.12)
+        local reach = tine[4] * f.b
+        ---@param from number[]
+        ---@param bearing number
+        ---@param distance number
+        ---@return number[]
+        local function along(from, bearing, distance)
+            return { from[1] + math.sin(bearing) * distance, from[2], from[3] - math.cos(bearing) * distance }
+        end
+        local joint = along(root, mast, reach * 0.46)
+        local tip = along(joint, whip, reach * 0.54)
+        f.hull:addBeveledBox(along(root, mast, f.l * 0.02), { f.b * 0.043, f.h * 0.155, f.l * 0.09 }, f.h * 0.04,
+            { mirror = true, foreScale = 0.72, yaw = -mast })
+        f.hull:addStrut(root, joint, f.h * 0.058, { mirror = true, sides = 8 })
+        f.trim:addStrut(joint, tip, f.h * 0.031, { mirror = true, sides = 6, ao = 0.95 })
+        for i = 0, 2 do
+            f.trim:addPrism(along(joint, whip, f.l * 0.022 * i), f.l * 0.011, { radius = f.h * (0.092 - i * 0.012),
+                sides = 10, mirror = true, ao = 0.9, yaw = -whip })
+        end
+        f.trim:addPrism(along(tip, whip, f.l * -0.03), f.l * 0.018, { radius = f.h * 0.055, sides = 8, mirror = true,
+            yaw = -whip })
+        f.glow:addPrism(along(tip, whip, f.l * 0.012), f.l * 0.026, { radiusA = f.h * 0.014, radiusB = f.h * 0.040,
+            sides = 8, mirror = true, yaw = -whip })
+    end
+    -- The bus that feeds them, along the arm
+    f:conduit(f.trim, { { 0.27, 0.22, 0.10 }, { 0.44, 0.28, 0.05 }, { 0.62, 0.28, -0.06 }, { 0.73, 0.25, -0.19 } }, 0.040, 0.030)
+    f:ports(body, 0.04, -0.12, 0.40, 6, 0.030)
     -- Dorsal and ventral stabilisers
     f:profile(f.hull, { { 0.18, 0.02, 0.10, 0.66 }, { 0.54, 0.035, 0.36, 0.86 }, { 0.90, 0.025, 0.24, 1.12 } })
     f:profile(f.hull, { { 0.24, 0.02, 0.08, -0.55 }, { 0.58, 0.03, 0.22, -0.70 }, { 0.84, 0.02, 0.12, -0.82 } })
-    f:profile(f.hull, { { 0.10, 0.07, 0.20, 0, 0.42 }, { 0.40, 0.13, 0.33, 0, 0.42 }, { 0.80, 0.11, 0.27, 0, 0.42 } }, true)
-    f:drive(0.42, 0, 0.98, 0.25, "impeller")
+    f:box(f.glow, 0, 1.36, 0.895, 0.010, 0.022, 0.018)
+    f:profile(f.hull, { { 0.10, 0.07, 0.20, 0, 0.42 }, { 0.40, 0.13, 0.33, 0, 0.42 }, { 0.80, 0.085, 0.21, 0, 0.42 } }, true)
+    f:vent(0.42, 0.33, 0.46, 0.065, 0.11, 6)
+    f:manifold(0.80, 0.42, 0.10, 0.76)
+    f:drive(0.42, 0, 0.95, 0.17, "impeller")
 end
 
 -- Gargoyle: a hunched shell with four arms, each ending in a gun platform.
--- It perches: the drives are small and point four ways to hold it still.
+-- It perches: lift nozzles under every platform hold it still, and the two
+-- after ones carry drives of their own.
 ---@param f ShipModelFrame
 local function sentinel(f)
-    f:profile(f.hull, {
+    local body = {
         { -0.80, 0.18, 0.18, -0.26 }, { -0.52, 0.38, 0.40, -0.10 }, { -0.08, 0.52, 0.60, 0.08 },
         { 0.40, 0.46, 0.54, 0.16 }, { 0.76, 0.28, 0.32, 0.10 },
-    })
-    -- Overlapping back plates
-    for i = 0, 3 do
-        local z = -0.38 + i * 0.27
-        local w, y = 0.44 - math.abs(i - 1.4) * 0.05, 0.50 + 0.13 * math.sin((i + 0.6) * 0.8)
-        f.hull:addBeveledBox(f:point(0, y, z), f:point(w, 0.15, 0.13), f.h * 0.07, { pitch = 0.16, aftScale = 0.88 })
+    }
+    f:profile(f.hull, body)
+    -- Overlapping back plates, each with its after edge lifted over the next
+    for i, plate in ipairs({ { -0.50, 0.33, 0.27 }, { -0.24, 0.42, 0.52 }, { 0.03, 0.45, 0.64 }, { 0.30, 0.41, 0.64 } }) do
+        local z, w, y = plate[1], plate[2], plate[3]
+        f:profile(f.hull, {
+            { z, w * 0.80, 0.05, y - 0.02 }, { z + 0.045, w * 0.97, 0.13, y + 0.03 },
+            { z + 0.235, w * 1.04, 0.14, y + 0.09 }, { z + 0.275, w * 0.98, 0.09, y + 0.10 },
+        })
+        f:box(f.trim, 0, y + 0.06, z + 0.285, w * 0.80, 0.055, 0.020)
+        f:box(f.trim, w * 0.72, y + 0.19, z + 0.13, 0.030, 0.045, 0.060, true)
+        if i == 2 then f:box(f.glow, 0, y + 0.225, z + 0.10, 0.10, 0.012, 0.010) end
     end
     -- Brow and two eyes
     f:profile(f.hull, { { -0.90, 0.20, 0.05, 0.02 }, { -0.66, 0.36, 0.09, 0.22 }, { -0.44, 0.30, 0.08, 0.40 } })
-    f:box(f.glow, 0.13, -0.05, -0.775, 0.075, 0.035, 0.02, true)
-    f:box(f.trim, 0, -0.10, -0.74, 0.25, 0.12, 0.03)
+    f:box(f.trim, 0, -0.08, -0.775, 0.19, 0.09, 0.03)
+    f:box(f.glow, 0.105, -0.055, -0.805, 0.058, 0.022, 0.006, true)
+    f:profile(f.hull, { { -0.86, 0.10, 0.05, -0.33 }, { -0.70, 0.20, 0.10, -0.40 }, { -0.36, 0.22, 0.10, -0.56 } })
+    -- Ventral keel, with its own row of cooling slots
+    f:profile(f.trim, { { -0.30, 0.10, 0.10, -0.50 }, { 0.10, 0.20, 0.16, -0.56 }, { 0.52, 0.14, 0.12, -0.42 } })
+    f:ports(body, 0.06, 0.02, 0.24, 3, 0.035)
     for _, s in ipairs({ -1, 1 }) do
         local fore = s < 0
         local z, y = fore and -0.46 or 0.56, fore and -0.28 or 0.02
@@ -1136,61 +1302,97 @@ local function sentinel(f)
             { 0.30, 0.17, 0.26, 0.02, root }, { 0.62, 0.12, 0.20, y * 0.4 + 0.18, (root + z) * 0.5 },
             { 0.88, 0.13, 0.18, y, z },
         })
+        -- An elbow joint, and the ram that works it
+        local bend = { 0.62, y * 0.4 + 0.18, (root + z) * 0.5 }
+        f.trim:addPrism(f:point(unpack(bend)), f.l * 0.19, { radius = f.h * 0.235, sides = 12, mirror = true })
         f:brace({ 0.36, -0.22, root }, { 0.84, y - 0.10, z }, 0.055)
-        -- Gun platform at the wrist
-        f.trim:addPrism(f:point(0.92, y, z), f.h * 0.42, { axis = "y", radius = f.b * 0.20, sides = 10, mirror = true })
+        f:brace({ 0.36, -0.22, root }, { 0.60, (y - 0.32) * 0.5, (root + z) * 0.5 }, 0.085)
+        -- Gun platform at the wrist, with a lift nozzle under it
+        f.trim:addPrism(f:point(0.92, y, z), f.h * 0.42, { axis = "y", radius = f.b * 0.20, sides = 16, mirror = true })
         f.hull:addPrism(f:point(0.92, y + 0.20, z), f.h * 0.16, { axis = "y", radiusA = f.b * 0.23, radiusB = f.b * 0.17,
-            sides = 10, mirror = true })
-        f.glow:addTorus(f:point(0.92, y - 0.02, z), f.b * 0.205, f.b * 0.008, { axis = "y", ringSegs = 20, tubeSegs = 4 })
-        f.glow:addTorus(f:point(-0.92, y - 0.02, z), f.b * 0.205, f.b * 0.008, { axis = "y", ringSegs = 20, tubeSegs = 4 })
+            sides = 16, mirror = true })
+        f.hull:addPrism(f:point(0.92, y - 0.15, z), f.h * 0.11, { axis = "y", radius = f.b * 0.215, sides = 16, mirror = true })
+        f.trim:addPrism(f:point(0.92, y - 0.30, z), f.h * 0.20, { axis = "y", radiusA = f.b * 0.135, radiusB = f.b * 0.10,
+            sides = 16, mirror = true, capA = false })
+        for _, side in ipairs({ -1, 1 }) do
+            f.glow:addTorus(f:point(side * 0.92, y - 0.02, z), f.b * 0.201, f.b * 0.005,
+                { axis = "y", ringSegs = 24, tubeSegs = 4 })
+            f.trim:addTorus(f:point(side * 0.92, y - 0.40, z), f.b * 0.128, f.b * 0.016,
+                { axis = "y", ringSegs = 16, tubeSegs = 6 })
+            f.glow:addPrism(f:point(side * 0.92, y - 0.24, z), f.h * 0.02, { axis = "y", radius = f.b * 0.075, sides = 16 })
+        end
+        for i = 0, 5 do -- shoes round the platform
+            local a = (i + 0.5) * math.pi / 3
+            f.trim:addBox({ f.b * (0.92 + 0.207 * math.cos(a)), f.h * (y + 0.07), f.l * z + f.b * 0.207 * math.sin(a) },
+                { f.b * 0.020, f.h * 0.06, f.b * 0.038 }, { yaw = -a, mirror = true, ao = 0.75 })
+        end
     end
-    f:vent(0, 0.60, 0.60, 0.16, 0.10, 5)
-    f:drive(0.30, 0.08, 0.92, 0.17, "bell")
-    f:drive(0, -0.20, 0.94, 0.15, "bell")
+    f:vent(0, 0.53, 0.66, 0.16, 0.08, 5)
+    f:manifold(0.76, 0.30, 0.08, 0.72)
+    f:drive(0.92, 0.02, 0.98, 0.18, "bell")
+    f:drive(0.30, 0.08, 0.96, 0.20, "bell")
+    f:drive(0, -0.22, 0.95, 0.15, "bell")
 end
 
 -- Gorgon: one great lens at the bow, and the feed lines that power it
 -- coiling back over the hull.
 ---@param f ShipModelFrame
 local function gazer(f)
-    f:profile(f.hull, {
+    local body = {
         { -0.62, 0.30, 0.30 }, { -0.40, 0.50, 0.46 }, { 0.02, 0.56, 0.50 }, { 0.44, 0.64, 0.46 },
         { 0.74, 0.60, 0.40 }, { 0.90, 0.40, 0.28 },
+    }
+    f:profile(f.hull, body)
+    -- A stepped spine from the lens to the bridge
+    f:profile(f.hull, {
+        { -0.44, 0.10, 0.07, 0.42 }, { -0.28, 0.20, 0.12, 0.47 }, { 0.10, 0.23, 0.13, 0.52 }, { 0.40, 0.17, 0.10, 0.50 },
     })
+    f:vent(0, 0.62, -0.08, 0.10, 0.14, 7)
+    f:profile(f.trim, { { -0.50, 0.12, 0.08, -0.44 }, { 0.00, 0.24, 0.14, -0.52 }, { 0.50, 0.20, 0.12, -0.46 } })
     f:bridge(0.62, 0.48, 0.24)
-    -- The eye: a dished lens behind a segmented iris
-    local eye = f:point(0, 0, -0.80)
-    local r = f.h * 0.66
-    f.trim:addPrism(eye, f.l * 0.34, { radiusA = r * 0.98, radiusB = r * 0.66, sides = 20 })
-    f.glow:addPrism({ 0, 0, eye[3] - f.l * 0.180 }, f.l * 0.02, { radius = r * 0.50, sides = 20 })
-    f.trim:addTorus({ 0, 0, eye[3] - f.l * 0.18 }, r * 0.62, r * 0.09, { axis = "z", ringSegs = 24, tubeSegs = 6 })
+    f:ports(body, 0.03, -0.34, 0.06, 9, 0.024)
+    -- The eye: a lens at the bottom of a stepped barrel, behind a segmented iris
+    local r = 0.66
+    f:lathe(f.trim, 0, 0, {
+        { -0.80, 0.05 * r }, { -0.80, 0.52 * r }, { -0.86, 0.56 * r }, { -0.865, 0.66 * r }, { -0.92, 0.70 * r },
+        { -0.925, 0.80 * r }, { -0.975, 0.86 * r }, { -0.98, 0.94 * r }, { -0.96, 1.0 * r }, { -0.63, 0.66 * r },
+    }, 24)
+    f.glow:addPrism(f:point(0, 0, -0.81), f.l * 0.03, { radiusA = r * f.h * 0.34, radiusB = r * f.h * 0.50, sides = 24 })
+    f.glow:addTorus(f:point(0, 0, -0.893), r * f.h * 0.685, r * f.h * 0.014, { axis = "z", ringSegs = 32, tubeSegs = 4 })
     for i = 0, 7 do
         local a = i * math.pi / 4
-        f.hull:addTorus({ 0, 0, eye[3] - f.l * 0.17 }, r * 1.02, r * 0.15, {
-            axis = "z", ringSegs = 5, tubeSegs = 5, minorRy = f.l * 0.055, arcStart = a + 0.07, arcEnd = a + math.pi / 4 - 0.07,
+        f.hull:addTorus(f:point(0, 0, -0.97), r * f.h * 1.02, r * f.h * 0.15, {
+            axis = "z", ringSegs = 6, tubeSegs = 6, minorRy = f.l * 0.050, arcStart = a + 0.06, arcEnd = a + math.pi / 4 - 0.06,
         })
+        -- The iris's rams, down the outside of the barrel
+        local c, d = math.cos(a) * f.h * r, math.sin(a) * f.h * r
+        f.trim:addStrut({ c * 0.98, d * 0.98, -0.93 * f.l }, { c * 0.76, d * 0.76, -0.64 * f.l }, f.h * 0.030, { sides = 6 })
     end
-    -- Feed lines: each leaves the iris, bows outward and dives into the hull
-    for i, path in ipairs({
-        { { 0.20, 0.54, -0.92 }, { 0.46, 0.98, -0.60 }, { 0.52, 1.02, -0.30 }, { 0.40, 0.78, -0.04 }, { 0.34, 0.44, 0.14 } },
-        { { 0.38, 0.30, -0.92 }, { 0.84, 0.56, -0.62 }, { 0.98, 0.62, -0.26 }, { 0.88, 0.44, 0.08 }, { 0.58, 0.26, 0.28 } },
-        { { 0.39, -0.24, -0.92 }, { 0.88, -0.48, -0.66 }, { 1.06, -0.54, -0.28 }, { 0.94, -0.38, 0.10 }, { 0.58, -0.22, 0.32 } },
-        { { 0.20, -0.54, -0.92 }, { 0.42, -0.96, -0.64 }, { 0.50, -1.00, -0.34 }, { 0.42, -0.74, -0.04 }, { 0.34, -0.42, 0.14 } },
+    f:lathe(f.trim, 0, 0, { { -0.665, 0.40 }, { -0.655, 0.54 }, { -0.61, 0.54 }, { -0.60, 0.40 } }, 20)
+    -- Feed lines: each leaves the iris, bows outward and dives into a socket
+    -- in the hull, with a lit band round it at its widest
+    for _, path in ipairs({
+        { { 0.20, 0.54, -0.92 }, { 0.46, 0.98, -0.60 }, { 0.52, 1.02, -0.30 }, { 0.40, 0.78, -0.04 }, { 0.34, 0.42, 0.14 } },
+        { { 0.38, 0.30, -0.92 }, { 0.84, 0.56, -0.62 }, { 0.98, 0.62, -0.26 }, { 0.88, 0.44, 0.08 }, { 0.56, 0.24, 0.28 } },
+        { { 0.39, -0.24, -0.92 }, { 0.88, -0.48, -0.66 }, { 1.06, -0.54, -0.28 }, { 0.94, -0.38, 0.10 }, { 0.56, -0.20, 0.32 } },
+        { { 0.20, -0.54, -0.92 }, { 0.42, -0.96, -0.64 }, { 0.50, -1.00, -0.34 }, { 0.42, -0.74, -0.04 }, { 0.34, -0.40, 0.14 } },
     }) do
-        for k = 2, #path do
-            local a, b = f:point(unpack(path[k - 1])), f:point(unpack(path[k]))
-            f.hull:addStrut(a, b, f.h * (0.105 - k * 0.006), { mirror = true, sides = 8, ao = 0.9 })
-            f.trim:addPrism(b, f.h * 0.10, { axis = "z", radius = f.h * 0.115, sides = 10, mirror = true })
-        end
-        local mid = path[3]
-        f:box(f.glow, mid[1], mid[2] + (i < 3 and 0.105 or -0.105), mid[3] + 0.10, 0.012, 0.012, 0.05, true)
+        f:conduit(f.hull, path, 0.098, 0.074)
+        local mid, socket = path[3], path[5]
+        f.glow:addPrism(f:point(mid[1], mid[2], mid[3] - 0.004), f.l * 0.007, { radius = f.h * 0.121, sides = 12, mirror = true })
+        f.trim:addPrism(f:point(unpack(socket)), f.l * 0.07, { radius = f.h * 0.16, sides = 10, mirror = true })
     end
-    f:profile(f.hull, {
+    -- Drive blocks on the quarters, intakes ahead and heat sinks above
+    local block = {
         { 0.12, 0.08, 0.14, 0, 0.70 }, { 0.42, 0.20, 0.38, 0, 0.74 }, { 0.86, 0.17, 0.33, 0, 0.72 },
-    }, true)
+    }
+    f:profile(f.hull, block, true)
+    f:profile(f.trim, { { 0.10, 0.045, 0.09, 0, 0.72 }, { 0.30, 0.10, 0.16, 0, 0.83 }, { 0.50, 0.04, 0.10, 0, 0.92 } }, true)
+    f:ports(block, 0.04, 0.50, 0.72, 5, 0.040)
     f:vent(0.73, 0.39, 0.56, 0.10, 0.14, 6)
+    f:manifold(0.885, 0.72, 0.12, 0.84)
     f:drive(0.72, 0, 1.03, 0.29)
-    f:drive(0, -0.02, 1.05, 0.25)
+    f:drive(0, -0.02, 1.08, 0.25)
 end
 
 -- Selkie: a smooth false skin in four shells, standing a hand's breadth off
@@ -1198,9 +1400,10 @@ end
 ---@param f ShipModelFrame
 local function selkie(f)
     -- The ship inside
-    f:profile(f.trim, {
+    local inner = {
         { -0.98, 0.10, 0.10 }, { -0.60, 0.40, 0.32 }, { 0, 0.60, 0.46 }, { 0.50, 0.62, 0.46 }, { 0.92, 0.40, 0.32 },
-    })
+    }
+    f:profile(f.trim, inner)
     -- Its skin: upper and lower shells either side of a lit seam
     f:profile(f.hull, {
         { -1.08, 0.05, 0.05, 0.06, 0.07 }, { -0.74, 0.20, 0.18, 0.20, 0.24 }, { -0.30, 0.31, 0.26, 0.32, 0.38 },
@@ -1214,18 +1417,30 @@ local function selkie(f)
         { -1.04, 0.05, 0.05, -0.10, 0.07 }, { -0.70, 0.21, 0.16, -0.22, 0.24 }, { -0.20, 0.34, 0.24, -0.34, 0.40 },
         { 0.40, 0.36, 0.25, -0.36, 0.44 }, { 0.80, 0.24, 0.17, -0.27, 0.38 }, { 0.94, 0.14, 0.09, -0.20, 0.32 },
     }, true)
-    for i = 0, 8 do
-        local z = -0.62 + i * 0.16
-        local x = 0.40 + 0.40 * math.sin((i + 0.6) / 9.2 * math.pi)
-        f:box(f.glow, x * 0.94, -0.01, z, 0.012, 0.022, 0.045, true)
+    -- The seam: standoffs that hold the skin away, and light between them
+    for i = 0, 10 do
+        local z = -0.70 + i * 0.145
+        f:box(f.glow, flank(inner, z) + 0.055, -0.01, z, 0.012, 0.018, 0.046, true)
+        f:box(f.trim, flank(inner, z + 0.072) + 0.06, -0.01, z + 0.072, 0.045, 0.11, 0.013, true)
     end
     f:canopy(0.50, -0.44)
-    -- Flippers
+    -- The spine shows where the shells part: a coolant run and its vents
+    f:profile(f.trim, { { -0.06, 0.05, 0.05, 0.52 }, { 0.14, 0.085, 0.10, 0.53 }, { 0.62, 0.075, 0.09, 0.47 }, { 0.86, 0.04, 0.05, 0.36 } })
+    f:vent(0, 0.60, 0.34, 0.060, 0.17, 8)
+    f:brace({ 0.105, 0.50, -0.04 }, { 0.115, 0.52, 0.42 }, 0.032)
+    f:brace({ 0.115, 0.52, 0.42 }, { 0.085, 0.36, 0.84 }, 0.032)
+    -- Flippers, each with a dark root the skin closes round
+    f:wing(f.trim, { { 0.56, 0.20, 0.15, -0.12, 0.02 }, { 0.84, 0.13, 0.115, -0.25, 0.14 } })
     f:wing(f.hull, { { 0.66, 0.26, 0.11, -0.16, 0.02 }, { 1.02, 0.18, 0.08, -0.34, 0.24 }, { 1.26, 0.05, 0.03, -0.46, 0.50 } })
     f:wing(f.hull, { { 0.44, 0.18, 0.10, 0.20, 0.78 }, { 0.80, 0.10, 0.06, 0.38, 0.98 }, { 0.98, 0.03, 0.03, 0.46, 1.14 } })
+    f:box(f.glow, 1.262, -0.46, 0.50, 0.008, 0.022, 0.034, true)
+    f:box(f.glow, 0.982, 0.46, 1.14, 0.008, 0.022, 0.024, true)
     -- The guns it hides, behind shutters on the shoulders
-    f:box(f.trim, 0.42, 0.63, -0.10, 0.12, 0.05, 0.11, true)
-    f:drive(0.30, 0, 1.04, 0.29, "vector")
+    f:vent(0.42, 0.615, -0.10, 0.12, 0.10, 6)
+    -- Drives, in a stern the skin does not reach
+    f:profile(f.hull, { { 0.80, 0.16, 0.26, 0, 0.30 }, { 0.97, 0.13, 0.25, 0, 0.30 } }, true)
+    f:manifold(0.90, 0.30, 0.10, 0.92)
+    f:drive(0.30, 0, 1.08, 0.29, "vector")
 end
 
 -- Chimera: a keel with three open bays, and in each a part of a different
@@ -1234,38 +1449,68 @@ end
 local function chimera(f)
     -- The keel, and a warship's prow on it
     f:profile(f.trim, { { -0.60, 0.20, 0.24 }, { -0.20, 0.24, 0.30 }, { 0.50, 0.26, 0.32 }, { 0.80, 0.24, 0.26 } })
-    f:profile(f.hull, {
+    local prow = {
         { -1.08, 0.10, 0.16, -0.10 }, { -0.80, 0.36, 0.38, -0.04 }, { -0.50, 0.44, 0.46 }, { -0.34, 0.34, 0.36 },
-    })
+    }
+    f:profile(f.hull, prow)
+    f:profile(f.hull, { { -1.00, 0.08, 0.06, -0.30 }, { -0.76, 0.22, 0.11, -0.42 }, { -0.44, 0.20, 0.09, -0.46 } })
+    f:ports(prow, 0.02, -0.72, -0.48, 5, 0.028)
     f:canopy(0.42, -0.60)
-    -- Bay frames
+    -- Bay frames, tied fore and aft by the lines that feed the bays
     for _, z in ipairs({ -0.30, 0.10, 0.50 }) do
-        f.hull:addTorus(f:point(0, 0, z), f.h * 0.52, f.h * 0.075, { axis = "z", ringSegs = 8, tubeSegs = 4, minorRy = f.l * 0.026 })
+        f.hull:addTorus(f:point(0, 0, z), f.h * 0.52, f.h * 0.075, { axis = "z", ringSegs = 16, tubeSegs = 6, minorRy = f.l * 0.026 })
         f:brace({ 0.20, 0.10, z }, { 0.62, 0.10, z }, 0.075)
-        f:box(f.glow, 0.29, 0.34, z - 0.03, 0.020, 0.020, 0.008, true)
+        f:brace({ 0.20, -0.24, z }, { 0.56, -0.10, z }, 0.045)
+        f:box(f.trim, 0.29, 0.30, z - 0.028, 0.034, 0.045, 0.012, true)
+        f:box(f.glow, 0.29, 0.30, z - 0.042, 0.017, 0.018, 0.004, true)
     end
+    f:conduit(f.trim, { { 0.18, -0.38, -0.40 }, { 0.25, -0.44, -0.10 }, { 0.25, -0.44, 0.30 }, { 0.22, -0.32, 0.62 } }, 0.055, 0.055)
     -- Port: a freighter's tank. Starboard: a gun deck. One each side.
-    f.hull:addBeveledBox(f:point(-0.74, 0, -0.10), f:point(0.28, 0.44, 0.16), 0.12 * f.b, { ao = 0.95 })
-    f.hull:addBeveledBox(f:point(-0.74, 0, 0.30), f:point(0.28, 0.44, 0.16), 0.12 * f.b, { ao = 0.88 })
-    for _, z in ipairs({ -0.19, -0.01, 0.21, 0.39 }) do f:box(f.trim, -0.74, 0, z, 0.297, 0.465, 0.018) end
+    for i, z in ipairs({ -0.10, 0.30 }) do
+        f.hull:addBeveledBox(f:point(-0.74, 0, z), f:point(0.28, 0.44, 0.16), 0.12 * f.b, { ao = i == 1 and 0.95 or 0.88 })
+        for _, band in ipairs({ -0.09, 0.09 }) do
+            f.trim:addBeveledBox(f:point(-0.74, 0, z + band), f:point(0.292, 0.462, 0.016), 0.122 * f.b, { ao = 0.7 })
+            f:box(f.trim, -1.036, 0, z + band, 0.012, 0.07, 0.026)
+        end
+        f.trim:addPrism(f:point(-0.74, 0.46, z), f.h * 0.07, { axis = "y", radius = f.b * 0.085, sides = 12 })
+        f:box(f.glow, -1.022, 0.18, z, 0.006, 0.030, 0.035)
+    end
+    f.trim:addStrut(f:point(-0.74, 0.55, -0.10), f:point(-0.74, 0.55, 0.30), f.h * 0.045, { sides = 8 })
     f:profile(f.hull, {
         { -0.56, 0.07, 0.10, -0.02, 0.72 }, { -0.28, 0.23, 0.28, 0, 0.74 }, { 0.20, 0.25, 0.32, 0, 0.74 },
         { 0.52, 0.17, 0.22, 0, 0.72 },
     })
-    f:box(f.trim, 0.74, 0.30, -0.02, 0.15, 0.05, 0.16)
-    f:box(f.glow, 0.985, 0.02, 0.05, 0.008, 0.03, 0.16)
+    f:box(f.trim, 0.74, 0.29, -0.02, 0.15, 0.05, 0.16)
+    for i = -2, 2 do f:box(f.trim, 0.74, 0.345, -0.02 + i * 0.058, 0.135, 0.018, 0.014) end
+    f:box(f.trim, 0.975, 0.02, 0.05, 0.016, 0.075, 0.19)
+    for i = -2, 2 do f:box(f.glow, 0.993, 0.02, 0.05 + i * 0.070, 0.004, 0.030, i % 2 == 0 and 0.026 or 0.016) end
     -- Dorsal: a harvester's folded arm over a repair bay
     f:profile(f.hull, { { -0.24, 0.10, 0.10, 0.50 }, { 0.04, 0.21, 0.18, 0.62 }, { 0.40, 0.18, 0.18, 0.62 }, { 0.58, 0.08, 0.10, 0.52 } })
-    local elbow, wrist = f:point(0.16, 1.18, 0.34), f:point(0.05, 1.02, -0.28)
-    f.trim:addStrut(f:point(0.05, 0.74, 0.30), elbow, f.h * 0.075, { sides = 8 })
+    local shoulder, elbow, wrist = f:point(0.05, 0.76, 0.30), f:point(0.16, 1.18, 0.34), f:point(0.05, 1.02, -0.22)
+    f.trim:addPrism(shoulder, f.h * 0.16, { axis = "y", radiusA = f.b * 0.13, radiusB = f.b * 0.09, sides = 12 })
+    f.trim:addStrut(shoulder, elbow, f.h * 0.075, { sides = 8 })
     f.hull:addStrut(elbow, wrist, f.h * 0.060, { sides = 8 })
-    f.trim:addPrism(elbow, f.b * 0.10, { axis = "x", radius = f.h * 0.115, sides = 12 })
-    f.glow:addPrism(wrist, f.l * 0.05, { radius = f.h * 0.07, sides = 8 })
+    f.trim:addPrism(elbow, f.b * 0.13, { axis = "x", radius = f.h * 0.120, sides = 16 })
+    -- Its ram, its wrist, and three folded fingers round a work lamp
+    f.trim:addStrut(f:point(0.13, 1.03, 0.30), f:point(0.10, 1.04, 0.02), f.h * 0.030, { sides = 6 })
+    f.trim:addPrism(wrist, f.l * 0.045, { radius = f.h * 0.095, sides = 12 })
+    for i = 0, 2 do
+        local a = math.pi * (0.5 + i * 2 / 3)
+        local c, d = math.cos(a) * f.h, math.sin(a) * f.h
+        local knuckle = { wrist[1] + c * 0.125, wrist[2] + d * 0.125, wrist[3] - f.l * 0.060 }
+        f.trim:addStrut({ wrist[1] + c * 0.06, wrist[2] + d * 0.06, wrist[3] - f.l * 0.015 }, knuckle, f.h * 0.028, { sides = 6 })
+        f.trim:addStrut(knuckle, { wrist[1] + c * 0.045, wrist[2] + d * 0.045, wrist[3] - f.l * 0.125 }, f.h * 0.022, { sides = 6 })
+    end
+    f.glow:addPrism({ wrist[1], wrist[2], wrist[3] - f.l * 0.028 }, f.l * 0.014, { radius = f.h * 0.045, sides = 12 })
     -- Aft: two drives off one ship and a third off another
     f:profile(f.hull, { { 0.50, 0.34, 0.34 }, { 0.70, 0.66, 0.46 }, { 0.90, 0.56, 0.36 } })
+    f:vent(0.40, 0.42, 0.77, 0.13, 0.08, 5)
+    f:profile(f.trim, { { 0.60, 0.08, 0.08, 0.44 }, { 0.72, 0.13, 0.13, 0.46 }, { 0.92, 0.11, 0.11, 0.36 } })
     f:wing(f.hull, { { 0.50, 0.17, 0.14, 0, 0.72 }, { 1.02, 0.08, 0.07, -0.30, 0.90 } })
+    f:box(f.glow, 1.022, -0.30, 0.90, 0.008, 0.030, 0.036, true)
+    f:manifold(0.89, 0.46, 0.10, 0.86)
     f:drive(0.46, 0, 1.04, 0.27, "turbine")
-    f:drive(0, 0.10, 1.10, 0.21, "blade")
+    f:drive(0, 0.10, 1.12, 0.21, "blade")
 end
 
 -- Roc: a hangar under a pair of folded wings, and in each open bay a small
