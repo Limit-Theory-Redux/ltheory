@@ -2,7 +2,7 @@
 
 ---@class (exact) PayloadArrayInfo
 ---@field getter string|nil
----@field ctype string|nil
+---@field ctype FfiNumericConstPtr|nil
 ---@field convert? "bool"|"number"
 
 ---@class (exact) PayloadConverter
@@ -26,7 +26,7 @@ end
 PayloadConverter.ArrayTypes = nil
 local function initArrayTypes()
     ---@param getter string|nil
-    ---@param ctype string|nil
+    ---@param ctype FfiNumericConstPtr|nil
     ---@param convert? "bool"|"number"
     ---@return PayloadArrayInfo
     local function info(getter, ctype, convert)
@@ -100,33 +100,32 @@ end
 ---@return Payload?
 function PayloadConverter:valueToPayload(value, rustPayload)
     if rustPayload then
-        if rawtype(value) == "nil" then
+        if type(value) == "nil" then
             return nil
         end
-        if rawtype(value) == "boolean" then
-            return Payload.FromBool(value --[[@as boolean]])
+        if type(value) == "boolean" then
+            return Payload.FromBool(value)
         end
         -- LuaJIT has a single number type, so every number is sent as F64 (lossless for doubles).
-        if rawtype(value) == "number" then
-            return Payload.FromF64(value --[[@as number]])
+        if type(value) == "number" then
+            return Payload.FromF64(value)
         end
-        if rawtype(value) == "string" then
-            return Payload.FromString(value --[[@as string]])
+        if type(value) == "string" then
+            return Payload.FromString(value)
         end
 
-        if rawtype(value) == "table" then
-            local tbl = value --[[@as PayloadValue[]|table<string, PayloadValue>]]
-            local kind, count = PayloadConverter.SequenceKind(tbl)
+        if type(value) == "table" then
+            local kind, count = PayloadConverter.SequenceKind(value)
             if kind == "boolean" and count then
-                local array = ffi.new("bool[?]", count, tbl)
+                local array = ffi.new("bool[?]", count, value)
                 return Payload.FromBoolArray(array, count)
             end
             if kind == "number" and count then
-                local array = ffi.new("double[?]", count, tbl)
+                local array = ffi.new("double[?]", count, value)
                 return Payload.FromF64Array(array, count)
             end
             if kind == "string" and count then
-                local array = ffi.new("cstr[?]", count, tbl)
+                local array = ffi.new("cstr[?]", count, value)
                 return Payload.FromStringArray(array, count)
             end
             if kind == "mixed" then
@@ -134,12 +133,14 @@ function PayloadConverter:valueToPayload(value, rustPayload)
                 return nil
             end
             -- kind == nil: not a sequence (empty or has other keys): send as a table
-            return Payload.FromTable(self:valueToPayloadTable(tbl --[[@as table<string, PayloadValue>]]))
+            ---@cast value -PayloadValue[]
+            return Payload.FromTable(self:valueToPayloadTable(value))
         end
 
         -- TODO: ffi.istype(Payload, value)
-        if tostring(ffi.typeof(value --[[@as ffi.cdata*]])) == "ctype<struct Payload *>" then
-            return value --[[@as Payload]]
+        if tostring(ffi.typeof(value)) == "ctype<struct Payload *>" then
+            ---@cast value -int64, -uint64
+            return value
         end
 
         Log.Error("Unsupported payload type: " .. tostring(type(value)) .. ". Value: " .. tostring(value))
@@ -215,11 +216,11 @@ function PayloadConverter:payloadToValue(payload)
             end
             return result
         end
-        local ptr = ffi.cast(arrayInfo.ctype, payload[arrayInfo.getter](payload)) --[[@as { [integer]: number }]]
+        local ptr = ffi.cast(assert(arrayInfo.ctype), payload[arrayInfo.getter](payload))
         if arrayInfo.convert == "bool" then
             for i = 0, count - 1 do result[i + 1] = ptr[i] ~= 0 end
         elseif arrayInfo.convert == "number" then
-            for i = 0, count - 1 do result[i + 1] = tonumber(ptr[i]) --[[@as number]] end
+            for i = 0, count - 1 do result[i + 1] = tonumber(ptr[i]) or 0 end
         else
             for i = 0, count - 1 do result[i + 1] = ptr[i] end
         end

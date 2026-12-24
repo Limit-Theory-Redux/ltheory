@@ -17,8 +17,9 @@
 ---@field stripTo fun(str: string, pattern: string): string?
 local string = getmetatable('').__index
 
+---@generic T
 ---@param fmt string
----@param args unknown[]|string|number|boolean
+---@param args T[]|string|number|boolean
 ---@return string
 function string.__mod(fmt, args)
     if type(args) == 'table' then
@@ -92,10 +93,11 @@ function string.join(delim, elems)
     return table.concat(elems, delim)
 end
 
+---@generic T
 ---@param str string
 ---@param format string
----@param fn fun(...: unknown)
----@param ... unknown
+---@param fn fun(...: T)
+---@param ... T
 ---@return string, integer
 function string.parse(str, format, fn, ...)
     local args = { ... }
@@ -107,7 +109,7 @@ end
 
 ---@param str string
 ---@param src string
----@param dst string|number|table<string, unknown>|fun(...: string): string?
+---@param dst string|number|table<string, string|number>|fun(...: string): string?
 ---@return string, integer
 function string.replace(str, src, dst)
     return string.gsub(str, src, dst)

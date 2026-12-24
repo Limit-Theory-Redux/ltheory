@@ -41,3 +41,5 @@
 ---@field FromData fun(data: integer[], data_size: integer|uint64): Bytes
 ---@field Load fun(path: string): Bytes
 ---@class (exact) EventData: ffi.cdata*
+---@class (exact) Payload: ffi.cdata*
+---@class (exact) TaskResult: ffi.cdata*

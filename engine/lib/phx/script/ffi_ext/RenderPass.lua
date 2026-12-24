@@ -31,7 +31,9 @@ function onDef_RenderPass_t(_t, mt)
         local n = select('#', ...)
         for i = 1, n, 2 do
             local view, sampler = select(i, ...)
-            libphx.RenderPass_SetInput(self, Renderer, (i - 1) / 2, view, sampler --[[@as integer]])
+            if type(view) ~= "number" and type(sampler) == "number" then
+                libphx.RenderPass_SetInput(self, Renderer, (i - 1) / 2, view, sampler)
+            end
         end
     end
 
@@ -131,6 +133,6 @@ function onDef_RenderPass_t(_t, mt)
             pointerType = ffi.typeof('$ *', T)
             pointerTypes[T] = pointerType
         end
-        return ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, ffi.sizeof(T) --[[@as integer]]))
+        return ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, assert(ffi.sizeof(T))))
     end
 end

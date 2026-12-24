@@ -27,7 +27,7 @@ end
 -- LuaJIT struct types generated from reflected uniform blocks, by shader
 -- resource (a reload gives the shader a new resource, so stale layouts are
 -- never reused) and block name.
----@type table<string, ffi.ctype*>
+---@type table<string, ShaderBlockType<ShaderParams>>
 local blockTypes = {}
 
 ---@param _t Shader
@@ -47,10 +47,12 @@ function onDef_Shader_t(_t, mt)
             if decl == '' then
                 error(string.format('Shader %s has no uniform block <%s>', ffi.string(self:name()), name), 2)
             end
-            blockType = ffi.typeof(decl)
+            ---@type ShaderBlockType<ShaderParams>
+            local created = ffi.typeof(decl)
+            blockType = created
             blockTypes[key] = blockType
         end
-        return blockType --[[@as ShaderBlockType<ShaderParams>]]
+        return blockType
     end
 
     mt.__index.reload = function(self)

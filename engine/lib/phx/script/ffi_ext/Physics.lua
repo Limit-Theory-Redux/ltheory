@@ -26,7 +26,7 @@ function onDef_Physics_t(_t, mt)
     ---@return ShapeCastResult
     mt.__index.boxCast    = function(self, pos, rot, halfExtents)
         local r = ShapeCastResult()
-        libphx.Physics_BoxCast(self, pos --[[@as Vec3f]], rot, halfExtents, r)
+        libphx.Physics_BoxCast(self, pos:toVec3f(), rot, halfExtents, r)
         return r
     end
 

@@ -1,3 +1,7 @@
+---@alias SettingSection table<string, SettingValue>
+---@alias SettingCategory table<string, SettingValue|SettingSection>
+---@alias SettingNode SettingValue|SettingSection|SettingCategory
+
 ---@class (exact) InitFiles
 local InitFiles = {}
 
@@ -135,17 +139,20 @@ function InitFiles:readUserInits()
     ---@param name string
     local function readSection(name)
         sectionName = name
-        ---@type table<string, unknown>|SettingValue|nil
+        ---@type GameStateNamespace|SettingNode|nil
         local found = GameState
         for part in string.gmatch(name, "[^%.]+") do
-            if found == nil or not isPlainTable(found) then
+            if type(found) ~= "table" or not isPlainTable(found) then
                 found = nil
                 break
             end
-            found = (found --[[@as table<string, table<string, unknown>|SettingValue|nil>]])[part]
+            ---@type SettingNode|nil
+            local child = rawget(found, part)
+            found = child
         end
-        if isPlainTable(found) then
-            section = found --[[@as table<string, SettingValue>]]
+        if type(found) == "table" and isPlainTable(found) then
+            ---@cast found -SettingCategory
+            section = found
         else
             section = nil
             Log.Warn("user.ini: no settings section [%s]; its lines are skipped", name)
@@ -273,13 +280,15 @@ function InitFiles:writeUserInits()
     io.output(openedFileWritable)
 
     -- Clean up GameState table
-    ---@type table<string, table<string, SettingValue|table<string, SettingValue>>>
+    ---@type table<string, SettingCategory>
     local noFunctions = {}
 
     for l_Index, l_Value in pairs(GameState) do
         -- Sections are plain tables; objects kept in GameState are not settings
-        if isPlainTable(l_Value) then
-            noFunctions[l_Index] = l_Value --[[@as table<string, SettingValue|table<string, SettingValue>>]]
+        if type(l_Value) == "table" and isPlainTable(l_Value) then
+            ---@type SettingCategory
+            local category = l_Value
+            noFunctions[l_Index] = category
         end
     end
 
@@ -400,10 +409,10 @@ function InitFiles:writeUserInits()
                     --Log.Debug("writing %s: %s", l_Variable, l_Value)
                     io.write(format("%s=%s", tostring(l_Variable), tostring(l_Value)), "\n")
                 end
-            elseif pass and isPlainTable(l_Value) then
+            elseif pass and type(l_Value) == "table" and isPlainTable(l_Value) then
                 cacheSubCat = l_Category
                 cacheSubCatVar = l_Variable
-                cacheSubCatVal = l_Value --[[@as table<string, SettingValue>]]
+                cacheSubCatVal = l_Value
             end
         end
 

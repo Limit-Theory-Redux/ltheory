@@ -30,9 +30,9 @@ function onDef_ShaderWatcher(t, _mt)
     end
 
     ---@param index integer
-    ---@return string
+    ---@return ffi.cdata*
     t.GetChanged = function(index)
-        return libphx.ShaderWatcher_GetChanged(Renderer, index) --[[@as string]]
+        return libphx.ShaderWatcher_GetChanged(Renderer, index)
     end
 
     t.ClearChanged = function()

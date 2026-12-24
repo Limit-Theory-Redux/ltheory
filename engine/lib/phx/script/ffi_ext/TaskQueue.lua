@@ -13,7 +13,7 @@ local function unpackTaskResult(result)
         return nil, nil, nil
     end
     -- a usize
-    local taskId = tonumber(taskResult:taskId()) --[[@as integer]]
+    local taskId = math.floor(tonumber(taskResult:taskId()) or 0)
     local payload = taskResult:payload()
     if payload ~= nil then
         return taskId, PayloadConverter:payloadToValue(payload), nil
@@ -80,13 +80,13 @@ function onDef_TaskQueue_t(_t, mt)
         end
         -- Call ffi.gc here to avoid double free issue. See conversation here:
         -- https://discord.com/channels/695088786702336000/1265576869856542760/1280255882038607972
-        ---@type integer[]?
-        local taskIdPtr = libphx.TaskQueue_SendTask(self, workerId, ffi.gc(payload --[[@as ffi.cdata*]], nil))
+        local taskIdPtr = libphx.TaskQueue_SendTask(self, workerId, ffi.gc(payload, nil))
         if taskIdPtr == nil then
             Log.Warn("Cannot send task to worker " .. tostring(workerId))
             return nil
         end
-        return tonumber(taskIdPtr[0]) --[[@as integer]] -- a usize
+        local taskId = tonumber(taskIdPtr[0]) -- a usize
+        return taskId and math.floor(taskId) or nil
     end
 
     -- Non-blocking: returns nothing when no result is ready.
@@ -95,7 +95,7 @@ function onDef_TaskQueue_t(_t, mt)
     ---@return PayloadValue? value task result, or the error message string when the task failed (see errorMessage)
     ---@return string? errorMessage set when the worker function raised an error
     mt.__index.nextTaskResult = function(self, workerId)
-        local taskId, value, err = unpackTaskResult(libphx.TaskQueue_NextTaskResult(self, workerId) --[[@as TaskResult|nil]])
+        local taskId, value, err = unpackTaskResult(libphx.TaskQueue_NextTaskResult(self, workerId))
         if err ~= nil then
             return taskId, err, err
         end
@@ -109,7 +109,7 @@ function onDef_TaskQueue_t(_t, mt)
     ---@return PayloadValue? value task result, or the error message string when the task failed (see errorMessage)
     ---@return string? errorMessage set when the worker function raised an error
     mt.__index.waitTaskResult = function(self, workerId, timeoutMs)
-        local taskId, value, err = unpackTaskResult(libphx.TaskQueue_WaitTaskResult(self, workerId, timeoutMs or 0) --[[@as TaskResult|nil]])
+        local taskId, value, err = unpackTaskResult(libphx.TaskQueue_WaitTaskResult(self, workerId, timeoutMs or 0))
         if err ~= nil then
             return taskId, err, err
         end

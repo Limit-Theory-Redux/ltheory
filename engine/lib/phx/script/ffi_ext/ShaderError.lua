@@ -19,21 +19,21 @@ function onDef_ShaderError(t, _mt)
     end
 
     ---@param index integer
-    ---@return string
+    ---@return ffi.cdata*
     t.GetShaderKey = function(index)
-        return libphx.ShaderError_GetShaderKey(Renderer, index) --[[@as string]]
+        return libphx.ShaderError_GetShaderKey(Renderer, index)
     end
 
     ---@param index integer
-    ---@return string
+    ---@return ffi.cdata*
     t.GetErrorType = function(index)
-        return libphx.ShaderError_GetErrorType(Renderer, index) --[[@as string]]
+        return libphx.ShaderError_GetErrorType(Renderer, index)
     end
 
     ---@param index integer
-    ---@return string
+    ---@return ffi.cdata*
     t.GetMessage = function(index)
-        return libphx.ShaderError_GetMessage(Renderer, index) --[[@as string]]
+        return libphx.ShaderError_GetMessage(Renderer, index)
     end
 
     ---@param index integer
@@ -61,10 +61,10 @@ function onDef_ShaderError(t, _mt)
     end
 
     t.GetLatestMessage = function()
-        return libphx.ShaderError_GetLatestMessage(Renderer) --[[@as string]]
+        return libphx.ShaderError_GetLatestMessage(Renderer)
     end
 
     t.GetLatestShaderKey = function()
-        return libphx.ShaderError_GetLatestShaderKey(Renderer) --[[@as string]]
+        return libphx.ShaderError_GetLatestShaderKey(Renderer)
     end
 end

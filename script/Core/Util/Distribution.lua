@@ -63,7 +63,7 @@ function Distribution:refresh()
     local cumulative = 0
     for i = 1, #weights do
         ---@type number
-        local weightNorm = (weights[i] --[[@as number]]) / (totalWeight --[[@as number]])
+        local weightNorm = weights[i] / totalWeight
         cumulative = cumulative + weightNorm
         self.cdf[i] = cumulative
     end

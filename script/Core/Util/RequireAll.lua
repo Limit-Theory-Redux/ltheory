@@ -47,7 +47,8 @@ function requireAllGenerated(path)
 
     local results = collectAllLuaFiles(path,
         function(fileName, filePath)
-            local loader = require(filePath) --[[@as GeneratedTypeLoader]]
+            ---@type GeneratedTypeLoader
+            local loader = require(filePath)
 
             -- Load type declarations
             local typeId, typeName = loader.declareType()
@@ -98,11 +99,14 @@ function collectAllLuaFiles(path, processFile, processResults)
             end
         end
     end
-    if not dir then print('Failed to open directory', path) end
+    if not dir then
+        print('Failed to open directory', path)
+        return {}
+    end
 
     ---@type ModuleTable
     local results = {}
-    local files, dirs = io.listdirex(dir --[[@as string]])
+    local files, dirs = io.listdirex(dir)
     for i = 1, #dirs do
         local dirName = dirs[i]
         results[dirName] = collectAllLuaFiles(path .. '.' .. dirName, processFile, processResults)

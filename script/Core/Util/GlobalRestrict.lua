@@ -9,15 +9,17 @@
 local GlobalRestrict = {}
 
 local GlobalMT = {}
----@param _t table<unknown, unknown>
----@param k unknown
+---@generic K, V
+---@param _t table<K, V>
+---@param k K
 function GlobalMT.__index(_t, k)
     Log.Error("Attempt to access undefined global variable '%s'", k)
 end
 
----@param _t table<unknown, unknown>
----@param k unknown
----@param _v unknown
+---@generic K, V
+---@param _t table<K, V>
+---@param k K
+---@param _v V
 function GlobalMT.__newindex(_t, k, _v)
     Log.Error("Attempt to create global variable '%s'", k)
 end

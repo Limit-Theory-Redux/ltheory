@@ -7,14 +7,11 @@ local Converter = {}
 ---@param type string
 ---@return ffi.cdata*|nil
 function Converter.ToValuePtr(value, type)
-    ---@type ffi.cdata*|nil
-    local valuePtr = nil
     if value then
-        local ptr = ffi.new(type .. "[1]") --[[@as { [integer]: number|boolean|ffi.cdata* }]] -- convert to pointer since we use rust option
-        ptr[0] = value
-        valuePtr = ptr --[[@as ffi.cdata*]]
+        -- convert to pointer since we use rust option
+        return ffi.new(type .. "[1]", value)
     end
-    return valuePtr
+    return nil
 end
 
 ---@generic T
@@ -34,12 +31,12 @@ function Converter.TableToString(tbl, indent)
         if (type(k) == "number") then
             parts[#parts + 1] = "[" .. tostring(k) .. "] = "
         elseif (type(k) == "string") then
-            parts[#parts + 1] = (k --[[@as string]]) .. " = "
+            parts[#parts + 1] = tostring(k) .. " = "
         end
         if (type(v) == "number") then
             parts[#parts + 1] = tostring(v) .. "/number,\r\n"
         elseif (type(v) == "string") then
-            parts[#parts + 1] = (v --[[@as string]]) .. "/string,\r\n"
+            parts[#parts + 1] = tostring(v) .. "/string,\r\n"
         elseif isPlainTable(v) then
             parts[#parts + 1] = Converter.TableToString(v, indent + 2) .. ",\r\n"
         elseif (type(v) == "boolean") then

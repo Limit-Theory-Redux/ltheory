@@ -13,20 +13,25 @@ function WorkerFunction.Create(f)
 
     local libphx = require('libphx').lib
     local PayloadConverter = require("Core.Util.PayloadConverter")
+    ---@param p Payload
+    local function freePayload(p)
+        libphx.Payload_Free(p)
+    end
 
+    ---@param payload number
     return function(payload)
         -- convert integer to the payload pointer sent from the Rust side
         local inPayloadPtr = ffi.cast("Payload*", payload)
         -- register payload in GC to avoid memory leaks
-        local managedPayload = Core.ManagedObject(inPayloadPtr, libphx.Payload_Free)
-        local result = f(PayloadConverter:payloadToValue(managedPayload --[[@as Payload]]))
+        local managedPayload = Core.ManagedObject(inPayloadPtr, freePayload)
+        local result = f(PayloadConverter:payloadToValue(managedPayload))
         local outPayloadPtr = PayloadConverter:valueToPayload(result, true)
         if outPayloadPtr == nil then
             -- nil result: the engine delivers an empty task result
             return nil
         end
         -- 'forget' about payload before sending it to the Rust
-        ffi.gc(outPayloadPtr --[[@as ffi.cdata*]], nil)
+        ffi.gc(outPayloadPtr, nil)
         -- encode exact 64-bit pointer bytes (avoiding f64 53-bit truncation)
         ---@type ffi.cdata*
         local ptrBuf = ffi.new("uintptr_t[1]", ffi.cast("uintptr_t", outPayloadPtr))

@@ -19,10 +19,10 @@ local function defineVec3_t(t, mt)
     ---@return Vec3Base
     function mt.__add(a, b)
         if type(b) == "number" then
-            ---@cast a Vec3Base
+            ---@cast a -number
             return (Vec3(a.x + b, a.y + b, a.z + b))
         elseif type(a) == "number" then
-            ---@cast b Vec3Base
+            ---@cast b -number
             return (Vec3(a + b.x, a + b.y, a + b.z))
         end
         return (Vec3(a.x + b.x, a.y + b.y, a.z + b.z))
@@ -33,10 +33,10 @@ local function defineVec3_t(t, mt)
     ---@return Vec3Base
     function mt.__div(a, b)
         if type(b) == "number" then
-            ---@cast a Vec3Base
+            ---@cast a -number
             return (Vec3(a.x / b, a.y / b, a.z / b))
         elseif type(a) == "number" then
-            ---@cast b Vec3Base
+            ---@cast b -number
             return (Vec3(a / b.x, a / b.y, a / b.z))
         end
         return (Vec3(a.x / b.x, a.y / b.y, a.z / b.z))
@@ -47,10 +47,10 @@ local function defineVec3_t(t, mt)
     ---@return Vec3Base
     function mt.__mul(a, b)
         if type(b) == "number" then
-            ---@cast a Vec3Base
+            ---@cast a -number
             return (Vec3(a.x * b, a.y * b, a.z * b))
         elseif type(a) == "number" then
-            ---@cast b Vec3Base
+            ---@cast b -number
             return (Vec3(a * b.x, a * b.y, a * b.z))
         end
         return (Vec3(a.x * b.x, a.y * b.y, a.z * b.z))
@@ -68,10 +68,10 @@ local function defineVec3_t(t, mt)
     ---@return Vec3Base
     function mt.__sub(a, b)
         if type(b) == "number" then
-            ---@cast a Vec3Base
+            ---@cast a -number
             return (Vec3(a.x - b, a.y - b, a.z - b))
         elseif type(a) == "number" then
-            ---@cast b Vec3Base
+            ---@cast b -number
             return (Vec3(a - b.x, a - b.y, a - b.z))
         end
         return (Vec3(a.x - b.x, a.y - b.y, a.z - b.z))

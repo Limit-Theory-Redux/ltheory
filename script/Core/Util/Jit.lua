@@ -1,8 +1,11 @@
 local Config = require('Config.JIT')
 
-local jp     = require('jit.p') --[[@as { start: fun(mode: string, out: string), stop: fun() }]]
-local jv     = require('jit.v') --[[@as { on: fun(out: string), off: fun() }]]
-local jd     = require('jit.dump') --[[@as { on: fun(mode: string, out: string), off: fun() }]]
+---@type { start: fun(mode: string, out: string), stop: fun() }
+local jp     = require('jit.p')
+---@type { on: fun(out: string), off: fun() }
+local jv     = require('jit.v')
+---@type { on: fun(mode: string, out: string), off: fun() }
+local jd     = require('jit.dump')
 ---@type { targets: fun(fn: (fun(...))): table<integer, boolean>, line: fun(fn: (fun(...)), pc: integer, prefix: string|false|nil): string|nil }
 local bc     = require('jit.bc')
 
@@ -22,7 +25,8 @@ function Jit.GetBytecode(fn)
     ---@type string[]
     local lines = {}
     local target = bc.targets(fn)
-    local bcLine = (bc --[[@as table<string, fun(fn: (fun(...)), pc: integer, prefix: string|false|nil): string|nil>]]).line
+    ---@type fun(fn: (fun(...)), pc: integer, prefix: string|false|nil): string|nil
+    local bcLine = rawget(bc, 'line')
     for pc = 1, 1000000000 do
         local s = bcLine(fn, pc, target[pc] and '=>')
         if not s then break end

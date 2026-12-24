@@ -50,7 +50,8 @@ local styleBadLine     = style(fg(white), bright, bg(black))
 local linesBefore      = 1
 local linesAfter       = 1
 
----@param e unknown
+---@generic E
+---@param e E
 local function ErrorHandler(e)
     print()
     styleErrorHeader('ERROR:')

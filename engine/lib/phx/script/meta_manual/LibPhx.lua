@@ -5,45 +5,45 @@
 ---@meta
 
 ---@class (exact) LibPhx
----@field public AimField_Aim fun(p1: AimField|ffi.cdata*, slot: number, mountBody: RigidBody|ffi.cdata*, parentBody: RigidBody|ffi.cdata*, targetBody: RigidBody|ffi.cdata*, surface: TargetSurface|ffi.cdata*, localRot: Quat|ffi.cdata*, pointSeed: number|uint64, accuracySeed: number|uint64, inputs: ffi.cdata*, inputs_size: number|uint64, out: ffi.cdata*, out_size: number|uint64): integer
----@field public AimField_BeginFrame fun(p1: AimField|ffi.cdata*, seed: number|uint64)
----@field public AimField_Clear fun(p1: AimField|ffi.cdata*)
+---@field public AimField_Aim fun(p1: AimField|ffi.cdata*|nil, slot: number, mountBody: RigidBody|ffi.cdata*|nil, parentBody: RigidBody|ffi.cdata*|nil, targetBody: RigidBody|ffi.cdata*|nil, surface: TargetSurface|ffi.cdata*|nil, localRot: Quat|ffi.cdata*|nil, pointSeed: number|uint64, accuracySeed: number|uint64, inputs: ffi.cdata*|nil, inputs_size: number|uint64, out: ffi.cdata*|nil, out_size: number|uint64): integer
+---@field public AimField_BeginFrame fun(p1: AimField|ffi.cdata*|nil, seed: number|uint64)
+---@field public AimField_Clear fun(p1: AimField|ffi.cdata*|nil)
 ---@field public AimField_Create fun(): ffi.cdata*
----@field public AimField_Free fun(p1: AimField|ffi.cdata*)
----@field public AimField_Point fun(p1: AimField|ffi.cdata*, slot: number, mountBody: RigidBody|ffi.cdata*, targetBody: RigidBody|ffi.cdata*, surface: TargetSurface|ffi.cdata*, pointSeed: number|uint64, time: number, minFacingDot: number, motionAmplitude: number, motionFrequency: number, out: ffi.cdata*, out_size: number|uint64)
----@field public AimField_ResetSlot fun(p1: AimField|ffi.cdata*, slot: number)
+---@field public AimField_Free fun(p1: AimField|ffi.cdata*|nil)
+---@field public AimField_Point fun(p1: AimField|ffi.cdata*|nil, slot: number, mountBody: RigidBody|ffi.cdata*|nil, targetBody: RigidBody|ffi.cdata*|nil, surface: TargetSurface|ffi.cdata*|nil, pointSeed: number|uint64, time: number, minFacingDot: number, motionAmplitude: number, motionFrequency: number, out: ffi.cdata*|nil, out_size: number|uint64)
+---@field public AimField_ResetSlot fun(p1: AimField|ffi.cdata*|nil, slot: number)
 ---@field public AlignHorizontal_ToString fun(p1: number): ffi.cdata*
 ---@field public AlignVertical_ToString fun(p1: number): ffi.cdata*
 ---@field public Audio_Create fun(): ffi.cdata*
----@field public Audio_Free fun(p1: Audio|ffi.cdata*)
----@field public Audio_GetLoadedCount fun(p1: Audio|ffi.cdata*): integer
----@field public Audio_GetTotalCount fun(p1: Audio|ffi.cdata*): integer
----@field public Audio_ListenerPos fun(p1: Audio|ffi.cdata*): Position
----@field public Audio_ListenerRot fun(p1: Audio|ffi.cdata*): Quat
----@field public Audio_OriginPos fun(p1: Audio|ffi.cdata*): Position
----@field public Audio_Play fun(p1: Audio|ffi.cdata*, sound: Sound|ffi.cdata*, initVolume: number, fadeMillis: number|uint64): SoundInstance
----@field public Audio_Play3D fun(p1: Audio|ffi.cdata*, sound: Sound|ffi.cdata*, initVolume: number, fadeMillis: number|uint64, initPos: Position, minDistance: number, maxDistance: number): SoundInstance
----@field public Audio_PlayExplosion fun(p1: Audio|ffi.cdata*, size: number, seed: number, volume: number, distance: number, pan: number)
----@field public Audio_PlaySfx fun(p1: Audio|ffi.cdata*, kind: string|ffi.cdata*, volume: number)
----@field public Audio_PlaySfxSpatial fun(p1: Audio|ffi.cdata*, kind: string|ffi.cdata*, volume: number, pitch: number, distance: number, pan: number)
----@field public Audio_PlayWeapon fun(p1: Audio|ffi.cdata*, family: string|ffi.cdata*, calibre: number, pitch: number, seed: number, volume: number, distance: number, pan: number)
----@field public Audio_SetFlightAudioState fun(p1: Audio|ffi.cdata*, flight: number, boost: number, charge: number, travel: number, well: number, docked: number)
----@field public Audio_SetFlightAudioTimbre fun(p1: Audio|ffi.cdata*, timbre: number)
----@field public Audio_SetFlightAudioVolume fun(p1: Audio|ffi.cdata*, volume: number)
----@field public Audio_SetListenerPos fun(p1: Audio|ffi.cdata*, pos: Position|ffi.cdata*)
----@field public Audio_SetListenerRot fun(p1: Audio|ffi.cdata*, rot: Quat|ffi.cdata*)
----@field public Audio_SetOriginPos fun(p1: Audio|ffi.cdata*, origin: Position|ffi.cdata*)
----@field public Audio_SetProceduralMusicState fun(p1: Audio|ffi.cdata*, intensity: number, warp: number, docked: number, hostility: number, seed: number)
----@field public Audio_SetProceduralMusicVolume fun(p1: Audio|ffi.cdata*, volume: number)
----@field public Audio_StartFlightAudio fun(p1: Audio|ffi.cdata*, volume: number): boolean
----@field public Audio_StartProceduralMusic fun(p1: Audio|ffi.cdata*, volume: number): boolean
----@field public Audio_StopFlightAudio fun(p1: Audio|ffi.cdata*)
----@field public Audio_StopProceduralMusic fun(p1: Audio|ffi.cdata*)
----@field public BindGroupDesc_Create fun(shader: Shader|ffi.cdata*, group: number): ffi.cdata*
----@field public BindGroupDesc_Free fun(p1: BindGroupDesc|ffi.cdata*)
----@field public BindGroupDesc_Texture fun(p1: BindGroupDesc|ffi.cdata*, name: string|ffi.cdata*, view: TexView|ffi.cdata*, sampler: number)
----@field public BindGroup_Free fun(p1: BindGroup|ffi.cdata*)
----@field public BindGroup_Id fun(p1: BindGroup|ffi.cdata*): integer
+---@field public Audio_Free fun(p1: Audio|ffi.cdata*|nil)
+---@field public Audio_GetLoadedCount fun(p1: Audio|ffi.cdata*|nil): integer
+---@field public Audio_GetTotalCount fun(p1: Audio|ffi.cdata*|nil): integer
+---@field public Audio_ListenerPos fun(p1: Audio|ffi.cdata*|nil): Position
+---@field public Audio_ListenerRot fun(p1: Audio|ffi.cdata*|nil): Quat
+---@field public Audio_OriginPos fun(p1: Audio|ffi.cdata*|nil): Position
+---@field public Audio_Play fun(p1: Audio|ffi.cdata*|nil, sound: Sound|ffi.cdata*|nil, initVolume: number, fadeMillis: number|uint64): SoundInstance
+---@field public Audio_Play3D fun(p1: Audio|ffi.cdata*|nil, sound: Sound|ffi.cdata*|nil, initVolume: number, fadeMillis: number|uint64, initPos: Position, minDistance: number, maxDistance: number): SoundInstance
+---@field public Audio_PlayExplosion fun(p1: Audio|ffi.cdata*|nil, size: number, seed: number, volume: number, distance: number, pan: number)
+---@field public Audio_PlaySfx fun(p1: Audio|ffi.cdata*|nil, kind: string|ffi.cdata*|nil, volume: number)
+---@field public Audio_PlaySfxSpatial fun(p1: Audio|ffi.cdata*|nil, kind: string|ffi.cdata*|nil, volume: number, pitch: number, distance: number, pan: number)
+---@field public Audio_PlayWeapon fun(p1: Audio|ffi.cdata*|nil, family: string|ffi.cdata*|nil, calibre: number, pitch: number, seed: number, volume: number, distance: number, pan: number)
+---@field public Audio_SetFlightAudioState fun(p1: Audio|ffi.cdata*|nil, flight: number, boost: number, charge: number, travel: number, well: number, docked: number)
+---@field public Audio_SetFlightAudioTimbre fun(p1: Audio|ffi.cdata*|nil, timbre: number)
+---@field public Audio_SetFlightAudioVolume fun(p1: Audio|ffi.cdata*|nil, volume: number)
+---@field public Audio_SetListenerPos fun(p1: Audio|ffi.cdata*|nil, pos: Position|ffi.cdata*|nil)
+---@field public Audio_SetListenerRot fun(p1: Audio|ffi.cdata*|nil, rot: Quat|ffi.cdata*|nil)
+---@field public Audio_SetOriginPos fun(p1: Audio|ffi.cdata*|nil, origin: Position|ffi.cdata*|nil)
+---@field public Audio_SetProceduralMusicState fun(p1: Audio|ffi.cdata*|nil, intensity: number, warp: number, docked: number, hostility: number, seed: number)
+---@field public Audio_SetProceduralMusicVolume fun(p1: Audio|ffi.cdata*|nil, volume: number)
+---@field public Audio_StartFlightAudio fun(p1: Audio|ffi.cdata*|nil, volume: number): boolean
+---@field public Audio_StartProceduralMusic fun(p1: Audio|ffi.cdata*|nil, volume: number): boolean
+---@field public Audio_StopFlightAudio fun(p1: Audio|ffi.cdata*|nil)
+---@field public Audio_StopProceduralMusic fun(p1: Audio|ffi.cdata*|nil)
+---@field public BindGroupDesc_Create fun(shader: Shader|ffi.cdata*|nil, group: number): ffi.cdata*
+---@field public BindGroupDesc_Free fun(p1: BindGroupDesc|ffi.cdata*|nil)
+---@field public BindGroupDesc_Texture fun(p1: BindGroupDesc|ffi.cdata*|nil, name: string|ffi.cdata*|nil, view: TexView|ffi.cdata*|nil, sampler: number)
+---@field public BindGroup_Free fun(p1: BindGroup|ffi.cdata*|nil)
+---@field public BindGroup_Id fun(p1: BindGroup|ffi.cdata*|nil): integer
 ---@field public Bit_And32 fun(x: number, y: number): integer
 ---@field public Bit_And64 fun(x: number|uint64, y: number|uint64): integer
 ---@field public Bit_Bitmask32 fun(pos: number): integer
@@ -64,388 +64,388 @@
 ---@field public Bit_Xor64 fun(x: number|uint64, y: number|uint64): integer
 ---@field public BlendMode_ToString fun(p1: number): ffi.cdata*
 ---@field public Button_ToString fun(p1: number): ffi.cdata*
----@field public Bytes_Compress fun(p1: Bytes|ffi.cdata*): Bytes
+---@field public Bytes_Compress fun(p1: Bytes|ffi.cdata*|nil): Bytes
 ---@field public Bytes_Create fun(size: number): Bytes
 ---@field public Bytes_CreateWithCapacity fun(capacity: number|uint64): Bytes
----@field public Bytes_Decompress fun(p1: Bytes|ffi.cdata*): Bytes
----@field public Bytes_DecompressBounded fun(p1: Bytes|ffi.cdata*, maxBytes: number): Bytes
----@field public Bytes_Free fun(p1: Bytes|ffi.cdata*)
----@field public Bytes_FromData fun(data: ffi.cdata*, data_size: number|uint64): Bytes
----@field public Bytes_GetCursor fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_GetSize fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_IsEmpty fun(p1: Bytes|ffi.cdata*): boolean
----@field public Bytes_Load fun(path: string|ffi.cdata*): Bytes
----@field public Bytes_Read fun(p1: Bytes|ffi.cdata*, data: ffi.cdata*, data_size: number|uint64)
----@field public Bytes_ReadF32 fun(p1: Bytes|ffi.cdata*): number
----@field public Bytes_ReadF64 fun(p1: Bytes|ffi.cdata*): number
----@field public Bytes_ReadI16 fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_ReadI32 fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_ReadI64 fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_ReadI8 fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_ReadU16 fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_ReadU32 fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_ReadU64 fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_ReadU8 fun(p1: Bytes|ffi.cdata*): integer
----@field public Bytes_Rewind fun(p1: Bytes|ffi.cdata*)
----@field public Bytes_Save fun(p1: Bytes|ffi.cdata*, path: string|ffi.cdata*)
----@field public Bytes_SetCursor fun(p1: Bytes|ffi.cdata*, cursor: number)
----@field public Bytes_Write fun(p1: Bytes|ffi.cdata*, data: ffi.cdata*, data_size: number|uint64)
----@field public Bytes_WriteF32 fun(p1: Bytes|ffi.cdata*, value: number)
----@field public Bytes_WriteF64 fun(p1: Bytes|ffi.cdata*, value: number)
----@field public Bytes_WriteI16 fun(p1: Bytes|ffi.cdata*, value: number)
----@field public Bytes_WriteI32 fun(p1: Bytes|ffi.cdata*, value: number)
----@field public Bytes_WriteI64 fun(p1: Bytes|ffi.cdata*, value: number|int64)
----@field public Bytes_WriteI8 fun(p1: Bytes|ffi.cdata*, value: number)
----@field public Bytes_WriteStr fun(p1: Bytes|ffi.cdata*, data: string|ffi.cdata*)
----@field public Bytes_WriteU16 fun(p1: Bytes|ffi.cdata*, value: number)
----@field public Bytes_WriteU32 fun(p1: Bytes|ffi.cdata*, value: number)
----@field public Bytes_WriteU64 fun(p1: Bytes|ffi.cdata*, value: number|uint64)
----@field public Bytes_WriteU8 fun(p1: Bytes|ffi.cdata*, value: number)
----@field public ClipRect_Pop fun(r: Renderer|ffi.cdata*)
----@field public ClipRect_PopTransform fun(r: Renderer|ffi.cdata*)
----@field public ClipRect_Push fun(r: Renderer|ffi.cdata*, x: number, y: number, sx: number, sy: number)
----@field public ClipRect_PushCombined fun(r: Renderer|ffi.cdata*, x: number, y: number, sx: number, sy: number)
----@field public ClipRect_PushDisabled fun(r: Renderer|ffi.cdata*)
----@field public ClipRect_PushTransform fun(r: Renderer|ffi.cdata*, tx: number, ty: number, sx: number, sy: number)
+---@field public Bytes_Decompress fun(p1: Bytes|ffi.cdata*|nil): Bytes
+---@field public Bytes_DecompressBounded fun(p1: Bytes|ffi.cdata*|nil, maxBytes: number): Bytes
+---@field public Bytes_Free fun(p1: Bytes|ffi.cdata*|nil)
+---@field public Bytes_FromData fun(data: ffi.cdata*|nil, data_size: number|uint64): Bytes
+---@field public Bytes_GetCursor fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_GetSize fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_IsEmpty fun(p1: Bytes|ffi.cdata*|nil): boolean
+---@field public Bytes_Load fun(path: string|ffi.cdata*|nil): Bytes
+---@field public Bytes_Read fun(p1: Bytes|ffi.cdata*|nil, data: ffi.cdata*|nil, data_size: number|uint64)
+---@field public Bytes_ReadF32 fun(p1: Bytes|ffi.cdata*|nil): number
+---@field public Bytes_ReadF64 fun(p1: Bytes|ffi.cdata*|nil): number
+---@field public Bytes_ReadI16 fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_ReadI32 fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_ReadI64 fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_ReadI8 fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_ReadU16 fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_ReadU32 fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_ReadU64 fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_ReadU8 fun(p1: Bytes|ffi.cdata*|nil): integer
+---@field public Bytes_Rewind fun(p1: Bytes|ffi.cdata*|nil)
+---@field public Bytes_Save fun(p1: Bytes|ffi.cdata*|nil, path: string|ffi.cdata*|nil)
+---@field public Bytes_SetCursor fun(p1: Bytes|ffi.cdata*|nil, cursor: number)
+---@field public Bytes_Write fun(p1: Bytes|ffi.cdata*|nil, data: ffi.cdata*|nil, data_size: number|uint64)
+---@field public Bytes_WriteF32 fun(p1: Bytes|ffi.cdata*|nil, value: number)
+---@field public Bytes_WriteF64 fun(p1: Bytes|ffi.cdata*|nil, value: number)
+---@field public Bytes_WriteI16 fun(p1: Bytes|ffi.cdata*|nil, value: number)
+---@field public Bytes_WriteI32 fun(p1: Bytes|ffi.cdata*|nil, value: number)
+---@field public Bytes_WriteI64 fun(p1: Bytes|ffi.cdata*|nil, value: number|int64)
+---@field public Bytes_WriteI8 fun(p1: Bytes|ffi.cdata*|nil, value: number)
+---@field public Bytes_WriteStr fun(p1: Bytes|ffi.cdata*|nil, data: string|ffi.cdata*|nil)
+---@field public Bytes_WriteU16 fun(p1: Bytes|ffi.cdata*|nil, value: number)
+---@field public Bytes_WriteU32 fun(p1: Bytes|ffi.cdata*|nil, value: number)
+---@field public Bytes_WriteU64 fun(p1: Bytes|ffi.cdata*|nil, value: number|uint64)
+---@field public Bytes_WriteU8 fun(p1: Bytes|ffi.cdata*|nil, value: number)
+---@field public ClipRect_Pop fun(r: Renderer|ffi.cdata*|nil)
+---@field public ClipRect_PopTransform fun(r: Renderer|ffi.cdata*|nil)
+---@field public ClipRect_Push fun(r: Renderer|ffi.cdata*|nil, x: number, y: number, sx: number, sy: number)
+---@field public ClipRect_PushCombined fun(r: Renderer|ffi.cdata*|nil, x: number, y: number, sx: number, sy: number)
+---@field public ClipRect_PushDisabled fun(r: Renderer|ffi.cdata*|nil)
+---@field public ClipRect_PushTransform fun(r: Renderer|ffi.cdata*|nil, tx: number, ty: number, sx: number, sy: number)
 ---@field public CompareFn_ToString fun(p1: number): ffi.cdata*
----@field public ContactIndex_Add fun(p1: ContactIndex|ffi.cdata*, index: number, x: number, y: number, z: number)
----@field public ContactIndex_Clear fun(p1: ContactIndex|ffi.cdata*, cellSize: number)
+---@field public ContactIndex_Add fun(p1: ContactIndex|ffi.cdata*|nil, index: number, x: number, y: number, z: number)
+---@field public ContactIndex_Clear fun(p1: ContactIndex|ffi.cdata*|nil, cellSize: number)
 ---@field public ContactIndex_Create fun(): ffi.cdata*
----@field public ContactIndex_Free fun(p1: ContactIndex|ffi.cdata*)
----@field public ContactIndex_GetCount fun(p1: ContactIndex|ffi.cdata*): integer
----@field public ContactIndex_GetFound fun(p1: ContactIndex|ffi.cdata*, i: number): integer
----@field public ContactIndex_GetFoundDistance fun(p1: ContactIndex|ffi.cdata*, i: number): number
----@field public ContactIndex_Query fun(p1: ContactIndex|ffi.cdata*, x: number, y: number, z: number, radius: number): integer
+---@field public ContactIndex_Free fun(p1: ContactIndex|ffi.cdata*|nil)
+---@field public ContactIndex_GetCount fun(p1: ContactIndex|ffi.cdata*|nil): integer
+---@field public ContactIndex_GetFound fun(p1: ContactIndex|ffi.cdata*|nil, i: number): integer
+---@field public ContactIndex_GetFoundDistance fun(p1: ContactIndex|ffi.cdata*|nil, i: number): number
+---@field public ContactIndex_Query fun(p1: ContactIndex|ffi.cdata*|nil, x: number, y: number, z: number, radius: number): integer
 ---@field public CubeFace_Get fun(index: number): integer
 ---@field public CubeFace_ToString fun(p1: number): ffi.cdata*
----@field public CubeGen_Cube fun(p1: CubeGen|ffi.cdata*): TexCube
----@field public CubeGen_Free fun(p1: CubeGen|ffi.cdata*)
----@field public CubeGen_Step fun(p1: CubeGen|ffi.cdata*, r: Renderer|ffi.cdata*, budget: number): boolean
+---@field public CubeGen_Cube fun(p1: CubeGen|ffi.cdata*|nil): TexCube
+---@field public CubeGen_Free fun(p1: CubeGen|ffi.cdata*|nil)
+---@field public CubeGen_Step fun(p1: CubeGen|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, budget: number): boolean
 ---@field public CullFace_ToString fun(p1: number): ffi.cdata*
 ---@field public CursorGrabMode_ToString fun(p1: number): ffi.cdata*
 ---@field public CursorIcon_ToString fun(p1: number): ffi.cdata*
----@field public Cursor_Free fun(p1: Cursor|ffi.cdata*)
----@field public Cursor_GrabMode fun(p1: Cursor|ffi.cdata*): integer
----@field public Cursor_Icon fun(p1: Cursor|ffi.cdata*): integer
----@field public Cursor_Image fun(p1: Cursor|ffi.cdata*): integer
----@field public Cursor_IsHitTest fun(p1: Cursor|ffi.cdata*): boolean
----@field public Cursor_IsVisible fun(p1: Cursor|ffi.cdata*): boolean
----@field public Cursor_SetGrabMode fun(p1: Cursor|ffi.cdata*, grabMode: number)
----@field public Cursor_SetHitTest fun(p1: Cursor|ffi.cdata*, hitTest: boolean)
----@field public Cursor_SetIcon fun(p1: Cursor|ffi.cdata*, icon: number)
----@field public Cursor_SetImage fun(p1: Cursor|ffi.cdata*, image: number)
----@field public Cursor_SetVisible fun(p1: Cursor|ffi.cdata*, visible: boolean)
+---@field public Cursor_Free fun(p1: Cursor|ffi.cdata*|nil)
+---@field public Cursor_GrabMode fun(p1: Cursor|ffi.cdata*|nil): integer
+---@field public Cursor_Icon fun(p1: Cursor|ffi.cdata*|nil): integer
+---@field public Cursor_Image fun(p1: Cursor|ffi.cdata*|nil): integer
+---@field public Cursor_IsHitTest fun(p1: Cursor|ffi.cdata*|nil): boolean
+---@field public Cursor_IsVisible fun(p1: Cursor|ffi.cdata*|nil): boolean
+---@field public Cursor_SetGrabMode fun(p1: Cursor|ffi.cdata*|nil, grabMode: number)
+---@field public Cursor_SetHitTest fun(p1: Cursor|ffi.cdata*|nil, hitTest: boolean)
+---@field public Cursor_SetIcon fun(p1: Cursor|ffi.cdata*|nil, icon: number)
+---@field public Cursor_SetImage fun(p1: Cursor|ffi.cdata*|nil, image: number)
+---@field public Cursor_SetVisible fun(p1: Cursor|ffi.cdata*|nil, visible: boolean)
 ---@field public DataFormat_GetSize fun(this: number): integer
 ---@field public DataFormat_ToString fun(p1: number): ffi.cdata*
----@field public Directory_Change fun(cwd: string|ffi.cdata*): boolean
----@field public Directory_Create fun(path: string|ffi.cdata*): boolean
----@field public Directory_Free fun(p1: Directory|ffi.cdata*)
+---@field public Directory_Change fun(cwd: string|ffi.cdata*|nil): boolean
+---@field public Directory_Create fun(path: string|ffi.cdata*|nil): boolean
+---@field public Directory_Free fun(p1: Directory|ffi.cdata*|nil)
 ---@field public Directory_GetCurrent fun(): ffi.cdata*
----@field public Directory_GetNext fun(p1: Directory|ffi.cdata*): ffi.cdata*
----@field public Directory_GetPrefPath fun(org: string|ffi.cdata*, app: string|ffi.cdata*): ffi.cdata*
----@field public Directory_Open fun(path: string|ffi.cdata*): ffi.cdata*
----@field public Directory_Remove fun(path: string|ffi.cdata*): boolean
+---@field public Directory_GetNext fun(p1: Directory|ffi.cdata*|nil): ffi.cdata*
+---@field public Directory_GetPrefPath fun(org: string|ffi.cdata*|nil, app: string|ffi.cdata*|nil): ffi.cdata*
+---@field public Directory_Open fun(path: string|ffi.cdata*|nil): ffi.cdata*
+---@field public Directory_Remove fun(path: string|ffi.cdata*|nil): boolean
 ---@field public Engine_Abort fun()
 ---@field public Engine_ConsoleColor fun(): boolean
----@field public Engine_EventBus fun(p1: Engine|ffi.cdata*): ffi.cdata*
----@field public Engine_Exit fun(p1: Engine|ffi.cdata*)
----@field public Engine_Free fun(p1: Engine|ffi.cdata*)
+---@field public Engine_EventBus fun(p1: Engine|ffi.cdata*|nil): ffi.cdata*
+---@field public Engine_Exit fun(p1: Engine|ffi.cdata*|nil)
+---@field public Engine_Free fun(p1: Engine|ffi.cdata*|nil)
 ---@field public Engine_GetBits fun(): integer
----@field public Engine_GetTime fun(p1: Engine|ffi.cdata*): number
+---@field public Engine_GetTime fun(p1: Engine|ffi.cdata*|nil): number
 ---@field public Engine_GetVersion fun(): ffi.cdata*
 ---@field public Engine_GpuLost fun(): boolean
 ---@field public Engine_GpuProblem fun(): ffi.cdata*
----@field public Engine_HmGui fun(p1: Engine|ffi.cdata*): ffi.cdata*
----@field public Engine_Input fun(p1: Engine|ffi.cdata*): ffi.cdata*
----@field public Engine_IsHeadless fun(p1: Engine|ffi.cdata*): boolean
+---@field public Engine_HmGui fun(p1: Engine|ffi.cdata*|nil): ffi.cdata*
+---@field public Engine_Input fun(p1: Engine|ffi.cdata*|nil): ffi.cdata*
+---@field public Engine_IsHeadless fun(p1: Engine|ffi.cdata*|nil): boolean
 ---@field public Engine_PopContext fun()
----@field public Engine_PushContext fun(text: string|ffi.cdata*)
----@field public Engine_Renderer fun(p1: Engine|ffi.cdata*): ffi.cdata*
----@field public Engine_SetCrashFact fun(key: string|ffi.cdata*, value: string|ffi.cdata*)
----@field public Engine_TaskQueue fun(p1: Engine|ffi.cdata*): ffi.cdata*
+---@field public Engine_PushContext fun(text: string|ffi.cdata*|nil)
+---@field public Engine_Renderer fun(p1: Engine|ffi.cdata*|nil): ffi.cdata*
+---@field public Engine_SetCrashFact fun(key: string|ffi.cdata*|nil, value: string|ffi.cdata*|nil)
+---@field public Engine_TaskQueue fun(p1: Engine|ffi.cdata*|nil): ffi.cdata*
 ---@field public Engine_Terminate fun()
 ---@field public Engine_Update fun()
----@field public Engine_Window fun(p1: Engine|ffi.cdata*): ffi.cdata*
----@field public Engine_WriteCrashReport fun(message: string|ffi.cdata*, luaTrace: string|ffi.cdata*): ffi.cdata*
+---@field public Engine_Window fun(p1: Engine|ffi.cdata*|nil): ffi.cdata*
+---@field public Engine_WriteCrashReport fun(message: string|ffi.cdata*|nil, luaTrace: string|ffi.cdata*|nil): ffi.cdata*
 ---@field public Error_Print fun(p1: number)
----@field public EventBus_Free fun(p1: EventBus|ffi.cdata*)
----@field public EventBus_GetTimeScale fun(p1: EventBus|ffi.cdata*): number
----@field public EventBus_HasRustPayload fun(p1: EventBus|ffi.cdata*, eventId: number): boolean
----@field public EventBus_NextEvent fun(p1: EventBus|ffi.cdata*): EventData
----@field public EventBus_PrintFrameStageMap fun(p1: EventBus|ffi.cdata*)
----@field public EventBus_Register fun(p1: EventBus|ffi.cdata*, eventId: number, eventName: string|ffi.cdata*, frameStage: number, rustPayload: boolean)
----@field public EventBus_Send fun(p1: EventBus|ffi.cdata*, eventId: number, entityId: uint64|ffi.cdata*, payload: Payload|ffi.cdata*)
----@field public EventBus_SetTimeScale fun(p1: EventBus|ffi.cdata*, scaleFactor: number)
----@field public EventBus_StartEventIteration fun(p1: EventBus|ffi.cdata*)
----@field public EventBus_Subscribe fun(p1: EventBus|ffi.cdata*, eventId: number, entityId: uint64|ffi.cdata*): integer
----@field public EventBus_Unregister fun(p1: EventBus|ffi.cdata*, eventId: number)
----@field public EventBus_Unsubscribe fun(p1: EventBus|ffi.cdata*, tunnelId: number)
----@field public EventData_DeltaTime fun(p1: EventData|ffi.cdata*): number
----@field public EventData_FrameStage fun(p1: EventData|ffi.cdata*): integer
----@field public EventData_Free fun(p1: EventData|ffi.cdata*)
----@field public EventData_Payload fun(p1: EventData|ffi.cdata*): ffi.cdata*
----@field public EventData_TunnelId fun(p1: EventData|ffi.cdata*): integer
+---@field public EventBus_Free fun(p1: EventBus|ffi.cdata*|nil)
+---@field public EventBus_GetTimeScale fun(p1: EventBus|ffi.cdata*|nil): number
+---@field public EventBus_HasRustPayload fun(p1: EventBus|ffi.cdata*|nil, eventId: number): boolean
+---@field public EventBus_NextEvent fun(p1: EventBus|ffi.cdata*|nil): EventData
+---@field public EventBus_PrintFrameStageMap fun(p1: EventBus|ffi.cdata*|nil)
+---@field public EventBus_Register fun(p1: EventBus|ffi.cdata*|nil, eventId: number, eventName: string|ffi.cdata*|nil, frameStage: number, rustPayload: boolean)
+---@field public EventBus_Send fun(p1: EventBus|ffi.cdata*|nil, eventId: number, entityId: uint64|ffi.cdata*|nil, payload: Payload|ffi.cdata*|nil)
+---@field public EventBus_SetTimeScale fun(p1: EventBus|ffi.cdata*|nil, scaleFactor: number)
+---@field public EventBus_StartEventIteration fun(p1: EventBus|ffi.cdata*|nil)
+---@field public EventBus_Subscribe fun(p1: EventBus|ffi.cdata*|nil, eventId: number, entityId: uint64|ffi.cdata*|nil): integer
+---@field public EventBus_Unregister fun(p1: EventBus|ffi.cdata*|nil, eventId: number)
+---@field public EventBus_Unsubscribe fun(p1: EventBus|ffi.cdata*|nil, tunnelId: number)
+---@field public EventData_DeltaTime fun(p1: EventData|ffi.cdata*|nil): number
+---@field public EventData_FrameStage fun(p1: EventData|ffi.cdata*|nil): integer
+---@field public EventData_Free fun(p1: EventData|ffi.cdata*|nil)
+---@field public EventData_Payload fun(p1: EventData|ffi.cdata*|nil): Payload
+---@field public EventData_TunnelId fun(p1: EventData|ffi.cdata*|nil): integer
 ---@field public Event_ToString fun(p1: number): ffi.cdata*
----@field public File_Close fun(p1: File|ffi.cdata*): boolean
----@field public File_Create fun(path: string|ffi.cdata*): ffi.cdata*
----@field public File_Exists fun(path: string|ffi.cdata*): boolean
----@field public File_Free fun(p1: File|ffi.cdata*)
----@field public File_IsDir fun(path: string|ffi.cdata*): boolean
----@field public File_Open fun(path: string|ffi.cdata*): ffi.cdata*
----@field public File_Read fun(p1: File|ffi.cdata*, data: ffi.cdata*, data_size: number|uint64): uint64
----@field public File_ReadBytes fun(path: string|ffi.cdata*): Bytes
----@field public File_ReadCstr fun(path: string|ffi.cdata*): ffi.cdata*
----@field public File_ReadF32 fun(p1: File|ffi.cdata*): number
----@field public File_ReadF64 fun(p1: File|ffi.cdata*): number
----@field public File_ReadI16 fun(p1: File|ffi.cdata*): integer
----@field public File_ReadI32 fun(p1: File|ffi.cdata*): integer
----@field public File_ReadI64 fun(p1: File|ffi.cdata*): integer
----@field public File_ReadI8 fun(p1: File|ffi.cdata*): integer
----@field public File_ReadU16 fun(p1: File|ffi.cdata*): integer
----@field public File_ReadU32 fun(p1: File|ffi.cdata*): integer
----@field public File_ReadU64 fun(p1: File|ffi.cdata*): integer
----@field public File_ReadU8 fun(p1: File|ffi.cdata*): integer
----@field public File_Size fun(path: string|ffi.cdata*): uint64
----@field public File_Write fun(p1: File|ffi.cdata*, data: ffi.cdata*, data_size: number|uint64): uint64
----@field public File_Write64 fun(p1: File|ffi.cdata*, value: number|int64)
----@field public File_WriteF32 fun(p1: File|ffi.cdata*, value: number)
----@field public File_WriteF64 fun(p1: File|ffi.cdata*, value: number)
----@field public File_WriteI16 fun(p1: File|ffi.cdata*, value: number)
----@field public File_WriteI32 fun(p1: File|ffi.cdata*, value: number)
----@field public File_WriteI8 fun(p1: File|ffi.cdata*, value: number)
----@field public File_WriteStr fun(p1: File|ffi.cdata*, data: string|ffi.cdata*): uint64
----@field public File_WriteU16 fun(p1: File|ffi.cdata*, value: number)
----@field public File_WriteU32 fun(p1: File|ffi.cdata*, value: number)
----@field public File_WriteU64 fun(p1: File|ffi.cdata*, value: number|uint64)
----@field public File_WriteU8 fun(p1: File|ffi.cdata*, value: number)
+---@field public File_Close fun(p1: File|ffi.cdata*|nil): boolean
+---@field public File_Create fun(path: string|ffi.cdata*|nil): ffi.cdata*
+---@field public File_Exists fun(path: string|ffi.cdata*|nil): boolean
+---@field public File_Free fun(p1: File|ffi.cdata*|nil)
+---@field public File_IsDir fun(path: string|ffi.cdata*|nil): boolean
+---@field public File_Open fun(path: string|ffi.cdata*|nil): ffi.cdata*
+---@field public File_Read fun(p1: File|ffi.cdata*|nil, data: ffi.cdata*|nil, data_size: number|uint64): uint64
+---@field public File_ReadBytes fun(path: string|ffi.cdata*|nil): Bytes
+---@field public File_ReadCstr fun(path: string|ffi.cdata*|nil): ffi.cdata*
+---@field public File_ReadF32 fun(p1: File|ffi.cdata*|nil): number
+---@field public File_ReadF64 fun(p1: File|ffi.cdata*|nil): number
+---@field public File_ReadI16 fun(p1: File|ffi.cdata*|nil): integer
+---@field public File_ReadI32 fun(p1: File|ffi.cdata*|nil): integer
+---@field public File_ReadI64 fun(p1: File|ffi.cdata*|nil): integer
+---@field public File_ReadI8 fun(p1: File|ffi.cdata*|nil): integer
+---@field public File_ReadU16 fun(p1: File|ffi.cdata*|nil): integer
+---@field public File_ReadU32 fun(p1: File|ffi.cdata*|nil): integer
+---@field public File_ReadU64 fun(p1: File|ffi.cdata*|nil): integer
+---@field public File_ReadU8 fun(p1: File|ffi.cdata*|nil): integer
+---@field public File_Size fun(path: string|ffi.cdata*|nil): uint64
+---@field public File_Write fun(p1: File|ffi.cdata*|nil, data: ffi.cdata*|nil, data_size: number|uint64): uint64
+---@field public File_Write64 fun(p1: File|ffi.cdata*|nil, value: number|int64)
+---@field public File_WriteF32 fun(p1: File|ffi.cdata*|nil, value: number)
+---@field public File_WriteF64 fun(p1: File|ffi.cdata*|nil, value: number)
+---@field public File_WriteI16 fun(p1: File|ffi.cdata*|nil, value: number)
+---@field public File_WriteI32 fun(p1: File|ffi.cdata*|nil, value: number)
+---@field public File_WriteI8 fun(p1: File|ffi.cdata*|nil, value: number)
+---@field public File_WriteStr fun(p1: File|ffi.cdata*|nil, data: string|ffi.cdata*|nil): uint64
+---@field public File_WriteU16 fun(p1: File|ffi.cdata*|nil, value: number)
+---@field public File_WriteU32 fun(p1: File|ffi.cdata*|nil, value: number)
+---@field public File_WriteU64 fun(p1: File|ffi.cdata*|nil, value: number|uint64)
+---@field public File_WriteU8 fun(p1: File|ffi.cdata*|nil, value: number)
 ---@field public FocusType_ToString fun(p1: number): ffi.cdata*
----@field public Font_Draw fun(p1: Font|ffi.cdata*, r: Renderer|ffi.cdata*, text: string|ffi.cdata*, x: number, y: number, color: Color|ffi.cdata*)
----@field public Font_DrawOutlined fun(p1: Font|ffi.cdata*, r: Renderer|ffi.cdata*, text: string|ffi.cdata*, x: number, y: number, color: Color|ffi.cdata*, outline: Color|ffi.cdata*, halo: Color|ffi.cdata*)
----@field public Font_Free fun(p1: Font|ffi.cdata*)
----@field public Font_GetLineHeight fun(p1: Font|ffi.cdata*): integer
----@field public Font_GetSize fun(p1: Font|ffi.cdata*, r: Renderer|ffi.cdata*, text: string|ffi.cdata*, out: Vec4i|ffi.cdata*)
----@field public Font_GetSize2 fun(p1: Font|ffi.cdata*, r: Renderer|ffi.cdata*, text: string|ffi.cdata*): Vec2i
----@field public Font_Load fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*, size: number): Font
+---@field public Font_Draw fun(p1: Font|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, text: string|ffi.cdata*|nil, x: number, y: number, color: Color|ffi.cdata*|nil)
+---@field public Font_DrawOutlined fun(p1: Font|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, text: string|ffi.cdata*|nil, x: number, y: number, color: Color|ffi.cdata*|nil, outline: Color|ffi.cdata*|nil, halo: Color|ffi.cdata*|nil)
+---@field public Font_Free fun(p1: Font|ffi.cdata*|nil)
+---@field public Font_GetLineHeight fun(p1: Font|ffi.cdata*|nil): integer
+---@field public Font_GetSize fun(p1: Font|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, text: string|ffi.cdata*|nil, out: Vec4i|ffi.cdata*|nil)
+---@field public Font_GetSize2 fun(p1: Font|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, text: string|ffi.cdata*|nil): Vec2i
+---@field public Font_Load fun(r: Renderer|ffi.cdata*|nil, name: string|ffi.cdata*|nil, size: number): Font
 ---@field public FrameStage_ToString fun(p1: number): ffi.cdata*
 ---@field public GamepadAxis_ToString fun(p1: number): ffi.cdata*
 ---@field public GamepadButton_ToString fun(p1: number): ffi.cdata*
----@field public GamepadState_Delta fun(p1: GamepadState|ffi.cdata*, axis: number): number
----@field public GamepadState_DeltaAnalog fun(p1: GamepadState|ffi.cdata*, button: number): number
----@field public GamepadState_DeltaAnalogById fun(p1: GamepadState|ffi.cdata*, gamepadId: number|uint64, button: number): number
----@field public GamepadState_DeltaById fun(p1: GamepadState|ffi.cdata*, gamepadId: number|uint64, axis: number): number
----@field public GamepadState_Free fun(p1: GamepadState|ffi.cdata*)
----@field public GamepadState_GamepadId fun(p1: GamepadState|ffi.cdata*, index: number|uint64): ffi.cdata*
----@field public GamepadState_GamepadName fun(p1: GamepadState|ffi.cdata*, gamepadId: number|uint64): ffi.cdata*
----@field public GamepadState_GamepadsCount fun(p1: GamepadState|ffi.cdata*): integer
----@field public GamepadState_IsDown fun(p1: GamepadState|ffi.cdata*, button: number): boolean
----@field public GamepadState_IsDownById fun(p1: GamepadState|ffi.cdata*, gamepadId: number|uint64, button: number): boolean
----@field public GamepadState_IsPressed fun(p1: GamepadState|ffi.cdata*, button: number): boolean
----@field public GamepadState_IsPressedById fun(p1: GamepadState|ffi.cdata*, gamepadId: number|uint64, button: number): boolean
----@field public GamepadState_IsReleased fun(p1: GamepadState|ffi.cdata*, button: number): boolean
----@field public GamepadState_IsReleasedById fun(p1: GamepadState|ffi.cdata*, gamepadId: number|uint64, button: number): boolean
----@field public GamepadState_Value fun(p1: GamepadState|ffi.cdata*, axis: number): number
----@field public GamepadState_ValueAnalog fun(p1: GamepadState|ffi.cdata*, button: number): number
----@field public GamepadState_ValueAnalogById fun(p1: GamepadState|ffi.cdata*, gamepadId: number|uint64, button: number): number
----@field public GamepadState_ValueById fun(p1: GamepadState|ffi.cdata*, gamepadId: number|uint64, axis: number): number
----@field public GenDesc_Create fun(shader: Shader|ffi.cdata*): ffi.cdata*
----@field public GenDesc_Free fun(p1: GenDesc|ffi.cdata*)
----@field public GenDesc_Input fun(p1: GenDesc|ffi.cdata*, slot: number, view: TexView|ffi.cdata*, sampler: number)
----@field public GenDesc_Label fun(p1: GenDesc|ffi.cdata*, label: string|ffi.cdata*)
----@field public GenDesc_Params fun(p1: GenDesc|ffi.cdata*, bytes: ffi.cdata*, bytes_size: number|uint64)
+---@field public GamepadState_Delta fun(p1: GamepadState|ffi.cdata*|nil, axis: number): number
+---@field public GamepadState_DeltaAnalog fun(p1: GamepadState|ffi.cdata*|nil, button: number): number
+---@field public GamepadState_DeltaAnalogById fun(p1: GamepadState|ffi.cdata*|nil, gamepadId: number|uint64, button: number): number
+---@field public GamepadState_DeltaById fun(p1: GamepadState|ffi.cdata*|nil, gamepadId: number|uint64, axis: number): number
+---@field public GamepadState_Free fun(p1: GamepadState|ffi.cdata*|nil)
+---@field public GamepadState_GamepadId fun(p1: GamepadState|ffi.cdata*|nil, index: number|uint64): ffi.cdata*
+---@field public GamepadState_GamepadName fun(p1: GamepadState|ffi.cdata*|nil, gamepadId: number|uint64): ffi.cdata*
+---@field public GamepadState_GamepadsCount fun(p1: GamepadState|ffi.cdata*|nil): integer
+---@field public GamepadState_IsDown fun(p1: GamepadState|ffi.cdata*|nil, button: number): boolean
+---@field public GamepadState_IsDownById fun(p1: GamepadState|ffi.cdata*|nil, gamepadId: number|uint64, button: number): boolean
+---@field public GamepadState_IsPressed fun(p1: GamepadState|ffi.cdata*|nil, button: number): boolean
+---@field public GamepadState_IsPressedById fun(p1: GamepadState|ffi.cdata*|nil, gamepadId: number|uint64, button: number): boolean
+---@field public GamepadState_IsReleased fun(p1: GamepadState|ffi.cdata*|nil, button: number): boolean
+---@field public GamepadState_IsReleasedById fun(p1: GamepadState|ffi.cdata*|nil, gamepadId: number|uint64, button: number): boolean
+---@field public GamepadState_Value fun(p1: GamepadState|ffi.cdata*|nil, axis: number): number
+---@field public GamepadState_ValueAnalog fun(p1: GamepadState|ffi.cdata*|nil, button: number): number
+---@field public GamepadState_ValueAnalogById fun(p1: GamepadState|ffi.cdata*|nil, gamepadId: number|uint64, button: number): number
+---@field public GamepadState_ValueById fun(p1: GamepadState|ffi.cdata*|nil, gamepadId: number|uint64, axis: number): number
+---@field public GenDesc_Create fun(shader: Shader|ffi.cdata*|nil): ffi.cdata*
+---@field public GenDesc_Free fun(p1: GenDesc|ffi.cdata*|nil)
+---@field public GenDesc_Input fun(p1: GenDesc|ffi.cdata*|nil, slot: number, view: TexView|ffi.cdata*|nil, sampler: number)
+---@field public GenDesc_Label fun(p1: GenDesc|ffi.cdata*|nil, label: string|ffi.cdata*|nil)
+---@field public GenDesc_Params fun(p1: GenDesc|ffi.cdata*|nil, bytes: ffi.cdata*|nil, bytes_size: number|uint64)
 ---@field public GuiLayoutType_ToString fun(p1: number): ffi.cdata*
 ---@field public Guid_Create fun(): integer
 ---@field public Guid_Exists fun(id: number|uint64): boolean
 ---@field public Guid_Reset fun()
----@field public Hash_FNV32 fun(buf: ffi.cdata*, buf_size: number|uint64): integer
----@field public Hash_FNV64 fun(buf: ffi.cdata*, buf_size: number|uint64): integer
----@field public Hash_FNV64_Incremental fun(this: number|uint64, buf: ffi.cdata*, buf_size: number|uint64): integer
+---@field public Hash_FNV32 fun(buf: ffi.cdata*|nil, buf_size: number|uint64): integer
+---@field public Hash_FNV64 fun(buf: ffi.cdata*|nil, buf_size: number|uint64): integer
+---@field public Hash_FNV64_Incremental fun(this: number|uint64, buf: ffi.cdata*|nil, buf_size: number|uint64): integer
 ---@field public Hash_FNV64_Init fun(): integer
----@field public Hash_FNVStr32 fun(s: string|ffi.cdata*): integer
----@field public Hash_FNVStr64 fun(s: string|ffi.cdata*): integer
----@field public HmGui_Annulus fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, thickness: number, glow: boolean)
----@field public HmGui_Arc fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, thickness: number, start: number, sweep: number)
----@field public HmGui_BeginContainer fun(p1: HmGui|ffi.cdata*, layout: number)
----@field public HmGui_BeginGui fun(p1: HmGui|ffi.cdata*, sx: number, sy: number)
----@field public HmGui_BeginHorizontalContainer fun(p1: HmGui|ffi.cdata*)
----@field public HmGui_BeginLayer fun(p1: HmGui|ffi.cdata*)
----@field public HmGui_BeginLayerAtPos fun(p1: HmGui|ffi.cdata*, pos: Vec2f)
----@field public HmGui_BeginLayerBelow fun(p1: HmGui|ffi.cdata*)
----@field public HmGui_BeginStackContainer fun(p1: HmGui|ffi.cdata*)
----@field public HmGui_BeginVerticalContainer fun(p1: HmGui|ffi.cdata*)
----@field public HmGui_Circle fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, glow: boolean)
----@field public HmGui_ContainerMinSize fun(p1: HmGui|ffi.cdata*): Vec2f
----@field public HmGui_ContainerPos fun(p1: HmGui|ffi.cdata*): Vec2f
----@field public HmGui_ContainerScale fun(p1: HmGui|ffi.cdata*): number
----@field public HmGui_ContainerSize fun(p1: HmGui|ffi.cdata*): Vec2f
----@field public HmGui_DefineLook fun(p1: HmGui|ffi.cdata*, look: string|ffi.cdata*)
----@field public HmGui_Draw fun(p1: HmGui|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public HmGui_ElementSize fun(p1: HmGui|ffi.cdata*): Vec2f
----@field public HmGui_EndContainer fun(p1: HmGui|ffi.cdata*)
----@field public HmGui_EndGui fun(p1: HmGui|ffi.cdata*, r: Renderer|ffi.cdata*, input: Input|ffi.cdata*)
----@field public HmGui_EndLayer fun(p1: HmGui|ffi.cdata*)
----@field public HmGui_Free fun(p1: HmGui|ffi.cdata*)
----@field public HmGui_GetTextViewChanges fun(p1: HmGui|ffi.cdata*, textData: TextData|ffi.cdata*): boolean
----@field public HmGui_HasActiveInput fun(p1: HmGui|ffi.cdata*): boolean
----@field public HmGui_HasFocus fun(p1: HmGui|ffi.cdata*): boolean
----@field public HmGui_Image fun(p1: HmGui|ffi.cdata*, image: Tex2D|ffi.cdata*)
----@field public HmGui_IsMouseOver fun(p1: HmGui|ffi.cdata*, ty: number): boolean
----@field public HmGui_IsMouseOverAny fun(p1: HmGui|ffi.cdata*, ty: number): boolean
----@field public HmGui_Line fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, x1: number, y1: number, x2: number, y2: number, glow: boolean)
----@field public HmGui_Point fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, glow: boolean)
----@field public HmGui_Rect fun(p1: HmGui|ffi.cdata*)
----@field public HmGui_Ring fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, glow: boolean)
----@field public HmGui_SetAlignment fun(p1: HmGui|ffi.cdata*, h: number, v: number)
----@field public HmGui_SetAlpha fun(p1: HmGui|ffi.cdata*, alpha: number)
----@field public HmGui_SetBackdrop fun(p1: HmGui|ffi.cdata*, image: Tex2D|ffi.cdata*)
----@field public HmGui_SetBackdropBlur fun(p1: HmGui|ffi.cdata*, frost: number)
----@field public HmGui_SetBackgroundColor fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*)
----@field public HmGui_SetBackgroundFade fun(p1: HmGui|ffi.cdata*, side: string|ffi.cdata*, solid: number, fade: number)
----@field public HmGui_SetBorderColor fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*)
----@field public HmGui_SetBorderWidth fun(p1: HmGui|ffi.cdata*, width: number)
----@field public HmGui_SetChildrenAlignment fun(p1: HmGui|ffi.cdata*, h: number, v: number)
----@field public HmGui_SetChildrenHorizontalAlignment fun(p1: HmGui|ffi.cdata*, align: number)
----@field public HmGui_SetChildrenVerticalAlignment fun(p1: HmGui|ffi.cdata*, align: number)
----@field public HmGui_SetClipping fun(p1: HmGui|ffi.cdata*, clip: boolean)
----@field public HmGui_SetFixedHeight fun(p1: HmGui|ffi.cdata*, height: number)
----@field public HmGui_SetFixedSize fun(p1: HmGui|ffi.cdata*, width: number, height: number)
----@field public HmGui_SetFixedWidth fun(p1: HmGui|ffi.cdata*, width: number)
----@field public HmGui_SetFocus fun(p1: HmGui|ffi.cdata*, focused: boolean)
----@field public HmGui_SetGroupAlpha fun(p1: HmGui|ffi.cdata*, alpha: number)
----@field public HmGui_SetHorizontalAlignment fun(p1: HmGui|ffi.cdata*, align: number)
----@field public HmGui_SetImageColor fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*)
----@field public HmGui_SetImageSmooth fun(p1: HmGui|ffi.cdata*, smooth: boolean)
----@field public HmGui_SetLookParam fun(p1: HmGui|ffi.cdata*, look: string|ffi.cdata*, param: string|ffi.cdata*, value: number)
----@field public HmGui_SetMargin fun(p1: HmGui|ffi.cdata*, px: number, py: number)
----@field public HmGui_SetMarginBottom fun(p1: HmGui|ffi.cdata*, margin: number)
----@field public HmGui_SetMarginEx fun(p1: HmGui|ffi.cdata*, left: number, top: number, right: number, bottom: number)
----@field public HmGui_SetMarginLeft fun(p1: HmGui|ffi.cdata*, margin: number)
----@field public HmGui_SetMarginRight fun(p1: HmGui|ffi.cdata*, margin: number)
----@field public HmGui_SetMarginTop fun(p1: HmGui|ffi.cdata*, margin: number)
----@field public HmGui_SetMaxHeight fun(p1: HmGui|ffi.cdata*, height: number)
----@field public HmGui_SetMaxSize fun(p1: HmGui|ffi.cdata*, width: number, height: number)
----@field public HmGui_SetMaxWidth fun(p1: HmGui|ffi.cdata*, width: number)
----@field public HmGui_SetMinHeight fun(p1: HmGui|ffi.cdata*, height: number)
----@field public HmGui_SetMinSize fun(p1: HmGui|ffi.cdata*, width: number, height: number)
----@field public HmGui_SetMinWidth fun(p1: HmGui|ffi.cdata*, width: number)
----@field public HmGui_SetOpacity fun(p1: HmGui|ffi.cdata*, opacity: number)
----@field public HmGui_SetPadding fun(p1: HmGui|ffi.cdata*, px: number, py: number)
----@field public HmGui_SetPaddingBottom fun(p1: HmGui|ffi.cdata*, padding: number)
----@field public HmGui_SetPaddingEx fun(p1: HmGui|ffi.cdata*, left: number, top: number, right: number, bottom: number)
----@field public HmGui_SetPaddingLeft fun(p1: HmGui|ffi.cdata*, padding: number)
----@field public HmGui_SetPaddingRight fun(p1: HmGui|ffi.cdata*, padding: number)
----@field public HmGui_SetPaddingTop fun(p1: HmGui|ffi.cdata*, padding: number)
----@field public HmGui_SetPercentHeight fun(p1: HmGui|ffi.cdata*, height: number)
----@field public HmGui_SetPercentSize fun(p1: HmGui|ffi.cdata*, width: number, height: number)
----@field public HmGui_SetPercentWidth fun(p1: HmGui|ffi.cdata*, width: number)
----@field public HmGui_SetPosition fun(p1: HmGui|ffi.cdata*, x: number, y: number)
----@field public HmGui_SetScale fun(p1: HmGui|ffi.cdata*, scale: number)
----@field public HmGui_SetShapeFade fun(p1: HmGui|ffi.cdata*, centre: number, visible: number, gone: number)
----@field public HmGui_SetSpacing fun(p1: HmGui|ffi.cdata*, spacing: number)
----@field public HmGui_SetStrokeCornerRadius fun(p1: HmGui|ffi.cdata*, radius: number)
----@field public HmGui_SetStrokeDash fun(p1: HmGui|ffi.cdata*, dash: number, gap: number, phase: number)
----@field public HmGui_SetStrokeFade fun(p1: HmGui|ffi.cdata*, centre: number, visible: number, gone: number)
----@field public HmGui_SetStrokeLook fun(p1: HmGui|ffi.cdata*, look: string|ffi.cdata*)
----@field public HmGui_SetStrokeLookParam fun(p1: HmGui|ffi.cdata*, param: string|ffi.cdata*, value: number)
----@field public HmGui_SetStrokeRoundCaps fun(p1: HmGui|ffi.cdata*, round: boolean)
----@field public HmGui_SetTextAlign fun(p1: HmGui|ffi.cdata*, align: number)
----@field public HmGui_SetTextGlow fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*)
----@field public HmGui_SetTextWrap fun(p1: HmGui|ffi.cdata*, wrap: boolean)
----@field public HmGui_SetVerticalAlignment fun(p1: HmGui|ffi.cdata*, align: number)
----@field public HmGui_StrokeBent fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, x: number, y: number, direction: number, length: number, bend: number, thickness: number)
----@field public HmGui_StrokeBetween fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, x1: number, y1: number, x2: number, y2: number, bend: number, thickness: number)
----@field public HmGui_Text fun(p1: HmGui|ffi.cdata*, text: string|ffi.cdata*, font: Font|ffi.cdata*, color: Color|ffi.cdata*)
----@field public HmGui_TextOutlined fun(p1: HmGui|ffi.cdata*, text: string|ffi.cdata*, font: Font|ffi.cdata*, color: Color|ffi.cdata*, outline: Color|ffi.cdata*, halo: Color|ffi.cdata*)
----@field public HmGui_TextView fun(p1: HmGui|ffi.cdata*, textData: TextData|ffi.cdata*, editable: boolean)
----@field public HmGui_Triangle fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, glow: boolean)
----@field public HmGui_UpdateContainerOffset fun(p1: HmGui|ffi.cdata*, offset: Vec2f): Vec2f
----@field public HmGui_UpdateElementOffset fun(p1: HmGui|ffi.cdata*, offset: Vec2f)
----@field public HmGui_Wedge fun(p1: HmGui|ffi.cdata*, color: Color|ffi.cdata*, thickness: number, start: number, sweep: number, glow: boolean)
----@field public Imm_Border fun(r: Renderer|ffi.cdata*, s: number, x: number, y: number, w: number, h: number, color: Color|ffi.cdata*)
----@field public Imm_Box3 fun(r: Renderer|ffi.cdata*, b: Box3f|ffi.cdata*)
----@field public Imm_Icon fun(r: Renderer|ffi.cdata*, tex: Tex2D|ffi.cdata*, sampler: number, x: number, y: number, w: number, h: number, color: Color|ffi.cdata*)
----@field public Imm_Image fun(r: Renderer|ffi.cdata*, tex: Tex2D|ffi.cdata*, sampler: number, x: number, y: number, w: number, h: number, u0: number, v0: number, u1: number, v1: number, color: Color|ffi.cdata*)
----@field public Imm_Line fun(r: Renderer|ffi.cdata*, x1: number, y1: number, x2: number, y2: number, color: Color|ffi.cdata*, width: number)
----@field public Imm_Line3 fun(r: Renderer|ffi.cdata*, p1: Vec3f|ffi.cdata*, p2: Vec3f|ffi.cdata*, color: Color|ffi.cdata*, width: number, depth: boolean)
----@field public Imm_LineGlow fun(r: Renderer|ffi.cdata*, x1: number, y1: number, x2: number, y2: number, color: Color|ffi.cdata*, fade: boolean, pad: number)
----@field public Imm_Point fun(r: Renderer|ffi.cdata*, x: number, y: number, size: number, color: Color|ffi.cdata*)
----@field public Imm_Point3 fun(r: Renderer|ffi.cdata*, p: Vec3f|ffi.cdata*, color: Color|ffi.cdata*, size: number, depth: boolean)
----@field public Imm_Rect fun(r: Renderer|ffi.cdata*, x: number, y: number, w: number, h: number, color: Color|ffi.cdata*)
----@field public Imm_Shape fun(r: Renderer|ffi.cdata*, shape: number, x: number, y: number, w: number, h: number, color: Color|ffi.cdata*, a: number, b: number, c: number, d: number)
----@field public Imm_Tri fun(r: Renderer|ffi.cdata*, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, color: Color|ffi.cdata*)
----@field public Imm_TriGlow fun(r: Renderer|ffi.cdata*, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, color: Color|ffi.cdata*, pad: number)
----@field public InputDeviceId_Free fun(p1: InputDeviceId|ffi.cdata*)
----@field public InputDeviceId_ToString fun(p1: InputDeviceId|ffi.cdata*): ffi.cdata*
+---@field public Hash_FNVStr32 fun(s: string|ffi.cdata*|nil): integer
+---@field public Hash_FNVStr64 fun(s: string|ffi.cdata*|nil): integer
+---@field public HmGui_Annulus fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, thickness: number, glow: boolean)
+---@field public HmGui_Arc fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, thickness: number, start: number, sweep: number)
+---@field public HmGui_BeginContainer fun(p1: HmGui|ffi.cdata*|nil, layout: number)
+---@field public HmGui_BeginGui fun(p1: HmGui|ffi.cdata*|nil, sx: number, sy: number)
+---@field public HmGui_BeginHorizontalContainer fun(p1: HmGui|ffi.cdata*|nil)
+---@field public HmGui_BeginLayer fun(p1: HmGui|ffi.cdata*|nil)
+---@field public HmGui_BeginLayerAtPos fun(p1: HmGui|ffi.cdata*|nil, pos: Vec2f)
+---@field public HmGui_BeginLayerBelow fun(p1: HmGui|ffi.cdata*|nil)
+---@field public HmGui_BeginStackContainer fun(p1: HmGui|ffi.cdata*|nil)
+---@field public HmGui_BeginVerticalContainer fun(p1: HmGui|ffi.cdata*|nil)
+---@field public HmGui_Circle fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, glow: boolean)
+---@field public HmGui_ContainerMinSize fun(p1: HmGui|ffi.cdata*|nil): Vec2f
+---@field public HmGui_ContainerPos fun(p1: HmGui|ffi.cdata*|nil): Vec2f
+---@field public HmGui_ContainerScale fun(p1: HmGui|ffi.cdata*|nil): number
+---@field public HmGui_ContainerSize fun(p1: HmGui|ffi.cdata*|nil): Vec2f
+---@field public HmGui_DefineLook fun(p1: HmGui|ffi.cdata*|nil, look: string|ffi.cdata*|nil)
+---@field public HmGui_Draw fun(p1: HmGui|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public HmGui_ElementSize fun(p1: HmGui|ffi.cdata*|nil): Vec2f
+---@field public HmGui_EndContainer fun(p1: HmGui|ffi.cdata*|nil)
+---@field public HmGui_EndGui fun(p1: HmGui|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, input: Input|ffi.cdata*|nil)
+---@field public HmGui_EndLayer fun(p1: HmGui|ffi.cdata*|nil)
+---@field public HmGui_Free fun(p1: HmGui|ffi.cdata*|nil)
+---@field public HmGui_GetTextViewChanges fun(p1: HmGui|ffi.cdata*|nil, textData: TextData|ffi.cdata*|nil): boolean
+---@field public HmGui_HasActiveInput fun(p1: HmGui|ffi.cdata*|nil): boolean
+---@field public HmGui_HasFocus fun(p1: HmGui|ffi.cdata*|nil): boolean
+---@field public HmGui_Image fun(p1: HmGui|ffi.cdata*|nil, image: Tex2D|ffi.cdata*|nil)
+---@field public HmGui_IsMouseOver fun(p1: HmGui|ffi.cdata*|nil, ty: number): boolean
+---@field public HmGui_IsMouseOverAny fun(p1: HmGui|ffi.cdata*|nil, ty: number): boolean
+---@field public HmGui_Line fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, x1: number, y1: number, x2: number, y2: number, glow: boolean)
+---@field public HmGui_Point fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, glow: boolean)
+---@field public HmGui_Rect fun(p1: HmGui|ffi.cdata*|nil)
+---@field public HmGui_Ring fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, glow: boolean)
+---@field public HmGui_SetAlignment fun(p1: HmGui|ffi.cdata*|nil, h: number, v: number)
+---@field public HmGui_SetAlpha fun(p1: HmGui|ffi.cdata*|nil, alpha: number)
+---@field public HmGui_SetBackdrop fun(p1: HmGui|ffi.cdata*|nil, image: Tex2D|ffi.cdata*|nil)
+---@field public HmGui_SetBackdropBlur fun(p1: HmGui|ffi.cdata*|nil, frost: number)
+---@field public HmGui_SetBackgroundColor fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil)
+---@field public HmGui_SetBackgroundFade fun(p1: HmGui|ffi.cdata*|nil, side: string|ffi.cdata*|nil, solid: number, fade: number)
+---@field public HmGui_SetBorderColor fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil)
+---@field public HmGui_SetBorderWidth fun(p1: HmGui|ffi.cdata*|nil, width: number)
+---@field public HmGui_SetChildrenAlignment fun(p1: HmGui|ffi.cdata*|nil, h: number, v: number)
+---@field public HmGui_SetChildrenHorizontalAlignment fun(p1: HmGui|ffi.cdata*|nil, align: number)
+---@field public HmGui_SetChildrenVerticalAlignment fun(p1: HmGui|ffi.cdata*|nil, align: number)
+---@field public HmGui_SetClipping fun(p1: HmGui|ffi.cdata*|nil, clip: boolean)
+---@field public HmGui_SetFixedHeight fun(p1: HmGui|ffi.cdata*|nil, height: number)
+---@field public HmGui_SetFixedSize fun(p1: HmGui|ffi.cdata*|nil, width: number, height: number)
+---@field public HmGui_SetFixedWidth fun(p1: HmGui|ffi.cdata*|nil, width: number)
+---@field public HmGui_SetFocus fun(p1: HmGui|ffi.cdata*|nil, focused: boolean)
+---@field public HmGui_SetGroupAlpha fun(p1: HmGui|ffi.cdata*|nil, alpha: number)
+---@field public HmGui_SetHorizontalAlignment fun(p1: HmGui|ffi.cdata*|nil, align: number)
+---@field public HmGui_SetImageColor fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil)
+---@field public HmGui_SetImageSmooth fun(p1: HmGui|ffi.cdata*|nil, smooth: boolean)
+---@field public HmGui_SetLookParam fun(p1: HmGui|ffi.cdata*|nil, look: string|ffi.cdata*|nil, param: string|ffi.cdata*|nil, value: number)
+---@field public HmGui_SetMargin fun(p1: HmGui|ffi.cdata*|nil, px: number, py: number)
+---@field public HmGui_SetMarginBottom fun(p1: HmGui|ffi.cdata*|nil, margin: number)
+---@field public HmGui_SetMarginEx fun(p1: HmGui|ffi.cdata*|nil, left: number, top: number, right: number, bottom: number)
+---@field public HmGui_SetMarginLeft fun(p1: HmGui|ffi.cdata*|nil, margin: number)
+---@field public HmGui_SetMarginRight fun(p1: HmGui|ffi.cdata*|nil, margin: number)
+---@field public HmGui_SetMarginTop fun(p1: HmGui|ffi.cdata*|nil, margin: number)
+---@field public HmGui_SetMaxHeight fun(p1: HmGui|ffi.cdata*|nil, height: number)
+---@field public HmGui_SetMaxSize fun(p1: HmGui|ffi.cdata*|nil, width: number, height: number)
+---@field public HmGui_SetMaxWidth fun(p1: HmGui|ffi.cdata*|nil, width: number)
+---@field public HmGui_SetMinHeight fun(p1: HmGui|ffi.cdata*|nil, height: number)
+---@field public HmGui_SetMinSize fun(p1: HmGui|ffi.cdata*|nil, width: number, height: number)
+---@field public HmGui_SetMinWidth fun(p1: HmGui|ffi.cdata*|nil, width: number)
+---@field public HmGui_SetOpacity fun(p1: HmGui|ffi.cdata*|nil, opacity: number)
+---@field public HmGui_SetPadding fun(p1: HmGui|ffi.cdata*|nil, px: number, py: number)
+---@field public HmGui_SetPaddingBottom fun(p1: HmGui|ffi.cdata*|nil, padding: number)
+---@field public HmGui_SetPaddingEx fun(p1: HmGui|ffi.cdata*|nil, left: number, top: number, right: number, bottom: number)
+---@field public HmGui_SetPaddingLeft fun(p1: HmGui|ffi.cdata*|nil, padding: number)
+---@field public HmGui_SetPaddingRight fun(p1: HmGui|ffi.cdata*|nil, padding: number)
+---@field public HmGui_SetPaddingTop fun(p1: HmGui|ffi.cdata*|nil, padding: number)
+---@field public HmGui_SetPercentHeight fun(p1: HmGui|ffi.cdata*|nil, height: number)
+---@field public HmGui_SetPercentSize fun(p1: HmGui|ffi.cdata*|nil, width: number, height: number)
+---@field public HmGui_SetPercentWidth fun(p1: HmGui|ffi.cdata*|nil, width: number)
+---@field public HmGui_SetPosition fun(p1: HmGui|ffi.cdata*|nil, x: number, y: number)
+---@field public HmGui_SetScale fun(p1: HmGui|ffi.cdata*|nil, scale: number)
+---@field public HmGui_SetShapeFade fun(p1: HmGui|ffi.cdata*|nil, centre: number, visible: number, gone: number)
+---@field public HmGui_SetSpacing fun(p1: HmGui|ffi.cdata*|nil, spacing: number)
+---@field public HmGui_SetStrokeCornerRadius fun(p1: HmGui|ffi.cdata*|nil, radius: number)
+---@field public HmGui_SetStrokeDash fun(p1: HmGui|ffi.cdata*|nil, dash: number, gap: number, phase: number)
+---@field public HmGui_SetStrokeFade fun(p1: HmGui|ffi.cdata*|nil, centre: number, visible: number, gone: number)
+---@field public HmGui_SetStrokeLook fun(p1: HmGui|ffi.cdata*|nil, look: string|ffi.cdata*|nil)
+---@field public HmGui_SetStrokeLookParam fun(p1: HmGui|ffi.cdata*|nil, param: string|ffi.cdata*|nil, value: number)
+---@field public HmGui_SetStrokeRoundCaps fun(p1: HmGui|ffi.cdata*|nil, round: boolean)
+---@field public HmGui_SetTextAlign fun(p1: HmGui|ffi.cdata*|nil, align: number)
+---@field public HmGui_SetTextGlow fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil)
+---@field public HmGui_SetTextWrap fun(p1: HmGui|ffi.cdata*|nil, wrap: boolean)
+---@field public HmGui_SetVerticalAlignment fun(p1: HmGui|ffi.cdata*|nil, align: number)
+---@field public HmGui_StrokeBent fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, x: number, y: number, direction: number, length: number, bend: number, thickness: number)
+---@field public HmGui_StrokeBetween fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, x1: number, y1: number, x2: number, y2: number, bend: number, thickness: number)
+---@field public HmGui_Text fun(p1: HmGui|ffi.cdata*|nil, text: string|ffi.cdata*|nil, font: Font|ffi.cdata*|nil, color: Color|ffi.cdata*|nil)
+---@field public HmGui_TextOutlined fun(p1: HmGui|ffi.cdata*|nil, text: string|ffi.cdata*|nil, font: Font|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, outline: Color|ffi.cdata*|nil, halo: Color|ffi.cdata*|nil)
+---@field public HmGui_TextView fun(p1: HmGui|ffi.cdata*|nil, textData: TextData|ffi.cdata*|nil, editable: boolean)
+---@field public HmGui_Triangle fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, glow: boolean)
+---@field public HmGui_UpdateContainerOffset fun(p1: HmGui|ffi.cdata*|nil, offset: Vec2f): Vec2f
+---@field public HmGui_UpdateElementOffset fun(p1: HmGui|ffi.cdata*|nil, offset: Vec2f)
+---@field public HmGui_Wedge fun(p1: HmGui|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, thickness: number, start: number, sweep: number, glow: boolean)
+---@field public Imm_Border fun(r: Renderer|ffi.cdata*|nil, s: number, x: number, y: number, w: number, h: number, color: Color|ffi.cdata*|nil)
+---@field public Imm_Box3 fun(r: Renderer|ffi.cdata*|nil, b: Box3f|ffi.cdata*|nil)
+---@field public Imm_Icon fun(r: Renderer|ffi.cdata*|nil, tex: Tex2D|ffi.cdata*|nil, sampler: number, x: number, y: number, w: number, h: number, color: Color|ffi.cdata*|nil)
+---@field public Imm_Image fun(r: Renderer|ffi.cdata*|nil, tex: Tex2D|ffi.cdata*|nil, sampler: number, x: number, y: number, w: number, h: number, u0: number, v0: number, u1: number, v1: number, color: Color|ffi.cdata*|nil)
+---@field public Imm_Line fun(r: Renderer|ffi.cdata*|nil, x1: number, y1: number, x2: number, y2: number, color: Color|ffi.cdata*|nil, width: number)
+---@field public Imm_Line3 fun(r: Renderer|ffi.cdata*|nil, p1: Vec3f|ffi.cdata*|nil, p2: Vec3f|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, width: number, depth: boolean)
+---@field public Imm_LineGlow fun(r: Renderer|ffi.cdata*|nil, x1: number, y1: number, x2: number, y2: number, color: Color|ffi.cdata*|nil, fade: boolean, pad: number)
+---@field public Imm_Point fun(r: Renderer|ffi.cdata*|nil, x: number, y: number, size: number, color: Color|ffi.cdata*|nil)
+---@field public Imm_Point3 fun(r: Renderer|ffi.cdata*|nil, p: Vec3f|ffi.cdata*|nil, color: Color|ffi.cdata*|nil, size: number, depth: boolean)
+---@field public Imm_Rect fun(r: Renderer|ffi.cdata*|nil, x: number, y: number, w: number, h: number, color: Color|ffi.cdata*|nil)
+---@field public Imm_Shape fun(r: Renderer|ffi.cdata*|nil, shape: number, x: number, y: number, w: number, h: number, color: Color|ffi.cdata*|nil, a: number, b: number, c: number, d: number)
+---@field public Imm_Tri fun(r: Renderer|ffi.cdata*|nil, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, color: Color|ffi.cdata*|nil)
+---@field public Imm_TriGlow fun(r: Renderer|ffi.cdata*|nil, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, color: Color|ffi.cdata*|nil, pad: number)
+---@field public InputDeviceId_Free fun(p1: InputDeviceId|ffi.cdata*|nil)
+---@field public InputDeviceId_ToString fun(p1: InputDeviceId|ffi.cdata*|nil): ffi.cdata*
 ---@field public InputDeviceType_ToString fun(p1: number): ffi.cdata*
----@field public InputDevice_Equal fun(p1: InputDevice|ffi.cdata*, other: InputDevice|ffi.cdata*): boolean
----@field public InputDevice_Free fun(p1: InputDevice|ffi.cdata*)
----@field public InputDevice_ToString fun(p1: InputDevice|ffi.cdata*): ffi.cdata*
----@field public Input_ActiveDevice fun(p1: Input|ffi.cdata*): ffi.cdata*
----@field public Input_ActiveDeviceId fun(p1: Input|ffi.cdata*): ffi.cdata*
----@field public Input_ActiveDeviceType fun(p1: Input|ffi.cdata*): integer
----@field public Input_Free fun(p1: Input|ffi.cdata*)
----@field public Input_Gamepad fun(p1: Input|ffi.cdata*): ffi.cdata*
----@field public Input_GetValue fun(p1: Input|ffi.cdata*, button: number): number
----@field public Input_IsDown fun(p1: Input|ffi.cdata*, button: number): boolean
----@field public Input_IsKeyboardAltDown fun(p1: Input|ffi.cdata*): boolean
----@field public Input_IsKeyboardAltPressed fun(p1: Input|ffi.cdata*): boolean
----@field public Input_IsKeyboardCtrlDown fun(p1: Input|ffi.cdata*): boolean
----@field public Input_IsKeyboardCtrlPressed fun(p1: Input|ffi.cdata*): boolean
----@field public Input_IsKeyboardShiftDown fun(p1: Input|ffi.cdata*): boolean
----@field public Input_IsKeyboardShiftPressed fun(p1: Input|ffi.cdata*): boolean
----@field public Input_IsPressed fun(p1: Input|ffi.cdata*, button: number): boolean
----@field public Input_IsReleased fun(p1: Input|ffi.cdata*, button: number): boolean
----@field public Input_Keyboard fun(p1: Input|ffi.cdata*): ffi.cdata*
----@field public Input_Mouse fun(p1: Input|ffi.cdata*): ffi.cdata*
----@field public Input_SetCursorPosition fun(p1: Input|ffi.cdata*, x: number, y: number)
----@field public Input_SetCursorVisible fun(p1: Input|ffi.cdata*, visible: boolean)
----@field public Input_SetCursorVisibleAuto fun(p1: Input|ffi.cdata*)
----@field public Input_Touchpad fun(p1: Input|ffi.cdata*): ffi.cdata*
----@field public InstanceField_Create fun(pos: ffi.cdata*, pos_size: number|uint64, scales: ffi.cdata*, scales_size: number|uint64, chunkOffsets: ffi.cdata*, chunkOffsets_size: number|uint64, chunkIndices: ffi.cdata*, chunkIndices_size: number|uint64, chunkCentroids: ffi.cdata*, chunkCentroids_size: number|uint64): ffi.cdata*
----@field public InstanceField_Cull fun(p1: InstanceField|ffi.cdata*, eyeX: number, eyeY: number, eyeZ: number, fwdX: number, fwdY: number, fwdZ: number, originX: number, originY: number, originZ: number, pxPerUnitSq: number, renderDistSq: number, maxDrawn: number): integer
----@field public InstanceField_Draw fun(p1: InstanceField|ffi.cdata*, pass: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, lod: number, mesh: Mesh|ffi.cdata*)
----@field public InstanceField_Free fun(p1: InstanceField|ffi.cdata*)
----@field public InstanceField_GetCount fun(p1: InstanceField|ffi.cdata*, lod: number): integer
----@field public InstanceField_GetLodOrder fun(p1: InstanceField|ffi.cdata*, k: number): integer
----@field public InstanceField_GetLodOrderLen fun(p1: InstanceField|ffi.cdata*): integer
----@field public InstanceField_SetLodBlend fun(p1: InstanceField|ffi.cdata*, pxFactor: number, mask: number)
----@field public InstanceField_SetLodCount fun(p1: InstanceField|ffi.cdata*, count: number)
----@field public InstanceField_SetSpawned fun(p1: InstanceField|ffi.cdata*, spawned: ffi.cdata*, spawned_size: number|uint64)
----@field public InstanceField_SetWorkers fun(p1: InstanceField|ffi.cdata*, workers: number)
----@field public Intercept_Solve fun(ox: number, oy: number, oz: number, ovx: number, ovy: number, ovz: number, px: number, py: number, pz: number, vx: number, vy: number, vz: number, ax: number, ay: number, az: number, offx: number, offy: number, offz: number, wx: number, wy: number, wz: number, shotSpeed: number, horizon: number, range: number, turnFloor: number, turnLimit: number, damping: number, warm: number, out: ffi.cdata*, out_size: number|uint64): integer
----@field public Intercept_StepTrack fun(px: number, py: number, pz: number, vx: number, vy: number, vz: number, ax: number, ay: number, az: number, confidence: number, cx: number, cy: number, cz: number, mx: number, my: number, mz: number, dt: number, velocityResponse: number, accelerationResponse: number, sampleRate: number, turnFloor: number, turnLimit: number, damping: number, out: ffi.cdata*, out_size: number|uint64)
+---@field public InputDevice_Equal fun(p1: InputDevice|ffi.cdata*|nil, other: InputDevice|ffi.cdata*|nil): boolean
+---@field public InputDevice_Free fun(p1: InputDevice|ffi.cdata*|nil)
+---@field public InputDevice_ToString fun(p1: InputDevice|ffi.cdata*|nil): ffi.cdata*
+---@field public Input_ActiveDevice fun(p1: Input|ffi.cdata*|nil): ffi.cdata*
+---@field public Input_ActiveDeviceId fun(p1: Input|ffi.cdata*|nil): ffi.cdata*
+---@field public Input_ActiveDeviceType fun(p1: Input|ffi.cdata*|nil): integer
+---@field public Input_Free fun(p1: Input|ffi.cdata*|nil)
+---@field public Input_Gamepad fun(p1: Input|ffi.cdata*|nil): ffi.cdata*
+---@field public Input_GetValue fun(p1: Input|ffi.cdata*|nil, button: number): number
+---@field public Input_IsDown fun(p1: Input|ffi.cdata*|nil, button: number): boolean
+---@field public Input_IsKeyboardAltDown fun(p1: Input|ffi.cdata*|nil): boolean
+---@field public Input_IsKeyboardAltPressed fun(p1: Input|ffi.cdata*|nil): boolean
+---@field public Input_IsKeyboardCtrlDown fun(p1: Input|ffi.cdata*|nil): boolean
+---@field public Input_IsKeyboardCtrlPressed fun(p1: Input|ffi.cdata*|nil): boolean
+---@field public Input_IsKeyboardShiftDown fun(p1: Input|ffi.cdata*|nil): boolean
+---@field public Input_IsKeyboardShiftPressed fun(p1: Input|ffi.cdata*|nil): boolean
+---@field public Input_IsPressed fun(p1: Input|ffi.cdata*|nil, button: number): boolean
+---@field public Input_IsReleased fun(p1: Input|ffi.cdata*|nil, button: number): boolean
+---@field public Input_Keyboard fun(p1: Input|ffi.cdata*|nil): ffi.cdata*
+---@field public Input_Mouse fun(p1: Input|ffi.cdata*|nil): ffi.cdata*
+---@field public Input_SetCursorPosition fun(p1: Input|ffi.cdata*|nil, x: number, y: number)
+---@field public Input_SetCursorVisible fun(p1: Input|ffi.cdata*|nil, visible: boolean)
+---@field public Input_SetCursorVisibleAuto fun(p1: Input|ffi.cdata*|nil)
+---@field public Input_Touchpad fun(p1: Input|ffi.cdata*|nil): ffi.cdata*
+---@field public InstanceField_Create fun(pos: ffi.cdata*|nil, pos_size: number|uint64, scales: ffi.cdata*|nil, scales_size: number|uint64, chunkOffsets: ffi.cdata*|nil, chunkOffsets_size: number|uint64, chunkIndices: ffi.cdata*|nil, chunkIndices_size: number|uint64, chunkCentroids: ffi.cdata*|nil, chunkCentroids_size: number|uint64): ffi.cdata*
+---@field public InstanceField_Cull fun(p1: InstanceField|ffi.cdata*|nil, eyeX: number, eyeY: number, eyeZ: number, fwdX: number, fwdY: number, fwdZ: number, originX: number, originY: number, originZ: number, pxPerUnitSq: number, renderDistSq: number, maxDrawn: number): integer
+---@field public InstanceField_Draw fun(p1: InstanceField|ffi.cdata*|nil, pass: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, lod: number, mesh: Mesh|ffi.cdata*|nil)
+---@field public InstanceField_Free fun(p1: InstanceField|ffi.cdata*|nil)
+---@field public InstanceField_GetCount fun(p1: InstanceField|ffi.cdata*|nil, lod: number): integer
+---@field public InstanceField_GetLodOrder fun(p1: InstanceField|ffi.cdata*|nil, k: number): integer
+---@field public InstanceField_GetLodOrderLen fun(p1: InstanceField|ffi.cdata*|nil): integer
+---@field public InstanceField_SetLodBlend fun(p1: InstanceField|ffi.cdata*|nil, pxFactor: number, mask: number)
+---@field public InstanceField_SetLodCount fun(p1: InstanceField|ffi.cdata*|nil, count: number)
+---@field public InstanceField_SetSpawned fun(p1: InstanceField|ffi.cdata*|nil, spawned: ffi.cdata*|nil, spawned_size: number|uint64)
+---@field public InstanceField_SetWorkers fun(p1: InstanceField|ffi.cdata*|nil, workers: number)
+---@field public Intercept_Solve fun(ox: number, oy: number, oz: number, ovx: number, ovy: number, ovz: number, px: number, py: number, pz: number, vx: number, vy: number, vz: number, ax: number, ay: number, az: number, offx: number, offy: number, offz: number, wx: number, wy: number, wz: number, shotSpeed: number, horizon: number, range: number, turnFloor: number, turnLimit: number, damping: number, warm: number, out: ffi.cdata*|nil, out_size: number|uint64): integer
+---@field public Intercept_StepTrack fun(px: number, py: number, pz: number, vx: number, vy: number, vz: number, ax: number, ay: number, az: number, confidence: number, cx: number, cy: number, cz: number, mx: number, my: number, mz: number, dt: number, velocityResponse: number, accelerationResponse: number, sampleRate: number, turnFloor: number, turnLimit: number, damping: number, out: ffi.cdata*|nil, out_size: number|uint64)
 ---@field public KeyboardButton_ToString fun(p1: number): ffi.cdata*
----@field public KeyboardState_AltPressed fun(p1: KeyboardState|ffi.cdata*): boolean
----@field public KeyboardState_CtrlPressed fun(p1: KeyboardState|ffi.cdata*): boolean
----@field public KeyboardState_Free fun(p1: KeyboardState|ffi.cdata*)
----@field public KeyboardState_IsDown fun(p1: KeyboardState|ffi.cdata*, button: number): boolean
----@field public KeyboardState_IsPressed fun(p1: KeyboardState|ffi.cdata*, button: number): boolean
----@field public KeyboardState_IsReleased fun(p1: KeyboardState|ffi.cdata*, button: number): boolean
----@field public KeyboardState_ShiftPressed fun(p1: KeyboardState|ffi.cdata*): boolean
----@field public KeyboardState_Text fun(p1: KeyboardState|ffi.cdata*): ffi.cdata*
----@field public KeyboardState_Value fun(p1: KeyboardState|ffi.cdata*, button: number): number
+---@field public KeyboardState_AltPressed fun(p1: KeyboardState|ffi.cdata*|nil): boolean
+---@field public KeyboardState_CtrlPressed fun(p1: KeyboardState|ffi.cdata*|nil): boolean
+---@field public KeyboardState_Free fun(p1: KeyboardState|ffi.cdata*|nil)
+---@field public KeyboardState_IsDown fun(p1: KeyboardState|ffi.cdata*|nil, button: number): boolean
+---@field public KeyboardState_IsPressed fun(p1: KeyboardState|ffi.cdata*|nil, button: number): boolean
+---@field public KeyboardState_IsReleased fun(p1: KeyboardState|ffi.cdata*|nil, button: number): boolean
+---@field public KeyboardState_ShiftPressed fun(p1: KeyboardState|ffi.cdata*|nil): boolean
+---@field public KeyboardState_Text fun(p1: KeyboardState|ffi.cdata*|nil): ffi.cdata*
+---@field public KeyboardState_Value fun(p1: KeyboardState|ffi.cdata*|nil, button: number): number
 ---@field public LoadOp_ToString fun(p1: number): ffi.cdata*
----@field public LodMesh_Add fun(p1: LodMesh|ffi.cdata*, mesh: Mesh|ffi.cdata*, distanceMin: number, distanceMax: number)
----@field public LodMesh_Clone fun(p1: LodMesh|ffi.cdata*): ffi.cdata*
+---@field public LodMesh_Add fun(p1: LodMesh|ffi.cdata*|nil, mesh: Mesh|ffi.cdata*|nil, distanceMin: number, distanceMax: number)
+---@field public LodMesh_Clone fun(p1: LodMesh|ffi.cdata*|nil): ffi.cdata*
 ---@field public LodMesh_Create fun(): ffi.cdata*
----@field public LodMesh_Free fun(p1: LodMesh|ffi.cdata*)
----@field public LodMesh_FromMesh fun(mesh: Mesh|ffi.cdata*, lod1Dist: number, lod1Ratio: number, lod2Dist: number, lod2Ratio: number): ffi.cdata*
----@field public LodMesh_Get fun(p1: LodMesh|ffi.cdata*, distanceSquared: number): ffi.cdata*
----@field public LodMesh_LevelCount fun(p1: LodMesh|ffi.cdata*): integer
----@field public Logger_Debug fun(msg: string|ffi.cdata*)
----@field public Logger_Error fun(msg: string|ffi.cdata*)
----@field public Logger_Info fun(msg: string|ffi.cdata*)
----@field public Logger_Trace fun(msg: string|ffi.cdata*)
----@field public Logger_Warn fun(msg: string|ffi.cdata*)
----@field public Material_Commit fun(p1: Material|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Material_Create fun(r: Renderer|ffi.cdata*, shader: Shader|ffi.cdata*, blend: number, cull: number, depthTest: boolean, depthWrite: boolean): Material
----@field public Material_Free fun(p1: Material|ffi.cdata*)
----@field public Material_GetBlend fun(p1: Material|ffi.cdata*): integer
----@field public Material_GetParamsSize fun(p1: Material|ffi.cdata*): integer
----@field public Material_GetRefreshAdded fun(p1: Material|ffi.cdata*, index: number): ffi.cdata*
----@field public Material_GetRefreshAddedCount fun(p1: Material|ffi.cdata*): integer
----@field public Material_Params fun(p1: Material|ffi.cdata*): ffi.cdata*
----@field public Material_RefreshShader fun(p1: Material|ffi.cdata*, r: Renderer|ffi.cdata*): ffi.cdata*
----@field public Material_SetTexture fun(p1: Material|ffi.cdata*, name: string|ffi.cdata*, view: TexView|ffi.cdata*, sampler: number)
+---@field public LodMesh_Free fun(p1: LodMesh|ffi.cdata*|nil)
+---@field public LodMesh_FromMesh fun(mesh: Mesh|ffi.cdata*|nil, lod1Dist: number, lod1Ratio: number, lod2Dist: number, lod2Ratio: number): ffi.cdata*
+---@field public LodMesh_Get fun(p1: LodMesh|ffi.cdata*|nil, distanceSquared: number): ffi.cdata*
+---@field public LodMesh_LevelCount fun(p1: LodMesh|ffi.cdata*|nil): integer
+---@field public Logger_Debug fun(msg: string|ffi.cdata*|nil)
+---@field public Logger_Error fun(msg: string|ffi.cdata*|nil)
+---@field public Logger_Info fun(msg: string|ffi.cdata*|nil)
+---@field public Logger_Trace fun(msg: string|ffi.cdata*|nil)
+---@field public Logger_Warn fun(msg: string|ffi.cdata*|nil)
+---@field public Material_Commit fun(p1: Material|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public Material_Create fun(r: Renderer|ffi.cdata*|nil, shader: Shader|ffi.cdata*|nil, blend: number, cull: number, depthTest: boolean, depthWrite: boolean): Material
+---@field public Material_Free fun(p1: Material|ffi.cdata*|nil)
+---@field public Material_GetBlend fun(p1: Material|ffi.cdata*|nil): integer
+---@field public Material_GetParamsSize fun(p1: Material|ffi.cdata*|nil): integer
+---@field public Material_GetRefreshAdded fun(p1: Material|ffi.cdata*|nil, index: number): ffi.cdata*
+---@field public Material_GetRefreshAddedCount fun(p1: Material|ffi.cdata*|nil): integer
+---@field public Material_Params fun(p1: Material|ffi.cdata*|nil): ffi.cdata*
+---@field public Material_RefreshShader fun(p1: Material|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil): ffi.cdata*
+---@field public Material_SetTexture fun(p1: Material|ffi.cdata*|nil, name: string|ffi.cdata*|nil, view: TexView|ffi.cdata*|nil, sampler: number)
 ---@field public Math_Bezier3 fun(x: number, y1: number, y2: number, y3: number): number
 ---@field public Math_Bezier4 fun(x: number, y1: number, y2: number, y3: number, y4: number): number
 ---@field public Math_Clamp fun(x: number, a: number, b: number): number
@@ -462,235 +462,235 @@
 ---@field public Math_PowSigned fun(x: number, p: number): number
 ---@field public Math_Round fun(x: number): number
 ---@field public Math_Sign fun(x: number): number
----@field public Matrix_ApproximatelyEqual fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): boolean
----@field public Matrix_Clone fun(p1: Matrix|ffi.cdata*): Matrix
----@field public Matrix_Equal fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): boolean
----@field public Matrix_Free fun(p1: Matrix|ffi.cdata*)
----@field public Matrix_FromBasis fun(x: Vec3f|ffi.cdata*, y: Vec3f|ffi.cdata*, z: Vec3f|ffi.cdata*): Matrix
----@field public Matrix_FromPosBasis fun(pos: Vec3f|ffi.cdata*, x: Vec3f|ffi.cdata*, y: Vec3f|ffi.cdata*, z: Vec3f|ffi.cdata*): Matrix
----@field public Matrix_FromPosRot fun(pos: Vec3f|ffi.cdata*, rot: Quat|ffi.cdata*): Matrix
----@field public Matrix_FromPosRotScale fun(pos: Vec3f|ffi.cdata*, rot: Quat|ffi.cdata*, scale: number): Matrix
----@field public Matrix_FromQuat fun(q: Quat|ffi.cdata*): Matrix
----@field public Matrix_GetForward fun(p1: Matrix|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Matrix_GetPos fun(p1: Matrix|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Matrix_GetRight fun(p1: Matrix|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Matrix_GetRow fun(p1: Matrix|ffi.cdata*, row: number, out: Vec4f|ffi.cdata*)
----@field public Matrix_GetUp fun(p1: Matrix|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Matrix_IInverse fun(p1: Matrix|ffi.cdata*)
----@field public Matrix_IProduct fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*)
----@field public Matrix_IScale fun(p1: Matrix|ffi.cdata*, scale: number)
----@field public Matrix_ITranspose fun(p1: Matrix|ffi.cdata*)
+---@field public Matrix_ApproximatelyEqual fun(p1: Matrix|ffi.cdata*|nil, other: Matrix|ffi.cdata*|nil): boolean
+---@field public Matrix_Clone fun(p1: Matrix|ffi.cdata*|nil): Matrix
+---@field public Matrix_Equal fun(p1: Matrix|ffi.cdata*|nil, other: Matrix|ffi.cdata*|nil): boolean
+---@field public Matrix_Free fun(p1: Matrix|ffi.cdata*|nil)
+---@field public Matrix_FromBasis fun(x: Vec3f|ffi.cdata*|nil, y: Vec3f|ffi.cdata*|nil, z: Vec3f|ffi.cdata*|nil): Matrix
+---@field public Matrix_FromPosBasis fun(pos: Vec3f|ffi.cdata*|nil, x: Vec3f|ffi.cdata*|nil, y: Vec3f|ffi.cdata*|nil, z: Vec3f|ffi.cdata*|nil): Matrix
+---@field public Matrix_FromPosRot fun(pos: Vec3f|ffi.cdata*|nil, rot: Quat|ffi.cdata*|nil): Matrix
+---@field public Matrix_FromPosRotScale fun(pos: Vec3f|ffi.cdata*|nil, rot: Quat|ffi.cdata*|nil, scale: number): Matrix
+---@field public Matrix_FromQuat fun(q: Quat|ffi.cdata*|nil): Matrix
+---@field public Matrix_GetForward fun(p1: Matrix|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Matrix_GetPos fun(p1: Matrix|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Matrix_GetRight fun(p1: Matrix|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Matrix_GetRow fun(p1: Matrix|ffi.cdata*|nil, row: number, out: Vec4f|ffi.cdata*|nil)
+---@field public Matrix_GetUp fun(p1: Matrix|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Matrix_IInverse fun(p1: Matrix|ffi.cdata*|nil)
+---@field public Matrix_IProduct fun(p1: Matrix|ffi.cdata*|nil, other: Matrix|ffi.cdata*|nil)
+---@field public Matrix_IScale fun(p1: Matrix|ffi.cdata*|nil, scale: number)
+---@field public Matrix_ITranspose fun(p1: Matrix|ffi.cdata*|nil)
 ---@field public Matrix_Identity fun(): Matrix
----@field public Matrix_Inverse fun(p1: Matrix|ffi.cdata*): Matrix
----@field public Matrix_InverseTranspose fun(p1: Matrix|ffi.cdata*): Matrix
----@field public Matrix_LookAt fun(pos: Vec3f|ffi.cdata*, at: Vec3f|ffi.cdata*, up: Vec3f|ffi.cdata*): Matrix
----@field public Matrix_LookUp fun(pos: Vec3f|ffi.cdata*, look: Vec3f|ffi.cdata*, up: Vec3f|ffi.cdata*): Matrix
----@field public Matrix_MulBox fun(p1: Matrix|ffi.cdata*, in0: Box3f|ffi.cdata*, out: Box3f|ffi.cdata*)
----@field public Matrix_MulDir fun(p1: Matrix|ffi.cdata*, d: Vec3f|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Matrix_MulPoint fun(p1: Matrix|ffi.cdata*, p: Vec3f|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Matrix_MulVec fun(p1: Matrix|ffi.cdata*, v: Vec4f|ffi.cdata*, out: Vec4f|ffi.cdata*)
+---@field public Matrix_Inverse fun(p1: Matrix|ffi.cdata*|nil): Matrix
+---@field public Matrix_InverseTranspose fun(p1: Matrix|ffi.cdata*|nil): Matrix
+---@field public Matrix_LookAt fun(pos: Vec3f|ffi.cdata*|nil, at: Vec3f|ffi.cdata*|nil, up: Vec3f|ffi.cdata*|nil): Matrix
+---@field public Matrix_LookUp fun(pos: Vec3f|ffi.cdata*|nil, look: Vec3f|ffi.cdata*|nil, up: Vec3f|ffi.cdata*|nil): Matrix
+---@field public Matrix_MulBox fun(p1: Matrix|ffi.cdata*|nil, in0: Box3f|ffi.cdata*|nil, out: Box3f|ffi.cdata*|nil)
+---@field public Matrix_MulDir fun(p1: Matrix|ffi.cdata*|nil, d: Vec3f|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Matrix_MulPoint fun(p1: Matrix|ffi.cdata*|nil, p: Vec3f|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Matrix_MulVec fun(p1: Matrix|ffi.cdata*|nil, v: Vec4f|ffi.cdata*|nil, out: Vec4f|ffi.cdata*|nil)
 ---@field public Matrix_Perspective fun(degreesFovy: number, aspect: number, n: number, f: number): Matrix
----@field public Matrix_Print fun(p1: Matrix|ffi.cdata*)
----@field public Matrix_Product fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): Matrix
+---@field public Matrix_Print fun(p1: Matrix|ffi.cdata*|nil)
+---@field public Matrix_Product fun(p1: Matrix|ffi.cdata*|nil, other: Matrix|ffi.cdata*|nil): Matrix
 ---@field public Matrix_RotationX fun(rads: number): Matrix
 ---@field public Matrix_RotationY fun(rads: number): Matrix
 ---@field public Matrix_RotationZ fun(rads: number): Matrix
 ---@field public Matrix_SRT fun(sx: number, sy: number, sz: number, ry: number, rp: number, rr: number, tx: number, ty: number, tz: number): Matrix
 ---@field public Matrix_Scaling fun(sx: number, sy: number, sz: number): Matrix
----@field public Matrix_Sum fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): Matrix
----@field public Matrix_ToQuat fun(p1: Matrix|ffi.cdata*): Quat
----@field public Matrix_ToString fun(p1: Matrix|ffi.cdata*): ffi.cdata*
+---@field public Matrix_Sum fun(p1: Matrix|ffi.cdata*|nil, other: Matrix|ffi.cdata*|nil): Matrix
+---@field public Matrix_ToQuat fun(p1: Matrix|ffi.cdata*|nil): Quat
+---@field public Matrix_ToString fun(p1: Matrix|ffi.cdata*|nil): ffi.cdata*
 ---@field public Matrix_Translation fun(tx: number, ty: number, tz: number): Matrix
----@field public Matrix_Transpose fun(p1: Matrix|ffi.cdata*): Matrix
+---@field public Matrix_Transpose fun(p1: Matrix|ffi.cdata*|nil): Matrix
 ---@field public Matrix_YawPitchRoll fun(yaw: number, pitch: number, roll: number): Matrix
----@field public MemPool_Alloc fun(p1: MemPool|ffi.cdata*): ffi.cdata*
----@field public MemPool_Clear fun(p1: MemPool|ffi.cdata*)
+---@field public MemPool_Alloc fun(p1: MemPool|ffi.cdata*|nil): ffi.cdata*
+---@field public MemPool_Clear fun(p1: MemPool|ffi.cdata*|nil)
 ---@field public MemPool_Create fun(cellSize: number, blockSize: number): ffi.cdata*
 ---@field public MemPool_CreateAuto fun(elemSize: number): ffi.cdata*
----@field public MemPool_Dealloc fun(p1: MemPool|ffi.cdata*, p2: ffi.cdata*)
----@field public MemPool_Free fun(p1: MemPool|ffi.cdata*)
----@field public MemPool_GetCapacity fun(p1: MemPool|ffi.cdata*): integer
----@field public MemPool_GetSize fun(p1: MemPool|ffi.cdata*): integer
----@field public MemoryReport_Add fun(category: string|ffi.cdata*, count: number|uint64, bytes: number|uint64)
+---@field public MemPool_Dealloc fun(p1: MemPool|ffi.cdata*|nil, p2: ffi.cdata*|nil)
+---@field public MemPool_Free fun(p1: MemPool|ffi.cdata*|nil)
+---@field public MemPool_GetCapacity fun(p1: MemPool|ffi.cdata*|nil): integer
+---@field public MemPool_GetSize fun(p1: MemPool|ffi.cdata*|nil): integer
+---@field public MemoryReport_Add fun(category: string|ffi.cdata*|nil, count: number|uint64, bytes: number|uint64)
 ---@field public MemoryReport_BeginFrame fun()
 ---@field public Memory_Alloc fun(p1: number|uint64): ffi.cdata*
 ---@field public Memory_Calloc fun(n: number|uint64, size: number|uint64): ffi.cdata*
----@field public Memory_Free fun(ptr: ffi.cdata*)
----@field public Memory_MemCopy fun(dst: ffi.cdata*, src: ffi.cdata*, size: number|uint64)
----@field public Memory_MemMove fun(dst: ffi.cdata*, src: ffi.cdata*, size: number|uint64)
----@field public Memory_Realloc fun(ptr: ffi.cdata*, newSize: number|uint64): ffi.cdata*
----@field public MeshBakeJob_Finish fun(p1: MeshBakeJob|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public MeshBakeJob_Free fun(p1: MeshBakeJob|ffi.cdata*)
----@field public MeshBakeJob_Progress fun(p1: MeshBakeJob|ffi.cdata*): number
----@field public MeshBakeJob_Step fun(p1: MeshBakeJob|ffi.cdata*, r: Renderer|ffi.cdata*, budget: number): boolean
----@field public Mesh_AOJob fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, radius: number): MeshBakeJob
----@field public Mesh_AddIndex fun(p1: Mesh|ffi.cdata*, newIndex: number)
----@field public Mesh_AddMesh fun(p1: Mesh|ffi.cdata*, other: Mesh|ffi.cdata*)
----@field public Mesh_AddQuad fun(p1: Mesh|ffi.cdata*, i1: number, i2: number, i3: number, i4: number)
----@field public Mesh_AddTri fun(p1: Mesh|ffi.cdata*, i1: number, i2: number, i3: number)
----@field public Mesh_AddVertex fun(p1: Mesh|ffi.cdata*, px: number, py: number, pz: number, nx: number, ny: number, nz: number, u: number, v: number)
----@field public Mesh_AddVertexRaw fun(p1: Mesh|ffi.cdata*, vertex: Vertex|ffi.cdata*)
+---@field public Memory_Free fun(ptr: ffi.cdata*|nil)
+---@field public Memory_MemCopy fun(dst: ffi.cdata*|nil, src: ffi.cdata*|nil, size: number|uint64)
+---@field public Memory_MemMove fun(dst: ffi.cdata*|nil, src: ffi.cdata*|nil, size: number|uint64)
+---@field public Memory_Realloc fun(ptr: ffi.cdata*|nil, newSize: number|uint64): ffi.cdata*
+---@field public MeshBakeJob_Finish fun(p1: MeshBakeJob|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public MeshBakeJob_Free fun(p1: MeshBakeJob|ffi.cdata*|nil)
+---@field public MeshBakeJob_Progress fun(p1: MeshBakeJob|ffi.cdata*|nil): number
+---@field public MeshBakeJob_Step fun(p1: MeshBakeJob|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, budget: number): boolean
+---@field public Mesh_AOJob fun(p1: Mesh|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, radius: number): MeshBakeJob
+---@field public Mesh_AddIndex fun(p1: Mesh|ffi.cdata*|nil, newIndex: number)
+---@field public Mesh_AddMesh fun(p1: Mesh|ffi.cdata*|nil, other: Mesh|ffi.cdata*|nil)
+---@field public Mesh_AddQuad fun(p1: Mesh|ffi.cdata*|nil, i1: number, i2: number, i3: number, i4: number)
+---@field public Mesh_AddTri fun(p1: Mesh|ffi.cdata*|nil, i1: number, i2: number, i3: number)
+---@field public Mesh_AddVertex fun(p1: Mesh|ffi.cdata*|nil, px: number, py: number, pz: number, nx: number, ny: number, nz: number, u: number, v: number)
+---@field public Mesh_AddVertexRaw fun(p1: Mesh|ffi.cdata*|nil, vertex: Vertex|ffi.cdata*|nil)
 ---@field public Mesh_Box fun(res: number): ffi.cdata*
 ---@field public Mesh_BoxSphere fun(res: number): ffi.cdata*
----@field public Mesh_Center fun(p1: Mesh|ffi.cdata*): ffi.cdata*
----@field public Mesh_Clone fun(p1: Mesh|ffi.cdata*): ffi.cdata*
----@field public Mesh_ComputeAO fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, radius: number)
----@field public Mesh_ComputeNormals fun(p1: Mesh|ffi.cdata*)
----@field public Mesh_ComputeOcclusion fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, sdf: Tex3D|ffi.cdata*, radius: number)
+---@field public Mesh_Center fun(p1: Mesh|ffi.cdata*|nil): ffi.cdata*
+---@field public Mesh_Clone fun(p1: Mesh|ffi.cdata*|nil): ffi.cdata*
+---@field public Mesh_ComputeAO fun(p1: Mesh|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, radius: number)
+---@field public Mesh_ComputeNormals fun(p1: Mesh|ffi.cdata*|nil)
+---@field public Mesh_ComputeOcclusion fun(p1: Mesh|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, sdf: Tex3D|ffi.cdata*|nil, radius: number)
 ---@field public Mesh_Create fun(): ffi.cdata*
----@field public Mesh_DrawNormals fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, scale: number)
----@field public Mesh_Free fun(p1: Mesh|ffi.cdata*)
----@field public Mesh_FromBytes fun(buf: Bytes|ffi.cdata*): ffi.cdata*
----@field public Mesh_GetBound fun(p1: Mesh|ffi.cdata*, out: Box3f|ffi.cdata*)
----@field public Mesh_GetCenter fun(p1: Mesh|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Mesh_GetIndexCount fun(p1: Mesh|ffi.cdata*): integer
----@field public Mesh_GetRadius fun(p1: Mesh|ffi.cdata*): number
----@field public Mesh_GetVersion fun(p1: Mesh|ffi.cdata*): integer
----@field public Mesh_GetVertex fun(p1: Mesh|ffi.cdata*, index: number): ffi.cdata*
----@field public Mesh_GetVertexCount fun(p1: Mesh|ffi.cdata*): integer
----@field public Mesh_IncVersion fun(p1: Mesh|ffi.cdata*)
----@field public Mesh_Invert fun(p1: Mesh|ffi.cdata*): ffi.cdata*
----@field public Mesh_Load fun(name: string|ffi.cdata*): ffi.cdata*
----@field public Mesh_LockIndexData fun(p1: Mesh|ffi.cdata*, p2: ffi.cdata*|fun(p1: ffi.cdata*, p2: number|uint64))
----@field public Mesh_LockVertexData fun(p1: Mesh|ffi.cdata*, p2: ffi.cdata*|fun(p1: Vertex|ffi.cdata*, p2: number|uint64))
----@field public Mesh_OcclusionJob fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, sdf: Tex3D|ffi.cdata*, radius: number): MeshBakeJob
+---@field public Mesh_DrawNormals fun(p1: Mesh|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, scale: number)
+---@field public Mesh_Free fun(p1: Mesh|ffi.cdata*|nil)
+---@field public Mesh_FromBytes fun(buf: Bytes|ffi.cdata*|nil): ffi.cdata*
+---@field public Mesh_GetBound fun(p1: Mesh|ffi.cdata*|nil, out: Box3f|ffi.cdata*|nil)
+---@field public Mesh_GetCenter fun(p1: Mesh|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Mesh_GetIndexCount fun(p1: Mesh|ffi.cdata*|nil): integer
+---@field public Mesh_GetRadius fun(p1: Mesh|ffi.cdata*|nil): number
+---@field public Mesh_GetVersion fun(p1: Mesh|ffi.cdata*|nil): integer
+---@field public Mesh_GetVertex fun(p1: Mesh|ffi.cdata*|nil, index: number): ffi.cdata*
+---@field public Mesh_GetVertexCount fun(p1: Mesh|ffi.cdata*|nil): integer
+---@field public Mesh_IncVersion fun(p1: Mesh|ffi.cdata*|nil)
+---@field public Mesh_Invert fun(p1: Mesh|ffi.cdata*|nil): ffi.cdata*
+---@field public Mesh_Load fun(name: string|ffi.cdata*|nil): ffi.cdata*
+---@field public Mesh_LockIndexData fun(p1: Mesh|ffi.cdata*|nil, p2: ffi.cdata*|fun(p1: ffi.cdata*|nil, p2: number|uint64))
+---@field public Mesh_LockVertexData fun(p1: Mesh|ffi.cdata*|nil, p2: ffi.cdata*|fun(p1: Vertex|ffi.cdata*|nil, p2: number|uint64))
+---@field public Mesh_OcclusionJob fun(p1: Mesh|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, sdf: Tex3D|ffi.cdata*|nil, radius: number): MeshBakeJob
 ---@field public Mesh_Plane fun(origin: Vec3f, du: Vec3f, dv: Vec3f, resU: number, resV: number): ffi.cdata*
----@field public Mesh_ReserveIndexData fun(p1: Mesh|ffi.cdata*, capacity: number)
----@field public Mesh_ReserveVertexData fun(p1: Mesh|ffi.cdata*, capacity: number)
----@field public Mesh_ResourceId fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*): integer
----@field public Mesh_RotateX fun(p1: Mesh|ffi.cdata*, rads: number): ffi.cdata*
----@field public Mesh_RotateY fun(p1: Mesh|ffi.cdata*, rads: number): ffi.cdata*
----@field public Mesh_RotateYPR fun(p1: Mesh|ffi.cdata*, yaw: number, pitch: number, roll: number): ffi.cdata*
----@field public Mesh_RotateZ fun(p1: Mesh|ffi.cdata*, rads: number): ffi.cdata*
----@field public Mesh_Save fun(p1: Mesh|ffi.cdata*, path: string|ffi.cdata*)
----@field public Mesh_Scale fun(p1: Mesh|ffi.cdata*, x: number, y: number, z: number): ffi.cdata*
----@field public Mesh_ScaleUniform fun(p1: Mesh|ffi.cdata*, s: number): ffi.cdata*
----@field public Mesh_Simplify fun(p1: Mesh|ffi.cdata*, targetRatio: number): ffi.cdata*
----@field public Mesh_SplitNormals fun(p1: Mesh|ffi.cdata*, minDot: number)
----@field public Mesh_ToBytes fun(p1: Mesh|ffi.cdata*): Bytes
----@field public Mesh_Transform fun(p1: Mesh|ffi.cdata*, matrix: Matrix|ffi.cdata*)
----@field public Mesh_Translate fun(p1: Mesh|ffi.cdata*, x: number, y: number, z: number): ffi.cdata*
----@field public Mesh_Validate fun(p1: Mesh|ffi.cdata*): integer
+---@field public Mesh_ReserveIndexData fun(p1: Mesh|ffi.cdata*|nil, capacity: number)
+---@field public Mesh_ReserveVertexData fun(p1: Mesh|ffi.cdata*|nil, capacity: number)
+---@field public Mesh_ResourceId fun(p1: Mesh|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil): integer
+---@field public Mesh_RotateX fun(p1: Mesh|ffi.cdata*|nil, rads: number): ffi.cdata*
+---@field public Mesh_RotateY fun(p1: Mesh|ffi.cdata*|nil, rads: number): ffi.cdata*
+---@field public Mesh_RotateYPR fun(p1: Mesh|ffi.cdata*|nil, yaw: number, pitch: number, roll: number): ffi.cdata*
+---@field public Mesh_RotateZ fun(p1: Mesh|ffi.cdata*|nil, rads: number): ffi.cdata*
+---@field public Mesh_Save fun(p1: Mesh|ffi.cdata*|nil, path: string|ffi.cdata*|nil)
+---@field public Mesh_Scale fun(p1: Mesh|ffi.cdata*|nil, x: number, y: number, z: number): ffi.cdata*
+---@field public Mesh_ScaleUniform fun(p1: Mesh|ffi.cdata*|nil, s: number): ffi.cdata*
+---@field public Mesh_Simplify fun(p1: Mesh|ffi.cdata*|nil, targetRatio: number): ffi.cdata*
+---@field public Mesh_SplitNormals fun(p1: Mesh|ffi.cdata*|nil, minDot: number)
+---@field public Mesh_ToBytes fun(p1: Mesh|ffi.cdata*|nil): Bytes
+---@field public Mesh_Transform fun(p1: Mesh|ffi.cdata*|nil, matrix: Matrix|ffi.cdata*|nil)
+---@field public Mesh_Translate fun(p1: Mesh|ffi.cdata*|nil, x: number, y: number, z: number): ffi.cdata*
+---@field public Mesh_Validate fun(p1: Mesh|ffi.cdata*|nil): integer
 ---@field public MipFilter_ToString fun(p1: number): ffi.cdata*
 ---@field public MouseControl_ToString fun(p1: number): ffi.cdata*
----@field public MouseState_Delta fun(p1: MouseState|ffi.cdata*): Vec2f
----@field public MouseState_Free fun(p1: MouseState|ffi.cdata*)
----@field public MouseState_InWindow fun(p1: MouseState|ffi.cdata*): boolean
----@field public MouseState_IsDown fun(p1: MouseState|ffi.cdata*, control: number): boolean
----@field public MouseState_IsPressed fun(p1: MouseState|ffi.cdata*, control: number): boolean
----@field public MouseState_IsReleased fun(p1: MouseState|ffi.cdata*, control: number): boolean
----@field public MouseState_Position fun(p1: MouseState|ffi.cdata*): Vec2f
----@field public MouseState_Scroll fun(p1: MouseState|ffi.cdata*): Vec2f
----@field public MouseState_ScrollPixel fun(p1: MouseState|ffi.cdata*): Vec2f
----@field public MouseState_Value fun(p1: MouseState|ffi.cdata*, control: number): number
----@field public NpcFlight_AddObstacle fun(p1: NpcFlight|ffi.cdata*, key: number|uint64, x: number, y: number, z: number, r: number, surface: number)
----@field public NpcFlight_ClearObstacles fun(p1: NpcFlight|ffi.cdata*)
+---@field public MouseState_Delta fun(p1: MouseState|ffi.cdata*|nil): Vec2f
+---@field public MouseState_Free fun(p1: MouseState|ffi.cdata*|nil)
+---@field public MouseState_InWindow fun(p1: MouseState|ffi.cdata*|nil): boolean
+---@field public MouseState_IsDown fun(p1: MouseState|ffi.cdata*|nil, control: number): boolean
+---@field public MouseState_IsPressed fun(p1: MouseState|ffi.cdata*|nil, control: number): boolean
+---@field public MouseState_IsReleased fun(p1: MouseState|ffi.cdata*|nil, control: number): boolean
+---@field public MouseState_Position fun(p1: MouseState|ffi.cdata*|nil): Vec2f
+---@field public MouseState_Scroll fun(p1: MouseState|ffi.cdata*|nil): Vec2f
+---@field public MouseState_ScrollPixel fun(p1: MouseState|ffi.cdata*|nil): Vec2f
+---@field public MouseState_Value fun(p1: MouseState|ffi.cdata*|nil, control: number): number
+---@field public NpcFlight_AddObstacle fun(p1: NpcFlight|ffi.cdata*|nil, key: number|uint64, x: number, y: number, z: number, r: number, surface: number)
+---@field public NpcFlight_ClearObstacles fun(p1: NpcFlight|ffi.cdata*|nil)
 ---@field public NpcFlight_Create fun(): ffi.cdata*
----@field public NpcFlight_Forget fun(p1: NpcFlight|ffi.cdata*, ship: number|uint64)
----@field public NpcFlight_Free fun(p1: NpcFlight|ffi.cdata*)
----@field public NpcFlight_GetObstacleCount fun(p1: NpcFlight|ffi.cdata*): integer
----@field public NpcFlight_GetVelX fun(p1: NpcFlight|ffi.cdata*): number
----@field public NpcFlight_GetVelY fun(p1: NpcFlight|ffi.cdata*): number
----@field public NpcFlight_GetVelZ fun(p1: NpcFlight|ffi.cdata*): number
----@field public NpcFlight_GetWaypoint fun(p1: NpcFlight|ffi.cdata*, out: Position|ffi.cdata*)
----@field public NpcFlight_Glide fun(p1: NpcFlight|ffi.cdata*, ship: number|uint64, body: RigidBody|ffi.cdata*, gx: number, gy: number, gz: number, speed: number, step: number, turnRate: number, dt: number)
----@field public NpcFlight_Steer fun(p1: NpcFlight|ffi.cdata*, ship: number|uint64, body: RigidBody|ffi.cdata*, hasGoal: boolean, gx: number, gy: number, gz: number, range: number, top: number, accel: number, turnRate: number, vx: number, vy: number, vz: number, dt: number)
----@field public NpcFlight_Waypoint fun(p1: NpcFlight|ffi.cdata*, ship: number|uint64, fx: number, fy: number, fz: number, gx: number, gy: number, gz: number): boolean
----@field public PayloadTable_Add fun(p1: PayloadTable|ffi.cdata*, name: string|ffi.cdata*, value: Payload|ffi.cdata*)
----@field public PayloadTable_Contains fun(p1: PayloadTable|ffi.cdata*, name: string|ffi.cdata*): boolean
+---@field public NpcFlight_Forget fun(p1: NpcFlight|ffi.cdata*|nil, ship: number|uint64)
+---@field public NpcFlight_Free fun(p1: NpcFlight|ffi.cdata*|nil)
+---@field public NpcFlight_GetObstacleCount fun(p1: NpcFlight|ffi.cdata*|nil): integer
+---@field public NpcFlight_GetVelX fun(p1: NpcFlight|ffi.cdata*|nil): number
+---@field public NpcFlight_GetVelY fun(p1: NpcFlight|ffi.cdata*|nil): number
+---@field public NpcFlight_GetVelZ fun(p1: NpcFlight|ffi.cdata*|nil): number
+---@field public NpcFlight_GetWaypoint fun(p1: NpcFlight|ffi.cdata*|nil, out: Position|ffi.cdata*|nil)
+---@field public NpcFlight_Glide fun(p1: NpcFlight|ffi.cdata*|nil, ship: number|uint64, body: RigidBody|ffi.cdata*|nil, gx: number, gy: number, gz: number, speed: number, step: number, turnRate: number, dt: number)
+---@field public NpcFlight_Steer fun(p1: NpcFlight|ffi.cdata*|nil, ship: number|uint64, body: RigidBody|ffi.cdata*|nil, hasGoal: boolean, gx: number, gy: number, gz: number, range: number, top: number, accel: number, turnRate: number, vx: number, vy: number, vz: number, dt: number)
+---@field public NpcFlight_Waypoint fun(p1: NpcFlight|ffi.cdata*|nil, ship: number|uint64, fx: number, fy: number, fz: number, gx: number, gy: number, gz: number): boolean
+---@field public PayloadTable_Add fun(p1: PayloadTable|ffi.cdata*|nil, name: string|ffi.cdata*|nil, value: Payload|ffi.cdata*|nil)
+---@field public PayloadTable_Contains fun(p1: PayloadTable|ffi.cdata*|nil, name: string|ffi.cdata*|nil): boolean
 ---@field public PayloadTable_Create fun(): ffi.cdata*
----@field public PayloadTable_Free fun(p1: PayloadTable|ffi.cdata*)
----@field public PayloadTable_GetName fun(p1: PayloadTable|ffi.cdata*, index: number|uint64): ffi.cdata*
----@field public PayloadTable_GetPayload fun(p1: PayloadTable|ffi.cdata*, index: number|uint64): ffi.cdata*
----@field public PayloadTable_GetPayloadByName fun(p1: PayloadTable|ffi.cdata*, name: string|ffi.cdata*): ffi.cdata*
----@field public PayloadTable_IsEmpty fun(p1: PayloadTable|ffi.cdata*): boolean
----@field public PayloadTable_Len fun(p1: PayloadTable|ffi.cdata*): integer
+---@field public PayloadTable_Free fun(p1: PayloadTable|ffi.cdata*|nil)
+---@field public PayloadTable_GetName fun(p1: PayloadTable|ffi.cdata*|nil, index: number|uint64): ffi.cdata*
+---@field public PayloadTable_GetPayload fun(p1: PayloadTable|ffi.cdata*|nil, index: number|uint64): Payload
+---@field public PayloadTable_GetPayloadByName fun(p1: PayloadTable|ffi.cdata*|nil, name: string|ffi.cdata*|nil): Payload
+---@field public PayloadTable_IsEmpty fun(p1: PayloadTable|ffi.cdata*|nil): boolean
+---@field public PayloadTable_Len fun(p1: PayloadTable|ffi.cdata*|nil): integer
 ---@field public PayloadType_ToString fun(p1: number): ffi.cdata*
----@field public Payload_ArrayLen fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_Free fun(p1: Payload|ffi.cdata*)
----@field public Payload_FromBool fun(value: boolean): ffi.cdata*
----@field public Payload_FromBoolArray fun(value: ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromF32 fun(value: number): ffi.cdata*
----@field public Payload_FromF32Array fun(value: ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromF64 fun(value: number): ffi.cdata*
----@field public Payload_FromF64Array fun(value: ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromI16 fun(value: number): ffi.cdata*
----@field public Payload_FromI16Array fun(value: ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromI32 fun(value: number): ffi.cdata*
----@field public Payload_FromI32Array fun(value: ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromI64 fun(value: number|int64): ffi.cdata*
----@field public Payload_FromI64Array fun(value: int64|ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromI8 fun(value: number): ffi.cdata*
----@field public Payload_FromI8Array fun(value: ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromLua fun(value: number|uint64): ffi.cdata*
----@field public Payload_FromString fun(value: string|ffi.cdata*): ffi.cdata*
----@field public Payload_FromStringArray fun(value: string|ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromTable fun(value: PayloadTable|ffi.cdata*): ffi.cdata*
----@field public Payload_FromU16 fun(value: number): ffi.cdata*
----@field public Payload_FromU16Array fun(value: ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromU32 fun(value: number): ffi.cdata*
----@field public Payload_FromU32Array fun(value: ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromU64 fun(value: number|uint64): ffi.cdata*
----@field public Payload_FromU64Array fun(value: uint64|ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_FromU8 fun(value: number): ffi.cdata*
----@field public Payload_FromU8Array fun(value: ffi.cdata*, value_size: number|uint64): ffi.cdata*
----@field public Payload_GetBool fun(p1: Payload|ffi.cdata*): boolean
----@field public Payload_GetBoolArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetF32 fun(p1: Payload|ffi.cdata*): number
----@field public Payload_GetF32ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetF64 fun(p1: Payload|ffi.cdata*): number
----@field public Payload_GetF64ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetI16 fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetI16ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetI32 fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetI32ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetI64 fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetI64ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetI8 fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetI8ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetLua fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetString fun(p1: Payload|ffi.cdata*): ffi.cdata*
----@field public Payload_GetStringArrayItem fun(p1: Payload|ffi.cdata*, index: number|uint64): ffi.cdata*
----@field public Payload_GetTable fun(p1: Payload|ffi.cdata*): ffi.cdata*
----@field public Payload_GetType fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetU16 fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetU16ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetU32 fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetU32ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetU64 fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetU64ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetU8 fun(p1: Payload|ffi.cdata*): integer
----@field public Payload_GetU8ArrayAddr fun(p1: Payload|ffi.cdata*): integer
----@field public Physics_AddRigidBody fun(p1: Physics|ffi.cdata*, rigidBody: RigidBody|ffi.cdata*)
----@field public Physics_BoxCast fun(p1: Physics|ffi.cdata*, pos: Vec3f|ffi.cdata*, rot: Quat|ffi.cdata*, halfExtents: Vec3f|ffi.cdata*, out: ShapeCastResult|ffi.cdata*)
+---@field public Payload_ArrayLen fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_Free fun(p1: Payload|ffi.cdata*|nil)
+---@field public Payload_FromBool fun(value: boolean): Payload
+---@field public Payload_FromBoolArray fun(value: ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromF32 fun(value: number): Payload
+---@field public Payload_FromF32Array fun(value: ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromF64 fun(value: number): Payload
+---@field public Payload_FromF64Array fun(value: ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromI16 fun(value: number): Payload
+---@field public Payload_FromI16Array fun(value: ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromI32 fun(value: number): Payload
+---@field public Payload_FromI32Array fun(value: ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromI64 fun(value: number|int64): Payload
+---@field public Payload_FromI64Array fun(value: int64|ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromI8 fun(value: number): Payload
+---@field public Payload_FromI8Array fun(value: ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromLua fun(value: number|uint64): Payload
+---@field public Payload_FromString fun(value: string|ffi.cdata*|nil): Payload
+---@field public Payload_FromStringArray fun(value: string|ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromTable fun(value: PayloadTable|ffi.cdata*|nil): Payload
+---@field public Payload_FromU16 fun(value: number): Payload
+---@field public Payload_FromU16Array fun(value: ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromU32 fun(value: number): Payload
+---@field public Payload_FromU32Array fun(value: ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromU64 fun(value: number|uint64): Payload
+---@field public Payload_FromU64Array fun(value: uint64|ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_FromU8 fun(value: number): Payload
+---@field public Payload_FromU8Array fun(value: ffi.cdata*|nil, value_size: number|uint64): Payload
+---@field public Payload_GetBool fun(p1: Payload|ffi.cdata*|nil): boolean
+---@field public Payload_GetBoolArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetF32 fun(p1: Payload|ffi.cdata*|nil): number
+---@field public Payload_GetF32ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetF64 fun(p1: Payload|ffi.cdata*|nil): number
+---@field public Payload_GetF64ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetI16 fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetI16ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetI32 fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetI32ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetI64 fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetI64ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetI8 fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetI8ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetLua fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetString fun(p1: Payload|ffi.cdata*|nil): ffi.cdata*
+---@field public Payload_GetStringArrayItem fun(p1: Payload|ffi.cdata*|nil, index: number|uint64): ffi.cdata*
+---@field public Payload_GetTable fun(p1: Payload|ffi.cdata*|nil): ffi.cdata*
+---@field public Payload_GetType fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetU16 fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetU16ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetU32 fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetU32ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetU64 fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetU64ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetU8 fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Payload_GetU8ArrayAddr fun(p1: Payload|ffi.cdata*|nil): integer
+---@field public Physics_AddRigidBody fun(p1: Physics|ffi.cdata*|nil, rigidBody: RigidBody|ffi.cdata*|nil)
+---@field public Physics_BoxCast fun(p1: Physics|ffi.cdata*|nil, pos: Vec3f|ffi.cdata*|nil, rot: Quat|ffi.cdata*|nil, halfExtents: Vec3f|ffi.cdata*|nil, out: ShapeCastResult|ffi.cdata*|nil)
 ---@field public Physics_Create fun(): ffi.cdata*
----@field public Physics_DrawWireframes fun(p1: Physics|ffi.cdata*, r: Renderer|ffi.cdata*, eye: Position|ffi.cdata*)
----@field public Physics_DrawWireframesInRange fun(p1: Physics|ffi.cdata*, r: Renderer|ffi.cdata*, eye: Position|ffi.cdata*, maxRange: number)
----@field public Physics_Free fun(p1: Physics|ffi.cdata*)
----@field public Physics_GetNextCollision fun(p1: Physics|ffi.cdata*, iterator: Collision|ffi.cdata*): boolean
----@field public Physics_RayCast fun(p1: Physics|ffi.cdata*, ray: Ray|ffi.cdata*, out: RayCastResult|ffi.cdata*)
----@field public Physics_RemoveRigidBody fun(p1: Physics|ffi.cdata*, rigidBody: RigidBody|ffi.cdata*)
----@field public Physics_SphereCast fun(p1: Physics|ffi.cdata*, sphere: Sphere|ffi.cdata*, out: ShapeCastResult|ffi.cdata*)
----@field public Physics_Update fun(p1: Physics|ffi.cdata*, dt: number)
----@field public PipelineDesc_Blend fun(p1: PipelineDesc|ffi.cdata*, blend: number)
----@field public PipelineDesc_Create fun(shader: Shader|ffi.cdata*): ffi.cdata*
----@field public PipelineDesc_Cull fun(p1: PipelineDesc|ffi.cdata*, cull: number)
----@field public PipelineDesc_Depth fun(p1: PipelineDesc|ffi.cdata*, test: boolean, write: boolean, compare: number)
----@field public PipelineDesc_Free fun(p1: PipelineDesc|ffi.cdata*)
----@field public PipelineDesc_Polygon fun(p1: PipelineDesc|ffi.cdata*, polygon: number)
----@field public PipelineDesc_Topology fun(p1: PipelineDesc|ffi.cdata*, topology: number)
----@field public PipelineDesc_Vertex fun(p1: PipelineDesc|ffi.cdata*, vertex: number)
----@field public Pipeline_Get fun(r: Renderer|ffi.cdata*, desc: PipelineDesc|ffi.cdata*): integer
+---@field public Physics_DrawWireframes fun(p1: Physics|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, eye: Position|ffi.cdata*|nil)
+---@field public Physics_DrawWireframesInRange fun(p1: Physics|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, eye: Position|ffi.cdata*|nil, maxRange: number)
+---@field public Physics_Free fun(p1: Physics|ffi.cdata*|nil)
+---@field public Physics_GetNextCollision fun(p1: Physics|ffi.cdata*|nil, iterator: Collision|ffi.cdata*|nil): boolean
+---@field public Physics_RayCast fun(p1: Physics|ffi.cdata*|nil, ray: Ray|ffi.cdata*|nil, out: RayCastResult|ffi.cdata*|nil)
+---@field public Physics_RemoveRigidBody fun(p1: Physics|ffi.cdata*|nil, rigidBody: RigidBody|ffi.cdata*|nil)
+---@field public Physics_SphereCast fun(p1: Physics|ffi.cdata*|nil, sphere: Sphere|ffi.cdata*|nil, out: ShapeCastResult|ffi.cdata*|nil)
+---@field public Physics_Update fun(p1: Physics|ffi.cdata*|nil, dt: number)
+---@field public PipelineDesc_Blend fun(p1: PipelineDesc|ffi.cdata*|nil, blend: number)
+---@field public PipelineDesc_Create fun(shader: Shader|ffi.cdata*|nil): ffi.cdata*
+---@field public PipelineDesc_Cull fun(p1: PipelineDesc|ffi.cdata*|nil, cull: number)
+---@field public PipelineDesc_Depth fun(p1: PipelineDesc|ffi.cdata*|nil, test: boolean, write: boolean, compare: number)
+---@field public PipelineDesc_Free fun(p1: PipelineDesc|ffi.cdata*|nil)
+---@field public PipelineDesc_Polygon fun(p1: PipelineDesc|ffi.cdata*|nil, polygon: number)
+---@field public PipelineDesc_Topology fun(p1: PipelineDesc|ffi.cdata*|nil, topology: number)
+---@field public PipelineDesc_Vertex fun(p1: PipelineDesc|ffi.cdata*|nil, vertex: number)
+---@field public Pipeline_Get fun(r: Renderer|ffi.cdata*|nil, desc: PipelineDesc|ffi.cdata*|nil): integer
 ---@field public PixelFormat_Components fun(this: number): integer
 ---@field public PixelFormat_ToString fun(p1: number): ffi.cdata*
----@field public Plane_Free fun(p1: Plane|ffi.cdata*)
----@field public Plane_Validate fun(p1: Plane|ffi.cdata*): integer
+---@field public Plane_Free fun(p1: Plane|ffi.cdata*|nil)
+---@field public Plane_Validate fun(p1: Plane|ffi.cdata*|nil): integer
 ---@field public PolygonMode_ToString fun(p1: number): ffi.cdata*
 ---@field public PresentMode_ToString fun(p1: number): ffi.cdata*
 ---@field public ProcessMemory_PeakResidentBytes fun(): integer
 ---@field public ProcessMemory_ResidentBytes fun(): integer
 ---@field public Profiler_Backtrace fun()
----@field public Profiler_Begin fun(name: string|ffi.cdata*)
+---@field public Profiler_Begin fun(name: string|ffi.cdata*|nil)
 ---@field public Profiler_Disable fun()
 ---@field public Profiler_Enable fun()
 ---@field public Profiler_End fun()
@@ -698,558 +698,558 @@
 ---@field public Profiler_LoopMarker fun()
 ---@field public Profiler_PendingToggle fun(): boolean
 ---@field public Profiler_RequestToggle fun()
----@field public Profiler_SetValue fun(name: string|ffi.cdata*, value: number)
----@field public Quat_ApproximatelyEqual fun(p1: Quat|ffi.cdata*, p: Quat|ffi.cdata*): boolean
----@field public Quat_Canonicalize fun(p1: Quat|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public Quat_Create fun(x: number, y: number, z: number, w: number, out: Quat|ffi.cdata*)
----@field public Quat_Dot fun(p1: Quat|ffi.cdata*, p: Quat|ffi.cdata*): number
----@field public Quat_Equal fun(p1: Quat|ffi.cdata*, p: Quat|ffi.cdata*): boolean
----@field public Quat_Free fun(p1: Quat|ffi.cdata*)
----@field public Quat_FromAxisAngle fun(axis: Vec3f|ffi.cdata*, radians: number, out: Quat|ffi.cdata*)
----@field public Quat_FromEuler fun(yaw: number, pitch: number, roll: number, out: Quat|ffi.cdata*)
----@field public Quat_FromLook fun(forward: Vec3f|ffi.cdata*, up: Vec3f|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public Quat_FromLookUp fun(look: Vec3f|ffi.cdata*, up: Vec3f|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public Quat_FromRotateTo fun(from: Vec3f|ffi.cdata*, to: Vec3f|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public Quat_GetAxisX fun(p1: Quat|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Quat_GetAxisY fun(p1: Quat|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Quat_GetAxisZ fun(p1: Quat|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Quat_GetForward fun(p1: Quat|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Quat_GetRight fun(p1: Quat|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Quat_GetUp fun(p1: Quat|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Quat_ICanonicalize fun(p1: Quat|ffi.cdata*)
----@field public Quat_IInverse fun(p1: Quat|ffi.cdata*)
----@field public Quat_ILerp fun(p1: Quat|ffi.cdata*, p: Quat|ffi.cdata*, t: number)
----@field public Quat_IMul fun(p1: Quat|ffi.cdata*, p: Quat|ffi.cdata*)
----@field public Quat_INormalize fun(p1: Quat|ffi.cdata*)
----@field public Quat_IScale fun(p1: Quat|ffi.cdata*, scale: number)
----@field public Quat_ISlerp fun(p1: Quat|ffi.cdata*, p: Quat|ffi.cdata*, t: number)
----@field public Quat_Identity fun(out: Quat|ffi.cdata*)
----@field public Quat_Inverse fun(p1: Quat|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public Quat_Lerp fun(p1: Quat|ffi.cdata*, p: Quat|ffi.cdata*, t: number, out: Quat|ffi.cdata*)
----@field public Quat_LookAt fun(eye: Vec3f|ffi.cdata*, target: Vec3f|ffi.cdata*, up: Vec3f|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public Quat_Mul fun(p1: Quat|ffi.cdata*, p: Quat|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public Quat_MulV fun(p1: Quat|ffi.cdata*, v: Vec3f|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public Quat_Normalize fun(p1: Quat|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public Quat_Scale fun(p1: Quat|ffi.cdata*, scale: number, out: Quat|ffi.cdata*)
----@field public Quat_Slerp fun(p1: Quat|ffi.cdata*, p: Quat|ffi.cdata*, t: number, out: Quat|ffi.cdata*)
----@field public Quat_ToEuler fun(p1: Quat|ffi.cdata*): Vec3f
----@field public Quat_ToString fun(p1: Quat|ffi.cdata*): ffi.cdata*
----@field public Quat_Validate fun(p1: Quat|ffi.cdata*): integer
----@field public RNG_Chance fun(p1: RNG|ffi.cdata*, probability: number): boolean
+---@field public Profiler_SetValue fun(name: string|ffi.cdata*|nil, value: number)
+---@field public Quat_ApproximatelyEqual fun(p1: Quat|ffi.cdata*|nil, p: Quat|ffi.cdata*|nil): boolean
+---@field public Quat_Canonicalize fun(p1: Quat|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public Quat_Create fun(x: number, y: number, z: number, w: number, out: Quat|ffi.cdata*|nil)
+---@field public Quat_Dot fun(p1: Quat|ffi.cdata*|nil, p: Quat|ffi.cdata*|nil): number
+---@field public Quat_Equal fun(p1: Quat|ffi.cdata*|nil, p: Quat|ffi.cdata*|nil): boolean
+---@field public Quat_Free fun(p1: Quat|ffi.cdata*|nil)
+---@field public Quat_FromAxisAngle fun(axis: Vec3f|ffi.cdata*|nil, radians: number, out: Quat|ffi.cdata*|nil)
+---@field public Quat_FromEuler fun(yaw: number, pitch: number, roll: number, out: Quat|ffi.cdata*|nil)
+---@field public Quat_FromLook fun(forward: Vec3f|ffi.cdata*|nil, up: Vec3f|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public Quat_FromLookUp fun(look: Vec3f|ffi.cdata*|nil, up: Vec3f|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public Quat_FromRotateTo fun(from: Vec3f|ffi.cdata*|nil, to: Vec3f|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public Quat_GetAxisX fun(p1: Quat|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Quat_GetAxisY fun(p1: Quat|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Quat_GetAxisZ fun(p1: Quat|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Quat_GetForward fun(p1: Quat|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Quat_GetRight fun(p1: Quat|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Quat_GetUp fun(p1: Quat|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Quat_ICanonicalize fun(p1: Quat|ffi.cdata*|nil)
+---@field public Quat_IInverse fun(p1: Quat|ffi.cdata*|nil)
+---@field public Quat_ILerp fun(p1: Quat|ffi.cdata*|nil, p: Quat|ffi.cdata*|nil, t: number)
+---@field public Quat_IMul fun(p1: Quat|ffi.cdata*|nil, p: Quat|ffi.cdata*|nil)
+---@field public Quat_INormalize fun(p1: Quat|ffi.cdata*|nil)
+---@field public Quat_IScale fun(p1: Quat|ffi.cdata*|nil, scale: number)
+---@field public Quat_ISlerp fun(p1: Quat|ffi.cdata*|nil, p: Quat|ffi.cdata*|nil, t: number)
+---@field public Quat_Identity fun(out: Quat|ffi.cdata*|nil)
+---@field public Quat_Inverse fun(p1: Quat|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public Quat_Lerp fun(p1: Quat|ffi.cdata*|nil, p: Quat|ffi.cdata*|nil, t: number, out: Quat|ffi.cdata*|nil)
+---@field public Quat_LookAt fun(eye: Vec3f|ffi.cdata*|nil, target: Vec3f|ffi.cdata*|nil, up: Vec3f|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public Quat_Mul fun(p1: Quat|ffi.cdata*|nil, p: Quat|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public Quat_MulV fun(p1: Quat|ffi.cdata*|nil, v: Vec3f|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public Quat_Normalize fun(p1: Quat|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public Quat_Scale fun(p1: Quat|ffi.cdata*|nil, scale: number, out: Quat|ffi.cdata*|nil)
+---@field public Quat_Slerp fun(p1: Quat|ffi.cdata*|nil, p: Quat|ffi.cdata*|nil, t: number, out: Quat|ffi.cdata*|nil)
+---@field public Quat_ToEuler fun(p1: Quat|ffi.cdata*|nil): Vec3f
+---@field public Quat_ToString fun(p1: Quat|ffi.cdata*|nil): ffi.cdata*
+---@field public Quat_Validate fun(p1: Quat|ffi.cdata*|nil): integer
+---@field public RNG_Chance fun(p1: RNG|ffi.cdata*|nil, probability: number): boolean
 ---@field public RNG_Create fun(seed: number|uint64): ffi.cdata*
----@field public RNG_Free fun(p1: RNG|ffi.cdata*)
----@field public RNG_FromStr fun(s: string|ffi.cdata*): ffi.cdata*
+---@field public RNG_Free fun(p1: RNG|ffi.cdata*|nil)
+---@field public RNG_FromStr fun(s: string|ffi.cdata*|nil): ffi.cdata*
 ---@field public RNG_FromTime fun(): ffi.cdata*
----@field public RNG_Get31 fun(p1: RNG|ffi.cdata*): integer
----@field public RNG_Get32 fun(p1: RNG|ffi.cdata*): integer
----@field public RNG_Get64 fun(p1: RNG|ffi.cdata*): integer
----@field public RNG_GetAngle fun(p1: RNG|ffi.cdata*): number
----@field public RNG_GetAxis2 fun(p1: RNG|ffi.cdata*, out: Vec2f|ffi.cdata*)
----@field public RNG_GetAxis3 fun(p1: RNG|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public RNG_GetDir2 fun(p1: RNG|ffi.cdata*, out: Vec2f|ffi.cdata*)
----@field public RNG_GetDir3 fun(p1: RNG|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public RNG_GetDisc fun(p1: RNG|ffi.cdata*, out: Vec2f|ffi.cdata*)
----@field public RNG_GetErlang fun(p1: RNG|ffi.cdata*, k: number): number
----@field public RNG_GetExp fun(p1: RNG|ffi.cdata*): number
----@field public RNG_GetGaussian fun(p1: RNG|ffi.cdata*): number
----@field public RNG_GetInt fun(p1: RNG|ffi.cdata*, lower: number, upper: number): integer
----@field public RNG_GetQuat fun(p1: RNG|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public RNG_GetRNG fun(p1: RNG|ffi.cdata*): ffi.cdata*
----@field public RNG_GetSign fun(p1: RNG|ffi.cdata*): number
----@field public RNG_GetSphere fun(p1: RNG|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public RNG_GetUniform fun(p1: RNG|ffi.cdata*): number
----@field public RNG_GetUniformRange fun(p1: RNG|ffi.cdata*, lower: number, upper: number): number
----@field public RNG_GetVec2 fun(p1: RNG|ffi.cdata*, lower: number, upper: number, out: Vec2f|ffi.cdata*)
----@field public RNG_GetVec3 fun(p1: RNG|ffi.cdata*, lower: number, upper: number, out: Vec3f|ffi.cdata*)
----@field public RNG_GetVec4 fun(p1: RNG|ffi.cdata*, lower: number, upper: number, out: Vec4f|ffi.cdata*)
----@field public RNG_Reseed fun(p1: RNG|ffi.cdata*, seed: number|uint64)
----@field public RNG_Rewind fun(p1: RNG|ffi.cdata*)
----@field public Ray_Free fun(p1: Ray|ffi.cdata*)
----@field public Ray_GetPoint fun(p1: Ray|ffi.cdata*, t: number): Position
----@field public ReadbackTicket_Data fun(p1: ReadbackTicket|ffi.cdata*): Bytes
----@field public ReadbackTicket_Failed fun(p1: ReadbackTicket|ffi.cdata*): boolean
----@field public ReadbackTicket_Free fun(p1: ReadbackTicket|ffi.cdata*)
----@field public ReadbackTicket_GetHeight fun(p1: ReadbackTicket|ffi.cdata*): integer
----@field public ReadbackTicket_GetWidth fun(p1: ReadbackTicket|ffi.cdata*): integer
----@field public ReadbackTicket_Ready fun(p1: ReadbackTicket|ffi.cdata*): boolean
----@field public ReadbackTicket_Release fun(p1: ReadbackTicket|ffi.cdata*)
----@field public ReadbackTicket_TakeData fun(p1: ReadbackTicket|ffi.cdata*): Bytes
----@field public ReadbackTicket_Wait fun(p1: ReadbackTicket|ffi.cdata*, r: Renderer|ffi.cdata*): boolean
----@field public RenderPassDesc_Backbuffer fun(p1: RenderPassDesc|ffi.cdata*, width: number, height: number, load: number, r: number, g: number, b: number, a: number)
----@field public RenderPassDesc_BackbufferDepth fun(p1: RenderPassDesc|ffi.cdata*, load: number, d: number)
----@field public RenderPassDesc_Color fun(p1: RenderPassDesc|ffi.cdata*, index: number, view: TexView|ffi.cdata*, load: number, r: number, g: number, b: number, a: number)
----@field public RenderPassDesc_Create fun(label: string|ffi.cdata*): ffi.cdata*
----@field public RenderPassDesc_Depth fun(p1: RenderPassDesc|ffi.cdata*, view: TexView|ffi.cdata*, load: number, d: number)
----@field public RenderPassDesc_Free fun(p1: RenderPassDesc|ffi.cdata*)
----@field public RenderPass_Alloc fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, size: number): ffi.cdata*
----@field public RenderPass_ClearInput fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, slot: number)
----@field public RenderPass_ClearScissor fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public RenderPass_DrawFullscreen fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public RenderPass_DrawInstancedIndices fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, mesh: Mesh|ffi.cdata*, indices: ffi.cdata*, indices_size: number|uint64)
----@field public RenderPass_DrawMesh fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, mesh: Mesh|ffi.cdata*)
----@field public RenderPass_DrawMeshInstanced fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, mesh: Mesh|ffi.cdata*, instances: InstanceData|ffi.cdata*, instances_size: number|uint64)
----@field public RenderPass_Finish fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public RenderPass_Free fun(p1: RenderPass|ffi.cdata*)
----@field public RenderPass_SetBindGroup fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, group: number, bindGroup: BindGroup|ffi.cdata*)
----@field public RenderPass_SetInput fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, slot: number, view: TexView|ffi.cdata*, sampler: number)
----@field public RenderPass_SetPipeline fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, pipeline: number)
----@field public RenderPass_SetScissor fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, x: number, y: number, width: number, height: number)
----@field public RenderPass_SetUiTransform fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, transform: Matrix|ffi.cdata*)
----@field public RenderPass_SetViewport fun(p1: RenderPass|ffi.cdata*, r: Renderer|ffi.cdata*, x: number, y: number, width: number, height: number)
----@field public Renderer_BackendInfo fun(p1: Renderer|ffi.cdata*): ffi.cdata*
----@field public Renderer_BeginPass fun(p1: Renderer|ffi.cdata*, desc: RenderPassDesc|ffi.cdata*): ffi.cdata*
----@field public Renderer_CreateBindGroup fun(p1: Renderer|ffi.cdata*, desc: BindGroupDesc|ffi.cdata*): ffi.cdata*
----@field public Renderer_CurrentPass fun(p1: Renderer|ffi.cdata*): ffi.cdata*
----@field public Renderer_Free fun(p1: Renderer|ffi.cdata*)
----@field public Renderer_GpuFinish fun(p1: Renderer|ffi.cdata*)
----@field public Renderer_ReadAsync fun(p1: Renderer|ffi.cdata*, view: TexView|ffi.cdata*, x: number, y: number, w: number, h: number, fmt: number): ffi.cdata*
----@field public Renderer_ReadSync fun(p1: Renderer|ffi.cdata*, view: TexView|ffi.cdata*, x: number, y: number, w: number, h: number, fmt: number): Bytes
----@field public Renderer_Resize fun(p1: Renderer|ffi.cdata*, width: number, height: number)
----@field public Renderer_SetCamera fun(p1: Renderer|ffi.cdata*, view: Matrix|ffi.cdata*, proj: Matrix|ffi.cdata*, starDir: Vec3f|ffi.cdata*, starColor: Vec3f|ffi.cdata*)
----@field public Renderer_SetEnvironment fun(p1: Renderer|ffi.cdata*, envMap: TexCube|ffi.cdata*, irMap: TexCube|ffi.cdata*)
----@field public Renderer_SetShaderTime fun(p1: Renderer|ffi.cdata*, seconds: number)
----@field public Renderer_StatsBindGroupSwitches fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsBindGroups fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsCommands fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsDrawCalls fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsFrameCount fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsFrameTimeUs fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsGpuAvailable fun(p1: Renderer|ffi.cdata*): boolean
----@field public Renderer_StatsGpuBusyUs fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsGpuFrames fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsGpuPassCount fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsGpuPassLabel fun(p1: Renderer|ffi.cdata*, i: number): ffi.cdata*
----@field public Renderer_StatsGpuPassSmoothUs fun(p1: Renderer|ffi.cdata*, i: number): integer
----@field public Renderer_StatsGpuPassUs fun(p1: Renderer|ffi.cdata*, i: number): integer
----@field public Renderer_StatsGpuSummary fun(p1: Renderer|ffi.cdata*, n: number): ffi.cdata*
----@field public Renderer_StatsGpuTotalSmoothUs fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsGpuTotalUs fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsImmVertices fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsMainWaitUs fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsMeshes fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsPasses fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsPipelineSwitches fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsPipelines fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsPresentWaitUs fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsRecvWaitUs fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsSamplers fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsTextureBytes fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsTextures fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsUniformBytes fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsVertexBytes fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_StatsVertices fun(p1: Renderer|ffi.cdata*): integer
----@field public Renderer_SwapBuffers fun(p1: Renderer|ffi.cdata*)
----@field public Renderer_Sync fun(p1: Renderer|ffi.cdata*): boolean
+---@field public RNG_Get31 fun(p1: RNG|ffi.cdata*|nil): integer
+---@field public RNG_Get32 fun(p1: RNG|ffi.cdata*|nil): integer
+---@field public RNG_Get64 fun(p1: RNG|ffi.cdata*|nil): integer
+---@field public RNG_GetAngle fun(p1: RNG|ffi.cdata*|nil): number
+---@field public RNG_GetAxis2 fun(p1: RNG|ffi.cdata*|nil, out: Vec2f|ffi.cdata*|nil)
+---@field public RNG_GetAxis3 fun(p1: RNG|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public RNG_GetDir2 fun(p1: RNG|ffi.cdata*|nil, out: Vec2f|ffi.cdata*|nil)
+---@field public RNG_GetDir3 fun(p1: RNG|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public RNG_GetDisc fun(p1: RNG|ffi.cdata*|nil, out: Vec2f|ffi.cdata*|nil)
+---@field public RNG_GetErlang fun(p1: RNG|ffi.cdata*|nil, k: number): number
+---@field public RNG_GetExp fun(p1: RNG|ffi.cdata*|nil): number
+---@field public RNG_GetGaussian fun(p1: RNG|ffi.cdata*|nil): number
+---@field public RNG_GetInt fun(p1: RNG|ffi.cdata*|nil, lower: number, upper: number): integer
+---@field public RNG_GetQuat fun(p1: RNG|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public RNG_GetRNG fun(p1: RNG|ffi.cdata*|nil): ffi.cdata*
+---@field public RNG_GetSign fun(p1: RNG|ffi.cdata*|nil): number
+---@field public RNG_GetSphere fun(p1: RNG|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public RNG_GetUniform fun(p1: RNG|ffi.cdata*|nil): number
+---@field public RNG_GetUniformRange fun(p1: RNG|ffi.cdata*|nil, lower: number, upper: number): number
+---@field public RNG_GetVec2 fun(p1: RNG|ffi.cdata*|nil, lower: number, upper: number, out: Vec2f|ffi.cdata*|nil)
+---@field public RNG_GetVec3 fun(p1: RNG|ffi.cdata*|nil, lower: number, upper: number, out: Vec3f|ffi.cdata*|nil)
+---@field public RNG_GetVec4 fun(p1: RNG|ffi.cdata*|nil, lower: number, upper: number, out: Vec4f|ffi.cdata*|nil)
+---@field public RNG_Reseed fun(p1: RNG|ffi.cdata*|nil, seed: number|uint64)
+---@field public RNG_Rewind fun(p1: RNG|ffi.cdata*|nil)
+---@field public Ray_Free fun(p1: Ray|ffi.cdata*|nil)
+---@field public Ray_GetPoint fun(p1: Ray|ffi.cdata*|nil, t: number): Position
+---@field public ReadbackTicket_Data fun(p1: ReadbackTicket|ffi.cdata*|nil): Bytes
+---@field public ReadbackTicket_Failed fun(p1: ReadbackTicket|ffi.cdata*|nil): boolean
+---@field public ReadbackTicket_Free fun(p1: ReadbackTicket|ffi.cdata*|nil)
+---@field public ReadbackTicket_GetHeight fun(p1: ReadbackTicket|ffi.cdata*|nil): integer
+---@field public ReadbackTicket_GetWidth fun(p1: ReadbackTicket|ffi.cdata*|nil): integer
+---@field public ReadbackTicket_Ready fun(p1: ReadbackTicket|ffi.cdata*|nil): boolean
+---@field public ReadbackTicket_Release fun(p1: ReadbackTicket|ffi.cdata*|nil)
+---@field public ReadbackTicket_TakeData fun(p1: ReadbackTicket|ffi.cdata*|nil): Bytes
+---@field public ReadbackTicket_Wait fun(p1: ReadbackTicket|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil): boolean
+---@field public RenderPassDesc_Backbuffer fun(p1: RenderPassDesc|ffi.cdata*|nil, width: number, height: number, load: number, r: number, g: number, b: number, a: number)
+---@field public RenderPassDesc_BackbufferDepth fun(p1: RenderPassDesc|ffi.cdata*|nil, load: number, d: number)
+---@field public RenderPassDesc_Color fun(p1: RenderPassDesc|ffi.cdata*|nil, index: number, view: TexView|ffi.cdata*|nil, load: number, r: number, g: number, b: number, a: number)
+---@field public RenderPassDesc_Create fun(label: string|ffi.cdata*|nil): ffi.cdata*
+---@field public RenderPassDesc_Depth fun(p1: RenderPassDesc|ffi.cdata*|nil, view: TexView|ffi.cdata*|nil, load: number, d: number)
+---@field public RenderPassDesc_Free fun(p1: RenderPassDesc|ffi.cdata*|nil)
+---@field public RenderPass_Alloc fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, size: number): ffi.cdata*
+---@field public RenderPass_ClearInput fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, slot: number)
+---@field public RenderPass_ClearScissor fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public RenderPass_DrawFullscreen fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public RenderPass_DrawInstancedIndices fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, mesh: Mesh|ffi.cdata*|nil, indices: ffi.cdata*|nil, indices_size: number|uint64)
+---@field public RenderPass_DrawMesh fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, mesh: Mesh|ffi.cdata*|nil)
+---@field public RenderPass_DrawMeshInstanced fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, mesh: Mesh|ffi.cdata*|nil, instances: InstanceData|ffi.cdata*|nil, instances_size: number|uint64)
+---@field public RenderPass_Finish fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public RenderPass_Free fun(p1: RenderPass|ffi.cdata*|nil)
+---@field public RenderPass_SetBindGroup fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, group: number, bindGroup: BindGroup|ffi.cdata*|nil)
+---@field public RenderPass_SetInput fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, slot: number, view: TexView|ffi.cdata*|nil, sampler: number)
+---@field public RenderPass_SetPipeline fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, pipeline: number)
+---@field public RenderPass_SetScissor fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, x: number, y: number, width: number, height: number)
+---@field public RenderPass_SetUiTransform fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, transform: Matrix|ffi.cdata*|nil)
+---@field public RenderPass_SetViewport fun(p1: RenderPass|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, x: number, y: number, width: number, height: number)
+---@field public Renderer_BackendInfo fun(p1: Renderer|ffi.cdata*|nil): ffi.cdata*
+---@field public Renderer_BeginPass fun(p1: Renderer|ffi.cdata*|nil, desc: RenderPassDesc|ffi.cdata*|nil): ffi.cdata*
+---@field public Renderer_CreateBindGroup fun(p1: Renderer|ffi.cdata*|nil, desc: BindGroupDesc|ffi.cdata*|nil): ffi.cdata*
+---@field public Renderer_CurrentPass fun(p1: Renderer|ffi.cdata*|nil): ffi.cdata*
+---@field public Renderer_Free fun(p1: Renderer|ffi.cdata*|nil)
+---@field public Renderer_GpuFinish fun(p1: Renderer|ffi.cdata*|nil)
+---@field public Renderer_ReadAsync fun(p1: Renderer|ffi.cdata*|nil, view: TexView|ffi.cdata*|nil, x: number, y: number, w: number, h: number, fmt: number): ffi.cdata*
+---@field public Renderer_ReadSync fun(p1: Renderer|ffi.cdata*|nil, view: TexView|ffi.cdata*|nil, x: number, y: number, w: number, h: number, fmt: number): Bytes
+---@field public Renderer_Resize fun(p1: Renderer|ffi.cdata*|nil, width: number, height: number)
+---@field public Renderer_SetCamera fun(p1: Renderer|ffi.cdata*|nil, view: Matrix|ffi.cdata*|nil, proj: Matrix|ffi.cdata*|nil, starDir: Vec3f|ffi.cdata*|nil, starColor: Vec3f|ffi.cdata*|nil)
+---@field public Renderer_SetEnvironment fun(p1: Renderer|ffi.cdata*|nil, envMap: TexCube|ffi.cdata*|nil, irMap: TexCube|ffi.cdata*|nil)
+---@field public Renderer_SetShaderTime fun(p1: Renderer|ffi.cdata*|nil, seconds: number)
+---@field public Renderer_StatsBindGroupSwitches fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsBindGroups fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsCommands fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsDrawCalls fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsFrameCount fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsFrameTimeUs fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsGpuAvailable fun(p1: Renderer|ffi.cdata*|nil): boolean
+---@field public Renderer_StatsGpuBusyUs fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsGpuFrames fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsGpuPassCount fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsGpuPassLabel fun(p1: Renderer|ffi.cdata*|nil, i: number): ffi.cdata*
+---@field public Renderer_StatsGpuPassSmoothUs fun(p1: Renderer|ffi.cdata*|nil, i: number): integer
+---@field public Renderer_StatsGpuPassUs fun(p1: Renderer|ffi.cdata*|nil, i: number): integer
+---@field public Renderer_StatsGpuSummary fun(p1: Renderer|ffi.cdata*|nil, n: number): ffi.cdata*
+---@field public Renderer_StatsGpuTotalSmoothUs fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsGpuTotalUs fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsImmVertices fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsMainWaitUs fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsMeshes fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsPasses fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsPipelineSwitches fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsPipelines fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsPresentWaitUs fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsRecvWaitUs fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsSamplers fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsTextureBytes fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsTextures fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsUniformBytes fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsVertexBytes fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_StatsVertices fun(p1: Renderer|ffi.cdata*|nil): integer
+---@field public Renderer_SwapBuffers fun(p1: Renderer|ffi.cdata*|nil)
+---@field public Renderer_Sync fun(p1: Renderer|ffi.cdata*|nil): boolean
 ---@field public ResourceType_ToString fun(p1: number): ffi.cdata*
----@field public Resource_Exists fun(ty: number, name: string|ffi.cdata*): boolean
----@field public Resource_GetPath fun(ty: number, name: string|ffi.cdata*): ffi.cdata*
----@field public Resource_LoadBytes fun(ty: number, name: string|ffi.cdata*): Bytes
----@field public Resource_LoadString fun(ty: number, name: string|ffi.cdata*): ffi.cdata*
----@field public RigidBody_ApplyForce fun(p1: RigidBody|ffi.cdata*, force: Vec3f|ffi.cdata*)
----@field public RigidBody_ApplyTorque fun(p1: RigidBody|ffi.cdata*, torque: Vec3f|ffi.cdata*)
----@field public RigidBody_Attach fun(p1: RigidBody|ffi.cdata*, child: RigidBody|ffi.cdata*, pos: Vec3f|ffi.cdata*, rot: Quat|ffi.cdata*)
+---@field public Resource_Exists fun(ty: number, name: string|ffi.cdata*|nil): boolean
+---@field public Resource_GetPath fun(ty: number, name: string|ffi.cdata*|nil): ffi.cdata*
+---@field public Resource_LoadBytes fun(ty: number, name: string|ffi.cdata*|nil): Bytes
+---@field public Resource_LoadString fun(ty: number, name: string|ffi.cdata*|nil): ffi.cdata*
+---@field public RigidBody_ApplyForce fun(p1: RigidBody|ffi.cdata*|nil, force: Vec3f|ffi.cdata*|nil)
+---@field public RigidBody_ApplyTorque fun(p1: RigidBody|ffi.cdata*|nil, torque: Vec3f|ffi.cdata*|nil)
+---@field public RigidBody_Attach fun(p1: RigidBody|ffi.cdata*|nil, child: RigidBody|ffi.cdata*|nil, pos: Vec3f|ffi.cdata*|nil, rot: Quat|ffi.cdata*|nil)
 ---@field public RigidBody_CreateBox fun(): ffi.cdata*
----@field public RigidBody_CreateBoxFromMesh fun(mesh: Mesh|ffi.cdata*): ffi.cdata*
----@field public RigidBody_CreateConvexDecompositionDeferred fun(mesh: Mesh|ffi.cdata*): ffi.cdata*
----@field public RigidBody_CreateConvexDecompositionFromMesh fun(mesh: Mesh|ffi.cdata*): ffi.cdata*
----@field public RigidBody_CreateConvexHullFromMesh fun(mesh: Mesh|ffi.cdata*): ffi.cdata*
+---@field public RigidBody_CreateBoxFromMesh fun(mesh: Mesh|ffi.cdata*|nil): ffi.cdata*
+---@field public RigidBody_CreateConvexDecompositionDeferred fun(mesh: Mesh|ffi.cdata*|nil): ffi.cdata*
+---@field public RigidBody_CreateConvexDecompositionFromMesh fun(mesh: Mesh|ffi.cdata*|nil): ffi.cdata*
+---@field public RigidBody_CreateConvexHullFromMesh fun(mesh: Mesh|ffi.cdata*|nil): ffi.cdata*
 ---@field public RigidBody_CreateSphere fun(): ffi.cdata*
----@field public RigidBody_CreateSphereFromMesh fun(mesh: Mesh|ffi.cdata*): ffi.cdata*
----@field public RigidBody_CreateTrimeshFromMesh fun(mesh: Mesh|ffi.cdata*): ffi.cdata*
----@field public RigidBody_Detach fun(p1: RigidBody|ffi.cdata*, child: RigidBody|ffi.cdata*)
----@field public RigidBody_DistanceTo fun(p1: RigidBody|ffi.cdata*, target: RigidBody|ffi.cdata*): number
----@field public RigidBody_Free fun(p1: RigidBody|ffi.cdata*)
----@field public RigidBody_GetBoundingBox fun(p1: RigidBody|ffi.cdata*, out: Box3f|ffi.cdata*)
----@field public RigidBody_GetBoundingBoxCompound fun(p1: RigidBody|ffi.cdata*, out: Box3f|ffi.cdata*)
----@field public RigidBody_GetBoundingBoxLocal fun(p1: RigidBody|ffi.cdata*, out: Box3f|ffi.cdata*)
----@field public RigidBody_GetBoundingBoxLocalCompound fun(p1: RigidBody|ffi.cdata*, out: Box3f|ffi.cdata*)
----@field public RigidBody_GetBoundingRadius fun(p1: RigidBody|ffi.cdata*): number
----@field public RigidBody_GetBoundingRadiusCompound fun(p1: RigidBody|ffi.cdata*): number
----@field public RigidBody_GetMass fun(p1: RigidBody|ffi.cdata*): number
----@field public RigidBody_GetParentBody fun(p1: RigidBody|ffi.cdata*): ffi.cdata*
----@field public RigidBody_GetPos fun(p1: RigidBody|ffi.cdata*, out: Position|ffi.cdata*)
----@field public RigidBody_GetPosLocal fun(p1: RigidBody|ffi.cdata*, out: Position|ffi.cdata*)
----@field public RigidBody_GetRot fun(p1: RigidBody|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public RigidBody_GetRotLocal fun(p1: RigidBody|ffi.cdata*, out: Quat|ffi.cdata*)
----@field public RigidBody_GetScale fun(p1: RigidBody|ffi.cdata*): number
----@field public RigidBody_GetSpeed fun(p1: RigidBody|ffi.cdata*): number
----@field public RigidBody_GetToLocalMatrix fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*): Matrix
----@field public RigidBody_GetToLocalMatrixInto fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*, out: Matrix|ffi.cdata*)
----@field public RigidBody_GetToWorldMatrix fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*): Matrix
----@field public RigidBody_GetToWorldMatrixInto fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*, out: Matrix|ffi.cdata*)
----@field public RigidBody_GetVelocity fun(p1: RigidBody|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public RigidBody_GetVelocityA fun(p1: RigidBody|ffi.cdata*, out: Vec3f|ffi.cdata*)
----@field public RigidBody_IsSleeping fun(p1: RigidBody|ffi.cdata*): boolean
----@field public RigidBody_RequestConvexDecomposition fun(mesh: Mesh|ffi.cdata*)
----@field public RigidBody_SetCollidable fun(p1: RigidBody|ffi.cdata*, collidable: boolean)
----@field public RigidBody_SetCollisionGroup fun(p1: RigidBody|ffi.cdata*, group: number)
----@field public RigidBody_SetCollisionMask fun(p1: RigidBody|ffi.cdata*, mask: number)
----@field public RigidBody_SetDrag fun(p1: RigidBody|ffi.cdata*, linear: number, angular: number)
----@field public RigidBody_SetFriction fun(p1: RigidBody|ffi.cdata*, friction: number)
----@field public RigidBody_SetKinematic fun(p1: RigidBody|ffi.cdata*, kinematic: boolean)
----@field public RigidBody_SetMass fun(p1: RigidBody|ffi.cdata*, mass: number)
----@field public RigidBody_SetPos fun(p1: RigidBody|ffi.cdata*, pos: Position|ffi.cdata*)
----@field public RigidBody_SetPosLocal fun(p1: RigidBody|ffi.cdata*, pos: Position|ffi.cdata*)
----@field public RigidBody_SetRestitution fun(p1: RigidBody|ffi.cdata*, restitution: number)
----@field public RigidBody_SetRot fun(p1: RigidBody|ffi.cdata*, rot: Quat|ffi.cdata*)
----@field public RigidBody_SetRotLocal fun(p1: RigidBody|ffi.cdata*, rot: Quat|ffi.cdata*)
----@field public RigidBody_SetScale fun(p1: RigidBody|ffi.cdata*, scale: number)
----@field public RigidBody_SetSleepThreshold fun(p1: RigidBody|ffi.cdata*, linear: number, angular: number)
----@field public RigidBody_SetVelocity fun(p1: RigidBody|ffi.cdata*, velocity: Vec3f|ffi.cdata*)
----@field public RigidBody_SetVelocityA fun(p1: RigidBody|ffi.cdata*, velocity: Vec3f|ffi.cdata*)
----@field public RigidBody_UpdateDeferredShape fun(p1: RigidBody|ffi.cdata*): boolean
----@field public RockIndex_Add fun(p1: RockIndex|ffi.cdata*, x: number, y: number, z: number)
----@field public RockIndex_Clear fun(p1: RockIndex|ffi.cdata*, cellSize: number)
+---@field public RigidBody_CreateSphereFromMesh fun(mesh: Mesh|ffi.cdata*|nil): ffi.cdata*
+---@field public RigidBody_CreateTrimeshFromMesh fun(mesh: Mesh|ffi.cdata*|nil): ffi.cdata*
+---@field public RigidBody_Detach fun(p1: RigidBody|ffi.cdata*|nil, child: RigidBody|ffi.cdata*|nil)
+---@field public RigidBody_DistanceTo fun(p1: RigidBody|ffi.cdata*|nil, target: RigidBody|ffi.cdata*|nil): number
+---@field public RigidBody_Free fun(p1: RigidBody|ffi.cdata*|nil)
+---@field public RigidBody_GetBoundingBox fun(p1: RigidBody|ffi.cdata*|nil, out: Box3f|ffi.cdata*|nil)
+---@field public RigidBody_GetBoundingBoxCompound fun(p1: RigidBody|ffi.cdata*|nil, out: Box3f|ffi.cdata*|nil)
+---@field public RigidBody_GetBoundingBoxLocal fun(p1: RigidBody|ffi.cdata*|nil, out: Box3f|ffi.cdata*|nil)
+---@field public RigidBody_GetBoundingBoxLocalCompound fun(p1: RigidBody|ffi.cdata*|nil, out: Box3f|ffi.cdata*|nil)
+---@field public RigidBody_GetBoundingRadius fun(p1: RigidBody|ffi.cdata*|nil): number
+---@field public RigidBody_GetBoundingRadiusCompound fun(p1: RigidBody|ffi.cdata*|nil): number
+---@field public RigidBody_GetMass fun(p1: RigidBody|ffi.cdata*|nil): number
+---@field public RigidBody_GetParentBody fun(p1: RigidBody|ffi.cdata*|nil): ffi.cdata*
+---@field public RigidBody_GetPos fun(p1: RigidBody|ffi.cdata*|nil, out: Position|ffi.cdata*|nil)
+---@field public RigidBody_GetPosLocal fun(p1: RigidBody|ffi.cdata*|nil, out: Position|ffi.cdata*|nil)
+---@field public RigidBody_GetRot fun(p1: RigidBody|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public RigidBody_GetRotLocal fun(p1: RigidBody|ffi.cdata*|nil, out: Quat|ffi.cdata*|nil)
+---@field public RigidBody_GetScale fun(p1: RigidBody|ffi.cdata*|nil): number
+---@field public RigidBody_GetSpeed fun(p1: RigidBody|ffi.cdata*|nil): number
+---@field public RigidBody_GetToLocalMatrix fun(p1: RigidBody|ffi.cdata*|nil, cameraPos: Position|ffi.cdata*|nil): Matrix
+---@field public RigidBody_GetToLocalMatrixInto fun(p1: RigidBody|ffi.cdata*|nil, cameraPos: Position|ffi.cdata*|nil, out: Matrix|ffi.cdata*|nil)
+---@field public RigidBody_GetToWorldMatrix fun(p1: RigidBody|ffi.cdata*|nil, cameraPos: Position|ffi.cdata*|nil): Matrix
+---@field public RigidBody_GetToWorldMatrixInto fun(p1: RigidBody|ffi.cdata*|nil, cameraPos: Position|ffi.cdata*|nil, out: Matrix|ffi.cdata*|nil)
+---@field public RigidBody_GetVelocity fun(p1: RigidBody|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public RigidBody_GetVelocityA fun(p1: RigidBody|ffi.cdata*|nil, out: Vec3f|ffi.cdata*|nil)
+---@field public RigidBody_IsSleeping fun(p1: RigidBody|ffi.cdata*|nil): boolean
+---@field public RigidBody_RequestConvexDecomposition fun(mesh: Mesh|ffi.cdata*|nil)
+---@field public RigidBody_SetCollidable fun(p1: RigidBody|ffi.cdata*|nil, collidable: boolean)
+---@field public RigidBody_SetCollisionGroup fun(p1: RigidBody|ffi.cdata*|nil, group: number)
+---@field public RigidBody_SetCollisionMask fun(p1: RigidBody|ffi.cdata*|nil, mask: number)
+---@field public RigidBody_SetDrag fun(p1: RigidBody|ffi.cdata*|nil, linear: number, angular: number)
+---@field public RigidBody_SetFriction fun(p1: RigidBody|ffi.cdata*|nil, friction: number)
+---@field public RigidBody_SetKinematic fun(p1: RigidBody|ffi.cdata*|nil, kinematic: boolean)
+---@field public RigidBody_SetMass fun(p1: RigidBody|ffi.cdata*|nil, mass: number)
+---@field public RigidBody_SetPos fun(p1: RigidBody|ffi.cdata*|nil, pos: Position|ffi.cdata*|nil)
+---@field public RigidBody_SetPosLocal fun(p1: RigidBody|ffi.cdata*|nil, pos: Position|ffi.cdata*|nil)
+---@field public RigidBody_SetRestitution fun(p1: RigidBody|ffi.cdata*|nil, restitution: number)
+---@field public RigidBody_SetRot fun(p1: RigidBody|ffi.cdata*|nil, rot: Quat|ffi.cdata*|nil)
+---@field public RigidBody_SetRotLocal fun(p1: RigidBody|ffi.cdata*|nil, rot: Quat|ffi.cdata*|nil)
+---@field public RigidBody_SetScale fun(p1: RigidBody|ffi.cdata*|nil, scale: number)
+---@field public RigidBody_SetSleepThreshold fun(p1: RigidBody|ffi.cdata*|nil, linear: number, angular: number)
+---@field public RigidBody_SetVelocity fun(p1: RigidBody|ffi.cdata*|nil, velocity: Vec3f|ffi.cdata*|nil)
+---@field public RigidBody_SetVelocityA fun(p1: RigidBody|ffi.cdata*|nil, velocity: Vec3f|ffi.cdata*|nil)
+---@field public RigidBody_UpdateDeferredShape fun(p1: RigidBody|ffi.cdata*|nil): boolean
+---@field public RockIndex_Add fun(p1: RockIndex|ffi.cdata*|nil, x: number, y: number, z: number)
+---@field public RockIndex_Clear fun(p1: RockIndex|ffi.cdata*|nil, cellSize: number)
 ---@field public RockIndex_Create fun(): ffi.cdata*
----@field public RockIndex_Free fun(p1: RockIndex|ffi.cdata*)
----@field public RockIndex_GetCount fun(p1: RockIndex|ffi.cdata*): integer
----@field public RockIndex_GetFound fun(p1: RockIndex|ffi.cdata*, i: number): integer
----@field public RockIndex_GetFoundDistSq fun(p1: RockIndex|ffi.cdata*, i: number): number
----@field public RockIndex_Nearest fun(p1: RockIndex|ffi.cdata*, x: number, y: number, z: number, radius: number, k: number): integer
----@field public RockIndex_Within fun(p1: RockIndex|ffi.cdata*, x: number, y: number, z: number, radius: number): integer
----@field public SDF_Clear fun(p1: SDF|ffi.cdata*, value: number)
----@field public SDF_ComputeNormals fun(p1: SDF|ffi.cdata*)
+---@field public RockIndex_Free fun(p1: RockIndex|ffi.cdata*|nil)
+---@field public RockIndex_GetCount fun(p1: RockIndex|ffi.cdata*|nil): integer
+---@field public RockIndex_GetFound fun(p1: RockIndex|ffi.cdata*|nil, i: number): integer
+---@field public RockIndex_GetFoundDistSq fun(p1: RockIndex|ffi.cdata*|nil, i: number): number
+---@field public RockIndex_Nearest fun(p1: RockIndex|ffi.cdata*|nil, x: number, y: number, z: number, radius: number, k: number): integer
+---@field public RockIndex_Within fun(p1: RockIndex|ffi.cdata*|nil, x: number, y: number, z: number, radius: number): integer
+---@field public SDF_Clear fun(p1: SDF|ffi.cdata*|nil, value: number)
+---@field public SDF_ComputeNormals fun(p1: SDF|ffi.cdata*|nil)
 ---@field public SDF_Create fun(sx: number, sy: number, sz: number): SDF
----@field public SDF_Free fun(p1: SDF|ffi.cdata*)
----@field public SDF_FromTex3D fun(r: Renderer|ffi.cdata*, tex: Tex3D|ffi.cdata*): SDF
----@field public SDF_Set fun(p1: SDF|ffi.cdata*, x: number, y: number, z: number, value: number)
----@field public SDF_SetNormal fun(p1: SDF|ffi.cdata*, x: number, y: number, z: number, normal: Vec3f|ffi.cdata*)
----@field public SDF_ToMesh fun(p1: SDF|ffi.cdata*): ffi.cdata*
----@field public SamplerDesc_Anisotropy fun(p1: SamplerDesc|ffi.cdata*, max: number)
----@field public SamplerDesc_Compare fun(p1: SamplerDesc|ffi.cdata*, func: number)
+---@field public SDF_Free fun(p1: SDF|ffi.cdata*|nil)
+---@field public SDF_FromTex3D fun(r: Renderer|ffi.cdata*|nil, tex: Tex3D|ffi.cdata*|nil): SDF
+---@field public SDF_Set fun(p1: SDF|ffi.cdata*|nil, x: number, y: number, z: number, value: number)
+---@field public SDF_SetNormal fun(p1: SDF|ffi.cdata*|nil, x: number, y: number, z: number, normal: Vec3f|ffi.cdata*|nil)
+---@field public SDF_ToMesh fun(p1: SDF|ffi.cdata*|nil): ffi.cdata*
+---@field public SamplerDesc_Anisotropy fun(p1: SamplerDesc|ffi.cdata*|nil, max: number)
+---@field public SamplerDesc_Compare fun(p1: SamplerDesc|ffi.cdata*|nil, func: number)
 ---@field public SamplerDesc_Create fun(): ffi.cdata*
----@field public SamplerDesc_Free fun(p1: SamplerDesc|ffi.cdata*)
----@field public SamplerDesc_LodRange fun(p1: SamplerDesc|ffi.cdata*, min: number, max: number)
----@field public SamplerDesc_Mag fun(p1: SamplerDesc|ffi.cdata*, filter: number)
----@field public SamplerDesc_Min fun(p1: SamplerDesc|ffi.cdata*, filter: number)
----@field public SamplerDesc_Mip fun(p1: SamplerDesc|ffi.cdata*, filter: number)
----@field public SamplerDesc_Wrap fun(p1: SamplerDesc|ffi.cdata*, mode: number)
----@field public SamplerDesc_WrapAxes fun(p1: SamplerDesc|ffi.cdata*, s: number, t: number, r: number)
+---@field public SamplerDesc_Free fun(p1: SamplerDesc|ffi.cdata*|nil)
+---@field public SamplerDesc_LodRange fun(p1: SamplerDesc|ffi.cdata*|nil, min: number, max: number)
+---@field public SamplerDesc_Mag fun(p1: SamplerDesc|ffi.cdata*|nil, filter: number)
+---@field public SamplerDesc_Min fun(p1: SamplerDesc|ffi.cdata*|nil, filter: number)
+---@field public SamplerDesc_Mip fun(p1: SamplerDesc|ffi.cdata*|nil, filter: number)
+---@field public SamplerDesc_Wrap fun(p1: SamplerDesc|ffi.cdata*|nil, mode: number)
+---@field public SamplerDesc_WrapAxes fun(p1: SamplerDesc|ffi.cdata*|nil, s: number, t: number, r: number)
 ---@field public SamplerFilter_ToString fun(p1: number): ffi.cdata*
----@field public Sampler_Get fun(r: Renderer|ffi.cdata*, desc: SamplerDesc|ffi.cdata*): integer
+---@field public Sampler_Get fun(r: Renderer|ffi.cdata*|nil, desc: SamplerDesc|ffi.cdata*|nil): integer
 ---@field public Samplers_ToString fun(p1: number): ffi.cdata*
----@field public SceneList_AddBody fun(p1: SceneList|ffi.cdata*, p2: Renderer|ffi.cdata*, p3: RigidBody|ffi.cdata*, p4: number, p5: Position|ffi.cdata*, p6: number, p7: number|uint64): SceneTransform
----@field public SceneList_AddItem fun(p1: SceneList|ffi.cdata*, r: Renderer|ffi.cdata*, transform: number, mesh: Mesh|ffi.cdata*, material: Material|ffi.cdata*): integer
----@field public SceneList_AddTransform fun(p1: SceneList|ffi.cdata*): SceneTransform
+---@field public SceneList_AddBody fun(p1: SceneList|ffi.cdata*|nil, p2: Renderer|ffi.cdata*|nil, p3: RigidBody|ffi.cdata*|nil, p4: number, p5: Position|ffi.cdata*|nil, p6: number, p7: number|uint64): SceneTransform
+---@field public SceneList_AddItem fun(p1: SceneList|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, transform: number, mesh: Mesh|ffi.cdata*|nil, material: Material|ffi.cdata*|nil): integer
+---@field public SceneList_AddTransform fun(p1: SceneList|ffi.cdata*|nil): SceneTransform
 ---@field public SceneList_Create fun(): SceneList
----@field public SceneList_DrawDots fun(p1: SceneList|ffi.cdata*, r: Renderer|ffi.cdata*, cr: number, cg: number, cb: number, minPx: number, footprint: number)
----@field public SceneList_Emit fun(p1: SceneList|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public SceneList_Free fun(p1: SceneList|ffi.cdata*)
----@field public SceneList_GetCulled fun(p1: SceneList|ffi.cdata*): integer
----@field public SceneList_GetDotCount fun(p1: SceneList|ffi.cdata*): integer
----@field public SceneList_GetDottedCount fun(p1: SceneList|ffi.cdata*): integer
----@field public SceneList_GetItemCount fun(p1: SceneList|ffi.cdata*): integer
----@field public SceneList_GetSubmitted fun(p1: SceneList|ffi.cdata*): integer
----@field public SceneList_GetTransformCount fun(p1: SceneList|ffi.cdata*): integer
----@field public SceneList_GetVisible fun(p1: SceneList|ffi.cdata*): integer
----@field public SceneList_Prepare fun(p1: SceneList|ffi.cdata*, r: Renderer|ffi.cdata*, blend: number, cull: boolean): integer
----@field public SceneList_Reset fun(p1: SceneList|ffi.cdata*)
----@field public SceneList_SetDots fun(p1: SceneList|ffi.cdata*, belowPx: number, abovePx: number, cullPx: number, pxPerRad: number)
----@field public SceneList_SetFade fun(p1: SceneList|ffi.cdata*, dt: number, seconds: number)
----@field public SceneList_ShowNow fun(p1: SceneList|ffi.cdata*, id: number|uint64)
----@field public SceneList_Users fun(p1: SceneList|ffi.cdata*): ffi.cdata*
----@field public SceneList_Visible fun(p1: SceneList|ffi.cdata*): ffi.cdata*
----@field public ScopeTimers_Begin fun(p1: ScopeTimers|ffi.cdata*, slot: number)
+---@field public SceneList_DrawDots fun(p1: SceneList|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, cr: number, cg: number, cb: number, minPx: number, footprint: number)
+---@field public SceneList_Emit fun(p1: SceneList|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public SceneList_Free fun(p1: SceneList|ffi.cdata*|nil)
+---@field public SceneList_GetCulled fun(p1: SceneList|ffi.cdata*|nil): integer
+---@field public SceneList_GetDotCount fun(p1: SceneList|ffi.cdata*|nil): integer
+---@field public SceneList_GetDottedCount fun(p1: SceneList|ffi.cdata*|nil): integer
+---@field public SceneList_GetItemCount fun(p1: SceneList|ffi.cdata*|nil): integer
+---@field public SceneList_GetSubmitted fun(p1: SceneList|ffi.cdata*|nil): integer
+---@field public SceneList_GetTransformCount fun(p1: SceneList|ffi.cdata*|nil): integer
+---@field public SceneList_GetVisible fun(p1: SceneList|ffi.cdata*|nil): integer
+---@field public SceneList_Prepare fun(p1: SceneList|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, blend: number, cull: boolean): integer
+---@field public SceneList_Reset fun(p1: SceneList|ffi.cdata*|nil)
+---@field public SceneList_SetDots fun(p1: SceneList|ffi.cdata*|nil, belowPx: number, abovePx: number, cullPx: number, pxPerRad: number)
+---@field public SceneList_SetFade fun(p1: SceneList|ffi.cdata*|nil, dt: number, seconds: number)
+---@field public SceneList_ShowNow fun(p1: SceneList|ffi.cdata*|nil, id: number|uint64)
+---@field public SceneList_Users fun(p1: SceneList|ffi.cdata*|nil): ffi.cdata*
+---@field public SceneList_Visible fun(p1: SceneList|ffi.cdata*|nil): ffi.cdata*
+---@field public ScopeTimers_Begin fun(p1: ScopeTimers|ffi.cdata*|nil, slot: number)
 ---@field public ScopeTimers_Create fun(): ffi.cdata*
----@field public ScopeTimers_EndFrame fun(p1: ScopeTimers|ffi.cdata*): boolean
----@field public ScopeTimers_Free fun(p1: ScopeTimers|ffi.cdata*)
----@field public ScopeTimers_GetCalls fun(p1: ScopeTimers|ffi.cdata*, slot: number): number
----@field public ScopeTimers_GetFrameMs fun(p1: ScopeTimers|ffi.cdata*): number
----@field public ScopeTimers_GetFrames fun(p1: ScopeTimers|ffi.cdata*): integer
----@field public ScopeTimers_GetMeanMs fun(p1: ScopeTimers|ffi.cdata*, slot: number): number
----@field public ScopeTimers_GetReports fun(p1: ScopeTimers|ffi.cdata*): integer
----@field public ScopeTimers_GetSlotCount fun(p1: ScopeTimers|ffi.cdata*): integer
----@field public ScopeTimers_GetWorstMs fun(p1: ScopeTimers|ffi.cdata*, slot: number): number
----@field public ScopeTimers_SetWindow fun(p1: ScopeTimers|ffi.cdata*, seconds: number)
----@field public ScopeTimers_Stop fun(p1: ScopeTimers|ffi.cdata*): boolean
----@field public SensorField_Add fun(p1: SensorField|ffi.cdata*, x: number, y: number, z: number, radius: number, kind: number): integer
----@field public SensorField_AddCandidate fun(p1: SensorField|ffi.cdata*, x: number, y: number, z: number)
----@field public SensorField_Clear fun(p1: SensorField|ffi.cdata*, rockDistance: number, glareCos: number, glareMinDistance: number)
----@field public SensorField_ClearCandidates fun(p1: SensorField|ffi.cdata*)
+---@field public ScopeTimers_EndFrame fun(p1: ScopeTimers|ffi.cdata*|nil): boolean
+---@field public ScopeTimers_Free fun(p1: ScopeTimers|ffi.cdata*|nil)
+---@field public ScopeTimers_GetCalls fun(p1: ScopeTimers|ffi.cdata*|nil, slot: number): number
+---@field public ScopeTimers_GetFrameMs fun(p1: ScopeTimers|ffi.cdata*|nil): number
+---@field public ScopeTimers_GetFrames fun(p1: ScopeTimers|ffi.cdata*|nil): integer
+---@field public ScopeTimers_GetMeanMs fun(p1: ScopeTimers|ffi.cdata*|nil, slot: number): number
+---@field public ScopeTimers_GetReports fun(p1: ScopeTimers|ffi.cdata*|nil): integer
+---@field public ScopeTimers_GetSlotCount fun(p1: ScopeTimers|ffi.cdata*|nil): integer
+---@field public ScopeTimers_GetWorstMs fun(p1: ScopeTimers|ffi.cdata*|nil, slot: number): number
+---@field public ScopeTimers_SetWindow fun(p1: ScopeTimers|ffi.cdata*|nil, seconds: number)
+---@field public ScopeTimers_Stop fun(p1: ScopeTimers|ffi.cdata*|nil): boolean
+---@field public SensorField_Add fun(p1: SensorField|ffi.cdata*|nil, x: number, y: number, z: number, radius: number, kind: number): integer
+---@field public SensorField_AddCandidate fun(p1: SensorField|ffi.cdata*|nil, x: number, y: number, z: number)
+---@field public SensorField_Clear fun(p1: SensorField|ffi.cdata*|nil, rockDistance: number, glareCos: number, glareMinDistance: number)
+---@field public SensorField_ClearCandidates fun(p1: SensorField|ffi.cdata*|nil)
 ---@field public SensorField_Create fun(): ffi.cdata*
----@field public SensorField_Evaluate fun(p1: SensorField|ffi.cdata*)
----@field public SensorField_Free fun(p1: SensorField|ffi.cdata*)
----@field public SensorField_GetBy fun(p1: SensorField|ffi.cdata*, i: number): integer
----@field public SensorField_GetCount fun(p1: SensorField|ffi.cdata*): integer
----@field public SensorField_GetEm fun(p1: SensorField|ffi.cdata*, i: number): number
----@field public SensorField_GetGroup fun(p1: SensorField|ffi.cdata*, i: number): integer
----@field public SensorField_GetHeat fun(p1: SensorField|ffi.cdata*, i: number): number
----@field public SensorField_GetLight fun(p1: SensorField|ffi.cdata*, i: number): number
----@field public SensorField_GetPlanetsBehind fun(p1: SensorField|ffi.cdata*, i: number): integer
----@field public SensorField_GetRocks fun(p1: SensorField|ffi.cdata*, i: number): integer
----@field public SensorField_GroupCandidates fun(p1: SensorField|ffi.cdata*, resolutionDegrees: number): integer
----@field public SensorField_IsBlocked fun(p1: SensorField|ffi.cdata*, i: number): boolean
----@field public ShaderError_AcknowledgeErrors fun(r: Renderer|ffi.cdata*)
----@field public ShaderError_Clear fun(r: Renderer|ffi.cdata*)
----@field public ShaderError_ClearAt fun(r: Renderer|ffi.cdata*, index: number)
----@field public ShaderError_ClearForShader fun(r: Renderer|ffi.cdata*, shaderKey: string|ffi.cdata*)
----@field public ShaderError_GetCount fun(r: Renderer|ffi.cdata*): integer
----@field public ShaderError_GetErrorType fun(r: Renderer|ffi.cdata*, index: number): ffi.cdata*
----@field public ShaderError_GetLatestMessage fun(r: Renderer|ffi.cdata*): ffi.cdata*
----@field public ShaderError_GetLatestShaderKey fun(r: Renderer|ffi.cdata*): ffi.cdata*
----@field public ShaderError_GetMessage fun(r: Renderer|ffi.cdata*, index: number): ffi.cdata*
----@field public ShaderError_GetShaderKey fun(r: Renderer|ffi.cdata*, index: number): ffi.cdata*
----@field public ShaderError_GetTimestamp fun(r: Renderer|ffi.cdata*, index: number): integer
----@field public ShaderError_HasNewErrors fun(r: Renderer|ffi.cdata*): boolean
----@field public ShaderError_Update fun(r: Renderer|ffi.cdata*)
----@field public ShaderWatcher_ClearChanged fun(r: Renderer|ffi.cdata*)
----@field public ShaderWatcher_GetChanged fun(r: Renderer|ffi.cdata*, index: number): ffi.cdata*
----@field public ShaderWatcher_Init fun(r: Renderer|ffi.cdata*): boolean
----@field public ShaderWatcher_IsActive fun(r: Renderer|ffi.cdata*): boolean
----@field public ShaderWatcher_Poll fun(r: Renderer|ffi.cdata*): integer
----@field public ShaderWatcher_Register fun(r: Renderer|ffi.cdata*, shaderKey: string|ffi.cdata*, vsPath: string|ffi.cdata*, fsPath: string|ffi.cdata*)
----@field public ShaderWatcher_Shutdown fun(r: Renderer|ffi.cdata*)
----@field public Shader_BlockDecl fun(p1: Shader|ffi.cdata*, name: string|ffi.cdata*): ffi.cdata*
----@field public Shader_BlockHash fun(p1: Shader|ffi.cdata*, name: string|ffi.cdata*): integer
----@field public Shader_BlockNames fun(p1: Shader|ffi.cdata*): ffi.cdata*
----@field public Shader_BlockSize fun(p1: Shader|ffi.cdata*, name: string|ffi.cdata*): integer
----@field public Shader_Clone fun(p1: Shader|ffi.cdata*): Shader
----@field public Shader_Create fun(r: Renderer|ffi.cdata*, vs: string|ffi.cdata*, fs: string|ffi.cdata*): Shader
----@field public Shader_Free fun(p1: Shader|ffi.cdata*)
----@field public Shader_Generation fun(p1: Shader|ffi.cdata*): integer
----@field public Shader_Load fun(r: Renderer|ffi.cdata*, vsName: string|ffi.cdata*, fsName: string|ffi.cdata*): Shader
----@field public Shader_Name fun(p1: Shader|ffi.cdata*): ffi.cdata*
----@field public Shader_Reload fun(p1: Shader|ffi.cdata*, r: Renderer|ffi.cdata*): boolean
----@field public Shader_ResourceId fun(p1: Shader|ffi.cdata*): integer
+---@field public SensorField_Evaluate fun(p1: SensorField|ffi.cdata*|nil)
+---@field public SensorField_Free fun(p1: SensorField|ffi.cdata*|nil)
+---@field public SensorField_GetBy fun(p1: SensorField|ffi.cdata*|nil, i: number): integer
+---@field public SensorField_GetCount fun(p1: SensorField|ffi.cdata*|nil): integer
+---@field public SensorField_GetEm fun(p1: SensorField|ffi.cdata*|nil, i: number): number
+---@field public SensorField_GetGroup fun(p1: SensorField|ffi.cdata*|nil, i: number): integer
+---@field public SensorField_GetHeat fun(p1: SensorField|ffi.cdata*|nil, i: number): number
+---@field public SensorField_GetLight fun(p1: SensorField|ffi.cdata*|nil, i: number): number
+---@field public SensorField_GetPlanetsBehind fun(p1: SensorField|ffi.cdata*|nil, i: number): integer
+---@field public SensorField_GetRocks fun(p1: SensorField|ffi.cdata*|nil, i: number): integer
+---@field public SensorField_GroupCandidates fun(p1: SensorField|ffi.cdata*|nil, resolutionDegrees: number): integer
+---@field public SensorField_IsBlocked fun(p1: SensorField|ffi.cdata*|nil, i: number): boolean
+---@field public ShaderError_AcknowledgeErrors fun(r: Renderer|ffi.cdata*|nil)
+---@field public ShaderError_Clear fun(r: Renderer|ffi.cdata*|nil)
+---@field public ShaderError_ClearAt fun(r: Renderer|ffi.cdata*|nil, index: number)
+---@field public ShaderError_ClearForShader fun(r: Renderer|ffi.cdata*|nil, shaderKey: string|ffi.cdata*|nil)
+---@field public ShaderError_GetCount fun(r: Renderer|ffi.cdata*|nil): integer
+---@field public ShaderError_GetErrorType fun(r: Renderer|ffi.cdata*|nil, index: number): ffi.cdata*
+---@field public ShaderError_GetLatestMessage fun(r: Renderer|ffi.cdata*|nil): ffi.cdata*
+---@field public ShaderError_GetLatestShaderKey fun(r: Renderer|ffi.cdata*|nil): ffi.cdata*
+---@field public ShaderError_GetMessage fun(r: Renderer|ffi.cdata*|nil, index: number): ffi.cdata*
+---@field public ShaderError_GetShaderKey fun(r: Renderer|ffi.cdata*|nil, index: number): ffi.cdata*
+---@field public ShaderError_GetTimestamp fun(r: Renderer|ffi.cdata*|nil, index: number): integer
+---@field public ShaderError_HasNewErrors fun(r: Renderer|ffi.cdata*|nil): boolean
+---@field public ShaderError_Update fun(r: Renderer|ffi.cdata*|nil)
+---@field public ShaderWatcher_ClearChanged fun(r: Renderer|ffi.cdata*|nil)
+---@field public ShaderWatcher_GetChanged fun(r: Renderer|ffi.cdata*|nil, index: number): ffi.cdata*
+---@field public ShaderWatcher_Init fun(r: Renderer|ffi.cdata*|nil): boolean
+---@field public ShaderWatcher_IsActive fun(r: Renderer|ffi.cdata*|nil): boolean
+---@field public ShaderWatcher_Poll fun(r: Renderer|ffi.cdata*|nil): integer
+---@field public ShaderWatcher_Register fun(r: Renderer|ffi.cdata*|nil, shaderKey: string|ffi.cdata*|nil, vsPath: string|ffi.cdata*|nil, fsPath: string|ffi.cdata*|nil)
+---@field public ShaderWatcher_Shutdown fun(r: Renderer|ffi.cdata*|nil)
+---@field public Shader_BlockDecl fun(p1: Shader|ffi.cdata*|nil, name: string|ffi.cdata*|nil): ffi.cdata*
+---@field public Shader_BlockHash fun(p1: Shader|ffi.cdata*|nil, name: string|ffi.cdata*|nil): integer
+---@field public Shader_BlockNames fun(p1: Shader|ffi.cdata*|nil): ffi.cdata*
+---@field public Shader_BlockSize fun(p1: Shader|ffi.cdata*|nil, name: string|ffi.cdata*|nil): integer
+---@field public Shader_Clone fun(p1: Shader|ffi.cdata*|nil): Shader
+---@field public Shader_Create fun(r: Renderer|ffi.cdata*|nil, vs: string|ffi.cdata*|nil, fs: string|ffi.cdata*|nil): Shader
+---@field public Shader_Free fun(p1: Shader|ffi.cdata*|nil)
+---@field public Shader_Generation fun(p1: Shader|ffi.cdata*|nil): integer
+---@field public Shader_Load fun(r: Renderer|ffi.cdata*|nil, vsName: string|ffi.cdata*|nil, fsName: string|ffi.cdata*|nil): Shader
+---@field public Shader_Name fun(p1: Shader|ffi.cdata*|nil): ffi.cdata*
+---@field public Shader_Reload fun(p1: Shader|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil): boolean
+---@field public Shader_ResourceId fun(p1: Shader|ffi.cdata*|nil): integer
 ---@field public Shape_ToString fun(p1: number): ffi.cdata*
----@field public ShipPoints_Add fun(p1: ShipPoints|ffi.cdata*, x: number, y: number, z: number)
----@field public ShipPoints_Clear fun(p1: ShipPoints|ffi.cdata*)
+---@field public ShipPoints_Add fun(p1: ShipPoints|ffi.cdata*|nil, x: number, y: number, z: number)
+---@field public ShipPoints_Clear fun(p1: ShipPoints|ffi.cdata*|nil)
 ---@field public ShipPoints_Create fun(): ffi.cdata*
----@field public ShipPoints_Free fun(p1: ShipPoints|ffi.cdata*)
----@field public ShipPoints_GetCount fun(p1: ShipPoints|ffi.cdata*): integer
----@field public ShipPoints_GetX fun(p1: ShipPoints|ffi.cdata*, i: number): number
----@field public ShipPoints_GetY fun(p1: ShipPoints|ffi.cdata*, i: number): number
----@field public ShipPoints_GetZ fun(p1: ShipPoints|ffi.cdata*, i: number): number
----@field public ShipPoints_Place fun(p1: ShipPoints|ffi.cdata*, pos: Position|ffi.cdata*, rot: Quat|ffi.cdata*, scale: number): integer
----@field public ShotField_Add fun(p1: ShotField|ffi.cdata*, x: number, y: number, z: number, vx: number, vy: number, vz: number, lifetime: number, source: number|uint64, sourceShip: number|uint64, target: number|uint64, proximity: number): integer
----@field public ShotField_AddContact fun(p1: ShotField|ffi.cdata*, id: number|uint64, x: number, y: number, z: number, vx: number, vy: number, vz: number, radius: number, alive: boolean)
----@field public ShotField_ClearContacts fun(p1: ShotField|ffi.cdata*)
+---@field public ShipPoints_Free fun(p1: ShipPoints|ffi.cdata*|nil)
+---@field public ShipPoints_GetCount fun(p1: ShipPoints|ffi.cdata*|nil): integer
+---@field public ShipPoints_GetX fun(p1: ShipPoints|ffi.cdata*|nil, i: number): number
+---@field public ShipPoints_GetY fun(p1: ShipPoints|ffi.cdata*|nil, i: number): number
+---@field public ShipPoints_GetZ fun(p1: ShipPoints|ffi.cdata*|nil, i: number): number
+---@field public ShipPoints_Place fun(p1: ShipPoints|ffi.cdata*|nil, pos: Position|ffi.cdata*|nil, rot: Quat|ffi.cdata*|nil, scale: number): integer
+---@field public ShotField_Add fun(p1: ShotField|ffi.cdata*|nil, x: number, y: number, z: number, vx: number, vy: number, vz: number, lifetime: number, source: number|uint64, sourceShip: number|uint64, target: number|uint64, proximity: number): integer
+---@field public ShotField_AddContact fun(p1: ShotField|ffi.cdata*|nil, id: number|uint64, x: number, y: number, z: number, vx: number, vy: number, vz: number, radius: number, alive: boolean)
+---@field public ShotField_ClearContacts fun(p1: ShotField|ffi.cdata*|nil)
 ---@field public ShotField_Create fun(): ffi.cdata*
----@field public ShotField_Free fun(p1: ShotField|ffi.cdata*)
----@field public ShotField_GetCount fun(p1: ShotField|ffi.cdata*): integer
----@field public ShotField_GetEventAt fun(p1: ShotField|ffi.cdata*, i: number, out: Position|ffi.cdata*)
----@field public ShotField_GetEventContact fun(p1: ShotField|ffi.cdata*, i: number): integer
----@field public ShotField_GetEventFrom fun(p1: ShotField|ffi.cdata*, i: number, out: Position|ffi.cdata*)
----@field public ShotField_GetEventKind fun(p1: ShotField|ffi.cdata*, i: number): integer
----@field public ShotField_GetEventSlot fun(p1: ShotField|ffi.cdata*, i: number): integer
----@field public ShotField_GetEventTo fun(p1: ShotField|ffi.cdata*, i: number, out: Position|ffi.cdata*)
----@field public ShotField_GetFlown fun(p1: ShotField|ffi.cdata*, slot: number): number
----@field public ShotField_GetPos fun(p1: ShotField|ffi.cdata*, slot: number, out: Position|ffi.cdata*)
----@field public ShotField_GetVelocity fun(p1: ShotField|ffi.cdata*, slot: number, out: Vec3f|ffi.cdata*)
----@field public ShotField_IsSteering fun(p1: ShotField|ffi.cdata*, slot: number): boolean
----@field public ShotField_Remove fun(p1: ShotField|ffi.cdata*, slot: number)
----@field public ShotField_SetGuidance fun(p1: ShotField|ffi.cdata*, slot: number, turnRate: number, accel: number, maxSpeed: number, lead: number, fuel: number)
----@field public ShotField_SetPos fun(p1: ShotField|ffi.cdata*, slot: number, x: number, y: number, z: number)
----@field public ShotField_Step fun(p1: ShotField|ffi.cdata*, dt: number): integer
----@field public SoundInstance_EmitterDistance fun(p1: SoundInstance|ffi.cdata*, listenerPos: Position|ffi.cdata*): number
----@field public SoundInstance_EmitterPos fun(p1: SoundInstance|ffi.cdata*): Position
----@field public SoundInstance_Free fun(p1: SoundInstance|ffi.cdata*)
----@field public SoundInstance_FreeEmitter fun(p1: SoundInstance|ffi.cdata*)
----@field public SoundInstance_GetVolume fun(p1: SoundInstance|ffi.cdata*): number
----@field public SoundInstance_IsPaused fun(p1: SoundInstance|ffi.cdata*): boolean
----@field public SoundInstance_IsPlaying fun(p1: SoundInstance|ffi.cdata*): boolean
----@field public SoundInstance_IsStopped fun(p1: SoundInstance|ffi.cdata*): boolean
----@field public SoundInstance_MovePlayPos fun(p1: SoundInstance|ffi.cdata*, offset: number)
----@field public SoundInstance_Pause fun(p1: SoundInstance|ffi.cdata*, fadeMillis: number|uint64)
----@field public SoundInstance_Resume fun(p1: SoundInstance|ffi.cdata*, fadeMillis: number|uint64)
----@field public SoundInstance_SetEmitterOriginPos fun(p1: SoundInstance|ffi.cdata*, origin: Position|ffi.cdata*)
----@field public SoundInstance_SetEmitterPos fun(p1: SoundInstance|ffi.cdata*, position: Position|ffi.cdata*)
----@field public SoundInstance_SetPlayPos fun(p1: SoundInstance|ffi.cdata*, position: number)
----@field public SoundInstance_SetVolume fun(p1: SoundInstance|ffi.cdata*, volume: number, fadeMillis: number|uint64)
----@field public SoundInstance_Stop fun(p1: SoundInstance|ffi.cdata*, fadeMillis: number|uint64)
----@field public Sound_Free fun(p1: Sound|ffi.cdata*)
----@field public Sound_GetDuration fun(p1: Sound|ffi.cdata*): number
----@field public Sound_GetPath fun(p1: Sound|ffi.cdata*): ffi.cdata*
----@field public Sound_Load fun(path: string|ffi.cdata*, isLooping: boolean): ffi.cdata*
+---@field public ShotField_Free fun(p1: ShotField|ffi.cdata*|nil)
+---@field public ShotField_GetCount fun(p1: ShotField|ffi.cdata*|nil): integer
+---@field public ShotField_GetEventAt fun(p1: ShotField|ffi.cdata*|nil, i: number, out: Position|ffi.cdata*|nil)
+---@field public ShotField_GetEventContact fun(p1: ShotField|ffi.cdata*|nil, i: number): integer
+---@field public ShotField_GetEventFrom fun(p1: ShotField|ffi.cdata*|nil, i: number, out: Position|ffi.cdata*|nil)
+---@field public ShotField_GetEventKind fun(p1: ShotField|ffi.cdata*|nil, i: number): integer
+---@field public ShotField_GetEventSlot fun(p1: ShotField|ffi.cdata*|nil, i: number): integer
+---@field public ShotField_GetEventTo fun(p1: ShotField|ffi.cdata*|nil, i: number, out: Position|ffi.cdata*|nil)
+---@field public ShotField_GetFlown fun(p1: ShotField|ffi.cdata*|nil, slot: number): number
+---@field public ShotField_GetPos fun(p1: ShotField|ffi.cdata*|nil, slot: number, out: Position|ffi.cdata*|nil)
+---@field public ShotField_GetVelocity fun(p1: ShotField|ffi.cdata*|nil, slot: number, out: Vec3f|ffi.cdata*|nil)
+---@field public ShotField_IsSteering fun(p1: ShotField|ffi.cdata*|nil, slot: number): boolean
+---@field public ShotField_Remove fun(p1: ShotField|ffi.cdata*|nil, slot: number)
+---@field public ShotField_SetGuidance fun(p1: ShotField|ffi.cdata*|nil, slot: number, turnRate: number, accel: number, maxSpeed: number, lead: number, fuel: number)
+---@field public ShotField_SetPos fun(p1: ShotField|ffi.cdata*|nil, slot: number, x: number, y: number, z: number)
+---@field public ShotField_Step fun(p1: ShotField|ffi.cdata*|nil, dt: number): integer
+---@field public SoundInstance_EmitterDistance fun(p1: SoundInstance|ffi.cdata*|nil, listenerPos: Position|ffi.cdata*|nil): number
+---@field public SoundInstance_EmitterPos fun(p1: SoundInstance|ffi.cdata*|nil): Position
+---@field public SoundInstance_Free fun(p1: SoundInstance|ffi.cdata*|nil)
+---@field public SoundInstance_FreeEmitter fun(p1: SoundInstance|ffi.cdata*|nil)
+---@field public SoundInstance_GetVolume fun(p1: SoundInstance|ffi.cdata*|nil): number
+---@field public SoundInstance_IsPaused fun(p1: SoundInstance|ffi.cdata*|nil): boolean
+---@field public SoundInstance_IsPlaying fun(p1: SoundInstance|ffi.cdata*|nil): boolean
+---@field public SoundInstance_IsStopped fun(p1: SoundInstance|ffi.cdata*|nil): boolean
+---@field public SoundInstance_MovePlayPos fun(p1: SoundInstance|ffi.cdata*|nil, offset: number)
+---@field public SoundInstance_Pause fun(p1: SoundInstance|ffi.cdata*|nil, fadeMillis: number|uint64)
+---@field public SoundInstance_Resume fun(p1: SoundInstance|ffi.cdata*|nil, fadeMillis: number|uint64)
+---@field public SoundInstance_SetEmitterOriginPos fun(p1: SoundInstance|ffi.cdata*|nil, origin: Position|ffi.cdata*|nil)
+---@field public SoundInstance_SetEmitterPos fun(p1: SoundInstance|ffi.cdata*|nil, position: Position|ffi.cdata*|nil)
+---@field public SoundInstance_SetPlayPos fun(p1: SoundInstance|ffi.cdata*|nil, position: number)
+---@field public SoundInstance_SetVolume fun(p1: SoundInstance|ffi.cdata*|nil, volume: number, fadeMillis: number|uint64)
+---@field public SoundInstance_Stop fun(p1: SoundInstance|ffi.cdata*|nil, fadeMillis: number|uint64)
+---@field public Sound_Free fun(p1: Sound|ffi.cdata*|nil)
+---@field public Sound_GetDuration fun(p1: Sound|ffi.cdata*|nil): number
+---@field public Sound_GetPath fun(p1: Sound|ffi.cdata*|nil): ffi.cdata*
+---@field public Sound_Load fun(path: string|ffi.cdata*|nil, isLooping: boolean): ffi.cdata*
 ---@field public SystemEvent_ToString fun(p1: number): ffi.cdata*
----@field public TargetSurface_Create fun(mesh: Mesh|ffi.cdata*): ffi.cdata*
----@field public TargetSurface_Free fun(p1: TargetSurface|ffi.cdata*)
----@field public TargetSurface_GetTotalArea fun(p1: TargetSurface|ffi.cdata*): number
----@field public TargetSurface_GetTriangleCount fun(p1: TargetSurface|ffi.cdata*): integer
----@field public TargetSurface_Sample fun(p1: TargetSurface|ffi.cdata*, seed: number|uint64, time: number, viewX: number, viewY: number, viewZ: number, minFacingDot: number, motionAmplitude: number, motionFrequency: number, out: ffi.cdata*, out_size: number|uint64)
----@field public TaskQueue_Free fun(p1: TaskQueue|ffi.cdata*)
----@field public TaskQueue_NextTaskResult fun(p1: TaskQueue|ffi.cdata*, workerId: number): ffi.cdata*
----@field public TaskQueue_SendTask fun(p1: TaskQueue|ffi.cdata*, workerId: number, data: Payload|ffi.cdata*): uint64
----@field public TaskQueue_StartWorker fun(p1: TaskQueue|ffi.cdata*, workerId: number, workerName: string|ffi.cdata*, scriptPath: string|ffi.cdata*, instancesCount: number|uint64): boolean
----@field public TaskQueue_StopAllWorkers fun(p1: TaskQueue|ffi.cdata*)
----@field public TaskQueue_StopWorker fun(p1: TaskQueue|ffi.cdata*, workerId: number): boolean
----@field public TaskQueue_TasksInProgress fun(p1: TaskQueue|ffi.cdata*, workerId: number): uint64
----@field public TaskQueue_TasksInWork fun(p1: TaskQueue|ffi.cdata*, workerId: number): uint64
----@field public TaskQueue_TasksReady fun(p1: TaskQueue|ffi.cdata*, workerId: number): uint64
----@field public TaskQueue_TasksWaiting fun(p1: TaskQueue|ffi.cdata*, workerId: number): uint64
----@field public TaskQueue_WaitTaskResult fun(p1: TaskQueue|ffi.cdata*, workerId: number, timeoutMs: number): ffi.cdata*
----@field public TaskResult_Error fun(p1: TaskResult|ffi.cdata*): ffi.cdata*
----@field public TaskResult_Free fun(p1: TaskResult|ffi.cdata*)
----@field public TaskResult_Payload fun(p1: TaskResult|ffi.cdata*): ffi.cdata*
----@field public TaskResult_TaskId fun(p1: TaskResult|ffi.cdata*): integer
----@field public TaskResult_WorkerId fun(p1: TaskResult|ffi.cdata*): integer
----@field public Tex1D_Clone fun(p1: Tex1D|ffi.cdata*): Tex1D
----@field public Tex1D_Create fun(r: Renderer|ffi.cdata*, size: number, format: number): Tex1D
----@field public Tex1D_CreateDesc fun(r: Renderer|ffi.cdata*, size: number, format: number, mips: number, usage: number): Tex1D
----@field public Tex1D_Free fun(p1: Tex1D|ffi.cdata*)
----@field public Tex1D_GenMipmap fun(p1: Tex1D|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Tex1D_GetDataBytes fun(p1: Tex1D|ffi.cdata*, r: Renderer|ffi.cdata*, pf: number, df: number): Bytes
----@field public Tex1D_GetFormat fun(p1: Tex1D|ffi.cdata*): integer
----@field public Tex1D_GetSize fun(p1: Tex1D|ffi.cdata*): integer
----@field public Tex1D_SetDataBytes fun(p1: Tex1D|ffi.cdata*, r: Renderer|ffi.cdata*, data: Bytes|ffi.cdata*, pf: number, df: number)
----@field public Tex1D_SetTexel fun(p1: Tex1D|ffi.cdata*, r: Renderer|ffi.cdata*, x: number, red: number, green: number, blue: number, alpha: number)
----@field public Tex1D_View fun(p1: Tex1D|ffi.cdata*): ffi.cdata*
----@field public Tex2D_Clear fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, red: number, green: number, blue: number, alpha: number)
----@field public Tex2D_Clone fun(p1: Tex2D|ffi.cdata*): Tex2D
----@field public Tex2D_Create fun(r: Renderer|ffi.cdata*, sx: number, sy: number, format: number): Tex2D
----@field public Tex2D_CreateDesc fun(r: Renderer|ffi.cdata*, sx: number, sy: number, format: number, mips: number, usage: number): Tex2D
----@field public Tex2D_DeepClone fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*): Tex2D
----@field public Tex2D_Free fun(p1: Tex2D|ffi.cdata*)
----@field public Tex2D_GenMipmap fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Tex2D_GetDataBytes fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, pf: number, df: number): Bytes
----@field public Tex2D_GetFormat fun(p1: Tex2D|ffi.cdata*): integer
----@field public Tex2D_GetSize fun(p1: Tex2D|ffi.cdata*): Vec2i
----@field public Tex2D_GetSizeLevel fun(p1: Tex2D|ffi.cdata*, level: number): Vec2i
----@field public Tex2D_Load fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): Tex2D
----@field public Tex2D_LoadSrgb fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): Tex2D
----@field public Tex2D_MipView fun(p1: Tex2D|ffi.cdata*, level: number): ffi.cdata*
----@field public Tex2D_Save fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, path: string|ffi.cdata*)
----@field public Tex2D_ScreenCapture fun(r: Renderer|ffi.cdata*): Tex2D
----@field public Tex2D_SetDataBytes fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, data: Bytes|ffi.cdata*, pf: number, df: number)
----@field public Tex2D_SetTexel fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, x: number, y: number, red: number, green: number, blue: number, alpha: number)
----@field public Tex2D_View fun(p1: Tex2D|ffi.cdata*): ffi.cdata*
----@field public Tex3D_Create fun(r: Renderer|ffi.cdata*, sx: number, sy: number, sz: number, format: number): Tex3D
----@field public Tex3D_CreateDesc fun(r: Renderer|ffi.cdata*, sx: number, sy: number, sz: number, format: number, mips: number, usage: number): Tex3D
----@field public Tex3D_Free fun(p1: Tex3D|ffi.cdata*)
----@field public Tex3D_GenMipmap fun(p1: Tex3D|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Tex3D_GetDataBytes fun(p1: Tex3D|ffi.cdata*, r: Renderer|ffi.cdata*, pf: number, df: number): Bytes
----@field public Tex3D_GetFormat fun(p1: Tex3D|ffi.cdata*): integer
----@field public Tex3D_GetSize fun(p1: Tex3D|ffi.cdata*): Vec3i
----@field public Tex3D_GetSizeLevel fun(p1: Tex3D|ffi.cdata*, level: number): Vec3i
----@field public Tex3D_LayerMipView fun(p1: Tex3D|ffi.cdata*, layer: number, level: number): ffi.cdata*
----@field public Tex3D_LayerView fun(p1: Tex3D|ffi.cdata*, layer: number): ffi.cdata*
----@field public Tex3D_SetDataBytes fun(p1: Tex3D|ffi.cdata*, r: Renderer|ffi.cdata*, data: Bytes|ffi.cdata*, pf: number, df: number)
----@field public Tex3D_View fun(p1: Tex3D|ffi.cdata*): ffi.cdata*
----@field public TexCube_Clear fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, red: number, green: number, blue: number, alpha: number)
----@field public TexCube_Create fun(r: Renderer|ffi.cdata*, size: number, format: number): TexCube
----@field public TexCube_CreateDesc fun(r: Renderer|ffi.cdata*, size: number, format: number, mips: number, usage: number): TexCube
----@field public TexCube_FaceMipView fun(p1: TexCube|ffi.cdata*, face: number, level: number): ffi.cdata*
----@field public TexCube_FaceView fun(p1: TexCube|ffi.cdata*, face: number): ffi.cdata*
----@field public TexCube_Free fun(p1: TexCube|ffi.cdata*)
----@field public TexCube_GenIRMap fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, sampleCount: number): TexCube
----@field public TexCube_GenMipmap fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public TexCube_GetDataBytes fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, face: number, level: number, tf: number, df: number): Bytes
----@field public TexCube_GetFormat fun(p1: TexCube|ffi.cdata*): integer
----@field public TexCube_GetSize fun(p1: TexCube|ffi.cdata*): integer
----@field public TexCube_Load fun(r: Renderer|ffi.cdata*, path: string|ffi.cdata*): TexCube
----@field public TexCube_Save fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, path: string|ffi.cdata*)
----@field public TexCube_SaveLevel fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, path: string|ffi.cdata*, level: number)
----@field public TexCube_SetDataBytes fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, data: Bytes|ffi.cdata*, face: number, level: number, tf: number, df: number)
----@field public TexCube_View fun(p1: TexCube|ffi.cdata*): ffi.cdata*
+---@field public TargetSurface_Create fun(mesh: Mesh|ffi.cdata*|nil): ffi.cdata*
+---@field public TargetSurface_Free fun(p1: TargetSurface|ffi.cdata*|nil)
+---@field public TargetSurface_GetTotalArea fun(p1: TargetSurface|ffi.cdata*|nil): number
+---@field public TargetSurface_GetTriangleCount fun(p1: TargetSurface|ffi.cdata*|nil): integer
+---@field public TargetSurface_Sample fun(p1: TargetSurface|ffi.cdata*|nil, seed: number|uint64, time: number, viewX: number, viewY: number, viewZ: number, minFacingDot: number, motionAmplitude: number, motionFrequency: number, out: ffi.cdata*|nil, out_size: number|uint64)
+---@field public TaskQueue_Free fun(p1: TaskQueue|ffi.cdata*|nil)
+---@field public TaskQueue_NextTaskResult fun(p1: TaskQueue|ffi.cdata*|nil, workerId: number): TaskResult
+---@field public TaskQueue_SendTask fun(p1: TaskQueue|ffi.cdata*|nil, workerId: number, data: Payload|ffi.cdata*|nil): uint64
+---@field public TaskQueue_StartWorker fun(p1: TaskQueue|ffi.cdata*|nil, workerId: number, workerName: string|ffi.cdata*|nil, scriptPath: string|ffi.cdata*|nil, instancesCount: number|uint64): boolean
+---@field public TaskQueue_StopAllWorkers fun(p1: TaskQueue|ffi.cdata*|nil)
+---@field public TaskQueue_StopWorker fun(p1: TaskQueue|ffi.cdata*|nil, workerId: number): boolean
+---@field public TaskQueue_TasksInProgress fun(p1: TaskQueue|ffi.cdata*|nil, workerId: number): uint64
+---@field public TaskQueue_TasksInWork fun(p1: TaskQueue|ffi.cdata*|nil, workerId: number): uint64
+---@field public TaskQueue_TasksReady fun(p1: TaskQueue|ffi.cdata*|nil, workerId: number): uint64
+---@field public TaskQueue_TasksWaiting fun(p1: TaskQueue|ffi.cdata*|nil, workerId: number): uint64
+---@field public TaskQueue_WaitTaskResult fun(p1: TaskQueue|ffi.cdata*|nil, workerId: number, timeoutMs: number): TaskResult
+---@field public TaskResult_Error fun(p1: TaskResult|ffi.cdata*|nil): ffi.cdata*
+---@field public TaskResult_Free fun(p1: TaskResult|ffi.cdata*|nil)
+---@field public TaskResult_Payload fun(p1: TaskResult|ffi.cdata*|nil): Payload
+---@field public TaskResult_TaskId fun(p1: TaskResult|ffi.cdata*|nil): integer
+---@field public TaskResult_WorkerId fun(p1: TaskResult|ffi.cdata*|nil): integer
+---@field public Tex1D_Clone fun(p1: Tex1D|ffi.cdata*|nil): Tex1D
+---@field public Tex1D_Create fun(r: Renderer|ffi.cdata*|nil, size: number, format: number): Tex1D
+---@field public Tex1D_CreateDesc fun(r: Renderer|ffi.cdata*|nil, size: number, format: number, mips: number, usage: number): Tex1D
+---@field public Tex1D_Free fun(p1: Tex1D|ffi.cdata*|nil)
+---@field public Tex1D_GenMipmap fun(p1: Tex1D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public Tex1D_GetDataBytes fun(p1: Tex1D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, pf: number, df: number): Bytes
+---@field public Tex1D_GetFormat fun(p1: Tex1D|ffi.cdata*|nil): integer
+---@field public Tex1D_GetSize fun(p1: Tex1D|ffi.cdata*|nil): integer
+---@field public Tex1D_SetDataBytes fun(p1: Tex1D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, data: Bytes|ffi.cdata*|nil, pf: number, df: number)
+---@field public Tex1D_SetTexel fun(p1: Tex1D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, x: number, red: number, green: number, blue: number, alpha: number)
+---@field public Tex1D_View fun(p1: Tex1D|ffi.cdata*|nil): ffi.cdata*
+---@field public Tex2D_Clear fun(p1: Tex2D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, red: number, green: number, blue: number, alpha: number)
+---@field public Tex2D_Clone fun(p1: Tex2D|ffi.cdata*|nil): Tex2D
+---@field public Tex2D_Create fun(r: Renderer|ffi.cdata*|nil, sx: number, sy: number, format: number): Tex2D
+---@field public Tex2D_CreateDesc fun(r: Renderer|ffi.cdata*|nil, sx: number, sy: number, format: number, mips: number, usage: number): Tex2D
+---@field public Tex2D_DeepClone fun(p1: Tex2D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil): Tex2D
+---@field public Tex2D_Free fun(p1: Tex2D|ffi.cdata*|nil)
+---@field public Tex2D_GenMipmap fun(p1: Tex2D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public Tex2D_GetDataBytes fun(p1: Tex2D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, pf: number, df: number): Bytes
+---@field public Tex2D_GetFormat fun(p1: Tex2D|ffi.cdata*|nil): integer
+---@field public Tex2D_GetSize fun(p1: Tex2D|ffi.cdata*|nil): Vec2i
+---@field public Tex2D_GetSizeLevel fun(p1: Tex2D|ffi.cdata*|nil, level: number): Vec2i
+---@field public Tex2D_Load fun(r: Renderer|ffi.cdata*|nil, name: string|ffi.cdata*|nil): Tex2D
+---@field public Tex2D_LoadSrgb fun(r: Renderer|ffi.cdata*|nil, name: string|ffi.cdata*|nil): Tex2D
+---@field public Tex2D_MipView fun(p1: Tex2D|ffi.cdata*|nil, level: number): ffi.cdata*
+---@field public Tex2D_Save fun(p1: Tex2D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, path: string|ffi.cdata*|nil)
+---@field public Tex2D_ScreenCapture fun(r: Renderer|ffi.cdata*|nil): Tex2D
+---@field public Tex2D_SetDataBytes fun(p1: Tex2D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, data: Bytes|ffi.cdata*|nil, pf: number, df: number)
+---@field public Tex2D_SetTexel fun(p1: Tex2D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, x: number, y: number, red: number, green: number, blue: number, alpha: number)
+---@field public Tex2D_View fun(p1: Tex2D|ffi.cdata*|nil): ffi.cdata*
+---@field public Tex3D_Create fun(r: Renderer|ffi.cdata*|nil, sx: number, sy: number, sz: number, format: number): Tex3D
+---@field public Tex3D_CreateDesc fun(r: Renderer|ffi.cdata*|nil, sx: number, sy: number, sz: number, format: number, mips: number, usage: number): Tex3D
+---@field public Tex3D_Free fun(p1: Tex3D|ffi.cdata*|nil)
+---@field public Tex3D_GenMipmap fun(p1: Tex3D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public Tex3D_GetDataBytes fun(p1: Tex3D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, pf: number, df: number): Bytes
+---@field public Tex3D_GetFormat fun(p1: Tex3D|ffi.cdata*|nil): integer
+---@field public Tex3D_GetSize fun(p1: Tex3D|ffi.cdata*|nil): Vec3i
+---@field public Tex3D_GetSizeLevel fun(p1: Tex3D|ffi.cdata*|nil, level: number): Vec3i
+---@field public Tex3D_LayerMipView fun(p1: Tex3D|ffi.cdata*|nil, layer: number, level: number): ffi.cdata*
+---@field public Tex3D_LayerView fun(p1: Tex3D|ffi.cdata*|nil, layer: number): ffi.cdata*
+---@field public Tex3D_SetDataBytes fun(p1: Tex3D|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, data: Bytes|ffi.cdata*|nil, pf: number, df: number)
+---@field public Tex3D_View fun(p1: Tex3D|ffi.cdata*|nil): ffi.cdata*
+---@field public TexCube_Clear fun(p1: TexCube|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, red: number, green: number, blue: number, alpha: number)
+---@field public TexCube_Create fun(r: Renderer|ffi.cdata*|nil, size: number, format: number): TexCube
+---@field public TexCube_CreateDesc fun(r: Renderer|ffi.cdata*|nil, size: number, format: number, mips: number, usage: number): TexCube
+---@field public TexCube_FaceMipView fun(p1: TexCube|ffi.cdata*|nil, face: number, level: number): ffi.cdata*
+---@field public TexCube_FaceView fun(p1: TexCube|ffi.cdata*|nil, face: number): ffi.cdata*
+---@field public TexCube_Free fun(p1: TexCube|ffi.cdata*|nil)
+---@field public TexCube_GenIRMap fun(p1: TexCube|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, sampleCount: number): TexCube
+---@field public TexCube_GenMipmap fun(p1: TexCube|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public TexCube_GetDataBytes fun(p1: TexCube|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, face: number, level: number, tf: number, df: number): Bytes
+---@field public TexCube_GetFormat fun(p1: TexCube|ffi.cdata*|nil): integer
+---@field public TexCube_GetSize fun(p1: TexCube|ffi.cdata*|nil): integer
+---@field public TexCube_Load fun(r: Renderer|ffi.cdata*|nil, path: string|ffi.cdata*|nil): TexCube
+---@field public TexCube_Save fun(p1: TexCube|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, path: string|ffi.cdata*|nil)
+---@field public TexCube_SaveLevel fun(p1: TexCube|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, path: string|ffi.cdata*|nil, level: number)
+---@field public TexCube_SetDataBytes fun(p1: TexCube|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil, data: Bytes|ffi.cdata*|nil, face: number, level: number, tf: number, df: number)
+---@field public TexCube_View fun(p1: TexCube|ffi.cdata*|nil): ffi.cdata*
 ---@field public TexFormat_Components fun(this: number): integer
 ---@field public TexFormat_GetSize fun(this: number): integer
 ---@field public TexFormat_IsColor fun(this: number): boolean
 ---@field public TexFormat_IsDepth fun(this: number): boolean
 ---@field public TexFormat_ToString fun(p1: number): ffi.cdata*
----@field public TexGen_Cube fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, size: number, format: number, mips: number): TexCube
----@field public TexGen_CubeBegin fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, size: number, format: number, mips: number): ffi.cdata*
----@field public TexGen_CubeInto fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, cube: TexCube|ffi.cdata*)
----@field public TexGen_Volume fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, size: number, format: number): Tex3D
+---@field public TexGen_Cube fun(r: Renderer|ffi.cdata*|nil, desc: GenDesc|ffi.cdata*|nil, size: number, format: number, mips: number): TexCube
+---@field public TexGen_CubeBegin fun(r: Renderer|ffi.cdata*|nil, desc: GenDesc|ffi.cdata*|nil, size: number, format: number, mips: number): ffi.cdata*
+---@field public TexGen_CubeInto fun(r: Renderer|ffi.cdata*|nil, desc: GenDesc|ffi.cdata*|nil, cube: TexCube|ffi.cdata*|nil)
+---@field public TexGen_Volume fun(r: Renderer|ffi.cdata*|nil, desc: GenDesc|ffi.cdata*|nil, size: number, format: number): Tex3D
 ---@field public TexUsage_ToString fun(p1: number): ffi.cdata*
----@field public TexView_Free fun(p1: TexView|ffi.cdata*)
----@field public TexView_GetBaseMip fun(p1: TexView|ffi.cdata*): integer
----@field public TexView_GetHeight fun(p1: TexView|ffi.cdata*): integer
----@field public TexView_GetMipCount fun(p1: TexView|ffi.cdata*): integer
----@field public TexView_GetWidth fun(p1: TexView|ffi.cdata*): integer
----@field public TexView_Mips fun(p1: TexView|ffi.cdata*, baseMip: number, mipCount: number): ffi.cdata*
+---@field public TexView_Free fun(p1: TexView|ffi.cdata*|nil)
+---@field public TexView_GetBaseMip fun(p1: TexView|ffi.cdata*|nil): integer
+---@field public TexView_GetHeight fun(p1: TexView|ffi.cdata*|nil): integer
+---@field public TexView_GetMipCount fun(p1: TexView|ffi.cdata*|nil): integer
+---@field public TexView_GetWidth fun(p1: TexView|ffi.cdata*|nil): integer
+---@field public TexView_Mips fun(p1: TexView|ffi.cdata*|nil, baseMip: number, mipCount: number): ffi.cdata*
 ---@field public TexWrapMode_ToString fun(p1: number): ffi.cdata*
 ---@field public TextAlignment_ToString fun(p1: number): ffi.cdata*
----@field public TextData_Create fun(text: string|ffi.cdata*, defaultStyle: TextStyle|ffi.cdata*, cursorColor: Color|ffi.cdata*, selectionColor: Color|ffi.cdata*, alignment: number, multiline: boolean): ffi.cdata*
----@field public TextData_Free fun(p1: TextData|ffi.cdata*)
----@field public TextData_IsMultiline fun(p1: TextData|ffi.cdata*): boolean
----@field public TextData_SetCursorPos fun(p1: TextData|ffi.cdata*, pos: number|uint64)
----@field public TextData_SetMultiline fun(p1: TextData|ffi.cdata*, multiline: boolean)
----@field public TextData_SetScaleFactor fun(p1: TextData|ffi.cdata*, scaleFactor: number)
----@field public TextData_SetSectionStyle fun(p1: TextData|ffi.cdata*, startPos: number|uint64, endPos: number|uint64, style: TextStyle|ffi.cdata*)
----@field public TextData_SetSelection fun(p1: TextData|ffi.cdata*, startPos: number|uint64, endPos: number|uint64)
----@field public TextData_SetSelectionColor fun(p1: TextData|ffi.cdata*, color: Color|ffi.cdata*)
----@field public TextData_SetText fun(p1: TextData|ffi.cdata*, text: string|ffi.cdata*)
----@field public TextData_Text fun(p1: TextData|ffi.cdata*): ffi.cdata*
+---@field public TextData_Create fun(text: string|ffi.cdata*|nil, defaultStyle: TextStyle|ffi.cdata*|nil, cursorColor: Color|ffi.cdata*|nil, selectionColor: Color|ffi.cdata*|nil, alignment: number, multiline: boolean): ffi.cdata*
+---@field public TextData_Free fun(p1: TextData|ffi.cdata*|nil)
+---@field public TextData_IsMultiline fun(p1: TextData|ffi.cdata*|nil): boolean
+---@field public TextData_SetCursorPos fun(p1: TextData|ffi.cdata*|nil, pos: number|uint64)
+---@field public TextData_SetMultiline fun(p1: TextData|ffi.cdata*|nil, multiline: boolean)
+---@field public TextData_SetScaleFactor fun(p1: TextData|ffi.cdata*|nil, scaleFactor: number)
+---@field public TextData_SetSectionStyle fun(p1: TextData|ffi.cdata*|nil, startPos: number|uint64, endPos: number|uint64, style: TextStyle|ffi.cdata*|nil)
+---@field public TextData_SetSelection fun(p1: TextData|ffi.cdata*|nil, startPos: number|uint64, endPos: number|uint64)
+---@field public TextData_SetSelectionColor fun(p1: TextData|ffi.cdata*|nil, color: Color|ffi.cdata*|nil)
+---@field public TextData_SetText fun(p1: TextData|ffi.cdata*|nil, text: string|ffi.cdata*|nil)
+---@field public TextData_Text fun(p1: TextData|ffi.cdata*|nil): ffi.cdata*
 ---@field public TextStyle_Create fun(): ffi.cdata*
----@field public TextStyle_Free fun(p1: TextStyle|ffi.cdata*)
----@field public TextStyle_SetBrush fun(p1: TextStyle|ffi.cdata*, color: Color|ffi.cdata*)
----@field public TextStyle_SetFontFamily fun(p1: TextStyle|ffi.cdata*, family: string|ffi.cdata*)
----@field public TextStyle_SetFontItalic fun(p1: TextStyle|ffi.cdata*, italic: boolean)
----@field public TextStyle_SetFontSize fun(p1: TextStyle|ffi.cdata*, size: number)
----@field public TextStyle_SetFontStretch fun(p1: TextStyle|ffi.cdata*, stretch: number)
----@field public TextStyle_SetFontWeight fun(p1: TextStyle|ffi.cdata*, weight: number)
----@field public TextStyle_SetLetterSpacing fun(p1: TextStyle|ffi.cdata*, size: number)
----@field public TextStyle_SetLineHeight fun(p1: TextStyle|ffi.cdata*, height: number)
----@field public TextStyle_SetLocale fun(p1: TextStyle|ffi.cdata*, locale: string|ffi.cdata*)
----@field public TextStyle_SetStrikethrough fun(p1: TextStyle|ffi.cdata*, strikethrough: boolean)
----@field public TextStyle_SetStrikethroughBrush fun(p1: TextStyle|ffi.cdata*, color: Color|ffi.cdata*)
----@field public TextStyle_SetStrikethroughOffset fun(p1: TextStyle|ffi.cdata*, offset: number)
----@field public TextStyle_SetStrikethroughSize fun(p1: TextStyle|ffi.cdata*, size: number)
----@field public TextStyle_SetUnderline fun(p1: TextStyle|ffi.cdata*, underline: boolean)
----@field public TextStyle_SetUnderlineBrush fun(p1: TextStyle|ffi.cdata*, color: Color|ffi.cdata*)
----@field public TextStyle_SetUnderlineOffset fun(p1: TextStyle|ffi.cdata*, offset: number)
----@field public TextStyle_SetUnderlineSize fun(p1: TextStyle|ffi.cdata*, size: number)
----@field public TextStyle_SetWordSpacing fun(p1: TextStyle|ffi.cdata*, size: number)
----@field public TimeStamp_Free fun(p1: TimeStamp|ffi.cdata*)
----@field public TimeStamp_GetDifference fun(p1: TimeStamp|ffi.cdata*, endTime: TimeStamp|ffi.cdata*): number
----@field public TimeStamp_GetElapsed fun(p1: TimeStamp|ffi.cdata*): number
----@field public TimeStamp_GetElapsedMs fun(p1: TimeStamp|ffi.cdata*): number
+---@field public TextStyle_Free fun(p1: TextStyle|ffi.cdata*|nil)
+---@field public TextStyle_SetBrush fun(p1: TextStyle|ffi.cdata*|nil, color: Color|ffi.cdata*|nil)
+---@field public TextStyle_SetFontFamily fun(p1: TextStyle|ffi.cdata*|nil, family: string|ffi.cdata*|nil)
+---@field public TextStyle_SetFontItalic fun(p1: TextStyle|ffi.cdata*|nil, italic: boolean)
+---@field public TextStyle_SetFontSize fun(p1: TextStyle|ffi.cdata*|nil, size: number)
+---@field public TextStyle_SetFontStretch fun(p1: TextStyle|ffi.cdata*|nil, stretch: number)
+---@field public TextStyle_SetFontWeight fun(p1: TextStyle|ffi.cdata*|nil, weight: number)
+---@field public TextStyle_SetLetterSpacing fun(p1: TextStyle|ffi.cdata*|nil, size: number)
+---@field public TextStyle_SetLineHeight fun(p1: TextStyle|ffi.cdata*|nil, height: number)
+---@field public TextStyle_SetLocale fun(p1: TextStyle|ffi.cdata*|nil, locale: string|ffi.cdata*|nil)
+---@field public TextStyle_SetStrikethrough fun(p1: TextStyle|ffi.cdata*|nil, strikethrough: boolean)
+---@field public TextStyle_SetStrikethroughBrush fun(p1: TextStyle|ffi.cdata*|nil, color: Color|ffi.cdata*|nil)
+---@field public TextStyle_SetStrikethroughOffset fun(p1: TextStyle|ffi.cdata*|nil, offset: number)
+---@field public TextStyle_SetStrikethroughSize fun(p1: TextStyle|ffi.cdata*|nil, size: number)
+---@field public TextStyle_SetUnderline fun(p1: TextStyle|ffi.cdata*|nil, underline: boolean)
+---@field public TextStyle_SetUnderlineBrush fun(p1: TextStyle|ffi.cdata*|nil, color: Color|ffi.cdata*|nil)
+---@field public TextStyle_SetUnderlineOffset fun(p1: TextStyle|ffi.cdata*|nil, offset: number)
+---@field public TextStyle_SetUnderlineSize fun(p1: TextStyle|ffi.cdata*|nil, size: number)
+---@field public TextStyle_SetWordSpacing fun(p1: TextStyle|ffi.cdata*|nil, size: number)
+---@field public TimeStamp_Free fun(p1: TimeStamp|ffi.cdata*|nil)
+---@field public TimeStamp_GetDifference fun(p1: TimeStamp|ffi.cdata*|nil, endTime: TimeStamp|ffi.cdata*|nil): number
+---@field public TimeStamp_GetElapsed fun(p1: TimeStamp|ffi.cdata*|nil): number
+---@field public TimeStamp_GetElapsedMs fun(p1: TimeStamp|ffi.cdata*|nil): number
 ---@field public TimeStamp_GetFuture fun(seconds: number): ffi.cdata*
----@field public TimeStamp_GetRelative fun(p1: TimeStamp|ffi.cdata*, seconds: number): ffi.cdata*
+---@field public TimeStamp_GetRelative fun(p1: TimeStamp|ffi.cdata*|nil, seconds: number): ffi.cdata*
 ---@field public TimeStamp_Now fun(): ffi.cdata*
----@field public TimeStamp_ToDouble fun(p1: TimeStamp|ffi.cdata*): number
----@field public TimeStamp_ToSeconds fun(p1: TimeStamp|ffi.cdata*): integer
----@field public TimeStamp_ToSubsecMillis fun(p1: TimeStamp|ffi.cdata*): integer
----@field public Time_Free fun(p1: Time|ffi.cdata*)
+---@field public TimeStamp_ToDouble fun(p1: TimeStamp|ffi.cdata*|nil): number
+---@field public TimeStamp_ToSeconds fun(p1: TimeStamp|ffi.cdata*|nil): integer
+---@field public TimeStamp_ToSubsecMillis fun(p1: TimeStamp|ffi.cdata*|nil): integer
+---@field public Time_Free fun(p1: Time|ffi.cdata*|nil)
 ---@field public Time_GetLocal fun(): ffi.cdata*
 ---@field public Time_GetRaw fun(): integer
 ---@field public Time_GetUtc fun(): ffi.cdata*
 ---@field public Topology_ToString fun(p1: number): ffi.cdata*
 ---@field public TouchpadAxis_ToString fun(p1: number): ffi.cdata*
----@field public TouchpadState_Free fun(p1: TouchpadState|ffi.cdata*)
----@field public TouchpadState_MagnifyDelta fun(p1: TouchpadState|ffi.cdata*): number
----@field public TouchpadState_Position fun(p1: TouchpadState|ffi.cdata*): Vec2f
----@field public TouchpadState_RotateDelta fun(p1: TouchpadState|ffi.cdata*): number
----@field public TouchpadState_Value fun(p1: TouchpadState|ffi.cdata*, axis: number): number
----@field public Triangle_Free fun(p1: Triangle|ffi.cdata*)
----@field public Triangle_GetArea fun(p1: Triangle|ffi.cdata*): number
----@field public Triangle_ToPlane fun(p1: Triangle|ffi.cdata*): ffi.cdata*
----@field public Triangle_ToPlaneFast fun(p1: Triangle|ffi.cdata*): ffi.cdata*
----@field public Triangle_Validate fun(p1: Triangle|ffi.cdata*): integer
+---@field public TouchpadState_Free fun(p1: TouchpadState|ffi.cdata*|nil)
+---@field public TouchpadState_MagnifyDelta fun(p1: TouchpadState|ffi.cdata*|nil): number
+---@field public TouchpadState_Position fun(p1: TouchpadState|ffi.cdata*|nil): Vec2f
+---@field public TouchpadState_RotateDelta fun(p1: TouchpadState|ffi.cdata*|nil): number
+---@field public TouchpadState_Value fun(p1: TouchpadState|ffi.cdata*|nil, axis: number): number
+---@field public Triangle_Free fun(p1: Triangle|ffi.cdata*|nil)
+---@field public Triangle_GetArea fun(p1: Triangle|ffi.cdata*|nil): number
+---@field public Triangle_ToPlane fun(p1: Triangle|ffi.cdata*|nil): ffi.cdata*
+---@field public Triangle_ToPlaneFast fun(p1: Triangle|ffi.cdata*|nil): ffi.cdata*
+---@field public Triangle_Validate fun(p1: Triangle|ffi.cdata*|nil): integer
 ---@field public VertexLayout_ToString fun(p1: number): ffi.cdata*
 ---@field public WindowMode_ToString fun(p1: number): ffi.cdata*
----@field public Window_AddCursorImages fun(p1: Window|ffi.cdata*, name: string|ffi.cdata*, frames: number, hotX: number, hotY: number): integer
----@field public Window_BeginDraw fun(p1: Window|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Window_Cursor fun(p1: Window|ffi.cdata*): ffi.cdata*
----@field public Window_CursorPosition fun(p1: Window|ffi.cdata*): ffi.cdata*
----@field public Window_EndDraw fun(p1: Window|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Window_Free fun(p1: Window|ffi.cdata*)
----@field public Window_HasDecorations fun(p1: Window|ffi.cdata*): boolean
----@field public Window_Height fun(p1: Window|ffi.cdata*): number
----@field public Window_IsFocused fun(p1: Window|ffi.cdata*): boolean
----@field public Window_IsResizable fun(p1: Window|ffi.cdata*): boolean
----@field public Window_PhysicalCursorPosition fun(p1: Window|ffi.cdata*): ffi.cdata*
----@field public Window_PhysicalHeight fun(p1: Window|ffi.cdata*): integer
----@field public Window_PhysicalSize fun(p1: Window|ffi.cdata*): Vec2i
----@field public Window_PhysicalWidth fun(p1: Window|ffi.cdata*): integer
----@field public Window_Position fun(p1: Window|ffi.cdata*): Vec2i
----@field public Window_PresentMode fun(p1: Window|ffi.cdata*): integer
----@field public Window_ScaleFactor fun(p1: Window|ffi.cdata*): number
----@field public Window_SetCenteredPosition fun(p1: Window|ffi.cdata*)
----@field public Window_SetCursorPosition fun(p1: Window|ffi.cdata*, position: Vec2f|ffi.cdata*)
----@field public Window_SetDecorations fun(p1: Window|ffi.cdata*, decorations: boolean)
----@field public Window_SetFocused fun(p1: Window|ffi.cdata*, focused: boolean)
----@field public Window_SetFullscreen fun(p1: Window|ffi.cdata*, fs: boolean, exclusive: boolean)
----@field public Window_SetMaximized fun(p1: Window|ffi.cdata*, maximized: boolean)
----@field public Window_SetMinimized fun(p1: Window|ffi.cdata*, minimized: boolean)
----@field public Window_SetPhysicalCursorPosition fun(p1: Window|ffi.cdata*, position: Vec2d|ffi.cdata*)
----@field public Window_SetPhysicalSize fun(p1: Window|ffi.cdata*, width: number, height: number)
----@field public Window_SetPosition fun(p1: Window|ffi.cdata*, x: number, y: number)
----@field public Window_SetPresentMode fun(p1: Window|ffi.cdata*, presentMode: number)
----@field public Window_SetResizable fun(p1: Window|ffi.cdata*, resizable: boolean)
----@field public Window_SetSize fun(p1: Window|ffi.cdata*, width: number, height: number)
----@field public Window_SetTitle fun(p1: Window|ffi.cdata*, title: string|ffi.cdata*)
----@field public Window_Size fun(p1: Window|ffi.cdata*): Vec2f
----@field public Window_Title fun(p1: Window|ffi.cdata*): ffi.cdata*
----@field public Window_Width fun(p1: Window|ffi.cdata*): number
+---@field public Window_AddCursorImages fun(p1: Window|ffi.cdata*|nil, name: string|ffi.cdata*|nil, frames: number, hotX: number, hotY: number): integer
+---@field public Window_BeginDraw fun(p1: Window|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public Window_Cursor fun(p1: Window|ffi.cdata*|nil): ffi.cdata*
+---@field public Window_CursorPosition fun(p1: Window|ffi.cdata*|nil): ffi.cdata*
+---@field public Window_EndDraw fun(p1: Window|ffi.cdata*|nil, r: Renderer|ffi.cdata*|nil)
+---@field public Window_Free fun(p1: Window|ffi.cdata*|nil)
+---@field public Window_HasDecorations fun(p1: Window|ffi.cdata*|nil): boolean
+---@field public Window_Height fun(p1: Window|ffi.cdata*|nil): number
+---@field public Window_IsFocused fun(p1: Window|ffi.cdata*|nil): boolean
+---@field public Window_IsResizable fun(p1: Window|ffi.cdata*|nil): boolean
+---@field public Window_PhysicalCursorPosition fun(p1: Window|ffi.cdata*|nil): ffi.cdata*
+---@field public Window_PhysicalHeight fun(p1: Window|ffi.cdata*|nil): integer
+---@field public Window_PhysicalSize fun(p1: Window|ffi.cdata*|nil): Vec2i
+---@field public Window_PhysicalWidth fun(p1: Window|ffi.cdata*|nil): integer
+---@field public Window_Position fun(p1: Window|ffi.cdata*|nil): Vec2i
+---@field public Window_PresentMode fun(p1: Window|ffi.cdata*|nil): integer
+---@field public Window_ScaleFactor fun(p1: Window|ffi.cdata*|nil): number
+---@field public Window_SetCenteredPosition fun(p1: Window|ffi.cdata*|nil)
+---@field public Window_SetCursorPosition fun(p1: Window|ffi.cdata*|nil, position: Vec2f|ffi.cdata*|nil)
+---@field public Window_SetDecorations fun(p1: Window|ffi.cdata*|nil, decorations: boolean)
+---@field public Window_SetFocused fun(p1: Window|ffi.cdata*|nil, focused: boolean)
+---@field public Window_SetFullscreen fun(p1: Window|ffi.cdata*|nil, fs: boolean, exclusive: boolean)
+---@field public Window_SetMaximized fun(p1: Window|ffi.cdata*|nil, maximized: boolean)
+---@field public Window_SetMinimized fun(p1: Window|ffi.cdata*|nil, minimized: boolean)
+---@field public Window_SetPhysicalCursorPosition fun(p1: Window|ffi.cdata*|nil, position: Vec2d|ffi.cdata*|nil)
+---@field public Window_SetPhysicalSize fun(p1: Window|ffi.cdata*|nil, width: number, height: number)
+---@field public Window_SetPosition fun(p1: Window|ffi.cdata*|nil, x: number, y: number)
+---@field public Window_SetPresentMode fun(p1: Window|ffi.cdata*|nil, presentMode: number)
+---@field public Window_SetResizable fun(p1: Window|ffi.cdata*|nil, resizable: boolean)
+---@field public Window_SetSize fun(p1: Window|ffi.cdata*|nil, width: number, height: number)
+---@field public Window_SetTitle fun(p1: Window|ffi.cdata*|nil, title: string|ffi.cdata*|nil)
+---@field public Window_Size fun(p1: Window|ffi.cdata*|nil): Vec2f
+---@field public Window_Title fun(p1: Window|ffi.cdata*|nil): ffi.cdata*
+---@field public Window_Width fun(p1: Window|ffi.cdata*|nil): number
 ---@field public WorkerId_ToString fun(p1: number): ffi.cdata*

@@ -202,16 +202,16 @@ function Shader:blockType(name) end
 ---@field public GetCount fun(): integer
 ---@field public HasNewErrors fun(): boolean
 ---@field public AcknowledgeErrors fun()
----@field public GetShaderKey fun(index: integer): string
----@field public GetErrorType fun(index: integer): string
----@field public GetMessage fun(index: integer): string
+---@field public GetShaderKey fun(index: integer): ffi.cdata*
+---@field public GetErrorType fun(index: integer): ffi.cdata*
+---@field public GetMessage fun(index: integer): ffi.cdata*
 ---@field public GetTimestamp fun(index: integer): number
 ---@field public Clear fun()
 ---@field public ClearAt fun(index: integer)
 ---@field public ClearForShader fun(shaderKey: string)
 ---@field public Update fun()
----@field public GetLatestMessage fun(): string
----@field public GetLatestShaderKey fun(): string
+---@field public GetLatestMessage fun(): ffi.cdata*
+---@field public GetLatestShaderKey fun(): ffi.cdata*
 
 --------------------------------------------------------------------------------
 -- ShaderWatcher (ffi_ext/ShaderWatcher.lua)
@@ -222,7 +222,7 @@ function Shader:blockType(name) end
 ---@field public IsActive fun(): boolean
 ---@field public Register fun(shaderKey: string, vsPath: string, fsPath: string)
 ---@field public Poll fun(): integer
----@field public GetChanged fun(index: integer): string
+---@field public GetChanged fun(index: integer): ffi.cdata*
 ---@field public ClearChanged fun()
 
 --------------------------------------------------------------------------------

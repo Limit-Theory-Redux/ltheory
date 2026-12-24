@@ -11,8 +11,10 @@ local libphx = require('libphx').lib
 ---@param desc TexDesc
 ---@return integer
 local function mipsOf(desc)
-    if desc.mips == true then return 0 end
-    return desc.mips --[[@as integer|false|nil]] or 1
+    local mips = desc.mips
+    if mips == true then return 0 end
+    if type(mips) == "number" then return mips end
+    return 1
 end
 
 ---@param t Tex2D

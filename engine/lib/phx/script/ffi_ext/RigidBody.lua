@@ -26,9 +26,10 @@ function onDef_RigidBody_t(_t, mt)
     local function finite(v, quat)
         return v ~= nil and num(v.x) and num(v.y) and num(v.z) and (not quat or num(v.w))
     end
+    ---@generic V: Vec3Base|Quat
     ---@param name string
-    ---@param raw fun(self: RigidBody, v: Vec3Base|Quat)
-    ---@return fun(self: RigidBody, v: Vec3Base|Quat)
+    ---@param raw fun(self: RigidBody, v: V)
+    ---@return fun(self: RigidBody, v: V)
     local function guarded(name, raw)
         local quat = name == "setRot" or name == "setRotLocal"
         return function(self, v)
@@ -40,12 +41,15 @@ function onDef_RigidBody_t(_t, mt)
             end
         end
     end
-    local index = mt.__index --[[@as table<string, fun(self: RigidBody, v: Vec3Base|Quat)>]]
-    for _, name in ipairs({ "applyForce", "applyTorque", "setVelocity", "setVelocityA",
-        "setPos", "setPosLocal", "setRot", "setRotLocal" }) do
-        local raw = index[name]
-        if raw then index[name] = guarded(name, raw) end
-    end
+    local idx = mt.__index
+    if idx.applyForce then idx.applyForce = guarded("applyForce", idx.applyForce) end
+    if idx.applyTorque then idx.applyTorque = guarded("applyTorque", idx.applyTorque) end
+    if idx.setVelocity then idx.setVelocity = guarded("setVelocity", idx.setVelocity) end
+    if idx.setVelocityA then idx.setVelocityA = guarded("setVelocityA", idx.setVelocityA) end
+    if idx.setPos then idx.setPos = guarded("setPos", idx.setPos) end
+    if idx.setPosLocal then idx.setPosLocal = guarded("setPosLocal", idx.setPosLocal) end
+    if idx.setRot then idx.setRot = guarded("setRot", idx.setRot) end
+    if idx.setRotLocal then idx.setRotLocal = guarded("setRotLocal", idx.setRotLocal) end
 
     ---@param self RigidBody
     ---@param out? Position

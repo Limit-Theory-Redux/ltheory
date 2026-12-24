@@ -324,13 +324,17 @@ def map_c_type(
     if base == "void" and ptr_depth == 0:
         return None if is_return else "nil"
     if base == "cstr" or (base == "char" and ptr_depth == 1):
-        return "ffi.cdata*" if is_return else "string|ffi.cdata*"
+        return "ffi.cdata*" if is_return else "string|ffi.cdata*|nil"
     if ptr_depth == 1 and base in meta_types:
         if is_return:
             return base if base in cdata_subclasses else "ffi.cdata*"
-        return f"{base}|ffi.cdata*"
+        return f"{base}|ffi.cdata*|nil"
+    if ptr_depth == 1 and is_return:
+        resolved_ptr = _resolve_typedef(base, typedefs)
+        if resolved_ptr in _C_UINT64_TYPES and "FfiUint64Array" in meta_types:
+            return "FfiUint64Array"
     if ptr_depth >= 1:
-        return "ffi.cdata*"
+        return "ffi.cdata*" if is_return else "ffi.cdata*|nil"
 
     resolved = _resolve_typedef(base, typedefs)
     if resolved == "bool":

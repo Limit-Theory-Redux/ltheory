@@ -133,10 +133,12 @@ function onDef_Color(t, _mt)
     ---@type ffi.ctype*?
     local vec4fType
 
+    ---@alias ColorTable number[]|{ r?: number, g?: number, b?: number, a?: number, x?: number, y?: number, z?: number, w?: number }
+
     --- Normalize any color representation (`Color`, `Vec3f`, `Vec4f`, `{r, g, b[, a]}`,
     --- or `{x, y, z[, w]}`) into a `Color`. Uses `ffi.istype` on cdata because reading
     --- a missing struct field in LuaJIT throws instead of returning `nil`.
-    ---@param value Color|Vec3f|Vec4f|number[]|{ r?: number, g?: number, b?: number, a?: number, x?: number, y?: number, z?: number, w?: number }|nil
+    ---@param value Color|Vec3f|Vec4f|ColorTable|nil
     ---@param alpha? number optional alpha override
     ---@return Color
     t.from = function(value, alpha)
@@ -146,17 +148,17 @@ function onDef_Color(t, _mt)
         if type(value) == "cdata" then
             colorType = colorType or ffi.typeof("Color")
             if ffi.istype(colorType, value) then
-                ---@cast value Color
+                ---@cast value -Vec3f, -Vec4f, -ColorTable, -nil
                 return Color(value.r, value.g, value.b, alpha ~= nil and alpha or value.a)
             end
             vec4fType = vec4fType or ffi.typeof("Vec4f")
             if ffi.istype(vec4fType, value) then
-                ---@cast value Vec4f
+                ---@cast value -Color, -Vec3f, -ColorTable, -nil
                 return Color(value.x, value.y, value.z, alpha ~= nil and alpha or value.w)
             end
             vec3fType = vec3fType or ffi.typeof("Vec3f")
             if ffi.istype(vec3fType, value) then
-                ---@cast value Vec3f
+                ---@cast value -Color, -Vec4f, -ColorTable, -nil
                 return Color(value.x, value.y, value.z, alpha ~= nil and alpha or 1)
             end
         elseif type(value) == "table" then
