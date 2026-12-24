@@ -14,5 +14,4 @@ void main() {
   setAlpha(1.0);
   setMaterial(Material_NoShade);
   setDepth();
-  FRAGMENT_CORRECT_DEPTH;
 }

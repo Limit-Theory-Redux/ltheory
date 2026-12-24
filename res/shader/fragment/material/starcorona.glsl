@@ -148,5 +148,4 @@ void main() {
   c *= glow * kStar;
   if (max(c.r, max(c.g, c.b)) < 1e-4) discard;
   outColor = vec4(c, 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

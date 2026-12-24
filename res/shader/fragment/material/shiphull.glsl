@@ -798,8 +798,6 @@ void main() {
     material = Material_NoShade;
   }
 
-  FRAGMENT_CORRECT_DEPTH;
-
   setAlbedo(c);
   setAlpha(1.0);
   setDepth();

@@ -65,6 +65,7 @@ function MaterialType.new(args)
         cull = pick(args.state.cull, scene.cull),
         depthTest = pick(args.state.depthTest, scene.depthTest),
         depthWrite = pick(args.state.depthWrite, scene.depthWrite),
+        depthFunc = scene.depthFunc,
     }
 
     local self = setmetatable({

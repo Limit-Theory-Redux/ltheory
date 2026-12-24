@@ -2,7 +2,6 @@
 #include color
 #include math
 
-
 float glossToLOD(float gloss) {
   return 8.0 * (pow(2.0, gloss) - 1.0);
 }
@@ -31,5 +30,4 @@ void main() {
 
   c = max(c, vec3(0.0, 0.0, 0.0));
   outColor = vec4(c, 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

@@ -55,5 +55,4 @@ void main() {
   float eyeFade = smoothstep(0.15, 1.2, length(pos) / max(mouthRadius, 1e-6));
   vec3 c = (gasColor * (body + ring * 2.2) + sky) * edge * eyeFade * strength;
   outColor = vec4(applyFogLight(c, pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

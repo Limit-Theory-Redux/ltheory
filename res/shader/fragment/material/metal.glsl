@@ -81,8 +81,6 @@ void main() {
   c *= 3.0 * radians(360.0);
   c *= uv.x;
 
-  FRAGMENT_CORRECT_DEPTH;
-
   setAlbedo(c);
   setAlpha(1.0);
   setDepth();

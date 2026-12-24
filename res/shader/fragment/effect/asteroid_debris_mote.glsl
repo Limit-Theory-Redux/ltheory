@@ -12,5 +12,4 @@ void main() {
   float ends = smoothstep(0.0, 0.15, uv.x) * smoothstep(1.0, 0.6, uv.x);
   float tailDim = mix(1.0, 0.35, uv.x);
   outColor = vec4(applyFogLight(moteLight * (across * ends * tailDim), pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

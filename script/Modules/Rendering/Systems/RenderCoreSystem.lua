@@ -457,7 +457,7 @@ function RenderCoreSystem:registerPasses()
 
     pass(Enums.RenderingPasses.Opaque,
         { Enums.BufferName.buffer0, Enums.BufferName.buffer1, Enums.BufferName.zBufferL, Enums.BufferName.zBuffer },
-        { color = { 0, 0, 0, 0 }, depth = 1 })
+        { color = { 0, 0, 0, 0 }, depth = Pipelines.SceneDepthClear })
 
     pass(Enums.RenderingPasses.Additive,
         { Enums.BufferName.buffer0, Enums.BufferName.zBuffer })
@@ -501,7 +501,7 @@ function RenderCoreSystem:scenePassDesc(spec)
         local tex = buffers[order[i]]
         textures[i] = tex
         if TexFormat.IsDepth(tex:getFormat()) then
-            desc:depth(tex:view(), d and LoadOp.Clear or LoadOp.Load, d or 1.0)
+            desc:depth(tex:view(), d and LoadOp.Clear or LoadOp.Load, d or 0)
         else
             if c then
                 desc:color(colorIndex, tex:view(), LoadOp.Clear, c[1], c[2], c[3], c[4])

@@ -379,7 +379,8 @@ fn rename_main(code: &str, name: &str) -> Option<String> {
 }
 
 /// Wrap the vertex stage's `main`: run it, then convert `gl_Position` to this
-/// backend's target convention (y flipped, z remapped from -w..w to 0..w).
+/// backend's target convention (y flipped, z remapped from -w..w to 0..w). A
+/// shader of the scene (`include/scene_depth`) hands over its z as it is to be.
 pub(super) fn wrap_vertex_main(code: &str) -> Result<String, String> {
     let mut out = rename_main(code, "_phx_vs_main").ok_or("vertex shader has no main()")?;
     out.push_str(
@@ -388,6 +389,9 @@ void main() {
   _phx_vs_main();
   gl_Position.y = -gl_Position.y;
   gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;
+#ifdef SCENE_DEPTH
+  if (sceneClipZ >= 0.0) gl_Position.z = sceneClipZ;
+#endif
 }
 ",
     );

@@ -35,5 +35,4 @@ void main() {
   vec3 env = textureLod(envMap, R, mix(4.0, 0.0, spec)).xyz;
   c *= env;
   outColor = vec4(c, 1.0);
-  FRAGMENT_CORRECT_DEPTH;
 }

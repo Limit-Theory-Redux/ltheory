@@ -157,6 +157,27 @@ uniform sampler2D src;
 
 None of these belong in per-frame rendering except the automatic frame pacing.
 
+## Scene depth
+
+The scene's depth buffer holds the near plane's distance over the distance
+ahead of the eye (`include/scene_depth`): 1 at the near plane, 0 infinitely
+far. That is linear across the screen, so the rasteriser interpolates it, and
+in a 32-bit float it is about as precise next to the ship as at a far planet.
+
+- **Nearer is greater.** Pipelines that draw into it test with
+  `Pipelines.SceneDepthFunc` (the states in `Render/Pipelines` and every
+  material do), and a pass that clears it clears it to
+  `Pipelines.SceneDepthClear`.
+- **A vertex shader** ends with `VS_END`, or calls `sceneDepth` (a surface) or
+  `sceneBackdrop` (infinitely far) itself.
+- **A surface's fragment shader writes no `gl_FragDepth`.** Writing it, or a
+  `discard`, keeps the GPU from throwing hidden surfaces out before they are
+  shaded: every layer of a hull then costs its full shading. Only a volume that
+  finds its own place along the ray writes it, with `sceneDepthAt`.
+- The linear distance the effects read is another buffer (`zBufferL`,
+  `setDepth`). The star's shadow map and the map's own layers keep the usual
+  depth: nearer is smaller, cleared to 1.
+
 ## The star's shadow pass
 
 `RenderCoreSystem:starShadows` runs before the deferred lighting and renders the shadow casters `buildPassLists` collected into the star's shadow map. What casts, and how the map is read, is in [The star's shadow map](../script/star-shadows.md).
