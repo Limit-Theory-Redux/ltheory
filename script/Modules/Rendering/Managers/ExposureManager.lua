@@ -18,6 +18,8 @@ local RESET_GAP = 0.5
 local RESET_FRAMES = 3
 -- Most seconds one frame adapts by: after a hitch the exposure moves by a step, not a jump
 local MAX_STEP = 0.25
+-- How fast the hold on the brightening (`holdBrightening`) follows what is asked for: the share of the way a second
+local HOLD_RATE = 4
 -- LTHEORY_EXPOSURE_LOG=<seconds>: log the meter's state that often (a readback, a few frames late)
 local LOG_EVERY = tonumber(os.getenv('LTHEORY_EXPOSURE_LOG') or '')
 -- LTHEORY_EXPOSURE_AB=<frames>: its cost, measured: on and off by turns that many frames each, the GPU's
@@ -43,8 +45,12 @@ local LOCAL_ENV = os.getenv('LTHEORY_LOCAL_EXPOSURE')
 local ExposureManager = Class("ExposureManager", function(self)
     self.compensation = 0
     self.resetPending = true
-    -- Whether this frame's view holds a planet's ground, and whether its white ground is metered
-    self.ground, self.whiteMetered = false, false
+    self.hold, self.holdWanted = 0, 0
+    -- How large a planet's ground is in this frame's view (`groundInView`; 0: none), and whether its white ground
+    -- is metered
+    self.ground, self.whiteMetered = 0, false
+    -- That size for the view `update` meters
+    self.groundMetered = 0
     self.logClock = 0
     ---@type table|nil the last state read back (`getState`)
     self.state = nil
@@ -65,6 +71,14 @@ end
 ---@param ev number
 function ExposureManager:setCompensation(ev)
     self.compensation = ev or 0
+end
+
+---Holds the exposure back from brightening the view, by `share` (0..1; 1: never over the tonemap's own): a
+---body that glows dimly fills it and should look dim, where the meter would bring it to any light's level.
+---The largest share asked for since the last frame counts, eased in, and out again once none is asked for.
+---@param share number
+function ExposureManager:holdBrightening(share)
+    self.holdWanted = math.max(self.holdWanted, share)
 end
 
 ---@return number
@@ -153,8 +167,19 @@ function ExposureManager:isLocalEnabled()
 end
 
 ---Tells of a planet's ground in this frame's view, large enough to matter: without, no white ground is looked for.
-function ExposureManager:groundInView()
-    self.ground = true
+---A view is brightened by the config's `spaceEvMax` at most, unless a planet fills it (`groundLo`..`groundHi`).
+---@param radius? number its disc's radius in heights of the view (all of it when left out)
+function ExposureManager:groundInView(radius)
+    self.ground = math.max(self.ground, radius or math.huge)
+end
+
+---The most EV the view `update` meters is brightened by.
+---@return number
+function ExposureManager:liftMax()
+    local cfg = Config.render.postFx.autoExposure
+    local t = Math.Clamp((self.groundMetered - cfg.groundLo) / (cfg.groundHi - cfg.groundLo), 0, 1)
+    -- (past the clamps by the margin the adapted level has)
+    return Math.Lerp(cfg.spaceEvMax, math.max(cfg.evMax, cfg.nightHi) + 1, t)
 end
 
 ---Meters how much of the view is white ground, for this frame's `update`: called while the G-buffer still holds the
@@ -165,8 +190,8 @@ end
 ---@param h number its height
 function ExposureManager:meterWhite(normalMat, w, h)
     local ground = self.ground
-    self.ground = false
-    if not ground or not self:isEnabled() then return end
+    self.ground, self.groundMetered = 0, ground
+    if ground == 0 or not self:isEnabled() then return end
     local t = self:targets(w, h)
     local pass = Renderer:beginPass(t.whiteDesc)
     local shader = Cache.Shader('fullscreen_ndc', 'filter/exposure_white')
@@ -191,7 +216,7 @@ end
 function ExposureManager:update(scene, depth, w, h, dt)
     if AB_FRAMES then self:abTick() end
     if not self:isEnabled() then
-        self.resetPending = true
+        self.resetPending, self.holdWanted = true, 0
         return self:neutralView(), self:neutralLocalView()
     end
     local lcfg = Config.render.postFx.autoExposure.localExposure
@@ -241,6 +266,11 @@ function ExposureManager:update(scene, depth, w, h, dt)
         pass:finish()
     end
 
+    -- (at once after a cut, as the exposure)
+    local follow = self.resetPending and 1 or math.min(math.max(dt or 0, 0) * HOLD_RATE, 1)
+    self.hold = self.hold + (self.holdWanted - self.hold) * follow
+    self.holdWanted = 0
+
     local prev, nextIndex = t.states[t.flip], 3 - t.flip
     do
         local pass = Renderer:beginPass(t.stateDesc[nextIndex])
@@ -257,7 +287,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.highlightShare, p.headroom = cfg.highlightShare, cfg.headroom
         p.darkAdaptation = cfg.darkAdaptation
         p.coverageLo, p.coverageHi = cfg.coverageLo, cfg.coverageHi
-        p.evMin, p.evMax = cfg.evMin, cfg.evMax
+        p.evMin, p.evMax = cfg.evMin, cfg.evMax * (1 - self.hold)
         p.compensation = self.compensation
         p.tauBright, p.tauDark = cfg.tauBright, cfg.tauDark
         p.nightLo, p.nightHi = cfg.nightLo, cfg.nightHi
@@ -268,6 +298,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.photopicLog2 = math.log(cfg.photopicLuminance) / math.log(2)
         p.dimLog2 = math.log(cfg.dimLuminance) / math.log(2)
         p.whiteLift, p.whiteHeadroom = cfg.whiteLift, cfg.whiteHeadroom
+        p.liftMax = self:liftMax()
         pass:drawFullscreen()
         pass:finish()
     end
@@ -293,7 +324,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
     end
     self.localWasOn = localOn
     t.flip = nextIndex
-    self.whiteMetered = false
+    self.whiteMetered, self.groundMetered = false, 0
     self.resetPending = false
 
     if LOG_EVERY then self:logState(t.states[nextIndex], dt) end

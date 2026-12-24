@@ -114,6 +114,10 @@ Config.render.postFx = {
         centreWeight   = 2.0,   -- a cell's extra weight at the middle of the view over one at its edge
         evMin          = -4.5,  -- the darkest exposure (a star's disc filling the view)
         evMax          = 5.0,   -- the brightest (a night side up close: dark, but there)
+        spaceEvMax     = 1.0,   -- the brightest in space: a dark rock up close is brightened this much and no more,
+                                -- so space looks alike near it and far from it..
+        groundLo       = 0.2,   -- ..up to a planet's disc of this radius in view (heights of the view), going to evMax
+        groundHi       = 0.6,   -- at this one: it fills the view
         tauBright      = 0.6,   -- seconds to adapt most of the way to a brighter view (1 - 1/e)..
         tauDark        = 4.0,   -- ..and to a darker one: the eye is slower to adapt to the dark
         -- The night look (the Purkinje shift): the rods' grey, tinted blue, over the dim parts of the scene

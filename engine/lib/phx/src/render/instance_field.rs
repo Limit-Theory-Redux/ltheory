@@ -3,10 +3,14 @@
 //! This is the per-frame work that used to be a serial Lua loop in
 //! `AsteroidBeltRenderer` (see `doc/engine/parallel-recording.md`, D1).
 //! The field is partitioned into angular chunks at generation time. Per
-//! frame each chunk is culled by its centroid (render distance, view cone),
-//! then each asteroid is LOD-selected by projected screen size (sub-pixel
+//! frame each chunk is culled by its bounding sphere (render distance, view
+//! cone), then each asteroid is LOD-selected by projected screen size (sub-pixel
 //! asteroids are dropped) and its index appended to a per-LOD list. The
 //! lists are drawn with `DrawInstancedIndices` (texture-fetch instancing).
+//!
+//! A chunk is far larger than the distance to a near rock, so its middle can be
+//! behind the camera while one of its rocks fills the view: only a chunk whose
+//! whole sphere is out of the cone is skipped.
 //!
 //! All distance and LOD comparisons are done in `f64`, over the same
 //! expressions in the same order as the Lua loop, so the LOD choices are
@@ -39,8 +43,8 @@ pub const LOD_COUNT: usize = 8;
 /// below the last one is sub-pixel and culled entirely.
 const LOD_PX_MIN_SQ: [f64; LOD_COUNT] = [1024.0, 256.0, 64.0, 16.0, 4.0, 1.0, 0.25, 0.0625];
 
-/// A view cone cutoff: chunks whose centroid is more than ~107 degrees
-/// behind the camera are skipped.
+/// A view cone cutoff: chunks that lie wholly more than ~107 degrees off the
+/// view direction are skipped.
 const CONE_COS_MIN: f64 = -0.3;
 
 /// Bit position of the fade code in a listed index (`setLodBlend`): codes 1..127
@@ -61,7 +65,7 @@ struct CullParams {
     fwd: [f64; 3],
     fwd_len_sq: f64,
     px_per_unit_sq: f64,
-    render_dist_sq: f64,
+    render_dist: f64,
     lod_count: usize,
     /// Squared-size factor of the LOD cross-fade band (1: none).
     lod_blend: f64,
@@ -86,11 +90,42 @@ struct FieldData {
     /// Asteroid indices (0-based), grouped by chunk.
     chunk_indices: Vec<u32>,
     chunk_centroids: Vec<[f32; 3]>,
+    /// How far each chunk's rocks reach from its centroid, their own size included.
+    chunk_radii: Vec<f64>,
 }
 
 impl FieldData {
     fn chunk_count(&self) -> usize {
         self.chunk_centroids.len()
+    }
+
+    /// Whether no rock of chunk `c` can be in view: its bounding sphere lies
+    /// wholly beyond the render distance or out of the view cone.
+    fn chunk_out_of_view(&self, c: usize, p: &CullParams) -> bool {
+        // Centroid relative to the eye (world coords = origin + centroid).
+        let cen = self.chunk_centroids[c];
+        let x = p.origin[0] + cen[0] as f64 - p.eye[0];
+        let y = p.origin[1] + cen[1] as f64 - p.eye[1];
+        let z = p.origin[2] + cen[2] as f64 - p.eye[2];
+        let dist_sq = x * x + y * y + z * z;
+        let radius = self.chunk_radii[c];
+        let reach = p.render_dist + radius;
+        if dist_sq > reach * reach {
+            return true;
+        }
+        // From inside the sphere its rocks may be in any direction.
+        if p.fwd_len_sq <= 1e-9 || dist_sq <= 1e-9 || dist_sq <= radius * radius {
+            return false;
+        }
+        // The sphere spans the angle `a` round its centre's direction, sin(a) = radius / dist. It is out
+        // when the centre is off the view by more than the cone's angle and `a` together, which is never
+        // once those reach 180 degrees. Everything times `dist`:
+        let cone_sin = (1.0 - CONE_COS_MIN * CONE_COS_MIN).sqrt();
+        if radius >= cone_sin * dist_sq.sqrt() {
+            return false;
+        }
+        let along = (x * p.fwd[0] + y * p.fwd[1] + z * p.fwd[2]) / p.fwd_len_sq.sqrt();
+        along < CONE_COS_MIN * (dist_sq - radius * radius).sqrt() - cone_sin * radius
     }
 
     /// Cull one chunk into `out`, stopping at `limit` survivors.
@@ -106,26 +141,8 @@ impl FieldData {
         out.lod.clear();
         let begin = self.chunk_offsets[c] as usize;
         let end = self.chunk_offsets[c + 1] as usize;
-        if begin == end || limit == 0 {
+        if begin == end || limit == 0 || self.chunk_out_of_view(c, p) {
             return;
-        }
-
-        // Centroid eye-distance (world coords = origin + centroid).
-        let cen = self.chunk_centroids[c];
-        let rcx = p.origin[0] + cen[0] as f64 - p.eye[0];
-        let rcy = p.origin[1] + cen[1] as f64 - p.eye[1];
-        let rcz = p.origin[2] + cen[2] as f64 - p.eye[2];
-        let c_dist_sq = rcx * rcx + rcy * rcy + rcz * rcz;
-        if c_dist_sq > p.render_dist_sq {
-            return;
-        }
-        if p.fwd_len_sq > 1e-9 && c_dist_sq > 1e-9 {
-            let inv_dist = 1.0 / c_dist_sq.sqrt();
-            let dot =
-                (rcx * p.fwd[0] + rcy * p.fwd[1] + rcz * p.fwd[2]) * inv_dist / p.fwd_len_sq.sqrt();
-            if dot < CONE_COS_MIN {
-                return;
-            }
         }
 
         for &i in &self.chunk_indices[begin..end] {
@@ -242,6 +259,18 @@ impl InstanceField {
                 .all(|&i| (i as usize) < n),
             "InstanceField: chunk index out of range"
         );
+        let chunk_radii = (0..chunks)
+            .map(|c| {
+                let cen = &chunk_centroids[c * 3..c * 3 + 3];
+                let rocks = chunk_offsets[c] as usize..chunk_offsets[c + 1] as usize;
+                chunk_indices[rocks].iter().fold(0.0, |reach: f64, &i| {
+                    let i = i as usize;
+                    let d = |k: usize| pos[i * 3 + k] as f64 - cen[k] as f64;
+                    let dist = (d(0) * d(0) + d(1) * d(1) + d(2) * d(2)).sqrt();
+                    reach.max(dist + scales[i] as f64)
+                })
+            })
+            .collect();
         Self {
             data: FieldData {
                 pos: pos[..n * 3]
@@ -255,6 +284,7 @@ impl InstanceField {
                     .chunks_exact(3)
                     .map(|v| [v[0], v[1], v[2]])
                     .collect(),
+                chunk_radii,
             },
             outs: (0..chunks).map(|_| ChunkOut::default()).collect(),
             spawned: vec![0; n],
@@ -292,7 +322,7 @@ impl InstanceField {
             fwd,
             fwd_len_sq: fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2],
             px_per_unit_sq,
-            render_dist_sq,
+            render_dist: render_dist_sq.sqrt(),
             lod_count: self.lod_count,
             lod_blend: self.lod_blend,
             blend_mask: self.blend_mask,
@@ -533,7 +563,7 @@ mod tests {
         (f, pos, scales)
     }
 
-    /// The Lua loop, written the plain way (chunk order = field order).
+    /// The cull written the plain way (chunk order = field order), the chunks' spheres and cone in angles.
     fn reference(
         f: &InstanceField,
         eye: [f64; 3],
@@ -558,14 +588,19 @@ mod tests {
                 origin[1] + ce[1] as f64 - eye[1],
                 origin[2] + ce[2] as f64 - eye[2],
             ];
-            let cd = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
-            if cd > dist_sq {
+            let cd = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+            let mut radius = 0.0f64;
+            for &i in &d.chunk_indices[b..e] {
+                let q = d.pos[i as usize];
+                let to = (0..3).map(|k| (q[k] as f64 - ce[k] as f64).powi(2));
+                radius = radius.max(to.sum::<f64>().sqrt() + d.scales[i as usize] as f64);
+            }
+            if cd - radius > dist_sq.sqrt() {
                 continue;
             }
-            if fl > 1e-9 && cd > 1e-9 {
-                let dot =
-                    (r[0] * fwd[0] + r[1] * fwd[1] + r[2] * fwd[2]) * (1.0 / cd.sqrt()) / fl.sqrt();
-                if dot < -0.3 {
+            if fl > 1e-9 && cd > radius {
+                let dot = (r[0] * fwd[0] + r[1] * fwd[1] + r[2] * fwd[2]) / (cd * fl.sqrt());
+                if dot.acos() - (radius / cd).asin() > (-0.3f64).acos() {
                     continue;
                 }
             }
@@ -639,6 +674,66 @@ mod tests {
                 assert_eq!(f.lod_order, order);
             }
         }
+    }
+
+    /// Rocks close to the camera and in front of it are drawn, wherever the middle of their chunk is.
+    #[test]
+    fn a_rock_in_front_is_drawn_with_its_chunks_middle_behind() {
+        let (mut f, pos, scales) = make_belt(5_000, 11);
+        let mut behind = 0;
+        for i in (0..pos.len()).step_by(50) {
+            for dir in 0..8 {
+                let a = (dir as f64 + 0.5) * std::f64::consts::TAU / 8.0;
+                let fwd = [-a.cos(), 0.0, -a.sin()];
+                let off = 2.6 * scales[i] as f64;
+                let p = pos[i].map(f64::from);
+                let eye = [p[0] - fwd[0] * off, p[1], p[2] - fwd[2] * off];
+                f.cull_field(eye, fwd, [0.0; 3], ppu(), 4.0e12, 1_000_000, &[]);
+                assert!(f.indices(0).contains(&(i as u32)), "rock {i} from {dir}");
+
+                let c = (0..CHUNKS)
+                    .find(|&c| {
+                        let (b, e) = (f.data.chunk_offsets[c], f.data.chunk_offsets[c + 1]);
+                        f.data.chunk_indices[b as usize..e as usize].contains(&(i as u32))
+                    })
+                    .unwrap();
+                let to = |k: usize| f.data.chunk_centroids[c][k] as f64 - eye[k];
+                let dist = (to(0).powi(2) + to(1).powi(2) + to(2).powi(2)).sqrt();
+                behind += (to(0) * fwd[0] + to(2) * fwd[2] < CONE_COS_MIN * dist) as u32;
+            }
+        }
+        assert!(
+            behind > 100,
+            "the test looks away from the middles: {behind}"
+        );
+    }
+
+    #[test]
+    fn a_chunk_is_skipped_only_when_all_of_it_is_out() {
+        // One chunk of two rocks at x = -10 and 10: its sphere is 11 across to each side.
+        let make = || {
+            let pos = [-10.0, 0.0, 0.0, 10.0, 0.0, 0.0];
+            InstanceField::new(&pos, &[1.0, 1.0], &[0, 2], &[0, 1], &[0.0; 3])
+        };
+        let mut f = make();
+        let mut drawn = |x: f64, fwd: f64, reach: f64| {
+            f.cull_field(
+                [x, 0.0, 0.0],
+                [fwd, 0.0, 0.0],
+                [0.0; 3],
+                1.0e9,
+                reach * reach,
+                9,
+                &[],
+            )
+        };
+        // Straight behind: skipped from outside the sphere, not from inside.
+        assert_eq!(drawn(12.0, 1.0, 1.0e3), 0);
+        assert_eq!(drawn(9.0, 1.0, 1.0e3), 2);
+        assert_eq!(drawn(12.0, -1.0, 1.0e3), 2);
+        // The render distance counts to its near side.
+        assert_eq!(drawn(50.0, -1.0, 40.0), 2);
+        assert_eq!(drawn(50.0, -1.0, 38.0), 0);
     }
 
     #[test]

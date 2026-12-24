@@ -177,6 +177,7 @@ local PAD_SEEDS = { 643, 7919, 47514 }
 function TurretLooksTest:checkPads()
     local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
     local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+    local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
     local HullMountDiscovery = require("Modules.Constructs.Managers.Generators.HullMountDiscovery")
     local TurretLoadoutGenerator = require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator")
     local Entity = require("Core.ECS.Entity")
@@ -197,8 +198,10 @@ function TurretLooksTest:checkPads()
                     name, padded, #hull.sockets)
                 self:check(generation.params.mountForm == TurretLooks:formOf(styleName),
                     "%s's pads are in its turrets' form (%s)", name, tostring(generation.params.mountForm))
-                local ok, mounts = pcall(HullMountDiscovery.discover, HullMountDiscovery, hull.mesh, seed, nil,
-                    { structuralSockets = hull.sockets, requireStructuralSockets = true })
+                -- Found as its armament finds them.
+                local options = ArmamentRecipes[kind](seed, { generation = generation }).mountDiscovery.options
+                options.structuralSockets = hull.sockets
+                local ok, mounts = pcall(HullMountDiscovery.discover, HullMountDiscovery, hull.mesh, seed, nil, options)
                 local onPads = 0
                 for _, mount in ipairs(ok and mounts or {}) do
                     if mount.padded then onPads = onPads + 1 end
@@ -247,22 +250,26 @@ function TurretLooksTest:checkCradles()
     for _, styleName in ipairs(PAD_STYLES) do
         local generation = HullStyleDefs.stationGenerationOf(HullStyleDefs.styles[styleName], "Outpost")
         if generation then
-            local hull = HullGenerators:generate(generation.id, 643, generation.params)
-            local rays = HullRays.of(hull.mesh)
-            -- Each flank socket's deck stands out from the hull under it by a cradle's height: the hull
-            -- (its pads too) met straight back from just over its deck, a cradle's height down.
+            -- Over some seeds: not every body has a flank to mount on.
             local flank, raised = 0, 0
-            for _, socket in ipairs(hull.sockets) do
-                local n, p, r = socket.surfaceNormal, socket.localPosition, socket.footprintRadius
-                if MountPads:onFlank({ n.x, n.y, n.z }, { 0, 0, 1 }) and socket.mountRole ~= Enums.Weapon.MountRole.Missile then
-                    flank = flank + 1
-                    -- Off the deck's middle (the turret's seat), out to the barbette's rim, then back.
-                    local f = MountPads:forwardOf({ n.x, n.y, n.z })
-                    local o = Vec3f(p.x + f[1] * r * 1.2 + n.x * r * 0.01, p.y + f[2] * r * 1.2 + n.y * r * 0.01,
-                        p.z + f[3] * r * 1.2 + n.z * r * 0.01)
-                    local reach = 2 * r
-                    local t = rays:castLocalRay(o, Vec3f(-n.x * reach, -n.y * reach, -n.z * reach), 1)
-                    if t < 0 or t * reach / r > CRADLE_OUT then raised = raised + 1 end
+            for seed = 643, 648 do
+                local hull = HullGenerators:generate(generation.id, seed, generation.params)
+                local rays = HullRays.of(hull.mesh)
+                -- Each flank socket's deck stands out from the hull under it by a cradle's height: the hull
+                -- (its pads too) met straight back from just over its deck, a cradle's height down.
+                for _, socket in ipairs(hull.sockets) do
+                    local n, p, r = socket.surfaceNormal, socket.localPosition, socket.footprintRadius
+                    if MountPads:onFlank({ n.x, n.y, n.z }, { 0, 0, 1 }) and socket.mountRole
+                        ~= Enums.Weapon.MountRole.Missile then
+                        flank = flank + 1
+                        -- Off the deck's middle (the turret's seat), out to the barbette's rim, then back.
+                        local f = MountPads:forwardOf({ n.x, n.y, n.z })
+                        local o = Vec3f(p.x + f[1] * r * 1.2 + n.x * r * 0.01, p.y + f[2] * r * 1.2 + n.y * r * 0.01,
+                            p.z + f[3] * r * 1.2 + n.z * r * 0.01)
+                        local reach = 2 * r
+                        local t = rays:castLocalRay(o, Vec3f(-n.x * reach, -n.y * reach, -n.z * reach), 1)
+                        if t < 0 or t * reach / r > CRADLE_OUT then raised = raised + 1 end
+                    end
                 end
             end
             self:check(flank > 0 and raised == flank, "%s Outpost's flank sockets stand on cradles (%d of %d)",
