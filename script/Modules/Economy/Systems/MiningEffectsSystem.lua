@@ -167,7 +167,10 @@ function MiningEffectsSystem:spawnChip(ship, mining, spot)
     entity:add(PhysicsComponents.Transform())
     entity:add(PhysicsComponents.RigidBody()):setRigidBody(rb)
     local mesh = AsteroidMeshPool:getFromSeed(seed):get(1e16)
-    entity:add(Rendering.Render({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
+    local render = Rendering.Render({ { mesh = mesh, material = Materials.Asteroid:instance() } })
+    -- It grows out of the spot: a fade on top would show it as loose dots.
+    render:appearAtOnce()
+    entity:add(render)
     self.chips[#self.chips + 1] = {
         entity = entity, rb = rb, velocity = Vec3f(dir.x * speed, dir.y * speed, dir.z * speed), life = 0, ship = ship,
         radius = radius,
