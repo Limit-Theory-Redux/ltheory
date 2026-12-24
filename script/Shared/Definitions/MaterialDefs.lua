@@ -63,8 +63,9 @@ MaterialType {
 
 ---@class Materials
 ---@field AsteroidScan MaterialType
--- The scan look over an `AsteroidProc` rock, drawn on its mesh (`RockScanLayer` writes it from the rock's own
--- material); as the rock, from both sides: some of its stones' faces are turned inward. Per draw: drawUser[0].x as the rock's, y how far the look has come over it, 0..1.
+-- The scan view over an `AsteroidProc` rock, drawn on its mesh (`RockScanLayer` writes it from the rock's own
+-- material); as the rock, from both sides: some of its stones' faces are turned inward. Per draw: drawUser[0].x how
+-- far it has come over the rock, 0..1.
 MaterialType {
     name     = "AsteroidScan",
     shader   = { "wvp", "material/asteroid_scan" },
@@ -74,9 +75,7 @@ MaterialType {
         texVeins = { sampler = Samplers.LinearClamp },
     },
     perDraw  = function(entity, user)
-        UserSettings = UserSettings or require("Shared.UserSettings")
-        user[0].x = UserSettings.asteroidGround()
-        user[0].y = RockScanLook.shownOn(entity)
+        user[0].x = RockScanLook.shownOn(entity)
     end,
 }
 

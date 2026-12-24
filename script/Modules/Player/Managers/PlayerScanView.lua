@@ -8,9 +8,9 @@ local PlayerMining = require("Modules.Player.Managers.PlayerMining")
 local PlayerProspecting = require("Modules.Player.Managers.PlayerProspecting")
 
 ---The player's scan view: its key turns it on and off. While it is on, the rock ahead of the ship within
----its laser's reach shows where its ore is (`RockScanLook`), once the player has scanned it: its ground
----dark, its veins glowing, brighter where the laser takes more (`MiningSystem:veinShare`). A rock that
----isn't scanned looks as always until it is.
+---its laser's reach shows where its ore is (`RockScanLook`), once the player has scanned it: a scanner's
+---projection over it, its veins showing through, brighter where the laser takes more
+---(`MiningSystem:veinShare`). A rock that isn't scanned looks as always until it is.
 ---@class PlayerScanView
 ---@field on boolean
 ---@field rock Entity|nil The rock that shows it
@@ -20,9 +20,6 @@ local PlayerProspecting = require("Modules.Player.Managers.PlayerProspecting")
 local PlayerScanView = Class("PlayerScanView", function(self)
     self:clear()
 end)
-
--- Seconds it takes to come over a rock, and to go.
-local FADE_S = 0.45
 
 ---Turns it off at once (the game ended).
 function PlayerScanView:clear()
@@ -65,8 +62,8 @@ function PlayerScanView:update(ship, dt)
         self.rock, self.strength = ahead, 0
     end
     if not self.rock then return end
-    local step = dt / FADE_S
-    self.strength = math.max(0, math.min(1, self.strength + (ahead and step or -step)))
+    local cfg = Config.render.rockScan
+    self.strength = math.max(0, math.min(1, self.strength + (ahead and dt / cfg.onS or -dt / cfg.offS)))
     if self.strength == 0 and not ahead then self.rock = nil end
     RockScanLook.show(self.rock, self.strength)
 end

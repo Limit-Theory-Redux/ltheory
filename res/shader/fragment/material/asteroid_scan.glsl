@@ -5,28 +5,25 @@
 #include fade
 
 #define scale (drawScale.x)
-#define ground (drawUser[0].x)    // how fine the ground is, by the Asteroid Detail setting
-#define strength (drawUser[0].y)  // how far the look has come over the rock, 0..1
+#define strength (drawUser[0].x)  // how far the scan view has come over the rock, 0..1
 
-// The scan look of a rock (RockScanLayer), drawn over the lit rock on its own mesh: it dims the rock's light, so
-// its form still reads, and adds the light of its ore. That is the very ore the rock shows (`asteroidSurface`) and
-// the veins behind it (`asVeinLight`), all as bright as what a laser takes for hitting the rock there. Drawn with
-// alpha blending (its light over how much it dims).
+/* The scan view of a rock (RockScanLayer): a scanner's projection laid over the lit rock, on its own mesh. The rock
+   goes dark under it and shows as light: bright where it is seen edge on, with thin slices through it, and its veins
+   as lines leading down into it (`asVeinLines`), as bright as what a laser takes for hitting the rock there.
+
+   It is switched on by a scan plane that sweeps up the rock as the player sees it, leaving the projection behind;
+   then the veins light up from the surface inward. Switched off, the same runs backward. While it is on, a
+   faint band goes through the slices now and then.
+
+   Drawn with alpha blending: its light over how much of the rock it hides. */
 #group 1
 layout(std140) uniform MaterialParams {
   vec4 surfA;       // the rock's own (material/asteroid_proc)
-  vec4 surfB;
-  vec4 surfC;
-  vec4 surfD;
-  vec4 surfE;
-  vec4 oreA;
-  vec4 oreB;
-  vec4 oreC;
-  vec4 oreD;
   vec4 veinXform;
-  vec4 own;
-  vec4 look;        // rgb the ore's light, w how much of the rock's own light is taken away
-  vec4 scan;        // x how many spots, y the cosine a laser takes its all within, z the light where it takes little
+  vec4 shell;       // rgb the scanner's colour, w how much of the rock's own light is taken away
+  vec4 vein;        // rgb the veins' light, w how much of it is left where a laser takes little
+  vec4 form;        // x the slices' light, y how many of them to the rock's radius, z the edge's light, w the body's
+  vec4 scan;        // x how many spots, y the cosine a laser takes its all within
   vec4 scanSpots[24];
 };
 uniform sampler3D texVeins;   // AsteroidProcMesh.bakeVeins
@@ -35,51 +32,54 @@ uniform sampler3D texNoise;   // GroundNoise
 #include asteroid_surface
 #include asteroid_scan
 
+const float kSweep = 0.6;     // the share of the switching on that the scan plane takes
+
 void main() {
   fadeOut();
-  vec3 px = dFdx(vertPos), py = dFdy(vertPos);
-  float metres = scale * surfD.w;
   vec3 n = normalize(vertNormal);
   vec3 view = normalize(transpose(mat3(mWorld)) * (eye - pos));
+  float seconds = shaderTime;
 
-  // It comes over the rock as a soft front, from the near side on
-  vec3 dir = normalize(vertPos + vec3(0.0, 1e-5, 0.0));
-  float front = 1.35 * strength - (0.5 - 0.5 * dot(dir, view));
-  float cover = smoothstep(0.0, 0.35, front);
-  if (cover <= 0.0) discard;
+  // The scan plane, up the rock as it is seen
+  vec3 up = vec3(mView[0][1], mView[1][1], mView[2][1]);
+  float height = dot(pos - mWorld[3].xyz, up) / scale;
+  float swept = 1.0 - min(strength / kSweep, 1.0);
+  float sweep = mix(1.5, -1.0, swept * swept);
+  float behind = sweep - height;
+  float cover = smoothstep(0.0, 0.1, behind);
+  float sweeping = smoothstep(0.0, 0.04, strength) * (1.0 - smoothstep(0.9 * kSweep, kSweep, strength));
+  float edge = sweeping * exp(-abs(behind) * 45.0);
+  float after = sweeping * exp(-max(behind, 0.0) * 5.0) * step(0.0, behind);
+  if (cover <= 0.0 && edge < 0.004) discard;
 
-  AsOre ore = AsOre(oreA, oreB, oreC, oreD, veinXform);
-  vec4 sA = vec4(ground, surfA.yzw);
-  vec4 sB = surfB;
-  if (own.y > 0.5) asOwn(sA, sB, own.x, 0.12);
-  float away = length(eye - pos) / scale;
-  float ao = uv.x;
-  AsSurface s = asteroidSurface(vertPos, n, px, py, view, away, metres, ao, sA, sB, surfC, surfD, surfE, ore,
-                                asStoneCell(metres), 7);
+  // The body: thin light face on, a bright rim
+  float faceOn = abs(dot(n, view));
+  float rim = pow(1.0 - faceOn, 3.0);
+  float light = form.w * (0.35 + 0.65 * (1.0 - faceOn)) + form.z * rim;
 
-  float foot = max(max(length(px), length(py)), 1e-7);
-  uint salt = uint(max(sA.y, 0.0) * 64.0) * 16u + 40u;
-  float deep = asVeinLight(vertPos, n, view, veinXform, max(0.009, 1.5 * foot), salt);
-  // The ground it shines through keeps its relief: bright stone lets more through, hollows less, and stones
-  // lying on it show by their sides
-  float tone = clamp(lum(s.albedo) / max(lum(surfB.rgb) * surfB.w, 1e-3), 0.45, 1.6);
-  float facing = clamp(dot(s.n, view), 0.0, 1.0);
-  float relief = mix(0.25, 1.0, facing * facing) * mix(0.45, 1.0, ao);
-  deep *= tone * relief;
-  // The ore in the ground: brightest in the seams, the specks strewn beside them fainter the farther off, each
-  // with the grain it is seen with
-  float off = asVeinOff(vertPos, veinXform);
-  float near = mix(0.22, 1.0, exp(-off * off / (0.022 * 0.022)));
-  float grain = clamp(1.3 * lum(s.albedo) / max(lum(oreA.rgb), 1e-3), 0.3, 1.25);
-  float shows = 0.8 * s.ore * near * grain * relief;
+  // Slices through it, every fifth heavier; a band going up them slowly
+  float slice = vertPos.y * form.y;
+  float lines = 0.55 * scanLines(slice, 1.1) + scanLines(slice * 0.2, 1.7);
+  float round_ = fract(seconds / 6.0) * 4.4 - 2.2;
+  float band = exp(-pow2((vertPos.y - round_) / 0.16));
+  light += form.x * lines * (0.45 + 0.55 * (1.0 - faceOn)) * (1.0 + 0.8 * band + 2.0 * after);
+  light += 0.05 * band * form.w;
 
-  float share = asScanShare(dir, scanSpots, int(scan.x), scan.y);
-  float gain = mix(scan.z, 1.0, share * share);
-  // The front itself, a breath of light in the ore it passes
-  gain *= 1.0 + 2.4 * cover * (1.0 - cover);
-  // Light from further in comes through the stone deeper in colour
-  vec3 light = (look.rgb * look.rgb * (0.42 * deep) + look.rgb * shows) * gain;
+  // The veins, lit up once the plane has passed: from the ground inward, for a moment brighter than they stay
+  float lit = clamp((strength - 0.5) / 0.5, 0.0, 1.0);
+  vec3 ore = vec3(0.0);
+  if (lit > 0.0) {
+    uint salt = uint(max(surfA.y, 0.0) * 64.0) * 16u + 40u;
+    float thick = max(ubo_viewport.w / 720.0, 1.0);
+    vec2 veins = asVeinLines(vertPos, n, -view, veinXform, 1.1 * thick, 1.2 * lit, salt);
+    vec3 dir = normalize(vertPos + vec3(0.0, 1e-5, 0.0));
+    float share = asScanShare(dir, scanSpots, int(scan.x), scan.y);
+    float gain = mix(vein.w, 1.0, share * share) * (1.0 + 1.2 * lit * (1.0 - lit));
+    // The ground a laser does well on is tinted a little too, so it is found from farther off
+    ore = vein.rgb * ((min(veins.x, 1.4) + 0.16 * veins.y) * gain + 0.045 * share * share * smoothstep(0.0, 0.5, lit));
+  }
 
-  float hide = look.w * cover;
-  outColor = vec4(light * cover / max(hide, 1e-3), hide);
+  float hide = shell.w * cover;
+  vec3 c = shell.rgb * (light * cover + 1.1 * edge) + ore * cover;
+  outColor = vec4(c / max(hide, 1e-3), hide);
 }

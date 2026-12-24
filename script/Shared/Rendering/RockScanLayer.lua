@@ -1,5 +1,5 @@
----The scan look of a rock as a layer over it: the rock's mesh drawn once more, over the lit rock, with the material
----that dims it and lights its ore (`Materials.AsteroidScan`). Off a rock it costs nothing.
+---The scan view of a rock as a layer over it: the rock's mesh drawn once more, over the lit rock, with the material
+---of a scanner's projection (`Materials.AsteroidScan`). Off a rock it costs nothing.
 ---@class RockScanLayer
 local RockScanLayer = {}
 
@@ -7,34 +7,14 @@ local Materials = require("Shared.Registries.Materials")
 
 -- The shader's `scanSpots`.
 local MOST_SPOTS = 24
--- The least green for its red the ore's light has: gold.
-local MOST_RED = 0.78
--- What the layer takes over from the rock's material: where its ground and its ore are.
-local OF_THE_ROCK = { "surfA", "surfB", "surfC", "surfD", "surfE", "oreA", "oreB", "oreC", "oreD", "veinXform", "own" }
+-- What the layer takes over from the rock's material: its seed, and where its veins are.
+local OF_THE_ROCK = { "surfA", "veinXform" }
 
 ---@type table<Material, Material> A rock's layer, by the rock's material
 local layers = setmetatable({}, { __mode = "k" })
 
 ---@type { render: RenderComponent, plain: MeshWithMaterial[], covered: MeshWithMaterial[] }|nil
 local worn
-
----The colour ore of a rock glows in: its own, even in brightness whatever the ore, drawn toward the config's.
----Never red, which tells heat: a rusty ore turns to gold.
----@param ore Vec4f The ore's colour (`oreA` of its material)
----@param stain Vec4f Its stain (`oreC`)
----@return number r
----@return number g
----@return number b
-local function lightOf(ore, stain)
-    local cfg = Config.render.rockScan
-    local r, g, b = ore.x + stain.x, ore.y + stain.y, ore.z + stain.z
-    g = math.max(g, r * MOST_RED)
-    local even = 1 / math.max(0.2126 * r + 0.7152 * g + 0.0722 * b, 1e-3)
-    local light, own = cfg.light, cfg.ownColour
-    return cfg.brightness * (light[1] + (r * even - light[1]) * own),
-        cfg.brightness * (light[2] + (g * even - light[2]) * own),
-        cfg.brightness * (light[3] + (b * even - light[3]) * own)
-end
 
 ---Makes the layer of a rock ready, from its material and the places its deposit is worked from.
 ---A spot's fourth value (`scanSpots.w`) is free: 0 in every spot.
@@ -51,9 +31,13 @@ function RockScanLayer.write(material, spots)
         to.scanSpots[at], to.scanSpots[at + 1], to.scanSpots[at + 2] = spot.x, spot.y, spot.z
     end
     local cfg = Config.render.rockScan
-    to.look.x, to.look.y, to.look.z = lightOf(from.oreA, from.oreC)
-    to.look.w = cfg.dim
-    to.scan.x, to.scan.y, to.scan.z = n, Config.game.mining.veinCos, cfg.least
+    local colour = cfg.colour
+    to.shell.x, to.shell.y, to.shell.z, to.shell.w = colour[1], colour[2], colour[3], cfg.hides
+    -- The veins in the same colour, only paler
+    local function pale(c) return cfg.veinLight * (c + (1 - c) * cfg.veinPale) end
+    to.vein.x, to.vein.y, to.vein.z, to.vein.w = pale(colour[1]), pale(colour[2]), pale(colour[3]), cfg.least
+    to.form.x, to.form.y, to.form.z, to.form.w = cfg.slices, cfg.slicesPerRadius, cfg.rim, cfg.body
+    to.scan.x, to.scan.y = n, Config.game.mining.veinCos
     for _, name in ipairs({ "texNoise", "texVeins" }) do
         layer:setTexture(name, material.textures[name], nil, false)
     end
