@@ -28,17 +28,32 @@ local SettingsHudElements = require("UI.HmGui.Views.MainMenu.SettingsHudElements
 -- Interface. Only settings the game acts on are shown. Positions are design
 -- pixels inside the panel.
 
--- Supersampling choices (Off, 2x, 4x) as `GameState.render.superSampleRate`
--- values (the renderer reads it every frame, user.ini keeps it).
-local superSampleRates = { 1, 2, 4 }
-local superSampleNames = { "Off", "2x", "4x" }
+-- The render resolution's choices as `GameState.render.superSampleRate` values
+-- (the renderer reads it every frame, user.ini keeps it): the scene's size over the
+-- screen's on each axis.
+local superSampleRates = { 0.5, 0.59, 0.67, 0.77, 0.85, 1, 2, 4 }
+local superSampleLabels = { "50%", "59%", "67%", "77%", "85%", "100%", "2x", "4x" }
+
+-- The choices' names, each with the size it draws at in the window as it is now.
+local superSampleNames, namedFor = {}, nil
+local function getSuperSampleNames()
+    local win = Window:size()
+    local key = win.x .. "x" .. win.y
+    if namedFor == key then return superSampleNames end
+    namedFor = key
+    for i, rate in ipairs(superSampleRates) do
+        superSampleNames[i] = string.format("%s (%d x %d)", superSampleLabels[i],
+            math.floor(win.x * rate + 0.5), math.floor(win.y * rate + 0.5))
+    end
+    return superSampleNames
+end
 
 local function getSuperSampleStep()
     local rate = GameState.render.superSampleRate
     for step, stepRate in ipairs(superSampleRates) do
-        if stepRate == rate then return step end
+        if math.abs(stepRate - rate) < 0.005 then return step end
     end
-    return 1
+    return 6 -- 100%
 end
 
 -- Settings apply as they change. `savedSettings` (and `savedHud`, the HUD
@@ -410,11 +425,13 @@ local graphicsTab = flatten {
             UserSettings.applyTextureQuality()
         end
     }),
-    dropdownRow(972, 156, 260, "Supersampling", {
+    dropdownRow(972, 156, 260, "Render Resolution", {
         toolTip =
-        "Renders the scene at 2x or 4x the screen resolution, for smoother edges.\n"
-            .. "Costs frame rate. 4x only fits screens up to 2048 pixels wide; larger screens use 2x.",
-        selections = superSampleNames,
+        "The resolution the scene is drawn at, on each side, against the screen's.\n"
+            .. "Below 100% runs faster and is scaled up; text and menus stay sharp.\n"
+            .. "2x and 4x smooth edges and cost frame rate. 4x fits screens up to 2048 pixels wide.",
+        selections = getSuperSampleNames,
+        size = 22, -- so its longest name fits the field
         getIndex = getSuperSampleStep,
         setIndex = function(step) GameState.render.superSampleRate = superSampleRates[step] end
     }),
