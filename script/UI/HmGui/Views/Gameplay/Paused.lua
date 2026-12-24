@@ -10,7 +10,7 @@ local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 -- NOTE: Escape handling is owned by LimitTheoryRedux:onInput (single
 -- toggle point); the Paused view only provides the menu's actions. Pausing
 -- and the cursor are owned by LimitTheoryRedux too (open/closePauseMenu), so
--- switching to the Controls view and back doesn't unpause the game.
+-- switching to the Settings view and back doesn't unpause the game.
 
 function Paused:onInput() end
 
@@ -31,7 +31,6 @@ local items = {
         end
     },
     { title = "Load Game", callback = function() LimitTheoryRedux:openSaves() end },
-    { title = "Controls",  callback = function() LimitTheoryRedux:openControls() end },
     { title = "Settings",  callback = function() LimitTheoryRedux:openSettings() end },
     { title = "Debug",     callback = function() LimitTheoryRedux:openDebug() end, dev = true },
     { title = "Main Menu", callback = function() LimitTheoryRedux:returnToMainMenu() end },
