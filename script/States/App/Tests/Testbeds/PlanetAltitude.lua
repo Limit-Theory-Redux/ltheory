@@ -66,6 +66,7 @@ local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
 local PlanetHeight            = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetTerrain           = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetDrainage          = require("Modules.CelestialObjects.PlanetDrainage")
+local TreeImages              = require("Modules.CelestialObjects.TreeImages")
 local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local Climate                 = require("Modules.CelestialObjects.Climate")
 local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
@@ -794,10 +795,11 @@ function PlanetAltitudeTestbed:onPostRender(data)
     if not self.tourDir then return end
     self.tourFrame = self.tourFrame + 1
     -- Once the terrain has every tile it wants (and its morphs have settled), its grass made and its climate map
-    -- come, or after a while regardless.
+    -- and the trees' pictures come, or after a while regardless.
     local terrain = PlanetTerrainSystem:terrainOf(self.planet)
     local settled = not PlanetClimate.busy()
         and (not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0 and terrain.stats.grass == 0))
+        and (not terrain or not terrain.trees.wanted or TreeImages.ready())
     if self.tourFrame < TOUR_FRAMES or (not settled and self.tourFrame < TOUR_MAX_FRAMES) then return end
     -- Settled: held still a while, the frames' time measured (the terrain's steady cost), then captured.
     if not self.holdStamp then

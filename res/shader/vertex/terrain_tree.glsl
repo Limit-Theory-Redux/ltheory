@@ -53,6 +53,7 @@ void main() {
   treeEast = vec3(1.0, 0.0, 0.0);
   treeSelf = vec4(1.0, 0.0, 0.0, 1.0);
   treeView = vec2(0.0);
+  float ahead = 0.0;  // how much nearer than its quad a picture stands in the depth buffer
   vec2 cell = floor(vertex_uv + 0.5);
   ivec2 texel = ivec2(drawUser[0].xy + 0.5) + ivec2(cell);
   vec4 t = texelFetch(rockAtlas, texel, 0);
@@ -67,6 +68,8 @@ void main() {
     float pixelM = max(distM * drawUser[1].w, 1e-6);
     float shown = smoothstep(1.5, 4.0, height / pixelM) * (1.0 - smoothstep(drawUser[2].x, drawUser[2].y, distM));
     TreeKind tree = treeUnpack(t.w);
+    // A shrub right at the eye would hide all else.
+    if (treeShrub(tree.kind)) shown *= smoothstep(1.5, 3.5, distM);
     vec3 own = treeHash(vec3(texel % ivec2(kRockTile), drawUser[0].w));
     vec3 e = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     float turn = 6.2831853 * own.z;
@@ -113,7 +116,11 @@ void main() {
       vertPos = own * 40.0;
       uv = vec2(distM, 0.0);
       gl_Position = mProj * (mView * vec4(pos, 1.0));
+      // The quad faces the eye and passes under the ground seen from above: as near as the tree's near side.
+      if (count == 1) ahead = min(0.5 * height * unit, 0.3 * gl_Position.w);
     }
   }
   VS_END
+  if (ahead > 0.0) gl_Position.z = logDepth(gl_Position - vec4(0.0, 0.0, 0.0, ahead)).z * gl_Position.w
+                                 / max(gl_Position.w - ahead, 1e-9);
 }

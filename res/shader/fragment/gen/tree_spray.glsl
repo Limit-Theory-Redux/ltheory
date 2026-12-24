@@ -2,7 +2,7 @@
 
 // A spray of leaves, the picture a tree's leaves are drawn with (include/tree_images): a twig up the middle from the
 // lower edge, side twigs off it, leaves along them. Each picture's leaves by their kind: broad ones, small leaflets,
-// a conifer's needles, a fern's frond. The second four are the same as whole boughs: more twigs, smaller leaves.
+// a conifer's needles, a fern's frond. The second four are the same as whole boughs: ten sprays each.
 
 layout(location = 0) out vec4 outLook;
 layout(location = 1) out vec4 outForm;
@@ -106,6 +106,29 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
   }
 }
 
+// A bough: sprays off one stem, smaller toward its tip, the later over the earlier.
+void boughAt(vec2 p, int kind, out vec4 look, out vec3 tilt) {
+  look = vec4(0.0);
+  tilt = vec3(0.0, 0.0, 1.0);
+  if (onTwig(p, vec2(0.0), vec2(0.03, 0.8), 0.009)) look = vec4(0.5, 0.0, 1.0, 1.0);
+  for (int k = 0; k < 10; ++k) {
+    float fk = float(k), hand = k == 9 ? 0.0 : (k % 2 == 0 ? 1.0 : -1.0);
+    float turn = hand * (1.25 - 0.085 * fk) + 0.5 * (chanceOf(fk, 11.0) - 0.5);
+    float size = (0.47 - 0.012 * fk) * (0.8 + 0.4 * chanceOf(fk, 12.0));
+    vec2 d = p - vec2(0.0, 0.02 + 0.062 * fk), axis = vec2(sin(turn), cos(turn));
+    vec2 q = vec2(dot(d, vec2(axis.y, -axis.x)), dot(d, axis)) / size;
+    if (abs(q.x) > 0.5 || q.y < 0.0 || q.y > 1.0) continue;
+    vec4 own;
+    vec3 leans;
+    sprayAt(q, kind, 1.0, own, leans);
+    if (own.w <= 0.0) continue;
+    look = vec4(own.x * (0.75 + 0.5 * chanceOf(fk, 13.0)), own.yzw);
+    // Its leaves lean by the spray's own way out.
+    tilt = vec3(axis.y * leans.x + axis.x * leans.y, axis.y * leans.y - axis.x * leans.x, leans.z)
+         + 0.5 * vec3(axis.x, axis.y - 0.6, 0.0);
+  }
+}
+
 void main() {
   vec4 look = vec4(0.0);
   vec3 form = vec3(0.0);
@@ -115,7 +138,8 @@ void main() {
       vec4 s;
       vec3 tilt;
       int which = int(place.w + 0.5);
-      sprayAt(vec2(p.x - 0.5, p.y), which % 4, which > 3 ? 0.62 : 1.0, s, tilt);
+      if (which < 4 || which == 7) sprayAt(vec2(p.x - 0.5, p.y), which % 4, 1.0, s, tilt);
+      else boughAt(vec2(p.x - 0.5, p.y), which % 4, s, tilt);
       look += vec4(s.xyz * s.w, s.w);
       form += (0.5 + 0.5 * normalize(tilt)) * s.w;
     }

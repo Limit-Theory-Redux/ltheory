@@ -25,6 +25,16 @@ vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, 
   litter = mix(litter, vec3(0.13, 0.075, 0.032) * (1.0 + 0.3 * broad + 0.9 * fine), 0.7 * w.autumn * (1.0 - w.conifer));
   float moss = 0.6 * smoothstep(0.1, 0.5, broad) * (0.3 + 0.7 * w.conifer);
   litter = mix(litter, plant * vec3(0.4, 0.36, 0.35), moss);
+#ifdef PLANET_GROUND_MARKS
+  // The leaves themselves, some palm-wide.
+  float near = detailFade(foot, radiusM / 0.08);
+  if (near > 0.0) {
+    vec3 own;
+    vec4 c = groundCell(p, 0.08, radiusM, foot, vec3(0.0), 1744u, own);
+    vec3 leaf = mix(vec3(0.5, 0.48, 0.45), vec3(1.75, 1.6, 1.35), own.x * own.x);
+    litter *= mix(vec3(1.0), leaf * smoothstep(-0.02, 0.12, c.x) * 1.15, near * (1.0 - 0.6 * w.conifer));
+  }
+#endif
   return mix(ground, litter, 0.92 * smoothstep(0.15, 0.6, w.trees));
 }
 
@@ -39,6 +49,14 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
   if (trees + shrubs <= 0.0) return ground;
   uint salt = uint(seed * 65535.0) + 1700u;
   float footM = foot * radiusM;
+  // Both stand in the clumps gen/terrain_trees has.
+  float clumps = detailFade(foot, radiusM / 70.0);
+  if (clumps > 0.0) {
+    float shrubby = smoothstep(-0.4, 0.4, groundNoiseValue(p, 70.0, radiusM, foot, salt + 908u));
+    float treed = smoothstep(-0.35, 0.35, groundNoiseValue(p, 70.0, radiusM, foot, salt + 907u));
+    shrubs *= mix(1.0, mix(0.3, 1.7, shrubby), clumps);
+    trees *= mix(1.0, mix(0.25, 1.75, treed), clumps * (1.0 - smoothstep(0.35, 0.7, w.trees)));
+  }
   float high = max(dot(n, toStar), 0.0), look = max(dot(n, toEye), 0.05);
   // Stands of their own age and kind.
   float stand = groundNoiseValue(p, 420.0, radiusM, foot, salt)
@@ -54,8 +72,25 @@ vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye,
   vec3 seen = ground;
   if (shrubs > 0.0) {
     float share = woodsShade(shrubs, 1.0, 1.4, look);
-    seen = mix(seen * (1.0 - 0.6 * woodsShade(shrubs, 1.0, 1.4, high)), bush * kCrownDeep, share);
+    vec3 under = seen;
+    seen = mix(under * (1.0 - 0.6 * woodsShade(shrubs, 1.0, 1.4, high)), bush * kCrownDeep, share);
     cover = share;
+#ifdef PLANET_GROUND_MARKS
+    float mixed = smoothstep(0.3, 0.8, footM / 1.6);
+    if (mixed < 1.0) {
+      vec3 own;
+      vec4 c = groundCell(p, 2.2, radiusM, foot, vec3(0.0), salt + 9u, own);
+      // The bush at the cell's middle, and its shade on the side away from the star.
+      vec3 out0 = c.yzw - n * dot(c.yzw, n);
+      vec3 away = normalize(toStar - n * high + vec3(1e-5));
+      float wide = mix(0.24, 0.42, own.y), soft = 0.05 + 0.5 * footM / 2.2;
+      float stands = own.x < min(1.8 * shrubs, 1.0) ? 1.0 : 0.0;
+      float dome = stands * (1.0 - smoothstep(wide - soft, wide + soft, length(out0)));
+      float dark = stands * (1.0 - smoothstep(wide - soft, wide + soft, length(out0 + 0.7 * wide * away)));
+      seen = mix(mix(under * (1.0 - 0.65 * dark), bush * mix(0.7, 1.15, own.z), dome), seen, mixed);
+      cover = mix(dome, cover, mixed);
+    }
+#endif
   }
   if (trees > 0.0) {
     float broad = w.crown;

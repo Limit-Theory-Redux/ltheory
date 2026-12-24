@@ -56,7 +56,8 @@ bool treeQuad(int kind, int k, int count, vec2 corner, vec3 toEye, out TreeQuad 
   }
   vec4 f = texelFetch(treeShapes, at + ivec2(2, 0), 0);
   float wider = sqrt(max(ball.z / float(max(sprays, 1)), 1.0));
-  float size = a.w * wider;
+  // One seen along its edge would show as a splinter.
+  float size = a.w * wider * smoothstep(0.05, 0.32, abs(dot(f.xyz, toEye)));
   // A larger one shows a bough: as many more leaves, not larger ones.
   q.leaf = b.w + (wider > 1.2 ? 4.0 : 0.0);
   q.face = f.xyz;

@@ -3,6 +3,7 @@
    - Near by a tree's branches and its sprays of leaves, cut out by their pictures; farther off the tree's own picture:
      the three views nearest to the eye's (include/tree_images), each moved by the depth it holds so its boughs lie
      where they do, and blended.
+   - Depth is the vertex stage's: leaves behind others are passed over before they are lit.
    - Light: a leaf turns it as it faces, and lets some through from behind; over a texel of many leaves, as their mean
      does. The crown shades itself: as deep as a point lies behind what the star's own view of the tree shows (Beer's
      law through its leaves), and each spray sees as much of the sky as the others leave it. In a closed wood the crowns
@@ -159,6 +160,8 @@ void main() {
   // A fern turns to bracken.
   if (tree.kind == kTreeFern) leaf = mix(leaf, vec3(0.085, 0.05, 0.024), 0.8 * smoothstep(0.0, 0.5, tree.shed));
   leaf *= 0.45 + 1.1 * tone;
+  // Dry leaves let less through.
+  float dried = (1.0 - cone) * smoothstep(0.0, 0.5, tree.shed);
   vec3 albedo = mix(bark, leaf, leafy);
 
   mat3 toLocal = transpose(mat3(mWorldIT));
@@ -209,9 +212,10 @@ void main() {
   float lit = mix(0.25, max(facingL, 0.0), spread);
   // Through a leaf comes about half of what it sends back, a yellower green, toward the eye before it most.
   float through = leafy * (1.0 - bare) * mix(0.25, max(-facingL, 0.0), spread)
-                * (0.45 + 0.5 * pow(saturate(dot(V, L)), 3.0));
+                * (1.0 - 0.6 * dried) * (0.45 + 0.5 * pow(saturate(dot(V, L)), 3.0));
+  vec3 throughLeaf = mix(vec3(0.95, 1.0, 0.45), vec3(1.0, 0.8, 0.35), dried);
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
-  vec3 color = albedo * (beam * (among * self * (lit + through * vec3(0.95, 1.0, 0.45)))
+  vec3 color = albedo * (beam * (among * self * (lit + through * throughLeaf))
                          + skyLit * ((0.55 + 0.45 * facing) * open)
                          + 0.12 * levelLit * (0.5 - 0.5 * facing) * open);
   color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * 0.4 * open;
@@ -227,9 +231,8 @@ void main() {
   color = throughHaze(color, w, normalize(toLocal * V), distM, eyeP, radiusM, normalize(toLocal * L),
                       kExposure * (ubo_starLight.xyz / 1.5), beamT, dryColor);
 
-  // As deep as the picture's bough lies there, not the quad.
+  // As far as the picture's bough lies there, not the quad.
   float nearer = 1.0 + moved * ball * height * drawScale.x / (radiusM * max(length(pos - eye), 1e-9));
-  gl_FragDepth = log2(1.0 + (flogz - 1.0) * nearer) * (0.5 * Fcoef);
 
   setAlbedo(color);
   setAlpha(1.0);

@@ -9,7 +9,7 @@ local ScaleConfig      = require("Config.Gen.UniverseScaleConfig")
 local TIERS = TerrainObjects.tiers {
     { up = 2, across = 4, cells = 48, shrubs = 1, far = 150, finer = { { 12, 150 }, { 40, 50 } } },
     { up = 4, across = 16, cells = 64, border = 8, shrubs = 0, far = 900,
-        finer = { { 25, 1400 }, { 60, 700 }, { 110, 260 } } },
+        finer = { { 22, 1400 }, { 50, 600 }, { 110, 220 } } },
 }
 
 -- The most quads a mesh is made of, but for its trees drawn as pictures: a coarse patch near the eye is about to be

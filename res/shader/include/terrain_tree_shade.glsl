@@ -46,6 +46,7 @@ float treeShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, floa
   int steps = int(clamp(reach, 2.0, 7.0));
   // What stands farther off than is looked for shades it on the whole.
   float left = mix(mean, 1.0, min(float(steps) / reach, 1.0));
+  vec3 sideX = normalize(r.alongX), sideY = normalize(r.alongY);
   for (int i = 0; i < steps; ++i) {
     vec2 p = here + ahead * float(i);
     ivec2 cell = ivec2(floor(p));
@@ -59,6 +60,16 @@ float treeShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, floa
       vec3 crown = treeCrown(kind.kind, tree.z);
       vec2 off = (vec2(c) + tree.xy - here) / perCell;
       vec3 d = off.x * r.alongX + off.y * r.alongY;
+      // Its trunk, up to the crown.
+      vec3 level = toStar - r.up * r.high;
+      float flat0 = max(length(level), 1e-3);
+      level /= flat0;
+      float away = dot(d, level), beside = length(d - level * away - r.up * dot(d, r.up)), thick = 0.014 * tree.z;
+      if (away > 0.0) {
+        float edge = thick + 0.006 * away + 0.5 * footM;
+        float under = 1.0 - smoothstep(0.75, 1.0, away * r.high / flat0 / max(crown.z, 0.1));
+        left *= 1.0 - 0.85 * under * (thick / edge) * (1.0 - smoothstep(0.6 * edge, 1.4 * edge, beside));
+      }
       d += r.up * (crown.z - dot(d, r.rise));
       // The crown rounded: heights drawn in until it is a ball.
       float squeeze = crown.x / crown.y - 1.0;
@@ -68,7 +79,13 @@ float treeShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, floa
       if (along <= 0.0) continue;
       float radius = (treeNeedles(kind.kind) ? 0.8 : 0.95) * crown.x;
       float blur = 0.25 * radius + 0.006 * along + 0.5 * footM;
-      float dark = 1.0 - smoothstep(radius - blur, radius + blur, length(d - along * L));
+      vec3 e = d - along * L;
+      // Ragged at its edge, and light falls between its boughs.
+      vec2 q = vec2(dot(e, sideX), dot(e, sideY)) / crown.x + tree.xy * 7.0;
+      float gaps = sin(6.1 * q.x + 2.3 * sin(4.7 * q.y)) * sin(6.7 * q.y + 2.1 * sin(5.3 * q.x));
+      float sharp = saturate(1.0 - 2.0 * footM / crown.x) * saturate(1.6 - 0.02 * along);
+      float dark = 1.0 - smoothstep(radius - blur, radius + blur, length(e) + 0.16 * radius * gaps * sharp);
+      dark *= 1.0 - 0.45 * sharp * smoothstep(0.35, 0.9, gaps);
       left *= 1.0 - dark * (treeNeedles(kind.kind) ? 0.85 : 0.85 - 0.45 * smoothstep(0.5, 1.0, kind.shed));
     }
   }

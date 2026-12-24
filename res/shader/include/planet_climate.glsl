@@ -40,7 +40,7 @@ float plantCover(PlanetClimate c, float jitter) {
     bio += clamp(t - kMelt, 0.0, 30.0);
   }
   float evaporation = 58.93 * bio / 6.0;
-  float wet = smoothstep(0.12, 0.9, c.rain / max(evaporation, 1.0) * (1.0 + 0.3 * jitter));
+  float wet = smoothstep(0.1, 0.65, c.rain / max(evaporation, 1.0) * (1.0 + 0.3 * jitter));
   float warm = smoothstep(kMelt, kMelt + 10.0, c.warmest + 2.0 * jitter);
   return wet * mix(0.25, 1.0, warm) * smoothstep(kMelt - 2.0, kMelt + 2.0, c.warmest);
 }
