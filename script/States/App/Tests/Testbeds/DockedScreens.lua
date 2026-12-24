@@ -12,12 +12,15 @@
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
 -- counts the yard's hulls, asks before a Buy and works a design out again for another player. An
 -- operation whose step names the hauler assigns it while it runs, the ledger books the ships bought, the
--- finances add up the net worth, book the period and keep the moves, the price history samples the
--- markets and a course plotted while docked is kept; the Cargo hold's sale sells part of a stack (the
--- hold, the credits and the ledger follow); the operation's project report books its escrow as funds,
--- and a harbour fee its ship paid, a contractor its step paid and a hit on its ship as its own; an
--- Escort task fails when the ship is lost, and an emptied operations library isn't seeded again. With
--- LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the reactor's card).
+-- finances add up the net worth, book the period and keep the moves, and the price history samples the
+-- markets; the Global market is drawn with a course plotted to where a good in the hold sells best, one
+-- course takes the place of another, plotting it again clears it, none is plotted to a station that turns
+-- the player away, and undocking at the end flies it; the Cargo hold's sale sells part of a stack
+-- (the hold, the credits and the ledger follow); the operation's project report books its escrow as
+-- funds, and a harbour fee its ship paid, a contractor its step paid and a hit on its ship as its
+-- own; an Escort task fails when the ship is lost, and an emptied operations library isn't seeded
+-- again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the
+-- reactor's card).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -25,6 +28,7 @@
 
 local Registry            = require('Core.ECS.Registry')
 local PhysicsComponents   = require('Modules.Physics.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
 local Scenarios           = require('Config.Scenarios')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
 local Economy             = require('Modules.Economy.Components')
@@ -54,10 +58,12 @@ local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
 local ShipOverviewHold    = require('UI.HmGui.Views.Gameplay.Docked.ShipOverviewHold')
 local Finances            = require('UI.HmGui.Views.Gameplay.Docked.Finances')
 local Fleets              = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
+local GlobalMarket        = require('UI.HmGui.Views.Gameplay.Docked.GlobalMarket')
 local Shipyard            = require('UI.HmGui.Views.Gameplay.Docked.Shipyard')
 local FleetsLook          = require('UI.HmGui.Views.Gameplay.Docked.FleetsLook')
 local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
+local Reputation          = require('Modules.Factions.Managers.Reputation')
 local SensorHudStyle      = require('UI.HmGui.Components.Hud.Sensor.SensorHudStyle')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -185,6 +191,24 @@ function DockedScreensTest:shipyardAsk(frame)
         self:check(Shipyard.state().asking == "Miner", "the shipyard asks before a ship is bought")
         Shipyard.state().asking = nil
     end
+end
+
+---The Global market screen, on a good that sells best at another station: one of it is put in the hold
+---and the course to that station plotted, as its button does.
+function DockedScreensTest:sellCourse(frame)
+    if frame ~= 2 then return end
+    for _, row in ipairs(PlayerIntel:market()) do
+        local buy, sell = GlobalMarket.tradeOf(row, self.yard)
+        if sell and not sell.here then
+            self.buyStop, self.sellStop = buy, sell
+            InventoryManager:add(self.playerShip:get(Economy.Inventory), row.itemId, 1)
+            GlobalMarket.choose(row.itemId)
+            GlobalMarket.toggleCourse(DockedScreen, sell)
+            break
+        end
+    end
+    self:check(self.sellStop ~= nil and PlayerDockingSystem:getCourse() == self.sellStop.station,
+        "a course is plotted to the station a good sells best at")
 end
 
 ---A hauler bought at the shipyard: it costs its offer's price (its hull and its modules), is built on
@@ -491,9 +515,10 @@ function DockedScreensTest:checkOperations()
 end
 
 ---Step "screens": opens each screen in turn for SCREEN_FRAMES frames (asking for its shot near the
----end), then checks what they read and finishes.
+---end), then checks what they read and undocks on the course to the selling station.
 function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Loadout" then self:loadoutCards(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Global market" then self:sellCourse(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Fleets" then self:fleetsPopup(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Contracts" then self:takenContract(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Factions" then self:manyFactions(self.stepFrames % SCREEN_FRAMES) end
@@ -519,6 +544,18 @@ function DockedScreensTest:showScreens()
     end
     self:checkScreenData()
     self:checkOperations()
+    if not self.sellStop then return self:finishTest() end
+    GlobalMarket.toggleCourse(DockedScreen, self.sellStop)
+    self:check(PlayerDockingSystem:undock(), "the player undocks")
+    self:go("undocking")
+end
+
+---Step "undocking": once the ship is out of its port, the autopilot flies the course plotted.
+function DockedScreensTest:flyCourse()
+    if PlayerDockingSystem.docking then return end
+    local autoPilot = self.playerShip:get(ConstructComponents.AutoPilot)
+    self:check(autoPilot:isActive() and autoPilot:getTargetEntity() == self.sellStop.station,
+        "undocking flies the course to the selling station")
     self:finishTest()
 end
 
@@ -528,10 +565,12 @@ local STEPS = {
     reach = DockedScreensTest.dockInReach,
     docking = DockedScreensTest.setUpDocked,
     screens = DockedScreensTest.showScreens,
+    undocking = DockedScreensTest.flyCourse,
 }
 
----The Global market's data: the price history has each market's prices, and a course plotted while
----docked is kept for undocking.
+---The Global market's data: the price history has each market's prices; the course plotted on the
+---screen is kept, another station's takes its place, and plotting that one again clears it. A station
+---that turns the player away gets no course, says why, and leaves the one plotted.
 function DockedScreensTest:checkGlobalMarket()
     local sampled = false
     for _, row in ipairs(PlayerIntel:market()) do
@@ -540,11 +579,20 @@ function DockedScreensTest:checkGlobalMarket()
         end
     end
     self:check(sampled, "the price history samples the markets' prices")
-    local target = PlayerIntel:stations()[1]
-    PlayerDockingSystem:setCourse(target and target.station)
-    self:check(target ~= nil and PlayerDockingSystem:getCourse() == target.station,
-        "a course plotted while docked is kept")
-    PlayerDockingSystem:setCourse(nil)
+    if not self.sellStop then return end
+    self:check(PlayerDockingSystem:getCourse() == self.sellStop.station, "a course plotted while docked is kept")
+    GlobalMarket.toggleCourse(DockedScreen, self.buyStop)
+    self:check(PlayerDockingSystem:getCourse() == self.buyStop.station, "another course takes its place")
+    -- Every station made to refuse the player, for this one call.
+    local refusal, told = Reputation.refusal, nil
+    Reputation.refusal = function() return "your standing is Hostile" end
+    GlobalMarket.toggleCourse({ notify = function(text) told = text end }, self.sellStop)
+    Reputation.refusal = refusal
+    self:check(PlayerDockingSystem:getCourse() == self.buyStop.station and told ~= nil
+        and told:find("your standing is Hostile", 1, true) ~= nil,
+        "no course is plotted to a station that turns the player away, and the message says why")
+    GlobalMarket.toggleCourse(DockedScreen, self.buyStop)
+    self:check(PlayerDockingSystem:getCourse() == nil, "plotting the same course again clears it")
 end
 
 ---Books moves for the operation's report through the game's own paths: a harbour fee its ship pays,

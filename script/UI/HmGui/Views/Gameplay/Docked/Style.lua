@@ -90,6 +90,8 @@ Style.Icon = {
     Play = "\u{f04b}",
     Stop = "\u{f04d}",
     Copy = "\u{f0c5}",
+    Course = "\u{f124}",
+    Ban = "\u{f05e}",
     Trash = "\u{f1f8}",
     Bars = "\u{f0c9}",
 }

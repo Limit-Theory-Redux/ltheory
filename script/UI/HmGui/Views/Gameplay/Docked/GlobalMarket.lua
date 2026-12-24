@@ -1,11 +1,11 @@
 -- The Global market screen of the docked station screens: one item across the system's markets. On
 -- top, the commodity picker, the time range and the system's average price. Under it, the stations
 -- that trade the item (the nearest first) with their distance, bid and ask (the best bid and the
--- cheapest ask marked), the change over a day and the balance of demand and supply; beside them each
--- station's mid price over the range, and the best trade: where to buy, where to sell, the margin and
--- what a run with the hold's free room earns, with Plot course (the autopilot flies to the buying
--- station on undocking). At the bottom the price map: each item of a group at each station against
--- the item's average; a click on a cell picks that item.
+-- cheapest ask marked), the change over a day, the balance of demand and supply and a button to plot a
+-- course there (the autopilot flies it on undocking); beside them each station's mid price over the
+-- range, and the best trade: where to buy, where to sell, the margin and what a run with the hold's
+-- free room earns, with a course to either station. At the bottom the price map: each item of a group
+-- at each station against the item's average; a click on a cell picks that item.
 -- Data: `PlayerIntel:market` and `:stations`, and `PriceHistorySystem` for prices over time, through
 -- the docked screens' cache (`DockedCache`; doc/script/player.md).
 
@@ -15,8 +15,10 @@ local Look = require("UI.HmGui.Views.Gameplay.Docked.ProjectsLook")
 local Charts = require("UI.HmGui.Views.Gameplay.Docked.GlobalMarketCharts")
 local Items = require("Shared.Registries.Items")
 local PlayerIntel = require("Modules.Player.Managers.PlayerIntel")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PriceHistory = require("Modules.Economy.Systems.PriceHistorySystem")
+local Reputation = require("Modules.Factions.Managers.Reputation")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 
 local C = Style.Color
@@ -32,7 +34,7 @@ local CHART_BUCKETS, DAY_BUCKETS = 72, 24
 
 -- The layout: the gap between panels, the top bar's and the middle row's heights, the stations
 -- panel's share of the width, the chart panel's height, a station row's height and how many fit.
-local GAP, TOP_H, MID_H, STATIONS_SHARE, CHART_PANEL_H = 16, 60, 474, 0.52, 246
+local GAP, TOP_H, MID_H, STATIONS_SHARE, CHART_PANEL_H = 16, 60, 474, 0.52, 226
 local ROW_H, STATION_ROWS = 40, 9
 local PANEL_HEAD_H, PAD = 45, 20
 
@@ -45,6 +47,7 @@ local chosen = { itemId = nil, range = DAY, group = nil }
 ---@field owner string
 ---@field distance number
 ---@field here boolean The station the player is docked at
+---@field refuses string|nil Why it turns the player away, nil when they may dock there
 ---@field bid number|nil
 ---@field ask number|nil
 ---@field demand integer
@@ -91,6 +94,7 @@ local function readItem(row, here)
             owner = info and info.owner or "", distance = info and info.distance or math.huge,
             here = here ~= nil and price.station == here, bid = price.bid, ask = price.ask,
             demand = price.demand, supply = price.supply, mid = mid,
+            refuses = Reputation:refusal(price.station),
         }
         if mid then sum, count = sum + mid, count + 1 end
     end
@@ -135,6 +139,41 @@ local function groupOf(itemId)
     return definition and definition.group or ""
 end
 
+---Picks the item the screen shows, and its group on the price map.
+---@param itemId integer
+function GlobalMarket.choose(itemId)
+    chosen.itemId, chosen.group = itemId, groupOf(itemId)
+end
+
+---Plots the course to a station, which the autopilot flies once the ship undocks. There is one course
+---at a time: it takes the place of another, and a second call for the same station clears it. No course
+---is plotted to a station that turns the player away, since they couldn't dock there: the message says
+---why, and a course already plotted stays.
+---@param ctx DockedContext
+---@param s GlobalMarketStation
+function GlobalMarket.toggleCourse(ctx, s)
+    if PlayerDockingSystem:getCourse() == s.station then
+        PlayerDockingSystem:setCourse(nil)
+        return ctx.notify("Course cleared: you fly the ship once you undock.")
+    end
+    local why = Reputation:refusal(s.station)
+    if why then return ctx.notify(string.format("No course plotted. %s turns you away: %s.", s.name, why)) end
+    PlayerDockingSystem:setCourse(s.station)
+    ctx.notify(string.format("Course plotted to %s: the autopilot flies there once you undock.", s.name))
+end
+
+-- A course's button at a station that turns the player away: dim, but a click still tells why.
+local REFUSED_LOOK = { text = C.Ink3, ground = C.Clear, hover = C.Raise, border = C.Line }
+
+---How a course's button to a station shows: its look, and the state that picks its label or icon.
+---@param s GlobalMarketStation
+---@return DockedButtonLook look, "plotted"|"refused"|"open" state
+local function courseState(s)
+    if PlayerDockingSystem:getCourse() == s.station then return Style.Button.Selected, "plotted" end
+    if s.refuses then return REFUSED_LOOK, "refused" end
+    return Style.Button.Plain, "open"
+end
+
 ------------------------------------------------------------------------------
 -- The top bar
 
@@ -152,7 +191,7 @@ local function drawTop(rows, item)
     local choices = {}
     for _, row in ipairs(rows) do choices[#choices + 1] = { row.itemId, row.name } end
     local picked = Look.picker("global.item", item.row.name, choices, 260)
-    if picked then chosen.itemId, chosen.group = picked, groupOf(picked) end
+    if picked then GlobalMarket.choose(picked) end
     local options = {}
     for _, range in ipairs(RANGES) do options[#options + 1] = { range[1], range[2] } end
     local range = Style.segmented(options, chosen.range, 48, 30)
@@ -170,9 +209,10 @@ end
 ------------------------------------------------------------------------------
 -- The stations
 
-local STATION_COLUMNS = { { "Station", nil }, { "Distance", 104, AlignHorizontal.Right },
-    { "Bid", 76, AlignHorizontal.Right }, { "Ask", 76, AlignHorizontal.Right }, { "", 24 }, { "24h", 160 },
-    { "Market", 92 } }
+local DISTANCE_W, TREND_W, COURSE_W = 92, 148, 56
+local STATION_COLUMNS = { { "Station", nil }, { "Distance", DISTANCE_W, AlignHorizontal.Right },
+    { "Bid", 76, AlignHorizontal.Right }, { "Ask", 76, AlignHorizontal.Right }, { "", 24 }, { "24h", TREND_W },
+    { "Market", 92 }, { "Course", COURSE_W, AlignHorizontal.Right } }
 
 ---A price cell of a station's row: green when it is the best in the system.
 ---@param price number|nil
@@ -202,12 +242,13 @@ local function drawStationName(s)
     Gui:endContainer()
 end
 
----A station's row's last cells: its day of prices with the change, and its demand against supply.
+---A station's row's cells after its prices: its day of prices with the change, and its demand against
+---supply.
 ---@param s GlobalMarketStation
 local function drawStationTrend(s)
     Style.gap(24, 0)
     Gui:beginHorizontalContainer()
-    Gui:setFixedWidth(160)
+    Gui:setFixedWidth(TREND_W)
     Gui:setSpacing(8)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.sparkline(s.day, 70, 22)
@@ -217,11 +258,30 @@ local function drawStationTrend(s)
     Style.balanceBar(total > 0 and s.demand / total or nil, 92)
 end
 
----A station's row. Returns true when it was clicked.
+local COURSE_ICONS = { open = Style.Icon.Course, plotted = Style.Icon.Check, refused = Style.Icon.Ban }
+
+---A station's row's last cell: the button that plots the course there, lit with a check while it is
+---the one plotted and dim with a ban sign where the player is turned away; nothing for the station the
+---player is at.
+---@param ctx DockedContext
+---@param s GlobalMarketStation
+local function drawStationCourse(ctx, s)
+    if s.here then return Style.gap(COURSE_W, 0) end
+    local look, state = courseState(s)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedWidth(COURSE_W)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Style.fill()
+    if Style.iconButton(COURSE_ICONS[state], 26, look) then GlobalMarket.toggleCourse(ctx, s) end
+    Gui:endContainer()
+end
+
+---A station's row. Returns true when the row of the station the player is at was clicked.
+---@param ctx DockedContext
 ---@param s GlobalMarketStation
 ---@param item GlobalMarketItem
 ---@return boolean
-local function drawStation(s, item)
+local function drawStation(ctx, s, item)
     local best = item.row
     Gui:beginStackContainer()
     Gui:setFixedHeight(ROW_H)
@@ -232,10 +292,12 @@ local function drawStation(s, item)
     Gui:setPadding(16, 0)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     drawStationName(s)
-    Style.cell(s.here and "here" or Style.distance(s.distance), 104, 13, C.Ink2, F.Number, AlignHorizontal.Right)
+    Style.cell(s.here and "here" or Style.distance(s.distance), DISTANCE_W, 13, C.Ink2, F.Number,
+        AlignHorizontal.Right)
     priceCell(s.bid, best.bestBid ~= nil and s.bid == best.bestBid.bid)
     priceCell(s.ask, best.bestAsk ~= nil and s.ask == best.bestAsk.ask)
     drawStationTrend(s)
+    drawStationCourse(ctx, s)
     Gui:endContainer()
     Gui:endContainer()
     Style.rule()
@@ -252,9 +314,10 @@ local function openOnCommodities(itemId)
 end
 
 ---The stations panel: a row a station that trades the item, the nearest first, as many as fit.
+---@param ctx DockedContext
 ---@param item GlobalMarketItem
 ---@param width number
-local function drawStations(item, width)
+local function drawStations(ctx, item, width)
     Style.beginPanel(width, nil)
     Style.panelHead("Stations", string.format("%s · %s", item.row.name, groupOf(item.row.itemId)))
     Style.columnHeads(STATION_COLUMNS)
@@ -266,7 +329,7 @@ local function drawStations(item, width)
             Gui:endContainer()
             break
         end
-        if drawStation(s, item) then openOnCommodities(item.row.itemId) end
+        if drawStation(ctx, s, item) then openOnCommodities(item.row.itemId) end
     end
     Style.fill()
     Style.endPanel()
@@ -319,9 +382,48 @@ local function figure(label, add, note)
     Gui:endContainer()
 end
 
+-- What the best trade's buttons say, by the stop: at the station the player is at, with its look, and
+-- elsewhere by the state of the course there (`courseState`).
+local STOP_BUTTONS = {
+    buy = { here = "Buy here", look = Style.Button.Primary, open = "Plot buy course",
+        plotted = "Buy course plotted", refused = "Buy course refused" },
+    sell = { here = "Sell here", look = Style.Button.Sell, open = "Plot sell course",
+        plotted = "Sell course plotted", refused = "Sell course refused" },
+}
+
+---The button of one stop of the best trade: it opens Commodities at the station the player is at, and
+---plots (or clears) the course to any other.
+---@param ctx DockedContext
+---@param itemId integer
+---@param s GlobalMarketStation
+---@param labels table one of `STOP_BUTTONS`
+local function drawStopButton(ctx, itemId, s, labels)
+    if s.here then
+        if Style.button(labels.here, 130, 26, labels.look, 12) then openOnCommodities(itemId) end
+        return
+    end
+    local look, state = courseState(s)
+    if Style.button(labels[state], 130, 26, look, 12) then GlobalMarket.toggleCourse(ctx, s) end
+end
+
+---The best trade's two buttons, one over the other: the buying station's first, or the selling
+---station's when the ship already carries the item.
+---@param ctx DockedContext
+---@param itemId integer
+---@param buy GlobalMarketStation
+---@param sell GlobalMarketStation
+local function drawStopButtons(ctx, itemId, buy, sell)
+    local carried = PlayerManager:cargo()[itemId] ~= nil
+    Gui:beginVerticalContainer()
+    Gui:setSpacing(4)
+    if carried then drawStopButton(ctx, itemId, sell, STOP_BUTTONS.sell) end
+    drawStopButton(ctx, itemId, buy, STOP_BUTTONS.buy)
+    if not carried then drawStopButton(ctx, itemId, sell, STOP_BUTTONS.sell) end
+    Gui:endContainer()
+end
+
 ---Where to buy and where to sell the item, what the margin is and what a run with the hold's free
----room earns, with the button to go: Buy here when it buys best here, else Plot course (Course
----plotted once it is, which clears it again).
+---room earns, with the buttons to go to either station.
 ---@param ctx DockedContext
 ---@param item GlobalMarketItem
 ---@param buy GlobalMarketStation
@@ -330,6 +432,7 @@ local function drawTradeFigures(ctx, item, buy, sell)
     local margin = sell.bid - buy.ask
     local units = PlayerTrade:roomFor(item.row.itemId)
     Gui:beginHorizontalContainer()
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setSpacing(26)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     figure("Buy at", function() Style.text(Style.thousands(buy.ask), 18, C.Ink, F.Number) end, buy.name)
@@ -340,17 +443,7 @@ local function drawTradeFigures(ctx, item, buy, sell)
         if units > 0 then Style.money(margin * units, 18, C.Ink) else Style.text("–", 18, C.Ink3, F.Number) end
     end, units > 0 and string.format("%s units, before tax", Style.thousands(units)) or "no room in the hold")
     Style.fill()
-    if buy.here then
-        if Style.button("Buy here", 120, 34, Style.Button.Primary, 13) then openOnCommodities(item.row.itemId) end
-    else
-        local plotted = PlayerDockingSystem:getCourse() == buy.station
-        if Style.button(plotted and "Course plotted" or "Plot course", 130, 34,
-                plotted and Style.Button.Selected or Style.Button.Plain, 13) then
-            PlayerDockingSystem:setCourse(not plotted and buy.station or nil)
-            ctx.notify(plotted and "Course cleared: you fly the ship once you undock."
-                or string.format("Course plotted to %s: the autopilot flies there once you undock.", buy.name))
-        end
-    end
+    drawStopButtons(ctx, item.row.itemId, buy, sell)
     Gui:endContainer()
 end
 
@@ -366,6 +459,14 @@ local function bestTrade(item)
     end
     if buy and sell and buy ~= sell and sell.bid > buy.ask then return buy, sell end
     return nil, nil
+end
+
+---The best trade of a market row's item, seen from the station `here`.
+---@param row PlayerMarketRow
+---@param here Entity|nil
+---@return GlobalMarketStation|nil buy, GlobalMarketStation|nil sell
+function GlobalMarket.tradeOf(row, here)
+    return bestTrade(readItem(row, here))
 end
 
 ---The best trade panel: its figures and its route along the stations.
@@ -473,7 +574,7 @@ function GlobalMarket.draw(ctx)
     for _, r in ipairs(rows) do if r.itemId == chosen.itemId then row = r end end
     if not row and rows[1] then
         row = rows[1]
-        chosen.itemId, chosen.group = row.itemId, groupOf(row.itemId)
+        GlobalMarket.choose(row.itemId)
     end
     if not row then
         Style.beginPanel(nil, nil)
@@ -500,7 +601,7 @@ function GlobalMarket.draw(ctx)
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(MID_H)
     Gui:setSpacing(GAP)
-    drawStations(item, stationsW)
+    drawStations(ctx, item, stationsW)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(GAP)
@@ -510,7 +611,7 @@ function GlobalMarket.draw(ctx)
     Gui:endContainer()
     Gui:endContainer()
     local clicked = drawPriceMap(rows, width, here)
-    if clicked then chosen.itemId, chosen.group = clicked, groupOf(clicked) end
+    if clicked then GlobalMarket.choose(clicked) end
     Gui:endContainer()
 end
 
