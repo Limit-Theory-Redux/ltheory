@@ -15,20 +15,17 @@ local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
 local SpeedFeelSystem = require("Modules.Rendering.Systems.SpeedFeelSystem")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local NebulaCloudComponent = require("Modules.CelestialObjects.Components.NebulaCloudComponent")
-local ffi = require("ffi")
 
 -- How fast the gas's glow on the shield comes and goes as it comes up or fails (1/s).
 local SHIELD_RATE = 5
 
----The sheath of a ship under its travel drive (Config.render.travelFx.sheath): its own hull drawn
----again a little outside itself with light streaming past it, nose to tail, as in a wind tunnel
----(vertex/travel_sheath.glsl, fragment/effect/travel_sheath.glsl). The snap in bursts it on and
----drags it out behind the ship; at the drop out it disintegrates into grains that drift off the
----hull, on ahead of it, and go out one by one.
+---The glowing gas round a ship under its travel drive (Config.render.travelFx.sheath): it gathers while
+---the drive charges, streams back round the hull under way, and breaks up round the ship at the drop out
+---(light/travel_volume.glsl); and the trails the drives leave (DriveTraceSystem, effect/drive_path.glsl).
 ---
 ---Per-ship cost: none for ships whose drive is off. The flown ships under way come from
----`JumpEvents` (the jump out adds one, the drop out starts its fade); the nearest `maxSheaths` within
----`maxDistance` of their radius are drawn, one draw per hull mesh, in the additive pass.
+---`JumpEvents` (the jump out adds one, the drop out starts its fade); the largest on screen within
+---`maxDistance` of their radius have gas.
 ---@class TravelSheathSystem
 ---@overload fun(self: TravelSheathSystem): TravelSheathSystem class internal
 ---@overload fun(): TravelSheathSystem class external
@@ -43,9 +40,6 @@ function TravelSheathSystem:registerVars()
     ---@type table<integer, { ship: Entity, age: number, out: number|nil }> Ship id -> its sheath:
     ---seconds since the jump out, and since the drop out once it has dropped out
     self.sheaths = {}
-    -- Scratch for the draw: the sheaths in reach and their distances.
-    self.order, self.distances = {}, {}
-    self.world = Matrix.Identity()
 end
 
 function TravelSheathSystem:registerEvents()
@@ -130,35 +124,32 @@ function TravelSheathSystem:onPreRender(e)
     self:fillVolumes()
 end
 
----The sheath's strength, stretch (radii, signed), how far it has disintegrated, how far its grains
----have drifted off the hull (radii), and how far its gas is a ball round the ship rather than the
----spear streaming back from its nose (0..1), at this moment of its life: while the drive charges
+---The sheath's strength, stretch (radii), how far it has disintegrated, and how far its gas is a ball round
+---the ship rather than the spear streaming back from its nose (0..1), at this moment of its life: while the drive charges
 ---the ball gathers, growing with the charge; at the jump it collapses into the spear; at the drop
 ---out the spear's gas slows down with the ship and breaks up round it.
 ---@param s table
 ---@return number strength
 ---@return number stretch
 ---@return number dissolve
----@return number drift
 ---@return number ball
 local function envelope(s)
     local cfg = Config.render.travelFx.sheath
     if s.charging then
         local drive = Registry:hasEntity(s.ship) and s.ship:get(Constructs.TravelDrive)
         local k = drive and drive:getChargeProgress() or 0
-        return cfg.gatherFrom + (1 - cfg.gatherFrom) * k ^ 1.5, 0, 0, 0, 1
+        return cfg.gatherFrom + (1 - cfg.gatherFrom) * k ^ 1.5, 0, 0, 1
     end
     if s.out then
         local u = math.min(1, s.out / cfg.outS)
-        local eased = 1 - (1 - u) * (1 - u)
-        return 1, -cfg.stretchOut * eased, u, cfg.drift * eased, 0
+        return 1, 0, u, 0
     end
     -- The snap in: the drive's climb (1 / rampUpSpeed), the sheath trailing out behind the ship.
     local snapIn = 1 / Config.game.travelDrive.rampUpSpeed
     local u = math.min(1, s.age / snapIn)
     local stretch = cfg.stretchIn * math.sin(math.pi * u) * (1 - 0.5 * u)
     local ball = math.max(0, 1 - s.age / cfg.collapseS)
-    return 1, stretch, 0, 0, ball * ball
+    return 1, stretch, 0, ball * ball
 end
 
 ---The distance field of `ship`'s hull (its first mesh; Shared/Helpers/HullField), baked now if the
@@ -195,7 +186,7 @@ end
 function TravelSheathSystem:ownGas(id, s, body, radius)
     local rot = body:getRot()
     local f, u = rot:getForward(), rot:getUp()
-    local strength, _, dissolve, _, ball = envelope(s)
+    local strength, _, dissolve, ball = envelope(s)
     return {
         fx = f.x, fy = f.y, fz = f.z, ux = u.x, uy = u.y, uz = u.z,
         seed = (id % 97) * 0.731, radius = radius,
@@ -206,8 +197,21 @@ function TravelSheathSystem:ownGas(id, s, body, radius)
     }
 end
 
--- An eye within this many of a ship's radii of its middle is in it (a view from its cockpit).
-local EYE_IN_SHIP = 1.3
+---Whether an eye is in a ship's cockpit: near its middle, or a little further off above its nose, where
+---the first-person camera sits (`FirstPersonCameraController`).
+---@param dx number the ship's middle from the eye
+---@param dy number
+---@param dz number
+---@param body RigidBody
+---@param r number its radius
+---@return boolean
+local function inCockpit(dx, dy, dz, body, r)
+    local d2 = dx * dx + dy * dy + dz * dz
+    if d2 < r * r then return true end
+    if d2 > 3.2 * r * r then return false end
+    local f = body:getRot():getForward()
+    return dx * f.x + dy * f.y + dz * f.z < -0.5 * r
+end
 
 ---Hands the sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`; the ship the eye is in:
 ---`RenderCoreSystem.travelOwn`, its gas is drawn as seen from inside): the ships largest on screen first,
@@ -233,7 +237,7 @@ function TravelSheathSystem:fillVolumes()
             local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
             local d = math.sqrt(dx * dx + dy * dy + dz * dz)
             local px = r / math.max(d, r) * perUnit
-            if d < EYE_IN_SHIP * r then
+            if inCockpit(dx, dy, dz, body, r) then
                 RenderCoreSystem.travelOwn = self:ownGas(id, s, body, r)
             elseif d < cfg.maxDistance * r and px >= q.minPixels then
                 order[#order + 1], pixels[id] = id, px
@@ -255,7 +259,7 @@ function TravelSheathSystem:fillVolumes()
             local body = rbc:getRigidBody()
             local pos, rot = body:getPos(), body:getRot()
             local f, u = rot:getForward(), rot:getUp()
-            local strength, stretch, dissolve, _, ball = envelope(s)
+            local strength, stretch, dissolve, ball = envelope(s)
             volumes[#volumes + 1] = {
                 x = pos.x, y = pos.y, z = pos.z, scale = rbc:getScale(),
                 fx = f.x, fy = f.y, fz = f.z, ux = u.x, uy = u.y, uz = u.z,
@@ -268,7 +272,7 @@ function TravelSheathSystem:fillVolumes()
                 steps = math.max(6, math.min(q.maxSteps, math.floor(pixels[id] / 6))),
                 strength = strength, ball = ball,
                 -- The snap in's smear (ship radii), in the hull's half lengths.
-                stretch = math.max(0, stretch) * rbc:getRadius() / math.max(field.length * rbc:getScale(), 1e-9),
+                stretch = stretch * rbc:getRadius() / math.max(field.length * rbc:getScale(), 1e-9),
                 dissolve = dissolve,
                 size = gasSize(rbc:getRadius()),
                 density = cfg.volume.density,
@@ -279,7 +283,6 @@ function TravelSheathSystem:fillVolumes()
     end
 end
 
-local shader, DrawBlock
 local pathMesh, pathShader, PathBlock
 
 -- The dust clouds' density at camera-relative (x, y, z) (RenderCoreSystem.dustClouds, 0..1), each by its
@@ -421,82 +424,11 @@ function TravelSheathSystem:renderPaths()
     end
 end
 
----Draws the nearest sheaths, each over its hull's meshes.
+---Draws the drive paths, last in the alpha pass, after its see-through meshes (a planet's rings, far
+---behind them, would otherwise paint over them: neither writes depth).
 ---@param blendMode BlendMode
 function TravelSheathSystem:render(blendMode)
-    -- The drive paths come last in the alpha pass, after its see-through meshes (a planet's rings,
-    -- far behind them, would otherwise paint over them: neither writes depth).
-    if blendMode == BlendMode.Alpha then
-        self:renderPaths()
-        return
-    end
-    if blendMode ~= BlendMode.Additive then return end
-    if not next(self.sheaths) then return end
-    if not shader then
-        shader = Cache.Shader("travel_sheath", "effect/travel_sheath")
-        DrawBlock = shader:blockType("DrawBlock")
-    end
-    local cfg = Config.render.travelFx.sheath
-    local eye = CameraManager:getEye()
-    local order, distances, n = self.order, self.distances, 0
-    for id, s in pairs(self.sheaths) do
-        local rbc = s.ship:get(Physics.RigidBody)
-        local body = rbc and rbc:getRigidBody()
-        local r = rbc and rbc:getRadius() or 0
-        if body and r > 0 then
-            local p = body:getPos()
-            local x, y, z = p.x - eye.x, p.y - eye.y, p.z - eye.z
-            local distance = math.sqrt(x * x + y * y + z * z)
-            -- Not from inside the hull's own sheath (a view from its cockpit).
-            if distance < cfg.maxDistance * r and distance > EYE_IN_SHIP * r then
-                n = n + 1
-                order[n], distances[id] = id, distance
-            end
-        end
-    end
-    for i = n + 1, #order do order[i] = nil end
-    if n == 0 then return end
-    if n > cfg.maxSheaths then
-        table.sort(order, function(a, b) return distances[a] < distances[b] end)
-        n = cfg.maxSheaths
-    end
-
-    local pass = Renderer:currentPass()
-    pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
-    local now = Engine:getTime() % 1000
-    -- Beneath the glowing gas, the hull's own streams are fainter.
-    local lanes = cfg.volume.lanes
-    local world = self.world
-    for i = 1, n do
-        local id = order[i]
-        local s = self.sheaths[id]
-        local ship = s.ship
-        local rbc = ship:get(Physics.RigidBody)
-        local render = ship:get(Rendering.Render)
-        local meshes = render and render:getMeshes()
-        if meshes then
-            local body = rbc:getRigidBody()
-            local r = rbc:getRadius()
-            local p, rot = body:getPos(), body:getRot()
-            local f, ri = rot:getForward(), rot:getRight()
-            local strength, stretch, dissolve, drift, ball = envelope(s)
-            body:getToWorldMatrixInto(eye, world)
-            for _, mm in ipairs(meshes) do
-                local d = pass:alloc(DrawBlock)
-                ffi.copy(d.mWorld, world, ffi.sizeof(d.mWorld))
-                ffi.copy(d.mWorldIT, world, ffi.sizeof(d.mWorldIT)) -- a rotation and a uniform scale: the normals' directions match
-                local u = d.drawUser
-                u[0], u[1], u[2], u[3] = p.x - eye.x, p.y - eye.y, p.z - eye.z, r
-                u[4], u[5], u[6], u[7] = f.x, f.y, f.z, (cfg.inflate + drift) * r
-                u[8], u[9], u[10], u[11] = ri.x, ri.y, ri.z, stretch * r
-                -- The hull's streams show once the gas is the spear, not while it is a ball.
-                u[12], u[13], u[14], u[15] = strength * lanes * (1 - ball), now, id % 97, 0
-                u[16] = dissolve
-                pass:drawMesh(mm.mesh)
-            end
-        end
-    end
-    for id in pairs(distances) do distances[id] = nil end
+    if blendMode == BlendMode.Alpha then self:renderPaths() end
 end
 
 return TravelSheathSystem()

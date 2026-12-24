@@ -117,14 +117,21 @@ void main() {
   float wide = (1.0 + (SPREAD - 1.0) * age) * mix(0.45, 1.0, smoothstep(0.0, max(drawUser[4].w, 1e-3), toHead));
   float ends = smoothstep(0.0, 8.0 * wide, toStart) * smoothstep(0.0, 1.5, toHead);
   float fade = strength * ends * pow(1.0 - age, 1.5) / sqrt(wide);
-  // An eye in the gas isn't blinded by what is right before it.
-  fade *= pow2(tc / (tc + 4.0));
   // The gas looked through: as far as the ray stays in it.
   float sine = sqrt(across2);
   float haze = HAZE * wide;
   float off2 = dot(P.xy, P.xy);
-  float through = haze / max(sine, 0.04) * 0.5
-                * (erf1((t1 - tc) * sine / haze) - erf1((t0 - tc) * sine / haze));
+  float slant = max(sine, 0.04) / haze;
+  float u0 = (t0 - tc) * slant, u1 = (t1 - tc) * slant;
+  float inIt = erf1(u1) - erf1(u0);
+  float through = 0.5 * inIt / slant;
+  // An eye in the gas isn't blinded by what is right before it: it dims by how far off the gas along the ray
+  // lies on average, which changes smoothly all round the eye.
+  float mean = tc + (exp(-u0 * u0) - exp(-u1 * u1)) / (1.7725 * max(inIt, 1e-4) * slant);
+  fade *= pow2(mean / (mean + 4.0));
+  // A ray down the trail's length would gather the light of all of it in one point, where the trail runs off
+  // out of sight: the trail fades toward there instead.
+  fade *= smoothstep(0.02, 0.4, sine);
   float veil = exp(-off2 / (haze * haze)) * min(through, 3.5);
   float reach = exp(-pow2(max(sqrt(off2) - 2.0 * wide, 0.0) * 4.0 / wide));
   if (fade * max(veil * 0.6, reach * 2.0) < LEAST_LIGHT) discard;

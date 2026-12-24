@@ -117,11 +117,7 @@ generator makes the hull, once for a design, whose ships all share it; a hull wh
 baked again the next time its gas is drawn. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
 sets them swirling where the flow leaves the hull's edges and behind its stern.
 
-Beneath the gas the hull's own meshes are drawn again a little outside themselves
-(`vertex/travel_sheath.glsl`, `fragment/effect/travel_sheath.glsl`) with fine lanes of coloured
-motes racing nose to tail, at `volume.lanes` of their strength once the gas is a spear; at the drop
-out they break into grains that drift off the hull and go out one by one. Only the ships with their
-drive on (from `JumpEvents`) are looked at, the nearest `maxSheaths` drawn, one draw per hull mesh.
+Nothing else is drawn on the hull. Only the ships with their drive on (from `JumpEvents`) are looked at.
 
 ### The traces a drive leaves: `DriveTraceSystem`
 
@@ -151,6 +147,8 @@ off a trail is one and the same effect:
 - a thread thinner than a pixel is drawn a pixel wide and as much dimmer, and whatever varies along the
   trail faster than a pixel shows, or than the eye flies past it in a frame, gives way to its mean, so
   nothing shimmers and a ship riding along sees straight streams of light;
+- a ray down the trail's length would gather the light of all of it in one point, where it runs off out of
+  sight: the trail fades toward there instead;
 - two stretches meet in the plane halfway between their directions, so a bend shows no seam;
 - its pattern is measured from where the drive engaged, so a place on it always shows the same one;
 - it takes up the light of a local dust cloud (`NebulaCloudSystem`) it runs through, sampled at its ends

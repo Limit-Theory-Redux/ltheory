@@ -39,19 +39,13 @@ Config.render.travelFx = {
     -- A ship with no body radius to go by is sized as this
     virtualRadius = metres(120),
 
-    -- The sheath round a ship under way (TravelSheathSystem): its hull wrapped in light streaming
-    -- past it. `inflate` is how far out of the hull it lies; the snap in drags it out behind the ship
-    -- by up to `stretchIn`. Its glowing gas gathers round the ship as a cocoon while the drive
-    -- charges (from `gatherFrom` of its strength) and collapses into a spear in `collapseS` after
-    -- the jump; at the drop out the spear's gas slows down with the ship and breaks up round it,
-    -- gone by `outS`, and the hull's grains drift `drift` off it and up to `stretchOut` on ahead
-    -- (radii). Drawn for the
-    -- nearest `maxSheaths` ships, up to `maxDistance` radii away.
+    -- The sheath round a ship under way (TravelSheathSystem): glowing gas streaming back round its
+    -- hull; the snap in drags it out behind the ship by up to `stretchIn` (radii). It gathers round the
+    -- ship as a cocoon while the drive charges (from `gatherFrom` of its strength) and collapses into a
+    -- spear in `collapseS` after the jump; at the drop out the spear's gas slows down with the ship and
+    -- breaks up round it, gone by `outS`. Drawn for ships up to `maxDistance` radii away.
     sheath = {
-        inflate    = 0.05,
         stretchIn  = 6,
-        stretchOut = 0.8,
-        drift      = 0.25,
         outS       = 1.6,
         gatherFrom = 0.15,
         collapseS  = 0.25,
@@ -60,12 +54,9 @@ Config.render.travelFx = {
         -- its radii; drawn within `maxDistance` of them (fading out toward it), at most `maxDraws`
         -- straight stretches a frame, the nearest first.
         paths = { strength = 0.25, opens = 14, maxDistance = 4000, maxDraws = 48 },
-        maxSheaths = 12,
         maxDistance = 600,
-        -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first; the
-        -- hull's own streams are drawn at `lanes` of their strength beneath it
+        -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first
         volume = {
-            lanes      = 0.35,
             -- How far behind the stern it narrows into the trail (the hull's half lengths)
             wake       = 6.0,
             -- The ship's size shapes its gas, on a log scale of its radius: at
@@ -73,8 +64,9 @@ Config.render.travelFx = {
             -- fuller sheath with heavy billows and a wider, slower wake
             -- How thick the gas is (x its shape's density): less is fainter and more see-through
             density    = 1.1,
-            -- How bright the gas of the ship the eye is in is, seen from its cockpit (0: none)
-            cockpit    = 0.7,
+            -- How bright the gas of the ship the eye is in is, seen from its cockpit, at
+            -- the full strength of the player's Speed Effects setting (0: none)
+            cockpit    = 1.4,
             sizeSmall  = metres(50),
             sizeLarge  = metres(400),
             -- How it is drawn, by the Volumetric Quality setting's quality (`quality` for one it has
