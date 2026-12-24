@@ -17,4 +17,17 @@ float fieldBand(vec3 q, vec3 n, float radius, float halfWidth, float sigma) {
   return across * exp(-0.5 * (h * h) / (sigma * sigma));
 }
 
+// How much of its light the dust of a field sends on along V, `c` the cosine from the star's light to it,
+// against the mean of all directions, at most `most`. A ring's (`belt` 0): one mild forward lobe
+// (Henyey-Greenstein, g 0.3). A belt's (1): two, forward and a weak one back, as fitted to the light of the
+// dust between the planets (Hong 1985).
+float fieldLobe(float c, float g) {
+  return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
+}
+
+float fieldPhase(float c, float belt, float most) {
+  float phase = belt > 0.5 ? 0.67 * fieldLobe(c, 0.7) + 0.33 * fieldLobe(c, -0.2) : fieldLobe(c, 0.3);
+  return min(phase, most);
+}
+
 #endif

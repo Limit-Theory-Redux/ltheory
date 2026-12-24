@@ -99,12 +99,14 @@ layout(std140) uniform Params {
     // The dust of the rings and belts round the eye (AsteroidFieldSystem:dustFieldsNear)
     vec4 dustOrigin[2];     // camera-relative origin, w: the band's mid radius
     vec4 dustAxis[2];       // the plane's normal, w: half the band's width
-    vec4 dustSigma;         // x, y: each band's spread across its plane (AsteroidBeltData:getSigma)
+    vec4 dustField[2];      // x its dust's extinction per world unit where densest, y the share of the light its
+                            // grains send on against a cloud's, z 1 a star's belt, 0 a planet's ring, w its
+                            // spread across its plane (AsteroidBeltData:getSigma)
     int dustFieldCount;
-    float shaftDust;        // extinction per world unit where densest
     float dustAmbient;      // share of the nebula's light it scatters
     float dustReach;        // the outermost cascade's half extent: the dust thins out past it
-    float dustPhaseMax;     // the most its forward lobe brightens it toward the star (x its mean)
+    float dustPhaseMax;     // the most a ring's forward lobe brightens it toward the star (x its mean)
+    float beltPhaseMax;     // a belt's
     // The previous frame: its view-projection (rows, camera-relative to its eye) and
     // xyz the eye's move since (world units); w how much of its froxels to keep (0: none)
     vec4 prevViewProj[4];
@@ -187,20 +189,6 @@ float casterShadow(vec3 p) {
     return vis;
   }
   return 1.0;
-}
-
-// --- The dust of rings and belts ---------------------------------------------------------
-// How dense the fields' dust is at p, 0..1 (the densest field's): laid out like
-// their rocks (AsteroidBeltRenderer.generateBeltAsteroids), a triangle across the band's
-// width and a gaussian across its plane.
-float fieldDust(vec3 p) {
-  float best = 0.0;
-  for (int i = 0; i < 2; i++) {
-    if (i >= dustFieldCount) break;
-    best = max(best, fieldBand(p - dustOrigin[i].xyz, dustAxis[i].xyz, dustOrigin[i].w, dustAxis[i].w,
-                               dustSigma[i]));
-  }
-  return best;
 }
 
 // The froxel along view ray V between t0 and t1 as the previous frame's grid
@@ -320,19 +308,21 @@ void main() {
     }
   }
 
-  // The rings' and belts' dust round the eye: only within the shadow map's reach
-  // (past it a ring keeps its own look; the dust would turn it into a wall)
-  if (dustFieldCount > 0 && shaftDust > 0.0 && t < 1.5 * dustReach) {
-    float dens = shaftDust * fieldDust(p) * (1.0 - smoothstep(0.8 * dustReach, 1.5 * dustReach, t));
-    if (dens > 0.0) {
-      // A milder forward lobe than the clouds' (Henyey-Greenstein, mean 1), so
-      // looking toward the star doesn't flood the view
-      const float g = 0.3;
-      float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), dustPhaseMax);
-      // The grains' share of the star's light, spread over the sphere (include/dust_cloud)
-      vec3 grains = 0.25 * dustGrain * lightColor * nebulaLightTint(lightDir, spaceLightTint);
-      light += dens * (grains * (phase * vis) + spaceFogColor(V) * dustAmbient);
-      iso += dens * (grains * vis + spaceFogColor(V) * dustAmbient);
+  // The rings' and belts' dust round the eye, laid out like their rocks (include/field_band): only within the
+  // shadow map's reach (past it a field has its own look; the dust would turn it into a wall)
+  if (t < 1.5 * dustReach) {
+    float near = 1.0 - smoothstep(0.8 * dustReach, 1.5 * dustReach, t);
+    vec3 sun = 0.25 * dustGrain * lightColor * nebulaLightTint(lightDir, spaceLightTint) * vis;
+    vec3 sky = spaceFogColor(V) * dustAmbient;
+    for (int i = 0; i < 2; i++) {
+      if (i >= dustFieldCount) break;
+      vec4 field = dustField[i];
+      float dens = field.x * near * fieldBand(p - dustOrigin[i].xyz, dustAxis[i].xyz, dustOrigin[i].w,
+                                              dustAxis[i].w, field.w);
+      if (dens <= 0.0) continue;
+      float phase = fieldPhase(dot(V, lightDir), field.z, field.z > 0.5 ? beltPhaseMax : dustPhaseMax);
+      light += dens * field.y * (sun * phase + sky);
+      iso += dens * field.y * (sun + sky);
       sigma += dens;
     }
   }

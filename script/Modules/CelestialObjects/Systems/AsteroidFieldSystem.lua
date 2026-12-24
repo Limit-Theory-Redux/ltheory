@@ -585,6 +585,20 @@ function AsteroidFieldSystem:getSpawnedIndices(beltEntity)
     return result
 end
 
+--- The dust of a field: its density, and a ring's optics. A ring's rocks are a field of their own, a child
+--- of the ring, which holds the density and the optics.
+---@param beltEntity Entity
+---@return number density its Density (0..1), or its ring's; 0.5 without one
+---@return Entity|nil ring the ring it is the rocks of; nil for a belt
+---@return any optics its ring's `RingOptics`; nil for a belt
+local function dustOf(beltEntity)
+    local own = beltEntity:get(CelestialComponents.Density)
+    local parentCmp = not own and beltEntity:get(CoreComponents.Parent)
+    local ring = parentCmp and parentCmp:getParent() or nil
+    local densityCmp = own or (ring and ring:get(CelestialComponents.Density))
+    return densityCmp and densityCmp:getDensity() or 0.5, ring, ring and ring:get(CelestialComponents.RingOptics)
+end
+
 ---@class AsteroidDustField
 ---@field x number the field's origin relative to the point
 ---@field y number
@@ -595,14 +609,16 @@ end
 ---@field radius number its band's mid radius
 ---@field halfWidth number half its band's width
 ---@field sigma number its band's spread across its plane (`AsteroidBeltData:getSigma`)
+---@field density number how dense it is (0..1), 0.5 where nothing says
+---@field belt boolean a star's belt, not a planet's ring
 ---@field plane number how far the point is from its plane
 ---@field r number its distance from the field's axis, in the plane
 ---@field entity Entity the belt or ring
 
 --- The asteroid fields (rings, belts) whose band comes within `reach` of a
 --- point, nearest plane first, at most `maxCount`: the dust the rocks'
---- shafts show in (RenderCoreSystem:setDustFields), laid out as light/fog_fill's
---- `fieldDust` reads them.
+--- shafts show in (RenderCoreSystem:setDustFields), laid out as light/fog_fill reads
+--- them.
 ---@param pos Position
 ---@param maxCount integer
 ---@param reach number world units
@@ -618,9 +634,11 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
             local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
             local R, sigma = beltCmp:getOrbitRadius(), beltCmp:getSigma()
             if math.abs(h) < 4 * sigma + reach and math.abs(r - R) < 0.5 * w + reach then
+                local density, ring = dustOf(beltEntity)
                 fields[#fields + 1] = {
                     x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
-                    radius = R, halfWidth = 0.5 * w, sigma = sigma, plane = math.abs(h), r = r, entity = beltEntity,
+                    radius = R, halfWidth = 0.5 * w, sigma = sigma, density = density, belt = ring == nil,
+                    plane = math.abs(h), r = r, entity = beltEntity,
                 }
             end
         end
@@ -637,6 +655,7 @@ end
 ---@field halfWidth number
 ---@field sigma number its spread across its plane (`AsteroidBeltData:getSigma`)
 ---@field density number its Density (0..1), or its ring's; 0.5 without one
+---@field belt boolean a star's belt, not a planet's ring
 ---@field depth number|nil its ring's densest bands' normal optical depth (`RingOptics`); nil for a belt
 ---@field albedo number|nil its ring's particles' albedo (`RingOptics`); nil for a belt
 ---@field entity Entity
@@ -658,17 +677,11 @@ function AsteroidFieldSystem:dustBands(pos, maxCount)
             local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
             local R = beltCmp:getOrbitRadius()
             local off = math.max(0, math.abs(r - R) - 0.5 * w)
-            -- A ring's rocks are a field of their own, a child of the ring: the ring holds the density
-            -- and its optics
-            local densityCmp = beltEntity:get(CelestialComponents.Density)
-            local parentCmp = not densityCmp and beltEntity:get(CoreComponents.Parent)
-            local parent = parentCmp and parentCmp:getParent()
-            densityCmp = densityCmp or (parent and parent:get(CelestialComponents.Density))
-            local optics = parent and parent:get(CelestialComponents.RingOptics)
+            local density, ring, optics = dustOf(beltEntity)
             bands[#bands + 1] = {
                 x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
                 radius = R, halfWidth = 0.5 * w, sigma = beltCmp:getSigma(),
-                density = densityCmp and densityCmp:getDensity() or 0.5,
+                density = density, belt = ring == nil,
                 depth = optics and optics:getOpticalDepth(), albedo = optics and optics:getAlbedo(),
                 near = math.sqrt(off * off + h * h) / (R + 0.5 * w), entity = beltEntity,
             }

@@ -303,7 +303,7 @@ The dust of the asteroid rings and belts round the eye is one more medium in
 the same grid ([Light shafts through ring and belt dust](../script/ring-dust-shafts.md)).
 `RenderCoreSystem:setDustFields` takes at most two fields each frame;
 `fogGrid` packs them into `fog_fill`'s `Params` (`dustOrigin`, `dustAxis`,
-`dustFieldCount`, `shaftDust`, `dustAmbient`, `dustReach`, `dustPhaseMax`), next to the star's
+`dustField`, `dustFieldCount`, `dustAmbient`, `dustReach`, `dustPhaseMax`, `beltPhaseMax`), next to the star's
 shadow map frame (`shadowCascades[3]`, `shadowInfo.x` the cascade count). The
 dust is lit by the froxel's star visibility, so the shadow map's casters carve
 shafts into it with no pass of their own.
@@ -316,10 +316,11 @@ the eye for their size first), and `packDustBands` writes them into
 `fog_detail`'s `Params`:
 - `bandOrigin`, `bandAxis`: where each band lies;
 - `bandLook.x`: its extinction where densest, so that a ray straight across
-  the band's plane meets an optical depth of `depth` at density 0.5;
+  the band's plane meets an optical depth of `depth` at density 0.5 (a belt's: `beltDust.depth`);
 - `bandLook.y`: 1 where the grid holds this field's dust round the eye;
+- `bandKind.x`: 1 for a star's belt, whose dust is dark rock's, 0 for a planet's ring;
 - `bandCount`, `bandSteps`, `bandReach`, `bandAmbient`, `bandPhaseMax`,
-  `bandMaxDepth`.
+  `beltPhaseMax`, `bandMaxDepth`.
 
 Each band is marched in `bandSteps` jittered steps through the slab within three
 sigmas of its plane (`include/field_band`'s profile), lit as the grid lights

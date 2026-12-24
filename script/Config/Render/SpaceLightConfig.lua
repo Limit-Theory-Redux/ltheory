@@ -134,7 +134,8 @@ Config.render.spaceLight = {
         -- rocks carve shafts into it, visible from any side (the haze is far
         -- too thin at this scale). It thins out past the outermost cascade,
         -- so a ring seen from afar keeps its look. 0 turns it off.
-        shaftDust       = 0.0015 / km(1), -- its extinction (0.0015 a km) where a field is densest
+        -- A belt's is its own (`beltDust`).
+        shaftDust       = 0.0015 / km(1), -- its extinction (0.0015 a km) where a ring's field is densest
         dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
         dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
     },
@@ -154,6 +155,16 @@ Config.render.spaceLight = {
         -- against a white surface facing the star). A planetary ring's scales by its particles' albedo
         -- (`RingOptics`) against an icy ring's 0.6
         albedo    = 0.6,
+    },
+    -- The dust of a star's belts, round the eye and from afar, in place of the rings' (`shadows`, `dustBands`).
+    -- Rings grind their ice to bright dust that stays between the rocks. A belt's rocks seldom meet, and the
+    -- star's light clears what they shed: next to nothing is left, of dark rock that sends light mostly onward.
+    -- So it shows as a faint glow toward the star and hardly at all from its side.
+    beltDust = {
+        shaft    = 0.0001 / km(1), -- its extinction round the eye (0.0001 a km) where a belt of density 0.5 is densest
+        depth    = 0.045, -- the optical depth straight across a belt's plane at its middle, at density 0.5
+        albedo   = 0.15,  -- the share of the light that meets it that it sends on (dark rock; ice 0.6)
+        phaseMax = 6,     -- the most its forward scattering brightens it toward the star (x its mean)
     },
     -- How the star's light dims with distance (CelestialLightingSystem): full where it is an Earth's (flux 1) or
     -- more, below that by its flux to the power `power`, no dimmer than `least`. An eye adapts to most of the
