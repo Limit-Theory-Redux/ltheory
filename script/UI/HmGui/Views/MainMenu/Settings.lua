@@ -299,6 +299,11 @@ local interfaceTab = flatten {
             .. "Starting the game with --perf-panel shows it for that run.",
         function() return GameState.ui.perfPanel end,
         function(v) GameState.ui.perfPanel = v end),
+    checkRow(378, 742, "Slow Down at Low FPS",
+        "Below 15 frames a second the world runs a little slower, down to half speed, so ships\n"
+            .. "stay smooth to steer. It is back at full speed as soon as the frame rate allows.",
+        function() return GameState.ui.lowFpsSlowdown end,
+        function(v) GameState.ui.lowFpsSlowdown = v end),
     resetButton("interface"),
 }
 
