@@ -92,7 +92,7 @@ function PlanetWeather:draw(terrain, time)
     pass:setMaterial(terrain.material.handle)
     local b = pass:alloc(DrawBlock)
     ffi.copy(b.mWorld, f.m, 64)
-    ffi.copy(b.mWorldIT, terrain.itScratch, 64)
+    ffi.copy(b.mWorldIT, f.it, 64)
     b.drawScale.x = f.r
     local u = b.drawUser
     u[1], u[2], u[3] = f.radiusM, f.r / f.radiusM, terrain.relief * f.radiusM
