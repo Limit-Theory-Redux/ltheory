@@ -141,31 +141,68 @@ without mounts goes (the mining laser's stays).
 ## Trading
 
 `PlayerTrade` lists the docked station's market (`rows`: each item's best ask and its quantity, the
-best bid, a haul contract's fee for delivering it there, what the ship holds, the market's conditions
-and recent trades) and shows one item in full (`detail`: its order book and trades). It buys and sells
-at once at the best prices (`buy`/`sell`, through `MarketplaceSystem:buyNow`/`sellNow`), and places
-orders at a limit price:
+best bid, a haul contract's fee for delivering it there, what the ship and the player's warehouse there
+hold, the market's conditions and recent trades) and shows one item in full (`detail`: its order book
+and trades). It buys and sells at once at the best prices (`buy`/`sell`, through
+`MarketplaceSystem:buyNow`/`sellNow`), and places orders at a limit price:
 
-- `place(station, item, side, quantity, limit, ttl)` posts a bid out of the player's credits or an ask of
-  the ship's goods (`MarketplaceSystem:postBid`/`postAsk`). What meets the limit trades at once, at
+- `place(station, item, side, quantity, limit, ttl, from)` posts a bid out of the player's credits or an
+  ask of their goods (`MarketplaceSystem:postBid`/`postAsk`). What meets the limit trades at once, at
   the middle of the two prices as every trade does; the rest waits in the market's book for
   `ttl` economy seconds (`PlayerTrade.orderTtl` when left out, `false` until it fills or is cancelled;
   the order form offers `PlayerTrade.orderTtls`), holding its credits or goods, and fills as other
   traders meet it. Goods it buys go into the ship's hold, wherever the ship is by then.
+- A sale (`sell`, `place`, `estimate`) is out of the ship's hold, or out of the player's warehouse at the
+  station when `from` is `"warehouse"`; what doesn't sell goes back to where it was.
 - `estimate` works out what an order would come to now: what trades at once and what would wait,
   the market tax (`MarketplaceSystem:taxPercentFor`; the player has no faction, so it is twice the
-  market's), contract fees, and what keeps the quantity down (credits, the hold's room, what the ship
-  carries).
+  market's), contract fees, and what keeps the quantity down (credits, the hold's room, what the store
+  sold from holds).
 - `orders()` lists the player's orders with what each has traded and where it stands (open, partly
   filled, filled, cancelled, expired); `cancel` calls one off, giving back what is left of it, and
   `clearEnded` forgets the ended ones. A new player starts with none.
-- `averagePaid(item)` is what the player paid a unit, on average, for what the ship carries of an
-  item: every trade the market settles (`MarketplaceSystem:onSettle`) with the player's ship as buyer
-  adds to it, as seller takes its share off.
+- `averagePaid(item)` is what the player paid a unit, on average, for what they have of an item in the
+  hold and in warehouses: every trade the market settles (`MarketplaceSystem:onSettle`) with the
+  player's ship as buyer adds to it, with the ship or a warehouse as seller takes its share off. Goods
+  moved between the two keep it.
 
 A sale into a bid that a Supply project's haul contract covers earns the contract's fee a unit on top,
 out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does, and a recovery
-contract's cargo earns its fee the same way (`payRecover`); for an order, on what it sells at once.
+contract's cargo earns its fee the same way (`payRecover`); for an order, on what it sells at once. The
+player's ship does the delivering, also for goods sold out of a warehouse.
+
+## Warehouses
+
+The player can keep goods at a station (`PlayerWarehouse`): docked there, `store` moves an item from the
+ship's hold into their warehouse and `take` moves it back, as much as there is and fits. The warehouse
+is made when the first goods go in and is gone once it is empty and paid for. It holds `capacity` of mass
+(25 t).
+
+- **The entity.** A warehouse is an entity of its own (`WarehouseComponent`), a child of the player's,
+  which owns it, with an inventory for the goods. The market takes it as any holder of goods: it posts
+  asks itself, and its sales pay into the player's account. The ship and the warehouse are one trader
+  (`Traders:treatAsOne`): their orders never trade with each other, so the player can't sell to themself
+  for a contract's fee.
+- **The fee.** Storing costs `feePerUnitHour` a unit and hour at a station of the player's realm: their
+  faction's, its liege's, or one of a faction sworn to the same liege (`FactionManager:sameRealm`, as for
+  the market tax). Any other station asks `foreignFactor` times as much, so a player of no faction pays
+  that everywhere. A station the player owns asks nothing. Goods out on a sell order count too.
+  `PlayerWarehouseSystem` works it out every few seconds; it is paid to the station every `billS` of
+  economy time (category `storage`), and before goods are taken out.
+- **When the player can't pay**, what they have is paid and the rest stays owed. Until it is paid the
+  goods can't be taken out, but they still sell there. The station takes none of them.
+- **Jumps.** A jump destroys the station and keeps the warehouse, as it is the player's child. `leave`
+  first cancels its orders there and notes the station's key in the atlas (`Atlas:keyOf`); `enter` finds
+  the station by that key when the player is back. Meanwhile the fee goes on, paid to no one.
+- **A station that isn't there any more.** A system's stations are made anew from its history on every
+  arrival, so one may be gone, or have another name, on the player's return. The goods are then at
+  another station (`rehouse`): of the same faction when there is one, else any with a market, and rather
+  one that lets the player dock. A warehouse whose station a load doesn't bring back goes the same way.
+  The player is told. A station destroyed while the player is in its system takes the goods with it, as
+  does one that is gone with no other to take them.
+- **When the station turns the player away** (doc/script/law.md, "Docking"), the goods stay and the fee
+  goes on: the player gets at them once it lets them dock again.
+- **Saving.** The warehouse is saved with the player's entity: its goods, its station and what is owed.
 
 ## Mining
 
@@ -219,6 +256,18 @@ refineries, ore works and power plants.
   on its own. The ship is crewed by the player's employees,
   owned by the player, and joins the economy as an AI captain's: what it earns goes to the player's
   account.
+- **Selling** (`PlayerShipSales`: `saleOf`, `blocker`, `sell`): a shipyard buys any ship of the fleet
+  that is docked there, but not the one the player flies. It pays what the ship would cost new at
+  that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), though no
+  more than `MOST_FACTOR` times what each costs at the goods' start prices (a market's price stays
+  where an order put it, the player's own too, also when it is taken back), less the
+  share of its hull's price its hull is damaged by, less its wear: a share of the rest (`WEAR`, to
+  tune), more than a yard's hull price moves when its last hull is sold, so a ship bought and sold
+  back at once loses credits. The yard pays from its own account, booked under `ships`, and buys
+  nothing it can't pay for. The ship's job ends (a contract it worked is given up) and it leaves the
+  scene (`ShipRemoval`). Its hull goes into the yard's stock; its cargo into the hold of the ship the
+  player flies, and a ship whose cargo doesn't fit there isn't sold; its crew stays employed on no
+  ship, and the next ship the player buys hires them first.
 - **Standing orders** (`setOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
   (sales and trade routes), `mine` (mining, salvage, sales), `security` (patrols, sweeps, escorts), or
   `escort`: a fighter escorts the ship the player flies for as long as the orders stand, unpaid. The
@@ -234,7 +283,7 @@ refineries, ore works and power plants.
   (`Enums.ShipHulls`, its kind's hull class) and hull health, its hold by mass and what it holds most of, what its last
   jobs earned (`EconomyAgentComponent.payouts`), its captain's state, job and direct order, and what
   it carries for its orders (a mining laser, weapons). Docked, the Shipyard screen shows the
-  offers and the Fleets screen the fleet (`docked-screens.md`).
+  offers and what the yard pays for each ship, and the Fleets screen the fleet (`docked-screens.md`).
 - **Names** (`rename`): the player names any of these ships, and the one they fly, on the docked Fleets
   and Ship overview screens. A name is at most `NAME_LENGTH` characters, with spaces tidied
   (`EntityName.clean`); an empty one is refused. It is the ship's `NameComponent`, saved with it, so
@@ -348,7 +397,8 @@ own.
   0 while away, is lost: it is gone on the return, and the loss is listed. With
   `LTHEORY_SWITCH_RECALL=1` the test instead recalls the ship while away (short delays) and checks
   that it arrives after the link's delay and the jump, out of the gate from home, with its cargo and
-  crew.
+  crew. Goods in a warehouse at a home station, some of them on a sell order, are kept through both
+  jumps and are at that station again, their fee having gone on.
 
 ## Your assets, anywhere
 
@@ -432,10 +482,11 @@ settles at once) are one.
 
 `PlayerFinancesSystem` keeps the player's book from the start. Every minute it samples their
 balance, their net worth and what each category moved since the sample before (the latest four
-hours), and every hour their net worth (the latest 30 days). `worth()` is credits, the hold at the
-best bids the player knows of, and what the open orders hold (a bid's credits, an ask's goods valued
-as the hold's), the samples' and the Finances screen's alike; `worthLine(span)` the net worth over a
-span, `period(back)` what each category moved in the last hour (`periodS`) or the hour before,
+hours), and every hour their net worth (the latest 30 days). `worth()` is credits, the hold and every
+warehouse at the best bids the player knows of, and what the open orders hold (a bid's credits, an
+ask's goods valued as the hold's), the samples' and the Finances screen's alike; `worthLine(span)` the
+net worth over a span, `period(back)` what each category moved in the last hour (`periodS`) or the hour
+before,
 `moves()` the latest moves and `categories()` the book. It is saved (`player.finances`, a move's
 item by name), so a load keeps the book, its moves and the samples; the session's start (the credits
 tile's change) starts again. `Save/PlayerFinancesSaveTest` checks the round trip.
@@ -543,6 +594,12 @@ A canister is gone after half an hour, and with its system. Venting destroys the
 works docked.
 
 ## Testing
+
+`Tests/Player/WarehouseTest` moves goods in and out of a warehouse in a small world, and checks its room,
+the fee by whose station it is, its bill, a player who can't pay, sales out of the warehouse (at once
+and by an order, and none to the player's own ship), a haul contract's fee and a mission's delivery for
+them, the net worth, a system left and entered again, goods moved to another station when theirs is gone,
+a lost station, and a save and a load.
 
 `Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
 laser takes ore while the player keeps the controls, more on a vein than off one, that an empty

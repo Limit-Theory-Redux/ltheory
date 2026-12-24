@@ -58,12 +58,12 @@ end
 ---@field keyboard? table[]
 ---@field mouse? table[]
 ---@field gamepad? table[]
----@field label? string shown in the Controls screen (default: the action's name, split into words)
----@field group? string Controls screen group, e.g. "Flight" (default: "Other")
----@field hidden? boolean leave out of the Controls screen (bindings that don't do anything yet)
+---@field label? string shown in Settings > Keybinding (default: the action's name, split into words)
+---@field group? string Settings > Keybinding group, e.g. "Flight" (default: "Other")
+---@field hidden? boolean leave out of Settings > Keybinding (bindings that don't do anything yet)
 
 -- Creation counter: Lua evaluates a table constructor's fields in order, so this
--- is the order the bindings are declared in their file (the Controls screen
+-- is the order the bindings are declared in their file (Settings > Keybinding
 -- lists them in that order; Lua tables themselves don't keep it).
 local nextOrder = 0
 
@@ -95,21 +95,21 @@ local function applyModifiers(value, bind)
     local mult = bind.mult or 1.0 -- Multiplier to scale final value
     local bias = bind.bias or 0.0 -- Deadzone (bias) to prevent drift
     local expn = bind.expn or 1.0 -- Exponent to apply response curve
-    
+
     local sign = value >= 0 and 1 or -1
     local absVal = math.abs(value)
-    
+
     -- Check to see if within deadzone
     if absVal < bias then
         return 0.0
     end
-    
+
     -- Normalize after deadzone bias
     local normalized = (absVal - bias) / (1.0 - bias)
-    
+
     -- Apply exponent
     local curved = math.pow(math.max(0, normalized), expn)
-    
+
     -- Apply multiplier and restore sign
     return mult * sign * curved
 end
@@ -128,7 +128,7 @@ function ActionBinding:readBind(bind)
         local k = Input:getValue(bind.key)
         return k
     end
-    
+
     if t == Enums.ControlType.Combo then
         local keys = bind.keys
         for i = 1, #keys - 1 do
@@ -146,18 +146,18 @@ function ActionBinding:readBind(bind)
 
         return self:readBind(keys[#keys])
     end
-    
+
     if t == Enums.ControlType.Pair then
         local pos = Input:getValue(bind.positive)
         local neg = Input:getValue(bind.negative)
         return pos - neg
     end
-    
+
     if t == Enums.ControlType.GamepadAxis then
         local raw = Input:getValue(bind.button)
         return applyModifiers(raw, bind)
     end
-    
+
     if t == Enums.ControlType.MouseX then
         -- The mouse's position is in physical pixels (the window's size times its scale factor).
         local pos = Input:mouse():position()
@@ -172,21 +172,21 @@ function ActionBinding:readBind(bind)
         local normalized = Math.Clamp(2.0 * pos.y / sy - 1.0, -1.0, 1.0)
         return normalized * (bind.mult or 1.0)
     end
-    
+
     if t == Enums.ControlType.MouseDX then
         local delta = Input:mouse():delta()
         return delta.x * (bind.mult or 1.0)
     end
-    
+
     if t == Enums.ControlType.MouseDY then
         local delta = Input:mouse():delta()
         return delta.y * (bind.mult or 1.0)
     end
-    
+
     if t == Enums.ControlType.MouseWheel then
         return Input:getValue(Button.MouseScrollY) * (bind.mult or 1.0)
     end
-    
+
     return 0.0
 end
 
@@ -194,7 +194,7 @@ end
 ---@return number
 function ActionBinding:readDeviceBindings(bindings)
     if not bindings then return 0.0 end
-    
+
     local value = 0.0
     for i = 1, #bindings do
         local v = self:readBind(bindings[i])
@@ -208,22 +208,22 @@ end
 function ActionBinding:update(dt)
     self.prevValue = self.value
     self.consumed = false
-    
+
     local kbValue = self:readDeviceBindings(self.deviceBindings.keyboard)
     local mouseValue = self:readDeviceBindings(self.deviceBindings.mouse)
     local gamepadValue = self:readDeviceBindings(self.deviceBindings.gamepad)
-    
+
     local value = 0.0
-    
+
     -- Determine the dominant input value
     if math.abs(kbValue) > math.abs(value) then
         value = kbValue
     end
-    
+
     if math.abs(mouseValue) > math.abs(value) then
         value = mouseValue
     end
-    
+
     if math.abs(gamepadValue) > math.abs(value) then
         value = gamepadValue
     end
@@ -234,7 +234,7 @@ function ActionBinding:update(dt)
     else
         self.downTime = 0.0
     end
-    
+
     self.value = value
 end
 
@@ -291,7 +291,7 @@ end
 ---@return boolean
 function ActionBinding:isDown()
     if self.consumed then return false end
-    
+
     if self.category == Enums.ControlCategory.Digital then
         return self.value > 0
     else
@@ -302,11 +302,11 @@ end
 ---@return boolean
 function ActionBinding:isPressed()
     if self.consumed then return false end
-    
+
     if self.category == Enums.ControlCategory.Digital then
         return self.value > 0 and self.prevValue == 0
     else
-        return math.abs(self.value) > analogBiasThreshold 
+        return math.abs(self.value) > analogBiasThreshold
            and math.abs(self.prevValue) <= analogBiasThreshold
     end
 end
@@ -314,11 +314,11 @@ end
 ---@return boolean
 function ActionBinding:isReleased()
     if self.consumed then return false end
-    
+
     if self.category == Enums.ControlCategory.Digital then
         return self.value == 0 and self.prevValue > 0
     else
-        return math.abs(self.value) <= analogBiasThreshold 
+        return math.abs(self.value) <= analogBiasThreshold
            and math.abs(self.prevValue) > analogBiasThreshold
     end
 end

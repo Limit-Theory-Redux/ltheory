@@ -5,6 +5,7 @@ local UIPageLoadingGame = require('UI.HmGui.Pages.LoadingGame')
 local SolarSystemVisualizer = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
+local PlayerWarehouse = require('Modules.Player.Managers.PlayerWarehouse')
 local Scenarios = require('Config.Scenarios')
 local SaveGame = require('Core.Save.SaveGame')
 local GameSave = require('States.GameSave')
@@ -265,6 +266,8 @@ return function(LimitTheoryRedux)
         self.lastLoad = SaveGame.restore(save, onProgress)
         self.playerShip = PlayerManager:getShip()
         for _, entry in ipairs(SpawnerSystem:getStations()) do table.insert(self.stations, entry.entity) end
+        -- The warehouses here whose station the save didn't bring back.
+        PlayerWarehouse:enter(self.galaxySystem)
         Log.Info("Load: restored in %.0f ms (read %.0f ms, decode %.0f ms)", clock:getElapsed() * 1000, save.readMs, save.decodeMs)
         if not self.playerShip then Log.Warn("Load: the save has no player's ship") end
     end
