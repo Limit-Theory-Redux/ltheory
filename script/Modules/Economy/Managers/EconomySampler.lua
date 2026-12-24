@@ -5,6 +5,7 @@ local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
 local ProductionSystem = require("Modules.Economy.Systems.ProductionSystem")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
@@ -39,6 +40,9 @@ local EconomySampler = Class("EconomySampler", function(self, options)
     self.firstStockValue = {}
     ---@type table<string, number> ... and when it was last sampled
     self.lastStockValue = {}
+    ---@type table<integer, number> What each agent had earned by mining when last sampled, by ship id: the
+    ---ships lost since count too
+    self.minedBy = {}
     -- What came before the first sample isn't the run's.
     AccountManager:takeLedger()
     if options.csvPath then
@@ -169,6 +173,7 @@ function EconomySampler:sample(now)
             totals.kinds[ship.kind] = (totals.kinds[ship.kind] or 0) + 1
             local trips, earned, spent = agent:getStats()
             totals.trips, totals.earned, totals.spent = totals.trips + trips, totals.earned + earned, totals.spent + spent
+            if agent.earnedBy.mining then self.minedBy[ship.entity.id] = agent.earnedBy.mining end
             local account = AccountManager:accountOf(ship.entity)
             if account and not seenAccounts[account] then
                 seenAccounts[account] = true
@@ -225,6 +230,18 @@ function EconomySampler:sample(now)
         for category, amount in pairs(categories) do self:row(now, "ledger", label, category, amount) end
     end
 
+    -- The ore taken from rocks, what it earned the ships, and how many of them earned by it so far.
+    totals.mined, totals.miningEarned, totals.miners = {}, 0, 0
+    for itemId, units in pairs(MiningSystem.mined) do
+        local name = Items:getDefinition(itemId).name
+        totals.mined[name] = units
+        self:row(now, "mined", "economy", name, units)
+    end
+    for _, earned in pairs(self.minedBy) do
+        totals.miningEarned, totals.miners = totals.miningEarned + earned, totals.miners + 1
+    end
+    self:row(now, "total", "economy", "miningEarned", totals.miningEarned)
+    self.miningShips = (self.miningShips or 0) + (totals.states.Mining or 0)
     for state, count in pairs(totals.states) do self:row(now, "agents", "state", state, count) end
     for kind, count in pairs(totals.kinds) do self:row(now, "agents", "kind", kind, count) end
     -- The work no ship has taken, in credits (`JobBoardSystem:unfilledValue`): what makes a faction buy ships.
@@ -285,6 +302,17 @@ function EconomySampler:summary()
         self.haulersMax or 0)
     lines[#lines + 1] = string.format("unfilled trade: mean %.0f, last %.0f; unfilled mining last %.0f",
         (self.unfilledSum or 0) / math.max(1, self.samples), last.unfilledTrade or 0, last.unfilledMining or 0)
+    -- Mining: the units of each ore taken an hour, and what they earned the ships that sold them.
+    local mined = {}
+    for name, units in pairs(last.mined) do
+        mined[#mined + 1] = string.format("%s %.0f", name, (units - (first.mined[name] or 0)) / math.max(hours, 1e-6))
+    end
+    table.sort(mined)
+    local miningEarned = last.miningEarned - first.miningEarned
+    lines[#lines + 1] = string.format("mined an hour: %s", #mined > 0 and table.concat(mined, ", ") or "nothing")
+    lines[#lines + 1] = string.format("mining earned %.0f an hour by %d ships (%.0f an hour each); %.1f mining at a time",
+        miningEarned / math.max(hours, 1e-6), last.miners,
+        miningEarned / math.max(hours, 1e-6) / math.max(1, last.miners), self.miningShips / math.max(1, self.samples))
     local stats = SpawnerSystem.fleetStats or {}
     local wanted = {}
     for kind, counts in pairs(stats.byKind or {}) do
