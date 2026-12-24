@@ -1407,7 +1407,7 @@ function RenderCoreSystem:setStorms(storms, eye)
     StormVolumes:update(storms, eye, Engine:getTime())
 end
 
---- The asteroid fields round the eye (AsteroidFieldSystem:dustFieldsNear, at
+--- The planets' rings round the eye (AsteroidFieldSystem:dustFieldsNear, at
 --- most 2): their dust is one of the space fog's media, lit past the star's
 --- shadow map, so the rocks, ships and stations carve light shafts into it.
 ---@param fields AsteroidDustField[]|nil
@@ -1415,17 +1415,17 @@ function RenderCoreSystem:setDustFields(fields)
     self.dustFields = fields
 end
 
--- LTHEORY_NO_DUST_BANDS=1 leaves the rings' and belts' dust from afar out (for before/after captures)
+-- LTHEORY_NO_DUST_BANDS=1 leaves the rings' dust from afar out (for before/after captures)
 local NO_DUST_BANDS = os.getenv('LTHEORY_NO_DUST_BANDS') == '1'
 
---- Every ring's and belt's band (AsteroidFieldSystem:dustBands): the space fog draws their dust
+--- Every ring's band (AsteroidFieldSystem:dustBands): the space fog draws their dust
 --- from afar (light/fog_detail), past the reach of the dust round the eye (`setDustFields`).
 ---@param bands AsteroidDustBand[]|nil
 function RenderCoreSystem:setDustBands(bands)
     self.dustBands = bands
 end
 
---- The rings' and belts' bands into light/fog_detail's Params: where each lies (camera-relative),
+--- The rings' bands into light/fog_detail's Params: where each lies (camera-relative),
 --- its dust's extinction where densest, whether the froxel grid holds its dust round the eye, and the
 --- share of the star's light its dust scatters.
 ---@param p ffi.cdata*
@@ -2216,7 +2216,7 @@ function RenderCoreSystem:fogGrid(eye)
     packShadow(p, self.shadowFrame)
     self:packNebulae(p, eye)
 
-    -- The dust of the rings and belts round the eye (camera-relative)
+    -- The dust of the rings round the eye (camera-relative)
     local shadows = Config.render.spaceLight.shadows
     local fields = self.dustFields
     local nf = (shadows.shaftDust > 0 and fields) and math.min(#fields, 2) or 0
