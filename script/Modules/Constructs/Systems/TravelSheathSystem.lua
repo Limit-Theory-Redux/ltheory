@@ -40,6 +40,8 @@ function TravelSheathSystem:registerVars()
     ---@type table<integer, { ship: Entity, age: number, out: number|nil }> Ship id -> its sheath:
     ---seconds since the jump out, and since the drop out once it has dropped out
     self.sheaths = {}
+    ---@type table[] The cocoons ships burst out of at their jumps, left hanging where they were, oldest first
+    self.left = {}
 end
 
 function TravelSheathSystem:registerEvents()
@@ -53,6 +55,7 @@ function TravelSheathSystem:registerEvents()
             self:forget(ship.id)
         elseif kind == JumpEvents.Depart then
             local s = self.sheaths[ship.id] or { ship = ship }
+            if s.charging then self:leaveCocoon(ship) end
             s.charging, s.age, s.out = nil, 0, nil
             self.sheaths[ship.id] = s
         elseif kind == JumpEvents.Arrive then
@@ -64,6 +67,19 @@ function TravelSheathSystem:registerEvents()
     end)
 end
 
+---Leaves the cocoon `ship` bursts out of hanging where it is: as many as ships have gas at most, the oldest
+---giving way.
+---@param ship Entity
+function TravelSheathSystem:leaveCocoon(ship)
+    local rbc = ship:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    if not body then return end
+    local pos, rot, left = body:getPos(), body:getRot(), self.left
+    if #left >= HullFieldAtlas.SLOTS then table.remove(left, 1) end
+    left[#left + 1] = { ship = ship, age = 0, x = pos.x, y = pos.y, z = pos.z,
+        forward = rot:getForward(), up = rot:getUp(), radius = rbc:getRadius(), scale = rbc:getScale() }
+end
+
 ---Forgets the sheath of ship `id`.
 ---@param id integer
 function TravelSheathSystem:forget(id)
@@ -72,6 +88,7 @@ end
 
 function TravelSheathSystem:forgetSheaths()
     for id in pairs(self.sheaths) do self:forget(id) end
+    self.left = {}
 end
 
 ---Whether the sheath `s` still belongs to a drive that is on: its ship is there and not virtual, and,
@@ -119,18 +136,35 @@ function TravelSheathSystem:onPreRender(e)
             if math.abs(up - s.shield) < 0.01 then s.shield = up end
         end
     end
+    local left = self.left
+    for i = #left, 1, -1 do
+        left[i].age = left[i].age + dt
+        -- Its shape is its ship's hull.
+        if left[i].age >= Config.render.travelFx.sheath.leftS or not Registry:hasEntity(left[i].ship) then
+            table.remove(left, i)
+        end
+    end
     -- No eye yet while a new game is still being built behind the loading screen.
     if not CameraManager:getActiveCameraEntity() then return end
     self:fillVolumes()
 end
 
----The sheath's strength, stretch (radii), how far it has disintegrated, and how far its gas is a ball round
----the ship rather than the spear streaming back from its nose (0..1), at this moment of its life: while the drive charges
----the ball gathers, growing with the charge; at the jump it collapses into the spear; at the drop
----out the spear's gas slows down with the ship and breaks up round it.
+---How far a jump's collapse of the cocoon into the spear still has to go, `age` seconds after it (1 .. 0).
+---@param age number
+---@return number
+local function collapsing(age)
+    local ball = math.max(0, 1 - age / Config.render.travelFx.sheath.collapseS)
+    return ball * ball
+end
+
+---The sheath's strength, how far its gas has run on ahead of the hull (its half lengths), how far it has
+---disintegrated, and how far its gas is a ball round the ship rather than the spear streaming back from its nose
+---(0..1), at this moment of its life: while the drive charges the ball gathers, growing with the charge; at the
+---jump it collapses into the spear; at the drop out the ship is held back and its gas is not: it runs on past
+---the ship and breaks up.
 ---@param s table
 ---@return number strength
----@return number stretch
+---@return number drift
 ---@return number dissolve
 ---@return number ball
 local function envelope(s)
@@ -142,14 +176,9 @@ local function envelope(s)
     end
     if s.out then
         local u = math.min(1, s.out / cfg.outS)
-        return 1, 0, u, 0
+        return 1, cfg.runsOn * u * (2 - u), u, 0
     end
-    -- The snap in: the drive's climb (1 / rampUpSpeed), the sheath trailing out behind the ship.
-    local snapIn = 1 / Config.game.travelDrive.rampUpSpeed
-    local u = math.min(1, s.age / snapIn)
-    local stretch = cfg.stretchIn * math.sin(math.pi * u) * (1 - 0.5 * u)
-    local ball = math.max(0, 1 - s.age / cfg.collapseS)
-    return 1, stretch, 0, ball * ball
+    return 1, 0, 0, collapsing(s.age)
 end
 
 ---The distance field of `ship`'s hull (its first mesh; Shared/Helpers/HullField), baked now if the
@@ -213,55 +242,77 @@ local function inCockpit(dx, dy, dz, body, r)
     return dx * f.x + dy * f.y + dz * f.z < -0.5 * r
 end
 
+---How many pixels on screen the radius `r` of something at (x, y, z) spans, and how far off it is.
+---@param eye Position
+---@return number pixels
+---@return number distance
+local function onScreen(eye, x, y, z, r)
+    -- Pixels a unit at a unit's distance spans (the view's height).
+    local perUnit = 0.5 * RenderCoreSystem.resY / math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    local d = math.sqrt((x - eye.x) ^ 2 + (y - eye.y) ^ 2 + (z - eye.z) ^ 2)
+    return r / math.max(d, r) * perUnit, d
+end
+
 ---Hands the sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`; the ship the eye is in:
 ---`RenderCoreSystem.travelOwn`, its gas is drawn as seen from inside): the ships largest on screen first,
 ---up to the quality's `maxVolumes`, none smaller than its `minPixels`
----(too small to see), each with as many steps as its size on screen needs.
+---(too small to see), each with as many steps as its size on screen needs. The cocoons left behind count as
+---ships of their own.
 function TravelSheathSystem:fillVolumes()
     local volumes = RenderCoreSystem.travelVolumes
     for i = #volumes, 1, -1 do volumes[i] = nil end
     RenderCoreSystem.travelOwn = nil
-    if not next(self.sheaths) then return end
+    if not next(self.sheaths) and not self.left[1] then return end
     local cfg = Config.render.travelFx.sheath
     local q = RenderCoreSystem:travelVolumeQuality()
     local eye = CameraManager:getEye()
-    -- Pixels on screen a unit at a unit's distance spans (the view's height).
-    local perUnit = 0.5 * RenderCoreSystem.resY / math.tan(math.rad(CameraManager:getFov()) * 0.5)
-    local order, pixels = {}, {}
+    ---@type table[] What has gas, with where it is and what its gas is like at this moment
+    local order = {}
+    local inside
     for id, s in pairs(self.sheaths) do
         local rbc = s.ship:get(Physics.RigidBody)
         local body = rbc and rbc:getRigidBody()
         local r = rbc and rbc:getRadius() or 0
         if body and r > 0 then
             local p = body:getPos()
-            local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
-            local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            local px = r / math.max(d, r) * perUnit
-            if inCockpit(dx, dy, dz, body, r) then
+            local px, d = onScreen(eye, p.x, p.y, p.z, r)
+            if inCockpit(p.x - eye.x, p.y - eye.y, p.z - eye.z, body, r) then
                 RenderCoreSystem.travelOwn = self:ownGas(id, s, body, r)
+                inside = id
             elseif d < cfg.maxDistance * r and px >= q.minPixels then
-                order[#order + 1], pixels[id] = id, px
+                local rot = body:getRot()
+                local strength, drift, dissolve, ball = envelope(s)
+                order[#order + 1] = { ship = s.ship, pixels = px, x = p.x, y = p.y, z = p.z, radius = r,
+                    scale = rbc:getScale(), forward = rot:getForward(), up = rot:getUp(), strength = strength,
+                    drift = drift, dissolve = dissolve, ball = ball, shield = s.shield or 0 }
             end
         end
     end
-    table.sort(order, function(a, b) return pixels[a] > pixels[b] end)
+    for _, l in ipairs(self.left) do
+        local px, d = onScreen(eye, l.x, l.y, l.z, l.radius)
+        -- A pilot flies out of the ship's own without seeing it: it would only flash past the cockpit.
+        if l.ship.id ~= inside and d < cfg.maxDistance * l.radius and px >= q.minPixels then
+            local u = l.age / cfg.leftS
+            order[#order + 1] = { ship = l.ship, pixels = px, x = l.x, y = l.y, z = l.z, radius = l.radius,
+                -- It comes out as the ship's own cocoon collapses.
+                scale = l.scale, forward = l.forward, up = l.up, strength = 1 - collapsing(l.age),
+                drift = cfg.drawnOut * u * (2 - u), dissolve = u, ball = 1, shield = 0 }
+        end
+    end
+    table.sort(order, function(a, b) return a.pixels > b.pixels end)
     HullFieldAtlas.beginFrame()
     local most = math.min(q.maxVolumes, HullFieldAtlas.SLOTS)
     for i = 1, #order do
         if #volumes >= most then break end
-        local id = order[i]
-        local s = self.sheaths[id]
-        local field = fieldOf(s.ship)
+        local g = order[i]
+        local id = g.ship.id
+        local field = fieldOf(g.ship)
         local slot, slotX, slotY
         if field then slot, slotX, slotY = HullFieldAtlas.place(field) end
         if slot then
-            local rbc = s.ship:get(Physics.RigidBody)
-            local body = rbc:getRigidBody()
-            local pos, rot = body:getPos(), body:getRot()
-            local f, u = rot:getForward(), rot:getUp()
-            local strength, stretch, dissolve, ball = envelope(s)
+            local f, u = g.forward, g.up
             volumes[#volumes + 1] = {
-                x = pos.x, y = pos.y, z = pos.z, scale = rbc:getScale(),
+                x = g.x, y = g.y, z = g.z, scale = g.scale,
                 fx = f.x, fy = f.y, fz = f.z, ux = u.x, uy = u.y, uz = u.z,
                 seed = (id % 97) * 0.731,
                 middle = field.middle, length = field.length, radius = field.radius,
@@ -269,15 +320,12 @@ function TravelSheathSystem:fillVolumes()
                 lo = field.lo, hi = field.hi, nx = field.nx, ny = field.ny, nz = field.nz,
                 slotX = slotX, slotY = slotY,
                 -- A ship small on screen needs fewer steps: one for every 6 pixels of its radius.
-                steps = math.max(6, math.min(q.maxSteps, math.floor(pixels[id] / 6))),
-                strength = strength, ball = ball,
-                -- The snap in's smear (ship radii), in the hull's half lengths.
-                stretch = stretch * rbc:getRadius() / math.max(field.length * rbc:getScale(), 1e-9),
-                dissolve = dissolve,
-                size = gasSize(rbc:getRadius()),
+                steps = math.max(6, math.min(q.maxSteps, math.floor(g.pixels / 6))),
+                strength = g.strength, ball = g.ball, drift = g.drift, dissolve = g.dissolve,
+                size = gasSize(g.radius),
                 density = cfg.volume.density,
                 kind = gasKind(id),
-                shield = s.shield or 0,
+                shield = g.shield,
             }
         end
     end

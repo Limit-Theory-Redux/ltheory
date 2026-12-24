@@ -20,12 +20,15 @@
    haze.
 
    While the drive charges the veils lie loose round the whole hull and are drawn in as it
-   fills (`ball`). As it drops out (`dissolve`) nothing holds them any more: they fly off
-   outward, on ahead most of all, tear and cool.
+   fills (`ball`). Once the drive lets go of them (`dissolve`) they fly off outward, tear and cool: at the
+   drop out they run on ahead of the ship (`drift`), the wake overtaking it; at the jump out the ship
+   bursts through its cocoon, which stays behind as a volume of its own.
 
    A veil's edge is far sharper than a step of the march. How much of its light lies between
    two steps is worked out from the heights at both (`veilIntegral`), and its smoke is read
-   where the ray crosses it: a step can't miss it, and there is no grain. The cost is kept
+   at the middle of that light (`veilMiddle`): a step can't miss it. All a step reads is taken there, so
+   nothing jumps where a veil passes from one step to the next, and the steps leave no lines or grain in the
+   gas. The cost is kept
    down further: only the pixels whose ray crosses a cylinder round a ship's gas are
    marched, in steps of `march.x` hull radii (at most the ship's own budget, fewer for a
    ship small on screen), longer outside the front (`march.y`); the hull fields are one
@@ -55,7 +58,7 @@ layout(std140) uniform Params {
     int volumeCount;
     vec4 march;          // x a step (hull radii), y a step through empty space (steps), z the checkerboard half marched this frame (-1: all), w the wake's length (half lengths)
     vec4 atlasSize;      // xyz the hull field atlas's size (cells)
-    vec4 fieldRange;     // x the lowest distance a field holds (radii), y its span
+    vec4 fieldRange;     // x the lowest distance a field holds (radii), y its span, zw how long gas let go of takes to be gone: at a drop out and at a jump out (seconds)
     vec4 hullPos[8];     // camera-relative origin of the hull's mesh, w the mesh's scale
     vec4 hullFwd[8];     // its forward, w a seed
     vec4 hullUp[8];      // its up, w the most steps its gas takes
@@ -63,7 +66,7 @@ layout(std140) uniform Params {
     vec4 fieldLo[8];     // the field's corner, mesh space; w the hull's middle along x
     vec4 fieldHi[8];     // its far corner; w the hull's middle along y
     vec4 fieldSlot[8];   // xy where its slot starts in the atlas (cells), zw its cells along x and y
-    vec4 volumeLook[8];  // x strength (0..1), y stretch (half lengths, the snap in), z dissolve (0..1), w ball (0..1)
+    vec4 volumeLook[8];  // x strength (0..1), y how far the gas has run on ahead of the hull (half lengths), z dissolve (0..1), w ball (0..1)
     vec4 volumeShape[8]; // x the ship's size (0 a fighter's .. 1 a capital ship's), y the gas's density, z what it is made of (`driveGas`), w how much of its shield is up (0..1)
     vec4 ownFwd;         // the ship the eye is in: its forward, w a seed
     vec4 ownUp;          // its up, w its radius (world units; 0: the eye is in none)
@@ -132,12 +135,22 @@ float wakeWidth(float u, float size) {
   return mix(1.05, 1.25, size) * (1.0 - 0.3 * smoothstep(-1.5, -1.0 - march.w, u));
 }
 
+// How long volume k's gas has been streaming back past the hull (seconds): no further once it is let go.
+float streamed(int k) {
+  return time - volumeLook[k].z * mix(fieldRange.z, fieldRange.w, volumeLook[k].w);
+}
+
 // The place at mesh-space `lp`, on a ray that runs `dir` (unit, mesh space).
 Place placeOf(int k, vec3 lp, vec3 dir) {
   Place g;
   float R = hullSpan[k].z, Lr = hullSpan[k].y / R;
   float size = volumeShape[k].x, seed = hullFwd[k].w;
-  float dissolve = volumeLook[k].z, ball = volumeLook[k].w;
+  float ball = volumeLook[k].w;
+  // Once let go it widens fast, then ever more slowly.
+  float loose = volumeLook[k].z * (2.0 - volumeLook[k].z);
+  // It runs on ahead whole; a cocoon left behind is only drawn out after the ship that burst through it.
+  float drift = volumeLook[k].y;
+  lp.z += drift * hullSpan[k].y * mix(1.0, smoothstep(-1.0, 1.0 + drift, (hullSpan[k].x - lp.z) / hullSpan[k].y), ball);
   float u = (hullSpan[k].x - lp.z) / hullSpan[k].y;
   g.along = u * Lr;
   g.across = vec2(lp.x - fieldLo[k].w, lp.y - fieldHi[k].w) / R;
@@ -151,14 +164,14 @@ Place placeOf(int k, vec3 lp, vec3 dir) {
   g.wake = smoothstep(-0.9, -4.5, u) * (1.0 - ball);
   // The front opens like a bow wave, quickly at the nose and ever less behind it, and stays open past the
   // stern. It billows, gently at the nose and more down the hull; the wake's axis wanders a little.
-  vec4 roll = noise4(vec3(g.across * 0.35, g.along * 0.16 + time * 1.1) + seed * 2.0) - 0.5;
+  vec4 roll = noise4(vec3(g.across * 0.35, g.along * 0.16 + streamed(k) * 1.1) + seed * 2.0) - 0.5;
   float front = mix(0.07, 0.10, size) + mix(0.55, 0.70, size) * sqrt(g.down);
   // Loose round the whole hull while the drive charges, drawn in as it fills.
-  front = mix(front, 0.95 - 0.45 * volumeLook[k].x, ball) * (1.0 + 0.4 * roll.x * (0.2 + g.down));
+  front = mix(front, 0.95 - 0.45 * volumeLook[k].x, ball) * (1.0 + (0.4 * (0.2 + g.down) + 1.1 * loose) * roll.x);
   // Let go: it flies off, on ahead most of all.
-  front *= 1.0 + dissolve * (1.3 + 1.6 * smoothstep(-0.2, 1.0, u));
+  front *= 1.0 + loose * (1.3 + mix(1.6, 0.6, ball) * smoothstep(-0.2, 1.0, u));
   vec2 off = g.across - roll.yz * 0.6 * g.wake;
-  float width = wakeWidth(u, size) * (1.0 + 0.6 * dissolve) * (1.0 + 0.4 * roll.x);
+  float width = wakeWidth(u, size) * (1.0 + 0.6 * loose) * (1.0 + 0.4 * roll.x);
   g.fold = roll.w;
   g.height = mix(g.lift / front, length(off) / width, g.wake);
   g.slope = mix(nd.w > 0.0 ? dot(nd.xyz, past ? vec3(dir.xy, dir.z * ball) : dir) / front : 0.0, dot(off, dir.xy) / max(length(off), 1e-3) / width, g.wake);
@@ -166,15 +179,15 @@ Place placeOf(int k, vec3 lp, vec3 dir) {
 }
 
 // How dense the gas is at a place: smoke, in broad sheets drawn out along the flow with little or nothing
-// between them, billowing and curling within them. `row` is the veil. `hue`: 0..1, slowly changing from
-// place to place.
-float smoke(Place g, float row, float seed, float torn, out float hue) {
+// between them, billowing and curling within them. `row` is the veil, `stream` how long it has streamed
+// back (seconds). `hue`: 0..1, slowly changing from place to place.
+float smoke(Place g, float row, float seed, float torn, float stream, out float hue) {
   // The sheets run round the axis from the nose to the wake, and stream back.
   vec2 round_ = g.across / max(length(g.across), 0.35);
-  float flow = g.along * 0.055 + time * (0.42 + 0.1 * row);
+  float flow = g.along * 0.055 + stream * (0.42 + 0.1 * row);
   vec4 broad = noise4(vec3(round_ * 1.15, flow * 1.5 + row * 7.0) + seed);
   // The billows lie where they are, about three times as long as wide, each size curled by the one above it.
-  vec3 q = vec3(g.across * 0.9, g.along * 0.27 + time * (2.0 + 0.45 * row)) + seed * 3.0 + row * 11.0;
+  vec3 q = vec3(g.across * 0.9, g.along * 0.27 + stream * (2.0 + 0.45 * row)) + seed * 3.0 + row * 11.0;
   vec4 n = noise4(q + (broad.xyw - 0.5) * 1.3);
   vec4 m = noise4(q * 2.2 + (n.yzw - 0.5) * 1.5);
   vec4 l = noise4(q * 4.9 + (m.yzw - 0.5) * 1.3);
@@ -185,63 +198,62 @@ float smoke(Place g, float row, float seed, float torn, out float hue) {
   return (0.04 + sheet) * (0.12 + 1.25 * puffs);
 }
 
-// Volume k's gas between two steps of the march, `q` (its height there and how fast it changed `from`) and
-// `p` (its place `g`), eye-relative: how much of it there is on average (0 none) and its light (`col`).
-float hullGas(int k, vec3 q, vec2 from, vec3 p, Place g, vec4 cyl, float rad, out vec3 col) {
+// Volume k's gas between two steps of the march, `q` (its place `f`) and `p` (its place `g`), eye-relative: how
+// much of it there is on average (0 none) and its light (`col`).
+float hullGas(int k, vec3 q, Place f, vec3 p, Place g, vec4 cyl, float rad, out vec3 col) {
   col = vec3(0.0);
   float dissolve = volumeLook[k].z, ball = volumeLook[k].w, seed = hullFwd[k].w;
-  // The veils, the front first: the one most of whose light lies between the two.
   // Halfway the height follows its slopes at both ends (a ray that only grazes a veil dips into it and out).
-  float most = 0.0, row = 0.0, at = 1.0;
   float way = length(p - q) / (hullPos[k].w * hullSpan[k].z);
-  float dip = clamp(0.125 * way * (from.y - g.slope), -0.6, 0.6);
-  float between = max(0.5 * (from.x + g.height) + dip, 0.0);
-  float all = 0.0;
+  float dip = clamp(0.125 * way * (f.slope - g.slope), -0.6, 0.6);
+  float between = max(0.5 * (f.height + g.height) + dip, 0.0);
+  float down = 0.5 * (f.down + g.down);
+  // The veils, the front first; `at`: where between the two steps the middle of their light lies, `row`: which
+  // veil it is of, on average.
+  float all = 0.0, at = 0.0, row = 0.0;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    float where = 1.0 - 0.36 * fi + 0.35 * fi * g.fold;
-    float inner = 0.34 - 0.07 * fi, outer = 0.05 + 0.05 * fi + 0.06 * g.down;
-    float part = 0.5 * (veilIntegral(from.x - where, between - where, inner, outer)
-                      + veilIntegral(between - where, g.height - where, inner, outer)) * (1.0 - 0.25 * fi);
-    all += part;
-    if (part > most) {
-      most = part;
-      row = fi;
-      at = where;
-    }
+    float from = f.height - (1.0 - 0.36 * fi + 0.35 * fi * f.fold), to = g.height - (1.0 - 0.36 * fi + 0.35 * fi * g.fold);
+    float mid = between - (1.0 - 0.36 * fi + 0.175 * fi * (f.fold + g.fold));
+    float inner = 0.34 - 0.07 * fi, outer = 0.05 + 0.05 * fi + 0.06 * down;
+    float a = 0.5 * (1.0 - 0.25 * fi) * veilIntegral(from, mid, inner, outer);
+    float b = 0.5 * (1.0 - 0.25 * fi) * veilIntegral(mid, to, inner, outer);
+    all += a + b;
+    at += a * 0.5 * veilMiddle(from, mid, inner, outer) + b * (0.5 + 0.5 * veilMiddle(mid, to, inner, outer));
+    row += (a + b) * fi;
   }
-  float haze = exp(-1.6 * g.height * g.height) * (1.0 - exp(-g.lift / 0.1));
-  if (most < 0.004 && haze < 0.01) return 0.0;
+  float haze = 0.5 * (veilIntegral(f.height, between, 0.79, 0.79) + veilIntegral(between, g.height, 0.79, 0.79))
+             * (1.0 - exp(-0.5 * (f.lift + g.lift) / 0.1));
+  if (all < 0.004 && haze < 0.01) return 0.0;
+  at = (at + 0.2 * haze) / max(all + 0.4 * haze, 1e-5);
+  row /= max(all, 1e-3);
+  // The gas there.
+  Place c;
+  c.height = mix(f.height, g.height, at);
+  c.down = mix(f.down, g.down, at);
+  c.facing = mix(f.facing, g.facing, at);
+  c.wake = mix(f.wake, g.wake, at);
+  c.across = mix(f.across, g.across, at);
+  c.along = mix(f.along, g.along, at);
   // Fading toward the ends of the bounds marched, so it is never cut off there.
-  vec3 rel = p - cyl.xyz;
+  vec3 rel = mix(q, p, at) - cyl.xyz;
   vec3 F = hullFwd[k].xyz;
   float ax = dot(rel, F);
   float side = length(rel - F * ax) / rad;
   float ends = (1.0 - smoothstep(0.8, 1.0, side)) * smoothstep(0.0, 1.0 * cyl.w, ax + cyl.w)
              * smoothstep(0.0, 0.08 * cyl.w, cyl.w - ax);
   // Struck hardest where the hull meets it squarely: the nose and the leading edges.
-  float struck = max(exp(-g.down * 7.0), 0.7 * g.facing * exp(-1.5 * g.height)) * (1.0 - ball) * (1.0 - dissolve);
+  float struck = max(exp(-c.down * 7.0), 0.7 * c.facing * exp(-1.5 * c.height)) * (1.0 - ball) * (1.0 - dissolve);
   // A shield lies on the hull like a skin under the drive: the gas glows along the whole of it.
-  float skin = volumeShape[k].w * 0.5 * (veilIntegral(from.x, between, 0.14, 0.14) + veilIntegral(between, g.height, 0.14, 0.14))
-             * (1.0 - g.wake) * (1.0 - ball) * (1.0 - dissolve);
-  // Its smoke where the ray crosses the veil; between the veils, where it is.
-  Place c = g;
-  if (most >= 0.004) {
-    float back = abs(g.height - at) < abs(from.x - at) ? 0.0 : 1.0;
-    float end = back > 0.5 ? from.x : g.height;
-    back = abs(back - 0.5 * clamp((end - at) / (abs(end - between) > 1e-4 ? end - between : 1e-4), 0.0, 1.0));
-    vec3 d = (p - q) * back / (hullPos[k].w * hullSpan[k].z);
-    vec3 U = hullUp[k].xyz;
-    c.across -= vec2(dot(d, cross(F, U)), dot(d, U));
-    c.along -= dot(d, F);
-  }
+  float skin = volumeShape[k].w * 0.5 * (veilIntegral(f.height, between, 0.14, 0.14) + veilIntegral(between, g.height, 0.14, 0.14))
+             * (1.0 - c.wake) * (1.0 - ball) * (1.0 - dissolve);
   float hue;
-  float dense = smoke(c, row, seed, 0.6 * dissolve, hue);
+  float dense = smoke(c, 0.0, seed, 0.6 * dissolve, streamed(k), hue);
   // Its billows stand out: bright where it is thick, near nothing in the gaps.
   dense *= 0.3 + 1.3 * smoothstep(0.12, 0.8, dense);
   float amount = all * mix(dense, 0.6, 0.45 * struck) * 0.55 * (1.0 + 1.5 * struck) + haze * dense * 0.24
                + skin * (0.25 + 0.9 * dense);
-  float heat = mix(0.56 + 0.28 * exp(-g.down * 3.5), 0.95, max(struck, 0.8 * skin)) * (1.0 - 0.62 * dissolve) - 0.05 * row;
+  float heat = mix(0.56 + 0.28 * exp(-c.down * 3.5), 0.95, max(struck, 0.8 * skin)) * (1.0 - 0.62 * dissolve) - 0.05 * row;
   col = driveGas(clamp(heat, 0.0, 1.0), driveKind(volumeShape[k].z, hue)) * volumeLook[k].x;
   return amount * ends * (1.0 - dissolve) * volumeShape[k].y * 0.6 / (hullSpan[k].z * hullPos[k].w);
 }
@@ -284,10 +296,10 @@ vec2 volumeSpan(int k, vec3 V, float dist, out vec4 cyl, out float rad) {
   vec3 Rt = cross(F, U);
   float zc = hullSpan[k].x, Lm = hullSpan[k].y, Rm = hullSpan[k].z;
   float Lr = Lm / Rm;
-  float stretch = min(volumeLook[k].y, 2.0);
+  float drift = volumeLook[k].y;
   float spreadOut = 1.0 + 0.6 * volumeLook[k].z;
-  float front = max(1.35, (Lr + 1.5) / Lr) * Lm * spreadOut;
-  float rear = (1.2 + march.w + stretch) * Lm;
+  float front = max(1.35, (Lr + 1.5) / Lr) * Lm * spreadOut + drift * Lm;
+  float rear = (1.2 + march.w - drift) * Lm;
   rad = 2.6 * Rm * spreadOut * scale;
   vec3 middle = o + (Rt * fieldLo[k].w + U * fieldHi[k].w - F * zc) * scale;
   vec3 c0 = middle + F * (0.5 * (front - rear)) * scale;
@@ -328,7 +340,7 @@ vec3 ownGas(vec3 V, float dist, out float through) {
     // Slower than it streams past the hull seen from outside: so close it would flicker by.
     g.along = ahead * t - time * 4.0;
     float hue;
-    float dense = smoke(g, fi * 0.7, seed, 0.2 + 0.5 * dissolve, hue);
+    float dense = smoke(g, fi * 0.7, seed, 0.2 + 0.5 * dissolve, time, hue);
     // Its billows stand out against dark gaps: the eye is in their midst, with no hull behind them.
     dense *= 0.25 + 1.1 * smoothstep(0.15, 0.9, dense);
     // The way through it, longer where the ray only grazes it; fading far behind and past what the ray hits.
@@ -358,7 +370,6 @@ void main() {
   vec3 V = normalize(worldDir);
   float depth = texelFetch(texDepth, fogDepthPixel(uv, textureSize(texDepth, 0)), 0).x;
   float dist = (depth <= 0.0 || depth >= 0.5 * farPlane) ? 1e30 : depth;
-  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
   // The ships' gas shares one space: each volume's stretch of the ray is found first, then the ray
   // is marched once through them all, every step taking the gas of each volume it is in, so where
@@ -367,8 +378,8 @@ void main() {
   vec4 cyl[8];
   float rad[8];
   float stepOf[8];
-  // The gas's height at the last step and how fast it changed, and that step's place on the ray (under 0: none yet).
-  vec2 heightAt[8];
+  // Where the last step lay in the gas, and on the ray (under 0: none yet).
+  Place was[8];
   float last[8];
   // The volumes this ray crosses, in the order it enters them: each step looks only at those it
   // has entered, and stops at the first it has not.
@@ -379,7 +390,6 @@ void main() {
   for (int k = 0; k < 8; k++) {
     span[k] = vec2(1.0, 0.0);
     stepOf[k] = 1e30;
-    heightAt[k] = vec2(0.0);
     last[k] = -1.0;
     if (k >= volumeCount) continue;
     // Out-parameters go through locals: naga 30 cannot cache a pointer to a
@@ -411,13 +421,13 @@ void main() {
   if (ownUp.w > 0.0) light = ownGas(V, dist, T);
   if (tStart < tEnd) {
     float t = tStart, before = tStart;
-    bool first = true;
     for (int i = 0; i < 96; i++) {
       // Done once through, or once the gas hides what lies behind it.
       if (t > tEnd || i >= budget || T < 0.03) break;
       float dt = 1e30, next = 1e30, ext = 0.0;
       vec3 glow = vec3(0.0);
-      bool inside = false, empty = true;
+      bool inside = false;
+      float lowest = 1e30;
       for (int j = 0; j < 8; j++) {
         if (j >= hits) break;
         int k = hit[j];
@@ -435,12 +445,16 @@ void main() {
         vec3 R = cross(F, U);
         Place g = placeOf(k, vec3(dot(off, R), dot(off, U), -dot(off, F)) / hullPos[k].w,
                           vec3(dot(V, R), dot(V, U), -dot(V, F)));
-        vec2 from = last[k] < 0.0 ? vec2(g.height, g.slope) : heightAt[k];
+        if (last[k] < 0.0) {
+          was[k] = g;
+          last[k] = t;
+        }
+        Place f = was[k];
         vec3 c;
-        float e = hullGas(k, last[k] < 0.0 ? p : V * last[k], from, p, g, cyl[k], rad[k], c);
-        heightAt[k] = vec2(g.height, g.slope);
+        float e = hullGas(k, V * last[k], f, p, g, cyl[k], rad[k], c);
+        was[k] = g;
         last[k] = t;
-        if (g.height < 1.5) empty = false;
+        lowest = min(lowest, g.height);
         // Gas right before the eye doesn't fog the view.
         float near = t / (t + 1.5 * hullSpan[k].z * hullPos[k].w);
         e *= near * near;
@@ -452,7 +466,6 @@ void main() {
         if (next >= 1e30) break;
         t = next;
         before = t;
-        first = true;
         continue;
       }
       if (ext > 0.0) {
@@ -462,10 +475,9 @@ void main() {
       }
       before = t;
       if (t >= tEnd) break;
-      // The first step into a volume is a part of one, another for each pixel, so the haze doesn't band;
-      // outside every ship's front they are longer; the last ends where the ray does.
-      t = min(t + (first ? max(jitter, 0.1) : empty ? march.y : 1.0) * dt, tEnd);
-      first = false;
+      // Longer and longer outside every ship's front: a sudden change of step would show as an edge in the gas.
+      // The last ends where the ray does.
+      t = min(t + mix(1.0, march.y, smoothstep(1.2, 2.4, lowest)) * dt, tEnd);
     }
   }
   outColor = vec4(light, T);

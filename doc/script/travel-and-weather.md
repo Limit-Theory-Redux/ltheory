@@ -46,9 +46,8 @@ Every ship, the player's too (`Config.render.travelFx`):
 
 - **spool-up**: its engines glow faintly behind it as the charge fills (its gas gathers round it
   meanwhile, below);
-- **jump out**: the faint wake it shoots away along, left hanging;
-- **under way**: nothing of its own; its glowing gas (below) is the look;
-- **arrival**: a faint streak collapsing in behind it.
+- **jump out** and **arrival**: from far off, a faint line of light the way it shot away or came in. Where
+  the ship is near enough to show its gas, the line gives way to it.
 
 There are no flashes: the ship's own glowing gas (below) is the moment.
 
@@ -83,8 +82,12 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
   with heavy billows and a wider, shorter, slower wake;
 - it is drawn at `volume.density` of its shape's thickness, and fades out quadratically toward the
   bounds it is marched in, so it is never cut off where they end;
-- at the drop out the gas slows down with the ship and comes to rest round it, loosening, tearing
-  into wisps and thinning out (`outS`).
+- at the jump the ship bursts through its cocoon, whose smoke stays where it was as a volume of its own
+  (`leaveCocoon`): it comes out as the ship's own collapses, is drawn out after the ship (`drawnOut`),
+  widens, tears and cools from blue through violet to a dull rose, gone by `leftS`;
+- at the drop out the ship is held back and its gas is not: it runs on past the ship and ahead of it
+  (`runsOn`), the wake overtaking the hull, while it widens, tears and cools the same way (`outS`).
+  Gas let go of no longer streams back: its billows are carried along with it.
 
 The gas is a volume, marched per pixel at a share of the resolution after the scene is drawn and
 put over it with a depth-aware upsample (`RenderCoreSystem:travelVolumesPass`,

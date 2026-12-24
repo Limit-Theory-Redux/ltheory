@@ -2366,7 +2366,7 @@ function RenderCoreSystem:travelVolumesMarch()
         p.fieldLo[b], p.fieldLo[b + 1], p.fieldLo[b + 2], p.fieldLo[b + 3] = v.lo[1], v.lo[2], v.lo[3], v.centerX
         p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
         p.fieldSlot[b], p.fieldSlot[b + 1], p.fieldSlot[b + 2], p.fieldSlot[b + 3] = v.slotX, v.slotY, v.nx, v.ny
-        p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
+        p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.drift, v.dissolve, v.ball
         p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2], p.volumeShape[b + 3] = v.size, v.density, v.kind,
             v.shield
     end
@@ -2384,8 +2384,9 @@ function RenderCoreSystem:travelVolumesMarch()
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
     p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
     local HullField = require("Shared.Helpers.HullField")
-    p.fieldRange.x, p.fieldRange.y = HullField.LOW, HullField.SPAN
-    p.march.w = Config.render.travelFx.sheath.volume.wake
+    local sheath = Config.render.travelFx.sheath
+    p.fieldRange.x, p.fieldRange.y, p.fieldRange.z, p.fieldRange.w = HullField.LOW, HullField.SPAN, sheath.outS, sheath.leftS
+    p.march.w = sheath.volume.wake
     pass:drawFullscreen()
     pass:finish()
 

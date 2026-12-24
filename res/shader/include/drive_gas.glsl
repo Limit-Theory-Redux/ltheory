@@ -19,6 +19,7 @@
                            from one to the other: brightest at x = 0, fading over `i` below
                            it and `o` above it. Exact however long that way is, so a sharp
                            edge is never stepped over
+     veilMiddle(a, b, i, o) where on that way the middle of that light lies (0 at a .. 1 at b)
 ----------------------------------------------------------------------------- */
 
 vec3 driveGas(float heat, float kind) {
@@ -55,6 +56,17 @@ float veilIntegral(float a, float b, float inner, float outer) {
   }
   float sa = a < 0.0 ? inner : outer, sb = b < 0.0 ? inner : outer;
   return 0.8862269 * (sb * erf1(b / sb) - sa * erf1(a / sa)) / d;
+}
+
+float veilMiddle(float a, float b, float inner, float outer) {
+  float d = b - a;
+  float sa = a < 0.0 ? inner : outer, sb = b < 0.0 ? inner : outer;
+  float all = 0.8862269 * (sb * erf1(b / sb) - sa * erf1(a / sa));
+  // How far from x = 0 the light lies, summed up over the way.
+  float far = 0.5 * (sa * sa * exp(-a * a / (sa * sa)) - sb * sb * exp(-b * b / (sb * sb)) + sb * sb - sa * sa);
+  // Too short a way, or too little light on it, to tell: halfway.
+  float sure = smoothstep(0.02, 0.1, abs(d) / min(inner, outer)) * smoothstep(1e-4, 2e-3, abs(all));
+  return mix(0.5, clamp((far / (abs(all) > 1e-6 ? all : 1e-6) - a) / (abs(d) > 1e-6 ? d : 1e-6), 0.0, 1.0), sure);
 }
 
 #endif

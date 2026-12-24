@@ -40,13 +40,16 @@ Config.render.travelFx = {
     virtualRadius = metres(120),
 
     -- The sheath round a ship under way (TravelSheathSystem): glowing gas streaming back round its
-    -- hull; the snap in drags it out behind the ship by up to `stretchIn` (radii). It gathers round the
-    -- ship as a cocoon while the drive charges (from `gatherFrom` of its strength) and collapses into a
-    -- spear in `collapseS` after the jump; at the drop out the spear's gas slows down with the ship and
-    -- breaks up round it, gone by `outS`. Drawn for ships up to `maxDistance` radii away.
+    -- hull. It gathers round the ship as a cocoon while the drive charges (from `gatherFrom` of its
+    -- strength) and collapses into a spear in `collapseS` after the jump. The ship bursts through the
+    -- cocoon: its smoke stays behind, drawn out after the ship by `drawnOut` hull half lengths, gone by
+    -- `leftS`. At the drop out the spear's gas runs on ahead of the ship by `runsOn` half lengths and
+    -- breaks up, gone by `outS`. Drawn for ships up to `maxDistance` radii away.
     sheath = {
-        stretchIn  = 6,
-        outS       = 1.6,
+        leftS      = 2.6,
+        drawnOut   = 2.2,
+        outS       = 1.8,
+        runsOn     = 4.0,
         gatherFrom = 0.15,
         collapseS  = 0.25,
         -- The trails (DriveTraceSystem), the gas ships leave along the way they flew
