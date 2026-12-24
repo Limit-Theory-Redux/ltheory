@@ -1,5 +1,6 @@
 local Careers = require("Shared.History.Careers")
 local Character = require("Shared.History.Character")
+local Needs = require("Shared.History.Needs")
 
 -- Design: doc/script/careers.md ("Strategy"), doc/script/history.md
 
@@ -13,6 +14,7 @@ local Character = require("Shared.History.Character")
 ---@field score number What it was worth when it was set last
 ---@field since number The year it was set
 ---@field fleet number The faction's fleet then
+---@field good integer|nil What the faction is short of and hopes to get there (`CivMarketProcess.Goods`)
 
 ---What a faction's leader decided (`CivFaction.plan`).
 ---@class CivPlan
@@ -66,6 +68,8 @@ local CivStrategyProcess = Class("CivStrategyProcess", function(self)
     self.officers = 5
     -- The odds a leader of even character goes to war at; more for each war they are in already.
     self.warOdds, self.warsWeigh = 0.2, 0.1
+    -- How much worse odds a leader takes for what they covet most, and how much more a place is worth that has it.
+    self.wantOdds, self.wantWorth = 0.3, 2
     -- A year until a leader who declined is asked again.
     self.askYears = 1
     -- The chance a leader gets away when their seat is taken.
@@ -339,7 +343,7 @@ function CivStrategyProcess:think(model, faction, plan, held)
         local own = model:holding(s, faction.id)
         local mine = own and own.stations or 0
         local before = standing[s.id]
-        local kind, score
+        local kind, score, good
         if mine > 0 and ships > 0 and mine >= stations then
             -- Theirs, with an enemy fleet in it: before any other.
             kind, score = "hold", 100 + mine
@@ -347,12 +351,14 @@ function CivStrategyProcess:think(model, faction, plan, held)
             local chance = odds(force + mine * self.stationDefence, ships + stations * self.stationDefence)
             if chance >= (self.takeOdds - 0.2 * boldness) * (before and 0.7 or 1) then
                 kind = "take"
-                score = (1 + stations + (s.capital and 4 or 0)) ^ 0.5 * chance
+                local worth
+                worth, good = Needs.worth(model, faction, s.id)
+                score = (1 + stations + (s.capital and 4 or 0)) ^ 0.5 * chance * (1 + self.wantWorth * worth)
             end
         end
         if not kind then return end
         if before and before.kind == kind then score = score * self.steady end
-        options[#options + 1] = { kind = kind, system = s.id, against = enemy, score = score }
+        options[#options + 1] = { kind = kind, system = s.id, against = enemy, score = score, good = good }
     end
     for _, entry in ipairs(held) do
         consider(entry[1])
@@ -369,7 +375,7 @@ function CivStrategyProcess:think(model, faction, plan, held)
         local option = options[i]
         local goal = standing[option.system]
         if goal and goal.kind == option.kind then
-            goal.score, goal.against = option.score, option.against
+            goal.score, goal.against, goal.good = option.score, option.against, option.good
         else
             option.since, option.fleet = model.year, faction.fleet
             goal = option
@@ -410,14 +416,15 @@ end
 
 -- War and peace ------------------------------------------------------------------------------------
 
----Whether a faction's leader goes to war with another they have reason to: by the odds, their character, and the
----wars they are in. One who won't is asked again after `askYears`.
+---Whether a faction's leader goes to war with another they have reason to: by the odds, their character, what they
+---covet of the other's (`Needs.covets`), and the wars they are in. One who won't is asked again after `askYears`.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param enemy CivFaction
 ---@param grudge boolean Whether the two leaders are rivals
+---@param want number|nil 0..1
 ---@return boolean
-function CivStrategyProcess:willing(model, faction, enemy, grudge)
+function CivStrategyProcess:willing(model, faction, enemy, grudge, want)
     local byFaction = model:holdingsByFaction()
     local function strength(f)
         local sum = f.fleet
@@ -427,7 +434,7 @@ function CivStrategyProcess:willing(model, faction, enemy, grudge)
     -- An enemy who fights others already has less to meet them with.
     local chance = odds(strength(faction), strength(enemy) / (1 + 0.5 * enemy.wars))
     local least = self.warOdds - 0.25 * CivStrategyProcess.boldness(model, faction) + self.warsWeigh * faction.wars
-        - (grudge and 0.1 or 0)
+        - (grudge and 0.1 or 0) - self.wantOdds * ((want or 0) - 0.15)
     return chance >= least
 end
 

@@ -4,6 +4,8 @@ local StrategyConfig = require("Config.Economy.StrategyConfig")
 local Economy = require("Modules.Economy.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -12,6 +14,9 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local Seeder = require("Shared.History.Seeder")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
+local LiveMarket = require("Shared.Strategy.LiveMarket")
+local StartPrices = require("Shared.Economy.StartPrices")
+local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 
 -- What a ship of a kind counts for in the history's fleet: its hull's worth in solo hulls (`HullClasses`).
 local function hullsOf(kind)
@@ -130,6 +135,7 @@ end
 function LiveHistorySystem:leave()
     if self.system and self:model() and not self:yearUnderWay() then self:tick(0) end
     self.system = nil
+    self.state.market = nil
     self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
 end
 
@@ -159,6 +165,11 @@ function LiveHistorySystem:onShipLost(e)
     end
     if player and r.killer and r.killer.id == player.id and victim > 0 then
         self.signals:emit("player.shipKill", victim, self.system)
+    end
+    if victim > 0 and r.killerFaction and FactionManager:isMarauders(r.killerFaction) then
+        local worth = 0
+        for itemId, count in pairs(r.cargo or {}) do worth = worth + count * StartPrices:of(itemId) end
+        self.signals:emit("economy.raided", self.system, nil, nil, worth)
     end
 end
 
@@ -190,6 +201,9 @@ function LiveHistorySystem:onTraded(e)
     if seller > 0 then self.signals:emit("economy.traded", seller, self.system, nil, value) end
     local buyer = self:historyFaction(e.buyer)
     if buyer > 0 then self.signals:emit("economy.traded", buyer, self.system, nil, value) end
+    if seller > 0 and buyer > 0 and seller ~= buyer then
+        self.signals:emit("economy.between", seller, buyer, nil, value)
+    end
 end
 
 -- The tick -----------------------------------------------------------------------------------------
@@ -241,6 +255,28 @@ function LiveHistorySystem:sample()
     return live
 end
 
+---How well stocked the system's stations are with each good, or nil in a system with none that makes anything.
+---@return table<integer, number>|nil
+function LiveHistorySystem:sampleMarket()
+    if not self.system then return nil end
+    local stations, cycles, resupplyS = {}, nil, nil
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local entity = station.entity
+        local production = Registry:hasEntity(entity) and entity:get(Economy.Production)
+        local maker = production and entity:get(Economy.MarketMaker)
+        local inventory = production and entity:get(Economy.Inventory)
+        if maker and inventory then
+            cycles, resupplyS = cycles or maker:getStockCycles(), resupplyS or maker:getResupplyS()
+            stations[#stations + 1] = { lines = production:getLines(),
+                stock = function(itemId)
+                    return InventoryManager:count(inventory, itemId)
+                        + MarketplaceSystem:goodsHeldBy(entity, entity, itemId)
+                end }
+        end
+    end
+    return #stations > 0 and LiveMarket.fills(stations, cycles, resupplyS) or nil
+end
+
 ---History ships a live hull of a faction here stands for.
 ---@param id integer The history's faction id
 ---@return number
@@ -264,7 +300,7 @@ function LiveHistorySystem:tick(seconds)
     local model = self:model()
     if not model then return end
     local snapshot = {
-        system = self.system, live = self:sample(), signals = self.signals:fold(),
+        system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
         years = seconds / self.config.yearS,
     }
     self.lastHit, self.losses = {}, 0
@@ -323,7 +359,8 @@ function LiveHistorySystem:apply(decisions)
     end
 end
 
----A station of a kind its faction already runs, beside one of its stations, paid from its account.
+---A station beside one of its faction's, paid from its account: of a kind the faction already runs, one that makes
+---what it is short of when it has such a kind.
 ---@param d StrategyDecision
 function LiveHistorySystem:effect_expand(d)
     local entry = self.liveOf[d.faction]
@@ -337,6 +374,11 @@ function LiveHistorySystem:effect_expand(d)
         end
     end
     if not home then return "skipped", "no station to build beside" end
+    local fit = {}
+    for _, kind in ipairs(d.good and kinds or {}) do
+        if LiveMarket.makes(StationEconomies[kind].modules, d.good) then fit[#fit + 1] = kind end
+    end
+    if #fit > 0 then kinds = fit end
     local kind = kinds[(math.floor(d.year) % #kinds) + 1]
     local account = AccountManager:accountOf(entry.leader)
     if not AccountManager:withdraw(account, self.config.stationCost, "projects") then return "failed", "funds" end
@@ -363,7 +405,6 @@ function LiveHistorySystem:effect_fleet(d)
     end
     local role = (model.factions[d.faction].wars or 0) > 0 and "Fighter" or "Hauler"
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
-    local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
     local made = 0
     for _ = 1, math.min(d.count or 1, 3) do
         local project = ProjectManager:create({ kind = "BuildShip", ownerId = entry.leader.id, fundFromOwner = true,

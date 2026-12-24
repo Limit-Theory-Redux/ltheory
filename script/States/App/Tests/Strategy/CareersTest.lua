@@ -83,14 +83,14 @@ function CareersTest:news()
         end
     end
     if not a or not b then return self:check(false, "two leaders whose year is not up") end
-    local before, other = a.plan.thinkAt, b.plan.thinkAt
+    local before, other = a.plan.thinkAt, b.plan.news or 0
     strategy:news(model, a.id, 0, nil, 1)
     model:run(0.01, 0.01)
     self:check(a.plan.thinkAt == before, "one ship lost does not make a leader think again")
     strategy:news(model, a.id, 0, nil, 0, 1)
+    self:check((b.plan.news or 0) == other, "nobody hears of it whom it does not concern")
     model:run(0.01, 0.01)
     self:check(a.plan.thinkAt > before and a.plan.news == 0, "a station lost does")
-    self:check(b.plan.thinkAt == other, "and nobody it does not concern")
 end
 
 function CareersTest:onInit()

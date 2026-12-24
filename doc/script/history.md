@@ -97,6 +97,28 @@ At 5,000 systems a market step takes about 11 ms on an M1 Air, whatever the span
 every process, about 10 ms more (`Strategy/StrategyModelTest` measures both). The map's overview of
 a system shows the goods furthest from their usual price.
 
+### What a faction needs
+
+The market is not only told, it is acted on. After each market step `Shared/History/Needs` surveys
+what each faction runs short of (`faction.needs`, 0 to 1 a good): how dear a good is where its
+stations are, less what it lacks everywhere, since what everyone lacks alike is nothing to take from
+another.
+
+- **War.** A faction covets a neighbour's systems by what they make to spare of what it needs
+  (`Needs.covets`). Their tension builds faster by it (`DiplomacyProcess`, `covet`), a leader goes to
+  war on worse odds for it (`StrategyProcess`, `wantOdds`), and one who declined is asked again once
+  there is more to gain. A war for a good says so: "goes to war with ... over food" (the event's
+  `outcome`).
+- **Goals.** The systems that make what is needed are attacked first (`wantWorth`).
+- **Peace.** Trade between two factions ties them (`Needs.tie`, the share of all their trade that is
+  with each other) and slows their tension (`peaceOfTrade`). War cuts it: nothing is carried across a
+  border between two at war, so both miss what the other sold them. A faction short of food and fuel
+  tires of war sooner (`hungerWeariness`).
+- **Settling.** New stations go first where there is more of what is lacking (`needSettles`).
+
+About one war in five to one in four is over a good; the rest are over borders, grudges and faith as
+before. `Strategy/NeedsTest` holds all of this.
+
 ### The chronicle
 
 `Shared.History.Chronicle` indexes the model's events by the system they happened at, newest first,

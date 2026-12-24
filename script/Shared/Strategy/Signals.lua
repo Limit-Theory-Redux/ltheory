@@ -25,6 +25,8 @@ Signals.Defs = {
         doc = "A ship of `faction` lost to an enemy at war or to the player: its hull's worth (value)." },
     { id = "combat.stationLost", keys = { "faction", "killer", "system" }, doc = "A station of `faction` destroyed." },
     { id = "economy.traded", keys = { "faction", "system" }, doc = "Credits a faction's stations and ships traded (value)." },
+    { id = "economy.between", keys = { "seller", "buyer" }, doc = "Credits passed between two factions in trade (value)." },
+    { id = "economy.raided", keys = { "system" }, doc = "A ship destroyed by pirates in `system`: its cargo's worth (value)." },
     { id = "player.shipKill", keys = { "faction", "system" }, doc = "A ship of `faction` the player destroyed." },
     { id = "player.stationKill", keys = { "faction", "system" }, doc = "A station of `faction` the player destroyed." },
 }
