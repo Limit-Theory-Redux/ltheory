@@ -167,6 +167,14 @@ function ShieldSystem:absorbed(targetId)
     if targetId then self.lastHitAt[targetId] = self.time end
 end
 
+---Whether `entity` has a shield and it is up.
+---@param entity Entity
+---@return boolean
+function ShieldSystem:raised(entity)
+    local defense = entity:get(Constructs.Defense)
+    return defense ~= nil and defense:getCurrentShield() > 0
+end
+
 ---How far from its bubble's centre a ship's shield bubble reaches along `direction` (world, any
 ---length), and that centre; nil without a body.
 ---@param entity Entity

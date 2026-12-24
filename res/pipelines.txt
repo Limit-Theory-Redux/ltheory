@@ -35,7 +35,6 @@ opaque	fullscreen_ray	light/fog_detail_resolve	-	-	-	-	-	-	1
 opaque	fullscreen_ray	light/fog_strike	-	-	-	-	-	-	1
 opaque	fullscreen_ray	light/fog_strike_apply	1	-	-	-	-	-	1
 additive	billboard/jumpfx_draw	effect/jumpfx_draw	1	0	T	F	6	-	-
-additive	travel_sheath	effect/travel_sheath	1	0	T	F	6	-	-
 alpha	fullscreen_ray	light/travel_volume	-	-	-	-	-	-	1
 alpha	fullscreen_ray	light/drive_gas_apply	-	-	-	-	-	-	1
 additive	billboard/beam	effect/beam_arc_draw	1	0	T	F	6	-	-
