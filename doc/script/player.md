@@ -611,7 +611,8 @@ a lost station, and a save and a load.
 `Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
 laser takes ore while the player keeps the controls, more on a vein than off one, that an empty
 capacitor stops it until it refills, that it follows the laser onto another rock, and that a full hold
-turns it off. `Tests/Player/WeaponGroupsTest` checks the groups made from the fit and shown in the
+turns it off. `Tests/Player/MiningTripTest` flies whole mining trips with the starting ship and logs how long each
+part takes and what it earns. `Tests/Player/WeaponGroupsTest` checks the groups made from the fit and shown in the
 HUD's feed, that the wheel picks round the ends and once a turn, that the trigger fires the picked
 group's mounts alone and holds the mining laser with its group picked, and that the groups and the pick
 last through a save and a load (`LTHEORY_WEAPON_GROUPS_SHOTS=<dir>`: the HUD row). `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,

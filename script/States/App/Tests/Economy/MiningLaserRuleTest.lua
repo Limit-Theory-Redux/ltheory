@@ -1,11 +1,12 @@
 -- The mining laser's one rule (`MiningSystem`): captains and the player work it by the same numbers. In the
 -- Mining testbed's ore field, for the same time:
+--   - every run takes what the rule gives for its time on the rock and how near a vein it was;
 --   - a laser fired by hand, held on a vein, takes what its model's stats say (`sustainedRate`);
---   - a captain's run with the same laser takes ore by the same rule, and less, about as much as a planner
---     reckons with before it has seen a run (`expectedShare`): it flies round the rock and meets its veins
---     from the side, where the ship by hand hangs still over one;
---   - a captain with a better laser takes more by as much as the laser is better;
---   - a captain far from the camera (a virtual ship) takes as much as one near it, within 10%.
+--   - captains take less, about the share a planner starts from (`expectedShare`): they fly round the rock and
+--     meet its veins from the side, where the ship by hand hangs still over one;
+--   - with a better laser they take more by about as much as the laser is better;
+--   - far from the camera (virtual ships) they take about as much as near it.
+-- One captain's circle may meet its veins half as well as another's, so the captains' runs are averaged.
 -- Logs each failed check, and what each run took, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Economy/MiningLaserRuleTest
@@ -20,6 +21,7 @@ local MiningSystem = require('Modules.Economy.Systems.MiningSystem')
 local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
 local PeopleManager = require('Modules.People.Managers.PeopleManager')
+local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local MiningTestbed = require('States.App.Tests.Testbeds.Mining')
 
 ---@class MiningLaserRuleTest: MiningTestbed
@@ -29,11 +31,14 @@ local SETTLE_STEPS = 100
 -- Simulated seconds each run lasts: twenty burns of the first laser and their refills.
 local RUN_S = 320
 local PLENTY = 1000000
--- How far a captain's share of its laser's best may be off the expected one, as a factor.
-local SHARE_WITHIN = 1.4
+-- Captains with each laser, and how far apart two averages of their runs may be.
+local CAPTAINS, WITHIN = 5, 0.2
 
 function MiningLaserRuleTest:onInit()
     MiningTestbed.onInit(self)
+    for _, ship in ipairs(SpawnerSystem:spawnAgentsAround(self.refinery, { Miner = 1 + 2 * CAPTAINS - #self.miners })) do
+        self.miners[#self.miners + 1] = ship
+    end
     self.fixedSimStepS = 0.05
     self.simStepsPerFrame = 20
 end
@@ -102,11 +107,11 @@ local function holdOnVein(ship, rock)
 end
 
 ---Starts a run and what the test counts of it.
----@param name string
+---@param group string The runs it is averaged with
 ---@param ship Entity
 ---@param rock Entity
 ---@param byHand boolean
-function MiningLaserRuleTest:start(name, ship, rock, byHand)
+function MiningLaserRuleTest:start(group, ship, rock, byHand)
     local now = MarketplaceSystem:now()
     local begun
     if byHand then
@@ -117,23 +122,37 @@ function MiningLaserRuleTest:start(name, ship, rock, byHand)
         bodyOf(ship):setPos(Position(c.x + d, c.y, c.z))
         begun = MiningSystem:begin(ship, rock, PLENTY, RUN_S * 10, now)
     end
-    self:check(begun, "%s begins", name)
-    self.runs[name] = { ship = ship, rock = rock, byHand = byHand, onVein = 0, from = now }
+    self:check(begun, "a run of '%s' begins", group)
+    self.runs[#self.runs + 1] = { group = group, ship = ship, rock = rock, byHand = byHand, onVein = 0, from = now }
 end
 
----Ends a run: the units it took, and what the laser's rule gives for the time it was on the rock.
----@param name string
----@return number taken, number byRule
-function MiningLaserRuleTest:stop(name)
-    local run = self.runs[name]
-    local laser = run.ship:get(Economy.MiningLaser)
-    local taken = MiningSystem:finish(run.ship)
-    local seconds = MarketplaceSystem:now() - run.from
-    local byRule = run.onVein * laser:getRate() * laser:getCount()
-    Log.Info("MiningLaserRuleTest: %s: %d units in %.0f s (%.2f a second; %.0f%% of its laser at best)", name, taken,
-        seconds, taken / seconds, 100 * taken / seconds / MiningSystem:sustainedRate(laser))
-    self.runs[name] = nil
-    return taken, byRule
+---Ends every run, and gives each group's mean share of its laser's best. Each took what the laser's rule
+---gives for the time it was on the rock.
+---@return table<string, number> shares By group
+function MiningLaserRuleTest:stopAll()
+    local groups, off = {}, 0
+    for _, run in ipairs(self.runs) do
+        local laser = run.ship:get(Economy.MiningLaser)
+        local taken = MiningSystem:finish(run.ship)
+        local seconds = MarketplaceSystem:now() - run.from
+        if run.group ~= "far" then
+            off = math.max(off, math.abs(taken - run.onVein * laser:getRate() * laser:getCount()))
+        end
+        local share = taken / seconds / MiningSystem:sustainedRate(laser)
+        groups[run.group] = groups[run.group] or { sum = 0, count = 0, least = share, most = share, units = 0 }
+        local g = groups[run.group]
+        g.sum, g.count, g.units = g.sum + share, g.count + 1, g.units + taken
+        g.least, g.most = math.min(g.least, share), math.max(g.most, share)
+    end
+    local shares = {}
+    for name, g in pairs(groups) do
+        shares[name] = g.sum / g.count
+        Log.Info("MiningLaserRuleTest: %s: %d ships, %.0f units each in %d s; %.0f%% of the laser at best (%.0f to %.0f)",
+            name, g.count, g.units / g.count, RUN_S, shares[name] * 100, g.least * 100, g.most * 100)
+    end
+    self:check(off <= 2, "each run takes what the one rule gives for its time on the rock (at most %.1f units off)", off)
+    self.runs = {}
+    return shares
 end
 
 ---@param data EventData
@@ -146,19 +165,20 @@ function MiningLaserRuleTest:onPreSim(data)
     if not self.runs then
         self.runs = {}
         self.rocks = rocks()
-        if not self:check(#self.rocks >= 3 and #self.miners >= 3, "three rocks and three miners") then
+        if not self:check(#self.rocks >= 3 and #self.miners >= 1 + 2 * CAPTAINS, "rocks and miners enough") then
             return self:finish()
         end
-        ready(self.miners[1], "MkI")
-        ready(self.miners[2], "MkI")
-        ready(self.miners[3], "MkII")
+        for i, ship in ipairs(self.miners) do ready(ship, i > 1 + CAPTAINS and "MkII" or "MkI") end
         self:start("by hand", self.miners[1], self.rocks[1], true)
-        self:start("captain", self.miners[2], self.rocks[2], false)
-        self:start("captain, better laser", self.miners[3], self.rocks[3], false)
+        for i = 1, 2 * CAPTAINS do
+            -- The captains share the other rocks.
+            self:start(i <= CAPTAINS and "Mk I" or "Mk II", self.miners[1 + i], self.rocks[2 + i % (#self.rocks - 1)],
+                false)
+        end
         self.endsAt = MarketplaceSystem:now() + RUN_S
     end
 
-    for _, run in pairs(self.runs) do
+    for _, run in ipairs(self.runs) do
         if run.byHand then holdOnVein(run.ship, run.rock) end
         -- The last step's cut.
         local mining = run.ship:get(Economy.Mining)
@@ -166,37 +186,29 @@ function MiningLaserRuleTest:onPreSim(data)
     end
     if MarketplaceSystem:now() < self.endsAt then return end
 
+    local shares = self:stopAll()
     if not self.near then
-        local hand, handRule = self:stop("by hand")
-        local captain, captainRule = self:stop("captain")
-        local better = self:stop("captain, better laser")
-        local laser = self.miners[2]:get(Economy.MiningLaser)
-        local best = MiningSystem:sustainedRate(laser)
-        self:check(math.abs(hand - best * RUN_S) <= 0.05 * best * RUN_S,
-            "held on a vein, the laser takes what its stats say: %d units, %.0f by them", hand, best * RUN_S)
-        self:check(math.abs(hand - handRule) <= 2 and math.abs(captain - captainRule) <= 2,
-            "both take ore by one rule: by hand %d (%.1f), the captain %d (%.1f)", hand, handRule, captain, captainRule)
-        local share, expected = captain / RUN_S / best, MiningSystem.expectedShare
-        self:check(share <= expected * SHARE_WITHIN and share >= expected / SHARE_WITHIN and captain < hand,
-            "the captain takes about its expected share of the laser's best: %.2f, expected %.2f", share, expected)
-        local gain = MiningSystem:sustainedRate(self.miners[3]:get(Economy.MiningLaser)) / best
-        self:check(math.abs(better / captain / gain - 1) <= 0.15,
-            "a better laser takes more by as much as it is better: %.2f times, by its stats %.2f", better / captain,
-            gain)
-        self.near = captain
-        -- The same captain and rock again, far from the camera.
+        self.near = (shares["Mk I"] + shares["Mk II"]) / 2
+        self:check(math.abs(shares["by hand"] - 1) <= 0.05, "held on a vein, the laser takes what its stats say (%.2f)",
+            shares["by hand"])
+        self:check(self.near < shares["by hand"] and math.abs(self.near / MiningSystem.expectedShare - 1) <= WITHIN,
+            "captains take about the share a planner starts from: %.2f, expected %.2f", self.near,
+            MiningSystem.expectedShare)
+        self:check(math.abs(shares["Mk II"] / shares["Mk I"] - 1) <= WITHIN,
+            "with a better laser they take more by about as much as it is better: %.2f and %.2f of its best",
+            shares["Mk II"], shares["Mk I"])
+        -- The same captains and rocks again, far from the camera.
         self.isDormant = DormantShipSystem.isDormant
-        DormantShipSystem.isDormant = function(system, ship)
-            return ship.id == self.miners[2].id or self.isDormant(system, ship)
+        DormantShipSystem.isDormant = function() return true end
+        for i = 1, 2 * CAPTAINS do
+            self:start("far", self.miners[1 + i], self.rocks[2 + i % (#self.rocks - 1)], false)
         end
-        self:start("captain, far", self.miners[2], self.rocks[2], false)
         self.endsAt = MarketplaceSystem:now() + RUN_S
         return
     end
-    local far = self:stop("captain, far")
     DormantShipSystem.isDormant = nil
-    self:check(math.abs(far / self.near - 1) <= 0.1, "far from the camera it takes as much as near: %d against %d", far,
-        self.near)
+    self:check(math.abs(shares.far / self.near - 1) <= WITHIN,
+        "far from the camera they take about as much as near: %.2f and %.2f", shares.far, self.near)
     self:finish()
 end
 

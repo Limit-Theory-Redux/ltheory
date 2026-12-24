@@ -49,10 +49,10 @@ function MiningSystem:registerVars()
     -- a spot and, flying round the rock, meets most of them from the side, off the vein. This before any
     -- run has ended, and what runs have shown since (`expectedRate`).
     self.expectedShare = 0.43
-    ---@type number|nil
-    self.observedShare = nil
-    -- A run's share counts this much in the share observed so far; runs this short don't count.
-    self.observedWeight = 0.3
+    self.observedShare = self.expectedShare
+    -- A run's share counts this much in the share observed so far: one run's circle may meet its veins half
+    -- as well as another's. Runs shorter than this don't count.
+    self.observedWeight = 0.1
     self.minObservedS = 10
     -- The circle: this far off the rock's surface plus a few ship radii, with up to `radiusSpread`
     -- of the rock's radius more, flown at `circleSpeed` (each run within `speedSpread` of it).
@@ -68,6 +68,8 @@ function MiningSystem:registerVars()
     self.minSpotCosine = 0.15
     ---@type table<integer, table<integer, integer>> Rock id -> spot index -> ship id working it
     self.spotUsers = {}
+    ---@type table<integer, integer> Item id -> units taken from rocks so far, by every ship
+    self.mined = {}
 end
 
 function MiningSystem:registerEvents()
@@ -331,8 +333,7 @@ function MiningSystem:stop(ship, mining)
     local laser = ship:get(Economy.MiningLaser)
     if laser and mining.startedAt and elapsed >= self.minObservedS and not mining.virtual then
         local share = mining.taken / elapsed / self:sustainedRate(laser)
-        self.observedShare = self.observedShare
-            and (self.observedWeight * share + (1 - self.observedWeight) * self.observedShare) or share
+        self.observedShare = self.observedWeight * share + (1 - self.observedWeight) * self.observedShare
     end
 end
 
@@ -346,13 +347,12 @@ function MiningSystem:sustainedRate(laser)
 end
 
 ---Units of ore a second a captain's run takes with these lasers on average, gliding to the rock and
----waiting for a spot to face the ship included: the share of `sustainedRate` that runs have taken so
----far, or an estimate before any has ended.
+---waiting for a spot to face the ship included: the share of `sustainedRate` that runs take, from an
+---estimate on as they end.
 ---@param laser MiningLaserComponent
 ---@return number
 function MiningSystem:expectedRate(laser)
-    local share = self.observedShare
-    return self:sustainedRate(laser) * (share and share > 0 and share or self.expectedShare)
+    return self:sustainedRate(laser) * self.observedShare
 end
 
 ---@param mining MiningComponent
@@ -618,6 +618,7 @@ function MiningSystem:extract(ship, mining, deposit, amount)
         deposit:setQuantity(deposit:getQuantity() - whole)
         InventoryManager:add(inventory, mining.itemId, whole)
         mining.taken = mining.taken + whole
+        self.mined[mining.itemId] = (self.mined[mining.itemId] or 0) + whole
         mining.extracted = mining.extracted - whole
     end
 end
