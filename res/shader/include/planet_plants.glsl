@@ -117,7 +117,10 @@ float grassParched(float water) {
 // A crown's colour: broadleaf by its season, a conifer's dark needles. `plant` the world's own plants' colour.
 vec3 crownColor(vec3 plant, float conifer, float bare, float autumn, float tint) {
   vec3 leaf = plant * mix(vec3(0.42, 0.5, 0.4), vec3(0.62, 0.62, 0.42), tint);
-  leaf = mix(leaf, mix(vec3(0.16, 0.085, 0.02), vec3(0.17, 0.12, 0.03), tint), 0.85 * autumn);
+  // Turned: brown, russet and ochre to a dull yellow, each tree its own.
+  vec3 turned = tint < 0.5 ? mix(vec3(0.075, 0.045, 0.022), vec3(0.12, 0.055, 0.022), 2.0 * tint)
+                           : mix(vec3(0.12, 0.055, 0.022), vec3(0.145, 0.105, 0.035), 2.0 * tint - 1.0);
+  leaf = mix(leaf, turned, 0.9 * autumn);
   leaf = mix(leaf, vec3(0.085, 0.07, 0.055), bare);
   return mix(leaf, plant * mix(vec3(0.24, 0.27, 0.42), vec3(0.34, 0.34, 0.46), tint), conifer);
 }

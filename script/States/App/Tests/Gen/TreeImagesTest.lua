@@ -1,6 +1,6 @@
 -- The trees planets' are drawn with (`TreeImages`), grown and drawn from all sides:
--- - each kind is grown the same twice, with branches (but a fern) and sprays, all of it inside its ball, its foot on the
---   ground;
+-- - each kind is grown the same twice, with branches (but a fern) and sprays, all of it inside its ball, its foot on
+--   the ground;
 -- - each of its views shows it (its coverage), none past its view's edge;
 -- - a spray's picture covers a fair share of its square.
 -- LTHEORY_TREES=<directory> saves the pictures there.
@@ -60,7 +60,8 @@ function TreeImagesTest:run()
         end
         for _, b in ipairs(tree.branches) do lowest = math.min(lowest, b.ay) end
         self:check(same and #tree.sprays > 0 and outside == 0 and (kind.fronds or lowest == 0),
-            "a %s has %d branches and %d sprays, in a ball of %.2f", kind.name, #tree.branches, #tree.sprays, tree.radius)
+            "a %s has %d branches and %d sprays, in a ball of %.2f",
+            kind.name, #tree.branches, #tree.sprays, tree.radius)
     end
 
     TreeImages.finish()
@@ -75,7 +76,7 @@ function TreeImagesTest:run()
         self:check(least > LEAST and most < MOST and atEdge == 0, "a %s covers %.3f to %.3f of its views (edge %.2f)",
             kind.name, least, most, atEdge)
     end
-    for s = 0, 3 do
+    for s = 0, 7 do
         local mean = coverage(look, s * SPRAY, SPRAY_ROW, SPRAY, 0)
         self:check(mean > 0.12 and mean < 0.8, "spray %d covers %.2f of its picture", s, mean)
     end

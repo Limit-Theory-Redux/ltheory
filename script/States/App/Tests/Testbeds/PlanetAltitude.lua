@@ -591,13 +591,26 @@ function PlanetAltitudeTestbed:findPlain()
     local got = PlanetHeight.readNow(look, face, rect, n, 1e-5)
     if not got then return end
     local sea = (look.ocean or 0) > 0 and 0.5005 or 0
+    -- No lake's floor: its water stands over it.
+    local map = PlanetDrainage.prepare(look)
+    local function underLake(pu, pv)
+        if not map then return false end
+        for k = 0, 8 do
+            local i = math.floor(pu * map.n) + k % 3 - 1
+            local j = math.floor(pv * map.n) + math.floor(k / 3) - 1
+            local inside = i >= 0 and j >= 0 and i < map.n and j < map.n
+            if inside and map.lake[(face - 1) * map.n * map.n + j * map.n + i] ~= 0 then return true end
+        end
+        return false
+    end
     local places = {}
     for j = 1, n - 2 do
         for i = 1, n - 2 do
             local k = j * n + i + 1
             local h = got.heights
             local rise = math.abs(h[k + 1] - h[k - 1]) + math.abs(h[k + n] - h[k - n])
-            if h[k] > sea then places[#places + 1] = { i = i, j = j, rise = rise } end
+            local dry = h[k] > sea and not underLake(u + ((i + 0.5) / n - 0.5) * span, v + ((j + 0.5) / n - 0.5) * span)
+            if dry then places[#places + 1] = { i = i, j = j, rise = rise } end
         end
     end
     table.sort(places, function(a, b) return a.rise < b.rise end)

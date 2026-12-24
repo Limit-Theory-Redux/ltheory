@@ -21,8 +21,11 @@ vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, 
   float broad = groundNoiseValue(p, 2.6, radiusM, foot, 1741u) + 0.5 * groundNoiseValue(p, 0.5, radiusM, foot, 1742u);
   float fine = groundNoiseValue(p, 0.09, radiusM, foot, 1743u);
   vec3 litter = mix(vec3(0.1, 0.072, 0.045), vec3(0.075, 0.058, 0.042), w.conifer) * (1.0 + 0.45 * broad + 0.8 * fine);
-  litter = mix(litter, plant * vec3(0.35, 0.4, 0.3), 0.7 * smoothstep(0.05, 0.4, broad) * (0.4 + 0.6 * w.conifer));
-  return mix(ground, litter, 0.75 * smoothstep(0.3, 0.9, w.trees));
+  // This autumn's leaves lie on it.
+  litter = mix(litter, vec3(0.13, 0.075, 0.032) * (1.0 + 0.3 * broad + 0.9 * fine), 0.7 * w.autumn * (1.0 - w.conifer));
+  float moss = 0.6 * smoothstep(0.1, 0.5, broad) * (0.3 + 0.7 * w.conifer);
+  litter = mix(litter, plant * vec3(0.4, 0.36, 0.35), moss);
+  return mix(ground, litter, 0.92 * smoothstep(0.15, 0.6, w.trees));
 }
 
 // The ground `ground` with the woods `w` on it, but for the shares `drawn` of its trees (x) and shrubs (y) that are

@@ -5,7 +5,8 @@ local TreeGrowth = require("Modules.CelestialObjects.TreeGrowth")
 
 --- The trees every planet's are drawn with (`TerrainTrees`), made once: each of `TreeGrowth`'s kinds grown, its
 --- branches and sprays kept in a texture for the vertex shader to draw it from near by (include/tree_quads), and its
---- pictures from all sides for those farther off (include/tree_images): an octahedral impostor, its colours, normals and depths.
+--- pictures from all sides for those farther off (include/tree_images): an octahedral impostor, its colours, normals
+--- and depths.
 --- They are of no planet's colours; the trees take those where they stand.
 ---
 --- They are made over many frames, some of it in each (`step`), as the eye comes near the first wooded ground.
@@ -17,8 +18,9 @@ local TreeImages = {}
 local VIEWS, FRAME, SPRAY, SPRAY_ROW = 8, 128, 256, 2048
 local WIDTH, HEIGHT = 4096, SPRAY_ROW + SPRAY
 local OVER = 4
--- The pictures of sprays (`TreeGrowth`'s `leaf`), and the quads a view is drawn with: all a tree has.
-local SPRAYS = 4
+-- The pictures of sprays (`TreeGrowth`'s `leaf`, then each as a whole bough's), and the quads a view is drawn with:
+-- all a tree has.
+local SPRAYS = 8
 local QUADS = 1460
 -- The time a frame grows trees for (seconds), and the views' rows it draws.
 local GROW_TIME = 0.002
@@ -100,20 +102,22 @@ local function picturesDesc(load)
 end
 
 -- Draws the sprays' pictures.
-local function drawSprays()
+local function drawSprays(frame)
     made.look = Tex2D.Create(WIDTH, HEIGHT, TexFormat.RGBA8)
     made.form = Tex2D.Create(WIDTH, HEIGHT, TexFormat.RGBA8)
     local shader = Cache.Shader("fullscreen_ndc", "gen/tree_spray")
     local Params = shader:blockType("Params")
-    local pass = Renderer:beginPass(picturesDesc(LoadOp.Clear))
-    pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
+    local pipeline = Pipelines.get(shader, { vertex = VertexLayout.Fullscreen })
     for k = 0, SPRAYS - 1 do
+        local pass = Renderer:beginPass(picturesDesc(k == 0 and LoadOp.Clear or LoadOp.Load))
+        pass:setPipeline(pipeline)
         pass:setViewport(k * SPRAY, SPRAY_ROW, SPRAY, SPRAY)
         local p = pass:alloc(Params)
         p.place.x, p.place.y, p.place.z, p.place.w = k * SPRAY, SPRAY_ROW, SPRAY, k
         pass:drawFullscreen()
+        pass:finish()
+        frame()
     end
-    pass:finish()
     made.look:genMipmap()
     made.form:genMipmap()
 end
@@ -165,7 +169,7 @@ end
 local function makeAll(pause, frame)
     growAll(pause)
     frame()
-    drawSprays()
+    drawSprays(frame)
     frame()
     local samples = {
         look = Tex2D.Create(VIEWS * FRAME * OVER, FRAME * OVER, TexFormat.RGBA8),

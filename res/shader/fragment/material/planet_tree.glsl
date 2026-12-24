@@ -156,6 +156,8 @@ void main() {
   vec3 leaf = crownColor(plantColor, cone, bare, smoothstep(0.0, 0.5, tree.shed), tint);
   if (tree.kind == kTreeScrub) leaf = mix(leaf, dryColor * 0.32, 0.45);
   if (tree.kind == kTreeUmbrella) leaf = mix(leaf, dryColor * 0.3, 0.2);
+  // A fern turns to bracken.
+  if (tree.kind == kTreeFern) leaf = mix(leaf, vec3(0.085, 0.05, 0.024), 0.8 * smoothstep(0.0, 0.5, tree.shed));
   leaf *= 0.45 + 1.1 * tone;
   vec3 albedo = mix(bark, leaf, leafy);
 
@@ -179,7 +181,7 @@ void main() {
   float among = mix(1.0, smoothstep(0.25, 0.95, high), 0.85 * tree.dense);
   if (treeShrub(tree.kind)) among = 1.0 - 0.75 * tree.dense;
   float self = treeOwnShade(tree.kind, atT, L * toWorld);
-  float open = among * mix(0.12, 1.0, skySeen);
+  float open = among * mix(0.2, 1.0, skySeen);
 
   float shadow = planetSunShadow(pos, up, L);
   vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringTransmittance(pos - mWorld[3].xyz, L);
@@ -209,7 +211,7 @@ void main() {
   float through = leafy * (1.0 - bare) * mix(0.25, max(-facingL, 0.0), spread)
                 * (0.45 + 0.5 * pow(saturate(dot(V, L)), 3.0));
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
-  vec3 color = albedo * (beam * (among * self * (lit + through * vec3(1.05, 1.0, 0.35)))
+  vec3 color = albedo * (beam * (among * self * (lit + through * vec3(0.95, 1.0, 0.45)))
                          + skyLit * ((0.55 + 0.45 * facing) * open)
                          + 0.12 * levelLit * (0.5 - 0.5 * facing) * open);
   color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * 0.4 * open;

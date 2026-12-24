@@ -18,7 +18,7 @@ struct TreeQuad {
   vec3 at;      // the corner
   vec3 across;  // the quad's axes: a branch's across the view
   vec3 face;    // its face: a branch's toward the eye
-  float leaf;   // a spray's picture, -1 a branch
+  float leaf;   // a spray's picture (4 on: a bough of them), -1 a branch
   float sky;    // the share of the sky it sees
   float chance; // its own chance (0..1)
 };
@@ -55,8 +55,10 @@ bool treeQuad(int kind, int k, int count, vec2 corner, vec3 toEye, out TreeQuad 
     return true;
   }
   vec4 f = texelFetch(treeShapes, at + ivec2(2, 0), 0);
-  float size = a.w * sqrt(max(ball.z / float(max(sprays, 1)), 1.0));
-  q.leaf = b.w;
+  float wider = sqrt(max(ball.z / float(max(sprays, 1)), 1.0));
+  float size = a.w * wider;
+  // A larger one shows a bough: as many more leaves, not larger ones.
+  q.leaf = b.w + (wider > 1.2 ? 4.0 : 0.0);
   q.face = f.xyz;
   q.sky = f.w;
   q.across = cross(b.xyz, f.xyz);

@@ -2,7 +2,7 @@
 
 // A spray of leaves, the picture a tree's leaves are drawn with (include/tree_images): a twig up the middle from the
 // lower edge, side twigs off it, leaves along them. Each picture's leaves by their kind: broad ones, small leaflets,
-// a conifer's needles, a fern's frond.
+// a conifer's needles, a fern's frond. The second four are the same as whole boughs: more twigs, smaller leaves.
 
 layout(location = 0) out vec4 outLook;
 layout(location = 1) out vec4 outForm;
@@ -36,12 +36,12 @@ bool onTwig(vec2 p, vec2 a, vec2 b, float thick) {
 }
 
 // What the spray shows at `p` (x -0.5..0.5, y 0..1): its tone, whether leaf, 0, 1 where there is any; its tilt.
-void sprayAt(vec2 p, int kind, out vec4 look, out vec3 tilt) {
+void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
   look = vec4(0.0);
   tilt = vec3(0.0, 0.0, 1.0);
   bool frond = kind == 3;
   if (onTwig(p, vec2(0.0), vec2(0.0, 0.92), frond ? 0.008 : 0.011)) look = vec4(0.5, frond ? 1.0 : 0.0, 1.0, 1.0);
-  int twigs = kind == 0 ? 9 : kind == 1 ? 13 : kind == 2 ? 15 : 1;
+  int twigs = kind == 3 ? 1 : int(float(kind == 0 ? 11 : kind == 1 ? 13 : 15) / small);
   for (int t = 0; t < twigs; ++t) {
     float ft = float(t), last = float(twigs - 1);
     float aside = t == twigs - 1 ? 0.0 : (t % 2 == 0 ? 1.0 : -1.0);
@@ -53,13 +53,13 @@ void sprayAt(vec2 p, int kind, out vec4 look, out vec3 tilt) {
     // Past the reach of this twig's leaves.
     vec2 d = p - base;
     float along = dot(d, axis), off = abs(dot(d, vec2(axis.y, -axis.x)));
-    if (kind != 3 && (along < -0.12 || along > size + 0.14 || off > 0.15)) continue;
+    if (kind != 3 && (along < -0.12 || along > size + 0.12 || off > 0.12)) continue;
     if (kind == 2) {
       // Needles round the twig, as a brush with their tips apart.
       float u = along / size;
       if (u > -0.02 && u < 1.05) {
-        float w = 0.036 * (1.0 - 0.5 * u * u);
-        float comb = abs(fract((along - 0.9 * off) * 95.0 + 0.5 * ft) - 0.5) * 2.0;
+        float w = 0.034 * small * (1.0 - 0.5 * u * u);
+        float comb = abs(fract((along - 0.9 * off) * 95.0 / small + 0.5 * ft) - 0.5) * 2.0;
         if (off < w * (0.45 + 0.6 * comb)) {
           look = vec4(0.3 + 0.35 * comb * smoothstep(0.0, w, off) + 0.25 * chanceOf(ft, 4.0), 1.0, 1.0, 1.0);
           tilt = vec3(0.7 * dot(d, vec2(axis.y, -axis.x)) / w, 0.0, 0.7);
@@ -68,20 +68,20 @@ void sprayAt(vec2 p, int kind, out vec4 look, out vec3 tilt) {
       continue;
     }
     if (kind != 3 && onTwig(p, base, base + axis * size, 0.007)) look = vec4(0.5, 0.0, 1.0, 1.0);
-    int leaves = kind == 0 ? 11 : kind == 1 ? 22 : 40;
+    int leaves = kind == 3 ? 40 : int(float(kind == 0 ? 17 : 24) / small);
     for (int l = 0; l < leaves; ++l) {
-      float fl = float(l), id = ft * 41.0 + fl;
+      float fl = float(l), id = ft * 43.0 + fl;
       float s = (fl + 0.5) / float(leaves);
       float hand = l == leaves - 1 ? 0.0 : (l % 2 == 0 ? 1.0 : -1.0);
       vec2 from = base + axis * (size * (0.12 + 0.88 * s));
       float len, wide, open, blunt;
       if (kind == 0) {
-        len = 0.115 * (0.7 + 0.6 * chanceOf(id, 2.0));
-        wide = 0.33 * len;
-        open = hand * (0.95 + 0.5 * (chanceOf(id, 3.0) - 0.5));
+        len = 0.082 * small * (0.65 + 0.7 * chanceOf(id, 2.0));
+        wide = 0.27 * len;
+        open = hand * (0.95 + 1.1 * (chanceOf(id, 3.0) - 0.5));
         blunt = 0.8;
       } else if (kind == 1) {
-        len = 0.05 * (0.8 + 0.4 * chanceOf(id, 2.0));
+        len = 0.046 * small * (0.8 + 0.4 * chanceOf(id, 2.0));
         wide = 0.24 * len;
         open = hand * (1.15 + 0.3 * (chanceOf(id, 3.0) - 0.5));
         blunt = 0.9;
@@ -114,7 +114,8 @@ void main() {
       vec2 p = (gl_FragCoord.xy - 0.5 - place.xy + (vec2(ivec2(i, j)) + 0.5) / float(kOver)) / place.z;
       vec4 s;
       vec3 tilt;
-      sprayAt(vec2(p.x - 0.5, p.y), int(place.w + 0.5), s, tilt);
+      int which = int(place.w + 0.5);
+      sprayAt(vec2(p.x - 0.5, p.y), which % 4, which > 3 ? 0.62 : 1.0, s, tilt);
       look += vec4(s.xyz * s.w, s.w);
       form += (0.5 + 0.5 * normalize(tilt)) * s.w;
     }

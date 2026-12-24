@@ -129,7 +129,11 @@ void main() {
   float wide = treeCrown(tree.kind, height).x;
   float area = 0.85 * PI * wide * wide;
   if (chance.x >= -log(1.0 - min(cover, 0.97)) * side * side / area) return;
-  if (!treeNeedles(tree.kind)) tree.shed = 0.5 * w.autumn + 0.5 * w.bare;
+  if (!treeNeedles(tree.kind)) {
+    // Each turns in its own time.
+    float own = cellHash(id, salt + 200u).x;
+    tree.shed = 0.5 * smoothstep(0.8 * own, 0.8 * own + 0.4, 1.2 * w.autumn) + 0.5 * w.bare;
+  }
   float snow = ocean > 0.0 ? snowPack(c, climateJitter(dir, 0.5)).depth * snowHeld(steep) : 0.0;
   if (snow > 0.6 * height) return;  // buried
   tree.snow = snow / (snow + 0.5);

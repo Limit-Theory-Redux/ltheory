@@ -21,17 +21,20 @@ local BROAD, FINE, NEEDLES, FROND = 0, 1, 2, 3
 
 -- What grows, in the order of include/terrain_tree_shape's kinds: `middle`, `tall`, `wide` its crown's envelope (its
 -- middle's height, half height and half breadth), `flat` how much of the envelope's lower half is missing, `fork` the
--- height the trunk first branches at, `limbs` into how many, `points` how many draw it, `step` a branch's step, `reach`
--- and `kill` in steps, `rise` how much its branches turn up, `trunk` its foot's radius, `spray` a spray's length,
--- `leaf` its picture.
+-- height the trunk first branches at, `limbs` into how many, `boughs` how many clumps its leaves gather in, `points`
+-- how many draw it, `step` a branch's step, `reach` and `kill` in steps, `rise` how much its branches turn up, `trunk`
+-- its foot's radius, `spray` a spray's length, `leaf` its picture.
 TreeGrowth.KINDS = {
-    { name = "broadleaf", seed = 11, middle = 0.62, tall = 0.37, wide = 0.29, flat = 0.25, fork = 0.2, limbs = 3,
-        points = 1900, step = 0.02, reach = 13, kill = 2.2, rise = 0.12, trunk = 0.014, spray = 0.075, leaf = BROAD },
-    { name = "tall broadleaf", seed = 29, middle = 0.74, tall = 0.25, wide = 0.28, flat = 0.45, fork = 0.46, limbs = 4,
-        points = 1700, step = 0.019, reach = 14, kill = 2.3, rise = 0.18, trunk = 0.013, spray = 0.066, leaf = BROAD },
+    { name = "broadleaf", seed = 11, middle = 0.62, tall = 0.37, wide = 0.29, flat = 0.25, fork = 0.2,
+        limbs = 3, boughs = 17, points = 1900, step = 0.02, reach = 13, kill = 2.2, rise = 0.12,
+        trunk = 0.014, spray = 0.075, leaf = BROAD },
+    { name = "tall broadleaf", seed = 29, middle = 0.74, tall = 0.25, wide = 0.28, flat = 0.45, fork = 0.46,
+        limbs = 4, boughs = 13, points = 1700, step = 0.019, reach = 14, kill = 2.3, rise = 0.18,
+        trunk = 0.013, spray = 0.066, leaf = BROAD },
     { name = "spruce", seed = 5, whorls = 34, first = 0.07, wide = 0.17, trunk = 0.011, spray = 0.07, leaf = NEEDLES },
-    { name = "pine", seed = 17, middle = 0.73, tall = 0.26, wide = 0.19, flat = 0.1, fork = 0.46, leader = true,
-        points = 1000, step = 0.02, reach = 14, kill = 2.8, rise = 0.05, trunk = 0.011, spray = 0.07, leaf = NEEDLES },
+    { name = "pine", seed = 17, middle = 0.73, tall = 0.26, wide = 0.19, flat = 0.1, fork = 0.42,
+        leader = true, boughs = 12, points = 1000, step = 0.02, reach = 14, kill = 2.8, rise = 0.05,
+        trunk = 0.011, spray = 0.07, leaf = NEEDLES },
     { name = "umbrella", seed = 23, middle = 0.8, tall = 0.15, wide = 0.46, flat = 0.75, fork = 0.24, limbs = 6,
         points = 1600, step = 0.022, reach = 24, kill = 2.4, rise = 0.0, trunk = 0.02, spray = 0.085, leaf = FINE },
     { name = "bush", seed = 31, middle = 0.5, tall = 0.5, wide = 0.55, flat = 0.0, fork = 0.03, stems = 6,
@@ -117,23 +120,40 @@ end
 local function crownPoints(t)
     local kind, chance = t.kind, t.chance
     local x, y, z, n = {}, {}, {}, 0
+    -- Its leaves gather in boughs, with gaps between them.
+    local boughs = {}
+    for k = 1, kind.boughs or 0 do
+        local up = 1 - 1.6 * (k - 0.5) / kind.boughs
+        local a, ring = 2.39996 * k + 0.6 * chance(), sqrt(1 - up * up)
+        local out = 0.62 + 0.24 * chance()
+        boughs[k] = { ring * cos(a) * out, up * out, ring * sin(a) * out, 0.3 + 0.14 * chance() }
+    end
+    local function onBough(ux, uy, uz)
+        if #boughs == 0 then return true end
+        for k = 1, #boughs do
+            local b = boughs[k]
+            local dx, dy, dz = ux - b[1], uy - b[2], uz - b[3]
+            if dx * dx + dy * dy + dz * dz < b[4] * b[4] then return true end
+        end
+        return chance() < 0.06
+    end
     -- Its crown is no smooth body: boughs lost and grown out here and there.
     local lumps = {}
     for k = 1, 9 do
         local ux, uy, uz = unit(chance() - 0.5, chance() - 0.35, chance() - 0.5)
-        lumps[k] = { ux, uy, uz, (chance() - 0.55) * 0.5 }
+        lumps[k] = { ux, uy, uz, (chance() - 0.55) * 0.7 }
     end
     while n < kind.points do
         local ux, uy, uz = 2 * chance() - 1, 2 * chance() - 1, 2 * chance() - 1
         local r = sqrt(ux * ux + uy * uy + uz * uz)
-        if r <= 1 and r > 1e-3 and uy > -1 + kind.flat then
+        if r <= 1 and r > 1e-3 and uy > -1 + kind.flat and onBough(ux, uy, uz) then
             local out = 1
             for k = 1, #lumps do
                 local l = lumps[k]
                 local d = max((ux * l[1] + uy * l[2] + uz * l[3]) / r - 0.55, 0) / 0.45
                 out = out + l[4] * d * d
             end
-            local deep = r ^ 0.62 * out / r
+            local deep = r ^ (kind.boughs and 0.85 or 0.62) * out / r
             n = n + 1
             x[n], z[n] = ux * deep * kind.wide, uz * deep * kind.wide
             y[n] = kind.middle + min(uy * deep, 1.03) * kind.tall
