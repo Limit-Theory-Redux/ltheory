@@ -37,7 +37,7 @@
 
    The ship the eye is in is not one of them: its pilot sits above the hull, over most of its gas.
    `ownGas` draws the same smoke as it looks from inside: a few open bowls round the way ahead, the
-   gas parting before the nose and streaming past on every side, faint in the middle. A ray crosses
+   gas parting before the nose and streaming past round the rim of the view, the rest of it clear. A ray crosses
    each bowl once, at a place worked out exactly, so it takes no march.
 
    Everything is worked in the hull's mesh space (x right, y up, z toward the tail), in its
@@ -322,8 +322,10 @@ vec3 ownGas(vec3 V, float dist, out float through) {
   float ahead = dot(V, F);
   vec2 aside = vec2(dot(V, cross(F, U)), dot(V, U));
   float out_ = length(aside);
-  // Where the ship flies to stays clear.
-  float clear = mix(0.10, 1.0, smoothstep(0.06, 0.55, out_)) * mix(1.0, smoothstep(-0.95, -0.4, ahead), 0.8);
+  // Only the rim of the view shows it: the player steers and aims over the rest, with thin marks that
+  // bright smoke would drown. Fainter still while the drive charges, when a fight may be going on.
+  float clear = smoothstep(0.28, 0.85, out_);
+  clear = mix(0.015, 1.0, clear * clear) * smoothstep(-0.95, -0.4, ahead) * (1.0 - 0.5 * ball);
   vec4 sway = noise4(vec3(aside * 1.3, time * 0.35) + seed * 2.0) - 0.5;
   // Loose and wide while the drive charges, drawn in as it fills; flying off once it lets go.
   float wide = mix(1.0, 1.7 - 0.7 * strength, ball) * (1.0 + 1.8 * dissolve) * mix(1.0, 1.3, ownShape.x);

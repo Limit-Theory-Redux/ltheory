@@ -7,7 +7,7 @@
 // bends round the way the ship flies while the drive is on, the stars still
 // showing through. Behind the ship the stars stay sharp but waver through
 // refractive waves flowing outward along a tube, as through moving glass. From
-// the cockpit (`firstPerson`) the whole view ripples gently; the gas streaming
+// the cockpit (`firstPerson`) the edges of the view ripple gently; the gas streaming
 // past it is light/travel_volume's.
 // It also shimmers round the ship while the drive spools up, darkens the edges
 // a little at speed, and blinks as the drive drops out. The streams of light
@@ -52,11 +52,11 @@ vec3 refraction(vec2 center, vec2 dirA, float r, float k) {
   return c;
 }
 
-// From the cockpit: a gentle ripple over the whole view, a little more toward the edges. `p` is from the
-// centre in screen heights, `edge` 0 in the middle .. 1 in the corners.
+// From the cockpit: a gentle ripple toward the edges of the view. The middle stays still: what is aimed
+// at there must lie where its marks are drawn. `p` is from the centre in screen heights, `edge` 0 in the middle .. 1 in the corners.
 vec3 ripple(vec2 center, vec2 p, float edge, float k) {
   vec2 q = p * 3.0 + vec2(time * 0.7, -time * 0.5);
-  vec2 bend = vec2(smoothNoise(q) - 0.5, smoothNoise(q + 31.0) - 0.5) * 0.008 * k * (0.4 + edge);
+  vec2 bend = vec2(smoothNoise(q) - 0.5, smoothNoise(q + 31.0) - 0.5) * 0.011 * k * edge * edge;
   return texture(src, toUv(center, p + bend)).xyz;
 }
 
