@@ -43,7 +43,7 @@ the galaxy runs in two tiers (`strategy.md`, `history.md`):
 - **The live system** is entities: ships, stations, captains, physics. The rules above are for it,
   and its 500 to 2,000 ships are this page's target.
 - **Every other system** is the history's: each faction's holdings, fleets and market there as
-  numbers, stepped a model year at a time (a year is 8 game hours) by processes that cost a few
+  numbers, stepped a tick at a time (its years are real ones) by processes that cost a few
   operations per system, good and link. Thousands of systems cost milliseconds a year, and the
   model is plain data, so it runs on any Lua state, a worker's included.
 
