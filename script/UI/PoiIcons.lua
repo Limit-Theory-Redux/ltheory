@@ -20,6 +20,8 @@ local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 --- centre cut, large in a diamond, capital in two (`PoiIcons.shipKind`).
 ---
 ---     PoiIcons.draw(PoiIcons.kindOf(entity), x, y, 9)
+---@alias PoiIconEntry { anomaly?: boolean|nil, zoneKind?: string|nil, resourceZone?: { kind?: string }|boolean|nil, salvageCache?: boolean|nil, lootCanister?: boolean|nil, salvage?: boolean|nil, salvageSite?: boolean|nil, salvageHulk?: boolean|nil, signature?: boolean|nil, entity?: Entity|nil }
+
 ---@class (exact) PoiIcons
 ---@field COLORS table<string, UIRgbColor>
 ---@field FAMILY_COLORS table<string, UIRgbColor>
@@ -28,7 +30,7 @@ local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 ---@field planetKind fun(entity: Entity|nil): string
 ---@field shipKind fun(entity: Entity|nil): string
 ---@field kindOf fun(entity: Entity|nil): string|nil
----@field kindOfEntry fun(e: { anomaly?: boolean|nil, zoneKind?: string|nil, resourceZone?: { kind?: string }|boolean|nil, salvageCache?: boolean|nil, lootCanister?: boolean|nil, salvage?: boolean|nil, salvageSite?: boolean|nil, salvageHulk?: boolean|nil, signature?: boolean|nil, entity?: Entity|nil }): string|nil
+---@field kindOfEntry fun(e: PoiIconEntry): string|nil
 ---@field draw fun(kind: string|nil, x: number, y: number, r: number, rgb?: UIRgbColor|number[]|nil, alpha?: number)
 local PoiIcons = {}
 
@@ -142,7 +144,7 @@ end
 
 --- The icon for an exploration or sensor entry (the system map's extras,
 --- the overview's rows): what its flags say it is, else its entity's type.
----@param e table<string, unknown>
+---@param e PoiIconEntry
 ---@return string|nil
 function PoiIcons.kindOfEntry(e)
     if e.anomaly then return "anomaly" end

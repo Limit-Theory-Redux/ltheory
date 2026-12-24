@@ -101,9 +101,13 @@ local IDENTITY_ARGUMENTS = {
     "damage",
 }
 
+---@alias WeaponIdentityArgValue string|number|boolean|GameSeed|nil
+
+---@alias WeaponGeneratorArgs { universeSeed: GameSeed, contentSeed: GameSeed, family: string, variant: string, baseWeaponId: integer, generatorVersion?: integer, ordinal?: integer, name?: string, tier?: integer, mountSizeClass?: string, combatRole?: string, launcherFamilyId?: integer|string, capacitorCost?: number, capacitorGroup?: integer|string, fireMode?: integer, cooldown?: number, damagePerSecond?: number, duration?: number, laserProfileId?: integer, speedMultiplier?: number, scaleMultiplier?: number, damageMultiplier?: number, burstCount?: integer, burstGap?: number, interShotGap?: number, thrust?: number, maximumAcceleration?: number, maximumTurnRate?: number, maximumSpeed?: number, fuelLifetime?: number, proximityRadius?: number, launchSpeed?: number, scale?: number, damage?: number, beamWidthScale?: number }
+
 ---@param parts string[]
 ---@param key string
----@param value unknown
+---@param value WeaponIdentityArgValue
 local function appendIdentityArgument(parts, key, value)
     if value ~= nil then
         local valueType = type(value)
@@ -112,7 +116,7 @@ local function appendIdentityArgument(parts, key, value)
     end
 end
 
----@param args { universeSeed: GameSeed, contentSeed: GameSeed, family: integer, variant: integer, baseWeaponId: integer, generatorVersion?: integer, ordinal?: integer, [string]: unknown }
+---@param args WeaponGeneratorArgs
 ---@return WeaponDefinition
 function WeaponGenerator:generate(args)
     assert(type(args) == "table")
@@ -129,7 +133,7 @@ function WeaponGenerator:generate(args)
     appendIdentityArgument(generatorParts, "family", args.family)
     appendIdentityArgument(generatorParts, "variant", args.variant)
     for _, key in ipairs(IDENTITY_ARGUMENTS) do
-        appendIdentityArgument(generatorParts, key, args[key])
+        appendIdentityArgument(generatorParts, key, rawget(args, key))
     end
     local generatorId = table.concat(generatorParts, ":")
 
@@ -141,9 +145,9 @@ function WeaponGenerator:generate(args)
         contentSeed = args.contentSeed,
         ordinal = args.ordinal or 0,
     })
-    local existing = ProceduralCatalog:resolve(identity.canonicalKey)
+    local existing = ProceduralCatalog:resolveWeapon(identity.canonicalKey)
     if existing then
-        return existing --[[@as WeaponDefinition]]
+        return existing
     end
 
     local identityRng = RNG.FromStr(identity.canonicalKey)
@@ -155,6 +159,7 @@ function WeaponGenerator:generate(args)
     if visual then
         effect.visual = visual
     end
+    ---@type WeaponDefinition
     local weapon = {
         kind = Enums.Weapon.IdentityKind.ProceduralWeapon,
         schemaVersion = 1,
@@ -192,7 +197,7 @@ function WeaponGenerator:generate(args)
         variant = args.variant,
         market = {
             canonicalKey = identity.canonicalKey,
-            tier = clamp(math.floor(args.tier or 1), 1, 10),
+            tier = math.floor(clamp(math.floor(args.tier or 1), 1, 10)),
             value = math.floor(100 + (args.tier or 1) * 180),
         },
     }
@@ -379,7 +384,7 @@ function WeaponGenerator:generate(args)
         tostring(effect.scale),
         tostring(effect.guidance and effect.guidance.maximumTurnRate),
     }, "|")
-    return ProceduralCatalog:register(identity, weapon) --[[@as WeaponDefinition]]
+    return ProceduralCatalog:registerWeapon(identity, weapon)
 end
 
 return WeaponGenerator()

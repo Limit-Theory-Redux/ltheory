@@ -1,9 +1,11 @@
 local meta = {
-    ---@param cls { new: fun(self: unknown, ...: unknown): ResponsiveSize }
-    ---@param ... unknown
+    ---@param cls ResponsiveSizeFactory
+    ---@param baseX number
+    ---@param baseY number
+    ---@param ignoreUIScaling? boolean
     ---@return ResponsiveSize
-    __call = function(cls, ...)
-        return cls:new(...)
+    __call = function(cls, baseX, baseY, ignoreUIScaling)
+        return cls:new(baseX, baseY, ignoreUIScaling)
     end
 }
 

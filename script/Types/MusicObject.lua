@@ -21,6 +21,7 @@ function MusicObject:create(arg)
     end
     -- Log.Debug("MusicObject: create new sound: " .. arg.name)
 
+    ---@class (exact) MusicObject
     local object = {}
     object.name = arg.name
     object.path = arg.path
@@ -34,7 +35,6 @@ function MusicObject:create(arg)
     ---@type SoundInstance|nil
     object.instance = nil
     setmetatable(object, MusicObject)
-    ---@cast object MusicObject
     return object
 end
 

@@ -59,6 +59,12 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 
 local weaponClass = Class("WeaponDefinition")
 ---@class (exact) WeaponDefinition: WeaponDefinitionConstructor
+---@field id? integer
+---@field kind? string
+---@field schemaVersion? integer
+---@field ref? ProceduralContentIdentity
+---@field canonicalKey? string
+---@field market? { canonicalKey: string, tier: integer, value: integer }
 ---@field new? fun(args: WeaponDefinitionConstructor): WeaponDefinition
 ---@overload fun(args: WeaponDefinitionConstructor): WeaponDefinition
 local WeaponDefinition = weaponClass

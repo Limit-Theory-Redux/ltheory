@@ -20,7 +20,7 @@ local ProceduralContentIdentity = {}
 --- What names a piece of procedural content: its canonical key (a full
 --- identity is one; so is a weapon's `weaponRef`).
 ---@class (exact) ProceduralContentRef
----@field kind? integer Enums.Weapon.IdentityKind, on a weapon's ref
+---@field kind? string|integer Enums.Weapon.IdentityKind, on a weapon's ref
 ---@field canonicalKey string
 
 ---@param value string

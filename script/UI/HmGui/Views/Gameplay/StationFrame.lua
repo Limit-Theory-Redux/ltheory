@@ -181,8 +181,13 @@ end
 ---@param size number|string design size or semantic role from `StationFrame.type`
 ---@return Font
 local function resolveFont(name, size)
-    local base = type(size) == "string" and (StationFrame.type[size] or StationFrame.type.body) or size
-    ---@cast base number
+    ---@type number
+    local base
+    if type(size) == "string" then
+        base = StationFrame.type[size] or StationFrame.type.body
+    else
+        base = size
+    end
     local design = math.max(StationFrame.type.caption, base)
     return Cache.Font(name, math.max(StationFrame.MIN_EFFECTIVE_PX, px(design)))
 end
@@ -939,7 +944,7 @@ function StationFrame.itemTexture(item)
     if tex == nil then
         local iconId = ITEM_ICON_ALIASES[item.id] or item.id
         local name = "item/" .. iconId
-        tex = Resource.Exists(ResourceType.Tex2D, name) and (Cache.Texture(name, true) --[[@as Tex2D]]) or false
+        tex = Resource.Exists(ResourceType.Tex2D, name) and Cache.Texture(name, true) or false
         itemTextures[item.id] = tex
     end
     return tex or nil

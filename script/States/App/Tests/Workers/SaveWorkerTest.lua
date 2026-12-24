@@ -54,6 +54,50 @@ local function makeMinimalState(iter, zeroText)
     return state
 end
 
+---@param value SaveDataValue|nil
+---@return MarketEventsSnapshot|nil
+local function toMarketEventsSnapshot(value)
+    if type(value) ~= "table" then
+        return nil
+    end
+    ---@type table<integer, number>|nil
+    local lastSystemAt = nil
+    local rawLastSystemAt = value.lastSystemAt
+    if type(rawLastSystemAt) == "table" then
+        lastSystemAt = {}
+        for k, v in pairs(rawLastSystemAt) do
+            if type(k) == "number" and type(v) == "number" then
+                lastSystemAt[math.floor(k)] = v
+            end
+        end
+    end
+    ---@type table<string, number>|nil
+    local lastKindAt = nil
+    local rawLastKindAt = value.lastKindAt
+    if type(rawLastKindAt) == "table" then
+        lastKindAt = {}
+        for k, v in pairs(rawLastKindAt) do
+            if type(k) == "string" and type(v) == "number" then
+                lastKindAt[k] = v
+            end
+        end
+    end
+    local nextId = value.nextId
+    local timer = value.timer
+    local now = value.now
+    local liveSystem = value.liveSystem
+    ---@type MarketEventsSnapshot
+    return {
+        events = {},
+        nextId = type(nextId) == "number" and math.floor(nextId) or nil,
+        timer = type(timer) == "number" and timer or nil,
+        now = type(now) == "number" and now or nil,
+        liveSystem = type(liveSystem) == "number" and math.floor(liveSystem) or nil,
+        lastSystemAt = lastSystemAt,
+        lastKindAt = lastKindAt,
+    }
+end
+
 function SaveWorkerTest:onInit()
     Log.Info("SaveWorkerTest:onInit: Start")
 
@@ -111,10 +155,12 @@ function SaveWorkerTest:onInit()
         }
     end
 
+    ---@class (exact) Meridian
+    local stubGame = {}
     local totalSaves = 10
     for i = 1, totalSaves do
         currentIter = i
-        local ok, problem = SaveGame.saveAsync(self --[[@as Meridian]], testSlot)
+        local ok, problem = SaveGame.saveAsync(stubGame, testSlot)
         assert(ok, "saveAsync failed on iter " .. i .. ": " .. tostring(problem))
     end
 
@@ -145,7 +191,7 @@ function SaveWorkerTest:onInit()
     MarketEvents.lastKindAt = { boom = 2200.0 }
     local meSnap = SaveCodec.decode(SaveCodec.encode(MarketEvents:snapshot()))
     MarketEvents:reset()
-    MarketEvents:restore(meSnap --[[@as MarketEventsSnapshot|nil]])
+    MarketEvents:restore(toMarketEventsSnapshot(meSnap))
     assert(MarketEvents.lastSystemAt[1] == 2100.0 and MarketEvents.lastKindAt.boom == 2200.0,
         "MarketEvents cooldown timestamps did not survive SaveCodec round-trip")
     local legacyMe = SaveCodec.decode(SaveCodec.encode({
@@ -155,7 +201,7 @@ function SaveWorkerTest:onInit()
         now = 500.0,
         liveSystem = 1,
     }))
-    MarketEvents:restore(legacyMe --[[@as MarketEventsSnapshot|nil]])
+    MarketEvents:restore(toMarketEventsSnapshot(legacyMe))
     assert(MarketEvents.nextId == 2 and next(MarketEvents.lastSystemAt) == nil and next(MarketEvents.lastKindAt) == nil,
         "Legacy MarketEvents snapshot without cooldown fields failed to restore cleanly")
     MarketEvents:reset()

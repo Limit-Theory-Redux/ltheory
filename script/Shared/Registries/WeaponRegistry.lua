@@ -39,10 +39,7 @@ function WeaponRegistry:resolveIdentity(weaponId, weaponRef)
     if weaponRef and (weaponRef.kind == Enums.Weapon.IdentityKind.Procedural
             or weaponRef.canonicalKey)
     then
-        -- the catalog holds every kind of procedural content; a weapon ref names a weapon
-        local weapon = ProceduralCatalog:resolve(weaponRef)
-        ---@cast weapon WeaponDefinition|nil
-        return weapon
+        return ProceduralCatalog:resolveWeapon(weaponRef)
     end
     if weaponId ~= nil then
         return self:get(weaponId)
@@ -99,10 +96,11 @@ setmetatable(WeaponRegistry, {
     ---@param id integer|string
     ---@return WeaponDefinition|nil
     __index = function(self, id)
-        local defs = rawget(self, "_definitions") --[[@as table<integer, WeaponDefinition>]]
-        local definition = defs[id --[[@as integer]]]
-        if definition then
-            return definition
+        if type(id) == "number" then
+            local definition = self._definitions[id]
+            if definition then
+                return definition
+            end
         end
         return rawget(WeaponRegistry, id)
     end,

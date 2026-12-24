@@ -114,7 +114,9 @@ end
 
 --- Anything that names an item: its definition, its id, its display name, or a
 --- table that carries one (`itemId`, or `item` as a definition or a name).
----@alias ItemRef ItemDefinition|integer|string|{ itemId: integer }|{ item: ItemDefinition|string }
+---@alias ItemRefById { itemId: integer }
+---@alias ItemRefByItem { item: ItemDefinition|string }
+---@alias ItemRef ItemDefinition|integer|string|ItemRefById|ItemRefByItem
 
 --- Resolve an ItemDefinition, item id, fitting definition, or display name
 --- string to an ItemDefinition (or nil if unknown).
@@ -129,7 +131,7 @@ function ItemTiers.resolveItem(itemOrId)
         return Items:getByName(itemOrId) or ensureNameIndex()[string.lower(itemOrId)]
     elseif t == "table" then
         if itemOrId.id and itemOrId.displayName and itemOrId.group then
-            ---@cast itemOrId ItemDefinition
+            ---@cast itemOrId -ItemRefById,-ItemRefByItem
             return itemOrId
         end
         if itemOrId.itemId then

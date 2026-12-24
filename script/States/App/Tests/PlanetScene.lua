@@ -27,7 +27,7 @@ local Skybox = require("Shared.Generation.Skybox")
 ---@field ringTiltRad number|nil
 ---@field moons PlanetSceneMoon[]|nil
 ---@field planetPos Vec3f
----@field seed number
+---@field seed integer
 ---@field planetType string
 ---@field autoRotationSpeed number
 ---@field cameraTransition { active: boolean, time: number, duration: number, startPos: Vec3f, targetPos: Vec3f, startAngle: number, startPitch: number, startRadius: number, targetAngle: number, targetPitch: number, targetRadius: number, targetEntity: Entity|nil }
@@ -84,7 +84,8 @@ function PlanetScene:onInit()
     Window:setFullscreen(false, true)
 
     -- Capture variant (render validation): MERIDIAN_CAPTURE_SEED picks a fixed planet, only under MERIDIAN_CAPTURE.
-    self.seed = os.getenv('MERIDIAN_CAPTURE') and tonumber(os.getenv('MERIDIAN_CAPTURE_SEED')) or 0
+    local envSeed = os.getenv('MERIDIAN_CAPTURE') and tonumber(os.getenv('MERIDIAN_CAPTURE_SEED')) or nil
+    self.seed = envSeed and math.floor(envSeed) or 0
     self.rng = RNG.FromTime()
 
     -- Timers
@@ -99,7 +100,7 @@ function PlanetScene:onInit()
 
     -- Skybox: the game's own, generated now (it renders to textures, and a
     -- render pass cannot be open while another begins)
-    self.skybox = Skybox.Create(self.seed --[[@as integer]])
+    self.skybox = Skybox.Create(self.seed)
 
     self.planetPos = Vec3f(0, 0, 0)
 
@@ -161,7 +162,7 @@ function PlanetScene:onInit()
         targetEntity = nil
     }
 
-    self:createPlanet(self.seed --[[@as integer]])
+    self:createPlanet(self.seed)
 
     EventBus:subscribe(Event.PreRender, self, self.onStatePreRender)
     EventBus:subscribe(Event.Input, self, self.onStateInput)
@@ -817,7 +818,7 @@ function PlanetScene:onStateInput(_data)
     -- Generate new planet
     if Input:isPressed(Button.KeyboardB) then
         self.seed = self.rng:get31()
-        self:createPlanet(self.seed --[[@as integer]])
+        self:createPlanet(self.seed)
     end
 
     -- Mouse click for focusing
