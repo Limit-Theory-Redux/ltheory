@@ -26,7 +26,6 @@ local ffi                = require("ffi")
 -- built-in unit quad to the viewport, so no state besides blending matters.
 ---@type PipelineState
 local FullscreenState = { vertex = VertexLayout.Fullscreen }
-local FullscreenAdd = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
 
 ---@type PipelineState
 local FullscreenAdditive = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
@@ -2489,7 +2488,7 @@ function RenderCoreSystem:streak()
     local shader = Cache.Shader('fullscreen_ndc', 'filter/streak')
     local pass = Renderer:beginPass(self:colorPassDesc('Post.streak', self.buffers[Enums.BufferName.buffer0],
         self.level or 0, false))
-    pass:setPipeline(Pipelines.get(shader, FullscreenAdd))
+    pass:setPipeline(Pipelines.get(shader, FullscreenAdditive))
     pass:setInputs(wide:mipView(0), Samplers.LinearClamp)
     local p, coating = allocParams(pass, shader, 'streak'), settings.coating
     p.coating.x, p.coating.y, p.coating.z, p.coating.w = coating[1], coating[2], coating[3], coating[4]
