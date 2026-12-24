@@ -16,8 +16,8 @@ local sqrt, sin, cos, pi, max, min, floor = math.sqrt, math.sin, math.cos, math.
 -- The most branches (their pieces) and sprays a tree is kept as, the thickest branches first.
 TreeGrowth.MOST = 1024
 
--- A spray's picture: broad leaves along a twig, small leaflets, needles, a frond.
-local BROAD, FINE, NEEDLES, FROND = 0, 1, 2, 3
+-- A spray's picture: broad leaves along a twig, small leaflets, needles, a frond's lower half and its upper.
+local BROAD, FINE, NEEDLES, FROND, FROND_TIP = 0, 1, 2, 3, 7
 
 -- What grows, in the order of include/terrain_tree_shape's kinds: `middle`, `tall`, `wide` its crown's envelope (its
 -- middle's height, half height and half breadth), `flat` how much of the envelope's lower half is missing, `fork` the
@@ -316,15 +316,21 @@ local function growSpruce(t)
     end
 end
 
--- A fern: fronds from one foot, the outer ones low, arching.
+-- A fern: fronds from one foot, the outer ones low, each of two pieces: up and out, then over. A piece and the next
+-- stay in turn, so a fern drawn with fewer has fewer fronds.
 local function growFern(t)
     local kind, chance = t.kind, t.chance
     for k = 1, kind.fronds do
         local a = 2.39996 * k
-        local up = 0.22 + 1.0 * (1 - k / kind.fronds) + 0.35 * chance()
+        local up = 0.55 + 1.3 * ((13 * k) % kind.fronds) / kind.fronds + 0.3 * chance()
         local ax, ay, az = unit(cos(a), up, sin(a))
-        local long = 0.62 + 0.4 * chance()
-        addSpray(t, 0.02 * cos(a), 0, 0.02 * sin(a), ax, ay, az, -0.6 * cos(a), 1, -0.6 * sin(a), long)
+        local long = 0.42 + 0.18 * chance()
+        local x, z = 0.02 * cos(a), 0.02 * sin(a)
+        addSpray(t, x, 0, z, ax, ay, az, -up * cos(a), 1, -up * sin(a), long)
+        local over = up - 1.1 - 0.4 * chance()
+        x, z = x + 0.97 * long * ax, z + 0.97 * long * az
+        addSpray(t, x, 0.97 * long * ay, z, cos(a), over, sin(a), -over * cos(a), 1, -over * sin(a), long)
+        t.sprays[#t.sprays].leaf = FROND_TIP
     end
 end
 
@@ -411,7 +417,7 @@ function TreeGrowth.grow(k, pause)
     if pause then pause() end
     shade(t)
     local sprays, chance = t.sprays, t.chance
-    for i = #sprays, 2, -1 do
+    for i = kind.fronds and 0 or #sprays, 2, -1 do
         local j = 1 + floor(chance() * i)
         if j <= i then sprays[i], sprays[j] = sprays[j], sprays[i] end
     end

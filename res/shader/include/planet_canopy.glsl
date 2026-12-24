@@ -26,6 +26,14 @@ vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, 
   float moss = 0.6 * smoothstep(0.1, 0.5, broad) * (0.3 + 0.7 * w.conifer);
   litter = mix(litter, plant * vec3(0.4, 0.36, 0.35), moss);
 #ifdef PLANET_GROUND_MARKS
+  // Drifts of them, some fresher than others, as far as they show.
+  float drifts = detailFade(foot, radiusM / 0.45);
+  if (drifts > 0.0) {
+    vec3 own;
+    vec4 c = groundCell(p, 0.45, radiusM, foot, vec3(0.05 * fine), 1745u, own);
+    vec3 tone = mix(vec3(0.62, 0.62, 0.64), vec3(1.5, 1.32, 1.1), own.x * own.x);
+    litter *= mix(vec3(1.0), tone, drifts * smoothstep(0.0, 0.2, c.x) * (1.0 - 0.6 * w.conifer));
+  }
   // The leaves themselves, lying any way, some palm-wide.
   float near = detailFade(foot, radiusM / 0.09);
   if (near > 0.0) {

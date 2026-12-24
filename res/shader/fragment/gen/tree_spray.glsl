@@ -2,7 +2,8 @@
 
 // A spray of leaves, the picture a tree's leaves are drawn with (include/tree_images): a twig up the middle from the
 // lower edge, side twigs off it, leaves along them. Each picture's leaves by their kind: broad ones, small leaflets,
-// a conifer's needles, a fern's frond. The second four are the same as whole boughs.
+// a conifer's needles, the lower half of a fern's frond. The second four are the first three as whole boughs, and the
+// frond's upper half.
 
 layout(location = 0) out vec4 outLook;
 layout(location = 1) out vec4 outForm;
@@ -41,7 +42,7 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
   tilt = vec3(0.0, 0.0, 1.0);
   bool frond = kind == 3;
   if (onTwig(p, vec2(0.0), vec2(0.0, 0.92), frond ? 0.008 : 0.011)) look = vec4(0.5, frond ? 1.0 : 0.0, 1.0, 1.0);
-  int twigs = kind == 3 ? 1 : int(float(kind == 0 ? 9 : kind == 1 ? 13 : 15) / small);
+  int twigs = kind == 3 ? 1 : int(float(kind == 0 ? 9 : kind == 1 ? 13 : 23) / small);
   for (int t = 0; t < twigs; ++t) {
     float ft = float(t), last = float(twigs - 1);
     float aside = t == twigs - 1 ? 0.0 : (t % 2 == 0 ? 1.0 : -1.0);
@@ -49,6 +50,7 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
     float turn = aside * (0.95 - 0.35 * ft / max(last, 1.0)) * (0.9 + 0.2 * chanceOf(ft, 1.0));
     float size = kind == 3 ? 1.0 : (kind == 2 ? 0.46 : 0.42) * (1.0 - 0.45 * ft / max(last, 1.0));
     if (kind != 3) size *= 0.75 + 0.45 * chanceOf(ft, 8.0);
+    if (kind == 2) turn += 0.35 * (chanceOf(ft, 9.0) - 0.5);
     if (aside == 0.0 && kind != 3) size = 0.24;
     vec2 base = vec2(0.0, at), axis = vec2(sin(turn), cos(turn));
     // Past the reach of this twig's leaves.
@@ -56,15 +58,17 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
     float along = dot(d, axis), off = abs(dot(d, vec2(axis.y, -axis.x)));
     if (kind != 3 && (along < -0.12 || along > size + 0.12 || off > 0.12)) continue;
     if (kind == 2) {
-      // Needles round the twig, as a brush with their tips apart.
-      float u = along / size;
+      // Needles round the twig, as a brush with their tips apart; the twig bends on toward the spray's tip.
+      float u = along / size, side = dot(d, vec2(axis.y, -axis.x)) + 0.35 * aside * along * along;
+      off = abs(side);
       if (u > -0.02 && u < 1.05) {
-        float w = 0.034 * small * (1.0 - 0.5 * u * u);
-        float comb = abs(fract((along - 0.9 * off) * 95.0 / small + 0.5 * ft) - 0.5) * 2.0;
-        if (off < w * (0.45 + 0.6 * comb)) {
-          look = vec4(0.3 + 0.35 * comb * smoothstep(0.0, w, off) + 0.25 * chanceOf(ft, 4.0), 1.0, 1.0, 1.0);
-          tilt = vec3(0.7 * dot(d, vec2(axis.y, -axis.x)) / w, 0.0, 0.7);
+        float w = 0.027 * small * (1.0 - 0.5 * u * u) * (0.8 + 0.4 * chanceOf(floor(along * 38.0) + 31.0 * ft, 10.0));
+        float comb = abs(fract((along - 0.9 * off) * 62.0 / small + 0.5 * ft) - 0.5) * 2.0;
+        if (off < w * (0.12 + 1.05 * comb)) {
+          look = vec4(0.25 + 0.4 * comb * smoothstep(0.0, w, off) + 0.25 * chanceOf(ft, 4.0), 1.0, 1.0, 1.0);
+          tilt = vec3(0.7 * side / w, 0.0, 0.7);
         }
+        if (off < 0.0035 * (1.0 - 0.6 * u) && u < 0.9) look = vec4(0.5, 0.0, 1.0, 1.0);
       }
       continue;
     }
@@ -88,7 +92,7 @@ void sprayAt(vec2 p, int kind, float small, out vec4 look, out vec3 tilt) {
         blunt = 0.9;
       } else {
         // A frond's blades, longest a third of the way up.
-        len = 0.27 * pow(sin(3.14159265 * pow(0.04 + 0.95 * s, 0.6)), 0.8) + 0.015;
+        len = 0.225 * pow(sin(3.14159265 * pow(0.04 + 0.95 * s, 0.6)), 0.8) + 0.015;
         wide = 0.015;
         open = hand * (1.35 - 0.5 * s);
         blunt = 0.55;
@@ -166,6 +170,7 @@ void main() {
       vec3 tilt;
       int which = int(place.w + 0.5);
       if (which == 4 || which == 5) leavesAt(vec2(p.x - 0.5, p.y), which % 4, s, tilt);
+      else if (which % 4 == 3) sprayAt(0.5 * vec2(p.x - 0.5, p.y + (which == 7 ? 1.0 : 0.0)), 3, 1.0, s, tilt);
       else if (which != 6) sprayAt(vec2(p.x - 0.5, p.y), which % 4, 1.0, s, tilt);
       else boughAt(vec2(p.x - 0.5, p.y), which % 4, s, tilt);
       look += vec4(s.xyz * s.w, s.w);
