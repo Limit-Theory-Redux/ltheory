@@ -77,7 +77,7 @@ local M = {
     glareMinDistance = 2000,
     rockDistance = 1000,    -- closer than this to an asteroid, a target shares its background
     -- Background per resolution cell, per 20 m of cell (the suggested resolution rule)
-    background = { nebula = 3, debris = 3, radiation = 10, rock = 3, planet = 5 },
+    background = { nebula = 3, debris = 3, radiation = 10, rock = 3, planet = 5, astern = 14 },
     -- Deep in a gravity well (`o.wellDepth`): this much more, at full depth
     wellBackground = 12,
 }
@@ -154,6 +154,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field seenAt Position|{ x: number, y: number, z: number }|nil a sensor's view: where it last had it as a contact, game units
 ---@field lastPos SensorVec|nil a sensor's view: that place relative to the sensor, metres
 ---@field wellDepth number|nil how deep in a gravity well it sits, 0..1 (the body masks it)
+---@field astern boolean|nil behind a hull that can't see behind itself (Cyclops)
 
 --- A signature as one sensor sees it: placed relative to that sensor.
 ---@class (exact) SensorObject: SensorSignature
@@ -424,6 +425,12 @@ function SensorModel.surroundings(state, o)
         local add = M.wellBackground * well
         e.background = e.background + add
         e.backgroundWhy[#e.backgroundWhy + 1] = string.format("deep in a gravity well %.0f", add)
+    end
+
+    -- Behind a Cyclops, whose own drives are all it hears back there
+    if o.astern then
+        e.background = e.background + bg.astern
+        e.backgroundWhy[#e.backgroundWhy + 1] = "behind your ship's blind stern " .. bg.astern
     end
 
     if field then

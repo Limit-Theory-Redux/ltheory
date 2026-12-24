@@ -104,6 +104,7 @@ local MOUNT_IDS_BY_PAIR = {
 ---@field z? number
 ---@field xFactor? number
 ---@field centre? boolean one mount on the centreline in place of a pair
+---@field arc? number degrees it turns to either side of dead ahead (all the way round if not given)
 ---@field yFactor? number
 ---@field padRadius? number
 ---@field mountSizeClass? string
@@ -390,6 +391,7 @@ local function addStructuralSockets(hull, dimensions, mountDecks)
                 surfaceBand = surfaceBand,
                 mountSizeClass = descriptor.mountSizeClass,
                 mountRole = descriptor.mountRole,
+                arc = descriptor.arc,
                 allowedSizeClasses = descriptor.allowedSizeClasses
                     and copyTable(descriptor.allowedSizeClasses)
                     or nil,

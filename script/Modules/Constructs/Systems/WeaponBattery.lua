@@ -694,6 +694,29 @@ local function resolveTargetShape(candidate)
     candidate.targetPointSeed = pointRng:getInt(0, 2147483646)
 end
 
+--- The contacts a mount can turn to: all of them, but for a gun that only
+--- turns so far to either side of dead ahead (a hull socket's `arc`).
+---@param turret TurretComponent
+---@param origin Position
+---@param candidates WeaponContact[]
+---@return WeaponContact[]
+function WeaponBattery:inArc(turret, origin, candidates)
+    if turret.yawMax >= math.pi then return candidates end
+    local rot = self.shipBody:getRot()
+    local ahead, right = rot:getForward(), rot:getRight()
+    ---@type WeaponContact[]
+    local reachable = {}
+    for _, contact in ipairs(candidates) do
+        local at = contact.position
+        if at then
+            local dx, dy, dz = at.x - origin.x, at.y - origin.y, at.z - origin.z
+            local yaw = math.atan2(dx * right.x + dy * right.y + dz * right.z, dx * ahead.x + dy * ahead.y + dz * ahead.z)
+            if math.abs(yaw) <= turret.yawMax then reachable[#reachable + 1] = contact end
+        end
+    end
+    return reachable
+end
+
 ---Spread the mounts over the contacts (each mount picks the best contact for
 ---its role, in range, else the nearest one), and choose the focus target
 ---while the AI is off. Runs before the physics step; the AI picks its own
@@ -804,7 +827,7 @@ function WeaponBattery:assignTargets(dt)
                 local origin = mount.body:getPos()
                 local chosen = WeaponSystem:chooseBestTarget(
                     mount,
-                    candidates,
+                    self:inArc(mount.component, origin, candidates),
                     origin,
                     range,
                     mountRoles[i],

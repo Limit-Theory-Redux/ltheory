@@ -67,6 +67,7 @@ for _, f in ipairs(Fields.of(file, "hulls.toml"):subList("hull", "hull", FIELDS)
             z = sf:optNum("z") or 0,
             xFactor = sf:optNum("xFactor") or 0.5,
             centre = sf:optBool("centre") or nil,
+            arc = sf:optNum("arc"),
         }
     end
     -- What the hull itself does: a fitting that is part of it, in no slot

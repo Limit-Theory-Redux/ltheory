@@ -189,6 +189,9 @@ end
 ---@field GorgonHull ItemDefinition
 ---@field SelkieHull ItemDefinition
 ---@field ChimeraHull ItemDefinition
+---@field RocHull ItemDefinition
+---@field CyclopsHull ItemDefinition
+---@field NidhoggHull ItemDefinition
 ---@field StarbaseFabricator ItemDefinition
 
 ---@class (exact) ItemsConstructs

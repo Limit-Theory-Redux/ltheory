@@ -937,6 +937,8 @@ end
 
 --- One batch in a Cutting Still: what goes in, and what comes out.
 local STILL = { remnant = 3, slag = 3, cut = 4 }
+--- One batch in a Nidhogg's still, and how much more it makes beside a rift.
+local ROOT_STILL = { remnant = 3, stillwater = 6, refined = 2, rift = 1.5 }
 
 --- Cutting Still: Raw Remnant and slag from the hold into Cut Remnant. A
 --- batch goes wrong `magnitude` of the time, in one of three ways as likely
@@ -980,6 +982,49 @@ HANDLERS.cuttingStill = function(ship, fitting, game)
     return true
 end
 
+--- Roc: sends the fighters out of its bays, or calls them back.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
+HANDLERS.launchBays = function(ship, fitting, game)
+    local said, problem = require("Modules.Constructs.Managers.CarrierBays").toggle(game, math.floor(fitting.ability.magnitude or 2))
+    if not said then return false, problem end
+    emitAbilityFeedback(ship, game, said, { 1.0, 0.82, 0.45 })
+    return true
+end
+
+--- Nidhogg: washes the raw remnant aboard as it flies. Gravity spoils it, and
+--- the tear itself does half the work.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
+HANDLERS.riftRefine = function(ship, fitting, game)
+    local Items = require("Shared.Registries.Items")
+    local hold = require("Modules.Economy.Managers.PlayerCargo"):get()
+    local raw, water, refined = Items:getByName("Raw Remnant"), Items:getByName("Stillwater"), Items:getByName("Refined Remnant")
+    local pos = game:shipPosition()
+    if not hold or not pos or not raw or not water or not refined then return false, "no cargo hold" end
+    if require("Modules.Physics.Systems.GravityWellSystem"):depthAt(pos) > 0 then
+        return false, "gravity spoils it: fly clear of the well"
+    end
+    ---@type integer
+    local batches = math.floor(math.min(fitting.ability.magnitude or 4, hold:count(raw.id) / ROOT_STILL.remnant,
+        hold:count(water.id) / ROOT_STILL.stillwater))
+    if batches < 1 then
+        return false, string.format("needs %d Raw Remnant and %d Stillwater in the hold", ROOT_STILL.remnant, ROOT_STILL.stillwater)
+    end
+    local beside = require("Modules.Exploration.Managers.Rifts").at(pos) ~= nil
+    local made = math.floor(batches * ROOT_STILL.refined * (beside and ROOT_STILL.rift or 1))
+    hold:remove(raw.id, batches * ROOT_STILL.remnant)
+    hold:remove(water.id, batches * ROOT_STILL.stillwater)
+    hold:add(refined.id, made)
+    emitAbilityFeedback(ship, game, string.format("%s: %d Refined Remnant%s", fitting.displayName, made,
+        beside and ", the rift helping" or ""), { 0.85, 0.55, 1.0 })
+    return true
+end
+
 ------------------------------------------------------------------------------
 -- Driving them
 ------------------------------------------------------------------------------
@@ -1001,6 +1046,8 @@ local ABILITY_CUES = {
     interdictPulse  = "ability_interdict_pulse",
     cloakField      = "ability_cloak_field",
     onboardRefine   = "ability_onboard_refine",
+    riftRefine      = "ability_onboard_refine",
+    launchBays      = "ability_repair_drone",
     barrowAnchor    = "ability_damage_barrier",
     bloodprice      = "ability_weapon_overclock",
     balefulEye      = "ability_grav_tether",

@@ -3216,4 +3216,28 @@ mass = 96000
 volume = 124800.0
 price = 170555
 
-# The next free item id: 367
+[[item]]
+id = 367
+name = "Roc Hull"
+group = "Ship Hull"
+mass = 240000
+volume = 312000.0
+price = 332418
+
+[[item]]
+id = 368
+name = "Cyclops Hull"
+group = "Ship Hull"
+mass = 255000
+volume = 331500.0
+price = 375632
+
+[[item]]
+id = 369
+name = "Nidhogg Hull"
+group = "Ship Hull"
+mass = 248000
+volume = 322400.0
+price = 337925
+
+# The next free item id: 370

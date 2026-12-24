@@ -134,6 +134,9 @@ local HULL_ARCHETYPE_BY_ID = {
     [20] = "gorgon",
     [21] = "selkie",
     [22] = "chimera",
+    [23] = "roc",
+    [24] = "cyclops",
+    [25] = "nidhogg",
 }
 
 --- What a gunship is built to: its durability, and what picks its look.

@@ -36,6 +36,7 @@ Hulls.all = {}
 ---@field z? number
 ---@field xFactor? number
 ---@field centre? boolean one mount on the centreline in place of a pair
+---@field arc? number degrees it turns to either side of dead ahead (all the way round if not given)
 
 --- A hull as `HullDefs.lua` writes it.
 ---@class (exact) HullSpec

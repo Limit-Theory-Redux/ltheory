@@ -31,6 +31,7 @@ local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 ---@field mountSizeClass? string
 ---@field allowedSizeClasses? string[]
 ---@field mountRole? string
+---@field arc? number degrees it turns to either side of dead ahead (all the way round if not given)
 
 ---@class (exact) HullStructuralSocket
 ---@field socketId string
@@ -45,6 +46,7 @@ local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 ---@field mountSizeClass? string
 ---@field allowedSizeClasses? string[]
 ---@field mountRole? string
+---@field arc? number degrees it turns to either side of dead ahead (all the way round if not given)
 ---@field footprintRadius? number
 ---@field forwardClearance? number
 ---@field clearanceHeight? number
@@ -659,6 +661,7 @@ local function deriveMountSpecs(structuralSockets)
             mountSizeClass = socket.mountSizeClass,
             allowedSizeClasses = socket.allowedSizeClasses,
             mountRole = socket.mountRole,
+            arc = socket.arc,
             facing = socket.facing,
             localRotation = socket.localRotation,
         }
@@ -749,6 +752,8 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
             surfaceBand = spec.surfaceBand,
             footprintRadius = candidate.footprintRadius,
             forwardClearance = candidate.forwardClearance,
+            yawMin = spec.arc and -math.rad(spec.arc) or nil,
+            yawMax = spec.arc and math.rad(spec.arc) or nil,
             zoneMatch = zoneMatch,
             sideMatch = sideMatch,
         }

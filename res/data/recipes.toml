@@ -4057,4 +4057,69 @@ outputs = [
     { item = "Industrial Waste", count = 3200 },
 ]
 
-# The next free recipe id: 263
+[[recipe]]
+id = 263
+name = "Roc Hull"
+class = "Hullworks"
+duration = 21600
+inputs = [
+    { item = "Structural Hull Frame", count = 20 },
+    { item = "Sublight Thruster Assembly", count = 10 },
+    { item = "Fusion Reactor Core", count = 9 },
+    { item = "Avionics & Sensor Suite", count = 12 },
+    { item = "Armored Keel Section", count = 8 },
+    { item = "Shield Emitter Matrix", count = 8 },
+    { item = "Modular Cargo Bay", count = 10 },
+    { item = "Capital Drive Core", count = 2 },
+    { item = "Hollow Amber", count = 10 },
+    { item = "Energy Cell", count = 60 },
+]
+outputs = [
+    { item = "Roc Hull", count = 1 },
+    { item = "Industrial Waste", count = 6000 },
+]
+
+[[recipe]]
+id = 264
+name = "Cyclops Hull"
+class = "Hullworks"
+duration = 23400
+inputs = [
+    { item = "Structural Hull Frame", count = 22 },
+    { item = "Sublight Thruster Assembly", count = 10 },
+    { item = "Fusion Reactor Core", count = 12 },
+    { item = "Avionics & Sensor Suite", count = 8 },
+    { item = "Armored Keel Section", count = 18 },
+    { item = "Shield Emitter Matrix", count = 9 },
+    { item = "Capital Drive Core", count = 2 },
+    { item = "Gravewrought Plating", count = 20 },
+    { item = "Energy Cell", count = 60 },
+]
+outputs = [
+    { item = "Cyclops Hull", count = 1 },
+    { item = "Industrial Waste", count = 6800 },
+]
+
+[[recipe]]
+id = 265
+name = "Nidhogg Hull"
+class = "Hullworks"
+duration = 21600
+inputs = [
+    { item = "Structural Hull Frame", count = 18 },
+    { item = "Sublight Thruster Assembly", count = 8 },
+    { item = "Fusion Reactor Core", count = 11 },
+    { item = "Avionics & Sensor Suite", count = 7 },
+    { item = "Armored Keel Section", count = 10 },
+    { item = "Shield Emitter Matrix", count = 7 },
+    { item = "Modular Cargo Bay", count = 16 },
+    { item = "Capital Drive Core", count = 2 },
+    { item = "Refined Remnant", count = 4 },
+    { item = "Energy Cell", count = 55 },
+]
+outputs = [
+    { item = "Nidhogg Hull", count = 1 },
+    { item = "Industrial Waste", count = 6000 },
+]
+
+# The next free recipe id: 266

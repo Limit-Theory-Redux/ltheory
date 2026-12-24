@@ -65,6 +65,7 @@ local PlayerFleet = {
 ---@field keystones table<integer, integer>|nil keystone slot -> fitting id
 ---@field pendingWeapons table<string, integer>|nil
 ---@field lastStandSpent boolean|nil its Deathless Bulkhead has gone since it last docked
+---@field baysEmpty integer|nil fighters its bays have lost since it last docked
 ---@field role integer|nil which of its hull's traits it runs, when there is a choice
 ---@field actionBar table<integer, string>|nil the ability bar: key -> ref (ActionBar)
 

@@ -353,6 +353,7 @@ function Meridian:completeDockPlayer(dock)
 
     self.docked = dock
     require("Modules.Constructs.Systems.Deception").rearm(self)
+    require("Modules.Constructs.Managers.CarrierBays").refill(self)
     require("Modules.NPC.Renown"):resetStreak()
     -- What was picked up out there stays out there: the loot cards close
     require("UI.HmGui.Views.Gameplay.AckAlertsPanel").clear()

@@ -25,6 +25,7 @@ local SignalTracker       = require("Modules.Sensors.SignalTracker")
 local Sfx                 = require("Shared.Audio.Sfx")
 local FeedbackCue         = require("Shared.Audio.FeedbackCue")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
+local Deception           = require("Modules.Constructs.Systems.Deception")
 
 --- Seconds cloak stays locked out after an active pulse breaks stealth.
 local PULSE_CLOAK_LOCKOUT = 3.0
@@ -299,6 +300,7 @@ local function syncSignatures(game)
                 -- Deep in a gravity well it is harder to hear
                 local where = SensorSystem:positionOf(ent)
                 obj.wellDepth = where and GravityWellSystem:depthAt(where) or 0
+                obj.astern = where ~= nil and Deception.astern(game, where)
 
                 -- Determine live ship activity for thermal/EM signature & T3 icon
                 local firing = rec and rec.battery and rec.battery:isFiring()

@@ -40,6 +40,14 @@ local Factions = require("Modules.NPC.Factions")
 local NpcComponents = require("Modules.NPC.Components")
 local NpcSystem = require("Modules.NPC.Systems.NpcSystem")
 
+local CarrierBays = require("Modules.Constructs.Managers.CarrierBays")
+local Deception = require("Modules.Constructs.Systems.Deception")
+local GravityWellSystem = require("Modules.Physics.Systems.GravityWellSystem")
+local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
+local ResourceZones = require("Modules.Exploration.Managers.ResourceZones")
+local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
+local Items = require("Shared.Registries.Items")
+
 local passed, failed = 0, 0
 ---@param cond boolean
 ---@param msg string
@@ -198,6 +206,110 @@ do
     check(near(hulls[1]:getCurrentHealth() / hulls[1]:getMaxHealth(), 0.7)
         and near(hulls[2]:getCurrentHealth() / hulls[2]:getMaxHealth(), 0.7)
         and near(hulls[3]:getCurrentHealth() / hulls[3]:getMaxHealth(), 0.5), "itself and its friends, not its enemies")
+end
+
+print("6. Roc")
+do
+    local ship, loadout = flying("Roc")
+    local meridian, npcs = gameWith(ship)
+    check(loadout:findAbility("launchBays") ~= nil, "it has bays")
+    ---@param self NpcSystem
+    ---@param role string
+    ---@param at NpcPoint|Position
+    ---@return NpcRecord|nil
+    npcs.spawn = function(self, role, at) return npcAt(self, at.x, role, Factions.Player) end
+    check(AbilitySystem:trigger(ship, "launchBays", meridian) and #CarrierBays.out == 2, "two fighters go out")
+    local first, second = CarrierBays.out[1], CarrierBays.out[2]
+    check(assert(assert(first.assignment).escort)() == npcs.player, "and guard the ship that sent them")
+    check(not AbilitySystem:trigger(ship, "launchBays", meridian), "the bays need a moment")
+    AbilitySystem:reset()
+    local realDead, realAlive = NpcSystem.isDead, NpcSystem.isAlive
+    ---@param record NpcRecord
+    ---@return boolean
+    NpcSystem.isDead = function(_, record) return record == first end
+    ---@param record NpcRecord
+    ---@return boolean
+    NpcSystem.isAlive = function(_, record) return record ~= first end
+    CarrierBays.update(meridian)
+    local record = assert(PlayerFleet:active())
+    check(#CarrierBays.out == 1 and CarrierBays.out[1] == second and record.baysEmpty == 1, "a lost one leaves its bay empty")
+    ---@type NpcRecord|nil
+    local taken
+    ---@param gone NpcRecord
+    npcs.remove = function(_, gone) taken = gone end
+    check(AbilitySystem:trigger(ship, "launchBays", meridian) and taken == second and #CarrierBays.out == 0, "the same command calls the other back")
+    AbilitySystem:reset()
+    check(AbilitySystem:trigger(ship, "launchBays", meridian) and #CarrierBays.out == 1, "and only that one can go out again")
+    CarrierBays.refill(meridian)
+    check(#CarrierBays.out == 0 and record.baysEmpty == nil, "until docking fills the bays")
+    NpcSystem.isDead, NpcSystem.isAlive = realDead, realAlive
+end
+
+print("7. Cyclops")
+do
+    local cyclops = hull("Cyclops")
+    check(cyclops.sockets[1].centre == true and cyclops.sockets[1].mountSizeClass == Enums.Weapon.MountSizeClass.C and cyclops.sockets[1].arc == 80,
+        "one capital gun on the centreline, facing forward")
+    local ship, loadout = flying("Cyclops")
+    local meridian = gameWith(ship)
+    -- (`fitStat` belongs to the game's state, which this mock is not)
+    ---@param stat string
+    ---@param base number
+    ---@return number
+    meridian.fitStat = function(_, stat, base) return loadout:getStat(stat, base) end
+    local body = assert(ship:get(env.PhysicsComponents.RigidBody)):getRigidBody()
+    local ahead = body:getRot():getForward()
+    ---@param by number
+    ---@return NpcPoint
+    local function along(by) return { x = ahead.x * by, y = ahead.y * by, z = ahead.z * by } end
+    check(Deception.astern(meridian, along(-3)) and not Deception.astern(meridian, along(3)), "it can't see behind itself")
+    --- Something to aim at, `by` ahead.
+    ---@param by number
+    ---@return WeaponContact
+    local function contactAt(by)
+        local at = along(by)
+        return { id = ship.id, entity = ship, body = body, enabled = true, team = "", sizeClass = "", label = "",
+            healthFraction = 1, frame = 0, position = Position(at.x, at.y, at.z) }
+    end
+    local contacts = { contactAt(-3), contactAt(3) }
+    ---@type table<string, RigidBody>
+    local battery = { shipBody = body }
+    local origin = Position(0, 0, 0)
+    local turret = ConstructComponents.Turret("m", origin, { weaponId = 1, yawMin = -math.rad(80), yawMax = math.rad(80) })
+    local reach = WeaponBattery.inArc(battery --[[@as WeaponBattery]], turret, origin, contacts)
+    check(#reach == 1 and reach[1] == contacts[2], "its gun looks only for what is ahead")
+    check(#WeaponBattery.inArc(battery --[[@as WeaponBattery]], ConstructComponents.Turret("n", origin, { weaponId = 1 }), origin, contacts) == 2,
+        "any other gun turns all the way round")
+end
+
+print("8. Nidhogg")
+do
+    local ship, loadout = flying("Nidhogg")
+    local meridian = gameWith(ship)
+    check(loadout:getStat("shroudedHold", 0) == 1, "raw remnant keeps in its hold")
+    local at = Position(0, 0, 0)
+    meridian.shipPosition = function() return at end
+    local raw, water = assert(Items:getByName("Raw Remnant")), assert(Items:getByName("Stillwater"))
+    local refined = assert(Items:getByName("Refined Remnant"))
+    local depth, realDepth = 0, GravityWellSystem.depthAt
+    GravityWellSystem.depthAt = function() return depth end
+    ResourceZones.zones = {}
+    check(not AbilitySystem:trigger(ship, "riftRefine", meridian), "an empty hold refines nothing")
+    PlayerCargo:add(raw.id, 27)
+    PlayerCargo:add(water.id, 54)
+    depth = 0.4
+    check(not AbilitySystem:trigger(ship, "riftRefine", meridian) and PlayerCargo:count(raw.id) == 27, "nor does it work in gravity")
+    depth = 0
+    check(AbilitySystem:trigger(ship, "riftRefine", meridian) and PlayerCargo:count(refined.id) == 8
+        and PlayerCargo:count(raw.id) == 15 and PlayerCargo:count(water.id) == 30, "four batches in open space")
+    AbilitySystem:reset()
+    local Rifts = require("Modules.Exploration.Managers.Rifts")
+    local realAt = Rifts.at
+    ---@type table<string, string>
+    local rift = { kind = "rift" }
+    Rifts.at = function() return rift --[[@as ResourceZone]], 1 end
+    check(AbilitySystem:trigger(ship, "riftRefine", meridian) and PlayerCargo:count(refined.id) == 20, "half as much again beside a rift")
+    Rifts.at, GravityWellSystem.depthAt = realAt, realDepth
 end
 
 print(string.format("\ntest-hull-traits: %d passed, %d failed", passed, failed))

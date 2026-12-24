@@ -21,6 +21,7 @@ local Units = require("Shared.Units")
 ---@field signature fun(game: Meridian): number
 ---@field sensorScale fun(game: Meridian): number
 ---@field silencedScale fun(record: NpcContact|nil): number
+---@field astern fun(game: Meridian, pos: NpcPoint): boolean
 ---@field hushed fun(game: Meridian|nil, pos: NpcPoint): boolean
 ---@field tethered fun(game: Meridian): NpcRecord|nil
 ---@field revealed fun(game: Meridian, record: NpcRecord|nil): boolean
@@ -50,6 +51,9 @@ local DREAD = { weaker = 0.7, hull = 0.75, chance = 0.45 }
 --- How long a ship stays named once a wake or a bell gave it away.
 local NAMED_FOR = 90
 
+--- How far round (as a cosine) the blind side of a Cyclops begins.
+local BLIND_ASTERN = -0.25
+
 ---@return number
 local function simTime() return Meridian and Meridian.simTime or 0 end
 
@@ -67,6 +71,21 @@ local function toughness(ship)
     local defense = ship:get(ConstructComponents.Defense)
     local health = ship:get(CoreComponents.Health)
     return (defense and defense:getMaxShield() or 0) + (health and health:getMaxHealth() or 0)
+end
+
+--- Whether `pos` is behind a hull that can't see behind itself (Cyclops).
+---@param game Meridian
+---@param pos NpcPoint
+---@return boolean
+function Deception.astern(game, pos)
+    if game:fitStat("blindAft", 0) <= 0 or not game.playerShip then return false end
+    local cmp = game.playerShip:get(PhysicsComponents.RigidBody)
+    local body = cmp and cmp:getRigidBody()
+    if not body then return false end
+    local at, ahead = body:getPos(), body:getRot():getForward()
+    local away = distance(pos, at)
+    if away <= 0.01 then return false end
+    return ((pos.x - at.x) * ahead.x + (pos.y - at.y) * ahead.y + (pos.z - at.z) * ahead.z) / away < BLIND_ASTERN
 end
 
 --- Whether the ship is broadcasting someone else's name (Falseface Beacon).

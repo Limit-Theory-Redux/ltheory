@@ -88,6 +88,7 @@ end
 
 --- The NPC ships the current system's hostility calls for.
 function Meridian:populateSystem()
+    require("Modules.Constructs.Managers.CarrierBays").reset()
     self.npcs:clear()
     if not self:isTravelGame() then return end
     local places = { stations = {}, gates = self.jumpGates or {}, pointsOfInterest = {} }

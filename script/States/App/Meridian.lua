@@ -1671,6 +1671,7 @@ function Meridian:onStateSim(data)
     elseif self.playerShip then
         AbilitySystem:clearShip(self.playerShip)
     end
+    require("Modules.Constructs.Managers.CarrierBays").update(self)
     self:updateRevenge(dt)
     self:updateWanted(dt)
     require("Modules.NPC.Proctors").update(self, dt)

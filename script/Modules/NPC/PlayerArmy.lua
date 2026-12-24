@@ -231,6 +231,7 @@ local HULL_ARCHETYPE = {
     [7] = "scarab", [8] = "behemoth", [9] = "sphinx", [10] = "titan",
     [11] = "phoenix", [12] = "wraith", [13] = "basilisk", [14] = "minotaur", [15] = "bakunawa", [16] = "jormungandr",
     [17] = "wisp", [18] = "banshee", [19] = "gargoyle", [20] = "gorgon", [21] = "selkie", [22] = "chimera",
+    [23] = "roc", [24] = "cyclops", [25] = "nidhogg",
 }
 
 local ORDINALS = { "1st", "2nd", "3rd", "4th", "5th", "6th" }

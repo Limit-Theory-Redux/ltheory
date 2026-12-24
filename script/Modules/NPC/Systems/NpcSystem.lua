@@ -153,6 +153,7 @@ end
 ---@field campaignRole string|nil "flagship"|"escort"|"defender" role within a sovereign campaign theater
 ---@field killer NpcRecord|nil the NPC that shot it down
 ---@field unit PlayerUnit|nil the player's own ship this flies as
+---@field carried boolean|nil a fighter from the bays of the player's own Roc
 ---@field armyShip ArmyShip|nil live PlayerArmy warship record
 ---@field armyFleet ArmyFleet|nil live PlayerArmy fleet record
 ---@field tacticalOrder string|nil temporary Fleet Order Wheel override ("escort"|"patrol"|"guard")

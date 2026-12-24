@@ -122,6 +122,7 @@ FittingDefinition.Stat = {
     ShroudedHold = "shroudedHold",     -- add: above 0, Raw Remnant aboard doesn't crumble in gravity
     Screen = "screen",                 -- add: above 0, a ship nearly at rest shoots down missiles for those around it
     Gaze = "gaze",                     -- add: share of its speed and turning a ship held in the beams can lose
+    BlindAft = "blindAft",             -- add: above 0, ships behind this one are hard to detect
     FleetAura = "fleetAura",           -- add: passive combat bonus aura for nearby player fleet (0..0.5)
 }
 
@@ -250,6 +251,7 @@ FittingDefinition.STATS = {
     { key = "killShield",        label = "Shield per Kill",         percent = true },
     { key = "warhorn",           label = "Allied Tracking on Kill", percent = true },
     { key = "gaze",              label = "Beam Slow, at Most",      percent = true },
+    { key = "blindAft",          label = "Blind Behind" },
     { key = "covenant",          label = "Cargo Saved on Loss",     percent = true },
 }
 
@@ -433,6 +435,22 @@ FittingDefinition.ABILITIES = {
                 math.floor((a.magnitude or 0.2) * 100 + 0.5))
         end,
     },
+    launchBays = {
+        name = "Named Bays",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("launches %d fighters, or calls them back", a.magnitude or 2)
+        end,
+    },
+    riftRefine = {
+        name = "Root Still",
+        ---@param a { magnitude?: number, duration?: number }
+        ---@return string
+        effect = function(a)
+            return string.format("refines up to %d Raw Remnant aboard", (a.magnitude or 4) * 3)
+        end,
+    },
     falseFace = {
         name = "Falseface Beacon",
         ---@param a { magnitude?: number, duration?: number }
@@ -515,7 +533,7 @@ end
 --- Stats that are on or off (`FittingDefinition.Stat`)
 ---@type table<string, boolean>
 local SWITCHES = { mournveil = true, shieldLoan = true, vow = true, lastStand = true, crowsight = true,
-    warpscent = true, dread = true, ledger = true, hush = true, riftSight = true, shroudedHold = true, screen = true }
+    warpscent = true, dread = true, ledger = true, hush = true, riftSight = true, shroudedHold = true, screen = true, blindAft = true }
 
 --- What this fitting does, one line per attribute, for tooltips and the
 --- refit screen: its stat changes (a scale as a percentage), the ability

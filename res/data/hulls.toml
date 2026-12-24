@@ -11,6 +11,7 @@
 #   mountSizeClass: S | M | L | C
 #   mountRole: Line | Heavy | PointDefense
 #   centre: true for one mount on the centreline in place of a pair
+#   arc: degrees the mount turns to either side of dead ahead (default: all the way round)
 # `traits`: what the hull does by itself, in no slot. `effects` and `ability` as in
 #   modules.toml. With more than one, the ship runs one, chosen at a station.
 
@@ -438,4 +439,68 @@ traits = [
     { name = "Repair Ship", description = "On command, repairs 20% of the hull of this ship and of every friend within 30 km.", effects = { scale = { shieldRegen = 1.2, weaponDamage = 0.85 } }, ability = { key = "mend", cooldown = 30, magnitude = 0.2 } },
 ]
 
-# The next free hull id: 23
+[[hull]]
+id = 23
+name = "Roc"
+class = "L"
+role = "Ship Carrier"
+description = "Carries two small fighters and sends them out to fight. Its bays are named after the pilots who didn't come home to them."
+item = "Roc Hull"
+moduleSlots = 6
+auxiliarySlots = 2
+cargoCapacity = 3200
+scale = 0.036
+stats = { maxHealth = 12500, maxShield = 5600, shieldRegen = 52, armor = 10 }
+capacitor = { maxCharge = 120, chargeRate = 60 }
+sockets = [
+    { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = 0.8, xFactor = 0.4 },
+    { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.3, xFactor = 0.6 },
+]
+traits = [
+    { name = "Named Bays", description = "On command, launches two small fighters that guard the ship, or calls them back for repair. Lost fighters are replaced free when you dock.", ability = { key = "launchBays", cooldown = 20, magnitude = 2 } },
+]
+
+[[hull]]
+id = 24
+name = "Cyclops"
+class = "L"
+role = "Siege Gunship"
+description = "One enormous forward gun with a ship built round it. The gun was finished first. The ship was an afterthought."
+item = "Cyclops Hull"
+moduleSlots = 5
+auxiliarySlots = 2
+cargoCapacity = 2200
+scale = 0.034
+stats = { maxHealth = 15500, maxShield = 6200, shieldRegen = 54, armor = 14 }
+capacitor = { maxCharge = 150, chargeRate = 66 }
+sockets = [
+    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "C", mountRole = "Heavy", z = 0.9, xFactor = 0, centre = true, arc = 80 },
+    { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.2, xFactor = 0.55, arc = 100 },
+]
+traits = [
+    { name = "Single Eye", description = "Its guns hit 30% harder, but none of them can fire behind the ship, and ships back there are hard to detect.", effects = { add = { blindAft = 1 }, scale = { weaponDamage = 1.3 } } },
+]
+
+[[hull]]
+id = 25
+name = "Nidhogg"
+class = "L"
+role = "Remnant Refinery"
+description = "Refines remnant in deep space, beside the rift it came from. Crews serve one season and are paid for life."
+item = "Nidhogg Hull"
+moduleSlots = 6
+auxiliarySlots = 3
+cargoCapacity = 7000
+bonuses = { miningRate = 1.2 }
+scale = 0.035
+stats = { maxHealth = 10500, maxShield = 4200, shieldRegen = 40, armor = 10 }
+capacitor = { maxCharge = 110, chargeRate = 54 }
+sockets = [
+    { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = 0.7, xFactor = 0.42 },
+    { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.35, xFactor = 0.58 },
+]
+traits = [
+    { name = "Root Still", description = "On command, refines Raw Remnant aboard with Stillwater. Works only outside gravity wells, and makes half as much again beside a rift. Raw Remnant never crumbles in its hold.", effects = { add = { shroudedHold = 1 } }, ability = { key = "riftRefine", cooldown = 30, magnitude = 4 } },
+]
+
+# The next free hull id: 26

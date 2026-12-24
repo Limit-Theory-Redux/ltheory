@@ -16,6 +16,7 @@ local Component = require("Core.ECS.Component")
 ---@field allowedSizeClasses? string[]
 ---@field role? string
 ---@field mountRole? string
+---@field arc? number degrees it turns to either side of dead ahead (all the way round if not given)
 ---@field zone? string
 ---@field side? string
 ---@field surfaceBand? string

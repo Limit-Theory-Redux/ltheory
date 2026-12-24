@@ -55,6 +55,9 @@ local PALETTES = {
     gorgon          = { paint = { 0.30, 0.46, 0.34, 0.66 }, glow = { 0.55, 1.00, 0.45 }, trim = { 0.70, 0.90, 0.45 }, hullTex = "01",       trimTex = "03" },
     selkie          = { paint = { 0.34, 0.40, 0.46, 0.68 }, glow = { 0.45, 0.85, 0.95 }, trim = { 0.55, 0.80, 0.90 }, hullTex = "02_gray",  trimTex = "03" },
     chimera         = { paint = { 0.66, 0.42, 0.26, 0.62 }, glow = { 1.00, 0.80, 0.40 }, trim = { 0.90, 0.65, 0.35 }, hullTex = "02_tan",   trimTex = "03" },
+    roc             = { paint = { 0.58, 0.44, 0.26, 0.58 }, glow = { 1.00, 0.82, 0.45 }, trim = { 0.95, 0.75, 0.40 }, hullTex = "01",       trimTex = "03" },
+    cyclops         = { paint = { 0.62, 0.26, 0.18, 0.66 }, glow = { 1.00, 0.42, 0.18 }, trim = { 1.00, 0.45, 0.22 }, hullTex = "01",       trimTex = "03" },
+    nidhogg         = { paint = { 0.34, 0.30, 0.24, 0.66 }, glow = { 0.85, 0.45, 1.00 }, trim = { 0.80, 0.50, 0.95 }, hullTex = "02_tan",   trimTex = "03" },
     default         = { paint = { 0.48, 0.64, 0.82, 0.45 }, glow = { 0.40, 0.85, 1.00 }, trim = { 0.45, 0.88, 1.00 }, hullTex = "01",       trimTex = "03" },
 }
 
@@ -98,6 +101,9 @@ local ARCHETYPE_TEX = {
     gorgon          = "01",
     selkie          = "02_gray",
     chimera         = "02_tan",
+    roc             = "01",
+    cyclops         = "01",
+    nidhogg         = "02_tan",
 }
 
 ---@class (exact) ShipPalette
@@ -1262,6 +1268,127 @@ local function chimera(f)
     f:drive(0, 0.10, 1.10, 0.21, "blade")
 end
 
+-- Roc: a hangar under a pair of folded wings, and in each open bay a small
+-- ship slung nose out.
+---@param f ShipModelFrame
+local function carrier(f)
+    f:profile(f.hull, {
+        { -1.04, 0.05, 0.12, 0.02 }, { -0.74, 0.17, 0.38, 0.05 }, { -0.20, 0.24, 0.54, 0.05 },
+        { 0.40, 0.27, 0.58, 0.05 }, { 0.80, 0.22, 0.42, 0.04 }, { 0.92, 0.14, 0.28, 0.04 },
+    })
+    f:bridge(0.74, 0.44, 0.13)
+    -- Roof wings, three plates each, stepping down and back
+    f:wing(f.hull, { { 0.14, 0.62, 0.16, 0.46, 0.10 }, { 0.58, 0.52, 0.15, 0.40, 0.18 }, { 0.80, 0.42, 0.11, 0.26, 0.28 } })
+    f:wing(f.hull, { { 0.80, 0.36, 0.13, 0.24, 0.32 }, { 0.98, 0.27, 0.11, -0.02, 0.44 }, { 1.06, 0.18, 0.07, -0.28, 0.54 } })
+    for i = 0, 4 do
+        local x = 0.22 + i * 0.14
+        f:box(f.trim, x, 0.565 - i * 0.034, 0.12 + i * 0.03, 0.010, 0.03, 0.44 - i * 0.03, true)
+    end
+    -- Bay: floor rail, back wall and cradle arms
+    f:wing(f.hull, { { 0.16, 0.42, 0.10, -0.44, 0.22 }, { 0.70, 0.34, 0.08, -0.42, 0.28 } })
+    f:profile(f.hull, { { 0.40, 0.22, 0.42, 0, 0.55 }, { 0.62, 0.24, 0.46, 0, 0.55 }, { 0.86, 0.18, 0.34, 0, 0.54 } }, true)
+    for i = 0, 5 do f:box(f.glow, 0.30 + i * 0.08, -0.33, -0.20, 0.014, 0.012, 0.012, true) end
+    f:brace({ 0.55, 0.34, 0.06 }, { 0.55, 0.12, 0.06 }, 0.06)
+    f:brace({ 0.55, 0.34, 0.30 }, { 0.55, 0.12, 0.30 }, 0.06)
+    -- The chicks
+    f:profile(f.hull, {
+        { -0.62, 0.012, 0.03, -0.06, 0.55 }, { -0.36, 0.055, 0.12, -0.03, 0.55 }, { 0.02, 0.075, 0.17, 0, 0.55 },
+        { 0.34, 0.055, 0.11, 0, 0.55 },
+    }, true)
+    f:profile(f.glow, { { -0.27, 0.018, 0.02, 0.10, 0.55 }, { -0.16, 0.036, 0.035, 0.13, 0.55 }, { -0.04, 0.02, 0.02, 0.15, 0.55 } }, true)
+    for _, s in ipairs({ -1, 1 }) do
+        f:profile(f.trim, {
+            { -0.02, 0.05, 0.035, -0.04, 0.55 + s * 0.08 }, { 0.14, 0.07, 0.03, -0.09, 0.55 + s * 0.13 },
+            { 0.28, 0.02, 0.02, -0.12, 0.55 + s * 0.19 },
+        }, true)
+    end
+    f:drive(0.54, 0, 1.03, 0.27)
+    f:drive(0, 0.02, 1.08, 0.24)
+end
+
+-- Cyclops: one enormous gun with an engine room bolted behind it. The
+-- stern is a blank wall.
+---@param f ShipModelFrame
+local function siege(f)
+    local bore = f.h * 0.50
+    f.trim:addPrism(f:point(0, 0.16, -0.46), f.l * 1.16, { radiusA = bore * 0.70, radiusB = bore * 0.86, sides = 16 })
+    for i, z in ipairs({ -1.02, -0.80, -0.58, -0.36, -0.14 }) do
+        f.hull:addPrism(f:point(0, 0.16, z), f.l * (i == 1 and 0.11 or 0.13), { radiusA = bore * (0.94 + i * 0.03),
+            radiusB = bore * (0.98 + i * 0.03), sides = 16 })
+        f.glow:addPrism(f:point(0, 0.16, z + 0.10), f.l * 0.014, { radius = bore * 0.89, sides = 16 })
+    end
+    f.hull:addTorus(f:point(0, 0.16, -1.08), bore * 0.80, bore * 0.20, { axis = "z", ringSegs = 24, tubeSegs = 6 })
+    f.trim:addPrism(f:point(0, 0.16, -1.079), f.l * 0.01, { radius = bore * 0.74, sides = 20 })
+    f.glow:addPrism(f:point(0, 0.16, -1.086), f.l * 0.004, { radius = bore * 0.40, sides = 20 })
+    -- Recoil rails and the cheeks that carry them
+    f:profile(f.hull, {
+        { -0.74, 0.07, 0.10, -0.28, 0.44 }, { -0.46, 0.17, 0.26, -0.22, 0.52 }, { 0.10, 0.30, 0.46, -0.10, 0.62 },
+        { 0.56, 0.34, 0.60, 0, 0.62 }, { 0.84, 0.32, 0.56, 0, 0.60 },
+    }, true)
+    f:brace({ 0.34, 0.50, -0.70 }, { 0.34, 0.62, 0.16 }, 0.055)
+    f:brace({ 0.40, -0.12, -0.70 }, { 0.46, -0.10, 0.04 }, 0.065)
+    -- Breech and engine room
+    f:profile(f.hull, {
+        { -0.10, 0.44, 0.60, 0.12 }, { 0.12, 0.58, 0.82, 0.08 }, { 0.56, 0.62, 0.86, 0.04 }, { 0.86, 0.56, 0.74, 0 },
+    })
+    for i = 0, 2 do
+        f.hull:addBeveledBox(f:point(0, 0.92, 0.10 + i * 0.22), f:point(0.30, 0.10, 0.08), f.h * 0.05)
+        f:box(f.trim, 0.985, -0.02, 0.24 + i * 0.20, 0.03, 0.30, 0.06, true)
+    end
+    -- The wheelhouse, tucked under the barrel
+    f:profile(f.hull, { { -0.44, 0.10, 0.10, -0.56 }, { -0.26, 0.22, 0.20, -0.62 }, { 0.20, 0.26, 0.24, -0.62 } })
+    f:profile(f.glow, { { -0.425, 0.13, 0.018, -0.55 }, { -0.36, 0.19, 0.022, -0.56 } })
+    -- The blank stern
+    f.hull:addBeveledBox(f:point(0, 0.02, 0.90), f:point(0.94, 0.70, 0.05), f.h * 0.14)
+    f:drive(0.70, -0.24, 1.05, 0.22, "bell")
+    f:drive(0.30, -0.36, 1.05, 0.19, "bell")
+end
+
+-- Nidhogg: jaws at the bow to hold on beside a rift, and behind them the
+-- retorts where remnant is boiled down.
+---@param f ShipModelFrame
+local function refinery(f)
+    f:profile(f.hull, {
+        { -0.52, 0.26, 0.40 }, { -0.36, 0.38, 0.52 }, { 0.20, 0.30, 0.40 }, { 0.62, 0.42, 0.50 }, { 0.90, 0.32, 0.36 },
+    })
+    -- Six hooked jaws round a dark throat
+    f.trim:addPrism(f:point(0, 0, -0.60), f.l * 0.18, { radiusA = f.h * 0.52, radiusB = f.h * 0.40, sides = 12 })
+    f.glow:addPrism(f:point(0, 0, -0.685), f.l * 0.014, { radius = f.h * 0.34, sides = 12 })
+    for i = 0, 5 do
+        local a = (i + 0.5) * math.pi / 3
+        local c, s = math.cos(a), math.sin(a)
+        ---@param r number
+        ---@param z number
+        ---@return number[]
+        local function at(r, z) return { c * r * f.h, s * r * f.h, z * f.l } end
+        f.hull:addStrut(at(0.54, -0.46), at(1.00, -0.66), f.h * 0.15, { sides = 6 })
+        f.hull:addStrut(at(1.00, -0.66), at(0.96, -0.90), f.h * 0.12, { sides = 6 })
+        f.hull:addStrut(at(0.96, -0.90), at(0.54, -1.10), f.h * 0.075, { sides = 6 })
+        f.trim:addStrut(at(0.62, -0.62), at(0.90, -0.84), f.h * 0.045, { sides = 6 })
+    end
+    -- Retorts: three pairs of banded pressure vessels, piped to the spine
+    for i, z in ipairs({ -0.16, 0.16, 0.48 }) do
+        local r = f.h * (0.50 - 0.03 * i)
+        f.hull:addPrism(f:point(0.70, 0.02, z), f.h * 1.02, { axis = "y", radius = r, sides = 14, mirror = true })
+        for _, s in ipairs({ -1, 1 }) do
+            f.hull:addPrism({ 0.70 * f.b, 0.02 * f.h + s * f.h * 0.62, z * f.l }, f.h * 0.22, {
+                axis = "y", radiusA = s > 0 and r or r * 0.52, radiusB = s > 0 and r * 0.52 or r, sides = 14, mirror = true })
+            f.trim:addPrism({ 0.70 * f.b, 0.02 * f.h + s * f.h * 0.42, z * f.l }, f.h * 0.07, {
+                axis = "y", radius = r * 1.06, sides = 14, mirror = true })
+        end
+        f.glow:addPrism(f:point(0.70, 0.02, z), f.h * 0.05, { axis = "y", radius = r * 1.015, sides = 14, mirror = true })
+        f:brace({ 0.70, 0.78, z }, { 0.30, 0.62, z + 0.08 }, 0.070)
+        f:brace({ 0.70, -0.74, z }, { 0.30, -0.40, z + 0.08 }, 0.070)
+    end
+    -- Stack and spine pipes
+    f:brace({ 0.13, 0.58, -0.30 }, { 0.13, 0.60, 0.70 }, 0.075)
+    f.trim:addPrism(f:point(0, 0.98, 0.34), f.h * 0.86, { axis = "y", radiusA = f.h * 0.17, radiusB = f.h * 0.12, sides = 10 })
+    f.glow:addPrism(f:point(0, 1.42, 0.34), f.h * 0.03, { axis = "y", radius = f.h * 0.085, sides = 10 })
+    f:bridge(0.60, 0.70, 0.18)
+    f:profile(f.hull, { { 0.58, 0.14, 0.28, 0, 0.44 }, { 0.90, 0.16, 0.32, 0, 0.46 } }, true)
+    f:drive(0.46, 0, 1.04, 0.26, "bell")
+end
+
 local builders = {
     solo = interceptor, fighter = interceptor, pirate = interceptor, pirateScout = interceptor,
     wraith = interceptor, small = escort, security = escort, mercenary = escort,
@@ -1273,6 +1400,7 @@ local builders = {
     bakunawa = extractor, jormungandr = extractor, drone = survey, sphinx = survey,
     basilisk = twin, titan = twin, minotaur = twin,
     wisp = courier, banshee = jammer, gargoyle = sentinel, gorgon = gazer, selkie = selkie, chimera = chimera,
+    roc = carrier, cyclops = siege, nidhogg = refinery,
 }
 
 local driveStyles = {
@@ -1363,6 +1491,7 @@ local finishes = {
     pirate = 4, pirateScout = 4, pirateMiner = 4, pirateMerchant = 4,
     titan = 6, wraith = 7, blockadeRunner = 7, basilisk = 8,
     gorgon = 2, chimera = 3, selkie = 7, banshee = 5, gargoyle = 2,
+    roc = 6, cyclops = 8, nidhogg = 3,
 }
 
 ---@param archetype string
@@ -1481,6 +1610,12 @@ function ShipModels.defaultDimensions(archetype)
         return { length = 5.8, beam = 2.6, height = 1.45 }
     elseif archetype == "chimera" then
         return { length = 5.8, beam = 3.1, height = 1.60 }
+    elseif archetype == "roc" then
+        return { length = 6.8, beam = 4.2, height = 1.70 }
+    elseif archetype == "cyclops" then
+        return { length = 7.4, beam = 2.5, height = 2.00 }
+    elseif archetype == "nidhogg" then
+        return { length = 6.8, beam = 3.4, height = 2.10 }
     end
     return { length = 5.0, beam = 2.2, height = 1.3 }
 end
