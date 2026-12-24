@@ -12,6 +12,7 @@ local HullField = require("Shared.Helpers.HullField")
 local DriveTraceSystem = require("Modules.Constructs.Systems.DriveTraceSystem")
 local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
 local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
+local SpeedFeelSystem = require("Modules.Rendering.Systems.SpeedFeelSystem")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local NebulaCloudComponent = require("Modules.CelestialObjects.Components.NebulaCloudComponent")
 local ffi = require("ffi")
@@ -180,12 +181,46 @@ end
 ---@return number
 local function gasKind(id) return (id * 0.61803398875) % 1 end
 
----Hands the sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`): the ships
----largest on screen first, up to the quality's `maxVolumes`, none smaller than its `minPixels`
+---A ship's size as its gas is shaped by it (0 small .. 1 big, on a log scale of its radius): wedge to bubble.
+---@param radius number
+---@return number
+local function gasSize(radius)
+    local volume = Config.render.travelFx.sheath.volume
+    return math.max(0, math.min(1, math.log(radius / volume.sizeSmall)
+        / math.log(volume.sizeLarge / volume.sizeSmall)))
+end
+
+---The gas of the ship the eye is in, as light/travel_volume's `ownGas` draws it.
+---@param id integer
+---@param s table its sheath (`self.sheaths`)
+---@param body RigidBody
+---@param radius number
+---@return table
+function TravelSheathSystem:ownGas(id, s, body, radius)
+    local rot = body:getRot()
+    local f, u = rot:getForward(), rot:getUp()
+    local strength, _, dissolve, _, ball = envelope(s)
+    ShieldSystem:setSwept(id, (s.shield or 0) * strength * (1 - ball) * (1 - dissolve))
+    return {
+        fx = f.x, fy = f.y, fz = f.z, ux = u.x, uy = u.y, uz = u.z,
+        seed = (id % 97) * 0.731, radius = radius,
+        strength = strength * Config.render.travelFx.sheath.volume.cockpit
+            * SpeedFeelSystem:getDriveIntensity(),
+        shield = s.shieldAt and s.shield or 0, dissolve = dissolve, ball = ball,
+        size = gasSize(radius), density = Config.render.travelFx.sheath.volume.density, kind = gasKind(id),
+    }
+end
+
+-- An eye within this many of a ship's radii of its middle is in it (a view from its cockpit).
+local EYE_IN_SHIP = 1.3
+
+---Hands the sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`; the ship the eye is in:
+---`RenderCoreSystem.travelOwn`, its gas is drawn as seen from inside): the ships largest on screen first, up to the quality's `maxVolumes`, none smaller than its `minPixels`
 ---(too small to see), each with as many steps as its size on screen needs.
 function TravelSheathSystem:fillVolumes()
     local volumes = RenderCoreSystem.travelVolumes
     for i = #volumes, 1, -1 do volumes[i] = nil end
+    RenderCoreSystem.travelOwn = nil
     for id in pairs(self.sheaths) do ShieldSystem:setSwept(id, nil) end
     if not next(self.sheaths) then return end
     local cfg = Config.render.travelFx.sheath
@@ -201,9 +236,11 @@ function TravelSheathSystem:fillVolumes()
         if body and r > 0 then
             local p = body:getPos()
             local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
-            local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), r)
-            local px = r / d * perUnit
-            if d < cfg.maxDistance * r and px >= q.minPixels then
+            local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+            local px = r / math.max(d, r) * perUnit
+            if d < EYE_IN_SHIP * r then
+                RenderCoreSystem.travelOwn = self:ownGas(id, s, body, r)
+            elseif d < cfg.maxDistance * r and px >= q.minPixels then
                 order[#order + 1], pixels[id] = id, px
             end
         end
@@ -239,9 +276,7 @@ function TravelSheathSystem:fillVolumes()
                 -- The snap in's smear (ship radii), in the hull's half lengths.
                 stretch = math.max(0, stretch) * rbc:getRadius() / math.max(field.length * rbc:getScale(), 1e-9),
                 dissolve = dissolve,
-                -- Its size (0 small .. 1 big, on a log scale of its radius): wedge to bubble.
-                size = math.max(0, math.min(1, math.log(rbc:getRadius() / cfg.volume.sizeSmall)
-                    / math.log(cfg.volume.sizeLarge / cfg.volume.sizeSmall))),
+                size = gasSize(rbc:getRadius()),
                 density = cfg.volume.density,
                 kind = gasKind(id),
                 shield = s.shieldAt and s.shield or 0,
@@ -423,7 +458,7 @@ function TravelSheathSystem:render(blendMode)
             local x, y, z = p.x - eye.x, p.y - eye.y, p.z - eye.z
             local distance = math.sqrt(x * x + y * y + z * z)
             -- Not from inside the hull's own sheath (a view from its cockpit).
-            if distance < cfg.maxDistance * r and distance > 1.3 * r then
+            if distance < cfg.maxDistance * r and distance > EYE_IN_SHIP * r then
                 n = n + 1
                 order[n], distances[id] = id, distance
             end

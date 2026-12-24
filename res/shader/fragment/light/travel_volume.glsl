@@ -35,6 +35,11 @@
    half of the pixels (a checkerboard) is marched this frame; the others keep last frame's
    (`prevVolume`).
 
+   The ship the eye is in is not one of them: its pilot sits above the hull, over most of its gas.
+   `ownGas` draws the same smoke as it looks from inside: a few open bowls round the way ahead, the
+   gas parting before the nose and streaming past on every side, faint in the middle. A ray crosses
+   each bowl once, at a place worked out exactly, so it takes no march.
+
    Everything is worked in the hull's mesh space (x right, y up, z toward the tail), in its
    radius.
 
@@ -62,6 +67,10 @@ layout(std140) uniform Params {
     vec4 shieldAt[8];     // the shield bubble's middle, mesh space; w how much of it is up (0 the gas meets the bare hull .. 1)
     vec4 shieldHalf[8];   // its half extents (mesh units)
     vec4 volumeShape[8]; // x the ship's size (0 a fighter's .. 1 a capital ship's), y the gas's density, z what it is made of (`driveGas`)
+    vec4 ownFwd;         // the ship the eye is in: its forward, w a seed
+    vec4 ownUp;          // its up, w its radius (world units; 0: the eye is in none)
+    vec4 ownLook;        // x strength, y how much of its shield is up, z dissolve, w ball (as `volumeLook`)
+    vec4 ownShape;       // x its size, y its gas's density, z what it is made of (as `volumeShape`)
 };
 
 #group 3
@@ -298,6 +307,54 @@ vec2 volumeSpan(int k, vec3 V, float dist, out vec4 cyl, out float rad) {
   return cylinderSpan(cyl, F, rad, V, dist);
 }
 
+// How many bowls of gas the eye's own ship shows, one outside the other.
+#define BOWLS 5
+
+// The gas of the ship the eye is in, along the eye's ray `V` up to `dist`: its light, and in `through` how
+// much of what lies behind it shows.
+vec3 ownGas(vec3 V, float dist, out float through) {
+  through = 1.0;
+  vec3 light = vec3(0.0);
+  vec3 F = ownFwd.xyz, U = ownUp.xyz;
+  float strength = ownLook.x, shield = ownLook.y, dissolve = ownLook.z, ball = ownLook.w, seed = ownFwd.w;
+  float ahead = dot(V, F);
+  vec2 aside = vec2(dot(V, cross(F, U)), dot(V, U));
+  float out_ = length(aside);
+  // Where the ship flies to stays clear.
+  float clear = mix(0.10, 1.0, smoothstep(0.06, 0.55, out_)) * mix(1.0, smoothstep(-0.95, -0.4, ahead), 0.8);
+  vec4 sway = noise4(vec3(aside * 1.3, time * 0.35) + seed * 2.0) - 0.5;
+  // Loose and wide while the drive charges, drawn in as it fills; flying off once it lets go.
+  float wide = mix(1.0, 1.7 - 0.7 * strength, ball) * (1.0 + 1.8 * dissolve) * mix(1.0, 1.3, ownShape.x);
+  for (int i = 0; i < BOWLS; i++) {
+    float fi = float(i);
+    // Off a shield they stand farther out, and closer together: the gas piles up at the bubble.
+    float spread = (mix(0.75, 1.15, shield) + mix(0.34, 0.2, shield) * fi) * wide * (1.0 + 0.45 * (i % 2 == 0 ? sway.x : sway.y));
+    // The bowl is where r * r = open * (tip - x), x ahead of the eye and r off its axis (radii).
+    float tip = 2.6 * spread, open = 1.15 * spread;
+    float t = 2.0 * open * tip
+            / max(open * ahead + sqrt(open * open * ahead * ahead + 4.0 * out_ * out_ * open * tip), 0.05);
+    Place g;
+    g.across = aside * t;
+    // Slower than it streams past the hull seen from outside: so close it would flicker by.
+    g.along = ahead * t - time * 4.0;
+    float hue;
+    float dense = smoke(g, fi * 0.7, seed, 0.2 + 0.5 * dissolve, hue);
+    // Its billows stand out against dark gaps: the eye is in their midst, with no hull behind them.
+    dense *= 0.25 + 1.1 * smoothstep(0.15, 0.9, dense);
+    // The way through it, longer where the ray only grazes it; fading far behind and past what the ray hits.
+    float r = out_ * t;
+    float square = abs(2.0 * r * out_ + open * ahead) / sqrt(4.0 * r * r + open * open);
+    float amount = dense * clear / max(square, 0.4) * exp(-0.12 * t) * (1.0 - 0.09 * fi)
+                 * step(t * ownUp.w, dist) * (1.0 - dissolve) * ownShape.y;
+    float a = 1.0 - exp(-amount * 0.55);
+    // Hottest where it has just been struck, ahead; the shield's edge most of all.
+    float struck = exp(-0.9 * max(tip - ahead * t, 0.0) / spread) * (1.0 - ball) + (i == 0 ? 0.25 * shield : 0.0);
+    float heat = (0.58 + 0.24 * struck) * (1.0 - 0.62 * dissolve) - 0.03 * fi;
+    light += through * a * strength * driveGas(clamp(heat, 0.0, 1.0), driveKind(ownShape.z, hue));
+    through *= 1.0 - 0.35 * a * strength;
+  }
+  return light;
+}
 
 void main() {
   // The checkerboard: the half not marched this frame keeps last frame's.
@@ -361,6 +418,7 @@ void main() {
   }
   vec3 light = vec3(0.0);
   float T = 1.0;
+  if (ownUp.w > 0.0) light = ownGas(V, dist, T);
   if (tStart < tEnd) {
     float t = tStart, before = tStart;
     bool first = true;

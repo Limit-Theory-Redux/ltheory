@@ -153,15 +153,25 @@ arrival is far from everyone and pushes nothing.
 ### Seen from the cockpit and close behind: `SpeedFeelSystem`
 
 Under the drive space bends round the way the ship flies, the stars still showing
-(`filter/traveldrive.glsl`, `Config.render.speedFeel`): from the cockpit the sheath is seen from
-inside, coloured motes streaming out along the edges of the view (the middle clear) through gently
-rippling glass, faint ribbons of colour sliding past at the sides; behind the ship the stars waver
-through refractive waves flowing outward along a tube, gently (`thirdPerson.warp` of the warp's
-strength), and only a hint of the radial blur is left (`thirdPerson.travelBlur`), so the ship and
-its gas stay sharp and the view never becomes a tunnel. The space dust rushing past the eye takes the drive's colours as it takes over
+(`filter/traveldrive.glsl`, `Config.render.speedFeel`): from the cockpit the whole view ripples
+gently; behind the ship the stars waver through refractive waves flowing outward along a tube, gently
+(`thirdPerson.warp` of the warp's strength), and only a hint of the radial blur is left
+(`thirdPerson.travelBlur`), so the ship and its gas stay sharp and the view never becomes a tunnel. The space dust rushing past the eye takes the drive's colours as it takes over
 (`dust.travel`), and is left out under the drive (`travel.left`, `firstPerson.dust`): the looks
 above stand for it. The picture also shimmers round the ship while the drive spools up
 (`travelBend`), and blinks as the drive drops out.
+
+From the cockpit the ship's own gas is seen from inside (`ownGas` in `light/travel_volume.glsl`,
+`TravelSheathSystem:ownGas`). The pilot sits above the hull, over most of the gas the shader marches
+round it, so that would show as no more than a haze along the bottom of the view. Instead:
+- the gas parts before the nose and streams past on every side, in five open bowls one outside the
+  other, of the same smoke, colours and seed as the ship shows from outside;
+- a ray crosses each bowl once, at a place worked out exactly: five reads of the smoke instead of a
+  march of up to `maxSteps`, and no grain;
+- the middle, where the ship flies to, stays clear, and the stars show through;
+- a shield that is up pushes the bowls out and closer together, the innermost hotter;
+- they lie loose while the drive charges, are drawn in as it fills, and fly off as it drops out;
+- its brightness is `volume.cockpit`, times the player's Speed Effects settings (none with the travel drive's off).
 
 ## Space weather: ion storms
 

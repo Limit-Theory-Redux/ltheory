@@ -262,6 +262,7 @@ function RenderCoreSystem:registerVars()
     -- spear), size (0..1), density, kind (what it is made of, 0..1), shield (how much of its shield is up,
     -- 0..1), shieldAt, shieldHalf (the bubble's middle and half extents, mesh space) }.
     self.travelVolumes   = {}
+    self.travelOwn       = nil
 
     local win            = Window:size()
     self.resX, self.resY = self:renderSize(win.x, win.y)
@@ -629,7 +630,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: additive and alpha", t) t = Engine:getTime()
 
     -- The travel drive's glow round the ships under way, over everything drawn so far
-    if self.settings.deferredLighting and #self.travelVolumes > 0 then
+    if self.settings.deferredLighting and (#self.travelVolumes > 0 or self.travelOwn) then
         Profiler.Begin('Render.TravelVolumes')
         self:travelVolumesPass()
         Profiler.End() -- Render.TravelVolumes
@@ -2372,6 +2373,15 @@ function RenderCoreSystem:travelVolumesMarch()
         p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2] = v.size, v.density, v.kind
     end
     p.volumeCount = n
+    -- The ship the eye is in (a radius of 0: none)
+    local own = self.travelOwn
+    p.ownUp.w = 0
+    if own then
+        p.ownFwd.x, p.ownFwd.y, p.ownFwd.z, p.ownFwd.w = own.fx, own.fy, own.fz, own.seed
+        p.ownUp.x, p.ownUp.y, p.ownUp.z, p.ownUp.w = own.ux, own.uy, own.uz, own.radius
+        p.ownLook.x, p.ownLook.y, p.ownLook.z, p.ownLook.w = own.strength, own.shield, own.dissolve, own.ball
+        p.ownShape.x, p.ownShape.y, p.ownShape.z = own.size, own.density, own.kind
+    end
     p.time = Engine:getTime() % 1000
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
     p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()

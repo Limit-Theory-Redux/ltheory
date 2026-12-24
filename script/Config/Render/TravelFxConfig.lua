@@ -73,6 +73,8 @@ Config.render.travelFx = {
             -- blunt bubble with heavy billows and a wider, slower wake
             -- How thick the gas is (x its shape's density): less is fainter and more see-through
             density    = 0.7,
+            -- How bright the gas of the ship the eye is in is, seen from its cockpit (0: none)
+            cockpit    = 1.0,
             sizeSmall  = metres(50),
             sizeLarge  = metres(400),
             -- How it is drawn, by the Volumetric Quality setting's quality (`quality` for one it has

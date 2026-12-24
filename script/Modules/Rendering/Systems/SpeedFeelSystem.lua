@@ -128,6 +128,11 @@ function SpeedFeelSystem:getIntensity()
     return GameState.render.speedIntensity or 1.0
 end
 
+---@return number how much of the travel drive's look in the view shows (0: that cue is off)
+function SpeedFeelSystem:getDriveIntensity()
+    return self:currentCues().travelDrive and self:getIntensity() or 0
+end
+
 ---@private
 ---@return table<string, boolean> the cues on this frame
 function SpeedFeelSystem:currentCues()
