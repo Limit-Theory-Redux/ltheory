@@ -11,9 +11,15 @@ local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local HullField = require("Shared.Helpers.HullField")
 local DriveTraceSystem = require("Modules.Constructs.Systems.DriveTraceSystem")
 local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
+local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local NebulaCloudComponent = require("Modules.CelestialObjects.Components.NebulaCloudComponent")
 local ffi = require("ffi")
+
+-- How fast the gas closes on the hull as its shield fails, or is pushed off it as it comes up (1/s).
+local SHIELD_RATE = 5
+-- The bubble of a ship without one.
+local NO_SHIELD, ONE = Vec3f(0, 0, 0), Vec3f(1, 1, 1)
 
 ---The sheath of a ship under its travel drive (Config.render.travelFx.sheath): its own hull drawn
 ---again a little outside itself with light streaming past it, nose to tail, as in a wind tunnel
@@ -51,7 +57,7 @@ function TravelSheathSystem:registerEvents()
             -- The gas gathers round it while its drive charges.
             self.sheaths[ship.id] = { ship = ship, age = 0, charging = true }
         elseif kind == JumpEvents.Abort then
-            self.sheaths[ship.id] = nil
+            self:forget(ship.id)
         elseif kind == JumpEvents.Depart then
             local s = self.sheaths[ship.id] or { ship = ship }
             s.charging, s.age, s.out = nil, 0, nil
@@ -63,6 +69,17 @@ function TravelSheathSystem:registerEvents()
             self.sheaths[ship.id] = s
         end
     end)
+end
+
+---Forgets the sheath of ship `id`; its shield glows with the gas no longer.
+---@param id integer
+function TravelSheathSystem:forget(id)
+    self.sheaths[id] = nil
+    ShieldSystem:setSwept(id, nil)
+end
+
+function TravelSheathSystem:forgetSheaths()
+    for id in pairs(self.sheaths) do self:forget(id) end
 end
 
 ---Whether the sheath `s` still belongs to a drive that is on: its ship is there and not virtual, and,
@@ -83,7 +100,7 @@ end
 function TravelSheathSystem:clear()
     if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
     self.drawer = nil
-    self.sheaths = {}
+    self:forgetSheaths()
     DriveTraceSystem:clear()
 end
 
@@ -92,7 +109,7 @@ function TravelSheathSystem:onPreRender(e)
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
         -- A new scene's registry starts without it, and without the ships under way.
         self.drawer = Entity.Create("TravelSheaths", Rendering.Render(function(_, blendMode) self:render(blendMode) end))
-        self.sheaths = {}
+        self:forgetSheaths()
         DriveTraceSystem:clear()
     end
     if GameState.paused then return end
@@ -101,7 +118,15 @@ function TravelSheathSystem:onPreRender(e)
     for id, s in pairs(self.sheaths) do
         s.age = s.age + dt
         if s.out then s.out = s.out + dt end
-        if (s.out and s.out >= outS) or not self:stillJumping(s) then self.sheaths[id] = nil end
+        if (s.out and s.out >= outS) or not self:stillJumping(s) then
+            self:forget(id)
+        else
+            -- The gas meets the shield while it is up, the bare hull once it is gone.
+            local up = ShieldSystem:raised(s.ship) and 1 or 0
+            s.shield = s.shield and s.shield + (up - s.shield) * (1 - math.exp(-dt * SHIELD_RATE)) or up
+            if math.abs(up - s.shield) < 0.01 then s.shield = up end
+            s.shieldAt, s.hx, s.hy, s.hz = ShieldSystem:bubble(s.ship)
+        end
     end
     -- No eye yet while a new game is still being built behind the loading screen.
     if not CameraManager:getActiveCameraEntity() then return end
@@ -150,18 +175,19 @@ local function fieldOf(ship)
     return HullField.of(meshes[1].mesh)
 end
 
+---What the gas of ship `id` is made of (include/drive_gas.glsl's `kind`, 0..1).
+---@param id integer
+---@return number
+local function gasKind(id) return (id * 0.61803398875) % 1 end
+
 ---Hands the sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`): the ships
 ---largest on screen first, up to the quality's `maxVolumes`, none smaller than its `minPixels`
----(too small to see), each with as many steps as its size on screen needs; then the drive traces.
+---(too small to see), each with as many steps as its size on screen needs.
 function TravelSheathSystem:fillVolumes()
-    local volumes, trails = RenderCoreSystem.travelVolumes, RenderCoreSystem.travelTrails
+    local volumes = RenderCoreSystem.travelVolumes
     for i = #volumes, 1, -1 do volumes[i] = nil end
-    for i = #trails, 1, -1 do trails[i] = nil end
-    if not next(self.sheaths) then
-        -- No ship under way: only the trails near the eye.
-        self:trailVolumes(trails, RenderCoreSystem:travelVolumeQuality(), CameraManager:getEye())
-        return
-    end
+    for id in pairs(self.sheaths) do ShieldSystem:setSwept(id, nil) end
+    if not next(self.sheaths) then return end
     local cfg = Config.render.travelFx.sheath
     local q = RenderCoreSystem:travelVolumeQuality()
     local eye = CameraManager:getEye()
@@ -198,6 +224,7 @@ function TravelSheathSystem:fillVolumes()
             local pos, rot = body:getPos(), body:getRot()
             local f, u = rot:getForward(), rot:getUp()
             local strength, stretch, dissolve, _, ball = envelope(s)
+            ShieldSystem:setSwept(id, (s.shield or 0) * strength * (1 - ball) * (1 - dissolve))
             volumes[#volumes + 1] = {
                 x = pos.x, y = pos.y, z = pos.z, scale = rbc:getScale(),
                 fx = f.x, fy = f.y, fz = f.z, ux = u.x, uy = u.y, uz = u.z,
@@ -216,71 +243,12 @@ function TravelSheathSystem:fillVolumes()
                 size = math.max(0, math.min(1, math.log(rbc:getRadius() / cfg.volume.sizeSmall)
                     / math.log(cfg.volume.sizeLarge / cfg.volume.sizeSmall))),
                 density = cfg.volume.density,
-            }
-        end
-    end
-    self:trailVolumes(trails, q, eye)
-end
-
----Adds the drive trails nearest the eye to `trails` (RenderCoreSystem.travelTrails) as gas (`paths.near` of their ship's radii at
----most, `q.maxTrails` of them, nearest first), each its stretch round its point nearest the eye
----(`paths.nearWindow` radii each way); `self.trailVolume` keeps how much of each trail they draw
----(fading to none toward `paths.near`), its ribbon the rest.
----@param trails table[]
----@param q table The gas's quality
----@param eye Position
-function TravelSheathSystem:trailVolumes(trails, q, eye)
-    local weight = self.trailVolume or {}
-    self.trailVolume = weight
-    for t in pairs(weight) do weight[t] = nil end
-    local most = q.maxTrails or 0
-    if most <= 0 then return end
-    local cfg = Config.render.travelFx.sheath.paths
-    local lifeS = Config.game.travelDrive.traces.lifeS
-    local near, dists = {}, {}
-    for _, t in ipairs(DriveTraceSystem.traces) do
-        if t.radius > 0 then
-            local _, dx, dy, dz = DriveTraceSystem.nearest(t, eye)
-            local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            if d < cfg.near * t.radius then near[#near + 1], dists[t] = t, d end
-        end
-    end
-    table.sort(near, function(a, b) return dists[a] < dists[b] end)
-    for i = 1, math.min(#near, most) do
-        if #trails >= 12 then break end
-        local t = near[i]
-        local r = t.radius
-        local bx, by, bz = DriveTraceSystem.head(t)
-        local ex, ey, ez = bx - t.x, by - t.y, bz - t.z
-        local l = math.sqrt(ex * ex + ey * ey + ez * ez)
-        if l > 2 * r then
-            local fx, fy, fz = ex / l, ey / l, ez / l
-            local ux, uy, uz = 0, 1, 0
-            if math.abs(fy) > 0.9 then ux, uy, uz = 1, 0, 0 end
-            local c = ux * fx + uy * fy + uz * fz
-            ux, uy, uz = ux - fx * c, uy - fy * c, uz - fz * c
-            local ul = math.sqrt(ux * ux + uy * uy + uz * uz)
-            local k, dx, dy, dz = DriveTraceSystem.nearest(t, eye)
-            local window = cfg.nearWindow * r
-            local back, on = math.min(k * l, window), math.min((1 - k) * l, window)
-            local ageA, ageB = math.min(1, t.ageA / lifeS), math.min(1, t.age / lifeS)
-            local share = 1 - math.max(0, math.min(1, (dists[t] / (cfg.near * r) - 0.7) / 0.3))
-            weight[t] = share
-            trails[#trails + 1] = {
-                -- Placed at its point nearest the eye (world; the renderer makes it eye-relative).
-                x = eye.x + dx, y = eye.y + dy, z = eye.z + dz, scale = 1,
-                fx = fx, fy = fy, fz = fz, ux = ux / ul, uy = uy / ul, uz = uz / ul,
-                seed = (t.shipId % 97) * 0.731,
-                -- Its ship's radius; its stretch along it from there (lo, hi), how far that point is
-                -- from where the drive engaged, and the path's length.
-                middle = 0, length = 0, radius = r, nz = 0,
-                lo = { -back, on, k * l }, hi = { l, 0, 0 }, centerX = 0, centerY = 0,
-                slotX = 0, slotY = 0, nx = 1, ny = 1,
-                steps = cfg.nearSteps,
-                strength = share, stretch = ageA, dissolve = ageB, ball = 0,
-                size = cfg.width, density = cfg.nearDensity,
-                -- Bounds just round its gas: its widest swell, and the soft edge past it.
-                tubeRadius = r * cfg.width * (1 + 2.5 * math.max(ageA, ageB)) * 1.35 * 1.5,
+                kind = gasKind(id),
+                shield = s.shieldAt and s.shield or 0,
+                shieldAt = s.shieldAt and Vec3f(s.shieldAt.x / rbc:getScale(), s.shieldAt.y / rbc:getScale(),
+                    s.shieldAt.z / rbc:getScale()) or NO_SHIELD,
+                shieldHalf = s.shieldAt and Vec3f(s.hx / rbc:getScale(), s.hy / rbc:getScale(), s.hz / rbc:getScale())
+                    or ONE,
             }
         end
     end
@@ -289,99 +257,141 @@ end
 local shader, DrawBlock
 local pathMesh, pathShader, PathBlock
 
--- What the grains of the dust clouds send on of the light (include/dust_cloud's `dustGrain`).
-local DUST_R, DUST_G, DUST_B = 0.62, 0.60, 0.57
-
--- The dust clouds' colour and density at camera-relative (x, y, z) (RenderCoreSystem.dustClouds), each
--- by its body without its threads.
----@return number r, number g, number b, number density
+-- The dust clouds' density at camera-relative (x, y, z) (RenderCoreSystem.dustClouds, 0..1), each by its
+-- body without its threads.
+---@return number
 local function dustAt(x, y, z)
     local clouds = RenderCoreSystem.dustClouds
-    if not clouds or not clouds[1] then return 0, 0, 0, 0 end
+    if not clouds or not clouds[1] then return 0 end
     local sum = 0
     for i = 1, #clouds do
         local c = clouds[i]
         sum = sum + c.shape.depth * NebulaCloudComponent.coverAt(c.shape, c.xAxis, c.yAxis, c.zAxis,
             x - c.x, y - c.y, z - c.z)
     end
-    local amount = 1 - math.exp(-sum)
-    return DUST_R * amount, DUST_G * amount, DUST_B * amount, amount
+    return 1 - math.exp(-sum)
 end
 
----Draws the drive paths near the eye (DriveTraceSystem) as soft ribbons, added to the picture at the
----end of the alpha pass: one
----quad each, its stretch round its point nearest the eye (`paths.window` of the ship's radii each
----way), at least `paths.minWidth` of its distance across so it never shimmers into a sub-pixel line.
+-- After how many of the ship's radii a trail's pattern starts over (effect/drive_path.glsl `PERIOD`),
+-- how many times wider it is at the end of its life (`SPREAD`), and how far out its gas reaches, of
+-- its width (`THREAD_OUT`, `HAZE` and the glow round them).
+local PATTERN, SPREAD, REACH = 5040, 3.5, 3.2
+-- A stretch longer than this many of its ship's radii each way is under a pixel wide there.
+local LONGEST = 20000
+-- The steepest a stretch's end leans to meet the next one's.
+local MOST_LEAN = 2
+
+---How far the plane two stretches meet in leans, along the first's axes: (nx, ny) across of the way
+---(ax, ay, az) .. (bx, by, bz) both unit, `u` and `v` the axes across.
+---@return number x, number y
+local function lean(ax, ay, az, bx, by, bz, ux, uy, uz, vx, vy, vz)
+    local nx, ny, nz = ax + bx, ay + by, az + bz
+    -- The axis's share: 1 + the cosine between them, 0 for a turn right back.
+    local along = math.max(nx * ax + ny * ay + nz * az, 1e-3)
+    local x, y = -(nx * ux + ny * uy + nz * uz) / along, -(nx * vx + ny * vy + nz * vz) / along
+    return math.max(-MOST_LEAN, math.min(MOST_LEAN, x)), math.max(-MOST_LEAN, math.min(MOST_LEAN, y))
+end
+
+---Finds the stretches of the drive trails near enough to the eye to draw, nearest first.
+---@param eye Position
+---@return table[]
+function TravelSheathSystem:pathStretches(eye)
+    local cfg = Config.render.travelFx.sheath.paths
+    local lifeS, now = Config.game.travelDrive.traces.lifeS, DriveTraceSystem.time
+    local found = {}
+    for _, t in ipairs(DriveTraceSystem.traces) do
+        local r, points = t.radius, t.points
+        if r > 0 then
+            local hx, hy, hz = DriveTraceSystem.head(t)
+            for i = 1, #points do
+                local p, q = points[i], points[i + 1]
+                local ex, ey, ez = q and q.x or hx, q and q.y or hy, q and q.z or hz
+                local dx, dy, dz, k = DriveTraceSystem.nearest(eye, p.x, p.y, p.z, ex, ey, ez)
+                local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+                local endAt = q and q.at or (t.ship and now or t.headAt)
+                if d < cfg.maxDistance * r and now - endAt < lifeS then
+                    found[#found + 1] = { trace = t, i = i, ex = ex, ey = ey, ez = ez, hx = hx, hy = hy, hz = hz,
+                        dx = dx, dy = dy, dz = dz, k = k, d = d, ages = { (now - p.at) / lifeS, (now - endAt) / lifeS } }
+                end
+            end
+        end
+    end
+    if #found > cfg.maxDraws then table.sort(found, function(a, b) return a.d < b.d end) end
+    return found
+end
+
+---Draws the drive trails near the eye (DriveTraceSystem), added to the picture at the end of the
+---alpha pass: one quad for each straight stretch, placed at its point nearest the eye, whose shader
+---works out the light of its gas along each pixel's ray (effect/drive_path.glsl).
 function TravelSheathSystem:renderPaths()
     if not CameraManager:getActiveCameraEntity() then return end
-    local traces = DriveTraceSystem.traces
-    if not traces[1] then return end
-    local cfg = Config.render.travelFx.sheath.paths
-    local lifeS = Config.game.travelDrive.traces.lifeS
     local eye = CameraManager:getEye()
-    local pass
-    for _, t in ipairs(traces) do
-        local r = t.radius
-        if r > 0 then
-            local bx, by, bz = DriveTraceSystem.head(t)
-            local ex, ey, ez = bx - t.x, by - t.y, bz - t.z
-            local l = math.sqrt(ex * ex + ey * ey + ez * ez)
-            local k, dx, dy, dz = DriveTraceSystem.nearest(t, eye)
-            local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            if l > 2 * r and d < cfg.maxDistance * r then
-                if not pass then
-                    if not pathMesh then
-                        pathMesh = Primitive.Billboard(-1, -1, 1, 1)
-                        pathShader = Cache.Shader("billboard/drive_path", "effect/drive_path")
-                        PathBlock = pathShader:blockType("DrawBlock")
-                    end
-                    pass = Renderer:currentPass()
-                    pass:setPipeline(Pipelines.get(pathShader, Pipelines.Additive))
-                end
-                local ax, ay, az = ex / l, ey / l, ez / l
-                local window = cfg.window * r
-                local back, on = math.min(k * l, window), math.min((1 - k) * l, window)
-                local ageA, ageB = math.min(1, t.ageA / lifeS), math.min(1, t.age / lifeS)
-                local ageBack = ageA + (ageB - ageA) * (k - back / l)
-                local ageOn = ageA + (ageB - ageA) * (k + on / l)
-                -- Expanding at a steady speed: the widest it is, where it is oldest.
-                local wide = r * (cfg.width + cfg.spread * math.max(ageBack, ageOn))
-                -- The ribbon has room for the gas's swells (effect/drive_path.glsl `WIDTH_ROOM`).
-                wide = wide * 1.5
-                local half = math.max(wide, d * cfg.minWidth)
-                -- A trail near the eye is gas in the volume pass (`trailVolumes`); its ribbon the rest.
-                local asGas = self.trailVolume and self.trailVolume[t] or 0
-                local strength = cfg.strength * wide / half * (1 - asGas)
-                -- Its ends: fading in over a few of its widths where the path itself ends, else the
-                -- drawn stretch fades out.
-                local span = back + on
-                local taperBack = back < window and math.min(0.5, 6 * wide / span) or 0.25
-                local taperOn = on < window and math.min(0.5, 6 * wide / span) or 0.25
-                local d0 = pass:alloc(PathBlock)
-                local m = d0.mWorld
-                m[0], m[1], m[2], m[3] = 1, 0, 0, 0
-                m[4], m[5], m[6], m[7] = 0, 1, 0, 0
-                m[8], m[9], m[10], m[11] = ax, ay, az, 0
-                m[12], m[13], m[14], m[15] = dx, dy, dz, 1
-                local u = d0.drawUser
-                u[0], u[1], u[2], u[3] = back, on, half, strength
-                u[4], u[5], u[6], u[7] = ageBack, ageOn, taperBack, taperOn
-                -- How far along it that point is, in filaments: whole hundreds and the rest, so the
-                -- shader's floats hold it exactly far along a long path.
-                local filament = cfg.filament * r
-                local length = filament * cfg.drawnOut
-                local along = k * l / length
-                local whole = math.floor(along / 100) * 100
-                u[8], u[9], u[10], u[11] = whole, along - whole, length, filament
-                u[12], u[13], u[14], u[15] = t.shipId % 997, 0, 0, 0
-                for j = 0, 2 do
-                    local along = -back + span * j * 0.5
-                    local nr, ng, nb, na = dustAt(dx + ax * along, dy + ay * along, dz + az * along)
-                    local o = 16 + j * 4
-                    u[o], u[o + 1], u[o + 2], u[o + 3] = nr, ng, nb, na
-                end
-                pass:drawMesh(pathMesh)
+    -- How far the eye went since the last frame.
+    local was = self.eyeWas or eye
+    local mx, my, mz = eye.x - was.x, eye.y - was.y, eye.z - was.z
+    self.eyeWas = Position(eye.x, eye.y, eye.z)
+    if not DriveTraceSystem.traces[1] then return end
+    local cfg = Config.render.travelFx.sheath.paths
+    local stretches = self:pathStretches(eye)
+    if not stretches[1] then return end
+    if not pathMesh then
+        pathMesh = Primitive.Billboard(-1, -1, 1, 1)
+        pathShader = Cache.Shader("billboard/drive_path", "effect/drive_path")
+        PathBlock = pathShader:blockType("DrawBlock")
+    end
+    local pass = Renderer:currentPass()
+    pass:setPipeline(Pipelines.get(pathShader, Pipelines.Additive))
+    local seconds = Engine:getTime() % 1000
+    for n = 1, math.min(#stretches, cfg.maxDraws) do
+        local s = stretches[n]
+        local t, i = s.trace, s.i
+        local r, points = t.radius, t.points
+        local p, q = points[i], points[i + 1]
+        local ax, ay, az, ux, uy, uz, l = DriveTraceSystem.stretch(p, s.ex, s.ey, s.ez)
+        if l > 0 then
+            local vx, vy, vz = ay * uz - az * uy, az * ux - ax * uz, ax * uy - ay * ux
+            local toBack, toEnd = s.k * l, (1 - s.k) * l
+            local back, on = math.min(toBack, LONGEST * r), math.min(toEnd, LONGEST * r)
+            local ageBack = s.ages[1] + (s.ages[2] - s.ages[1]) * (toBack - back) / l
+            local ageOn = s.ages[1] + (s.ages[2] - s.ages[1]) * (toBack + on) / l
+            local d0 = pass:alloc(PathBlock)
+            local m = d0.mWorld
+            m[0], m[1], m[2], m[3] = ux, uy, uz, 0
+            m[4], m[5], m[6], m[7] = vx, vy, vz, 0
+            m[8], m[9], m[10], m[11] = ax, ay, az, 0
+            m[12], m[13], m[14], m[15] = s.dx, s.dy, s.dz, 1
+            local u = d0.drawUser
+            local oldest = math.max(0, math.min(1, math.max(ageBack, ageOn)))
+            local far = math.max(0, math.min(1, (s.d / (cfg.maxDistance * r) - 0.7) / 0.3))
+            u[0], u[1], u[2] = back, on, r * REACH * (1 + (SPREAD - 1) * oldest)
+            u[3] = cfg.strength * (1 - far)
+            -- The trail's own ends: past the points still kept, or the stretch drawn.
+            local hx, hy, hz = s.hx, s.hy, s.hz
+            local toHead = q and math.sqrt((hx - s.ex) ^ 2 + (hy - s.ey) ^ 2 + (hz - s.ez) ^ 2) or 0
+            u[4], u[5] = ageBack, ageOn
+            u[6], u[7] = (p.along + toBack - back) / r, (toEnd - on + toHead) / r
+            -- Whole periods and the rest, so the shader's floats hold a place far along a long trail.
+            local along = (p.along + toBack) / r
+            local whole = math.floor(along / PATTERN)
+            u[8], u[9], u[10], u[11] = whole, along - whole * PATTERN, r, t.shipId % 997
+            u[12], u[13], u[14], u[15] = 0, 0, 0, 0
+            if i > 1 and back == toBack then
+                u[12], u[13] = lean(ax, ay, az, p.dx, p.dy, p.dz, ux, uy, uz, vx, vy, vz)
             end
+            if q and on == toEnd then
+                local after = points[i + 2]
+                local bx, by, bz = DriveTraceSystem.stretch(q, after and after.x or hx, after and after.y or hy,
+                    after and after.z or hz)
+                u[14], u[15] = lean(ax, ay, az, bx, by, bz, ux, uy, uz, vx, vy, vz)
+            end
+            u[16], u[17], u[18] = math.abs(mx * ax + my * ay + mz * az) / r, seconds, gasKind(t.shipId)
+            u[19] = t.ship and cfg.opens or 0
+            for j = 0, 2 do
+                local at = -back + (back + on) * j * 0.5
+                u[20 + j] = dustAt(s.dx + ax * at, s.dy + ay * at, s.dz + az * at)
+            end
+            u[23] = 0
+            pass:drawMesh(pathMesh)
         end
     end
 end
@@ -454,8 +464,9 @@ function TravelSheathSystem:render(blendMode)
                 u[0], u[1], u[2], u[3] = p.x - eye.x, p.y - eye.y, p.z - eye.z, r
                 u[4], u[5], u[6], u[7] = f.x, f.y, f.z, (cfg.inflate + drift) * r
                 u[8], u[9], u[10], u[11] = ri.x, ri.y, ri.z, stretch * r
-                -- The hull's streams show once the gas is the spear, not while it is a ball.
-                u[12], u[13], u[14], u[15] = strength * lanes * (1 - ball), now, id % 97, 0
+                -- The hull's streams show once the gas is the spear, not while it is a ball, and only
+                -- where no shield keeps the gas off the hull.
+                u[12], u[13], u[14], u[15] = strength * lanes * (1 - ball) * (1 - (s.shield or 0)), now, id % 97, 0
                 u[16] = dissolve
                 pass:drawMesh(mm.mesh)
             end

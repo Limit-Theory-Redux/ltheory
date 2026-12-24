@@ -52,11 +52,16 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
 - at the jump the cocoon collapses (`collapseS`) into a sheath whose shape is the hull's own: the
   hull's distance field sets how far the gas lies off its surface, thin at the nose (so its tip is
   the nose's shape) and thickening down the hull and past the stern into the wake; it lifts a
-  little off the surface, so the hull stays readable through it. Its wisps stream back round the
-  hull as in a wind tunnel, in patches of the drive's colours (`include/travel_palette.glsl`) over
-  a deep blue-violet; its edge billows all along, gently at the nose and more down the wake, behind
-  the hull its axis wanders, and past its end a sparse wake of its densest wisps trails off
-  (`volume.residual`);
+  little off the surface, so the hull stays readable through it. The gas hangs in a few broad, soft
+  veils of billowing smoke one outside the other, torn into sheets with dark gaps between them that stream back round the
+  hull as in a wind tunnel; the outermost has a clean edge, brightest at the nose, where the ship runs
+  into the gas. Its light is dim, blue to indigo with patches of violet and grey-teal
+  (`include/drive_gas.glsl`; every ship's gas has a kind of its own), and it billows, gently at the
+  nose and more down the hull; past the stern it stays open and draws in slowly to the trail (`volume.wake`);
+- a shield that is up keeps the gas off the hull: the veils lie round its bubble (`ShieldSystem:bubble`)
+  instead, and close on the bare hull as it fails. Where the gas strikes the shield, at the bow, its
+  lattice glows in slow waves that run back along the flanks, and the grains of dust in it glance off as
+  white glints (`ShieldSystem:setSwept`, `effect/shield_draw.glsl`);
 - its size sets how full it is, on a log scale of the ship's radius (`volume.sizeSmall` ..
   `sizeLarge`): a small ship's sheath is thin and its wake long, thin and fast; a big ship's fuller,
   with heavy billows and a wider, shorter, slower wake;
@@ -98,48 +103,44 @@ sets them swirling where the flow leaves the hull's edges and behind its stern.
 
 Beneath the gas the hull's own meshes are drawn again a little outside themselves
 (`vertex/travel_sheath.glsl`, `fragment/effect/travel_sheath.glsl`) with fine lanes of coloured
-motes racing nose to tail, at `volume.lanes` of their strength once the gas is a spear; at the drop
+motes racing nose to tail, at `volume.lanes` of their strength once the gas is a spear, unless a shield
+keeps the gas off it; at the drop
 out they break into grains that drift off the hull and go out one by one. Only the ships with their
 drive on (from `JumpEvents`) are looked at, the nearest `maxSheaths` drawn, one draw per hull mesh.
 
 ### The traces a drive leaves: `DriveTraceSystem`
 
-Along the line a ship flies under its drive, from where the drive engaged to where it dropped out,
+Along the way a ship flies under its drive, from where the drive engaged to where it dropped out,
 the space it cut through glows faintly for minutes (`Config.game.travelDrive.traces`: `lifeS`, at
-most `max`, the oldest giving way). A trace is a path: a plain record, not an entity, aged at
-PreSim, its far end following the ship while it is under way. A virtual ship's jumps leave them too.
-`DriveTraceSystem:near(pos, range)` finds the paths passing near a point, with how long ago each was
-left: intel that a ship passed there, its ends where it jumped and arrived.
+most `max`, the oldest giving way). A trace is a path: a plain record, not an entity, of straight
+stretches between the points where the ship's way bent (by `bendDeg`; at most `maxPoints`), its far
+end following the ship while it is under way. Each point keeps when the ship was there, so every place
+on a trail is as old as it should be, and a direction across the way, carried from point to point
+without a twist, so the pattern runs on through the bends. A virtual ship's jumps leave traces too.
+`DriveTraceSystem:near(pos, range)` finds the paths passing near a point: intel that a ship passed
+there, its ends where it jumped and arrived.
 
-The trails nearest the eye (within `paths.near` of their ship's radii, `maxTrails` of them by the
-quality: none on `low`) are gas in a volume pass of their own, before the ships' gas and
-`trailResolution` times coarser than it (soft gas without fine detail; the same depth-aware
-upsample), the trails in it sharing one space so trails crossing mix: each its stretch of
-`nearWindow` radii round its point nearest the eye, a soft tube round the line marched in at most
-`nearSteps`, its filaments from the noise texture in the path's own frame; they hand
-over to the ribbons below toward `near`. The trails and the ships' gas are put over the picture in
-one pass (`fragment/light/drive_gas_apply.glsl`): the trails, soft, with a tent of four filtered
-reads, the ships' gas with the depth-aware upsample. `high` has two trail volumes, `medium` one,
-`low` none.
+`TravelSheathSystem` draws the stretches near the eye (`sheath.paths`: within `maxDistance` of the
+ship's radii, at most `maxDraws`, the nearest first) at the end of the alpha pass (after see-through
+meshes such as a planet's rings, which would otherwise paint over them), added to the picture, one
+quad each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`). Near the eye and far
+off a trail is one and the same effect:
 
-`TravelSheathSystem` draws the other paths near the eye (`sheath.paths`) at the end of the alpha pass
-(after see-through meshes such as a planet's rings, which would otherwise paint over them), added to
-the picture, one quad
-each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`): a soft ribbon facing
-the eye all along its length, placed at the path's point nearest the eye and reaching `window` of
-the ship's radii each way. On it the gas glows in filaments drawn out along the way it was laid
-(`filament` radii wide, `drawnOut` times as long): warped value noise in the path's own frame,
-measured from where the drive engaged, so a place on it always shows the same ones, broken into
-wisps and clumps, white-hot where thickest. It behaves as gas in vacuum: nothing stirs it or holds
-it, so there are no eddies; every part flies straight out from the path at a steady speed (`width`,
-widening by `spread` over its life) and the whole pattern widens with it, keeping its shape; its wisps
-erode into ever sparser threads and it fades out. In the drive's
-colours in empty space, it brightens and takes the colour of a local dust cloud
-(`NebulaCloudSystem`) it runs through, sampled at its ends and middle. Each noise scale gives way to
-its mean once its cells are smaller than a pixel, and a far ribbon stays `minWidth` of its distance
-across, so it never shimmers. Its depth is worked out per pixel (the ribbon reaches from beside
-the eye far out along the path), its newest end is the ship's place as it is drawn (a frame under
-the drive is a long way), and seen along its length it glows more, as gas looked through.
+- it is a soft mist drawn out into fibres, with a handful of brighter threads winding round each other
+  in it while it is fresh. Nothing stirs it or holds it: every part flies straight out from the path,
+  so the whole pattern widens in proportion to its age, thins, breaks up and cools, from white-blue
+  through the colours of its kind to a deep red, and goes out;
+- there is no marching: each thread is a line with a soft round profile, and where a pixel's ray
+  passes nearest it, and the light the ray gathers there, are worked out exactly, from outside and
+  from within the trail alike. A ray that can't meet a thread's glow skips it;
+- a thread thinner than a pixel is drawn a pixel wide and as much dimmer, and whatever varies along the
+  trail faster than a pixel shows, or than the eye flies past it in a frame, gives way to its mean, so
+  nothing shimmers and a ship riding along sees straight streams of light;
+- two stretches meet in the plane halfway between their directions, so a bend shows no seam;
+- its pattern is measured from where the drive engaged, so a place on it always shows the same one;
+- it takes up the light of a local dust cloud (`NebulaCloudSystem`) it runs through, sampled at its ends
+  and middle;
+- its depth is worked out per pixel, so hulls and rocks stand in it.
 
 ### The arrival's shockwave: `JumpShockwaveSystem`
 

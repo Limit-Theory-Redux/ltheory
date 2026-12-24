@@ -55,28 +55,19 @@ Config.render.travelFx = {
         outS       = 1.6,
         gatherFrom = 0.15,
         collapseS  = 0.25,
-        -- The drive paths (DriveTraceSystem), soft ribbons of gas along the lines ships flew
-        -- (effect/drive_path.glsl): `width` of the ship's radius across, spreading by `spread` of
-        -- it as they age, at `strength`, in filaments `filament` radii wide, `drawnOut` times as long;
-        -- drawn `window` of the ship's radii each way from their point nearest the
-        -- eye, within `maxDistance` radii, never thinner than `minWidth` of their distance.
-        paths = {
-            width = 2.5, spread = 3.0, strength = 0.25, filament = 2.5, drawnOut = 6,
-            window = 1500, maxDistance = 4000, minWidth = 0.002,
-            -- Near the eye (within `near` of the ship's radii) a trail is gas in the volume pass
-            -- instead, its stretch `nearWindow` radii each way from its point nearest the eye,
-            -- marched in at most `nearSteps`, at `nearDensity`; the ribbon takes over toward `near`.
-            near = 400, nearWindow = 120, nearSteps = 6, nearDensity = 0.3,
-        },
+        -- The trails (DriveTraceSystem), the gas ships leave along the way they flew
+        -- (effect/drive_path.glsl), at `strength`: behind a ship under way it opens out over `opens` of
+        -- its radii; drawn within `maxDistance` of them (fading out toward it), at most `maxDraws`
+        -- straight stretches a frame, the nearest first.
+        paths = { strength = 0.25, opens = 14, maxDistance = 4000, maxDraws = 48 },
         maxSheaths = 12,
         maxDistance = 600,
         -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first; the
         -- hull's own streams are drawn at `lanes` of their strength beneath it
         volume = {
             lanes      = 0.35,
-            -- The residual behind the cloud: the gas the ship leaves behind, trailing off over
-            -- `length` of the hull's half lengths, at `density` of the cloud's (length 0: none)
-            residual   = { length = 4.0, density = 0.3 },
+            -- How far behind the stern it narrows into the trail (the hull's half lengths)
+            wake       = 6.0,
             -- The ship's size shapes its gas, on a log scale of its radius: at
             -- `sizeSmall` and below a wedge with a long, thin, fast wake, at `sizeLarge` and above a
             -- blunt bubble with heavy billows and a wider, slower wake
@@ -93,19 +84,16 @@ Config.render.travelFx = {
             --   skip        how many steps' length a step through empty space takes
             --   temporal    each frame marches half the pixels (a checkerboard), the rest as before
             --   maxVolumes  the most ships drawn with it (the nearest; at most `HullFieldAtlas.SLOTS`)
-            --   maxTrails   the most drive trails near the eye drawn as gas (the rest as ribbons)
-            --   trailResolution  how many times coarser than the ships' gas they are marched (their
-            --               own pass: soft gas without fine detail)
-            --   minPixels   a ship or trace smaller than this on screen (its radius) has none; a
+            --   minPixels   a ship smaller than this on screen (its radius) has none; a
             --               small one takes fewer steps
             quality = "high",
             qualities = {
                 low    = { resolution = 3, maxSteps = 14, stepRadii = 0.6, skip = 3.0, temporal = true,
-                           maxVolumes = 4, maxTrails = 0, minPixels = 28 },
+                           maxVolumes = 4, minPixels = 28 },
                 medium = { resolution = 2, maxSteps = 20, stepRadii = 0.5, skip = 2.5, temporal = true,
-                           maxVolumes = 6, maxTrails = 1, trailResolution = 2, minPixels = 18 },
+                           maxVolumes = 6, minPixels = 18 },
                 high   = { resolution = 2, maxSteps = 28, stepRadii = 0.45, skip = 2.0, temporal = false,
-                           maxVolumes = 8, maxTrails = 2, trailResolution = 2, minPixels = 10 },
+                           maxVolumes = 8, minPixels = 10 },
             },
         },
     },

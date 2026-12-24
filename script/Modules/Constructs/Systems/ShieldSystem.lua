@@ -47,11 +47,12 @@ local LARGE_BUBBLE = ScaleConfig:toGameUnits(150, "starSystem")
 local sphereMesh, largeSphereMesh, shieldShader, DrawBlock
 local system -- the instance, for the render callback
 
----A hull's shield bubble: its centre (world), its axes (right, up, forward) and half extents along
----right, up and back, round the hull's box.
+---A hull's shield bubble in the body's own axes (right, up, back): its middle and half extents, round
+---the hull's box.
 ---@param body RigidBody
 ---@param hull Entity The hull's entity (a station's bubble fits it closer)
-local function bubbleOf(body, hull)
+---@return Vec3f middle, number hx, number hy, number hz
+local function localBubble(body, hull)
     local box = Box3f()
     body:getBoundingBoxLocal(box)
     local station = hull:get(Constructs.SpaceStation) ~= nil
@@ -59,7 +60,15 @@ local function bubbleOf(body, hull)
     local hx = (box.upperx - box.lowerx) / 2 * across
     local hy = (box.uppery - box.lowery) / 2 * across
     local hz = (box.upperz - box.lowerz) / 2 * along
-    local local0 = Vec3f((box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2)
+    return Vec3f((box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2), hx, hy, hz
+end
+
+---A hull's shield bubble: its centre (world), its axes (right, up, forward) and half extents along
+---right, up and back.
+---@param body RigidBody
+---@param hull Entity
+local function bubbleOf(body, hull)
+    local local0, hx, hy, hz = localBubble(body, hull)
     local rot, pos = body:getRot(), body:getPos()
     local c = rot:mulV(local0)
     return { x = pos.x + c.x, y = pos.y + c.y, z = pos.z + c.z, r = rot:getRight(), u = rot:getUp(), f = rot:getForward(),
@@ -73,17 +82,25 @@ end
 ---@return number
 function ShieldSystem.ageOf(at, now) return math.min(1, (now - at) / HIT_S) end
 
+-- A bubble nothing has struck.
+local NO_HITS = {}
+
 local function render(_, blendMode)
     if blendMode ~= BlendMode.Additive or not system then return end
     local now = Engine:getTime()
     local pass
-    for id, hits in pairs(system.hits) do
+    local shown = system.shown
+    for id in pairs(shown) do shown[id] = nil end
+    for id in pairs(system.hits) do shown[id] = true end
+    for id in pairs(system.swept) do shown[id] = true end
+    for id in pairs(shown) do
+        local hits, swept = system.hits[id] or NO_HITS, system.swept[id]
         local ship = Registry:getEntityById(id)
         local rbc = ship and ship:get(Physics.RigidBody)
         local body = rbc and rbc:getRigidBody()
         local last = hits[#hits]
         local broken = hits.broken and now - hits.broken.at < BREAK_S and hits.broken
-        if body and last and (broken or now - last.at < HIT_S) then
+        if body and (swept or last and (broken or now - last.at < HIT_S)) then
             if not sphereMesh then
                 sphereMesh = Primitive.IcoSphere(4, 1)
                 largeSphereMesh = Primitive.IcoSphere(5, 1)
@@ -129,6 +146,9 @@ local function render(_, blendMode)
                     local s = dim / math.max(math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z), 1e-6)
                     user[base], user[base + 1], user[base + 2] = v.x * s, v.y * s, v.z * s
                     user[base + 3] = 2 + (now - broken.at) / BREAK_S
+                elseif swept and k == MAX_HITS then
+                    -- The gas a drive runs into: how strongly it strikes, in the oldest hit's place.
+                    user[base], user[base + 1], user[base + 2], user[base + 3] = swept * dim, 0, 0, 4
                 elseif hit then
                     user[base], user[base + 1], user[base + 2], user[base + 3] = hit.dir.x, hit.dir.y, hit.dir.z,
                         ShieldSystem.ageOf(hit.at, now)
@@ -147,6 +167,11 @@ function ShieldSystem:registerVars()
     ---@type table<integer, table[]> Entity id -> its recent hits {dir (mesh axes, in the bubble's half
     ---extents, as long as the hit is strong), at}, and as `broken` the one that broke it
     self.hits = {}
+    ---@type table<integer, number> Entity id -> how strongly the gas its travel drive runs into strikes its
+    ---shield (0..1), for as long as it does (`setSwept`)
+    self.swept = {}
+    -- Scratch for the draw: the bubbles that show.
+    self.shown = {}
     ---@type table<integer, number> Entity id -> when its shield last absorbed damage (`time`)
     self.lastHitAt = {}
     -- Simulated seconds, advanced at PreSim: the recharge delay runs with the game's time, so it
@@ -165,6 +190,33 @@ end
 ---@param targetId integer|nil
 function ShieldSystem:absorbed(targetId)
     if targetId then self.lastHitAt[targetId] = self.time end
+end
+
+---Whether `entity` has a shield and it is up.
+---@param entity Entity
+---@return boolean
+function ShieldSystem:raised(entity)
+    local defense = entity:get(Constructs.Defense)
+    return defense ~= nil and defense:getCurrentShield() > 0
+end
+
+---The shield bubble round `entity`'s hull (up or not) in its body's own axes (right, up, back): its
+---middle and half extents (game units); nil without a body.
+---@param entity Entity
+---@return Vec3f|nil middle, number|nil hx, number|nil hy, number|nil hz
+function ShieldSystem:bubble(entity)
+    local rbc = entity:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    if not body then return nil end
+    return localBubble(body, entity)
+end
+
+---How strongly the gas swept up by a travel drive strikes its ship's shield, which glows with it from
+---the bow back: 0..1, until told otherwise; nil or 0 for none.
+---@param id integer
+---@param strength number|nil
+function ShieldSystem:setSwept(id, strength)
+    self.swept[id] = strength and strength > 0 and strength or nil
 end
 
 ---How far from its bubble's centre a ship's shield bubble reaches along `direction` (world, any

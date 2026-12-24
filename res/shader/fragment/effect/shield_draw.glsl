@@ -15,7 +15,11 @@
 // and one after another. A harder hit lights a larger patch.
 // The hit that breaks the shield overloads the whole of it: it stands out all round, and its panels
 // fail one after another from there to the far side, each with a flash and its cells in quick
-// succession. It is a field, not matter: nothing is left of it to fly. Drawn additively. Where no
+// succession. It is a field, not matter: nothing is left of it to fly.
+// Under the travel drive the gas the ship runs into strikes it all the time: its cells glow where they
+// meet the gas squarely, at the bow, in slow waves that run back along the flanks and die down; the
+// grains of dust in it glance off as white glints streaking toward the tail.
+// Drawn additively. Where no
 // hit's light reaches, the pixel is left before any of the lattice is worked out.
 //   drawUser[0]: rgb colour, w brightness (lower with the eye near the bubble and with a hit's patch
 //                large on screen: the hits by it, the faint bubble round them by its square)
@@ -23,7 +27,8 @@
 //   drawUser[2..5]: a hit each: xyz direction from the centre (the mesh's axes, in the bubble's half
 //                   extents: on the unit sphere it is stretched from), as long as the hit is strong (1 a
 //                   ship's gun's), w seconds since, in its life (>= 1: none; 2 and up: where and when
-//                   the shield broke, 2 past its share, as long as its breaking is bright)
+//                   the shield broke, 2 past its share, as long as its breaking is bright; 4: the
+//                   gas a drive runs into, x how strongly it strikes)
 //   drawUser[6]: xyz the bubble's half extents (along its axes), w a metre (game units)
 
 #define color (drawUser[0].xyz)
@@ -47,6 +52,9 @@
 #define BUBBLE_RIM 0.12
 #define BUBBLE_FILL 0.012
 #define BUBBLE_LATTICE 0.06
+// How bright the gas a drive runs into makes it.
+#define SWEPT_LIGHT 0.35
+#define GLINT_LIGHT 1.6
 
 // A breaking shield's panel: its width, of the bubble's largest half extent, so a bubble of any size
 // breaks into as many. Round a hit it is no wider than PANEL_M metres, and the wave reaches the panels
@@ -65,6 +73,38 @@
 vec3 breakAt;
 float breaking = -1.0;
 float breakBright = 0.0;
+// How strongly the gas a drive runs into strikes it (0: none).
+float swept = 0.0;
+
+// The grains glancing off it at `at` (metres, from the middle), a pixel there `px` metres wide: short
+// white streaks, each on a line of its own from the bow to the tail.
+#define GLINT_LINES 72.0
+float glintsAt(vec3 at, float px) {
+  vec2 round_ = at.xy / (extents.xy / metre);
+  float a = (atan(round_.y, round_.x) / TAU + 0.5) * GLINT_LINES;
+  int line = int(floor(a));
+  float across = length(at.xy) * TAU / GLINT_LINES;  // a line's width of the shell, metres
+  float own = latticeValue(ivec3(line, 1, 0), 0x2d4fu), pace = 45.0 + 60.0 * own;
+  float lengthM = max3(extents.x, extents.y, extents.z) / metre;
+  float apart = 1.6 * lengthM;                       // metres between a line's grains
+  float s = (at.z - time * pace) / apart + own * 17.0;
+  float n = floor(s);
+  float there = step(0.62, latticeValue(ivec3(line, int(n), 1), 0x2d4fu));
+  float side = 0.25 + 0.5 * latticeValue(ivec3(line, int(n), 2), 0x2d4fu);
+  float d = abs(fract(a) - side) * across, w = max(0.05, 0.7 * px);
+  // As long as it flies while the eye holds a picture, brightest at its head.
+  float behind = (1.0 - fract(s)) * apart, len = pace * 0.05;
+  return there * exp(-d * d / (w * w)) * min(1.0, 0.16 / w) * smoothstep(len, 0.0, behind) * smoothstep(0.0, 0.15 * len, behind);
+}
+
+// How bright a place `at` (metres, from the middle) glows with that gas, `own` a cell's own chance: most where
+// the shell faces the way it flies.
+float struckAt(vec3 at, float own) {
+  vec3 n = normalize(at / (extents * extents));
+  float bow = clamp(-n.z, 0.0, 1.0);
+  float wave = valueNoise1(at.z / 16.0 - time * 1.4 + own * 1.5, 0, 0x6b1du);
+  return (bow * bow + 0.10 * smoothstep(-0.9, 0.2, -n.z)) * (0.25 + 0.75 * wave);
+}
 
 // A failing shield's cell at `at` (on the unit sphere), `own` its own chance: x its flash as it goes, y 1
 // while it holds.
@@ -142,7 +182,8 @@ void main() {
   for (int k = 0; k < 4; k++) {
     vec4 hit = drawUser[2 + k];
     float age = hit.w;
-    if (age >= 2.0) {
+    if (age >= 4.0) swept = hit.x;
+    else if (age >= 2.0) {
       breakAt = normalize(hit.xyz);
       breaking = age - 2.0;
       breakBright = length(hit.xyz);
@@ -173,7 +214,8 @@ void main() {
   glow += ring * 0.05;
   faint *= brightness;
   bool broken = breaking >= 0.0;
-  if (!close && !broken && faint < LEAST_LIGHT) discard;
+  bool sweeps = swept > 0.0;
+  if (!close && !broken && !sweeps && faint < LEAST_LIGHT) discard;
 
   vec3 N = normalize(pos - center);
   vec3 V = normalize(eye - pos);
@@ -184,9 +226,11 @@ void main() {
   float along = ring * 0.5 + sparks * 2.4 + near * 0.35;  // light along the cell edges
   float line = 0.0, halo = 0.0, cells = 0.0, wave = 0.0;
   float held = 0.0, gone = 0.0;  // a breaking shield's cells: those that hold, those that flash
+  float struck = 0.0;  // the light of the gas that strikes it
   float whole = 0.0, burst = 0.0;  // its panels, likewise
   float loaded = 0.0;  // the panels a hit loads
   bool loads = !broken && faint >= LEAST_LIGHT;
+  if (sweeps) struck = struckAt(p, 0.5) * (0.10 + 0.5 * rim + 0.25 * (1.0 - shows));
   if (shows > 0.0 || broken || loads) {
     float panelM = PANEL_SHARE * max3(extents.x, extents.y, extents.z) / metre;
     if (!broken) panelM = min(panelM, PANEL_M);
@@ -226,7 +270,7 @@ void main() {
       float edge = 1.0 - smoothstep(0.0, max(0.03, pixel * 1.5), toEdge);
       line += w * edge;
       halo += w * exp(-toEdge / 0.09);
-      if (!close && !broken) continue;
+      if (!close && !broken && !sweeps) continue;
       // The cell's centre: the wave lights a cell whole, when it gets there.
       vec3 centre = p;
       centre[a] -= h.x * CELL_M;
@@ -239,6 +283,7 @@ void main() {
         float buzz = 0.4 + 0.6 * latticeValue(id + ivec3(0, 0, 3 * int(time * 16.0)), 0x77u);
         held += w * fail.y * (edge * 0.8 + 0.25 * exp(-toEdge / 0.12)) * buzz;
       }
+      if (sweeps) struck += w * shows * struckAt(centre, own) * (0.9 * edge + 0.35 * exp(-toEdge / 0.14) * own);
       if (!close) continue;
       float flicker = latticeValue(id + ivec3(0, 0, 3 * int(time * 12.0)), 0x51c7u);
       float lit = 0.0;
@@ -275,5 +320,6 @@ void main() {
     + color * (1.0 - shows) * (ring * 1.6 + sparks * 2.4 + near * 0.35 + faint * BUBBLE_LATTICE) * 0.18;
   c *= brightness;
   c += (mix(color, vec3(1.0), 0.22) * (gone * 1.7) + color * (held * (0.3 + 1.1 * rim))) * breakBright;
+  if (sweeps) c += (white * (struck * SWEPT_LIGHT) + vec3(0.9, 1.0, 1.1) * (glintsAt(p, pixel * CELL_M) * GLINT_LIGHT)) * swept;
   outColor = vec4(applyFogLight(clamp(c * 0.6, 0.0, 64.0), pos), 1.0);
 }
