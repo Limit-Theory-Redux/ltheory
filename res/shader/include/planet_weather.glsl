@@ -150,16 +150,21 @@ struct CloudPlace {
   float hold;   // `Cyclones`
 };
 
-// The place of `n`, its field as fine as `footprint` (radians; 0: as fine as its map is) shows it.
-CloudPlace cloudPlace(vec3 n, float footprint) {
-  Cyclones storms = cyclones(turned(n, weatherTurn.xy));
-  vec3 p = storms.p, back = turned(p, vec2(weatherTurn.x, -weatherTurn.y));
+// The place of `n`, its field as fine as `footprint` (radians; 0: as fine as its map is) shows it, the layers turned as
+// far as `turn` (`weatherTurn`).
+CloudPlace cloudPlace(vec3 n, float footprint, vec4 turn) {
+  Cyclones storms = cyclones(turned(n, turn.xy));
+  vec3 p = storms.p, back = turned(p, vec2(turn.x, -turn.y));
   float lod = max(log2(max(footprint, 1e-9) * float(textureSize(surface, 0).x) / 1.6), 0.0);
   float a = textureLod(surface, p, lod).z;
-  float b = textureLod(surface, turned(back.yzx, weatherTurn.zw), lod).z;
+  float b = textureLod(surface, turned(back.yzx, turn.zw), lod).z;
   // Where a cyclone holds the weather its own band shows, with less of what lay there before.
   float field = mix(0.7 * a + 0.3 * b, 0.5, 0.5 * storms.hold) + storms.cloud;
   return CloudPlace(p, field, storms.drawn, storms.hold);
+}
+
+CloudPlace cloudPlace(vec3 n, float footprint) {
+  return cloudPlace(n, footprint, weatherTurn);
 }
 
 CloudPlace cloudPlace(vec3 n) {
@@ -336,6 +341,49 @@ PlanetClimate weatherClimate(vec3 n, float heightM) {
   return planetClimate(vec4(mean, 0.0, 0.0, ocean > 0.0 ? 900.0 : 40.0), heightM, season);
 }
 
+// The share of what falls in air of climate `c` that is snow: half at 1 C (Jennings et al. 2018).
+float snowShare(PlanetClimate c) {
+  return 1.0 - smoothstep(kMelt - 0.5, kMelt + 2.5, c.now);
+}
+
+// How often (0..1) it rains or snows with climate `c`, at the usual `rate` (mm an hour), where clouds cover `amount`.
+float fallOften(PlanetClimate c, float rate, float amount) {
+  return ocean > 0.0 ? min(weatherOften.x * c.rain / (rate * kFallMean * 8766.0), 0.9 * amount) : 0.0;
+}
+
+// What falls (mm an hour) where the clouds' field is `field`.
+float fallRate(float field, float often, float rate) {
+  float storm = smoothstep(cloudLevel(1.0 - often), cloudLevel(1.0 - 0.1 * often), field);
+  return rate * (4.0 * storm * storm + storm);
+}
+
+// How fast the weather's layers turn (radians a second: `PlanetMaterials`' WEATHER_TURNS), and how the last half day is
+// looked back on: how long ago (seconds) each look lies, and the hours it stands for.
+const vec2 kWeatherTurns = vec2(3.5e-6, 2.0e-6);
+const float kFallenAgo[3] = float[3](0.0, 14400.0, 34000.0);
+const float kFallenHours[3] = float[3](2.0, 4.0, 6.0);
+// How far the winds carry a storm over the time a look stands for, a little of it: as sharp as its snow lies (radians).
+const float kFallenWide = 0.004;
+
+// The snow (mm of water) the last half day's weather has left at `n`, its climate `c`: it lies where a storm has passed
+// as well as under one, and none where it falls as rain.
+float snowFallen(vec3 n, PlanetClimate c) {
+  float share = snowShare(c);
+  if (share <= 0.0) return 0.0;
+  float amount = saturate(clouds * (hasClimate > 0.5 ? cloudiness(c) : 1.0));
+  float rate = mix(kRainRate, kSnowRate, share);
+  float often = fallOften(c, rate, amount);
+  if (often <= 0.001) return 0.0;
+  float fallen = 0.0;
+  for (int i = 0; i < 3; ++i) {
+    vec2 a = -kWeatherTurns * kFallenAgo[i], ca = cos(a), sa = sin(a);
+    vec4 turn = vec4(weatherTurn.x * ca.x - weatherTurn.y * sa.x, weatherTurn.y * ca.x + weatherTurn.x * sa.x,
+                     weatherTurn.z * ca.y - weatherTurn.w * sa.y, weatherTurn.w * ca.y + weatherTurn.z * sa.y);
+    fallen += kFallenHours[i] * fallRate(cloudPlace(n, kFallenWide, turn).field, often, rate);
+  }
+  return share * fallen;
+}
+
 // The weather at `n`, on ground `heightM` above its sea, its star at the sine `mu` of its elevation.
 Weather weatherAt(vec3 n, float heightM, float mu) {
   Weather w;
@@ -344,12 +392,11 @@ Weather weatherAt(vec3 n, float heightM, float mu) {
   w.field = at.field;
   w.amount = saturate(clouds * (hasClimate > 0.5 ? cloudiness(c) : 1.0));
   w.rain = 0.0;
-  w.snow = 1.0 - smoothstep(kMelt - 0.5, kMelt + 2.5, c.now);
+  w.snow = snowShare(c);
   float rate = mix(kRainRate, kSnowRate, w.snow);
-  float often = ocean > 0.0 ? min(weatherOften.x * c.rain / (rate * kFallMean * 8766.0), 0.9 * w.amount) : 0.0;
+  float often = fallOften(c, rate, w.amount);
   if (often > 0.001) {
-    float storm = smoothstep(cloudLevel(1.0 - often), cloudLevel(1.0 - 0.1 * often), w.field);
-    w.rain = rate * (4.0 * storm * storm + storm);
+    w.rain = fallRate(w.field, often, rate);
     // It falls where the clouds are closed.
     if (w.rain > 0.0) w.rain *= smoothstep(0.5, 1.0, cloudCover(at, w.amount));
   }
