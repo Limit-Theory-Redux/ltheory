@@ -252,34 +252,80 @@ fn recorded_layout_matches_naga_for_every_shader() {
     assert!(checked_blocks > 0 && checked_textures > 0);
 }
 
-/// Naga 30 panics in the SPIR-V backend when an `out` parameter is a dynamically
-/// indexed array element (`volumeSpan(k, V, dist, cyl[k], rad[k])`): the pointer
-/// access is deferred and never cached for the call. `travel_volume.glsl` uses
-/// locals instead; this test keeps it that way without needing a GPU.
-#[test]
-fn travel_volume_compiles_to_spv() {
-    let root = repo_root();
-    let file = root.join("res/shader/fragment/light/travel_volume.glsl");
-    let pre = preprocess(&root, &file);
-    let (layout, errors) = ShaderLayout::merge(&[&pre.layout]);
-    assert!(errors.is_empty(), "{errors:?}");
-    let stage = wgpu::naga::ShaderStage::Fragment;
-    let adapted = adapt_single_stage(&pre.code, stage, &layout).unwrap();
-    let module = parse_adapted(stage, &adapted).unwrap();
-    let info = wgpu::naga::valid::Validator::new(
-        wgpu::naga::valid::ValidationFlags::all(),
-        wgpu::naga::valid::Capabilities::all(),
-    )
-    .validate(&module)
-    .unwrap();
-    let options = wgpu::naga::back::spv::Options::default();
-    let pipeline = wgpu::naga::back::spv::PipelineOptions {
+/// `code` through naga's SPIR-V backend, with the bounds checks wgpu's Vulkan backend asks for.
+fn compile_to_spv(
+    code: &str,
+    stage: wgpu::naga::ShaderStage,
+    layout: &ShaderLayout,
+) -> Result<(), String> {
+    use wgpu::naga::{back::spv, proc, valid};
+
+    let module = parse_adapted(stage, &adapt_single_stage(code, stage, layout)?)?;
+    let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
+        .validate(&module)
+        .map_err(|e| format!("{e:?}"))?;
+    let options = spv::Options {
+        bounds_check_policies: proc::BoundsCheckPolicies {
+            index: proc::BoundsCheckPolicy::Restrict,
+            buffer: proc::BoundsCheckPolicy::Restrict,
+            image_load: proc::BoundsCheckPolicy::Restrict,
+            binding_array: proc::BoundsCheckPolicy::Unchecked,
+        },
+        ..Default::default()
+    };
+    let pipeline = spv::PipelineOptions {
         shader_stage: stage,
         entry_point: "main".into(),
     };
-    let words =
-        wgpu::naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline)).unwrap();
-    assert!(!words.is_empty());
+    spv::write_vec(&module, &info, &options, Some(&pipeline))
+        .map(|_| ())
+        .map_err(|e| format!("{e:?}"))
+}
+
+/// What would end the game on Vulkan only is caught here, on any platform and without a GPU. Naga 30
+/// panics in its SPIR-V backend when the argument for an `out` or `inout` parameter is a struct's member
+/// or an array's element (`face(p, o.look)`, `volumeSpan(k, cyl[k])`): the pointer access is deferred and
+/// never cached for the call. Such calls take locals instead.
+#[test]
+fn every_shader_compiles_to_spv() {
+    let root = repo_root();
+    let mut compiled = 0;
+    let mut problems: Vec<String> = Vec::new();
+    for file in &shader_files(&root) {
+        let rel = file
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let stage = if rel.contains("/vertex/") {
+            wgpu::naga::ShaderStage::Vertex
+        } else {
+            wgpu::naga::ShaderStage::Fragment
+        };
+        let pre = preprocess(&root, file);
+        let (layout, errors) = ShaderLayout::merge(&[&pre.layout]);
+        assert!(errors.is_empty(), "{rel}: {errors:?}");
+        match std::panic::catch_unwind(|| compile_to_spv(&pre.code, stage, &layout)) {
+            Ok(Ok(())) => compiled += 1,
+            // Unported shaders (see `recorded_layout_matches_naga_for_every_shader`).
+            Ok(Err(e))
+                if has_loose_sampler(&pre.code, &layout) || e.contains(READ_LOOSE_UNIFORM) => {}
+            Ok(Err(e)) => problems.push(format!("{rel}: {e}")),
+            Err(panic) => problems.push(format!(
+                "{rel}: naga panicked: {}",
+                panic
+                    .downcast_ref::<String>()
+                    .map_or("no message", String::as_str)
+            )),
+        }
+    }
+    println!("SPIR-V: {compiled} shader stages compiled");
+    assert!(
+        problems.is_empty(),
+        "shaders that end the game on Vulkan:\n  {}",
+        problems.join("\n  ")
+    );
+    assert!(compiled >= 130, "too few shaders compiled: {compiled}");
 }
 
 #[test]
