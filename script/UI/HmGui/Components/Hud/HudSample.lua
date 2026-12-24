@@ -88,8 +88,8 @@ local function shipMeshes()
     return fighter or {}
 end
 
---- New made-up feeds: `flight`, `ship`, `navigation`, `view` and `sensor`
---- (see HudFeeds), and `since(name)`, 0 for every event: each element has
+--- New made-up feeds: `flight`, `ship`, `navigation`, `view`, `sensor` and
+--- `comms` (see HudFeeds), and `since(name)`, 0 for every event: each element has
 --- news.
 ---@return table
 function HudSample.feeds()
@@ -109,6 +109,12 @@ function HudSample.feeds()
         },
         view = { cameraMode = 2, cameraName = "Chase", piloting = false, names = true },
         sensor = sensorPicture(),
+        comms = {
+            { id = 1, name = "Halvorsen Mule", text = "Aurora control, requesting a berth.", age = 6,
+                stance = "neutral" },
+            { id = 2, name = "Aurora Colony", text = "Halvorsen Mule, you are cleared to dock.", age = 3,
+                stance = "friendly" },
+        },
         time = 0,
         events = {},
         since = function() return 0 end,

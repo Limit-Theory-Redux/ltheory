@@ -40,7 +40,7 @@ local LIMITED = {
     ["places-in-view"] = "aaahh",
     ["contacts-in-view"] = "ahaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
     ["heat-warning"] = "ppppp", ["aim-reticle"] = "aaaaa", capacitor = "phaah", ["missile-warning"] = "aaaaa",
-    ["fleet-strip"] = "pppap", ["weapon-groups"] = "phaah",
+    ["fleet-strip"] = "pppap", ["comms-log"] = "aaaaa", ["weapon-groups"] = "phaah",
 }
 local LETTERS = { a = "always", p = "popup", h = "hidden" }
 

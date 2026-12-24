@@ -15,6 +15,7 @@
 --               (PlayerFleet:feed), refreshed every `FLEET_PERIOD` seconds; nil without ships here
 --   weapons     the weapons' capacitor charge and the weapon groups with the picked one
 --               (PlayerWeaponGroups:feed); whether they fire is the aim feed's
+--   comms       the radio's latest calls (RadioSystem), as many as the Radio setting shows
 --   missiles    the guided missiles homing on the ship: how many, and how soon the nearest hits
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
@@ -65,9 +66,11 @@ local RenderComp          = require("Modules.Rendering.Components").Render
 local SensorPicture       = require("Modules.Sensors.SensorPicture")
 local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 local PlayerWeaponGroups  = require("Modules.Player.Managers.PlayerWeaponGroups")
+local RadioSystem         = require("Modules.Comms.Systems.RadioSystem")
 local ShipBrief           = require("Modules.Player.Managers.ShipBrief")
 local HudPlaces           = require("Modules.UI.HudPlaces")
 local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem")
+local SimClock            = require("Shared.Helpers.SimClock")
 
 ---@class HudFlightFeed
 ---@field speed number game units per second
@@ -132,6 +135,14 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field groups HudWeaponGroup[] the weapon groups, in their order (none before they are known)
 ---@field picked integer the picked group's number
 
+---@class HudCommsCall
+---@field id integer counts up
+---@field name string who speaks
+---@field text string
+---@field age number seconds since it was said
+---@field stance Stance the speaker's, to the player
+---@field distance number|nil how far off a distress call came from, game units; nil for other calls
+
 ---@class HudMissilesFeed
 ---@field count integer the guided missiles closing in on the ship that still steer
 ---@field impact number seconds until the nearest reaches it at the speed it closes in (`math.huge` while
@@ -147,6 +158,7 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field aim HudAimFeed|nil
 ---@field fleet table|nil { groups = { { n, count, doing } }, ack = string|nil, ackAge = number }
 ---@field weapons HudWeaponsFeed|nil nil without a capacitor and weapon groups
+---@field comms HudCommsCall[]|nil oldest first; nil while nobody has spoken lately
 ---@field missiles HudMissilesFeed|nil nil while no missile homes on the ship
 ---@field time number the feeds' clock: simulated seconds of refreshes
 ---@field events table<string, number> each event's last time on the clock
@@ -162,6 +174,8 @@ local HudFeeds = { time = 0, events = {} }
 HudFeeds.SPEED_STEP = 0.02
 -- The fleet feed walks the player's ships: twice a second is enough for a strip of text.
 HudFeeds.FLEET_PERIOD = 0.5
+--- How long the radio's feed keeps a call, seconds, and how many at most.
+HudFeeds.COMMS_S, HudFeeds.COMMS_MAX = 10, 3
 local fleetLeft, fleetSeen = 0, nil
 
 -- ShipFlightSystem multiplies the thrust by 1 + BOOST_GAIN x boost; with linear drag the
@@ -399,12 +413,12 @@ end
 --- Empties every feed, the sensor too, and forgets every event.
 function HudFeeds:clear()
     self.flight, self.ship, self.navigation, self.view, self.sensor = nil, nil, nil, nil, nil
-    self.aim, self.fleet, self.weapons, self.missiles, self.places = nil, nil, nil, nil, nil
+    self.aim, self.fleet, self.weapons, self.missiles, self.places, self.comms = nil, nil, nil, nil, nil, nil
     HudPlaces:clear()
     fleetLeft, fleetSeen = 0, nil
     self.events = {}
     lastRot.ship = nil
-    seen.ship, seen.speed, seen.picked = nil, nil, nil
+    seen.ship, seen.speed, seen.picked, seen.call = nil, nil, nil, nil
     forgetSensor()
 end
 
@@ -541,6 +555,7 @@ function HudFeeds:update(player, dt)
     self.aim = aimOf(player, rb)
     self.weapons = weaponsOf(ship)
     self.missiles = missilesOf(ship, rb)
+    self:updateComms()
     if self.aim.firing and self.aim.armed then happened(self, "fire") end
     if self.missiles then happened(self, "missile") end
     local picked = self.weapons and #self.weapons.groups > 0 and self.weapons.picked or nil
@@ -550,6 +565,29 @@ function HudFeeds:update(player, dt)
     self:updateFleet(dt)
     self:updateSensor(ship)
     self.places = HudPlaces:refresh(pos, self.sensor, dt)
+end
+
+--- Refreshes the radio's feed, the calls of the last `COMMS_S` seconds that the Radio setting
+--- (`GameState.ui.hudRadio`) shows, `COMMS_MAX` at most, and notes `radio` with a new one.
+function HudFeeds:updateComms()
+    self.comms = nil
+    local setting, now, calls = GameState.ui.hudRadio, SimClock:now(), RadioSystem.calls
+    if setting == "off" then return end
+    local shown = {}
+    for i = #calls, 1, -1 do
+        local call = calls[i]
+        local age = now - call.at
+        if age >= HudFeeds.COMMS_S or #shown >= HudFeeds.COMMS_MAX then break end
+        if setting ~= "important" or call.priority >= 2 then
+            table.insert(shown, 1, { id = call.id, name = call.name, text = call.text, age = age, stance = call.stance,
+                distance = call.channel == "distress" and call.distance or nil })
+        end
+    end
+    local newest = shown[#shown]
+    if not newest then return end
+    if newest.id ~= seen.call then happened(self, "radio") end
+    seen.call = newest.id
+    self.comms = shown
 end
 
 --- Refreshes the fleet feed every `FLEET_PERIOD` seconds (`PlayerFleet:feed`), and notes `fleet` when
