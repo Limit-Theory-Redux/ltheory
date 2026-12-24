@@ -18,7 +18,7 @@
    - the ion storms (Modules/Weather, include/storm): thin charged gas that glows by
      itself, baked into a volume of its own per storm, brightest in its fronts and
      along its currents, and lit from within by its lightning
-   - the dust of the rings and belts round the eye (AsteroidFieldSystem:
+   - the dust of the planets' rings round the eye (AsteroidFieldSystem:
      dustFieldsNear), laid out like their rocks and lit past the star's
      shadow map, so the rocks, ships and stations carve light shafts into it;
      it thins out past the outermost cascade, so a far ring keeps its look
@@ -96,7 +96,7 @@ layout(std140) uniform Params {
     vec4 shadowF;
     vec4 shadowCascades[3]; // x, y: centre along R, U; z: half extent; w: world units per texel
     vec4 shadowInfo;        // x: cascades (0: off), y: texels per cascade side, w: depth bias (texels)
-    // The dust of the rings and belts round the eye (AsteroidFieldSystem:dustFieldsNear)
+    // The dust of the rings round the eye (AsteroidFieldSystem:dustFieldsNear)
     vec4 dustOrigin[2];     // camera-relative origin, w: the band's mid radius
     vec4 dustAxis[2];       // the plane's normal, w: half the band's width
     vec4 dustSigma;         // x, y: each band's spread across its plane (AsteroidBeltData:getSigma)
@@ -189,7 +189,7 @@ float casterShadow(vec3 p) {
   return 1.0;
 }
 
-// --- The dust of rings and belts ---------------------------------------------------------
+// --- The dust of the rings -----------------------------------------------------------------
 // How dense the fields' dust is at p, 0..1 (the densest field's): laid out like
 // their rocks (AsteroidBeltRenderer.generateBeltAsteroids), a triangle across the band's
 // width and a gaussian across its plane.
@@ -320,7 +320,7 @@ void main() {
     }
   }
 
-  // The rings' and belts' dust round the eye: only within the shadow map's reach
+  // The rings' dust round the eye: only within the shadow map's reach
   // (past it a ring keeps its own look; the dust would turn it into a wall)
   if (dustFieldCount > 0 && shaftDust > 0.0 && t < 1.5 * dustReach) {
     float dens = shaftDust * fieldDust(p) * (1.0 - smoothstep(0.8 * dustReach, 1.5 * dustReach, t));
