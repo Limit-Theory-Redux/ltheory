@@ -15,6 +15,7 @@
 --   LTHEORY_ALTITUDE_STAR=<star type> its type (G; `Enums.Gen.StarTypes`): its temperature, colour and radius by its
 --   body's rules, as far off as warms the world like an Earth,
 --   LTHEORY_ALTITUDE_FLARE=1 draws the star's lens flare,
+--   LTHEORY_ALTITUDE_AIR=1 gives a world its type's air even where its seed has it stripped,
 --   LTHEORY_ALTITUDE_DAYS=<days> how long the world's weather has run (0),
 --   LTHEORY_ALTITUDE_NEBULA=<scale> the sky's nebulae's brightness (1),
 --   LTHEORY_ALTITUDE_SITE=<x,y,z> the direction (in the planet's frame) the camera stands over, rather
@@ -722,7 +723,8 @@ function PlanetAltitudeTestbed:placePlanet()
     look.earthRadii = self.radii
     local air = body.atmosphere
         and RuleEvaluator.evaluate(rng, body.atmosphere, context, self.planetType .. ".atmosphere")
-    if not air then PlanetLook.withoutAir(look) end
+    if not air and os.getenv("LTHEORY_ALTITUDE_AIR") ~= "1" then PlanetLook.withoutAir(look) end
+    Log.Info("PlanetAltitude: air %.2f, haze %.2f, clouds %.2f", look.air, look.haze, look.clouds)
     -- As dense as an Earth, so its gravity goes by its size.
     local radii = self.radius / ScaleConfig:earthRadiiToGameUnits(1)
     PlanetLook.setAir(look, radii, radii, 260)
