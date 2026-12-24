@@ -908,7 +908,8 @@ local function slotFor(ship, station, traffic)
         for _ = 1, count do
             if not slotHeld(traffic, k, station.id) then
                 local at = slotRadii(traffic, k)
-                local x, y, z = at.right * radius - from.right, at.up * radius - from.up, at.forward * radius - from.forward
+                local x, y = at.right * radius - from.right, at.up * radius - from.up
+                local z = at.forward * radius - from.forward
                 local d = x * x + y * y + z * z
                 if not nearest or d < nearest then best, nearest = k, d end
             end

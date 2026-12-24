@@ -205,7 +205,7 @@ deep in the rock and which bodies a form builds with is in `Config/Gen/Rulesets/
 | `pit` | nothing: the cut is all there is |
 | `grown` | a station's body as massive as the rock's end it breaks out of, about half of it still in the rock; crystalline: a cluster of straight prisms fanned out of one buried root (`Druse`) |
 | `threaded` | the same at both ends of the rock, as if one shaft ran right through |
-| `held` | a claw: a crescent with the rock in its middle, its talons bent over the rock from either side (organic only) |
+| `held` | a claw: a crescent with the rock in its middle, its talons bent over the rock from either side, none over the cut (organic only) |
 | `ringed` | a wheel round the rock on struts rooted in it, ships' pads on its rim, a round ring turning beside it |
 | `clasped` | a heavy band round the rock's waist, works and pads on it, gripping the rock with claws |
 

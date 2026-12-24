@@ -44,6 +44,8 @@ local TIGHT, ROUND = 2.2, 4.0
 -- How far a works on a bend reaches at the most, of the bend's radius, and the least it does: the rock rounds a tight
 -- corner off, and a shallower one would stand in it.
 local BEND, LEAST_BENT = 0.72, 1.4
+-- How much further from its wall a lot may reach where the rock stands in its way.
+local DEEPER = 1.4
 -- How finely the room before the walls is measured.
 local STEP = 0.35
 
@@ -199,6 +201,12 @@ function CutPlan:divide(rng, rules)
         end
     end
     self.even = even
+    self:measure()
+end
+
+---Where each lot's middle is, how near the way in and how large, and the walls between them.
+function CutPlan:measure()
+    self.walls = {}
     for _, lot in ipairs(self.lots) do
         local p = self:point((lot.s0 + lot.s1) / 2, lot.deep / 2, 0)
         lot.x, lot.y = p[1], p[2]
@@ -214,6 +222,34 @@ function CutPlan:divide(rng, rules)
         local next = spans[i + 1] and spans[i + 1][1] or spans[1][1] + self.P
         if next - q[2] > 0.05 then self.walls[#self.walls + 1] = { q[2], next } end
     end
+end
+
+---Fits the lots to the rock as it is: one that does not stand in it (`stands(lot)`) reaches further from its wall while
+---there is room before it, and is left out where that does not help, unless it is the only one.
+---@param stands fun(lot: CutLot): boolean
+function CutPlan:settle(stands)
+    local all, kept, index = self.lots, {}, {}
+    for i, lot in ipairs(all) do
+        local deep, ok = lot.deep, stands(lot)
+        if not ok then
+            self.lots = {}
+            for k, other in ipairs(all) do if k ~= i then self.lots[#self.lots + 1] = other end end
+            local room = deep + DEEPER
+            for s = lot.s0, lot.s1 + STEP, STEP do room = min(room, self:room(min(s, lot.s1), deep + DEEPER)) end
+            while not ok and lot.deep + STEP <= room do
+                lot.deep = lot.deep + STEP
+                ok = stands(lot)
+            end
+            if not ok then lot.deep = deep end
+        end
+        if ok then
+            kept[#kept + 1], index[i] = lot, #kept + 1
+            lot.twin = lot.twin and index[lot.twin]
+        end
+    end
+    if #kept == 0 then kept[1], all[1].twin = all[1], nil end
+    self.lots = kept
+    self:measure()
 end
 
 ---Gives each lot to a zone, in the zones' order: each takes, of the lots left, the one that suits it best by how large

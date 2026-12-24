@@ -55,6 +55,14 @@ local AsteroidBaseLayout = Class("AsteroidBaseLayout", function(self, cut, radiu
     end
     local plan = CutPlan(rng, setmetatable({ evaluate = draw }, { __index = rules }), size, taken, bays)
     self.plan = plan
+    plan:settle(function(lot)
+        -- The floor is under its middle, seen from a unit up, and the wall behind its back.
+        local mid = (lot.s0 + lot.s1) / 2
+        local _, _, nx, ny = plan:at(mid)
+        local half = lot.deep / 2
+        return cast(rays, f.point(plan:point(mid, half, 1)), mul(cut.axis, -1), 3 * s) ~= nil
+            and cast(rays, f.point(plan:point(mid, half, 0.6)), f.dir({ -nx, -ny, 0 }), (half + 3) * s) ~= nil
+    end)
     self:survey(cut, rays)
     for _, lot in ipairs(plan.lots) do
         local low = min(self:groundAt(lot.s0), self:groundAt((lot.s0 + lot.s1) / 2), self:groundAt(lot.s1))

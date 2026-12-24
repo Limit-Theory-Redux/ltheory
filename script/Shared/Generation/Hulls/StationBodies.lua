@@ -189,6 +189,8 @@ function StationBodies:build(builder, seed, params, metre, mouth, family, coarse
         skin = skin, d = settings, m = metre, bays = bays,
         main = rough < 0.6 and Fitted.Light or Fitted.Hull,
         mouth = { mouth[1] * metre, mouth[2] * metre, mouth[3] * metre }, docks = {},
+        -- What stays open: whether a point is over it (an asteroid base's cut).
+        over = params.over,
         -- The least a mount's pad reaches (`HullBuilder:finish`: a share of the finished hull's radius).
         pad = 0.04 * max(1, metre * radius),
     }

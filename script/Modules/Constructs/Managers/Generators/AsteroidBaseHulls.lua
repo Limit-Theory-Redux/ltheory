@@ -139,7 +139,9 @@ local bodyOf
 function bodyOf(p, rng, use, size, known)
     local rules = Rulesets.Bases.Hulls
     local values = {}
-    for name, weight in pairs(rules.families[p.form][use]) do values[#values + 1] = { value = name, weight = weight } end
+    for name, weight in pairs(rules.families[p.form][use]) do
+        values[#values + 1] = { value = name, weight = weight }
+    end
     table.sort(values, function(a, b) return a.value < b.value end)
     local family = known and known.family or p.draw(rng, { type = Enums.Gen.Rule.Weighted, values = values }, "family")
     local radiusM = size * p.mPerUnit
@@ -147,7 +149,8 @@ function bodyOf(p, rng, use, size, known)
     local far = radiusM * rules.detail
     local hull = { family = family, seed = known and known.seed or rng:get31(), size = size,
         along = rules.lengths[family] or "z",
-        params = { kind = "Outpost", form = p.form, radiusM = { far, far }, own = rules.own[family] } }
+        params = { kind = "Outpost", form = p.form, radiusM = { far, far }, own = rules.own[family],
+            over = known and known.over } }
     local function build(builder, coarse)
         local _, docks = StationBodies:build(builder, hull.seed, hull.params, 1 / radiusM, MOUTH, family, coarse)
         return docks
@@ -156,7 +159,10 @@ function bodyOf(p, rng, use, size, known)
     hull.builder = BaseModules:builder(p.form)
     hull.docks = build(hull.builder)
     -- The same body at another size: its surface's detail is in metres.
-    function hull.again(other) return bodyOf(p, rng, use, other, hull) end
+    function hull.again(other)
+        hull.over = hull.params.over
+        return bodyOf(p, rng, use, other, hull)
+    end
     return hull
 end
 
@@ -419,6 +425,13 @@ function KINDS.held(self, p, rng, d)
     u, v = across(e, rng:getUniform() * 2 * pi)
     local family = bodyOf(p, rng, "round", 1)
     local size, o = best.most * d.least, best.middle
+    -- Its talons leave the cut open.
+    family.params.over = function(q)
+        if not cut then return false end
+        local at = sub(madd(madd(madd(o, u, q[1] * size), v, q[2] * size), e, q[3] * size), cut.floor)
+        local up = dot(at, cut.axis)
+        return up > 0 and len(madd(at, cut.axis, -up)) < cutOf(p).reach
+    end
     if family.family == "Crescent" then
         -- Its inner edge at the rock's flanks, biting in at the broadest of them.
         local inner = math.huge

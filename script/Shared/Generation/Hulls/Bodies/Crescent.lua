@@ -10,7 +10,7 @@ local HEX, SLAB, Z, smooth, row, plates, dock, mounts, tower = Parts.HEX, Parts.
 local cos, sin, pi = math.cos, math.sin, math.pi
 
 ---Talons in pairs along the arc, one over the plane it lies in and one under it, each bent in over what it holds
----to a point: longest at its middle.
+---to a point: longest at its middle. One that would lie over what stays open (`body.over`) is left out.
 local function talons(body, d, at, girth)
     for i = 1, d.talons do
         local t = d.talons == 1 and 0.5 or 0.14 + 0.72 * (i - 1) / (d.talons - 1)
@@ -20,7 +20,7 @@ local function talons(body, d, at, girth)
         local reach, high = d.talonIn * (0.7 + 0.3 * m), d.talonHigh * (0.75 + 0.25 * m)
         for _, q in ipairs({ -1, 1 }) do
             -- A quarter of an ellipse: out of the arc's flank along z, then in toward the middle.
-            body.skin:beam(function(u)
+            local function curve(u)
                 local b = u * pi * 0.56
                 local r, z = d.radius - reach * (1 - cos(b)), q * (w * d.flat * 0.5 + high * sin(b))
                 local tr, tz = -reach * sin(b), q * high * cos(b)
@@ -30,8 +30,14 @@ local function talons(body, d, at, girth)
                 local k = (1 - u) ^ 0.7 * 0.92 + 0.08
                 return { o = { r * c, r * s - d.shift, z }, x = { -s, c, 0 }, y = { nr * c, nr * s, nz },
                     w = w * 0.5 * k, h = w * 0.36 * k }
-            end, 0, 1, HEX, { plates(body, 100), { row(1, "plate", { tone = body.main, length = 90 }),
-                row(0.4, "line", { tone = Fitted.Window }) }, plates(body, 100) }, { k = 28, cap = true })
+            end
+            local free = true
+            for k = 2, 5 do free = free and not (body.over and body.over(curve(k / 5).o)) end
+            if free then
+                body.skin:beam(curve, 0, 1, HEX, { plates(body, 100), {
+                    row(1, "plate", { tone = body.main, length = 90 }), row(0.4, "line", { tone = Fitted.Window }) },
+                    plates(body, 100) }, { k = 28, cap = true })
+            end
         end
     end
 end
@@ -93,8 +99,8 @@ return function(body)
                 local t = 0.5 + q * 0.11 * i
                 local a = at(t)
                 local w = girth(t)
-                tower(body, R * cos(a), R * sin(a) - d.shift, w * d.flat * 0.6, w * d.flat + d.tower * 0.5 ^ i, w * 0.26,
-                    w * 0.2, 0.6)
+                tower(body, R * cos(a), R * sin(a) - d.shift, w * d.flat * 0.6, w * d.flat + d.tower * 0.5 ^ i,
+                    w * 0.26, w * 0.2, 0.6)
             end
         end
         tower(body, 0, ty, -g * 0.6, -g - d.tower * d.keel, d.girth * 0.36, d.girth * 0.26, d.slim)
