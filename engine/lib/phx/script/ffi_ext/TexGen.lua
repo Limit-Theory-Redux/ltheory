@@ -48,7 +48,7 @@ function onDef_TexGen(t, mt)
     t.CubeJob = function(opts)
         local desc = describe(opts)
         local _instance = libphx.TexGen_CubeJob(Renderer, desc, opts.size, opts.format, opts.mips and 0 or 1)
-        return Core.ManagedObject(_instance, libphx.TexGenJob_Free)
+        return (Core.ManagedObject(_instance, libphx.TexGenJob_Free))
     end
 
     t.FinishCubeJob = function(job, opts)
@@ -64,6 +64,6 @@ function onDef_TexGen(t, mt)
     t.Volume = function(opts)
         local desc = describe(opts)
         local _instance = libphx.TexGen_Volume(Renderer, desc, opts.size, opts.format)
-        return Core.ManagedObject(_instance, libphx.Tex3D_Free)
+        return (Core.ManagedObject(_instance, libphx.Tex3D_Free))
     end
 end

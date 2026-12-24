@@ -36,11 +36,11 @@ function Loader.defineType()
         Tex3D = {
             Create       = function(r, sx, sy, sz, format)
                 local _instance = libphx.Tex3D_Create(r, sx, sy, sz, format)
-                return Core.ManagedObject(_instance, libphx.Tex3D_Free)
+                return (Core.ManagedObject(_instance, libphx.Tex3D_Free))
             end,
             CreateDesc   = function(r, sx, sy, sz, format, mips, usage)
                 local _instance = libphx.Tex3D_CreateDesc(r, sx, sy, sz, format, mips, usage)
-                return Core.ManagedObject(_instance, libphx.Tex3D_Free)
+                return (Core.ManagedObject(_instance, libphx.Tex3D_Free))
             end,
         }
 
@@ -54,20 +54,20 @@ function Loader.defineType()
             __index = {
                 view         = function(self)
                     local _instance = libphx.Tex3D_View(self)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
                 layerView    = function(self, layer)
                     local _instance = libphx.Tex3D_LayerView(self, layer)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
                 layerMipView = function(self, layer, level)
                     local _instance = libphx.Tex3D_LayerMipView(self, layer, level)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
                 genMipmap    = libphx.Tex3D_GenMipmap,
                 getDataBytes = function(self, r, pf, df)
                     local _instance = libphx.Tex3D_GetDataBytes(self, r, pf, df)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 getFormat    = libphx.Tex3D_GetFormat,
                 getSize      = libphx.Tex3D_GetSize,

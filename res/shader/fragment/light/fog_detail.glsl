@@ -65,7 +65,7 @@ layout(std140) uniform Params {
     vec4 blobGlow[16];    // its glow in the star's full light (hot)
     vec4 sparse;          // xy where in its 2x2 output pixels this pixel marches this frame (in
                           // its own pixels, from its centre), z 1 marching sparsely (else xy 0)
-    vec4 bandOrigin[4];   // the rings' and belts' bands: camera-relative origin, w the band's mid radius
+    vec4 bandOrigin[4];   // the rings' bands: camera-relative origin, w the band's mid radius
     vec4 bandAxis[4];     // the plane's normal, w half the band's width
     vec4 bandLook[4];     // x the dust's extinction where densest, y 1 where the froxel grid holds
                           // this field's dust round the eye (light/fog_fill), z the share of the
@@ -399,7 +399,7 @@ void main() {
     }
   }
 
-  // The rings' and belts' dust from afar: each band through the slab where it lies, at
+  // The rings' dust from afar: each band through the slab where it lies, at
   // its own thin extinction, lit as the grid lights the dust round the eye. Where the
   // grid holds a field's dust (round the eye, thinning out from 0.8 to 1.5 x bandReach)
   // the band takes over as the grid's thins out.

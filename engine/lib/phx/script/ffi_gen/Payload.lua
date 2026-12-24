@@ -81,113 +81,113 @@ function Loader.defineType()
         Payload = {
             FromLua            = function(value)
                 local _instance = libphx.Payload_FromLua(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromBool           = function(value)
                 local _instance = libphx.Payload_FromBool(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromI8             = function(value)
                 local _instance = libphx.Payload_FromI8(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromU8             = function(value)
                 local _instance = libphx.Payload_FromU8(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromI16            = function(value)
                 local _instance = libphx.Payload_FromI16(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromU16            = function(value)
                 local _instance = libphx.Payload_FromU16(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromI32            = function(value)
                 local _instance = libphx.Payload_FromI32(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromU32            = function(value)
                 local _instance = libphx.Payload_FromU32(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromI64            = function(value)
                 local _instance = libphx.Payload_FromI64(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromU64            = function(value)
                 local _instance = libphx.Payload_FromU64(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromF32            = function(value)
                 local _instance = libphx.Payload_FromF32(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromF64            = function(value)
                 local _instance = libphx.Payload_FromF64(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromString         = function(value)
                 local _instance = libphx.Payload_FromString(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromBoolArray      = function(value, value_size)
                 local _instance = libphx.Payload_FromBoolArray(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromI8Array        = function(value, value_size)
                 local _instance = libphx.Payload_FromI8Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromU8Array        = function(value, value_size)
                 local _instance = libphx.Payload_FromU8Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromI16Array       = function(value, value_size)
                 local _instance = libphx.Payload_FromI16Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromU16Array       = function(value, value_size)
                 local _instance = libphx.Payload_FromU16Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromI32Array       = function(value, value_size)
                 local _instance = libphx.Payload_FromI32Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromU32Array       = function(value, value_size)
                 local _instance = libphx.Payload_FromU32Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromI64Array       = function(value, value_size)
                 local _instance = libphx.Payload_FromI64Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromU64Array       = function(value, value_size)
                 local _instance = libphx.Payload_FromU64Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromF32Array       = function(value, value_size)
                 local _instance = libphx.Payload_FromF32Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromF64Array       = function(value, value_size)
                 local _instance = libphx.Payload_FromF64Array(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromStringArray    = function(value, value_size)
                 local _instance = libphx.Payload_FromStringArray(value, value_size)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromTable          = function(value)
                 ffi.gc(value, nil)
                 local _instance = libphx.Payload_FromTable(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
             FromArray          = function(value)
                 ffi.gc(value, nil)
                 local _instance = libphx.Payload_FromArray(value)
-                return Core.ManagedObject(_instance, libphx.Payload_Free)
+                return (Core.ManagedObject(_instance, libphx.Payload_Free))
             end,
         }
 

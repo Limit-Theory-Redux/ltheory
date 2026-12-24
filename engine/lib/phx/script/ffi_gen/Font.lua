@@ -31,7 +31,7 @@ function Loader.defineType()
         Font = {
             Load          = function(r, name, size)
                 local _instance = libphx.Font_Load(r, name, size)
-                return Core.ManagedObject(_instance, libphx.Font_Free)
+                return (Core.ManagedObject(_instance, libphx.Font_Free))
             end,
         }
 

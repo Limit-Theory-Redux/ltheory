@@ -67,72 +67,72 @@ function Loader.defineType()
         Matrix = {
             Identity           = function()
                 local _instance = libphx.Matrix_Identity()
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             LookAt             = function(pos, at, up)
                 local _instance = libphx.Matrix_LookAt(pos, at, up)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             LookUp             = function(pos, look, up)
                 local _instance = libphx.Matrix_LookUp(pos, look, up)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             Perspective        = function(degreesFovy, aspect, n, f)
                 local _instance = libphx.Matrix_Perspective(degreesFovy, aspect, n, f)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             RotationX          = function(rads)
                 local _instance = libphx.Matrix_RotationX(rads)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             RotationY          = function(rads)
                 local _instance = libphx.Matrix_RotationY(rads)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             RotationZ          = function(rads)
                 local _instance = libphx.Matrix_RotationZ(rads)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             Scaling            = function(sx, sy, sz)
                 local _instance = libphx.Matrix_Scaling(sx, sy, sz)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             SRT                = function(sx, sy, sz, ry, rp, rr, tx, ty, tz)
                 local _instance = libphx.Matrix_SRT(sx, sy, sz, ry, rp, rr, tx, ty, tz)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             Translation        = function(tx, ty, tz)
                 local _instance = libphx.Matrix_Translation(tx, ty, tz)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             YawPitchRoll       = function(yaw, pitch, roll)
                 local _instance = libphx.Matrix_YawPitchRoll(yaw, pitch, roll)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             FromBasis          = function(x, y, z)
                 local _instance = libphx.Matrix_FromBasis(x, y, z)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             FromPosRot         = function(pos, rot)
                 local _instance = libphx.Matrix_FromPosRot(pos, rot)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             FromPosRotScale    = function(pos, rot, scale)
                 local _instance = libphx.Matrix_FromPosRotScale(pos, rot, scale)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             FromPosBasis       = function(pos, x, y, z)
                 local _instance = libphx.Matrix_FromPosBasis(pos, x, y, z)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
             FromQuat           = function(q)
                 local _instance = libphx.Matrix_FromQuat(q)
-                return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                return (Core.ManagedObject(_instance, libphx.Matrix_Free))
             end,
         }
 
         local mt = {
-            __call = function(t, ...) return Matrix_t(...) end,
+            __call = function(t, ...) return (Matrix_t(...)) end,
         }
 
         if onDef_Matrix then onDef_Matrix(Matrix, mt) end
@@ -147,32 +147,32 @@ function Loader.defineType()
                 clone              = function(x) return Matrix_t(x) end,
                 clone              = function(self)
                     local _instance = libphx.Matrix_Clone(self)
-                    return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                    return (Core.ManagedObject(_instance, libphx.Matrix_Free))
                 end,
                 equal              = libphx.Matrix_Equal,
                 approximatelyEqual = libphx.Matrix_ApproximatelyEqual,
                 inverse            = function(self)
                     local _instance = libphx.Matrix_Inverse(self)
-                    return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                    return (Core.ManagedObject(_instance, libphx.Matrix_Free))
                 end,
                 inverseTranspose   = function(self)
                     local _instance = libphx.Matrix_InverseTranspose(self)
-                    return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                    return (Core.ManagedObject(_instance, libphx.Matrix_Free))
                 end,
                 sum                = function(self, other)
                     local _instance = libphx.Matrix_Sum(self, other)
-                    return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                    return (Core.ManagedObject(_instance, libphx.Matrix_Free))
                 end,
                 transpose          = function(self)
                     local _instance = libphx.Matrix_Transpose(self)
-                    return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                    return (Core.ManagedObject(_instance, libphx.Matrix_Free))
                 end,
                 iInverse           = libphx.Matrix_IInverse,
                 iScale             = libphx.Matrix_IScale,
                 iTranspose         = libphx.Matrix_ITranspose,
                 product            = function(self, other)
                     local _instance = libphx.Matrix_Product(self, other)
-                    return Core.ManagedObject(_instance, libphx.Matrix_Free)
+                    return (Core.ManagedObject(_instance, libphx.Matrix_Free))
                 end,
                 iProduct           = libphx.Matrix_IProduct,
                 mulBox             = libphx.Matrix_MulBox,
