@@ -19,7 +19,7 @@ function FlightProfileComponent:getProfile() return self._profile end
 function FlightProfileComponent.ProfileOf(shipEntity)
     local component = shipEntity:get(FlightProfileComponent)
     assert(component, "ship has no FlightProfile: " .. tostring(shipEntity))
-    return component:getProfile()
+    return (component:getProfile())
 end
 
 return FlightProfileComponent

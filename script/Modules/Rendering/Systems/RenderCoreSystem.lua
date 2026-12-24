@@ -1924,11 +1924,14 @@ end
 --- explosions and the fires read it too.
 ---@return Tex3D|nil
 function RenderCoreSystem:fogNoise()
-    if self.fogNoiseTex then return self.fogNoiseTex end
-    if not self.fogNoiseTask then
-        self.fogNoiseTask = FrameScheduler:spawn("Fog noise bake", function() self:bakeFogNoise() end)
-    end
-    return nil
+    if not self.fogNoiseTex and not self.fogNoiseTask then self:startFogNoise() end
+    return self.fogNoiseTex
+end
+
+---(On its own: LuaJIT can't compile a function that makes a closure, and `fogNoise` is asked many times a frame.)
+---@private
+function RenderCoreSystem:startFogNoise()
+    self.fogNoiseTask = FrameScheduler:spawn("Fog noise bake", function() self:bakeFogNoise() end)
 end
 
 --- Renders the fog's noise volume a slice per pass, yielding to the next frame every

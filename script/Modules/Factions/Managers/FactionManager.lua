@@ -121,7 +121,7 @@ function FactionManager:factionOf(entityOrId)
         if not entity then return nil end
         if entity:get(Factions.Faction) then return entity end
         local membership = entity:get(Factions.FactionMembership)
-        if membership then return Registry:alive(membership:getFaction()) end
+        if membership then return (Registry:alive(membership:getFaction())) end
         local ownership = entity:get(Economy.Ownership)
         entity = ownership and Registry:alive(ownership:getOwner()) or nil
     end

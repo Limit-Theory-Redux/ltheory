@@ -31,11 +31,11 @@ function Loader.defineType()
         BoxTree = {
             Create       = function()
                 local _instance = libphx.BoxTree_Create()
-                return Core.ManagedObject(_instance, libphx.BoxTree_Free)
+                return (Core.ManagedObject(_instance, libphx.BoxTree_Free))
             end,
             FromMesh     = function(mesh)
                 local _instance = libphx.BoxTree_FromMesh(mesh)
-                return Core.ManagedObject(_instance, libphx.BoxTree_Free)
+                return (Core.ManagedObject(_instance, libphx.BoxTree_Free))
             end,
         }
 

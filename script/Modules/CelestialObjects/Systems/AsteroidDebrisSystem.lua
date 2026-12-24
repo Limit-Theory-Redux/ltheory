@@ -265,7 +265,7 @@ end
 -- what a tier near the point may need at most
 local function bandWithin(f, reach)
     local d = AsteroidFieldSystem.bandDensity(f.plane, f.r, f.radius, f.halfWidth, f.sigma, reach)
-    return smoothstep(0, Config.render.asteroidDebris.bandFull, d)
+    return (smoothstep(0, Config.render.asteroidDebris.bandFull, d))
 end
 
 ---Each frame: the quality, the field round the camera, the big rocks near it,
