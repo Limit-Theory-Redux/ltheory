@@ -529,6 +529,13 @@ function RenderCoreSystem:setOverLit(fn)
     self.overLit = fn
 end
 
+---Has `fn(self)` called once this frame before the opaque pass, outside any pass, with the frame's view set (a terrain's
+---first pass). One a frame.
+---@param fn fun(core: RenderCoreSystem)
+function RenderCoreSystem:setBeforeScene(fn)
+    self.beforeScene = fn
+end
+
 --- Begin a scene pass on the current buffers.
 ---@param name RenderingPassName
 ---@return RenderPass
@@ -579,6 +586,13 @@ function RenderCoreSystem:render(data)
     -- The noise volume (the fog's, the explosions' and the fires') is baked over the first frames (the
     -- menu, a loading screen)
     self:fogNoise()
+
+    local beforeScene = self.beforeScene
+    if beforeScene then
+        self.beforeScene = nil
+        beforeScene(self)
+        SubscriberProfile:mark("render: before the scene", t) t = Engine:getTime()
+    end
 
     -- Opaque Pass
     Profiler.Begin('Render.Opaque')

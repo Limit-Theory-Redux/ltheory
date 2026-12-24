@@ -29,6 +29,8 @@ local STAGED_PER_ROW = 4
 -- The quad a patch aims for on screen (pixels), and the least distance a patch splits at, in its own sizes.
 local QUAD_PX = 7
 local MIN_SPLIT = 2.5
+-- The coarsest grid a patch is drawn with (every `DRAWN_COARSEST`th vertex of its own).
+local DRAWN_COARSEST = 4
 -- The share of the atlas's slots a frame's tiles may fill before the patches coarsen (and below which they
 -- refine again), and how fast either goes, a frame.
 local SLOTS_HIGH, SLOTS_LOW, LOD_EASE = 0.85, 0.7, 0.03
@@ -64,6 +66,10 @@ local SHADOW_COARSEST = 16
 --- - A patch's tile is made once (gen/terrain_patch), when the patch is first wanted, at most
 ---   `GEN_PER_FRAME` a frame, coarse ones and near ones first; tiles are kept in a cache and the least
 ---   recently drawn ones reused. A patch whose children are not all made yet is drawn whole meanwhile.
+--- - A patch is drawn with the coarsest grid (every 4th, every 2nd or each vertex) that moves its ground by less than
+---   `errorPx` on screen, from how far it does at most over the patch (gen/terrain_range): triangles smaller than the
+---   pixels they fill cost far more than they show. Its shading reads the tile by the pixel (include/terrain_slope),
+---   the same on every grid.
 --- - Vertices morph toward the parent patch's ground across the last part of their level's range, so
 ---   levels meet without cracks or pops; skirts hide what is left.
 --- - Patches past the horizon (the ground's highest mountains included) or outside the view are not drawn.
@@ -95,7 +101,7 @@ local PlanetTerrain = Class("PlanetTerrain", function(self, look, material)
     self.drawn = { n = 0 }
     ---@type table<number, { ticket: ReadbackTicket|nil, heights: table|nil }>
     self.colliders = {}
-    self.stats = { drawn = 0, made = 0, wanted = 0, used = 0, grass = 0 }
+    self.stats = { drawn = 0, quads = 0, made = 0, wanted = 0, used = 0, grass = 0 }
     -- What the terrain has cost the CPU since `cpu` was last reset (ms, summed): its walk (`update`), its tiles'
     -- generation (`generate`), its draw and its shadow's draws submitted; and the shadow's patch draws and their
     -- grids' quads.
@@ -108,6 +114,9 @@ local PlanetTerrain = Class("PlanetTerrain", function(self, look, material)
 end)
 
 PlanetTerrain.TILE, PlanetTerrain.N, PlanetTerrain.BORDER = TILE, N, BORDER
+
+-- How far off a coarser grid may show a patch's ground (pixels).
+PlanetTerrain.errorPx = 1
 
 ---The geometry's relief (planet radii per unit of height) of a planet's look.
 ---@param look PlanetLookValues
@@ -197,7 +206,8 @@ local function grid(step)
     return mesh
 end
 
--- The atlas, and beside it one texel a slot: the altitudes its tile spans (gen/terrain_range).
+-- The atlas, and beside it one texel a slot: the altitudes its tile spans, and how far off the coarser grids lie
+-- (gen/terrain_range).
 local atlas, ranges, rangesDesc
 local function atlasTex()
     if not atlas then
@@ -389,7 +399,7 @@ function PlanetTerrain:walk(rb, resY)
         local size = 2 / 2 ^ level
         return lodScale * math.max(size / (N * QUAD_PX * pxAngle), MIN_SPLIT * size)
     end
-    local used = 0
+    local used, quads = 0, 0
 
     local function want(face, level, ix, iy, dist)
         if self:queueTile(face, level, ix, iy, dist) then wanted = wanted + 1 end
@@ -481,6 +491,11 @@ function PlanetTerrain:walk(rb, resY)
         local morphEnd = level > 0 and splitDist(level - 1) or 1e30
         d.morphStart, d.morphEnd = MORPH_START * morphEnd, morphEnd
         d.spacing = size / N
+        -- The grid: the patch's nearest ground decides, as far as it has morphed; the parent's is every 2nd vertex.
+        local allowed = self.errorPx * pxAngle * near
+        local kept = 1 - math.max(0, math.min(1, (near - d.morphStart) / (d.morphEnd - d.morphStart)))
+        d.step = not tile.off2 and 1 or tile.off4 <= allowed and 4 or tile.off2 * kept <= allowed and 2 or 1
+        quads = quads + (N / d.step) ^ 2
         return true
     end
 
@@ -491,7 +506,7 @@ function PlanetTerrain:walk(rb, resY)
     -- Nearest first, so the depth test spares the shading of ground hidden behind nearer ground.
     for k = drawn.n + 1, #drawn do drawn[k] = nil end
     table.sort(drawn, byNear)
-    self.stats.drawn, self.stats.wanted, self.stats.used = drawn.n, wanted, used
+    self.stats.drawn, self.stats.wanted, self.stats.used, self.stats.quads = drawn.n, wanted, used, quads
     self:wantGrass(r, maxLevel)
     self.rocks:update(self)
     self.trees:update(self)
@@ -880,7 +895,8 @@ function PlanetTerrain:claimSlot(key)
     return oldest
 end
 
----Takes a tile's altitudes (`lo`, `hi`, planet radii above the sphere) once they have arrived.
+---Takes a tile's altitudes (`lo`, `hi`, planet radii above the sphere) once they have arrived, and how far its ground
+---lies at most from its grids of every 2nd and every 4th vertex (`off2`, `off4`, planet radii).
 ---@param tile table
 function PlanetTerrain:pollRange(tile)
     local ticket = tile.rangeTicket
@@ -889,6 +905,7 @@ function PlanetTerrain:pollRange(tile)
         local bytes = ticket:data()
         bytes:rewind()
         tile.lo, tile.hi = bytes:readF32(), bytes:readF32()
+        tile.off2, tile.off4 = bytes:readF32(), bytes:readF32()
     end
     ticket:release()
     tile.rangeTicket = nil
@@ -948,30 +965,36 @@ function PlanetTerrain.atlas()
     return atlas
 end
 
-local noShadow, shadowFrameTex
----The star's shadow map the terrain reads (the last frame's: RenderCoreSystem:starShadows), and its frame
----(material/planet_terrain's `terrainShadowFrame`) for this frame's eye. Outside any pass (an upload).
+-- The patches one frame's terrains may draw together.
+local MAX_SEEN = 2047
+-- What the terrain's draws read of this frame, a texture of 8 texels a row: its first row the star's shadow's frame
+-- (include/planet_sun_shadow), then a row a patch seen (its drawUser[0..6], material/planet_terrain).
+local noShadow, frameTex
+local frameRows = ffi.new("float[?]", 32 * (MAX_SEEN + 1))
+---The star's shadow map the terrain reads (the last frame's: RenderCoreSystem:starShadows); its frame for this
+---frame's eye goes into `frameRows`.
 local function shadowInputs()
     local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
     if not noShadow then
         noShadow = Tex2D.Create(1, 1, TexFormat.R32F)
         noShadow:clear(1e30, 0, 0, 0)
-        shadowFrameTex = Tex2D.Create(8, 1, TexFormat.RGBA32F)
+        frameTex = Tex2D.Create(8, MAX_SEEN + 1, TexFormat.RGBA32F)
     end
     local frame = RenderCoreSystem.shadowFrameData
     local map = RenderCoreSystem.shadowMap
     local eye = CameraManager:getEye()
+    local t = frameRows
     if not (frame and map and frame.eyeX and eye) then
-        shadowFrameTex:setTexel(0, 0, 0, 0, 0, 0)
+        ffi.fill(t, 128)
         return noShadow
     end
-    shadowFrameTex:setTexel(0, 0, frame.rx, frame.ry, frame.rz, frame.count)
-    shadowFrameTex:setTexel(1, 0, frame.ux, frame.uy, frame.uz, frame.size)
-    shadowFrameTex:setTexel(2, 0, frame.fx, frame.fy, frame.fz, 0)
-    shadowFrameTex:setTexel(3, 0, eye.x - frame.eyeX, eye.y - frame.eyeY, eye.z - frame.eyeZ, 0)
+    t[0], t[1], t[2], t[3] = frame.rx, frame.ry, frame.rz, frame.count
+    t[4], t[5], t[6], t[7] = frame.ux, frame.uy, frame.uz, frame.size
+    t[8], t[9], t[10], t[11] = frame.fx, frame.fy, frame.fz, 0
+    t[12], t[13], t[14], t[15] = eye.x - frame.eyeX, eye.y - frame.eyeY, eye.z - frame.eyeZ, 0
     for k = 1, frame.count do
-        local cas = frame.cascades[k]
-        shadowFrameTex:setTexel(3 + k, 0, cas.x, cas.y, cas.half, cas.texel)
+        local cas, at = frame.cascades[k], 12 + 4 * k
+        t[at], t[at + 1], t[at + 2], t[at + 3] = cas.x, cas.y, cas.half, cas.texel
     end
     return map
 end
@@ -991,72 +1014,126 @@ function PlanetTerrain:prepareDraw()
     TerrainRocks.atlas()
 end
 
-function PlanetTerrain:draw(rb, cloudTime)
-    local drawn = self.drawn
-    if drawn.n == 0 or not atlas then return end
-    local started = TimeStamp.Now()
-    local mesh = grid()
-    -- Upload first: an upload between `alloc` and the draw would flush the block early.
-    mesh:resourceId(Renderer)
-    local shader = Cache.Shader('terrain', 'material/planet_terrain')
-    local DrawBlock = self.drawBlockType or shader:blockType('DrawBlock')
-    self.drawBlockType = DrawBlock
+-- The frame a terrain's patches are drawn in, kept for the shadow's draw later in the frame (`drawShadow`).
+local function frameOf(self, rb, cloudTime)
     local eye = CameraManager:getEye()
     rb:getPos(scratchPos)
     rb:getRot(scratchRot)
     local r = rb:getScale()
     rb:getToWorldMatrixInto(eye, worldScratch)
     local m = worldScratch.m
+    local f = self.drawFrame or { rot = Quat.Identity(), m = ffi.new("float[16]"), it = ffi.new("float[16]") }
+    self.drawFrame = f
     -- The inverse transpose of a rotation times a uniform scale: the matrix over the scale squared.
-    local it = self.itScratch or ffi.new("float[16]")
-    self.itScratch = it
-    local s2 = r * r
-    for i = 0, 15 do it[i] = 0 end
+    local it, s2 = f.it, r * r
     for c = 0, 2 do
         for rr = 0, 2 do it[c * 4 + rr] = m[c * 4 + rr] / s2 end
     end
     it[15] = 1
-    -- The frame the patches are drawn in, kept for the shadow's draw later in the frame (`drawShadow`).
-    local f = self.drawFrame or {}
-    self.drawFrame = f
     -- Its own copies: another terrain's draw reuses the scratch values before the shadow's.
-    f.rot = f.rot or Quat.Identity()
     f.rot.x, f.rot.y, f.rot.z, f.rot.w = scratchRot.x, scratchRot.y, scratchRot.z, scratchRot.w
-    f.m = f.m or ffi.new("float[16]")
     ffi.copy(f.m, m, 64)
     f.r, f.cloudTime, f.relief = r, cloudTime, self.relief
     f.floorAlt = self:floorAltitude()
     f.radiusM = r / ScaleConfig:toGameUnits(1, "planet")
     f.px, f.py, f.pz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
+    return f
+end
 
-    local pass = Renderer:currentPass()
-    pass:setPipeline(Pipelines.get(shader, PlanetTerrain.pipelineState()))
-    pass:setMaterial(self.material.handle)
-    pass:setInput(0, atlas:view(), Samplers.Point)
-    self:bindShadow(pass, 1)
-    pass:setInput(3, GroundNoise.volume():view(), Samplers.LinearMipRepeat)
-    pass:setInput(4, GroundNoise.cells():view(), Samplers.LinearMipRepeat)
-    pass:setInput(5, (PlanetChannelMap.of(self.look)):view(), Samplers.Point)
-    pass:setInput(6, TerrainRocks.atlas():view(), Samplers.Point)
-    for k = 1, drawn.n do
-        local b = pass:alloc(DrawBlock)
-        fillPatch(b, drawn[k], f)
-        local slots, places, coarser = self.rocks:under(self, drawn[k], f.radiusM)
-        b.drawUser[1], b.drawUser[3] = slots, coarser
-        b.drawUser[2] = places + 256 * self.trees:under(self, drawn[k], f.radiusM)
-        ffi.copy(b.mWorldIT, it, 64)
-        pass:drawMesh(mesh)
+-- The terrains' first pass: its target, its pass, and the group `draw` reads it by.
+local seen
+local function seenTarget(core)
+    local w, h, zBuffer = core.resX, core.resY, core.buffers[Enums.BufferName.zBuffer]
+    if not seen or seen.w ~= w or seen.h ~= h or seen.zBuffer ~= zBuffer then
+        local tex = Tex2D.Create(w, h, TexFormat.RG32F)
+        local desc = RenderPassDesc.Create("Terrain.seen")
+        desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
+        -- (The scene's own depth, which it clears before it draws.)
+        desc:depth(zBuffer:view(), LoadOp.Clear, Pipelines.SceneDepthClear)
+        local group = BindGroupDesc.Create(Cache.Shader('fullscreen_ray', 'material/planet_terrain'), 2)
+        group:texture("terrainSeen", tex:view(), Samplers.Point)
+        seen = { w = w, h = h, zBuffer = zBuffer, tex = tex, desc = desc, group = Renderer:createBindGroup(group) }
     end
+    return seen
+end
+
+---Draws which patch of these terrains each pixel shows, and how far off (material/planet_terrain_seen), in a pass of its
+---own before the scene's: `draw` then shades each pixel once.
+---@param core RenderCoreSystem
+---@param shown table[] { terrain, rb, cloudTime } each
+function PlanetTerrain.see(core, shown)
+    if not atlas then return end
+    -- Upload first: an upload between `alloc` and the draw would flush the block early.
+    local s = 1
+    while s <= DRAWN_COARSEST do
+        grid(s):resourceId(Renderer)
+        s = 2 * s
+    end
+    local shader = Cache.Shader('terrain', 'material/planet_terrain_seen')
+    local DrawBlock = PlanetTerrain.seenBlockType or shader:blockType('DrawBlock')
+    PlanetTerrain.seenBlockType = DrawBlock
+    local pass = Renderer:beginPass(seenTarget(core).desc)
+    pass:setPipeline(Pipelines.get(shader, PlanetTerrain.pipelineState()))
+    pass:setInput(0, atlas:view(), Samplers.Point)
+    local row = 1
+    for _, one in ipairs(shown) do
+        local self = one.terrain
+        local started = TimeStamp.Now()
+        local f, drawn = frameOf(self, one.rb, one.cloudTime), self.drawn
+        self.firstRow = row
+        for k = 1, math.min(drawn.n, MAX_SEEN + 1 - row) do
+            local d = drawn[k]
+            local b = pass:alloc(DrawBlock)
+            fillPatch(b, d, f)
+            local slots, places, coarser = self.rocks:under(self, d, f.radiusM)
+            local rowAt = frameRows + 32 * row
+            ffi.copy(rowAt, b.drawUser, 112)
+            rowAt[1], rowAt[3] = slots, coarser
+            rowAt[2] = places + 256 * self.trees:under(self, d, f.radiusM)
+            b.drawUser[1] = row
+            ffi.copy(b.mWorldIT, f.it, 64)
+            pass:drawMesh(grid(d.step))
+            row = row + 1
+        end
+        self.pastRow = row
+        self.cpu.draw = self.cpu.draw + started:getDifference(TimeStamp.Now()) * 1000
+    end
+    pass:finish()
+    frameTex:setDataBytes(Bytes.FromData(ffi.cast("const uint8_t*", frameRows), ffi.sizeof(frameRows)), PixelFormat.RGBA, DataFormat.Float)
+end
+
+---Shades the ground seen of this terrain (`see`) and draws what stands on it, into the open pass, before anything else
+---of the scene covers it or stands behind it.
+function PlanetTerrain:draw()
+    local f = self.drawFrame
+    if self.drawn.n == 0 or not atlas or not f then return end
+    local started = TimeStamp.Now()
+    local shader = Cache.Shader('fullscreen_ray', 'material/planet_terrain')
+    local DrawBlock = self.drawBlockType or shader:blockType('DrawBlock')
+    self.drawBlockType = DrawBlock
+    local pass = Renderer:currentPass()
+    pass:setPipeline(Pipelines.get(shader, PlanetTerrain.groundState()))
+    pass:setMaterial(self.material.handle)
+    pass:setBindGroup(2, seen.group)
+    self:bindShadow(pass, 0)
+    pass:setInput(2, GroundNoise.volume():view(), Samplers.LinearMipRepeat)
+    pass:setInput(3, GroundNoise.cells():view(), Samplers.LinearMipRepeat)
+    pass:setInput(4, (PlanetChannelMap.of(self.look)):view(), Samplers.Point)
+    pass:setInput(5, TerrainRocks.atlas():view(), Samplers.Point)
+    pass:setInput(6, atlas:view(), Samplers.Point)
+    local b = pass:alloc(DrawBlock)
+    ffi.copy(b.mWorld, f.m, 64)
+    ffi.copy(b.mWorldIT, f.it, 64)
+    b.drawScale.x, b.drawScale.z, b.drawScale.w = f.r, self.firstRow, self.pastRow
+    pass:drawFullscreen()
     pass:clearInput(0)
-    pass:clearInput(3)
-    pass:clearInput(4)
-    pass:clearInput(5)
-    pass:clearInput(6)
-    self:drawGrass(pass, f, it)
+    for slot = 3, 6 do pass:clearInput(slot) end
+    self:bindShadow(pass, 1)
+    self:drawGrass(pass, f, f.it)
     pass:clearInput(1)
     pass:clearInput(2)
-    self.rocks:draw(pass, self, atlas, f, it)
-    self.trees:draw(pass, self, atlas, f, it)
+    self.rocks:draw(pass, self, atlas, f, f.it)
+    self.trees:draw(pass, self, atlas, f, f.it)
     self.cpu.draw = self.cpu.draw + started:getDifference(TimeStamp.Now()) * 1000
 end
 
@@ -1065,7 +1142,7 @@ end
 ---@param first integer
 function PlanetTerrain:bindShadow(pass, first)
     pass:setInput(first, (self.shadowMap or noShadow):view(), Samplers.Point)
-    pass:setInput(first + 1, shadowFrameTex:view(), Samplers.Point)
+    pass:setInput(first + 1, frameTex:view(), Samplers.Point)
 end
 
 ---Draws the grass of the patches drawn this frame that have it (`makeGrass`), into the open pass, its
@@ -1177,6 +1254,14 @@ function PlanetTerrain.pipelineState()
     pipelineState = pipelineState or { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true,
         depthWrite = true, depthFunc = Pipelines.SceneDepthFunc }
     return pipelineState
+end
+
+local groundState
+---The fixed-function state the ground seen is shaded with (`draw`).
+function PlanetTerrain.groundState()
+    groundState = groundState or { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true,
+        depthWrite = true, depthFunc = Pipelines.SceneDepthFunc, vertex = VertexLayout.Fullscreen }
+    return groundState
 end
 
 ---Gives back every tile of this terrain (the planet is gone).
