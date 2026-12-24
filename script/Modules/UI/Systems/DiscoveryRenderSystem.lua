@@ -237,8 +237,9 @@ local function bar(x, y, w, h, f, a)
 end
 
 ---Draws the strip at the bottom left of a `w` x `h` screen while it has news (`PanelNews`: another count, the
----scan ready again), a scan charges or a signal is resolved or surveyed, or with `hold`. Returns its box in
----window pixels (nil while it doesn't show).
+---scan ready again, another thing being surveyed), a scan charges or a signal is resolved, or with `hold`. A
+---survey goes on by itself while the ship flies, so its progress alone doesn't keep the strip. Returns its box
+---in window pixels (nil while it doesn't show).
 ---@param w number
 ---@param h number
 ---@param hold boolean|nil
@@ -259,9 +260,10 @@ function DiscoveryRenderSystem:drawStrip(w, h, hold)
     end
     local counts = self:countsText()
     local here = Atlas.here
+    local surveyed = level and thing and (what .. (thing.entity and tostring(thing.entity.id) or thing.what)) or ""
     local says = table.concat({ tostring(here), counts or "", here and Atlas:countsOf(here) or 0,
-        cooldown > 0 and "wait" or "ready" }, "|")
-    local alpha = self.news:update(says, hold or charge ~= nil or thing ~= nil)
+        cooldown > 0 and "wait" or "ready", surveyed }, "|")
+    local alpha = self.news:update(says, hold or charge ~= nil or (thing ~= nil and level == nil))
     if alpha <= 0 then return end
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
