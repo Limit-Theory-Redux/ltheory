@@ -1,3 +1,6 @@
+#ifndef include_planet_climate
+#define include_planet_climate
+
 // A world's climate where it is shaded (`ClimateMap`, doc/script/climate.md), from its climate map's
 // texel there (its mean at its sea's level and its seasons' harmonic, K; its rain, mm a year), and
 // what grows, lies and floats on its ground and sea by it.
@@ -122,3 +125,5 @@ float iceSnow(PlanetClimate c, float jitter) {
 float cloudiness(PlanetClimate c) {
   return mix(0.45, 1.4, smoothstep(5.0, 8.0, log(c.rain + 1.0)));
 }
+
+#endif

@@ -24,6 +24,7 @@
 #include planet_material
 #include planet_height
 #include planet_climate
+#include planet_plants
 #include climate_place
 #include planet_weather
 
@@ -42,7 +43,7 @@ void main() {
   vec3 nP = normalize(transpose(mat3(mWorldIT)) * (pos - mWorld[3].xyz));
   float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
   PlanetClimate cl = weatherClimate(hasClimate > 0.5 ? climatePlace(nP) : nP, groundM);
-  float withered = hasClimate > 0.5 ? grassWithered(cl) : 0.0;
+  float withered = hasClimate > 0.5 ? max(grassWithered(cl), grassParched(groundWater(cl))) : 0.0;
   vec3 albedo = mix(plantColor, dryColor * 0.75, withered) * mix(vec3(0.85, 1.0, 0.95), vec3(1.25, 1.15, 0.75), tint);
   albedo *= mix(0.6, 1.0, pow(along, 0.6)) * mix(1.0, 1.25, smoothstep(0.7, 1.0, along));
   if (air > 0.0) {

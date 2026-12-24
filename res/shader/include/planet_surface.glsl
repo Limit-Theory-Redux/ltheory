@@ -5,6 +5,7 @@
    `PLANET_TILE_SLOPE` defined it has included terrain_slope as well, and the mesh's normal is found by the pixel. With
    `PLANET_ROCK_SHADE` defined it has included terrain_rock_shade as well, and the ground lies in its rocks' shade.
    With `PLANET_GROUND_MARKS` defined its ground bears the marks of its kind of world (include/ground_marks).
+   With `PLANET_TREES` defined it has included terrain_tree_shade: trees stand near the eye, and shade the ground.
 ----------------------------------------------------------------------------- */
 
 #include deferred
@@ -22,6 +23,7 @@
 #ifdef PLANET_GROUND_MARKS
 #include ground_marks
 #endif
+#include planet_canopy
 #include scattering2
 #include draw_block
 #include planet_ring
@@ -226,6 +228,8 @@ void main() {
     float damp = 0.0;                 // how damp a river keeps the ground beside it, 0..1
     float iceShine = 0.0;             // how much of it is ice no snow hides, which mirrors the sky
     float playa = 0.0;                // how much of it is the salt and clay of a dried lake
+    Woods woods = kNoWoods;           // the trees and shrubs on it
+    vec2 treesNear = vec2(0.0);       // the shares of them drawn as such
     PlanetPoint pp = planetPoint(n0); // the point, precisely on the terrain's mesh (below)
 
     if (style > 1.5) {
@@ -374,9 +378,20 @@ void main() {
                 // Beside a river plants grow even in a desert, where its floods leave them ground.
                 plantShare = max(plantShare, plants * 0.85 * damp * (1.0 - bed)
                                              * smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
+                float worldM = terrainMesh ? terrainRadiusM : earthRadii * 6.371e6;
+                float known;
+                float chance = woodsChance(pp, worldM, foot, seed, known);
+                float cs = max(dot(nLocal, n0), 0.05);
+                woods = woodsAt(cl, chance, known, terrainMesh ? sqrt(max(1.0 - cs * cs, 0.0)) / cs : 0.0, damp);
+                float grown = plants * (1.0 - sandSea) * (1.0 - playa) * (1.0 - bed);
+                woods.trees *= grown;
+                woods.shrubs *= grown;
+#ifdef PLANET_TREES
+                treesNear = treesDrawn(length(pos - eye) / rPlanet * terrainRadiusM);
+#endif
                 vec3 bare = mix(colorHigh, dryColor, smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
-                float straw = 0.8 * grassWithered(cl);
-                low = mix(bare, mix(colorLow, dryColor * 0.7, straw), plantShare);
+                float straw = max(0.8 * grassWithered(cl), grassParched(woods.water));
+                low = mix(bare, mix(mix(colorLow, plantColor, 0.45), dryColor * 0.7, straw), plantShare);
                 high = mix(bare * 1.05, mix(colorHigh, dryColor * 0.75, straw), plantShare);
             }
         }
@@ -395,7 +410,8 @@ void main() {
             float footM = foot * terrainRadiusM;
             groundNear = (1.0 - smoothstep(20.0, 300.0, footM)) * smoothstep(0.495, 0.5, h);
             if (groundNear > 0.0) {
-                vec3 grass = climateHere ? mix(plantColor, dryColor * 0.75, grassWithered(cl)) : plantColor;
+                vec3 grass = climateHere ? mix(plantColor, dryColor * 0.75,
+                                               max(grassWithered(cl), grassParched(woods.water))) : plantColor;
                 pg = planetGround(pp, n0, h, steep, foot, terrainRadiusM, high, colorPeak, grass,
                                   plantShare, ice, seed);
 #ifdef PLANET_GROUND_MARKS
@@ -479,6 +495,7 @@ void main() {
         ground = mix(ground, sand * (0.65 + 0.3 * v), 0.6 * bed);
         ground = mix(ground, mix(sand, vec3(0.62, 0.6, 0.55), smoothstep(0.35, 0.65, v)) * mix(1.0, pg.tone, groundNear),
                      0.85 * playa);
+        if (woods.trees > 0.0) ground = woodsFloor(ground, woods, v - 0.5);
         // The snow lying here, by its climate on a world with seas (snow needs their water), and what its weather has
         // let fall in the last hours; without one its polar caps, reaching further over high ground, and snow above
         // the snow line, lower toward the poles, where it has water to fall (a dry world's ice is its polar caps
@@ -538,6 +555,16 @@ void main() {
                 Nb = normalize(mat3(mWorldIT) * nb);
             }
             bumpH *= 1.0 - 0.6 * snowed;
+        }
+        // The woods on it, those not drawn as trees.
+        if (woods.trees + woods.shrubs > 0.0 && sea < 1.0) {
+            vec3 crowns;
+            float cover0;
+            ground = wooded(ground, woods, treesNear, pp, n0, -normalize(toLocal * V), Lp, foot,
+                            terrainMesh ? terrainRadiusM : earthRadii * 6.371e6, plantColor, dryColor, pack.depth, seed,
+                            crowns, cover0);
+            nb = normalize(mix(nb, plainNormal, cover0) - crowns);
+            Nb = normalize(mat3(mWorldIT) * nb);
         }
         albedo = mix(ground, water, sea);
         if (sea * frozen > 0.0) {
@@ -864,6 +891,16 @@ void main() {
                               length(pos - eye) * metre, groundFootprint(N) * terrainRadiusM);
         shadow *= left.x;
         skyView *= left.y;
+#ifdef PLANET_TREES
+        // Its trees' shade, where they are drawn; the woods past them hold their own.
+        if (woods.trees * treesNear.x > 0.0) {
+            float mean = 1.0 - 0.8 * woodsShade(woods.trees, woods.height, woods.crown, dot(n0, Lp));
+            float under = treeShade(vertNormal.yz, normalize(toLocal * N), Lp, terrainRadiusM,
+                                    length(pos - eye) * metre, groundFootprint(N) * terrainRadiusM, mean);
+            shadow *= mix(1.0, under, treesNear.x);
+            skyView *= 1.0 - 0.6 * woods.trees * treesNear.x;
+        }
+#endif
     }
 #endif
 

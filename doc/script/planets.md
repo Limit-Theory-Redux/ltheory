@@ -427,6 +427,31 @@ Within a few hundred metres, the ground's own material takes over from the far b
   lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
   light through a blade when the star is behind it. Grass stands out of the snow by what it is taller than it,
   catches new snow on its blades, and withers to straw in the cold half of the year, as the ground's plants do.
+- **Woods.** `include/planet_plants` says how much of the ground trees and shrubs cover, how high they stand and of
+  which kind, from the climate there. The trees near the eye and the ground that shows them from farther off both
+  read it, so a wood lies in the same place from orbit and from beside it.
+  - *Water* is M, the rain over what the ground's warmth can give back (Holdridge). Trees grow from 0.15 of it, as
+    many as they may be from 0.75 (Sankaran et al. 2005). From 0.6 to 1.6 land is either closed forest or open
+    savanna, hardly ever half wooded, as fire keeps it one or the other (Staver et al. 2011): noise tens of
+    kilometres broad picks which, with a sharp edge. Past that it is forest.
+  - *Warmth*: the tree line is where the days over 0.9 °C last about three months and have a mean of 6.4 °C
+    (Paulsen and Körner 2014), its last trees low and scattered.
+  - *Kinds*: broadleaf trees, conifers where winters freeze hard, flat-topped trees over warm savanna, and shrubs,
+    most where it is too dry or too cold for trees. Broadleaf trees turn below 12 °C on the way into winter and
+    stand bare in it. Rivers have a strip of trees whatever the rain.
+  - `TerrainTrees` draws them near the eye, trees to 900 m and shrubs to 150 m (`gen/terrain_trees` places as many
+    as cover the ground as much as the woods do). `vertex/terrain_tree` makes a tree of quads turned to the eye: a
+    trunk, and clumps of leaves over its crown's surface, fewer and larger ones farther off, one for the whole
+    crown past 130 m. `material/planet_tree` cuts them ragged and lights the crown as the round body it is, shaded
+    by itself and by the wood round it.
+  - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to
+    cell toward the star.
+  - Past them the ground shows its woods itself (`include/planet_canopy`): each crown and its shadow while a pixel
+    is smaller than one, then their mean, in which a low view shows more of the crowns and a low star more of the
+    ground in shade.
+  - Only worlds with `plants` have any: no plants grow without liquid water and air. Nothing collides with a tree.
+- **Rocks and trees** are both `TerrainObjects`, each kind in tiers of patches as wide as it is seen far, placed
+  once on the GPU in tiles of one atlas they share.
 - **Rocks.** `TerrainRocks` scatters loose rocks near the eye in three ranges of size, each on patches as wide
   as it is seen far: stones of 0.1 to 0.35 m to 55 m, rocks to 1 m to 160 m, boulders to 5 m to 650 m.
   - `gen/terrain_rocks` places a patch's once, a tile of an atlas, one rock a cell at most. How many of each
@@ -592,6 +617,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
   many closed basins; that the ground read back is carved by each cell's depth and its lakes stand at their level over
   their own cells alone; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
   type's map as an equirectangular image.
+- `Gen/TerrainTreesTest` places the trees of a square of patches under one climate at a time and checks that a wet
+  temperate land is closed forest, its crowns over as much of the ground as its rule has; that a dry one has few
+  trees and more shrubs, a desert and a polar land none; that a cold one's are conifers; that a patch's border
+  holds its neighbours' trees and a patch placed again has the same.
 - `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
   low ahead, with the terrain's patches, tiles and level of detail on screen;
   `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves views from

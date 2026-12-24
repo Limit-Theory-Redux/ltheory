@@ -8,6 +8,7 @@
 #group 3
 uniform sampler3D groundVolume; // gen/ground_noise (include/planet_ground)
 #include planet_ground
+#include planet_plants
 #include terrain_grid
 
 // What grows on one patch of a planet's terrain (`PlanetTerrain`): a tile of the scatter atlas, one texel
@@ -100,6 +101,10 @@ void main() {
   if (hasClimate > 0.5) {
     PlanetClimate cl = planetClimate(texture(climate, climatePlace(dir)), (h - 0.5) * climateRelief, season);
     cover *= plantCover(cl, clamp(patchy, -1.0, 1.0));
+    // Little grass under closed woods.
+    float known;
+    float chance = woodsChance(pp, radiusM, 0.0, seed, known);
+    cover *= 1.0 - 0.75 * smoothstep(0.35, 0.8, woodsAt(cl, chance, known, steep, 0.0).trees);
     snowM = snowPack(cl, climateJitter(dir, 0.5)).depth * snowHeld(steep);
   }
   GroundLayers l = groundLayers(h, steep, patchy, rough, cover, groundSnowLine(dir.y, ice));

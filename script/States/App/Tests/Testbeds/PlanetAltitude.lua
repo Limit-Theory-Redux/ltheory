@@ -27,7 +27,8 @@
 --   LTHEORY_ALTITUDE_LAKE=dry on its largest closed lake's.
 --   LTHEORY_ALTITUDE_COLD=<C> stands on wet land that is as warm at this time of its year (by its climate's map):
 --   about 0 the edge of its snow, -15 deep in it; with LTHEORY_ALTITUDE_SEA=1 on the sea, with
---   LTHEORY_ALTITUDE_LAKE=cold on the shore of the lake nearest that.
+--   LTHEORY_ALTITUDE_LAKE=cold on the shore of the lake nearest that. LTHEORY_ALTITUDE_RAIN=<mm> beside it: on land
+--   about that wet instead (by its rain a year: 25 C and 700 a savanna, 26 and 2500 a rain forest).
 --   LTHEORY_ALTITUDE_SNOW=<m> stands on wet land where the year's snow lies nearest that deep now (0.1: patches of it).
 --   LTHEORY_ALTITUDE_LAVA=1 stands on the shore of the world's broadest lava, looking over it.
 --   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it;
@@ -259,18 +260,22 @@ function PlanetAltitudeTestbed:climateMap()
     return map, function(k, metres) return ClimateMap.at(map, k, 0) - 0.0065 * math.max(metres, 0) - 273.15 end
 end
 
----Moves `SITE` to the wet land (the sea with LTHEORY_ALTITUDE_SEA=1) whose air is nearest `celsius` now.
+---Moves `SITE` to the wet land (the sea with LTHEORY_ALTITUDE_SEA=1; with LTHEORY_ALTITUDE_RAIN land about that wet)
+---whose air is nearest `celsius` now.
 ---@param celsius number
 function PlanetAltitudeTestbed:findCold(celsius)
     local map, airAt = self:climateMap()
     local look, atSea = self:drawLook(), os.getenv("LTHEORY_ALTITUDE_SEA") == "1"
     local grid = ClimateMap.grid(ClimateMap.N)
     local relief = ClimateMap.relief(look, self.radii * 6.371e6)
+    local wet = tonumber(os.getenv("LTHEORY_ALTITUDE_RAIN"))
+    -- How far a cell's rain is off what is asked for, in degrees: twice or half as much counts as 7.
+    local function offRain(k) return wet and 10 * math.abs(math.log(math.max(map.rain[k], 1) / wet)) or 0 end
     local cells = {}
     for k = 1, grid.count do
-        local fits = map.rain[k] > 400 and (atSea and map.land[k] < 0.02 or not atSea and map.land[k] > 0.97)
+        local fits = (wet or map.rain[k] > 400) and (atSea and map.land[k] < 0.02 or not atSea and map.land[k] > 0.97)
         if fits then
-            local off = math.abs(airAt(k, atSea and 0 or map.elevation[k]) - celsius)
+            local off = math.abs(airAt(k, atSea and 0 or map.elevation[k]) - celsius) + offRain(k)
             cells[#cells + 1] = { k = k, off = off }
         end
     end
@@ -280,8 +285,9 @@ function PlanetAltitudeTestbed:findCold(celsius)
         local k = cells[i].k
         local h = PlanetHeight.heightNow(look, grid.x[k], grid.y[k], grid.z[k], 1e-6) or 0.5
         local at = airAt(k, (h - 0.5) * relief)
-        if (h > 0.5) ~= atSea and math.abs(at - celsius) < bestOff then
-            best, bestOff, bestAt = k, math.abs(at - celsius), at
+        local off = math.abs(at - celsius) + offRain(k)
+        if (h > 0.5) ~= atSea and off < bestOff then
+            best, bestOff, bestAt = k, off, at
         end
     end
     if not best then

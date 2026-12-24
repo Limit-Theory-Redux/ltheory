@@ -5,7 +5,8 @@
    close detail reads its noise from the baked volume (`PLANET_GROUND_VOLUME`, include/planet_ground). Its rivers are
    found by the pixel (`PLANET_RIVERS`, include/planet_channels), and so is the ground's slope
    (`PLANET_TILE_SLOPE`, include/terrain_slope). Its ground bears the marks of what happens on it
-   (`PLANET_GROUND_MARKS`, include/ground_marks).
+   (`PLANET_GROUND_MARKS`, include/ground_marks), and it lies in the shade of its trees (`PLANET_TREES`,
+   include/terrain_tree_shade).
 ----------------------------------------------------------------------------- */
 
 #include fragment
@@ -21,6 +22,8 @@ uniform sampler2D drainage;     // its drainage cells (`PlanetChannelMap`, inclu
 #define PLANET_GROUND_MARKS
 #include draw_block
 #include terrain_rock_shade
+#define PLANET_TREES
+#include terrain_tree_shade
 #define PLANET_TILE_SLOPE
 #include terrain_slope
 #include planet_surface

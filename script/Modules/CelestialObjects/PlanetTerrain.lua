@@ -8,6 +8,7 @@ local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 local TerrainRocks  = require("Modules.CelestialObjects.TerrainRocks")
+local TerrainTrees  = require("Modules.CelestialObjects.TerrainTrees")
 
 -- The grid's quads a side, the tile's border (texels the vertex stage reads past the edge), a tile's side.
 local N = 64
@@ -101,7 +102,7 @@ local PlanetTerrain = Class("PlanetTerrain", function(self, look, material)
     self.cpu = { update = 0, generate = 0, draw = 0, shadow = 0, shadowDraws = 0, shadowQuads = 0 }
     -- The finest patches near the eye that want their grass made (`generate`), nearest first.
     self.grassQueue = { n = 0 }
-    self.rocks = TerrainRocks(look)
+    self.rocks, self.trees = TerrainRocks(look), TerrainTrees(look)
     -- The patches' split distances, scaled down while the atlas is short of slots.
     self.lodScale = 1
 end)
@@ -493,6 +494,7 @@ function PlanetTerrain:walk(rb, resY)
     self.stats.drawn, self.stats.wanted, self.stats.used = drawn.n, wanted, used
     self:wantGrass(r, maxLevel)
     self.rocks:update(self)
+    self.trees:update(self)
     -- Fewer, coarser patches while the tiles in use and wanted crowd the atlas, finer again once they
     -- leave room.
     local need = used + wanted
@@ -505,7 +507,7 @@ function PlanetTerrain:walk(rb, resY)
 end
 
 ---Its material's climate map once it has one (`PlanetMaterials.climate`), else false: what its grass grows by, and
----the snow lies by on its rocks.
+---the snow lies by on its rocks, and its trees stand by.
 ---@return TexCube|false
 function PlanetTerrain:groundClimate()
     local mat = self.material
@@ -593,9 +595,12 @@ function PlanetTerrain:makeGrass()
     q.n = 0
 end
 
----Places the rocks the patches drawn near the eye still lack (`TerrainRocks`), after this frame's tiles are made.
+---Places the rocks and trees the patches drawn near the eye still lack (`TerrainRocks`, `TerrainTrees`), after this
+---frame's tiles are made.
 function PlanetTerrain:makeRocks()
-    if atlas then self.rocks:make(self, atlas) end
+    if not atlas then return end
+    self.rocks:make(self, atlas)
+    self.trees:make(self, atlas)
 end
 
 ---Asks for patch `ix`, `iy` of level `level` on face `face` (1..6) to have its tile made (by `generate`),
@@ -1020,7 +1025,9 @@ function PlanetTerrain:draw(rb, cloudTime)
     for k = 1, drawn.n do
         local b = pass:alloc(DrawBlock)
         fillPatch(b, drawn[k], f)
-        b.drawUser[1], b.drawUser[2], b.drawUser[3] = self.rocks:under(self, drawn[k], f.radiusM)
+        local slots, places, coarser = self.rocks:under(self, drawn[k], f.radiusM)
+        b.drawUser[1], b.drawUser[3] = slots, coarser
+        b.drawUser[2] = places + 256 * self.trees:under(self, drawn[k], f.radiusM)
         ffi.copy(b.mWorldIT, it, 64)
         pass:drawMesh(mesh)
     end
@@ -1033,6 +1040,7 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:clearInput(1)
     pass:clearInput(2)
     self.rocks:draw(pass, self, atlas, f, it)
+    self.trees:draw(pass, self, atlas, f, it)
     self.cpu.draw = self.cpu.draw + started:getDifference(TimeStamp.Now()) * 1000
 end
 

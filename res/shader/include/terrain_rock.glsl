@@ -19,7 +19,7 @@
 #group 3
 uniform sampler2D rockAtlas;
 
-const int kRockTile = 50;     // the atlas's tile (texels)
+const int kRockTile = 66;     // the atlas's tile (texels)
 const float kRockHigh = 0.7;  // a rock's height over its breadth, on the whole
 const int kRockCuts = 9;
 
