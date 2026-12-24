@@ -54,6 +54,8 @@ end
 
 function FleetBuyingTest:onInit()
     self.passed, self.failed = 0, 0
+    -- Every round here is one frame: no waiting for hulls made over frames.
+    SpawnerSystem.designsReady = function() return true end
     local tuning = Config.game.physics
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)

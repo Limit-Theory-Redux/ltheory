@@ -262,6 +262,21 @@ function HunterSystem:wingOf(key)
     return alive
 end
 
+---Whether the hulls of the hunt's wing are made (`SpawnerSystem:designsReady`); true for a realm that is gone, whose
+---wing never comes.
+---@param hunt Hunt
+---@return boolean
+function HunterSystem:wingReady(hunt)
+    local entry = self:entryOf(hunt.realm)
+    if not entry or not entry.leader or not Registry:hasEntity(entry.leader) then return true end
+    local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
+    local ready = true
+    for _, kind in ipairs(hunt.ships or kindsOf(HunterWaveDefs.forWave(hunt.wave))) do
+        ready = SpawnerSystem:designsReady(entry.leader, kind) and ready
+    end
+    return ready
+end
+
 ---A hunt's wing comes into the player's system out of the gate it came through (any gate, from the
 ---realm's own system; the system's edge without gates), its weapons on the player's ship.
 ---@param key string
@@ -438,7 +453,7 @@ function HunterSystem:tick(now)
         elseif hunt.state == "travel" then
             if now >= hunt.arriveAt and not jumping then
                 if hunt.to == here then
-                    self:arrive(key, hunt)
+                    if self:wingReady(hunt) then self:arrive(key, hunt) end
                 else
                     hunt.state, hunt.at = "lost", hunt.to
                 end
@@ -446,7 +461,7 @@ function HunterSystem:tick(now)
         elseif hunt.state == "lost" then
             local seen = row.lastSeen and row.lastSeen.system
             if hunt.at == here and not jumping then
-                self:arrive(key, hunt)
+                if self:wingReady(hunt) then self:arrive(key, hunt) end
             elseif seen and seen ~= 0 and seen ~= hunt.at then
                 self:send(hunt, seen, now)
             end

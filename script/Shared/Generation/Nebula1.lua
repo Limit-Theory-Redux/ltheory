@@ -1,6 +1,23 @@
 local Generator = require('Shared.Generation.Generator')
 local ColorLUT = require('Shared.Generation.ColorLUT')
 
+-- The noise's iterations (gen/nebula `kIterations`), and the size its values are drawn at.
+local ITERATIONS, NOISE_SIZE = 22, 32
+
+---Writes what each iteration of the sky's noise adds into its Params (`injected`).
+---@param p ffi.cdata* gen/nebula's Params, its seed set
+local function setNoise(p)
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/nebula_noise')
+    local params = shader:blockType('Params')()
+    params.seed = p.seed
+    local cube = TexGen.Cube {
+        label = 'Nebula.Noise', shader = shader, size = NOISE_SIZE, format = TexFormat.RGBA32F, params = params,
+    }
+    local row = Renderer:readSync(cube:faceMipView(0, 0), 0, 0, NOISE_SIZE, 1, TexFormat.RGBA32F)
+    row:rewind()
+    for i = 0, ITERATIONS * 4 - 1 do p.injected[i] = row:readF32() end
+end
+
 local function generateNebulaIFS(rng, res, starDir)
     Profiler.Begin('Nebula.Generate.IFS')
     local shader = Cache.Shader('fullscreen_ndc', 'gen/nebula')
@@ -31,6 +48,25 @@ local function generateNebulaIFS(rng, res, starDir)
     local lutB = ColorLUT(rng, 5, 0.30, 0.6)
     p.genStarDir.x, p.genStarDir.y, p.genStarDir.z = starDir.x, starDir.y, starDir.z
 
+    setNoise(p)
+
+    -- Nearest, like the LUTs always were: uploading a Tex1D's data resets its
+    -- filters (the Linear ones ColorLUT sets before the upload never applied).
+    local inputs = {
+        { lutR:view(), Samplers.Point },
+        { lutG:view(), Samplers.Point },
+        { lutB:view(), Samplers.Point },
+        { TexCube.Create(1, TexFormat.RGBA16F):view(), Samplers.LinearClamp }, -- the near samples don't read it
+    }
+    -- The nearer half of the samples, at half the resolution: smooth there (gen/nebula `kNear`)
+    p.nearOnly = 1
+    local near = TexGen.Cube {
+        label = 'Nebula.Near', shader = shader, size = math.max(1, math.floor(res / 2)), format = TexFormat.RGBA16F,
+        params = p, inputs = inputs,
+    }
+    p.nearOnly = 0
+    inputs[4] = { near:view(), Samplers.LinearClamp }
+
     local self = TexGen.Cube {
         label  = 'Nebula.IFS',
         shader = shader,
@@ -38,13 +74,7 @@ local function generateNebulaIFS(rng, res, starDir)
         -- No alpha is read, nor negative values: half the memory of RGBA16F
         format = TexFormat.RG11B10F,
         params = p,
-        -- Nearest, like the LUTs always were: uploading a Tex1D's data resets its
-        -- filters (the Linear ones ColorLUT sets before the upload never applied).
-        inputs = {
-            { lutR:view(), Samplers.Point },
-            { lutG:view(), Samplers.Point },
-            { lutB:view(), Samplers.Point },
-        },
+        inputs = inputs,
         mips   = true,
     }
 
