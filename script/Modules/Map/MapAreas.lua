@@ -67,7 +67,7 @@ return function(MapView)
                 buf[f + 11] = key ~= nil and keys[key] or NO_KEY
                 buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = z.fill[1], z.fill[2], z.edge, z.soft or 0
                 buf[f + 16], buf[f + 17] = z.ends and z.ends[1] or 0, z.ends and z.ends[2] or 0
-                buf[f + 18], buf[f + 19] = 0, 0
+                buf[f + 18], buf[f + 19] = z.round or 0, 0
                 f = f + 20
             end
         end

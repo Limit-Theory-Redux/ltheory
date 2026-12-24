@@ -102,7 +102,10 @@ local THICK = 0.12
 -- How much wider than the rocks a zone is while where they are exactly isn't known.
 local ROUGH = 1.25
 -- A zone's fill: by what is known, and for an ore from the poorest to the richest stretch.
-local FILL = { rocks = 0.015, likely = { 0.05, 0.13 }, known = { 0.05, 0.24 } }
+local FILL = { rocks = 0.02, likely = { 0.05, 0.13 }, known = { 0.05, 0.24 } }
+
+-- A surveyed field's: a body alone, mostly outline.
+local FIELD_FILL = 0.12
 
 ---@param range number[] The least and the most
 ---@param rich number 0..1
@@ -154,7 +157,7 @@ local function roughBand(data, ores)
         local z = bandZone(data, part * PART, (part + 1) * PART, ROUGH)
         z.key, z.color = ResourceAreas.look(likely and likely.itemId)
         local fill = likely and fillOf(FILL.likely, likely.rich) or FILL.rocks
-        z.fill, z.edge, z.soft = { fill, fill }, likely and 0 or 0.12, likely and 1 or 0
+        z.fill, z.edge, z.soft = { fill, fill }, likely and 0 or 0.22, likely and 1 or 0
         zones[#zones + 1] = z
     end
     return zones
@@ -183,7 +186,7 @@ local function knownField(entry)
     local name, color = ResourceAreas.look(entry.item)
     return { { x = 0.5 * (low[1] + high[1]), y = 0.5 * (low[2] + high[2]), z = 0.5 * (low[3] + high[3]),
         rx = half(1), ry = half(2), rz = half(3), key = name, color = color,
-        fill = { FILL.known[2], FILL.known[2] }, edge = 0.4 } }
+        fill = { FIELD_FILL, FIELD_FILL }, edge = 0.4, round = 1 } }
 end
 
 ---The zone of a field that isn't surveyed: all of where its rocks may be.
@@ -194,7 +197,7 @@ local function roughField(entry, itemId)
     local r, name, color = ROUGH * entry.radius, ResourceAreas.look(itemId)
     local fill = itemId and FILL.likely[2] or FILL.rocks
     return { { x = 0, y = 0, z = 0, rx = r, ry = 0.7 * r, rz = r, key = name, color = color, fill = { fill, fill },
-        edge = itemId and 0 or 0.16, soft = itemId and 1 or 0 } }
+        edge = itemId and 0 or 0.26, soft = itemId and 1 or 0 } }
 end
 
 -- Areas -----------------------------------------------------------------------------------------------

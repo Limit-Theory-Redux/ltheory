@@ -124,7 +124,7 @@ local MapRenderer = Class("MapRenderer", function(self)
     self.system = { tex = nil, height = 0, buffer = nil, capacity = 0, groups = nil }
     self.areas = { tex = nil, buffer = nil, capacity = 0, group = nil }
     -- A stretch of a band is one of many, an ellipsoid stands alone and is as round from pole to pole.
-    self.areaMeshes = { band = makeGrid(8, 40), body = makeGrid(24, 48) }
+    self.areaMeshes = { band = makeGrid(8, 40), body = makeGrid(48, 96) }
     self.RockParams = self.shaders.rock:blockType("Params")
     -- The frame's rocks drawn as meshes: a list kept from frame to frame, `count` of it in use.
     self.rocks = { count = 0, list = {}, layer = nil, warmed = false, layerWarmed = false }

@@ -36,7 +36,8 @@
 --                            far it goes from there), strength (1: full), shape ("band" or "body"), zones =
 --                            { { color, key, fill = { at its start, at its end } (0..1), edge (its
 --                            outline's strength), soft (0: a hard outline .. 1: none), ends = { a line at its
---                            start, at its end }, and for a stretch of a band: from, to (radians round `at`),
+--                            start, at its end }, round (0..1: its fill gathers towards the outline),
+--                            and for a stretch of a band: from, to (radians round `at`),
 --                            radius, halfWidth, halfHeight, tilt (radians about +x); for a body: x, y, z
 --                            (from `at`), rx, ry, rz (half sizes) }, ... } }); a zone whose key isn't the
 --                            filter's steps back. The same zones table while nothing changed: they are

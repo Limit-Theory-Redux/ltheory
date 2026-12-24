@@ -10,7 +10,7 @@
      band: from, to, radius, 0           | half width, half height, tilt about +x, unused
      ellipsoid: middle, 1                | half sizes, unused
      both: colour, key                   | fill at its start, at its end, edge, softness
-           a line at its start, at its end (0, 1), unused, unused */
+           a line at its start, at its end (0, 1), rounding, unused */
 
 in vec3 vertex_position;
 in vec3 vertex_normal;
@@ -23,6 +23,7 @@ out float vAlong;
 out float vFill;
 flat out vec3 vColor;
 flat out vec4 vLook;
+flat out float vRound;
 
 #group 2
 uniform sampler2D areaData;
@@ -78,4 +79,5 @@ void main() {
   vFill = mix(look.x, look.y, vertex_uv.x) * strength;
   vColor = color.rgb;
   vLook = vec4(look.z * strength, look.w, ends.xy);
+  vRound = ends.z;
 }
