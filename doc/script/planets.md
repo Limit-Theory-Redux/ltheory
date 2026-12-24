@@ -402,8 +402,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     their shores.
   - *Ground frozen for good* (a yearly mean under about -4 °C, on a world with water): polygons 12 m across, troughs
     over their wedges of ice.
-  - *Airless ground*: craters from 300 m down to under a metre, each size a third of the last and covering about as much
-    of the ground (Minton et al. 2019), most of them old, shallow and soft. Under thin air there are fewer.
+  - *Airless ground*: craters from 160 m down to under a metre, each doubling of size covering about 3% of the ground
+    (the Moon's maria 1.1 to 6.5%, from the counts in Minton et al. 2019), most of them old, shallow and soft. Under thin air there are fewer.
   - *A lava world's crust*: cooling cracks 2.6 m apart, and ropes in the lobes that wrinkled as they flowed.
   - *Ice under wind*: blue ice, scoured bare in patches (albedo 0.56 to snow's 0.8), and rippled.
 
