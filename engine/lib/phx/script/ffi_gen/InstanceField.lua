@@ -35,7 +35,7 @@ function Loader.defineType()
         InstanceField = {
             Create         = function(pos, pos_size, scales, scales_size, chunkOffsets, chunkOffsets_size, chunkIndices, chunkIndices_size, chunkCentroids, chunkCentroids_size)
                 local _instance = libphx.InstanceField_Create(pos, pos_size, scales, scales_size, chunkOffsets, chunkOffsets_size, chunkIndices, chunkIndices_size, chunkCentroids, chunkCentroids_size)
-                return Core.ManagedObject(_instance, libphx.InstanceField_Free)
+                return (Core.ManagedObject(_instance, libphx.InstanceField_Free))
             end,
         }
 

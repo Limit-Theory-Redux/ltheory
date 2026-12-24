@@ -33,11 +33,11 @@ function Loader.defineType()
         Octree = {
             Create       = function(box0)
                 local _instance = libphx.Octree_Create(box0)
-                return Core.ManagedObject(_instance, libphx.Octree_Free)
+                return (Core.ManagedObject(_instance, libphx.Octree_Free))
             end,
             FromMesh     = function(mesh)
                 local _instance = libphx.Octree_FromMesh(mesh)
-                return Core.ManagedObject(_instance, libphx.Octree_Free)
+                return (Core.ManagedObject(_instance, libphx.Octree_Free))
             end,
         }
 

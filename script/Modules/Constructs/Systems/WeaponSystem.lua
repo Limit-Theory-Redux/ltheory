@@ -26,7 +26,7 @@ local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local ROOT_EPSILON = 0.000001
 
 local function clamp(value, minimum, maximum)
-    return math.max(minimum, math.min(maximum, value))
+    return (math.max(minimum, math.min(maximum, value)))
 end
 
 ---@param turret table

@@ -289,6 +289,8 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   valley is carved under a lake: a river's lays its floor out just over the water by the shore, its even floor giving
   way to the ground's own relief, which holds the lake's bays and islands, and the river narrows away there. Where a
   closed lake dries, the ground just above its water flattens into a pale playa.
+- **Bumps finer than the mesh.** The pixel adds the ground's relief that a patch's vertices are too far apart for. A
+  valley's even floor (`channelEven`) and a playa bury that part too, so patches of every spacing look alike there.
 - **Rivers.** A river is as wide as its discharge makes it, 7.2 m times its square root in cubic metres a second
   (Andreadis et al. 2013's bankfull width), at most a tenth of its valley. It meanders within its valley's floor
   (`channelMeander`): a round bend every thirteen of its widths, turning on two widths at its tightest, and long

@@ -11,6 +11,12 @@ local FrameTimeLog = require("Shared.Tools.FrameTimeLog")
 local StartupWindow = require("Shared.Tools.StartupWindow")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GcPacer = require("Core.Util.GcPacer")
+local SimPace = require("Core.Util.SimPace")
+
+-- Whether the world slows down at very low frame rates (`Application:paceFactor`): in the game itself, and in a
+-- test app that asks for it with LTHEORY_SIM_PACE=1 (0: nowhere).
+local PACED = os.getenv("LTHEORY_SIM_PACE") == "1"
+    or (os.getenv("LTHEORY_SIM_PACE") ~= "0" and ((__app__ or "") == "" or __app__ == "LTheoryRedux"))
 
 -- The frame stages a fixed step (`Application.fixedSimStepS`) applies to and runs again (made on first
 -- use: the engine's `FrameStage` is there by then).
@@ -231,6 +237,7 @@ function Application:appInit()
     -- The collector doesn't run by itself: `GcPacer` steps it once a frame (`onPostRender`).
     GC.Stop()
     self.gcPacer = GcPacer()
+    self.simPace = SimPace()
 
     self:onInit()
     self:onResize(self.resX, self.resY)
@@ -260,6 +267,28 @@ function Application:onPreSim(data) end
 function Application:onSim(data) end
 function Application:onPostSim(data) end
 
+---Whether the world keeps the clock's speed at any frame rate just now (`paceFactor`).
+---@return boolean
+function Application:keepsClock() return false end
+
+---The world's speed at the frame rate of the last frames (`SimPace`): 1 but at very low ones.
+---A test app's world keeps the clock's speed (`PACED`): its run would take longer than its deadline allows for.
+---@return number
+function Application:paceFactor()
+    local now = Engine:getTime()
+    local frameS = now - (self.pacedAt or now)
+    self.pacedAt = now
+    local plain = GameState.ui.lowFpsSlowdown and GameState.timeScale == 1 and not self.fixedSimStepS
+        and not self:keepsClock()
+    if not plain or not PACED or self.captureMode then
+        self.simPace:reset()
+    elseif GameState.simHolds == 0 and frameS > 0 then
+        -- (a held world is loading, jumping or saving: those frames say nothing of the ones after them)
+        self.simPace:frame(frameS)
+    end
+    return self.simPace.speed
+end
+
 function Application:onPreRender(data)
     ShaderHotReload:update()
 
@@ -282,7 +311,7 @@ function Application:onPreRender(data)
     if GameState.paused then
         self.timeScale = 0.0
     else
-        self.timeScale = GameState.timeScale
+        self.timeScale = GameState.timeScale * self:paceFactor()
     end
 
     if Bindings.timeAccelDown() and not self:capturesText() then
