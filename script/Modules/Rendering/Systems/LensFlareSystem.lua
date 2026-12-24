@@ -29,11 +29,10 @@ local LensFlareSystem = {}
 ---@field occluders table|nil array of { entity = Entity } that can hide the light
 ---@field radius number|nil the light's own radius (world units): an occluder hides the share of its disc it covers
 ---@field ghosts number|nil 0-1, the ghost chain's strength (default 1)
----@field halo number|nil 0-1, the iris halo's strength (default 1)
----@field xStreak number|nil 0-1, the diagonal streaks (default: from the intensity)
+---@field halo number|nil 0-1, the arc's across from the light (default 1)
 ---@field streak number|nil 0-1, the anamorphic streak's length and width (default 1)
 ---@field streakTint number[]|nil { r, g, b } the anamorphic streak's colour (default: the tint)
----@field spikes number|nil 0-1, the diffraction spikes (default 0)
+---@field spikes number|nil 0-1, the starburst round the light (default 0)
 ---@field veil number|nil 0-1, the veiling glare over the frame (default 0)
 
 local function smoothstep(a, b, x)
@@ -135,6 +134,8 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local screenCenterDist = math.sqrt((screenU - 0.5) ^ 2 + (screenV - 0.5) ^ 2)
     local lookAtFactor = Math.Clamp(1.0 - screenCenterDist * 2.0, 0.05, 1.0)
     lookAtFactor = lookAtFactor * lookAtFactor
+    -- The streak runs across the frame wherever the light stands in it
+    local streakFactor = Math.Clamp(1.0 - screenCenterDist * 0.8, 0.5, 1.0)
 
     -- Fade at screen edges
     local edgeFade = Math.Clamp(1.0 - math.max(
@@ -142,9 +143,10 @@ function LensFlareSystem:drawAt(worldPos, opts)
         math.max(0, math.abs(screenV - 0.5) - 0.45) * 10
     ), 0, 1)
     local intensity = strength * visible * lookAtFactor * edgeFade
+    local streakLight = strength * visible * streakFactor * edgeFade
     local veil = (opts.veil or 0) * visible
 
-    if intensity < 0.01 and veil < 0.01 then return end
+    if streakLight < 0.01 and veil < 0.01 then return end
 
     -- Draw lens flare: one additive fullscreen quad in the open pass
     local resX, resY = Window:width(), Window:height()
@@ -160,8 +162,8 @@ function LensFlareSystem:drawAt(worldPos, opts)
     p.lightColor.x, p.lightColor.y, p.lightColor.z = tint[1], tint[2], tint[3]
     p.streakColor.x, p.streakColor.y, p.streakColor.z = streakTint[1], streakTint[2], streakTint[3]
     p.intensity = intensity * gain
+    p.streakLight = streakLight * gain
     p.screenSize.x, p.screenSize.y = resX, resY
-    p.xStreak = opts.xStreak or Math.Clamp((intensity - 0.4) * 3.0, 0, 1)
     p.ghosts = opts.ghosts or 1.0
     p.halo = opts.halo or 1.0
     p.streak = opts.streak or 1.0
@@ -263,7 +265,6 @@ function LensFlareSystem:drawStar(star, occluders, exposureOnly)
     o.spikes = (look.spikes or 0) * Math.Clamp(strength - 0.2, 0, 1)
     o.ghosts = Math.Clamp(strength - 0.3, 0, 1.2)
     o.halo = Math.Clamp(strength - 0.7, 0, 1)
-    o.xStreak = 0
     o.veil = veil
     o.radius = radius
     o.occluders = occluders
