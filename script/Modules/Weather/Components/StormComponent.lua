@@ -2,12 +2,13 @@ local Component = require("Core.ECS.Component")
 
 ---An ion storm (`WeatherSystem`): a sphere of charged nebula gas on a zone entity, which also
 ---carries the storm's path cost. It lives `life` simulated seconds, growing in and dying down over
----the config's `rampS`; `strength` is how much of its `severity` it has now. Lightning strikes at
----`strike`, an offset from its centre, and the flash fades over the config's `flashS`.
+---the config's `rampS`; `strength` is how much of its `severity` it has now. Its last strike
+---is `strike`: its middle, as an offset from the storm's centre, and its age; the flash fades over the
+---config's `flashS`.
 ---@class StormComponent: Component
 ---@field radius number Game units
 ---@field severity number 0..1, at full strength
----@field seed integer
+---@field seed integer What it looks like comes from it (`StormShape`)
 ---@field age number Simulated seconds since it formed
 ---@field life number Simulated seconds it lasts
 ---@field strength number 0..1, the share of its severity it has now (its ramps)

@@ -5,15 +5,17 @@
    (see include/exposure): column b, row r holds bin b among the grid rows of
    band r: x the weight of everything in view, y of the surfaces alone, z and w
    the same weights times the cells' log2 luminance (the bin's mean is z / x).
-   Column kExposureBins holds the band's totals of x and y. */
+   Column kExposureBins holds the band's totals of x and y, and in z that of the white ground's weight. */
 
 #group 2
 layout(std140) uniform Params {
     vec2 grid;        // the meter's cells across and down
     float rowsPerBand;
+    float whiteOn;    // 1: `white` holds this frame's
 };
 #group 3
 uniform sampler2D meter;
+uniform sampler2D white; // filter/exposure_white's grid
 
 in vec2 uv;
 out vec4 outColor;
@@ -32,6 +34,8 @@ void main() {
             if (totals) {
                 total += m.y + m.w;
                 surf += m.y;
+                // (its share is of the whole cell, the meter's weight with it)
+                if (whiteOn > 0.5) totalLog += (m.y + m.w) * texelFetch(white, ivec2(x, y), 0).x;
             } else {
                 if (exposureBinOf(m.x) == bin) {
                     float l = clamp(m.x, kExposureLogMin, kExposureLogMax);

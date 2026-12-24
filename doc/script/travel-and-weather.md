@@ -170,8 +170,37 @@ storm lives `lifeS`, grows in and dies down over `rampS`, and the sky stays clea
 `clearS` before the next forms elsewhere. A new scene starts with its storms part way through their
 lives. `LTHEORY_NO_WEATHER=1` turns the weather off for a run.
 
-A storm is a sphere zone (`ZoneEntity`, tag `storm`) with a `Storm` component and a `PathCost`; its
-lightning is a point light that jumps to each strike and flashes twice.
+A storm is a sphere zone (`ZoneEntity`, tag `storm`) with a `Storm` component and a `PathCost`.
+
+### What a storm looks like
+
+Thin charged gas that glows by itself. Its shape and colours come from its seed (`StormShape`, drawn by
+the ruleset `Config/Gen/Rulesets/Shared/IonStorms`), after what such gas is known to do:
+
+- charge turns it round its axis and rolls it up: a disc with spiral arms, a rope of two columns wound
+  round each other, or an eye with a wall round it;
+- where gas sweeps into gas it piles up in fronts, sharp on one side and trailing off on the other;
+- its currents pinch into glowing cords that run along the arms;
+- its glow goes with the square of its density, so it needs no light from outside, and it has no
+  surface: it thins out.
+
+`StormVolumes` bakes each storm once into a volume (`gen/storm.glsl`, spread over a few frames), which
+turns as a whole. The space fog reads it (`include/storm.glsl`): `light/fog_fill.glsl` per froxel, so the
+composite and every translucent shader (`include/fog.glsl`) see it at their own depth, and
+`light/fog_detail.glsl` per pixel, with the detail finer than the bake.
+
+### Its lightning
+
+`StormLightningSystem` draws the discharges, `BoltShape` grows their channels: jagged at every size,
+branching at 43 ± 12 degrees every few steps, as sparks in thin gas are seen to.
+
+- A strike runs through the storm along its arms every `strikeEveryS` and lights the gas round its own
+  channel, not the whole storm.
+- Round an eye inside a storm a spark a few kilometres long goes off every `sparkEveryS`. A hull in a
+  strong field draws one at its tips, so near a ship or a station it goes to the nose, a wing's end or a
+  mast; with the shield up it lands on the shield and spreads over it. It does no damage.
+
+### What it does
 
 What a storm does, and where it is asked (never per ship per frame):
 
@@ -181,7 +210,6 @@ What a storm does, and where it is asked (never per ship per frame):
 | A travel drive inside it reaches at most `driveCap` of its speed and is pushed sideways, round the storm, by up to `deflect` of its thrust | `TravelDriveSystem`, for drives that are on |
 | A virtual ship's leg through it takes longer, as a flown ship's would | `DormantShipSystem`, once when the leg starts (`slowdownAlong`) |
 | Sensors and the HUD: torn rows, split colours, static, the lightning's wash over the picture | `RenderCoreSystem:interference` (`filter/interference.glsl`) after the UI composite, so the HUD is in it; strength from `interferenceAt(eye)` |
-| The look: a cluster of lobes (a broad base, shoulders, a tall and a lower tower rising toward the star, an anvil on the tall one) of billowing lumps whose skins glow in the storm's colour over dark cores (deeper blue-violet where the star's light doesn't reach, its lit tops near white-lavender), streaks of charge, lightning flickering inside now and then, a thin fringe, and from inside darker and lighter pockets, lit by the star on its sunward side and by its strikes, hiding what lies behind it (planets, their atmospheres and rings, effects) | The space fog's froxel grid (`RenderCoreSystem:fogGrid`): `light/fog_fill.glsl` puts each storm's cloud and light (`include/storm.glsl`) into the froxels it covers, beside the haze and the nebula clouds, and `light/fog_detail.glsl` adds the wisps and lump edges finer than a froxel; the composite and every translucent shader (`include/fog.glsl`) see it at their own depth. `WeatherSystem` hands them to `RenderCoreSystem.fogVolumes` |
 | Captains weigh a route through it as a risk: `risk` × the storm's severity × how deep the route cuts into it, more for the cautious | `JobPlanner` (`stormAlong`, beside the danger of hotspots), from the `storms` of `JobSnapshot` |
 | A station near it bids up to `premium` more for its inputs, to draw haulers through | `MarketMakerSystem:repost` (`premiumAt`) |
 

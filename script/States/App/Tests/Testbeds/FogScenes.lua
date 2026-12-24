@@ -21,7 +21,12 @@
 --   LTHEORY_FOG_SHOT=storm-out     the player's ship outside the nearest ion storm, facing it
 --   LTHEORY_FOG_SHOT=storm-in      the player's ship inside it (LTHEORY_JUMP_STORM_AT sets either
 --                                  distance, in storm radii; LTHEORY_FOG_STORM_RADIUS=<units> resizes
---                                  the storm, e.g. past the fog grid's far end as in a large system)
+--                                  the storm, e.g. past the fog grid's far end as in a large system;
+--                                  LTHEORY_FOG_STORM_SEED=<n> makes it another storm;
+--                                  LTHEORY_FOG_STRIKE=<frame> and LTHEORY_FOG_SPARK=<frame> set off a
+--                                  strike, or a small discharge near the ship, at that frame and none
+--                                  before; LTHEORY_FOG_DIST: the camera's distance from the ship,
+--                                  default 4; LTHEORY_FOG_SHIELD=0 takes the ship's shield down)
 --
 --   LTHEORY_FOG_SCENARIO=<name>    the star system (default SinglePlanetWithBelt; a star's belt, with
 --                                  its collisions' trails, needs e.g. StandardSolarSystem)
@@ -42,6 +47,7 @@ local Registry            = require('Core.ECS.Registry')
 local PhysicsComponents   = require('Modules.Physics.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local CoreComponents      = require('Modules.Core.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
 local NebulaCloudSystem   = require('Modules.CelestialObjects.Systems.NebulaCloudSystem')
 local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local WeatherSystem       = require('Modules.Weather.Systems.WeatherSystem')
@@ -58,6 +64,8 @@ local DIST = tonumber(os.getenv('LTHEORY_FOG_DIST'))
 local YAW = math.rad(tonumber(os.getenv('LTHEORY_FOG_YAW')) or 0)
 local SPIN = math.rad(tonumber(os.getenv('LTHEORY_FOG_SPIN')) or 0)
 local SPIN_FROM = 120
+local STRIKE = tonumber(os.getenv('LTHEORY_FOG_STRIKE'))
+local SPARK = tonumber(os.getenv('LTHEORY_FOG_SPARK'))
 -- The orbit angles a planet shot set (for the spin)
 local orbit = nil
 -- Frames over which the GPU times are averaged and logged.
@@ -204,6 +212,15 @@ local function stormShot(game)
     if not best then return false end
     -- A storm's size as a large system's would have it (a storm past the fog grid's far end)
     best.storm.radius = tonumber(os.getenv('LTHEORY_FOG_STORM_RADIUS')) or best.storm.radius
+    -- Full grown, and with nothing going off but what the shot asks for
+    best.storm.age = math.max(best.storm.age, Config.game.weather.rampS)
+    best.storm.nextStrike, WeatherSystem.nextSpark = math.huge, math.huge
+    local seed = tonumber(os.getenv('LTHEORY_FOG_STORM_SEED'))
+    if seed then
+        best.storm.seed, best.shape = seed, require('Modules.Weather.Managers.StormShape').roll(seed)
+        best.discharge, best.planned = nil, nil
+    end
+    game.scenarioData.storm = best
     local at = tonumber(os.getenv('LTHEORY_JUMP_STORM_AT')) or (SHOT == 'storm-in' and 0.45 or 2)
     local planet = game.planets and game.planets[1]
     local from = planet and posOf(planet) or p
@@ -214,8 +231,17 @@ local function stormShot(game)
     body:setRot(Quat.FromLook(Vec3f(-dx / l, -dy / l, -dz / l), Vec3f(0, 1, 0)))
     local radius = game.playerShip:get(PhysicsComponents.RigidBody):getRadius()
     local distances = game:orbitDistances(radius)
-    distances.distance = distances.distance * 4
+    distances.distance = distances.distance * (DIST or 4)
     game:setOrbitFocus(game.playerShip, distances)
+    local defense = game.playerShip:get(ConstructComponents.Defense)
+    if os.getenv('LTHEORY_FOG_SHIELD') == '0' then
+        defense:setShieldRegen(0)
+        defense:setCurrentShield(0)
+    else
+        -- Whether or not the ship has a generator fitted
+        defense:setMaxShield(math.max(defense:getMaxShield(), 100))
+        defense:setCurrentShield(defense:getMaxShield())
+    end
     game.player:setOrbitAngles(math.atan2(dx, dz), math.asin(math.max(-1, math.min(1, dy / l))) + 0.15)
     Log.Info("[FogScenes] %s: %.0f from a storm of radius %.0f", SHOT, r, best.storm.radius)
     return true
@@ -338,6 +364,8 @@ scenario.update = function(game, dt)
     if not data.placed then
         data.placed = (SHOTS[SHOT] or hazeShot)(game)
     end
+    if data.storm and data.frames == STRIKE then data.storm.storm.nextStrike = 0 end
+    if data.storm and data.frames == SPARK then WeatherSystem.nextSpark = 0 end
     sampleGpu(data)
     if SPIN ~= 0 and orbit and data.frames > SPIN_FROM then
         game.player:setOrbitAngles(orbit.yaw + (data.frames - SPIN_FROM) * SPIN, orbit.pitch)

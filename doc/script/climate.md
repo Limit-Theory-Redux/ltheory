@@ -211,8 +211,8 @@ round them:
   - *Warm enough* is a warmest season past 10 °C, the tree line (Köppen's polar climates; Körner
     2012). Tundra's sparse cover goes down to 0 °C.
 - **Ice and snow.** On a world with seas, whose water snow needs:
-  - ice sheets where even the warmest season stays below freezing (Köppen's EF) and any snow falls;
-  - snow lying where it is freezing at the season and 30 mm a year or more falls;
+  - snow by what falls and what melts through the year up to its season (planets.md, *Snow*): an ice sheet where more
+    falls than any summer melts;
   - sea ice where the sea's surface is below −1.8 °C, sea water's freezing point: white under snow, bare and
     blue-grey where less than some 250 mm a year fall.
 
