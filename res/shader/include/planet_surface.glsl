@@ -431,9 +431,22 @@ void main() {
 
         // Detail finer than the map on a lava world's young crust: rough ground whose bumps turn the light,
         // and its shade.
-        vec2 rock = lava > 0.0 ? rockDetail(n0, 160.0, foot, 11u) : vec2(0.0);
+        // On the terrain's mesh its slope is the noise's own: a pixel there is far finer than `n0` holds, and its
+        // neighbours' differences would be that rounding's.
+        vec2 rock = vec2(0.0);
+        vec3 bumpSlope = vec3(0.0);
+        if (lava > 0.0) {
+            if (terrainMesh) {
+                float shade;
+                vec4 d = rockDetailD(pp, 160.0, foot, 11u, shade);
+                rock = vec2(d.x, shade);
+                bumpSlope = d.yzw;
+            } else {
+                rock = rockDetail(n0, 160.0, foot, 11u);
+            }
+        }
         // (From afar its slopes' fine bumps run together into a softer relief.)
-        float bumpH = rock.x * relief * mix(1.0, 0.35, smoothstep(3e-5, 4e-4, foot));
+        float bumpShare = relief * mix(1.0, 0.35, smoothstep(3e-5, 4e-4, foot));
 
         // The ground: lowlands to highlands to peaks, bare rock on steep slopes, its variation.
         // Lowlands to highlands, then bare rock from the tree line to the snow line (include/planet_ground).
@@ -537,7 +550,7 @@ void main() {
                 nb = normalize(mix(nb, snowNormal, snowed));
                 Nb = normalize(mat3(mWorldIT) * nb);
             }
-            bumpH *= 1.0 - 0.6 * snowed;
+            bumpShare *= 1.0 - 0.6 * snowed;
         }
         albedo = mix(ground, water, sea);
         if (sea * frozen > 0.0) {
@@ -569,7 +582,7 @@ void main() {
                 Nb = normalize(mat3(mWorldIT) * nb);
             }
             sea *= 1.0 - iced;
-            bumpH *= 1.0 - 0.6 * iced;
+            bumpShare *= 1.0 - 0.6 * iced;
         }
 
         // Its settlements' lights, on its night side, on dry land.
@@ -585,6 +598,8 @@ void main() {
         // glow. A lake lies under a dark crust: it glows along a broken rim, where the crust grinds on the shore, in
         // the seams between the plates it drifts apart in, and where it has sunk. The young crust beside the lava is
         // dark, broken by cooling joints that glow where it is still hot, and lit dull red from beneath.
+        float lavaRise = 0.0;  // the lava's own relief (radians), and the slope of the plates on it
+        vec3 plateSlope = vec3(0.0);
         if (lava > 0.0) {
             float sd = map.w * 0.01;
             vec3 so = lavaSeedOffset(seed);
@@ -594,12 +609,12 @@ void main() {
             float texel = 1.6 / float(textureSize(surface, 0).x);
             float exact = 1.0 - smoothstep(0.25 * texel, 0.6 * texel, foot);
             if (exact > 0.0 && sd < 2.0 * texel) {
-                LavaPlace at = lavaPlace(n0, so, lava, seed, volcanoes);
+                LavaPlace at = lavaPlace(pp, so, lava, seed, volcanoes);
                 float f = min(at.flow, at.pool) + 0.25 * rock.x;
                 if (ocean > 0.0) f = min(f, terrainMesh ? -uv.y / kLavaShoreSlope : lavaSea(h));
                 sd = mix(sd, f, exact);
             }
-            float aa = max(fwidth(sd), 1e-9);
+            float aa = terrainMesh ? foot : max(fwidth(sd), 1e-9);
             float molten = smoothstep(aa, -aa, sd);
             float depth = max(0.0, -sd);
             float fresh = exp(-max(sd, 0.0) / 0.02);
@@ -624,6 +639,7 @@ void main() {
                 float drift = mod(time, 65536.0) * kLavaDrift;
                 vec4 noises[kLavaCrustScales];
                 vec3 borders[kLavaCrustScales];
+                vec3 acrosses[kLavaCrustScales]; // the way over each border
                 float pixels[kLavaCrustScales];  // the pixel's width across each border
                 vec3 look = normalize(toLocal * V);
                 float slant = max(abs(dot(look, n0)), 0.01);
@@ -652,6 +668,7 @@ void main() {
                                   cell, place);
                     vec3 across;
                     borders[i] = lavaPlateBorder(cell, place, n0, 5180u + uint(i), across);
+                    acrosses[i] = across;
                     float lies = dot(across, along);
                     pixels[i] = foot * freq * sqrt(mix(slant, 1.0 / slant, lies * lies));
                 }
@@ -674,7 +691,11 @@ void main() {
                                               strength, skin);
                     seam.share *= shown[i];
                     seams = lavaBrighter(seams, seam);
-                    plates += shown[i] * smoothstep(0.0, 0.12, borders[i].x) * min(0.02 / freq, kLavaPlateHigh);
+                    float stands = shown[i] * min(0.02 / freq, kLavaPlateHigh);
+                    plates += stands * smoothstep(0.0, 0.12, borders[i].x);
+                    // It falls toward the plate it meets.
+                    float side = saturate(borders[i].x / 0.12);
+                    plateSlope -= stands * freq * 6.0 * side * (1.0 - side) / 0.12 * acrosses[i];
                     // The rim's plates: those about a fifth as wide as it, some still missing near the shore.
                     float fits = shown[i] * exp2(-0.9 * abs(log2(0.2 * rim * freq)));
                     float there = 1.0 - smoothstep(0.03 + 1.05 * away, 0.27 + 1.05 * away, borders[i].y);
@@ -758,10 +779,20 @@ void main() {
             // Its relief: the cracks sunk, levees along them, the crust's plates riding high, joints as grooves.
             // (The terrain's mesh holds the larger of it.)
             float carved = terrainMesh ? 0.1 : 1.0;
-            bumpH += carved * (-0.0008 * open * broken + 0.0005 * exp(-max(sd, 0.0) / 0.002) * (1.0 - molten))
-                   + covered * plates - 0.0002 * groove * joints;
+            lavaRise = carved * (-0.0008 * open * broken + 0.0005 * exp(-max(sd, 0.0) / 0.002) * (1.0 - molten))
+                     - 0.0002 * groove * joints;
+            plateSlope *= covered;
+            if (!terrainMesh) lavaRise += covered * plates;
         }
-        if (lava > 0.0) Nb = bumped(Nb, pos, bumpH * rPlanet * (1.0 - sea));
+        if (lava > 0.0 && terrainMesh) {
+            vec3 rise = (bumpShare * bumpSlope + plateSlope) * (1.0 - sea);
+            Nb = normalize(Nb - mat3(mWorldIT) * (rise - n0 * dot(rise, n0)) / max(length(mat3(mWorldIT) * n0), 1e-12));
+            // The rest of its relief is broad: it shows where a pixel is wide enough for its neighbours' differences.
+            float broad = smoothstep(5e-7, 4e-6, foot);
+            if (broad > 0.0) Nb = bumped(Nb, pos, broad * lavaRise * rPlanet * (1.0 - sea));
+        } else if (lava > 0.0) {
+            Nb = bumped(Nb, pos, (rock.x * bumpShare + lavaRise) * rPlanet * (1.0 - sea));
+        }
 
         // Mountains' shadows toward the star: a few steps along its direction over the map.
         float NLp = dot(n0, Lp);

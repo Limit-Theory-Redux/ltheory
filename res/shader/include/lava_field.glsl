@@ -24,6 +24,20 @@ vec4 lavaNoiseD(vec3 p, uint salt) {
   return gradNoiseDAt(floor(p), fract(p), salt);
 }
 
+// The noise at `(p + warp) * freq + so` with its gradient, and its value alone: precise however large `so` is, where
+// a float's sum would hold a place on an Earth to some ten metres only.
+vec4 lavaNoiseD(PlanetPoint p, vec3 warp, float freq, vec3 so, uint salt) {
+  vec3 cell, place;
+  planetLatticeAt(p, freq, so, freq * warp, cell, place);
+  return gradNoiseDAt(cell, place, salt);
+}
+
+float lavaNoise(PlanetPoint p, vec3 warp, float freq, vec3 so, uint salt) {
+  vec3 cell, place;
+  planetLatticeAt(p, freq, so, freq * warp, cell, place);
+  return gradNoiseAt(cell, place, salt);
+}
+
 // The scales of a lava crust's plates: from ~150 km across (42 cycles a radian on an Earth), each a quarter of
 // the last; how high its plates stand at most (radians: ~1 m); and how fast it drifts (radians a second: ~0.5 m).
 const int kLavaCrustScales = 8;
@@ -89,10 +103,6 @@ vec2 volcanoField(vec3 hi, vec3 lo, float seed, float volcanoes) {
   return o;
 }
 
-vec2 volcanoField(vec3 p, float seed, float volcanoes) {
-  return volcanoField(p, vec3(0.0), seed, volcanoes);
-}
-
 // Where the molten lava lies round a point: signed distances (radians over the surface), below 0 within it.
 struct LavaPlace {
   float flow;      // to its fissures, the cracks beside them and its volcanoes' flows, which run over the ground
@@ -109,15 +119,15 @@ LavaPlace noLava() {
 }
 
 // The distance to the nearest active volcano's caldera (`volcanoField`'s), and that volcano's summit.
-float volcanoCaldera(vec3 p, float seed, float volcanoes, out vec3 summit) {
+float volcanoCaldera(PlanetPoint p, float seed, float volcanoes, out vec3 summit) {
   float sd = 1.0;
   summit = vec3(0.0, 1.0, 0.0);
   int n = volcanoCount(volcanoes);
   for (int i = 0; i < kVolcanoes; ++i) {
     if (i >= n) break;
     vec4 v = volcanoAt(i, seed);
-    if (dot(p, v.xyz) < 0.99) continue;
-    vec2 l = volcanoLocal(p, v.xyz);
+    if (dot(p.hi + p.lo, v.xyz) < 0.99) continue;
+    vec2 l = volcanoLocal(p.hi, p.lo, v.xyz);
     float d = length(l) - volcanoCalderaRadius(l, v.w, i);
     if (d < sd) { sd = d; summit = v.xyz; }
   }
@@ -127,43 +137,47 @@ float volcanoCaldera(vec3 p, float seed, float volcanoes, out vec3 summit) {
 // The lava round `p` (unit) but for its seas. Volcanic provinces lie between old, quiet crust, more of them the more
 // of the lava shows (`lava`, 0..1). In them fissures open, wind and taper out, with thinner cracks beside them.
 // Calderas a few tens to a few hundred kilometres wide (on an Earth) hold lakes, as Io's paterae do.
-LavaPlace lavaPlace(vec3 p, vec3 so, float lava, float seed, float volcanoes) {
+LavaPlace lavaPlace(PlanetPoint p, vec3 so, float lava, float seed, float volcanoes) {
   LavaPlace o = noLava();
-  vec3 w = p + 0.035 * lavaNoiseD(p * 2.9 + so, 5101u).yzw;
-  w += 0.009 * lavaNoiseD(p * 11.0 + so, 5102u).yzw;
-  w += 0.0022 * lavaNoiseD(p * 43.0 + so, 5103u).yzw;
-  float province = gradNoise(p * 1.5 + so, 5104u) + 0.5 * gradNoise(w * 3.7 + so, 5105u);
+  vec3 none = vec3(0.0);
+  // How far off its place the lava's noises are read, so nothing runs straight.
+  vec3 w = 0.035 * lavaNoiseD(p, none, 2.9, so, 5101u).yzw;
+  w += 0.009 * lavaNoiseD(p, none, 11.0, so, 5102u).yzw;
+  w += 0.0022 * lavaNoiseD(p, none, 43.0, so, 5103u).yzw;
+  float province = lavaNoise(p, none, 1.5, so, 5104u) + 0.5 * lavaNoise(p, w, 3.7, so, 5105u);
   o.activity = smoothstep(-0.25, 0.35, province + 1.3 * (lava - 0.42));
 
   // Fissures, each open along some of its length, and the cracks beside them.
-  float open = smoothstep(0.0, 0.5, 0.9 * o.activity - 0.25 + 0.8 * gradNoise(w * 5.3 + so, 5107u));
-  float width = 0.0042 * open * (0.75 + 0.5 * gradNoise(w * 17.0 + so, 5108u));
-  vec4 n = lavaNoiseD(w * 3.1 + so, 5106u);
+  float open = smoothstep(0.0, 0.5, 0.9 * o.activity - 0.25 + 0.8 * lavaNoise(p, w, 5.3, so, 5107u));
+  float width = 0.0042 * open * (0.75 + 0.5 * lavaNoise(p, w, 17.0, so, 5108u));
+  vec4 n = lavaNoiseD(p, w, 3.1, so, 5106u);
   o.flow = lavaCrack(n, 3.1, width);
   float near = open * exp(-abs(n.x) / (3.1 * max(length(n.yzw), 0.35) * 0.06));
   if (near > 0.02) {
-    width = 0.0016 * near * smoothstep(-0.05, 0.45, gradNoise(w * 15.0 + so, 5110u));
-    o.flow = min(o.flow, lavaCrack(lavaNoiseD(w * 12.0 + so, 5109u), 12.0, width));
+    width = 0.0016 * near * smoothstep(-0.05, 0.45, lavaNoise(p, w, 15.0, so, 5110u));
+    o.flow = min(o.flow, lavaCrack(lavaNoiseD(p, w, 12.0, so, 5109u), 12.0, width));
   }
 
   // Calderas: one a cell at most, near its middle, so the eight cells round a point hold every one near it. Their
   // walls slumped in bays.
   const float kCells = 6.5;
-  vec3 q = p * kCells + so;
-  vec3 cell = floor(q - 0.5);
-  float walls = 1.0 + 0.28 * gradNoise(w * 21.0 + so, 5113u) + 0.1 * gradNoise(w * 70.0 + so, 5114u);
+  vec3 whole, place;
+  planetLattice(p, kCells, so, whole, place);
+  vec3 first = floor(place - 0.5);
+  float walls = 1.0 + 0.28 * lavaNoise(p, w, 21.0, so, 5113u) + 0.1 * lavaNoise(p, w, 70.0, so, 5114u);
   for (int i = 0; i < 8; ++i) {
-    vec3 c = cell + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+    vec3 off = first + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+    vec3 c = whole + off;
     vec3 own = cellHash(c, 5112u);
     if (own.x > 0.25 + 0.6 * o.activity) continue;
-    vec3 middle = c + 0.35 + 0.3 * cellHash(c, 5111u);
-    float d = length(q - middle);
+    vec3 inside = 0.35 + 0.3 * cellHash(c, 5111u);
+    float d = length(place - off - inside);
     if (d > 0.6) continue;
     float radius = 0.05 + 0.19 * own.y * own.y * own.y;
     float sd = (d - radius * walls) / kCells + kLavaShut * smoothstep(0.3, 0.5, d);
     if (sd < o.pool) {
       o.pool = sd;
-      o.centre = normalize(middle - so);
+      o.centre = normalize(c + inside - so);
       o.radius = radius / kCells;
     }
   }
@@ -172,7 +186,7 @@ LavaPlace lavaPlace(vec3 p, vec3 so, float lava, float seed, float volcanoes) {
     vec3 summit;
     float sd = volcanoCaldera(p, seed, volcanoes, summit);
     if (sd < o.pool) { o.pool = sd; o.centre = summit; o.radius = 0.0; }
-    o.flow = min(o.flow, volcanoField(p, seed, volcanoes).y);
+    o.flow = min(o.flow, volcanoField(p.hi, p.lo, seed, volcanoes).y);
   }
   return o;
 }
