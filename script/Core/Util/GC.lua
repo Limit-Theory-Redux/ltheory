@@ -61,6 +61,45 @@ function GC.Step(sizeKB)
     return finished
 end
 
+-- With LTHEORY_GC_LOG=1: the time the engine takes to free its objects, by type, since the last report.
+local LOG = os.getenv("LTHEORY_GC_LOG") == "1"
+local freed = {}
+
+---The function that frees an engine object once Lua drops it: `free` itself, timed when the collector is logged.
+---@param instance ffi.cdata* A pointer
+---@param free function
+---@return function
+function GC.Finalizer(instance, free)
+    if not LOG then return free end
+    local kind = tostring(ffi.typeof(instance))
+    return function(object)
+        local from = Engine and Engine:getTime() or 0
+        free(object)
+        local ms = Engine and (Engine:getTime() - from) * 1000 or 0
+        local f = freed[kind]
+        if not f then
+            f = { kind = kind, n = 0, ms = 0, worst = 0 }
+            freed[kind] = f
+        end
+        f.n, f.ms, f.worst = f.n + 1, f.ms + ms, math.max(f.worst, ms)
+    end
+end
+
+---The types that took longest to free since the last call, with how many, their time and the slowest one.
+---@return string
+function GC.FreedReport()
+    local kinds = {}
+    for _, f in pairs(freed) do kinds[#kinds + 1] = f end
+    table.sort(kinds, function(a, b) return a.ms > b.ms end)
+    freed = {}
+    local out = {}
+    for i = 1, math.min(4, #kinds) do
+        local f = kinds[i]
+        out[i] = string.format("%s %d in %.1f ms (up to %.1f)", f.kind:match("struct ([%w_]+)") or f.kind, f.n, f.ms, f.worst)
+    end
+    return #out > 0 and "; freed: " .. table.concat(out, ", ") or ""
+end
+
 function GC.UnregisterCallback(fn)
     for i = 1, #callbacks do
         if callbacks[i] == fn then table.remove(callbacks, i) end

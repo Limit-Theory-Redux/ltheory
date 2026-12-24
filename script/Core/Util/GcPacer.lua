@@ -18,7 +18,7 @@
 -- The marking half of a cycle ends in one step that can't be split: it goes again through every table written
 -- since the marking began. So marking takes its full share of each frame; sweeping can take as long as it likes.
 --
--- LTHEORY_GC_LOG=1 logs every cycle.
+-- LTHEORY_GC_LOG=1 logs every cycle, with the engine's objects that took longest to free (`GC.FreedReport`).
 
 local LOG = os.getenv("LTHEORY_GC_LOG") == "1"
 
@@ -35,8 +35,10 @@ local KEEP_UP_MAX, KEEP_UP_SPARE = 2, 1.5
 local WAIT_MAX = 20
 -- A long frame (a load's) gets no more than this many ms to take a share of.
 local FRAME_MAX = 100
--- What a step is asked for (KB; it does about twice that of marking or sweeping).
-local CHUNK_KB = 8
+-- What a step is asked for (KB; it does about twice that of marking or sweeping). The collector counts every object it
+-- frees for Lua as the same small cost, some 20 of them for each KB, while freeing one can take the engine long (a
+-- mesh, a collision shape). So a sweeping step asks for the least there is.
+local CHUNK_KB, SWEEP_CHUNK_KB = 8, 1
 -- How fast the allocation rates follow what a frame allocates.
 local RATE_FOLLOW = 0.1
 -- The most a frame adds to the steady rate: this much (KB) over twice the rate. A single frame that allocates a load's
@@ -151,9 +153,10 @@ function GcPacer:slice(now, frameMs, heapKB)
     local deadline = now + budget / 1000
     local at, done = now, false
     repeat
-        done = GC.Step(CHUNK_KB)
+        done = GC.Step(c.sweeping and SWEEP_CHUNK_KB or CHUNK_KB)
         local after = self.clock()
-        c.worstStep = math.max(c.worstStep, (after - at) * 1000)
+        local stepMs = (after - at) * 1000
+        if stepMs > c.worstStep then c.worstStep, c.worstIn = stepMs, c.sweeping and "sweeping" or "marking" end
         at = after
         if not c.sweeping and not isMarking() then
             c.sweeping, c.markMs = true, c.ms + (at - now) * 1000
@@ -178,8 +181,9 @@ function GcPacer:finish()
     if heapKB < self.goalKB then self.warned = false end
     if LOG then
         Log.Info("GC cycle: %.0f -> %.0f MB (goal %.0f, next %.0f), %.0f ms (marking %.0f) in %d frames, "
-            .. "slice up to %.1f ms, step up to %.1f ms, %.0f KB a frame", c.startKB / 1024, heapKB / 1024, goal / 1024,
-            self.goalKB / 1024, c.ms, c.markMs or c.ms, c.frames, c.worstSlice, c.worstStep, self.rateKB)
+            .. "slice up to %.1f ms, step up to %.1f ms (%s), %.0f KB a frame%s", c.startKB / 1024, heapKB / 1024, goal / 1024,
+            self.goalKB / 1024, c.ms, c.markMs or c.ms, c.frames, c.worstSlice, c.worstStep, c.worstIn or "marking", self.rateKB,
+            GC.FreedReport())
     end
 end
 
