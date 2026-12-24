@@ -149,7 +149,8 @@ void planetLatticeAt(PlanetPoint p, float freq, vec3 offset, vec3 small, out vec
   place = f - carry;
 }
 
-// `rockDetail` at a precise point: x the same height, yzw its slope (radians up a radian along); `shade` its shade.
+// `rockDetail` at a precise point: x the same height; yzw the slope (radians up a radian along) of its waves
+// up to some tens of pixels long; `shade` its shade. Longer ones would light a mesh as hills it does not have.
 vec4 rockDetailD(PlanetPoint p, float freq, float foot, uint salt, out float shade) {
   vec4 d = vec4(0.0);
   shade = 0.0;
@@ -160,7 +161,7 @@ vec4 rockDetailD(PlanetPoint p, float freq, float foot, uint salt, out float sha
     vec3 cell, place;
     planetLatticeAt(p, freq, vec3(0.0), vec3(0.0), cell, place);
     vec4 g = gradNoiseDAt(cell, place, salt + uint(i));
-    d += fade * 0.12 * vec4(g.x / freq, g.yzw);
+    d += fade * 0.12 * vec4(g.x / freq, (1.0 - detailFade(8.0 * foot, freq)) * g.yzw);
     shade += fade * amp * g.x;
     amp *= 0.6;
     freq *= 2.13;
