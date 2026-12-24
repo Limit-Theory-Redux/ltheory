@@ -179,20 +179,31 @@ are in the scene (`materializeGates`), and fights them live:
   in the system; otherwise it is made as a **visitor** (`SpawnedFaction.visiting`) that keeps no fleet
   of its own here. Its relations to the factions here are the history's (`Seeder.disposition`), so
   war is hostility and the weapons, `CombatAgentSystem` and the threat board need nothing more.
-- It sends **strike wings** through the gate (`WarWaveDefs`): a raid of fighters first, then strikes
-  a frigate leads, and every fourth wave a line group a battleship leads. The first comes
-  `firstWaveS` after the player arrives, then one each `waveIntervalS` (give or take `waveJitter`),
-  while fewer than `maxAttackers` of the enemy's ships are in the scene. A wing comes out a few mouth
-  radii in front of the gate and patrols round the defenders' station nearest the gate as one wing
-  (`wingKey`), fighting whatever hostile it meets; its ships are not economic agents.
+- **Every ship is one of the history's.** The war fleet a faction has in the system (its ships past what its
+  stations need, `Seeder`) is there whole: battleships, frigates, bombers and fighters by their share of its
+  worth (`WarFleetDefs`). There is no limit to its size.
+- **The fleets meet** when the player comes in (`deploy`): of two at war, the one without a station here, or
+  else the larger, attacks the enemy's station nearest it from `fleetRange`, in wings of `wingSize`; the other
+  fleet defends that station. That is a [battle](battles.md) from its first shots.
+- The enemy sends **strike wings** through the gate, taken from the ships it has in the system behind it: each
+  takes `waveShare` of what it can spare there (its stations keep `garrisonShare` of what they call for). The
+  first comes `firstWaveS` after the player arrives, then one each `waveIntervalS` (give or take
+  `waveJitter`). With fewer than `leastWave` to spare none comes. A wing comes out a few mouth radii in front
+  of the gate and attacks the defenders' station nearest it; its ships are not economic agents.
+- When the history sends more ships to a fleet here, they come through the same gate (`reinforce`).
+- **Ships lost are lost.** One destroyed by an enemy at war, or by the player, leaves its faction's fleet in the
+  history (`war.shipLost`); the ships still here are what the faction holds here, for when the player leaves
+  and comes back.
 - The defenders answer as to any attack: hits make hotspots and threat, and the Secure, Guard and
   Destroy projects send their ships. They also go on a **war footing** (`SpawnedFaction.warFooting`):
   their [battle group](projects.md#battle-groups) needs no defense budget, and a one-time war chest
   pays for its ships.
 - The enemy's sub-factions that joined its war on a defender (`relation.joined` in the history) send
-  every other wave in its stead, in turn; their ships count toward `maxAttackers`.
+  every other wave in its stead, in turn, while they have ships to spare.
 - Each wave is a `WarStrike` world event; the HUD shows it as a card.
 
-Nothing of it is saved: entering a system again (a load too) finds its fronts anew.
+The fronts are not saved: entering a system again (a load too) finds them anew. A loaded game has the ships
+that were there.
 
-`Testbeds/WarFront` jumps a Galaxy game to the nearest front and checks the wing comes and fights.
+`Testbeds/WarFront` jumps a Galaxy game to the nearest front and checks the wing comes and fights, and that
+no ship appears or is lost but as the history has it.

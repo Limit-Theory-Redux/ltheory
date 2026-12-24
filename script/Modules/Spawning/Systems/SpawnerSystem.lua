@@ -66,6 +66,7 @@ local _                   = require("Modules.People.Systems")
 ---@field leader Entity The player that owns its stations and ships, and pays for them
 ---@field stations Entity[]
 ---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
+---@field warships Entity[]|nil The war fleet it came into the system with
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
 
@@ -1191,6 +1192,22 @@ function SpawnerSystem:populate(planets, density)
                         seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
                     FrameScheduler:checkpoint()
                 end
+            end
+        end
+        -- Its war fleet takes no jobs: `WarFrontSystem` leads it to its battle.
+        local around = gather or (stations[1] and require("Shared.Helpers.EntityPosition").Get(stations[1]))
+        for _, ships in ipairs(around and plan.warships or {}) do
+            for _ = 1, scaled(ships.count, density) do
+                index = index + 1
+                local angle = index * 2.39996
+                local ship = self:spawnAgent({ kind = ships.kind, owner = leader, economy = false,
+                    position = Position(around.x + math.cos(angle) * spread, around.y,
+                        around.z + math.sin(angle) * spread),
+                    seed = self:designSeed(leader, ShipKinds[ships.kind], rng) })
+                local entry = self:factionEntryOf(leader)
+                entry.warships = entry.warships or {}
+                entry.warships[#entry.warships + 1] = ship
+                FrameScheduler:checkpoint()
             end
         end
     end

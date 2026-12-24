@@ -382,7 +382,8 @@ developed system stands in.
   planets at further angles. They are dealt to the factions by their holdings, so the largest holds
   the chain's core.
 - **Ships:** haulers and miners by each faction's live stations, as far as its fleet there fills them.
-  Its ships past what its stations need (a war fleet) are fighters. A faction present with ships alone
+  Its ships past what its stations need are fighters, or at war a war fleet of every size of warship, all of
+  them ([war fronts](factions.md#war-fronts)). A faction present with ships alone
   gathers them at a place of its own.
 - **Relations:** from the history's: at war, hostile (disposition -0.8, baseline -0.6); at peace,
   from friendly (0.4) without tension to cool (-0.3) at the tension of a war, and at most wary (0.1)

@@ -35,6 +35,7 @@ history and the counters start again.
 | `combat.shipLost` | faction, killer's faction, system | `WorldEvents` `ShipLost` |
 | `combat.stationLost` | faction, attacker's faction, system | `WorldEvents` `StationLost`, the last hit (`DamageEvents`) |
 | `economy.traded` | faction, system (value: credits) | `WorldEvents` `Traded`, both sides |
+| `war.shipLost` | faction, system | a `ShipLost` to an enemy at war or to the player, with its hull's worth: it leaves the faction's fleet |
 | `player.shipKill` | faction, system | a `ShipLost` the player's ship killed |
 | `player.stationKill` | faction, system | a `StationLost` the player's ship last hit |
 
@@ -64,7 +65,7 @@ faction's stations and ships in the system, the folded signals, and the model ye
 | Decision | When | Applied as |
 |---|---|---|
 | `expand` | a faction's stations there grew | a station of a kind it runs, beside one of its own, paid from its account (`stationCost`) |
-| `fleet` | its fleet there grew | `BuildShip` projects at a shipyard (at most three a tick): fighters at war, haulers at peace |
+| `fleet` | its fleet there grew | `BuildShip` projects at a shipyard (at most three a tick): fighters at war, haulers at peace; for one at war without a station here, ships through its front's gate |
 | `raid` | a raid, seizure or conquest there | a war front's strike through the gate (`WarFrontSystem:sendWave`) |
 | `war`, `peace` | a pair there went to war or made peace | their relations, as the history has them now (`Seeder.disposition`) |
 

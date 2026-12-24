@@ -2,8 +2,10 @@
 -- one on a war front (a faction holding stations there at war with a neighbour's owner), and checks the
 -- front is fought live (`WarFrontSystem`): the front is found, the defenders go on a war footing and
 -- open a battle group, the enemy's first strike wing comes through the gate hostile to them, and it
--- fights there (damage taken or dealt by its ships). Saves screenshots of the wing's arrival and of
--- the fight to LTHEORY_WAR_SHOTS (default: the working folder). Logs each failed check and ends with a
+-- fights there (damage taken or dealt by its ships). Every ship is one of the history's: the war fleets here
+-- are as large as it says, the wing is taken from the enemy's ships behind the gate, ships lost are gone
+-- from their faction's fleet, and what is left is there again after leaving and coming back. Saves
+-- screenshots of the wing's arrival and of the fight to LTHEORY_WAR_SHOTS (default: the working folder). Logs each failed check and ends with a
 -- failure exit code.
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/WarFront
@@ -17,6 +19,8 @@ local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local ProjectManager = require('Modules.Projects.Managers.ProjectManager')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
 local WarFrontSystem = require('Modules.Factions.Systems.WarFrontSystem')
+local LiveHistory    = require('Modules.Strategy.Systems.LiveHistorySystem')
+local HullClasses    = require('Shared.Economy.HullClasses')
 local DamageEvents   = require('Shared.Helpers.DamageEvents')
 local DevTools       = require('Shared.Tools.DevTools')
 local Game           = require('States.App.LTheoryRedux')
@@ -91,6 +95,70 @@ local function pathToFront(model, galaxy, from)
     return nil
 end
 
+---What the enemy has behind the front's gate and here, in the history's ships.
+---@return number there, number here
+function WarFrontTest:holdings()
+    local model = LiveHistory:model()
+    local enemy = self.front.enemy
+    local there = model:holding(model.systems[self.front.toward], enemy)
+    local here = model:holding(model.systems[LiveHistory.system], enemy)
+    return there and there.fleet or 0, here and here.fleet or 0
+end
+
+---What a faction's ships here are worth, in solo hulls.
+local function worthHere(entry)
+    local worth = 0
+    for _, ship in ipairs(SpawnerSystem.agents) do
+        if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity then
+            worth = worth + HullClasses:weightOf(ship.kind)
+        end
+    end
+    return worth
+end
+
+---The war fleets here against the history's, and enough ships behind the gate for a wing.
+function WarFrontTest:checkFleets()
+    local model = LiveHistory:model()
+    for _, t in ipairs(require("Modules.History").Genesis.last.taken.factions) do
+        local entry = t.warships and LiveHistory.liveOf[t.faction.id]
+        if entry then
+            local worth, ratio = worthHere(entry), LiveHistory:shipRatio(t.faction.id)
+            self:check(math.abs(worth * ratio - t.heldFleet) < math.max(1, t.heldFleet * 0.02), string.format(
+                "%s's %.0f ships stand for the history's %.1f", t.faction.name, worth, t.heldFleet))
+        end
+    end
+    local enemy = model.factions[self.front.enemy]
+    local there = model:hold(model.systems[self.front.toward], self.front.enemy)
+    local short = (there.stations * 2 + 24) - there.fleet
+    if short > 0 then there.fleet, enemy.fleet = there.fleet + short, enemy.fleet + short end
+    local a, b = self:holdings()
+    self.thereBefore, self.sentFrom = a, a + b
+end
+
+---Ships of the wing lost to the defenders are gone from the enemy's fleet; the rest go into the history.
+function WarFrontTest:checkLosses()
+    local model, ratio = LiveHistory:model(), LiveHistory:shipRatio(self.front.enemy)
+    local enemy, entry = model.factions[self.front.enemy], self.front.enemyEntry
+    LiveHistory:tick(0)
+    local before, victim = enemy.fleet, nil
+    for _, ship in ipairs(SpawnerSystem.agents) do
+        if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity then
+            victim = ship
+            break
+        end
+    end
+    if not victim then return self:check(false, "a ship of the enemy's is left to lose") end
+    local worth = HullClasses:weightOf(victim.kind)
+    LiveHistory:onShipLost({ ship = victim.entity, record = { kind = victim.kind, faction = entry.entity,
+        killerFaction = self.front.defenders[1].entity } })
+    LiveHistory:tick(0)
+    self:check(math.abs(before - enemy.fleet - worth * ratio) < 1e-6, string.format(
+        "a ship lost here is gone from its faction's fleet (%.2f to %.2f)", before, enemy.fleet))
+    local _, here = self:holdings()
+    self:check(math.abs(here - worthHere(entry) * ratio) < 1e-6, string.format(
+        "the history has the ships that are here (%.1f)", here))
+end
+
 local function busy(self)
     return self.historyTimelapse or (self.loadJob and not self.loadJob.done) or not self.playerShip
 end
@@ -127,6 +195,7 @@ function WarFrontTest:onInput(data)
         local d = self.front.defenders[1]
         self:check(d.warFooting == true, "the defender is on a war footing")
         self:check(FactionManager:isHostile(self.front.enemyEntry.entity, d.entity), "the enemy and the defender are hostile")
+        self:checkFleets()
         -- Waves come sooner in the test; the player waits by the gate to see the first one.
         self.front.nextWaveAt = WarFrontSystem.time + 20
         DevTools:teleportToGate(self.front.gate)
@@ -148,9 +217,15 @@ function WarFrontTest:onInput(data)
             self.wave = {}
             for _, ship in ipairs(SpawnerSystem.agents) do
                 local combat = Registry:hasEntity(ship.entity) and ship.entity:get(Factions.CombatAgent)
-                if combat and combat.wingKey and combat.wingKey:find("^war:") then self.wave[#self.wave + 1] = ship.entity end
+                if combat and combat.wingKey and combat.wingKey:find("^war:%d") then
+                    self.wave[#self.wave + 1] = ship.entity
+                end
             end
             self:check(#self.wave >= 3, "the first strike wing came through the gate (" .. #self.wave .. " ships)")
+            local there, here = self:holdings()
+            local kept = math.abs(there + here - self.sentFrom) < 1e-6 * math.max(1, self.sentFrom)
+            self:check(kept and there < self.thereBefore, string.format(
+                "its ships left the system behind the gate (%.1f there, %.1f here, %.1f before)", there, here, self.sentFrom))
             EventBus:setTimeScale(1)
             self.shotAt = self.clock + 3
             self.waitStart = self.clock
@@ -196,8 +271,36 @@ function WarFrontTest:onInput(data)
     if self.endAt and self.clock >= self.endAt then
         self.endAt = nil
         if not self.groupSeen then self:check(false, "the defender opened a battle group") end
+        self:checkLosses()
         self.pendingShot = SHOTS .. "/war-fight.png"
-        self.quitNext = true
+        self.leaveNext = true
+        return
+    end
+
+    -- Out through the gate and back: the fleets the history has here now are here again.
+    if self.leaveNext and not self.pendingShot then
+        self.leaveNext = nil
+        self.home = self.galaxySystem
+        self.away = self.front.toward
+        local ok = self:switchSystem(self.away)
+        self:check(ok, "the jump out")
+        if not ok then return self:finishTest() end
+        return
+    end
+    if self.away and not self.back then
+        local model = LiveHistory:model()
+        local held = model:holding(model.systems[self.home], self.front.enemy)
+        self.leftHere = held and held.fleet or 0
+        self.back = true
+        self:check(self:switchSystem(self.home), "the jump back")
+        return
+    end
+    if self.back then
+        local entry = LiveHistory.liveOf[self.front.enemy]
+        local worth = entry and worthHere(entry) * LiveHistory:shipRatio(self.front.enemy) or 0
+        self:check(math.abs(worth - self.leftHere) < math.max(1, self.leftHere * 0.05), string.format(
+            "back here, the enemy's fleet is what was left (%.1f of %.1f)", worth, self.leftHere))
+        self:finishTest()
     end
 end
 
@@ -207,7 +310,6 @@ function WarFrontTest:onPostRender(data)
         self:captureSave(self.pendingShot)
         Log.Info("WarFront: saved %s", self.pendingShot)
         self.pendingShot = nil
-        if self.quitNext then self:finishTest() end
     end
 end
 

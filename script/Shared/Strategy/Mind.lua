@@ -25,6 +25,7 @@ local Mind = {}
 ---@field heldFleet number
 ---@field seededStations integer The live stations and ships it was seeded with
 ---@field seededShips integer
+---@field shipWorth number|nil History ships a live one stands for, where it was seeded with none
 
 ---@class StrategySnapshot
 ---@field system integer|nil The live system's history id, nil when none is
@@ -54,7 +55,7 @@ end
 ---@return number
 function Mind.shipRatio(f)
     if (f.seededShips or 0) > 0 and (f.heldFleet or 0) > 0 then return f.heldFleet / f.seededShips end
-    return 1
+    return f.shipWorth or 1
 end
 
 ---@param model CivModel
@@ -122,6 +123,14 @@ local function restrictFacts(model, s, cfg)
         for _ = 1, count do
             model:record(CivModel.Kind.StationLost, { actors = { victim, known(killer) and killer or nil }, place = system })
         end
+    end)
+    -- Ships lost to enemies are gone from their faction's fleet, wherever it goes next (what a ship meets in
+    -- peace is the model's own attrition).
+    local ratios = {}
+    for _, f in ipairs(s.live) do ratios[f.faction] = Mind.shipRatio(f) end
+    each(signals, "war.shipLost", function(victim, _, _, _, hulls)
+        local faction = known(victim) and model.factions[victim]
+        if faction then faction.fleet = math.max(0, faction.fleet - hulls * (ratios[victim] or 1)) end
     end)
     -- The player: their deeds in the chronicle, and what each faction thinks of them.
     local player = model.player or { standing = {} }
