@@ -63,7 +63,10 @@ local function sensorPicture()
         getTargetEntity = function() return nil end,
         hasTarget = function() return true end,
     }
-    return SensorPicture.build(sensor, { x = 0, y = 0, z = 1 }, { x = 1, y = 0, z = 0 }, { x = 0, y = 1, z = 0 })
+    local picture = SensorPicture.build(sensor, { x = 0, y = 0, z = 1 }, { x = 1, y = 0, z = 0 },
+        { x = 0, y = 1, z = 0 })
+    picture.target.brief = { captain = "Mira Voss", work = "Steel to Aurora Colony" }
+    return picture
 end
 
 local fighter = nil -- the fighter's meshes, made once; false when they couldn't be

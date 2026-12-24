@@ -50,6 +50,7 @@
 -- except in the sensor's picture: what it hears, knows and targets is news
 -- the first time too (a first pulse age is not).
 
+local Registry            = require("Core.ECS.Registry")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
@@ -63,6 +64,7 @@ local RenderComp          = require("Modules.Rendering.Components").Render
 local SensorPicture       = require("Modules.Sensors.SensorPicture")
 local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 local PlayerWeaponGroups  = require("Modules.Player.Managers.PlayerWeaponGroups")
+local ShipBrief           = require("Modules.Player.Managers.ShipBrief")
 local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem")
 
 ---@class HudFlightFeed
@@ -378,8 +380,13 @@ local function driveBusy(nav)
     return nav ~= nil and (nav.driveState ~= "idle" or nav.autopilot)
 end
 
+-- Who flies the ships the player had as identified targets, and what they did when last seen, by their sensor
+-- object; and seconds of the feeds' clock between two looks at a target.
+local briefs, BRIEF_PERIOD = setmetatable({}, { __mode = "k" }), 0.5
+
 local function forgetSensor()
     seen.target, seen.pulseAge = nil, nil
+    for o in pairs(briefs) do briefs[o] = nil end
     for o in pairs(heardAt) do heardAt[o] = nil end
     for o in pairs(knownAt) do knownAt[o] = nil end
 end
@@ -555,6 +562,22 @@ function HudFeeds:updateFleet(dt)
     fleetSeen = sig
 end
 
+--- Puts who flies the target and what it does (`ShipBrief`) in its scan (`brief`): looked up while the
+--- sensor identifies it, and as last seen once it doesn't.
+---@param target SensorTargetScan
+---@param ship Entity the player's
+function HudFeeds:briefTarget(target, ship)
+    local contact, o = target.contact, target.contact.object
+    local known = briefs[o]
+    local identified = contact.reading.tier >= 3 or (contact.reading.tier >= 1 and target.read >= 3)
+    if identified and not contact.stale and o.entity and Registry:hasEntity(o.entity)
+        and not (known and self.time - known.at < BRIEF_PERIOD) then
+        known = { at = self.time, words = ShipBrief.of(o.entity, ship) }
+        briefs[o] = known
+    end
+    target.brief = known and known.words
+end
+
 --- Refreshes the sensor feed from the ship's sensor and notes its events: nil
 --- without a sensor, or without a rigid body to point it. `update` calls it
 --- after the other feeds.
@@ -568,6 +591,7 @@ function HudFeeds:updateSensor(ship)
         return
     end
     self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp())
+    if self.sensor.target then self:briefTarget(self.sensor.target, ship) end
     self:noteSensorEvents(self.sensor)
 end
 
