@@ -9,6 +9,7 @@ use tracing::{error, info};
 #[cfg(feature = "stats-server")]
 use crate::render::StatsSink;
 use crate::render::thread::RenderThread;
+use crate::render::thread::gpu_timing::capture_start;
 use crate::render::{
     BindEntry, BindGroupId, BlockLayout, BufferId, GpuCapture, PassCommands, PipelineDesc,
     PipelineId, ReadSource, ReadbackSlot, ReadbackTicket, RenderCommand, RenderPassDesc,
@@ -630,7 +631,13 @@ impl Renderer {
 
     /// Start or stop timing the passes on their own (see `GpuCapture`).
     pub fn set_gpu_capture(&mut self, capture: GpuCapture) {
-        self.submit(RenderCommand::SetGpuCapture { capture });
+        // The totals start here and not when the render thread comes to it, or the last capture's would
+        // still be read as this one's meanwhile.
+        let serial = match capture {
+            GpuCapture::Off => 0,
+            _ => capture_start(),
+        };
+        self.submit(RenderCommand::SetGpuCapture { capture, serial });
     }
 
     /// Keep the pipeline cache in `dir` (see `RenderCommand::SetPipelineCacheDir`).

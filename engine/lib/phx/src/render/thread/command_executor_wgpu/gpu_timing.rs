@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use super::*;
 use crate::render::thread::gpu_timing::{
-    GpuSample, GpuTimingState, MAX_TIMED_PASSES, capture_add, capture_start, gpu_label,
-    gpu_timing_enabled, intern_label,
+    GpuSample, GpuTimingState, MAX_TIMED_PASSES, capture_add, gpu_label, gpu_timing_enabled,
+    intern_label,
 };
 
 const PENDING: u8 = 0;
@@ -161,15 +161,13 @@ impl WgpuCommandExecutor {
         s.untimed = 0;
     }
 
-    /// `SetGpuCapture`: the capture begins (with new totals) or ends with the next frame.
-    pub(super) fn cmd_set_gpu_capture(&mut self, capture: GpuCapture) {
+    /// `SetGpuCapture`: the capture begins or ends with the next frame.
+    pub(super) fn cmd_set_gpu_capture(&mut self, capture: GpuCapture, serial: u32) {
         let Some(t) = self.timer.as_mut() else {
             return;
         };
         t.asked = capture;
-        if capture != GpuCapture::Off {
-            t.serial = capture_start();
-        }
+        t.serial = serial;
     }
 
     /// The running frame's capture.

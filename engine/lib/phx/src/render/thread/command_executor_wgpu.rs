@@ -754,7 +754,9 @@ impl WgpuCommandExecutor {
             RenderCommand::PacingFence { fence_id } => {
                 reply = self.cmd_pacing_fence(fence_id);
             }
-            RenderCommand::SetGpuCapture { capture } => self.cmd_set_gpu_capture(capture),
+            RenderCommand::SetGpuCapture { capture, serial } => {
+                self.cmd_set_gpu_capture(capture, serial)
+            }
             RenderCommand::SetPipelineCacheDir { dir } => self.open_pipeline_cache(&dir),
             RenderCommand::Shutdown => self.save_pipeline_cache(true),
         }

@@ -206,7 +206,8 @@ pub enum RenderCommand {
     SetPresentMode { mode: PresentMode },
 
     /// Time each pass on its own from the next frame on, or stop doing so (`GpuCapture`).
-    SetGpuCapture { capture: GpuCapture },
+    /// Its frames add to the totals `serial` (`capture_start`).
+    SetGpuCapture { capture: GpuCapture, serial: u32 },
 
     /// Keep the pipeline cache in `dir` (the driver's compiled pipelines, read back at the next start;
     /// where the backend has one, Vulkan's), under a name for the adapter and its driver.

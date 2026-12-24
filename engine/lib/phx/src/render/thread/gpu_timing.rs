@@ -255,7 +255,7 @@ struct CaptureTotals {
 static CAPTURE: LazyLock<Mutex<CaptureTotals>> = LazyLock::new(Default::default);
 
 /// Starts new totals and returns their serial, which the frames measured for them carry.
-pub(super) fn capture_start() -> u32 {
+pub(in crate::render) fn capture_start() -> u32 {
     let Ok(mut totals) = CAPTURE.lock() else {
         return 0;
     };
