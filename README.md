@@ -96,6 +96,7 @@ Map, menus, HUD
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
 | [map-asteroids](interface/map-asteroids) | 10 | 2026-12-24 | 2026-12-24 | [`d7ce2ca74`](https://github.com/Limit-Theory-Redux/ltheory/commit/d7ce2ca74) | 21 | [#1155](https://github.com/Limit-Theory-Redux/ltheory/issues/1155) |
+| [map-ore-zones](interface/map-ore-zones) | 3 | 2026-12-24 | 2026-12-24 | [`9a2eab3b4`](https://github.com/Limit-Theory-Redux/ltheory/commit/9a2eab3b4) | 0 | [#1256](https://github.com/Limit-Theory-Redux/ltheory/issues/1256) |
 | [map-pick](interface/map-pick) | 3 | 2026-12-24 | 2026-12-24 | [`945f6b936`](https://github.com/Limit-Theory-Redux/ltheory/commit/945f6b936) | 21 | [#1075](https://github.com/Limit-Theory-Redux/ltheory/issues/1075) |
 | [mining-find](interface/mining-find) | 4 | 2026-12-24 | 2026-12-24 | [`06b78106e`](https://github.com/Limit-Theory-Redux/ltheory/commit/06b78106e) | 2 | [#1244](https://github.com/Limit-Theory-Redux/ltheory/issues/1244) |
 | [panel-fading](interface/panel-fading) | 2 | 2026-12-24 | 2026-12-24 | [`357d8c604`](https://github.com/Limit-Theory-Redux/ltheory/commit/357d8c604) | 2 | [#1245](https://github.com/Limit-Theory-Redux/ltheory/issues/1245) |
