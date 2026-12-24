@@ -205,17 +205,37 @@ local function targetOf(front)
     return best
 end
 
+---The front's wave `n`, and who sends it: every other one a sub-faction that joined the war, in turn.
+---@param front WarFront
+---@param n integer
+---@return table wave
+---@return table attacker
+local function waveOf(front, n)
+    local attacker = front.enemyEntry
+    local allies = front.allies or {}
+    if #allies > 0 and n % 2 == 0 then attacker = allies[(n / 2 - 1) % #allies + 1] end
+    return WarWaveDefs.forWave(n), attacker
+end
+
+---Whether the hulls of the front's next wave are made (`SpawnerSystem:designsReady`).
+---@param front WarFront
+---@return boolean
+local function waveReady(front)
+    local wave, attacker = waveOf(front, front.waves + 1)
+    local ready = true
+    for _, ships in ipairs(wave.ships) do
+        ready = SpawnerSystem:designsReady(attacker.leader, ships.kind) and ready
+    end
+    return ready
+end
+
 ---Sends the front's next wave through its gate, at the defenders' station nearest it.
 ---@param front WarFront
 function WarFrontSystem:sendWave(front)
     local target = targetOf(front)
     if not target then return end
     front.waves = front.waves + 1
-    local wave = WarWaveDefs.forWave(front.waves)
-    -- Every other wave is a sub-faction's that joined the war, in turn.
-    local attacker = front.enemyEntry
-    local allies = front.allies or {}
-    if #allies > 0 and front.waves % 2 == 0 then attacker = allies[(front.waves / 2 - 1) % #allies + 1] end
+    local wave, attacker = waveOf(front, front.waves)
     local at = EntityPosition.Get(target)
     local patrol = {}
     for i = 0, 3 do
@@ -251,7 +271,7 @@ function WarFrontSystem:onPostSim(e)
     if dt <= 0 then return end
     self.time = self.time + dt
     for _, front in ipairs(self.fronts) do
-        if self.time >= front.nextWaveAt then
+        if self.time >= front.nextWaveAt and waveReady(front) then
             local jitter = 1 + (SimRandom.get("WarFrontSystem"):getUniform() * 2 - 1) * self.waveJitter
             front.nextWaveAt = self.time + self.waveIntervalS * jitter
             local attackers = shipsOf(front.enemyEntry)

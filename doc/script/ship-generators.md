@@ -64,7 +64,10 @@ No step of it holds a frame for long:
 - **The collision shape.** A new design's convex decomposition is built on a thread of its own
   (`Mesh:collisionJob`). The ship's body is made once it is done; the designs built before have
   theirs already. Stations do the same.
-- **Outside a task** (`Mesh:computeAO`, a body made at once), these wait as before.
+- **Outside a task** (`Mesh:computeAO`, a body made at once), these wait as before: a new design made there stalls
+  its frame for up to a second. So whoever brings ships into a running game (ship orders, fleets, war waves,
+  hunters) asks `SpawnerSystem:designsReady` first, which starts the owner's hulls of the kind as tasks, and tries
+  again while it is false. `DroneSystem:hullReady` does the same for a carrier's drones.
 
 ## Ship classes and styles
 
