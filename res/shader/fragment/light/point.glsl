@@ -7,7 +7,7 @@ in vec3 worldOrigin;
 in vec3 worldDir;
 // the light's place against the eye, its reach
 flat in vec4 vLight;
-// its colour times its intensity; 1 a light with a limit, 0 one without
+// its colour times its intensity; how much is left (0..1) of a light with a limit, 0 for one without
 flat in vec4 vLightColor;
 
 #group 3

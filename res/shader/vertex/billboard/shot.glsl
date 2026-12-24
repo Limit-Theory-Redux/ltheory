@@ -57,7 +57,7 @@ void main() {
   vec3 toEyeB = dot(b, b) > 1e-12 ? normalize(-b) : toEyeA;
   vec3 across = cross(back, safeNorm(-(a + b)));
   float turned = length(across);
-  vec3 side = turned > 1e-3 ? across / turned : normalize(ortho(toEyeA));
+  vec3 side = turned > 1e-3 ? across / turned : normalize(ortho(back));
 
   // Seen end on the streak lies within the head's halo: its end is then as wide as the head's.
   float shown = len * turned;
