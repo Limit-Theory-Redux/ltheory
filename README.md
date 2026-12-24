@@ -16,16 +16,16 @@ Planets: terrain, water, air, clouds, rocks, snow
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
 | [ring-shadow-light](planets/ring-shadow-light) | 4 | 2026-12-24 | 2026-12-24 | [`2b1c31ce6`](https://github.com/Limit-Theory-Redux/ltheory/commit/2b1c31ce6) | 0 to 9 | [#1173](https://github.com/Limit-Theory-Redux/ltheory/issues/1173) |
-| [snow](planets/snow) | 4 | 2026-12-24 | 2026-12-24 | [`4f36f5a18`](https://github.com/Limit-Theory-Redux/ltheory/commit/4f36f5a18) | 15 to 17 | [#1156](https://github.com/Limit-Theory-Redux/ltheory/issues/1156) |
-| [stars](planets/stars) | 1 | 2026-12-24 | 2026-12-24 | [`7ee4d2c49`](https://github.com/Limit-Theory-Redux/ltheory/commit/7ee4d2c49) | 8 | [#1131](https://github.com/Limit-Theory-Redux/ltheory/issues/1131) |
-| [worlds](planets/worlds) | 5 | 2026-12-23 | 2026-12-23 | [`d71f0d14d`](https://github.com/Limit-Theory-Redux/ltheory/commit/d71f0d14d) | 27 | [#1153](https://github.com/Limit-Theory-Redux/ltheory/issues/1153) |
-| [air](planets/air) | 2 | 2026-12-22 | 2026-12-22 | ~[`97d7e3e17`](https://github.com/Limit-Theory-Redux/ltheory/commit/97d7e3e17) | 81 | [#1099](https://github.com/Limit-Theory-Redux/ltheory/issues/1099) |
-| [rocks](planets/rocks) | 2 | 2026-12-22 | 2026-12-22 | ~[`c33cc7a98`](https://github.com/Limit-Theory-Redux/ltheory/commit/c33cc7a98) | 73 | [#1100](https://github.com/Limit-Theory-Redux/ltheory/issues/1100) |
-| [starlight](planets/starlight) | 1 | 2026-12-22 | 2026-12-22 | ~[`00f614fb0`](https://github.com/Limit-Theory-Redux/ltheory/commit/00f614fb0) | 50 | [#1109](https://github.com/Limit-Theory-Redux/ltheory/issues/1109) |
-| [terrain-sawtooth](planets/terrain-sawtooth) | 1 | 2026-12-22 | 2026-12-22 | ~[`05848b705`](https://github.com/Limit-Theory-Redux/ltheory/commit/05848b705) | 89 | [#1096](https://github.com/Limit-Theory-Redux/ltheory/issues/1096) |
-| [weather](planets/weather) | 3 | 2026-12-22 | 2026-12-22 | ~[`ef0b277eb`](https://github.com/Limit-Theory-Redux/ltheory/commit/ef0b277eb) | 58 to 62 | [#1102](https://github.com/Limit-Theory-Redux/ltheory/issues/1102) |
-| [bounce-light](planets/bounce-light) | 20 | 2026-12-21 | 2026-12-21 | ~[`05848b705`](https://github.com/Limit-Theory-Redux/ltheory/commit/05848b705) | 89 | [#1087](https://github.com/Limit-Theory-Redux/ltheory/issues/1087) |
-| [sky-visibility](planets/sky-visibility) | 20 | 2026-12-21 | 2026-12-21 | ~[`1772c8a7f`](https://github.com/Limit-Theory-Redux/ltheory/commit/1772c8a7f) | 85 | [#1092](https://github.com/Limit-Theory-Redux/ltheory/issues/1092) |
+| [snow](planets/snow) | 4 | 2026-12-24 | 2026-12-24 | [`4f36f5a18`](https://github.com/Limit-Theory-Redux/ltheory/commit/4f36f5a18) | 16 to 18 | [#1156](https://github.com/Limit-Theory-Redux/ltheory/issues/1156) |
+| [stars](planets/stars) | 1 | 2026-12-24 | 2026-12-24 | [`7ee4d2c49`](https://github.com/Limit-Theory-Redux/ltheory/commit/7ee4d2c49) | 9 | [#1131](https://github.com/Limit-Theory-Redux/ltheory/issues/1131) |
+| [worlds](planets/worlds) | 5 | 2026-12-23 | 2026-12-23 | [`d71f0d14d`](https://github.com/Limit-Theory-Redux/ltheory/commit/d71f0d14d) | 28 | [#1153](https://github.com/Limit-Theory-Redux/ltheory/issues/1153) |
+| [air](planets/air) | 2 | 2026-12-22 | 2026-12-22 | ~[`97d7e3e17`](https://github.com/Limit-Theory-Redux/ltheory/commit/97d7e3e17) | 82 | [#1099](https://github.com/Limit-Theory-Redux/ltheory/issues/1099) |
+| [rocks](planets/rocks) | 2 | 2026-12-22 | 2026-12-22 | ~[`c33cc7a98`](https://github.com/Limit-Theory-Redux/ltheory/commit/c33cc7a98) | 74 | [#1100](https://github.com/Limit-Theory-Redux/ltheory/issues/1100) |
+| [starlight](planets/starlight) | 1 | 2026-12-22 | 2026-12-22 | ~[`00f614fb0`](https://github.com/Limit-Theory-Redux/ltheory/commit/00f614fb0) | 51 | [#1109](https://github.com/Limit-Theory-Redux/ltheory/issues/1109) |
+| [terrain-sawtooth](planets/terrain-sawtooth) | 1 | 2026-12-22 | 2026-12-22 | ~[`05848b705`](https://github.com/Limit-Theory-Redux/ltheory/commit/05848b705) | 90 | [#1096](https://github.com/Limit-Theory-Redux/ltheory/issues/1096) |
+| [weather](planets/weather) | 3 | 2026-12-22 | 2026-12-22 | ~[`ef0b277eb`](https://github.com/Limit-Theory-Redux/ltheory/commit/ef0b277eb) | 59 to 63 | [#1102](https://github.com/Limit-Theory-Redux/ltheory/issues/1102) |
+| [bounce-light](planets/bounce-light) | 20 | 2026-12-21 | 2026-12-21 | ~[`05848b705`](https://github.com/Limit-Theory-Redux/ltheory/commit/05848b705) | 90 | [#1087](https://github.com/Limit-Theory-Redux/ltheory/issues/1087) |
+| [sky-visibility](planets/sky-visibility) | 20 | 2026-12-21 | 2026-12-21 | ~[`1772c8a7f`](https://github.com/Limit-Theory-Redux/ltheory/commit/1772c8a7f) | 86 | [#1092](https://github.com/Limit-Theory-Redux/ltheory/issues/1092) |
 
 ## effects
 
@@ -51,14 +51,14 @@ Exposure, shadows, haze, antialiasing: what the renderer does to every scene
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
-| [belt-cull](rendering/belt-cull) | 2 | 2026-12-24 | 2026-12-24 | [`8bf281bf0`](https://github.com/Limit-Theory-Redux/ltheory/commit/8bf281bf0) | 14 | [#1163](https://github.com/Limit-Theory-Redux/ltheory/issues/1163) |
-| [space-exposure](rendering/space-exposure) | 4 | 2026-12-24 | 2026-12-24 | [`9a83d34a9`](https://github.com/Limit-Theory-Redux/ltheory/commit/9a83d34a9) | 13 | [#1168](https://github.com/Limit-Theory-Redux/ltheory/issues/1168) |
-| [local-exposure](rendering/local-exposure) | 17 | 2026-12-23 | 2026-12-21 | ~[`30ad0a3c6`](https://github.com/Limit-Theory-Redux/ltheory/commit/30ad0a3c6) | 38 to 41 | [#1084](https://github.com/Limit-Theory-Redux/ltheory/issues/1084) |
-| [antialias-small-outlines](rendering/antialias-small-outlines) | 2 | 2026-12-22 | 2026-12-22 | ~[`29af496b3`](https://github.com/Limit-Theory-Redux/ltheory/commit/29af496b3) | 40 | [#1098](https://github.com/Limit-Theory-Redux/ltheory/issues/1098) |
-| [space-haze](rendering/space-haze) | 1 | 2026-12-22 | 2026-12-22 | ~[`4fde9aaa3`](https://github.com/Limit-Theory-Redux/ltheory/commit/4fde9aaa3) | 41 | [#1116](https://github.com/Limit-Theory-Redux/ltheory/issues/1116) |
-| [auto-exposure](rendering/auto-exposure) | 12 | 2026-12-15 | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 56 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
-| [star-shadow-maps](rendering/star-shadow-maps) | 5 | 2026-12-01 | 2026-12-01 | ~[`58b625234`](https://github.com/Limit-Theory-Redux/ltheory/commit/58b625234) | 140 | [#465](https://github.com/Limit-Theory-Redux/ltheory/issues/465) |
-| [volumetric-shadow-shafts](rendering/volumetric-shadow-shafts) | 7 | 2026-12-01 | 2026-12-01 | ~[`7659a0022`](https://github.com/Limit-Theory-Redux/ltheory/commit/7659a0022) | 147 to 158 | [#468](https://github.com/Limit-Theory-Redux/ltheory/issues/468) |
+| [belt-cull](rendering/belt-cull) | 2 | 2026-12-24 | 2026-12-24 | [`8bf281bf0`](https://github.com/Limit-Theory-Redux/ltheory/commit/8bf281bf0) | 15 | [#1163](https://github.com/Limit-Theory-Redux/ltheory/issues/1163) |
+| [space-exposure](rendering/space-exposure) | 4 | 2026-12-24 | 2026-12-24 | [`9a83d34a9`](https://github.com/Limit-Theory-Redux/ltheory/commit/9a83d34a9) | 14 | [#1168](https://github.com/Limit-Theory-Redux/ltheory/issues/1168) |
+| [local-exposure](rendering/local-exposure) | 17 | 2026-12-23 | 2026-12-21 | ~[`30ad0a3c6`](https://github.com/Limit-Theory-Redux/ltheory/commit/30ad0a3c6) | 39 to 42 | [#1084](https://github.com/Limit-Theory-Redux/ltheory/issues/1084) |
+| [antialias-small-outlines](rendering/antialias-small-outlines) | 2 | 2026-12-22 | 2026-12-22 | ~[`29af496b3`](https://github.com/Limit-Theory-Redux/ltheory/commit/29af496b3) | 41 | [#1098](https://github.com/Limit-Theory-Redux/ltheory/issues/1098) |
+| [space-haze](rendering/space-haze) | 1 | 2026-12-22 | 2026-12-22 | ~[`4fde9aaa3`](https://github.com/Limit-Theory-Redux/ltheory/commit/4fde9aaa3) | 42 | [#1116](https://github.com/Limit-Theory-Redux/ltheory/issues/1116) |
+| [auto-exposure](rendering/auto-exposure) | 12 | 2026-12-15 | 2026-12-15 | ~[`c9652f243`](https://github.com/Limit-Theory-Redux/ltheory/commit/c9652f243) | 57 | [#833](https://github.com/Limit-Theory-Redux/ltheory/issues/833) |
+| [star-shadow-maps](rendering/star-shadow-maps) | 5 | 2026-12-01 | 2026-12-01 | ~[`58b625234`](https://github.com/Limit-Theory-Redux/ltheory/commit/58b625234) | 141 | [#465](https://github.com/Limit-Theory-Redux/ltheory/issues/465) |
+| [volumetric-shadow-shafts](rendering/volumetric-shadow-shafts) | 7 | 2026-12-01 | 2026-12-01 | ~[`7659a0022`](https://github.com/Limit-Theory-Redux/ltheory/commit/7659a0022) | 148 to 159 | [#468](https://github.com/Limit-Theory-Redux/ltheory/issues/468) |
 
 ## ships-stations
 
@@ -66,11 +66,11 @@ Ships, stations, asteroids and gates
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
-| [ships](ships-stations/ships) | 3 | 2026-12-24 | 2026-12-23 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 17 to 28 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158), [#1151](https://github.com/Limit-Theory-Redux/ltheory/issues/1151) |
-| [stations](ships-stations/stations) | 27 | 2026-12-24 | 2026-12-21 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 17 to 57 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158), [#1093](https://github.com/Limit-Theory-Redux/ltheory/issues/1093), [#1086](https://github.com/Limit-Theory-Redux/ltheory/issues/1086), [#1082](https://github.com/Limit-Theory-Redux/ltheory/issues/1082) |
-| [asteroids](ships-stations/asteroids) | 5 | 2026-12-23 | 2026-12-22 | [`08bcb5c77`](https://github.com/Limit-Theory-Redux/ltheory/commit/08bcb5c77) | 33 to 56 | [#1118](https://github.com/Limit-Theory-Redux/ltheory/issues/1118) |
-| [scale-chart](ships-stations/scale-chart) | 2 | 2026-12-22 | 2026-12-20 | ~[`8160b3d3d`](https://github.com/Limit-Theory-Redux/ltheory/commit/8160b3d3d) | 58 | [#1006](https://github.com/Limit-Theory-Redux/ltheory/issues/1006), [#1005](https://github.com/Limit-Theory-Redux/ltheory/issues/1005) |
-| [big-ships](ships-stations/big-ships) | 31 | 2026-12-17 | 2026-12-16 | ~[`f1964dbec`](https://github.com/Limit-Theory-Redux/ltheory/commit/f1964dbec) | 80 to 95 | [#949](https://github.com/Limit-Theory-Redux/ltheory/issues/949), [#886](https://github.com/Limit-Theory-Redux/ltheory/issues/886), [#873](https://github.com/Limit-Theory-Redux/ltheory/issues/873), [#866](https://github.com/Limit-Theory-Redux/ltheory/issues/866), [#864](https://github.com/Limit-Theory-Redux/ltheory/issues/864), [#863](https://github.com/Limit-Theory-Redux/ltheory/issues/863), [#862](https://github.com/Limit-Theory-Redux/ltheory/issues/862), [#857](https://github.com/Limit-Theory-Redux/ltheory/issues/857), [#853](https://github.com/Limit-Theory-Redux/ltheory/issues/853) |
+| [ships](ships-stations/ships) | 3 | 2026-12-24 | 2026-12-23 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 18 to 29 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158), [#1151](https://github.com/Limit-Theory-Redux/ltheory/issues/1151) |
+| [stations](ships-stations/stations) | 27 | 2026-12-24 | 2026-12-21 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 18 to 58 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158), [#1093](https://github.com/Limit-Theory-Redux/ltheory/issues/1093), [#1086](https://github.com/Limit-Theory-Redux/ltheory/issues/1086), [#1082](https://github.com/Limit-Theory-Redux/ltheory/issues/1082) |
+| [asteroids](ships-stations/asteroids) | 5 | 2026-12-23 | 2026-12-22 | [`08bcb5c77`](https://github.com/Limit-Theory-Redux/ltheory/commit/08bcb5c77) | 34 to 57 | [#1118](https://github.com/Limit-Theory-Redux/ltheory/issues/1118) |
+| [scale-chart](ships-stations/scale-chart) | 2 | 2026-12-22 | 2026-12-20 | ~[`8160b3d3d`](https://github.com/Limit-Theory-Redux/ltheory/commit/8160b3d3d) | 59 | [#1006](https://github.com/Limit-Theory-Redux/ltheory/issues/1006), [#1005](https://github.com/Limit-Theory-Redux/ltheory/issues/1005) |
+| [big-ships](ships-stations/big-ships) | 31 | 2026-12-17 | 2026-12-16 | ~[`f1964dbec`](https://github.com/Limit-Theory-Redux/ltheory/commit/f1964dbec) | 81 to 96 | [#949](https://github.com/Limit-Theory-Redux/ltheory/issues/949), [#886](https://github.com/Limit-Theory-Redux/ltheory/issues/886), [#873](https://github.com/Limit-Theory-Redux/ltheory/issues/873), [#866](https://github.com/Limit-Theory-Redux/ltheory/issues/866), [#864](https://github.com/Limit-Theory-Redux/ltheory/issues/864), [#863](https://github.com/Limit-Theory-Redux/ltheory/issues/863), [#862](https://github.com/Limit-Theory-Redux/ltheory/issues/862), [#857](https://github.com/Limit-Theory-Redux/ltheory/issues/857), [#853](https://github.com/Limit-Theory-Redux/ltheory/issues/853) |
 
 ## interface
 
@@ -79,4 +79,5 @@ Map, menus, HUD
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
 | [map-asteroids](interface/map-asteroids) | 10 | 2026-12-24 | 2026-12-24 | [`d7ce2ca74`](https://github.com/Limit-Theory-Redux/ltheory/commit/d7ce2ca74) | 0 | [#1155](https://github.com/Limit-Theory-Redux/ltheory/issues/1155) |
+| [map-pick](interface/map-pick) | 3 | 2026-12-24 | 2026-12-24 | [`945f6b936`](https://github.com/Limit-Theory-Redux/ltheory/commit/945f6b936) | 0 | [#1075](https://github.com/Limit-Theory-Redux/ltheory/issues/1075) |
 | [fleet-commands](interface/fleet-commands) | 4 | 2026-12-17 | 2026-12-16 | ~[`facebbfad`](https://github.com/Limit-Theory-Redux/ltheory/commit/facebbfad) | 51 to 54 | [#929](https://github.com/Limit-Theory-Redux/ltheory/issues/929), [#888](https://github.com/Limit-Theory-Redux/ltheory/issues/888) |
