@@ -97,6 +97,14 @@ gives the rock a cave a base can sit in and ships can fly into, `spec.shape.carv
   (`outline`) and steps out by voronoi blocks and lumps (`rimBlocks`): ledges and small overhangs. The
   throat under it wanders too. Boulders the funnel would undercut are left out.
 
+**A cut** (`carve.cut`, asked for by a base's rules; `doc/script/asteroid-bases.md`) takes the place of the funnel and
+the
+shafts: a pit with a level floor, the tunnel's mouth in it. `AsteroidCuts` looks for the place among directions spread
+over the rock, then turns the cut on the best of them, by how high and even the ground stands round its rim; on a face
+too narrow for it, it is dug smaller. Its sizes are shares of how far the surface lies from the middle. The shader
+digs a rectangle with rounded corners, its walls broken into blocks by noise that only widens it, and going back in
+`benches`. A rock that holds no tunnel under the cut keeps the cut alone (`dent`).
+
 The density shader carves the cave **last**, after the craters, boulders and bumps, in unwarped
 coordinates, and its wall noise (`noise`, `noiseFreq`) only widens it: nothing refills it, and the
 tunnel's core line is clear by construction. A rock without a cave skips the block, and its uniforms
@@ -119,12 +127,14 @@ same recentring and scale as the vertices; `AsteroidProcMesh.caveFrame(spec, xfo
 spec and its xform): `mode`, `rerolls`, `mouth`, `axis` (outward, unit), `path` (outside the mouth
 to the chamber's centre), `radius` (the tunnel's; its walls are only wider), `rimRadius` (the mouth
 funnel's at the surface), `chamber` (`centre`,
-`radii`, `rotation`) and `shafts` (`from`, `to`, `radius`). A cached mesh gives the same frame.
+`radii`, `rotation`), `shafts` (`from`, `to`, `radius`) and `cut` (`floor`, its frame and its sizes). A cached mesh
+gives the same frame.
 
 `Tests/Gen/AsteroidCaveTest` rolls every archetype with a cave over six seeds: each generates; rays
 along the path at the 64³ LOD meet no rock; at least 80 % of rays out from a tunnel's chamber meet
 rock; the fingerprints are deterministic, a carved roll's differs from the plain one, and the plain
-one's matches its golden value. It logs how many caves fell back.
+one's matches its golden value; and of every archetype with a cut, that its floor is level and open, walls stand
+round it and the way in is clear. It logs how many caves fell back.
 
 ## Surface and albedo
 

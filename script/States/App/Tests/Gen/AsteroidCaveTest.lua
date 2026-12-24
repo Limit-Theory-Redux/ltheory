@@ -39,6 +39,10 @@ local GOLDEN = {
     metallic  = { "66304e3a", "2a2b4ca4", "0b121e8c", "466f419e", "0eef9234", "60fe8adf" },
 }
 
+-- A cut as a mining outpost's (`Rulesets.Bases.Standard`), in shares of the rock's size.
+local CUT = { long = 0.42, wide = 0.26, round = 0.4, deep = 0.22, gate = -0.15, tunnel = 0.065, benches = 1,
+    benchHigh = 0.09, benchWide = 0.04, noise = 0.02 }
+
 local function seedOf(archetypeIndex, k) return 1000 + k * 7919 + archetypeIndex * 104729 end
 
 function AsteroidCaveTest:check(ok, what, ...)
@@ -130,6 +134,42 @@ function AsteroidCaveTest:checkRock(a, kind, k, tally)
     end
 end
 
+---A rock with a cut dug for a base (`AsteroidCuts`): its floor is level and open to space, walls stand round it, and
+---the tunnel's mouth lies in its floor.
+function AsteroidCaveTest:checkCut(a, kind)
+    local seed = seedOf(a, 1)
+    local name = string.format("%s seed %d with a cut", kind, seed)
+    local ok, spec = pcall(AsteroidProcMesh.roll, seed,
+        { sizeClass = "large", archetype = kind, carve = { cut = CUT } })
+    if not self:check(ok, "%s: rolls (%s)", name, ok and "" or tostring(spec)) then return end
+    local lodMesh, stats = AsteroidProcMesh.generate(spec)
+    local cut = stats.cave and stats.cave.cut
+    if not self:check(cut ~= nil, "%s: its cave frame has the cut", name) then return end
+    local body = HullRays.of(AsteroidMeshPool.meshAt(lodMesh, RAY_LOD))
+    local up, open, level, walls, n = cut.axis, 0, 0, 0, 24
+    for i = 0, n - 1 do
+        local w = i * 2 * math.pi / n
+        local c, s = math.cos(w), math.sin(w)
+        local at, out = {}, {}
+        for k = 1, 3 do
+            at[k] = cut.floor[k] + (cut.e1[k] * c * cut.long + cut.e2[k] * s * cut.wide) * 0.6
+                + up[k] * cut.down * 0.4
+            out[k] = cut.e1[k] * c * cut.long + cut.e2[k] * s * cut.wide
+        end
+        if body:castLocalRay(v3(at), Vec3f(up[1] * 3, up[2] * 3, up[3] * 3), 1) < 0 then open = open + 1 end
+        -- The way in's hole goes on down.
+        local down = body:castLocalRay(v3(at), Vec3f(-up[1] * cut.down, -up[2] * cut.down, -up[3] * cut.down), 1)
+        if down < 0 or math.abs(down - 0.4) < 0.15 then level = level + 1 end
+        if body:castLocalRay(v3(at), Vec3f(out[1], out[2], out[3]), 1) >= 0 then walls = walls + 1 end
+    end
+    self:check(open == n and level >= n - 2, "%s: its floor is open and level (%d, %d of %d)", name, open, level, n)
+    self:check(walls >= n * 0.6, "%s: walls stand round it (%d of %d)", name, walls, n)
+    if stats.cave.mode == "tunnel" then
+        self:check(blockedSegment(body, stats.cave.path) == nil, "%s: the way in is clear", name)
+    end
+    Log.Info("GenAsteroidCaveTest: %s: %s, %d of %d walls", name, stats.cave.mode, walls, n)
+end
+
 ---A generated mesh saved to a disk cache and loaded back gives the same cave frame.
 function AsteroidCaveTest:checkCached(seed)
     local dir = string.format("%s/ltr_asteroid_cave_test_%d", os.getenv("TMPDIR") or os.getenv("TEMP") or ".", seed)
@@ -154,6 +194,7 @@ function AsteroidCaveTest:onInit()
     for a, kind in ipairs(AsteroidProcMesh.ARCHETYPES) do
         local tally = {}
         for k = 1, SEEDS do self:checkRock(a, kind, k, tally) end
+        self:checkCut(a, kind)
         Log.Info("GenAsteroidCaveTest: %-9s %d tunnels, %d dents, %d none; %d re-rolls; closed chambers >= %.2f",
             kind, tally.tunnel or 0, tally.dent or 0, tally.none or 0, tally.rerolls or 0, tally.closedMin or 1)
         for key, n in pairs(tally) do

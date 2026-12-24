@@ -8,59 +8,16 @@
 --- rock does.
 
 local AsteroidLobes = require("Core.ECS.Mesh.CelestialObjects.AsteroidLobes")
+local AsteroidCuts = require("Core.ECS.Mesh.CelestialObjects.AsteroidCuts")
 
 local range, randDir, norm = AsteroidLobes.range, AsteroidLobes.randDir, AsteroidLobes.norm
 local randQuat, rotate = AsteroidLobes.randQuat, AsteroidLobes.rotate
 local lobeLevel, underPlanes = AsteroidLobes.lobeLevel, AsteroidLobes.underPlanes
+local segDist, bodyDist = AsteroidLobes.segDist, AsteroidLobes.bodyDist
 
 local AsteroidCaves = {}
 
 local MAX_CARVE = 8
-
-local function smin(a, b, k)
-    if k <= 0 then return math.min(a, b) end
-    local h = math.max(0, math.min(1, 0.5 + 0.5 * (b - a) / k))
-    return b + (a - b) * h - k * h * (1 - h)
-end
-
---- Signed distance to an ellipsoid of semi-axes a: outside, the density shader's bound; inside, no
---- deeper than the gap to the ellipsoid shrunk to p's level (that bound alone reads the long
---- semi-axis near the centre of a thin one).
-local function sdEllipsoid(x, y, z, a)
-    local k0 = math.sqrt((x / a[1]) ^ 2 + (y / a[2]) ^ 2 + (z / a[3]) ^ 2)
-    local k1 = math.sqrt((x / (a[1] * a[1])) ^ 2 + (y / (a[2] * a[2])) ^ 2 + (z / (a[3] * a[3])) ^ 2)
-    local d = k0 * (k0 - 1) / math.max(k1, 1e-6)
-    if k0 < 1 then d = math.max(d, -(1 - k0) * math.min(a[1], a[2], a[3])) end
-    return d
-end
-
---- Distance from p to the segment a..b.
-local function segDist(x, y, z, ax, ay, az, bx, by, bz)
-    local ux, uy, uz = bx - ax, by - ay, bz - az
-    local t = ((x - ax) * ux + (y - ay) * uy + (z - az) * uz) / math.max(ux * ux + uy * uy + uz * uz, 1e-12)
-    t = math.max(0, math.min(1, t))
-    local dx, dy, dz = x - ax - ux * t, y - ay - uy * t, z - az - uz * t
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
-end
-
---- The rock's signed distance without its noise (negative inside, about): the lobes, the cut planes,
---- the archetype's caves and the crater bowls (as spheres as deep as the bowls).
-local function bodyDist(s, x, y, z)
-    local d = 1e9
-    for _, l in ipairs(s.lobes) do
-        local lx, ly, lz = rotate(l.q, x - l.c[1], y - l.c[2], z - l.c[3], true)
-        d = smin(d, sdEllipsoid(lx, ly, lz, l.a), s.lobeK)
-    end
-    for _, pl in ipairs(s.planes) do d = math.max(d, x * pl[1] + y * pl[2] + z * pl[3] - pl[4]) end
-    for _, h in ipairs(s.holes) do
-        d = math.max(d, h[4] * 1.4 - segDist(x, y, z, h[1], h[2], h[3], h[5], h[6], h[7]))
-    end
-    for i, c in ipairs(s.craterList) do
-        local dx, dy, dz = x - c[1], y - c[2], z - c[3]
-        d = math.max(d, c[4] * s.craterShape[i][1] - math.sqrt(dx * dx + dy * dy + dz * dz))
-    end
-    return d
-end
 
 --- About how far the shape's noise (warp, deformation, crags, bumps, fractures, ridges, strata,
 --- chips) moves its surface in: half the sum of how far each can, as they seldom all dig in at
@@ -168,14 +125,16 @@ local function inside(edge, x, y, z)
     return x * edge / l, y * edge / l, z * edge / l
 end
 
---- One try at the tunnel: the mouth where the rock reaches farthest along n, a straight entry
---- under it, then a polyline bent sideways to the chamber at c. Nil when the rock does not hold
---- it: a point of it past the entry lies less than `need` deep.
-local function tryTunnel(rng, s, o, nx, ny, nz, c, need, edge, rel)
-    local mx, my, mz = supportPoint(s, nx, ny, nz)
-    local out = rel + o.tunnelR * (1 + o.noise)
+--- One try at the tunnel: the mouth where the rock reaches farthest along n (or `at`, in a cut's
+--- floor `down` under the ground), a straight entry under it, then a polyline bent sideways to the
+--- chamber at c. Nil when the rock does not hold it: a point of it past the entry lies less than
+--- `need` deep.
+local function tryTunnel(rng, s, o, nx, ny, nz, c, need, edge, rel, at, down)
+    local mx, my, mz
+    if at then mx, my, mz = at[1], at[2], at[3] else mx, my, mz = supportPoint(s, nx, ny, nz) end
+    local out = rel + o.tunnelR * (1 + o.noise) + (down or 0)
     local ox, oy, oz = inside(edge, mx + nx * out, my + ny * out, mz + nz * out)
-    local entry = 2 * o.tunnelR + rel
+    local entry = 2 * o.tunnelR + (at and 0 or rel)
     local ex, ey, ez = mx - nx * entry, my - ny * entry, mz - nz * entry
     if bodyDist(s, ex, ey, ez) >= 0 then return nil end
     local vx, vy, vz = c[1] - ex, c[2] - ey, c[3] - ez
@@ -259,6 +218,32 @@ local function tryDent(rng, s, o, nx, ny, nz, edge, rel)
     }
 end
 
+--- The cut `o.cut` dug for a base (`AsteroidCuts.dig`), the cave's mouth in its floor: a tunnel from there to the
+--- chamber, or where the rock holds none the cut alone (a dent).
+local function cutWith(rng, s, o, chamber, rC, edge, rel, reach, carve)
+    local c = chamber.c
+    local cut = AsteroidCuts.dig(RNG.Create(rng:get31()), s, o.cut, c[1], c[2], c[3], reach)
+    o.tunnelR, carve.radius = cut.tunnel, cut.tunnel
+    local need = o.tunnelR * (1 + o.noise) + o.wall + rel
+    local n, f, e = cut.axis, cut.floor, cut.e1
+    local mouth = { f[1] + e[1] * cut.gate, f[2] + e[2] * cut.gate, f[3] + e[3] * cut.gate }
+    carve.cut, carve.mouth, carve.axis, carve.shafts = cut, mouth, n, {}
+    for attempt = 0, rC >= o.chamberR[1] and o.rerolls * 2 or -1 do
+        local tunnel = tryTunnel(rng, s, o, n[1], n[2], n[3], c, need, edge, rel, mouth, cut.down)
+        if tunnel then
+            carve.mode, carve.path, carve.chamber, carve.rerolls = "tunnel", tunnel.path, chamber, attempt
+            return true
+        end
+    end
+    carve.mode, carve.rerolls = "dent", o.rerolls
+    local ox, oy, oz = inside(edge, mouth[1] + n[1] * (cut.down + rel), mouth[2] + n[2] * (cut.down + rel),
+        mouth[3] + n[3] * (cut.down + rel))
+    carve.path = { { ox, oy, oz }, { mouth[1] + n[1] * o.tunnelR, mouth[2] + n[2] * o.tunnelR,
+        mouth[3] + n[3] * o.tunnelR } }
+    carve.chamber = { c = mouth, a = { cut.long, cut.wide, cut.down }, q = quatToward(n[1], n[2], n[3]) }
+    return false
+end
+
 --- Roll the shape's carved cave (`s.carve`) from `seed` with the options `o`: a tunnel, else (no
 --- path the rock holds after `o.rerolls` re-rolls) a dent, else none. `edge` is the density
 --- volume's reach in rock units.
@@ -297,6 +282,20 @@ function AsteroidCaves.roll(seed, s, o, reach, edge)
             rC * range(rng, o.chamberShape[1], o.chamberShape[2]) },
         q = randQuat(rng),
     }
+
+    if o.cut then
+        cutWith(rng, s, o, chamber, rC, edge, rel, reach, carve)
+        -- Boulders over the cut's edge are left out (they would float).
+        local cut = carve.cut
+        local over = math.sqrt(cut.long ^ 2 + cut.wide ^ 2) + cut.benches * cut.benchWide + 0.05
+        for i = #s.boulderList, 1, -1 do
+            local b, f = s.boulderList[i], cut.floor
+            if math.sqrt((b[1] - f[1]) ^ 2 + (b[2] - f[2]) ^ 2 + (b[3] - f[3]) ^ 2) < over + b[4] then
+                table.remove(s.boulderList, i)
+            end
+        end
+        return carve
+    end
 
     local dirs = {}
     local tunnel
