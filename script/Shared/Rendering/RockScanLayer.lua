@@ -7,6 +7,8 @@ local Materials = require("Shared.Registries.Materials")
 
 -- The shader's `scanSpots`.
 local MOST_SPOTS = 24
+-- The least green for its red the ore's light has: gold.
+local MOST_RED = 0.78
 -- What the layer takes over from the rock's material: where its ground and its ore are.
 local OF_THE_ROCK = { "surfA", "surfB", "surfC", "surfD", "surfE", "oreA", "oreB", "oreC", "oreD", "veinXform", "own" }
 
@@ -17,6 +19,7 @@ local layers = setmetatable({}, { __mode = "k" })
 local worn
 
 ---The colour ore of a rock glows in: its own, even in brightness whatever the ore, drawn toward the config's.
+---Never red, which tells heat: a rusty ore turns to gold.
 ---@param ore Vec4f The ore's colour (`oreA` of its material)
 ---@param stain Vec4f Its stain (`oreC`)
 ---@return number r
@@ -25,6 +28,7 @@ local worn
 local function lightOf(ore, stain)
     local cfg = Config.render.rockScan
     local r, g, b = ore.x + stain.x, ore.y + stain.y, ore.z + stain.z
+    g = math.max(g, r * MOST_RED)
     local even = 1 / math.max(0.2126 * r + 0.7152 * g + 0.0722 * b, 1e-3)
     local light, own = cfg.light, cfg.ownColour
     return cfg.brightness * (light[1] + (r * even - light[1]) * own),
@@ -33,6 +37,7 @@ local function lightOf(ore, stain)
 end
 
 ---Makes the layer of a rock ready, from its material and the places its deposit is worked from.
+---A spot's fourth value (`scanSpots.w`) is free: 0 in every spot.
 ---@param material Material An `AsteroidProc`
 ---@param spots Vec3f[] Unit directions in the rock's axes (`YieldComponent:getSpots`)
 function RockScanLayer.write(material, spots)
@@ -75,7 +80,9 @@ function RockScanLayer.show(rock)
     for i, part in ipairs(plain) do covered[i] = part end
     for _, part in ipairs(plain) do
         local layer = layers[part.material]
-        if layer then covered[#covered + 1] = { mesh = part.mesh, material = layer } end
+        -- Its mesh is read from the rock's part each time: the level of detail changes there as the ship moves, and
+        -- the layer lies on the rock only on the same triangles.
+        if layer then covered[#covered + 1] = setmetatable({ material = layer }, { __index = part }) end
     end
     if #covered == #plain then return end
     render:setMeshes(covered)
