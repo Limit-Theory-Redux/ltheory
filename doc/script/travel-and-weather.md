@@ -180,9 +180,12 @@ the ruleset `Config/Gen/Rulesets/Shared/IonStorms`), after what such gas is know
 - charge turns it round its axis and rolls it up: a disc with spiral arms, a rope of two columns wound
   round each other, or an eye with a wall round it;
 - where gas sweeps into gas it piles up in fronts, sharp on one side and trailing off on the other;
+- most of its gas lies in dense round lumps along the arms, creased where they meet;
 - its currents pinch into glowing cords that run along the arms;
-- its glow goes with the square of its density, so it needs no light from outside, and it has no
-  surface: it thins out.
+- thin gas glows with the square of its density, a dense lump with the starlight that reaches it: bright in
+  a skin on the star's side, dim behind, and it hides the lumps farther off;
+- it is not as hot everywhere: broad regions of it glow in different colours of its palette;
+- it has no surface: it thins out.
 
 `StormVolumes` bakes each storm once into a volume (`gen/storm.glsl`, spread over a few frames), which
 turns as a whole. The space fog reads it (`include/storm.glsl`): `light/fog_fill.glsl` per froxel, so the

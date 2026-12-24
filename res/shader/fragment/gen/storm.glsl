@@ -13,6 +13,8 @@
      round each other, as parallel currents are;
    - where gas sweeps into gas it piles up in a front: sharp on the side it moves to,
      trailing off behind. Fronts at five sizes, the smaller ones on the larger;
+   - most of it lies in dense lumps, round where they meet the thin gas and creased where
+     they meet each other, the smaller ones on the larger, strewn along the arms;
    - between them the logarithm of its density varies as much at every size: broad faint
      stretches, few dense places;
    - its currents pinch into cords that run along the arms: where two smooth fields cross
@@ -29,10 +31,11 @@ layout(std140) uniform Params {
     vec4 seed;     // xyz where in the noise it lies, w the thickness of a front's sharp side
     vec4 body;     // x its radius, y its height, z how far its arms trail, w its twist
     vec4 arms;     // x how many, y how much denser than between them, z how clear its middle, w its lean
-    vec4 amount;   // x gas in fronts, y between them, z in cords
+    vec4 amount;   // x gas in fronts, y between them, z in cords, w in lumps
 };
 
 const float STORM_CORE = 0.14;   // as include/storm
+const float STORM_PART = 0.30;   // as include/storm
 
 // The gas unwound: straight out along its arms.
 vec3 unwound(vec3 p) {
@@ -40,6 +43,30 @@ vec3 unwound(vec3 p) {
   float a = body.z * log(r + STORM_CORE) + body.w * p.z;
   float c = cos(a), s = sin(a);
   return vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z);
+}
+
+// The gas unwound part of the way: the arms draw its lumps out no more than a little.
+vec3 partUnwound(vec3 p) {
+  float a = STORM_PART * (body.z * log(length(p.xy) + STORM_CORE) + body.w * p.z);
+  float c = cos(a), s = sin(a);
+  return vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z);
+}
+
+// Round lumps, one about each cell of p: 1 in a lump's middle, less out to the crease between it and the next.
+float lumpAt(vec3 p) {
+  vec3 fl = floor(p), f = p - fl;
+  ivec3 c = ivec3(fl);
+  float nearest = 9.0;
+  for (int z = -1; z <= 1; z++) {
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec3 o = vec3(float(x), float(y), float(z));
+        vec3 d = o + 0.5 + 0.5 * gradientAt(c + ivec3(x, y, z)) - f;
+        nearest = min(nearest, dot(d, d));
+      }
+    }
+  }
+  return 1.0 - min(nearest * 1.15, 1.0);
 }
 
 float front(float a, float w) {
@@ -95,6 +122,14 @@ void main() {
     f *= 2.1;
     am *= 0.58;
   }
+  // The lumps
+  vec3 at3 = partUnwound(b + fold * 0.05) + seed.xyz * 3.1;
+  float round_ = 0.58 * lumpAt(at3 * 2.0) + 0.28 * lumpAt(at3 * 4.6 + bend * 0.3 + vec3(3.0, 1.0, 7.0))
+               + 0.14 * lumpAt(at3 * 10.0 + fold * 0.4 + vec3(11.0, 5.0, 2.0));
+  float lump = 0.62 * cover + 0.55 * arms.y * smoothstep(0.12, 0.45, r / body.x) * (arm - 0.45) + 0.20 * g
+             + 3.75 * (round_ - 0.60) - 0.37;
+  float lumps = smoothstep(0.0, 0.45, lump) * (0.25 + 1.3 * clamp(lump, 0.0, 1.3));
+
   // The cords, each in a faint sheath
   float cords = 0.0;
   f = 1.9;
@@ -110,6 +145,7 @@ void main() {
   }
 
   float gas = exp(cover * 1.25 + g * 1.1 - 0.35) * amount.y
-            + exp(cover + g * 0.5) * amount.x * fronts * sqrt(fronts);
+            + exp(cover + g * 0.5) * amount.x * fronts * sqrt(fronts)
+            + lumps * amount.w * (0.75 + 0.5 * min(fronts, 1.0));
   outColor = vec4(min(inside * gas, 30.0), inside * amount.z * cords * smoothstep(-1.6, 0.5, cover), 0.0, 1.0);
 }

@@ -352,10 +352,10 @@ void main() {
     for (int i = 0; i < WITHIN; i++) {
       float at = mix(inside.x, inside.y, (float(i) + offset) / float(WITHIN));
       vec3 q = V * at, u = stormLocal(k, q);
-      vec2 gas = stormBaked(k, u, at * froxel / stormPos[k].w);
+      vec2 gas = stormSoft(k, u, at * froxel / stormPos[k].w);
       if (gas.x + gas.y <= 1e-4) continue;
       vec3 sun = lightColor * (cast * bodyShadow(q));
-      stormSum += share * stormGlow(k, gas.x, gas.y, stormShade(k, u), stormFlash(k, q), V, sun);
+      stormSum += share * stormGlow(k, u, gas.x, gas.y, stormShade(k, u), stormFlash(k, q), V, sun);
       sigma += share * stormSigma(k, gas.x);
     }
   }
