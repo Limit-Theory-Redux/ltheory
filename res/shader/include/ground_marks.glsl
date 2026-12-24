@@ -11,8 +11,8 @@
    - Dry plains: a pavement of pebbles (65 to 95% cover: Wood et al. 2005).
    - Dried lakes: salt's polygons, 1 to 2 m across, their edges raised (Lasser et al. 2023), and cracked mud, 10 cm.
    - Ground frozen for good (below -4 C): polygons some 12 m across, troughs over their wedges of ice.
-   - Airless ground: craters down to a step's width, each doubling of size about as much of the ground (2%: Minton et
-     al. 2019).
+   - Airless ground: craters down to a step's width, each doubling of size about as much of the ground: 3% (the counts
+     at Apollo 15, 0.0084 r^-2 a square metre, make it 3.7%, other maria's 1.1 to 6.5: Minton et al. 2019).
    - Young lava: its crust's cooling cracks, metres apart, ropes where it wrinkled as it flowed, clinker on steeper
      ground.
    - Bare ice under wind: blue ice scoured clean of snow, darker (0.56 to snow's 0.8), rippled.
@@ -232,15 +232,15 @@ void markGround(inout PlanetGround g, GroundSite at, PlanetPoint p, vec3 n, floa
     }
   }
 
-  // Craters, from a street's width to a step's.
+  // Craters, from 160 m across to a step's width: each size at most 3.8% of the ground.
   if (at.impacts > 0.0) {
     float across = 300.0;
-    for (int i = 0; i < 6; ++i) {
-      if (footM > 0.12 * across) { across *= 0.3; continue; }
-      vec4 c = groundCrater(p, across, radiusM, foot, 0.65 * at.impacts, salt + 50u + 2u * uint(i));
+    for (int i = 0; i < 8; ++i) {
+      if (footM > 0.12 * across) { across *= 0.4; continue; }
+      vec4 c = groundCrater(p, across, radiusM, foot, at.impacts, salt + 50u + 2u * uint(i));
       slope += level * c.yzw / radiusM;
       if (across < 10.0) g.bump += level * c.x;
-      across *= 0.3;
+      across *= 0.4;
     }
   }
 
