@@ -32,7 +32,21 @@ local SettingsHudElements = require("UI.HmGui.Views.MainMenu.SettingsHudElements
 -- (the renderer reads it every frame, user.ini keeps it): the scene's size over the
 -- screen's on each axis.
 local superSampleRates = { 0.5, 0.59, 0.67, 0.77, 0.85, 1, 2, 4 }
-local superSampleNames = { "50%", "59%", "67%", "77%", "85%", "100%", "2x", "4x" }
+local superSampleLabels = { "50%", "59%", "67%", "77%", "85%", "100%", "2x", "4x" }
+
+-- The choices' names, each with the size it draws at in the window as it is now.
+local superSampleNames, namedFor = {}, nil
+local function getSuperSampleNames()
+    local win = Window:size()
+    local key = win.x .. "x" .. win.y
+    if namedFor == key then return superSampleNames end
+    namedFor = key
+    for i, rate in ipairs(superSampleRates) do
+        superSampleNames[i] = string.format("%s (%d x %d)", superSampleLabels[i],
+            math.floor(win.x * rate + 0.5), math.floor(win.y * rate + 0.5))
+    end
+    return superSampleNames
+end
 
 local function getSuperSampleStep()
     local rate = GameState.render.superSampleRate
@@ -416,7 +430,7 @@ local graphicsTab = flatten {
         "The resolution the scene is drawn at, on each side, against the screen's.\n"
             .. "Below 100% runs faster and is scaled up; text and menus stay sharp.\n"
             .. "2x and 4x smooth edges and cost frame rate. 4x fits screens up to 2048 pixels wide.",
-        selections = superSampleNames,
+        selections = getSuperSampleNames,
         getIndex = getSuperSampleStep,
         setIndex = function(step) GameState.render.superSampleRate = superSampleRates[step] end
     }),

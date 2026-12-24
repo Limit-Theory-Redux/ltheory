@@ -344,6 +344,14 @@ The view block carries what every shader needs for this lighting:
 
 Materials drawn after the composite (rings, atmospheres, effects) fog themselves from the grid (see [The space fog](#the-space-fog)). `dsBuffer1` holds the ambient occlusion until the lighting pass has read it, then the god rays; both downsampled buffers belong to bloom after that.
 
+## Render resolution
+
+`GameState.render.superSampleRate` ("Render Resolution" in the settings, kept in user.ini) is the scene's size over the window's on each axis.
+
+- **Above 1** (2 or 4) is supersampling: the scene is drawn larger and brought down before the post filters.
+- **Below 1** (down to `Config.render.general.leastRenderRate`) the scene and its post filters run at that share of the window (`RenderCoreSystem:renderSize`), and `present` scales the finished picture up with `filter/upscale`: a cubic over twelve texels, turned and stretched along the edge that runs there, held within the four nearest texels. The UI is drawn over it at the window's size, so text stays sharp.
+- A hi-res shot is drawn at its own scale of the window, whatever the rate.
+
 ## Auto exposure
 
 The scene is exposed between the scene passes and the post-processing, like a camera's sensor gain: what comes
