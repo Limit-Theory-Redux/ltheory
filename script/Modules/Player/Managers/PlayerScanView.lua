@@ -54,7 +54,10 @@ end
 ---@param ship Entity|nil
 ---@param dt number Seconds
 function PlayerScanView:update(ship, dt)
-    if self.rock and not Registry:hasEntity(self.rock) then self.rock, self.strength = nil, 0 end
+    if self.rock and not Registry:hasEntity(self.rock) then
+        self.rock, self.strength = nil, 0
+        RockScanLook.show(nil)
+    end
     local ahead = self.on and ship and PlayerMining:rockAhead(ship) or nil
     if ahead and not isScanned(ahead) then ahead = nil end
     if ahead and ahead ~= self.rock then

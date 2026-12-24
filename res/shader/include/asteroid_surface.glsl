@@ -31,7 +31,6 @@ struct AsSurface {
   vec3 albedo;
   float rough;
   float material;
-  float ore;        // how much of the ground here is ore (0..1): the seams, and the specks beside them
 };
 
 // Smooth noise around 0.5 (0..1) at `freq` over p, `octaves` of it: each fades to its mean, and is left
@@ -142,7 +141,6 @@ void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float 
   float share = max(smoothstep(0.66 - 0.3 * rich, 0.78 - 0.3 * rich, bleb), step(seam * bare, strewn));
   vec3 fill = mix(ore.d.rgb, ore.a.rgb, 0.85 * share) * (0.6 + 0.7 * grit) * dirt;
   s.albedo = mix(s.albedo, fill, 0.9 * body);
-  s.ore = body * mix(0.55, 1.0, share);
   // What is too fine to draw still turns the light every way: from afar ore is rougher, or it would look wet
   float matt = smoothstep(0.0005, 0.004, foot);
   s.rough = mix(s.rough, mix(0.6, 0.9, matt), body);
@@ -283,7 +281,6 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float awa
   s.albedo = c;
   s.rough = 1.0;
   s.material = Material_Diffuse;
-  s.ore = 0.0;
 
   // Bare metal: an M-type's steep faces, crater walls and some of its stones, rubbed clean in places
   if (surfA.w > 0.0) {
