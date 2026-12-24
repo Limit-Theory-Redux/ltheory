@@ -35,15 +35,19 @@ local function oreOf(entry)
     return name, ORES[name] or UNKNOWN
 end
 
----The belts and rings the map shows, and whether the player knows what each holds.
+---The belts and rings the map shows, and whether the player knows what each holds: a planet's ring by the
+---planet, the system's belts by its star.
 ---@param view MapView
 ---@return { entity: Entity, surveyed: boolean }[]
 local function bandsOf(view)
-    local levels, list = {}, {}
-    for _, e in ipairs(view.entries or {}) do levels[e.entity.id] = surveyed(e) end
+    local levels, list, star = {}, {}, nil
+    for _, e in ipairs(view.entries or {}) do
+        levels[e.entity.id] = surveyed(e)
+        if e.kind == "star" then star = star or e.entity end
+    end
     for _, o in ipairs(view.orbits or {}) do
         if o.kind == "belt" then
-            local body = view.bodyAbove(o.entity)
+            local body = view.bodyAbove(o.entity) or star
             list[#list + 1] = { entity = o.entity, surveyed = not body or levels[body.id] ~= false }
         end
     end

@@ -118,8 +118,10 @@ function CaptainSearchTest:watch()
     for _, ship in ipairs(self.miners) do
         local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
         local mining = ship:get(Economy.Mining)
-        if agent.state == State.FlyingToSearch then seen.flying = true end
-        if agent.state == State.Searching then seen.listening = true end
+        -- A captain takes up its work a moment after it is spawned.
+        local state = agent and agent.state
+        if state == State.FlyingToSearch then seen.flying = true end
+        if state == State.Searching then seen.listening = true end
         if mining and mining.scan then seen.scanning = true end
         if mining and (mining.lasing or mining.taken > 0) then
             seen.mined = math.max(seen.mined or 0, mining.taken)
@@ -128,7 +130,7 @@ function CaptainSearchTest:watch()
                 seen.blind = true
             end
         end
-        if (agent.earnedBy.mining or 0) > 0 then seen.sold = true end
+        if agent and (agent.earnedBy.mining or 0) > 0 then seen.sold = true end
     end
 end
 
