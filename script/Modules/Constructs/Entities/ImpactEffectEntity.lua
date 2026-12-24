@@ -37,6 +37,7 @@ local FLASH_SIZE, FLASH_MIN_ANGULAR = 1.4, 0.011
 
 -- What each kind of hit throws off (`VacuumBlast.Kind`), whether its gas and its flash shine in the weapon's
 -- own colour, and how bright its flash is of a gun's on a hull (on a shield, the shield's light shows it too).
+-- `wide`: how many times further it flies than a gun's hit's: a rock's chips keep the speed it came in with.
 local KINDS = {
     energy  = { blast = "energy", tinted = true, flash = 1 },
     kinetic = { blast = "kinetic", flash = 1 },
@@ -44,6 +45,8 @@ local KINDS = {
     ion     = { blast = "ion", tinted = true, arcs = true, flash = 1 },
     blast   = { blast = "warhead", flash = 1 },
     rock    = { blast = "rock", flash = 0.6 },
+    crumble = { blast = "crumble", flash = 0.05, wide = 4.5 },
+    shards  = { blast = "shards", flash = 0.12, wide = 4.5 },
 }
 -- The colour of a flash that isn't the weapon's own: hot metal vapour.
 local HOT = { 1, 0.78, 0.5 }
@@ -107,7 +110,7 @@ local function render(entity, blendMode)
     local kind = effect.impactKind
     spec.kind, spec.pos = VacuumBlast.Kind[kind.blast], pos
     spec.age, spec.life = effect.duration - effect.remaining, effect.duration
-    spec.size, spec.seed, spec.way = halfSize * FIRE_SIZE, effect.impactSeed, effect.impactWay
+    spec.size, spec.seed, spec.way = halfSize * FIRE_SIZE * (kind.wide or 1), effect.impactSeed, effect.impactWay
     spec.brightness, spec.color = brightness, kind.tinted and effect.impactColor or nil
     VacuumBlast.draw(blendMode, spec)
     if blendMode == BlendMode.Alpha then return end
@@ -131,7 +134,8 @@ end
 ---impact definition.
 ---@param seed integer
 ---@param config table {position, color, intensity, dim, radius, duration, kind, damage, targetId} (`dim`: the
----share of its light it gives, default 1; `kind`: "energy", "kinetic", "shield", "ion", "blast" or "rock";
+---share of its light it gives, default 1; `kind`: "energy", "kinetic", "shield", "ion", "blast", "rock", or
+---"crumble" or "shards": a rock or a wreck's piece that runs into a ship, far too slow to flash into vapour;
 ---default "energy", and a hit on an asteroid throws off rock whatever struck it; `damage` the hit's, its
 ---burst's size: a ship's gun's when nil; `targetId` the entity hit: a hit on the ship the camera follows
 ---bursts a little smaller and brighter and gives far less light, `ImpactGlare`)
@@ -168,7 +172,7 @@ return function(seed, config)
     local target = config.targetId and Entity(config.targetId)
     if target and not Registry:hasEntity(target) then target = nil end
     local kind = config.kind or "energy"
-    if target and kind ~= "shield" and target:get(Celestial.Asteroid) then kind = "rock" end
+    if target and KINDS[kind] ~= KINDS.shield and target:get(Celestial.Asteroid) then kind = "rock" end
     effect.impactKind = KINDS[kind] or KINDS.energy
     effect.impactColor = hueOf(config.color or Vec3f(1, 1, 1))
     effect.impactSeed = ((seed or 0) * 0.618034) % 1 * 100

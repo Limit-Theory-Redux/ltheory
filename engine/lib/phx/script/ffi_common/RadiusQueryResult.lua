@@ -8,7 +8,7 @@ do -- Global Symbol Table
     }
 
     local mt = {
-        __call = function(t, ...) return RadiusQueryResult_t(...) end,
+        __call = function(t, ...) return (RadiusQueryResult_t(...)) end,
     }
 
     if onDef_RadiusQueryResult then onDef_RadiusQueryResult(RadiusQueryResult, mt) end
@@ -19,7 +19,7 @@ do -- Metatype for class instances
     local t  = ffi.typeof('RadiusQueryResult')
     local mt = {
         __index = {
-            clone = function(x) return RadiusQueryResult_t(x) end,
+            clone = function(x) return (RadiusQueryResult_t(x)) end,
         },
     }
 

@@ -6,6 +6,6 @@ local libphx = require('libphx').lib
 function onDef_SDF(t, mt)
     t.FromTex3D = function(tex)
         local _instance = libphx.SDF_FromTex3D(Renderer, tex)
-        return Core.ManagedObject(_instance, libphx.SDF_Free)
+        return (Core.ManagedObject(_instance, libphx.SDF_Free))
     end
 end

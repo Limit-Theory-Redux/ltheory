@@ -61,7 +61,7 @@ function PlanetClouds.draw(core, terrain)
     PlanetClouds.blockType = PlanetClouds.blockType or shader:blockType('DrawBlock')
     local b = pass:alloc(PlanetClouds.blockType)
     ffi.copy(b.mWorld, f.m, 64)
-    ffi.copy(b.mWorldIT, terrain.itScratch, 64)
+    ffi.copy(b.mWorldIT, f.it, 64)
     b.drawScale.x = f.r
     b.drawUser[0], b.drawUser[1] = f.radiusM, terrain.relief * f.radiusM
     pass:drawFullscreen()

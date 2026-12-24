@@ -35,11 +35,11 @@ function Loader.defineType()
         Tex1D = {
             Create       = function(r, size, format)
                 local _instance = libphx.Tex1D_Create(r, size, format)
-                return Core.ManagedObject(_instance, libphx.Tex1D_Free)
+                return (Core.ManagedObject(_instance, libphx.Tex1D_Free))
             end,
             CreateDesc   = function(r, size, format, mips, usage)
                 local _instance = libphx.Tex1D_CreateDesc(r, size, format, mips, usage)
-                return Core.ManagedObject(_instance, libphx.Tex1D_Free)
+                return (Core.ManagedObject(_instance, libphx.Tex1D_Free))
             end,
         }
 
@@ -53,17 +53,17 @@ function Loader.defineType()
             __index = {
                 view         = function(self)
                     local _instance = libphx.Tex1D_View(self)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
                 clone        = function(self)
                     local _instance = libphx.Tex1D_Clone(self)
-                    return Core.ManagedObject(_instance, libphx.Tex1D_Free)
+                    return (Core.ManagedObject(_instance, libphx.Tex1D_Free))
                 end,
                 genMipmap    = libphx.Tex1D_GenMipmap,
                 getFormat    = libphx.Tex1D_GetFormat,
                 getDataBytes = function(self, r, pf, df)
                     local _instance = libphx.Tex1D_GetDataBytes(self, r, pf, df)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 getSize      = libphx.Tex1D_GetSize,
                 setDataBytes = libphx.Tex1D_SetDataBytes,

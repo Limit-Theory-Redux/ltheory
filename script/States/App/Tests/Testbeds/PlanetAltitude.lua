@@ -75,6 +75,7 @@ local PlanetDrainage          = require("Modules.CelestialObjects.PlanetDrainage
 local TreeImages              = require("Modules.CelestialObjects.TreeImages")
 local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local Climate                 = require("Modules.CelestialObjects.Climate")
+local PlanetSurfaceMaps       = require("Modules.CelestialObjects.PlanetSurfaceMaps")
 local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
 local ClimateMap              = require("Modules.CelestialObjects.ClimateMap")
 
@@ -841,10 +842,10 @@ function PlanetAltitudeTestbed:onPostRender(data)
     Application.onPostRender(self, data)
     if not self.tourDir then return end
     self.tourFrame = self.tourFrame + 1
-    -- Once the terrain has every tile it wants (and its morphs have settled), its grass made and its climate map
-    -- and the trees' pictures come, or after a while regardless.
+    -- Once the terrain has every tile it wants (and its morphs have settled), its grass made, its climate map
+    -- and the trees' pictures come and its full surface map drawn, or after a while regardless.
     local terrain = PlanetTerrainSystem:terrainOf(self.planet)
-    local settled = not PlanetClimate.busy()
+    local settled = not PlanetClimate.busy() and not select(2, PlanetSurfaceMaps.state())
         and (not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0 and terrain.stats.grass == 0))
         and (not terrain or not terrain.trees.wanted or TreeImages.ready())
     if self.tourFrame < TOUR_FRAMES or (not settled and self.tourFrame < TOUR_MAX_FRAMES) then return end

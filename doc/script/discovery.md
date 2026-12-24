@@ -72,7 +72,9 @@ discovery feels; a body's ranges also grow with its size against the system's me
 
 The HUD strip at the bottom left shows the scan's state, the counts and the survey or resolve
 progress; cards tell a first discovery, a located signal, an examined one (its log and credits) and
-a scan's result.
+a scan's result. The strip shows while a scan charges or a signal is resolved, and for the HUD's popup time after a count
+changed, the scan is ready again or another thing is being surveyed, then fades (`PanelNews`); freeing the cursor
+brings it back.
 
 ## The atlas
 

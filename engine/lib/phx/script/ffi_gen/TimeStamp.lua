@@ -34,11 +34,11 @@ function Loader.defineType()
         TimeStamp = {
             Now            = function()
                 local _instance = libphx.TimeStamp_Now()
-                return Core.ManagedObject(_instance, libphx.TimeStamp_Free)
+                return (Core.ManagedObject(_instance, libphx.TimeStamp_Free))
             end,
             GetFuture      = function(seconds)
                 local _instance = libphx.TimeStamp_GetFuture(seconds)
-                return Core.ManagedObject(_instance, libphx.TimeStamp_Free)
+                return (Core.ManagedObject(_instance, libphx.TimeStamp_Free))
             end,
         }
 
@@ -55,7 +55,7 @@ function Loader.defineType()
                 getElapsedMs   = libphx.TimeStamp_GetElapsedMs,
                 getRelative    = function(self, seconds)
                     local _instance = libphx.TimeStamp_GetRelative(self, seconds)
-                    return Core.ManagedObject(_instance, libphx.TimeStamp_Free)
+                    return (Core.ManagedObject(_instance, libphx.TimeStamp_Free))
                 end,
                 toDouble       = libphx.TimeStamp_ToDouble,
                 toSeconds      = libphx.TimeStamp_ToSeconds,
