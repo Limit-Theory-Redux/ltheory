@@ -59,9 +59,11 @@ function PlayerManager:setShip(ship, holdCapacity)
     inventory:setCapacity(holdCapacity or Config.game.player.holdCapacity)
 end
 
----Forgets the player (the game ended); the player entity is destroyed.
+---Forgets the player (the game ended); the player entity is destroyed, and its warehouses with it.
 function PlayerManager:clear()
-    if self.player and Registry:hasEntity(self.player) then Registry:destroyEntity(self.player) end
+    if self.player and Registry:hasEntity(self.player) then
+        Registry:destroyEntity(self.player, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    end
     self.player, self.ship = nil, nil
 end
 

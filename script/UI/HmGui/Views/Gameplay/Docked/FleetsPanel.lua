@@ -1,11 +1,12 @@
--- The Fleets screen's panel for the selected ship: its hull size icon, name, kind, hull and flight
--- profile, and its crew as figures; what it is doing (Resume while on a direct order); its standing
--- orders as five glyph buttons, those it lacks the equipment for marked, which ask before they are
--- given (`FleetsState.popup`); its fleet groups as ten digits; what its last jobs earned as bars; and
--- its hull, hold and project as tiles.
+-- The Fleets screen's panel for the selected ship: its hull size icon, its name, which the player can
+-- type over (`ShipName`), kind, hull and flight profile, and its crew as figures; what it is doing
+-- (Resume while on a direct order); its standing orders as five glyph buttons, those it lacks the
+-- equipment for marked, which ask before they are given (`FleetsState.popup`); its fleet groups as ten
+-- digits; what its last jobs earned as bars; and its hull, hold and project as tiles.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local FleetsLook = require("UI.HmGui.Views.Gameplay.Docked.FleetsLook")
+local ShipName = require("UI.HmGui.Views.Gameplay.Docked.ShipName")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local Items = require("Shared.Registries.Items")
@@ -22,6 +23,8 @@ local PAD = 20
 local ORDER_H = 62
 local CHART_H = 70
 local TILE_H = 92
+
+local shipName = ShipName.new({ size = 18, width = 290, height = 30 })
 
 -- A hull's name, by `Enums.ShipHulls`.
 local HULL_NAMES = {}
@@ -58,8 +61,9 @@ local function hint(text, width)
 end
 
 ---The head: hull icon, name, kind, hull and profile, and the crew.
+---@param ctx DockedContext
 ---@param row PlayerFleetRow
-local function head(row)
+local function head(ctx, row)
     local kind = ShipKinds[row.kind]
     local profile = Constructs.FlightProfile.ProfileOf(row.ship)
     Gui:beginHorizontalContainer()
@@ -69,7 +73,7 @@ local function head(row)
     FleetsLook.hullIcon(row.hull, 40, C.Ink)
     Gui:beginVerticalContainer()
     Gui:setSpacing(4)
-    Style.text(row.name, 20, C.Ink, F.Semibold)
+    shipName:draw(ctx, row.ship, row.name)
     Style.text(string.format("%s \u{00b7} %s hull \u{00b7} %s profile", kind and kind.name or row.kind,
         HULL_NAMES[row.hull] or "?", profile and profile.name or "?"), 11, C.Ink3, F.Regular)
     Gui:endContainer()
@@ -87,9 +91,8 @@ local function head(row)
 end
 
 ---What it is doing, and Resume while it is on a direct order.
----@param ctx DockedContext
 ---@param row PlayerFleetRow
-local function now(ctx, row)
+local function now(row)
     local doing = FleetsLook.doing(row)
     Gui:beginVerticalContainer()
     Gui:setPadding(PAD, 14)
@@ -110,7 +113,6 @@ local function now(ctx, row)
     Style.fill()
     if row.command and Style.button("RESUME", 100, 30, Style.Button.Selected, 11) then
         PlayerFleet:command({ row.ship }, "resume")
-        ctx.notify(string.format("%s goes back to its standing orders.", row.name))
     end
     Gui:endContainer()
     Gui:endContainer()
@@ -331,8 +333,8 @@ function FleetsPanel.draw(ctx, row, state, width)
         Style.endPanel()
         return
     end
-    head(row)
-    now(ctx, row)
+    head(ctx, row)
+    now(row)
     orders(ctx, row, state, width)
     groups(ctx, row, width)
     earnings(row, width)
