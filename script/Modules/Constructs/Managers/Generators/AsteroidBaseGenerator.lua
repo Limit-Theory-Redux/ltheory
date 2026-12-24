@@ -352,6 +352,14 @@ function AsteroidBaseGenerator:fit(base, rock)
         self:yardBerths(placer, 1)
         self:fitBerths(placer)
     end
+    -- A ship takes the first of the ports that fit it equally well: one in the shelter of the cave.
+    local cave, outside = {}, {}
+    for _, b in ipairs(base.berths) do
+        local list = b.outer and outside or cave
+        list[#list + 1] = b
+    end
+    for _, b in ipairs(outside) do cave[#cave + 1] = b end
+    base.berths = cave
     pause()
     self:clamps(placer)
     for _, b in ipairs(base.berths) do

@@ -38,8 +38,12 @@ end)
 
 -- The least a lot reaches from the wall and runs along it.
 local LEAST_DEEP, LEAST_LONG = 0.8, 2.0
--- A cut's corners tighter than this are left to the walls: a works does not bend round them.
-local TIGHT = 2.2
+-- A cut's corners tighter than this are left to the walls: a works does not bend round them. Those up to `ROUND` are
+-- still tight for one.
+local TIGHT, ROUND = 2.2, 4.0
+-- How far a works on a bend reaches at the most, of the bend's radius, and the least it does: the rock rounds a tight
+-- corner off, and a shallower one would stand in it.
+local BEND, LEAST_BENT = 0.72, 1.4
 -- How finely the room before the walls is measured.
 local STEP = 0.35
 
@@ -116,7 +120,7 @@ function CutPlan:room(s, most)
     local gate, v = self.gate, 0
     -- On a bend, a works keeps clear of its middle.
     local bent = abs(nx) > 1e-6 and abs(ny) > 1e-6
-    if bent then most = min(most, self.rc * 0.55) end
+    if bent then most = min(most, self.rc * (self.rc < ROUND and BEND or 0.55)) end
     while v < most do
         local px, py = x + nx * (v + STEP), y + ny * (v + STEP)
         if (px - gate.x) ^ 2 + py ^ 2 < gate.r ^ 2 then break end
@@ -129,6 +133,12 @@ function CutPlan:room(s, most)
     return v
 end
 
+---The least a lot at `s` reaches from the wall.
+local function least(self, s)
+    local _, _, nx, ny = self:at(s)
+    return self.rc < ROUND and abs(nx) > 1e-6 and abs(ny) > 1e-6 and LEAST_BENT or LEAST_DEEP
+end
+
 ---Lays lots along the wall from `from` to `to`.
 local function along(self, rng, rules, from, to, evaluate)
     local s = from
@@ -136,16 +146,19 @@ local function along(self, rng, rules, from, to, evaluate)
         local long, deep = evaluate(rng, rules.lotLong), evaluate(rng, rules.lotDeep)
         if to - s - long < LEAST_LONG + 0.5 then long = to - s end
         -- As long as there is room before it, as deep as the least of it.
-        local got, room = 0, deep
+        local got, room, need = 0, max(deep, least(self, s)), least(self, s)
+        deep = room
         while got < long do
-            local r = self:room(s + min(got + STEP, long), deep)
-            if r < LEAST_DEEP then break end
+            local on = s + min(got + STEP, long)
+            local r = self:room(on, deep)
+            if min(room, r) < max(need, least(self, on)) then break end
+            need = max(need, least(self, on))
             -- A step in its front begins another lot.
             if got > LEAST_LONG and r < room * 0.62 then break end
             room, got = min(room, r), got + STEP
         end
         got = min(got, long)
-        if got >= LEAST_LONG and room >= LEAST_DEEP and self:room(s, deep) >= LEAST_DEEP then
+        if got >= LEAST_LONG and room >= need and self:room(s, deep) >= need then
             self.lots[#self.lots + 1] = { s0 = s, s1 = s + got, deep = min(room, self:room(s, deep)) }
             s = s + got + evaluate(rng, rules.lotGap)
         else
