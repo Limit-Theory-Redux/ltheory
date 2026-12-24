@@ -267,6 +267,10 @@ function Application:onPreSim(data) end
 function Application:onSim(data) end
 function Application:onPostSim(data) end
 
+---Whether the world keeps the clock's speed at any frame rate just now (`paceFactor`).
+---@return boolean
+function Application:keepsClock() return false end
+
 ---The world's speed at the frame rate of the last frames (`SimPace`): 1 but at very low ones.
 ---A test app's world keeps the clock's speed (`PACED`): its run would take longer than its deadline allows for.
 ---@return number
@@ -275,6 +279,7 @@ function Application:paceFactor()
     local frameS = now - (self.pacedAt or now)
     self.pacedAt = now
     local plain = GameState.ui.lowFpsSlowdown and GameState.timeScale == 1 and not self.fixedSimStepS
+        and not self:keepsClock()
     if not plain or not PACED or self.captureMode then
         self.simPace:reset()
     elseif GameState.simHolds == 0 and frameS > 0 then

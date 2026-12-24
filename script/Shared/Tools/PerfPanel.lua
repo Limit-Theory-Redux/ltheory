@@ -23,6 +23,7 @@ local Registry          = require("Core.ECS.Registry")
 local GpuPasses         = require("Shared.Tools.GpuPasses")
 local HitchRecorder     = require("Shared.Tools.HitchRecorder")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+local SimPace           = require("Core.Util.SimPace")
 
 local Panel = {}
 Panel.__index = Panel
@@ -322,7 +323,7 @@ function Panel:drawFrames(x, y, w)
     text("fps", 13, x + Cache.Font(FONT, 26):getSize(fps).z + 6, y + 6, 30, MUTED)
     text(string.format("%.1f ms a frame", ms), 12, x, y + 4, w, MUTED, 1)
     -- The world's speed over the clock's: slower at a very low frame rate (`SimPace`) or in slow motion, 0 paused.
-    local speed = EventBus:getTimeScale()
+    local speed = SimPace.ofClock(EventBus:getTimeScale(), ms / 1000)
     text(string.format("sim %.2fx", speed), 12, x, y + 4, w, speed < 1 and WARN or MUTED, 0.5)
     y = y + 36
     text("FRAME TIME, LAST 5 SECONDS", 11, x, y, w, MUTED)

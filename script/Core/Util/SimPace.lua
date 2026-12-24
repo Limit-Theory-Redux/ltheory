@@ -19,6 +19,8 @@ local DOWN, UP = 0.5, 0.2
 local DEAD = 0.04
 -- A frame longer than this (s) is a load or a window held by the system, not a frame rate.
 local LOAD_S = 1
+-- The longest step the simulation does in a frame (s, the engine's): the rest of a longer frame is lost to the world.
+local STEP_S = 0.25
 
 ---@class SimPace
 ---@overload fun(self: SimPace): SimPace class internal
@@ -43,6 +45,15 @@ function SimPace:typical()
     for i = 1, FRAMES do sorted[i] = self.times[i] end
     table.sort(sorted)
     return sorted[FRAMES / 2]
+end
+
+---The world's speed over the clock's when it runs at `speed` with frames of `frameS`: the same down to 4 frames a
+---second, slower below, where the step is cut off.
+---@param speed number
+---@param frameS number|nil The typical frame (s), if known
+---@return number
+function SimPace.ofClock(speed, frameS)
+    return frameS and frameS > STEP_S and speed * STEP_S / frameS or speed
 end
 
 ---Takes a frame into account.

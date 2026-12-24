@@ -40,6 +40,9 @@ function SimPaceTest:onInit()
     self:check(run(SimPace(), 5, 20) == 0.5, "5 frames a second run at half speed")
     self:check(run(SimPace(), 1.5, 40) == 0.5, "never below half speed")
 
+    self:check(SimPace.ofClock(0.5, 0.2) == 0.5 and SimPace.ofClock(1, nil) == 1, "a whole step runs at its speed")
+    self:check(near(SimPace.ofClock(0.5, 0.5), 0.25), "2 frames a second at half speed run at a quarter of the clock")
+
     -- Stutters: every eighth frame at 60 a second takes 200 ms. A load: one frame of 5 s.
     local pace, least = SimPace(), 1
     for i = 1, 800 do least = math.min(least, pace:frame(i % 8 == 0 and 0.2 or 1 / 60)) end
