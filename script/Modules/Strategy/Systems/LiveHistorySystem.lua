@@ -121,6 +121,8 @@ function LiveHistorySystem:enter(game)
     end
     Log.Info("LiveHistory: linked %s (history system %d, year %d) with %d factions",
         model.systems[id].name or "?", id, math.floor(model.year), self:linkedCount())
+    model:process("strategy").live = id
+    require("Modules.Factions.Systems.OfficerSystem"):onLinked()
 end
 
 ---@return integer
@@ -133,7 +135,12 @@ end
 ---Writes the live system's last facts into the history and lets it go (a jump out): it is the model's
 ---alone from then on.
 function LiveHistorySystem:leave()
-    if self.system and self:model() and not self:yearUnderWay() then self:tick(0) end
+    local model = self:model()
+    if self.system and model then
+        require("Modules.Factions.Systems.OfficerSystem"):onLeaving()
+        if not self:yearUnderWay() then self:tick(0) end
+        model:process("strategy").live = nil
+    end
     self.system = nil
     self.state.market = nil
     self.factionOf, self.liveOf, self.lastHit = {}, {}, {}

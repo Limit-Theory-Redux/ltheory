@@ -65,8 +65,9 @@ Events are data (`Shared/Definitions/LifeEventDefs.lua`): each moves a person's 
 opinion of the event's subject, and the ones that count are remembered.
 `PeopleManager:experience` reports one; `CrewSystem` reports what the world does to them:
 
-- a ship destroyed: its crew survive, lose it (`ShipLost`, toward their employer) and are free for a
-  new post with the same employer;
+- a ship or station destroyed: each of its people may die (`Config.game.people.deathChance`); the others lose it
+  (`ShipLost`, toward their employer) and are free for a new post with the same employer, which picks the best for
+  it ([careers.md](careers.md));
 - a hit on a ship: everyone aboard is `Attacked`, toward the attacker's faction (or the attacker);
 - a vacant command: the highest rank aboard takes it.
 

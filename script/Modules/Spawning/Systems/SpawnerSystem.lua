@@ -761,6 +761,14 @@ function SpawnerSystem:constructHull(kind, config, seed, name, team)
     return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil
 end
 
+---Notes a person as one of the scene's: they are saved with it and go with it.
+---@param person Entity
+function SpawnerSystem:keepPerson(person)
+    if self.known[person.id] then return end
+    self.known[person.id] = true
+    self.people[#self.people + 1] = person
+end
+
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
 ---after the next physics step: its commander then chooses its jobs by what it carries. With an
 ---`owner` (a faction's leader) the crew are the owner's employees, people it has on its books but on
@@ -788,18 +796,16 @@ function SpawnerSystem:spawnAgent(spec)
     if owner then
         PeopleManager:man(ship, {
             roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
-            hire = function() return PeopleManager:unassigned(owner)[1] end,
+            hire = function(role)
+                return PeopleManager:pickFor(owner, role,
+                    require("Modules.Factions.Systems.OfficerSystem"):characterOf(owner))
+            end,
         })
     else
         -- An independent: the captain owns the ship and pays the others.
         owner = PeopleManager:manIndependent(ship, { roles = kind.crew, rng = self.rng, credits = spec.credits or kind.credits })
     end
-    for _, member in ipairs(PeopleManager:membersOf(ship)) do
-        if not self.known[member.person.id] then
-            self.known[member.person.id] = true
-            self.people[#self.people + 1] = member.person
-        end
-    end
+    for _, member in ipairs(PeopleManager:membersOf(ship)) do self:keepPerson(member.person) end
     ship:add(Economy.Ownership(owner.id))
     FactionManager:enlist(ship)
     -- Enlisting makes it a target of its team; its kind says how large a one.
@@ -1354,6 +1360,13 @@ function SpawnerSystem:hasShipyard()
     return false
 end
 
+---The share of what a faction earns that goes to its guards, as its governor here sees it.
+---@param leader Entity
+---@return number
+function SpawnerSystem:defenseShareOf(leader)
+    return self.defenseShare * require("Modules.Factions.Systems.OfficerSystem"):guardFactor(leader)
+end
+
 ---How many fighters a faction keeps: what its defense budget pays for (`defenseShare` of what its
 ---leader's account earns an hour over the upkeep of one), and at least one for every
 ---`unarmedPerFighter` of its unarmed ships; at most `maxFleetPerKind`.
@@ -1361,7 +1374,7 @@ end
 ---@param unarmed integer|nil Its unarmed ships
 ---@return integer
 function SpawnerSystem:defenseFleetOf(leader, unarmed)
-    local budget = AccountManager:earningRate(leader) * 3600 * self.defenseShare
+    local budget = AccountManager:earningRate(leader) * 3600 * self:defenseShareOf(leader)
     local paid = math.floor(budget / self.fighterUpkeepPerHour)
     local escorts = math.ceil((unarmed or 0) / self.unarmedPerFighter)
     return math.min(self.maxFleetPerKind, math.max(paid, escorts))
@@ -1494,7 +1507,7 @@ function SpawnerSystem:upkeepFleets()
             for kind, count in pairs(fleet) do
                 if not (ShipKinds[kind] or {}).armed then unarmed = unarmed + count end
             end
-            local budget = AccountManager:earningRate(entry.leader) * 3600 * self.defenseShare / self.fighterUpkeepPerHour
+            local budget = AccountManager:earningRate(entry.leader) * 3600 * self:defenseShareOf(entry.leader) / self.fighterUpkeepPerHour
             -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
             if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
             local fighters = self:keepBattleGroup(entry.leader, entry.stations, self:defenseFleetOf(entry.leader, unarmed), budget)

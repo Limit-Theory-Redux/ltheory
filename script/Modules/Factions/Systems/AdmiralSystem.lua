@@ -15,6 +15,7 @@ local EntityPosition = require("Shared.Helpers.EntityPosition")
 local SimClock = require("Shared.Helpers.SimClock")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local AdmiralPlan = require("Shared.Strategy.AdmiralPlan")
+local Careers = require("Shared.History.Careers")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 
@@ -26,8 +27,9 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 ---orders a player gives (`FleetOrders`): assault, guard, hold, jump. They call ships from next door through
 ---`WarFrontSystem`.
 ---
----Whoever has fought best leads (`choose`): experience of war (`CareerComponent`) comes from kills, so a fighter
----pilot can rise to admiral. An admiral who loses their ship loses the fleet to the next captain, and lives on.
+---The officer the history has for the system leads, or whoever has fought best (`choose`): experience of war (`CareerComponent`) comes from kills, so a fighter
+---pilot can rise to admiral. An admiral who loses their ship loses the fleet to the next captain, if not
+---their life.
 ---
 ---Cost: an admiral decides every `thinkS`, as a task spread over frames, one at a time; orders go out a wing a
 ---frame.
@@ -52,6 +54,7 @@ end)
 ---@field at { x: number, y: number, z: number }|nil Where their target was when they were given
 ---@field seen table<integer, SeenEnemy> Enemy ships they know of, by id
 ---@field thinkAt number
+---@field relieved table<integer, boolean>|nil Who had the command and lost it, by person id
 
 ---@class SeenEnemy: Combatant
 ---@field at number When it was seen last
@@ -141,21 +144,55 @@ local function muster(command)
     command.order = kept
 end
 
----The captain to lead the fleet: the one with the most experience of war, of equals the one with the largest
----ship.
+---The captain to lead the fleet. One that comes in is led by the officer the history gave the system to, on its
+---largest ship. Later the best of its captains takes over (`Careers.pick`), of equals the one with the largest
+---ship; one who was relieved only when there is no other.
 ---@param command FleetCommand
 ---@return Entity|nil
 function AdmiralSystem:choose(command)
-    local chosen, most, largest = nil, -1, -1
+    local captains, worth = {}, {}
     for _, id in ipairs(command.order) do
         local captain = PeopleManager:commanderOf(Registry:alive(id))
-        local career = captain and captain:get(People.Career)
-        local war, worth = career and career:getExperience("war") or 0, command.admiral.ships[id]
-        if captain and (war > most or (war == most and worth > largest)) then
-            chosen, most, largest = captain, war, worth
+        if captain then
+            captains[#captains + 1] = captain
+            worth[captain.id] = command.admiral.ships[id] or 0
         end
     end
-    return chosen
+    table.sort(captains, function(a, b)
+        if worth[a.id] ~= worth[b.id] then return worth[a.id] > worth[b.id] end
+        return a.id < b.id
+    end)
+    local OfficerSystem = require("Modules.Factions.Systems.OfficerSystem")
+    if not command.admiral.plan and captains[1] and not captains[1]:get(People.Career).figureId then
+        local officer = OfficerSystem:awaited(command.leader)
+        if officer then
+            OfficerSystem:cast(captains[1], officer)
+            return captains[1]
+        end
+    end
+    local relieved = command.relieved or {}
+    return Careers.pick(captains, "Admiral", OfficerSystem:characterOf(command.leader), function(captain)
+        return not relieved[captain.id] and captain:get(People.Career):getRecord() or nil
+    end) or captains[1]
+end
+
+---Takes the command from who leads a faction's fleet here: they stay the captain of their ship. Not when there is
+---no other captain to take it.
+---@param entry SpawnedFaction
+---@return boolean relieved
+function AdmiralSystem:relieve(entry)
+    local command = self:commandOf(entry.leader.id)
+    local person = command and Registry:alive(command.person)
+    if not person or #command.order < 2 then return false end
+    command.relieved = command.relieved or {}
+    command.relieved[person.id] = true
+    if person:get(Factions.Admiral) then person:remove(Factions.Admiral) end
+    PeopleManager:promote(person, "Captain")
+    command.person = nil
+    Log.Info("[Admiral] %s is relieved of the fleet of %s", person:get(People.Person):getFullName(),
+        tostring(FactionManager:factionOf(command.leader)))
+    self:keepLed(command)
+    return true
 end
 
 ---Sees to it that a captain of the fleet leads it.
@@ -177,13 +214,18 @@ function AdmiralSystem:keepLed(command)
         tostring(FactionManager:factionOf(command.leader)), #command.order)
 end
 
----A captain whose ship destroyed another has that much more experience of war.
+---The crew of a ship that destroyed another has that much more experience of war, its captain the most.
 ---@param e table
 function AdmiralSystem:onShipLost(e)
     local record = e.record or {}
-    local captain = record.killer and Registry:hasEntity(record.killer) and PeopleManager:commanderOf(record.killer)
-    local career = captain and captain:get(People.Career)
-    if career then career:addExperience("war", HullClasses:weightOf(record.kind)) end
+    local ship = record.killer and Registry:alive(record.killer.id)
+    local captain = ship and PeopleManager:commanderOf(ship)
+    if not captain then return end
+    local worth = HullClasses:weightOf(record.kind)
+    for _, member in ipairs(PeopleManager:membersOf(ship)) do
+        local career = member.person:get(People.Career)
+        career:addExperience("war", member.person.id == captain.id and worth or worth * self.config.crewLearns)
+    end
 end
 
 -- What they know -----------------------------------------------------------------------------------
@@ -418,6 +460,10 @@ function AdmiralSystem:think(command)
     if not s or not Registry:alive(person) or command.person ~= person then return end
     s.help, s.home = WarFrontSystem:helpFor(entry) ~= nil, WarFrontSystem:homeOf(entry) ~= nil
     s.boldness, s.plan, s.targetId = boldnessOf(person), admiral.plan, admiral.targetId
+    local live = require("Modules.Strategy.Systems.LiveHistorySystem")
+    local model, id = live:model(), live:historyFaction(command.leader)
+    local goal = model and live.system and id > 0 and model:process("strategy").goalIn(model.factions[id], live.system)
+    s.goal = goal and goal.kind or nil
     s.heldS = admiral.plan == "hold" and math.max(0, now - admiral.since) or 0
     local decision = AdmiralPlan.decide(s, self.config)
     command.decision = decision
