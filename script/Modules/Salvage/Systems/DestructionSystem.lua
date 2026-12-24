@@ -554,6 +554,7 @@ function DestructionSystem:clear()
     self.dying, self.fields = {}, {}
     DebrisFieldSystem:clear()
     HullDamageSystem:clear()
+    FireSystem:clear()
 end
 
 return DestructionSystem()

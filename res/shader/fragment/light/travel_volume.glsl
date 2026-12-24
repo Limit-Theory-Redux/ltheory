@@ -288,9 +288,6 @@ vec2 volumeSpan(int k, vec3 V, float dist, out vec4 cyl, out float rad) {
 }
 
 
-// The ceiling the gas's brightest channel eases towards.
-const float GAS_PEAK = 0.7;
-
 // Volume k's gas at `p` (eye-relative): its extinction (per world unit; -1 outside its shape, where
 // a step may be longer) and the light it gives (`col`, times its strength).
 // A drive trail's gas at `p` (eye-relative): the faint gas a ship left along the line it flew
@@ -475,8 +472,5 @@ void main() {
       t += empty ? dt * march.y : dt;
     }
   }
-  // Its brightest channel eases towards a ceiling, the others with it: the gas keeps its colours where it
-  // is thickest, and stays below a sunlit planet beside it.
-  light *= 1.0 / (1.0 + max(light.r, max(light.g, light.b)) / GAS_PEAK);
   outColor = vec4(light, T);
 }
