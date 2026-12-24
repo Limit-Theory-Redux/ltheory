@@ -851,6 +851,9 @@ void main() {
     float muStar = dot(n0, Lp);
     vec3 eyeP = vec3(0.0);   // the eye in the planet's frame (radii)
     Weather weather = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    bool streaked = style > 0.5 && style < 1.5;  // a giant's clouds
+    Cyclones storms = Cyclones(n0, 0.0, 0.0, 1.0);
+    if (!streaked && (cloudAmount > 0.0 || (terrainMesh && air > 0.0))) storms = cyclones(turned(n0, weatherTurn.xy));
     if (terrainMesh && air > 0.0) {
         eyeP = toLocal * (eye - origin);
         eyeP *= length(eye - origin) / rPlanet / max(length(eyeP), 1e-30);
@@ -861,13 +864,12 @@ void main() {
         // Past the way the clouds are marched, seen from over them, they are painted as from afar.
         cloudsNear *= 1.0 - smoothstep(0.55, 1.0, length(pos - eye) / rPlanet * terrainRadiusM / kCloudFarM)
                           * smoothstep(3000.0, 6000.0, eyeAltM);
-        if (airNear > 0.0) weather = weatherAt(n0, groundM, muStar);
+        if (airNear > 0.0) weather = weatherAt(n0, cloudPlace(storms, 0.0, weatherTurn), groundM, muStar);
     }
     if (cloudAmount > 0.0) {
-        bool streaked = style > 0.5 && style < 1.5;  // a giant's
         float seen = max(length(fwidth(n0)), 1e-7);
         CloudPlace at = CloudPlace(n0, 0.0, 1.0, 0.0);
-        if (!streaked) at = cloudPlace(n0, seen);
+        if (!streaked) at = cloudPlace(storms, seen, weatherTurn);
         if (cloudsNear < 1.0) {
             CloudPaint over = streaked ? giantClouds(n0, cloudAmount, seen) : cloudPaint(at, cloudAmount, seen);
             // The clouds some way toward the star: they shade the ground here, and these clouds where they stand
