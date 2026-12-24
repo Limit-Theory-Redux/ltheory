@@ -251,6 +251,8 @@ float hullGas(int k, vec3 q, vec2 from, vec3 p, Place g, vec4 cyl, float rad, ou
   }
   float hue;
   float dense = smoke(c, row, seed, 0.6 * dissolve, hue);
+  // Its billows stand out: bright where it is thick, near nothing in the gaps.
+  dense *= 0.3 + 1.3 * smoothstep(0.12, 0.8, dense);
   float amount = all * mix(dense, 0.6, 0.45 * struck) * 0.55 * (1.0 + 1.5 * struck) + haze * dense * 0.24;
   float heat = mix(0.56 + 0.28 * exp(-g.down * 3.5), 0.95, struck) * (1.0 - 0.62 * dissolve) - 0.05 * row;
   col = driveGas(clamp(heat, 0.0, 1.0), driveKind(volumeShape[k].z, hue)) * volumeLook[k].x;

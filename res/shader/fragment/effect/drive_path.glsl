@@ -7,8 +7,8 @@
 /* -- A drive's trail -----------------------------------------------------------------
    The gas a ship leaves along the way it flew under its travel drive (DriveTraceSystem),
    added to the picture on the quad of vertex/billboard/drive_path.glsl, one straight
-   stretch of the trail each: a soft mist drawn out into fibres, and in it, while it is
-   fresh, a handful of brighter threads winding slowly round each other. Nothing holds
+   stretch of the trail each: billowing smoke, a few times as long as wide, and in it, while
+   it is fresh, a handful of broad, soft strands winding slowly round each other. Nothing holds
    it in empty space: every part flies straight out from the trail at the speed it was
    given, so the whole pattern widens in proportion to its age, thins, breaks up and
    cools through the colours of `driveGas`.
@@ -49,7 +49,7 @@
 // noise cell along the trail, so a float holds a place on a trail of any length.
 #define PERIOD 5040.0
 // Its threads, and how far they and the haze round them lie from its axis, fresh (radii).
-#define THREADS 8
+#define THREADS 5
 #define THREAD_OUT 1.0
 #define HAZE 1.35
 #define HAZE_SAMPLES 3
@@ -143,7 +143,7 @@ void main() {
   for (int i = 0; i < THREADS; i++) {
     float fi = float(i);
     float own = fract(fi * 0.618034 + float(pathSeed) * 0.291);
-    float w = mix(0.07, 0.24, own * own) * wide * (1.0 + 2.0 * age);
+    float w = mix(0.22, 0.55, own) * wide * (1.0 + 2.0 * age);
     // It winds about a line along the trail: a ray that passes that line too far off never meets its glow.
     vec2 line = threadAt(fi, 0.0, vec3(0.0)).xy * wide;
     float clear = abs(D.x * (O.y - line.y) - D.y * (O.x - line.x)) / max(sine, 1e-3);
@@ -175,29 +175,34 @@ void main() {
     float bright = (0.25 + 0.75 * own) * mix(world, 0.6, stream) * flow;
     float gathered = 0.5 * (erf1((t1 - t) * pace / shownW) - erf1((t0 - t) * pace / shownW));
     float a = bright * gathered * min(1.0 / pace, 3.0) * w / shownW;
-    // A thin bright line in a soft glow of its own.
-    light += driveGas(heat, driveKind(kind, own)) * (a * (0.55 * exp(-d2) + 0.13 * exp(-d2 * 0.05)));
+    // Soft all through, brightest along its middle.
+    light += driveGas(heat, driveKind(kind, own)) * (a * (0.20 * exp(-d2) + 0.10 * exp(-d2 * 0.25)));
     hot += pow2(a * exp(-d2 * 1.5));
   }
 
-  // The haze: drawn out into fibres that widen with it, their detail given up where it is too fine to see.
+  // The smoke: billows that widen with it, each size curled by the one above it, their detail given up where
+  // it is too fine to see.
   ivec3 base = ivec3(int(drawUser[2].x), pathSeed, 0);
-  float k1 = shown(24.0, blur) * shown(0.7, pixel / wide), k2 = shown(8.0, blur) * shown(0.25, pixel / wide);
+  float k1 = shown(9.0, blur) * shown(0.7, pixel / wide), k2 = shown(4.0, blur) * shown(0.35, pixel / wide);
+  float k3 = shown(1.5, blur) * shown(0.15, pixel / wide);
   float torn = 0.0, hue = 0.0;
   for (int i = 0; i < HAZE_SAMPLES; i++) {
     // One sample in each third of the light its round profile gives.
     float t = clamp(tc + (float(i) - 1.0) * 0.62 * haze / max(sine, 0.04), t0, t1);
     vec3 at = O + D * t;
     vec2 q = at.xy / wide;
-    float z = drawUser[2].y + at.z, fibres = 0.5;
-    if (k1 > 0.0) fibres += 0.6 * k1 * (smoothValueNoise3(base * int(PERIOD / 24.0), vec3(z / 24.0, q * 1.5), 0x5a17u) - 0.5);
-    if (k2 > 0.0) fibres += 0.4 * k2 * (smoothValueNoise3(base * int(PERIOD / 8.0), vec3(z / 8.0, q * 4.6), 0x2e91u) - 0.5);
+    float z = drawUser[2].y + at.z, billow = 0.5;
+    float a1 = 0.0, a2 = 0.0;
+    if (k1 > 0.0) a1 = k1 * (smoothValueNoise3(base * int(PERIOD / 9.0), vec3(z / 9.0, q * 0.9), 0x5a17u) - 0.5);
+    if (k2 > 0.0) a2 = k2 * (smoothValueNoise3(base * int(PERIOD / 4.0), vec3(z / 4.0 + a1, q * 1.9 + a1 * 1.4), 0x2e91u) - 0.5);
+    billow += 0.62 * a1 + 0.42 * a2;
+    if (k3 > 0.0) billow += 0.2 * k3 * (smoothValueNoise3(base * int(PERIOD / 1.5), vec3(z / 1.5 + a2, q * 3.4 + a2), 0x61d3u) - 0.5);
     // Its colours drift from one to another along it and across.
     hue += k1 > 0.0 ? mix(0.5, smoothValueNoise3(base * int(PERIOD / 40.0), vec3(z / 40.0, q * 0.7), 0x7c3bu), k1) : 0.5;
-    torn += smoothstep(0.36 + 0.14 * age, 0.72, fibres);
+    torn += smoothstep(0.24 + 0.1 * age, 0.86, billow);
   }
   torn /= float(HAZE_SAMPLES);
-  float mist = veil * mix(0.12 + 1.6 * torn, 0.65, stream);
+  float mist = veil * mix(0.16 + 2.4 * torn * torn, 0.65, stream);
 
   // The dust it runs through takes up its light.
   float dust = share < 0.5 ? mix(drawUser[5].x, drawUser[5].y, share * 2.0)

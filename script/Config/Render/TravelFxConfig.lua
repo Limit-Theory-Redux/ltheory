@@ -72,7 +72,7 @@ Config.render.travelFx = {
             -- `sizeSmall` and below a wedge with a long, thin, fast wake, at `sizeLarge` and above a
             -- blunt bubble with heavy billows and a wider, slower wake
             -- How thick the gas is (x its shape's density): less is fainter and more see-through
-            density    = 0.7,
+            density    = 1.1,
             -- How bright the gas of the ship the eye is in is, seen from its cockpit (0: none)
             cockpit    = 1.0,
             sizeSmall  = metres(50),

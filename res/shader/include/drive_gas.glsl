@@ -22,13 +22,13 @@
 ----------------------------------------------------------------------------- */
 
 vec3 driveGas(float heat, float kind) {
-  vec3 ions = kind < 0.5 ? mix(vec3(0.22, 0.36, 0.92), vec3(0.38, 0.32, 0.86), kind * 2.0)
-                         : mix(vec3(0.38, 0.32, 0.86), vec3(0.34, 0.54, 0.66), kind * 2.0 - 1.0);
+  vec3 ions = kind < 0.5 ? mix(vec3(0.13, 0.36, 1.10), vec3(0.34, 0.27, 1.05), kind * 2.0)
+                         : mix(vec3(0.34, 0.27, 1.05), vec3(0.16, 0.56, 0.80), kind * 2.0 - 1.0);
   vec3 cooling = kind < 0.5 ? mix(vec3(0.95, 0.20, 0.52), vec3(0.80, 0.20, 0.85), kind * 2.0)
                             : mix(vec3(0.80, 0.20, 0.85), vec3(0.16, 0.62, 0.60), kind * 2.0 - 1.0);
   vec3 c = mix(vec3(0.42, 0.07, 0.08), cooling, smoothstep(0.0, 0.3, heat));
   c = mix(c, ions, smoothstep(0.22, 0.6, heat));
-  return mix(c, vec3(0.58, 0.84, 1.18), smoothstep(0.62, 1.0, heat));
+  return mix(c, vec3(0.50, 0.86, 1.35), smoothstep(0.62, 1.0, heat));
 }
 
 float driveKind(float own, float hue) {

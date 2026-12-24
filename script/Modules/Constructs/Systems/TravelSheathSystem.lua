@@ -215,7 +215,8 @@ end
 local EYE_IN_SHIP = 1.3
 
 ---Hands the sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`; the ship the eye is in:
----`RenderCoreSystem.travelOwn`, its gas is drawn as seen from inside): the ships largest on screen first, up to the quality's `maxVolumes`, none smaller than its `minPixels`
+---`RenderCoreSystem.travelOwn`, its gas is drawn as seen from inside): the ships largest on screen first,
+---up to the quality's `maxVolumes`, none smaller than its `minPixels`
 ---(too small to see), each with as many steps as its size on screen needs.
 function TravelSheathSystem:fillVolumes()
     local volumes = RenderCoreSystem.travelVolumes

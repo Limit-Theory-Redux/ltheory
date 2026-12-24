@@ -126,7 +126,7 @@ meshes such as a planet's rings, which would otherwise paint over them), added t
 quad each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`). Near the eye and far
 off a trail is one and the same effect:
 
-- it is a soft mist drawn out into fibres, with a handful of brighter threads winding round each other
+- it is billowing smoke, with a handful of broad, soft threads winding round each other
   in it while it is fresh. Nothing stirs it or holds it: every part flies straight out from the path,
   so the whole pattern widens in proportion to its age, thins, breaks up and cools, from white-blue
   through the colours of its kind to a deep red, and goes out;
