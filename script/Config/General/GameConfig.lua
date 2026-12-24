@@ -120,6 +120,24 @@ Config.game = {
         mining             = { gimbalDeg = 20, coneScale = 2.5 },
     },
 
+    -- The radio calls of ships and stations near the player (Modules/Comms/Systems/RadioSystem.lua).
+    radio = {
+        perMinute        = 12, -- calls a minute at most, `burst` of them one after the other
+        burst            = 3,
+        senderS          = 45, -- s until a ship speaks again, unless it has something more urgent to say
+        stationPerMinute = 4,  -- calls a minute between a station and the ships that dock there
+        -- How far each channel is heard, m; a distress call carries this share of the system's reach.
+        rangeM           = { traffic = 50e3, open = 25e3 },
+        distressReach    = 0.4,
+        fightQuietS      = 10, -- s without traffic calls after a call from a fight or a hit on the player
+        hitLookS         = 5,  -- s until another hit on the same ship is looked at
+        maxQueue         = 16,
+        staleS           = 5,  -- s a call waits for its turn at most
+        tickS            = 0.5,
+        noRepeat         = 8,  -- calls until the same words are used again
+        keep             = 40, -- calls kept
+    },
+
     -- Physics tuning for ship-scale contacts, set by apps with ship flight.
     physics = (function()
         local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
