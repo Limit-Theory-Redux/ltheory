@@ -1,5 +1,6 @@
 return {
     Threat = require("Modules.Factions.Systems.ThreatSystem"),
+    Battle = require("Modules.Factions.Systems.BattleSystem"),
     CombatAgent = require("Modules.Factions.Systems.CombatAgentSystem"),
     CombatTactics = require("Modules.Factions.Systems.CombatTacticsSystem"),
     Faction = require("Modules.Factions.Systems.FactionSystem"),

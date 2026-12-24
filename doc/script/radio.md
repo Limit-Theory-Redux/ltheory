@@ -21,6 +21,7 @@ comes from a real event and from the ship or station it happened to; nothing is 
 | `attacked` | the first hit on any other ship, or on a station | distress | 3 |
 | `raided` | a raider closes in on the ship (`RaidBegun`) | distress | 3 |
 | `robbed`, `saved` | the raid's end (`RaidEnded`): the cargo is gone, or thanks to whoever drove the raider off | distress | 4 |
+| `battle` | the first report of a battle (`BattleReports`, [battles.md](battles.md)) | distress | 2 |
 | `threat` | a hostile captain hits the player's ship | open | 3 |
 
 The player's own ship doesn't speak. A station answers its request all the same.

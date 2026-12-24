@@ -118,6 +118,23 @@ return {
             },
         },
     },
+    -- A battle: someone who sees it tells of it.
+    battle = {
+        channel = "distress", priority = 2,
+        parts = {
+            {
+                "Fleets are fighting near us!", "There's a battle going on out here!",
+                { "Reporting a fleet engagement.", manner = "formal" },
+                { "They're tearing each other apart out here!", manner = "nervous" },
+                { "Now that's a fight!", manner = "brash" },
+            },
+            {
+                "Stay clear if you can.", "Sending our position.",
+                { "All traffic, keep your distance.", manner = "formal" },
+                { "Anyone who wants in, now's the time.", manner = "brash" },
+            },
+        },
+    },
     -- A raid: a raider closes in, and how it ended for the ship. The end is more urgent than the call, so
     -- the same ship may tell both.
     raided = {

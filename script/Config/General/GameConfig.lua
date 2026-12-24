@@ -120,6 +120,29 @@ Config.game = {
         mining             = { gimbalDeg = 20, coneScale = 2.5 },
     },
 
+    -- Battles (Modules/Factions/Systems/BattleSystem.lua) and what the player hears of them
+    -- (Modules/Player/Managers/BattleReports.lua).
+    battles = {
+        tickS       = 2,
+        lookPerFrame = 60, -- ships looked at a frame, so that a system full of them causes no hitch
+        minShips    = 10, -- armed ships in a fight that make it a battle, `minSide` of them on each side
+        minSide     = 3,
+        engageM     = 50e3, -- m: ships within this of the enemy they are after are in the fight
+        joinM       = 40e3, -- m: fights of the same factions this near each other are one
+        hitS        = 20,   -- s a hit counts as fighting
+        calmS       = 60,   -- s without a fight until a battle is over
+        trendS      = 60,   -- s the balance's change is taken over
+        -- The share of the shots at a target of each size that hit (as `DormantShipSystem.hitBySize`).
+        hitBySize   = { small = 0.6, medium = 1, large = 1 },
+        -- What the player is told: a witness reports again after `reportS`; a report is forgotten after
+        -- `forgetS`; a guess is off by up to `guess` of the strength either way.
+        reportS     = 30,
+        forgetS     = 900,
+        guess       = 0.25,
+        witnessM    = 100e3, -- m: ships and stations this near a battle see it
+        seenShare   = 0.5,   -- of the strength the player's sensor has to make out for a picture of its own
+    },
+
     -- The radio calls of ships and stations near the player (Modules/Comms/Systems/RadioSystem.lua).
     radio = {
         perMinute        = 12, -- calls a minute at most, `burst` of them one after the other
