@@ -311,7 +311,8 @@ rocks nearest them (`Prospecting.startFactions`); the player starts with none. A
 
 They differ in who aims: a laser fired by hand (`beginManual`, the player's) is a run that flies nothing
 and claims nothing. It fires along the ship's nose, follows whatever mineable rock it is on (`oreHit`),
-and ends when the hold is full or it is finished.
+and ends when the hold is full or it is finished. A captain circles the rock and meets its veins mostly from
+the side, so it takes less than a pilot who hangs still over one does.
 
 What a captain's run takes on average (`expectedRate`) is the laser's best (`sustainedRate`: its rate
 less the refills) times the share of it that flown runs have taken so far (`observedShare`). The planner

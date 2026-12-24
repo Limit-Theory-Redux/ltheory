@@ -1,8 +1,9 @@
 -- The mining laser's one rule (`MiningSystem`): captains and the player work it by the same numbers. In the
 -- Mining testbed's ore field, for the same time:
 --   - a laser fired by hand, held on a vein, takes what its model's stats say (`sustainedRate`);
---   - a captain's run with the same laser takes ore by the same rule, and near as much: less only by its
---     glide to the rock and the time its spots face away, never more;
+--   - a captain's run with the same laser takes ore by the same rule, and less, about as much as a planner
+--     reckons with before it has seen a run (`expectedShare`): it flies round the rock and meets its veins
+--     from the side, where the ship by hand hangs still over one;
 --   - a captain with a better laser takes more by as much as the laser is better;
 --   - a captain far from the camera (a virtual ship) takes as much as one near it, within 10%.
 -- Logs each failed check, and what each run took, and ends with a failure exit code.
@@ -28,8 +29,8 @@ local SETTLE_STEPS = 100
 -- Simulated seconds each run lasts: twenty burns of the first laser and their refills.
 local RUN_S = 320
 local PLENTY = 1000000
--- What a captain takes, at the least, of what the laser held on a vein by hand does.
-local CAPTAIN_SHARE = 0.7
+-- How far a captain's share of its laser's best may be off the expected one, as a factor.
+local SHARE_WITHIN = 1.4
 
 function MiningLaserRuleTest:onInit()
     MiningTestbed.onInit(self)
@@ -175,8 +176,9 @@ function MiningLaserRuleTest:onPreSim(data)
             "held on a vein, the laser takes what its stats say: %d units, %.0f by them", hand, best * RUN_S)
         self:check(math.abs(hand - handRule) <= 2 and math.abs(captain - captainRule) <= 2,
             "both take ore by one rule: by hand %d (%.1f), the captain %d (%.1f)", hand, handRule, captain, captainRule)
-        self:check(captain >= CAPTAIN_SHARE * hand and captain <= hand * 1.02,
-            "the captain takes near as much as the laser by hand: %d against %d", captain, hand)
+        local share, expected = captain / RUN_S / best, MiningSystem.expectedShare
+        self:check(share <= expected * SHARE_WITHIN and share >= expected / SHARE_WITHIN and captain < hand,
+            "the captain takes about its expected share of the laser's best: %.2f, expected %.2f", share, expected)
         local gain = MiningSystem:sustainedRate(self.miners[3]:get(Economy.MiningLaser)) / best
         self:check(math.abs(better / captain / gain - 1) <= 0.15,
             "a better laser takes more by as much as it is better: %.2f times, by its stats %.2f", better / captain,
