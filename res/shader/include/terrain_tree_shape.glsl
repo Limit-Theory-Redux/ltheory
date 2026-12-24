@@ -6,6 +6,8 @@
    shed its leaves, how dense the wood round it is and the snow lying there.
 ---------------------------------------------------------------------------------- */
 
+#include math
+
 const int kTreeBroad = 0;     // a rounded crown
 const int kTreeConifer = 1;   // a cone
 const int kTreeUmbrella = 2;  // a flat top, high on its trunk
