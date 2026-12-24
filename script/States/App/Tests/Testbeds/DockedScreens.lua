@@ -9,7 +9,8 @@
 -- it has room for, one with a long name; the Fleets screen and the Ship overview with a ship's name as
 -- long as one gets; a click on the ship's name types in it, and what was typed is its name once the
 -- screen changes; while a text field is typed in, the keys that undock, build the world again and open
--- photo mode wait; the Loadout screen draws a mount's card, the reactor's and the
+-- photo mode wait; the Cargo hold moves goods to the warehouse at the yard, which sell from it and come
+-- back; the Loadout screen draws a mount's card, the reactor's and the
 -- mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon group and
 -- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
@@ -41,6 +42,7 @@ local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet         = require('Modules.Player.Managers.PlayerFleet')
 local PlayerShipyard      = require('Modules.Player.Managers.PlayerShipyard')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
+local PlayerWarehouse     = require('Modules.Player.Managers.PlayerWarehouse')
 local PlayerContracts     = require('Modules.Player.Managers.PlayerContracts')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerOperations    = require('Modules.Player.Managers.PlayerOperations')
@@ -58,6 +60,7 @@ local PriceHistory        = require('Modules.Economy.Systems.PriceHistorySystem'
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local Loadout             = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
+local Commodities         = require('UI.HmGui.Views.Gameplay.Docked.Commodities')
 local ShipOverviewHold    = require('UI.HmGui.Views.Gameplay.Docked.ShipOverviewHold')
 local Finances            = require('UI.HmGui.Views.Gameplay.Docked.Finances')
 local Fleets              = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
@@ -197,6 +200,13 @@ function DockedScreensTest:fleetsPopup(frame)
         self:check(Fleets.state().popup ~= nil, "the fleets screen asks before Mine orders for a ship without a laser")
         Fleets.state().popup = nil
     end
+end
+
+---The Commodities screen: the buy form shot, then a sale out of the warehouse here, as the Cargo hold's
+---Order on Commodities opens it.
+function DockedScreensTest:warehouseOrder(frame)
+    if frame == 22 and SHOTS then self.shotPending = "Commodities buy" end
+    if frame == 24 and self.sellItem then Commodities.choose(self.sellItem, "warehouse") end
 end
 
 ---Runs `act` with `binding` read as pressed this frame.
@@ -436,6 +446,26 @@ function DockedScreensTest:checkCargoSale()
     self:check(booked("sales") > sales, "the ledger books the sale")
 end
 
+---Moves goods to the warehouse at the yard as the Cargo hold's Move does, sells one from there and
+---takes one back.
+function DockedScreensTest:checkCargoMoves()
+    if not self.sellItem then return end
+    local item, inventory = self.sellItem, self.playerShip:get(Economy.Inventory)
+    local function stored() return PlayerWarehouse:info(self.yard).goods[item] or 0 end
+    local held, before = InventoryManager:count(inventory, item), stored()
+    local told = nil
+    local ctx = { station = self.yard, notify = function(text) told = text end, refresh = function() end }
+    local moved = CargoHold.move(ctx, item, 1, "hold")
+    self:check(moved == 1 and InventoryManager:count(inventory, item) == held - 1 and stored() == before + 1
+        and told ~= nil and told:find("^Moved") ~= nil, "goods move from the hold to the warehouse, and it is told")
+    local credits = PlayerManager:credits()
+    self:check(CargoHold.sell(ctx, item, 1, "warehouse") == 1 and stored() == before
+        and InventoryManager:count(inventory, item) == held - 1 and PlayerManager:credits() > credits,
+        "the warehouse sells here, and the hold keeps its goods")
+    self:check(CargoHold.move(ctx, item, 1, "warehouse") == 1 and InventoryManager:count(inventory, item) == held,
+        "goods move back to the hold")
+end
+
 function DockedScreensTest:onInit()
     Game.onInit(self)
     -- Each screen's shot is saved at a frame's end, which runs `captureTick` in capture mode.
@@ -472,7 +502,7 @@ function DockedScreensTest:dockInReach()
 end
 
 ---Puts cargo in the hold for its screen: bought here when the yard sells something, else stocked; and a
----stack the yard bids for, for the Cargo hold's sale.
+---stack the yard bids for, for the Cargo hold's sale, with as many in the warehouse.
 function DockedScreensTest:stockHold()
     local inventory = self.playerShip:get(Economy.Inventory)
     local bought = false
@@ -483,6 +513,8 @@ function DockedScreensTest:stockHold()
     if not bought then InventoryManager:add(inventory, Items.RefinedMaterials.Steel.id, 5) end
     for _, row in ipairs(PlayerTrade:rows(self.yard)) do
         if row.bid and row.bid > 0 then
+            InventoryManager:add(inventory, row.itemId, 4)
+            PlayerWarehouse:store(self.yard, row.itemId, 4)
             InventoryManager:add(inventory, row.itemId, 4)
             self.sellItem = row.itemId
             break
@@ -529,6 +561,7 @@ function DockedScreensTest:checkScreenData()
     self:check(booked("ships") < 0, "the ledger books the ships bought")
     self:check(#PlayerFinances:history() >= 1, "the finances keep samples of the balance")
     self:checkCargoSale()
+    self:checkCargoMoves()
     self:checkFinances()
     self:checkReports()
     self:checkShipOverview()
@@ -602,6 +635,7 @@ function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Fleets" then self:fleetsPopup(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Contracts" then self:takenContract(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Factions" then self:manyFactions(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Commodities" then self:warehouseOrder(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Shipyard" then self:shipyardAsk(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Ship overview" then self:typesName(self.stepFrames % SCREEN_FRAMES) end
     if self.stepFrames % SCREEN_FRAMES ~= 1 then

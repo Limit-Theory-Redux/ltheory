@@ -26,8 +26,9 @@ The station's market by item group:
   items in each. A dot marks a group with an item in short supply, in high demand or volatile.
 - **Items**: each item of the group with its latest trades as a small line, its best bid and ask, the
   change over those trades, and the balance of demand and supply with the market's conditions (low
-  supply, high demand, volatile, high supply, low demand). Under the name: what the ship holds, and a
-  delivery contract's fee when a Supply project pays one for delivering the item here.
+  supply, high demand, volatile, high supply, low demand). Under the name: what the ship holds, what the
+  player's warehouse here holds, and a delivery contract's fee when a Supply project pays one for
+  delivering the item here.
 - **The chosen item**: its last trade price, bid and ask, conditions, start price, and a chart of the
   latest trades (price line, last and start price, traded quantities).
 - **Order book**: the market's asks (offers) and bids (requests) for the item, with each trader, the
@@ -39,12 +40,13 @@ The station's market by item group:
   form shows what fills now and what would rest, how long the rest waits (Cancel after: 1 hour, 6
   hours, a day, or until it fills or is cancelled), the total, the market tax, any contract fees and the
   account after, and why less can trade than asked (the player's credits at the limit, the hold's
-  room, what the ship carries).
+  room, what the store sold from holds). A sale is out of the hold or, with **Take from**, out of the
+  player's warehouse here while it has some.
 - **My orders**: the player's orders, the newest first: what each has traded, its limit and where it
   stands (placed, partly filled, filled, cancelled, expired), when an open one ends, with a button to
   cancel an open one and one to clear the ended ones. A message tells when a waiting order fills or expires.
 
-The chosen item also says what the player paid for what the ship carries (on average) and how the
+The chosen item also says what the player paid for what they have of it (on average) and how the
 station's bid compares; the Cargo hold screen's transfer panel has the same.
 
 The figures come from `PlayerTrade` (see [the player in the economy](player.md)): `rows` for the
@@ -115,16 +117,22 @@ operation's log.
 
 ## Cargo hold, Fleets, Contracts and Shipyard
 
-- **Cargo hold**: the ship's hold and a transfer panel. The hold shows how full it is by mass and a
+- **Cargo hold**: the ship's hold, the player's warehouse at the station (`PlayerWarehouse`) and a
+  transfer panel between them. The hold and the warehouse each show how full they are by mass and a
   row a stack: the item's code tile, its name, group and mass, a delivery contract's fee here (an
-  amber chip), how many and their worth at this station's bid. Clicking a row picks the stack. The
-  transfer panel sells a quantity of it (the steps, Max or the slider) at once: **Sell on the
-  exchange** sells into the station's bids at the best one's price (`PlayerTrade:sell`), as much as
-  they take; the rest stays in the hold. Under it: what a unit weighs, what the player paid on
-  average against the bid here, the bid, a delivery contract's fee, the stack's worth, what the sale
-  comes to after tax, and the best bid in the system with its station (`PlayerIntel:market`).
-  **Order on Commodities** opens the item on the exchange for an order at a limit price. The game
-  keeps no goods at stations, so the layouts' station warehouse isn't there.
+  amber chip), how many and their worth at this station's bid; the wheel scrolls a long list. The
+  warehouse's foot says what storing costs a unit and for all of it an hour, and what is owed. Clicking
+  a row picks the stack; dragging it onto the other side's panel, which lights up, moves all of it there,
+  or as much as fits. The transfer panel takes a quantity of it (the steps, Max or the slider):
+  **Move to warehouse** or **Move to cargo hold** moves it to the other side, as much as has room there
+  (out of the warehouse once what is owed is paid); **Sell on the exchange** sells into the station's
+  bids at the best one's price (`PlayerTrade:sell`), as much as they take; the rest stays where it was.
+  A picked stack that moves whole stays picked, on its new side. Under it: what a unit weighs, what the
+  player paid on average against the bid here, the bid, a delivery contract's fee, the stack's worth,
+  what the sale comes to after tax, and the best bid in the system with its station
+  (`PlayerIntel:market`).
+  **Order on Commodities** opens the item on the exchange, set to sell it out of the same store at a
+  limit price.
 - **Fleets**: the player's ships (`PlayerFleet:ships`), in a list and a panel for the selected ship.
   The list: four tiles (the ships as their hull size icons in their standing orders' colour, what they
   earned split by ship, what they are doing now by work and on the player's direct orders, the lowest
@@ -192,8 +200,9 @@ operation's log.
   and the relations show as many as fit, and the wheel scrolls the rest; a long faction name is cut
   at its column's edge.
 - **Finances** has two views. **Overview** (`PlayerFinancesSystem`): four tiles (credits with the
-  change this session, the goods in the hold at this station's bids, what the open orders hold, and
-  the net worth, their sum, with its change over 7 days); the net worth over the last 30 days (or
+  change this session, the goods in the hold and warehouses at the best bids known, what the open
+  orders hold, and the net worth, their sum, with its change over 7 days); the net worth over the last
+  30 days (or
   since the book began); this period's income and expenses by category, each bar with a tick at the
   period before's, and the result (a period is an hour, `periodS`); and the recent transactions, the
   newest first. Each ship's earnings are on Fleets. **Project reports** (`PlayerReportsSystem`,
@@ -236,8 +245,10 @@ screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHO
 screenshot of each). Before Project reports it has the hauler of its Guard operation pay a harbour
 fee, the operation's project pay a contractor and the yard hit the hauler, and checks that the
 operation's report books the funds, both expenses and the attack, and that the day's result adds
-them up. On the Global market it plots the course to where a good in the hold sells best, and at the
-end it undocks and checks that the autopilot flies there.
+them up. On the Cargo hold it moves goods to the warehouse and back, and sells some from each. The
+exchange is drawn twice: buying, then selling out of the warehouse. On the Global market it plots
+the course to where a good in the hold sells best, and at the end it undocks and checks that the
+autopilot flies there.
 
 ## The code
 
@@ -246,7 +257,8 @@ end it undocks and checks that the autopilot flies there.
 | File | What it holds |
 |---|---|
 | `DockedScreen.lua` | The frame: the rail, the top strip with its messages, and which screen shows. `update` follows the docking (a new visit per docking), `draw` draws it. |
-| `Commodities.lua` | The commodity exchange. |
+| `Commodities.lua` | The commodity exchange: its groups, items, charts, order book and the player's orders. |
+| `CommoditiesOrder.lua` | The exchange's order form. |
 | `Projects.lua` | The Projects screen: the Builder / Running tabs, and how each view opens the other. |
 | `ProjectsBuilder.lua` | Builder: the library, the operation and the task editor. |
 | `ProjectsRunning.lua` | Running: the table and the drawer. |
