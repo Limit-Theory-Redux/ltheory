@@ -325,7 +325,7 @@ again before its own.
 | `Lighting.ao` | `light/ssao` | `dsBuffer1` (¼ resolution per axis) | The share of the sky each point sees, for the ambient light |
 | `Lighting` | `light/global` | `buffer2` (cleared) | The nebula's ambient light, times the AO upsampled by depth (`include/ssao_upsample`) |
 | `Lighting` | `light/directional` | `buffer2`, added | The star: occluder spheres' shadows and planetshine |
-| `Lighting` | `light/point` | `buffer2`, added | Stations, engines, weapons |
+| `Lighting` | `light/point` | `buffer2`, added | Stations, engines, weapons: one instanced draw, a quad a light |
 | `Fog.*` | `light/fog_fill`, `fog_segment`, `fog_integrate` | the froxel grid | The haze, dust clouds and storms, lit and accumulated from the eye (see [The space fog](#the-space-fog)) |
 | `Lighting.composite` | `light/composite` | `buffer1` | Albedo × lighting, then through the fog grid at each pixel's depth |
 

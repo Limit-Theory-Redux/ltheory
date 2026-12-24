@@ -4,15 +4,16 @@ local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local Salvage = require("Modules.Salvage.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local InstanceList = require("Render.InstanceList")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local SimClock = require("Shared.Helpers.SimClock")
 
----Fires on burning hulls: a few plumes jetting out of breaches in a wreck's hulk, carried with it as
----it drifts and tumbles, flickering, lighting the hull orange, and dying down over their last
----seconds. A hulk lights its fires when it is built and loses them when it is taken down (`WreckSystem`).
----Vents are the same plumes in their other style: atmosphere and sparks escaping from a breach in a
----damaged ship (`HullDamageSystem`), lit faintly.
+---Fires on burning hulls: a few jets of burning gas and soot blown out of breaches in a wreck's hulk
+---(straight out, as nothing rises in empty space), carried with it as it drifts and tumbles, flickering,
+---lighting the hull orange, and dying down over their last seconds. A hulk lights its fires when it is built and
+---loses them when it is taken down (`WreckSystem`). Vents are the same jets in their other style: air and sparks
+---escaping from a breach in a damaged ship (`HullDamageSystem`), freezing into a mist the star lights.
 ---@class FireSystem
 ---@overload fun(self: FireSystem): FireSystem class internal
 ---@overload fun(): FireSystem class external
@@ -26,53 +27,59 @@ local DIE_DOWN_S = 5
 -- Plumes on a hull, and a plume's length in its hull's half breadth (times four).
 local PLUMES_MIN, PLUMES_MAX = 1, 3
 local LENGTH_MIN, LENGTH_MAX = 0.35, 0.7
-local WIDTH_SHARE = 0.35
+-- A jet's width at its tip and at the breach, in its length: with no air round it the gas opens wide.
+local WIDTH_SHARE, BREACH_SHARE = 0.75, 0.12
 -- Its light: the hull lit orange round the breach.
 local LIGHT_COLOR = Color(1.0, 0.45, 0.15, 1.0)
 local LIGHT_INTENSITY = 2.0
--- A plume's styles (the shader's `drawUser[0].w`) and their lights.
+-- A plume's styles (the shader's numbers) and their lights.
 FireSystem.Style = { Fire = 0, Vent = 1 }
 local STYLE_LIGHT = {
     [0] = { color = LIGHT_COLOR, intensity = LIGHT_INTENSITY },
     [1] = { color = Color(0.7, 0.8, 1.0, 1.0), intensity = 0.5 },
 }
 
-local plumeMesh, plumeShader, DrawBlock
+-- Samples along a pixel's ray through a plume: a far one's fewest, one filling the view's most.
+local MIN_SAMPLES, MAX_SAMPLES = 4, 10
 
----Draws a plume in the alpha pass: an axis billboard along its direction, from the breach out.
-local function render(entity, blendMode)
-    if blendMode ~= BlendMode.Alpha then return end
-    local fire = entity:get(Salvage.Fire)
-    local transform = entity:get(Physics.Transform)
-    local dir = fire and fire.worldDirection
-    if not dir or not transform or fire.strength <= 0 then return end
-    if not plumeMesh then
-        plumeMesh = Primitive.Billboard(-1, -1, 1, 1)
-        plumeShader = Cache.Shader("billboard/axis_draw", "effect/fire_plume_draw")
-        DrawBlock = plumeShader:blockType("DrawBlock")
+local quadMesh, plumeShader
+local plumeList = InstanceList()
+
+---Draws every plume in the alpha pass, in one instanced draw (none in the first moments of a run, while the
+---noise volume they are shaped by is being baked).
+---@param fires Entity[]
+---@param blendMode BlendMode
+local function render(fires, blendMode)
+    if blendMode ~= BlendMode.Alpha or #fires == 0 then return end
+    local noise = require("Modules.Rendering.Systems.RenderCoreSystem"):fogNoise()
+    if not noise then return end
+    if not quadMesh then
+        quadMesh = Primitive.Billboard(-1, -1, 1, 1)
+        plumeShader = Cache.Shader("billboard/plume", "effect/fire_plume_draw")
     end
-    local pos, eye = transform:getPos(), CameraManager:getEye()
-    -- The billboard's centre half its length out of the breach; its z axis the plume's direction.
-    local half = fire.halfLength
+    local eye = CameraManager:getEye()
+    plumeList:reset()
+    for _, entity in ipairs(fires) do
+        local fire = Registry:hasEntity(entity) and entity:get(Salvage.Fire)
+        local dir = fire and fire.worldDirection
+        if dir and fire.strength > 0 then
+            local pos = entity:get(Physics.Transform):getPos()
+            local x, y, z = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+            local span = 2 * fire.halfLength / math.max(math.sqrt(x * x + y * y + z * z), 1e-9)
+            -- vertex/billboard/plume: the breach and style, the way out and length, the look.
+            local m = plumeList:add()
+            m[0], m[1], m[2], m[3] = x, y, z, fire.style
+            m[4], m[5], m[6], m[7] = dir.x, dir.y, dir.z, 2 * fire.halfLength
+            m[8], m[9], m[10] = fire.halfWidth, fire.seed, fire.strength
+            m[11] = math.min(MAX_SAMPLES, math.ceil(MIN_SAMPLES + span * 12))
+            m[12] = BREACH_SHARE / WIDTH_SHARE
+        end
+    end
+    if plumeList.count == 0 then return end
     local pass = Renderer:currentPass()
     pass:setPipeline(Pipelines.get(plumeShader, Pipelines.PreMultAlpha))
-    local d = pass:alloc(DrawBlock)
-    local m = d.mWorld
-    -- Any axes across the plume (the vertex shader turns it to the camera about its length).
-    local ax, ay, az = 0, 1, 0
-    if math.abs(dir.y) > 0.9 then ax, ay, az = 1, 0, 0 end
-    local rx, ry, rz = ay * dir.z - az * dir.y, az * dir.x - ax * dir.z, ax * dir.y - ay * dir.x
-    local rl = math.sqrt(rx * rx + ry * ry + rz * rz)
-    rx, ry, rz = rx / rl, ry / rl, rz / rl
-    local ux, uy, uz = dir.y * rz - dir.z * ry, dir.z * rx - dir.x * rz, dir.x * ry - dir.y * rx
-    m[0], m[1], m[2], m[3] = rx, ry, rz, 0
-    m[4], m[5], m[6], m[7] = ux, uy, uz, 0
-    m[8], m[9], m[10], m[11] = dir.x, dir.y, dir.z, 0
-    m[12], m[13], m[14], m[15] = pos.x + dir.x * half - eye.x, pos.y + dir.y * half - eye.y, pos.z + dir.z * half - eye.z, 1
-    local user = d.drawUser
-    user[0], user[1], user[2], user[3] = SimClock:now() % 1000, fire.strength, fire.seed, fire.style
-    user[4], user[5] = fire.halfWidth, half
-    pass:drawMesh(plumeMesh)
+    pass:setInputs(noise:view(), Samplers.LinearMipRepeat)
+    plumeList:draw(pass, quadMesh)
 end
 
 function FireSystem:registerVars()
@@ -128,8 +135,7 @@ function FireSystem:ignite(hull, untilTime, opts)
                 untilTime = untilTime - rng:getUniformRange(0, 6),
                 seed = rng:getUniformRange(0, 100),
                 style = style,
-            }),
-            Rendering.Render(render))
+            }))
         self.fires[#self.fires + 1] = fire
         lit[#lit + 1] = fire
     end
@@ -155,8 +161,7 @@ function FireSystem:ignite(hull, untilTime, opts)
                 untilTime = untilTime - rng:getUniformRange(0, 6),
                 seed = rng:getUniformRange(0, 100),
                 style = style,
-            }),
-            Rendering.Render(render))
+            }))
         self.fires[#self.fires + 1] = fire
         lit[#lit + 1] = fire
     end
@@ -167,6 +172,9 @@ end
 ---gone, or whose time is up, goes out.
 function FireSystem:onPreRender()
     if #self.fires == 0 then return end
+    if not (self.drawer and Registry:hasEntity(self.drawer)) then
+        self.drawer = Entity.Create("Fires", Rendering.Render(function(_, blendMode) render(self.fires, blendMode) end))
+    end
     local now = SimClock:now()
     local kept = {}
     for _, entity in ipairs(self.fires) do
@@ -196,6 +204,8 @@ function FireSystem:clear()
         if Registry:hasEntity(entity) then Registry:destroyEntity(entity) end
     end
     self.fires = {}
+    if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
+    self.drawer = nil
 end
 
 return FireSystem()
