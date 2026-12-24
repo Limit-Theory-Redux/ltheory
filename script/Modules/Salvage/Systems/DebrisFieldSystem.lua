@@ -317,6 +317,8 @@ function DebrisFieldSystem:fill(field, data)
                 Rendering.Render({ { mesh = piece.mesh, material = data.material } }),
                 Salvage.Burnt(burntSince))
         end
+        -- It takes the place of the hull it is a part of.
+        chunk:get(Rendering.Render):appearAtOnce()
         chunk:get(Physics.RigidBody):getRigidBody():setScale(data.scale)
         data.chunks[i] = chunk
         self.chunkCount = self.chunkCount + 1

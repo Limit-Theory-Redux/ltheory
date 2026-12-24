@@ -571,8 +571,9 @@ function RenderCoreSystem:render(data)
 
     -- No fog until the deferred lighting fills the froxel grid (include/fog)
     Renderer:setFogGrid(self:noFogGrid())
-    -- Its noise volume is baked over the first frames (the menu, a loading screen)
-    if self.settings.volumetricFog then self:fogNoise() end
+    -- The noise volume (the fog's and the explosions') is baked over the first frames (the menu, a
+    -- loading screen)
+    self:fogNoise()
 
     -- Opaque Pass
     Profiler.Begin('Render.Opaque')
@@ -1885,7 +1886,8 @@ end
 --- The fog's tiling noise volume (fragment/gen/fog_noise: smooth, ridged, billowed and a second
 --- smooth fBm, with mips), or nil while it is being baked. The first call starts the bake: a
 --- FrameScheduler task that renders FOG_NOISE_SLICES_PER_FRAME slices a frame, so it costs no
---- frame a hitch and is done behind the menu or the loading screen. The fog is off until then.
+--- frame a hitch and is done behind the menu or the loading screen. The fog is off until then. The
+--- explosions read it too.
 ---@return Tex3D|nil
 function RenderCoreSystem:fogNoise()
     if self.fogNoiseTex then return self.fogNoiseTex end
