@@ -490,8 +490,8 @@ void main() {
         // The beds its floods sweep are sand and gravel; what dried lakes leave is pale clay and salt.
         ground *= 1.0 - 0.3 * damp;
         ground = mix(ground, sand * (0.65 + 0.3 * v), 0.6 * bed);
-        ground = mix(ground, mix(sand, vec3(0.62, 0.6, 0.55), smoothstep(0.35, 0.65, v)) * mix(1.0, pg.tone, groundNear),
-                     0.85 * playa);
+        vec3 lakeBed = mix(sand, vec3(0.62, 0.6, 0.55), smoothstep(0.35, 0.65, v)) * mix(1.0, pg.tone, groundNear);
+        ground = mix(ground, lakeBed, 0.85 * playa);
         // The snow lying here, by its climate on a world with seas (snow needs their water), and what its weather has
         // let fall in the last hours; without one its polar caps, reaching further over high ground, and snow above
         // the snow line, lower toward the poles, where it has water to fall (a dry world's ice is its polar caps
