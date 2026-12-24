@@ -36,7 +36,7 @@ Weapons, shields, explosions, exhausts, travel effects, dust and storms
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
-| [belt-dust](effects/belt-dust) | 2 | 2026-12-24 | 2026-12-24 | [`da52b2104`](https://github.com/Limit-Theory-Redux/ltheory/commit/da52b2104) | 0 | [#1209](https://github.com/Limit-Theory-Redux/ltheory/issues/1209) |
+| [belt-dust](effects/belt-dust) | 4 | 2026-12-24 | 2026-12-24 | [`524d41471`](https://github.com/Limit-Theory-Redux/ltheory/commit/524d41471) | 0 | [#1221](https://github.com/Limit-Theory-Redux/ltheory/issues/1221), [#1209](https://github.com/Limit-Theory-Redux/ltheory/issues/1209) |
 | [explosions](effects/explosions) | 2 | 2026-12-24 | 2026-12-23 | [`f99fa4092`](https://github.com/Limit-Theory-Redux/ltheory/commit/f99fa4092) | 4 to 16 | [#1138](https://github.com/Limit-Theory-Redux/ltheory/issues/1138) |
 | [ion-storms](effects/ion-storms) | 4 | 2026-12-24 | 2026-12-23 | [`528f70c49`](https://github.com/Limit-Theory-Redux/ltheory/commit/528f70c49) | 1 to 21 | [#1170](https://github.com/Limit-Theory-Redux/ltheory/issues/1170), [#1140](https://github.com/Limit-Theory-Redux/ltheory/issues/1140) |
 | [lens-flares](effects/lens-flares) | 1 | 2026-12-24 | 2026-12-24 | [`bff1544c3`](https://github.com/Limit-Theory-Redux/ltheory/commit/bff1544c3) | 4 | [#1132](https://github.com/Limit-Theory-Redux/ltheory/issues/1132) |
