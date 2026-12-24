@@ -70,6 +70,7 @@ Ships, stations, asteroids and gates
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [asteroid-bases](ships-stations/asteroid-bases) | 3 | 2026-12-24 | 2026-12-24 | [`2ef6cffe0`](https://github.com/Limit-Theory-Redux/ltheory/commit/2ef6cffe0) | 4 | [#1193](https://github.com/Limit-Theory-Redux/ltheory/issues/1193) |
 | [ships](ships-stations/ships) | 3 | 2026-12-24 | 2026-12-23 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 22 to 33 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158), [#1151](https://github.com/Limit-Theory-Redux/ltheory/issues/1151) |
 | [stations](ships-stations/stations) | 27 | 2026-12-24 | 2026-12-21 | [`8cfbc17a1`](https://github.com/Limit-Theory-Redux/ltheory/commit/8cfbc17a1) | 22 to 62 | [#1158](https://github.com/Limit-Theory-Redux/ltheory/issues/1158), [#1093](https://github.com/Limit-Theory-Redux/ltheory/issues/1093), [#1086](https://github.com/Limit-Theory-Redux/ltheory/issues/1086), [#1082](https://github.com/Limit-Theory-Redux/ltheory/issues/1082) |
 | [asteroids](ships-stations/asteroids) | 5 | 2026-12-23 | 2026-12-22 | [`08bcb5c77`](https://github.com/Limit-Theory-Redux/ltheory/commit/08bcb5c77) | 38 to 61 | [#1118](https://github.com/Limit-Theory-Redux/ltheory/issues/1118) |
