@@ -24,7 +24,7 @@ local VacuumBlast = {}
 ---@field opacity number how opaque it starts
 ---@field gas number[] r, g, b its gas shines in as it clears
 ---@field glow number how strongly
----@field throw number 0 all round, 1 a jet along the blast's way
+---@field throw number 0 all round, 1 a jet along the blast's way, 2 out along the surface it struck
 ---@field pieces integer solid pieces (0: none)
 ---@field pieceSize number the largest one's half width, in the blast's sizes
 ---@field gasLife number the share of its life its gas is drawn for (past it, too thin to see)
@@ -63,6 +63,12 @@ VacuumBlast.Kind = {
     -- Rock: broken cold, its dust and chips only show by the star's light.
     rock = { heat = 2600, dust = 1.0, fingers = 0.6, opacity = 1.0, gas = { 1.0, 0.6, 0.3 }, glow = 0.1, throw = 0.85,
         pieces = 96, pieceSize = 0.012, gasLife = 1 },
+    -- Rock that breaks up on a ship: cold chips and dust that splash out along its shield or its plates.
+    crumble = { heat = 1500, dust = 1.0, fingers = 0.9, opacity = 0.12, gas = { 1.0, 0.6, 0.3 }, glow = 0, throw = 2,
+        pieces = 96, pieceSize = 0.009, gasLife = 0.6 },
+    -- Wreckage that glances off a ship: torn metal, its edges glowing, and hardly any dust.
+    shards = { heat = 3000, dust = 0.4, fingers = 0.9, opacity = 0.05, gas = { 1.0, 0.5, 0.2 }, glow = 0.1, throw = 2,
+        pieces = 96, pieceSize = 0.004, gasLife = 0.4 },
 }
 
 -- The seconds the eye sees at once: how long a piece's streak is.

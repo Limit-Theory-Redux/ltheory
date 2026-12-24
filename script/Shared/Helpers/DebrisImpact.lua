@@ -4,10 +4,13 @@ local Physics = require("Modules.Physics.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 
 ---A loose body striking a ship (a rock, a wreck's piece): its kinetic energy as damage, to the shield
----first (its bubble lights) and then the hull, with a spark burst where it struck.
+---first (its bubble lights) and then the hull, with what flies off where it struck.
 local DebrisImpact = {}
 
 local sparkSerial = 0
+
+-- What flies off (`ImpactEffectEntity`'s kinds), by what struck.
+local BREAKS = { rock = "crumble", metal = "shards" }
 
 ---The damage of a sphere of `radiusM` metres at `density` kg/m^3 striking at `speed` m/s:
 ---its kinetic energy (MJ) x `damagePerMJ`, at most `maxDamage`.
@@ -43,7 +46,7 @@ end
 
 ---Deals `damage` to `ship` (its shield first, then its hull) by what struck it from the side of world
 ---point `pos`: on its shield's bubble, or on its hull once the shield is down, with sparks there of
----`spark` ({ color, intensity, radius, duration }) brighter for more damage.
+---`spark` ({ of: "rock" or "metal", color, intensity, radius, duration }) brighter for more damage.
 ---@param ship Entity
 ---@param damage number
 ---@param pos Position
@@ -78,7 +81,7 @@ function DebrisImpact.strike(ship, damage, pos, spark)
         intensity = spark.intensity * math.min(2, 0.5 + damage / 40),
         radius = spark.radius,
         duration = spark.duration,
-        kind = absorbed > 0 and "shield" or "kinetic",
+        kind = BREAKS[spark.of or "rock"],
         damage = damage,
         targetId = ship.id,
     })

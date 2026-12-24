@@ -29,7 +29,11 @@ void main() {
   // Its heading: any way, or round the way the blast is thrown.
   float turn = vertex_position.x * TAU;
   float level = 2.0 * vertex_position.y - 1.0;
-  level = mix(level, mix(0.35, 1.0, sqrt(vertex_position.y)), throwShare);
+  if (throwShare >= SPLASH) {
+    level = mix(0.04, 0.5, vertex_position.y * vertex_position.y);
+  } else {
+    level = mix(level, mix(0.35, 1.0, sqrt(vertex_position.y)), throwShare);
+  }
   vec3 pole = throwShare > 0.0 ? throwWay : vec3(0.0, 1.0, 0.0);
   vec3 side = normalize(cross(pole, abs(pole.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
   vec3 other = cross(pole, side);
@@ -55,8 +59,11 @@ void main() {
   float kelvin = 1000.0 * pow(cold * cold * cold + pieceCooling * age / mix(1.0, 0.25, small), -1.0 / 3.0);
   // Its glints: a face that turns through the star's light.
   float spin = own(26.65, 9.13, 51.37);
-  float glint = pow(0.5 + 0.5 * sin(age * mix(3.0, 17.0, spin) + spin * 91.0), 24.0);
-  vec3 shine = thermalGlow(kelvin) * 2.2 + ubo_starLight.xyz * (0.05 + 0.9 * glint);
+  float turned = 0.5 + 0.5 * sin(age * mix(3.0, 17.0, spin) + spin * 91.0);
+  // Sheet metal flashes like a mirror; stone broken cold is rough and only waxes and wanes.
+  float rough = 1.0 - smoothstep(2650.0, 3000.0, firstHeat);
+  float glint = mix(0.9 * pow(turned, 24.0), 0.25 * turned * turned, rough);
+  vec3 shine = thermalGlow(kelvin) * 2.2 + ubo_starLight.xyz * (0.05 + glint);
 
   float left = 1.0 - smoothstep(0.75, 1.0, blastShare() + 0.2 * own(61.7, 23.1, 7.7));
   if (c0.w < NEAR_W || left <= 0.0) {
