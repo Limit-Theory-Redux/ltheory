@@ -208,10 +208,22 @@ Config.game = {
         },
         veinFloor = 0.35,
         veinCos = 0.85,
-        -- The prospect pulse (`PlayerProspecting`): how far it reaches (metres) and how long it takes
-        -- to sweep out there, how long its finds stay marked and how many (the nearest), and how long
-        -- after one it can pulse again.
-        prospect = { rangeM = 8000, sweepS = 1.5, holdS = 90, most = 24, cooldownS = 8 },
+        -- Finding ore (`Prospecting`), the same for the player and captains.
+        prospect = {
+            -- The pulse: how far it reaches (metres) and how long it takes to sweep out there, how long
+            -- its finds stay marked and how many (the nearest), and how long after one a ship can pulse
+            -- again.
+            rangeM = 8000, sweepS = 1.5, holdS = 90, most = 24, cooldownS = 8,
+            -- The share of the rocks whose ore a pulse takes right, and the units from which a rock's
+            -- signal shows a second and a third bar.
+            sureOre = 0.75, bars = { 60, 250 },
+            -- The close scan: from how near a rock's surface (metres), within what angle of the ship's
+            -- nose and for how long; and how often it looks for the rock ahead.
+            scan = { rangeM = 1200, coneDeg = 12, holdS = 3, lookS = 0.25 },
+            -- The most rocks a faction keeps in mind in a system: half of them big ones (three bars), half
+            -- small.
+            factionRocks = 64,
+        },
     },
 
     -- The player in a game with an economy (`PlayerManager`): what they start with, and how close to a

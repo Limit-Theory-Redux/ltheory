@@ -2,7 +2,8 @@ local Registry = require("Core.ECS.Registry")
 local Items = require("Shared.Registries.Items")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
-local CelestialComponents = require("Modules.CelestialObjects.Components")
+local Prospecting = require("Modules.Economy.Managers.Prospecting")
+local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---The player's mining laser, fired by hand: the mine key turns it on and off
@@ -54,27 +55,18 @@ end
 ---@param ship Entity
 ---@return Entity|nil
 function PlayerMining:findRockAhead(ship)
-    local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
-    local p, fwd = rb:getPos(), rb:getRot():getForward()
-    local reach = laserOf(ship):getRange()
-    local best, bestD
-    for rock in Registry:view(CelestialComponents.Asteroid) do
-        local quantity = rock:get(Economy.Quantity)
-        local rockRb = quantity and quantity:getQuantity() > 0 and rock:get(Economy.Yield)
-            and rock:get(PhysicsComponents.RigidBody)
-        rockRb = rockRb and rockRb:getRigidBody()
-        if rockRb then
-            local c = rockRb:getPos()
-            local dx, dy, dz = c.x - p.x, c.y - p.y, c.z - p.z
-            local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            local gap = d - rockRb:getBoundingRadius()
-            if gap <= reach and d > 0 and (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d >= CONE_COS
-                and (not bestD or gap < bestD) then
-                best, bestD = rock, gap
-            end
-        end
-    end
-    return best
+    return Prospecting.rockAhead(ship, laserOf(ship):getRange(), CONE_COS)
+end
+
+---What the player calls a rock: its ore as far as they know it, else that it isn't scanned.
+---@param rock Entity
+---@return string name
+---@return RockRecord|nil known
+function PlayerMining:nameOf(rock)
+    local known = require("Modules.Player.Managers.PlayerProspecting"):known(rock)
+    if not known then return "unscanned rock", nil end
+    if known.level < RockKnowledge.Level.Scanned then return "likely " .. oreName(known.itemId), known end
+    return oreName(known.itemId), known
 end
 
 ---Turns the laser on or off: call when the mine key is pressed.
@@ -160,15 +152,16 @@ function PlayerMining:status(ship, mineKey)
             return string.format("Mining laser on: aim at a rock with ore  ·  %s%s  ·  %s to stop", charge, holdText(), mineKey)
         end
         local rock = require("Core.ECS.Entity")(mining.rock)
-        local quantity = Registry:hasEntity(rock) and rock:get(Economy.Quantity)
+        local known = Registry:hasEntity(rock) and select(2, self:nameOf(rock))
+        local left = known and known.units and string.format("%d left  ·  ", known.units) or ""
         local vein = (mining.share or 0) >= 0.9 and "on a vein" or "off the veins"
-        return string.format("Mining %s  ·  %d left  ·  %s  ·  %s%s  ·  %s to stop", oreName(mining.itemId),
-            quantity and quantity:getQuantity() or 0, vein, charge, holdText(), mineKey)
+        return string.format("Mining %s  ·  %s%s  ·  %s%s  ·  %s to stop", oreName(mining.itemId), left, vein, charge,
+            holdText(), mineKey)
     end
     if mining then return "" end
     local rock = self:rockAhead(ship)
     if not rock then return "" end
-    return string.format("%s  Mine %s", mineKey, oreName(rock:get(Economy.Item):getItem()))
+    return string.format("%s  Mine %s", mineKey, (self:nameOf(rock)))
 end
 
 return PlayerMining()

@@ -119,12 +119,14 @@ local ShipActions = {
     Mine = ActionBinding({
         label = "Mine the rock ahead", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardR) },
+        gamepad = { Control.Single(Button.GamepadDPadRight) },
     }),
 
     ---@type ActionBinding
     Prospect = ActionBinding({
         label = "Prospect the rocks round you", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardG) },
+        gamepad = { Control.Single(Button.GamepadDPadLeft) },
     }),
 
     ---@type ActionBinding

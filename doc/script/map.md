@@ -240,8 +240,8 @@ The map scans its bodies again when the player's knowledge changes (`Knowledge.v
 - **Belts and rings** are soft bands round their parents, tilted as their rocks lie, and shown once
   the planet they go round is known. Closing in on one brings its **single rocks** (`MapRocks`), the
   large ones first and all of them close by. A rock can be hovered, selected, followed (F) and flown
-  to. Its panel names it and tells its radius, and its ore only while the player's prospecting marks
-  it. The wheel over a band closes on the band, and the view then goes along with it.
+  to. Its panel names it and tells its radius, and its ore as far as the player knows it (`RockKnowledge`).
+  The wheel over a band closes on the band, and the view then goes along with it.
   The rocks are drawn and picked from the field's data (`AsteroidBeltDataComponent`): the map makes no
   entities, and those near the player's ship (`AsteroidFieldSystem`) do not depend on where the map
   looks. Each frame looks at no more than `MapView.ROCKS_LOOKED` rocks, however many a field holds: of

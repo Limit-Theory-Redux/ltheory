@@ -239,7 +239,7 @@ function PlayerMiningTest:onPreSim(data)
         for _, mark in ipairs(marks) do
             local rb = body(mark.rock)
             if p:distance(rb:getPos()) - rb:getBoundingRadius() > reach * 1.01 then within = false end
-            if mark.left <= 0 then held = false end
+            if (mark.known.units or 0) <= 0 then held = false end
         end
         local share = 0
         for _, entry in ipairs(PlayerProspecting.makeup) do share = share + entry.share end

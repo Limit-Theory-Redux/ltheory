@@ -6,6 +6,8 @@ local Economy = require("Modules.Economy.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerMining = require("Modules.Player.Managers.PlayerMining")
 local PlayerProspecting = require("Modules.Player.Managers.PlayerProspecting")
+local MiningGuide = require("Modules.Player.Managers.MiningGuide")
+local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local ControlsHelp = require("Input.ControlsHelp")
@@ -17,10 +19,13 @@ local color = MapStyle.color
 
 ---Draws the player's mining over the flight view, immediately (Imm), in the docked screens' style
 ---(`MapStyle`), like discovery's strip:
---- - the mining panel at the bottom left, over discovery's strip: what the laser does (or the rock
----   ahead it would mine), its charge and the hold's fill, and the prospect pulse's key and the ore
----   it found round the ship (`PlayerProspecting`);
---- - a mark on each prospected rock: its ore and what is left of it, and how far it is;
+--- - the mining panel at the bottom left, over discovery's strip: the loop's steps with the one the
+---   player is in, the next thing to do (`MiningGuide`), the laser's charge and the hold's fill, and
+---   the ore the pulse found round the ship (`PlayerProspecting`);
+--- - a mark on each prospected rock: its likely ore and how strong its signal is or, once scanned, its
+---   ore and units; and how far it is;
+--- - a card beside the scanned rock ahead: its ore, units and veins, how much of the hold it fills, and
+---   who buys it;
 --- - the pulse's ring while it sweeps out.
 ---The panel shows while there is something to show: the laser on, a rock with ore ahead, a pulse
 ---sweeping, or its finds still marked.
@@ -70,6 +75,41 @@ local function ring(toScreen, ctx, centre, radius, alpha)
     end
 end
 
+---A signal's strength: three bars rising, `n` of them lit.
+local function bars(x, y, n, c)
+    local k = MapStyle.scale
+    for i = 1, 3 do
+        local h = (3 + 2 * i) * k
+        DrawEx.SimpleRect(x + (i - 1) * 5 * k, y + 9 * k - h, 3 * k, h, color(c, i <= n and 0.9 or 0.25))
+    end
+end
+
+---The card beside a scanned rock: what it holds, what that is to this ship, and who buys it.
+---@param ship Entity
+---@param rock Entity
+---@param x number
+---@param y number
+local function rockCard(ship, rock, x, y)
+    local known = PlayerProspecting:known(rock)
+    if not known or known.level < RockKnowledge.Level.Scanned then return end
+    local k = MapStyle.scale
+    local w, h = 250 * k, 70 * k
+    x, y = x + 22 * k, y + 16 * k
+    MapStyle.panel(x, y, w, h, 0.8)
+    DrawEx.SimpleRect(x + 1, y + 10 * k, 2, h - 20 * k, color(oreColor(known.itemId)))
+    local ix, iw = x + 12 * k, w - 22 * k
+    MapStyle.text(string.format("%s  ·  %d units", Items:displayName(known.itemId), known.units), 12, ix, y + 8 * k, iw,
+        16 * k, C.Ink, 1, F.Semibold)
+    local fill = MiningGuide.fillText(ship, known)
+    MapStyle.text(string.format("%d veins%s", known.veins or 0, fill and "  ·  " .. fill or ""), 11, ix, y + 27 * k, iw,
+        14 * k, C.Ink2, 1, F.Medium)
+    local buyer = MiningGuide.bestBuyer(known.itemId)
+    local name = buyer and buyer.station:get(require("Modules.Core.Components").Name)
+    MapStyle.text(buyer and string.format("%s: %d credits, wants %d", name and name:getName() or "Station", buyer.price,
+        buyer.demand) or "Nobody you know buys it now", 11, ix, y + 45 * k, iw, 14 * k, buyer and C.Ink2 or C.Ink3, 1,
+        F.Medium)
+end
+
 ---Draws the pulse's ring while it sweeps and a mark on each prospected rock through
 ---`toScreen(ctx, pos)`.
 ---@param toScreen fun(ctx: any, pos: Position): number|nil, number|nil
@@ -87,17 +127,31 @@ function MiningRenderSystem:drawMarks(toScreen, ctx)
     for _, mark in ipairs(PlayerProspecting:marks()) do
         local x, y = toScreen(ctx, mark.pos)
         if x then
-            local c = oreColor(mark.itemId)
+            local c = oreColor(mark.known.itemId)
             local h = 5 * k
             DrawEx.SimpleTri(x, y - h, x + h, y, x - h, y, color(c, 0.9))
             DrawEx.SimpleTri(x - h, y, x + h, y, x, y + h, color(c, 0.9))
-            MapStyle.text(string.format("%s  %d", Items:displayName(mark.itemId), mark.left), 11, x + 9 * k, y - 13 * k,
-                240 * k, 14 * k, C.Ink, 0.85, F.Semibold)
+            local known = mark.known
+            local ore = Items:displayName(known.itemId)
+            if known.units then
+                MapStyle.text(string.format("%s  %d", ore, known.units), 11, x + 9 * k, y - 13 * k, 240 * k, 14 * k,
+                    C.Ink, 0.85, F.Semibold)
+            else
+                bars(x + 9 * k, y - 11 * k, known.bars, c)
+                MapStyle.text("likely " .. ore, 11, x + 27 * k, y - 13 * k, 220 * k, 14 * k, C.Ink2, 0.85, F.Medium)
+            end
             if here then
                 MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(mark.pos)), 10, x + 9 * k, y + 1 * k,
                     240 * k, 12 * k, C.Ink3, 0.85, F.Number)
             end
         end
+    end
+    -- The rock ahead, unless the laser is on it: then the panel tells.
+    local ahead = here and not ship:get(Economy.Mining) and PlayerMining:rockAhead(ship)
+    local rockBody = ahead and ahead:get(require("Modules.Physics.Components").RigidBody):getRigidBody()
+    if rockBody then
+        local x, y = toScreen(ctx, rockBody:getPos())
+        if x then rockCard(ship, ahead, x, y) end
     end
 end
 
@@ -108,26 +162,15 @@ local function bar(x, y, w, h, f, c, a)
     DrawEx.SimpleRect(x, y, w * math.max(0, math.min(1, f)), h, color(c, a))
 end
 
----What the laser does, as the panel's line, and the colour to show it in.
----@param ship Entity
----@param mining table|nil The ship's `MiningComponent` while the laser is on
----@return string, table
-local function laserLine(ship, mining)
-    local mineKey = ControlsHelp.keysOf(ShipActions.Mine)
-    if mining and mining.manual then
-        if mining.recharging then return "Laser recharging", C.Ink2 end
-        if not mining.lasing then return "Laser on: aim at a rock with ore", C.Ink2 end
-        local rock = require("Core.ECS.Entity")(mining.rock)
-        local quantity = require("Core.ECS.Registry"):hasEntity(rock) and rock:get(Economy.Quantity)
-        local vein = (mining.share or 0) >= 0.9 and "on a vein" or "off the veins"
-        return string.format("%s  ·  %d left  ·  %s", Items:displayName(mining.itemId),
-            quantity and quantity:getQuantity() or 0, vein), C.Ink
+---The loop's steps in a row, the one the player is in lit.
+local function stepRow(x, y, step)
+    local k = MapStyle.scale
+    for _, name in ipairs(MiningGuide.Steps) do
+        local lit = name == step
+        MapStyle.text(name, 10, x, y, 44 * k, 14 * k, lit and ORE or C.Ink3, 1, F.Semibold)
+        if lit then DrawEx.SimpleRect(x, y + 14 * k, 30 * k, 2 * k, color(ORE)) end
+        x = x + 48 * k
     end
-    local rock = PlayerMining:rockAhead(ship)
-    if rock then
-        return string.format("%s  Mine %s", mineKey, Items:displayName(rock:get(Economy.Item):getItem())), ORE
-    end
-    return string.format("%s  ·  aim at a rock with ore", PlayerMining:laserOf(ship):getStats().name), C.Ink3
 end
 
 ---Draws the mining panel at the bottom left of a `w` x `h` screen, over discovery's strip; nothing
@@ -141,6 +184,8 @@ function MiningRenderSystem:drawPanel(w, h)
     local front = PlayerProspecting:sweep()
     local marks = #PlayerProspecting.found > 0
     if not mining and not front and not marks and not PlayerMining:rockAhead(ship) then return end
+    local advice = MiningGuide.advise(ship, { mine = ControlsHelp.keysOf(ShipActions.Mine),
+        pulse = ControlsHelp.keysOf(ShipActions.Prospect) })
 
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
@@ -156,12 +201,11 @@ function MiningRenderSystem:drawPanel(w, h)
     local key = ControlsHelp.keysOf(ShipActions.Prospect)
     local head = front and "PROSPECTING" or cooldown > 0 and string.format("PROSPECT IN %.0f s", math.ceil(cooldown))
         or (key .. "  PROSPECT")
-    MapStyle.text("MINING", 10, ix, y + 8 * k, iw, 14 * k, C.Ink3, 1, F.Semibold)
+    stepRow(ix, y + 8 * k, advice.step)
     MapStyle.text(head, 10, ix, y + 8 * k, iw, 14 * k, ORE, 1, F.Number, 1)
     if front then bar(ix, y + 24 * k, iw, 2 * k, front, ORE, 1) end
 
-    local line, lineColor = laserLine(ship, mining)
-    MapStyle.text(line, 12, ix, y + 28 * k, iw, 16 * k, lineColor, 1, F.Medium)
+    MapStyle.text(advice.text, 12, ix, y + 28 * k, iw, 16 * k, advice.good and C.Ink or C.Ink2, 1, F.Medium)
 
     -- The laser's charge and the hold's fill.
     local half = (iw - 12 * k) / 2

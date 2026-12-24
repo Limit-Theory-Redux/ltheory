@@ -207,24 +207,31 @@ is made when the first goods go in and is gone once it is empty and paid for. It
 ## Mining
 
 The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
-(R) turns it on and off, and with its weapon group picked the trigger holds it on
+(R, the gamepad's D-pad right) turns it on and off, and with its weapon group picked the trigger holds it on
 ([Weapon groups](#weapon-groups)). While it is on it fires along the ship's nose, and the player flies
 and aims the ship. It takes ore from the mineable rock it meets within its reach (an ore field's, or a belt's
 or ring's: [Mining belts and rings](asteroids.md#mining-belts-and-rings)), the most where it hits one
 of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
 it fires again. A full hold turns it off.
 
-**Prospecting** (`PlayerProspecting`): the prospect key (G) sends a pulse out from the ship, a ring
+**Prospecting** (`PlayerProspecting`): the prospect key (G, D-pad left) sends a pulse out from the ship, a ring
 that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are
-then marked on the HUD, the nearest two dozen, each with its ore, what is left of it and how far it
-is, for a minute and a half; and what they hold together, each ore's share, is the field's make-up.
-It pulses again after a few seconds.
+then marked on the HUD, the nearest two dozen, for a minute and a half: each with its likely ore (now
+and then a wrong one), how strong its signal is (one to three bars) and how far it is. The share of the
+rocks taken for each ore is the field's make-up. It pulses again after a few seconds.
+
+**The close scan** needs no key: a rock the ship points at from within 1.2 km of its surface is read in
+three seconds. A card beside it then tells its ore, units and veins, how much of the hold it fills, and
+the best buyer among the stations the player knows. What was found stays known and is saved; it is what
+the rock held then, and is read again when the ship points at it. A rock that wasn't scanned can be mined,
+without knowing what is left of it. Captains find ore by the same rules
+([Finding rocks](economy.md#finding-rocks)). With discovery off a pulse reads the rocks as a scan does.
 
 **The mining panel** (`MiningRenderSystem`, at the bottom left over discovery's strip) shows while
-there is something to show: what the laser does (its ore, what is left in the rock, on a vein or
-off), or the rock ahead it would mine ("R  Mine <ore>", which the HUD's line under the dock prompt
-offers too); the laser's charge and the hold's fill as bars; and the prospect key and the make-up
-the last pulse found.
+there is something to show: the loop's steps (FIND, CUT, SELL) with the one the player is in lit, and
+one line with the next thing to do (`MiningGuide`): scan a marked rock, mine the one ahead, stay on the
+vein, or where to sell. Below are the laser's charge and the hold's fill as bars, and the prospect key
+and the make-up the last pulse found.
 
 **Lasers** (`Config.game.mining.lasers`): every ship has the Mk I; the Mk II and Mk III reach further,
 take more ore a second and hold a longer burn. Docked, the Loadout screen refits the ship with one

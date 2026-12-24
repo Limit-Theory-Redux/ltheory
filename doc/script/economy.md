@@ -267,6 +267,25 @@ the `FrameScheduler` (`Shared/Tools/FrameScheduler.lua`): one budget a frame for
 that may take longer than a frame. An answer whose stations or rock are gone since is dropped, and
 its captain thinks again; one for a ship that is parking takes it out of the dock queue at once.
 
+## Finding rocks
+
+`Prospecting` has the rules by which a ship finds ore, the same for whoever flies it
+(`Config.game.mining.prospect`):
+
+- **Pulse** (`pulse`): hears the rocks with ore within its reach. It tells each one's likely ore, right for
+  `sureOre` of them, and its signal's strength in one to three bars. The answer goes by the rock's key, so
+  pulsing again tells no more.
+- **Close scan** (`scan`): the rock ahead of the ship's nose, near by, is read after `holdS`: its ore, units
+  and veins. The reading is kept up to date while the ship stays on it.
+
+What they learn goes to `RockKnowledge`, for the player or for a faction. A rock is known by a key that is the
+same after a load and on a revisit, whether it is an entity at the time or not. A record says what was read
+and when: others mine there, and ore grows back. The player's records are kept per star system; a faction's
+are the live system's, its best `factionRocks`: half of the room is for big rocks (three bars), which only a
+large ship can use up, and half for small ones. A faction with stations starts with a scan of the ore field
+rocks nearest them (`Prospecting.startFactions`); the player starts with none. All of it is saved (`economy.rocks`).
+`Tests/Player/RockKnowledgeTest` checks it.
+
 ## Mining
 
 `MiningSystem` runs a miner's run at its rock (`MiningComponent` on the ship, from `begin` to
