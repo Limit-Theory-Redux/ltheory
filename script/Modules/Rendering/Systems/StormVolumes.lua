@@ -102,7 +102,7 @@ function StormVolumes:_bake(slab)
         set(p.seed, s.seed.x, s.seed.y, s.seed.z, s.edge)
         set(p.body, s.radius, s.height, s.wind, s.twist)
         set(p.arms, s.arms, s.contrast, s.hollow, s.lean)
-        set(p.amount, s.fronts, s.haze, s.cords, 0)
+        set(p.amount, s.fronts, s.haze, s.cords, s.lumps)
         pass:drawFullscreen()
         pass:finish()
         step()
@@ -198,44 +198,75 @@ function StormVolumes:bind(pass, shader, name)
     pass:setBindGroup(1, kept.group)
 end
 
---- The storms into a fog pass's Params (include/storm), and the brightest discharge now.
+--- The storms' gas into a fog pass's Params (include/storm_gas): where each lies, and what it is like.
 ---@param p ffi.cdata*
 ---@param eye Position
-function StormVolumes:pack(p, eye)
-    set(p.strikeLook, -1, 1, 0, 0)
-    local brightest = 0
+function StormVolumes:packGas(p, eye)
     for i, drawn in ipairs(self.drawn) do
         local storm, slab, k = drawn.storm, drawn.slab, i - 1
         local s = storm.shape
-        local unit = storm.radius * s.UNIT
-        local cx, cy, cz = storm.x - eye.x, storm.y - eye.y, storm.z - eye.z
         local x, y, z = s:axes(storm.age)
-        setAt(p.stormPos, k, cx, cy, cz, unit)
+        setAt(p.stormPos, k, storm.x - eye.x, storm.y - eye.y, storm.z - eye.z, storm.radius * s.UNIT)
         setAt(p.stormX, k, x.x, x.y, x.z, s.half.x)
         setAt(p.stormY, k, y.x, y.y, y.z, s.half.y)
         setAt(p.stormZ, k, z.x, z.y, z.z, s.half.z)
         setAt(p.stormSeed, k, s.seed.x, s.seed.y, s.seed.z, slab.index)
         setAt(p.stormLook, k, slab.shown * storm.strength, s.depth, s.wind, s.twist)
-        local c = s.palette
+    end
+end
+
+--- The storms into a fog pass's Params (include/storm).
+---@param p ffi.cdata*
+---@param eye Position
+function StormVolumes:pack(p, eye)
+    self:packGas(p, eye)
+    for i, drawn in ipairs(self.drawn) do
+        local k, c = i - 1, drawn.storm.shape.palette
         local g = c.glow * SHINE
         setAt(p.stormThin, k, c.thin[1] * g, c.thin[2] * g, c.thin[3] * g, 0)
         setAt(p.stormMiddle, k, c.middle[1] * g, c.middle[2] * g, c.middle[3] * g, 0)
         setAt(p.stormDense, k, c.dense[1] * g, c.dense[2] * g, c.dense[3] * g, 0)
         setAt(p.stormBolt, k, c.bolt[1] * SHINE, c.bolt[2] * SHINE, c.bolt[3] * SHINE, 0)
         setAt(p.stormLit, k, c.lit[1] * SHINE, c.lit[2] * SHINE, c.lit[3] * SHINE, 0)
-        local strike = storm.strike
-        if strike and strike.light[1] > brightest then
-            brightest = strike.light[1]
-            set(p.strikeLook, k, strike.reach * unit, 0, 0)
-            for j = 0, 5 do
-                local px, py, pz = strike.path[j * 3 + 1], strike.path[j * 3 + 2], strike.path[j * 3 + 3]
-                setAt(p.strikePath, j, cx + (x.x * px + y.x * py + z.x * pz) * unit,
-                    cy + (x.y * px + y.y * py + z.y * pz) * unit, cz + (x.z * px + y.z * py + z.z * pz) * unit,
-                    strike.light[j + 1])
-            end
-        end
     end
     p.stormCount = #self.drawn
+end
+
+--- Which of the drawn storms has the brightest discharge now, or nil without one.
+---@return integer|nil
+function StormVolumes:brightestStrike()
+    local index, brightest = nil, 0
+    for i, drawn in ipairs(self.drawn) do
+        local strike = drawn.storm.strike
+        if strike and strike.light[1] > brightest then index, brightest = i, strike.light[1] end
+    end
+    return index
+end
+
+--- The drawn storms' brightest discharge now into a fog pass's Params (include/strike), with the light it
+--- gives the gas (`strikeTint`: a quarter its lightning's colour, the rest the lit gas's; w the storm's
+--- extinction).
+---@param p ffi.cdata*
+---@param eye Position
+function StormVolumes:packStrike(p, eye)
+    set(p.strikeLook, -1, 1, 0, 0)
+    local index = self:brightestStrike()
+    if not index then return end
+    local storm = self.drawn[index].storm
+    local s, strike = storm.shape, storm.strike
+    local unit = storm.radius * s.UNIT
+    local cx, cy, cz = storm.x - eye.x, storm.y - eye.y, storm.z - eye.z
+    local x, y, z = s:axes(storm.age)
+    set(p.strikeLook, index - 1, strike.reach * unit, 0, 0)
+    for j = 0, 5 do
+        local px, py, pz = strike.path[j * 3 + 1], strike.path[j * 3 + 2], strike.path[j * 3 + 3]
+        setAt(p.strikePath, j, cx + (x.x * px + y.x * py + z.x * pz) * unit,
+            cy + (x.y * px + y.y * py + z.y * pz) * unit, cz + (x.z * px + y.z * py + z.z * pz) * unit,
+            strike.light[j + 1])
+    end
+    local lit, bolt = s.palette.lit, s.palette.bolt
+    local function mix(i) return (0.75 * lit[i] + 0.25 * bolt[i]) * SHINE end
+    set(p.strikeTint, mix(1), mix(2), mix(3), s.depth)
 end
 
 return StormVolumes

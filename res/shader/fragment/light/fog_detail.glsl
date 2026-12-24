@@ -96,8 +96,6 @@ layout(std140) uniform Params {
     vec4 stormDense[4];
     vec4 stormBolt[4];
     vec4 stormLit[4];
-    vec4 strikePath[6];
-    vec4 strikeLook;
     int stormCount;
 };
 
@@ -353,16 +351,16 @@ void main() {
           if ((met & (1 << c)) == 0) continue;
           float unit = stormPos[c].w;
           vec3 u = stormLocal(c, p);
-          vec2 base = stormBaked(c, u, t * pixel / unit);
-          vec2 coarse = past ? vec2(0.0) : stormBaked(c, u, t * froxel / unit);
+          vec2 base = stormSoft(c, u, t * pixel / unit);
+          vec2 coarse = past ? vec2(0.0) : stormSoft(c, u, t * froxel / unit);
           if (max(base.x + base.y, coarse.x + coarse.y) <= 1e-4) continue;
           if (vis < 0.0) vis = bodyShadow(p);
           float fine = base.x * stormFine(c, u, t * pixel / unit);
-          float shade = stormShade(c, u), flash = stormFlash(c, p), veil = stormThroughHaze(t);
-          lf += veil * stormGlow(c, fine, base.y, shade, flash, V, lightColor * vis);
+          float shade = stormShade(c, u), veil = stormThroughHaze(t);
+          lf += veil * stormGlow(c, u, fine, base.y, shade, V, lightColor * vis);
           sf += stormSigma(c, fine) * stormStops;
           if (past) continue;
-          lc += veil * stormGlow(c, coarse.x, coarse.y, shade, flash, V, lightColor * vis);
+          lc += veil * stormGlow(c, u, coarse.x, coarse.y, shade, V, lightColor * vis);
           sc += stormSigma(c, coarse.x);
         }
         float env, tSun;

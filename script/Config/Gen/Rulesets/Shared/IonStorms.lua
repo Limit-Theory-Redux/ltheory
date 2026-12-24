@@ -2,7 +2,8 @@
 -- (`RuleEvaluator`), so the same storm looks the same in every run.
 --
 -- A storm is a body of thin charged gas. Charge turns such a body round its axis and rolls it up into
--- arms, its currents pinch into glowing cords, and where gas sweeps into gas it piles up in fronts.
+-- arms, its currents pinch into glowing cords, where gas sweeps into gas it piles up in fronts, and most of it
+-- gathers in dense lumps that the star lights from its side.
 -- Lengths are in the storm's own unit (a little less than its radius).
 --
 -- - `form`: a disc with spiral `arms`, a `rope` of two columns wound round each other, or an `eye` with
@@ -11,8 +12,8 @@
 --   per e-fold of distance from the axis); `twist` how far it turns along the axis (radians per unit);
 --   `arms` how many; `contrast` how much denser they are than the gaps between them; `hollow` how clear
 --   its middle is; `lean` how far its disc is bent;
--- - `fronts`, `haze`, `cords`: how much gas lies in fronts, how much between them, how bright the cords
---   are; `edge`: how thick a front's sharp side is;
+-- - `lumps`, `fronts`, `haze`, `cords`: how much gas lies in dense round lumps, how much in fronts, how much
+--   between them, how bright the cords are; `edge`: how thick a front's sharp side is;
 -- - `depth`: extinction per unit of density and length;
 -- - `turn`: how fast it turns, in degrees per second;
 -- - `colours`: which of `palettes` it glows in: `thin`, `middle` and `dense` gas (linear), the `bolt`'s
@@ -36,11 +37,11 @@ return {
     },
     forms = {
         arms = {
-            radius = range(0.78, 1.0), height = range(0.26, 0.42), wind = range(1.6, 2.8), twist = range(-0.6, 0.6),
+            radius = range(0.78, 1.0), height = range(0.34, 0.55), wind = range(1.6, 2.8), twist = range(-0.6, 0.6),
             arms = count(2, 4), contrast = range(1.4, 2.4), hollow = range(0, 0), lean = range(-0.35, 0.35),
         },
         rope = {
-            radius = range(0.36, 0.5), height = range(0.95, 1.1), wind = range(0.3, 0.8), twist = range(3.0, 4.6),
+            radius = range(0.4, 0.56), height = range(0.95, 1.1), wind = range(0.3, 0.8), twist = range(3.0, 4.6),
             arms = count(2, 2), contrast = range(1.2, 2.0), hollow = range(0, 0), lean = range(0, 0),
         },
         eye = {
@@ -48,11 +49,12 @@ return {
             arms = count(2, 4), contrast = range(0.7, 1.3), hollow = range(2.2, 3.2), lean = range(-0.35, 0.35),
         },
     },
-    fronts = range(0.55, 0.95),
-    haze = range(0.3, 0.55),
-    cords = range(0.8, 1.3),
+    lumps = range(1.7, 2.4),
+    fronts = range(0.28, 0.48),
+    haze = range(0.14, 0.25),
+    cords = range(0.55, 0.9),
     edge = range(0.045, 0.078),
-    depth = range(1.6, 2.4),
+    depth = range(2.7, 4.1),
     turn = range(0.05, 0.12),
     colours = {
         type = Rule.Weighted,
