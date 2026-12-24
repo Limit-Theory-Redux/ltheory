@@ -219,6 +219,7 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 |---|---|---|---|
 | `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once per run, a FrameScheduler task over the first frames (8 slices a frame, behind the menu or a loading screen; the fog is off until it is done): a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
 | `Fog.dustCloud` | `gen/dust_cloud`, `gen/dust_cloud_mip`, `gen/dust_cloud_light` | the dust clouds' volumes (R16F with 4 levels and RG16F, a slab along z for each of 4 clouds, a slice per pass) | As a cloud comes near: its density, the coarser levels and how the star's light reaches into it, a FrameScheduler task (16 slices a frame); its light alone again where the star has moved as seen from it (`DustCloudVolumes`) |
+| `Fog.storm` | `gen/storm`, `gen/dust_cloud_mip` | the ion storms' volume (RG16F with 4 levels, a slab along z for each of 4 storms, a slice per pass) | As a storm forms: its gas and the glowing cords in it, and the coarser levels, a FrameScheduler task (8 slices a frame); once, as a storm only turns (`StormVolumes`) |
 | `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula. `light/global` reads this frame's `media`, and the share of it alike every way (`haze`'s alpha), for the clouds' light on surfaces, so the grid is filled before the `Lighting` pass |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
 | `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds |
@@ -233,8 +234,9 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   `texShadow` input), the dust clouds (`setDustClouds`, `DustCloudVolumes:pack`:
   their boxes, axes and ways to the star, at most 4), the blobs of gas and dust
   (`setNebulaBlobs`: camera-relative, `blobPos`, `blobRadii`, `blobColor`,
-  `blobGlow`, at most 16) and the storms
-  (`fogVolumes`: `storms`, `stormLook`, `stormStrike`, at most 4). std140 arrays
+  `blobGlow`, at most 16) and the storms (`setStorms`, `StormVolumes:pack`: their boxes, axes and
+  colours, at most 4, and the channel of the discharge that flashes now; their volume is the pass's
+  group 1, `StormVolumes:bind`). std140 arrays
   are float lanes, 4 per `vec4`. The noise volume is the fourth input
   (`fogNoise`, `LinearMipRepeat`): it is read in its cells (it repeats every 8)
   at the mip of the froxel's size, so noise finer than a froxel gives its mean.
@@ -251,15 +253,15 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   a slice left alone this frame keeps its reprojected history.
 - **Detail.** Froxels hold the nebulae and storms only as finely as a froxel.
   `Fog.detail` marches them along each pixel's ray (the quality's `detail` steps
-  through the blobs' span, placed by the blobs' envelope where the gas can be,
-  and up to 8 through each storm's sphere, up to the surface)
+  through the clouds' and blobs' span and 4 more than that through the storms',
+  each placed where they hold the most, up to the surface)
   with their noise at the pixel's size and at the froxel's, under the same light,
   and keeps the difference: light to add and a transmittance ratio. What stands
-  in front of a nebula (a storm) hides it as it hides the nebula (the grid's
-  transmittance there against the haze's alone); a storm's detail takes the
-  grid's whole transmittance to where the ray enters it. The nebula and storm
+  in front of them hides their detail as it hides them (the grid's transmittance
+  there against the haze's alone); the haze veils a storm no more than a surface.
+  Past the grid's far end the march is all of them. The nebula, dust and storm
   functions are shared with the fill (`include/nebula.glsl`,
-  `include/storm.glsl`). Each pixel marches at its own offset along the steps
+  `include/dust_cloud.glsl`, `include/storm.glsl`). Each pixel marches at its own offset along the steps
   (interleaved gradient noise), moved on each frame by the golden ratio;
   `Fog.detailResolve` blends each frame with the ones before (`fog.detailHistory`,
   0.9, of the reprojected history, clamped to the min and max of this frame's
