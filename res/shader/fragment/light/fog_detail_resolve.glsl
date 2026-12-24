@@ -7,7 +7,8 @@
    distance the detail lies at, with the previous frame's view), kept within what
    this frame holds round the pixel (its 3x3 neighbourhood), so a still view
    converges to a smooth one and a moving one doesn't smear; where the view moved
-   the detail by more than a pixel, less of the history is kept.
+   the detail by more than a pixel, less of the history is kept, and the frame's
+   samples round the pixel stand in for it.
 
    Marched sparsely (`sparse.z`), light/fog_detail covers each 2x2 of this pass's
    pixels with one of its own, marched through one of the four (`sparse.xy`), a
@@ -58,19 +59,28 @@ void main() {
   // A history that isn't a number (NaN fails x == x) is dropped: blended in, it would stay forever.
   if (!all(equal(history, history))) return;
 
-  // Kept within what this frame holds round the pixel (sparsely: round its block)
+  // Kept within what this frame holds round the pixel (sparsely: round its block). Their mean
+  // too, of those about as far away: what lies before or behind it has no part in it
   vec4 lo = current, hi = current;
+  vec4 sum = vec4(0.0);
+  float weights = 0.0;
   for (int y = -1; y <= 1; y++) {
     for (int x = -1; x <= 1; x++) {
-      vec4 n = texelFetch(texCurrent, clamp(px + ivec2(x, y), ivec2(0), size - 1), 0);
+      ivec2 near = clamp(px + ivec2(x, y), ivec2(0), size - 1);
+      vec4 n = texelFetch(texCurrent, near, 0);
       lo = min(lo, n);
       hi = max(hi, n);
+      float w = abs(texelFetch(texDist, near, 0).x - t) < 0.3 * t ? float((2 - abs(x)) * (2 - abs(y))) : 0.0;
+      sum += w * n;
+      weights += w;
     }
   }
   history = clamp(history, lo, hi);
   // Less of it where the view moved this pixel's detail across the screen: a pixel's move
   // keeps it all, a few pixels' keep half (moving, the frames before smear what is new)
-  float moved = length((at - uv) * vec2(textureSize(texHistory, 0)));
-  float keep = eyeMove.w * mix(1.0, 0.5, smoothstep(0.75, 4.0, moved));
+  float moving = smoothstep(0.75, 4.0, length((at - uv) * vec2(textureSize(texHistory, 0))));
+  // Too few frames are left then to average the march's grain: its neighbours do
+  if (weights > 0.0) current = mix(current, sum / weights, moving);
+  float keep = eyeMove.w * mix(1.0, 0.5, moving);
   outColor = marched ? mix(current, history, keep) : history;
 }
