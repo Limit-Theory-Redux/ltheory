@@ -171,16 +171,19 @@ vec2 spanStep(int k, int n, float len, float jitter, bool fromEye) {
 const int GUIDE = 16;
 float guideEnd[GUIDE + 1];   // where each piece ends, from the span's start
 float guideCdf[GUIDE + 1];   // the steps' share up to the end of each piece (0..1)
+float guideDepth[GUIDE + 1]; // the storms' optical depth up to there
 
 // How much they (the storms, else the clouds and blobs) hold at camera-relative p, over `across`:
 // their extinction, about (the blobs' without their noise, the clouds' at a coarse level, the
-// storms' more where they glow).
-float mediaEnvelope(vec3 p, float across, bool storm) {
+// storms' more where they glow). `stops`: the storms' extinction itself.
+float mediaEnvelope(vec3 p, float across, bool storm, out float stops) {
   float e = 0.0;
+  stops = 0.0;
   for (int k = 0; k < 4; k++) {
     if (!storm || k >= stormCount) break;
     vec2 gas = stormBaked(k, stormLocal(k, p), across / stormPos[k].w);
     e += stormSigma(k, gas.x * (0.5 + 0.5 * min(gas.x, 4.0)) + gas.y);
+    stops += stormSigma(k, gas.x);
   }
   if (storm) return e;
   if (blobCount > 0) e = spaceFogDensity * nebulaEnvelope(p);
@@ -195,6 +198,7 @@ float mediaEnvelope(vec3 p, float across, bool storm) {
 void guideSteps(vec3 V, float t0, float len, bool fromEye, bool storm) {
   guideEnd[0] = 0.0;
   guideCdf[0] = 0.0;
+  guideDepth[0] = 0.0;
   float total = 0.0;
   float w[GUIDE];
   float most = 0.0;
@@ -202,7 +206,9 @@ void guideSteps(vec3 V, float t0, float len, bool fromEye, bool storm) {
   for (int i = 0; i < GUIDE; i++) {
     vec2 st = spanStep(i, GUIDE, len, 0.5, fromEye);
     guideEnd[i + 1] = spanStep(i + 1, GUIDE, len, 0.0, fromEye).x;
-    float e = mediaEnvelope(V * (t0 + st.x), st.y, storm);
+    float stops;
+    float e = mediaEnvelope(V * (t0 + st.x), st.y, storm, stops);
+    guideDepth[i + 1] = guideDepth[i] + stops * st.y;
     // Near the eye a piece spans more pixels: its steps count for more there
     float near = fromEye ? 1.0 / (1.0 + 4.0 * st.x / len) : 1.0;
     float a = exp(-e * st.y);
@@ -235,40 +241,70 @@ vec2 guidedStep(int k, int n, float jitter) {
   return vec2(t, (b - a) / (share * float(n)));
 }
 
-/* The light the discharge that flashes now gives the gas along V between t0 and t1, `at` how far away about:
-   without steps along the ray. A flash is over within a few frames, too soon for the frames to average the steps'
-   grain, and near its channel its light changes faster than they lie apart. So each stretch of the channel gives
-   its light summed along the whole ray, which depends on how near the ray passes, times the gas where it passes;
-   the stretches' sums are joined as a smooth maximum, for a place is lit by the nearest. */
-const float FLASH_SUM = 2.217, FLASH_FALL = 1.2;   // fitted to that sum, within 5% of it
-vec3 strikeLight(vec3 V, float t0, float t1, float pixel, out float at) {
-  at = t0;
+// How much of the light from `t` past the span's start the storms' gas before it lets through.
+float guideThrough(float t) {
+  int j = 0;
+  for (int i = 0; i < GUIDE - 1; i++) {
+    if (guideEnd[i + 1] <= t) j = i + 1;
+  }
+  float share = clamp((t - guideEnd[j]) / max(guideEnd[j + 1] - guideEnd[j], 1e-12), 0.0, 1.0);
+  return exp(-mix(guideDepth[j], guideDepth[j + 1], share));
+}
+
+/* The light the discharge that flashes now gives the gas along V between t0 and t1, dimmed by the gas before it.
+   A flash is over within a few frames, too soon for the frames to average the steps' grain, and near its channel
+   its light changes faster than they lie apart. So it has steps of its own, without jitter: FLASH_STEPS of them at
+   equal angles seen from the channel where the ray passes it, so they lie closest together where the light is
+   strongest, and spread out over as much of the ray as the channel runs along. Each reads the gas once, as wide
+   as it is long, so the steps don't show, and the light twice, as that changes faster. What dims it is
+   read from the guide's pieces: far from the channel the steps are too long to tell. After guideSteps for the span. */
+const int FLASH_STEPS = 24;
+const float FLASH_LEAST = 3e-4;   // less light than this, against about 16 at the channel, is left out
+vec3 strikeLight(vec3 V, float t0, float t1, float pixel) {
   int k = int(strikeLook.x);
-  if (k < 0 || strikeLook.z > 0.0) return vec3(0.0);
+  if (k < 0) return vec3(0.0);
   float reach = strikeLook.y, unit = stormPos[k].w;
-  float sum = 0.0, gas = 0.0, away = 0.0;
+  // Where the ray passes the channel, how near (in reaches) and over how much of the ray: its stretches' nearest
+  // points, the nearer and brighter counting for more
+  float sum = 0.0, middle = 0.0, near = 0.0, square = 0.0;
   for (int i = 0; i < 5; i++) {
     vec3 a = strikePath[i].xyz, d = strikePath[i + 1].xyz - a;
-    // The points of the stretch and of the ray nearest each other
     float dd = max(dot(d, d), 1e-12), dv = dot(d, V), av = dot(a, V);
     float s = clamp((dv * av - dot(a, d)) / max(dd - dv * dv, 1e-3 * dd), 0.0, 1.0);
     float t = clamp(av + s * dv, t0, t1);
     s = clamp((t * dv - dot(a, d)) / dd, 0.0, 1.0);
     float b = length(a + d * s - V * t) / reach;
-    // The sum along the ray of stormFlash's falloff, passing b from the channel
-    float I = mix(strikePath[i].w, strikePath[i + 1].w, s) * FLASH_SUM * exp(-FLASH_FALL * b) / sqrt(b * b + 0.0625);
-    float w = I * I;
-    w *= w;
-    if (w <= 1e-8) continue;
-    vec3 u = stormLocal(k, V * t);
+    float w = mix(strikePath[i].w, strikePath[i + 1].w, s) * exp(-b) / (b * b + 0.0625);
     sum += w;
-    gas += w * stormSoft(k, u, 0.5 * reach / unit).x * stormFine(k, u, t * pixel / unit);
-    away += w * t;
+    middle += w * (t - t0);
+    square += w * (t - t0) * (t - t0);
+    near += w * b;
   }
-  if (sum <= 0.0) return vec3(0.0);
-  at = away / sum;
-  float light = sqrt(sqrt(sum)) * reach * gas / sum;
-  return mix(stormLit[k].rgb, stormBolt[k].rgb, 0.25) * (light / unit * stormThroughHaze(at));
+  if (sum <= FLASH_LEAST) return vec3(0.0);
+  middle /= sum;
+  near /= sum;
+  float along = max(square / sum - middle * middle, 0.0);
+  middle += t0;
+  float D = sqrt((near * near + 0.0625) * reach * reach + along);
+  float from = atan((t0 - middle) / D), to = atan((t1 - middle) / D);
+  float light = 0.0;
+  float last = t0;
+  for (int i = 0; i < FLASH_STEPS; i++) {
+    float end = i == FLASH_STEPS - 1 ? t1
+              : clamp(middle + D * tan(mix(from, to, float(i + 1) / float(FLASH_STEPS))), last, t1);
+    float t = middle + D * tan(mix(from, to, (float(i) + 0.5) / float(FLASH_STEPS)));
+    float dt = end - last;
+    float flash = 0.5 * (strikeAt(V * (last + 0.25 * dt), 0.5 * dt) + strikeAt(V * (last + 0.75 * dt), 0.5 * dt));
+    last = end;
+    if (flash <= FLASH_LEAST) continue;
+    vec3 u = stormLocal(k, V * t);
+    float across = max(t * pixel, 0.5 * dt) / unit;
+    float d = stormSoft(k, u, across).x;
+    if (d <= 1e-4) continue;
+    d *= stormFine(k, u, across);
+    light += guideThrough(t - t0) * d * flash * stormThroughHaze(t) * dt;
+  }
+  return mix(stormLit[k].rgb, stormBolt[k].rgb, 0.25) * (light / unit);
 }
 
 // Where the ray from the eye along V can meet band i's dust: inside the sphere round
@@ -330,9 +366,6 @@ void main() {
       vec3 skyLight = spaceFogColor(V);
       vec3 Sf = vec3(0.0), Sc = vec3(0.0), Tf = vec3(1.0);
       float Tc = 1.0;
-      // The flash's light, and what the gas in front of it lets through
-      float flashAt = 0.0;
-      vec3 flashS = storm ? strikeLight(V, t0, t1, pixel, flashAt) : vec3(0.0), flashT = vec3(1.0);
       for (int k = 0; k < MAX_STEPS; k++) {
         if (k >= n || max(Tf.r, Tc) < 0.01) break;
         vec2 st = guidedStep(k, n, jitter);
@@ -370,9 +403,9 @@ void main() {
           if (vis < 0.0) vis = bodyShadow(p);
           float fine = base.x * stormFine(c, u, t * pixel / unit);
           float shade = stormShade(c, u), veil = stormThroughHaze(t);
-          lf += veil * stormGlow(c, u, fine, base.y, shade, 0.0, V, lightColor * vis);
+          lf += veil * stormGlow(c, u, fine, base.y, shade, V, lightColor * vis);
           sf += stormSigma(c, fine) * stormStops;
-          lc += veil * stormGlow(c, u, coarse.x, coarse.y, shade, 0.0, V, lightColor * vis);
+          lc += veil * stormGlow(c, u, coarse.x, coarse.y, shade, V, lightColor * vis);
           sc += stormSigma(c, coarse.x);
         }
         float env, tSun;
@@ -406,9 +439,8 @@ void main() {
         wtSum += w * t;
         Tf *= af;
         Tc *= ac;
-        flashT *= exp(-sf * dt * clamp((flashAt - t) / dt + 0.5, 0.0, 1.0));
       }
-      Sf += flashS * flashT;
+      if (storm) Sf += strikeLight(V, t0, t1, pixel);
       // What stands in front of them hides their detail
       float hazeT = max(exp(-spaceFogDensity * t0), 1.0 - spaceFogMax);
       float front = clamp(fogAt(at, t0).a / hazeT, 0.0, 1.0);

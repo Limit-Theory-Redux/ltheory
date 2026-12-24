@@ -198,7 +198,9 @@ composite and every translucent shader (`include/fog.glsl`) see it at their own 
 branching at 43 ± 12 degrees every few steps, as sparks in thin gas are seen to.
 
 - A strike runs through the storm along its arms every `strikeEveryS` and lights the gas round its own
-  channel, not the whole storm.
+  channel, not the whole storm. That light comes and goes too fast to be blended over the frames as the
+  gas is, so it is added to each frame whole (`include/strike.glsl`): per pixel by `light/fog_detail.glsl`,
+  and by `light/fog_segment.glsl` for what is drawn over the picture later.
 - Round an eye inside a storm a spark a few kilometres long goes off every `sparkEveryS`. A hull in a
   strong field draws one at its tips, so near a ship or a station it goes to the nose, a wing's end or a
   mast; with the shield up it lands on the shield and spreads over it. It does no damage.

@@ -16,7 +16,9 @@
    - the cords its currents run in glow brighter, in the colour of its lightning;
    - a little dust in it takes light away, blue a little more than red, and sends on a
      little of the star's;
-   - a discharge lights the gas round its own channel, not the storm.
+   - a discharge lights the gas round its own channel, not the storm. It comes and goes too fast to
+     be blended over the frames, so it is not in `stormGlow`: light/fog_detail (`strikeLight`) and
+     light/fog_segment add it.
 
    The includer declares, before including it (after include/nebula and
    include/dust_cloud): stormCount and the storm arrays below, lightDir, lightColor, and
@@ -34,18 +36,15 @@
      vec4 stormDense[4]   rgb the densest gas's
      vec4 stormBolt[4]    rgb its lightning
      vec4 stormLit[4]     rgb the gas round its lightning, and its cords' sheaths
-     vec4 strikePath[6]   the channel of the discharge that flashes now, camera-relative; w
-                          how bright each point of it is
-     vec4 strikeLook      x which storm it is in (-1: none), y how far its light reaches
-                          (world units), z 1 where the fog's grid holds its light, 0 where
-                          light/fog_detail adds it (`strikeLight`)
+   and what include/strike needs.
 ----------------------------------------------------------------------------- */
+
+#include strike
 
 const float STORM_SLABS = 4.0;                       // storms in the volume
 const vec3 STORM_CELLS = vec3(144.0, 144.0, 96.0);   // texels of one
 const float STORM_CORE = 0.14;                       // as gen/storm
 const float STORM_PART = 0.30;                       // as gen/storm
-const float STORM_CLEAR = 0.6;                       // how much of its extinction the light seen meets
 const float STORM_HALO = 0.07;                       // in the storm's unit
 const float STORM_DUST = 0.07;                       // how much of its extinction is dust that sends light on
 
@@ -103,23 +102,9 @@ float stormShade(int k, vec3 u) {
        + 0.45 * stormBaked(k, u + L * 0.47, 0.3).x;
 }
 
-// How strongly the discharge that flashes now lights the gas of storm k at camera-relative p.
-float stormFlash(int k, vec3 p) {
-  if (int(strikeLook.x) != k) return 0.0;
-  float best = 0.0;
-  for (int i = 0; i < 5; i++) {
-    vec3 a = strikePath[i].xyz, d = strikePath[i + 1].xyz - a;
-    float s = clamp(dot(p - a, d) / max(dot(d, d), 1e-12), 0.0, 1.0);
-    float x = length(p - a - d * s) / strikeLook.y;
-    best = max(best, mix(strikePath[i].w, strikePath[i + 1].w, s) * exp(-x) / (x * x + 0.0625));
-  }
-  return best;
-}
-
 /* The light storm k's gas at u (stormLocal) of density d and cords q sends toward the eye, per world unit, with
-   `shade` (stormShade) and `flash` (stormFlash) there, seen along V under the star's light `sun` (0
-   in a shadow). */
-vec3 stormGlow(int k, vec3 u, float d, float q, float shade, float flash, vec3 V, vec3 sun) {
+   `shade` (stormShade) there, seen along V under the star's light `sun` (0 in a shadow). */
+vec3 stormGlow(int k, vec3 u, float d, float q, float shade, vec3 V, vec3 sun) {
   float tau = stormLook[k].y * shade;
   float open = exp(-0.9 * tau);
   // Not every part of it is as hot: broad regions glow more in one colour or the other
@@ -134,7 +119,6 @@ vec3 stormGlow(int k, vec3 u, float d, float q, float shade, float flash, vec3 V
   // Looking toward the star its thin edges shine: their dust sends its light on
   glow += dustGrain * sun * (0.25 * STORM_DUST * stormLook[k].y * d
                              * (min(dustPhase(dot(V, lightDir), 0.6), 6.0) * star + 0.2 * (1.0 - star)));
-  glow += mix(stormLit[k].rgb, stormBolt[k].rgb, 0.25) * (flash * d);
   return glow / stormPos[k].w;
 }
 

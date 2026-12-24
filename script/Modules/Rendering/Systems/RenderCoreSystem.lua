@@ -1629,6 +1629,12 @@ function RenderCoreSystem:deferredLighting()
     pass:drawFullscreen()
     pass:finish()
 
+    -- What is drawn over the picture from here on (atmospheres, plumes, shields) covers the detail in front
+    -- of it and takes the light there from the grid: a discharge's light has to be in it now
+    if fogOn and (self:fogQuality().detail or 0) > 0 and StormVolumes:brightestStrike() then
+        self:accumulateFog(eye, true)
+    end
+
     -- Swap buffer1 (lit result) into buffer0 (main scene buffer)
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] =
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
@@ -2082,7 +2088,7 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
     p.sparse.x, p.sparse.y, p.sparse.z, p.sparse.w = sx, sy, targets.sparse and 1 or 0, 0
     packOccluders(p, light and light.occluders)
     self:packNebulae(p, eye)
-    StormVolumes:pack(p, eye, (self:fogQuality().detail or 0) == 0)
+    StormVolumes:pack(p, eye)
     self:packDustBands(p)
     pass:drawFullscreen()
     pass:finish()
@@ -2173,23 +2179,39 @@ function RenderCoreSystem:fogGrid(eye)
     p.dustPhaseMax = shadows.dustPhaseMax or 1e3
     p.dustReach = shadows.cascades[#shadows.cascades]
 
-    StormVolumes:pack(p, eye, (self:fogQuality().detail or 0) == 0)
+    StormVolumes:pack(p, eye)
     pass:drawFullscreen()
     pass:finish()
 
-    -- 2. Accumulated within each group of slices (a row of tiles)...
-    pass = Renderer:beginPass(atlases.segmentDesc)
-    shader = Cache.Shader('fullscreen_ray', 'light/fog_segment')
+    -- 2. Accumulated from the eye; a discharge's light with it unless the detail march adds that
+    self:accumulateFog(eye, (self:fogQuality().detail or 0) == 0)
+
+    Renderer:setFogGrid(atlases.fog)
+    return atlases.sky
+end
+
+--- The froxels' media accumulated from the eye into the fog's grid.
+---@param eye Position
+---@param strikes boolean with the light a storm's discharge gives its gas
+function RenderCoreSystem:accumulateFog(eye, strikes)
+    local atlases = self.fogAtlas
+    local light = self.directionalLights and self.directionalLights[1]
+    local cur = atlases.frame % 2 + 1
+
+    -- 1. Within each group of slices (a row of tiles)...
+    local pass = Renderer:beginPass(atlases.segmentDesc)
+    local shader = Cache.Shader('fullscreen_ray', 'light/fog_segment')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(
         atlases.media[cur]:mipView(0), Samplers.Point, -- texMedia
         atlases.haze[cur]:mipView(0), Samplers.Point)  -- texHaze
-    p = allocParams(pass, shader, 'fog_segment')
+    local p = allocParams(pass, shader, 'fog_segment')
     p.grid.x, p.grid.y = atlases.x, atlases.y
+    if strikes then StormVolumes:packStrikeLight(p, eye) else p.strikeLook.x = -1 end
     pass:drawFullscreen()
     pass:finish()
 
-    -- 3. ...then from the eye, the haze lit per view ray
+    -- 2. ...then from the eye, the haze lit per view ray
     pass = Renderer:beginPass(atlases.integrateDesc)
     shader = Cache.Shader('fullscreen_ray', 'light/fog_integrate')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
@@ -2201,9 +2223,6 @@ function RenderCoreSystem:fogGrid(eye)
     p.grid.x, p.grid.y = atlases.x, atlases.y
     pass:drawFullscreen()
     pass:finish()
-
-    Renderer:setFogGrid(atlases.fog)
-    return atlases.sky
 end
 
 -- The noise the travel drive's gas is shaped with (light/travel_volume.glsl): 64^3 random lattice

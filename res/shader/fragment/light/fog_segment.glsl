@@ -8,7 +8,9 @@
    chains the groups, so no froxel reads more than a group's worth of slices.
 
    Each slice is integrated as a uniform medium over its depth (its light, dimmed
-   by its own extinction as it goes). Within the group:
+   by its own extinction as it goes). A storm's discharge lights the gas here, as it comes and
+   goes too fast for the media, which are blended over the frames: gas gives its light by how
+   much of it there is, which its extinction tells. Within the group:
 
    outColor: rgb the clouds' and storms' light (dimmed by all but the haze), a the
              transmittance of all but the haze
@@ -25,11 +27,16 @@ in vec3 worldDir;
 #group 2
 layout(std140) uniform Params {
     vec4 grid;            // xy froxels across the screen
+    vec4 strikePath[6];   // the discharge (include/strike)
+    vec4 strikeLook;
+    vec4 strikeTint;      // rgb its light on the gas, w the storm's extinction per unit of density
 };
 
 #group 3
 uniform sampler2D texMedia; // light/fog_fill: outColor
 uniform sampler2D texHaze;  // light/fog_fill: outHaze
+
+#include strike
 
 void main() {
   vec2 cells = grid.xy;
@@ -42,6 +49,12 @@ void main() {
   vec3 light = vec3(0.0);
   float T = 1.0, Tother = 1.0, glow = 0.0, ambient = 0.0;
   float tPrev = fogGridDistOf(float(first));
+  bool struck = strikeLook.x >= 0.0;
+  vec3 V = vec3(0.0);
+  if (struck) {
+    vec4 near = mProjInv * vec4((vec2(local) + 0.5) / cells * 2.0 - 1.0, -1.0, 1.0);
+    V = normalize(mat3(mViewInv) * (near.xyz / near.w));
+  }
   for (int i = 0; i < fogGridTilesX; i++) {
     int k = first + i;
     if (k > slice) break;
@@ -55,7 +68,11 @@ void main() {
     float sigmaH = clamp(h.x, 0.0, sigma);
     float Tk = exp(-sigma * dt);
     float frac = sigma > 1e-9 ? (1.0 - Tk) / sigma : dt;
-    light += Tother * max(m.rgb, vec3(0.0)) * frac;
+    vec3 lit = max(m.rgb, vec3(0.0));
+    if (struck && sigma > sigmaH) {
+      lit += strikeTint.rgb * (strikeAt(V * (t - 0.5 * dt), dt) * (sigma - sigmaH) / (STORM_CLEAR * strikeTint.w));
+    }
+    light += Tother * lit * frac;
     glow += T * max(h.y, 0.0) * frac;
     ambient += T * max(h.z, 0.0) * frac;
     T *= Tk;
