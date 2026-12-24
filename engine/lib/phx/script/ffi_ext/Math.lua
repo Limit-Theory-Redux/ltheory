@@ -157,11 +157,11 @@ function onDef_Math(t, mt)
     end
 
     t.Round         = function(x)
-        return floor(x + 0.5)
+        return (floor(x + 0.5))
     end
 
     t.Saturate      = function(x)
-        return max(0.0, min(1.0, x))
+        return (max(0.0, min(1.0, x)))
     end
 
     t.Sign          = function(x)

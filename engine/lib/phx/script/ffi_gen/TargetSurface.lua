@@ -27,7 +27,7 @@ function Loader.defineType()
         TargetSurface = {
             Create           = function(mesh)
                 local _instance = libphx.TargetSurface_Create(mesh)
-                return Core.ManagedObject(_instance, libphx.TargetSurface_Free)
+                return (Core.ManagedObject(_instance, libphx.TargetSurface_Free))
             end,
         }
 
