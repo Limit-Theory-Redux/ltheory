@@ -258,7 +258,8 @@ fn compile_to_spv(
     stage: wgpu::naga::ShaderStage,
     layout: &ShaderLayout,
 ) -> Result<(), String> {
-    use wgpu::naga::{back::spv, proc, valid};
+    use wgpu::naga::back::spv;
+    use wgpu::naga::{proc, valid};
 
     let module = parse_adapted(stage, &adapt_single_stage(code, stage, layout)?)?;
     let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
