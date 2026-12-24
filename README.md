@@ -88,5 +88,5 @@ Map, menus, HUD
 |---|---|---|---|---|---|---|
 | [map-asteroids](interface/map-asteroids) | 10 | 2026-12-24 | 2026-12-24 | [`d7ce2ca74`](https://github.com/Limit-Theory-Redux/ltheory/commit/d7ce2ca74) | 18 | [#1155](https://github.com/Limit-Theory-Redux/ltheory/issues/1155) |
 | [map-pick](interface/map-pick) | 3 | 2026-12-24 | 2026-12-24 | [`945f6b936`](https://github.com/Limit-Theory-Redux/ltheory/commit/945f6b936) | 18 | [#1075](https://github.com/Limit-Theory-Redux/ltheory/issues/1075) |
-| [sim-pace](interface/sim-pace) | 1 | 2026-12-24 | 2026-12-24 | [`0c9dfaaa1`](https://github.com/Limit-Theory-Redux/ltheory/commit/0c9dfaaa1) | 0 | [#1212](https://github.com/Limit-Theory-Redux/ltheory/issues/1212) |
+| [sim-pace](interface/sim-pace) | 3 | 2026-12-24 | 2026-12-24 | [`8b9cc1610`](https://github.com/Limit-Theory-Redux/ltheory/commit/8b9cc1610) | 0 | [#1215](https://github.com/Limit-Theory-Redux/ltheory/issues/1215), [#1212](https://github.com/Limit-Theory-Redux/ltheory/issues/1212) |
 | [fleet-commands](interface/fleet-commands) | 4 | 2026-12-17 | 2026-12-16 | ~[`facebbfad`](https://github.com/Limit-Theory-Redux/ltheory/commit/facebbfad) | 69 to 72 | [#929](https://github.com/Limit-Theory-Redux/ltheory/issues/929), [#888](https://github.com/Limit-Theory-Redux/ltheory/issues/888) |
