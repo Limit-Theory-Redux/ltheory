@@ -143,7 +143,7 @@ end
 ---@param data EventData
 function PlayerMiningTest:onPreSim(data)
     Game.onPreSim(self, data)
-    if self.done or not self.playerShip or self.historyTimelapse or self.loadJob then return end
+    if self.done or not self.playerShip or self.historyTimelapse or self.loadJob or self.shot then return end
     self.frames = (self.frames or 0) + 1
     if self.frames < SETTLE_FRAMES then return end
     local now = Engine:getTime()
@@ -241,6 +241,7 @@ function PlayerMiningTest:onPreSim(data)
             local action = PlayerActions:current(ship) or {}
             self:check(action.text == "Hold full" and action.warn, "and the action line says it is full (%s, %s)",
                 tostring(action.text), tostring(action.value))
+            if SHOT then self.shot = SHOT .. "/mining-full.png" end
             self:go("prospect")
         end
     elseif step == "prospect" then
@@ -263,6 +264,7 @@ function PlayerMiningTest:onPreSim(data)
         end
         self:check(#marks > 0, "the pulse marks the rocks with ore round the ship (%d)", #marks)
         self:check(within and held, "each one within its reach, and holding ore")
+        if SHOT then self.shot = SHOT .. "/mining-pulse.png" end
         self:check(not PlayerProspecting:pulse(ship) and PlayerProspecting:cooldown() > 0, "it can't pulse again at once")
         if SHOT then self.shot = SHOT .. "/mining-prospect.png" end
         self:go("buyers")
