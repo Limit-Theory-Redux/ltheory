@@ -5,7 +5,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- What the systems are rich in (the galaxy's resource fields): each system in its richest resource's
 -- colour, as large and bright as it is rich. In the player's system, its belts, rings and ore fields as
--- soft clouds in their ore's colour, as sharp as the player knows them (`ResourceAreas`); picking an ore
+-- see-through zones in their ore's colour, as sharp as the player knows them (`ResourceAreas`); picking an ore
 -- in the legend lists the best places known for it, and who buys it.
 
 -- The places a picked ore lists.
@@ -63,15 +63,6 @@ local mode = MapMode {
     end,
     areas = function(view, add)
         for _, area in ipairs(ResourceAreas.of(view)) do add(area) end
-    end,
-    zones = function(view, add)
-        -- A surveyed field's exact extent.
-        for _, area in ipairs(ResourceAreas.of(view)) do
-            if area.entry and area.stage == ResourceAreas.Stage.Known then
-                local _, name, c = ResourceAreas.ofField(view, area.entry)
-                add({ at = area.entry, radius = area.reach, minPx = 10, color = { c[1], c[2], c[3], 0.6 }, width = 1.4, key = name })
-            end
-        end
     end,
     systemLegend = function(view)
         local list, byName = {}, {}

@@ -1163,7 +1163,7 @@ function MapView:prepare(dt)
     if self.sysAlpha > 0.001 then
         self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.sysAlpha)
     end
-    self:drawAreas(w, h, 1 + (VIEWS[self.view].orbits - 1) * self:worldAlpha())
+    self:areaDraws(1 + (VIEWS[self.view].orbits - 1) * self:worldAlpha())
     r:drawRocks(cam.view, cam.proj, w, h, cam.dist * ROCKS_NEAREST, self.time, self.rocks.count > 0)
     -- The labels' layout, the galaxy's projection and picking run only when they could change: the
     -- view moved (then at most every third frame: text placement need not keep up with every frame,
@@ -1277,6 +1277,8 @@ function MapView:draw(w, h)
     frame.systemAlpha = sysA
     frame.bodies, frame.orbits, frame.orbitBase = self.frameBodies or 0, self.frameOrbits or 0, self.frameOrbitBase or 0
     frame.realBodies = self.frameRealBodies or 0
+    frame.areas, frame.areaCount, frame.areaKey = self.areaDrawList, self.areasDrawn or 0, self.areaKeyDrawn
+    frame.areaHeights = math.max(self.heightScale, self:worldAlpha())
     frame.heightScale = self.heightScale
     local _, scy = self:systemCenter()
     frame.systemPlane = scy - ey

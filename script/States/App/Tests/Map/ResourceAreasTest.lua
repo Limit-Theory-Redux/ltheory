@@ -4,7 +4,7 @@
 --   1. a located body's ring and a located ore field are grey: nothing tells their ore;
 --   2. a pulse's record of one ring rock colours that part of the ring alone;
 --   3. the system scan makes the rest likely, the same each time it is read, and says so;
---   4. a survey shows the ore each holds, its clouds at its rocks;
+--   4. a survey shows the ore each holds, in zones at its rocks;
 --   5. picking an ore lists its known places and its buyer, and a click on one flies there.
 -- Logs each failed check and ends with a failure exit code.
 --
@@ -72,12 +72,12 @@ local function learnAll(level)
     end
 end
 
----The areas the map has, and their puffs by key.
+---The areas the map has, and their zones by key.
 local function areasOf(map)
     local list, keys = {}, {}
     for _, area in ipairs(ResourceAreas.of(map)) do
         list[#list + 1] = area
-        for _, puff in ipairs(area.puffs) do keys[puff.key] = (keys[puff.key] or 0) + 1 end
+        for _, zone in ipairs(area.zones) do keys[zone.key] = (keys[zone.key] or 0) + 1 end
     end
     return list, keys
 end
@@ -141,9 +141,9 @@ local Steps = {
             self:check(allAt(areas, Stage.Rocks), "located: %d rings and fields, none tells its ore", #areas)
             local grey = keys[ResourceAreas.Unsurveyed] or 0
             for key, n in pairs(keys) do
-                if key ~= ResourceAreas.Unsurveyed then self:check(false, "located: %d puffs tell of %s", n, key) end
+                if key ~= ResourceAreas.Unsurveyed then self:check(false, "located: %d zones tell of %s", n, key) end
             end
-            self:check(grey > 0 and map.areasDrawn == #areas, "located: they show grey (%d puffs, %d areas drawn)",
+            self:check(grey > 0 and map.areasDrawn == #areas, "located: they show grey (%d zones, %d areas drawn)",
                 grey, map.areasDrawn)
         end,
     },
@@ -169,11 +169,11 @@ local Steps = {
             end
             if not ringed then return end
             local told, grey = 0, 0
-            for _, puff in ipairs(ringed.puffs) do
-                if puff.key == self.pulsed then told = told + 1 else grey = grey + 1 end
+            for _, zone in ipairs(ringed.zones) do
+                if zone.key == self.pulsed then told = told + 1 else grey = grey + 1 end
             end
             self:check(ringed.stage == Stage.Likely and told > 0 and told * 10 < told + grey,
-                "pulsed: only that part of the ring is likely %s (%d puffs of %d)", self.pulsed, told, told + grey)
+                "pulsed: only that part of the ring is likely %s (%d zones of %d)", self.pulsed, told, told + grey)
             self:check(#others == 0 or allAt(others, Stage.Rocks), "pulsed: nothing else tells its ore")
         end,
     },
@@ -186,9 +186,9 @@ local Steps = {
             local areas, keys = areasOf(map)
             self:check(allAt(areas, Stage.Likely), "scanned: the ore of all %d is likely", #areas)
             self:check(not keys[ResourceAreas.Unsurveyed], "scanned: none is grey")
-            local before = areas[1].puffs
+            local before = areas[1].zones
             map.resourceAreas = nil
-            self:check((areasOf(map))[1].puffs == before, "scanned: read again, it is the same")
+            self:check((areasOf(map))[1].zones == before, "scanned: read again, it is the same")
             for _, area in ipairs(areas) do
                 for _, part in pairs(area.ores) do
                     if part.units then self:check(false, "scanned: an amount shows") end

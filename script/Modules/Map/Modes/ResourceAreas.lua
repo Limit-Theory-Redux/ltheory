@@ -14,7 +14,7 @@ local BandOre = require("Modules.Map.Modes.BandOre")
 -- Design: doc/script/map.md (Resource areas)
 
 ---Where ore lies in the player's system, as sharp as the player knows it (`Stage`): the belts, rings and
----ore fields of the map, what each is thought to hold, and the soft clouds that show it (`MapMode` areas).
+---ore fields of the map, what each is thought to hold, and the see-through zones that show it (`MapMode` areas).
 ---What is only likely comes from `Prospecting.likelyOre`, so it may be wrong, and is the same however
 ---often it is read.
 local ResourceAreas = {}
@@ -44,12 +44,8 @@ ResourceAreas.Unsurveyed = "Unsurveyed"
 -- What is only likely is told in parts of a band this many stretches long.
 local PART = 3
 local PARTS = BandOre.ARCS / PART
--- The most puffs of a part of a band, and the puffs of an ore field that isn't surveyed.
-local PART_PUFFS, FIELD_PUFFS = 7, 7
--- The rocks of a surveyed field that show, at most.
-local FIELD_ROCKS = 40
 
----The name an ore's puffs, marks and legend entry go by, and its colour.
+---The name an ore's zones, marks and legend entry go by, and its colour.
 ---@param itemId integer|nil Nil: not known
 ---@return string name, number[] color
 function ResourceAreas.look(itemId)
@@ -99,92 +95,111 @@ local function most(counts)
     return best
 end
 
--- Puffs -----------------------------------------------------------------------------------------------
+-- Zones -----------------------------------------------------------------------------------------------
 
----A number of 0..1 that is always the same for `n`.
-local function dice(n)
-    return math.abs(math.sin(n * 12.9898) * 43758.5453) % 1
+-- A band is drawn at least this thick, of its width: a ring's rocks lie nearly in a plane.
+local THICK = 0.12
+-- How much wider than the rocks a zone is while where they are exactly isn't known.
+local ROUGH = 1.25
+-- A zone's fill: by what is known, and for an ore from the poorest to the richest stretch.
+local FILL = { rocks = 0.015, likely = { 0.05, 0.13 }, known = { 0.05, 0.24 } }
+
+---@param range number[] The least and the most
+---@param rich number 0..1
+local function fillOf(range, rich)
+    return range[1] + (range[2] - range[1]) * rich
 end
 
----The clouds of a surveyed band: its stretches' best rocks, where they are.
+---A stretch of a band, the whole band's cross section.
+---@param data AsteroidBeltDataComponent
+---@param from number In stretches (`BandOre.ARCS` round it)
+---@param to number
+---@param wide number Of the rocks' own spread
+local function bandZone(data, from, to, wide)
+    local turn, halfWidth = 2 * math.pi / BandOre.ARCS, 0.5 * wide * data:getWidth()
+    return { from = from * turn, to = to * turn, radius = data:getOrbitRadius(), tilt = data:getInclination(),
+        halfWidth = halfWidth, halfHeight = math.max(2 * wide * data:getSigma(), THICK * halfWidth * 2) }
+end
+
+---The zones of a surveyed band: a stretch each, a line where another ore begins, the fuller the richer.
 ---@param data AsteroidBeltDataComponent
 ---@param arcs BandArc[]
 ---@return table[]
 local function knownBand(data, arcs)
-    local rocks, puffs = data:getAsteroidData(), {}
-    local arc = 2 * math.pi * data:getOrbitRadius() / BandOre.ARCS
-    local r = math.max(0.3 * data:getWidth(), 0.22 * arc)
-    for _, stretch in ipairs(arcs) do
-        local name, color = ResourceAreas.look(stretch.itemId)
-        for _, index in ipairs(stretch.rocks) do
-            local a = rocks[index]
-            puffs[#puffs + 1] = { x = a.px, y = a.py, z = a.pz, r = r, color = color, key = name, detail = 0.75, px = 4,
-                strength = 0.15 + 0.85 * stretch.rich * stretch.rich }
+    local zones, n = {}, #arcs
+    for i, arc in ipairs(arcs) do
+        if arc.itemId > 0 then
+            local before, after = arcs[(i - 2) % n + 1], arcs[i % n + 1]
+            local joins, goesOn = before.itemId == arc.itemId, after.itemId == arc.itemId
+            local z = bandZone(data, i - 1, i, 1)
+            z.key, z.color = ResourceAreas.look(arc.itemId)
+            z.fill = { fillOf(FILL.known, joins and 0.5 * (arc.rich + before.rich) or arc.rich),
+                fillOf(FILL.known, goesOn and 0.5 * (arc.rich + after.rich) or arc.rich) }
+            z.edge, z.ends = 0.32, { joins and 0 or 1, goesOn and 0 or 1 }
+            zones[#zones + 1] = z
         end
     end
-    return puffs
+    return zones
 end
 
----The clouds of a band that isn't surveyed: wide and even, each part in its likely ore's colour.
+---The zones of a band that isn't surveyed: its large parts, soft in their likely ore's colour; only a faint
+---outline where nothing is known of the ore.
 ---@param data AsteroidBeltDataComponent
 ---@param ores table<integer, { itemId: integer, rich: number }> By part; none for one nothing is known of
 ---@return table[]
 local function roughBand(data, ores)
-    local puffs = {}
-    local length = 2 * math.pi * data:getOrbitRadius() / PARTS
-    local n = math.max(2, math.min(PART_PUFFS, math.ceil(length / (0.8 * data:getWidth()))))
-    local r = math.max(0.75 * data:getWidth(), 0.9 * length / n)
+    local zones = {}
     for part = 0, PARTS - 1 do
         local likely = ores[part]
-        local name, color = ResourceAreas.look(likely and likely.itemId)
-        for i = 1, n do
-            local seed = part * n + i
-            local x, y, z = BandOre.pointAt(data, (part + (i - 0.5) / n) * PART, (dice(seed) - 0.5) * 0.7, 0)
-            puffs[#puffs + 1] = { x = x, y = y, z = z, r = r, color = color, key = name, detail = 0.15, px = 6,
-                strength = likely and 0.18 + 0.25 * likely.rich or 0.15 }
-        end
+        local z = bandZone(data, part * PART, (part + 1) * PART, ROUGH)
+        z.key, z.color = ResourceAreas.look(likely and likely.itemId)
+        local fill = likely and fillOf(FILL.likely, likely.rich) or FILL.rocks
+        z.fill, z.edge, z.soft = { fill, fill }, likely and 0 or 0.12, likely and 1 or 0
+        zones[#zones + 1] = z
     end
-    return puffs
+    return zones
 end
 
----The clouds of a surveyed ore field: its rocks, where they are.
+---The zone of a surveyed ore field: round its rocks, no larger.
 ---@param entry table The field's entry
 ---@return table[]
 local function knownField(entry)
-    local puffs, c = {}, entry.pos
-    local name, color = ResourceAreas.look(entry.item)
+    local c, low, high = entry.pos, nil, nil
     for _, rock in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").rocks or {}) do
-        local transform = #puffs < FIELD_ROCKS and Registry:hasEntity(rock) and rock:get(Economy.Quantity)
-            and rock:get(PhysicsComponents.Transform)
+        local transform = Registry:hasEntity(rock) and rock:get(Economy.Quantity) and rock:get(PhysicsComponents.Transform)
         if transform then
             local p = transform:getPos()
-            local x, y, z = p.x - c.x, p.y - c.y, p.z - c.z
-            if x * x + y * y + z * z <= entry.reach2 then
-                puffs[#puffs + 1] = { x = x, y = y, z = z, r = 0.45 * entry.radius, color = color, key = name, detail = 0.75,
-                    strength = 0.6 }
+            local at = { p.x - c.x, p.y - c.y, p.z - c.z }
+            if at[1] ^ 2 + at[2] ^ 2 + at[3] ^ 2 <= entry.reach2 then
+                low, high = low or { unpack(at) }, high or { unpack(at) }
+                for k = 1, 3 do low[k], high[k] = math.min(low[k], at[k]), math.max(high[k], at[k]) end
             end
         end
     end
-    return puffs
+    if not low then return {} end
+    -- An ellipsoid through a box's corners reaches past its faces; most rocks lie well within them.
+    local least = 0.15 * entry.radius
+    local function half(k) return 0.5 * (high[k] - low[k]) * 1.25 + least end
+    local name, color = ResourceAreas.look(entry.item)
+    return { { x = 0.5 * (low[1] + high[1]), y = 0.5 * (low[2] + high[2]), z = 0.5 * (low[3] + high[3]),
+        rx = half(1), ry = half(2), rz = half(3), key = name, color = color,
+        fill = { FILL.known[2], FILL.known[2] }, edge = 0.4 } }
 end
 
----The clouds of a field that isn't surveyed: one wide blur of its likely ore.
+---The zone of a field that isn't surveyed: all of where its rocks may be.
 ---@param entry table
 ---@param itemId integer|nil
 ---@return table[]
 local function roughField(entry, itemId)
-    local puffs, name, color = {}, ResourceAreas.look(itemId)
-    for i = 1, FIELD_PUFFS do
-        local angle, off = i / FIELD_PUFFS * 2 * math.pi, 0.35 * entry.radius
-        puffs[i] = { x = off * math.cos(angle), y = (dice(i) - 0.5) * off, z = off * math.sin(angle), r = 1.3 * entry.radius,
-            color = color, key = name, detail = 0.15, strength = itemId and 0.14 or 0.1 }
-    end
-    return puffs
+    local r, name, color = ROUGH * entry.radius, ResourceAreas.look(itemId)
+    local fill = itemId and FILL.likely[2] or FILL.rocks
+    return { { x = 0, y = 0, z = 0, rx = r, ry = 0.7 * r, rz = r, key = name, color = color, fill = { fill, fill },
+        edge = itemId and 0 or 0.16, soft = itemId and 1 or 0 } }
 end
 
 -- Areas -----------------------------------------------------------------------------------------------
 
----@class ResourceArea: { field: Entity|nil, at: Position|nil, reach: number, puffs: table[], strength: number }
+---@class ResourceArea: { field: Entity|nil, at: Position|nil, reach: number, shape: string, zones: table[], strength: number }
 ---@field stage ResourceStage
 ---@field entry table|nil An ore field's entry
 ---@field ores table<string, ResourcePart> What it holds, by the ores' names: the best of its parts each
@@ -195,9 +210,9 @@ end
 ---what a stretch holds once known
 ---@field units integer|nil What an ore field holds, once known
 
--- Puffs by what they were made from (a band's data, an ore field's index), with a stamp of what was known.
-local bandPuffs = setmetatable({}, { __mode = "k" })
-local fieldPuffs = { here = nil }
+-- Zones by what they were made from (a band's data, an ore field's index), with a stamp of what was known.
+local bandZones = setmetatable({}, { __mode = "k" })
+local fieldZones = { here = nil }
 
 ---@param store table
 ---@param of any
@@ -207,10 +222,10 @@ local fieldPuffs = { here = nil }
 local function kept(store, of, stamp, make)
     local have = store[of]
     if not have or have.stamp ~= stamp then
-        have = { stamp = stamp, puffs = make() }
+        have = { stamp = stamp, zones = make() }
         store[of] = have
     end
-    return have.puffs
+    return have.zones
 end
 
 ---What each part of a band is likely to hold: the ore most of the player's records there tell of, else,
@@ -249,7 +264,7 @@ local function bandArea(field, known)
     local arcs = BandOre.arcsOf(field)
     if #arcs == 0 then return nil end
     local data = field:get(CelestialComponents.AsteroidBeltData)
-    local area = { field = field, reach = data:getOrbitRadius() + 0.5 * data:getWidth(), strength = 1, ores = {} }
+    local area = { field = field, shape = "band", reach = data:getOrbitRadius() + 0.5 * data:getWidth(), strength = 1, ores = {} }
     if known then
         area.stage = Stage.Known
         for _, arc in ipairs(arcs) do
@@ -260,7 +275,7 @@ local function bandArea(field, known)
                 part.stretches[#part.stretches + 1] = { rock = arc.largest, units = arc.units }
             end
         end
-        area.puffs = kept(bandPuffs, data, "known", function() return knownBand(data, arcs) end)
+        area.zones = kept(bandZones, data, "known", function() return knownBand(data, arcs) end)
         return area
     end
     local key = SaveKeys.keyOf(field.id) or tostring(field.id)
@@ -278,14 +293,14 @@ local function bandArea(field, known)
             of.stretches[#of.stretches + 1] = { rock = rock }
         end
     end
-    area.puffs = kept(bandPuffs, data, table.concat(stamp, " "), function() return roughBand(data, ores) end)
+    area.zones = kept(bandZones, data, table.concat(stamp, " "), function() return roughBand(data, ores) end)
     return area
 end
 
 ---@param entry table An ore field's entry
 ---@return ResourceArea
 local function fieldArea(entry)
-    local area = { at = entry.pos, reach = entry.radius, entry = entry, strength = 1, ores = {} }
+    local area = { at = entry.pos, shape = "body", reach = entry.radius, entry = entry, strength = 1, ores = {} }
     local itemId = entry.item
     if surveyed(entry) then
         area.stage = Stage.Known
@@ -303,8 +318,8 @@ local function fieldArea(entry)
     -- What the mode draws the field's mark in.
     entry.oreColor = color
     area.ores[name] = { itemId = itemId, units = area.stage == Stage.Known and entry.ore or nil }
-    if fieldPuffs.here ~= Atlas.here then fieldPuffs = { here = Atlas.here } end
-    area.puffs = kept(fieldPuffs, entry.fieldIndex, string.format("%d %s %d", area.stage, itemId or "-",
+    if fieldZones.here ~= Atlas.here then fieldZones = { here = Atlas.here } end
+    area.zones = kept(fieldZones, entry.fieldIndex, string.format("%d %s %d", area.stage, itemId or "-",
         area.stage == Stage.Known and entry.rocks or 0), function()
         return area.stage == Stage.Known and knownField(entry) or roughField(entry, itemId)
     end)

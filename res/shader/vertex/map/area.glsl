@@ -1,48 +1,81 @@
 #include common
 #include map_params
 
-/* The puffs of a mode's areas (`Modules/Map/Render/MapRenderer`, `MapMode` areas): soft clouds that
-   together fill a volume in the star system, a belt or a field of rocks. One draw an area, which has
-   its place in `mapOrigin`, its scale (map units a game unit) in `mapScale.z`, its first puff in
-   `mapCounts.x` and the key in front in `mapFade.z` (-1: all; the others step back).
-   Data (three texels a puff):
-     place from the area's origin, radius (game units) | colour, strength | key, detail, seed, smallest px */
+/* The zones of a mode's areas (`Modules/Map/Render/MapRenderer`, `MapMode` areas): closed bodies in the
+   star system, each a stretch of a band (a tube with an elliptic section, bent round the area's origin) or
+   an ellipsoid. A grid is bent onto them: `vertex_uv.x` along the band (or from pole to pole), `vertex_uv.y`
+   round its section. One draw an area, which has its origin in `mapOrigin`, its scale (map units a game
+   unit) in `mapScale.z`, its first zone in `mapCounts.x` and the key in front in `mapFade.z` (-1: all).
+   Data (five texels a zone, game units and radians):
+     band: from, to, radius, 0           | half width, half height, tilt about +x, unused
+     ellipsoid: middle, 1                | half sizes, unused
+     both: colour, key                   | fill at its start, at its end, edge, softness
+           a line at its start, at its end (0, 1), unused, unused */
 
 in vec3 vertex_position;
 in vec3 vertex_normal;
 in vec2 vertex_uv;
 layout(location = 10) in uint instanceIndex;
 
-out vec2 vQuad;
-flat out vec4 vColor;
-flat out vec2 vLook;
+out vec3 vPlace;
+out vec3 vNormal;
+out float vAlong;
+out float vFill;
+flat out vec3 vColor;
+flat out vec4 vLook;
 
 #group 2
 uniform sampler2D areaData;
 
+const float AREA_TURN = 6.28318531;
+/* A zone's body is never thinner on screen than this, pixels to its edge. */
+const float AREA_MIN_PX = 2.5;
+/* Seen flat (2D) a body keeps this much of its height, so that it still has an outline. */
+const float AREA_FLAT = 0.2;
+
 void main() {
-  int b = (int(mapCounts.x) + int(instanceIndex)) * 3;
-  vec4 place = texelFetch(areaData, mapTexel(b), 0);
-  vec4 color = texelFetch(areaData, mapTexel(b + 1), 0);
-  vec4 look = texelFetch(areaData, mapTexel(b + 2), 0);
-  // The heights flatten in 2D, as the bodies' do.
-  vec3 p = place.xyz * mapScale.z * vec3(1.0, mapShape.x, 1.0) + mapOrigin.xyz;
-  vec3 v = (mapView * vec4(p, 1.0)).xyz;
-  float dist = -v.z;
-  float perPx = 2.0 * dist / (mapProj[1][1] * mapScreen.y);
-  float radius = max(place.w * mapScale.z, look.w * perPx);
-  if (dist <= radius * 0.2) {
-    gl_Position = MAP_CULLED;
-    return;
+  int b = (int(mapCounts.x) + int(instanceIndex)) * 5;
+  vec4 a = texelFetch(areaData, mapTexel(b), 0);
+  vec4 size = texelFetch(areaData, mapTexel(b + 1), 0);
+  vec4 color = texelFetch(areaData, mapTexel(b + 2), 0);
+  vec4 look = texelFetch(areaData, mapTexel(b + 3), 0);
+  vec4 ends = texelFetch(areaData, mapTexel(b + 4), 0);
+  float scale = mapScale.z;
+  float flatten = mapShape.x;
+  float high = max(flatten, AREA_FLAT);
+  float turn = vertex_uv.y * AREA_TURN;
+  vec3 middle;
+  vec3 offset;
+  vec3 normal;
+  if (a.w < 0.5) {
+    float at = mix(a.x, a.y, vertex_uv.x);
+    float s = sin(size.z);
+    float c = cos(size.z);
+    vec3 outward = vec3(cos(at), -sin(at) * s, sin(at) * c);
+    vec3 up = vec3(0.0, c, s);
+    middle = outward * a.z * scale * vec3(1.0, flatten, 1.0) + mapOrigin.xyz;
+    float px = 2.0 * length(middle) / (mapProj[1][1] * mapScreen.y);
+    vec2 halfSize = max(size.xy * scale, vec2(AREA_MIN_PX, 0.5 * AREA_MIN_PX) * px);
+    offset = outward * cos(turn) * halfSize.x + up * sin(turn) * halfSize.y;
+    normal = outward * cos(turn) / halfSize.x + up * sin(turn) / halfSize.y;
+  } else {
+    float polar = vertex_uv.x * 0.5 * AREA_TURN;
+    vec3 u = vec3(sin(polar) * cos(turn), cos(polar), sin(polar) * sin(turn));
+    middle = a.xyz * scale * vec3(1.0, flatten, 1.0) + mapOrigin.xyz;
+    vec3 halfSize = size.xyz * scale;
+    offset = u * halfSize;
+    normal = u / halfSize;
   }
-  vec2 corner = vertex_uv * 2.0 - 1.0;
-  v.xy += corner * radius;
-  gl_Position = mapClip(v);
-  vQuad = corner;
-  // Fades out as the eye comes into it, rather than filling the screen.
-  float inside = smoothstep(radius * 0.2, radius * 1.5, dist);
-  float front = (mapFade.z < -0.5 || abs(look.x - mapFade.z) < 0.5) ? 1.0 : 0.07;
-  vColor = vec4(color.rgb, color.a * mapFade.y * inside * front);
-  // A small puff has no room for its breaks: they would only sparkle.
-  vLook = vec2(look.y * smoothstep(8.0, 40.0, radius / perPx), look.z);
+  offset.y *= high;
+  normal.y /= high;
+  vec3 p = middle + offset;
+  gl_Position = mapClip((mapView * vec4(p, 1.0)).xyz);
+  vPlace = p / scale;
+  vNormal = normalize(normal);
+  vAlong = vertex_uv.x;
+  bool front = mapFade.z < -0.5 || abs(color.w - mapFade.z) < 0.5;
+  float strength = mapFade.y * (front ? 1.0 : 0.12);
+  vFill = mix(look.x, look.y, vertex_uv.x) * strength;
+  vColor = color.rgb;
+  vLook = vec4(look.z * strength, look.w, ends.xy);
 }

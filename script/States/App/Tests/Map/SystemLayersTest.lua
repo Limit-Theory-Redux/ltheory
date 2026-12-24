@@ -66,7 +66,7 @@ local function tally(map)
     return rings, lanes, byKey
 end
 
----The Resources mode's areas: every belt, ring and ore field that holds ore has its clouds, known with
+---The Resources mode's areas: every belt, ring and ore field that holds ore has its zones, known with
 ---discovery off.
 function SystemLayersTest:checkAreas(map)
     local holding, known = 0, 0
@@ -77,7 +77,7 @@ function SystemLayersTest:checkAreas(map)
         if e.kind == "field" then holding = holding + 1 end
     end
     for _, area in ipairs(map:modeAreas()) do
-        if area.stage == ResourceAreas.Stage.Known and #area.puffs > 0 then known = known + 1 end
+        if area.stage == ResourceAreas.Stage.Known and #area.zones > 0 then known = known + 1 end
     end
     self:check(known == holding and holding > 0, "Resources: every belt, ring and field shows its ore (%d of %d)", known, holding)
 end
@@ -105,7 +105,6 @@ function SystemLayersTest:checkMode(map)
         self:check(rings >= stations * 2 and stations > 0, "Factions: every station's guard range rings it (%d rings, %d stations)", rings, stations)
         self:check(#legend > 0, "Factions: the legend lists the factions present")
     elseif name == "Resources" then
-        self:check(fields > 0 and rings >= fields, "Resources: every ore field is ringed (%d rings, %d fields)", rings, fields)
         self:check(#legend > 0 and legend[1].count ~= nil, "Resources: the legend lists the ores with their places")
         self:checkAreas(map)
     elseif name == "Economy" then

@@ -31,13 +31,16 @@
 --   lanes(view, add)         straight lines, once a body scan: add({ from = an entry or a Position, to = the
 --                            same, color, width, dash, flow (px a second from `from` to `to`), pulse,
 --                            key }); a mark with a key steps back while the filter holds another
---   areas(view, add)         soft clouds that fill a volume, once a body scan: add({ field = a belt or ring
---                            (they go along with it), else at = a Position; reach (game units: how far
---                            it goes from there), strength (1: full), puffs = { { x, y, z,
---                            r (game units, from there), color, strength, key, detail (0: a blur .. 1:
---                            broken up), px (never smaller on screen than that) }, ... } }); a puff
---                            whose key isn't the filter's steps back. The same puffs table while
---                            nothing changed: they are uploaded only when another one comes
+--   areas(view, add)         see-through zones that fill a volume, once a body scan: add({ field = a belt or
+--                            ring (they go along with it), else at = a Position; reach (game units: how
+--                            far it goes from there), strength (1: full), shape ("band" or "body"), zones =
+--                            { { color, key, fill = { at its start, at its end } (0..1), edge (its
+--                            outline's strength), soft (0: a hard outline .. 1: none), ends = { a line at its
+--                            start, at its end }, and for a stretch of a band: from, to (radians round `at`),
+--                            radius, halfWidth, halfHeight, tilt (radians about +x); for a body: x, y, z
+--                            (from `at`), rx, ry, rz (half sizes) }, ... } }); a zone whose key isn't the
+--                            filter's steps back. The same zones table while nothing changed: they are
+--                            uploaded only when another one comes
 --   systemLegend(view)       the legend while the view is in the system: entries as `legend`'s, whose
 --                            keys `bodyMatches` (and marks' keys) answer
 --   systemKeyInfo(view, key) `keyInfo` for a key of the system's legend; a line with a `go(view)` is
