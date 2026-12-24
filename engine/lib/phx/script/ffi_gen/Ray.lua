@@ -41,12 +41,12 @@ function Loader.defineType()
         Ray = {
             FromLineSegment              = function(lineSegment)
                 local _instance = libphx.Ray_FromLineSegment(lineSegment)
-                return Core.ManagedObject(_instance, libphx.Ray_Free)
+                return (Core.ManagedObject(_instance, libphx.Ray_Free))
             end,
         }
 
         local mt = {
-            __call = function(t, ...) return Ray_t(...) end,
+            __call = function(t, ...) return (Ray_t(...)) end,
         }
 
         if onDef_Ray then onDef_Ray(Ray, mt) end
@@ -65,7 +65,7 @@ function Loader.defineType()
                 intersectTriangleMoller2     = libphx.Ray_IntersectTriangleMoller2,
                 toLineSegment                = function(self)
                     local _instance = libphx.Ray_ToLineSegment(self)
-                    return Core.ManagedObject(_instance, libphx.LineSegment_Free)
+                    return (Core.ManagedObject(_instance, libphx.LineSegment_Free))
                 end,
             },
         }

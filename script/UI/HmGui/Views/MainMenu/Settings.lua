@@ -454,7 +454,7 @@ local graphicsTab = flatten {
     speedRow(728, "Speed Vignette", "speedVignette",
         "Darker, round screen edges when boosting and in travel mode."),
     speedRow(782, "Travel Drive Effect", "speedTravelDrive",
-        "The travel drive's ring in front of the ship, its streaks,\nand the blink when you leave travel mode."),
+        "Space bending round your ship while the travel drive spools up and flies."),
     speedRow(836, "Space Dust", "speedDust",
         "Specks of dust streaking past, so you can see how fast you fly.\nIn travel mode the drive pushes them aside."),
     dropdownRow(972, 272, 260, "Volumetric Quality", {

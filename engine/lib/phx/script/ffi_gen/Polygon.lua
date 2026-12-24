@@ -35,7 +35,7 @@ function Loader.defineType()
         Polygon = {}
 
         local mt = {
-            __call = function(t, ...) return Polygon_t(...) end,
+            __call = function(t, ...) return (Polygon_t(...)) end,
         }
 
         if onDef_Polygon then onDef_Polygon(Polygon, mt) end
@@ -49,18 +49,18 @@ function Loader.defineType()
                 clone       = function(x) return Polygon_t(x) end,
                 toPlane     = function(self)
                     local _instance = libphx.Polygon_ToPlane(self)
-                    return Core.ManagedObject(_instance, libphx.Plane_Free)
+                    return (Core.ManagedObject(_instance, libphx.Plane_Free))
                 end,
                 toPlaneFast = function(self)
                     local _instance = libphx.Polygon_ToPlaneFast(self)
-                    return Core.ManagedObject(_instance, libphx.Plane_Free)
+                    return (Core.ManagedObject(_instance, libphx.Plane_Free))
                 end,
                 splitSafe   = libphx.Polygon_SplitSafe,
                 split       = libphx.Polygon_Split,
                 getCentroid = libphx.Polygon_GetCentroid,
                 validate    = function(self)
                     local _instance = libphx.Polygon_Validate(self)
-                    return Core.ManagedObject(_instance, libphx.Error_Free)
+                    return (Core.ManagedObject(_instance, libphx.Error_Free))
                 end,
             },
         }

@@ -64,7 +64,7 @@ end
 ---@return number fov degrees, vertical
 function CameraManager:getFov()
     if self.fovOverride then return Math.Clamp(self.fovOverride, 1, 150) end
-    return Math.Clamp(self:verticalFov(Config.render.camera.fov + self.fovOffset), 1, 150)
+    return (Math.Clamp(self:verticalFov(Config.render.camera.fov + self.fovOffset), 1, 150))
 end
 
 ---The vertical field of view that spans `horizontal` degrees across the screen

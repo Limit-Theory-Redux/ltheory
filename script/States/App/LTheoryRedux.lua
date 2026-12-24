@@ -66,6 +66,7 @@ local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirec
 local CursorManager            = require('Input.CursorManager')
 local UniverseManager          = require('Modules.CelestialObjects.Managers.UniverseManager')
 local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
+local PlanetSurfaceMaps        = require('Modules.CelestialObjects.PlanetSurfaceMaps')
 local CoordinateRebaser        = require('Modules.CelestialObjects.Managers.CoordinateRebaser')
 local OrbitalSystem            = require('Modules.CelestialObjects.Systems.OrbitalSystem')
 local MapView                  = require('Modules.Map.MapView')
@@ -679,6 +680,10 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The system's gates to its linked systems (a galaxy's), at its edge.
     GravityWellSystem:collectZones()
     self:materializeGates()
+    if self.playerShip then
+        local ship = self.playerShip:get(PhysicsComponents.Transform)
+        if ship then PlanetSurfaceMaps.settle(ship:getPos()) end
+    end
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()
@@ -1575,9 +1580,11 @@ function LimitTheoryRedux:onRender(data)
             -- The tracked mission's mark and the tracker (Settings > Interface > Mission Tracker), and the missions'
             -- cards (over the docked screens too).
             local trackerBottom
+            -- The panels that go without news stay while the cursor is free to click them.
+            local holdPanels = self.player and self.player:isCursorFree()
             if self.mapMode == 0 and showHud and GameState.ui.hudMissions ~= "off" then
                 MissionRenderSystem:drawFlight(ScreenProjection.active(flightProjector))
-                local bottom, x, y, w, h = MissionRenderSystem:drawTracker(Window:width(), Window:height())
+                local bottom, x, y, w, h = MissionRenderSystem:drawTracker(Window:width(), Window:height(), holdPanels)
                 trackerBottom = bottom
                 if x then FlightPointer:spot(x, y, w, h, "missions") end
             end
@@ -1591,7 +1598,7 @@ function LimitTheoryRedux:onRender(data)
             if self.mapMode == 0 and showHud then
                 local projector = ScreenProjection.active(flightProjector)
                 DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
-                local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height())
+                local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height(), holdPanels)
                 if x then FlightPointer:spot(x, y, w, h, "scan") end
                 -- Mining: the prospected rocks' marks, the pulse's ring and, with a full hold, the ore's buyer.
                 MiningRenderSystem:drawMarks(projector)
