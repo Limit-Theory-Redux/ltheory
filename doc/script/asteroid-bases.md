@@ -114,10 +114,10 @@ built:
   end from it, one at the near end or beside the first. Straight up from both stays open.
 - **Lots.** The walls are divided into lots with gaps between them: the short ends first, then the long sides, or on
   through round a round pit. A lot is as deep as the ships' ways and the lots across leave it, and ends where that
-  changes. An `even` cut's far side is its near one's twin.
+  changes. An `even` cut's far side is its near one's twin. Rays tell whether each stands in the rock as it is: one that
+  does not reaches further from its wall, or is left out.
 - **Zones.** Each zone in turn takes the free lot that suits it best by its size and how near it is to the way in, so
-  the
-  control stands over the way in, the plant is the largest works and the quarters lie away from it.
+  the control stands over the way in, the plant is the largest works and the quarters lie away from it.
 - **The rim.** The ground round the cut is measured from above. No works stands much higher than the rim behind it,
   and where the rim falls away, its back is closed and runs down into the rock.
 
