@@ -485,9 +485,12 @@ Within a few hundred metres, the ground's own material takes over from the far b
     and shaded by the crown toward the star and by the wood round it.
   - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to
     cell toward the star.
+  - Each tree ends at a distance of its own over the last quarter of their range, at close to its full size, and the
+    ground shows as large a share of its painted crowns there as trees have ended: no line where one hands over to
+    the other.
   - Past them the ground shows its woods itself (`include/planet_canopy`): while a pixel is smaller than a crown, each
-    crown as a round body at its height, found along the line of sight, so it hides what is behind it and shades its
-    neighbour; then their mean, in which a low view shows more of the crowns and a low star more of the ground in
+    crown as a round body of its own height, found along the line of sight, so it hides what is behind it and shades
+    its neighbour, as uneven in brightness as the trees; then their mean, in which a low view shows more of the crowns and a low star more of the ground in
     shade. Both are darker toward the star and brighter away from it, and as bright as each other.
   - Only worlds with `plants` have any: no plants grow without liquid water and air. Nothing collides with a tree.
 - **Rocks and trees** are both `TerrainObjects`, each kind in tiers of patches as wide as it is seen far, placed
