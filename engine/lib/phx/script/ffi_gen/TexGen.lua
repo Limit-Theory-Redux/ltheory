@@ -24,16 +24,16 @@ function Loader.defineType()
         TexGen = {
             Cube     = function(r, desc, size, format, mips)
                 local _instance = libphx.TexGen_Cube(r, desc, size, format, mips)
-                return Core.ManagedObject(_instance, libphx.TexCube_Free)
+                return (Core.ManagedObject(_instance, libphx.TexCube_Free))
             end,
             CubeJob  = function(r, desc, size, format, mips)
                 local _instance = libphx.TexGen_CubeJob(r, desc, size, format, mips)
-                return Core.ManagedObject(_instance, libphx.TexGenJob_Free)
+                return (Core.ManagedObject(_instance, libphx.TexGenJob_Free))
             end,
             CubeInto = libphx.TexGen_CubeInto,
             Volume   = function(r, desc, size, format)
                 local _instance = libphx.TexGen_Volume(r, desc, size, format)
-                return Core.ManagedObject(_instance, libphx.Tex3D_Free)
+                return (Core.ManagedObject(_instance, libphx.Tex3D_Free))
             end,
         }
 

@@ -19,7 +19,7 @@ local ShipFlightSystem = {
 ---@param limit number
 ---@return number
 local function clampAxis(v, limit)
-    return Math.Clamp(v, -limit, limit)
+    return (Math.Clamp(v, -limit, limit))
 end
 
 ---@param shipEntity Entity
@@ -128,7 +128,7 @@ end
 ---@return number
 function ShipFlightSystem:getSpeed(shipEntity)
     local vx, vy, vz = self:getRelativeVelocity(shipEntity)
-    return math.sqrt(vx * vx + vy * vy + vz * vz)
+    return (math.sqrt(vx * vx + vy * vy + vz * vz))
 end
 
 return ShipFlightSystem

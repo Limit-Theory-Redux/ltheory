@@ -95,10 +95,11 @@ function CelestialLightingSystem:update(starEntity)
     for i = #pocketBlobs, 1, -1 do pocketBlobs[i] = nil end
     AsteroidPockets.hazeBlobs(eye, pocketBlobs, spaceLight.nebulaClouds.maxBlobs, spaceLight.nebulaClouds.maxDistance)
     RenderCoreSystem:setNebulaBlobs(pocketBlobs)
-    -- The rings and belts round the eye: the dust the rocks' shafts show in
+    -- The planets' rings round the eye: the dust the rocks' shafts show in
     local shadows = Config.render.spaceLight.shadows
-    RenderCoreSystem:setDustFields(AsteroidFieldSystem:dustFieldsNear(eye, 2, shadows.cascades[#shadows.cascades]))
-    -- Every ring's and belt's band, for its dust from afar
+    RenderCoreSystem:setDustFields(AsteroidFieldSystem:dustFieldsNear(eye, 2, shadows.cascades[#shadows.cascades],
+        true))
+    -- Every ring's band, for its dust from afar
     RenderCoreSystem:setDustBands(AsteroidFieldSystem:dustBands(eye, Config.render.spaceLight.dustBands.maxBands))
 
     RenderCoreSystem:setDirectionalLights({

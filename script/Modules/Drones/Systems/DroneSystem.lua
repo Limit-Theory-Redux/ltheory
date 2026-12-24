@@ -101,17 +101,18 @@ function DroneSystem:update(dt)
     for carrier, bay in Registry:view(DroneComponents.DroneBay) do
         self:updateBay(carrier, bay)
     end
-    local drones = self.droneScratch or {}
-    self.droneScratch = drones
+    -- (two lists: LuaJIT doesn't compile a table with negative keys beside its list)
+    local drones, components = self.droneScratch or {}, self.componentScratch or {}
+    self.droneScratch, self.componentScratch = drones, components
     local n = 0
     for drone, component in Registry:view(DroneComponents.Drone) do
         n = n + 1
         drones[n] = drone
-        drones[-n] = component
+        components[n] = component
     end
     for i = 1, n do
-        self:updateDrone(drones[i], drones[-i])
-        drones[i], drones[-i] = nil, nil
+        self:updateDrone(drones[i], components[i])
+        drones[i], components[i] = nil, nil
     end
 end
 
