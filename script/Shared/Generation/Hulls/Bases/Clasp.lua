@@ -14,6 +14,10 @@ local cos, sin, pi, max, min = math.cos, math.sin, math.pi, math.max, math.min
 
 local Clasp = {}
 
+-- How deep in the rock a band's foundation stands, how far down it reaches at most, and how far along the ground is
+-- asked (radians).
+local FOOT_IN, FOOT_MOST, FOOT_STEP = 0.35, 9, 0.026
+
 -- A band's section by form, from its top edge on one side round to the other: {across, up} in its half width and its
 -- height. Its under side lies on the rock.
 local SECTIONS = {
@@ -36,15 +40,15 @@ local function facesOf(body, section)
         if a[2] < 0 and b[2] < 0 then
             faces[i] = { row(1, "plain", { tone = Fitted.Dark }) }
         elseif math.abs(dx) > math.abs(dz) * 2.5 and (a[2] + b[2]) / 2 > 0.8 then
-            faces[i] = { row(0.8, "plate", { tone = main, length = 46 }),
-                row(0.28, "trench", { depth = 6, pitch = 40 }),
+            faces[i] = { row(0.8, "plate", { tone = main, length = 85 }),
+                row(0.28, "trench", { depth = 6, pitch = 90 }),
                 row(1.2, "step", { tone = main, length = 60, height = 6, run = 210 }),
-                row(0.28, "trench", { depth = 6, pitch = 40 }), row(0.8, "plate", { tone = main, length = 46 }) }
+                row(0.28, "trench", { depth = 6, pitch = 90 }), row(0.8, "plate", { tone = main, length = 85 }) }
         elseif math.abs(dz) > 0.3 then
-            faces[i] = { row(0.5, "ribs", { pitch = 20, depth = 5 }), row(0.9, "windows"),
-                row(0.16, "line", { tone = Fitted.Accent }), row(0.6, "plate", { tone = main, length = 40 }) }
+            faces[i] = { row(0.5, "ribs", { pitch = 44, depth = 6 }), row(0.9, "windows", { pitch = 16 }),
+                row(0.16, "line", { tone = Fitted.Accent }), row(0.6, "plate", { tone = main, length = 80 }) }
         else
-            faces[i] = { row(1, "plate", { tone = main, length = 40 }) }
+            faces[i] = { row(1, "plate", { tone = main, length = 80 }) }
         end
     end
     return faces
@@ -84,8 +88,8 @@ local function claw(body, hip, knee, foot, x, w)
         -- Broad where it leaves the hull and where it bites, waisted between.
         local broad = 1 - 0.42 * sin(pi * min(1, t * 1.15)) - (body.form == "crystalline" and 0.45 * t or 0)
         return { o = at(t), x = x, y = y, w = w * broad, h = w * (0.62 - 0.16 * t) }
-    end, 0, 1, section, { { row(0.5, "plate", { tone = body.main, length = 34 }), row(0.35, "ribs", { pitch = 12,
-        depth = 3 }), row(0.5, "plate", { tone = body.main, length = 34 }) }, plates(body, 30) },
+    end, 0, 1, section, { { row(0.5, "plate", { tone = body.main, length = 80 }), row(0.35, "ribs", { pitch = 30,
+        depth = 4 }), row(0.5, "plate", { tone = body.main, length = 80 }) }, plates(body, 80) },
         { k = 9, cap = true, capTone = Fitted.Dark })
 end
 Clasp.claw = claw
@@ -109,7 +113,21 @@ function Clasp.band(body, spec, draw)
         return s
     end, 0, 1, facesOf(body, section), { k = 120 })
 
-    -- Frames round it at every claw, and piers down to the rock where it lies hollow under the band.
+    -- The foundation it stands on: its walls go down into the rock on both sides, wherever the ground lies.
+    local function foot(a, across)
+        local low = 0
+        for i = -1, 1 do low = max(low, spec.ground(a + i * FOOT_STEP, across)) end
+        return min(low, FOOT_MOST) + FOOT_IN
+    end
+    -- Few and long plates: it lies in the band's shadow.
+    local wall = { row(1, "plate", { tone = Fitted.Dark, length = 150 }) }
+    skin:sweep(function(t)
+        local a = t * 2 * pi
+        return { on(a, -0.9 * half, 0.12), on(a, 0.9 * half, 0.12), on(a, 0.84 * half, -foot(a, 0.86 * half)),
+            on(a, -0.84 * half, -foot(a, -0.86 * half)) }
+    end, 0, 1, { wall, wall, wall, wall }, { k = 60 })
+
+    -- Its claws, over its edge and down into the rock.
     for _, c in ipairs(spec.claws) do
         local p, out, along = spec.at(c.a)
         local s = c.side
@@ -118,14 +136,6 @@ function Clasp.band(body, spec, draw)
             max(high * 0.95, 0.5 - spec.ground(c.a, s * (half + c.reach * 0.45))))
         local foot = on(c.a, s * (half + c.reach), -spec.ground(c.a, s * (half + c.reach)) - 0.7)
         claw(body, hip, knee, foot, along, c.broad)
-        local hollow = max(spec.ground(c.a, 0), spec.ground(c.a, s * half * 0.6))
-        if hollow > 0.25 then
-            local top = on(c.a, 0, 0.1)
-            skin:beam(function(t)
-                return { o = { top[1] - out[1] * (hollow + 0.6) * t, top[2] - out[2] * (hollow + 0.6) * t,
-                    top[3] - out[3] * (hollow + 0.6) * t }, x = along, y = side, w = 0.42 + 0.15 * t, h = half * 0.55 }
-            end, 0, 1, Parts.BLOCK, { plates(body, 34), { row(1, "ribs", { pitch = 14, depth = 4 }) } }, { k = 3 })
-        end
     end
 
     -- Works on its deck, each its own.

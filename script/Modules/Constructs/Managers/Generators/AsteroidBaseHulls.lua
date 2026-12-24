@@ -23,6 +23,8 @@ local AsteroidBaseHulls = {}
 -- How far out rays at the rock start.
 local OUT = 3
 -- The ways out of the rock its ends are looked for along, and its gaps.
+-- How far a band's dips are filled (`waistOf`), and the most it may stand off the ground.
+local DIP, MOST_GAP = 0.02, 0.2
 local WAYS = 96
 -- The rays round a foot, and round a waist.
 local ROUND, WAIST = 14, 72
@@ -440,47 +442,34 @@ function KINDS.threaded(self, p, rng, d)
     return true
 end
 
----The rock's outline across `e` through `o` seen from outside, smoothed to the hull of itself, by angle.
-local function waistOf(p, o, e, u, v, n)
-    local pts = {}
+---The way of a band round the rock: `n` radii round `o` (from 0) across the axis `e`, along the ground under a band
+---`half` broad each side, narrow dips filled and its bends eased; their mean, and how far the ground lies under it at
+---most. Nil where there is no rock to hold.
+local function waistOf(p, o, e, u, v, n, half)
+    local ground, low, r, girth, gap = {}, {}, {}, 0, 0
+    local bend = 2 * cos(2 * pi / n)
     for i = 0, n - 1 do
         local w = i * 2 * pi / n
-        local out = add(mul(u, cos(w)), mul(v, sin(w)))
-        local h = heightAt(p.rays, o, out)
-        if h < 0.12 then return nil end
-        pts[i + 1] = { cos(w) * h, sin(w) * h, h = h }
-    end
-    -- Its convex hull (the points already lie in order round it).
-    local hull = {}
-    for pass = 1, 2 do
-        for _, q in ipairs(pts) do
-            while #hull >= 2 do
-                local a, b = hull[#hull - 1], hull[#hull]
-                if (b[1] - a[1]) * (q[2] - a[2]) - (b[2] - a[2]) * (q[1] - a[1]) > 1e-9 then break end
-                hull[#hull] = nil
-            end
-            hull[#hull + 1] = q
+        local out, h = add(mul(u, cos(w)), mul(v, sin(w))), 0
+        low[i] = math.huge
+        for _, z in ipairs({ 0, -0.8, 0.8 }) do
+            local t = heightAt(p.rays, madd(o, e, z * half), out)
+            if t < 0.12 then return nil end
+            h, low[i] = max(h, t), min(low[i], t)
         end
-        if pass == 1 then pts, hull = hull, {} end
+        ground[i], r[i] = h, h
     end
-    local r, girth, rough = {}, 0, 0
-    for i = 0, n - 1 do
-        local w = i * 2 * pi / n
-        local cx, cy, far = cos(w), sin(w), 0
-        for k = 1, #hull do
-            local a, b = hull[k], hull[k % #hull + 1]
-            local ex, ey = b[1] - a[1], b[2] - a[2]
-            local det = cx * ey - cy * ex
-            if det > 1e-9 then
-                local t, m = (a[1] * ey - a[2] * ex) / det, (a[1] * cy - a[2] * cx) / det
-                if m >= -1e-6 and m <= 1 + 1e-6 then far = max(far, t) end
-            end
+    -- Each point rises to the straight line between its neighbours, over about the same stretch of ground at any `n`.
+    for _ = 1, math.ceil(DIP * n * n) do
+        local q = {}
+        for i = 0, n - 1 do
+            local a, b = r[(i - 1) % n], r[(i + 1) % n]
+            q[i] = max(ground[i], a * b * bend / (a + b))
         end
-        r[i] = far
-        girth = girth + far / n
+        for i = 0, n - 1 do r[i] = 0.5 * (q[i] + r[i]) end
     end
-    for i = 0, n - 1 do rough = max(rough, math.abs(r[i] - girth)) end
-    return r, girth, rough
+    for i = 0, n - 1 do girth, gap = girth + r[i] / n, max(gap, r[i] - low[i]) end
+    return r, girth, gap
 end
 
 function KINDS.clasped(self, p, rng, d)
@@ -499,9 +488,9 @@ function KINDS.clasped(self, p, rng, d)
                 free = math.abs(dot(cut.floor, e) - at) > reach + half + d.reach * s
             end
             if free then
-                local _, girth, rough = waistOf(p, mul(e, at), e, u, v, 16)
-                if girth and girth > 0.4 then
-                    local score = girth + rough * 1.2 + math.abs(at) * 0.3
+                local _, girth, gap = waistOf(p, mul(e, at), e, u, v, 16, half)
+                if girth and girth > 0.4 and gap < MOST_GAP then
+                    local score = girth + gap * 6 + math.abs(at) * 0.3
                     if not best or score < best.score then best = { score = score, e = e, at = at, u = u, v = v } end
                 end
             end
@@ -513,10 +502,10 @@ function KINDS.clasped(self, p, rng, d)
     local lead
     local function band(at, d2, works, pads)
         local o = mul(e, at)
-        local r, girth = waistOf(p, o, e, u, v, WAIST)
+        local r, girth = waistOf(p, o, e, u, v, WAIST, d2.half * s)
         if not r then return false end
         -- Its corners rounded off: the band bends no sharper than its works stand it.
-        for _ = 1, 5 do
+        for _ = 1, 3 do
             local q = {}
             for i = 0, WAIST - 1 do
                 q[i] = max(r[i], (r[(i - 1) % WAIST] + 2 * r[i] + r[(i + 1) % WAIST]) / 4)
@@ -627,7 +616,7 @@ end
 
 ---Builds what the base has outside its cut into the placer's builders: its hulls (`base.hulls`), their berths and guns.
 ---Its kind is one that suits its form (`BaseHulls.suits`), drawn where the base's rules say no more than `hulls`. One
----that does not suit it, or that the rock has no place for, gives way to the form's `other` one, that to none
+---that does not suit it, or that the rock has no place for, gives way to the form's others, they to none
 ---(`fallbacks.outside`).
 ---@param self AsteroidBaseGenerator
 ---@param p table The base being placed (`AsteroidBaseGenerator:fit`)
@@ -637,11 +626,18 @@ function AsteroidBaseHulls.build(self, p, rng)
     base.hulls = {}
     if base.outside == "pit" then return end
     local suits, values = rules.suits[p.form] or rules.suits.industrial, {}
-    for kind, weight in pairs(suits.kinds) do values[#values + 1] = { value = kind, weight = weight } end
+    for kind, weight in pairs(suits) do values[#values + 1] = { value = kind, weight = weight } end
     table.sort(values, function(a, b) return a.value < b.value end)
     local drawn = p.draw(rng, { type = Enums.Gen.Rule.Weighted, values = values }, "outside")
     local asked = base.outside == "hulls" and drawn or base.outside
-    for _, kind in ipairs({ suits.kinds[asked] and asked or suits.other, suits.other }) do
+    -- The form's others after it, the likelier first.
+    table.sort(values, function(a, b)
+        if (a.value == asked) ~= (b.value == asked) then return a.value == asked end
+        if a.weight ~= b.weight then return a.weight > b.weight end
+        return a.value < b.value
+    end)
+    for _, entry in ipairs(values) do
+        local kind = entry.value
         local d = RuleEvaluator.evaluateAll(rng, rules[kind])
         d.guns = d.guns or 4
         if KINDS[kind](self, p, rng, d) then

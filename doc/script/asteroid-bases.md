@@ -209,14 +209,14 @@ deep in the rock and which bodies a form builds with is in `Config/Gen/Rulesets/
   prefers, with that body's docks, guns and moving parts. The band is `Bases/Clasp`: a section of its form's own, swept
   round the rock and built with the same rows of plates and windows.
 - **The rock says where.** Rays find its ends, the plane it is slimmest in and its
-  waist's outline, all clear of the cut and its ships' ways. The band lies on the outline's convex hull, on piers where
-  the rock falls away under it.
+  waist's outline, all clear of the cut and its ships' ways. The band follows the ground, only narrow dips filled,
+  and lies where the least of it stands off the rock; its foundation's walls go down into the ground.
 - **A foot goes deep.** A hull stands on the low side of the ground round it, so rock is all round its foot; braces run
   from its flanks into the ground.
 - **What spins stays clear.** A ring that turns round a hull's length never meets the rock: the hull is raised until it
   does not. Other moving parts that end up inside the rock are left out.
 - **Each form has its kinds** (`BaseHulls.suits`). One that does not suit it, or that the rock has no place for, gives
-  way to the form's `other` one, and that to `pit` (`fallbacks.outside`).
+  way to the form's other kinds, and they to `pit` (`fallbacks.outside`).
 
 ## Fallbacks
 

@@ -26,7 +26,8 @@ return {
         size = range(0.7, 0.9), root = range(0.42, 0.54), lean = range(0, 0.25), claws = count(5, 8),
         reach = range(0.08, 0.14), berths = count(1, 3), second = range(0.7, 0.9),
     },
-    -- A broad body with the rock in its middle: a crescent that holds it between its horns. `size`: how far it reaches past the rock across it; `tilt` off the plane the rock is slimmest in.
+    -- A broad body with the rock in its middle: a crescent that holds it between its horns. `size`: how far it
+    -- reaches past the rock across it; `tilt` off the plane the rock is slimmest in.
     held = {
         size = range(1.35, 1.65), tilt = range(-0.25, 0.25), claws = count(0, 0), reach = range(0.1, 0.1),
         berths = count(3, 5),
@@ -36,14 +37,14 @@ return {
         half = range(4.6, 6.2), high = range(2.8, 3.8), claws = count(8, 13), reach = range(2.6, 4.4),
         works = count(6, 10), berths = count(2, 4), bands = weighted({ { 1, 1 }, { 2, 1 } }),
     },
-    -- The `kinds` each form builds outside, by weight, and the `other` one it builds where the rock has no place for
-    -- that. The body and the rock must read as one thing: a body that only stands on the rock looks like a building on
-    -- a hill, so only shapes that point away from it or hold it are here.
+    -- The kinds each form builds outside, by weight. Where the rock has no place for one, the others are tried. The
+    -- body and the rock must read as one thing: a body that only stands on the rock looks like a building on a hill, so
+    -- only shapes that point away from it or hold it are here.
     suits = {
-        industrial = { kinds = { held = 3, clasped = 3 }, other = "clasped" },
-        crystalline = { kinds = { grown = 3, threaded = 2, held = 2 }, other = "grown" },
-        organic = { kinds = { held = 3, clasped = 2 }, other = "clasped" },
-        ancient = { kinds = { held = 3, clasped = 2 }, other = "clasped" },
+        industrial = { held = 3, clasped = 3 },
+        crystalline = { grown = 3, threaded = 2, held = 2 },
+        organic = { held = 3, clasped = 2 },
+        ancient = { held = 3, clasped = 2 },
     },
     -- The bodies (`StationBodies`' families) each form builds them with: out of the rock's `ends`, `round` it.
     families = {
