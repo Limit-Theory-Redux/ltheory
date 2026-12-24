@@ -129,22 +129,23 @@ Config.render.spaceLight = {
         beltCasterFinestLod = 6,
         normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
         depthBias       = 1.5,           -- and tested with this much slack (texels)
-        -- The dust of asteroid fields (rings, belts) round the eye, one of the
+        -- The dust of the planets' rings round the eye, one of the
         -- space fog's media (light/fog_fill), lit past the map's casters: the
         -- rocks carve shafts into it, visible from any side (the haze is far
         -- too thin at this scale). It thins out past the outermost cascade,
         -- so a ring seen from afar keeps its look. 0 turns it off.
+        -- A star's belt has none: its rocks seldom meet, and what dust they shed is far too thin to see.
         shaftDust       = 0.0015 / km(1), -- its extinction (0.0015 a km) where a field is densest
         dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
         dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
     },
-    -- The dust of every ring and belt seen from afar (light/fog_detail): each field's band, laid
+    -- The dust of every planet's ring seen from afar (light/fog_detail): each ring's band, laid
     -- out as its rocks are, past where the shadows' dust round the eye (`shadows.shaftDust`)
     -- thins out. Far thinner than that dust, so a band seen across is a veil and edge-on a
     -- glowing line, never a wall.
     dustBands = {
         enable    = true,
-        maxBands  = 4,    -- the fields drawn, nearest for their size first (the shader's array size)
+        maxBands  = 4,    -- the rings drawn, nearest for their size first (the shader's array size)
         depth     = 0.3,  -- the optical depth straight across a band's plane at its middle, at density 0.5
         maxDepth  = 1.2,  -- the most a band hides of what lies behind it, along any ray (edge-on)
         steps     = 12,   -- samples through each band's slab
