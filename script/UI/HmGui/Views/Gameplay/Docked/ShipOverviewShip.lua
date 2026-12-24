@@ -1,12 +1,14 @@
--- The Ship overview's ship column: the ship from above as the Loadout screen's hologram, with a pin on
--- each weapon mount and engine and the HUD's side view in the corner (`LoadoutStage.plan`); its
--- condition as segmented bars (hull, shield, each capacitor bank, afterburner fuel); and its flight
--- and power as four tiles (top speed, mass, travel drive, and the reactor's output against what the
--- modules draw at full work, a block a module). Read only. Data: `PlayerShipInfo:summary`.
+-- The Ship overview's ship column: the ship's name, which the player can type over (`ShipName`); the
+-- ship from above as the Loadout screen's hologram, with a pin on each weapon mount and engine and the
+-- HUD's side view in the corner (`LoadoutStage.plan`); its condition as segmented bars (hull, shield,
+-- each capacitor bank, afterburner fuel); and its flight and power as four tiles (top speed, mass,
+-- travel drive, and the reactor's output against what the modules draw at full work, a block a module).
+-- Data: `PlayerShipInfo:summary`.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
 local LoadoutStage = require("UI.HmGui.Views.Gameplay.Docked.LoadoutStage")
+local ShipName = require("UI.HmGui.Views.Gameplay.Docked.ShipName")
 
 local C = Style.Color
 local F = Style.Font
@@ -21,6 +23,8 @@ local VALUE_W = 110
 local SEGMENTS = 20
 local METER_H = 34
 local TILE_H = 112
+
+local shipName = ShipName.new({ size = 16, width = 270, height = 30 })
 
 -- Font Awesome (solid) code points for the condition's rows.
 local ICON = { hull = "\u{f21a}", shield = "\u{f3ed}", bank = "\u{f0e7}", fuel = "\u{f06d}" }
@@ -228,17 +232,18 @@ end
 
 ---Draws the ship column, `width` wide: its head, the stage, the condition and the tiles. Hovering a pin
 ---notes its loadout row in `state.hotNext`; a row hovered elsewhere (`state.hot`) lights its pin.
+---@param ctx DockedContext
 ---@param ship Entity
 ---@param s PlayerShipSummary
 ---@param rows LoadoutRow[]
 ---@param state { selected: string|nil, hot: string|nil, hotNext: string|nil }
 ---@param width number
 ---@param clock number Seconds, for the holograms' grain
-function ShipOverviewShip.draw(ship, s, rows, state, width, clock)
+function ShipOverviewShip.draw(ctx, ship, s, rows, state, width, clock)
     Style.beginPanel(width, nil)
     local note = { s.class or s.type, s.profile .. " profile" }
     if s.sizeClass then note[#note + 1] = string.format("size class %d", s.sizeClass) end
-    Style.panelHead(s.name, table.concat(note, " · "))
+    Style.panelHead(function() shipName:draw(ctx, ship, s.name) end, table.concat(note, " · "))
     Gui:beginVerticalContainer()
     Gui:setPadding(16, 12)
     Gui:setSpacing(6)

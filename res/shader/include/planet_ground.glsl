@@ -152,11 +152,12 @@ PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float fo
   GroundLayers l = groundLayers(h, steep, patchy, d0.x, plants, groundSnowLine(n0.y, ice));
   float rock = l.rock, shore = l.shore, plants = l.plants, soil = l.soil;
 
-  // Rock: grey-brown, cracked and blocky (ridged detail), rough at every scale.
+  // Rock: grey-brown, cracked and blocky (ridged detail), about as rough at every scale from metres down, some 9
+  // degrees a layer, as natural ground is (slopes hardly falling with scale: Hurst exponents of 0.5 to 0.95).
   float crack = 1.0 - abs(d1.x);
   vec3 rockColor = peak * (0.78 + 0.22 * d0.x + 0.16 * d1.x + 0.1 * d2.x) * mix(0.55, 1.0, crack * crack);
-  vec3 rockSlope = 0.35 * d0.yzw / radiusM * 2.2 + 0.1 * sign(d1.x) * d1.yzw / radiusM * 0.55
-                 + 0.06 * d2.yzw / radiusM * 0.14 + 0.03 * d3.yzw / radiusM * 0.035;
+  vec3 rockSlope = (0.05 + 0.12 * sign(d0.x)) * d0.yzw / radiusM * 2.2 + 0.14 * sign(d1.x) * d1.yzw / radiusM * 0.55
+                 + 0.12 * d2.yzw / radiusM * 0.14 + 0.08 * d3.yzw / radiusM * 0.035;
   // Soil: the highlands' colour, darker in hollows, clods and grains.
   vec3 soilColor = high * (0.86 + 0.14 * m1.x + 0.1 * d1.x + 0.08 * d3.x + 0.06 * d4.x);
   vec3 soilSlope = 0.06 * d0.yzw / radiusM * 2.2 + 0.05 * d1.yzw / radiusM * 0.55
@@ -175,8 +176,8 @@ PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float fo
   g.albedo = rock * rockColor + soil * soilColor + plants * plantColor + shore * sandColor;
   vec3 s = rock * rockSlope + soil * soilSlope + plants * plantSlope + shore * sandSlope;
   g.slope = s - n0 * dot(s, n0);
-  g.bump = rock * (0.77 * d0.x + 0.055 * abs(d1.x) + 0.008 * d2.x) + soil * (0.13 * d0.x + 0.027 * d1.x + 0.007 * d2.x)
-         + plants * (0.016 * d1.x + 0.02 * d3.x) + shore * 0.006 * d2.x;
+  g.bump = rock * (0.11 * d0.x + 0.26 * abs(d0.x) + 0.077 * abs(d1.x) + 0.017 * d2.x)
+         + soil * (0.13 * d0.x + 0.027 * d1.x + 0.007 * d2.x) + plants * (0.016 * d1.x + 0.02 * d3.x) + shore * 0.006 * d2.x;
   g.rough = 0.04 * rock + 0.01 * soil + 0.03 * plants + 0.005 * shore;
   g.layers = l;
   g.broad = vec2(m0.x, m1.x);
