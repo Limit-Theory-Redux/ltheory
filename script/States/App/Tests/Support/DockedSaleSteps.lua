@@ -13,6 +13,7 @@ local StartPrices         = require('Shared.Economy.StartPrices')
 local ConstructComponents = require('Modules.Constructs.Components')
 local AccountManager      = require('Modules.Economy.Managers.AccountManager')
 local InventoryManager    = require('Modules.Economy.Managers.InventoryManager')
+local AgentCommands       = require('Modules.Economy.Managers.AgentCommands')
 local MarketplaceSystem   = require('Modules.Economy.Systems.MarketplaceSystem')
 local DockingSystem       = require('Modules.Docking.Systems.DockingSystem')
 local PeopleManager       = require('Modules.People.Managers.PeopleManager')
@@ -177,10 +178,29 @@ function DockedSaleSteps:sellHauler()
     self:check(InventoryManager:count(stock, hullItem) == hulls + 1, "its hull goes into the yard's stock")
 end
 
+---A ship docked at one station and ordered to dock at another leaves its port for it; ordered to dock where
+---it is, it stays.
+function DockedSaleSteps:checkLeavesPort()
+    local agent, left = PeopleManager:commandOf(self.hauler, Economy.EconomyAgent), 0
+    local yard, activity = agent.commandTargetId, agent.activity
+    DockingSystem.undock = function() left = left + 1 end
+    agent.commandApplied = false
+    AgentCommands:apply(self.hauler, agent)
+    self:check(left == 0 and agent.commandApplied, "a ship ordered to dock where it is docked stays")
+    agent.commandTargetId, agent.commandApplied = self.playerShip.id, false -- any id but the yard's
+    AgentCommands:apply(self.hauler, agent)
+    self:check(left == 1 and not agent.commandApplied, "a ship docked at another station leaves it to dock at this one")
+    DockingSystem.undock = nil -- the class's again
+    agent.commandTargetId, agent.commandApplied, agent.activity = yard, true, activity
+end
+
 -- What the steps do at each frame once their ship is docked: the hauler sold (step "sale"), and the
 -- fighter on the screen (step "ask").
 local SALE = {
-    [2] = function(self) self:checkPortKept() end,
+    [2] = function(self)
+        self:checkPortKept()
+        self:checkLeavesPort()
+    end,
     [4] = function(self)
         local defense = self.hauler:get(ConstructComponents.Defense)
         defense:setCurrentHealth(defense:getMaxHealth() * 0.82)

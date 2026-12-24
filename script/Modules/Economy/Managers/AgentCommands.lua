@@ -255,6 +255,17 @@ function AgentCommands:dockAt(ship, wanted)
     return nil
 end
 
+---Whether a ship ordered to dock is docked, or docking, at the station it is to (any, when the order names
+---none): there it stays.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@return boolean
+local function docksAsOrdered(ship, agent)
+    local docking = ship:get(require("Modules.Docking.Components").Docking)
+    if agent.command ~= "dock" or not docking then return false end
+    return not agent.commandTargetId or docking:getStation() == agent.commandTargetId
+end
+
 ---Sets the ship flying its order: out of its port first (unless it docks there), then a hold (a small
 ---patrol for an armed ship, back to its spot and a Hold for another), its slot in the leader's wing, a
 ---fight with its target, a guard of its ward, or a docking.
@@ -263,8 +274,7 @@ end
 function AgentCommands:apply(ship, agent)
     local phase = DockingSystem:phaseOf(ship)
     local kind = agent.command
-    if kind == "dock" and phase then
-        -- Docked or docking already: there it stays.
+    if docksAsOrdered(ship, agent) then
         agent.commandApplied = true
         return
     end
