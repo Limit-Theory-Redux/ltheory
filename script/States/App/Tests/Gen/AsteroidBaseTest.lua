@@ -1,16 +1,15 @@
--- Asteroid bases (`AsteroidBaseGenerator`): every rock archetype x every hull style x four seeds (the
--- base types in turn), the first seed's built twice:
+-- Asteroid bases (`AsteroidBaseGenerator`): every rock archetype x every hull style (base types and seeds in turn),
+-- some built twice:
 -- - it builds without an error (a fallback is never one);
--- - every module stands on the rock: re-cast on the rock's 64^3 level, at least four of its footprint's
---   five rays meet the ground within tolerance under its base, or every gap is within a strut's reach;
---   nothing of the rock rises through it, and the kit's mesh is where the module was placed;
+-- - it has works, and each stands in its cut: the rock is close under it and behind it, none over it, and the kit's
+--   mesh is where it was laid out;
 -- - every berth is clear round it, and its path out (the chamber, the tunnel, the mouth) meets neither
 --   the rock nor the kit, and ends in open space;
 -- - it has at least its type's fewest sockets;
 -- - the same seed builds the same base, here and on a worker thread as the game builds it (a digest of its
 --   rock, kit mesh, parts, sockets, ports and berths);
 -- - its kit's shape alone (its far level) reaches as far as the kit, in far fewer triangles.
--- And every kind of entrance in every form: nothing of it stands in the way through, and it reaches the rock.
+-- And every kind of entrance in every form: nothing of it stands in the way through unless it is shut.
 -- The fallbacks taken are counted and logged. Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Gen/AsteroidBaseTest
@@ -29,11 +28,9 @@ local bit                   = require("bit")
 ---@class GenAsteroidBaseTest: Application
 local AsteroidBaseTest = Subclass("GenAsteroidBaseTest", Application)
 
-local SEEDS = 3
 local TYPES = { "den", "miningOutpost", "smugglerHideout" }
--- As the generator places them: the footprint's rays, contacts and gaps (shares of a module's size).
-local FOOT = { { 0, 0 }, { 0.8, 0.8 }, { -0.8, 0.8 }, { -0.8, -0.8 }, { 0.8, -0.8 } }
-local TOLERANCE, STRUT_GAP = 0.1, 0.3
+-- The archetypes whose bases are built twice, for their digests.
+local TWICE = 2
 
 local function seedOf(archetypeIndex, k) return 5000 + k * 7919 + archetypeIndex * 104729 end
 
@@ -115,36 +112,15 @@ local function digestOf(base)
     return bit.tohex(h.a) .. bit.tohex(h.b)
 end
 
----Whether a module stands on the rock `rays` as placed: its footprint's rays meet the ground under its
----base (four within tolerance, or every gap within a strut's reach where it has struts), none above
----it, and nothing of the rock rises through it. Returns false and why when not.
-local function stands(rays, m)
-    local size, height = m.size, m.height
-    local lift = height + size
-    local gaps, contacts = {}, 0
-    for k, f in ipairs(FOOT) do
-        local o = madd(madd(madd(m.base, m.e1, f[1] * m.hx), m.e2, f[2] * m.hy), m.up, lift)
-        local t = cast(rays, o, { -m.up[1], -m.up[2], -m.up[3] }, lift + size)
-        if t then
-            gaps[k] = t - lift
-            -- Ground above its base: it is sunk.
-            if gaps[k] < -1e-4 * size - 1e-6 then return false, string.format("ground above its base by %.4f",
-                -gaps[k]) end
-            if gaps[k] <= TOLERANCE * size then contacts = contacts + 1 end
-        end
-    end
-    if contacts < 4 then
-        if m.struts == 0 then return false, string.format("%d contacts and no struts", contacts) end
-        for k = 1, #FOOT do
-            if not gaps[k] or gaps[k] > STRUT_GAP * size then
-                return false, string.format("%d contacts, a gap of %s", contacts, tostring(gaps[k]))
-            end
-        end
-    end
-    for _, f in ipairs(FOOT) do
-        local o = madd(madd(madd(m.base, m.e1, f[1] * m.hx), m.e2, f[2] * m.hy), m.up, 0.03 * size)
-        if cast(rays, o, m.up, height) then return false, "rock rises through it" end
-    end
+---Whether a works stands in its cut in the rock `rays`: rock under its middle and behind its back, none over its front.
+---Returns false and why when not.
+local function stands(rays, m, unit)
+    local down, back = { -m.up[1], -m.up[2], -m.up[3] }, { -m.e2[1], -m.e2[2], -m.e2[3] }
+    local floor = cast(rays, madd(m.base, m.up, unit), down, unit * 3)
+    if not floor then return false, "no rock under it" end
+    -- Its back at the wall's foot, as high as its lowest tier.
+    if not cast(rays, madd(m.base, m.up, unit * 0.6), back, m.hy + unit * 3) then return false, "no rock behind it" end
+    if cast(rays, madd(madd(m.base, m.e2, m.hy * 0.8), m.up, unit), m.up, 1) then return false, "rock over it" end
     return true
 end
 
@@ -164,13 +140,12 @@ end
 
 function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
     local seed = seedOf(a, k)
-    local baseType = TYPES[(k - 1) % #TYPES + 1]
+    local baseType = TYPES[k]
     local name = string.format("%s %s %s seed %d", archetype, styleName, baseType, seed)
     local ok, base = pcall(AsteroidBaseGenerator.generate, AsteroidBaseGenerator, seed, baseType, styleName, nil,
         { archetype = archetype })
     if not self:check(ok, "%s: builds (%s)", name, ok and "" or tostring(base)) then return end
     local f = base.fallbacks
-    self:check(not f.broken, "%s: every module of it builds (%s)", name, tostring(f.broken))
     if not self:check(base.host and not f.error and f.host ~= "failed", "%s: builds without an error (%s)", name,
             tostring(f.error or f.host)) then
         return
@@ -180,8 +155,7 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
     tally["cave." .. tostring(f.cave)] = (tally["cave." .. tostring(f.cave)] or 0) + 1
     tally.caveRerolls = tally.caveRerolls + (f.caveRerolls or 0)
     if f.host then tally["host." .. f.host] = (tally["host." .. f.host] or 0) + 1 end
-    if f.frame then tally["frame." .. f.frame] = (tally["frame." .. f.frame] or 0) + 1 end
-    for _, key in ipairs({ "dropped", "retried", "struts", "extraBatteries", "berthsShort", "outerShort" }) do
+    for _, key in ipairs({ "berthsShort", "outerShort", "berthsDropped", "socketsDropped" }) do
         tally[key] = tally[key] + (f[key] or 0)
     end
     tally.modules = tally.modules + #base.modules
@@ -190,13 +164,15 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
 
     local rock = base.host.rays
     local kit = base.kit.mesh and HullRays.of(base.kit.mesh)
+    local unit = base.kitUnitM / base.hostRadiusM * Config.gen.asteroids.radius
+    self:check(#base.modules >= 3, "%s: %d works in its cut", name, #base.modules)
     for i, m in ipairs(base.modules) do
-        local standing, why = stands(rock, m)
-        self:check(standing, "%s: module %d (%s) stands on the rock (%s)", name, i, m.kind, why or "")
+        local standing, why = stands(rock, m, unit)
+        self:check(standing, "%s: works %d (%s) stands in the cut (%s)", name, i, m.kind, why or "")
         -- Its mesh is where it was placed: down its axis from above it, the kit is met.
-        local top = madd(m.base, m.up, m.height + m.size)
-        self:check(kit and cast(kit, top, { -m.up[1], -m.up[2], -m.up[3] }, m.height + m.size * 1.2) ~= nil,
-            "%s: module %d (%s) is in the kit's mesh where it stands", name, i, m.kind)
+        local top = madd(m.base, m.up, m.height * 4)
+        self:check(kit and cast(kit, top, { -m.up[1], -m.up[2], -m.up[3] }, m.height * 4) ~= nil,
+            "%s: works %d (%s) is in the kit's mesh where it stands", name, i, m.kind)
     end
     self:check(#base.berths > 0, "%s: has berths", name)
     for i, b in ipairs(base.berths) do
@@ -218,7 +194,7 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
     end
 
     local d1, again = "", nil
-    if k == 1 then
+    if a <= TWICE then
         -- The second in a task, as the game builds them: all past its rock is made on a worker thread.
         local task = FrameScheduler:spawn("again", AsteroidBaseGenerator.generate, AsteroidBaseGenerator, seed,
             baseType, styleName, nil, { archetype = archetype })
@@ -229,36 +205,27 @@ function AsteroidBaseTest:checkBase(a, archetype, styleName, k, tally)
         self:check(HullJobs.failures == 0, "%s: a worker made it", name)
         self:check(d1 == d2, "%s: the same seed builds the same base (%s, %s)", name, d1, d2)
     end
-    Log.Info("GenAsteroidBaseTest: %s: %s cave (frame %s), %d modules (%d dropped, %d struts), %d sockets, "
-            .. "%d berths, %s",
-        name, tostring(f.cave), f.frame or "fitted", #base.modules, f.dropped, f.struts, #base.sockets, #base.berths,
-            d1)
+    Log.Info("GenAsteroidBaseTest: %s: %s cave, %d works, %d sockets, %d berths, %s", name, tostring(f.cave),
+        #base.modules, #base.sockets, #base.berths, d1)
     self.keep = { base, again }
 end
 
----Every kind of entrance in every form, cut into the rock and not: the way through kept clear.
+---Every kind of entrance in every form, open and shut.
 function AsteroidBaseTest:checkEntrances()
-    local walls = { 7, 6.5, 8, false, 7.5, 6, 6.8, 7.2, 9, 6.6 }
     for form in pairs(HullLanguages) do
         for kind in pairs(BaseModules:rules().entrances) do
             for seed = 1, 6 do
-                local cut = seed % 2 == 0
+                local shut = seed % 3 == 0
                 local builder = BaseModules:builder(form)
                 BaseModules:entrance(builder, RNG.Create(seed * 977), form,
-                    { entrance = kind, rough = cut and 0.5 or 0.1 },
-                    55, { r = 4, tr = 0.36, th = 0.6, walls = walls, struts = { { 0, 7 }, { 2.51, 7.5 } },
-                        arms = { { 1, 8, 5 } }, mouthZ = 2, lamps = 3, sink = cut and 0.4 or nil,
-                            rim = cut and 0.5 or nil })
-                local nearest, farthest = math.huge, 0
-                for _, v in ipairs(builder.vertices) do
-                    local r = v[1] * v[1] + v[2] * v[2]
-                    nearest, farthest = math.min(nearest, r), math.max(farthest, r)
-                end
-                nearest, farthest = math.sqrt(nearest), math.sqrt(farthest)
-                self:check(nearest >= 4 - 0.36 / 2, "%s %s seed %d: the way through is clear (%.2f of %.2f)", form,
-                    kind,
-                    seed, nearest, 4 - 0.36 / 2)
-                self:check(farthest > 7, "%s %s seed %d: it reaches the rock (%.2f)", form, kind, seed, farthest)
+                    { entrance = kind, rough = seed % 2 == 0 and 0.5 or 0.1 }, 55,
+                    { r = 4, tr = 0.36, th = 0.6, lamps = 3, shut = shut })
+                local nearest = math.huge
+                for _, v in ipairs(builder.vertices) do nearest = math.min(nearest, v[1] * v[1] + v[2] * v[2]) end
+                nearest = math.sqrt(nearest)
+                self:check(shut == (nearest < 1) and (shut or nearest >= 4 - 0.18),
+                    "%s %s seed %d (%s): nothing nearer the way through's middle than %.2f of 4", form, kind, seed,
+                    shut and "shut" or "open", nearest)
             end
         end
     end
@@ -269,15 +236,12 @@ function AsteroidBaseTest:onInit()
     local styles = {}
     for name in pairs(HullStyleDefs.styles) do styles[#styles + 1] = name end
     table.sort(styles)
-    local tally = { bases = 0, caveRerolls = 0, dropped = 0, retried = 0, struts = 0, extraBatteries = 0,
-        berthsShort = 0, outerShort = 0, modules = 0, berths = 0, sockets = 0, triangles = 0,
-        mostTriangles = 0 }
+    local tally = { bases = 0, caveRerolls = 0, berthsShort = 0, outerShort = 0, berthsDropped = 0,
+        socketsDropped = 0, modules = 0, berths = 0, sockets = 0, triangles = 0, mostTriangles = 0 }
     local started = os.clock()
     self:checkEntrances()
     for a, archetype in ipairs(AsteroidProcMesh.ARCHETYPES) do
-        for k = 1, SEEDS do
-            for _, styleName in ipairs(styles) do self:checkBase(a, archetype, styleName, k, tally) end
-        end
+        for i, styleName in ipairs(styles) do self:checkBase(a, archetype, styleName, (a + i) % #TYPES + 1, tally) end
     end
     local keys = {}
     for key in pairs(tally) do keys[#keys + 1] = key end

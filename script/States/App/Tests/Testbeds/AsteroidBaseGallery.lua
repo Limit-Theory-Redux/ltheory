@@ -2,18 +2,19 @@
 -- its true size, lit like a studio (the star behind and above the camera as the key, point lights as
 -- fill, rim and bounces), as the asteroid gallery is. Their moving parts (radar bars) turn; berth clamps
 -- stand open. Views:
---   grid       a row per hull style, a column per base type and seed (the same rock down a column)
+--   grid       a row per hull style, a column per base type and seed (every base on a rock of its own)
 --   turntable  one base six times, turned to six sides (LTHEORY_BASE_INDEX=<row>,<col>)
---   close      one base close up, looking into its mouth at a slant (LTHEORY_BASE_VIEW=close)
--- LTHEORY_BASE_TOUR=<dir> saves a turntable and a close-up of every base of the grid into <dir>
--- (<row>-<col>_<style>_<type>_<seed>_turntable.png / _close.png) and quits.
+--   close      one base close up, looking down into its cut at a slant (LTHEORY_BASE_VIEW=close)
+--   near       its works from over the cut's edge, as a ship coming in sees them (LTHEORY_BASE_VIEW=near)
+-- LTHEORY_BASE_TOUR=<dir> saves these three of every base of the grid into <dir>
+-- (<row>-<col>_<style>_<type>_<seed>_<view>.png) and quits; LTHEORY_BASE_TOUR_VIEWS=<view,...> only some.
 --
 -- Launch: ./bin/ltr Testbeds/AsteroidBaseGallery
 -- Camera: right mouse turns, the wheel zooms. Keys: numpad 6 4 next / previous base (turntable),
 -- numpad 5 the grid, numpad 0 close-up / turntable.
 -- Environment: LTHEORY_BASE_SEED=<n> the first seed (1), LTHEORY_BASE_SEEDS=<n> seeds per base type (2),
 -- LTHEORY_BASE_TYPES=<type,...> the base types (every one), LTHEORY_BASE_STYLES=<style,...> the hull
--- styles (every one), LTHEORY_BASE_VIEW=grid|turntable|close.
+-- styles (every one), LTHEORY_BASE_VIEW=grid|turntable|close|near.
 
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -50,8 +51,10 @@ local SEEDS = tonumber(os.getenv("LTHEORY_BASE_SEEDS")) or 2
 local TOUR_FRAMES = 30 -- frames a tour view is shown before it is saved (exposure settles)
 -- The largest base's radius, metres: the grid's spacing follows it.
 local LARGEST_M = 3200
--- The close-up's camera: a little above and to the side, and how far the mouth turns off it (radians).
-local CLOSE_YAW, CLOSE_PITCH, CLOSE_SLANT = -0.35, 0.15, 0.55
+-- The close views' camera: a little above and to the side; how far the way out of the cut turns off it (radians), how
+-- far it is from the cut (in the rock's radius).
+local CLOSE_YAW, CLOSE_PITCH = -0.35, 0.15
+local CLOSE = { close = { slant = 0.7, distance = 1.35 }, near = { slant = 0.95, distance = 0.55 } }
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -107,16 +110,15 @@ function AsteroidBaseGalleryTestbed:buildBases()
         for t, baseType in ipairs(self.types) do
             for k = 1, SEEDS do
                 local col = (t - 1) * SEEDS + k
-                local seed = self.seed + k * 7919 + t * 104729
+                local seed = self.seed + k * 7919 + t * 104729 + row * 15485863
                 local base = AsteroidBaseGenerator:generate(seed, baseType, style)
                 local entry = { row = row, col = col, seed = seed, style = style, type = baseType, base = base }
                 if base.host then
                     entry.meshes = AsteroidBaseGenerator:meshes(base)
                     local f = base.fallbacks
-                    entry.info = string.format("%s rock (%s), %.0f m; %s cave%s, %s; %d modules (%d dropped, %d struts); %d sockets; %d berths",
+                    entry.info = string.format("%s rock (%s), %.0f m; %s cave, %s; %d works; %d sockets; %d berths",
                         base.host.archetype, base.host.spec.composition, base.hostRadiusM, tostring(f.cave),
-                        f.frame and (", frame " .. f.frame) or "", base.look and base.look.entrance or "-", #base.modules,
-                        f.dropped, f.struts, #base.sockets, #base.berths)
+                        base.look and base.look.entrance or "-", #base.modules, #base.sockets, #base.berths)
                 else
                     Log.Warn("AsteroidBaseGallery: [%d,%d] has no rock", row, col)
                 end
@@ -215,25 +217,35 @@ function AsteroidBaseGalleryTestbed:showTurntable(index)
     self.camera:setDistances({ distance = spacing * 2.55, minDistance = spacing * 0.1, maxDistance = 1000, zoomRatio = 0.15 })
 end
 
----Close up on the base's front: its mouth turned a little off the camera, so the frame, the throat and
----the modules round it show their depth; the camera on the mouth.
-function AsteroidBaseGalleryTestbed:showClose(index)
+---Close up on the base's cut, or from over its edge (`CLOSE`): the way out of it turned off the camera, so its walls
+---and what stands along them show their depth; the camera on its floor.
+function AsteroidBaseGalleryTestbed:showClose(index, view)
     self:clearScene()
-    self.view, self.current = "close", index
-    local entry = self.bases[index]
+    self.view, self.current = view, index
+    local entry, look = self.bases[index], CLOSE[view]
     local base = entry.base
     self.camera:setAngles(CLOSE_YAW, CLOSE_PITCH)
-    -- The orbit camera's offset from its target, and the way the mouth faces: off it by the slant.
-    local yaw = CLOSE_YAW + CLOSE_SLANT
-    local v = { math.cos(CLOSE_PITCH + 0.1) * math.sin(yaw), math.sin(CLOSE_PITCH + 0.1), math.cos(CLOSE_PITCH + 0.1) * math.cos(yaw) }
+    -- The orbit camera's offset from its target, and the way the cut faces: above it by the slant.
+    local pitch = CLOSE_PITCH + look.slant
+    local v = { math.cos(pitch) * math.sin(CLOSE_YAW), math.sin(pitch), math.cos(pitch) * math.cos(CLOSE_YAW) }
     local front = base.front or { axis = { 0, 0, 1 }, mouth = { 0, 0, 1 } }
+    local cut = base.cave and base.cave.cut
     local turn = turnOnto(front.axis, v)
+    if cut then
+        -- Its length lies across the view.
+        local e = turn:mulV(Vec3f(cut.e1[1], cut.e1[2], cut.e1[3]))
+        local rx, rz = math.cos(CLOSE_YAW), -math.sin(CLOSE_YAW)
+        local round = v[1] * e.y * rz + v[2] * (e.z * rx - e.x * rz) - v[3] * e.y * rx
+        local a = math.atan2(round, e.x * rx + e.z * rz)
+        turn = Quat.FromAxisAngle(Vec3f(v[1], v[2], v[3]), a + 0.35) * turn
+    end
     local scale = scaleOf(entry)
     self:place(entry, Position(0, 0, 0), turn)
-    local m = turn:mulV(Vec3f(front.mouth[1], front.mouth[2], front.mouth[3]))
-    -- Between the mouth and the rock's middle: the mouth and what stands round it in the frame.
-    self.focus:get(PhysicsComponents.Transform):setPos(Position(m.x * scale * 0.85, m.y * scale * 0.85, m.z * scale * 0.85))
-    self.camera:setDistances({ distance = scale * 1.15, minDistance = scale * 0.2, maxDistance = 1000, zoomRatio = 0.15 })
+    local at = cut and cut.floor or front.mouth
+    local m = turn:mulV(Vec3f(at[1], at[2], at[3]))
+    self.focus:get(PhysicsComponents.Transform):setPos(Position(m.x * scale, m.y * scale, m.z * scale))
+    self.camera:setDistances({ distance = scale * look.distance, minDistance = scale * 0.1, maxDistance = 1000,
+        zoomRatio = 0.15 })
 end
 
 function AsteroidBaseGalleryTestbed:onInit()
@@ -291,8 +303,9 @@ function AsteroidBaseGalleryTestbed:onInit()
         self.tour = {}
         for i, entry in ipairs(self.bases) do
             if entry.meshes then
-                self.tour[#self.tour + 1] = { index = i, view = "turntable" }
-                self.tour[#self.tour + 1] = { index = i, view = "close" }
+                for _, view in ipairs(listOf("LTHEORY_BASE_TOUR_VIEWS", { "turntable", "close", "near" })) do
+                    self.tour[#self.tour + 1] = { index = i, view = view }
+                end
             end
         end
         self.tourStep, self.tourFrame = 0, 0
@@ -304,7 +317,7 @@ function AsteroidBaseGalleryTestbed:onInit()
     local row, col = envPair("LTHEORY_BASE_INDEX")
     local index = row and col and ((row - 1) * self.columns + col) or 1
     if view == "turntable" then self:showTurntable(index)
-    elseif view == "close" then self:showClose(index)
+    elseif CLOSE[view] then self:showClose(index, view)
     else self:showGrid() end
 end
 
@@ -317,7 +330,7 @@ function AsteroidBaseGalleryTestbed:nextTourStep()
         return
     end
     self.tourFrame = 0
-    if step.view == "close" then self:showClose(step.index) else self:showTurntable(step.index) end
+    if CLOSE[step.view] then self:showClose(step.index, step.view) else self:showTurntable(step.index) end
 end
 
 ---@param data EventData
@@ -332,7 +345,7 @@ function AsteroidBaseGalleryTestbed:onInput(data)
     elseif Input:isPressed(Button.KeyboardNumpad5) then
         self:showGrid()
     elseif Input:isPressed(Button.KeyboardNumpad0) and self.current then
-        if self.view == "close" then self:showTurntable(self.current) else self:showClose(self.current) end
+        if self.view == "close" then self:showTurntable(self.current) else self:showClose(self.current, "close") end
     end
 end
 

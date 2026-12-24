@@ -1,5 +1,5 @@
--- What the modules and entrances of an asteroid base are built with, beside what a station's body is
--- (`Bodies/BodyParts`): tiers standing on a plan, pads for guns, legs that grip the rock, lamps, freight containers.
+-- What the works and the ways in of an asteroid base are built with, beside what a station's body is
+-- (`Bodies/BodyParts`): tiers standing on a plan, pads for guns, lamps, freight containers.
 -- Built z up from the ground, in kit units.
 -- Design: doc/script/asteroid-bases.md
 
@@ -108,22 +108,9 @@ function BaseParts.pad(body, x, y, z0, z, r)
     skin:beam(function(t) return { o = { x, y, z0 + (z - z0) * t }, x = X, y = Y, w = r * (1.45 - 0.3 * t),
         h = r * (1.45 - 0.3 * t) } end, 0, 1, Parts.BLOCK, { plates(body, 24, Fitted.Hull), { row(1, "ribs",
         { pitch = 9, depth = 2 }) } }, { k = 3, cap = true, straight = true, capTone = Fitted.Hull })
-    body.slots[#body.slots + 1] = { at = { x, y, z }, normal = { 0, 0, 1 }, radius = r }
-end
-
----A leg from `a` on a hull to `b` in the rock, `w` half thick, a claw broadening at its foot.
-function BaseParts.leg(body, a, b, w)
-    local skin = body.skin
-    local d = unit(sub(b, a))
-    local x = unit(cross(d, math.abs(d[3]) > 0.9 and X or Z))
-    local y = cross(x, d)
-    local long = HullSkin.length(sub(b, a))
-    skin:beam(function(t)
-        local foot = 1 - 0.35 * t + 0.95 * Parts.smooth((t - 0.72) / 0.28)
-        return { o = HullSkin.lerp(a, b, t), x = x, y = y, w = w * foot, h = w * (1.15 - 0.3 * t) }
-    end, 0, 1, Parts.SLAB, { plates(body, 26, Fitted.Hull), { row(1, "plate", { tone = body.main, length = 34 }),
-        row(0.5, "ribs", { pitch = 10, depth = 3 }), row(1, "plate", { tone = body.main, length = 34 }) } },
-        { k = math.max(5, math.min(12, math.floor(long / w))), cap = true, capTone = Fitted.Hull })
+    local builder = skin.builder
+    body.slots[#body.slots + 1] = { at = { builder:toWorld(x, y, z) }, normal = builder:dirToWorld({ 0, 0, 1 }),
+        radius = r }
 end
 
 ---A lamp in the base's pattern at `o`, in a hood facing `d`, `r` half as wide as it is.
@@ -155,21 +142,6 @@ function BaseParts.container(body, c, u, l, w, tone)
                 w = w * 1.05, h = w * 1.05 }
         end, 0, 1, Parts.BOX, { { row(1, "plain", { tone = Fitted.Hull }) } }, { k = 1, cap = true, straight = true,
             capTone = Fitted.Hull })
-    end
-end
-
----What a module stands on: a stepped foot from `z0`, sunk in the rock, to `z1`, `r` half wide, claws round it.
-function BaseParts.foundation(body, z0, z1, r, legs)
-    local up = z1 - z0
-    BaseParts.stack(body, { { r * 1.12, z0 }, { r * 1.12, z0 + up * 0.62 }, { r, z0 + up * 0.7 }, { r, z1 },
-        { 0, z1 } },
-        { plates(body, 40, Fitted.Hull), plates(body, 24, Fitted.Dark), { row(1, "ribs", { pitch = 12, depth = 3 }) },
-            { row(1, "plain") } }, { plan = false, k = 32 })
-    local turn = body.rng:getUniformRange(0, 2 * pi)
-    for i = 0, legs - 1 do
-        local a = turn + i * 2 * pi / legs
-        local c, s = cos(a), sin(a)
-        BaseParts.leg(body, { c * r * 0.8, s * r * 0.8, z1 + r * 0.14 }, { c * r * 1.7, s * r * 1.7, z0 }, r * 0.16)
     end
 end
 
