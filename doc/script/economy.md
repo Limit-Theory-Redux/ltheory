@@ -295,20 +295,27 @@ rocks nearest them (`Prospecting.startFactions`); the player starts with none. A
   rock's surface (`clearance`), at the latitude of the deposit's main ore spot, and flies round it at
   `circleSpeed` with its nose on the rock.
 - A deposit (`YieldComponent`) has ore spots: directions in the rock's own axes. The laser (a beam that
-  does no damage, `MiningLaserDefs`) plays on the spot that faces the ship most, and ore is taken only
-  while it does, at `rate` units a second.
+  does no damage, `MiningLaserDefs`) plays on the spot that faces the ship most, moving to another point
+  near it every few seconds; the captain holds the trigger while the spot faces the ship.
 - The run ends when the hold is full, its quantity is taken, the rock is empty or gone, or time is up;
   the body and controls go back to the ship's orders. A run that took nothing makes the miner leave
   that rock alone for `badRockS`.
 
-A laser fired by hand (`beginManual`, the player's) is a run that flies nothing and claims nothing:
-it fires along the ship's nose while its capacitor has charge, as far as its reach, and takes ore from
-the mineable rock it meets (`oreHit`), at its laser's rate times how near a vein it hits
-(`veinShare`: all of it within `Config.game.mining.veinCos` of a spot, `veinFloor` away from them).
-The capacitor empties in `burnS` of firing and, once empty, refills in `rechargeS` before the laser
-fires again. The run follows the rock the laser is on, and ends when the hold is full or it is
-finished. The laser's stats are the ship's `MiningLaserComponent`'s (`Config.game.mining.laser` by
-default: 1.5 km, 1.2 units a second on a vein, 10 s of firing, 6 s to refill).
+**One laser rule.** Captains and the player work the laser by the same rule and the stats of the ship's
+`MiningLaserComponent` (its model's in `Config.game.mining.lasers`, times how many it fires):
+- while the trigger is held the capacitor empties, in `burnS`; once empty it refills in `rechargeS`
+  before the laser fires again (`MiningSystem:power`);
+- a firing laser takes ore from the rock it hits within its reach at its rate times how near a vein it
+  hits (`cut`, `veinShare`: all of it within `Config.game.mining.veinCos` of a spot, `veinFloor` away
+  from them).
+
+They differ in who aims: a laser fired by hand (`beginManual`, the player's) is a run that flies nothing
+and claims nothing. It fires along the ship's nose, follows whatever mineable rock it is on (`oreHit`),
+and ends when the hold is full or it is finished.
+
+What a captain's run takes on average (`expectedRate`) is the laser's best (`sustainedRate`: its rate
+less the refills) times the share of it that flown runs have taken so far (`observedShare`). The planner
+counts on it for each ship's own laser, and ships far from the camera mine at it.
 
 `MiningEffectsSystem` shows it: the laser flickers; sparks flash at the spot; chips of ore break off
 it and drift into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined
@@ -316,16 +323,16 @@ out, grows back as it regrows, and tumbles slowly.
 
 `Testbeds/Mining` is a light scene to watch it in: an ore field, a refinery and three miners, no
 player ship, the orbit camera on the miner that starts mining first (Left and Right pick another).
-The laser fires in pulses round its spot until its capacitor is empty, then recharges while the ship
-circles and moves on to the spot that faces it.
+The laser fires round its spot until its capacitor is empty, then recharges while the ship
+circles and moves on to the spot that faces it. `Economy/MiningLaserRuleTest` runs it in the same field:
+a laser held on a vein by hand, captains with two lasers, and one far from the camera.
 
 ### Industry ships
 
 An industry ship (`ShipKindDefs.IndustryShip`) mines and refines. It runs the miner's job and
 `MiningSystem` run, with its `MiningLaserComponent`'s `count` of lasers: a run takes ore that many times
-as fast (the rate runs teach, `observedRate`, is a laser's). Its refinery (`OnboardRefineryComponent`)
-runs `OnboardRecipes`: each `RecipeDefs` recipe that makes one material from one ore, without the energy
-cells a station needs.
+as fast. Its refinery (`OnboardRefineryComponent`) runs `OnboardRecipes`: each `RecipeDefs` recipe that
+makes one material from one ore, without the energy cells a station needs.
 
 - **Planning.** For an industry ship the planner pairs each rock with the bids for the material its ore
   makes, not the ore's. A run lasts `refineRunS`, and the flight to the buyer and the refining overlap:

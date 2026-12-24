@@ -104,7 +104,7 @@ local ROCK, ORE_BUYER, IRON_BUYER, FEEDER_SHIP = 201, 202, 203, 204
 local function snapshot(refiner, opts)
     local ore, iron = Items.RawMaterials.IronOre.id, Items.RefinedMaterials.Iron.id
     local s = { params = { now = 0, dockOverheadS = 40, minProfit = 30, bigShipM = 100, berthRate = 60,
-        bulkMinMass = 600, bulkFill = 0.3, miningRate = 0.5, miningRunS = 180, refineRunS = 420 } }
+        bulkMinMass = 600, bulkFill = 0.3, miningRunS = 180, refineRunS = 420 } }
     s.stations = {}
     -- The feed bid's industry ship mines nearby.
     for _, place in ipairs({ { ORE_BUYER, 3000 }, { IRON_BUYER, 6000 }, { FEEDER_SHIP, 1500 } }) do
@@ -135,7 +135,7 @@ local function snapshot(refiner, opts)
     local hold = refiner and 10000 or 480
     push(s.agents, L.Agent, { Id = 1, X = 0, Y = 50, Z = 0, MaxSpeed = 100, Drag = 0.1, FreeMass = hold,
         Balance = 1e7, Flags = Flag.Hold + Flag.Laser + (refiner and Flag.Refines or 0), Caution = 0.5,
-        Size = refiner and 400 or 30, Hold = hold, Lasers = refiner and 4 or 1, Lines = refiner and 4 or 0 })
+        Size = refiner and 400 or 30, Hold = hold, MineRate = refiner and 2 or 0.5, Lines = refiner and 4 or 0 })
     return s
 end
 
