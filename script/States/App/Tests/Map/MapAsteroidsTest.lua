@@ -27,6 +27,7 @@ local ConstructComponents = require('Modules.Constructs.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local Economy = require('Modules.Economy.Components')
 local RenderingComponents = require('Modules.Rendering.Components')
+local CameraManager = require('Modules.Cameras.Managers.CameraManager')
 local Entity = require('Core.ECS.Entity')
 local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AutoPilotSystem = require('Modules.Constructs.Systems.AutoPilotSystem')
@@ -199,6 +200,26 @@ local function isMeshOf(field, index, mesh)
         if m == mesh then return true end
     end
     return false
+end
+
+---How far to the front of the scene's camera the middle of a rock's group lies (the cosine; 1 straight
+---ahead). Below -0.3 the scene leaves the whole group out, the rock in front of the camera with it (#1147).
+local function groupAhead(field, index)
+    local data = field:get(CelestialComponents.AsteroidBeltData)
+    local rocks, set = data:getAsteroidData(), data:getLodMesh()
+    local function groupOf(a) return math.floor((math.atan2(a.pz, a.px) + math.pi) / (math.pi / 16)) end
+    local function variantOf(a) return set:pick(a.rotSeed, a.scale, a.ore).index end
+    local group, variant = groupOf(rocks[index]), variantOf(rocks[index])
+    local n, x, y, z = 0, 0, 0, 0
+    for _, a in ipairs(rocks) do
+        if not a.cleared and groupOf(a) == group and variantOf(a) == variant then
+            n, x, y, z = n + 1, x + a.px, y + a.py, z + a.pz
+        end
+    end
+    local ox, oy, oz = AsteroidFieldSystem.originOf(field)
+    local eye, f = CameraManager:getEye(), CameraManager:getForward()
+    x, y, z = ox + x / n - eye.x, oy + y / n - eye.y, oz + z / n - eye.z
+    return (x * f.x + y * f.y + z * f.z) / math.sqrt(x * x + y * y + z * z)
 end
 
 ---How many rocks of a field are in view, of all it has, and how many of them the map does not show. (Not
@@ -487,6 +508,8 @@ for i, name in ipairs({ "rock-selected-overlay", "rock-selected-rendered" }) do
     add(function(self, n)
         if n == 1 then self:map():setView(i + 1) end
         if n < 60 then return end
+        Log.Info("MapAsteroidsTest: %s: the middle of its group is at %.2f of the view's direction (left out below -0.3)",
+            name, groupAhead(self.field, self.index))
         shotOf(self, name)
         return true
     end)
