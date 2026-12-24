@@ -133,6 +133,8 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local screenCenterDist = math.sqrt((screenU - 0.5) ^ 2 + (screenV - 0.5) ^ 2)
     local lookAtFactor = Math.Clamp(1.0 - screenCenterDist * 2.0, 0.05, 1.0)
     lookAtFactor = lookAtFactor * lookAtFactor
+    -- The streak runs across the frame wherever the light stands in it
+    local streakFactor = Math.Clamp(1.0 - screenCenterDist * 0.8, 0.5, 1.0)
 
     -- Fade at screen edges
     local edgeFade = Math.Clamp(1.0 - math.max(
@@ -140,9 +142,10 @@ function LensFlareSystem:drawAt(worldPos, opts)
         math.max(0, math.abs(screenV - 0.5) - 0.45) * 10
     ), 0, 1)
     local intensity = strength * visible * lookAtFactor * edgeFade
+    local streakLight = strength * visible * streakFactor * edgeFade
     local veil = (opts.veil or 0) * visible
 
-    if intensity < 0.01 and veil < 0.01 then return end
+    if streakLight < 0.01 and veil < 0.01 then return end
 
     -- Draw lens flare: one additive fullscreen quad in the open pass
     local resX, resY = Window:width(), Window:height()
@@ -158,6 +161,7 @@ function LensFlareSystem:drawAt(worldPos, opts)
     p.lightColor.x, p.lightColor.y, p.lightColor.z = tint[1], tint[2], tint[3]
     p.streakColor.x, p.streakColor.y, p.streakColor.z = streakTint[1], streakTint[2], streakTint[3]
     p.intensity = intensity * gain
+    p.streakLight = streakLight * gain
     p.screenSize.x, p.screenSize.y = resX, resY
     p.ghosts = opts.ghosts or 1.0
     p.halo = opts.halo or 1.0

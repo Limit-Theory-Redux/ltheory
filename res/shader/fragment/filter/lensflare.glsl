@@ -25,6 +25,7 @@ layout(std140) uniform Params {
   float spikes;       // 0..1 the starburst
   float size;         // the light's apparent radius, screen heights
   float veil;         // 0..1
+  float streakLight;  // the streak's own `intensity`
 };
 
 float sq(float x) { return x * x; }
@@ -69,17 +70,18 @@ void main() {
 
   if (streak > 0.0) {
     float st = clamp(streak, 0.0, 1.2);
-    float x = abs(d.x), y = abs(d.y);
-    float reach = 0.10 + 0.22 * st;
-    float along = reach / (reach + x) * smoothstep(1.9 * st + 0.3, 0.0, x);
+    // Along it from the disc's edge: a large disc covers none of its length
+    float x = max(abs(d.x) - 0.9 * size, 0.0), y = abs(d.y);
+    float reach = 0.20 + 0.36 * st;
+    float along = reach / (reach + x) * smoothstep(2.4 * st + 0.5, 0.0, x);
     float px = 1.0 / screenSize.y;
     // A line that thins out along its length (dimmer in step once finer than a pixel) in a faint wide one
-    // and as tall as the disc, its light spread over that
-    float w = 0.0030 / (1.0 + 2.0 * x), shown = max(length(vec2(w, 0.6 * size)), 0.75 * px);
-    float near = 0.006 + 0.6 * size, wide = 0.030 + 0.6 * size;
+    // and as tall as the middle of the disc, where its light is brightest, dimmer the taller it is
+    float w = 0.0030 / (1.0 + 2.0 * x), shown = max(length(vec2(w, 0.16 * size)), 0.75 * px);
+    float near = 0.006 + 0.35 * size, wide = 0.030 + 0.6 * size;
     float line = exp(-sq(y / shown)) * w / shown + 0.16 * exp(-y / near) * 0.006 / near
       + 0.035 * exp(-y / wide) * 0.030 / wide;
-    flare += mix(lightColor, streakColor, smoothstep(0.0, 0.35, x)) * line * along * along * intensity * st * 1.5;
+    flare += mix(lightColor, streakColor, smoothstep(0.0, 0.35, x)) * line * along * along * streakLight * st * 2.3;
   }
 
   float sharp = 1.0 - smoothstep(kSharpTo, kMeltedAt, size);

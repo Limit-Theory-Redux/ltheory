@@ -145,7 +145,8 @@ the camera:
 
 The lens is an anamorphic one (`filter/lensflare`): it squeezes the picture sideways onto the film, and it is
 stretched out again to be shown. So the ghosts, pictures of its iris, are tall ovals, their rims brighter and split
-into colours, and the starburst is wider than it is tall.
+into colours, and the starburst is wider than it is tall. The streak starts at the disc's edge, so a large disc hides
+none of it, and stays bright wherever the star stands in the frame, while the rest eases toward the frame's edge.
 
 A brown dwarf, dim and with no spikes, barely flares; a white dwarf or a neutron star is a sharp point
 of spikes once near. A planet or a moon in front of the star hides the share of its disc it covers (two
