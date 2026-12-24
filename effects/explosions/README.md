@@ -2,4 +2,4 @@
 
 | Picture | Taken | Game commit | Changes since | PR |
 |---|---|---|---|---|
-| [explosions.jpg](explosions.jpg)<br><img src="explosions.jpg" width="360"> | 2026-12-23 | [`59b78916d`](https://github.com/Limit-Theory-Redux/ltheory/commit/59b78916d) | 3 | [#1138](https://github.com/Limit-Theory-Redux/ltheory/issues/1138) |
+| [explosions.jpg](explosions.jpg)<br><img src="explosions.jpg" width="360"> | 2026-12-23 | [`59b78916d`](https://github.com/Limit-Theory-Redux/ltheory/commit/59b78916d) | 8 | [#1138](https://github.com/Limit-Theory-Redux/ltheory/issues/1138) |
