@@ -80,9 +80,8 @@ function MapCamera:flying()
     return self.flight ~= nil
 end
 
----Zooms by `steps` (positive in), towards the target distance.
+---Zooms by `steps` (positive in), towards the target distance; a flight goes on, to end there.
 function MapCamera:zoom(steps, rate)
-    self.flight = nil
     self.distTarget = Math.Clamp(self.distTarget * math.exp(-(rate or 0.22) * steps), self.minDist, self.maxDist)
 end
 
@@ -133,6 +132,8 @@ function MapCamera:update(dt, w, h)
     local fl = self.flight
     if fl then
         fl.t = math.min(1, fl.t + dt / fl.seconds)
+        -- A zoom on the way (`zoom`) moves the flight's end.
+        fl.lb = fl.lb + (math.log(self.distTarget) - fl.lb) * math.min(1, 10 * dt)
         local t = smoothstep(fl.t)
         for i = 1, 3 do self.focus[i] = fl.from[i] + (fl.to[i] - fl.from[i]) * t end
         -- Log distance: from the start, over the top (a parabola through it), to the end.

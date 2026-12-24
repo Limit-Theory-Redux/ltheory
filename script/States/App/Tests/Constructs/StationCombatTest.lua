@@ -28,10 +28,12 @@ local Rendering = require('Modules.Rendering.Components')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local ShieldSystem = require('Modules.Constructs.Systems.ShieldSystem')
 local FireSystem = require('Modules.Salvage.Systems.FireSystem')
+local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local DebrisSystem = require('Modules.Constructs.Systems.DebrisSystem')
 local PlayerArmament = require('Modules.Player.Managers.PlayerArmament')
 local SimClock = require('Shared.Helpers.SimClock')
 local StationMotionSystem = require('Modules.Constructs.Systems.StationMotionSystem')
+local RaycastHelper = require('Shared.Helpers.RaycastHelper')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
 local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGenerators')
@@ -151,9 +153,13 @@ function StationCombatTest:placePlayer(dir, distance)
     self.heldPos = rb:getPos()
 end
 
----Places the player's ship `metresOut` beyond the station's shield bubble along `dir` (station
----frame), facing it: close in, where its guns reach the bubble (the hull is much narrower than its
----box in places, the bubble round the box).
+---The team the weapons know the player's ship by: the weapons hold on to the component of a ship they know, so it
+---is told its team, not given a new one.
+---@param team string
+function StationCombatTest:targetPlayer(team)
+    self.playerShip:get(ConstructComponents.Targetable):setTeam(team)
+end
+
 ---The way out from the station (its own axes) one of its turrets looks: out from its middle past
 ---the turret and up off its deck, where the turret has a clear line.
 ---@return Vec3f
@@ -167,6 +173,9 @@ function StationCombatTest:turretSide()
     return station:getRot():inverse():mulV(Vec3f(out.x + up.x * 2, out.y + up.y * 2, out.z + up.z * 2):normalize())
 end
 
+---Places the player's ship `metresOut` beyond the station's shield bubble along `dir` (station
+---frame), facing it: close in, where its guns reach the bubble (the hull is much narrower than its
+---box in places, the bubble round the box).
 function StationCombatTest:placePlayerOffShield(dir, metresOut)
     local station = body(self.station.entity)
     local world = station:getRot():mulV(dir)
@@ -216,8 +225,7 @@ function StationCombatTest:turnOf(part)
     return 2 * math.atan2(q.x * a.x + q.y * a.y + q.z * a.z, q.w)
 end
 
----Its guns hold fire across its own hull and across its own side's ships (`lineOfFireBlock`): a turret
----aimed through the station's middle, and a line from out in space through a ship of its side.
+---Its guns hold fire across its own hull (`lineOfFireBlock`): a turret aimed through the station's middle.
 ---@param battery WeaponBattery
 function StationCombatTest:checkLineOfFire(battery)
     local c = body(self.station.entity):getPos()
@@ -248,23 +256,44 @@ function StationCombatTest:checkLineOfFire(battery)
     local across = WeaponSystem:lineOfFireBlock(battery, m, Position(2 * c.x - m.x, 2 * c.y - m.y, 2 * c.z - m.z),
         nil, battery.turrets[1].body)
     self:check(across == "hull", "its turrets hold fire across its own hull (%s)", tostring(across))
-    -- A ship of its side: the player's, taken for one (its team the station's for the test), wherever
-    -- it is; the line from 2 km beyond it, away from the station, ending just past it.
+end
+
+---Its guns hold fire across its own side's ships: the player's, clear of the station, taken for one (its team
+---the station's for the test). Lines from 2 km beyond it, away from the station, ending just past it, spread over
+---its width and its height: its hull may be open in its middle.
+---@param battery WeaponBattery
+function StationCombatTest:checkFriendlyFire(battery)
+    local c = body(self.station.entity):getPos()
     local ship = body(self.playerShip)
     local id = tonumber(ship:getUserId())
     local teams = battery.shipTeams
     if not self:check(teams ~= nil and id ~= nil and id > 0, "its battery knows the ships' sides") then return end
     local was = teams[id]
     teams[id] = battery.team or false
-    local a = ship:getPos()
+    local a, r = ship:getPos(), ship:getBoundingRadius()
     local out = Vec3f(a.x - c.x, a.y - c.y, a.z - c.z):normalize()
-    local far = ScaleConfig:toGameUnits(2000, "starSystem")
-    local past = ship:getBoundingRadius() * 3
-    local from = Position(a.x + out.x * far, a.y + out.y * far, a.z + out.z * far)
-    local to = Position(a.x - out.x * past, a.y - out.y * past, a.z - out.z * past)
-    local through = WeaponSystem:lineOfFireBlock(battery, from, to)
+    local far, past = ScaleConfig:toGameUnits(2000, "starSystem"), r * 3
+    local side = out:cross(math.abs(out.y) < 0.9 and Vec3f(0, 1, 0) or Vec3f(1, 0, 0)):normalize()
+    local up = side:cross(out)
+    local held, struck, others = 0, 0, {}
+    for i = -4, 4 do
+        for j = -4, 4 do
+            local p, q = i * 0.15 * r, j * 0.15 * r
+            local x, y, z = a.x + side.x * p + up.x * q, a.y + side.y * p + up.y * q, a.z + side.z * p + up.z * q
+            local from = Position(x + out.x * far, y + out.y * far, z + out.z * far)
+            local to = Position(x - out.x * past, y - out.y * past, z - out.z * past)
+            local hit = RaycastHelper:castSegment(battery.world, from, to, { ignoreBody = battery.shipBody })
+            if hit and tonumber(hit.body:getUserId()) == id then
+                struck = struck + 1
+                if WeaponSystem:lineOfFireBlock(battery, from, to) == "friendly" then held = held + 1 end
+            elseif hit then
+                others[#others + 1] = tostring(hit.body:getUserId())
+            end
+        end
+    end
     teams[id] = was
-    self:check(through == "friendly", "its turrets hold fire across a ship of its side (%s)", tostring(through))
+    self:check(struck > 0 and held == struck, "its turrets hold fire across a ship of its side (%d: on %d of the %d "
+        .. "lines that strike it; %d of 81 strike something else, %s)", id, held, struck, #others, others[1] or "none")
 end
 
 local PHASES = {}
@@ -376,6 +405,7 @@ phase {
         -- Its shot first, the phase on a frame after it (a frame can take seconds here: the hull's
         -- detail up close is made as it comes into view).
         if age > LOOK_S - 0.5 and self:firstTime("armed") then
+            self:checkFriendlyFire(self.station.battery)
             self:snap("armed")
             return false
         end
@@ -430,7 +460,7 @@ phase {
     start = function(self)
         self:placePlayerOffShield(self:turretSide(), FIGHT_M)
         -- A target to the station (a player's ship is none of a battery's), hostile, its trigger free.
-        self.playerShip:add(ConstructComponents.Targetable("test:raider", "medium"))
+        self:targetPlayer("test:raider")
         self.player.fireHeld = function() return false end
         local defense = self.station.entity:get(ConstructComponents.Defense)
         self.outwardShield, self.outwardShieldLow = defense:getCurrentShield(), defense:getCurrentShield()
@@ -518,7 +548,7 @@ phase {
     name = "death",
     start = function(self)
         local entity = self.station.entity
-        self.playerShip:remove(ConstructComponents.Targetable)
+        self:targetPlayer(FactionManager:teamOf(self.playerShip))
         self:placePlayer(Vec3f(1, 0.45, 0.3), self.radius * 3.2)
         self.piecesBefore = #DebrisSystem.pieces
         self.battery = self.station.battery

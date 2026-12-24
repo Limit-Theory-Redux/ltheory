@@ -215,7 +215,9 @@ function PlanetTerrainSystem:onPreRender(data)
                 local r = rb:getScale()
                 local half = dist > r and math.asin(r / dist) or math.pi
                 local px = dist > r and half * pxPerRadian or math.huge
-                if px > EXPOSURE_SHARE * resY and inView(dx, dy, dz, dist, half) then ExposureManager:groundInView() end
+                if px > EXPOSURE_SHARE * resY and inView(dx, dy, dz, dist, half) then
+                    ExposureManager:groundInView(px / resY)
+                end
                 body.active = px > (body.active and INACTIVE_PX or ACTIVE_PX)
                 if body.active then
                     local ready = body.terrain:update(rb, resY)

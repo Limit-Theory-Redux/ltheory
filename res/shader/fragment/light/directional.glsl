@@ -138,7 +138,7 @@ void main () {
 
   vec3 light = vec3(0.0);
   float vis = lightVisibility(p, L);
-  vec3 tintedLight = lightColor * nebulaLightTint(L, spaceLightTint);
+  vec3 tintedLight = lightColor * nebulaLightTint(L, surfaceLightTint);
 
   if (mat != Material_NoShade) {
     float NdotL = max(0.0, dot(N, L));

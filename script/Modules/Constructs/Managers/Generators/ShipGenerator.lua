@@ -18,6 +18,7 @@ local ShipComponents = require("Modules.Constructs.Components")
 local Physics        = require("Modules.Physics.Components")
 local Rendering      = require("Modules.Rendering.Components")
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+local HullJobs       = require("Shared.Generation.Hulls.HullJobs")
 local GenUtil        = require("Core.ECS.Mesh.Util.GenUtil")
 -- Draws the engine plumes of the ships made here (their exhausts ride in the generator record).
 local _ = require("Modules.Constructs.Systems.EngineExhaustSystem")
@@ -34,6 +35,8 @@ local Loadouts              = require("Modules.Fitting.Loadouts")
 -- ship), and what each mesh came with (its sockets and generator record).
 local hullMeshes = setmetatable({}, { __mode = "v" })
 local hullResults = setmetatable({}, { __mode = "k" })
+-- The designs a task is making now, by key.
+local making = {}
 
 ---@class ShipGenerator
 ---@overload fun(): ShipGenerator
@@ -68,21 +71,13 @@ local function generationOf(shipType, config)
     return TYPE_GENERATORS[shipType] or HullGenerators.Legacy.Fighter, { hull = config.hull }
 end
 
----The hull of a design, made once while ships use it.
----@param seed integer
----@param shipType ShipType
----@param config table
----@return Mesh mesh, table result {sockets, generator}
-local function hullOf(seed, shipType, config)
-    local id, params = generationOf(shipType, config)
-    local key = table.concat({ id, tostring(seed), tostring(config.hull), tostring(config.res),
-        signature(config.generation) }, "|")
-    local mesh = hullMeshes[key]
-    if mesh then return mesh, hullResults[mesh] end
-    local result = HullGenerators:generate(id, seed, params)
-    -- In a task (a system's build), the frames are drawn between the steps of a hull's.
+---Makes the hull of a design: in a task (a system's build) its geometry on a worker (`HullJobs`), and the frames
+---are drawn between the other steps.
+---@return Mesh mesh, table result
+local function makeHull(id, seed, params, config)
+    local result = HullJobs.generate(id, seed, params)
     FrameScheduler:checkpoint()
-    mesh = result.mesh
+    local mesh = result.mesh
     -- Its engines' exhausts ride in its generator record (the ship data keeps it).
     if result.exhausts and result.generator then result.generator.exhausts = result.exhausts end
     -- And the look of their plumes, from the hull's style (`HullStyleDefs`).
@@ -118,10 +113,30 @@ local function hullOf(seed, shipType, config)
     -- ship of it ever spools up.
     HullField.of(mesh)
     FrameScheduler:checkpoint()
+    return mesh, result
+end
+
+---The hull of a design, made once while ships use it.
+---@param seed integer
+---@param shipType ShipType
+---@param config table
+---@return Mesh mesh, table result {sockets, generator}
+local function hullOf(seed, shipType, config)
+    local id, params = generationOf(shipType, config)
+    local key = table.concat({ id, tostring(seed), tostring(config.hull), tostring(config.res),
+        signature(config.generation) }, "|")
+    -- Another task is at it: its hull will do.
+    while making[key] and FrameScheduler:inTask() do FrameScheduler:nextFrame() end
+    local mesh = hullMeshes[key]
+    if mesh then return mesh, hullResults[mesh] end
+    making[key] = true
+    local ok, made, result = pcall(makeHull, id, seed, params, config)
+    making[key] = nil
+    if not ok then error(made, 0) end
     -- The record must not refer to its key: LuaJIT would then never free the mesh.
     result.mesh = nil
-    hullMeshes[key], hullResults[mesh] = mesh, result
-    return mesh, result
+    hullMeshes[key], hullResults[made] = made, result
+    return made, result
 end
 
 ---A design's hull as a ship of it is built, without the ship (made once while something uses it): its
@@ -216,7 +231,7 @@ local function build(seed, shipType, config, stats)
     local entity = ShipEntity(seed, { { mesh = mesh, material = material } }, shipType, stats)
     -- A hull with coarser levels draws them small on screen.
     local render = generated and generated.lods and entity:get(Rendering.Render)
-    if render then render:setLods(generated.lods) end
+    if render then render:setLods(generated.lods, generated.lodPx) end
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
@@ -250,6 +265,7 @@ local function build(seed, shipType, config, stats)
             phase = 0,
             rate = info.rate or 0.2,
             swing = info.swing,
+            slide = info.slide,
             when = info.when,
         })
         Registry:attachEntity(entity, child)

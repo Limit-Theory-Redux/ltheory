@@ -46,10 +46,11 @@ additive	wvp	effect/gate_guide	1	0	T	F	-	-	-
 additive	wvp	effect/gate_horizon	1	0	T	F	-	-	-
 additive	wvp	effect/shield_draw	1	0	T	F	-	-	-
 additive	wvp	material/starcorona	1	0	T	F	-	-	-
+alpha	wvp	material/stargas	2	0	T	F	-	-	-
+alpha	wvp	material/blackhole	2	0	T	F	-	-	-
 alpha	billboard/plume	effect/fire_plume_draw	3	0	T	F	-	-	-
 alpha	billboard/smoke_trail	effect/smoke_trail	3	0	T	F	-	-	-
 alpha	billboard/drive_path	effect/drive_path	1	0	T	F	-	-	-
 alpha	billboard/vacuum_blast	effect/vacuum_blast	3	0	T	F	-	-	-
 alpha	fullscreen_ndc	filter/dof	-	-	-	-	-	-	1
-alpha	wvp	material/blackhole	2	0	T	F	-	-	-
 opaque	wvp_asteroid_rubble	material/asteroid_debris	0	0	T	T	-	-	-

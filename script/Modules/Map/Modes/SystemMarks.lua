@@ -11,6 +11,7 @@ local SystemMarks = {}
 ---An entry's position this frame (its body's, or a mark's own).
 ---@return Position
 function SystemMarks.posOf(entry)
+    if entry.where then return entry.where() or entry.last or Position(0, 0, 0) end
     if entry.pos then return entry.pos end
     if entry.rb then return entry.rb:getPos() end
     return entry.transform:getPos()

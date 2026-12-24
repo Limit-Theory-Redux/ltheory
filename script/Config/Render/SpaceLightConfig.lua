@@ -48,7 +48,7 @@ Config.render.spaceLight = {
     -- in its own colour. Rock keeps its matte look (no reflection); hulls take the sky's light on
     -- their shaded side as well as its reflection.
     ambient = {
-        diffuse    = { Diffuse = 2.5,  Metal = 1.5, Ice = 2.5,  Paint = 2.0 },
+        diffuse    = { Diffuse = 2.5,  Metal = 1.5, Ice = 2.5,  Paint = 3.0 },
         reflection = { Diffuse = 0.0,  Metal = 1.0, Ice = 0.5,  Paint = 1.0 },
         f0         = { Diffuse = 0.04, Metal = 1.0, Ice = 0.02, Paint = 0.04 },
         -- The sunlit haze's glow all round a surface (include/space_fog `spaceFogGlowAmbient`):

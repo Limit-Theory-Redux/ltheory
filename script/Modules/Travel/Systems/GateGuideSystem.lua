@@ -17,7 +17,7 @@ local HoloGuide = require("Shared.Helpers.HoloGuide")
 ---@overload fun(self: GateGuideSystem): GateGuideSystem class internal
 ---@overload fun(): GateGuideSystem class external
 local GateGuideSystem = Class("GateGuideSystem", function(self)
-    ---@type table<integer, { entity: Entity, rings: number[] }> Gate id -> the gate and its beacons' distances (mouth radii)
+    ---@type table<integer, { entity: Entity, rings: number[], seed: number, form: string|nil }> Gate id -> the gate, its beacons' distances (mouth radii) and its builder's form
     self.gates = {}
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end)
@@ -47,25 +47,27 @@ local function funnelAt(z, zEnd)
 end
 
 ---The guide's mesh for beacons at `rings` (mouth radii in front of the mouth): in mouth radii, the
----mouth at the origin, +z out of its front, along the approach.
-local function meshFor(rings)
-    local key = table.concat(rings, ",")
+---mouth at the origin, +z out of its front, along the approach; framed as its builder's `form` has it.
+local function meshFor(rings, form)
+    local key = table.concat(rings, ",") .. "|" .. tostring(form)
     if meshes[key] then return meshes[key] end
     local mesh = Mesh.Create()
     local zEnd = (rings[#rings] or 2) + GUIDE.beyond
     local function radiusAt(z) return funnelAt(z, zEnd) end
-    for _, z in ipairs(rings) do HoloGuide.ring(mesh, z, radiusAt(z), GUIDE.ringW, 1) end
+    for _, z in ipairs(rings) do HoloGuide.frame(mesh, form, z, radiusAt(z), GUIDE.ringW, 1) end
     -- Fainter rings between, closing in on the mouth.
     local z = 0.25
     while z < zEnd do
         local near = false
         for _, rz in ipairs(rings) do if math.abs(rz - z) < 0.15 then near = true end end
-        if not near then HoloGuide.ring(mesh, z, radiusAt(z), GUIDE.faintW, 0.45) end
+        if not near then HoloGuide.frame(mesh, form, z, radiusAt(z), GUIDE.faintW, 0.45) end
         z = z + 0.4
     end
     -- Rails along the funnel.
     for i = 0, 7 do
-        HoloGuide.rail(mesh, (i + 0.5) / 8 * math.pi * 2, 0, zEnd, radiusAt, GUIDE.railW, 0.6)
+        local a = (i + 0.5) / 8 * math.pi * 2
+        local reach = HoloGuide.reach(form, a)
+        HoloGuide.rail(mesh, a, 0, zEnd, function(at) return radiusAt(at) * reach end, GUIDE.railW, 0.6)
     end
     -- Chevrons on the wall, at the four quarters, pointing in toward the mouth.
     for i = 0, 3 do
@@ -118,7 +120,7 @@ local function render(_, blendMode)
             local distance = math.sqrt(cx * cx + cy * cy + cz * cz)
             if distance < GUIDE.maxDistance * radius then
                 pass = pass or HoloGuide.begin()
-                local guide = meshFor(g.rings)
+                local guide = meshFor(g.rings, g.form)
                 local u = { f.y * r.z - f.z * r.y, f.z * r.x - f.x * r.z, f.x * r.y - f.y * r.x }
                 local m = HoloGuide.draw(pass, guide.mesh, { cx, cy, cz }, { r.x, r.y, r.z }, u, { f.x, f.y, f.z },
                     radius, GUIDE.color, GUIDE.strength, guide.zEnd, now)
@@ -147,7 +149,8 @@ end
 ---Shows the guidance of `gate`'s approach while it stands: only a working gate is lit.
 ---@param entity Entity A gate
 ---@param state string The gate's state
-function GateGuideSystem:add(entity, state)
+---@param form string|nil Its builder's form (`HullStyleDefs`)
+function GateGuideSystem:add(entity, state, form)
     if state ~= "active" then return end
     local gate = entity:get(Travel.Gate)
     local rings = {}
@@ -157,7 +160,7 @@ function GateGuideSystem:add(entity, state)
     table.sort(rings)
     system = self
     -- The far sky's seed, from where the gate leads.
-    self.gates[entity.id] = { entity = entity, rings = rings, seed = (gate.toward or 0) % 997 + 1 }
+    self.gates[entity.id] = { entity = entity, rings = rings, seed = (gate.toward or 0) % 997 + 1, form = form }
 end
 
 ---Forgets every gate and its render entity (the system or the game ended).

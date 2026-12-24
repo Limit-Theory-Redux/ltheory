@@ -92,6 +92,8 @@ local FLASH_REACH, FLASH_STRENGTH, FLASH_S = 3.0, 2.5, 0.35
 local GAS_PER_SHARE, GAS_SHARE_MAX = 150, 1.5
 -- The camera's kick from a blast this many of its sizes away or nearer (less farther out).
 local SHAKE_SIZES, SHAKE_MAX = 6, 0.8
+-- How long a final blast waits, at most, for the pieces its hull breaks into (`DebrisFieldSystem:prepare`).
+local PIECES_WAIT_S = 3
 
 -- The gas items' ids (made on first use).
 local gasIds
@@ -244,6 +246,8 @@ function DestructionSystem:begin(hull, sizeClass)
         dying.secondaries, dying.blastAt - now, dying.breaksUp and "breaks up" or "stays whole")
     hull:add(dying)
     self.dying[hull.id] = hull
+    local mesh = dying.breaksUp and body and meshOf(hull)
+    if mesh then dying.pieces = DebrisFieldSystem:prepare(body, mesh, dying.seed) end
     -- It looks wrecked at once: the worst of its damage, flaring.
     local damage = hull:get(Salvage.HullDamage)
     if not damage then
@@ -537,7 +541,8 @@ function DestructionSystem:onPreRender()
                 local left = math.max(0.05, dying.blastAt - now)
                 dying.nextAt = now + left / (dying.secondaries + 1) * self.rng:getUniformRange(0.6, 1.2)
             end
-            if now >= dying.blastAt then
+            local ready = not dying.pieces or dying.pieces:isDone() or now >= dying.blastAt + PIECES_WAIT_S
+            if now >= dying.blastAt and ready then
                 self:blast(hull, dying, body)
                 done[#done + 1] = id
             end

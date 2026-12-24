@@ -259,7 +259,9 @@ Gate: no pixel changes (RMSE 0 on six captures, GL and wgpu). The overhead with 
 belts and rings, with no Lua fallback. It follows the plan below with these differences: the rayon
 pool (`phx-cull-N` threads) is shared by all fields rather than owned by the `Renderer`
 (`instance_field.rs:142-160`), and its size comes from `Config.render.belt.workers` (0 by default,
-which culls inline) or `LTHEORY_BELT_WORKERS` (`script/Config/Render/BeltConfig.lua`). The
+which culls inline) or `LTHEORY_BELT_WORKERS` (`script/Config/Render/BeltConfig.lua`). A chunk is
+culled by its bounding sphere, not its centroid as in the Lua loop: a chunk's middle can be behind the
+camera while one of its rocks is in front of it. The
 before-and-after profile of step 4 is not recorded here.
 
 **API.**

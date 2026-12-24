@@ -12,7 +12,7 @@ local StarLook = {}
 -- The look's values, drawn in this order (a seed gives the same look; a key added at the end leaves the
 -- values before it as they were).
 local KEYS = { "style", "granules", "spots", "activity", "limb", "bands", "halo", "beams", "spin", "tilt",
-    "flares", "wind", "disc", "prominences", "spikes", "streak" }
+    "flares", "disc", "prominences", "spikes", "streak", "oblate", "envelope", "crust", "gas", "gasAmount" }
 StarLook.KEYS = KEYS
 
 local SUN_KELVIN = 5772
@@ -74,6 +74,7 @@ function StarLook.draw(rng, rules, context, kelvin, label)
         look[key] = tonumber(v) or 0
     end
     if look.halo <= 0 then look.halo = 4 end
+    look.oblate = math.floor(look.oblate * 100 + 0.5) / 100
     look.color = Blackbody.color(kelvin)
     return look
 end
