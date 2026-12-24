@@ -184,6 +184,10 @@ function HudRulesTest:onInit()
     f.sensor.target = { contact = contact("ship", "hostile", 1, 1, 2000) }
     v = HudRules.state(f, s).values
     check(v["target.kind"] == "unknown" and v["target.standing"] == "unknown", "a target only heard: unknown")
+    f.sensor.target, f.sensor.targeted = nil, true
+    v = HudRules.state(f, s).values
+    check(v["target.exists"] and v["target.tier"] == 0 and v["target.kind"] == "unknown"
+        and v["target.distance"] == nil, "a target not heard at all: there, unknown, no distance")
     check(v["weapons.capacitor"] == nil, "no capacitor: no charge")
     check(v.locked_on == false, "no missile homing on you: not locked on")
     f.missiles = { count = 1, impact = 6 }

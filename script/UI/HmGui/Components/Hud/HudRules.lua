@@ -51,7 +51,7 @@ HudRules.VARS = {
     { path = "dock.state", type = "enum", values = { "none", "approaching", "entering", "docked", "leaving" },
         group = "Navigation", text = "The docking, which flies your ship from the approach until it's clear "
             .. "of the port again; none while you fly it." },
-    { path = "target.exists", type = "bool", group = "Sensor", text = "Your sensor has a target." },
+    { path = "target.exists", type = "bool", group = "Sensor", text = "Your sensor has a target, heard or not." },
     { path = "target.tier", type = "num", unit = "", group = "Sensor",
         text = "What your sensor knows of the target: 0 nothing, 1 heard, 2 classed, 3 identified, "
             .. "4 fully scanned." },
@@ -714,22 +714,24 @@ local function navigationValues(v, nav)
 end
 
 --- What target contact `c` is, or its standing (`key`), once it's classed
---- (tier 2): `default` if it doesn't say, unknown before, none without one.
-local function classed(c, tier, key, default)
-    if not c then return "none" end
+--- (tier 2): `default` if it doesn't say, unknown before (no contact too),
+--- none without a target.
+local function classed(exists, c, tier, key, default)
+    if not exists then return "none" end
     if tier < 2 then return "unknown" end
     return c.object[key] or default
 end
 
---- The sensor's target: whether there is one, what the sensor knows of it,
---- what it is, its standing and its distance.
+--- The sensor's target: whether there is one (heard or not), what the
+--- sensor knows of it, what it is, its standing and its distance.
 local function targetValues(v, sensor)
     local c = sensor and sensor.target and sensor.target.contact
+    local exists = c ~= nil or (sensor ~= nil and sensor.targeted == true)
     local tier = c and math.max(c.reading.tier, c.known) or 0
-    v["target.exists"] = c ~= nil
+    v["target.exists"] = exists
     v["target.tier"] = tier
-    v["target.kind"] = classed(c, tier, "kind", "unknown")
-    v["target.standing"] = classed(c, tier, "standing", "neutral")
+    v["target.kind"] = classed(exists, c, tier, "kind", "unknown")
+    v["target.standing"] = classed(exists, c, tier, "standing", "neutral")
     v["target.distance"] = c and c.distance or nil
 end
 

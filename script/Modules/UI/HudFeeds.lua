@@ -466,7 +466,8 @@ function HudFeeds:noteSensorEvents(picture)
         if c.known >= 2 and c.known > (knownAt[o] or 0) then happened(self, "tier") end
         knownAt[o] = c.known
     end
-    local target = picture.target and picture.target.contact.object
+    -- A new target is news, heard or not: its entity, else its object
+    local target = picture.targetId or (picture.target and picture.target.contact.object)
     if target and target ~= seen.target then happened(self, "target") end
     seen.target = target
     if picture.scanning then happened(self, "scan") end

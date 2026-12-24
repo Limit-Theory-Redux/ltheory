@@ -10,6 +10,7 @@
 local HullMountDiscovery = Class("HullMountDiscovery", function() end)
 
 local MeshIndexData = require("Shared.Helpers.MeshIndexData")
+local ffi = require("ffi")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local HullRays = require("Shared.Helpers.HullRays")
 
@@ -187,24 +188,31 @@ end
 ---The mesh's triangles, read once for a discovery: the vertices' places (`vx`, `vy`, `vz`, by vertex
 ---index), and of each triangle that isn't degenerate (relative to its own edges: small faces of a
 ---unit-sized hull count) its corners (`a`, `b`, `c`), its normal unscaled (`nx`, `ny`, `nz`) and that
----normal's length (`len`), in the mesh's order.
+---normal's length (`len`), in the mesh's order. Arrays of their size and no tables: a station's hundred thousand
+---triangles, in eleven tables that grow, leave several times their size as garbage in the game's own heap.
 ---@param mesh Mesh
 ---@return table
 local function readGeometry(mesh)
-    local vx, vy, vz = {}, {}, {}
-    for index = 0, mesh:getVertexCount() - 1 do
+    local vertexCount, indexCount = mesh:getVertexCount(), mesh:getIndexCount()
+    local function places() return ffi.new("double[?]", math.max(1, vertexCount)) end
+    local vx, vy, vz = places(), places(), places()
+    for index = 0, vertexCount - 1 do
         if index % 16384 == 0 then FrameScheduler:checkpoint() end
         local vertex = mesh:getVertex(index)
         vx[index], vy[index], vz[index] = vertex.px, vertex.py, vertex.pz
     end
-    local g = { n = 0, vx = vx, vy = vy, vz = vz, a = {}, b = {}, c = {}, nx = {}, ny = {}, nz = {}, len = {} }
-    local indexCount = mesh:getIndexCount()
+    -- By triangle, from 1.
+    local triangles = math.floor(indexCount / 3) + 1
+    local function corners() return ffi.new("int32_t[?]", triangles) end
+    local function sizes() return ffi.new("double[?]", triangles) end
+    local a, b, c, normalX, normalY, normalZ, len = corners(), corners(), corners(), sizes(), sizes(), sizes(), sizes()
+    local n = 0
     MeshIndexData.read(mesh, function(indices)
         for index = 0, indexCount - 3, 3 do
             if index % 24576 == 0 then FrameScheduler:checkpoint() end
             local i0, i1, i2 = tonumber(indices[index]), tonumber(indices[index + 1]), tonumber(indices[index + 2])
-            local x0, x1, x2 = vx[i0], vx[i1], vx[i2]
-            if x0 and x1 and x2 then
+            if math.min(i0, i1, i2) >= 0 and math.max(i0, i1, i2) < vertexCount then
+                local x0, x1, x2 = vx[i0], vx[i1], vx[i2]
                 local e1x, e1y, e1z = x1 - x0, vy[i1] - vy[i0], vz[i1] - vz[i0]
                 local e2x, e2y, e2z = x2 - x0, vy[i2] - vy[i0], vz[i2] - vz[i0]
                 local nx = e1y * e2z - e1z * e2y
@@ -213,15 +221,15 @@ local function readGeometry(mesh)
                 local normalLength = math.sqrt(nx * nx + ny * ny + nz * nz)
                 local edgeScale = math.sqrt((e1x * e1x + e1y * e1y + e1z * e1z) * (e2x * e2x + e2y * e2y + e2z * e2z))
                 if normalLength > 1e-9 * edgeScale and normalLength > 0 then
-                    local t = g.n + 1
-                    g.n = t
-                    g.a[t], g.b[t], g.c[t] = i0, i1, i2
-                    g.nx[t], g.ny[t], g.nz[t], g.len[t] = nx, ny, nz, normalLength
+                    n = n + 1
+                    a[n], b[n], c[n] = i0, i1, i2
+                    normalX[n], normalY[n], normalZ[n], len[n] = nx, ny, nz, normalLength
                 end
             end
         end
     end)
-    return g
+    return { n = n, vx = vx, vy = vy, vz = vz, a = a, b = b, c = c, nx = normalX, ny = normalY, nz = normalZ,
+        len = len }
 end
 
 ---How near triangle `t` of `g` faces `desiredNormal` (of length `desiredLength`): the cosine.
@@ -514,7 +522,6 @@ end
 -- with many rays, so a faction's second fighter of a design gets its mounts at no cost.
 local discoveries = setmetatable({}, { __mode = "k" })
 
-local ffi = require("ffi")
 
 ---A copy of a discovery's mounts that the caller may change (cdata values are copied too).
 ---@param value any

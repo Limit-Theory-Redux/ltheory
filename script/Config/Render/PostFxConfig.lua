@@ -18,6 +18,18 @@ Config.render.postFx = {
         glow     = 0.0,
         glowTint = { 0.1, 0.3, 1.0, 0.4 }
     },
+    -- The streaks an anamorphic lens draws out of small, very bright lights (RenderCoreSystem:streak):
+    -- `threshold` the exposed luminance one starts at, `most` the most a pixel gives, `stretch` how far they
+    -- reach (0..1), `limit` the brightest one gets (exposed), `coating` the lens coating's colour and its share.
+    streak = {
+        enable    = true,
+        strength  = 0.20,
+        threshold = 1.8,
+        most      = 8.0,
+        stretch   = 0.92,
+        limit     = 0.45,
+        coating   = { 0.25, 0.5, 1.0, 0.55 }
+    },
     radialblur = {
         enable    = false,
         strength  = 1.0,
