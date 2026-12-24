@@ -105,6 +105,8 @@ local PlayerMining             = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
 local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
+local SlowWorldNotice          = require('Modules.UI.Systems.SlowWorldNotice')
+local SimPace                  = require('Core.Util.SimPace')
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
@@ -195,6 +197,10 @@ local function setGameScale()
     GameState.render.zNear    = Config.gen.zNearReal
     GameState.render.zFar     = Config.gen.zFarReal
 end
+
+---In photo mode the world keeps the clock's speed, unless the player slows it down there.
+---@diagnostic disable-next-line: duplicate-set-field
+function LimitTheoryRedux:keepsClock() return PhotoModeSystem:isActive() end
 
 ---@diagnostic disable-next-line: duplicate-set-field
 function LimitTheoryRedux:onInit()
@@ -1589,6 +1595,11 @@ function LimitTheoryRedux:onRender(data)
                 -- Mining: the prospected rocks' marks, the pulse's ring and the mining panel.
                 MiningRenderSystem:drawMarks(ScreenProjection.toScreen, projector)
                 MiningRenderSystem:drawPanel(Window:width(), Window:height())
+            end
+            -- The world slowed down by a very low frame rate.
+            if showHud then
+                SlowWorldNotice.draw(Window:width(), Window:height(),
+                    SimPace.ofClock(self.simPace.speed, self.simPace:typical()))
             end
             if not self.hudHidden and not self.pauseMenuOpen and not filming then
                 MissionRenderSystem:drawCards(Window:width(), Window:height())
