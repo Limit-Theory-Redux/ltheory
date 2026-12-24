@@ -16,8 +16,9 @@ use crate::system::*;
 use crate::ui::hmgui::HmGui;
 use crate::window::*;
 
-/// The longest a script can keep the window hidden after the first frame, in seconds.
-const HELD_LIMIT_S: f64 = 10.0;
+/// The longest a script can keep the window hidden after the first frame, in seconds. The first frames make
+/// the pipelines a driver hasn't cached yet, which can take well over 10 s on its own.
+const HELD_LIMIT_S: f64 = 30.0;
 
 pub struct Engine {
     pub init_time: TimeStamp,
