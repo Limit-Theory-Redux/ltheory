@@ -450,6 +450,16 @@ ChannelRiver channelRiver(ChannelPlace o, PlanetPoint pp, inout ChannelBends ben
   return ChannelRiver(off - wide.x, wide.x, off - wide.y, wide.y);
 }
 
+// How even a valley's floor lies: the share (0..1) of the ground's finer detail its sediment buries, `across` the
+// valley from its middle (its half-widths) and `bent` from its river (radians), whose water is `wet` in half-width (0 a
+// dry one), with its bed at `bed` (`h`). Away from its river a wide floor keeps some of the ground's own rise and fall,
+// as old channels and levees leave, but not so near the sea's level that it would dip under it.
+float channelEven(ChannelValley valley, float across, float bent, float wet, float bed) {
+  float loose = wet > 0.0 ? 0.3 * valley.flatness * smoothstep(3.0, 14.0, bent / wet) : 0.0;
+  if (ocean > 0.0) loose *= smoothstep(2e-4, 1.5e-3, bed - 0.5);
+  return (1.0 - loose) * (1.0 - smoothstep(valley.even, valley.plain, across));
+}
+
 // The ground `h` at the direction `pp` (unit) with its valleys carved; `carve` 0 leaves it as it stands. `lake` the
 // lake there and `river` the river. A reader that adds detail holds the lake's rim against it (`channelRimDetail`), and
 // flattens its playa last (`channelPlaya`).
@@ -518,14 +528,10 @@ float planetChanneled(float h, PlanetPoint pp, float carve, out float plain, out
       carved = min(carved, mix(h, bed, reach));
       float weight = (1.0 - across) * (1.0 - across) / (across * across + 1e-6);
       fill += weight * vec2(ashore * max(min(bed, low) - h, 0.0) * reach, 1.0);
-      // Away from its river a wide floor keeps some of the ground's own rise and fall, as old channels and levees
-      // leave, but not so near the sea's level that it would dip under it.
-      float loose = from.w > 0.0 ? 0.3 * valley.flatness * smoothstep(3.0, 14.0, bent / from.w) : 0.0;
-      if (ocean > 0.0) loose *= smoothstep(2e-4, 1.5e-3, bed - 0.5);
       // By the river it lies even down into the sea: its estuary.
       float mouth = from.w > 0.0 ? 1.0 - smoothstep(2.0, 6.0, bent / from.w) : 0.0;
-      float bare = (1.0 - loose) * (1.0 - under) * max(offshore, mouth * estuary);
-      plain = max(plain, bare * (1.0 - smoothstep(valley.even, valley.plain, across)));
+      float bare = (1.0 - under) * max(offshore, mouth * estuary);
+      plain = max(plain, bare * channelEven(valley, across, bent, from.w, bed));
     }
   }
   if (fill.x > 0.0) {
@@ -544,8 +550,10 @@ float planetChanneled(float h, PlanetPoint pp, float carve, out float plain) {
   return planetChanneled(h, pp, carve, plain, lake, river);
 }
 
-// The river nearest a point alone (as `planetChanneled` finds it).
-ChannelRiver planetRiver(PlanetPoint pp) {
+// The river nearest a point alone (as `planetChanneled` finds it), and how even its valley's floor lies there
+// (`channelEven`; lakes and the sea aside).
+ChannelRiver planetRiver(PlanetPoint pp, out float plain) {
+  plain = 0.0;
   ChannelPlace o = channelPlace(pp);
   int n = o.n;
   ChannelRiver river = kNoRiver;
@@ -566,13 +574,21 @@ ChannelRiver planetRiver(PlanetPoint pp) {
       float s = clamp(dot(aq, ab) / dot(ab, ab), 0.0, 1.0);
       vec4 after = channelOf(next, n);
       ChannelValley valley = channelValley(cell, after, s, sides);
-      float off = length(aq - s * ab);
-      if (off >= valley.wide) continue;
-      river = channelMeet(river, channelRiver(o, pp, bends, a, ab, aq, s, channelWater(c, n), channelWater(next, n),
-                                              valley, channelKey(c, n), channelOnward(after, b, ab, n), off));
+      float across = length(aq - s * ab) / valley.wide;
+      if (across >= 1.0) continue;
+      float bent;
+      vec4 from = channelWater(c, n);
+      river = channelMeet(river, channelRiver(o, pp, bends, a, ab, aq, s, from, channelWater(next, n), valley,
+                                              channelKey(c, n), channelOnward(after, b, ab, n), bent));
+      plain = max(plain, channelEven(valley, across, bent, from.w, mix(cell.x, cell.y, s)));
     }
   }
   return river;
+}
+
+ChannelRiver planetRiver(PlanetPoint pp) {
+  float plain;
+  return planetRiver(pp, plain);
 }
 
 // The share of a pixel `foot` wide (radians) that a band of half-width `wide` covers whose edge lies `outside` it:
