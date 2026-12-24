@@ -45,6 +45,19 @@ function ImpactGlare.burstDim(halfSize, distance)
     return k * k
 end
 
+-- How wide a disc gives the light of a shield hit's patch, as a share of the patch: it is thin lines and
+-- fading cells, dark between, not a burst's solid fire.
+ImpactGlare.PATCH_LIT = 0.4
+
+---The brightness a hit's patch on a shield keeps for how much of the screen it covers, as a burst does
+---(`burstDim`), by the part of it that shines.
+---@param radius number The patch's radius (game units)
+---@param distance number From the eye (game units)
+---@return number
+function ImpactGlare.patchDim(radius, distance)
+    return ImpactGlare.burstDim(radius * ImpactGlare.PATCH_LIT, distance)
+end
+
 ---The brightness a shield bubble keeps with the eye `reaches` of its radii from its centre (1 at
 ---its shell): full far out, dimming to `BUBBLE_NEAR` at its shell and inside it.
 ---@param reaches number

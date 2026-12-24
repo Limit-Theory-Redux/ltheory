@@ -1,4 +1,7 @@
+local Registry = require("Core.ECS.Registry")
 local CoreComponents = require("Modules.Core.Components")
+local Physics = require("Modules.Physics.Components")
+local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 
 ---A loose body striking a ship (a rock, a wreck's piece): its kinetic energy as damage, to the shield
 ---first (its bubble lights) and then the hull, with a spark burst where it struck.
@@ -17,7 +20,29 @@ function DebrisImpact.damage(cfg, radiusM, speed)
     return math.min(cfg.maxDamage, 0.5 * mass * speed * speed / 1e6 * cfg.damagePerMJ)
 end
 
----Deals `damage` to `ship` (its shield first, then its hull) at world point `pos`, with sparks of
+---Where a ship's hull lies toward world point `pos`: what struck it is known by its own middle, on a
+---sphere round the ship, clear of the plates. `pos` itself where no plate is found.
+---@param ship Entity
+---@param pos Position
+---@return Position
+local function hullAt(ship, pos)
+    local rbc = ship:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    if not body then return pos end
+    local world
+    for _, navWorld in Registry:view(require("Modules.Navigation.Components").NavWorld) do world = navWorld:getPhysics() end
+    if not world then return pos end
+    local c = body:getPos()
+    local dx, dy, dz = pos.x - c.x, pos.y - c.y, pos.z - c.z
+    local length = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if length <= 0 then return pos end
+    local k = 1.5 * rbc:getRadius() / length
+    local hit = RaycastHelper:castSegment(world, Position(c.x + dx * k, c.y + dy * k, c.z + dz * k), c)
+    return hit and hit.body == body and hit.position or pos
+end
+
+---Deals `damage` to `ship` (its shield first, then its hull) by what struck it from the side of world
+---point `pos`: on its shield's bubble, or on its hull once the shield is down, with sparks there of
 ---`spark` ({ color, intensity, radius, duration }) brighter for more damage.
 ---@param ship Entity
 ---@param damage number
@@ -34,6 +59,7 @@ function DebrisImpact.strike(ship, damage, pos, spark)
         absorbed = math.min(defense:getCurrentShield(), damage)
         defense:setCurrentShield(defense:getCurrentShield() - absorbed)
     end
+    pos = absorbed > 0 and ShieldSystem:shellAt(ship, pos) or hullAt(ship, pos)
     if absorbed > 0 then
         ShieldSystem:absorbed(ship.id)
         ShieldSystem:hit(ship.id, pos, damage)

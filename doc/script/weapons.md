@@ -105,7 +105,10 @@ deterministic identity in `ProceduralCatalog`.
   faintly. The hit that breaks it lights the whole bubble, whose panels then fail one after
   another from there to its far side. Where neither a hit nor the rim gives any
   light, a pixel stops before the lattice. The nearer the eye is to a bubble, the
-  less of it lights (`ImpactGlare.bubbleDim`). `ImpactGlareTest` holds the
+  less of it lights (`ImpactGlare.bubbleDim`), and a hit's patch dims once it
+  covers much of the screen (`ImpactGlare.patchDim`). Debris a ship runs into
+  strikes the bubble too, where its way in meets the shell (`ShieldSystem:shellAt`),
+  or the hull's plates once the shield is down (`DebrisImpact`). `ImpactGlareTest` holds the
   player's ship under a hail of hits and checks that the picture stays near
   its brightness without them.
 - **Explosions**: `Shared/Helpers/VacuumBlast.lua` draws every one, from its age alone: hot gas,
