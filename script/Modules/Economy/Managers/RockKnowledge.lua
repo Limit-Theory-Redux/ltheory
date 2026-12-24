@@ -12,8 +12,9 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 ---It rises from a pulse's signal (the likely ore and how strong it is) to a close scan's reading (the
 ---ore, its units, its veins), and a new reading replaces an old one.
 ---
----The player's records are kept per star system. A faction's are the live system's alone, at most
----`Config.game.mining.prospect.factionRocks`.
+---The player's records are kept per star system, and the player's own ships share them both ways. A
+---faction's are the live system's alone, at most `Config.game.mining.prospect.factionRocks`; the ships of
+---no faction share theirs as if they were one (`Independents`).
 ---@class RockKnowledge
 local RockKnowledge = Class("RockKnowledge", function(self)
     self:clear()
@@ -31,8 +32,9 @@ end)
 ---@enum RockKnowledgeLevel
 RockKnowledge.Level = { Unknown = 0, Signal = 1, Scanned = 2 }
 
--- The player, as a knower; a faction is its entity id.
+-- The player, as a knower, and the ships of no faction; a faction is its entity id.
 RockKnowledge.Player = "player"
+RockKnowledge.Independents = 0
 
 ---@alias RockKnower "player"|integer
 
@@ -42,13 +44,17 @@ function RockKnowledge:clear()
     self.player = {}
     ---@type table<integer, table<string, RockRecord>> By faction, then by the rock's key
     self.factions = {}
+    ---@type table<RockKnower, boolean> The factions given what living here taught them (`Prospecting.knownTo`)
+    self.started = {}
+    ---@type table<RockKnower, table<integer, number>> By knower, when it last looked for ore from a search place
+    self.searched = {}
     -- Bumped whenever a record changes: a reader can tell whether to look again.
     self.version = 0
 end
 
 ---Lets go of the live system as the player leaves it: its factions go with it.
 function RockKnowledge:leaveSystem()
-    self.factions = {}
+    self.factions, self.started, self.searched = {}, {}, {}
     self.version = self.version + 1
 end
 

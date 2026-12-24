@@ -550,7 +550,6 @@ return function(LimitTheoryRedux)
         self:placeAtSystemEdge(self.playerShip, fromId, self.lane ~= nil)
         -- What the player knows of it, after its stations (which it may name), as a game's start does.
         Discovery.System:enterSystem(self)
-        require('Modules.Economy.Managers.Prospecting').startFactions()
         -- The player's warehouses here find their stations, by the keys the atlas just gave them.
         PlayerWarehouse:enter(systemId)
         self:setupScenario()

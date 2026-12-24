@@ -9,6 +9,8 @@ local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
+local Prospecting = require("Modules.Economy.Managers.Prospecting")
+local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local Presence = require("Modules.Presence")
 local JobBoardSystem = require("Modules.Economy.Systems.JobBoardSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -42,7 +44,7 @@ local Phase = Enums.DockingPhase
 
 -- The states of a leg: flying, or docking at the end of a flight.
 local LEG_STATES = { [State.DockingToBuy] = true, [State.DockingToSell] = true, [State.FlyingToMine] = true,
-    [State.FlyingToSalvage] = true, [State.FlyingToHandOver] = true }
+    [State.FlyingToSalvage] = true, [State.FlyingToHandOver] = true, [State.FlyingToSearch] = true }
 
 -- The economy clock's time this update, for the states' start times.
 local currentNow = 0
@@ -481,6 +483,11 @@ function EconomyAgentSystem:jobOf(values, base)
         else
             plan(job, claimKey("bid", destination, item), quantity)
         end
+    elseif kind == Kind.Search then
+        -- Its place is no entity: it is looked up when the flight starts.
+        job.kind, job.stage, job.itemId, job.placeId = "search", "search", item, source
+        source, destination = nil, nil
+        plan(job, "search:" .. job.placeId, 1)
     elseif kind == Kind.Salvage then
         job.kind, job.stage = "salvage", "salvage"
         job.itemId, job.quantity, job.source, job.destination, job.sellPrice = item, quantity, source, destination, values[base + R.Sell]
@@ -588,7 +595,7 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     local stage = job.stage
     local target = (stage == "sell" or stage == "park" or stage == "fight") and job.destination or job.source
     local targetEntity = Registry:alive(target)
-    if not targetEntity and stage ~= "fight" then return self:endJob(agent) end
+    if not targetEntity and stage ~= "fight" and stage ~= "search" then return self:endJob(agent) end
 
     local phase = DockingSystem:phaseOf(ship)
     if phase == Phase.Failed then
@@ -597,7 +604,8 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     end
     if phase then
         local docking = ship:get(DockingComponents.Docking)
-        if stage ~= "mine" and stage ~= "fight" and stage ~= "salvage" and phase == Phase.Docked and docking:getStation() == target then
+        local inSpace = stage == "mine" or stage == "fight" or stage == "salvage" or stage == "search"
+        if not inSpace and phase == Phase.Docked and docking:getStation() == target then
             agent.waitUntil = now + self.serviceS + self:handlingS(ship, job, stage)
             -- An industry ship sells its material once the batch that makes it is done.
             local doneAt = stage == "sell" and OnboardRefining.doneAt(ship)
@@ -619,6 +627,14 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     end
 
     if stage == "fight" then return self:beginFight(ship, agent, targetEntity, now) end
+
+    if stage == "search" then
+        local place = Prospecting.searchPlace(job.placeId)
+        if not place then return self:endJob(agent) end
+        agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = place.pos })
+        enter(agent, State.FlyingToSearch, "flying to look for " .. itemName(job.itemId))
+        return
+    end
 
     if stage == "salvage" then
         -- To where the wreck drifts now (it is data unless someone sees it).
@@ -781,6 +797,10 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         if now >= agent.waitUntil then self:buy(ship, agent, now) end
     elseif state == State.Selling then
         if now >= agent.waitUntil then self:sell(ship, agent) end
+    elseif state == State.FlyingToSearch then
+        self:flyToSearch(ship, agent, now)
+    elseif state == State.Searching then
+        if now >= agent.waitUntil then self:endJob(agent) end
     elseif state == State.FlyingToMine then
         self:flyToMine(ship, agent, now)
     elseif state == State.Mining then
@@ -1019,9 +1039,36 @@ function EconomyAgentSystem:flyToMine(ship, agent, now)
         if not MiningSystem:begin(ship, rock, math.min(agent.job.quantity, room), self.maxMiningS, now) then
             return self:endJob(agent)
         end
+        -- A rock it has only heard of it reads first.
+        local knower = Prospecting.knowerOf(ship)
+        if knower ~= RockKnowledge.Player or require("Modules.Discovery.Managers.Knowledge"):enabled() then
+            if RockKnowledge:levelOf(knower, RockKnowledge.keyOf(rock)) < RockKnowledge.Level.Scanned then
+                MiningSystem:scanFirst(ship, knower, agent.job.itemId)
+            end
+        end
         enter(agent, State.Mining, "mining " .. itemName(agent.job.itemId))
         -- An industry ship takes the ore from feeding miners while it mines.
         if agent.job.refine then OnboardRefining.openFeed(ship, agent.job.itemId, self:feedPriceOf(agent.job)) end
+    elseif not status or status == Enums.NavOrderStatus.Failed or status == Enums.NavOrderStatus.Cancelled then
+        self:endJob(agent)
+    end
+end
+
+---Flies to the place it looks for ore from, and there sends a prospect pulse, as the player does; the
+---captain thinks again once it has listened to it, with what it told.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param now number
+function EconomyAgentSystem:flyToSearch(ship, agent, now)
+    local status = agent.order and Nav.status(agent.order)
+    if status == Enums.NavOrderStatus.Done then
+        self:dropOrder(agent)
+        local knower = Prospecting.knowerOf(ship)
+        Prospecting.markSearched(knower, agent.job.placeId)
+        local finds = Prospecting.pulse(EntityPosition.Get(ship), knower)
+        Log.Debug("[EconomyAgent] %s hears %d rocks with ore", tostring(ship), #finds)
+        agent.waitUntil = now + Config.game.mining.prospect.sweepS
+        enter(agent, State.Searching, "listening for ore")
     elseif not status or status == Enums.NavOrderStatus.Failed or status == Enums.NavOrderStatus.Cancelled then
         self:endJob(agent)
     end
@@ -1036,6 +1083,10 @@ function EconomyAgentSystem:mine(ship, agent, now)
     if run and not run:isDone() then return end
     local taken = MiningSystem:finish(ship)
     local job = agent.job
+    -- Its scan read another ore: it thinks again, with that known.
+    if run and run.otherOre then return self:endJob(agent) end
+    local rock = Registry:alive(job.source)
+    if rock then Prospecting.look(Prospecting.knowerOf(ship), rock) end
     if taken <= 0 then
         agent.badRocks = agent.badRocks or {}
         agent.badRocks[job.source] = now + self.badRockS

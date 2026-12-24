@@ -140,12 +140,17 @@ function RockKnowledgeTest:checkStart()
     local knowing, scanned, stations = 0, true, SpawnerSystem:getStations()
     for _, station in ipairs(stations) do
         local faction = FactionManager:factionOf(station.entity)
-        local rocks = faction and RockKnowledge:all(faction.id) or {}
+        local rocks = faction and Prospecting.knownTo(faction.id) or {}
         if next(rocks) then knowing = knowing + 1 end
-        for _, record in pairs(rocks) do scanned = scanned and record.level == Level.Scanned end
+        local ofOre = {}
+        for _, record in pairs(rocks) do
+            ofOre[record.itemId] = (ofOre[record.itemId] or 0) + 1
+            scanned = scanned and record.level == Level.Scanned
+                and ofOre[record.itemId] <= Config.game.mining.prospect.startRocks
+        end
     end
     self:check(#stations > 0 and knowing == #stations and scanned,
-        "each station's faction starts with scanned rocks (%d of %d)", knowing, #stations)
+        "each station's faction starts with a few scanned rocks of each ore (%d of %d)", knowing, #stations)
     -- How often a pulse is right, over many rocks.
     local item, right, again = self.rock:get(Economy.Item):getItem(), 0, true
     for i = 1, 2000 do

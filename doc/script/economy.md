@@ -282,9 +282,29 @@ What they learn goes to `RockKnowledge`, for the player or for a faction. A rock
 same after a load and on a revisit, whether it is an entity at the time or not. A record says what was read
 and when: others mine there, and ore grows back. The player's records are kept per star system; a faction's
 are the live system's, its best `factionRocks`: half of the room is for big rocks (three bars), which only a
-large ship can use up, and half for small ones. A faction with stations starts with a scan of the ore field
-rocks nearest them (`Prospecting.startFactions`); the player starts with none. All of it is saved (`economy.rocks`).
-`Tests/Player/RockKnowledgeTest` checks it.
+large ship can use up, and half for small ones. The player's own ships find for the player and use what the
+player found (`Prospecting.knowerOf`); ships of no faction share their finds as if they were one. All of it is
+saved (`economy.rocks`).
+
+The player starts with no rock known. A faction asked for the first time (`Prospecting.knownTo`) has a scan of
+the ore field rocks nearest its stations, `startRocks` of each ore: it has lived there for years.
+
+A captain finds ore by the same calls. The job board's mining offers say who buys which ore; the snapshot
+gives the planner the rocks each thinking captain's side knows (`JobPlanner.Layout.Known`), with the units it
+reckons with (`expectedUnits`: what a scan read and what has grown back since, or the least a signal stands
+for). Then:
+
+1. A scanned rock counts in full. One known by its signal counts for `sureOre` of its worth, as it may hold
+   another ore.
+2. A place to look from (`searchPlaces`, four over each ore field) counts as a run from there for
+   `searchShare` of its worth. So a captain goes looking when the rocks it knows are poor, far or taken. It
+   flies there, pulses and thinks again; its side doesn't look from there again for `searchAgainS`.
+3. At a rock it only heard of, the run starts with a close scan (`MiningSystem:scanFirst`), the laser waiting.
+   If it reads another ore than it came for, the run ends and the captain thinks again.
+4. Leaving a rock, the captain notes what is left in it (`look`).
+
+Industry ships don't search: small ships find rocks for them. `Tests/Player/RockKnowledgeTest` and
+`Tests/Economy/CaptainSearchTest` check all this.
 
 ## Mining
 

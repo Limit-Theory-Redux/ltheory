@@ -9,6 +9,8 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructEntities = require("Modules.Constructs.Entities")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
+local Prospecting = require("Modules.Economy.Managers.Prospecting")
+local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 
 -- Design: doc/script/economy.md
@@ -213,6 +215,40 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     return true
 end
 
+---Has the captain's run just begun read its rock before the laser fires, by the same close scan as the
+---player's (`Prospecting.scan`): a rock known by its signal alone may hold another ore than the captain came
+---for, and then the run ends with nothing taken.
+---@param ship Entity
+---@param knower RockKnower
+---@param wantedId integer The ore it came for
+function MiningSystem:scanFirst(ship, knower, wantedId)
+    local mining = ship:get(Economy.Mining)
+    mining.scan, mining.knower, mining.wantedId = Prospecting.newScan(), knower, wantedId
+end
+
+---Steps the scan a run waits for: from near by with its nose on the rock, or, out of the scene, for the
+---time that takes.
+---@param ship Entity
+---@param mining MiningComponent
+---@param rock Entity
+---@param dt number
+---@param virtual boolean
+---@return boolean reading The laser still waits, or the run has ended
+function MiningSystem:updateScan(ship, mining, rock, dt, virtual)
+    if virtual then
+        mining.scan.held = mining.scan.held + dt
+        if mining.scan.held >= Config.game.mining.prospect.scan.holdS then Prospecting.look(mining.knower, rock) end
+    else
+        Prospecting.scan(mining.scan, ship, mining.knower, dt, rock)
+    end
+    if RockKnowledge:levelOf(mining.knower, RockKnowledge.keyOf(rock)) < RockKnowledge.Level.Scanned then return true end
+    mining.scan = nil
+    if mining.itemId == mining.wantedId then return false end
+    mining.otherOre = true
+    self:stop(ship, mining)
+    return true
+end
+
 ---Fires the ship's mining laser by hand: a run that flies nothing and claims nothing, the laser
 ---along the ship's nose, which takes ore from whatever mineable rock it meets (`updateManualRun`),
 ---by the stats of the ship's `MiningLaserComponent`. It ends when the hold is full, or when it is
@@ -406,7 +442,9 @@ function MiningSystem:updateRun(ship, mining, dt)
         self:laserOff(mining)
         mining.from, mining.settle = shipBody:getPos(), 0
         mining.lasing = false
-        self:extract(ship, mining, deposit, self:expectedRate(laser) * dt)
+        if not (mining.scan and self:updateScan(ship, mining, rock, dt, true)) then
+            self:extract(ship, mining, deposit, self:expectedRate(laser) * dt)
+        end
         return self:checkEnd(ship, mining, deposit)
     end
 
@@ -420,10 +458,17 @@ function MiningSystem:updateRun(ship, mining, dt)
     local at = Position(from.x + (onCircle.x - from.x) * s, from.y + (onCircle.y - from.y) * s,
         from.z + (onCircle.z - from.z) * s)
 
+    -- A rock not yet read: the nose on it, the laser waits.
+    if mining.scan then
+        self:updateScan(ship, mining, rock, dt, false)
+        if mining.done then return end
+    end
+
     -- The trigger: held on the circle while the spot faces the ship. A refilled capacitor starts on the
     -- spot that faces it then, and so does a run whose spot has turned away.
-    local spotPoint = s >= 1 and self:visibleSpot(rock, rockBody, mining, at) or nil
-    if s >= 1 and not spotPoint and not mining.recharging then
+    local ready = s >= 1 and not mining.scan
+    local spotPoint = ready and self:visibleSpot(rock, rockBody, mining, at) or nil
+    if ready and not spotPoint and not mining.recharging then
         self:changeSpot(ship, rock, rockBody, mining, at)
         mining.pointTimer = 0
         spotPoint = self:visibleSpot(rock, rockBody, mining, at)
@@ -583,6 +628,7 @@ end
 ---@param mining MiningComponent
 ---@param deposit QuantityComponent
 function MiningSystem:checkEnd(ship, mining, deposit)
+    if mining.done then return end
     local inventory = ship:get(Economy.Inventory)
     local full = InventoryManager:getRoomFor(inventory, mining.itemId) <= 0
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()

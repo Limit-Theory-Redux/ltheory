@@ -104,7 +104,6 @@ local FlightPointer            = require('Modules.Player.Managers.FlightPointer'
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
 local RockKnowledge            = require('Modules.Economy.Managers.RockKnowledge')
-local Prospecting              = require('Modules.Economy.Managers.Prospecting')
 local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
 local ShipActions              = require('Input.ActionBindings.ShipActions')
@@ -713,7 +712,6 @@ function LimitTheoryRedux:finishStartGame()
 
     -- What the player knows: a save's, or the start's (after the stations, which it may name).
     Discovery.System:start(self)
-    Prospecting.startFactions()
     DiscoveryRenderSystem:listen()
     GateEntrySystem:start(self)
     require('Modules.Player.Managers.FarAssets'):setGame(self)

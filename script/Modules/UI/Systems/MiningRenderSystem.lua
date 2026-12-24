@@ -124,6 +124,10 @@ function MiningRenderSystem:drawMarks(toScreen, ctx)
     local rb = ship and ship:get(require("Modules.Physics.Components").RigidBody)
     local here = rb and rb:getRigidBody() and rb:getRigidBody():getPos()
     local k = MapStyle.scale
+    -- The rock ahead, unless the laser is on it: then the panel tells. Once scanned it has the card, and its
+    -- mark no text.
+    local ahead = here and not ship:get(Economy.Mining) and PlayerMining:rockAhead(ship)
+    local carded = ahead and (PlayerProspecting:known(ahead) or {}).level == RockKnowledge.Level.Scanned
     for _, mark in ipairs(PlayerProspecting:marks()) do
         local x, y = toScreen(ctx, mark.pos)
         if x then
@@ -133,21 +137,22 @@ function MiningRenderSystem:drawMarks(toScreen, ctx)
             DrawEx.SimpleTri(x - h, y, x + h, y, x, y + h, color(c, 0.9))
             local known = mark.known
             local ore = Items:displayName(known.itemId)
-            if known.units then
+            local bare = carded and mark.rock and mark.rock.id == ahead.id
+            if bare then
+                -- The card beside it.
+            elseif known.units then
                 MapStyle.text(string.format("%s  %d", ore, known.units), 11, x + 9 * k, y - 13 * k, 240 * k, 14 * k,
                     C.Ink, 0.85, F.Semibold)
             else
                 bars(x + 9 * k, y - 11 * k, known.bars, c)
                 MapStyle.text("likely " .. ore, 11, x + 27 * k, y - 13 * k, 220 * k, 14 * k, C.Ink2, 0.85, F.Medium)
             end
-            if here then
+            if here and not bare then
                 MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(mark.pos)), 10, x + 9 * k, y + 1 * k,
                     240 * k, 12 * k, C.Ink3, 0.85, F.Number)
             end
         end
     end
-    -- The rock ahead, unless the laser is on it: then the panel tells.
-    local ahead = here and not ship:get(Economy.Mining) and PlayerMining:rockAhead(ship)
     local rockBody = ahead and ahead:get(require("Modules.Physics.Components").RigidBody):getRigidBody()
     if rockBody then
         local x, y = toScreen(ctx, rockBody:getPos())

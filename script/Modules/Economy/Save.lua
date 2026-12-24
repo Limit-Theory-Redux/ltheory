@@ -347,13 +347,14 @@ SaveGame.section {
         for system, records in pairs(RockKnowledge.player) do
             if next(records) then player[#player + 1] = { system = system, rocks = saveRocks(records) } end
         end
+        local independents = RockKnowledge.factions[RockKnowledge.Independents]
         for id, records in pairs(RockKnowledge.factions) do
-            local ref = next(records) and ctx:refOf(id)
+            local ref = id ~= RockKnowledge.Independents and next(records) and ctx:refOf(id)
             if ref then factions[#factions + 1] = { ref = ref, rocks = saveRocks(records) } end
         end
         table.sort(player, function(a, b) return a.system < b.system end)
         table.sort(factions, function(a, b) return tostring(a.ref) < tostring(b.ref) end)
-        return { player = player, factions = factions }
+        return { player = player, factions = factions, independents = independents and saveRocks(independents) }
     end,
     load = function(data, ctx)
         local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
@@ -364,6 +365,9 @@ SaveGame.section {
         for _, entry in ipairs(data.factions or {}) do
             local id = ctx:idOf(entry.ref)
             if id then RockKnowledge.factions[id] = loadRocks(entry.rocks, ctx) end
+        end
+        if data.independents then
+            RockKnowledge.factions[RockKnowledge.Independents] = loadRocks(data.independents, ctx)
         end
     end,
 }

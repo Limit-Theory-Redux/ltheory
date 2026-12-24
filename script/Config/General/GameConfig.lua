@@ -223,6 +223,11 @@ Config.game = {
             -- The most rocks a faction keeps in mind in a system: half of them big ones (three bars), half
             -- small.
             factionRocks = 64,
+            -- What living there has taught a faction: this many rocks of each ore, the nearest its stations.
+            startRocks = 4,
+            -- A captain looks for ore from places over an ore field, and at one of them again only after
+            -- this many seconds; it reckons with finding what it looks for there in `searchShare` of them.
+            searchAgainS = 1200, searchShare = 0.5,
         },
     },
 

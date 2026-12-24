@@ -84,16 +84,48 @@ function Prospecting.likelyOre(key, itemId)
     return others[1 + rng:get31() % #others] or itemId
 end
 
+---What a close look at a deposit reads now, mined out or not.
+---@param rock Entity
+---@param itemId integer
+---@param units integer
+---@return RockRecord|nil
+local function read(rock, itemId, units)
+    local rb = bodyOf(rock)
+    if not rb then return nil end
+    return { level = Level.Scanned, itemId = itemId, bars = barsOf(units), units = units,
+        veins = #rock:get(Economy.Yield):getSpots(), at = now(),
+        radiusM = ScaleConfig:toRealMeters(rb:getBoundingRadius(), "starSystem") }
+end
+
 ---What a close scan of a rock reads now; nil when it holds no ore.
 ---@param rock Entity
 ---@return RockRecord|nil
 function Prospecting.reading(rock)
     local itemId, units = oreOf(rock)
-    local rb = itemId and bodyOf(rock)
-    if not rb then return nil end
-    return { level = Level.Scanned, itemId = itemId, bars = barsOf(units), units = units,
-        veins = #rock:get(Economy.Yield):getSpots(), at = now(),
-        radiusM = ScaleConfig:toRealMeters(rb:getBoundingRadius(), "starSystem") }
+    return itemId and read(rock, itemId, units) or nil
+end
+
+---A ship at a rock it knows sees what is left in it, nothing included, and has `knower` learn it.
+---@param knower RockKnower
+---@param rock Entity
+function Prospecting.look(knower, rock)
+    local item, quantity = rock:get(Economy.Item), rock:get(Economy.Yield) and rock:get(Economy.Quantity)
+    local reading = item and quantity and read(rock, item:getItem(), quantity:getQuantity())
+    if reading then RockKnowledge:learn(knower, RockKnowledge.keyOf(rock), reading) end
+end
+
+---The units a knower reckons with in a rock now: what it held when scanned and what has grown back since,
+---or the least its signal stands for.
+---@param record RockRecord
+---@param rock Entity
+---@return integer units
+function Prospecting.expectedUnits(record, rock)
+    if record.level < Level.Scanned then
+        return record.bars > 1 and Config.game.mining.prospect.bars[record.bars - 1] or 1
+    end
+    local yield = rock:get(Economy.Yield)
+    local grown = math.max(0, now() - record.at) * yield:getRegrowRate()
+    return math.floor(math.min(math.max(record.units, yield:getMaxQuantity()), record.units + grown))
 end
 
 ---What a pulse hears of a rock; nil when it holds no ore.
@@ -108,45 +140,127 @@ function Prospecting.signal(rock, key)
     return reading
 end
 
----Gives each faction with a station in the live system what it knows of the ore fields from living there:
----a scan of the rocks nearest its stations, as many as it keeps. One that knows rocks already (a loaded
----game's) is left as it is. A belt's or ring's rocks are for its miners to find.
-function Prospecting.startFactions()
-    local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    local homes, order = {}, {}
-    for _, station in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
-        local faction = Registry:hasEntity(station.entity) and FactionManager:factionOf(station.entity)
-        local rb = faction and bodyOf(station.entity)
-        if rb and next(RockKnowledge:all(faction.id)) == nil then
-            if not homes[faction.id] then
-                homes[faction.id] = {}
-                order[#order + 1] = faction.id
-            end
-            table.insert(homes[faction.id], rb:getPos())
-        end
+---Who a ship finds ore for: the player for the player's ships, its faction, or the ships of no faction.
+---@param ship Entity
+---@return RockKnower
+function Prospecting.knowerOf(ship)
+    local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+    if player and require("Modules.Projects.Managers.ProjectMethods").ownerIdOf(ship) == player.id then
+        return RockKnowledge.Player
     end
-    if #order == 0 then return end
+    local faction = require("Modules.Factions.Managers.FactionManager"):factionOf(ship)
+    return faction and faction.id or RockKnowledge.Independents
+end
 
-    local rocks = {}
+---The rocks of the ore fields: they stay in the system, while a belt's or ring's come and go with the
+---player.
+---@param each fun(rock: Entity, body: RigidBody)
+local function eachFieldRock(each)
     for rock in Registry:view(CelestialComponents.Asteroid) do
         local rb = not rock:get(CelestialComponents.FieldRock) and oreOf(rock) and bodyOf(rock)
-        if rb then rocks[#rocks + 1] = { key = RockKnowledge.keyOf(rock), rock = rock, pos = rb:getPos() } end
+        if rb then each(rock, rb) end
     end
-    for _, faction in ipairs(order) do
-        for _, entry in ipairs(rocks) do
-            entry.distance = math.huge
-            for _, home in ipairs(homes[faction]) do
-                entry.distance = math.min(entry.distance, home:distance(entry.pos))
-            end
-        end
-        table.sort(rocks, function(a, b)
-            if a.distance ~= b.distance then return a.distance < b.distance end
-            return a.key < b.key
-        end)
-        for i = 1, math.min(#rocks, Config.game.mining.prospect.factionRocks) do
-            RockKnowledge:learn(faction, rocks[i].key, Prospecting.reading(rocks[i].rock))
+end
+
+---What living in the system has taught a faction of its ore fields: a scan of the rocks nearest its
+---stations, `startRocks` of each ore. Ships of no faction know the rocks round every station.
+---@param knower RockKnower
+local function start(knower)
+    local FactionManager = require("Modules.Factions.Managers.FactionManager")
+    local homes = {}
+    for _, station in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
+        local rb = Registry:hasEntity(station.entity) and bodyOf(station.entity)
+        local faction = rb and FactionManager:factionOf(station.entity)
+        if rb and (knower == RockKnowledge.Independents or (faction and faction.id == knower)) then
+            homes[#homes + 1] = rb:getPos()
         end
     end
+    if #homes == 0 then return end
+    local rocks = {}
+    eachFieldRock(function(rock, rb)
+        local distance = math.huge
+        for _, home in ipairs(homes) do distance = math.min(distance, home:distance(rb:getPos())) end
+        rocks[#rocks + 1] = { key = RockKnowledge.keyOf(rock), rock = rock, distance = distance }
+    end)
+    table.sort(rocks, function(a, b)
+        if a.distance ~= b.distance then return a.distance < b.distance end
+        return a.key < b.key
+    end)
+    local known = {}
+    for _, entry in ipairs(rocks) do
+        local itemId = oreOf(entry.rock)
+        known[itemId] = (known[itemId] or 0) + 1
+        if known[itemId] <= Config.game.mining.prospect.startRocks then
+            RockKnowledge:learn(knower, entry.key, Prospecting.reading(entry.rock))
+        end
+    end
+end
+
+---What a knower knows of the live system's rocks, by their keys: not to be changed. A faction asked for
+---the first time gets what living here taught it (`start`); one that knows rocks already (a loaded
+---game's) is left as it is. With discovery off the player knows every ore field.
+---@param knower RockKnower
+---@return table<string, RockRecord>
+function Prospecting.knownTo(knower)
+    if knower == RockKnowledge.Player then
+        if require("Modules.Discovery.Managers.Knowledge"):enabled() then return RockKnowledge:all(knower) end
+        local all = {}
+        eachFieldRock(function(rock) all[RockKnowledge.keyOf(rock)] = Prospecting.reading(rock) end)
+        return all
+    end
+    if not RockKnowledge.started[knower] then
+        RockKnowledge.started[knower] = true
+        if next(RockKnowledge:all(knower)) == nil then start(knower) end
+    end
+    return RockKnowledge:all(knower)
+end
+
+---@class SearchPlace A place a captain looks for ore from
+---@field id integer Below 0: it is no entity
+---@field itemId integer The ore of its field
+---@field pos Position
+
+---The places over the system's ore fields to look for ore from: four over each, so that pulses from all of
+---them reach nearly the whole field. Where the fields are, and of what ore, is on every map.
+---@return SearchPlace[]
+function Prospecting.searchPlaces()
+    local places = {}
+    for index, field in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").fields) do
+        local c, half = field.centre, field.halfExtent
+        for quarter = 0, 3 do
+            local sx, sz = quarter % 2 == 0 and -0.5 or 0.5, quarter < 2 and -0.5 or 0.5
+            places[#places + 1] = { id = -(index * 4 + quarter), itemId = field.item,
+                pos = Position(c[1] + sx * half, c[2] + 0.35 * half, c[3] + sz * half) }
+        end
+    end
+    return places
+end
+
+---@param id integer
+---@return SearchPlace|nil
+function Prospecting.searchPlace(id)
+    for _, place in ipairs(Prospecting.searchPlaces()) do
+        if place.id == id then return place end
+    end
+    return nil
+end
+
+---Notes that `knower` has looked for ore from a search place now.
+---@param knower RockKnower
+---@param id integer
+function Prospecting.markSearched(knower, id)
+    local searched = RockKnowledge.searched
+    searched[knower] = searched[knower] or {}
+    searched[knower][id] = now()
+end
+
+---Whether looking from a search place again may tell a knower something new.
+---@param knower RockKnower
+---@param id integer
+---@return boolean
+function Prospecting.worthSearching(knower, id)
+    local at = RockKnowledge.searched[knower] and RockKnowledge.searched[knower][id]
+    return not at or now() - at >= Config.game.mining.prospect.searchAgainS
 end
 
 ---@class ProspectFind
@@ -181,14 +295,15 @@ end
 ---@param ship Entity
 ---@param reach number Game units
 ---@param coneCos number The cone's half angle's cosine
+---@param only Entity|nil Looks for this rock alone, whatever else is nearer
 ---@return Entity|nil
-function Prospecting.rockAhead(ship, reach, coneCos)
+function Prospecting.rockAhead(ship, reach, coneCos, only)
     local rb = bodyOf(ship)
     if not rb then return nil end
     local p, fwd = rb:getPos(), rb:getRot():getForward()
     local best, bestGap
     for rock in Registry:view(CelestialComponents.Asteroid) do
-        local rockRb = oreOf(rock) and bodyOf(rock)
+        local rockRb = (not only or rock.id == only.id) and oreOf(rock) and bodyOf(rock)
         if rockRb then
             local c = rockRb:getPos()
             local dx, dy, dz = c.x - p.x, c.y - p.y, c.z - p.z
@@ -222,14 +337,15 @@ end
 ---@param ship Entity
 ---@param knower RockKnower
 ---@param dt number Simulated seconds
+---@param only Entity|nil The rock it means to scan, whatever else is nearer
 ---@return boolean read A rock was read that the knower hadn't scanned before
-function Prospecting.scan(scan, ship, knower, dt)
+function Prospecting.scan(scan, ship, knower, dt, only)
     local cfg = Config.game.mining.prospect.scan
     scan.held, scan.lookIn = scan.held + dt, scan.lookIn - dt
     if scan.lookIn > 0 then return false end
     scan.lookIn = cfg.lookS
     local rock = Prospecting.rockAhead(ship, ScaleConfig:toGameUnits(cfg.rangeM, "starSystem"),
-        math.cos(math.rad(cfg.coneDeg)))
+        math.cos(math.rad(cfg.coneDeg)), only)
     local key = rock and RockKnowledge.keyOf(rock) or nil
     if key ~= scan.key then
         scan.rock, scan.key, scan.held = rock, key, 0
