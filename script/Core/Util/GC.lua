@@ -4,14 +4,6 @@ local passes    = 0
 local callbacks = {}
 local proxyMT   = {}
 
--- Debug tracking
-GC.debug        = {
-    spreadFrames = 0,
-    lastMem = 0,
-    emergencyTriggered = false,
-    stepSize = 0
-}
-
 local function createProxy()
     if not proxyMT.__gc then
         proxyMT.__gc = function()
@@ -28,8 +20,6 @@ end
 -- Force a full GC pass
 function GC.Collect()
     collectgarbage('collect')
-    GC.debug.lastMem = GC.GetMemory()
-    GC.debug.emergencyTriggered = true
 end
 
 -- Average GC frequency since Engine_Init
@@ -59,35 +49,16 @@ function GC.Stop()
     collectgarbage('stop')
 end
 
--- Incremental GC step with debug tracking
-function GC.Step(size)
-    GC.debug.stepSize = size or 0
-    GC.debug.emergencyTriggered = false
-    local done = collectgarbage('step', size)
-    GC.debug.lastMem = GC.GetMemory()
-    GC.debug.spreadFrames = GC.debug.spreadFrames + 1
-    return done
-end
-
--- Incremental GC work bounded by time: steps of `chunkKB` until the cycle finishes or `budgetMs` has passed.
--- `collectgarbage('step', n)` does GC work in proportion to n (about 2 KB of marking or sweeping for each KB
--- asked, at the default step multiplier) in one go, so a large n is one long pause. Small chunks against a
--- clock keep each frame's share of GC work bounded instead. Returns true when a cycle finished.
----@param budgetMs number
----@param chunkKB integer
----@return boolean
-function GC.StepFor(budgetMs, chunkKB)
-    local deadline = Engine:getTime() + budgetMs / 1000
-    local done, chunks = false, 0
-    repeat
-        done = collectgarbage('step', chunkKB)
-        chunks = chunks + 1
-    until done or Engine:getTime() >= deadline
-    GC.debug.stepSize = chunks * chunkKB
-    GC.debug.emergencyTriggered = false
-    GC.debug.lastMem = GC.GetMemory()
-    GC.debug.spreadFrames = GC.debug.spreadFrames + 1
-    return done
+-- One step of the collector, which stays stopped. A step sets the collector's own threshold again, and with it the
+-- collector runs by itself. After the last step of a cycle that threshold can be far below the heap: the next
+-- allocation then books the difference as work owed, and the step after it does all of that at once (over
+-- 100 ms on a heap of 200 MB). So it is stopped again before anything can allocate.
+---@param sizeKB integer About half of what the step marks or sweeps
+---@return boolean finished Whether a cycle ended
+function GC.Step(sizeKB)
+    local finished = collectgarbage('step', sizeKB)
+    collectgarbage('stop')
+    return finished
 end
 
 function GC.UnregisterCallback(fn)
