@@ -26,6 +26,8 @@ local MiningSystem = require('Modules.Economy.Systems.MiningSystem')
 local PlayerMining = require('Modules.Player.Managers.PlayerMining')
 local PlayerActions = require('Modules.Player.Managers.PlayerActions')
 local PlayerWeaponGroups = require('Modules.Player.Managers.PlayerWeaponGroups')
+local Prospecting = require('Modules.Economy.Managers.Prospecting')
+local RockKnowledge = require('Modules.Economy.Managers.RockKnowledge')
 local PlayerProspecting = require('Modules.Player.Managers.PlayerProspecting')
 local Items = require('Shared.Registries.Items')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
@@ -157,6 +159,8 @@ function PlayerMiningTest:onPreSim(data)
         self.rock, self.other = rocks[1], rocks[2]
         self.onVein, self.offVein = self:veinDirections(self.rock)
         self:pointAt(self.rock, self.offVein)
+        -- Read by a close scan (`RockKnowledgeTest` checks that).
+        RockKnowledge:learn(RockKnowledge.Player, RockKnowledge.keyOf(self.rock), Prospecting.reading(self.rock))
         local action = PlayerActions:current(ship) or {}
         local name = require('Shared.Registries.Items'):displayName(self.rock:get(Economy.Item):getItem())
         self:check(action.text == name and action.verb == "mine" and action.key ~= nil,
@@ -255,7 +259,7 @@ function PlayerMiningTest:onPreSim(data)
         for _, mark in ipairs(marks) do
             local rb = body(mark.rock)
             if p:distance(rb:getPos()) - rb:getBoundingRadius() > reach * 1.01 then within = false end
-            if (mark.known.units or 0) <= 0 then held = false end
+            if mark.rock:get(Economy.Quantity):getQuantity() <= 0 then held = false end
         end
         self:check(#marks > 0, "the pulse marks the rocks with ore round the ship (%d)", #marks)
         self:check(within and held, "each one within its reach, and holding ore")
