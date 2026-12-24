@@ -36,6 +36,9 @@
 --   LTHEORY_ALTITUDE_VALLEY=gorge over the one with the steepest walls.
 --   LTHEORY_ALTITUDE_ALONG=<x,y,z> turns the world so the camera looks along that direction (in the planet's
 --   frame) from the site.
+--   LTHEORY_ALTITUDE_RING=<class> (dense|sheer|faint; `RingOptics`) gives the world a ring, tilted so that its shadow
+--   falls on the site: LTHEORY_ALTITUDE_RING_AT=<x> the part of it over the site (0.4; 0 its inner edge, 1 its outer),
+--   LTHEORY_ALTITUDE_RING_SEED=<n> its seed (its own by the world's).
 --   LTHEORY_ALTITUDE_PORTRAIT=1 makes each height a distance from the ground under the site (a summit, with
 --   PEAK), the camera a little above its level looking at it, LTHEORY_ALTITUDE_YAW=<degrees> round it.
 -- Keys: numpad 8 / 2 raise / lower the camera tenfold.
@@ -46,8 +49,10 @@ local PhysicsComponents       = require("Modules.Physics.Components")
 local CoreComponents          = require("Modules.Core.Components")
 local CelestialEntities       = require("Modules.CelestialObjects.Entities")
 local CelestialComponents     = require("Modules.CelestialObjects.Components")
+local SpatialComponents       = require("Modules.Spatial.Components")
 local StarLook                = require("Modules.CelestialObjects.StarLook")
 local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
+local AsteroidFieldGenerator  = require("Modules.CelestialObjects.Managers.UniverseManager.AsteroidFieldGenerator")
 local RuleEvaluator           = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext       = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local PlanetLook              = require("Modules.CelestialObjects.PlanetLook")
@@ -665,6 +670,37 @@ function PlanetAltitudeTestbed:makeStar(starType)
     return star
 end
 
+---A ring of `class` (`RingOptics`) round `planet`, tilted so that its shadow falls on the site (its top, where +y
+---points): the star's ray to the site crosses the ring's plane at `at` of its breadth.
+---@param planet Entity
+---@param class string
+---@param at number
+---@param seed integer
+function PlanetAltitudeTestbed:addRing(planet, class, at, seed)
+    -- Its radii are `SolarSystemVisualizer`'s, drawn from its seed.
+    local orbit, breadth = 2.0 + RNG.Create(seed + 777):getUniform() * 3.0, 0.25
+    local d = orbit * (1 + breadth * (at - 0.5)) -- planet radii from the planet's middle to where the ray crosses
+    local climb = STAR_DIR.y
+    local s = math.sqrt(climb * climb + d * d - 1) - climb -- and as far from the site along the ray
+    -- The plane's normal is +y turned about +x: (0, cos, sin); the crossing lies in the plane.
+    local tilt = math.deg(math.atan(-(1 + s * climb) / (s * STAR_DIR.z)))
+
+    local context = GenerationContext()
+    context:set("planetType", self.planetType)
+    local icy = Enums.Gen.AsteroidRingTypes.Icy
+    local _, depth, albedo, thickness = AsteroidFieldGenerator.ringOptics(RNG.Create(seed), nil, context, icy, class)
+    local ring = CelestialEntities.AsteroidRing(seed)
+    ring:get(PhysicsComponents.Transform):setPos(Position(0, -self.radius, 0))
+    ring:add(CoreComponents.Type(icy))
+    ring:add(CelestialComponents.Density(0.1))
+    ring:add(SpatialComponents.Width(orbit * breadth * self.radius))
+    ring:add(SpatialComponents.Inclination(tilt))
+    ring:add(CelestialComponents.RingOptics(class, depth, albedo))
+    ring:add(CelestialComponents.Thickness(thickness))
+    Registry:attachEntity(planet, ring)
+    Log.Info("PlanetAltitude: a %s ring, %.2f deep, %.2f radii out, tilted %.1f degrees", class, depth, orbit, tilt)
+end
+
 ---The planet, turned so its vertex `SITE` points up (+y) (and `ALONG`, if set, ahead) and placed so that vertex
 ---is the origin.
 function PlanetAltitudeTestbed:placePlanet()
@@ -711,6 +747,11 @@ function PlanetAltitudeTestbed:placePlanet()
     t:setPos(centre)
     t:setRot(turn)
     t:setScale(self.radius)
+    local ringClass = os.getenv("LTHEORY_ALTITUDE_RING")
+    if ringClass then
+        self:addRing(entity, ringClass, tonumber(os.getenv("LTHEORY_ALTITUDE_RING_AT")) or 0.4,
+            tonumber(os.getenv("LTHEORY_ALTITUDE_RING_SEED")) or self.seed + 1)
+    end
     SolarSystemVisualizer:materializeEntity(entity, self.world)
     -- Its body too: what is drawn follows it.
     local rbCmp = entity:get(PhysicsComponents.RigidBody)

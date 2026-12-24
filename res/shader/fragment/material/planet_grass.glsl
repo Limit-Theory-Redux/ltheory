@@ -22,6 +22,7 @@
 #include draw_block
 #include space_fog
 #include planet_material
+#include planet_ring_light
 #include planet_height
 #include planet_climate
 #include planet_plants
@@ -53,7 +54,10 @@ void main() {
   }
 
   float shadow = planetSunShadow(pos, up, L);
-  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5);
+  // What its ring leaves of the star's light, and of the sky's (include/planet_ring_light).
+  vec2 ringed = ringLight(pos - mWorld[3].xyz, L);
+  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringed.x;
+  vec3 sunSky = kExposure * (ubo_starLight.xyz / 1.5) * ringed.y;
   vec3 beamT = sunThroughAir(pos - mWorld[3].xyz, L, drawScale.x, drawScale.x * atmoScale, sky, haze, air);
   float upL = dot(up, L);
   float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);
@@ -71,9 +75,9 @@ void main() {
   vec3 color = albedo * sun * beamT * shadow * (lit + through * vec3(0.9, 1.1, 0.5));
   // The sky's light, as the ground's: over the share of the sky the ground sees.
   if (air > 0.0) {
-    vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y)
-                + beamT * max(upL, 0.0) * over.x * misted.y;
-    color += albedo * sun * skyLit * (0.5 + 0.5 * along) * (vertPos.x * left.y);
+    vec3 level = beamT * max(upL, 0.0) * (ringed.x / ringed.y);
+    vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y;
+    color += albedo * sunSky * skyLit * (0.5 + 0.5 * along) * (vertPos.x * left.y);
   }
   vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;

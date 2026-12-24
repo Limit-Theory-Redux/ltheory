@@ -204,7 +204,10 @@ void main() {
   float open = among * mix(0.2, 1.0, skySeen);
 
   float shadow = planetSunShadow(pos, up, L);
-  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringTransmittance(pos - mWorld[3].xyz, L);
+  // What its ring leaves of the star's light, and of the sky's (include/planet_ring_light).
+  vec2 ringed = ringLight(pos - mWorld[3].xyz, L);
+  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringed.x;
+  vec3 sunSky = kExposure * (ubo_starLight.xyz / 1.5) * ringed.y;
   if (volcanoes > 0.0) {
     float toward = ashAt(normalize(nP + 0.01 * normalize(toLocal * L)), cloudTime, 0.0).x;
     shadow *= ashShade(ashAt(nP, cloudTime, 0.0), toward);
@@ -221,8 +224,8 @@ void main() {
   float facing = dot(N, up);
   vec3 skyLit = vec3(0.0);
   if (air > 0.0) {
-    vec3 level = beamT * max(upL, 0.0);
-    skyLit = sun * (cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y);
+    vec3 level = beamT * max(upL, 0.0) * (ringed.x / ringed.y);
+    skyLit = sunSky * (cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y);
   }
   // Its leaves turned one way as a face is; turned every way, a quarter of it each way they could.
   float facingL = dot(N, L);

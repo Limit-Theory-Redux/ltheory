@@ -347,14 +347,16 @@ end
 ---@param innerRadius number
 ---@param outerRadius number
 ---@param seed integer the ring's seed (as given to `PlanetMaterials.ring`)
----@param depth number|nil the normal optical depth of its densest zones (`RingOptics`; a dense ring's 3 without)
-function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius, seed, depth)
+---@param optics {depth:number, albedo:number}|nil how it takes the light (`RingOptics`): the normal optical depth of
+---its densest zones and its particles' albedo; a dense icy ring's 3 and 0.6 without
+function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius, seed, optics)
     local p = matPlanet:params()
     p.ringNormal.x, p.ringNormal.y, p.ringNormal.z = normal.x, normal.y, normal.z
     p.ringInner = innerRadius
     p.ringOuter = outerRadius
     p.ringSeed = ringSeedFloat(seed)
-    p.ringDepth = depth or 3
+    p.ringDepth = optics and optics.depth or 3
+    p.ringAlbedo = optics and optics.albedo or 0.6
     matPlanet:commit()
 end
 
