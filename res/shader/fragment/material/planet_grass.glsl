@@ -51,7 +51,7 @@ void main() {
   if (air > 0.0) {
     float fresh = snowFallen(nP, cl) / kSnowNew;
     float caught = 0.75 * snowCover(fresh, kSnowNew, 0.03) * smoothstep(0.1, 0.7, along + 0.4 * abs(dot(N, up)));
-    albedo = mix(albedo, kFreshSnow, max(caught, smoothstep(-0.01, 0.01, fresh - along * tall)));
+    albedo = mix(albedo, kFreshSnow, max(caught, smoothstep(0.0, 0.02, fresh - along * tall)));
   }
 
   float shadow = planetSunShadow(pos, up, L);
