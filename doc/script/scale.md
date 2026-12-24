@@ -28,7 +28,11 @@ the work planned from it.
    rates as a close one, in bigger steps; its outcome is checked against the detailed fight's.
 6. **Spikes stay out of the frame.** Spawning, mesh building and garbage collection run under the
    frame budget (`FrameScheduler`) or on workers (`TaskQueue`). Performance is judged by the
-   frame-time spread (95th and 99th percentiles, hitches), not by averages.
+   frame-time spread (95th and 99th percentiles, hitches), not by averages. The Lua garbage collector
+   never runs by itself: `GcPacer` steps it once a frame, within a share of the frame's time that has an
+   upper limit however much garbage a load left. Only a game that keeps allocating more than that share
+   collects gets a larger one, so that the heap stays bounded, and the log says so. Code that steps it elsewhere uses `GC.Step`, which stops
+   it again before anything allocates.
 
 ## One system live, the galaxy in numbers
 
@@ -126,7 +130,9 @@ the budget allows it.
   (`HitchRecorder`) names what made a single frame long: each frame over that many milliseconds and
   over twice the median is logged with the systems that took the most, the sections they mark, what
   they allocated, the event loop's time outside them, the wait for the render thread and the render
-  thread's own times in the frames after it. The [benchmark tour](benchmark-tour.md) (`Perf/Tour`)
+  thread's own times in the frames after it. `LTHEORY_GC_LOG=1` (`GcPacer`) logs every cycle of the Lua
+  garbage collector: the heap before and after, its time, its longest slice of a frame and its longest
+  single step. The [benchmark tour](benchmark-tour.md) (`Perf/Tour`)
   runs the game through its heaviest places and reports each part's frames, hitches and memory.
 
 ## Where the time goes

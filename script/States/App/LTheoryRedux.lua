@@ -165,7 +165,7 @@ local function releaseGpuMemory()
         -- a large world in the heap (its rings' rocks), a full collection takes most of a second.
         for _ = 1, 2 do
             for _ = 1, 100000 do
-                local finished = collectgarbage('step', 256)
+                local finished = GC.Step(256)
                 FrameScheduler:checkpoint()
                 if finished then break end
             end
