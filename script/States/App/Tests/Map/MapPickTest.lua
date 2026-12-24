@@ -2,7 +2,8 @@
 -- planet with a ring and a moon, stations and ore fields beside it, everything known.
 -- From far off, where the planet is a dot, to close by, where it fills the view:
 --   1. a double click on it, at its middle and at its edge beside the nearest other mark, selects it and
---      flies to it: it ends in the middle of the view, with the stations and fields round it on the screen;
+--      flies to it: it ends in the middle of the view, with the stations and fields round it on the screen,
+--      also where no moon's orbit widens the view;
 --   2. a station and an ore field are still picked on their own marks, a station in front of the planet's
 --      disc too, and the disc beside that station is the planet;
 --   3. on the Command tab a box can be dragged from the planet's disc.
@@ -51,7 +52,7 @@ end
 local FakeInput = forward(RealInput)
 function FakeInput:getValue(button)
     if button == Button.MouseScrollY then return wheel end
-    return tapped[button] and 1 or 0
+    return (tapped[button] or button == held) and 1 or 0
 end
 function FakeInput:isDown(button) return tapped[button] or button == held end
 function FakeInput:isPressed(button) return tapped[button] or false end
@@ -178,6 +179,22 @@ local function nameOf(target)
     return e and e.kind .. " " .. e.label or "nothing"
 end
 
+---Checks that the planet is in the middle of the view, with all the stations and fields beside it on the screen.
+local function checkView(self, what)
+    local map = self:map()
+    local planet = planetOf(map)
+    local x, y = at(map, planet)
+    local off = apart(x, y, map.camera.w / 2, map.camera.h / 2)
+    self:check(off < 2, "%s: it is in the middle (%.1f px off, %.0f px large)", what, off, sizeOf(map, planet))
+    local all, seen = 0, 0
+    for _, e in ipairs(beside(map, planet)) do
+        local ex, ey = at(map, e)
+        all = all + 1
+        if ex and ex > 0 and ex < map.camera.w and ey > 0 and ey < map.camera.h then seen = seen + 1 end
+    end
+    self:check(seen == all, "%s: the view shows %d of the %d stations and fields round it", what, seen, all)
+end
+
 local steps = {}
 local function add(step) steps[#steps + 1] = step end
 
@@ -230,24 +247,28 @@ for _, size in ipairs(SIZES) do
         end)
         settle()
         add(function(self)
-            local map = self:map()
-            local planet = planetOf(map)
-            local x, y = at(map, planet)
-            local off = apart(x, y, map.camera.w / 2, map.camera.h / 2)
-            self:check(off < 2, "%s: it is in the middle (%.1f px off, %.0f px large)", what, off, sizeOf(map, planet))
-            local all, seen = 0, 0
-            for _, e in ipairs(beside(map, planet)) do
-                local ex, ey = at(map, e)
-                all = all + 1
-                if ex and ex > 0 and ex < map.camera.w and ey > 0 and ey < map.camera.h then seen = seen + 1 end
-            end
-            self:check(seen == all, "%s: the view shows %d of the %d stations and fields round it", what, seen, all)
+            checkView(self, what)
             if edge and size == 60 then shotOf(self, "after") end
             return true
         end)
         add(function(_, n) return n > 3 end)
     end
 end
+
+-- Without its moon and ring, whose orbits reach farther, it is the stations and fields that are shown.
+add(function(self)
+    local map = self:map()
+    local orbits = map.orbits
+    map.orbits = {}
+    map:flyTo({ entry = planetOf(map) })
+    map.orbits = orbits
+    return true
+end)
+settle()
+add(function(self)
+    checkView(self, "without a moon")
+    return true
+end)
 
 -- 2. Stations and fields on their own marks.
 for _, size in ipairs({ 14, 60 }) do
