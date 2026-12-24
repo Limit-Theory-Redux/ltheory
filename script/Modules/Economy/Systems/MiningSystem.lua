@@ -43,9 +43,10 @@ function MiningSystem:registerVars()
     -- It aims this far out along the spot's direction, in rock radii: well inside the uneven hull, and near
     -- enough its surface that a ray from the side still meets the vein.
     self.spotDepth = 0.6
-    -- What a captain's run takes of all its laser could (`sustainedRate`), gliding to the rock and waiting
-    -- for a spot included: before any run has ended, and what runs have shown since (`expectedRate`).
-    self.expectedShare = 0.9
+    -- What a captain's run takes of all its laser could (`sustainedRate`): it glides to the rock, waits for
+    -- a spot and, flying round the rock, meets most of them from the side, off the vein. This before any
+    -- run has ended, and what runs have shown since (`expectedRate`).
+    self.expectedShare = 0.43
     ---@type number|nil
     self.observedShare = nil
     -- A run's share counts this much in the share observed so far; runs this short don't count.
