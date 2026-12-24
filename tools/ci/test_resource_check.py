@@ -194,6 +194,14 @@ end
     assert not any("'tonemap'" in p for p in found)
 
 
+def test_weapon_class_without_an_icon_is_reported():
+    files = [resource_check.WEAPONS, "res/tex2d/ui/weapon_gun.png", "res/tex2d/ui/weapon_flak.png"]
+    toml = "[classes.flak]\nlabel = 'Flak'\n"
+    assert not resource_check.weapon_icon_problems(files, read=lambda _: toml)
+    found = resource_check.weapon_icon_problems(files, read=lambda _: toml + "[classes.torpedo]\n")
+    assert len(found) == 1 and "'torpedo'" in found[0]
+
+
 if __name__ == "__main__":
     tests = [fn for name, fn in sorted(globals().items()) if name.startswith("test_")]
     for fn in tests:

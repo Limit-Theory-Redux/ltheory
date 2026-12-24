@@ -30,6 +30,10 @@ was never added took down every new game and every load).
    `Montserrat*`, `OpenSans*`, `Lato*` `.ttf`/`.otf` files or `UFL.txt`)
    exist under res/font/.
 
+8. Every weapon class in res/data/weapons.toml, and `gun` for a weapon with
+   none, has its HUD icon, res/tex2d/ui/weapon_<class>.png
+   (tools/art/weapon_icons.py draws them).
+
 Files are the ones git tracks, so a file that exists only on your machine
 does not satisfy a reference.
 
@@ -40,6 +44,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -52,6 +57,7 @@ FONT_DIR = "res/font"
 BANNED_FONT_FAMILIES = ("TitilliumWeb", "Ubuntu", "Montserrat", "OpenSans", "Lato")
 BANNED_FONT_EXTS = (".ttf", ".otf")
 BANNED_FONT_FILES = frozenset({"ufl.txt"})
+WEAPONS = "res/data/weapons.toml"
 RENDER_CORE_SYSTEM = "script/Modules/Rendering/Systems/RenderCoreSystem.lua"
 
 # kind -> (folder under res/, the extensions the engine tries, in its order)
@@ -359,9 +365,23 @@ def problems(paths: list[str], read: Callable[[str], str] = _default_read) -> li
     return out + case_collisions(paths)
 
 
+def weapon_icon_problems(paths: list[str], read: Callable[[str], str] = _default_read) -> list[str]:
+    """Weapon classes with no icon for the HUD's weapon dials."""
+    if WEAPONS not in paths:
+        return []
+    files, by_lower = set(paths), {path.lower(): path for path in paths}
+    out = []
+    for name in (*tomllib.loads(read(WEAPONS)).get("classes", {}), "gun"):
+        wrong = resolve("texture", f"ui/weapon_{name}", files, by_lower)
+        if wrong:
+            out.append(f"{WEAPONS}: weapon class '{name}': texture 'ui/weapon_{name}' {wrong}")
+    return out
+
+
 def main() -> int:
     files = tracked_files()
     found = problems(files) + shader_reachability_problems(files) + banned_font_problems(files)
+    found += weapon_icon_problems(files)
     for p in found:
         print(p)
     if found:

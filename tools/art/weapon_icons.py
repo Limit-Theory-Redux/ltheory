@@ -42,13 +42,37 @@ def railgun(d):
     d.polygon([(64, 116), (176, 116), (208, 128), (176, 140), (64, 140)], fill=W)
 
 
-def missile(d):
+def rocket(d):
     # A rocket, nose up-right
     body = [(60, 196), (164, 92), (192, 64), (220, 36), (204, 100), (176, 120), (80, 216)]
     d.polygon(body, fill=W)
     d.polygon([(84, 150), (40, 150), (24, 182), (66, 172)], fill=W)
     d.polygon([(106, 172), (106, 216), (74, 232), (84, 190)], fill=W)
     d.polygon([(56, 200), (28, 228), (44, 212), (72, 216)], fill=W)
+
+
+def laser_bolt(d):
+    # Two short streaks, one behind the other
+    for x0, y0, x1, y1, w in ((40, 216, 104, 152, 26), (128, 128, 216, 40, 34)):
+        d.line([(x0, y0), (x1, y1)], fill=W, width=w)
+        for x, y in ((x0, y0), (x1, y1)):
+            d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=W)
+
+
+def torpedo(d):
+    # One fat shell lying level: blunt nose, banded warhead, square tail
+    d.ellipse([152, 80, 240, 176], fill=W)
+    d.rectangle([148, 80, 196, 176], fill=W)
+    d.rectangle([56, 80, 132, 176], fill=W)
+    d.polygon([(56, 104), (16, 64), (16, 192), (56, 152)], fill=W)
+
+
+def capital_beam(d):
+    # A beam as wide as its emitter, straight across
+    d.rectangle([24, 56, 64, 200], fill=W)
+    d.rectangle([80, 104, 232, 152], fill=W)
+    d.rectangle([80, 72, 200, 84], fill=W)
+    d.rectangle([80, 172, 200, 184], fill=W)
 
 
 def flak(d):
@@ -69,7 +93,8 @@ def gun(d):
 
 
 for name, fn in (("laser", laser), ("pulse_rifle", pulse), ("railgun", railgun),
-                 ("missile", missile), ("flak", flak), ("gun", gun)):
+                 ("laser_bolt", laser_bolt), ("rocket", rocket), ("torpedo", torpedo),
+                 ("flak", flak), ("capital_beam", capital_beam), ("gun", gun)):
     im, d = canvas()
     fn(d)
     im.resize((OUT, OUT), Image.Resampling.LANCZOS).save(f"res/tex2d/ui/weapon_{name}.png")
