@@ -48,6 +48,7 @@ Exposure, shadows, haze, antialiasing: what the renderer does to every scene
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [belt-cull](rendering/belt-cull) | 2 | 2026-12-24 | 2026-12-24 | [`8bf281bf0`](https://github.com/Limit-Theory-Redux/ltheory/commit/8bf281bf0) | 0 | [#1163](https://github.com/Limit-Theory-Redux/ltheory/issues/1163) |
 | [local-exposure](rendering/local-exposure) | 17 | 2026-12-23 | 2026-12-21 | ~[`30ad0a3c6`](https://github.com/Limit-Theory-Redux/ltheory/commit/30ad0a3c6) | 24 to 27 | [#1084](https://github.com/Limit-Theory-Redux/ltheory/issues/1084) |
 | [antialias-small-outlines](rendering/antialias-small-outlines) | 2 | 2026-12-22 | 2026-12-22 | ~[`29af496b3`](https://github.com/Limit-Theory-Redux/ltheory/commit/29af496b3) | 26 | [#1098](https://github.com/Limit-Theory-Redux/ltheory/issues/1098) |
 | [space-haze](rendering/space-haze) | 1 | 2026-12-22 | 2026-12-22 | ~[`4fde9aaa3`](https://github.com/Limit-Theory-Redux/ltheory/commit/4fde9aaa3) | 27 | [#1116](https://github.com/Limit-Theory-Redux/ltheory/issues/1116) |
