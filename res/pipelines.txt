@@ -41,6 +41,8 @@ alpha	fullscreen_ray	light/drive_gas_apply	-	-	-	-	-	-	1
 additive	billboard/beam	effect/beam_arc_draw	1	0	T	F	6	-	-
 additive	billboard/beam	effect/beam_draw	1	0	T	F	6	-	-
 additive	billboard/blast_pieces	effect/blast_pieces	1	0	T	F	6	-	-
+additive	billboard/rock_spray	effect/blast_pieces	1	0	T	F	6	-	-
+additive	billboard/quad_draw	effect/rock_plume	1	0	T	F	6	-	-
 additive	billboard/quad_draw	effect/impact_flash	1	0	T	F	6	-	-
 additive	billboard/quad_draw	effect/ion_arcs	1	0	T	F	6	-	-
 additive	storm_bolt	effect/storm_bolt	1	0	T	F	6	-	-
