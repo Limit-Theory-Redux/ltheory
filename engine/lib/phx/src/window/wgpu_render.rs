@@ -7,6 +7,7 @@
 //! (`Vsync -> Fifo`, `NoVsync -> AutoNoVsync`).
 
 use std::future::Future;
+use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
@@ -21,7 +22,7 @@ const WGPU_STARTUP_DEADLINE: Duration = Duration::from_secs(10);
 /// pending future bounds Rust-owned startup state; it cannot interrupt a
 /// foreign driver call that is already executing inside one `poll`.
 pub(crate) fn poll_startup_future<F: Future>(future: F) -> Result<F::Output, &'static str> {
-    let mut future = Box::pin(future);
+    let mut future = pin!(future);
     let mut context = Context::from_waker(Waker::noop());
     let deadline = Instant::now() + WGPU_STARTUP_DEADLINE;
 
