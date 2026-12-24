@@ -81,7 +81,7 @@ void main() {
     float near = 0.006 + 0.35 * size, wide = 0.030 + 0.6 * size;
     float line = exp(-sq(y / shown)) * w / shown + 0.16 * exp(-y / near) * 0.006 / near
       + 0.035 * exp(-y / wide) * 0.030 / wide;
-    flare += mix(lightColor, streakColor, smoothstep(0.0, 0.35, x)) * line * along * along * streakLight * st * 2.3;
+    flare += mix(lightColor, streakColor, smoothstep(0.0, 0.35, x)) * line * along * along * streakLight * st * 3.1;
   }
 
   float sharp = 1.0 - smoothstep(kSharpTo, kMeltedAt, size);
