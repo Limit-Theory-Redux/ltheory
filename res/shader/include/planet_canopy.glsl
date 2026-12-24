@@ -1,0 +1,188 @@
+#ifndef include_planet_canopy
+#define include_planet_canopy
+
+/* -- Woods as the ground shows them ----------------------------------------------------------
+   The trees and shrubs of a world's woods (include/planet_plants) where none are drawn as such: from near the end of
+   the trees' own range out to orbit.
+   - While a pixel is smaller than a crown, each tree's crown as the round body it is, at its height over the ground: it
+     hides what is behind it, takes the light by its shape, is darker toward its foot and lies in the shade of the crown
+     before it.
+     A shrub is a dome on the ground with its shadow beside it.
+   - Past that their mean: more of the crowns and less of the ground between the lower the eye looks (a crown hides what
+     is behind it), that ground in their shade.
+   Fragment stage; with `PLANET_GROUND_MARKS` it reads its crowns' places from the cells of include/ground_marks.
+---------------------------------------------------------------------------------- */
+
+#include planet_plants
+
+// What a crown sends back of its leaves' light, seen from above: the rest is lost between and beneath them.
+const float kCrownDeep = 0.72;
+
+// How the line that runs `ray` along the ground for each cell it climbs meets a crown `wide` and `deep` in half breadth
+// and half height (cells), from the place `d` along the ground and `dz` in height off its middle: x how near its middle
+// it passes, squared (1 its surface), y how far up from there it leaves the crown (cells).
+vec2 crownMeets(vec3 d, float dz, vec3 ray, float wide, float deep) {
+  float iw = 1.0 / (wide * wide), id = 1.0 / (deep * deep);
+  float a = dot(ray, ray) * iw + id, b = dot(d, ray) * iw + dz * id;
+  float near = max(dot(d, d) * iw + dz * dz * id - b * b / a, 0.0);
+  return vec2(near, (sqrt(max(1.0 - near, 0.0) * a) - b) / a);
+}
+
+// The ground beneath a wood at `p`: a litter of leaves and needles over the share the crowns shade, mossy in places.
+vec3 woodsFloor(vec3 ground, Woods w, PlanetPoint p, float foot, float radiusM, vec3 plant) {
+  float broad = groundNoiseValue(p, 2.6, radiusM, foot, 1741u) + 0.8 * groundNoiseValue(p, 0.5, radiusM, foot, 1742u);
+  float fine = groundNoiseValue(p, 0.09, radiusM, foot, 1743u);
+  vec3 litter = mix(vec3(0.1, 0.072, 0.045), vec3(0.075, 0.058, 0.042), w.conifer) * (1.0 + 0.45 * broad + 0.8 * fine);
+  // This autumn's leaves lie on it.
+  litter = mix(litter, vec3(0.13, 0.075, 0.032) * (1.0 + 0.3 * broad + 0.9 * fine), 0.7 * w.autumn * (1.0 - w.conifer));
+  float moss = 0.6 * smoothstep(0.1, 0.5, broad) * (0.3 + 0.7 * w.conifer);
+  litter = mix(litter, plant * vec3(0.4, 0.36, 0.35), moss);
+#ifdef PLANET_GROUND_MARKS
+  // Drifts of them, some fresher than others, as far as they show.
+  float drifts = detailFade(foot, radiusM / 0.45);
+  if (drifts > 0.0) {
+    vec3 own;
+    vec4 c = groundCell(p, 0.45, radiusM, foot, vec3(0.05 * fine), 1745u, own);
+    vec3 tone = mix(vec3(0.62, 0.62, 0.64), vec3(1.5, 1.32, 1.1), own.x * own.x);
+    litter *= mix(vec3(1.0), tone, drifts * smoothstep(0.0, 0.2, c.x) * (1.0 - 0.6 * w.conifer));
+  }
+  // The leaves themselves, lying any way, some palm-wide.
+  float near = detailFade(foot, radiusM / 0.09);
+  if (near > 0.0) {
+    vec3 up = normalize(p.hi + p.lo), own;
+    vec4 c = groundCell(p, 0.09, radiusM, foot, vec3(0.0), 1744u, own);
+    vec3 e = normalize(cross(up, vec3(0.31, 0.89, 0.33))), at = c.yzw;
+    float turn = 6.2831853 * own.y;
+    vec3 axis = cos(turn) * e + sin(turn) * cross(up, e);
+    vec2 d = vec2(dot(at, axis) / 0.52, dot(at, cross(up, axis)) / mix(0.2, 0.32, own.z));
+    float leaf = smoothstep(1.15, 0.8, length(d) + 0.25 * d.x * d.x) * step(0.25, own.x);
+    vec3 shows = mix(vec3(0.76), mix(vec3(1.0, 0.95, 0.9), vec3(2.3, 1.95, 1.5), own.z * own.z), leaf);
+    litter *= mix(vec3(1.0), shows, near * (1.0 - 0.6 * w.conifer));
+  }
+#endif
+  float strewn = max(smoothstep(0.15, 0.6, w.trees),
+                     0.6 * w.autumn * (1.0 - w.conifer) * smoothstep(0.03, 0.3, w.trees));
+  return mix(ground, litter, 0.92 * strewn);
+}
+
+// The ground `ground` with the woods `w` on it, but for the shares `drawn` of its trees (x) and shrubs (y) that are
+// drawn themselves. `n` its direction, `toEye` and `toStar` the ways to the eye and the star (planet frame). `cover`
+// how much of what is seen is crowns.
+vec3 wooded(vec3 ground, Woods w, vec2 drawn, PlanetPoint p, vec3 n, vec3 toEye, vec3 toStar, float foot,
+            float radiusM, vec3 plant, vec3 dry, float snowM, float seed, out float cover) {
+  cover = 0.0;
+  float trees = w.trees * (1.0 - drawn.x), shrubs = w.shrubs * (1.0 - w.trees) * (1.0 - drawn.y);
+  if (trees + shrubs <= 0.0) return ground;
+  uint salt = uint(seed * 65535.0) + 1700u;
+  float footM = foot * radiusM;
+  // Both stand in the clumps gen/terrain_trees has.
+  float clumps = detailFade(foot, radiusM / 70.0);
+  if (clumps > 0.0) {
+    float shrubby = smoothstep(-0.4, 0.4, placeNoiseValue(p, 70.0, radiusM, foot, salt + 908u));
+    float treed = smoothstep(-0.35, 0.35, placeNoiseValue(p, 70.0, radiusM, foot, salt + 907u));
+    shrubs *= mix(1.0, mix(0.3, 1.7, shrubby), clumps);
+    trees *= mix(1.0, mix(0.25, 1.75, treed), clumps * (1.0 - smoothstep(0.35, 0.7, w.trees)));
+  }
+  float high = max(dot(n, toStar), 0.0), look = max(dot(n, toEye), 0.05);
+  // Stands of their own age and kind.
+  float stand = groundNoiseValue(p, 420.0, radiusM, foot, salt)
+              + 0.6 * groundNoiseValue(p, 95.0, radiusM, foot, salt + 1u);
+  vec3 bush = mix(crownColor(plant, 0.0, w.bare, w.autumn, 0.5), dry * 0.32, 0.4);
+  vec3 crown = mix(crownColor(plant, 0.0, w.bare, w.autumn, saturate(0.5 + 0.5 * stand)),
+                   crownColor(plant, 1.0, 0.0, 0.0, saturate(0.5 + 0.5 * stand)), w.conifer);
+  crown = mix(crown, mix(crown, dry * 0.3, 0.25), w.umbrella);
+  float caught = smoothstep(0.0, 0.15, snowM) * mix(mix(0.35, 0.1, w.bare), 0.35, w.conifer);
+  crown = mix(crown, kOldSnow, caught);
+  bush = mix(bush, kOldSnow, smoothstep(0.1, 0.8, snowM));
+
+  vec3 seen = ground;
+  if (shrubs > 0.0) {
+    float share = woodsShade(shrubs, 1.0, 1.4, look);
+    vec3 under = seen;
+    seen = mix(under * (1.0 - 0.6 * woodsShade(shrubs, 1.0, 1.4, high)), bush * kCrownDeep, share);
+    cover = share;
+#ifdef PLANET_GROUND_MARKS
+    float mixed = smoothstep(0.3, 0.8, footM / 1.6);
+    if (mixed < 1.0) {
+      vec3 own;
+      vec4 c = groundCell(p, 2.2, radiusM, foot, vec3(0.0), salt + 9u, own);
+      // The bush at the cell's middle, and its shade on the side away from the star.
+      vec3 out0 = c.yzw - n * dot(c.yzw, n);
+      vec3 away = normalize(toStar - n * high + vec3(1e-5));
+      float wide = mix(0.24, 0.42, own.y), soft = 0.05 + 0.5 * footM / 2.2;
+      float stands = own.x < min(1.8 * shrubs, 1.0) ? 1.0 : 0.0;
+      float dome = stands * (1.0 - smoothstep(wide - soft, wide + soft, length(out0)));
+      float dark = stands * (1.0 - smoothstep(wide - soft, wide + soft, length(out0 + 0.7 * wide * away)));
+      seen = mix(mix(under * (1.0 - 0.65 * dark), bush * mix(0.45, 0.85, own.z), dome), seen, mixed);
+      cover = mix(dome, cover, mixed);
+    }
+#endif
+  }
+  if (trees > 0.0) {
+    float broad = w.crown;
+    float far = smoothstep(0.3, 0.8, footM / broad);
+#ifndef PLANET_GROUND_MARKS
+    far = 1.0;
+#endif
+    float share = woodsShade(trees, w.height, broad, look), shade = woodsShade(trees, w.height, broad, high);
+    // As bright as the trees drawn near the eye: less under a low star, which leaves more of them in each other's
+    // shade.
+    vec3 lit = crown * mix(0.57, 0.71, smoothstep(0.0, 0.8, high));
+    // An eye looking toward the star sees the crowns' shaded sides, one with the star behind it their lit ones.
+    float facing = dot(toEye - n * dot(toEye, n), toStar - n * high);
+    vec3 mean = mix(seen * (1.0 - 0.7 * shade), lit * (1.0 + 0.43 * facing), share);
+    vec3 fine = mean;
+    float fineShare = share;
+#ifdef PLANET_GROUND_MARKS
+    if (far < 1.0) {
+      float apart = 1.05 * broad;
+      // As many of the cells hold a tree as cover the ground so far: a crown fills some four fifths of its cell.
+      float held = min(trees / 0.8, 1.0);
+      float deep = w.height * mix(mix(0.32, 0.14, w.umbrella), 0.42, w.conifer) / apart, mid = w.height / apart - deep;
+      float soft = 0.15 + footM / apart;
+      // Down the line of sight through the crowns' heights, front to back.
+      vec3 sight = (toEye - n * dot(toEye, n)) / max(look, 0.15);
+      vec3 sun = (toStar - n * high) / max(high, 0.12);
+      float tops = 0.0, dome = 0.0;
+      for (int i = 0; i < 5; ++i) {
+        float z = mid + deep * (0.8 - 0.35 * float(i));
+        vec3 own;
+        vec4 c = groundCell(p, apart, radiusM, foot, sight * z, salt + 4u, own);
+        if (own.x >= held) continue;
+        vec3 d = c.yzw - n * dot(c.yzw, n);
+        float wide = mix(0.4, 0.56, own.y);
+        vec2 meets = crownMeets(d, z - mid, sight, wide, deep);
+        float shows = (1.0 - dome) * (1.0 - smoothstep(1.0 - soft, 1.0 + 0.3 * soft, sqrt(meets.x)));
+        if (shows <= 0.0) continue;
+        // Where it is met: off the crown's middle, along the ground and in height.
+        vec3 at = d + sight * meets.y;
+        float up = z + meets.y - mid;
+        // The star's light on it to that on level ground, and what comes through its leaves.
+        float strikes = max(dot(normalize(at / (wide * wide) + n * up / (deep * deep)), toStar), 0.0);
+        float light = 0.35 + 0.65 * min(strikes / max(high, 0.25), 2.0);
+        // The crown next to it toward the star shades it.
+        vec3 nextOwn;
+        vec3 reach = sun * min(1.0, 0.95 / max(length(sun), 1e-3));
+        vec4 s = groundCell(p, apart, radiusM, foot, sight * (z + meets.y) + reach, salt + 4u, nextOwn);
+        vec3 off = s.yzw - n * dot(s.yzw, n) - reach;
+        float passes = sqrt(crownMeets(off, up, sun, mix(0.4, 0.56, nextOwn.y), deep).x);
+        float dark = nextOwn.x < held && dot(off, sun) < -0.3 * length(sun) ? 1.0 - smoothstep(0.6, 1.1, passes) : 0.0;
+        // (1.4: such crowns send back as much together as their mean does.)
+        tops += shows * 1.4 * light * mix(0.75, 1.25, own.z) * mix(0.45, 1.0, saturate(0.5 + 0.5 * up / deep))
+              * (1.0 - 0.5 * dark);
+        dome += shows;
+        if (dome > 0.95) break;
+      }
+      // Between them the ground in their shade, and for a low eye the sides of the crowns farther back.
+      vec3 between = mix(seen * (1.0 - 0.75 * shade), 0.5 * lit, share);
+      fine = between * (1.0 - dome) + lit * tops;
+      fineShare = max(dome, share);
+    }
+#endif
+    seen = mix(fine, mean, far);
+    cover = mix(cover, 1.0, mix(fineShare, share, far));
+  }
+  return seen;
+}
+
+#endif

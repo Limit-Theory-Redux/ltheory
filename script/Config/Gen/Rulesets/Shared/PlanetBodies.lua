@@ -129,7 +129,7 @@ return {
             relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO, plants = fixed(1),
             lowlands = fixed(1),
             rain = range(0.6, 1.0), evaporation = range(0.6, 1.2), erodibility = fixed(1),
-            plantColor = fixed({ 0.1, 0.17, 0.05 }),
+            plantColor = fixed({ 0.095, 0.135, 0.045 }),
         },
     },
     [T.Ocean] = {
@@ -161,7 +161,7 @@ return {
             relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO, plants = fixed(1),
             lowlands = fixed(1),
             rain = range(0.8, 1.2), evaporation = range(0.5, 1.0), erodibility = fixed(1),
-            plantColor = fixed({ 0.1, 0.17, 0.06 }),
+            plantColor = fixed({ 0.095, 0.135, 0.052 }),
         },
     },
     [T.Desert] = {

@@ -72,6 +72,25 @@ function PlanetTerrainSystem:drift(planet, look, material)
     self.skies[#self.skies + 1] = { planet = planet, material = material }
 end
 
+-- What is made ahead already.
+local warmed = {}
+
+---Has the pipelines a terrain is drawn with made ahead of the eye coming near it: its ground's, its rocks', and its
+---grass's and trees' where it has plants.
+---@param terrain PlanetTerrain
+local function warm(terrain)
+    local shaders = { { 'terrain', 'material/planet_terrain' }, terrain.rocks.kind.shaders }
+    if (terrain.look.plants or 0) > 0 then
+        shaders[3], shaders[4] = { 'terrain_grass', 'material/planet_grass' }, terrain.trees.kind.shaders
+    end
+    for _, names in ipairs(shaders) do
+        if not warmed[names[2]] then
+            warmed[names[2]] = true
+            RenderCoreSystem:warm("opaque", names, PlanetTerrain.pipelineState(), true)
+        end
+    end
+end
+
 ---Follows the frames, from the first body on.
 ---@private
 function PlanetTerrainSystem:subscribe()
@@ -123,6 +142,7 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
         if body.showing then body.terrain:drawShadow(pass, cascade, light) end
     end)
     body.drawer = drawer
+    warm(body.terrain)
     self.bodies[#self.bodies + 1] = body
 end
 

@@ -70,18 +70,29 @@ vec4 groundNoise(PlanetPoint p, float metres, float radiusM, float foot, uint sa
   return fade * vec4(g.x, g.yzw * freq);
 }
 
-// Gradient noise of wavelength `metres` at `p`, its value alone (about -1..1); faded out by the footprint
-// `foot` as `groundNoise`.
-float groundNoiseValue(PlanetPoint p, float metres, float radiusM, float foot, uint salt) {
+// Gradient noise of wavelength `metres` at `p`, its value alone (about -1..1), faded out by the footprint `foot` as
+// `groundNoise`: from the lattice in every shader. For what more than one of them has to find in the same place, as
+// the volume holds a pattern of its own.
+float placeNoiseValue(PlanetPoint p, float metres, float radiusM, float foot, uint salt) {
   float freq = radiusM / metres;
   float fade = detailFade(foot, freq);
   if (fade <= 0.0) return 0.0;
   vec3 cell, place;
   groundLattice(p, freq, cell, place);
+  return fade * gradNoiseAt(cell, place, salt);
+}
+
+// The same from the volume, where the shader has it: for detail no other shader looks for.
+float groundNoiseValue(PlanetPoint p, float metres, float radiusM, float foot, uint salt) {
 #ifdef PLANET_GROUND_VOLUME
+  float freq = radiusM / metres;
+  float fade = detailFade(foot, freq);
+  if (fade <= 0.0) return 0.0;
+  vec3 cell, place;
+  groundLattice(p, freq, cell, place);
   return fade * groundVolumeAt(cell, place, foot * freq, salt).x;
 #else
-  return fade * gradNoiseAt(cell, place, salt);
+  return placeNoiseValue(p, metres, radiusM, foot, salt);
 #endif
 }
 

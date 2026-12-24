@@ -8,6 +8,7 @@
 #group 3
 uniform sampler3D groundVolume; // gen/ground_noise (include/planet_ground)
 #include planet_ground
+#include planet_plants
 #include terrain_grid
 
 // What grows on one patch of a planet's terrain (`PlanetTerrain`): a tile of the scatter atlas, one texel
@@ -16,7 +17,8 @@ uniform sampler3D groundVolume; // gen/ground_noise (include/planet_ground)
 //   xyz  the tuft's foot relative to the patch's centre on the sphere (planet frame), in units of the grid's
 //        step over the cube's face (`patchRect.z`);
 //   w    its height (metres, under 1) plus its tint (0..99: green to yellow, as the ground's plants are tinted) plus
-//        100 times the sky's share its ground sees (0..31, gen/terrain_sky): 0 where the ground is not plants
+//        100 times the sky's share its ground sees (0..31, gen/terrain_sky; less what the wood over it hides) plus 3200
+//        times the wood's crowns over it (0..15, `woodsAlike`). No height where the ground is not plants
 //        (include/planet_ground's layers).
 // The foot lies on the patch's own ground (the terrain atlas's tile, between its vertices), so the grass
 // stands on the mesh drawn.
@@ -96,10 +98,17 @@ void main() {
   // Plants where its climate is warm and wet enough, as its material has them (include/planet_surface).
   PlanetSurface sand = PlanetSurface(seed, 0.0, 0.0, 0.0, 0.0, dunes, 0.0, earthRadii, 0.0);
   float cover = plants * (1.0 - planetSandCover(dir, h, sand));
-  float snowM = 0.0;
+  float snowM = 0.0, wood = 0.0, open = 1.0;
   if (hasClimate > 0.5) {
     PlanetClimate cl = planetClimate(texture(climate, climatePlace(dir)), (h - 0.5) * climateRelief, season);
     cover *= plantCover(cl, clamp(patchy, -1.0, 1.0));
+    // Little grass under closed woods.
+    float known;
+    float chance = woodsChance(pp, radiusM, 0.0, seed, known);
+    Woods w = woodsAt(cl, chance, known, steep, 0.0);
+    cover *= 1.0 - 0.75 * smoothstep(0.35, 0.8, w.trees);
+    wood = woodsAlike(w.trees * plants, w.height, w.crown);
+    open = woodsLight(w.trees * plants, w.height, w.crown, 1.0).y;
     snowM = snowPack(cl, climateJitter(dir, 0.5)).depth * snowHeld(steep);
   }
   GroundLayers l = groundLayers(h, steep, patchy, rough, cover, groundSnowLine(dir.y, ice));
@@ -115,5 +124,6 @@ void main() {
   if (terrainWaterM(texelFetch(terrainAtlas, w0, 0).y) > -0.3) height = 0.0;
   float seen = mix(mix(skyAt(i0), skyAt(i0 + ivec2(1, 0)), f.x),
                    mix(skyAt(i0 + ivec2(0, 1)), skyAt(i0 + ivec2(1, 1)), f.x), f.y);
-  outColor = vec4(foot / spacing, height > 0.0 ? 100.0 * floor(31.0 * seen + 0.5) + tint + min(height, 0.99) : 0.0);
+  outColor = vec4(foot / spacing, 3200.0 * floor(15.0 * wood + 0.5) + 100.0 * floor(31.0 * seen * open + 0.5) + tint
+                                  + min(height, 0.99));
 }

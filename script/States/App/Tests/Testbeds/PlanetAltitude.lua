@@ -11,6 +11,7 @@
 --   LTHEORY_ALTITUDE=<metres> the camera's height (1000), LTHEORY_ALTITUDE_TOUR=<dir> saves each of
 --   `HEIGHTS` (alt_<metres>.png, or LTHEORY_ALTITUDE_HEIGHTS=<m,m,...>'s) and quits,
 --   LTHEORY_ALTITUDE_SUN=<degrees> the star's elevation over the horizon (8),
+--   LTHEORY_ALTITUDE_SUN_TURN=<degrees> how far the star stands turned about the vertical (0; 180 behind the camera),
 --   LTHEORY_ALTITUDE_STAR=<star type> its type (G; `Enums.Gen.StarTypes`): its temperature, colour and radius by its
 --   body's rules, as far off as warms the world like an Earth,
 --   LTHEORY_ALTITUDE_DAYS=<days> how long the world's weather has run (0),
@@ -21,13 +22,15 @@
 --   level, 1 the highest land) is at least that; LTHEORY_ALTITUDE_SEA=1 over the nearest sea instead,
 --   LTHEORY_ALTITUDE_PEAK=1 on the highest ground round the site; LTHEORY_ALTITUDE_SPAN=<s> how much of
 --   the site's cube face those look round (0.2; 1 the whole face).
+--   LTHEORY_ALTITUDE_PLAIN=1 stands on the levelest dry ground within some 100 km of the site the others find.
 --   LTHEORY_ALTITUDE_RIVER=<share> stands over the world's largest river (`PlanetDrainage`) where it carries that
 --   share of its mouth's water (0.3: well down its course; 1 its mouth), wherever on the world it is.
 --   LTHEORY_ALTITUDE_LAKE=<n> stands on the shore of the world's nth largest lake, looking over it;
 --   LTHEORY_ALTITUDE_LAKE=dry on its largest closed lake's.
 --   LTHEORY_ALTITUDE_COLD=<C> stands on wet land that is as warm at this time of its year (by its climate's map):
 --   about 0 the edge of its snow, -15 deep in it; with LTHEORY_ALTITUDE_SEA=1 on the sea, with
---   LTHEORY_ALTITUDE_LAKE=cold on the shore of the lake nearest that.
+--   LTHEORY_ALTITUDE_LAKE=cold on the shore of the lake nearest that. LTHEORY_ALTITUDE_RAIN=<mm> beside it: on land
+--   about that wet instead (by its rain a year: 25 C and 700 a savanna, 26 and 2500 a rain forest).
 --   LTHEORY_ALTITUDE_SNOW=<m> stands on wet land where the year's snow lies nearest that deep now (0.1: patches of it).
 --   LTHEORY_ALTITUDE_LAVA=1 stands on the shore of the world's broadest lava, looking over it.
 --   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it;
@@ -69,6 +72,7 @@ local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
 local PlanetHeight            = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetTerrain           = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetDrainage          = require("Modules.CelestialObjects.PlanetDrainage")
+local TreeImages              = require("Modules.CelestialObjects.TreeImages")
 local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local Climate                 = require("Modules.CelestialObjects.Climate")
 local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
@@ -101,6 +105,11 @@ if sunElevation then
     local e = math.rad(sunElevation)
     local flat = math.sqrt(0.55 * 0.55 + 0.82 * 0.82)
     STAR_DIR = Vec3f(0.55 / flat * math.cos(e), math.sin(e), -0.82 / flat * math.cos(e))
+end
+local sunTurn = math.rad(tonumber(os.getenv("LTHEORY_ALTITUDE_SUN_TURN")) or 0)
+if sunTurn ~= 0 then
+    local c, s = math.cos(sunTurn), math.sin(sunTurn)
+    STAR_DIR = Vec3f(c * STAR_DIR.x - s * STAR_DIR.z, STAR_DIR.y, s * STAR_DIR.x + c * STAR_DIR.z)
 end
 -- The vertex the camera stands over: one of the icosahedron's own (include `Primitive.IcoSphere`). With
 -- the terrain drawn, the height is over the terrain's ground there.
@@ -168,6 +177,7 @@ function PlanetAltitudeTestbed:onInit()
     if os.getenv("LTHEORY_ALTITUDE_LAVA") == "1" then self:findLava() end
     local valley = os.getenv("LTHEORY_ALTITUDE_VALLEY")
     if valley == "1" or valley == "gorge" then self:findValley(valley == "gorge") end
+    if os.getenv("LTHEORY_ALTITUDE_PLAIN") == "1" then self:findPlain() end
     self:placePlanet()
     -- The ground under the camera (game units over the sphere), as the terrain has it.
     self.ground = 0
@@ -264,18 +274,22 @@ function PlanetAltitudeTestbed:climateMap()
     return map, function(k, metres) return ClimateMap.at(map, k, 0) - 0.0065 * math.max(metres, 0) - 273.15 end
 end
 
----Moves `SITE` to the wet land (the sea with LTHEORY_ALTITUDE_SEA=1) whose air is nearest `celsius` now.
+---Moves `SITE` to the wet land (the sea with LTHEORY_ALTITUDE_SEA=1; with LTHEORY_ALTITUDE_RAIN land about that wet)
+---whose air is nearest `celsius` now.
 ---@param celsius number
 function PlanetAltitudeTestbed:findCold(celsius)
     local map, airAt = self:climateMap()
     local look, atSea = self:drawLook(), os.getenv("LTHEORY_ALTITUDE_SEA") == "1"
     local grid = ClimateMap.grid(ClimateMap.N)
     local relief = ClimateMap.relief(look, self.radii * 6.371e6)
+    local wet = tonumber(os.getenv("LTHEORY_ALTITUDE_RAIN"))
+    -- How far a cell's rain is off what is asked for, in degrees: twice or half as much counts as 7.
+    local function offRain(k) return wet and 10 * math.abs(math.log(math.max(map.rain[k], 1) / wet)) or 0 end
     local cells = {}
     for k = 1, grid.count do
-        local fits = map.rain[k] > 400 and (atSea and map.land[k] < 0.02 or not atSea and map.land[k] > 0.97)
+        local fits = (wet or map.rain[k] > 400) and (atSea and map.land[k] < 0.02 or not atSea and map.land[k] > 0.97)
         if fits then
-            local off = math.abs(airAt(k, atSea and 0 or map.elevation[k]) - celsius)
+            local off = math.abs(airAt(k, atSea and 0 or map.elevation[k]) - celsius) + offRain(k)
             cells[#cells + 1] = { k = k, off = off }
         end
     end
@@ -285,8 +299,9 @@ function PlanetAltitudeTestbed:findCold(celsius)
         local k = cells[i].k
         local h = PlanetHeight.heightNow(look, grid.x[k], grid.y[k], grid.z[k], 1e-6) or 0.5
         local at = airAt(k, (h - 0.5) * relief)
-        if (h > 0.5) ~= atSea and math.abs(at - celsius) < bestOff then
-            best, bestOff, bestAt = k, math.abs(at - celsius), at
+        local off = math.abs(at - celsius) + offRain(k)
+        if (h > 0.5) ~= atSea and off < bestOff then
+            best, bestOff, bestAt = k, off, at
         end
     end
     if not best then
@@ -578,6 +593,61 @@ function PlanetAltitudeTestbed:findLand(minH, maxH, highest)
     Log.Info("PlanetAltitude: standing on ground %.3f high", got.heights[best[2] * n + best[1] + 1])
 end
 
+---Moves `SITE` to the levelest dry ground round it: of the 24 levelest places of a grid 200 km wide, the one that rises
+---least within 200 m.
+function PlanetAltitudeTestbed:findPlain()
+    local look = self:drawLook()
+    local face, u, v = PlanetHeight.faceOf(SITE.x, SITE.y, SITE.z)
+    local n, span, near, m = 48, 0.02 / self.radii, 4e-5 / self.radii, 12
+    local rect = { x = u - 0.5 * span, y = v - 0.5 * span, w = span, h = span }
+    local got = PlanetHeight.readNow(look, face, rect, n, 1e-5)
+    if not got then return end
+    local sea = (look.ocean or 0) > 0 and 0.5005 or 0
+    -- No lake's floor: its water stands over it.
+    local map = PlanetDrainage.prepare(look)
+    local function underLake(pu, pv)
+        if not map then return false end
+        for k = 0, 8 do
+            local i = math.floor(pu * map.n) + k % 3 - 1
+            local j = math.floor(pv * map.n) + math.floor(k / 3) - 1
+            local inside = i >= 0 and j >= 0 and i < map.n and j < map.n
+            if inside and map.lake[(face - 1) * map.n * map.n + j * map.n + i] ~= 0 then return true end
+        end
+        return false
+    end
+    local places = {}
+    for j = 1, n - 2 do
+        for i = 1, n - 2 do
+            local k = j * n + i + 1
+            local h = got.heights
+            local rise = math.abs(h[k + 1] - h[k - 1]) + math.abs(h[k + n] - h[k - n])
+            local dry = h[k] > sea and not underLake(u + ((i + 0.5) / n - 0.5) * span, v + ((j + 0.5) / n - 0.5) * span)
+            if dry then places[#places + 1] = { i = i, j = j, rise = rise } end
+        end
+    end
+    table.sort(places, function(a, b) return a.rise < b.rise end)
+    local best, bestRise
+    for k = 1, math.min(24, #places) do
+        local pu = u + ((places[k].i + 0.5) / n - 0.5) * span
+        local pv = v + ((places[k].j + 0.5) / n - 0.5) * span
+        rect = { x = pu - 0.5 * near, y = pv - 0.5 * near, w = near, h = near }
+        local here = PlanetHeight.readNow(look, face, rect, m, 1e-7)
+        if here then
+            local lo, hi = math.huge, -math.huge
+            for c = 1, m * m do lo, hi = math.min(lo, here.heights[c]), math.max(hi, here.heights[c]) end
+            if lo > sea and (not best or hi - lo < bestRise) then best, bestRise = { pu, pv }, hi - lo end
+        end
+    end
+    if not best then return end
+    local f = PlanetHeight.FACES[face]
+    local right = f.up:cross(f.look):normalize()
+    local fx, fy = best[1] * 2 - 1, best[2] * 2 - 1
+    SITE = Vec3f(f.look.x + right.x * fx - f.up.x * fy, f.look.y + right.y * fx - f.up.y * fy,
+        f.look.z + right.z * fx - f.up.z * fy):normalize()
+    Log.Info("PlanetAltitude: on a plain that rises %.1f m within 200 m (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
+        bestRise * ClimateMap.relief(look, self.radii * 6.371e6), SITE.x, SITE.y, SITE.z)
+end
+
 ---A star of `starType` along STAR_DIR, drawn by its type's rules, as far off as its light is an Earth's.
 ---@param starType string
 ---@return Entity
@@ -772,10 +842,11 @@ function PlanetAltitudeTestbed:onPostRender(data)
     if not self.tourDir then return end
     self.tourFrame = self.tourFrame + 1
     -- Once the terrain has every tile it wants (and its morphs have settled), its grass made and its climate map
-    -- come, or after a while regardless.
+    -- and the trees' pictures come, or after a while regardless.
     local terrain = PlanetTerrainSystem:terrainOf(self.planet)
     local settled = not PlanetClimate.busy()
         and (not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0 and terrain.stats.grass == 0))
+        and (not terrain or not terrain.trees.wanted or TreeImages.ready())
     if self.tourFrame < TOUR_FRAMES or (not settled and self.tourFrame < TOUR_MAX_FRAMES) then return end
     -- Settled: held still a while, the frames' time measured (the terrain's steady cost), then captured.
     if not self.holdStamp then
