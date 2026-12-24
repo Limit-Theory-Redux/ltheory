@@ -23,6 +23,8 @@ in vec3 pieceAt;
 const vec3 ROCK = vec3(0.17, 0.155, 0.14);
 const vec3 METAL = vec3(0.20, 0.21, 0.225);
 const float DARK_SIDE = 0.05;
+// The moments of a frame a moving body is seen at.
+#define MOMENTS 6
 // From this radius on it is drawn as a body (pixels), and fully from the second.
 const vec2 BODY_PX = vec2(1.6, 3.5);
 
@@ -93,13 +95,19 @@ void main() {
   float held = max(min(s + halfChord, far + 0.5) - max(s - halfChord, -0.5), 0.0) / (far + 1.0);
   held *= clamp(R - a + 0.5, 0.0, 1.0);
 
-  // As a body it is a sharp one while it hardly moves; past its own radius a frame it is a streak.
-  float body = smoothstep(BODY_PX.x, BODY_PX.y, pieceBody.x) * (1.0 - smoothstep(0.5, 1.6, far / R));
+  // As a body it is seen at a few moments of the frame, near enough to each other to run into one blurred
+  // body; when it goes further than that in a frame it is a streak.
+  float body = smoothstep(BODY_PX.x, BODY_PX.y, pieceBody.x) * (1.0 - smoothstep(2.0, 3.5, far / R));
   vec3 n = pieceZ, at = pieceZ;
   vec4 c = vec4(0.0);
   if (body > 0.0) {
-    float deep = through((p - pieceWay.xy - 0.5 * way) / R, n, at);
-    c = vec4(skin(n, at), 1.0) * clamp(deep * R * 0.5, 0.0, 1.0) * body;
+    int moments = far < 0.15 * R || far < 1.0 ? 1 : MOMENTS;
+    for (int i = 0; i < MOMENTS; i++) {
+      if (i >= moments) break;
+      float deep = through((off - way * (float(i) + 0.5) / float(moments)) / R, n, at);
+      if (deep > 0.0) c += vec4(skin(n, at), 1.0) * clamp(deep * R * 0.5, 0.0, 1.0);
+    }
+    c *= body / float(moments);
   }
   if (body < 1.0 && held > 0.0) {
     // What a tumbling body shows on average, brighter and darker as it turns; plates flash.

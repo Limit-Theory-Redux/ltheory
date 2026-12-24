@@ -46,6 +46,11 @@ void main() {
   float start = hottest * mix(0.72, 1.0, pick) * mix(1.0, 0.36, stone);
   float cold = 1000.0 / start;
   float kelvin = 1000.0 * pow(cold * cold * cold + dropCooling * age / (0.3 + 0.7 * small), -1.0 / 3.0);
+  // Its light as the eye takes molten rock: orange to yellow, and dark once it has set.
+  vec3 glow = thermalGlow(kelvin);
+  glow.g = max(glow.g, glow.r * mix(0.16, 0.5, smoothstep(1200.0, 2800.0, kelvin)));
+  glow.b = max(glow.b, glow.r * mix(0.01, 0.14, smoothstep(1500.0, 3000.0, kelvin)));
+  glow *= smoothstep(950.0, 1500.0, kelvin);
   // Each is lost from sight at an age of its own.
   float left = 1.0 - smoothstep(0.55, 1.0, age / followed + 0.3 * at.x);
   // The stone tumbles; a drop is round whichever way it turns.
@@ -53,6 +58,6 @@ void main() {
   float angle = TAU * pick + age * mix(1.5, 12.0, at.y);
   pos = now;
   piecePlace(vertex_uv, now, then, width, stone > 0.5 ? PIECE_STONE : PIECE_DROP, pick, axis, angle,
-             thermalGlow(kelvin) * (5.0 * brightness), left);
+             glow * (5.0 * brightness), left);
   VS_END
 }
