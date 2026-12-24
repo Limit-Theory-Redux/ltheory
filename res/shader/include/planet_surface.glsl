@@ -189,8 +189,10 @@ void main() {
     // buried behind it.
     vec3 place = drawUser[3].xyz + mat3(mWorld) * vertPos;
     float altitude;  // how high the ground stands (radii)
-    vec3 N = normalize(mat3(mWorldIT) * terrainNormal(vertNormal.yz, place, altitude));
+    vec3 here;       // how hollow it is, how deep under water, and the sky's share it sees (include/terrain_slope)
+    vec3 N = normalize(mat3(mWorldIT) * terrainNormal(vertNormal.yz, place, altitude, here));
 #else
+    const vec3 here = vec3(0.0, -1.0, 1.0);
     vec3 place = pos;
     vec3 N = normalize(normal);
 #endif
@@ -206,7 +208,13 @@ void main() {
     // The map's level by this pixel's size, for every read of it: the hardware's own guess goes wrong in the pixels
     // astride two of the cube's faces, and inside branches.
     vec3 face = abs(n0);
-    float mapAcross = max(length(dFdx(n0)), length(dFdy(n0))) / max(face.x, max(face.y, face.z));
+#ifdef PLANET_SEEN
+    // (By its distance and slant: beside a pixel may lie another hill, or none.)
+    float across = length(pos - eye) * 2.0 / (mProj[1][1] * ubo_viewport.w) / max(abs(dot(V, N)), 0.01) / rPlanet;
+#else
+    float across = max(length(dFdx(n0)), length(dFdy(n0)));
+#endif
+    float mapAcross = across / max(face.x, max(face.y, face.z));
     float mapLod = log2(max(0.5 * float(textureSize(surface, 0).x) * mapAcross, 1.0));
     vec4 map = textureLod(surface, n0, mapLod);
     vec3 albedo;
@@ -283,9 +291,9 @@ void main() {
             vec3 c = terrainCentre;
             float lm1 = (2.0 * dot(c, vertPos) + dot(vertPos, vertPos)) / (1.0 + length(c + vertPos));
             pp = PlanetPoint(c, terrainCentreLo + (vertPos - c * lm1) / (1.0 + lm1));
-            // The sea where the ground lies below its level (the sea's depth from the vertices: exact, where the
+            // The sea where the ground lies below its level (the sea's depth from its tile: exact, where the
             // mesh's own altitude is good to tens of centimetres on a far patch), its own coastline. Lakes alike.
-            sea = smoothstep(0.0, 0.1, uv.y * terrainRadiusM);
+            sea = smoothstep(0.0, 0.1, here.y * terrainRadiusM);
         }
         // A lava world's seas and lakes are molten rock, not water (below).
         if (lava > 0.0) sea = 0.0;
@@ -315,7 +323,7 @@ void main() {
             }
 #endif
             if (!terrainMesh) sea = max(sea, saturate(map.w));
-            playa = terrainMesh ? smoothstep(-1.25e-6, -0.5e-6, uv.y) * smoothstep(-0.02, -0.2, map.w)
+            playa = terrainMesh ? smoothstep(-1.25e-6, -0.5e-6, here.y) * smoothstep(-0.02, -0.2, map.w)
                                 : saturate(-map.w);
         }
         if (terrainMesh) {
@@ -352,7 +360,7 @@ void main() {
         // A plane tilted by an angle sees the sky over (1 + cos) / 2 of its view, ground over the rest; on the
         // terrain's mesh, no more than the terrain round it leaves (gen/terrain_sky): a hollow sees less.
         skyView = 0.5 + 0.5 * dot(nb, n0);
-        if (terrainMesh) skyView = min(skyView, vertNormal.x);
+        if (terrainMesh) skyView = min(skyView, here.z);
         // The ground's steepness (rise over run / 3, as the far body's exaggerated relief gives it).
         float slope = length(grad) * 0.004;
         // The slope snow lies by: the ground's large forms (on the terrain's mesh, its own normal), not the
@@ -479,9 +487,9 @@ void main() {
         if (terrainMesh) {
             // Hollows darker (damper; their sides' shade is the sky they hide), crests a little paler; the
             // ground just above water wet and dark, unless it is frozen.
-            float hollow = clamp(uv.x * 6.0, -1.0, 1.0);
+            float hollow = clamp(here.x * 6.0, -1.0, 1.0);
             ground *= 1.0 - 0.12 * max(hollow, 0.0) + 0.08 * max(-hollow, 0.0);
-            ground *= mix(mix(0.55, 1.0, freezes), 1.0, smoothstep(0.1, 1.4, -uv.y * terrainRadiusM));
+            ground *= mix(mix(0.55, 1.0, freezes), 1.0, smoothstep(0.1, 1.4, -here.y * terrainRadiusM));
         }
         // Flows of their own ages across a lava world's crust: lobes darker or paler than those round them.
         if (lava > 0.0) ground *= exp(lavaFlowAge(n0, lavaSeedOffset(seed), foot));
@@ -496,7 +504,7 @@ void main() {
         // reds first: turquoise over a few metres, blue past tens.
         // From afar the same, its depth in metres as the relief gives it on an Earth-sized world: turquoise
         // only over the shallowest shelves, the open sea dark.
-        float depthM = terrainMesh ? uv.y * terrainRadiusM : depth * 0.5 * kFarMetresPerHeight * relief;
+        float depthM = terrainMesh ? here.y * terrainRadiusM : depth * 0.5 * kFarMetresPerHeight * relief;
         vec3 sand = mix(colorHigh, vec3(0.62, 0.56, 0.44), 0.6);
         if (inland > 0.0) depthM = terrainMesh ? max(depthM, riverM) : 40.0;
         water = oceanColor + (sand - oceanColor) * exp(-2.0 * kWaterAbsorb * max(depthM, 0.0));
@@ -505,7 +513,7 @@ void main() {
         if (riverM > 0.0) {
             vec3 run = mix(vec3(0.1, 0.095, 0.06), vec3(0.02, 0.085, 0.07), saturate(1.3 * plantShare));
             run = mix(run, mix(run, sand, 0.55) * vec3(0.85, 1.0, 0.95), shoal);
-            water = mix(run, water, smoothstep(0.0, 2.0, uv.y * terrainRadiusM / riverM - 1.0));
+            water = mix(run, water, smoothstep(0.0, 2.0, here.y * terrainRadiusM / riverM - 1.0));
         }
         // The beds its floods sweep are sand and gravel; what dried lakes leave is pale clay and salt.
         ground *= 1.0 - 0.3 * damp * (1.0 - freezes);
@@ -648,7 +656,7 @@ void main() {
             if (exact > 0.0 && sd < 2.0 * texel) {
                 LavaPlace at = lavaPlace(pp, so, lava, seed, volcanoes);
                 float f = min(at.flow, at.pool) + 0.25 * rock.x;
-                if (ocean > 0.0) f = min(f, terrainMesh ? -uv.y / kLavaShoreSlope : lavaSea(h));
+                if (ocean > 0.0) f = min(f, terrainMesh ? -here.y / kLavaShoreSlope : lavaSea(h));
                 sd = mix(sd, f, exact);
             }
             float aa = terrainMesh ? foot : max(fwidth(sd), 1e-9);

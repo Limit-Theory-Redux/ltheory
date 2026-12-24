@@ -20,6 +20,7 @@ local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaClou
 local SpatialComponents   = require("Modules.Spatial.Components")
 local PlanetClimate       = require("Modules.CelestialObjects.PlanetClimate")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
+local PlanetSurfaceMaps   = require("Modules.CelestialObjects.PlanetSurfaceMaps")
 local PlanetDrainage      = require("Modules.CelestialObjects.PlanetDrainage")
 local StarLook            = require("Modules.CelestialObjects.StarLook")
 local PlanetTerrainSystem = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
@@ -305,7 +306,7 @@ function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh
     local matAtmo = withAir and Materials.PlanetAtmosphere:instance() or nil
     -- Its drainage first: the bake carves its valleys.
     PlanetDrainage.prepare(look)
-    matSurface:setTexture("surface", PlanetLook.bake(look))
+    PlanetSurfaceMaps.start(entity, matSurface, look)
     PlanetMaterials.planet(matSurface, matAtmo, look)
     PlanetClimate.start(entity, matSurface, look)
 

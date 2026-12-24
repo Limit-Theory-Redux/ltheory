@@ -131,21 +131,44 @@ function PlanetLook.withoutAir(look)
     return look
 end
 
----The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and crack
----lines (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
----once its map is solved (`PlanetChannelMap`).
----@param look PlanetLookValues
----@param res integer|nil face size (default `Config.game.planetTexRes`, else 1024)
----@return TexCube
-function PlanetLook.bake(look, res)
-    res = res or Config.game.planetTexRes or 1024
+---The surface map's face size by the Texture Quality setting.
+---@return integer
+function PlanetLook.mapSize()
+    return Config.game.planetTexRes or 1024
+end
+
+---The arguments and inputs of `gen/planet` for a look.
+local function surfaceShader(look)
     local drainage, carve = require("Modules.CelestialObjects.PlanetChannelMap").of(look)
-    return GenUtil.ShaderToTexCube(res, TexFormat.RGBA16F, 'gen/planet', {
+    return {
         seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
         storms = look.storms, ocean = look.ocean, cracks = look.cracks,
         maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
         lowlands = look.lowlands or 0, earthRadii = look.earthRadii or 1, carve = carve,
-    }, { { drainage:view(), Samplers.Point } })
+    }, { { drainage:view(), Samplers.Point } }
+end
+
+---The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and crack
+---lines (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
+---once its map is solved (`PlanetChannelMap`).
+---@param look PlanetLookValues
+---@param res integer|nil face size (default `PlanetLook.mapSize`)
+---@return TexCube
+---@return number|nil rowSeconds (`GenUtil.ShaderToTexCube`)
+function PlanetLook.bake(look, res)
+    local args, inputs = surfaceShader(look)
+    return GenUtil.ShaderToTexCube(res or PlanetLook.mapSize(), TexFormat.RGBA16F, 'gen/planet', args, inputs)
+end
+
+---`bake` as a job for its caller to draw over frames (`TexGen.CubeJob`).
+---@param look PlanetLookValues
+---@param res integer face size
+---@return TexGenJob
+---@return table opts for `TexGen.FinishCubeJob`
+function PlanetLook.bakeJob(look, res)
+    local args, inputs = surfaceShader(look)
+    local opts = require("Core.ECS.Mesh.Util.GenUtil").cubeOptions(res, TexFormat.RGBA16F, 'gen/planet', args, inputs)
+    return TexGen.CubeJob(opts), opts
 end
 
 ---The share of a world under water: its seas', none of a lava world's, whose seas are molten rock.

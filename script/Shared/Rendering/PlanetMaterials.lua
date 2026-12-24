@@ -261,6 +261,16 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     end
 end
 
+--- Another size of a planet's surface map (`PlanetSurfaceMaps`), for its ground and its air.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param surface TexCube
+function PlanetMaterials.surface(matPlanet, surface)
+    for _, mat in ipairs({ matPlanet, airOf[matPlanet] }) do
+        mat:setTexture("surface", surface, nil, false)
+        mat:commit()
+    end
+end
+
 --- A planet's climate map (`ClimateMap.cubes`, `PlanetClimate`): its shading's ice, snow, plants and
 --- clouds by its climate.
 ---@param matPlanet Material the planet's `PlanetSurface` instance

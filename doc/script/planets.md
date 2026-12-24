@@ -146,8 +146,14 @@ moon types' names and colours on the maps as well.
 
 ## The surface: baked once, shaded per pixel
 
-`gen/planet` bakes the surface into the planet's cube map once, when the planet is drawn. Each
-texel holds:
+`gen/planet` bakes the surface into the planet's cube map, in two sizes (`PlanetSurfaceMaps`): a small one, 256
+texels a side, when the planet is drawn, and its full one, at the Texture Quality setting's size, while it is large on
+screen. The full one is drawn a few rows a frame, without waiting for the GPU, and swapped in when it is done; well
+below that size on screen the planet goes back to its small one. So a system holds one or two full maps, not one a
+body. A start draws the full maps its first view wants before it is shown. The shaders read the map's size from it,
+and only they read it: the terrain, the climate and the seas come from the look.
+
+Each texel holds:
 - **x**, for terrain: the height, 0.5 at the sea's level.
   - Continents are a domain-warped field, with broad basins and steep shelves.
   - Mountain belts run along the boundaries of low-frequency plates, on land only (`planetBelt`): chains side by
@@ -332,6 +338,18 @@ Its air, clouds and shading stay the same material's.
   (CDLOD). A patch splits where it would be drawn with more than about seven pixels a quad, or
   where the eye is closer than a few patch sizes. A patch behind the horizon or outside the view
   is not drawn and its children not made. The patches in view are drawn nearest first.
+- **Seen, then shaded.** The patches are drawn before the scene with no more than which patch each pixel shows and how
+  far off it is (`PlanetTerrain.see`, `material/planet_terrain_seen`). `material/planet_terrain` then shades every pixel
+  of the ground once, over the whole view: a pixel's place is its ray's at that distance, and its patch's values lie in
+  a texture, a row a patch. Shaded as they are drawn, triangles about a pixel large run the ground's shader several
+  times a pixel, as a GPU shades two by two pixels for every triangle that touches one of them. Rocks, grass and trees
+  are drawn after it, against the depth it writes.
+- **Coarser grids.** A patch is drawn with every fourth or every second vertex of its grid where that moves its
+  ground by less than about a pixel (`PlanetTerrain.errorPx`). Seen at a low angle, quads a few pixels wide are
+  a fraction of a pixel high, and triangles that small cost more than they show. How far off each
+  coarser grid lies at most is found with the tile's altitudes (`gen/terrain_range`). Only the shape depends on the
+  grid: the slope, the hollows, the water's depth and the sky seen are read from the tile by the pixel
+  (`include/terrain_slope`).
 - **Tiles.** Each patch's ground is made on the GPU (`gen/terrain_patch`) into a tile of an atlas
   shared by every planet. A texel holds the ground's altitude and how far it moves to the parent's
   ground. A tile holds the patch's grid with a border of two texels, so each vertex's normal comes
