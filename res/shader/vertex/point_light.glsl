@@ -5,7 +5,8 @@
    than a pixel it draws nothing; with the eye inside the sphere it covers the screen.
    The instance's matrix and colour carry the light:
      column 0  xyz its place, camera-relative; w its reach
-     colour    rgb its colour times its intensity; a 1 if it lights a surface up to a limit
+     colour    rgb its colour times its intensity; a how much is left (0..1) of a light
+               that lights a surface up to a limit, 0 for one without a limit
 ----------------------------------------------------------------------------- */
 
 #include instanced

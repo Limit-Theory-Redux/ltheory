@@ -114,9 +114,11 @@ void main() {
 
   vec3 light = vec3(0.0);
   float through = 1.0;
+  float depthSum = 0.0; // how far along the ray its gas lies, by how much of it is seen
   float s = near + stride * mix(0.2, 0.8, ditherAt(gl_FragCoord.xy));
   for (int i = 0; i < MAX_STEPS; i++) {
     if (i >= count || through < 0.02) break;
+    float here = s;
     vec3 q = wo + wd * s;
     s += stride;
     float r = length(q);
@@ -146,6 +148,7 @@ void main() {
     }
     float hidden = 1.0 - exp(-depth);
     light += shine * (through * hidden);
+    depthSum += through * hidden * here;
     through *= 1.0 - hidden;
   }
 
@@ -155,6 +158,10 @@ void main() {
   // Dimmed, it is thinner too: no dark puff over what it struck.
   float coverage = saturate((1.0 - through) / 0.98) * left * min(brightness, 1.0);
   if (max(light.r, max(light.g, light.b)) + coverage < 1e-4) discard;
-  outColor = applyFogPremult(vec4(light, coverage), pos);
-  FRAGMENT_CORRECT_DEPTH;
+  // Its place is its gas's, not its quad's: a hull before the gas hides it, however near the quad is.
+  float where = (through < 1.0 ? depthSum / (1.0 - through) : 0.5 * (near + far)) / toReach;
+  vec3 place = eye + rd * where;
+  outColor = applyFogPremult(vec4(light, coverage), place);
+  float view = -(mView * vec4(place, 1.0)).z;
+  gl_FragDepth = log2(1.0 + max(view, 0.0)) * (0.5 * Fcoef);
 }

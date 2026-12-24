@@ -41,7 +41,8 @@ void main() {
   vec3 toEye = safeNorm(eye - end.xyz);
   vec3 across = cross(way.xyz, toEye);
   float turned = length(across);
-  vec3 side = turned > 1e-3 ? across / turned : normalize(ortho(toEye));
+  // Any side will do along the line of sight, or with the eye at this end (`toEye` is 0 there).
+  vec3 side = turned > 1e-3 ? across / turned : normalize(ortho(way.xyz));
   // Seen down its length a piece is a round puff: its ends reach out as the trail turns to the eye.
   float reach = end.w * (1.0 - turned);
   vec3 outward = cross(toEye, side) * (older ? 1.0 : -1.0);

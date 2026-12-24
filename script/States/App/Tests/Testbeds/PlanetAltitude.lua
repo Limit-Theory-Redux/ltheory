@@ -25,6 +25,10 @@
 --   share of its mouth's water (0.3: well down its course; 1 its mouth), wherever on the world it is.
 --   LTHEORY_ALTITUDE_LAKE=<n> stands on the shore of the world's nth largest lake, looking over it;
 --   LTHEORY_ALTITUDE_LAKE=dry on its largest closed lake's.
+--   LTHEORY_ALTITUDE_COLD=<C> stands on wet land that is as warm at this time of its year (by its climate's map):
+--   about 0 the edge of its snow, -15 deep in it; with LTHEORY_ALTITUDE_SEA=1 on the sea, with
+--   LTHEORY_ALTITUDE_LAKE=cold on the shore of the lake nearest that.
+--   LTHEORY_ALTITUDE_SNOW=<m> stands on wet land where the year's snow lies nearest that deep now (0.1: patches of it).
 --   LTHEORY_ALTITUDE_LAVA=1 stands on the shore of the world's broadest lava, looking over it.
 --   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it;
 --   LTHEORY_ALTITUDE_VALLEY=gorge over the one with the steepest walls.
@@ -63,6 +67,7 @@ local PlanetDrainage          = require("Modules.CelestialObjects.PlanetDrainage
 local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local Climate                 = require("Modules.CelestialObjects.Climate")
 local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
+local ClimateMap              = require("Modules.CelestialObjects.ClimateMap")
 
 ---@class PlanetAltitudeTestbed: Application
 local PlanetAltitudeTestbed = Subclass("PlanetAltitudeTestbed", Application)
@@ -109,6 +114,26 @@ if alongEnv then
 end
 local HUD_FONT, HUD_FONT_SIZE, HUD_X, HUD_Y = 'Unageo-Medium', 12, 40, 40
 
+---The planet's climate (`CelestialComponents.Climate`) as its generation would give it, from its body's rules
+---(size, albedo, day, tilt, pressure, greenhouse), under the starlight that warms a world like Earth to 284 K:
+---its climate map shades its ground (`PlanetClimate`): its snow, sea ice, deserts and plants.
+local function climateOf(body, look, seed, planetType, context, air)
+    local rng = RNG.Create(seed * 7919 + #planetType + 3)
+    local function draw(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(rng, body[key], context, planetType .. "." .. key)
+        if v == nil then return default end
+        return v
+    end
+    local size, density = draw("size", 1), draw("density", 5500)
+    local inputs = {
+        flux = 1361 * (284 / 287) ^ 4, albedo = draw("albedo", 0.3), day = draw("day", 24),
+        tilt = draw("tilt", 0), pressure = air and draw("pressure", 1) or 0,
+        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = PlanetLook.water(look), year = 8766,
+        eccentricity = 0, radius = size * 6.371e6, gravity = 9.81 * size * density / 5514, locked = false,
+    }
+    return CelestialComponents.Climate(inputs, Climate.solve(inputs))
+end
+
 function PlanetAltitudeTestbed:onInit()
     local tuning = Config.game.physics
     self.world = Physics.Create()
@@ -131,7 +156,10 @@ function PlanetAltitudeTestbed:onInit()
     local river = tonumber(os.getenv("LTHEORY_ALTITUDE_RIVER"))
     if river then self:findRiver(river) end
     local lake = os.getenv("LTHEORY_ALTITUDE_LAKE")
-    if lake then self:findLake(lake) end
+    local cold = tonumber(os.getenv("LTHEORY_ALTITUDE_COLD"))
+    local snow = tonumber(os.getenv("LTHEORY_ALTITUDE_SNOW"))
+    if lake then self:findLake(lake, cold) elseif cold then self:findCold(cold) end
+    if snow then self:findSnow(snow) end
     if os.getenv("LTHEORY_ALTITUDE_LAVA") == "1" then self:findLava() end
     local valley = os.getenv("LTHEORY_ALTITUDE_VALLEY")
     if valley == "1" or valley == "gorge" then self:findValley(valley == "gorge") end
@@ -210,9 +238,185 @@ function PlanetAltitudeTestbed:findValley(gorge)
         SITE.x, SITE.y, SITE.z, ALONG.x, ALONG.y, ALONG.z)
 end
 
+---The world's climate map, solved here and now, and what the site's air is at (C) this time of its year: at a cell, or
+---the ground's own height at a direction.
+---@return ClimateMapValues
+---@return fun(k: integer, metres: number): number
+function PlanetAltitudeTestbed:climateMap()
+    local look, body = self:drawLook(), PlanetLook.body(nil, self.planetType)
+    local context = GenerationContext()
+    context:set("planetType", self.planetType)
+    context:set("temperature", 260)
+    context:set("planetSize", self.radii)
+    local climate = climateOf(body, look, self.seed, self.planetType, context, body.atmosphere)
+    local inputs, summary = climate:getInputs(), climate:getSummary()
+    local n, patches = ClimateMap.N, {}
+    for face = 1, 6 do
+        patches[face] = PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, 4 * n, math.pi / 8 / n)
+    end
+    local land, elevation = ClimateMap.landFrom(look, patches, n, inputs.radius)
+    local map = ClimateMap.solve(inputs, summary, land, n, nil, elevation)
+    return map, function(k, metres) return ClimateMap.at(map, k, 0) - 0.0065 * math.max(metres, 0) - 273.15 end
+end
+
+---Moves `SITE` to the wet land (the sea with LTHEORY_ALTITUDE_SEA=1) whose air is nearest `celsius` now.
+---@param celsius number
+function PlanetAltitudeTestbed:findCold(celsius)
+    local map, airAt = self:climateMap()
+    local look, atSea = self:drawLook(), os.getenv("LTHEORY_ALTITUDE_SEA") == "1"
+    local grid = ClimateMap.grid(ClimateMap.N)
+    local relief = ClimateMap.relief(look, self.radii * 6.371e6)
+    local cells = {}
+    for k = 1, grid.count do
+        local fits = map.rain[k] > 400 and (atSea and map.land[k] < 0.02 or not atSea and map.land[k] > 0.97)
+        if fits then
+            local off = math.abs(airAt(k, atSea and 0 or map.elevation[k]) - celsius)
+            cells[#cells + 1] = { k = k, off = off }
+        end
+    end
+    table.sort(cells, function(a, b) return a.off < b.off end)
+    local best, bestOff, bestAt = nil, math.huge, 0
+    for i = 1, math.min(#cells, 24) do
+        local k = cells[i].k
+        local h = PlanetHeight.heightNow(look, grid.x[k], grid.y[k], grid.z[k], 1e-6) or 0.5
+        local at = airAt(k, (h - 0.5) * relief)
+        if (h > 0.5) ~= atSea and math.abs(at - celsius) < bestOff then
+            best, bestOff, bestAt = k, math.abs(at - celsius), at
+        end
+    end
+    if not best then
+        Log.Warn("PlanetAltitude: nowhere on this %s world is as warm as %.0f C", self.planetType, celsius)
+        return
+    end
+    SITE = Vec3f(grid.x[best], grid.y[best], grid.z[best]):normalize()
+    Log.Info("PlanetAltitude: at %.1f C, %.0f mm of rain and snow a year (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
+        bestAt, map.rain[best], SITE.x, SITE.y, SITE.z)
+end
+
+---How deep (m) the year's snow lies now where it is `air(phase)` C at each phase of the year and `rain` mm fall: as
+---include/planet_climate's `snowPack` gives it.
+---@param air fun(phase: number): number
+---@param rain number
+---@return number
+local function snowDepth(air, rain)
+    local water, gain = 0, 0
+    for i = 0, 11 do
+        local t = air(-(11.5 - i) / 12)
+        local s = Math.Saturate((t + 5) / 12)
+        local melt = 30.4 * 3 * 2.3 * math.log(1 + math.exp(math.min(t / 2.3, 40)))
+        local change = rain / 12 * (1 - s * s * (3 - 2 * s)) - melt
+        gain, water = gain + change, math.max(water + change, 0)
+    end
+    local s = Math.Saturate((air(0) + 8) / 11)
+    return (water + 20 * math.max(gain, 0)) / (180 + 140 * s * s * (3 - 2 * s))
+end
+
+-- 32-bit words multiplied and added as shaders do.
+local function word(a, b, c)
+    return tonumber((ffi.cast('uint64_t', a) * b + c) % 0x100000000ULL)
+end
+
+---include/planet_detail's `gradNoise` at (x, y, z).
+---@return number
+local function gradNoise(x, y, z, salt)
+    local ix, iy, iz = math.floor(x), math.floor(y), math.floor(z)
+    local fx, fy, fz = x - ix, y - iy, z - iz
+    local function fade(f) return f * f * f * (f * (f * 6 - 15) + 10) end
+    local ux, uy, uz = fade(fx), fade(fy), fade(fz)
+    local sum = 0
+    for c = 0, 7 do
+        local cx, cy, cz = c % 2, math.floor(c / 2) % 2, math.floor(c / 4)
+        local a = word((ix + cx + salt) % 2 ^ 32, 1664525, 1013904223)
+        local b = word((iy + cy + 7 * salt) % 2 ^ 32, 1664525, 1013904223)
+        local d = word((iz + cz + 13 * salt) % 2 ^ 32, 1664525, 1013904223)
+        a = word(b, d, a)
+        b = word(d, a, b)
+        d = word(a, b, d)
+        a, b, d = bit.bxor(a, bit.rshift(a, 16)) % 2 ^ 32, bit.bxor(b, bit.rshift(b, 16)) % 2 ^ 32,
+            bit.bxor(d, bit.rshift(d, 16)) % 2 ^ 32
+        a = word(b, d, a)
+        b = word(d, a, b)
+        d = word(a, b, d)
+        local s = 2 / 4294967295
+        local n = (a * s - 1) * (fx - cx) + (b * s - 1) * (fy - cy) + (d * s - 1) * (fz - cz)
+        sum = sum + n * (cx == 1 and ux or 1 - ux) * (cy == 1 and uy or 1 - uy) * (cz == 1 and uz or 1 - uz)
+    end
+    return 1.6 * sum
+end
+
+---The climate the ground at a unit direction reads (include/climate_place's `climatePlace`), between the map's cells as
+---its cube's texels are: its mean, its seasons' harmonic and its rain.
+---@param map ClimateMapValues
+---@return { mean: number[], re: number[], im: number[], rain: number[] } one cell's, for `ClimateMap.at(it, 1, phase)`
+local function climateHere(map, x, y, z)
+    local place = Vec3f(
+        x + 0.03 * gradNoise(20 * x, 20 * y, 20 * z, 71), y + 0.03 * gradNoise(20 * x, 20 * y, 20 * z, 72),
+        z + 0.03 * gradNoise(20 * x, 20 * y, 20 * z, 73)):normalize()
+    local n = ClimateMap.N
+    local face, u, v = PlanetHeight.faceOf(place.x, place.y, place.z)
+    local i, j = u * n - 0.5, v * n - 0.5
+    local i0, j0 = math.floor(i), math.floor(j)
+    local here = { mean = { 0 }, re = { 0 }, im = { 0 }, rain = { 0 } }
+    for c = 0, 3 do
+        local ci, cj = i0 + c % 2, j0 + math.floor(c / 2)
+        local w = (1 - math.abs(i - ci)) * (1 - math.abs(j - cj))
+        local k = (face - 1) * n * n + Math.Clamp(cj, 0, n - 1) * n + Math.Clamp(ci, 0, n - 1) + 1
+        for name, value in pairs(here) do value[1] = value[1] + w * map[name][k] end
+    end
+    return here
+end
+
+---Moves `SITE` to the wet land where the year's snow lies nearest `depth` metres deep now: a cell of the climate's map,
+---or a place about its middle, whose own height makes it colder or warmer.
+---@param depth number
+function PlanetAltitudeTestbed:findSnow(depth)
+    local map = self:climateMap()
+    local look, grid = self:drawLook(), ClimateMap.grid(ClimateMap.N)
+    local relief = ClimateMap.relief(look, self.radii * 6.371e6)
+    local best, bestOff, bestDepth, bestAir, bestRain = nil, math.huge, 0, 0, 0
+    -- How deep it lies at (x, y, z); kept when it and what lies on ground a little colder and warmer (as the ground's
+    -- variation makes it: include/climate_place's `climateJitter`) are nearer `depth` than any before.
+    local function try(x, y, z)
+        local at = Vec3f(x, y, z):normalize()
+        local h = PlanetHeight.heightNow(look, at.x, at.y, at.z, 1e-6) or 0.5
+        local here = climateHere(map, at.x, at.y, at.z)
+        local jitter = 0.7 * gradNoise(80 * at.x, 80 * at.y, 80 * at.z, 74)
+        local function lies(more)
+            return snowDepth(function(phase)
+                return ClimateMap.at(here, 1, phase) - 0.0065 * math.max((h - 0.5) * relief, 0) - 273.15
+                    + 1.5 * (jitter + more)
+            end, here.rain[1])
+        end
+        local deep = lies(0)
+        local off = math.max(math.abs(deep - depth), math.abs(lies(-0.3) - depth), math.abs(lies(0.3) - depth))
+        if h > 0.5 and off < bestOff then
+            best, bestOff, bestDepth, bestRain = at, off, deep, here.rain[1]
+            bestAir = ClimateMap.at(here, 1, 0) - 0.0065 * math.max((h - 0.5) * relief, 0) - 273.15
+        end
+        return deep
+    end
+    for k = 1, grid.count do
+        if map.rain[k] > 400 and map.land[k] > 0.97 and map.mean[k] < 290 then
+            local x, y, z = grid.x[k], grid.y[k], grid.z[k]
+            local lies = try(x, y, z)
+            if lies > 0 and lies < 4 * depth + 1 then
+                for i = 1, 24 do
+                    local a, r = i * 2.4, 0.01 * math.sqrt(i / 24)
+                    try(x + r * math.cos(a), y + r * math.sin(a), z + r * math.sin(1.7 * a))
+                end
+            end
+        end
+    end
+    if not best then return end
+    SITE = best
+    Log.Info("PlanetAltitude: %.2f m of snow at %.1f C, %.0f mm a year (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
+        bestDepth, bestAir, bestRain, SITE.x, SITE.y, SITE.z)
+end
+
 ---Moves `SITE` over a lake's shore: the lake's cell nearest one of its neighbours on land, looking toward its middle.
----@param which string its rank by size, or "dry" for the largest closed one
-function PlanetAltitudeTestbed:findLake(which)
+---@param which string its rank by size, "dry" for the largest closed one, "cold" for the one nearest `celsius`
+---@param celsius number|nil
+function PlanetAltitudeTestbed:findLake(which, celsius)
     local map = PlanetDrainage.prepare(self:drawLook())
     if not map then
         Log.Warn("PlanetAltitude: a %s world has no lakes", self.planetType)
@@ -223,6 +427,19 @@ function PlanetAltitudeTestbed:findLake(which)
         if which ~= "dry" or l.closed then lakes[#lakes + 1] = { index = i, lake = l } end
     end
     table.sort(lakes, function(a, b) return a.lake.cells > b.lake.cells end)
+    if which == "cold" then
+        local climate, airAt = self:climateMap()
+        local off = {}
+        for k = 0, map.count - 1 do
+            local lake = map.lakes[map.lake[k]]
+            if lake and not off[lake] then
+                local cell = ClimateMap.cellOf(ClimateMap.N, grid.x[k], grid.y[k], grid.z[k])
+                off[lake] = math.abs(airAt(cell, climate.elevation[cell]) - (celsius or -10))
+                    + (lake.cells < 4 and 1000 or 0)
+            end
+        end
+        table.sort(lakes, function(a, b) return (off[a.lake] or 1e9) < (off[b.lake] or 1e9) end)
+    end
     local chosen = lakes[tonumber(which) or 1]
     if not chosen then return end
     local middle, cells = Vec3f(0, 0, 0), {}
@@ -382,26 +599,6 @@ function PlanetAltitudeTestbed:makeStar(starType)
     Log.Info("PlanetAltitude: %s star, %d K, %.2f solar radii, %.3f AU off", starType, kelvin, radius,
         math.sqrt(luminosity))
     return star
-end
-
----The planet's climate (`CelestialComponents.Climate`) as its generation would give it, from its body's rules
----(size, albedo, day, tilt, pressure, greenhouse), under the starlight that warms a world like Earth to 284 K:
----its climate map shades its ground (`PlanetClimate`): its snow, sea ice, deserts and plants.
-local function climateOf(body, look, seed, planetType, context, air)
-    local rng = RNG.Create(seed * 7919 + #planetType + 3)
-    local function draw(key, default)
-        local v = body[key] and RuleEvaluator.evaluate(rng, body[key], context, planetType .. "." .. key)
-        if v == nil then return default end
-        return v
-    end
-    local size, density = draw("size", 1), draw("density", 5500)
-    local inputs = {
-        flux = 1361 * (284 / 287) ^ 4, albedo = draw("albedo", 0.3), day = draw("day", 24),
-        tilt = draw("tilt", 0), pressure = air and draw("pressure", 1) or 0,
-        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = PlanetLook.water(look), year = 8766,
-        eccentricity = 0, radius = size * 6.371e6, gravity = 9.81 * size * density / 5514, locked = false,
-    }
-    return CelestialComponents.Climate(inputs, Climate.solve(inputs))
 end
 
 ---The planet, turned so its vertex `SITE` points up (+y) (and `ALONG`, if set, ahead) and placed so that vertex

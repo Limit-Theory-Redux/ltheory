@@ -205,8 +205,8 @@ void main() {
       float fi = float(i);
       float a = angle * (1.0 + fi) + time * (7.0 + 5.0 * fi) + seed + fi * 2.1;
       // Struck anew many times a second, the wander finer than the arc is long.
-      vec2 strike = vec2(cos(a), sin(a)) * 3.0 + floor(time * (18.0 + 7.0 * fi)) * 17.0;
-      float bolt = cells(strike.x, strike.y, seed);
+      int strike = int(time * (18.0 + 7.0 * fi));
+      float bolt = valueNoise3(ivec3(strike * 17), vec3(vec2(cos(a), sin(a)) * 3.0, seed), 5u);
       arcs += exp(-pow2((r - 0.42 - 0.45 * (bolt - 0.5)) * 30.0)) * smoothstep(0.35, 0.6, bolt);
     }
     c = color * shell * 1.4 + glowHot(color, 0.8) * arcs * 2.2 + glowHot(color, 0.4) * exp(-pow2(r * 4.0)) * 1.4
