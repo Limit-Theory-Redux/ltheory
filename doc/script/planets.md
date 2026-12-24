@@ -145,8 +145,14 @@ moon types' names and colours on the maps as well.
 
 ## The surface: baked once, shaded per pixel
 
-`gen/planet` bakes the surface into the planet's cube map once, when the planet is drawn. Each
-texel holds:
+`gen/planet` bakes the surface into the planet's cube map, in two sizes (`PlanetSurfaceMaps`): a small one, 256
+texels a side, when the planet is drawn, and its full one, at the Texture Quality setting's size, while it is large on
+screen. The full one is drawn a few rows a frame, without waiting for the GPU, and swapped in when it is done; well
+below that size on screen the planet goes back to its small one. So a system holds one or two full maps, not one a
+body. A start draws the full maps its first view wants before it is shown. The shaders read the map's size from it,
+and only they read it: the terrain, the climate and the seas come from the look.
+
+Each texel holds:
 - **x**, for terrain: the height, 0.5 at the sea's level.
   - Continents are a domain-warped field, with broad basins and steep shelves.
   - Mountain belts run along the boundaries of low-frequency plates, on land only (`planetBelt`): chains side by

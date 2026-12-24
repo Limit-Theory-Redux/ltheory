@@ -66,6 +66,7 @@ local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirec
 local CursorManager            = require('Input.CursorManager')
 local UniverseManager          = require('Modules.CelestialObjects.Managers.UniverseManager')
 local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
+local PlanetSurfaceMaps        = require('Modules.CelestialObjects.PlanetSurfaceMaps')
 local CoordinateRebaser        = require('Modules.CelestialObjects.Managers.CoordinateRebaser')
 local OrbitalSystem            = require('Modules.CelestialObjects.Systems.OrbitalSystem')
 local MapView                  = require('Modules.Map.MapView')
@@ -676,6 +677,10 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The system's gates to its linked systems (a galaxy's), at its edge.
     GravityWellSystem:collectZones()
     self:materializeGates()
+    if self.playerShip then
+        local ship = self.playerShip:get(PhysicsComponents.Transform)
+        if ship then PlanetSurfaceMaps.settle(ship:getPos()) end
+    end
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()
