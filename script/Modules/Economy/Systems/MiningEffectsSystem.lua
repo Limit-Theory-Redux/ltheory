@@ -103,7 +103,7 @@ function MiningEffectsSystem:updateLaser(ship, mining, dt)
     mining.sparkTimer = (mining.sparkTimer or 0) + dt
     while mining.sparkTimer >= self.sparkEveryS do
         mining.sparkTimer = mining.sparkTimer - self.sparkEveryS
-        self:spawnSpark(spot)
+        self:spawnSpark(spot, mining.rock)
     end
     mining.chipTimer = (mining.chipTimer or 0) + dt
     while mining.chipTimer >= self.chipEveryS do
@@ -113,15 +113,18 @@ function MiningEffectsSystem:updateLaser(ship, mining, dt)
 end
 
 ---@param spot Position
-function MiningEffectsSystem:spawnSpark(spot)
+---@param rock integer the rock's entity id
+function MiningEffectsSystem:spawnSpark(spot, rock)
     local jitter = self.sparkRadius * 2
-    local entity = ImpactEffectEntity(0, {
+    local entity = ImpactEffectEntity(self.rng:getInt(1, 65535), {
         position = Position(spot.x + self.rng:getUniformRange(-jitter, jitter), spot.y + self.rng:getUniformRange(-jitter, jitter),
             spot.z + self.rng:getUniformRange(-jitter, jitter)),
         color = self.sparkColor,
         intensity = self.sparkIntensity,
         radius = self.sparkRadius * self.rng:getUniformRange(0.6, 1.4),
         duration = self.sparkS * self.rng:getUniformRange(0.6, 1.2),
+        kind = "rock",
+        targetId = rock,
     })
     self.sparks[#self.sparks + 1] = { entity = entity }
 end

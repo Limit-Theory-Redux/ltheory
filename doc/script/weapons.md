@@ -47,11 +47,11 @@ deterministic identity in `ProceduralCatalog`.
 | Arc projector | Beam (point defence) | Forked lightning re-struck many times a second (`effect/beam_arc_draw`) |
 | Laser bolt, fast bolt | Projectile | Bolt: hot needle, short sharp streak |
 | Plasma, fast plasma | Projectile | Plasma: churning glob, fraying wake |
-| Railgun | Projectile | Slug: pin-point, long ionised trail with rings |
+| Railgun | Projectile | Slug: white-hot metal in one long clean line |
 | Flak, autocannon | Projectile | Tracer: flickering ember, thin streak |
 | Ion cannon | Projectile | Ion: crackling orb with arcs |
 | Disruptor | Projectile | Wave: spinning segmented ring, rippling wake |
-| Rockets, guided missiles, swarm missiles | Guided projectile | Missile: motor flare, flame, smoke trail |
+| Rockets, guided missiles, swarm missiles | Guided projectile | Missile: motor fire that opens wide, a trail of dust |
 | Torpedoes | Guided projectile | Torpedo: missile look with a pulsing warhead |
 
 ### Drawing
@@ -61,21 +61,36 @@ deterministic identity in `ProceduralCatalog`.
   shot field (`ShotField`, Rust) flies it; its light joins the point lights
   through `LightManager:addLightSource`. `ProjectileRenderSystem`
   (`script/Modules/Constructs/Systems/ProjectileRenderSystem.lua`) draws every
-  shot (`ProjectileSystem:allShots`) from one render entity: a camera-facing head
-  (`effect/projectile_head.glsl`) and a streak along its flight
-  (`effect/projectile_tail.glsl`) covering a few hundredths of a second of it,
-  never longer than the shot has flown. Shots keep a few pixels on screen far
-  off and are not drawn beyond 100 km. Guided shots leave a smoke trail, kept
-  after the shot is gone and drawn premultiplied in the alpha pass so it can
-  darken. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a second.
-- **Muzzle flashes**: firing a projectile weapon adds a burst and a cone down
-  the line of fire (`ProjectileRenderSystem:addMuzzleFlash`), which follows its
-  mount for its short life; the firing light lights the hull.
+  shot (`ProjectileSystem:allShots`) from one render entity, in one instanced draw:
+  a glowing head and a streak along its flight covering a few hundredths of a
+  second of it, never longer than the shot has flown (`effect/shot.glsl`). Its
+  light is worked out per pixel round a segment in space
+  (`include/glow_capsule.glsl`), so it looks right from behind too. Shots keep a
+  few pixels on screen far off, where their detail is left out, and are not drawn
+  beyond 100 km. Guided shots leave a trail of motor dust, lit by the star,
+  that widens evenly as each grain flies on (`effect/smoke_trail.glsl`), kept after the shot is gone and drawn
+  premultiplied in the alpha pass so it can darken. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a
+  second.
+- **Muzzle flashes**: firing adds what that weapon lets out
+  (`ProjectileRenderSystem:addMuzzleFlash`, `muzzleFlash` in `effect/shot.glsl`): a gun
+  a wide fan of powder gas, a rail gun a needle of plasma and drops of metal, a plasma
+  gun a puff, an ion gun arcs, a disruptor rings, a missile its launch charge, a laser
+  only its lens's flare. It follows its mount for its short life; the firing light
+  lights the hull.
+- **In vacuum**: nothing in these looks leans on air. Gas flies straight on from where
+  it was let out, opens evenly and thins, so there are no shock diamonds, no billows and
+  no wakes; a streak is what a shot crossed while the eye looked, and leaves less light
+  where it passed close to the eye.
 - **Beams**: `BeamEntity` picks its fragment shader by the visual's style and
-  passes the time, so the particle and arc looks move.
-- **Impacts**: `ImpactEffectEntity` plays a burst (`effect/impact_burst.glsl`) by
-  the preset's `kind`: energy (flash and ring), kinetic (sparks), shield (a soft
-  glow; the bubble shows the hit), ion (crawling arcs) or blast (fireball).
+  passes the time. They share `include/beam.glsl`: light round a segment, like the
+  shots', with fine structure left out where a pixel cannot show it.
+- **Impacts**: `ImpactEffectEntity` throws off what was hit, out of its surface
+  (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy
+  (metal boiled off in a jet), kinetic (a flash and molten drops), shield (thin plasma;
+  the bubble shows the hit), ion (glowing gas and arcs, `effect/ion_arcs.glsl`) or blast
+  (a warhead). What struck a rock throws off dust and chips the star lights. Each starts with a flash
+  (`effect/impact_flash.glsl`), a point of glare over in a tenth of a second and never smaller than a
+  few pixels, so a pilot sees far shots land without the hull round them being lit.
   A burst dims once it covers much of the screen, and a hit on the ship the
   camera follows bursts a little smaller and brighter and lights the hull far less
   (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.
@@ -93,9 +108,17 @@ deterministic identity in `ProceduralCatalog`.
   less of it lights (`ImpactGlare.bubbleDim`). `ImpactGlareTest` holds the
   player's ship under a hail of hits and checks that the picture stays near
   its brightness without them.
-- **Deaths**: the volumetric fireball (`ExplosionEffectEntity`,
-  `effect/explosion_volume_draw.glsl`) emits HDR light that rises steeply with
-  its heat; near or inside its sphere its quad fills the screen.
+- **Explosions**: `Shared/Helpers/VacuumBlast.lua` draws every one, from its age alone: hot gas,
+  marched (`effect/vacuum_blast.glsl`), and solid pieces as streaks
+  (`effect/blast_pieces.glsl`). Its kinds (`VacuumBlast.Kind`: ship, station, breach,
+  warhead and the impacts') say how hot it starts, how much of it freezes out as dust, its
+  gas's colour, whether it is thrown as a jet and what flies out of it. In vacuum nothing
+  rises, slows or is pushed aside, and there is no shock front: all of it flies straight
+  at the speed it was given (with the ship it came from), so the gas thins with the square
+  of its age and cools, opaque and white-hot at first, then glowing in its own colour,
+  then dust in the star's light; the pieces cool by what they radiate, small ones first.
+  The gas is read from the space fog's noise volume (`RenderCoreSystem:fogNoise`), so
+  none is drawn while that is being baked. `ExplosionEffectEntity` is one with its light.
 
 A shot never hits the ship that fired it (`Shot.sourceShip`):
 its mounts sit inside the ship's own bounds.
@@ -146,14 +169,16 @@ fighters or frigates' heavy mounts with one weapon, for testbeds.
 ## Engine plumes
 
 `EngineExhaustSystem` (`script/Modules/Constructs/Systems/EngineExhaustSystem.lua`)
-draws a plume out of every nozzle of every ship with flight controls, from one
-render entity in the additive pass.
+draws a plume out of every nozzle of every ship with flight controls, all of them
+in one instanced draw in the additive pass.
 
 - **Placement**: a hull generator marks its nozzles with
-  `HullBuilder:exhaust(x, y, z, radius)` (the flame going +z); the hull's
+  `HullBuilder:exhaust(x, y, z, radius)` (its exhaust going +z); the hull's
   generator record keeps them (`exhausts`). A plume starts at its nozzle and
-  runs back along the ship's tail, as wide as the nozzle.
-- **Thrust**: a plume's length goes from 5 nozzle radii idle to 36 at full
+  runs back along the ship's tail, as wide as the nozzle there and opening evenly: with
+  no air to hold it the gas flies straight on, thinning with the square of its width,
+  and no shock diamonds stand in it. Each type opens by its own angle (`OPENING`).
+- **Thrust**: a plume's length goes from 5 nozzle radii idle to 30 at full
   forward thrust (`ControlInput` forward thrust), and its brightness from a
   quarter to full. Burnt hulks and ships asleep show none; plumes too small on
   screen are skipped before any other work.
@@ -161,16 +186,27 @@ render entity in the additive pass.
   the style's `default`): its type (`Enums.PlumeType`), a length and width
   against the standard, and optionally a colour (else the hull material's engine
   colour). `effect/engine_plume_draw.glsl` draws it, each ship in its own
-  flicker phase.
+  flicker phase. It samples the plume along each pixel's ray, crowded where the
+  ray passes nearest the axis (`include/gas_column.glsl`): 4 samples far away,
+  9 where it fills the view. Its brightest channel stays under a fixed peak, so a
+  core keeps its drive's colour.
+- **Flare**: a nozzle seen from behind has a small lens flare in the drive's
+  colour, brighter with the throttle (`effect/engine_flare.glsl`).
+
+Fires on burning hulls and the air venting from breaches (`FireSystem`,
+`effect/fire_plume_draw.glsl`) are jets out of the hull, not flames: they burn on what is
+aboard, leave yellow-hot, open and cool to smoke the star lights, with embers flying
+straight out in them; leaking air freezes into a mist. They are sampled the same way, their gas read from the
+space fog's noise volume (`RenderCoreSystem:fogNoise`), all in one instanced draw.
 
 | Type | Look | Fitted by |
 | --- | --- | --- |
-| Chemical | White-hot core in a soft envelope, shock diamonds | Industrial haulers, miners, frigates |
-| Afterburner | Short, wide, ragged flame turning orange | Industrial fighters, bombers, drones |
-| Ion | Long, thin, steady blue beam with motes | Ancient fighters, bombers, drones; Crystalline ships |
-| Fusion | Blinding narrow gold torch in a magnetic nozzle ring | Ancient haulers, miners, frigates |
-| Bio | Grown plasma pushed out in swelling pulses | Alien ships |
-| Pulse | Violet rings fired down a faint column | Crystalline frigates |
+| Chemical | White-hot at the nozzle, a faint streaked fan | Industrial haulers, miners, frigates |
+| Afterburner | Short, wide, sooty jet cooling from white to red | Industrial fighters, bombers, drones |
+| Ion | Long, clean, nearly parallel beam | Ancient fighters, bombers, drones; Crystalline ships |
+| Fusion | Blinding gold thread in a sheath drawn along a magnetic nozzle's field lines | Ancient haulers, miners, frigates |
+| Bio | Grown plasma spat out in gulps that swell as they fly | Alien ships |
+| Pulse | Hollow violet charges let off one after another, opening | Crystalline frigates |
 
 ## The Arsenal testbed
 
