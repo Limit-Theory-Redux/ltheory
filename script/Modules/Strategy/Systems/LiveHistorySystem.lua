@@ -63,6 +63,8 @@ function LiveHistorySystem:clear()
     -- simulated seconds since the last.
     self.state = { grown = {}, ticks = 0 }
     self.elapsed = 0
+    -- Ships lost since the last tick, a station counting as enough for an early one (`onPreSim`).
+    self.losses = 0
     self.task = nil
     ---@type table<integer, integer> Live faction entity id -> history faction id
     self.factionOf = {}
@@ -149,6 +151,7 @@ function LiveHistorySystem:onShipLost(e)
     local victim = r.faction and self.factionOf[r.faction.id] or 0
     local killer = r.killerFaction and self.factionOf[r.killerFaction.id] or 0
     self.signals:emit("combat.shipLost", victim, killer, self.system)
+    if victim > 0 then self.losses = self.losses + 1 end
     local player = self.game and self.game.playerShip
     local byPlayer = player ~= nil and r.killer ~= nil and r.killer.id == player.id
     if victim > 0 and (byPlayer or (killer > 0 and self:model():atWar(victim, killer))) then
@@ -173,6 +176,7 @@ function LiveHistorySystem:onStationLost(e)
     local attacker = attackerId and Registry:getEntityById(attackerId)
     local killer = attacker and Registry:hasEntity(attacker) and self:historyFaction(attacker) or 0
     self.signals:emit("combat.stationLost", victim, killer, self.system)
+    if victim > 0 then self.losses = self.losses + self.config.urgentLosses end
     local player = self.game and self.game.playerShip
     if player and attackerId == player.id and victim > 0 then self.signals:emit("player.stationKill", victim, self.system) end
 end
@@ -194,7 +198,9 @@ end
 function LiveHistorySystem:onPreSim(e)
     if not self.game or not self:model() then return end
     self.elapsed = self.elapsed + e:deltaTime()
-    if self.elapsed >= self.config.tickS and not self:yearUnderWay() then
+    local config = self.config
+    local due = self.losses >= config.urgentLosses and math.min(config.urgentTickS, config.tickS) or config.tickS
+    if self.elapsed >= due and not self:yearUnderWay() then
         local seconds = self.elapsed
         self.elapsed = 0
         self:tick(seconds)
@@ -261,7 +267,7 @@ function LiveHistorySystem:tick(seconds)
         system = self.system, live = self:sample(), signals = self.signals:fold(),
         years = seconds / self.config.yearS,
     }
-    self.lastHit = {}
+    self.lastHit, self.losses = {}, 0
     self.lastTickYears = snapshot.years
     local run = function(pause)
         local clock = os.clock()

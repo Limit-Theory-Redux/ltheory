@@ -5,6 +5,10 @@ return {
     -- Simulated seconds between ticks: the live system's facts go into the history, its market
     -- steps, and a history year runs once one is due.
     tickS = 600,
+    -- A tick comes early, this long after the last, once a station or this many ships were lost since: the leaders
+    -- answer to a battle while it goes on.
+    urgentTickS = 120,
+    urgentLosses = 6,
     -- Simulated seconds a history year takes while the game is played: a year. The calendar runs in real
     -- time, so a ruler lives through a player's career; what changes a galaxy sooner is what happens in it
     -- (losses, trade, the player's deeds), which counts as it happens.
