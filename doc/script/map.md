@@ -92,6 +92,13 @@ R (or the buttons at the top right) picks what lies under the hologram in the sy
 The scene exists only for the player's system, so zoomed out to the galaxy every view is the
 hologram, and the scene fades in as the system does.
 
+What is under the cursor (`Modules/Map/MapPick`) is what a click selects, a double click flies to and the
+wheel closes on. A star, planet or moon is all of its drawn disc. Everything else is a mark: the nearest
+middle within 16 pixels, where a body wins at about the same spot and a ship gives way to a station. On a
+disc larger than that, a station, a field or a signal is still picked on its own mark, and a small moon or
+a rock on itself when it is in front; the wheel takes a ring in front of the disc, and on the Command tab a
+box can start on it.
+
 ## Drawing
 
 Everything is drawn into the UI pass, additively (light over a dark field), so draw order does not
@@ -352,7 +359,7 @@ again when the map scans its bodies, not every frame.
 | right drag | turn and tilt |
 | middle drag, WASD | pan (the view no longer follows the selection) |
 | F | fly to the selection, else to what is under the cursor, else to your ship |
-| left click | select, and follow it from where the view is; double click flies to it (into the system if it is the player's) |
+| left click | select, and follow it from where the view is; double click flies to it (into the system if it is the player's; to a planet or moon with what orbits it in view) |
 | 1–8, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
@@ -390,6 +397,10 @@ and 1 for a system with stations and ships), the years of history to run first
 `Testbeds/PlayerAssets` buys the player a hauler, a miner and a fighter, gives them orders and checks
 the assets HUD, the Assets panel, the own ships and ore fields on the map, the orders menu and the
 layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
+
+`Map/MapPickTest` double-clicks a planet with stations and ore fields beside it, from far off and close by,
+at its middle and at its edge, and picks the stations and fields on their own marks
+(`LTHEORY_PICK_SHOTS` saves the view before and after).
 
 `Map/MapFocusTest` works the map with a mouse and keys of its own: a mark and a point under the cursor
 stay there through the wheel's steps in the three cameras, the wheel closes on a selection, the view goes
