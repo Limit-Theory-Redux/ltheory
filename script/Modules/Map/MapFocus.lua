@@ -6,7 +6,8 @@
 -- follows it from where the view is; panning lets it go.
 --
 -- The wheel closes on the selection; with nothing selected on the mark under the cursor, else on the
--- point under the cursor, and those keep their place on the screen (`MapCamera:hold`).
+-- point under the cursor, and those keep their place on the screen (`MapCamera:hold`). Zooming out keeps
+-- following. During a flight the wheel only changes how close the flight ends.
 
 -- How far off the point under the cursor may be, in the camera's distances, to be taken from the plane:
 -- nearer or farther (a grazing look at it), the point is as far as the focus.
@@ -55,7 +56,9 @@ return function(MapView)
             local f = cam.focus
             f[1], f[2], f[3] = self:toMap(posOf(e))
         end
-        self.follow, self.followAt = e, nil
+        -- From where it is now: a ring goes along with its planet tens of units a frame.
+        local x, y, z = self:toMap(posOf(e))
+        self.follow, self.followAt = e, { id = e.entity.id, x, y, z }
     end
 
     ---Stops going along with anything; the view stays where it is.
@@ -63,17 +66,39 @@ return function(MapView)
         self.follow, self.followAt = nil, nil
     end
 
+    ---Stops going along with a rock but stays with its belt or ring, which moves with its planet; lets go
+    ---of anything else. Whether the view still goes along with a field.
+    ---@return boolean
+    function MapView:stayWithField()
+        local e = self.follow
+        if not (e and e.field) then
+            self:letGo()
+            return false
+        end
+        if e.kind ~= "point" then
+            local p = posOf(e)
+            self.follow = self:fieldPoint(e.field, p.x, p.y, p.z)
+            if self.followAt then self.followAt.id = self.follow.entity.id end
+        end
+        return true
+    end
+
     ---Follows a newly selected target when it is something to follow, else lets go.
     ---@param target table|nil
     function MapView:followSelected(target)
         local e = target and target.entry
-        if canFollow(e) then self:followEntry(e, true) else self:letGo() end
+        if canFollow(e) then
+            self:followEntry(e, true)
+        elseif target then
+            self:letGo()
+        else
+            self:stayWithField()
+        end
     end
 
     ---Pans the view (`MapCamera:pan`), which lets go of what it followed.
     function MapView:panView(right, forward)
-        self:letGo()
-        self.toPlane = true
+        self.toPlane = not self:stayWithField()
         self.camera:pan(right, forward)
     end
 
@@ -82,14 +107,22 @@ return function(MapView)
     ---@param entries table[]
     function MapView:refreshFocus(entries)
         local function fresh(old)
+            -- A rock, or a point of a field, is none of the scan's.
+            if old.field then return old end
             for _, e in ipairs(entries) do
                 if same(e.entity, old.entity) then return e end
             end
         end
         if self.follow then self.follow = fresh(self.follow) end
         local a = self.camera.anchor
-        if a and a.entry and not a.entry.mark then
-            a.entry = fresh(a.entry)
+        if a and a.entry then
+            local s = self.selected and self.selected.entry
+            if s and same(s.entity, a.entry.entity) then
+                -- As the selection was read again (`refreshSelection`): a discovery mark is none of the scan's.
+                a.entry = s
+            elseif a.pull or not a.entry.mark then
+                a.entry = fresh(a.entry)
+            end
             if not a.entry then self.camera.anchor = nil end
         end
     end
@@ -133,11 +166,21 @@ return function(MapView)
     end
 
     ---The selection the wheel closes on: a body, ship or mark, or a galaxy system while the galaxy shows.
+    ---A body, ship or mark gives way to another system pointed at in the galaxy, and stays out of the way
+    ---(`zoomedAway`) while the view closes in there.
     ---@return table|nil target
     function MapView:zoomSelection()
         local s = self.selected
         if not s then return nil end
-        if s.entry then return s end
+        if s.entry then
+            local system = self.hovered and self.hovered.system
+            if system then
+                self.zoomedAway = system ~= self.here
+            elseif self:systemAlpha() < 0.5 then
+                self.zoomedAway = nil
+            end
+            return not self.zoomedAway and s or nil
+        end
         return s.system and self:systemAlpha() < 0.5 and s or nil
     end
 
@@ -169,14 +212,30 @@ return function(MapView)
     function MapView:wheelZoom(steps, px, py)
         local cam = self.camera
         cam:zoom(steps, 0.25)
+        if cam:flying() then return end
         local selection = self:zoomSelection()
         local target = selection or self.hovered
         local e = target and target.entry
+        if not selection and steps < 0 and self.follow and self.follow.kind ~= "point" then
+            -- Out: whatever the cursor is on, the view stays with what it follows.
+            local x, y, z = self:toMap(posOf(self.follow))
+            return cam:hold(x, y, z, false, self.follow)
+        end
         if selection then
             -- Panned away from, it is followed again.
             if canFollow(e) then self:followEntry(e, true) end
-        elseif not (e and self.follow and same(self.follow.entity, e.entity)) then
-            self:letGo()
+        else
+            -- Over a belt or ring the view goes along with it: its planet would carry it off.
+            local band = e and e.field and self:fieldPoint(e.field, posOf(e).x, posOf(e).y, posOf(e).z)
+            if not target then
+                band = self:bandUnder(px, py)
+                e = band
+            end
+            if band then
+                self:followEntry(band, true)
+            elseif not (e and self.follow and same(self.follow.entity, e.entity)) then
+                self:letGo()
+            end
         end
         local x, y, z
         if e then

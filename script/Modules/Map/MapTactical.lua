@@ -135,7 +135,7 @@ return function(MapView)
         consider(0)
         local o = self.originPos
         for _, e in ipairs(self.entries or {}) do
-            local p = o and (e.pos or e.rb or e.transform) and self.posOf(e)
+            local p = o and (e.where or e.pos or e.rb or e.transform) and self.posOf(e)
             if p then consider(p.y - o.y) end
         end
         self:setPlane(best or to)

@@ -4,6 +4,7 @@
 --      count by the size of ship they take.
 --   2. The freighter asks to dock and takes a berth, the hauler an ordinary port; both dock. The
 --      freighter holds outside the hull, its stern `berthGapM` off it along the berth's axis, nose out.
+--      The hauler comes straight in at the port's mouth, nose first, and turns nose out in it.
 --   3. The berths' holograms: the freighter's berth shows nothing while it holds it, the free one is lit.
 --   4. Cargo at the berth: a trade there waits for the station's drones (mass / rate), which fly between
 --      a bay and the freighter's side meanwhile; at the hauler's ordinary port nothing waits.
@@ -52,9 +53,49 @@ end
 
 local function metres(units) return units / ScaleConfig:toGameUnits(1, "starSystem") end
 
+-- The hauler's way in is watched from this far off its port (metres) to `NEAR_M` off it.
+local WATCH_M, NEAR_M = 400, 2
+
 function BerthDockingTest:onInit()
     Game.onInit(self)
     if SHOTS then self.captureMode = true end
+end
+
+---How the hauler lies to its port: how far it is from it (metres), how far off the line straight out of its
+---mouth, and how much its nose points out along that line (1 straight out, -1 straight in).
+---@return number away, number off, number out
+function BerthDockingTest:atMouth()
+    local port = self.station:get(Docking.DockingPorts):getPort(self.hauler:get(Docking.Docking):getPort())
+    local station, ship, o, a = body(self.station), body(self.hauler), port.offsetRadii, port.approachRadii
+    local r, turn = station:getBoundingRadius(), station:getRot()
+    local d = Vec3f(a.right - o.right, a.up - o.up, o.forward - a.forward):normalize()
+    local c, p, f = station:getPos(), ship:getPos(), ship:getRot():getForward()
+    local at = turn:inverse():mulV(Vec3f(p.x - c.x, p.y - c.y, p.z - c.z))
+    local x, y, z = at.x - o.right * r, at.y - o.up * r, at.z + o.forward * r
+    local along = x * d.x + y * d.y + z * d.z
+    local away = math.sqrt(x * x + y * y + z * z)
+    local out = turn:mulV(d)
+    return metres(away), metres(math.sqrt(math.max(away * away - along * along, 0))),
+        f.x * out.x + f.y * out.y + f.z * out.z
+end
+
+---Keeps the worst of the hauler's last `WATCH_M` metres into its port.
+function BerthDockingTest:watchWayIn()
+    local docking = self.hauler:get(Docking.Docking)
+    if not docking or docking:getPhase() ~= Enums.DockingPhase.Entering then return end
+    local away, off, out = self:atMouth()
+    if away > WATCH_M or away < NEAR_M then return end
+    local seen = self.wayIn or { n = 0, off = 0, out = -1 }
+    self.wayIn = { n = seen.n + 1, off = math.max(seen.off, off), out = math.max(seen.out, out) }
+end
+
+function BerthDockingTest:checkWayIn()
+    local seen = self.wayIn or { n = 0, off = math.huge, out = 1 }
+    self:check(seen.n > 0 and seen.off < 5 and seen.out < -0.99,
+        "the hauler comes straight in at its port, nose first (%d looks, %.1f m off the line, nose %.3f)", seen.n,
+        seen.off, seen.out)
+    local _, _, out = self:atMouth()
+    self:check(out > 0.99, "it has turned round in it, nose out (%.3f)", out)
 end
 
 function BerthDockingTest:check(ok, what, ...)
@@ -277,9 +318,11 @@ function BerthDockingTest:onPreSim(data)
             "of the berths, the freighter takes the one that fits it most closely")
         self:go("docking")
     elseif step == "docking" then
+        self:watchWayIn()
         if not (DockingSystem:isDocked(self.freighter) and DockingSystem:isDocked(self.hauler)) then return end
         self:check(true, "both docked in %.0f s", self.stepFrames / 60)
         self:checkHeld()
+        self:checkWayIn()
         self:checkGuides()
         self:checkCargo()
         -- The freighter from the side, the hull above it.

@@ -61,8 +61,8 @@ local function metres(m)
     return require("Config.Gen.UniverseScaleConfig"):toGameUnits(m, "starSystem")
 end
 Config.weapons.deathExplosion = {
-    small   = { size = metres(280),  duration = 1.6, lightIntensity = 5.0,  lightRadius = metres(420) },
-    medium  = { size = metres(630),  duration = 2.0, lightIntensity = 8.0,  lightRadius = metres(945) },
-    large   = { size = metres(1600), duration = 2.4, lightIntensity = 12.0, lightRadius = metres(2400) },
-    capital = { size = metres(3500), duration = 3.0, lightIntensity = 18.0, lightRadius = metres(5250) },
+    small   = { size = metres(280),  duration = 2.6, lightIntensity = 5.0,  lightRadius = metres(420) },
+    medium  = { size = metres(630),  duration = 3.6, lightIntensity = 8.0,  lightRadius = metres(945) },
+    large   = { size = metres(1600), duration = 5.5, lightIntensity = 12.0, lightRadius = metres(2400) },
+    capital = { size = metres(3500), duration = 8.0, lightIntensity = 18.0, lightRadius = metres(5250) },
 }
