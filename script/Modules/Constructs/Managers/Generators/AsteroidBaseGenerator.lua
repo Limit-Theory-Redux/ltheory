@@ -641,8 +641,9 @@ function AsteroidBaseGenerator:fitBerths(p)
         for i = curve.knots[2], #curve.pts do
             if not room(curve.pts[i], r) then
                 ok = false
-                base.fallbacks.glideMet = string.format("%s, %.2f of its way in", clearOf(p.rays, curve.pts[i], r) and "kit"
-                    or "rock", (i - curve.knots[2]) / math.max(#curve.pts - curve.knots[2], 1))
+                base.fallbacks.glideMet = string.format("%s, %.2f of its way in",
+                    clearOf(p.rays, curve.pts[i], r) and "kit" or "rock",
+                    (i - curve.knots[2]) / math.max(#curve.pts - curve.knots[2], 1))
                 break
             end
         end
