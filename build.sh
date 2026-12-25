@@ -6,6 +6,7 @@ source ./utils.sh
 run_tests=false
 debug=false
 bundle=false
+licenses=false
 universal=false
 
 while test $# -gt 0; do
@@ -17,6 +18,7 @@ while test $# -gt 0; do
       echo "-h, --help          show brief help"
       echo "    --run-tests     run tests"
       echo "    --debug         build and run tests in debug mode"
+      echo "    --licenses      write the licenses of the libraries in the binaries to bin (needs Python 3)"
       echo "    --bundle        assemble an app bundle (only has an effect on macOS)"
       exit 0
       ;;
@@ -26,6 +28,10 @@ while test $# -gt 0; do
       ;;
     --debug)
       debug=true
+      shift
+      ;;
+    --licenses)
+      licenses=true
       shift
       ;;
     --bundle)
@@ -95,6 +101,10 @@ rm -rf bin && mkdir -p bin
 
 cp "${target_dir}/ltr${binsuffix}" "bin/ltr${binsuffix}"
 cp "${target_dir}/${libprefix}phx${libsuffix}" "bin/${libprefix}phx${libsuffix}"
+
+if [[ $licenses == true ]]; then
+    write_third_party_licenses "bin/THIRD_PARTY_LICENSES.txt"
+fi
 
 if [[ $bundle == true ]]; then
     create_app_bundle bin

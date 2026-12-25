@@ -70,6 +70,16 @@ function PlayerShipyard.hullAt(station, kind)
     return nil, 0
 end
 
+---The hull of a ship of `kind` as a part of its price, at `price`.
+---@param kind string
+---@param price number
+---@return ShipOfferPart
+function PlayerShipyard.hullPart(kind, price)
+    local item = PlayerShipyard.hullItemOf(kind)
+    local class = item.name:match("^ShipHull,(.+)$") or item.name
+    return { name = class .. " hull", type = "hull", price = math.floor(price) }
+end
+
 ---@class ShipDesignView
 ---@field seed integer
 ---@field index integer Which of the kind's designs it is
@@ -142,11 +152,9 @@ end
 function PlayerShipyard.offerOf(station, kind, now)
     local hullPrice, stock = PlayerShipyard.hullAt(station, kind)
     if not hullPrice then return nil end
-    local item = PlayerShipyard.hullItemOf(kind)
     local offer = {
         kind = kind, stock = stock, inStock = not stock or stock > 0,
-        hull = { name = (item.name:match("^ShipHull,(.+)$") or item.name) .. " hull", type = "hull",
-            price = math.floor(hullPrice) },
+        hull = PlayerShipyard.hullPart(kind, hullPrice),
         design = PlayerShipyard.designOf(kind, now),
     }
     local slots = offer.design and offer.design.slots

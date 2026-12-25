@@ -8,40 +8,34 @@
 -- to show how it lies relative to you. Anything without a hologram (not a
 -- ship or a station, or no mesh yet) shows a wireframe of its kind. Above the
 -- panel: the distance from T1; from T2 its icon in its standing colour, its
--- class, and its standing; from T3 its name. Under it from T3, a ship's or a
--- station's shield and hull as numbers, as on your ship's panel. A scan's
+-- class, and its standing; from T3 its name, and a ship's captain and what it
+-- does. Under it from T3, a ship's or a station's shield and hull as numbers,
+-- as on your ship's panel. A scan's
 -- progress runs round the rim; the echo fills a meter under it with a notch
 -- for T3 and one for T4; chevrons ask to get closer when it's too weak to read
 -- more; ripples show the target hears the scan.
 
 local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorText = require("Modules.Sensors.SensorText")
-local HullIconDefs = require("Shared.Definitions.HullIconDefs")
 local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 local TargetHologram = require("UI.HmGui.Components.Hud.Sensor.TargetHologram")
 
 local DEG, STALE_FULL, clamp = Style.DEG, Style.STALE_FULL, Style.clamp
-local contactColor, hullIcon = Style.contactColor, Style.hullIcon
+local contactColor, hullIcon, classOf = Style.contactColor, Style.hullIcon, Style.classOf
 
 local PANEL = { x = 1720, y = 858, r = 128 } -- the HUD vision's target panel
 local PANEL_BLOB, MERGED_PANEL_BLOB = 36, 46
 local ECHO_METER = { from = 158.4, sweep = 43.2, gap = 16 } -- the echo meter's arc under the panel (degrees, 0 = up)
 local ACTIVITY_ICONS = { thrust = "flame", firing = "aim", cloak = "eyeOff" }
--- The title's two lines over the panel (baselines above its top) and their text sizes.
-local TITLE = { first = 40, second = 22, size = 13, small = 12, icon = 13 }
+-- The title's lines over the panel: the lowest one's baseline over the panel's top (`last`), the step up
+-- to the next (`line`, and `first` up to the name), their text sizes, and the widest a line may be.
+local TITLE = { last = 22, line = 14, first = 18, size = 13, small = 12, crew = 11, icon = 13, width = 270 }
 -- The shield and hull under the panel: your ship's panel's heights and sizes, further apart, clear of
 -- the echo meter's notches.
 local READOUT = { gap = 25, dx = 80, label = 11, value = 23 }
 -- The kinds that have a standing, and shield and hull numbers under the panel.
 local HAS_STANDING = { ship = true, station = true }
-
---- A hull size icon's class, as words: "Medium hull", "Very large hull".
-local CLASS_NAMES = {}
-for name, hull in pairs(Enums.ShipHulls) do
-    local words = name:gsub("(%l)(%u)", "%1 %2"):lower()
-    CLASS_NAMES[HullIconDefs.byHull[hull]] = words:sub(1, 1):upper() .. words:sub(2) .. " hull"
-end
 
 --- The hologram stand-in: a wireframe per kind, in radii of the panel's
 --- figure (y down), with a few lines inside. `round` draws a circle first.
@@ -146,11 +140,11 @@ local function staticDots(ctx, x, y, r, n, alpha)
     end
 end
 
---- No contact (or no target): static, and a dashed ring that flashes while
---- a scan has nothing to aim at.
+--- A target that is no contact (not heard, or not yet): static, and a
+--- dashed ring that flashes while a scan has nothing to aim at.
 local function drawNoContact(ctx)
     local style, x, y, R = ctx.style, PANEL.x, PANEL.y, PANEL.r
-    local scanningNothing = ctx.picture.scanning and ctx.target ~= nil
+    local scanningNothing = ctx.picture.scanning
     ctx.painter.arc(scanningNothing and style.white or style.hud,
         scanningNothing and (0.6 + 0.3 * math.sin(ctx.clock * 8)) or 0.35, 1.2, x, y, R, 0, 360, "line", { 3, 7 })
     staticDots(ctx, x, y, R, 40, 0.55)
@@ -268,36 +262,47 @@ local function drawScanLines(ctx)
     end
 end
 
---- What it is, in words: a ship's hull class ("Medium hull"), else its kind
---- ("Station", "Wreck").
-local function classOf(o, icon)
-    if o.kind == "ship" and icon and CLASS_NAMES[icon] then return CLASS_NAMES[icon] end
-    local kind = SensorModel.kinds[o.kind]
-    return kind and kind.name or o.kind
+--- Who flies a ship and what it does (`brief`), on one line where it fits,
+--- else on two.
+---@param P table the painter
+---@param brief ShipBriefWords|nil
+---@return string[] lines
+local function crewLines(P, brief)
+    local captain, work = brief and brief.captain and brief.rank .. " " .. brief.captain, brief and brief.work
+    if not (captain and work) then return { captain or work } end
+    local line = captain .. "  ·  " .. work
+    if P.textWidth(line, TITLE.crew) <= TITLE.width then return { line } end
+    return { captain, work }
 end
 
 --- Over the panel, where the HUD vision's panel has its title. At T1 the
 --- distance. From T2 its icon in its colour and its class, and under them its
 --- standing and the distance; from T3 its name instead, with its class moved
---- to the line under it.
+--- to the line under it, and under that a ship's captain and what it does.
 local function drawTitle(ctx, seen, col)
     local P, style, o, x, top = ctx.painter, ctx.style, seen.o, PANEL.x, PANEL.y - PANEL.r
     local distance = SensorText.distance(seen.contact.distance)
     if seen.shown < 2 then
-        P.text(distance, x, top - TITLE.second, TITLE.small, style.pale, 0.8, "center")
+        P.text(distance, x, top - TITLE.last, TITLE.small, style.pale, 0.8, "center")
         return
     end
     local alpha, class = seen.ghost and 0.6 or 0.95, classOf(o, seen.icon)
     local named = seen.read >= 3 and o.name
     local first = named and o.name or class:upper()
+    local crew = named and crewLines(P, ctx.target.brief) or {}
+    for i, words in ipairs(crew) do
+        P.text(words, x, top - TITLE.last - (#crew - i) * TITLE.line, TITLE.crew, style.pale,
+            seen.stale and 0.45 or 0.7, "center")
+    end
+    local under = top - TITLE.last - #crew * TITLE.line
     local w = P.textWidth(first, TITLE.size)
-    P.contactIcon(o, x - w / 2 - 12, top - TITLE.first - 4, TITLE.icon, col, alpha, 0.5, seen.icon)
-    P.text(first, x, top - TITLE.first, TITLE.size, style.core, alpha, "center")
+    P.contactIcon(o, x - w / 2 - 12, under - TITLE.first - 4, TITLE.icon, col, alpha, 0.5, seen.icon)
+    P.text(first, x, under - TITLE.first, TITLE.size, style.core, alpha, "center")
     local second = {}
     if named then second[#second + 1] = class end
     if HAS_STANDING[o.kind] then second[#second + 1] = o.standing or "neutral" end
     second[#second + 1] = distance
-    P.text(table.concat(second, "  ·  "), x, top - TITLE.second, TITLE.small, style.pale, 0.8, "center")
+    P.text(table.concat(second, "  ·  "), x, under, TITLE.small, style.pale, 0.8, "center")
 end
 
 --- The target's shield and hull for the numbers under the panel, 0 to 1: as

@@ -54,6 +54,7 @@ local AsteroidDebrisComponent = Subclass("AsteroidDebrisComponent", Component, f
     self.moteFrac = { 0, 0, 0 }
     self.moteWrap = 1
     self.moteColor = { 0.5, 0.48, 0.45 }
+    self.moteShare = 1      -- how much of the motes shows, by the ship's speed (0..1)
     self.streak = { 0, 0, 0 } -- the motes' streak (camera-relative), this frame
     self.lastEye = { 0, 0, 0, false } -- the camera last frame (x, y, z, whether set)
     self.speed = 0          -- the camera's speed (units/s), smoothed

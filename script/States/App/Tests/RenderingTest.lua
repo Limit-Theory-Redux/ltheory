@@ -180,11 +180,7 @@ function RenderingTest:onRender(data)
             string.format("Frametime: %.2f ms", RenderCoreSystem:getSmoothFrameTime(true)),
             string.format("Culled: %d / %d", cullStats.culled, cullStats.submitted),
             string.format("Lua Memory: %.2f KB", mem),
-            -- GC debug info
-            string.format("GC Step Size: %d", GC.debug.stepSize),
-            string.format("GC Last Mem After Cleanup: %.2f KB", GC.debug.lastMem or 0),
-            string.format("GC Emergency: %s", GC.debug.emergencyTriggered and "YES" or "NO"),
-            string.format("GC Spread Frames: %d", GC.debug.spreadFrames)
+            string.format("GC slice: %.1f ms, goal: %.0f KB", self.gcPacer.sliceMs, self.gcPacer.goalKB)
         }
 
         local y = 40

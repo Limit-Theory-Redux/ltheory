@@ -11,7 +11,7 @@ The system is `AsteroidDebrisSystem` (`script/Modules/CelestialObjects/Systems/`
 `AsteroidDebris` component on one render entity; the config is
 `script/Config/Render/AsteroidDebrisConfig.lua` (`Config.render.asteroidDebris`). The game enables
 it for every game; **Settings > Graphics > Asteroid Detail** picks Off, Low, Medium (the default) or
-High.
+High. The same setting sets how fine the ground of every asteroid is drawn (`doc/script/asteroids.md`, Cost).
 
 ## What is drawn
 
@@ -35,7 +35,9 @@ across, with their coarse mesh (the smaller tiers are `noShadows`).
 
 The motes are the field's dust as specks: the colour of its regolith, lit by the star with a forward
 lobe (they glint looking toward the star), dark in the shade of the big rocks near the camera (a ray
-to the star against each), and streaking with the camera's motion. They add to the space dust of
+to the star against each), and streaking with the camera's motion. Round a ship at rest none show (a
+speck with nothing to streak along is a dot hanging in the view): they fade in as it gets under way
+(`motes.fadeIn`, as the space dust's layers do). They add to the space dust of
 the speed effects (`SpaceDustEntity`), which is everywhere; these are only in fields.
 
 ## Where the rocks are
@@ -98,7 +100,7 @@ In a pocket, the rocks round the player's ship are things it can push aside and 
   travel speeds a body would be passed in one step), and the bodies' closing speeds are checked.
   Above `impact.minSpeed` (60 m/s) the rock's kinetic energy (at 2500 kg/m³) is damage,
   `damagePerMJ` per MJ up to `maxDamage` (25), once per rock every `cooldown` (4 s): to the shield first (its bubble lights,
-  `ShieldSystem`), then the hull (`DamageEvents`), with a spark burst (`ImpactEffectEntity`). From
+  `ShieldSystem`), then the hull (`DamageEvents`), with chips and dust that splash off it (`ImpactEffectEntity`). From
   `shatterSpeed` (400 m/s) the rock breaks up and is gone; slower, it is knocked along the ship's
   way. Below the threshold (80 m/s) a rock is only a nudge. A 5 m rock at 120 m/s does about 0.3
   damage, a 12 m one about 4; at 600 m/s about 7 and 25. Measured through a pocket's core: at

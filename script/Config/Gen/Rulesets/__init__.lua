@@ -8,6 +8,7 @@ return {
     StandardTrinarySolarSystem = require("Config.Gen.Rulesets.StandardTrinarySolarSystem"),
     SinglePlanetWithBelt = require("Config.Gen.Rulesets.SinglePlanetWithBelt"),
     PlanetShowcase = require("Config.Gen.Rulesets.PlanetShowcase"),
+    MenuSystem = require("Config.Gen.Rulesets.MenuSystem"),
     -- Galaxy rulesets (a `galaxy` section; `Shared/Galaxy/GalaxyGenerator`). Their systems' rulesets
     -- are the ones above, by name.
     Galaxies = {
@@ -18,9 +19,15 @@ return {
     Sites = {
         Standard = require("Config.Gen.Rulesets.Sites.StandardSites"),
     },
+    -- What a station's bulk is built of, from the modules it runs (`Shared/Generation/Hulls/Generators/StationHull`).
+    Stations = {
+        Standard = require("Config.Gen.Rulesets.Stations.StandardStations"),
+    },
     -- What an asteroid base is built of, by its type (`Modules/Constructs/Managers/Generators/AsteroidBaseGenerator`).
     Bases = {
         Standard = require("Config.Gen.Rulesets.Bases.StandardBases"),
+        Modules = require("Config.Gen.Rulesets.Bases.BaseModules"),
+        Hulls = require("Config.Gen.Rulesets.Bases.BaseHulls"),
     },
     -- What a realm's law holds, by its kind of state (`Shared/Law/LawLedger`).
     Law = {

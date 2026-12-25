@@ -456,6 +456,7 @@ return {
     end,
 
     signatures = SIGNATURES,
+    picksSensorTarget = true, -- Tab cycles what the sensor sees, nearest first
 
     setup = function(game)
         game.playerShip:add(everyUpdate(SensorComponents.Sensor(SensorModel.hulls.frigate)))

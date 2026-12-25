@@ -26,7 +26,7 @@ function Loader.defineType()
             GetPath    = libphx.Resource_GetPath,
             LoadBytes  = function(ty, name)
                 local _instance = libphx.Resource_LoadBytes(ty, name)
-                return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                return (Core.ManagedObject(_instance, libphx.Bytes_Free))
             end,
             LoadString = libphx.Resource_LoadString,
         }

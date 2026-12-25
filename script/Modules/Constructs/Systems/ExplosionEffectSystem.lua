@@ -2,6 +2,7 @@ local Registry = require("Core.ECS.Registry")
 local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local LensFlareSystem = require("Modules.Rendering.Systems.LensFlareSystem")
+local VacuumBlast = require("Shared.Helpers.VacuumBlast")
 local ExplosionEffectComponent =
     require("Modules.Constructs.Components.ExplosionEffectComponent")
 
@@ -14,9 +15,6 @@ local ExplosionEffectComponent =
 ---effects keep their age. drawFlares draws the ignition flash's lens flare
 ---for the effects that want one.
 local ExplosionEffectSystem = Class("ExplosionEffectSystem", function() end)
-
--- How fast a fireball loses the speed of the ship it was, per second (the gas spreads and slows).
-local VELOCITY_DECAY = 0.4
 
 function ExplosionEffectSystem:update(dt)
     if not dt or dt <= 0 then
@@ -31,22 +29,18 @@ function ExplosionEffectSystem:update(dt)
         if entity:isValid() then
             if not effect.frozen then
                 effect.age = effect.age + dt
-                -- Carried on with the ship that blew up, slowing as it spreads.
+                -- Carried on at the speed of the ship that blew up: nothing slows it.
                 local v = effect.velocity
                 if v then
                     local transform = entity:get(Physics.Transform)
                     local pos = transform and transform:getPos()
                     if pos then transform:setPos(Position(pos.x + v.x * dt, pos.y + v.y * dt, pos.z + v.z * dt)) end
-                    local keep = math.exp(-VELOCITY_DECAY * dt)
-                    v.x, v.y, v.z = v.x * keep, v.y * keep, v.z * keep
                 end
             end
 
             local light = entity:get(Rendering.PointLight)
             if light then
-                -- Same life envelope the shader applies visually.
-                local fade = math.exp(-1.1 * math.max(0, effect.age))
-                light:setIntensity(effect.lightIntensity * fade)
+                light:setDim(VacuumBlast.light(effect.age / effect.duration))
             end
 
             if not effect.frozen and effect.age >= effect.duration then

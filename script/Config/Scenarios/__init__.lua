@@ -36,7 +36,9 @@
 --                e.g. from `update`
 --   signatures   the sensor signature table, instead of the game's: what gives
 --                the star system's things their signatures (SensorSignatures)
---   controls     the scenario's own keys for the Controls screen (pause menu):
+--   picksSensorTarget  true: the scenario sets the target of the player's
+--                ship's sensor itself; else it is what the player targets
+--   controls     the scenario's own keys, a group of their own in Settings > Controls:
 --                { { keys = "B", action = "New planet" }, ... }
 --   teardown(game)         undo what setup changed outside the scene (things
 --                          added with `game:addSceneEntity` are removed anyway)
@@ -47,7 +49,7 @@
 --   PlayerController), game.weaponCombat (runs armed ships: add a ship's
 --   WeaponBattery with game.weaponCombat:addBattery(battery); it is cleared
 --   with the scene), game.scenarioData (a table of the scenario's own, new
---   for every start), game:addSceneEntity(entity, label),
+--   for every start), game:addSceneEntity(entity, options),
 --   game:removeSceneEntity(entity), game:setOrbitFocus(entity, distances),
 --   game:regenerate().
 
@@ -68,6 +70,7 @@
 ---@field overlayLines fun(game: table): string[]|nil
 ---@field hud UIComponent[]|nil
 ---@field signatures SensorSignatureTable|nil
+---@field picksSensorTarget boolean|nil
 ---@field controls { keys: string, action: string }[]|nil
 ---@field teardown fun(game: table)|nil
 

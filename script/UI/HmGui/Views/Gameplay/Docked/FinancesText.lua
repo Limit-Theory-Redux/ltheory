@@ -10,9 +10,9 @@ local FinancesText = {}
 local NAMES = {
     sales = "Sales", purchases = "Purchases", ships = "Ships", projects = "Projects",
     patrol = "Security pay", loot = "Loot", wages = "Wages", income = "Production income",
-    harbour = "Harbour fees", taxes = "Market tax", living = "Living", provisions = "Provisions",
-    defense = "Defense", exploration = "Exploration data", charter = "Charter fee", levy = "Levy",
-    equipment = "Equipment", ["far fleet"] = "Fleets elsewhere", war = "War chest",
+    harbour = "Harbour fees", storage = "Warehouse storage", taxes = "Market tax", living = "Living",
+    provisions = "Provisions", defense = "Defense", exploration = "Exploration data", charter = "Charter fee",
+    levy = "Levy", equipment = "Equipment", ["far fleet"] = "Fleets elsewhere", war = "War chest",
     contract = "Contract pay", bounty = "Bounties", contractors = "Paid to contractors",
     fines = "Fines and bounties",
 }

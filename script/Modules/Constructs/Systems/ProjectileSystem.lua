@@ -151,7 +151,7 @@ function ProjectileSystem:newShot(config)
             color = visual.lightColor,
             radius = visual.lightRadius or 0,
             intensity = visual.lightIntensity or 1,
-            base = visual.lightIntensity or 1,
+            dim = 1,
         },
         mountId = config.mountId,
         shotSerial = config.shotSerial,
@@ -312,7 +312,8 @@ function ProjectileSystem:appendLights(lights, append)
         local record = shots[i]
         local light = record.light
         if light.color then
-            append(lights, record.shotSerial or 0, record.pos, light.color, light.radius, light.intensity, 1, 1)
+            append(lights, record.shotSerial or 0, record.pos, light.color, light.radius, light.intensity, true, light.dim,
+                1, 1)
         end
     end
 end
@@ -387,7 +388,10 @@ local function strike(self, field, i, record, entity)
     if not onShield and Shields:guards(entity.id, component.origin) then return false, false end
     local hitPosition = onShield or at
     field:setPos(record.slot, hitPosition.x, hitPosition.y, hitPosition.z)
-    if not impactHealth then return true, false end
+    if not impactHealth then
+        self:spawnImpactEffect(record.battery, component.visual, hitPosition, false, entity.id, component:getDamage())
+        return true, false
+    end
     local defense = entity:get(Components.Constructs.Defense)
     -- A shot may hit shields harder or softer than hulls (`shieldMultiplier`, `hullMultiplier`).
     local totalDamage = component:getDamage()
@@ -475,7 +479,7 @@ function ProjectileSystem:update(state, dt)
             -- Its head and its light fade with it (`ProjectileRenderSystem`, `appendLights`).
             component.fade = fraction
             local light = projectile.light
-            light.intensity = light.base * fraction
+            light.dim = fraction
             if projectile.dissipationRemaining <= 0 then state:removeProjectile(index) end
         elseif projectile.slot and field and destroyedMunition(projectile) then
             -- A missile shot down (a beam's, after the batch step) bursts where it is.
@@ -558,15 +562,14 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
         return
     end
     -- A shield hit lights the target's shield bubble.
-    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position) end
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return
     end
     -- A target lights a few impacts at once, the more lit the dimmer (`ImpactLightBudget`).
-    local intensity = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.intensity,
-        preset.duration, Engine:getTime())
-    if not intensity then
+    local share = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.duration, Engine:getTime())
+    if not share then
         return
     end
     local ImpactEffectEntity =
@@ -575,7 +578,8 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
     local entity = ImpactEffectEntity(self.impactSerial, {
         position = Position(position.x, position.y, position.z),
         color = preset.color,
-        intensity = intensity,
+        intensity = preset.intensity,
+        dim = share,
         radius = preset.radius,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,

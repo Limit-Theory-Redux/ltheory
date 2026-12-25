@@ -3,6 +3,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local SensorComponents    = require("Modules.Sensors.Components")
 local SensorModel         = require("Modules.Sensors.SensorModel")
 local SensorSignatures    = require("Modules.Sensors.SensorSignatures")
+local NearbySignatures    = require("Modules.Sensors.NearbySignatures")
 local SubscriberProfile   = require("Shared.Tools.SubscriberProfile")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
@@ -11,8 +12,11 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 --- While a game runs (`enable`), it updates after every simulation step
 --- (PostSim), once physics has moved everything. First the player's ship gets
 --- a sensor if it has none (a new game, a load, a new ship: sensors aren't
---- saved), and whatever the signature table lists gets its signature
---- (SensorSignatures: the game's table, or the scenario's).
+--- saved), that sensor targets what the player targets (`PlayerAim`) unless
+--- the scenario picks its targets (`Scenario.picksSensorTarget`), and
+--- whatever the signature table lists gets its signature (SensorSignatures:
+--- the game's table, or the scenario's). With the game's table, so do the
+--- ships and stations near the player's ship (NearbySignatures).
 ---
 --- Each update, for each sensor: places every signature relative to the
 --- sensor's entity (in real metres) and keeps where its contacts were last
@@ -26,7 +30,9 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 --- A sensor sees each signature through a view of its own (its `pos` and the
 --- signature's `entity`), kept for as long as the signature exists, so pulse
 --- echoes, scan reads and the memory of it stay with it from one update to the
---- next. A signature that is gone is forgotten.
+--- next. A signature that is gone is forgotten. A sensor's target is the view
+--- of its target entity's signature, none while it has no view of it (no
+--- contact); a target entity that is gone is let go.
 ---
 --- A view also keeps where the object is in the world (`world`, game units),
 --- where the sensor last had it as a contact (`seenAt`), and that place
@@ -50,6 +56,7 @@ local subscribed = false
 function SensorSystem:enable(game)
     self.game = game
     self.signatures = game.scenario and game.scenario.signatures or SensorSignatures.game
+    NearbySignatures:clear()
     if not subscribed then
         subscribed = true
         EventBus:subscribe(Event.PostSim, self, self.onPostSim)
@@ -74,10 +81,20 @@ function SensorSystem:onPostSim(e)
     if not game then return end
     local t = Engine:getTime()
     local ship = game.playerShip
-    if ship and ship:isValid() and not ship:get(SensorComponents.Sensor) then
-        ship:add(SensorComponents.Sensor(self:dialsFor(ship)))
+    if ship and ship:isValid() then
+        local sensor = ship:get(SensorComponents.Sensor)
+        if not sensor then
+            sensor = SensorComponents.Sensor(self:dialsFor(ship))
+            ship:add(sensor)
+        end
+        if not (game.scenario and game.scenario.picksSensorTarget) then
+            sensor:setTargetEntity(require("Modules.Player.Managers.PlayerAim"):getPicked())
+        end
     end
     SensorSignatures.sign(self.signatures, game)
+    if self.signatures == SensorSignatures.game and ship and ship:isValid() then
+        NearbySignatures:update(ship, e:deltaTime())
+    end
     self:update(e:deltaTime())
     SubscriberProfile:mark("sensors", t)
 end
@@ -127,6 +144,7 @@ function SensorSystem:update(dt)
         local origin = self:positionOf(entity)
         if origin then
             self:place(entity, sensor, signatures, origin)
+            self:aim(sensor)
             local due, elapsed = sensor:tick(dt)
             if due then self:workOut(sensor, elapsed) end
             self:follow(sensor, origin)
@@ -169,6 +187,21 @@ function SensorSystem:place(entity, sensor, signatures, origin)
         end
     end
     state.objects = objects
+end
+
+--- Points the sensor's target at its target entity's object: the view of
+--- its signature, none while the sensor has no view of it. Lets go of an
+--- entity that is gone.
+---@param sensor SensorComponent
+function SensorSystem:aim(sensor)
+    local entity = sensor:getTargetEntity()
+    if not entity then return end
+    if not entity:isValid() then
+        sensor:setTargetEntity(nil)
+        return
+    end
+    local signature = entity:get(SensorComponents.SensorSignature)
+    sensor:getState().target = signature and sensor:getView(signature) or nil
 end
 
 --- Works the sensor's model out: fires a requested pulse, evaluates every

@@ -14,6 +14,10 @@ extend-exclude = [
     "*.svg",
 ]
 
+[default]
+# Fingerprints in quotes, eight or sixteen hex digits.
+extend-ignore-re = ['"[0-9a-f]{8}(?:[0-9a-f]{8})?"']
+
 [default.extend-words]
 # Level of detail.
 lod = "lod"
@@ -23,6 +27,8 @@ toi = "toi"
 mis = "mis"
 # A made-up faction name in examples.
 varn = "varn"
+# An author, as cited: Messager et al. 2016.
+messager = "messager"
 # Short variable names.
 ba = "ba"
 cpy = "cpy"

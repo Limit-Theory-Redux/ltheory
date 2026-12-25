@@ -3,6 +3,7 @@ local Entity = require("Core.ECS.Entity")
 local Rendering = require("Modules.Rendering.Components")
 local Physics = require("Modules.Physics.Components")
 local Docking = require("Modules.Docking.Components")
+local Salvage = require("Modules.Salvage.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local HoloGuide = require("Shared.Helpers.HoloGuide")
@@ -15,7 +16,7 @@ local HoloGuide = require("Shared.Helpers.HoloGuide")
 ---bands of light running in toward the hull. A free berth is lit in the gates' cyan, one a ship is on
 ---its way to dimly, one a ship holds not at all; the player's ship's berth is green, and a free berth
 ---too short for the player's ship amber. One render entity draws them all in the additive pass, one
----mesh each (made once for each size of berth), fading out with distance.
+---mesh each (made once for each size of berth), fading out with distance, and in the station view.
 ---@class BerthGuideSystem
 ---@overload fun(self: BerthGuideSystem): BerthGuideSystem class internal
 ---@overload fun(): BerthGuideSystem class external
@@ -36,14 +37,15 @@ local GUIDE = {
 }
 
 local system -- the instance, for the render callback
--- Guide meshes by berth size: { mesh, zEnd, length }.
+-- Guide meshes by berth size and form: { mesh, zEnd, length }.
 local meshes = {}
 
 ---The guide's mesh for a berth `lengthM` long and `beamM` wide, `approachM` of approach beyond it: in
----half-beams, the berth's inner end at the origin, +z out along it.
+---half-beams, the berth's inner end at the origin, +z out along it; framed as its station's `form` has it.
+---@param form string|nil
 ---@return table { mesh: Mesh, zEnd: number }
-function BerthGuideSystem.meshFor(lengthM, beamM, approachM)
-    local key = lengthM .. "/" .. beamM .. "/" .. approachM
+function BerthGuideSystem.meshFor(lengthM, beamM, approachM, form)
+    local key = lengthM .. "/" .. beamM .. "/" .. approachM .. "/" .. tostring(form)
     if meshes[key] then return meshes[key] end
     local mesh = Mesh.Create()
     local half = beamM / 2
@@ -54,16 +56,18 @@ function BerthGuideSystem.meshFor(lengthM, beamM, approachM)
         return 1 + (GUIDE.farR - 1) * math.sqrt(math.min(1, (z - L) / A))
     end
     -- The berth's two ends, strong; fainter rings along it and the approach.
-    HoloGuide.ring(mesh, 0.5, 1, GUIDE.ringW, 1)
-    HoloGuide.ring(mesh, L, 1, GUIDE.ringW, 1)
+    HoloGuide.frame(mesh, form, 0.5, 1, GUIDE.ringW, 1)
+    HoloGuide.frame(mesh, form, L, 1, GUIDE.ringW, 1)
     local z = 2
     while z < zEnd - 0.6 do
-        if math.abs(z - L) > 0.6 then HoloGuide.ring(mesh, z, radiusAt(z), GUIDE.faintW, 0.4) end
+        if math.abs(z - L) > 0.6 then HoloGuide.frame(mesh, form, z, radiusAt(z), GUIDE.faintW, 0.4) end
         z = z + 2
     end
     -- Rails the whole way: the berth's sides, flaring into the approach.
     for i = 0, 5 do
-        HoloGuide.rail(mesh, (i + 0.5) / 6 * math.pi * 2, 0.3, zEnd, radiusAt, GUIDE.railW, 0.6)
+        local a = (i + 0.5) / 6 * math.pi * 2
+        local reach = HoloGuide.reach(form, a)
+        HoloGuide.rail(mesh, a, 0.3, zEnd, function(at) return radiusAt(at) * reach end, GUIDE.railW, 0.6)
     end
     -- Chevrons on the approach, at the four quarters, pointing in.
     for i = 0, 3 do
@@ -104,6 +108,8 @@ end
 local function render(_, blendMode)
     if blendMode ~= BlendMode.Additive or not system then return end
     if not CameraManager:getActiveCameraEntity() then return end
+    local flown = 1 - require("Modules.Cameras.Systems.StationViewSystem"):getShare()
+    if flown <= 0 then return end
     local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
     local PlayerManager = require("Modules.Player.Managers.PlayerManager")
     local eye = CameraManager:getEye()
@@ -116,7 +122,9 @@ local function render(_, blendMode)
     local approachM = DockingSystem.berthApproachM
     local pass
     for station, ports in Registry:view(Docking.DockingPorts) do
-        local body = not ports.traffic and bodyOf(station)
+        -- A station that dies or burnt out takes no ship.
+        local dead = station:get(Salvage.Dying) or station:get(Salvage.Burnt)
+        local body = not ports.traffic and not dead and bodyOf(station)
         if body then
             local pos = body:getPos()
             local radius = body:getBoundingRadius()
@@ -135,11 +143,12 @@ local function render(_, blendMode)
                         local r = { right.x, right.y, right.z }
                         local u = { f[2] * r[3] - f[3] * r[2], f[3] * r[1] - f[1] * r[3], f[1] * r[2] - f[2] * r[1] }
                         local inner = math.abs(port.offsetRadii.up) * radius + DockingSystem.berthGapM * m
-                        local guide = BerthGuideSystem.meshFor(berth.lengthM, berth.beamM, approachM)
+                        local guide = BerthGuideSystem.meshFor(berth.lengthM, berth.beamM, approachM,
+                            ports.form)
                         local fade = 1 - math.max(0, math.min(1, (far - fadeFrom) / (maxD - fadeFrom)))
                         pass = pass or HoloGuide.begin()
                         HoloGuide.draw(pass, guide.mesh, { dx + f[1] * inner, dy + f[2] * inner, dz + f[3] * inner },
-                            r, u, f, berth.beamM / 2 * m, color, strength * fade, guide.zEnd, now)
+                            r, u, f, berth.beamM / 2 * m, color, strength * fade * flown, guide.zEnd, now)
                     end
                 end
             end
@@ -153,11 +162,17 @@ function BerthGuideSystem:clear()
     self.drawer = nil
 end
 
+---@return boolean
+function BerthGuideSystem:anyPorts()
+    for _ in Registry:view(Docking.DockingPorts) do return true end
+    return false
+end
+
 ---Keeps the render entity that draws the holograms.
 function BerthGuideSystem:onPreRender()
     system = self
     if self.drawer and Registry:hasEntity(self.drawer) then return end
-    if not Registry:view(Docking.DockingPorts)() then return end
+    if not self:anyPorts() then return end
     self.drawer = Entity.Create("BerthGuides", Rendering.Render(render))
 end
 

@@ -1,22 +1,46 @@
 # Docked station screens
 
-While the player's ship is docked, the docked station screens fill the window in place of the flight
-HUD. They follow the docked layouts' frame:
+When the player's ship docks, the view glides out to a camera that circles the station (the
+[station view](cameras.md#station-view)), with a small menu at the left:
+
+- the station's name, its owner and how the owner stands to the player, and what it is where its name
+  doesn't say it;
+- what is known of it (`StationInfo`): what it makes, what it needs and doesn't make with the shortest
+  first, a colony's people and when it was settled, and when the owner's faction was founded and by whom
+  (from the history). A line with nothing to say is left out;
+- **Open station**: the docked screens, on the one used last;
+- a few screens directly: those the rail's list marks `quick` and this station has something for
+  (Loadout, Contracts, Commodities at a market, Shipyard where ships are sold);
+- **Undock**.
+
+At the right are the ships in the station's ports, read off the ports twice a second: the player's
+first, then by name, each with its kind where its name doesn't say it, its owner's faction, and whether
+it is arriving or leaving. A long list scrolls with the wheel. The missions' and discoveries' cards wait
+until a screen is open or the ship flies again.
+
+The mouse, the up and down keys and Enter, or a gamepad's D-pad and A pick an entry (A undocks only
+from the Undock entry while the menu shows); the mouse beside the menu turns the camera and the wheel
+zooms. **Back** in the rail, or Escape, closes the screens again. With
+Settings > Interface > Station view off, the screens show as soon as the ship is docked and stay
+until it leaves.
+
+The docked station screens fill the window in place of the flight HUD. They follow the docked
+layouts' frame:
 
 - **The rail**, on the left: the station's name and owner, the player's credits (with the change since
   docking), the screens by section (Ship; Occupation with Contracts, the jobs the player does; Market
-  with Finances, the money moving) and the Undock button.
+  with Finances, the money moving) and the Back and Undock buttons.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades (as many as fit beside the rest), and short messages (an order
-  placed, filled, expired or cancelled).
-  A message shows for 9 seconds, waits while the mouse is on it and closes with its cross; **News**
-  opens the feed of the session's messages, the newest first, with how long ago each came (the button
-  counts the unread ones).
+  placed, filled, expired or cancelled). While docked the game's notices (`InGame:notice`: a fleet
+  ship's answer to an order, a save written) show here too. A message shows for 9 seconds, waits
+  while the mouse is on it and closes with its cross; **News** opens the feed of the session's
+  messages, the newest first, with how long ago each came (the button counts the unread ones).
 - **The chosen screen**, in the rest.
 
 Built: every screen but the Scanner database, which the rail lists dimmed (picking it says it is
 not built yet). J (or F) still undocks, as in
-flight.
+flight, but not while a text field is typed in: then the letters are the field's.
 
 ## The commodity exchange
 
@@ -26,8 +50,9 @@ The station's market by item group:
   items in each. A dot marks a group with an item in short supply, in high demand or volatile.
 - **Items**: each item of the group with its latest trades as a small line, its best bid and ask, the
   change over those trades, and the balance of demand and supply with the market's conditions (low
-  supply, high demand, volatile, high supply, low demand). Under the name: what the ship holds, and a
-  delivery contract's fee when a Supply project pays one for delivering the item here.
+  supply, high demand, volatile, high supply, low demand). Under the name: what the ship holds, what the
+  player's warehouse here holds, and a delivery contract's fee when a Supply project pays one for
+  delivering the item here.
 - **The chosen item**: its last trade price, bid and ask, conditions, start price, and a chart of the
   latest trades (price line, last and start price, traded quantities).
 - **Order book**: the market's asks (offers) and bids (requests) for the item, with each trader, the
@@ -39,12 +64,13 @@ The station's market by item group:
   form shows what fills now and what would rest, how long the rest waits (Cancel after: 1 hour, 6
   hours, a day, or until it fills or is cancelled), the total, the market tax, any contract fees and the
   account after, and why less can trade than asked (the player's credits at the limit, the hold's
-  room, what the ship carries).
+  room, what the store sold from holds). A sale is out of the hold or, with **Take from**, out of the
+  player's warehouse here while it has some.
 - **My orders**: the player's orders, the newest first: what each has traded, its limit and where it
   stands (placed, partly filled, filled, cancelled, expired), when an open one ends, with a button to
   cancel an open one and one to clear the ended ones. A message tells when a waiting order fills or expires.
 
-The chosen item also says what the player paid for what the ship carries (on average) and how the
+The chosen item also says what the player paid for what they have of it (on average) and how the
 station's bid compares; the Cargo hold screen's transfer panel has the same.
 
 The figures come from `PlayerTrade` (see [the player in the economy](player.md)): `rows` for the
@@ -115,16 +141,22 @@ operation's log.
 
 ## Cargo hold, Fleets, Contracts and Shipyard
 
-- **Cargo hold**: the ship's hold and a transfer panel. The hold shows how full it is by mass and a
+- **Cargo hold**: the ship's hold, the player's warehouse at the station (`PlayerWarehouse`) and a
+  transfer panel between them. The hold and the warehouse each show how full they are by mass and a
   row a stack: the item's code tile, its name, group and mass, a delivery contract's fee here (an
-  amber chip), how many and their worth at this station's bid. Clicking a row picks the stack. The
-  transfer panel sells a quantity of it (the steps, Max or the slider) at once: **Sell on the
-  exchange** sells into the station's bids at the best one's price (`PlayerTrade:sell`), as much as
-  they take; the rest stays in the hold. Under it: what a unit weighs, what the player paid on
-  average against the bid here, the bid, a delivery contract's fee, the stack's worth, what the sale
-  comes to after tax, and the best bid in the system with its station (`PlayerIntel:market`).
-  **Order on Commodities** opens the item on the exchange for an order at a limit price. The game
-  keeps no goods at stations, so the layouts' station warehouse isn't there.
+  amber chip), how many and their worth at this station's bid; the wheel scrolls a long list. The
+  warehouse's foot says what storing costs a unit and for all of it an hour, and what is owed. Clicking
+  a row picks the stack; dragging it onto the other side's panel, which lights up, moves all of it there,
+  or as much as fits. The transfer panel takes a quantity of it (the steps, Max or the slider):
+  **Move to warehouse** or **Move to cargo hold** moves it to the other side, as much as has room there
+  (out of the warehouse once what is owed is paid); **Sell on the exchange** sells into the station's
+  bids at the best one's price (`PlayerTrade:sell`), as much as they take; the rest stays where it was.
+  A picked stack that moves whole stays picked, on its new side. Under it: what a unit weighs, what the
+  player paid on average against the bid here, the bid, a delivery contract's fee, the stack's worth,
+  what the sale comes to after tax, and the best bid in the system with its station
+  (`PlayerIntel:market`).
+  **Order on Commodities** opens the item on the exchange, set to sell it out of the same store at a
+  limit price.
 - **Fleets**: the player's ships (`PlayerFleet:ships`), in a list and a panel for the selected ship.
   The list: four tiles (the ships as their hull size icons in their standing orders' colour, what they
   earned split by ship, what they are doing now by work and on the player's direct orders, the lowest
@@ -135,7 +167,8 @@ operation's log.
   a dot a ship and what they do; a click on a cell lists only that group. The panel: the ship's crew
   as figures, what it is doing (Resume while on a direct order), its standing orders as five glyph
   buttons (any work, trade, mine, security, escort), its fleet groups as ten digits, what its last
-  eight jobs earned as bars, and its hull, hold and project. An order the ship lacks the equipment
+  eight jobs earned as bars, and its hull, hold and project. Its name is a text field: what the player
+  types renames the ship (`PlayerFleet:rename`). An order the ship lacks the equipment
   for, read from what it carries (Mine a mining laser, Security and Escort weapons), asks first in a
   popup that says what it needs: Order anyway gives it (its captain waits for work it can do), and an
   unarmed ship can't escort.
@@ -145,19 +178,26 @@ operation's log.
   player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
   it (anyone, or the player's own ships); while it is open, how long is left, what it holds and has
   paid out, and Cancel (what it holds comes back).
-- **Shipyard** (`Shipyard`, `ShipyardCard`): the ships the station sells (`PlayerShipyard:offers`)
-  side by side, a card each: the hull of the design it is built on as the hologram, from above and
-  as the HUD shows it (`LoadoutStage.design`), with its hull size icon, name, hull, profile and which
-  of the kind's designs it is; the standing orders it has the equipment for, lit; its hold, hull and
-  crew as bars against the other ships offered, with a tick at the player's own ship's; its hull and
-  parts with their prices (they scroll when the card has no room for them all); and its price, a bar
-  of the hull's share against the parts', Buy, and
+- **Shipyard** (`Shipyard`, `ShipyardCard`, `ShipyardSell`), in two tabs. **New ships**: the ships
+  the station sells (`PlayerShipyard:offers`) side by side, a card each: the hull of the design it
+  is built on as the hologram, from above and as the HUD shows it (`LoadoutStage.design`), with its
+  hull size icon, name, hull, profile and which of the kind's designs it is; the standing orders it
+  has the equipment for, lit; its hold, hull and crew as bars against the other ships offered, with
+  a tick at the player's own ship's; its hull and parts with their prices (they scroll when the card
+  has no room for them all); and its price, a bar of the hull's share against the parts', Buy, and
   what it is for or why it can't be bought. Buy asks once (Confirm, Cancel), and the ship bought is
   selected on the Fleets screen. Over the cards: the hulls in stock, with a way to a Build ship
-  project when there are none, and the player's credits.
+  project when there are none, and the player's credits. **Sell yours**, at a shipyard only: the
+  player's ships in a list, each with what the yard pays for it and whether it is docked here or
+  what it is doing; and for the one picked its hologram, its hull's health, the price item by item
+  (`PlayerShipSales.saleOf`), what becomes of its cargo and crew, and Sell, which asks once. A ship
+  away has a button that orders it to dock here instead; a line says why a ship can't be sold (away,
+  too large for the ports, no room in the player's hold for its cargo, more than the yard has). Over
+  the panels: the yard's credits and the player's.
 
-- **Ship overview**, read only (`PlayerShipInfo:summary`), in three columns, as the game menu's Ship
-  tab shows the ship. **The ship**: the Loadout screen's hologram from above with a pin on each weapon
+- **Ship overview** (`PlayerShipInfo:summary`), in three columns, as the game menu's Ship tab shows
+  the ship; read only but for its name. **The ship**: its name, a text field that renames it as on
+  Fleets; the Loadout screen's hologram from above with a pin on each weapon
   mount and engine, and the HUD's side view small in its corner (`LoadoutStage.plan`); its condition
   as segmented bars (hull, shield or none fitted, each capacitor bank with its charge and rate, dim
   when no weapon draws on it, and the afterburner's fuel); and four tiles: top speed, mass, travel
@@ -190,8 +230,9 @@ operation's log.
   and the relations show as many as fit, and the wheel scrolls the rest; a long faction name is cut
   at its column's edge.
 - **Finances** has two views. **Overview** (`PlayerFinancesSystem`): four tiles (credits with the
-  change this session, the goods in the hold at this station's bids, what the open orders hold, and
-  the net worth, their sum, with its change over 7 days); the net worth over the last 30 days (or
+  change this session, the goods in the hold and warehouses at the best bids known, what the open
+  orders hold, and the net worth, their sum, with its change over 7 days); the net worth over the last
+  30 days (or
   since the book began); this period's income and expenses by category, each bar with a tick at the
   period before's, and the result (a period is an hour, `periodS`); and the recent transactions, the
   newest first. Each ship's earnings are on Fleets. **Project reports** (`PlayerReportsSystem`,
@@ -208,15 +249,19 @@ operation's log.
 - **Global market** (`PlayerIntel:market`, `PriceHistorySystem`): one item across the system's
   markets, picked on top with the time range of its chart (24 hours to 30 days) and its average
   price. The stations that trade it, the nearest first: distance, bid and ask (the best of each
-  green), the change over a day with its line, and the balance of demand and supply; a click on the
-  station the player is at opens the item on Commodities. Beside them each station's mid price over
-  the range (or over the time the history has, while it is younger), and the best trade: where to
-  buy, where to sell, the margin a unit and what a run with the hold's free room earns, on a line of
-  the stations. **Plot course** keeps the buying station as the course the autopilot flies once the
-  ship is out of the port (`PlayerDockingSystem:setCourse`, saved with the game); **Course plotted**
-  clears it again. When it buys best here, **Buy here** opens Commodities. Under them the price map:
-  each item of a group at each station, the nearest first, coloured from cheaper (blue) to pricier
-  (orange) than the item's average; a click on a cell charts its item.
+  green), the change over a day with its line, the balance of demand and supply, and a button that
+  plots a course there; a click on the station the player is at opens the item on Commodities. Beside
+  them each station's mid price over the range (or over the time the history has, while it is
+  younger), and the best trade: where to buy, where to sell, the margin a unit and what a run with
+  the hold's free room earns, on a line of the stations. **Plot buy course** and **Plot sell course**
+  plot the course to either station, the selling one's first while the ship carries the item; at the
+  station the player is at they are **Buy here** and **Sell here**, which open Commodities. The course
+  is what the autopilot flies once the ship is out of the port (`PlayerDockingSystem:setCourse`, saved
+  with the game). There is one at a time: plotting another takes its place, and the button of the one
+  plotted, lit, clears it. At a station that turns the player away (`Reputation:refusal`,
+  [law](law.md)) the course buttons are dim: a click plots nothing and says why. Under them the price map: each item of a group at each station, the nearest
+  first, coloured from cheaper (blue) to pricier (orange) than the item's average; a click on a cell
+  charts its item.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
   threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
   the stations the player knows.
@@ -230,7 +275,10 @@ screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHO
 screenshot of each). Before Project reports it has the hauler of its Guard operation pay a harbour
 fee, the operation's project pay a contractor and the yard hit the hauler, and checks that the
 operation's report books the funds, both expenses and the attack, and that the day's result adds
-them up.
+them up. On the Cargo hold it moves goods to the warehouse and back, and sells some from each. The
+exchange is drawn twice: buying, then selling out of the warehouse. On the Global market it plots
+the course to where a good in the hold sells best, and at the end it undocks and checks that the
+autopilot flies there.
 
 ## The code
 
@@ -239,7 +287,9 @@ them up.
 | File | What it holds |
 |---|---|
 | `DockedScreen.lua` | The frame: the rail, the top strip with its messages, and which screen shows. `update` follows the docking (a new visit per docking), `draw` draws it. |
-| `Commodities.lua` | The commodity exchange. |
+| `StationMenu.lua` | What stands beside the station while the screens are closed: its menu and facts, and the ships in its ports. |
+| `Commodities.lua` | The commodity exchange: its groups, items, charts, order book and the player's orders. |
+| `CommoditiesOrder.lua` | The exchange's order form. |
 | `Projects.lua` | The Projects screen: the Builder / Running tabs, and how each view opens the other. |
 | `ProjectsBuilder.lua` | Builder: the library, the operation and the task editor. |
 | `ProjectsRunning.lua` | Running: the table and the drawer. |
@@ -249,13 +299,16 @@ them up.
 | `FinancesReportParts.lua` | Project reports' charts: the progress ring, the result each day and the income statement. |
 | `FinancesText.lua` | What money is called: the categories' names, and the words of a move or a report's log entry. |
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
-| `ShipyardCard.lua` | A ship the Shipyard offers, as a card. |
+| `ShipyardCard.lua`, `ShipyardSell.lua` | A ship the Shipyard offers, as a card; and its Sell yours tab. |
 | `GlobalMarket.lua`, `GlobalMarketCharts.lua` | The Global market screen, and its charts: prices by station over time, the best trade's route and the price map. |
+| `TextField.lua` | A text the player can type over, and whether one is typed in now. |
+| `ShipName.lua` | The name of one of the player's ships as a text field that renames it, for Fleets and the Ship overview. |
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, lists that scroll, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
 
-The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and draws the
-screens while docked; it hides the flight HUD meanwhile. World labels and the aim marker, which draw
+The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and, while
+docked, draws the screens when `DockedScreen.isOpen()` and the station's menu when not; it hides the
+flight HUD meanwhile. World labels and the aim marker, which draw
 after the GUI, are hidden too.
 
 The screens are raw HmGui, drawn every frame (immediate mode), since their lists change with the
@@ -279,6 +332,17 @@ after any click, so a change the player makes shows at once. The key names every
 depends on (`"wanted:" .. stationId`). Names come from `EntityName.of(entity, fallback)`, an empty list's
 line from `Style.placeholder`.
 
+### Text the player types
+
+A `TextField` shows a text with a pencil after it. A click puts the cursor in it; Enter or a click
+elsewhere hands what was typed to `commit`, and Escape drops it. Make each field once
+(`TextField.new`, with the `most` characters it takes: typing stops there and a longer paste is cut)
+and draw it every frame with the `key` of what the text belongs to: when that changes under the
+player's typing (the ship is lost), what was typed is dropped. `TextField.isTyping`
+says whether one has the keyboard, and the game's `capturesText` reads it: docking and undocking, the
+menus, photo mode and every other key of the game on a letter wait until the field lets go. A new key
+that acts while docked checks `capturesText` too.
+
 ### Adding a screen
 
 Write a module with a `draw(ctx)` function that fills the content area, and give its rail entry that
@@ -288,7 +352,8 @@ at once, and `width`, the content area's width in design pixels (to size a colum
 fixed ones leave, and cut its text off there rather than widen the screen). `width` is taken at the
 scale the layout asks for, before any shrink to fit, so a column sized from it doesn't grow as the
 frame shrinks. `DockedScreen.show(name)` opens a built screen by its
-rail name.
+rail name. `quick` on a rail entry, a function of the station, puts the screen in the station's menu
+too where it returns true.
 
 What a screen needs is the sum of its widgets' minimums: a widget's fixed size if it has one, else
 its content's. A bare `Gui:rect()` (or shape) with no fixed size asks for 20 pixels a side, which

@@ -5,11 +5,12 @@ local AsteroidMeshPool  = require("Modules.CelestialObjects.Systems.AsteroidMesh
 local Pipelines = require("Render.Pipelines")
 local AsteroidOre = require("Modules.CelestialObjects.Systems.AsteroidOre")
 local AsteroidSpinSystem = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
+local GroundNoise       = require("Modules.CelestialObjects.GroundNoise")
 
 --- AsteroidBeltRenderer — performant batch renderer for asteroid belts/rings.
 --- Chunked instancing (article-derived): asteroids are partitioned into
 --- angular chunks at generation time; per frame each chunk is culled by
---- its centroid, survivors are LOD-selected and collected into per-LOD
+--- its bounding sphere, survivors are LOD-selected and collected into per-LOD
 --- index lists (all in Rust: InstanceField), then flushed with ONE
 --- instanced draw per group instead of one draw per
 --- asteroid. Producer cost: ~chunk-count cull tests + per-visible-asteroid
@@ -327,7 +328,7 @@ end
 
 --- The static instance texture of `list` (indices into asteroidData): 5 RGBA32F
 --- texels per rock (W = 4095, a multiple of 5, so a rock never straddles a row):
----   0..2  rotScale columns at spin time 0; w: tint jitter, ore look (AsteroidOre,
+---   0..2  rotScale columns at spin time 0; w: its own number (`AsteroidSpinSystem.ownOf`), ore look (AsteroidOre,
 ---         index + 1; 0 none), richness
 ---   3     position xyz, scale
 ---   4     spin axis xyz (the body's axes), rate (rad/s; AsteroidSpinSystem)
@@ -338,16 +339,29 @@ local function buildStaticTex(asteroidData, list)
     local H = math.max(1, math.ceil(n * 5 / W))
     local bytes = ffi.new('uint8_t[?]', W * H * 16)
     local f = ffi.cast('float*', bytes)
+    local looks = {} -- ore -> its look's number in the texture
     for k = 1, n do
         local a = asteroidData[list[k]]
         local rot, rng = AsteroidSpinSystem.baseRotation(a.rotSeed)
-        local m = Matrix.FromPosRotScale(Vec3f(0, 0, 0), rot, a.scale)
         local sx, sy, sz, rate = AsteroidSpinSystem.spinOf(a.rotSeed, a.scale)
-        local look = a.ore and AsteroidOre.lookOf(a.ore)
+        local lookNumber = 0
+        if a.ore then
+            lookNumber = looks[a.ore]
+            if not lookNumber then
+                local look = AsteroidOre.lookOf(a.ore)
+                lookNumber = look and look.index + 1 or 0
+                looks[a.ore] = lookNumber
+            end
+        end
+        -- The columns Matrix.FromPosRotScale gives, without making a matrix for each of up to 100k rocks
+        local x, y, z, w, s = rot.x, rot.y, rot.z, rot.w, a.scale
         local b = (k - 1) * 20
-        f[b + 0], f[b + 1], f[b + 2], f[b + 3] = m.m[0], m.m[1], m.m[2], rng:getUniform() * 2 - 1
-        f[b + 4], f[b + 5], f[b + 6], f[b + 7] = m.m[4], m.m[5], m.m[6], look and look.index + 1 or 0
-        f[b + 8], f[b + 9], f[b + 10], f[b + 11] = m.m[8], m.m[9], m.m[10], a.richness or 0
+        f[b + 0], f[b + 1], f[b + 2], f[b + 3] =
+            (1 - 2 * (y * y + z * z)) * s, 2 * (x * y + w * z) * s, 2 * (x * z - w * y) * s, AsteroidSpinSystem.ownOf(rng)
+        f[b + 4], f[b + 5], f[b + 6], f[b + 7] =
+            2 * (x * y - w * z) * s, (1 - 2 * (x * x + z * z)) * s, 2 * (y * z + w * x) * s, lookNumber
+        f[b + 8], f[b + 9], f[b + 10], f[b + 11] =
+            2 * (x * z + w * y) * s, 2 * (y * z - w * x) * s, (1 - 2 * (x * x + y * y)) * s, a.richness or 0
         f[b + 12], f[b + 13], f[b + 14], f[b + 15] = a.px, a.py, a.pz, a.scale
         f[b + 16], f[b + 17], f[b + 18], f[b + 19] = sx, sy, sz, rate
     end
@@ -360,7 +374,7 @@ end
 --- The rocks are split by the variant the set picks for them; each variant has
 --- its own InstanceField (chunk cull, screen-size LOD and draw cap, in Rust) and
 --- static texture, and draws its LODs with its own surface (InstanceParams
---- surfA..C) through material/asteroid_proc_instanced: one instanced draw per
+--- surfA..E) through material/asteroid_proc_instanced: one instanced draw per
 --- variant and LOD.
 ---@param asteroidData table
 ---@param set AsteroidVariantSet
@@ -375,8 +389,6 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
     local template = ffi.new(params)
     AsteroidOre.writeLooks(template.oreLooks, ORE_LOOKS)
     local blockSize = ffi.sizeof(params)
-    local rockTex = Cache.Texture('rock')
-    rockTex:genMipmap()
 
     -- Split the rocks by variant; a rock cleared from the field (`AsteroidBeltDataComponent:setCleared`)
     -- is in none, so neither drawn nor casting
@@ -399,9 +411,9 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
     for vi, list in pairs(lists) do
         local v = set.variants[vi]
         local matGroup = BindGroupDesc.Create(shader, 1)
-        matGroup:texture('texDiffuse', rockTex:view(), Samplers.LinearMipRepeatAniso)
         local veinTex = (v.veins and v.veins.tex) or AsteroidOre.noVeins()
         matGroup:texture('texVeins', veinTex:view(), Samplers.LinearClamp)
+        matGroup:texture('texNoise', GroundNoise.volume():view(), Samplers.LinearMipRepeat)
         local instGroup = BindGroupDesc.Create(shader, 2)
         local staticTex = buildStaticTex(asteroidData, list)
         instGroup:texture('instanceDataTex', staticTex:view(), Samplers.Point)

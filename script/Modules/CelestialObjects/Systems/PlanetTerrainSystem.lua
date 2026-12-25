@@ -5,6 +5,9 @@ local RenderComp          = require("Modules.Rendering.Components").Render
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetWeather       = require("Modules.CelestialObjects.PlanetWeather")
+local PlanetClouds        = require("Modules.CelestialObjects.PlanetClouds")
+local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
+local ExposureManager     = require("Modules.Rendering.Managers.ExposureManager")
 local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
 local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
@@ -30,7 +33,7 @@ local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local PlanetTerrainSystem = Class("PlanetTerrainSystem", function(self)
     self.subscribed = false
     ---@type { planet: Entity, terrain: PlanetTerrain, drawer: Entity, meshes: table, sansSurface: table,
-    ---  weather: PlanetWeather, weatherAt: number|nil, active: boolean, showing: boolean }[]
+    ---  weather: PlanetWeather, weatherAt: number|nil, cloudsNear: boolean, active: boolean, showing: boolean }[]
     self.bodies = {}
     -- Those without ground whose clouds drift (a giant's, a cloud deck's).
     ---@type { planet: Entity, material: Material, weatherAt: number|nil }[]
@@ -45,6 +48,20 @@ local INACTIVE_PX = 180
 local GROUND_EASE = 0.2
 local ENABLED = os.getenv("LTHEORY_TERRAIN") ~= "0"
 
+-- From how large a share of the screen's height a body's radius is on, its ground counts for the exposure (about half a
+-- percent of the view under it).
+local EXPOSURE_SHARE = 0.05
+
+---Whether a body `dist` away over (dx, dy, dz), its radius seen under `half` (radians), reaches into the view.
+local function inView(dx, dy, dz, dist, half)
+    local f = CameraManager:getViewRot():getForward()
+    local off = math.acos(Math.Clamp((dx * f.x + dy * f.y + dz * f.z) / math.max(dist, 1e-9), -1, 1))
+    -- To the view's corner, and a little over for the camera's turn since
+    local tanY = math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    local corner = math.atan(tanY * math.sqrt(1 + (Window:width() / Window:height()) ^ 2))
+    return off < corner + half + 0.1
+end
+
 ---Moves the clouds of `planet`, a body whose ground is no terrain, by the same winds and clock as the others'.
 ---@param planet Entity
 ---@param look PlanetLookValues
@@ -54,6 +71,34 @@ function PlanetTerrainSystem:drift(planet, look, material)
     self:subscribe()
     self.skies[#self.skies + 1] = { planet = planet, material = material }
 end
+
+-- What is made ahead already.
+local warmed = {}
+
+---Has the pipelines a terrain is drawn with made ahead of the eye coming near it: its ground's, its rocks', and its
+---grass's and trees' where it has plants.
+---@param terrain PlanetTerrain
+local function warm(terrain)
+    if not warmed.ground then
+        warmed.ground = true
+        RenderCoreSystem:warm("opaque", { 'fullscreen_ray', 'material/planet_terrain_shown' }, PlanetTerrain.groundState())
+        RenderCoreSystem:setBeforeScene(PlanetTerrain.warmGround)
+    end
+    local shaders = { terrain.rocks.kind.shaders }
+    if (terrain.look.plants or 0) > 0 then
+        shaders[2], shaders[3] = { 'terrain_grass', 'material/planet_grass' }, terrain.trees.kind.shaders
+    end
+    for _, names in ipairs(shaders) do
+        if not warmed[names[2]] then
+            warmed[names[2]] = true
+            RenderCoreSystem:warm("opaque", names, PlanetTerrain.pipelineState(), true)
+        end
+    end
+end
+
+-- The terrains shown this frame, as `PlanetTerrain.see` takes them.
+local shown = {}
+local function seeShown(core) PlanetTerrain.see(core, shown) end
 
 ---Follows the frames, from the first body on.
 ---@private
@@ -70,6 +115,7 @@ end
 ---@param meshes table its render meshes, the surface's first
 function PlanetTerrainSystem:attach(planet, look, material, meshes)
     if not ENABLED then return end
+    if (look.clouds or 0) > 0 and (look.air or 0) > 0 then PlanetClouds.warm(RenderCoreSystem) end
     self:subscribe()
     local body = {
         planet = planet,
@@ -78,9 +124,11 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
         meshes = meshes,
         sansSurface = { table.unpack(meshes, 2) },
         weatherAt = nil,
+        cloudsNear = false,
         active = false,
         showing = false,
     }
+    body.drawClouds = function() PlanetClouds.draw(RenderCoreSystem, body.terrain) end
     local drawer = Registry:createEntity()
     drawer:add(RenderComp(function(_, blendMode)
         if not body.showing then return end
@@ -90,18 +138,31 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
             return
         end
         if blendMode ~= BlendMode.Disabled then return end
-        local rbc = planet:isValid() and planet:get(PhysicsComponents.RigidBody)
-        local rb = rbc and rbc:getRigidBody()
-        if not rb then return end
-        local motion = planet:get(CelestialComponents.Simulation.CloudMotion)
-        body.terrain:draw(rb, motion and motion:getTime() or 0)
+        body.terrain:draw()
+        if body.cloudsNear and body.terrain.drawFrame then
+            RenderCoreSystem:setOverLit(body.drawClouds)
+        end
     end))
     -- Its ground casts the star's shadow (the patches drawn this frame, into each cascade).
     drawer:get(RenderComp):setShadowFn(function(_, pass, cascade, light)
         if body.showing then body.terrain:drawShadow(pass, cascade, light) end
     end)
     body.drawer = drawer
+    warm(body.terrain)
     self.bodies[#self.bodies + 1] = body
+end
+
+---Gives back a body's terrain and the entity that draws it.
+---@param body table
+local function letGo(body)
+    body.terrain:release()
+    if body.drawer:isValid() then Registry:destroyEntity(body.drawer) end
+end
+
+---Lets go of every body (the scene they are in ends).
+function PlanetTerrainSystem:clear()
+    for _, body in ipairs(self.bodies) do letGo(body) end
+    self.bodies, self.skies = {}, {}
 end
 
 ---The terrain of `planet`, if it has one (tests, tools).
@@ -157,7 +218,9 @@ end
 
 ---@param data EventData
 function PlanetTerrainSystem:onPreRender(data)
+    PlanetClouds.screen = nil
     local bodies = self.bodies
+    for i = #shown, 1, -1 do shown[i] = nil end
     local now = MarketplaceSystem:now()
     for i = #self.skies, 1, -1 do
         local body = self.skies[i]
@@ -176,8 +239,7 @@ function PlanetTerrainSystem:onPreRender(data)
     for i = #bodies, 1, -1 do
         local body = bodies[i]
         if not body.planet:isValid() then
-            body.terrain:release()
-            if body.drawer:isValid() then Registry:destroyEntity(body.drawer) end
+            letGo(body)
             table.remove(bodies, i)
         else
             if body.weatherAt ~= now and body.weather:any() then
@@ -191,7 +253,11 @@ function PlanetTerrainSystem:onPreRender(data)
                 local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
                 local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
                 local r = rb:getScale()
-                local px = dist > r and math.asin(r / dist) * pxPerRadian or math.huge
+                local half = dist > r and math.asin(r / dist) or math.pi
+                local px = dist > r and half * pxPerRadian or math.huge
+                if px > EXPOSURE_SHARE * resY and inView(dx, dy, dz, dist, half) then
+                    ExposureManager:groundInView(px / resY)
+                end
                 body.active = px > (body.active and INACTIVE_PX or ACTIVE_PX)
                 if body.active then
                     local ready = body.terrain:update(rb, resY)
@@ -206,14 +272,22 @@ function PlanetTerrainSystem:onPreRender(data)
                     PlanetMaterials.weather(body.terrain.material, radiusM, body.terrain.relief * radiusM,
                         eyeGround(body, data:deltaTime()) * radiusM)
                     body.weather:update(body.terrain, data:deltaTime())
+                    body.cloudsNear = PlanetClouds.near(body.terrain, radiusM)
                     show(body, ready)
                 else
                     body.eyeGround = nil
+                    body.cloudsNear = false
                     show(body, false)
+                end
+                if not (body.cloudsNear and body.showing) then PlanetMaterials.clouds(body.terrain.material, nil) end
+                if body.showing then
+                    local motion = body.planet:get(CelestialComponents.Simulation.CloudMotion)
+                    shown[#shown + 1] = { terrain = body.terrain, rb = rb, cloudTime = motion and motion:getTime() or 0 }
                 end
             end
         end
     end
+    if #shown > 0 then RenderCoreSystem:setBeforeScene(seeShown) end
 end
 
 return PlanetTerrainSystem()

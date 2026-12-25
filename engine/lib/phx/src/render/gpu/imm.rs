@@ -251,7 +251,7 @@ impl Renderer {
         desc.depth = DepthState {
             test: state.depth_test,
             write: false,
-            compare: super::CompareFn::LessEqual,
+            compare: super::CompareFn::GreaterEqual,
         };
         if state.wireframe {
             desc.polygon = PolygonMode::Line;

@@ -42,7 +42,10 @@ The optical depth is that of the ring's densest zones. Its structure thins it do
   - **Many scatterings:** a dense ring of bright rocks adds a near-Lambert term on its lit side, which makes a dense icy ring about as bright as its planet. On its unlit side, a soft glow comes through its middling parts.
   - **Ambient:** the nebula's irradiance on the face toward the eye. It is lifted 2.5×, the same as ships and rocks, so a dense band seen from its unlit side is dark but not black.
 - **The planet's shadow on the ring.** Each fragment casts a ray toward the star and tests it against the planet's sphere. The penumbra widens with distance behind the planet and reddens, as light through an atmosphere would. The planet's day side also lights the ring a little (planetshine).
-- **The ring's shadow on the planet.** `material/planet` includes the same `planet_ring` structure. Each surface point casts a ray toward the star, finds where it crosses the ring plane, and dims the light by the ring's optical depth there. So the bands the ring lays across the planet match its own gaps. `PlanetMaterials.planetRing` gives the planet the ring's normal, radii and seed.
+- **The ring's shadow on the planet.** `material/planet` includes the same `planet_ring` structure. Each surface point casts a ray toward the star and finds where it crosses the ring plane. So the bands the ring lays across the planet match its own gaps. `PlanetMaterials.planetRing` gives the planet the ring's normal, radii, seed and optics. What a band leaves is in `include/planet_ring_light`, the same for the ground, its rocks and grass and the clouds:
+  - the star's light, by the ring's optical depth: next to none under a dense band, as under Saturn's B ring;
+  - a little light scattered down through the ring, most from middling depths and bright particles;
+  - 65% or more of the sky's light. That is more than a real sky over so broad a band would keep, so the ground there is dark but can be read. An airless world has no sky to light it, so its bands stay darker.
 - **Up close.** Within 40 thicknesses the ring becomes a volume. The view ray is marched through the slab, with the same optical depth spread over a gaussian vertical profile. Its single scattering adds up to the flat model's, so you can't see the switch between the two.
 - **Fog.** The ring is drawn after the composite, so it looks the space fog up at its own depth (`applyFog`, `include/fog.glsl`). It sits in the same haze, clouds and storms as its planet.
 
@@ -78,6 +81,10 @@ These are screen-space shafts from the star past whatever stands in front of it.
 Two guards keep a single bad pixel from spreading:
 - **`sourceCap`:** a tap counts at most 1 per channel (white, as the tone mapping shows it), so neither the disc's light past white (the bloom spreads that) nor one very bright pixel can flood the rays.
 - **NaN guard:** a tap that isn't a number is skipped (`c == c` fails for NaN), and the apply pass never adds a NaN or an infinity to the scene. Every pixel's march runs toward the star, so one bad texel near it would otherwise reach almost the whole screen, and bloom would then spread it further.
+
+## Starlight on surfaces
+
+The star's light is cast in the nebula's hue, as the original game cast its scene. The haze and the dust take all of it (`spaceLightTint` in `include/space_fog.glsl`); hulls, stations and rocks a fifth (`surfaceLightTint`), about as planets do, so a grey hull is grey in every system and a faction's paint can be told from another's.
 
 ## Ambient light
 

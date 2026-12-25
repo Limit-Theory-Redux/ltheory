@@ -11,8 +11,8 @@
 --     plumes   a row of ships under full thrust, one of each drive (`PLUMES`)
 --     shields  a grid of hulls of every style and several kinds, each turned and rolled its own way,
 --              their shield bubbles kept lit by hits at the ends of each hull's mesh (nose, tail,
---              sides, top, bottom) in turn: the bubble must wrap the hull and the flashes land
---              where the hits are. Over each hull its collider's box (red) and its render
+--              sides, top, bottom) in turn, and broken now and then: the bubble must wrap the
+--              hull and the flashes land where the hits are. Over each hull its collider's box (red) and its render
 --              mesh's bounds (green) are drawn, and the log compares them once
 --     turrets  every turret look (`TurretLooks`) in every hull style's form, a row a form (industrial,
 --              crystalline, ancient, grown, top to bottom), a column a look, floating ahead of a
@@ -413,6 +413,8 @@ local SHIELD_TYPES = { Enums.FactionType.TradingGuild, Enums.FactionType.Empire,
 local SHIELD_KINDS = { "Fighter", "Bomber", "Frigate", "Hauler" }
 -- Seconds between two hits on each hull.
 local SHIELD_HIT_S = 0.35
+-- Every how many hits one breaks its shield.
+local SHIELD_BREAK_HITS = 9
 
 function ArsenalTestbed:showShields()
     self.shown, self.targets = {}, {}
@@ -442,7 +444,7 @@ function ArsenalTestbed:showShields()
     self.shieldClock, self.shieldHit = 0, 0
 end
 
----The shield show's hits: each hull struck at the next end of its mesh's bounds, in the world.
+---The shield show's hits: each hull struck at its next end, in the world; now and then one breaks its shield.
 function ArsenalTestbed:hitShields(dt)
     self.shieldClock = self.shieldClock + dt
     if self.shieldClock < SHIELD_HIT_S then return end
@@ -458,16 +460,22 @@ function ArsenalTestbed:hitShields(dt)
         local render = body and ship:get(Rendering.Render)
         local meshes = render and render:getMeshes()
         local mesh = meshes and meshes[1] and meshes[1].mesh
-        if mesh then
-            local box = Box3f()
-            mesh:getBound(box)
-            local s = body:getScale()
+        if body then
+            -- The mesh's bounds, or the collider's box where the mesh has none (all zero).
+            local box, s = Box3f(), body:getScale()
+            if mesh then mesh:getBound(box) end
+            if box.upperz <= box.lowerz then
+                body:getBoundingBoxLocal(box)
+                s = 1
+            end
             local cx, cy, cz = (box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2
             local p = Vec3f((cx + e[1] * (box.upperx - box.lowerx) / 2) * s, (cy + e[2] * (box.uppery - box.lowery) / 2) * s,
                 (cz + e[3] * (box.upperz - box.lowerz) / 2) * s)
             local w = body:getRot():mulV(p)
             local pos = body:getPos()
             ShieldSystem:hit(ship.id, Position(pos.x + w.x, pos.y + w.y, pos.z + w.z))
+            local hits = ShieldSystem.hits[ship.id]
+            if hits and self.shieldHit % SHIELD_BREAK_HITS == 0 then hits.broken = hits[#hits] end
         end
     end
 end

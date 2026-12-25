@@ -21,6 +21,13 @@ function SDF:toMesh() end
 ---@param value number
 function SDF:clear(value) end
 
+-- Turns each piece of the inside (values up to 0; NaN is outside) that hangs on nothing into open space, when it is
+-- smaller than `share` of the largest piece. Cells that share a face are of one piece. Returns how many
+-- pieces went.
+---@param share number
+---@return integer
+function SDF:dropLoose(share) end
+
 function SDF:computeNormals() end
 
 ---@param x integer

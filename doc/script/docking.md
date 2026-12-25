@@ -6,7 +6,9 @@ it, glides in, stays with the station while docked, and glides out again.
 - **Ports.** A station's `DockingPortsComponent` (every `SpaceStationEntity` has one) holds its ports,
   spread around its equator: each has the place a docked ship sits (`offsetRadii`, just outside the
   hull) and an approach point further out (`approachRadii`), both in station radii along the station's
-  own axes. A port is held by one ship from its request until it has left.
+  own axes. The approach point is straight out of the port, which need not look out from the station's middle.
+  A docked ship's back points along `upRadii`, or the station's up without one.
+  A port is held by one ship from its request until it has left.
 - **Phases.** A docking ship has a `DockingComponent` with its station, port and phase
   (`Enums.DockingPhase`):
   1. `Approaching`: a navigation `MoveTo` to the station with a `StandOff` of `approachGapM` (1.5 km)
@@ -14,8 +16,10 @@ it, glides in, stays with the station while docked, and glides out again.
      glide's.
   2. `Entering`: the order is done; `DockingSystem` claims the ship's controls (`Nav.claim`), makes its
      body kinematic and glides it along a traffic path: out or in to the approach ring (the ports'
-     approach points' distance), round the ring to the port's side, and into the port, turning its
-     nose out of the port.
+     approach points' distance), round the ring to the port's own, and straight into the port. On the way
+     round its nose turns to the port, so it flies in nose first; in the port it turns round within
+     `turnRoundS`, its nose out for the way it leaves (`glideFacing`). At a large berth it backs in, its nose
+     out from the start.
   3. `Docked`: the ship is held in the port as the station moves and turns.
   4. `Leaving`: the ship glides back to the approach point; then its body is dynamic again, its
      controls go back to its orders (`Nav.unclaim`), the port is freed and the component removed.
@@ -27,12 +31,15 @@ it, glides in, stays with the station while docked, and glides out again.
   `evict` at a station whose ports are all held sends one such ship on its way and takes its port
   (at once for a virtual ship, which leaves at once; on a later request for one that glides out).
   The economy's rule is a ship whose captain has no job, which only waits there for work: traders
-  and the player evict, a ship that comes to wait does not.
+  and the player evict, a ship that comes to wait does not. The ship the player has picked on the
+  Shipyard's Sell tab keeps its port while they are docked there, ordered in to be sold
+  (`AgentCommands:keepsPort`); any other ship ordered in gives way.
 - **Priority.** A request with `preempt` at a station whose ports are all held takes the port of
   the ship farthest off among those still on their way to it (`bumpApproaching`): that ship's docking
   ends, and it asks again later. The player's requests preempt.
 - **Timing.** The system runs at `PreSim`, before the frame's physics step. A glide takes its path's
-  length at `glideSpeed`, within `minGlideS` and `maxGlideS`, eased in and out: `glideSpeed` is the
+  length at `glideSpeed`, within `minGlideS` and `maxGlideS`, eased in and out, and the turn round in a port
+  on top: `glideSpeed` is the
   glide's average speed, and its peak is 1.5 times that (more when `maxGlideS` cuts a long path
   short). A held or gliding ship's kinematic target leads the station by its velocity over the
   step, so it keeps its place on a moving station.
@@ -62,6 +69,7 @@ stations have docks for large ships apart from their pads.
 - **Holograms.** `BerthGuideSystem` marks the berths in the gates' guide light (`HoloGuide`, shared with
   `GateGuideSystem`, and `effect/gate_guide.glsl`): a tube the berth's length by its beam, ringed at both ends,
   and a funnel of rails and chevrons along the approach, with bands of light running in toward the hull.
+  Its frames take the station's form ([Hull surfaces](hull-skin.md)): an octagon, a hexagon, lobes or a square.
   - A free berth is cyan. One a ship is flying to is dim, and one a ship holds is dark.
   - The player's ship's berth is green, and a free berth too short for the player's ship is amber.
   - One render entity draws them all in the additive pass, one mesh a berth, made once for each size of berth.
@@ -90,7 +98,8 @@ code path is unchanged.
 - **Holding slots.** Every ship that asks, with a port or without, flies a `MoveTo` with a `Point`
   approach to a holding slot of its own: slots on a ring round the mouth's axis, past the planner's
   safe sphere round the base (the base is a station obstacle to it), as far apart as twice the largest
-  ship the base takes and more. Ships hold there as ordinary bodies, so physics and navigation keep
+  ship the base takes and more. A ship gets the free slot nearest it, so ships that come side by side do
+  not cross each other's ways. Ships hold there as ordinary bodies, so physics and navigation keep
   them off the rock and off one another. A ship without a port takes one as one frees, in the order
   ships asked; it never takes a held one.
 - **The lane.** One ship glides at a base at a time: it holds the lane from the start of its glide in

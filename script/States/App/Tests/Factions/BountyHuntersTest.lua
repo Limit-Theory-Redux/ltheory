@@ -4,16 +4,20 @@
 -- - a pirate captain (an independent raider) that destroys one of the realm's haulers is wanted there,
 --   and gets a bounty on the ship it flies, funded by the realm; hit by the player and by the realm's
 --   patrol, then destroyed, its bounty is split by their damage (the player's three quarters) and
---   claimed in the books;
+--   claimed in the books; while it lives, a second ship's offence in its name raises what the bounty
+--   holds and leaves its target;
 -- - the player's kills of the realm's ships raise their bounty, the first kill and then the rest, past
---   `huntedBounty`: the realm hunts the player, and a bounty is on the player's own ship;
+--   `huntedBounty`: the realm hunts the player, and a bounty is on the player's own ship, topped up
+--   with each kill and not offered to the player, but never past what stays with the realm's leader;
 -- - its hunters come out of a gate as one wing of the realm's ships and designs, their weapons on the
 --   player's ship, and close in;
 -- - the player jumps through that gate: the wing's survivors follow and come out of the gate the
 --   player came through;
 -- - a save mid-hunt keeps the hunt as it was and finds its wing again, still on the player;
 -- - paying the bounty off outside the realm calls the hunters off and they let the player go;
--- - a new hunt whose hunters' losses pass the bounty it began for is given up: the bounty is forgiven.
+-- - a new hunt whose hunters' losses pass the bounty it began for is given up: the bounty is forgiven,
+--   with the kill that ended it, which a wing mate saw;
+-- - a wing lost to the last ship just before the player jumps musters its next wave.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Factions/BountyHuntersTest
@@ -29,6 +33,7 @@ local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local Reputation = require('Modules.Factions.Managers.Reputation')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local ProjectManager = require('Modules.Projects.Managers.ProjectManager')
+local SecurityProjectSystem = require('Modules.Projects.Systems.SecurityProjectSystem')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local DamageEvents = require('Shared.Helpers.DamageEvents')
 local EntityPosition = require('Shared.Helpers.EntityPosition')
@@ -41,6 +46,7 @@ local HunterSystem = require('Modules.Factions.Systems.HunterSystem')
 local LawLedger = require('Shared.Law.LawLedger')
 local HunterWaveDefs = require('Shared.Definitions.HunterWaveDefs')
 local PlayerFaction = require('Modules.Player.Managers.PlayerFaction')
+local PlayerContracts = require('Modules.Player.Managers.PlayerContracts')
 local GameSave = require('States.GameSave')
 local Game = require('States.App.LTheoryRedux')
 
@@ -49,6 +55,8 @@ local BountyHuntersTest = Subclass("BountyHuntersTest", Game)
 local STEP_S = 150
 -- Seconds the wing has to close in on the player; how much nearer it must come.
 local CLOSE_S, CLOSER = 20, 0.8
+-- Seconds a bounty has to be topped up once its offender's grew.
+local TOP_UP_S = 20
 -- Seconds the hunters have to let the player go once the bounty is paid.
 local RELEASE_S = 20
 local SLOT = "test-bounty-hunters"
@@ -59,6 +67,23 @@ scenario.historyYears = 100
 scenario.economyDensity = 1
 BountyHuntersTest.autostartScenario = scenario
 BountyHuntersTest.autostartSeed = 7
+
+---A realm short of credits keeps what it has: a grown bounty takes no more than stays in the account.
+---@param row table The player's row in the realm's books
+---@param held ProjectComponent
+function BountyHuntersTest:checkPoorRealm(row, held)
+    local leader, before = Registry:alive(held.ownerId), held.escrow
+    local account = AccountManager:accountOf(leader)
+    local taken = AccountManager:balanceOf(leader) - (before + 1000)
+    AccountManager:withdraw(account, taken, "test")
+    row.bounty = row.bounty + 1e6
+    for _ = 1, 20 do SecurityProjectSystem:openWanted(MarketplaceSystem:now()) end
+    row.bounty = row.bounty - 1e6
+    local left = AccountManager:balanceOf(leader)
+    self:check(held.escrow > before and left >= held.escrow, "a bounty never holds more than its realm keeps (%d, %d left)",
+        held.escrow, left)
+    AccountManager:deposit(account, taken, "test")
+end
 
 function BountyHuntersTest:check(ok, what, ...)
     if ok then
@@ -221,6 +246,8 @@ function BountyHuntersTest:onPreSim(data)
         self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():setPos(near(at, 2500, 500))
         self:sturdy()
         AccountManager:deposit(AccountManager:accountOf(PlayerManager:getPlayer()), 500000, "income")
+        -- The realm can pay for every bounty here.
+        AccountManager:deposit(AccountManager:accountOf(entry.leader), 500000, "income")
         -- The pirate, a hauler of the realm's it preys on, and a patrol of the realm's.
         self.pirate = SpawnerSystem:spawnAgent({ kind = "Fighter", economy = false, position = near(at, 2000, -500) })
         local prey = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = entry.leader, economy = false, position = near(at, 2000) })
@@ -239,7 +266,21 @@ function BountyHuntersTest:onPreSim(data)
             row and LawLedger.status(row, self.law) or "no row", row and math.floor(row.bounty) or 0)
         self:check(bounty.target.entity == self.pirate.id and bounty.escrow > 0 and bounty.failIf == nil,
             "a bounty is on the ship it flies, funded by the realm, with no time limit (%d)", bounty.escrow)
-        self.bountyProject, self.escrow = project, bounty.escrow
+        self.bountyProject, self.firstEscrow = project, bounty.escrow
+        -- Another ship offends in the pirate's name.
+        LawSystem:commit({ owner = self.pirateKey, lasting = false, realm = self.realm, realmId = self.entry.entity.id,
+            crime = "murder", at = MarketplaceSystem:now(), system = self.galaxySystem, hull = "test", ship = self.patrol.id })
+        self:go("pirate again")
+    elseif step == "pirate again" then
+        local bounty = ProjectManager:dataOf(self.bountyProject)
+        if bounty.escrow <= self.firstEscrow and self:elapsed() < TOP_UP_S then return end
+        local row = LawSystem:rowOf(self.pirateKey, self.realm)
+        self:check(bounty.escrow > self.firstEscrow and bounty.escrow >= math.floor(row.bounty),
+            "a second murder raises what the bounty holds (%d -> %d of %d)", self.firstEscrow, bounty.escrow,
+            math.floor(row.bounty))
+        self:check(bounty:isOpen() and bounty.target.entity == self.pirate.id and bounty.contract.entity == self.pirate.id,
+            "and a second ship's offence leaves it on the first")
+        self.escrow = bounty.escrow
         self.before = PlayerManager:credits()
         DamageEvents:report(self.pirate.id, self.playerShip, 30)
         DamageEvents:report(self.pirate.id, self.patrol, 10)
@@ -267,20 +308,35 @@ function BountyHuntersTest:onPreSim(data)
         self:go("first kill")
     elseif step == "first kill" then
         if self:elapsed() < self.law.reportDelayS + 1 then return end
+        local project, bounty = bountyOn("player")
+        if not (project and bounty.contract) and self:elapsed() < self.law.reportDelayS + TOP_UP_S then return end
         local row = LawSystem:rowOf("player", self.realm)
         self.firstBounty = row and row.bounty or 0
         self:check(self.firstBounty > 0, "the first kill brings a bounty (%d)", math.floor(self.firstBounty))
+        self.firstEscrow = bounty and bounty.escrow or 0
+        local offered = false
+        for _, open in ipairs(PlayerContracts:open()) do offered = offered or open.project == project end
+        self:check(project ~= nil and bounty.contract ~= nil and not offered,
+            "it is on the job board (%d), and not offered to the player", self.firstEscrow)
         for i = 2, #self.victims do kill(self.victims[i], self.playerShip) end
         self:go("hunted")
     elseif step == "hunted" then
         local row = LawSystem:rowOf("player", self.realm)
         if not (row and LawLedger.status(row, self.law) == "hunted" and self:hunt() and bountyOn("player")) then return end
+        local _, held = bountyOn("player")
+        if (held.escrow < math.floor(row.bounty) or not held.contract or held.contract.payout ~= held.escrow)
+            and self:elapsed() < self.law.reportDelayS + TOP_UP_S then return end
+        self:check(held.escrow > self.firstEscrow and held.escrow >= math.floor(row.bounty)
+            and held.contract ~= nil and held.contract.payout == held.escrow,
+            "the bounty holds and offers what the player is worth now (%d -> %d of %d)", self.firstEscrow, held.escrow,
+            math.floor(row.bounty))
         self:check(row.bounty > self.firstBounty and row.bounty >= self.law.huntedBounty,
             "the kills raise the bounty past %d (%d -> %d)", self.law.huntedBounty, math.floor(self.firstBounty),
             math.floor(row.bounty))
         local _, bounty = bountyOn("player")
         self:check(bounty ~= nil and bounty.target.entity == self.playerShip.id,
             "a bounty is on the player's own ship (%s)", bounty and bounty.escrow or "none")
+        self:checkPoorRealm(row, held)
         self:go("travel")
     elseif step == "travel" then
         local hunt = self:hunt()
@@ -428,14 +484,39 @@ function BountyHuntersTest:onPreSim(data)
         if hunt.state ~= "here" then return end
         local wing = self:wing()
         if #wing == 0 then return end
-        wing[1]:get(CoreComponents.Health):setCurrentHealth(0)
+        -- The player's own kill, before the wing's other ship: a murder the realm sees.
+        local witnessed = LawLedger.witnessed
+        LawLedger.witnessed = function(watch, offence, witnesses, dueAt)
+            if offence.owner == "player" and offence.crime == "murder" then self.seen = (self.seen or 0) + 1 end
+            return witnessed(watch, offence, witnesses, dueAt)
+        end
+        -- Seen wherever it is: some realms' laws reach only as far as their own stations.
+        self.law.enforces = "realm"
+        kill(wing[1], self.playerShip)
         self:go("given up")
     elseif step == "given up" then
         if self:hunt() then return end
+        if not self.givenUpAt then
+            self.givenUpAt = MarketplaceSystem:now()
+            local row = LawSystem:rowOf("player", self.realm)
+            self:check(row == nil or row.bounty == 0,
+                "losing hunters worth more than the bounty, the realm gives it up (%d -> %d)",
+                math.floor(self.secondBounty or 0), row and math.floor(row.bounty) or 0)
+            self:check((self.told["HUNT GIVEN UP"] or 0) > 0, "and the player is told")
+            self:check((self.seen or 0) > 0, "the kill that ended it was seen (%d)", self.seen or 0)
+        end
+        if MarketplaceSystem:now() - self.givenUpAt < self.law.reportDelayS + 2 then return end
         local row = LawSystem:rowOf("player", self.realm)
-        self:check(row == nil or row.bounty == 0, "losing hunters worth more than the bounty, the realm gives it up (%d -> %d)",
-            math.floor(self.secondBounty or 0), row and math.floor(row.bounty) or 0)
-        self:check((self.told["HUNT GIVEN UP"] or 0) > 0, "and the player is told")
+        self:check(row == nil or row.bounty == 0, "and is forgiven with the rest (%d)", row and math.floor(row.bounty) or 0)
+        -- A hunt whose wing here has no ship left when the player jumps.
+        local books, key = HunterSystem:booksOf(self.realm), self:huntKey()
+        local hunt = { realm = self.realm, owner = "player", wave = 1, against = 1e9, losses = 0, state = "here",
+            at = self.galaxySystem }
+        books[key] = hunt
+        HunterSystem:leave(self.galaxySystem, self.from)
+        self:check(hunt.state == "muster" and hunt.nextAt >= MarketplaceSystem:now() + HunterSystem.waveIntervalS - 1,
+            "a wing lost just before the player jumps musters the next wave later (%s)", hunt.state)
+        books[key] = nil
         return self:finish()
     end
 end

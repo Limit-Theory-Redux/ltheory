@@ -60,10 +60,13 @@ layout(std140) uniform MaterialParams {
   float ringAlbedo;     // its particles' single-scattering albedo (RingOptics)
   int enableDebug;
   int debugMode;
+  vec4 ringDivision;    // where its division and gaps lie (include/planet_ring)
+  vec4 ringGaps[10];
 };
 
 in vec3 objPos;
 
+#define RING_LAYOUT
 #include planet_ring
 
 // Clumps along the orbit in [0, 1]: rows of cells (M across the ring), each row
@@ -239,6 +242,8 @@ void main() {
     float distObj = viewDist / max(drawScale.x, 1e-6);
     float volNear = 40.0 * thickness;
     float volW = thickness > 0.0 ? 1.0 - smoothstep(0.5 * volNear, volNear, distObj) : 0.0;
+    // Through a ring this thin no part of it shades another: a volume adds up to the flat layer.
+    volW *= smoothstep(0.02, 0.1, depthScale);
     if (volW > 0.0) {
         vec3 e = objPos + V * distObj;     // the eye, in object space
         vec3 D = -V;
@@ -289,9 +294,6 @@ void main() {
     // The same fog as the planet behind (the composite fogs opaque things)
     color = applyFog(color, pos);
 
-    // The ring is a surface like any body: its depth in the same (logarithmic) encoding, or it
-    // cuts into the bodies it passes in front of or behind.
-    FRAGMENT_CORRECT_DEPTH;
     setAlbedo(color);
     setAlpha(clamp(alpha, 0.0, 1.0));
     setNormal(normalize(normal));

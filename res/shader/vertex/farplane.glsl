@@ -19,7 +19,5 @@ void main() {
   vec4 v = vec4(farPlane * vertPos, 0.0);
   pos = v.xyz;
   v = mView * v;
-  gl_Position = mProj * v;
-  gl_Position.z = gl_Position.w;
-  // VS_END
+  gl_Position = sceneBackdrop(mProj * v);
 }

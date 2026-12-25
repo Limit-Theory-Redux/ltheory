@@ -12,10 +12,11 @@
 --   LTHEORY_MUTE=1 ./bin/ltr Testbeds/Discovery
 --
 --   LTHEORY_DISCOVERY_SHOTS=<dir>  a scripted run instead: the flight view and the map at the start;
---                                  a scan, the flight view and the map after it; a survey up close;
+--                                  a scan, the flight view and the map after it, and the flight view
+--                                  once that is no news; a survey up close;
 --                                  docked at the nearest known
 --                                  station, the Cartographic Agency screen; then it quits. The files are
---                                  flight.png, map.png, scan.png, map-scan.png, survey.png and
+--                                  flight.png, map.png, scan.png, map-scan.png, quiet.png, survey.png and
 --                                  agency.png. The galaxy's unknown stars: Map/MapCaptureTest with
 --                                  LTHEORY_MAP_KNOWLEDGE=home.
 --
@@ -49,8 +50,8 @@ local SHOTS = os.getenv('LTHEORY_DISCOVERY_SHOTS')
 local SCRIPT = {
     { 60, "shot", "flight" }, { 70, "map" }, { 130, "shot", "map" }, { 140, "unmap" },
     { 150, "scan" }, { 420, "shot", "scan" }, { 430, "map" }, { 490, "shot", "map-scan" },
-    { 500, "unmap" }, { 640, "jump" },
-    { 900, "shot", "survey" }, { 910, "dock" },
+    { 500, "unmap" }, { 890, "shot", "quiet" }, { 900, "jump" },
+    { 1160, "shot", "survey" }, { 1170, "dock" },
 }
 
 local function bodyOf(entity)

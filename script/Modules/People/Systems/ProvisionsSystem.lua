@@ -68,7 +68,8 @@ function ProvisionsSystem:update(dt)
     self.profiler:start()
     for post, crew in Registry:view(People.Crew) do
         local size = crew:getSize()
-        if size > 0 then
+        -- Those who live at a station eat there.
+        if size > 0 and not post:get(Docking.DockingPorts) then
             local provisions = post:get(People.Provisions)
             if not provisions then provisions = post:add(People.Provisions(self:capacityFor(size))) end
             local capacity = self:capacityFor(size)

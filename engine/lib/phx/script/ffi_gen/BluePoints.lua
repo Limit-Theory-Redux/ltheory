@@ -32,7 +32,7 @@ function Loader.defineType()
         BluePoints = {
             Sample         = function(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, cutoff, seed)
                 local _instance = libphx.BluePoints_Sample(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, cutoff, seed)
-                return Core.ManagedObject(_instance, libphx.BluePoints_Free)
+                return (Core.ManagedObject(_instance, libphx.BluePoints_Free))
             end,
         }
 

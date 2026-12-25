@@ -69,9 +69,15 @@ leaves stopping it to the engine at shutdown:
   `script/Modules/Economy/Systems/EconomyAgentSystem.lua:314-320`). With `LTHEORY_THINK_INLINE` set
   it plans on the main thread instead, spread over frames (`:92`).
 - Hull generation: `HullJobs` runs hull generators on two `HullWorker` instances
-  (`script/Shared/Generation/Hulls/`); `GateManager` makes its gate hulls this way. The worker
-  writes the mesh's bytes to a file that the main thread reads back. A task that fails is made on
-  the main thread, and so is every task once one has gone 20 s without an answer.
+  (`script/Shared/Generation/Hulls/`): the gates' (`GateManager`), and those of every ship and
+  station (`ShipGenerator`, `StationGenerator`, `HullJobs.generate`). In a `FrameScheduler` task the
+  frames go on meanwhile; outside one the main thread waits, and keeps the tables a hull is made of
+  out of its own heap.
+  The pieces a hull breaks into are cut there too (`HullJobs.cut`, `DebrisFieldSystem`), and an
+  asteroid base's fittings are built there on its rock's mesh (`HullJobs.fit`). `HullTransfer` carries what comes back: plain values as they are, vectors as their numbers, each mesh as its bytes
+  in a file that the main thread reads back. A generator says that a worker can make its hulls with
+  `onWorker`. A task that fails is made on the main thread, and so is every task once the workers have
+  answered nothing for 20 s.
 - System planner: `PlanClient` (`script/Shared/Helpers/PlanClient.lua`) runs the planner kernel for
   `PlanFlight` on one `SystemPlannerWorker.lua` instance.
 - Navigation estimates: `NavEstimateClient` (`script/Shared/Helpers/NavEstimateClient.lua`) runs

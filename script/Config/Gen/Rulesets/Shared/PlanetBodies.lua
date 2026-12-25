@@ -39,6 +39,8 @@
 -- - `rocks` and `rocksRough` (the share of its ground under loose rocks on open plains and on its roughest ground,
 --   scree and blocky country; `TerrainRocks`): Mars's plains 0.03 to 0.07, its rockiest landing site and
 --   craters' rims 0.2 to 0.35;
+-- - `beds` (0..1): how far its bare rock shows its beds (sediment's, or lava flows'), and `pebbles` (0..1): the share
+--   of its bare plains pebbles pave (a desert's pavement 0.65 to 0.95): include/ground_marks;
 -- - `rainy`, `dusty` and `misty` (how often it rains or snows, dust storms blow in its dry lands and mist lies on
 --   its wet, cool ones, against the usual, 1): its weather (include/planet_weather). Rain needs seas and clouds.
 -- Design: doc/script/planets.md
@@ -89,6 +91,7 @@ return {
             }),
             lava = NO, lavaHeat = NO,
             rocks = fixed(0.07), rocksRough = fixed(0.3),
+            beds = fixed(0.5), pebbles = fixed(0.3),
             rainy = fixed(1), dusty = fixed(0.5), misty = fixed(1),
             clouds = range(0.1, 0.5), cloudColor = WHITE_CLOUDS,
             air = range(0.4, 1.0), sky = EARTH_SKY, haze = range(0.1, 0.4),
@@ -119,13 +122,14 @@ return {
             ocean = range(0.55, 0.75), oceanColor = DEEP_WATER,
             ice = range(0.1, 0.3), lava = NO, lavaHeat = NO,
             rocks = fixed(0.02), rocksRough = fixed(0.2),
+            beds = fixed(0.7), pebbles = fixed(0.2),
             rainy = fixed(1), dusty = fixed(1), misty = fixed(1),
             clouds = range(0.35, 0.6), cloudColor = WHITE_CLOUDS,
             air = range(0.8, 1.1), sky = EARTH_SKY, haze = range(0.15, 0.3),
             relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO, plants = fixed(1),
             lowlands = fixed(1),
             rain = range(0.6, 1.0), evaporation = range(0.6, 1.2), erodibility = fixed(1),
-            plantColor = fixed({ 0.1, 0.17, 0.05 }),
+            plantColor = fixed({ 0.095, 0.135, 0.045 }),
         },
     },
     [T.Ocean] = {
@@ -150,13 +154,14 @@ return {
             ice = byTemperature(range(0.05, 0.2), { { max = 260, from = 0.3, to = 0.5 } }),
             lava = NO, lavaHeat = NO,
             rocks = fixed(0.02), rocksRough = fixed(0.25),
+            beds = fixed(0.4), pebbles = fixed(0.15),
             rainy = fixed(1), dusty = fixed(0.3), misty = fixed(1),
             clouds = range(0.45, 0.7), cloudColor = WHITE_CLOUDS,
             air = range(0.9, 1.2), sky = EARTH_SKY, haze = range(0.2, 0.35),
             relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO, plants = fixed(1),
             lowlands = fixed(1),
             rain = range(0.8, 1.2), evaporation = range(0.5, 1.0), erodibility = fixed(1),
-            plantColor = fixed({ 0.1, 0.17, 0.06 }),
+            plantColor = fixed({ 0.095, 0.135, 0.052 }),
         },
     },
     [T.Desert] = {
@@ -176,9 +181,11 @@ return {
             ice = byTemperature(range(0, 0.05), { { max = 240, from = 0.1, to = 0.25 } }),
             lava = NO, lavaHeat = NO,
             rocks = fixed(0.03), rocksRough = fixed(0.2),
+            beds = fixed(1), pebbles = fixed(0.8),
             rainy = fixed(1), dusty = fixed(1), misty = fixed(0),
             clouds = range(0, 0.1), cloudColor = fixed({ 0.85, 0.78, 0.68 }),
-            air = range(0.15, 0.5), sky = fixed({ 0.6, 0.55, 0.5 }), haze = range(0.5, 0.9),
+            -- Its dust, as yellow-brown as Mars's, which takes in most of the blue it meets.
+            air = range(0.15, 0.5), sky = fixed({ 0.6, 0.46, 0.32 }), haze = range(0.5, 0.9),
             airMass = fixed(44), -- carbon dioxide
             relief = range(0.8, 1.3), craters = range(0, 0.3), bands = NO, storms = NO,
             lowlands = fixed(0.4),
@@ -202,6 +209,7 @@ return {
             },
             ocean = NO, oceanColor = DEEP_WATER, ice = range(0, 0.1), lava = NO, lavaHeat = NO,
             rocks = fixed(0.03), rocksRough = fixed(0.35),
+            beds = fixed(0.15), pebbles = fixed(0.12),
             clouds = NO, cloudColor = WHITE_CLOUDS, air = NO, sky = EARTH_SKY, haze = NO,
             relief = range(1.0, 1.5), craters = range(0.6, 1.0), bands = NO, storms = NO,
         },
@@ -213,12 +221,16 @@ return {
         look = {
             style = fixed(0),
             palette = palettes {
-                -- fresh basalt crust, dark grey-brown
-                { low = { 0.02, 0.019, 0.016 }, high = { 0.043, 0.041, 0.035 }, peak = { 0.08, 0.076, 0.066 } },
+                -- (peak: its heights, and the ash and salts its vents breathe out)
+                -- fresh basalt crust, dark grey-brown, its ash grey
+                { low = { 0.02, 0.019, 0.016 }, high = { 0.043, 0.041, 0.035 }, peak = { 0.1, 0.092, 0.078 } },
                 -- older crust stained by sulphur
-                { low = { 0.03, 0.028, 0.024 }, high = { 0.06, 0.055, 0.045 }, peak = { 0.11, 0.1, 0.075 } },
+                { low = { 0.03, 0.028, 0.024 }, high = { 0.06, 0.055, 0.045 }, peak = { 0.19, 0.16, 0.085 } },
+                -- crust rusted by hot steam
+                { low = { 0.026, 0.02, 0.016 }, high = { 0.066, 0.043, 0.031 }, peak = { 0.15, 0.09, 0.055 } },
             },
-            ocean = NO, oceanColor = DEEP_WATER, ice = NO,
+            -- Seas of lava on its low ground.
+            ocean = range(0.04, 0.22), oceanColor = DEEP_WATER, ice = NO,
             lava = range(0.25, 0.6),
             -- Hotter than real basalt lava (about 1400 K), so its glow reads yellow-white at its middle.
             lavaHeat = range(1900, 2500),
@@ -227,6 +239,7 @@ return {
             -- Ash clouds; thin air under a sulphur-yellow haze (its scattering red and yellow, little blue),
             -- the dark crust seen through it.
             rocks = fixed(0.1), rocksRough = fixed(0.4),
+            beds = fixed(0.7), pebbles = fixed(0.55),
             rainy = fixed(0), dusty = fixed(0.5), misty = fixed(0),
             clouds = range(0, 0.15), cloudColor = fixed({ 0.1, 0.09, 0.08 }),
             air = range(0.1, 0.35), sky = fixed({ 1.0, 0.5, 0.15 }), haze = range(0.5, 0.8),
@@ -268,6 +281,7 @@ return {
             ocean = NO, oceanColor = DEEP_WATER, ice = NO, cracks = range(0.3, 0.9),
             lava = NO, lavaHeat = NO,
             rocks = fixed(0.02), rocksRough = fixed(0.2),
+            beds = fixed(0.4), pebbles = fixed(0.06),
             rainy = fixed(1), dusty = fixed(0), misty = fixed(1),
             clouds = range(0, 0.1), cloudColor = WHITE_CLOUDS,
             air = range(0, 0.4), sky = fixed({ 0.8, 0.9, 1.0 }), haze = range(0.1, 0.3),

@@ -37,7 +37,7 @@ function Loader.defineType()
         Trigger = {
             CreateBox        = function(halfExtents)
                 local _instance = libphx.Trigger_CreateBox(halfExtents)
-                return Core.ManagedObject(_instance, libphx.Trigger_Free)
+                return (Core.ManagedObject(_instance, libphx.Trigger_Free))
             end,
         }
 

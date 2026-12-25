@@ -77,7 +77,7 @@ end
 ---here (inside a task the frames go on meanwhile); only its occlusion is baked here, on the GPU.
 ---@param seed integer
 ---@param generation table {id, params, material, features}
----@return Mesh mesh, table result {mouth, slots, generator}
+---@return Mesh mesh, table result {mouth, slots, generator, lods, lodPx, collision}
 function GateManager:hullOf(seed, generation)
     local key = keyOf(seed, generation)
     local mesh = self.meshes[key]
@@ -89,10 +89,17 @@ function GateManager:hullOf(seed, generation)
     mesh = result.mesh
     Log.Debug("GateManager: %s hull of %d vertices, waited %.0f ms", generation.id, mesh:getVertexCount(),
         clock:getElapsed() * 1000)
-    GenUtil.ComputeAO(mesh, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
+    local reach = (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius()
+    GenUtil.ComputeAO(mesh, reach)
     FrameScheduler:checkpoint()
     local albedo = result.generator and result.generator.albedo
     if albedo and albedo ~= 1 then HullMaterials.scaleAlbedo(mesh, albedo) end
+    -- Its far level as light on the whole as the hull it stands in for (`StationGenerator`).
+    for _, lod in ipairs(result.lods or {}) do
+        GenUtil.ComputeAO(lod, reach)
+        HullMaterials.scaleAlbedo(lod, HullMaterials.meanShade(mesh) / math.max(HullMaterials.meanShade(lod), 1e-3))
+        FrameScheduler:checkpoint()
+    end
     -- The record must not refer to its key: LuaJIT would then never free the mesh.
     result.mesh = nil
     self.meshes[key], self.results[mesh] = mesh, result
@@ -130,10 +137,11 @@ function GateManager:build(gate, model, position, inward)
             { right = mouth.x / meshScale, up = mouth.y / meshScale, forward = -mouth.z / meshScale,
                 radius = mouth.radius / meshScale, ring = (mouth.ring or mouth.radius) / meshScale },
             slots))
+    if result.lods then entity:get(Rendering.Render):setLods(result.lods, result.lodPx) end
     FrameScheduler:checkpoint()
-    -- Its own triangles: a gate never moves, and a convex decomposition of its ring can close the
-    -- mouth a ship flies through.
-    local rb = RigidBody.CreateTrimeshFromMesh(mesh)
+    -- Its own triangles (its shape's, without its surfaces' detail): a gate never moves, and a convex decomposition of
+    -- its ring can close the mouth a ship flies through.
+    local rb = RigidBody.CreateTrimeshFromMesh(result.collision or mesh)
     rb:setKinematic(true)
     -- Avoidance flies ships through its mouth, not round it.
     rb:setCollisionGroup(NearbyBodies.GATE_GROUP)
@@ -144,7 +152,7 @@ function GateManager:build(gate, model, position, inward)
     rb:setScale(ScaleConfig:toGameUnits(mouthM, "starSystem") * meshScale / mouth.radius)
     entity:get(Physics.RigidBody):setRigidBody(rb)
     self:light(entity, gate.state)
-    require("Modules.Travel.Systems.GateGuideSystem"):add(entity, gate.state)
+    require("Modules.Travel.Systems.GateGuideSystem"):add(entity, gate.state, generation.params.form)
     return entity
 end
 
@@ -227,7 +235,7 @@ function GateManager:materialize(game, systemId, model)
         if gate.state ~= "none" then
             local position, inward = game:systemEdgeToward(gate.toward)
             local entity = self:build(gate, model, position, inward)
-            game:addSceneEntity(entity, { label = gate.name, addBody = true })
+            game:addSceneEntity(entity, { occludes = true, addBody = true })
             built[gate.toward] = entity
             FrameScheduler:checkpoint()
         end

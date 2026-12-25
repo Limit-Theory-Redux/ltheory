@@ -136,7 +136,10 @@ return function(MapView)
         if pilot and self:pilotPoint() then
             items[#items + 1] = { "Autopilot to it", function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
         end
-        if pilot and entity then
+        if pilot and self:pilotPlace() then
+            items[#items + 1] = { self:pilotAction() == "cancel" and "Cancel autopilot" or "Autopilot to it",
+                function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
+        elseif pilot and entity then
             local isShip = entity.id == (self.playerShip and self.playerShip.id)
             if isShip then
                 local state, canToggle = pilot.drive()
@@ -192,6 +195,8 @@ return function(MapView)
             local target = PlayerFleet:targetFor("attack")
             if target then
                 items[#items + 1] = { "Attack your target" .. suffix, function() PlayerFleet:command(ordered, "attack") end }
+                items[#items + 1] = { "Assault it and its defenders" .. suffix,
+                    function() PlayerFleet:command(ordered, "assault") end }
             end
             items[#items + 1] = { "Guard" .. suffix, function() PlayerFleet:command(ordered, "guard") end }
             items[#items + 1] = { "Dock" .. suffix, function() PlayerFleet:command(ordered, "dock") end }
@@ -263,11 +268,11 @@ return function(MapView)
 
     ---Ends a box drag: the ships in it are picked (with Shift, added to those picked); a box too small
     ---to count is the click it started as.
-    ---@param box { x: number, y: number, x2: number, y2: number, add: boolean }
+    ---@param box { x: number, y: number, x2: number, y2: number, add: boolean, click: boolean|nil } `click`: the click selected a body
     function MapView:endBox(box)
         local moved = math.abs(box.x2 - box.x) + math.abs(box.y2 - box.y)
         if moved < BOX_MIN_PX * MapStyle.scale then
-            if not box.add then PlayerFleet:select({}) end
+            if not box.add and not box.click then PlayerFleet:select({}) end
             return
         end
         local ships = self:shipsInBox(box.x, box.y, box.x2, box.y2)
@@ -425,8 +430,10 @@ return function(MapView)
             local menu = self.menu
             -- A click closes the menu: on one of its rows (or another control) it also does that.
             self.menu = nil
-            if command and not button and not menu and not self.hovered then
-                self.box = { x = px, y = py, x2 = px, y2 = py, add = shift }
+            -- A body that fills the view is no empty space, but a box may start on it.
+            local surface = self.hovered and self.hovered.surface
+            if command and not button and not menu and (not self.hovered or surface) then
+                self.box = { x = px, y = py, x2 = px, y2 = py, add = shift, click = surface }
             end
             if button then
                 button.action()

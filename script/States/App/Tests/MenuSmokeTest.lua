@@ -8,15 +8,16 @@ dialogs, and the HUD editor with an element picked, dragged and sized; its
 Elements page with the example mod (res/mods) and the disclaimer, and
 the editor's Add and Replace lists and a mod's element with its options,
 kept), then a new game with its HUD, the pause menu (also from the map), each
-tab of the game menu (with a drop and a vent from the hold), the Controls and
-Settings screens and the game over screen (the player's ship at no health). It
-catches a screen that throws while it is built or drawn, like a setting that no
-longer exists.
+tab of the game menu (with a drop and a vent from the hold), the Settings
+screen's Controls tab and the game over screen (the player's ship at no
+health). It catches a screen that throws while it is built or drawn, like a
+setting that no longer exists.
 
 Then every scenario in New Game's Scenario list (Config/Scenarios) is started
 from the main menu and regenerated once (B), so a scenario that throws while
 it is built, run, drawn or rebuilt fails the test too. The first one starts
-from the game over screen, through the main menu as its button does.
+from the game over screen, through the main menu as its button does. A scenario
+with keys of its own opens Settings > Controls, which must end with them.
 
 Run it from the repository root after a build:
 
@@ -131,6 +132,14 @@ screen('Main menu > Loadgame (deleted)', function()
     end
 end)
 
+---The index of the Settings tab named `name`.
+local function settingsTab(name)
+    for tab = 1, SettingsView:getCategoryCount() do
+        if SettingsView:getCategoryName(tab) == name then return tab end
+    end
+    error('Settings has no ' .. name .. ' tab')
+end
+
 for tab = 1, SettingsView:getCategoryCount() do
     screen('Main menu > Settings > ' .. SettingsView:getCategoryName(tab), function()
         SettingsView:setCategory(tab)
@@ -212,9 +221,8 @@ end
 
 screen('Game > HUD', function() Game:startGame(GAME_SEED, nil, { newGame = true }) end)
 screen('Game > Pause menu', function() Game:openPauseMenu() end)
-screen('Game > Controls', function() Game:openControls() end)
-screen('Game > Settings', function()
-    Game:closeControls()
+screen('Game > Settings > Controls', function()
+    SettingsView:setCategory(settingsTab('Controls'))
     Game:openSettings()
 end)
 screen('Game > Settings > Back', function() Game:closeSettings() end)
@@ -278,6 +286,18 @@ for _, scenario in ipairs(Scenarios) do
     screen('Scenario > ' .. scenario.name .. ' > Main menu', function() Game:returnToMainMenu() end)
     screen('Scenario > ' .. scenario.name, function() Game:startGame(GAME_SEED, scenario, { newGame = true }) end)
     screen('Scenario > ' .. scenario.name .. ' > Regenerate', function() Game:regenerateScenario() end, 12)
+    if scenario.controls then
+        screen('Scenario > ' .. scenario.name .. ' > Settings > Controls', function()
+            Game:openPauseMenu()
+            SettingsView:setCategory(settingsTab('Controls'))
+            Game:openSettings()
+            local groups = SettingsView:getKeyGroups()
+            local last = groups[#groups]
+            assert(last and last.title == scenario.name and #last.rows == #scenario.controls,
+                "Settings > Controls ends with the scenario's keys")
+        end)
+        screen('Scenario > ' .. scenario.name .. ' > Settings > Back', function() Game:closePauseMenu() end)
+    end
 end
 
 local current = 0

@@ -95,7 +95,7 @@ jobs:
         shell: bash
         run: |
           export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
-          ./build.sh --run-tests
+          ./build.sh --run-tests --licenses
       - name: Upload development binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -140,7 +140,7 @@ jobs:
       - name: Build
         run: |
           export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
-          ./build.sh --run-tests --bundle
+          ./build.sh --run-tests --licenses --bundle
       - name: Upload development binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -180,7 +180,7 @@ jobs:
       - name: Build
         run: |
           export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
-          ./build.sh --run-tests
+          ./build.sh --run-tests --licenses
       - name: Check the generated Lua bindings are committed
         run: |
           changes=$(git status --porcelain --untracked-files=all -- engine/lib/phx/script/ffi_gen engine/lib/phx/script/meta)

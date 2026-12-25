@@ -1,7 +1,8 @@
 -- The weather of a terrain world (include/planet_weather), read back over its whole globe (gen/planet_weather_probe)
 -- from the one function its ground, its sky and its drops take it from:
 -- - rain falls only from cloud, over a part of the world at a time, and as much of it as its climate has in a year;
--- - it falls as snow where it is freezing and nowhere warm;
+-- - it falls as snow where it is freezing and nowhere warm, half of it at 1 C;
+-- - snow lies where it is cold and wet and nowhere warm, new snow under a snowstorm and where one has passed;
 -- - a world without seas has no rain, one without dust in its rules no storms, a dry one with it some;
 -- - mist thins as the star climbs;
 -- - thick clouds shade the ground under them, and a world without clouds has neither shade nor rain;
@@ -29,6 +30,8 @@ local SURFACE_RES = 256
 -- The hours of a year, for a year's rain at a rate an hour.
 local YEAR = 8766
 local DAY = 86400
+-- The most a place's rain may change in a second (mm an hour): a small part of a downpour's 10, too little to see.
+local RAIN_STEP = 0.2
 -- A clock that has run for some years.
 local LATE = 1234.5 * DAY
 
@@ -107,6 +110,17 @@ local function weather(material, time, mu)
     return places
 end
 
+---The snow lying on `material`'s world at `time`: a list of places.
+local function snow(material, time)
+    PlanetMaterials.weatherTime(material, time)
+    local places, bytes = {}, probe(material, 5, 0.6)
+    for k = 1, WIDTH * HEIGHT do
+        places[k] = { depth = bytes:readF32(), dense = bytes:readF32(), fresh = bytes:readF32(),
+            cover = bytes:readF32() }
+    end
+    return places
+end
+
 ---The mean over `places` of `value`.
 local function mean(places, value)
     local sum = 0
@@ -137,6 +151,40 @@ local function roundness(places)
     return along / across
 end
 
+---Checks the snow on `wet`'s world against its weather, now and a second later.
+function PlanetWeatherTest:snowLies(wet)
+    local at, lies, later = weather(wet, 0, 0.6), snow(wet, 0), snow(wet, 1)
+    local cold, coldBare, warmWhite, falling, bare, passed, wrong, step = 0, 0, 0, 0, 0, 0, 0, 0
+    local mixed, mixedShare = 0, 0
+    for k, w in ipairs(at) do
+        local s = lies[k]
+        if not (s.depth >= 0 and s.depth <= 6 and s.dense >= 100 and s.dense <= 320 and s.cover >= 0 and s.cover <= 1)
+        then wrong = wrong + 1 end
+        if w.temperature < 263 and w.yearly > 200 then
+            cold = cold + 1
+            if s.cover < 0.9 then coldBare = coldBare + 1 end
+        end
+        if w.temperature > 283 and s.cover > 0.01 then warmWhite = warmWhite + 1 end
+        if w.snow > 0.99 and w.rain > 0.5 then
+            falling = falling + 1
+            if s.fresh < 0.05 then bare = bare + 1 end
+        end
+        if w.rain == 0 and s.fresh > 0.5 then passed = passed + 1 end
+        if math.abs(w.temperature - 274.15) < 0.3 then
+            mixed, mixedShare = mixed + 1, mixedShare + w.snow
+        end
+        step = math.max(step, math.abs(later[k].cover - s.cover))
+    end
+    self:check(wrong == 0, "snow is as deep and as dense as snow is everywhere (%d places not)", wrong)
+    self:check(cold > 0 and coldBare == 0, "it lies all over cold wet land (%d of %d places bare)", coldBare, cold)
+    self:check(warmWhite == 0, "and nowhere past 10 C (%d places)", warmWhite)
+    self:check(falling > 0 and bare == 0, "new snow lies where it is snowing (%d of %d places bare)", bare, falling)
+    self:check(passed > 0, "and where a snowstorm has passed (%d places)", passed)
+    self:check(step < 0.05, "it covers or bares %.4f more of the ground in a second at most", step)
+    self:check(mixed > 0 and math.abs(mixedShare / mixed - 0.5) < 0.1, "at 1 C %.2f of what falls is snow (%d places)",
+        mixedShare / math.max(mixed, 1), mixed)
+end
+
 function PlanetWeatherTest:run()
     local wet = materialOf(world({}))
     -- Over some weeks, so a storm more or less at one time doesn't count.
@@ -157,6 +205,7 @@ function PlanetWeatherTest:run()
         rain, yearly)
     self:check(dry == 0, "rain falls only from cloud (%.4f of the world without)", dry)
     self:check(cold == 0 and warm == 0, "it is snow where it freezes and nowhere warm (%.4f and %.4f else)", cold, warm)
+    self:snowLies(wet)
     self:check(dusty == 0, "no dust storms without dust in its rules (%.4f)", dusty)
 
     local low, high = weather(wet, 0, 0.05), weather(wet, 0, 0.7)
@@ -172,6 +221,8 @@ function PlanetWeatherTest:run()
     local clearSky = weather(materialOf(world({ clouds = 0 })), 0, 0.7)
     for _, w in ipairs(clearSky) do open = math.min(open, w.lit) end
     self:check(under > 0.5, "thick cloud takes %.2f of the star's light", under)
+    local still = snow(materialOf(world({ clouds = 0 })), 0)
+    self:check(share(still, function(w) return w.fresh > 0 end) == 0, "without clouds no new snow lies")
     self:check(open == 1 and share(clearSky, function(w) return w.rain > 0 or w.cover > 0 end) == 0,
         "a world without clouds has no shade and no rain")
 
@@ -181,13 +232,13 @@ function PlanetWeatherTest:run()
         step = math.max(step, math.abs(second[k].rain - w.rain))
         moved = moved + math.abs(week[k].cover - w.cover) / #high
     end
-    self:check(step < 0.1, "the rain changes by %.4f mm an hour in a second at most", step)
+    self:check(step < RAIN_STEP, "the rain changes by %.4f mm an hour in a second at most", step)
     self:check(moved > 0.05, "a week later the clouds have moved (cover off by %.3f on the mean)", moved)
 
     local late, lateSecond = weather(wet, LATE, 0.7), weather(wet, LATE + 1, 0.7)
     step = 0
     for k, w in ipairs(late) do step = math.max(step, math.abs(lateSecond[k].rain - w.rain)) end
-    self:check(step > 0 and step < 0.1, "and by %.4f after some years", step)
+    self:check(step > 0 and step < RAIN_STEP, "and by %.4f after some years", step)
     local first = roundness(high)
     for _, days in ipairs({ 1, 7, LATE / DAY }) do
         local after = roundness(weather(wet, days * DAY, 0.7))

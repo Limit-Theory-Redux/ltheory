@@ -19,9 +19,10 @@ local THINGS = {
 }
 
 ---What the player knows of an entry: "surveyed", "located" or "detected"; nil for what is not a
----thing to explore (the player's ship, its own assets, gates).
+---thing to explore (the player's ship, its own assets, gates, rocks, wrecks and cargo).
 local function knowledgeOf(entry)
     if entry.kind == "player" or entry.kind == "gate" or entry.own or entry.kind == "ship" then return nil end
+    if entry.kind == "asteroid" or entry.kind == "wreck" or entry.kind == "cargo" then return nil end
     local level = entry.knownLevel or DiscoveryDefs.Level.Mapped
     if level >= DiscoveryDefs.Level.Surveyed then return "surveyed" end
     if level >= DiscoveryDefs.Level.Located then return "located" end

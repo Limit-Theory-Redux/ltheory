@@ -20,7 +20,7 @@
 --     between two of its checkpoints runs past a 60 Hz frame (`SLICE_FAIL_MS`), and each past
 --     `SLICE_WARN_MS` is warned of with where it ran. Engine calls are logged on their own: the rock's
 --     meshing (a volume read back, a surface, its occlusion; single calls of hundreds of milliseconds,
---     #942), its kit's occlusion job's steps (`GenUtil.STEP_SECONDS` each) and its trimeshes (the rays' and
+--     #942), looks at its kit's occlusion job, and its trimeshes (the rays' and
 --     the body's, one call each). Each frame's most and the whole build are logged. Its timings are taken
 --     on whatever machine runs it, often loaded by other work: a stretch of a few milliseconds there can
 --     be far shorter on an idle one.
@@ -43,6 +43,9 @@ local Factions              = require('Modules.Factions.Components')
 local AsteroidFieldSystem   = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AsteroidBaseSystem    = require('Modules.Constructs.Systems.AsteroidBaseSystem')
 local AsteroidBaseGenerator = require('Modules.Constructs.Managers.Generators.AsteroidBaseGenerator')
+local Economy               = require('Modules.Economy.Components')
+local AgentCommands         = require('Modules.Economy.Managers.AgentCommands')
+local PeopleManager         = require('Modules.People.Managers.PeopleManager')
 local DockingSystem         = require('Modules.Docking.Systems.DockingSystem')
 local DiscoverySystem       = require('Modules.Discovery.Systems.DiscoverySystem')
 local DiscoveryThings       = require('Modules.Discovery.Managers.DiscoveryThings')
@@ -514,11 +517,13 @@ end
 function AsteroidBaseSaveTest:measureTraffic()
     local frames = self.stepFrames
     if frames == 30 then
-        -- Haulers ask to dock in the den's cave: its lane, glides and clamps run.
+        -- Ships ask to dock in the den's cave: its lane, glides and clamps run. Each drops its captain's work
+        -- first, as for a player's order: a captain goes on with its work while its ship docks.
         for _, ship in ipairs(self.traffic) do
-            if self.docking < 6 and Registry:hasEntity(ship) and not ship:get(Docking.Docking)
-                and DockingSystem:requestDock(ship, self.den) then
-                self.docking = self.docking + 1
+            if self.docking < 6 and Registry:hasEntity(ship) and not ship:get(Docking.Docking) then
+                local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+                if agent then AgentCommands:stopWork(ship, agent) end
+                if DockingSystem:requestDock(ship, self.den) then self.docking = self.docking + 1 end
             end
         end
         Log.Info("AsteroidBaseSaveTest: %d ships asked to dock at the den", self.docking)
@@ -628,7 +633,7 @@ function AsteroidBaseSaveTest:watchScheduler()
             probe.rockSum = probe.rockSum + ms
             if ms > 1000 / 60 then probe.rockLong = probe.rockLong + 1 end
         elseif to:find("GenUtil", 1, true) then
-            -- A step of an occlusion job (`GenUtil.ComputeAO`), as long as `GenUtil.STEP_SECONDS` allows.
+            -- A look at an occlusion job (`GenUtil.ComputeAO`): its threads bake, the frame only stores.
             probe.ao = math.max(probe.ao, ms)
         elseif fn == "trimeshOf" then
             -- A trimesh (the rays' in `AsteroidBaseGenerator`, the body's in `AsteroidBaseConstruct`): one

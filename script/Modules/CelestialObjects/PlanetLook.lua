@@ -24,15 +24,18 @@ PlanetLook.KEYS = KEYS
 -- Drawn after the palette's nudge, so that they leave the draws before them as they were.
 local WATER_KEYS = { "rain", "evaporation", "erodibility" }
 PlanetLook.WATER_KEYS = WATER_KEYS
--- And after those, for the same reason: its loose rocks and its weather.
-local GROUND_KEYS = { "rocks", "rocksRough", "rainy", "dusty", "misty" }
+-- And after those, for the same reason: its loose rocks, its weather and its ground's marks.
+local GROUND_KEYS = { "rocks", "rocksRough", "rainy", "dusty", "misty", "beds", "pebbles" }
 PlanetLook.GROUND_KEYS = GROUND_KEYS
 
 -- The top of a world's air, in its scale heights (include/scattering2's `kAirHeights`): 1 / 160000 of its density
 -- at the surface.
 local AIR_HEIGHTS = 12
--- The highest an air's top may reach (radii): within its shell's mesh.
+-- The highest an air's top may reach (radii): within its shell's mesh (include/scattering2's `kAirTop`).
 local AIR_TOP = 1.45
+
+-- As thick an air as an Earth-like world's thinnest: clouds stand in it as thick as an Earth's.
+local FULL_CLOUDS_AIR = 0.8
 
 local Styles = { Terrain = 0, Bands = 1, Deck = 2 }
 PlanetLook.Styles = Styles
@@ -131,21 +134,61 @@ function PlanetLook.withoutAir(look)
     return look
 end
 
+---The surface map's face size by the Texture Quality setting.
+---@return integer
+function PlanetLook.mapSize()
+    return Config.game.planetTexRes or 1024
+end
+
+---The arguments and inputs of `gen/planet` for a look.
+local function surfaceShader(look)
+    local drainage, carve = require("Modules.CelestialObjects.PlanetChannelMap").of(look)
+    return {
+        seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
+        storms = look.storms, ocean = look.ocean, cracks = look.cracks,
+        maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
+        lowlands = look.lowlands or 0, earthRadii = look.earthRadii or 1, carve = carve,
+    }, { { drainage:view(), Samplers.Point } }
+end
+
 ---The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and crack
 ---lines (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
 ---once its map is solved (`PlanetChannelMap`).
 ---@param look PlanetLookValues
----@param res integer|nil face size (default `Config.game.planetTexRes`, else 1024)
+---@param res integer|nil face size (default `PlanetLook.mapSize`)
 ---@return TexCube
+---@return number|nil rowSeconds (`GenUtil.ShaderToTexCube`)
 function PlanetLook.bake(look, res)
-    res = res or Config.game.planetTexRes or 1024
-    local drainage, carve = require("Modules.CelestialObjects.PlanetChannelMap").of(look)
-    return GenUtil.ShaderToTexCube(res, TexFormat.RGBA16F, 'gen/planet', {
-        seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
-        storms = look.storms, ocean = look.ocean, cracks = look.cracks,
-        maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
-        lowlands = look.lowlands or 0, carve = carve,
-    }, { { drainage:view(), Samplers.Point } })
+    local args, inputs = surfaceShader(look)
+    return GenUtil.ShaderToTexCube(res or PlanetLook.mapSize(), TexFormat.RGBA16F, 'gen/planet', args, inputs)
+end
+
+---`bake` as a job for its caller to draw over frames (`TexGen.CubeJob`).
+---@param look PlanetLookValues
+---@param res integer face size
+---@return TexGenJob
+---@return table opts for `TexGen.FinishCubeJob`
+function PlanetLook.bakeJob(look, res)
+    local args, inputs = surfaceShader(look)
+    local opts = require("Core.ECS.Mesh.Util.GenUtil").cubeOptions(res, TexFormat.RGBA16F, 'gen/planet', args, inputs)
+    return TexGen.CubeJob(opts), opts
+end
+
+---The share of a world under water: its seas', none of a lava world's, whose seas are molten rock.
+---@param look PlanetLookValues
+---@return number 0..1
+function PlanetLook.water(look)
+    return (look.lava or 0) > 0 and 0 or look.ocean or 0
+end
+
+---How thick a world's clouds are against an Earth's (1), as optical depths. Clouds of water or ice are thin where
+---the air is: it holds little to make them of (Mars's are veils of an optical depth of 0.1 to 0.5). A molten world's
+---are its volcanoes' ash, and a giant's its own deep air's, thick in any air.
+---@param look PlanetLookValues
+---@return number 0..1
+function PlanetLook.cloudDepth(look)
+    if (look.lava or 0) > 0 or (look.style or Styles.Terrain) ~= Styles.Terrain then return 1 end
+    return math.min((look.air or 0) / FULL_CLOUDS_AIR, 1) ^ 2
 end
 
 ---How the planet reflects the star's light, as one colour (its planetshine): its ground by its
@@ -157,11 +200,11 @@ function PlanetLook.albedo(look)
     local maria = Math.Saturate((look.maria or 0) * 0.5)
     ground = ground * (1 - maria) + look.low * maria
     if look.style ~= Styles.Terrain then ground = (look.low + look.high + look.peak) * (1 / 3) end
-    local sea = Math.Saturate(look.ocean)
+    local sea = Math.Saturate(PlanetLook.water(look))
     local c = ground * (1 - sea) + look.oceanColor * sea
     local ice = Math.Saturate(look.ice * 0.6)
     c = c * (1 - ice) + Vec3f(0.8, 0.82, 0.85) * ice
-    local cloud = Math.Saturate(look.clouds * 0.8)
+    local cloud = Math.Saturate(look.clouds * 0.8) * (1 - math.exp(-12 * PlanetLook.cloudDepth(look)))
     return c * (1 - cloud) + look.cloudColor * cloud
 end
 

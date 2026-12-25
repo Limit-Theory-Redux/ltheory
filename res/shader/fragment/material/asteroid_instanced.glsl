@@ -5,7 +5,6 @@
 #include color
 #include math
 
-
 #group 1
 uniform sampler2D texDiffuse;
 
@@ -26,8 +25,6 @@ void main() {
   c *= uv.x;
   c *= c;
   // c *= textureLod(envMap, N, 9.0).xyz;
-
-  FRAGMENT_CORRECT_DEPTH;
 
   setAlbedo(c);
   setAlpha(1.0);

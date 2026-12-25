@@ -45,17 +45,7 @@ float dustPhase(float c, float g) {
 // the haze's strength, as all the dust.
 float dustDepth(int k) { return dustLook[k].x * spaceHaze; }
 
-// `span` widened by where the ray from o along d (in a box's own unit and axes, `unit` world units
-// long) is inside the box of half size h; as it is where the ray misses the box.
-vec2 withBox(vec2 span, vec3 o, vec3 d, vec3 h, float unit) {
-  // An axis the ray runs across: never parallel to a side
-  d = mix(d, vec3(1e-6), lessThan(abs(d), vec3(1e-6)));
-  vec3 a = (-h - o) / d, b = (h - o) / d;
-  vec3 lo = min(a, b), hi = max(a, b);
-  float enter = max(lo.x, max(lo.y, lo.z)), leave = min(hi.x, min(hi.y, hi.z));
-  if (leave <= max(enter, 0.0)) return span;
-  return vec2(min(span.x, enter * unit), max(span.y, leave * unit));
-}
+#include volume
 
 // Camera-relative p in cloud k's box, in the cloud's unit from the box's middle.
 vec3 dustLocal(int k, vec3 p) {

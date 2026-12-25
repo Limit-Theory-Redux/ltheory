@@ -1,5 +1,6 @@
 local Registry            = require("Core.ECS.Registry")
 local ConstructComponents = require("Modules.Constructs.Components")
+local AutoPilotPlaces     = require("Modules.Constructs.Managers.AutoPilotPlaces")
 local ControlOwnerSystem  = require("Modules.Constructs.Systems.ControlOwnerSystem")
 local Nav                 = require("Modules.Navigation")
 local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
@@ -14,6 +15,10 @@ local Status = Enums.NavOrderStatus
 --- cancels the order. Design: doc/script/nav/navigation.md
 ---@class AutoPilotSystem
 local AutoPilotSystem = {}
+
+-- A place with no body to keep an offset from (a drifting wreck) is aimed at again once it has moved this
+-- share of the ship's distance from it, or of the stand-off.
+local PLACE_DRIFT, PLACE_DRIFT_NEAR = 0.02, 0.25
 
 -- Defined below, where the hand-back it uses is.
 local settle
@@ -85,6 +90,65 @@ function AutoPilotSystem:engage(shipEntity, target, frame)
     ap:setEngagement(order, targetEntity)
 end
 
+--- Points the ship's order at a place's stop, giving it an order when it has none.
+---@param shipEntity Entity
+---@param ap AutoPilotComponent
+---@param place AutoPilotPlace
+---@return boolean aimed False when the place is gone
+local function aimAt(shipEntity, ap, place)
+    local point, frame, centre = AutoPilotPlaces.stop(place, shipEntity)
+    if not point then return false end
+    local order = ap:getOrder()
+    -- A route is a Patrol, which has no target to change.
+    if order and not order:get(Nav.Components.MoveToOrder) then
+        Nav.cancel(order)
+        ap:endEngagement()
+        order = nil
+    end
+    if order then
+        Nav.retarget(order, point, frame)
+    else
+        order = Nav.order(shipEntity, Nav.Orders.MoveTo { target = point, frame = frame, priority = Nav.Priority.Urgent })
+        ControlOwnerSystem:setManual(shipEntity, false)
+    end
+    ap:setPlaceEngagement(order, place, centre)
+    return true
+end
+
+--- Engage the autopilot to a place (`AutoPilotPlaces`: a rock of a belt or ring, a wreck): fly to a
+--- point beside it, which goes along with the body the place does. The flight does not depend on
+--- whether the place is an entity: a rock becomes one as the player nears it, under the same point.
+---@param shipEntity Entity The player's ship, with an `AutoPilotComponent`
+---@param place AutoPilotPlace
+---@return boolean engaged False when the place is gone
+function AutoPilotSystem:engagePlace(shipEntity, place)
+    local ap = shipEntity:get(ConstructComponents.AutoPilot)
+    if not ap then return false end
+    settle(shipEntity, ap)
+    if not aimAt(shipEntity, ap, place) then return false end
+    Log.Info("AutoPilot: engaged to %s", place.name)
+    return true
+end
+
+--- Follow the place a ship's autopilot flies to: one that is gone ends the flight, one that drifts on its
+--- own is aimed at again.
+---@param shipEntity Entity
+---@param ap AutoPilotComponent
+local function followPlace(shipEntity, ap)
+    local place, at = ap:getPlace()
+    if not place then return end
+    local now = place.position()
+    if not now then
+        Log.Info("AutoPilot: %s is gone", place.name)
+        require("UI.HmGui.Views.Gameplay.InGame"):noticef("Autopilot off: %s is gone", place.name)
+        AutoPilotSystem:disengage(shipEntity)
+    elseif not place.frame() then
+        local reach = math.max(PLACE_DRIFT * EntityPosition.Get(shipEntity):distance(now),
+            PLACE_DRIFT_NEAR * (place.stopGap or place.radius() * place.stopRadii))
+        if now:distance(at) > reach then aimAt(shipEntity, ap, place) end
+    end
+end
+
 --- Engage the autopilot along a route: through `points` in turn (as a gate's approach, then past its
 --- mouth), the HUD naming `targetEntity`. An order it flew before is cancelled for it.
 ---@param shipEntity Entity The player's ship, with an `AutoPilotComponent`
@@ -128,10 +192,11 @@ function settle(shipEntity, ap)
     end
 end
 
---- Settle the autopilot of every ship, once per frame.
+--- Settle the autopilot of every ship and keep up with the places they fly to, once per frame.
 function AutoPilotSystem:update()
     for shipEntity, ap in Registry:iterEntities(ConstructComponents.AutoPilot) do
         settle(shipEntity, ap)
+        followPlace(shipEntity, ap)
     end
 end
 
@@ -200,13 +265,15 @@ function AutoPilotSystem:getRouteFlown(shipEntity, out)
     return order and Nav.routeFlown(order, out) or nil
 end
 
---- Where the autopilot's target is now: the entity's position, or the point (which moves with its
+--- Where the autopilot's target is now: the place's or the entity's position, or the point (which moves with its
 --- frame entity, if it has one).
 ---@param shipEntity Entity
 ---@return Position|nil position Nil while the autopilot is off, or when the frame entity is gone
 function AutoPilotSystem:getTargetPosition(shipEntity)
     local order, ap = orderOf(shipEntity)
     if not order then return nil end
+    local place = ap:getPlace()
+    if place then return place.position() end
     local targetEntity = ap:getTargetEntity()
     if targetEntity then return EntityPosition.Get(targetEntity) end
     local moveTo = order:get(Nav.Components.MoveToOrder)

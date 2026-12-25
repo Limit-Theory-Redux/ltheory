@@ -21,16 +21,22 @@ layout(std140) uniform RubbleParams {
   vec4 surfA;         // the variant's surface (AsteroidProcMesh.writeSurface)
   vec4 surfB;
   vec4 surfC;
+  vec4 surfD;
+  vec4 surfE;
 };
 uniform sampler2D instanceDataTex;
 
 layout(location = 10) in uint instanceIndex;
 
 out float vertScale;
-out float vertJitter;
-out vec4 vSurfA;
+flat out float vertJitter;
+// From here to the eye, in the axes of the mesh (any length)
+out vec3 vertView;
+flat out vec4 vSurfA;
 out vec4 vSurfB;
 out vec4 vSurfC;
+out vec4 vSurfD;
+out vec4 vSurfE;
 
 void main() {
   VS_BEGIN
@@ -59,15 +65,21 @@ void main() {
   vSurfA = surfA;
   vSurfB = surfB;
   vSurfC = surfC;
+  vSurfD = surfD;
+  vSurfE = surfE;
   if (grow <= 0.0) {
     gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
     pos = vec3(0.0);
     normal = vec3(0.0, 0.0, 1.0);
+    vertView = normal;
     return;
   }
   normal = normalize(rs * vn);
   vec3 wp = rs * vp * grow + centre;
   pos = wp;
+  // The way to the eye, turned back into the rock's axes
+  vec3 e = transpose(rs) * (eye - wp);
+  vertView = e * cs - cross(k, e) * sn + k * dot(k, e) * (1.0 - cs);
   gl_Position = mProj * (mView * vec4(wp, 1.0));
   VS_END
 }

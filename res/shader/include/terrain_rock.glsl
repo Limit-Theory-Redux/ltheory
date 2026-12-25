@@ -19,7 +19,7 @@
 #group 3
 uniform sampler2D rockAtlas;
 
-const int kRockTile = 50;     // the atlas's tile (texels)
+const int kRockTile = 80;     // the atlas's tile (texels)
 const float kRockHigh = 0.7;  // a rock's height over its breadth, on the whole
 const int kRockCuts = 9;
 
@@ -35,7 +35,8 @@ struct RockVertex {
   vec3 up;      // planet frame
   vec3 grain;   // its place in the rock's own stone (metres)
   float above;  // over the ground (a share of the rock's height)
-  float snow;   // lying round it (0..1)
+  float tall;   // its height over the ground (metres)
+  float snow;   // lying round it: its depth (metres) over itself and half a metre
   float tint;   // the rock's own (0..1)
 };
 
@@ -45,7 +46,7 @@ bool rockVertex(out RockVertex v) {
   ivec2 texel = ivec2(drawUser[0].xy + 0.5) + ivec2(cell);
   vec4 t = texelFetch(rockAtlas, texel, 0);
   float size = t.z;
-  v = RockVertex(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0);
+  v = RockVertex(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0, 0.0);
   if (size <= 0.0) return false;
   vec2 g = (cell + t.xy) * (drawUser[1].z / drawUser[0].z);
   // None in the sea.
@@ -91,7 +92,8 @@ bool rockVertex(out RockVertex v) {
   v.normal = ex * n.x + ey * n.y + ez * n.z;
   v.up = up;
   v.grain = local + 37.0 * h2;
-  v.above = dot(local, up) / (1.5 * axes.z);
+  v.tall = 1.5 * axes.z;
+  v.above = dot(local, up) / v.tall;
   v.snow = t.w;
   v.tint = h2.z;
   return true;

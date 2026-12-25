@@ -42,13 +42,11 @@ When its health runs out, whoever sees it die (`WeaponCombatSystem`) starts its 
 (`DestructionSystem`), in stages by its size class:
 
 1. **Last seconds** (half a second for a fighter, up to four for a capital ship or station):
-   secondary explosions at points round its hull, each flaring its breaches; fires break out.
+   secondary explosions at points round its hull, each a jet out of it that flares its breaches; fires break out.
 2. **Final blast**: a brief white flash whose light reaches three times the fireball's (the hulls
-   round it light up), a shell of the hull's gas flung out (`gas_shell_draw.glsl`: no shockwave in
-   vacuum, but the hull's air, fuel and vaporised metal, thick and hot for a moment), three to four
-   hull radii out, more for a hold of gas, and gone within a second; the fireball, three and a half
-   hull radii (shorter and dimmer the smaller the hull is for its size class:
-   `Config.weapons.deathExplosion` holds the largest hull's of each), a spray of shrapnel
+   round it light up), and the hull's fuel, air and vaporised metal flung out (`VacuumBlast`, more
+   for a hold of gas), its fire about three and a half hull radii wide (shorter and dimmer the smaller the hull is
+   for its size class: `Config.weapons.deathExplosion` holds the largest hull's of each), a spray of shrapnel
    (`DebrisSystem`) and a kick to the camera if it is close.
 3. **How it ends**: it breaks into a debris field (more often for small craft), or its hull stays,
    burnt out, burning a while or dark. A station burns out; it does not break up.
@@ -60,7 +58,8 @@ The spawner takes a dead ship out of the scene only once its death is over (`isD
 A hull that breaks up is cut into pieces of its own mesh (`HullCutter`: cells round seed points
 spread over the hull, each triangle to its nearest; each piece closed with a fan over its torn edge,
 tagged as a cut face the hull material draws as the hull's insides, glowing along the break). The
-pieces are made once per hull design, count and seed, and shared.
+pieces are made once per hull design, count and seed, and shared. They are cut while the hull dies, a little each
+frame (`DebrisFieldSystem:prepare`), and its final blast waits for them for up to three seconds.
 
 The pieces fly out from where they were on the hull, slowing as they spread, and tumble on; they
 are burnt from the break, so their embers and cut faces cool from glowing to dark. A piece's place
