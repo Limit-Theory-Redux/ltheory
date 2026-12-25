@@ -157,8 +157,8 @@ radio as a ship that isn't there. Its distress signal is offered to the player l
 mission goes cold, and they all attack, until the player got away or `sprungS` are over.
 
 They are the marauders' own captains with orders anyone can give (`AgentCommands`: hold there and hold fire,
-attack), and go back to their work after. Their guns take the player's ship because they attack it
-(`SelfDefenceSystem:assail`), so the player's return fire is no crime.
+attack), and go back to their work after, but for one that got another order meanwhile. Their guns take the
+player's ship because they attack it (`SelfDefenceSystem:assail`), so the player's return fire is no crime.
 
 The rules keep it fair:
 

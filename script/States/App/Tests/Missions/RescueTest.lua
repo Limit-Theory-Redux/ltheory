@@ -8,7 +8,8 @@
 --   shows as neutral, but as hostile once the player's sensors have classed it;
 -- - the game is saved and loaded with a rescue open and the lure calling: both are still there;
 -- - the player flies to the bait: the signal is gone, its mission goes cold, and the marauders attack the
---   player. Once the player is away they are free again, and there is no second lure so soon.
+--   player. Once the player is away they are free again, but for one that got another order meanwhile,
+--   and there is no second lure so soon.
 -- Logs each failed check and ends with a failure exit code. With LTHEORY_RESCUE_SHOTS (a folder) it saves a
 -- picture of the call, the lure and the trap.
 --
@@ -23,6 +24,7 @@ local Discovery = require('Modules.Discovery')
 local Knowledge = require('Modules.Discovery.Managers.Knowledge')
 local Economy = require('Modules.Economy.Components')
 local AccountManager = require('Modules.Economy.Managers.AccountManager')
+local AgentCommands = require('Modules.Economy.Managers.AgentCommands')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local Factions = require('Modules.Factions.Components')
@@ -398,6 +400,9 @@ function steps.sprung(self)
     if data and data:isActive() then return self:late("the mission ends") end
     self:check(data ~= nil and data.status == "cold", "the mission goes cold (%s)", tostring(data and data.status))
     self:check(lastCall("trap") ~= nil, "they gloat over the radio")
+    -- One of them gets another order: it stands when the lure is over.
+    self.ordered = self.wing[#self.wing]
+    AgentCommands:issue(self.ordered, PeopleManager:commandOf(self.ordered, Economy.EconomyAgent), "hold")
     self:move(self.playerShip, off(self.home, 0, -5e6))
     self:go("away")
 end
@@ -406,7 +411,11 @@ function steps.away(self)
     if LureSystem.lure then return self:late("the marauders give up") end
     for _, ship in ipairs(self.wing) do
         local agent = Registry:hasEntity(ship) and PeopleManager:commandOf(ship, Economy.EconomyAgent)
-        self:check(not agent or agent.command == nil, "%s is free again", tostring(ship))
+        if ship.id == self.ordered.id then
+            self:check(agent ~= nil and agent.command == "hold", "%s keeps the order it got since", tostring(ship))
+        else
+            self:check(not agent or agent.command == nil, "%s is free again", tostring(ship))
+        end
     end
     self:check(not LureSystem:allowed(now()) and LureSystem:allowed(now() + LureSystem.everyS),
         "there is no other lure here for %d s", LureSystem.everyS)
