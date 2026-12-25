@@ -95,6 +95,7 @@ Map, menus, HUD
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [battles-on-maps](interface/battles-on-maps) | 2 | 2026-12-25 | 2026-12-25 | [`711d2e677`](https://github.com/Limit-Theory-Redux/ltheory/commit/711d2e677) | 3 | [#1227](https://github.com/Limit-Theory-Redux/ltheory/issues/1227) |
 | [raid-calls](interface/raid-calls) | 1 | 2026-12-25 | 2026-12-25 | [`931fbc9e6`](https://github.com/Limit-Theory-Redux/ltheory/commit/931fbc9e6) | 3 | [#1226](https://github.com/Limit-Theory-Redux/ltheory/issues/1226) |
 | [map-asteroids](interface/map-asteroids) | 10 | 2026-12-24 | 2026-12-24 | [`d7ce2ca74`](https://github.com/Limit-Theory-Redux/ltheory/commit/d7ce2ca74) | 21 | [#1155](https://github.com/Limit-Theory-Redux/ltheory/issues/1155) |
 | [map-ore-zones](interface/map-ore-zones) | 3 | 2026-12-24 | 2026-12-24 | [`9a2eab3b4`](https://github.com/Limit-Theory-Redux/ltheory/commit/9a2eab3b4) | 0 | [#1256](https://github.com/Limit-Theory-Redux/ltheory/issues/1256) |
