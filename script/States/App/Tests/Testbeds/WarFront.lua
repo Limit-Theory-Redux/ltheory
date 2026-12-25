@@ -319,11 +319,37 @@ local function busy(self)
     return self.historyTimelapse or (self.loadJob and not self.loadJob.done) or not self.playerShip
 end
 
+---Logs the longest frame as the first wing comes, and the usual one before it.
+function WarFrontTest:watchFrames()
+    local now = Engine:getTime()
+    local ms = self.frameAt and (now - self.frameAt) * 1000
+    self.frameAt = now
+    if not ms or not self.front or self.framesTold then return end
+    self.frames = self.frames or {}
+    self.frames[#self.frames + 1] = ms
+    if not self.wave then
+        if #self.frames > 120 then table.remove(self.frames, 1) end
+        self.before = #self.frames
+        return
+    end
+    if #self.frames < self.before + 10 then return end
+    self.framesTold = true
+    -- The one the wing came in is among the last two before it was seen.
+    local longest, usual = 0, {}
+    for i, frame in ipairs(self.frames) do
+        if i >= self.before - 1 then longest = math.max(longest, frame) else usual[#usual + 1] = frame end
+    end
+    table.sort(usual)
+    Log.Info("WarFront: %d ships came: longest frame %.1f ms, usually %.1f ms, longest before %.1f ms", #self.wave,
+        longest, usual[math.ceil(#usual / 2)] or 0, usual[#usual] or 0)
+end
+
 function WarFrontTest:onInput(data)
     Game.onInput(self, data)
     if busy(self) then return end
     local dt = data:deltaTime()
     self.clock = (self.clock or 0) + dt
+    self:watchFrames()
 
     if not self.path then
         local model = require("Modules.History").Genesis.last.model
