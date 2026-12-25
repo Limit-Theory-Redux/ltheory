@@ -6,7 +6,9 @@
 -- are as large as it says, the wing is taken from the enemy's ships behind the gate, ships lost are gone
 -- from their faction's fleet, and what is left is there again after leaving and coming back. Each fleet is led
 -- by an admiral, a captain of its own (`AdmiralSystem`), whose orders its ships fly; one ordered out through
--- the gate is in the system behind it. Saves screenshots of the wing's arrival and of the fight to
+-- the gate is in the system behind it. Saved and loaded in the middle of the war, the fleets, the front and who
+-- leads are the same. LTHEORY_WAR_END picks how it ends: "load" (saved and loaded), "jump" (out and back) or both,
+-- one after the other (default). Saves screenshots of the wing's arrival and of the fight to
 -- LTHEORY_WAR_SHOTS (default: the working folder). Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/WarFront
@@ -28,6 +30,7 @@ local LiveHistory    = require('Modules.Strategy.Systems.LiveHistorySystem')
 local HullClasses    = require('Shared.Economy.HullClasses')
 local DamageEvents   = require('Shared.Helpers.DamageEvents')
 local DevTools       = require('Shared.Tools.DevTools')
+local GameSave       = require('States.GameSave')
 local Game           = require('States.App.LTheoryRedux')
 
 ---@class WarFrontTestbed: LimitTheoryRedux
@@ -37,6 +40,9 @@ local SHOTS = os.getenv('LTHEORY_WAR_SHOTS') or '.'
 local TIME_SCALE = 4
 -- Systems the test may jump through to reach a front.
 local MAX_HOPS = 8
+-- How the test ends: "load", "jump" or "both".
+local END = os.getenv('LTHEORY_WAR_END') or "both"
+local SLOT = "warfronttest"
 -- Simulated seconds the first wave has to come, and then to fight.
 local WAVE_LIMIT_S = 200
 local FIGHT_LIMIT_S = 900
@@ -237,6 +243,61 @@ function WarFrontTest:checkOut()
     return true
 end
 
+---What a save has to keep of the war: each war fleet here, the size of its faction's whole fleet, and who leads it.
+---@return table<integer, table> kept by the faction's id in the history
+function WarFrontTest:warState()
+    local model, kept = LiveHistory:model(), {}
+    for id, entry in pairs(LiveHistory.liveOf) do
+        local command = entry.warFooting and AdmiralSystem:commandOf(entry.leader.id)
+        if entry.warFooting or id == self.front.enemy then
+            kept[id] = { worth = worthHere(entry), fleet = model.factions[id].fleet,
+                admiral = command and command.person and command.person.id }
+        end
+    end
+    return kept
+end
+
+---Saves the game as it is and starts to load it.
+---@return boolean ok
+function WarFrontTest:startReload()
+    LiveHistory:tick(0)
+    self.kept = self:warState()
+    local ok = self:saveGame(SLOT, { now = true, quiet = true })
+    self:check(ok, "the war saves")
+    if not ok then return false end
+    self:check(self:loadGame(GameSave.path(SLOT)), "the save starts to load")
+    self.reload = self.loadJob
+    return self.reload ~= nil
+end
+
+---The war after the load against `startReload`'s.
+function WarFrontTest:checkReload()
+    self:check(self.reload.ok == true, "the save loaded")
+    if not self.reload.ok then return end
+    local model, factions = LiveHistory:model(), 0
+    for id, was in pairs(self.kept) do
+        factions = factions + 1
+        local entry = LiveHistory.liveOf[id]
+        local name = model.factions[id].name
+        local worth = entry and worthHere(entry) or -1
+        self:check(math.abs(worth - was.worth) < 1e-6, string.format(
+            "loaded, %s has the ships it had here (%.0f of %.0f)", name, worth, was.worth))
+        self:check(math.abs(model.factions[id].fleet - was.fleet) < 1e-6, string.format(
+            "and the fleet it had in all (%.2f of %.2f)", model.factions[id].fleet, was.fleet))
+        local command = was.admiral and entry and AdmiralSystem:commandOf(entry.leader.id)
+        self:check(not was.admiral or (command and command.person and command.person.id == was.admiral),
+            "led by the same admiral")
+    end
+    self:check(factions > 0, "a war fleet was here to save")
+    for _, front in ipairs(WarFrontSystem:getFronts()) do
+        if front.toward == self.front.toward and front.enemy == self.front.enemy then
+            self.front = front
+            return
+        end
+    end
+    self:check(false, "the front is there after the load")
+end
+
 local function busy(self)
     return self.historyTimelapse or (self.loadJob and not self.loadJob.done) or not self.playerShip
 end
@@ -365,6 +426,20 @@ function WarFrontTest:onInput(data)
     if self.out and not self.outSeen then
         self.outSeen = self:checkOut()
         self.leaveNext = self.outSeen
+        return
+    end
+
+    -- Saved in the middle of it and loaded again.
+    if self.leaveNext and not self.pendingShot and END ~= "jump" and not self.reloaded then
+        if not self.reload then
+            if not self:startReload() then return self:finishTest() end
+            return
+        end
+        if not self.reload.done then return end
+        self.reloaded = true
+        self:checkReload()
+        os.remove(GameSave.path(SLOT))
+        if END == "load" or self.failed > 0 then return self:finishTest() end
         return
     end
 
