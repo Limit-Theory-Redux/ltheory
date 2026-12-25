@@ -23,7 +23,9 @@ local HullRays = require("Shared.Helpers.HullRays")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
+local clearTable = require("table.clear")
 local ROOT_EPSILON = 0.000001
+local EMPTY = {}
 
 local function clamp(value, minimum, maximum)
     return (math.max(minimum, math.min(maximum, value)))
@@ -33,15 +35,14 @@ end
 ---@return table
 function WeaponSystem:resolveWeapon(turret)
     assert(turret, "weapon resolution requires a turret")
-    local weapon = WeaponResolver:resolve({
-        weaponId = turret.weaponId,
-        weaponRef = turret.weaponRef,
-    })
+    local weapon = WeaponResolver:resolve(turret)
     if turret.weaponRef and not weapon then
         error("unregistered procedural weapon: "
             .. tostring(turret.weaponRef.canonicalKey), 0)
     end
-    assert(weapon, "unregistered weapon: " .. tostring(turret.weaponId))
+    if not weapon then
+        error("unregistered weapon: " .. tostring(turret.weaponId), 2)
+    end
     return weapon
 end
 
@@ -137,7 +138,7 @@ local MOUNT_CLEAR_SHARE = 0.25
 ---@return string|nil reason, Position|nil hitPosition
 function WeaponSystem:lineOfFireBlock(state, sourcePosition, aimPosition, targetBody, mountBody)
     local world, own = state.world, state.shipBody
-    local hit = RaycastHelper:castSegment(world, sourcePosition, aimPosition, { ignoreBody = own })
+    local hit = RaycastHelper:castSegment(world, sourcePosition, aimPosition, RaycastHelper.passing(own))
     local body = hit and hit.body
     if body ~= nil and body ~= NULL_RIGID_BODY and body ~= targetBody then
         local teams, hostile = state.shipTeams, state.isHostileTeam
@@ -209,9 +210,7 @@ function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePositi
         world,
         sourcePosition,
         targetPosition,
-        {
-            ignoreBody = ignoreBody or sourceBody,
-        })
+        RaycastHelper.passing(ignoreBody or sourceBody))
     local hitBody = hit and hit.body
     -- Nothing in the way: the point is on the target's drawn hull, where its collision shape (a convex
     -- decomposition, coarser than the mesh: a station's rings and piers) may not reach.
@@ -228,7 +227,7 @@ function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePositi
         return true, "target", hitPosition
     end
 
-    for _, obstacle in ipairs(obstacles or {}) do
+    for _, obstacle in ipairs(obstacles or EMPTY) do
         local obstacleBody = obstacle.body or obstacle
         if hitBody == obstacleBody then
             local hitPosition = getRayHitPosition(hit, hitBody)
@@ -245,9 +244,11 @@ function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePositi
                         hit.position.z - sourcePosition.z
                     if hx * hx + hy * hy + hz * hz <= (radius * START_INSIDE_SHARE) ^ 2 then
                         local onward = RaycastHelper:castSegment(world, sourcePosition, targetPosition,
-                            { ignoredBodies = { sourceBody, obstacleBody } })
+                            RaycastHelper.passingBoth(sourceBody, obstacleBody))
                         if not onward or onward.body == targetBody then
-                            return true, "target", onward and onward.position or targetPosition
+                            -- (A copy: the target point is refilled each turn, and this answer is kept.)
+                            return true, "target", onward and onward.position
+                                or Position(targetPosition.x, targetPosition.y, targetPosition.z)
                         end
                         return false, "other", getRayHitPosition(onward, onward.body)
                     end
@@ -291,9 +292,7 @@ function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePositi
                                 world,
                                 hit.position,
                                 targetPosition,
-                                {
-                                    ignoredBodies = { sourceBody, obstacleBody },
-                                })
+                                RaycastHelper.passingBoth(sourceBody, obstacleBody))
                             if continuationHit then
                                 if continuationHit.body == targetBody then
                                     return true, "target", continuationHit.position
@@ -515,21 +514,23 @@ end
 ---@param targetPosition Vec3f
 ---@param weapon table
 ---@param seed number
+---@param out table|nil Its `position`, `offset` and `angles` are written if given, else a new table's are
 ---@return table
 local accuracyRng
 
-function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed)
+function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed, out)
     assert(sourcePosition and targetPosition and weapon)
     local dx = targetPosition.x - sourcePosition.x
     local dy = targetPosition.y - sourcePosition.y
     local dz = targetPosition.z - sourcePosition.z
     local distanceSquared = dx * dx + dy * dy + dz * dz
+    out = out or { position = Position(), offset = Vec3f(), angles = Vec3f() }
+    local position, offset, angles = out.position, out.offset, out.angles
     if distanceSquared < ROOT_EPSILON then
-        return {
-            position = Position(targetPosition.x, targetPosition.y, targetPosition.z),
-            offset = Vec3f(),
-            angles = Vec3f(),
-        }
+        position.x, position.y, position.z = targetPosition.x, targetPosition.y, targetPosition.z
+        offset.x, offset.y, offset.z = 0, 0, 0
+        angles.x, angles.y, angles.z = 0, 0, 0
+        return out
     end
 
     local distance = math.sqrt(distanceSquared)
@@ -557,7 +558,7 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
     local upY = rightZ * lookX - rightX * lookZ
     local upZ = rightX * lookY - rightY * lookX
 
-    local accuracy = weapon.accuracy or {}
+    local accuracy = weapon.accuracy or EMPTY
     local spread = math.max(0, accuracy.spread or 0)
     local trackingJitter = math.max(0, accuracy.trackingJitter or 0)
     -- One generator for every aim, started over from the aim's seed: the values `RNG.Create(seed)`
@@ -570,19 +571,13 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
         + (accuracyRng:getUniform() * 2 - 1) * trackingJitter
     local rightOffset = math.tan(angleRight) * distance
     local upOffset = math.tan(angleUp) * distance
-    local offset = Vec3f(
-        rightX * rightOffset + upX * upOffset,
-        rightY * rightOffset + upY * upOffset,
-        rightZ * rightOffset + upZ * upOffset)
-
-    return {
-        position = Position(
-            targetPosition.x + offset.x,
-            targetPosition.y + offset.y,
-            targetPosition.z + offset.z),
-        offset = offset,
-        angles = Vec3f(angleRight, angleUp, 0),
-    }
+    offset.x = rightX * rightOffset + upX * upOffset
+    offset.y = rightY * rightOffset + upY * upOffset
+    offset.z = rightZ * rightOffset + upZ * upOffset
+    position.x, position.y, position.z = targetPosition.x + offset.x, targetPosition.y + offset.y,
+        targetPosition.z + offset.z
+    angles.x, angles.y, angles.z = angleRight, angleUp, 0
+    return out
 end
 
 local function getCapacitorBanks(capacitor)
@@ -626,10 +621,7 @@ local function reservationStorageKey(requestId, ownerKey)
         return nil
     end
     local normalizedRequest = tostring(requestId)
-    return table.concat({
-        tostring(#normalizedOwner), normalizedOwner,
-        tostring(#normalizedRequest), normalizedRequest,
-    }, ":")
+    return #normalizedOwner .. ":" .. normalizedOwner .. ":" .. #normalizedRequest .. ":" .. normalizedRequest
 end
 
 local function setReservation(capacitor, storageKey, reservation)
@@ -695,6 +687,7 @@ end
 
 local function reservedAmount(ledger, bankId)
     local amount = 0
+    if next(ledger) == nil then return amount end
     for _, requestId in ipairs(sortedReservationIds(ledger)) do
         local reservation = ledger[requestId]
         for _, allocation in ipairs(reservation.allocations or {}) do
@@ -768,6 +761,11 @@ local function releaseReservation(capacitor, requestId, ownerKey)
     if not capacitor or not requestId then
         return false
     end
+    -- Nothing is reserved between shots: a battery that holds its fire asks every turn.
+    local scopes = capacitor.weaponReservationScopes
+    if not scopes or next(scopes) == nil then
+        return false
+    end
     local storageKey = reservationStorageKey(requestId, ownerKey)
     if not storageKey then
         return false
@@ -829,6 +827,9 @@ function WeaponSystem:refreshCapacitorReservations(capacitor)
         return
     end
     local ledger = getReservationLedger(capacitor)
+    if next(ledger) == nil then
+        return
+    end
     local requestIds = sortedReservationIds(ledger)
     for _, storageKey in ipairs(requestIds) do
         local reservation = ledger[storageKey]
@@ -845,6 +846,39 @@ function WeaponSystem:refreshCapacitorReservations(capacitor)
                 reservation.ownerKey)
         end
     end
+end
+
+-- JIT note: these two are made once, as `byReservationId` is.
+
+---The bank a demand takes from first: made for its size, then for its group, then the one the fewest sizes
+---can use, by id and by its place in the ship's list.
+local function byPreference(left, right)
+    if left.exact ~= right.exact then
+        return left.exact < right.exact
+    end
+    if left.group ~= right.group then
+        return left.group < right.group
+    end
+    if left.flexibility ~= right.flexibility then
+        return left.flexibility < right.flexibility
+    end
+    if tostring(left.bank.id) ~= tostring(right.bank.id) then
+        return tostring(left.bank.id) < tostring(right.bank.id)
+    end
+    return left.declarationIndex < right.declarationIndex
+end
+
+---The demand served first: the one with the fewest banks to take from, then the largest mount's.
+local function byScarcity(left, right)
+    if #left.candidates ~= #right.candidates then
+        return #left.candidates < #right.candidates
+    end
+    local leftSize = left.sizeClass and (WeaponMountSizing:order(left.sizeClass) or 0) or 0
+    local rightSize = right.sizeClass and (WeaponMountSizing:order(right.sizeClass) or 0) or 0
+    if leftSize ~= rightSize then
+        return leftSize > rightSize
+    end
+    return left.order < right.order
 end
 
 ---@param mode integer
@@ -926,34 +960,10 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
                     bankPreference(bank, demand.weapon, declarationIndex))
             end
         end
-        table.sort(demand.candidates, function(left, right)
-            if left.exact ~= right.exact then
-                return left.exact < right.exact
-            end
-            if left.group ~= right.group then
-                return left.group < right.group
-            end
-            if left.flexibility ~= right.flexibility then
-                return left.flexibility < right.flexibility
-            end
-            if tostring(left.bank.id) ~= tostring(right.bank.id) then
-                return tostring(left.bank.id) < tostring(right.bank.id)
-            end
-            return left.declarationIndex < right.declarationIndex
-        end)
+        table.sort(demand.candidates, byPreference)
     end
 
-    table.sort(demands, function(left, right)
-        if #left.candidates ~= #right.candidates then
-            return #left.candidates < #right.candidates
-        end
-        local leftSize = left.sizeClass and (WeaponMountSizing:order(left.sizeClass) or 0) or 0
-        local rightSize = right.sizeClass and (WeaponMountSizing:order(right.sizeClass) or 0) or 0
-        if leftSize ~= rightSize then
-            return leftSize > rightSize
-        end
-        return left.order < right.order
-    end)
+    table.sort(demands, byScarcity)
 
     local allocations = {}
     local allocatedByBank = {}
@@ -1089,7 +1099,7 @@ function WeaponSystem:releaseStateCapacitorReservation(state)
 end
 
 function WeaponSystem:fundStateFirePlan(state, mode, plan, weaponByMount)
-    if not plan or #(plan.shots or {}) == 0 then
+    if not plan or #(plan.shots or EMPTY) == 0 then
         self:releaseStateCapacitorReservation(state)
         return false
     end
@@ -1188,17 +1198,16 @@ end
 ---@param readyByMount table<string, boolean>
 ---@param sequenceIndex integer|nil
 ---@param maxShots integer|nil How many ready turrets a Sequence fires, in order (1 when nil)
+---@param out table|nil A plan written anew (with its `shots`) if given, else a new table is returned
 ---@return table
-function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex, maxShots)
+function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex, maxShots, out)
     local fireModes = Enums.Weapon.FireMode
     assert(mode == fireModes.Volley or mode == fireModes.Sequence, "unsupported weapon fire mode")
     assert(mountIds and readyByMount)
 
-    local plan = {
-        shots = {},
-        nextIndex = sequenceIndex or 1,
-        startIndex = sequenceIndex or 1,
-    }
+    local plan = out or { shots = {} }
+    clearTable(plan.shots)
+    plan.nextIndex, plan.startIndex = sequenceIndex or 1, sequenceIndex or 1
 
     if #mountIds == 0 then
         return plan
@@ -1232,8 +1241,8 @@ end
 ---@param aiConfig table|nil
 ---@return string
 function WeaponSystem:selectFireMode(sizeClass, aiConfig)
-    aiConfig = aiConfig or {}
-    local modeBySizeClass = aiConfig.modeBySizeClass or {}
+    aiConfig = aiConfig or EMPTY
+    local modeBySizeClass = aiConfig.modeBySizeClass or EMPTY
     local mode = modeBySizeClass[sizeClass or "small"]
         or aiConfig.defaultMode
         or Enums.Weapon.FireMode.Sequence
@@ -1440,8 +1449,9 @@ end
 ---@param weapon table
 ---@param baseRotation Quat|nil
 ---@param trackingConfig table|nil
+---@param out table|nil Written to if given, else a new table is returned
 ---@return table
-function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation, trackingConfig)
+function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation, trackingConfig, out)
     assert(turret and origin and target and dt >= 0 and weapon)
 
     local dx, dy, dz = target.x - origin.x, target.y - origin.y, target.z - origin.z
@@ -1462,7 +1472,7 @@ function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation
 
     turret.desiredYaw = desiredYaw
     turret.desiredPitch = desiredPitch
-    local tracking = trackingConfig or weapon.tracking or {}
+    local tracking = trackingConfig or weapon.tracking or EMPTY
     turret.yaw = stepAngle(turret.yaw, desiredYaw, (tracking.traverseRate or turret.traverseRate) * dt)
     turret.pitch = stepAngle(turret.pitch, desiredPitch, (tracking.traverseRate or turret.traverseRate) * dt)
 
@@ -1477,17 +1487,12 @@ function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation
     turret.aimError = aimError
     turret.withinAimLimits = withinLimits
 
-    return {
-        yaw = turret.yaw,
-        pitch = turret.pitch,
-        desiredYaw = desiredYaw,
-        desiredPitch = desiredPitch,
-        rawDesiredYaw = rawDesiredYaw,
-        rawDesiredPitch = rawDesiredPitch,
-        aimError = aimError,
-        withinLimits = withinLimits,
-        ready = ready,
-    }
+    local aim = out or {}
+    aim.yaw, aim.pitch = turret.yaw, turret.pitch
+    aim.desiredYaw, aim.desiredPitch = desiredYaw, desiredPitch
+    aim.rawDesiredYaw, aim.rawDesiredPitch = rawDesiredYaw, rawDesiredPitch
+    aim.aimError, aim.withinLimits, aim.ready = aimError, withinLimits, ready
+    return aim
 end
 
 ---@param turret table
@@ -1514,17 +1519,39 @@ function WeaponSystem:advanceBurst(turret, weapon)
     return turret.burstRemaining
 end
 
+---What a battery's turn of firing works out by mount, on the battery and refilled each turn.
+---@param state table
+---@return table
+local function firingStoreOf(state)
+    local store = state.firingStore
+    if not store then
+        store = {
+            ready = {}, weapons = {}, sight = {}, reasons = {}, fireable = {},
+            reasonCounts = {}, points = {}, plan = { shots = {} }, pointDefense = { shots = {} },
+        }
+        state.firingStore = store
+    end
+    clearTable(store.ready)
+    clearTable(store.weapons)
+    clearTable(store.sight)
+    clearTable(store.reasons)
+    local counts = store.reasonCounts
+    counts.none, counts.source, counts.target, counts.other, counts.hull, counts.friendly = 0, 0, 0, 0, 0, 0
+    return store
+end
+
 ---@param state table
 function WeaponSystem:updateFromTracking(state)
     local control = state.control
     local targetBody = state.weaponTargetBody or state.targetBody
-    local trackingByMount = state.trackingByMount or {}
-    local readyByMount = {}
-    local weaponByMount = {}
+    local trackingByMount = state.trackingByMount or EMPTY
+    local store = firingStoreOf(state)
+    local readyByMount = store.ready
+    local weaponByMount = store.weapons
     local sightCount = 0
-    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0, friendly = 0 }
-    local sightByMount = {}
-    local sightReasonByMount = {}
+    local sightReasons = store.reasonCounts
+    local sightByMount = store.sight
+    local sightReasonByMount = store.reasons
     local readyCount = 0
     state.sightHitPosition = nil
     -- Aimed by hand: the trigger fires with or without a target, at any range, and the player
@@ -1533,14 +1560,14 @@ function WeaponSystem:updateFromTracking(state)
 
     if not targetBody and not manual then
         self:releaseStateCapacitorReservation(state)
-        state.readyByMount = {}
+        state.readyByMount = readyByMount
         state.sightCount = 0
         state.sightReasons = sightReasons
-        state.sightByMount = {}
-        state.sightReasonByMount = {}
+        state.sightByMount = sightByMount
+        state.sightReasonByMount = sightReasonByMount
         state.readyCount = 0
         state.sightHitPosition = nil
-        state.targetPointByMount = {}
+        state.targetPointByMount = store.points
         state.lastTargetPoint = nil
         control.interShotGap = 0
         for _, mount in ipairs(state.turrets or {}) do
@@ -1557,7 +1584,7 @@ function WeaponSystem:updateFromTracking(state)
 
     for _, mount in ipairs(state.turrets or {}) do
         local turret = mount.component
-        local tracking = trackingByMount[mount.mountId] or {}
+        local tracking = trackingByMount[mount.mountId] or EMPTY
         local weapon = tracking.weapon or self:resolveWeapon(turret)
         assert(weapon, "unregistered weapon: " .. tostring(turret.weaponId))
         weaponByMount[mount.mountId] = weapon
@@ -1647,7 +1674,8 @@ function WeaponSystem:updateFromTracking(state)
     -- new starts (otherwise every new burst shot keeps the battery firing).
     local fireable = readyByMount
     if not control.triggerHeld then
-        fireable = {}
+        fireable = store.fireable
+        clearTable(fireable)
         for mountId, ready in pairs(readyByMount) do
             local mount = state.turretsById[mountId]
             fireable[mountId] = ready and mount ~= nil and (mount.component.burstRemaining or 0) > 0
@@ -1657,7 +1685,9 @@ function WeaponSystem:updateFromTracking(state)
     -- Point-defense mounts bypass the shared battery cadence: each fires on
     -- its own cooldown as long as it holds a solution, so PD coverage is a
     -- continuous stream instead of one round-robin slot among all mounts.
-    local pdShots = {}
+    local pdPlan = store.pointDefense
+    local pdShots = pdPlan.shots
+    clearTable(pdShots)
     for _, mount in ipairs(state.turrets or {}) do
         local weapon = weaponByMount[mount.mountId]
         if weapon and weapon.combatRole == Enums.Weapon.CombatRole.PointDefense
@@ -1669,7 +1699,7 @@ function WeaponSystem:updateFromTracking(state)
         end
     end
     if #pdShots > 0 then
-        local pdPlan = { shots = pdShots, nextIndex = control.sequenceIndex }
+        pdPlan.nextIndex = control.sequenceIndex
         if self:fundStateFirePlan(state, Enums.Weapon.FireMode.Volley, pdPlan, weaponByMount) then
             for _, mountId in ipairs(pdPlan.shots) do
                 local mount = state.turretsById[mountId]
@@ -1698,7 +1728,7 @@ function WeaponSystem:updateFromTracking(state)
 
     local order = control.mode == Enums.Weapon.FireMode.Sequence and control.sequence or state.mountIds
     local plan = self:planFire(control.mode, order, fireable, control.sequenceIndex,
-        sequenceShots(state, weaponByMount))
+        sequenceShots(state, weaponByMount), store.plan)
     if not self:fundStateFirePlan(state, control.mode, plan, weaponByMount) then
         return
     end
@@ -1726,7 +1756,8 @@ function WeaponSystem:updateFromTracking(state)
 
     control.sequenceIndex = plan.nextIndex
     control.interShotGap = weaponByMount[plan.shots[1]].interShotGap
-    state.lastShotOrder = plan.shots
+    -- The order fired stays the battery's until the next one; the plan takes the list of the one before.
+    plan.shots, state.lastShotOrder = state.lastShotOrder or {}, plan.shots
 end
 
 -- A muzzle flash's burst against its turret's scale (its ring is 0.95 of it across, each way).

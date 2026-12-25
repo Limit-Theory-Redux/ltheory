@@ -15,6 +15,11 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
+local clearTable = require("table.clear")
+
+local EMPTY = {}
+-- Where the battery that is thinking is (read each turn, kept by nobody).
+local scratchOrigin = Position()
 
 ---@class AIWeaponSystem
 local AIWeaponSystem = {}
@@ -31,11 +36,13 @@ local function isValidTarget(entity)
         and (not health or not health:isDestroyed())
 end
 
----A record of `entity` as a target, from its rigid body; one with none (a missile in flight) is its
----candidate's own record, when that holds a mark of it (`FieldMark`).
+---`entity` as a target: its rigid body and size class; for one with no body (a missile in flight) its
+---candidate's, when that holds a mark of it (`FieldMark`). Nil when it can't be one now.
 ---@param entity Entity
 ---@param candidate table|nil
-local function targetRecord(entity, candidate)
+---@return RigidBody|FieldMark|nil body
+---@return string|nil sizeClass
+local function targetOf(entity, candidate)
     if not isValidTarget(entity) then
         return nil
     end
@@ -44,19 +51,11 @@ local function targetRecord(entity, candidate)
     local body = rigidBodyComponent and rigidBodyComponent:getRigidBody()
     if not body then
         local mark = candidate and candidate.body
-        if FieldMark.is(mark) and mark:isCurrent() then return candidate end
+        if FieldMark.is(mark) and mark:isCurrent() then return mark, candidate.sizeClass end
         return nil
     end
 
-    local targetable = entity:get(ConstructComponents.Targetable)
-    return {
-        id = entity.id,
-        entity = entity,
-        body = body,
-        position = body:getPos(),
-        enabled = targetable:isEnabled(),
-        sizeClass = targetable:getSizeClass(),
-    }
+    return body, entity:get(ConstructComponents.Targetable):getSizeClass()
 end
 
 local resolveWeapon = function(turret)
@@ -68,19 +67,19 @@ function AIWeaponSystem:getWeaponAIConfig(state)
         return state.aiConfig
     end
 
-    for _, mount in ipairs(state.turrets or {}) do
-        local turret = mount.component
-        local weapon = resolveWeapon(turret)
-        local weaponAI = weapon.ai or {}
-        local firePolicy = weapon.firePolicy or {}
-        return {
-            targetRange = weaponAI.targetRange,
-            defaultMode = firePolicy.defaultMode,
-            modeBySizeClass = firePolicy.modeBySizeClass,
-        }
+    -- Its first weapon's, read each time (a turret may be given another): in a table of the battery's.
+    local mount = state.turrets and state.turrets[1]
+    if not mount then return EMPTY end
+    local weapon = resolveWeapon(mount.component)
+    local weaponAI, firePolicy = weapon.ai or EMPTY, weapon.firePolicy or EMPTY
+    local config = state.weaponAIConfig
+    if not config then
+        config = {}
+        state.weaponAIConfig = config
     end
-
-    return {}
+    config.targetRange = weaponAI.targetRange
+    config.defaultMode, config.modeBySizeClass = firePolicy.defaultMode, firePolicy.modeBySizeClass
+    return config
 end
 
 -- Acquire target candidates from the contact index (`ContactIndex`): every
@@ -111,13 +110,19 @@ end
 ---   external coordinator) - deduplicated into a candidate set.
 ---2. state.targetCandidates (explicit list supplied by the host state).
 ---3. ECS registry scan over Targetable entities.
----@return table[] candidates
+---@return table[] candidates A list for this turn (the battery's own, filled anew at the next)
 ---@return boolean assigned Whether they are the mounts' own assignments (1.)
 function AIWeaponSystem:getCandidates(state)
     -- 1. Per-mount assignments: collect distinct contacts already engaged.
-    local assigned = {}
-    local candidates = {}
-    for _, body in pairs(state.mountTargetByMount or {}) do
+    local store = state.candidateStore
+    if not store then
+        store = { assigned = {}, list = {} }
+        state.candidateStore = store
+    end
+    local assigned, candidates = store.assigned, store.list
+    clearTable(assigned)
+    clearTable(candidates)
+    for _, body in pairs(state.mountTargetByMount or EMPTY) do
         local candidate = state.contactRecords and state.contactRecords[body]
         if candidate and not assigned[candidate.id] then
             assigned[candidate.id] = true
@@ -154,9 +159,9 @@ function AIWeaponSystem:update(state, dt)
     local range = aiConfig.targetRange
         or (targeting and targeting:getRange())
         or math.huge
-    local origin = state.capitalBody and state.capitalBody:getPos()
+    local origin = state.capitalBody and state.capitalBody:getPos(scratchOrigin)
     if not origin and state.turrets and state.turrets[1] then
-        origin = state.turrets[1].body:getPos()
+        origin = state.turrets[1].body:getPos(scratchOrigin)
     end
     if not origin then
         control:setTriggerHeld(false)
@@ -217,9 +222,10 @@ function AIWeaponSystem:update(state, dt)
     if not selected and assigned then
         selected = WeaponSystem:selectNearestTarget(origin, pool, range)
     end
-    local currentRecord = selected and targetRecord(selected.entity, selected) or nil
+    local target, body, sizeClass = selected and selected.entity, nil, nil
+    if target then body, sizeClass = targetOf(target, selected) end
 
-    if not currentRecord then
+    if not body then
         if targeting then
             targeting:setTarget(nil)
         end
@@ -231,19 +237,13 @@ function AIWeaponSystem:update(state, dt)
         return
     end
 
-    if state.weaponTargetEntity ~= currentRecord.entity then
-        Log.Info(string.format(
-            "WeaponSystem AI target: entity %s (sizeClass %s)",
-            tostring(currentRecord.entity and currentRecord.entity.id or "?"),
-            tostring(currentRecord.sizeClass)))
-    end
     if targeting then
-        targeting:setTarget(currentRecord.entity)
+        targeting:setTarget(target)
     end
-    state.weaponTargetEntity = currentRecord.entity
-    state.weaponTargetBody = currentRecord.body
-    state.aiTargetSizeClass = currentRecord.sizeClass
-    control:setMode(WeaponSystem:selectFireMode(currentRecord.sizeClass, aiConfig))
+    state.weaponTargetEntity = target
+    state.weaponTargetBody = body
+    state.aiTargetSizeClass = sizeClass
+    control:setMode(WeaponSystem:selectFireMode(sizeClass, aiConfig))
     control:setTriggerHeld(true)
     state.aiWasActive = true
 end

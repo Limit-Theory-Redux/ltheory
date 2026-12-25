@@ -24,6 +24,12 @@ local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Rendering = require("Modules.Rendering.Components")
+local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local clearTable = require("table.clear")
+
+-- Values a call works with and nobody keeps.
+local scratchPos, scratchRot, scratchLocal, scratchOffset = Position(), Quat(), Vec3f(), Vec3f()
+local scratchBase, scratchAim, scratchTurned = Quat(), Quat(), Quat()
 
 -- Ships at least this big (bounding radius, metres) test their own hull in their batteries' line of
 -- sight; smaller ones leave it out and rely on their turrets' arcs.
@@ -268,6 +274,8 @@ end
 ---its role, in range, else the nearest one), and choose the focus target
 ---while the AI is off. Runs before the physics step; the AI picks its own
 ---focus after it.
+---
+---The tables it fills are the battery's own (`assignStore`), filled anew each time.
 function WeaponBattery:assignTargets()
     -- Aimed by hand: the aim chooses (`setManualAim`); the candidates are for its assist.
     if self.manualAim then return end
@@ -294,11 +302,21 @@ function WeaponBattery:assignTargets()
     end
 
     -- body -> candidate record, read by AIWeaponSystem and the tracking
-    local mountTargetEntities = {}
-    local contactTrackKeys = {}
-    local liveTrackKeys = {}
+    local store = self.assignStore
+    if not store then
+        store = { records = {}, trackKeys = {}, live = {}, targets = {}, surfaces = {}, seeds = {} }
+        self.assignStore = store
+    end
+    local mountTargetEntities, contactTrackKeys, liveTrackKeys = store.records, store.trackKeys, store.live
+    clearTable(mountTargetEntities)
+    clearTable(contactTrackKeys)
+    clearTable(liveTrackKeys)
     for _, candidate in ipairs(candidates) do
-        local key = tostring(candidate.id)
+        local key = candidate.trackKey
+        if not key then
+            key = tostring(candidate.id)
+            candidate.trackKey = key
+        end
         contactTrackKeys[candidate.body] = key
         liveTrackKeys[key] = true
         mountTargetEntities[candidate.body] = candidate
@@ -307,20 +325,23 @@ function WeaponBattery:assignTargets()
     self.contactRecords = mountTargetEntities
     self.contactTrackKeys = contactTrackKeys
     -- Drop the motion tracks of contacts that are gone
-    for key in pairs(self.contactTracks or {}) do
-        if not liveTrackKeys[key] then
-            self.contactTracks[key] = nil
+    if self.contactTracks then
+        for key in pairs(self.contactTracks) do
+            if not liveTrackKeys[key] then
+                self.contactTracks[key] = nil
+            end
         end
     end
 
-    local mountTargetByMount = {}
-    local mountSurfaces = {}
-    local mountTargetPointSeeds = {}
+    local mountTargetByMount, mountSurfaces, mountTargetPointSeeds = store.targets, store.surfaces, store.seeds
+    clearTable(mountTargetByMount)
+    clearTable(mountSurfaces)
+    clearTable(mountTargetPointSeeds)
     local range = (self.weapon and self.weapon.range or self.longestRange) * 0.9
     for _, mountId in ipairs(self.mountIds) do
         local mount = self.turretsById[mountId]
         if mount and mount.body then
-            local origin = mount.body:getPos()
+            local origin = mount.body:getPos(scratchPos)
             local chosen = WeaponSystem:chooseBestTarget(
                 mount,
                 candidates,
@@ -351,7 +372,7 @@ function WeaponBattery:assignTargets()
 
     -- AI off: the focus is the best contact in range (kept unless another
     -- is decisively better); the player holds the trigger.
-    local origin = self.shipBody:getPos()
+    local origin = self.shipBody:getPos(scratchPos)
     local focusRange = self.targeting and self.targeting:getRange() or range
     local focus = WeaponSystem:selectPriorityTarget(
         origin, candidates, focusRange, self.aiWeaponCombatRole, self.weaponTargetEntity)
@@ -365,15 +386,22 @@ end
 ---turned it (its component's yaw and pitch): every frame, while its aim is
 ---turned only on the battery's turns.
 function WeaponBattery:syncTurretTransforms()
-    local bodyComponent = self.shipBodyComponent
-    local parentRotation = self.shipBody:getRot()
+    local ship = self.shipBodyComponent:getRigidBody()
+    local shipRotation = ship:getRot(scratchRot)
+    local scale = ship:getScale()
+    local at, base = scratchPos, scratchLocal
     for _, turret in ipairs(self.turrets) do
-        turret.body:setPos(bodyComponent:toWorldScaled(
-            turret.bodyLocalPosition or turret.localPosition))
-        local rotation = parentRotation * turret.localRotation
+        -- Its place on the hull in the world (as `RigidBodyComponent:toWorldScaled`).
+        local place = turret.bodyLocalPosition or turret.localPosition
+        base.x, base.y, base.z = scale * place.x, scale * place.y, scale * place.z
+        local offset = shipRotation:mulV(base, scratchOffset)
+        ship:getPos(at)
+        at.x, at.y, at.z = at.x + offset.x, at.y + offset.y, at.z + offset.z
+        turret.body:setPos(at)
+        local rotation = shipRotation:mul(turret.localRotation, scratchBase)
         local aim = turret.component
         if aim and (aim.yaw ~= 0 or aim.pitch ~= 0) then
-            rotation = rotation * Quat.FromEuler(aim.yaw, aim.pitch, 0)
+            rotation = rotation:mul(Quat.FromEuler(aim.yaw, aim.pitch, 0, scratchAim), scratchTurned)
         end
         turret.body:setRot(rotation)
     end
@@ -392,7 +420,8 @@ function WeaponBattery:getMountTarget(mountId)
     return self.weaponTargetEntity, self.weaponTargetBody
 end
 
----WeaponSystem callback: a beam weapon fired.
+---WeaponSystem callback: a beam weapon fired. The solution is the mount's, refilled at its next turn
+---(`WeaponTrackingSystem`): the beam takes copies of what it keeps.
 ---@param mount table
 ---@param solution table
 ---@param weapon table
@@ -401,7 +430,10 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
     assert(weapon.effect.kind == Enums.Weapon.Effect.Beam,
         "projectile weapons cannot spawn beams")
     local presentation = WeaponRegistry:getPresentation(weapon)
-    local beamTargetPoint = solution.targetPoint or solution.position
+    local point = solution.targetPoint or solution.position
+    local beamTargetPoint = Position(point.x, point.y, point.z)
+    local onHull, angles = solution.targetPointLocal, solution.aimAngles
+    local targetPointLocal = onHull and Vec3f(onHull.x, onHull.y, onHull.z) or nil
     local target, targetBody = self:getMountTarget(mount.mountId)
     local entity = ConstructEntities.Beam(shotSerial, {}, {
         source = mount.entity,
@@ -411,18 +443,18 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         damagePerSecond = WeaponRegistry:getDamagePerSecond(weapon),
         duration = weapon.effect.duration or weapon.cooldown,
         targetPoint = beamTargetPoint,
-        targetPointLocal = solution.targetPointLocal,
-        aimAngles = solution.aimAngles,
+        targetPointLocal = targetPointLocal,
+        aimAngles = angles and Vec3f(angles.x, angles.y, angles.z) or nil,
         swayPhase = solution.swayPhase,
         swayTime = solution.swayTime,
-        swayBasis = solution.swayBasis,
+        swayBasis = BeamAimHelper.copyBasis(solution.swayBasis),
     })
     local beam = {
         entity = entity,
         component = entity:get(ConstructComponents.Beam),
         sourceBody = mount.body,
         targetPoint = beamTargetPoint,
-        targetPointLocal = solution.targetPointLocal,
+        targetPointLocal = targetPointLocal,
         mountId = mount.mountId,
         shotSerial = shotSerial,
         lightColor = presentation.lightColor,
