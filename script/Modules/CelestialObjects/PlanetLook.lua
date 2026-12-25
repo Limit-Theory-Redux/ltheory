@@ -34,6 +34,9 @@ local AIR_HEIGHTS = 12
 -- The highest an air's top may reach (radii): within its shell's mesh (include/scattering2's `kAirTop`).
 local AIR_TOP = 1.45
 
+-- As thick an air as an Earth-like world's thinnest: clouds stand in it as thick as an Earth's.
+local FULL_CLOUDS_AIR = 0.8
+
 local Styles = { Terrain = 0, Bands = 1, Deck = 2 }
 PlanetLook.Styles = Styles
 
@@ -178,6 +181,16 @@ function PlanetLook.water(look)
     return (look.lava or 0) > 0 and 0 or look.ocean or 0
 end
 
+---How thick a world's clouds are against an Earth's (1), as optical depths. Clouds of water or ice are thin where
+---the air is: it holds little to make them of (Mars's are veils of an optical depth of 0.1 to 0.5). A molten world's
+---are its volcanoes' ash, and a giant's its own deep air's, thick in any air.
+---@param look PlanetLookValues
+---@return number 0..1
+function PlanetLook.cloudDepth(look)
+    if (look.lava or 0) > 0 or (look.style or Styles.Terrain) ~= Styles.Terrain then return 1 end
+    return math.min((look.air or 0) / FULL_CLOUDS_AIR, 1) ^ 2
+end
+
 ---How the planet reflects the star's light, as one colour (its planetshine): its ground by its
 ---palette, under its sea, ice and clouds.
 ---@param look PlanetLookValues
@@ -191,7 +204,7 @@ function PlanetLook.albedo(look)
     local c = ground * (1 - sea) + look.oceanColor * sea
     local ice = Math.Saturate(look.ice * 0.6)
     c = c * (1 - ice) + Vec3f(0.8, 0.82, 0.85) * ice
-    local cloud = Math.Saturate(look.clouds * 0.8)
+    local cloud = Math.Saturate(look.clouds * 0.8) * (1 - math.exp(-12 * PlanetLook.cloudDepth(look)))
     return c * (1 - cloud) + look.cloudColor * cloud
 end
 
