@@ -324,7 +324,8 @@ function BeltMinerTest:step_near(workers)
         -- It thought better of it (another ore than the signal told): the next one that comes.
         Log.Info("BeltMinerTest: near: %s let go of %s: %s, %.0f s", tostring(run.ship), run.key, tostring(run.last),
             MarketplaceSystem:now())
-        self.near, self.run = nil, nil
+        self.near, self.run, self.watched = nil, nil, nil
+        self.simStepsPerFrame = 20
         return
     end
     local mining = run.ship:get(Economy.Mining)
