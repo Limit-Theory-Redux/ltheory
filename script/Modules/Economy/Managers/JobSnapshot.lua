@@ -359,9 +359,9 @@ function JobSnapshot.build(ships, board, claims, params)
         if player and ProjectMethods.ownerIdOf(ship) == player.id then flags = flags + Flag.Player end
         local driven = driveOn and ship:get(ConstructComponents.TravelDrive) ~= nil
         push(agents, L.Agent, {
-            Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed, Drag = profile.linearDrag,
+            Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed,
             OpenCap = driven and Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace] or 0,
-            RampDown = driven and Config.game.travelDrive.rampDownSpeed or 0,
+            Drag = Config.game.travelDrive.drag, RampDown = Config.game.travelDrive.rampDownSpeed,
             DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),

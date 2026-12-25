@@ -280,15 +280,10 @@ end
 ---@param world NavWorldComponent
 ---@param head OrderHead
 local function aimFacing(world, head)
-    local entityId = head.facing:getTargetEntityId()
-    local point = head.facing:getTargetPos()
-    if entityId then
-        local target = Registry:getEntityById(entityId)
-        if not target then
-            endOrder(world, head.order, head.ship, Status.Failed, Failure.TargetLost)
-            return
-        end
-        point = EntityPosition.Get(target)
+    local point = NavAgentHelper.facingPoint(head.facing)
+    if not point then
+        endOrder(world, head.order, head.ship, Status.Failed, Failure.TargetLost)
+        return
     end
     world:getNav():setFacing(head.slot, point)
 end
@@ -673,7 +668,7 @@ local function flyApproach(head, plan, flight, dist, zoneMax)
     -- or while the order has a facing.
     local driven = drive and input and plan.phase ~= Phase.Planning and not head.facing
     if driven then
-        PlanFlight.updateDrive(drive, input, profile, zoneMax, dist, goal.safeRange)
+        PlanFlight.updateDrive(drive, input, bodyOf(ship), goal, profile, zoneMax)
     end
     local willDrive = not head.facing and PlanFlight.driveWillRun(drive, profile, math.max(0, dist - goal.safeRange))
     local eta = PlanFlight.travelTime(math.max(0, dist - goal.safeRange), goal.arrivalRadius, profile, zoneMax,
@@ -691,8 +686,11 @@ end
 ---@param plan PlanFlightState
 ---@param shipPos Position
 ---@param goalDist gameunit Distance to the goal, which is the measure when no corner is flown
-local function checkBlocked(order, flight, plan, shipPos, goalDist)
+---@param arrived boolean Whether the ship is where it was flying to
+local function checkBlocked(order, flight, plan, shipPos, goalDist, arrived)
     local atCorners = plan.phase == Phase.Plan
+    -- A ship at its goal that still turns to its facing is not stalled.
+    if arrived and not atCorners then return end
     -- The legs of the plans a refresh replaced count too: the check restarts at a corner, not at a refresh.
     local leg = atCorners and flight.legsBefore + plan.legs or -1
     if flight.watchedLeg ~= leg then
@@ -723,7 +721,8 @@ local function finishGoal(world, head)
     local zoneMax = GravityWellSystem:getMaxDriveSpeedAt(rb:getPos(), ConstructComponents.FlightProfile.ProfileOf(ship))
     local atCorners = plan.phase == Phase.Plan
 
-    if not atCorners and arrived then
+    -- An order that is over at its goal is not over in the middle of the turn to its facing.
+    if not atCorners and arrived and (head.handler.track or NavAgentHelper.onFacing(rb, head.facing)) then
         local spec = order:get(head.handler.spec)
         if head.handler.track then
             beginTracking(world, head, spec)
@@ -743,9 +742,9 @@ local function finishGoal(world, head)
     else
         eta = flyApproach(head, plan, flight, dist, zoneMax)
     end
-    checkBlocked(order, flight, plan, rb:getPos(), dist)
+    checkBlocked(order, flight, plan, rb:getPos(), dist, arrived)
     local input = ship:get(ConstructComponents.ControlInput)
-    if input then NavAgentHelper.writeAxes(world:getAxes(), head.slot, input) end
+    if input then NavAgentHelper.writeAxes(world:getAxes(), head.slot, ship, input) end
 
     order:get(Components.OrderStatus):setStatus(plan.phase == Phase.Planning and Status.Planning or Status.Active)
     local progress = order:get(Components.OrderProgress)
@@ -763,7 +762,7 @@ end
 local function finishHold(world, head)
     local input = head.ship:get(ConstructComponents.ControlInput)
     if not input then return end
-    NavAgentHelper.writeAxes(world:getAxes(), head.slot, input)
+    NavAgentHelper.writeAxes(world:getAxes(), head.slot, head.ship, input)
     local drive = head.ship:get(ConstructComponents.TravelDrive)
     if drive and drive:getState() ~= "idle" then
         input:setDriveRequest(Enums.TravelDriveRequest.Disengage)

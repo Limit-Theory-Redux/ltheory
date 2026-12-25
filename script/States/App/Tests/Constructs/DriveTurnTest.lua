@@ -1,6 +1,6 @@
 -- Measures how a ship turns while its travel drive runs: the drive thrusts along the nose, the ship
 -- has no lateral thrust and steers with a tenth of its torque, so the velocity follows the nose
--- through the linear drag alone. For each drive multiplier it reads the nose's spin at full yaw,
+-- through the drive's drag alone. For each drive multiplier it reads the nose's spin at full yaw,
 -- flies steady circles with the nose held at a lead angle from the velocity, against the model
 -- `rate = drag · tan(lead)`, `speed = straight speed · cos(lead)`, and then corners of several angles
 -- flown with the nose turned straight to the new heading: the time to realign, the lowest speed and
@@ -111,7 +111,7 @@ function DriveTurnTest:spawnAtSpeed(mult)
     local cfg = Config.game.travelDrive
     ship.input:setDriveSpeedCap(mult)
     ship.input:setDriveRequest(Engage)
-    self:steps(cfg.chargeRequired + 1 / cfg.rampUpSpeed + SETTLE_TIME_CONSTANTS / ship.profile.linearDrag)
+    self:steps(cfg.chargeRequired + 1 / cfg.rampUpSpeed + SETTLE_TIME_CONSTANTS / cfg.drag)
     ship.speed0 = ship.rb:getSpeed()
     ship.expected = mult * ship.profile.maxSpeed
     local ok = math.abs(ship.speed0 - ship.expected) <= SPEED_TOLERANCE * ship.expected
@@ -146,7 +146,7 @@ function DriveTurnTest:measureNose(mult)
     -- The nose has turned to the right if its new heading has a component along the old right.
     local turnedRight = dot(vec(ship.rb:getRot():getForward()), right0) > 0
     Log.Info("ConstructsDriveTurnTest: nose at %dx under full yaw: spin %.3f rad/s, drag-limited rate would be %.3f rad/s",
-        mult, math.abs(spin), ship.profile.linearDrag)
+        mult, math.abs(spin), Config.game.travelDrive.drag)
     self:despawn(ship)
     return { yawToRight = turnedRight and 1 or -1, spin = math.abs(spin) }
 end
@@ -157,7 +157,7 @@ function DriveTurnTest:measureLeadCircle(mult, degrees, nose)
     local ship = self:spawnAtSpeed(mult)
     if not ship then return end
     local lead = math.rad(degrees)
-    local drag = ship.profile.linearDrag
+    local drag = Config.game.travelDrive.drag
 
     ---The nose's target: the velocity's heading turned to the right by the lead.
     local function target()

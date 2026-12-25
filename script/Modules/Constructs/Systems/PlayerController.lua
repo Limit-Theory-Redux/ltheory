@@ -455,8 +455,8 @@ function PlayerController:writeAxes(dt, input)
 end
 
 --- The yaw, pitch and roll axes that turn the ship at shares of the rates full steering asks for:
---- the ship's flight profile's pilot turn rate (or `driveTurnRate` under the travel drive) for yaw and
---- pitch, and `rollRate` for roll. The torque could turn the ship far faster; the axes ask for only
+--- the ship's flight profile's pilot turn rate (at most `driveTurnRate` under the travel drive) for yaw
+--- and pitch, and `rollRate` for roll. The torque could turn the ship far faster; the axes ask for only
 --- the share of it that gives those rates.
 ---@param yawShare number
 ---@param pitchShare number
@@ -465,8 +465,8 @@ end
 function PlayerController:turnAxes(yawShare, pitchShare, rollShare)
     local cfg = Config.game.playerFlight
     local drive = self.ship:get(ConstructComponents.TravelDrive)
-    local turnRate = (drive and drive:isActive()) and cfg.driveTurnRate
-        or ConstructComponents.FlightProfile.ProfileOf(self.ship).pilotTurnRate
+    local turnRate = ConstructComponents.FlightProfile.ProfileOf(self.ship).pilotTurnRate
+    if drive and drive:isActive() then turnRate = math.min(turnRate, cfg.driveTurnRate) end
     local maxPitchRate, maxYawRate, maxRollRate = ShipFlightSystem:maxTurnRates(self.ship)
     local function axis(share, rate, maxRate)
         if maxRate <= 0 then return 0 end

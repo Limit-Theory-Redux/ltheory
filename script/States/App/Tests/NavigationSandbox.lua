@@ -686,7 +686,7 @@ function NavigationSandbox:applyToAgent(ship)
         self.nav:setArrive(ship.agent, ship.target, ScenarioMetrics.ARRIVAL_RANGE)
         self.nav:refresh(ship.agent)
     end
-    NavAgentHelper.writeAxes(self.axes, ship.agent, ship.input)
+    NavAgentHelper.writeAxes(self.axes, ship.agent, ship.entity, ship.input)
 end
 
 --- PreSim: the navigation step, then the control input writers; both are timed.

@@ -124,6 +124,8 @@ A target or leader that is destroyed ends the order `Failed` with `TargetLost`, 
 
 The nose goes to the facing whenever the ship is not accelerating harder than its side thrusters can steer: then the main thruster has to point along the acceleration, and the facing waits until the ship cruises or brakes. A ship with a facing flies without the travel drive, since the drive thrusts along the nose; the plan for it has no drive leg. A facing point closer than the ship's own radius gives no facing (the nose keeps the course).
 
+A MoveTo ends, and a Patrol goes on to its next point, once the ship is at the point with its nose within `NavConfig.facingToleranceDeg` of the facing. A ship that arrives before it has finished the turn, as a big one does, holds the point while it turns. Facing an entity that circles the ship faster than it turns, it holds until the order is cancelled.
+
 ## Queue and status
 
 A ship's orders are in its `OrderQueue`, ordered by priority: an order goes behind the orders of its priority or a higher one, and before the lower ones, so within a level they are in the order they were given. Only the first one, the head, runs; the others are `Queued` and wait. When the head ends, the next one begins. An order that is given with a higher priority than the head becomes the head, and displaces the one that was running (see below). A ship with an order is an agent of the navigation world; when its queue empties, the agent is removed, nobody owns the controls any more, so the control input is cleared and the travel drive is told to disengage, and the ship drifts.

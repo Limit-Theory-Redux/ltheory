@@ -12,7 +12,7 @@ local exp = math.exp
 local max, min, abs = math.max, math.min, math.abs
 
 local DRIVE_OPEN_CAP, DRIVE_CHARGE, DRIVE_RAMP_UP = Layout.DRIVE_OPEN_CAP, Layout.DRIVE_CHARGE, Layout.DRIVE_RAMP_UP
-local DRIVE_RAMP_DOWN, DRIVE_MIN_LENGTH = Layout.DRIVE_RAMP_DOWN, Layout.DRIVE_MIN_LENGTH
+local DRIVE_RAMP_DOWN, DRIVE_MIN_LENGTH, DRIVE_DRAG = Layout.DRIVE_RAMP_DOWN, Layout.DRIVE_MIN_LENGTH, Layout.DRIVE_DRAG
 local HALF, isFinite = Layout.HALF, Layout.isFinite
 local zoneState, DRIVE_FEATURE_STEP = Scene.zoneState, Scene.DRIVE_FEATURE_STEP
 local flatProfile = Profile.flat
@@ -28,37 +28,37 @@ local DRIVE_TRANSIENT_STEP = 0.1
 local DRIVE_MIN_STEP_S = 1e-6
 local MAX_DRIVE_STEPS = 20000
 
--- The planning speed and the ship's linear drag rate of the running plan.
-local speed, shipDrag
+-- The planning speed of the running plan.
+local speed
 -- The travel drive: whether it is planned, the multiplier in open space, the charge time, the
--- rise and fall rates, the shortest time constant of the drive and the ship's speed, the braking
--- law's time constant and the distance from a leg's end at which the drive is released, and the
--- length below which a leg is not driven.
+-- rise and fall rates, the length below which a leg is not driven and the drag rate the ship's speed
+-- follows the drive with, the shortest time constant of the drive and the ship's speed, the braking
+-- law's time constant and the distance from a leg's end at which the drive is released.
 local driveOn, driveOpenCap, driveCharge, driveRampUp, driveRampDown = false, 1, 0, 1, 1
-local driveMinLength = 0
+local driveMinLength, driveDrag = 0, 1
 local driveShortestLag, driveBrakingTime, driveRelease = 1, 1, 0
 
----Sets the drive scratch from the drive block, or turns the drive off for none. The drive needs a
----ship with drag (its braking law divides by it). `planSpeed` is the ship's speed without the drive.
+---Sets the drive scratch from the drive block, or turns the drive off for none. The drive's drag is
+---above zero (its braking law divides by it). `planSpeed` is the ship's speed without the drive.
 ---@return boolean valid
-function Timeline.setDrive(drive, planSpeed, drag)
-    speed, shipDrag = planSpeed, drag
+function Timeline.setDrive(drive, planSpeed)
+    speed = planSpeed
     driveOn = drive ~= nil
     if not driveOn then return true end
     local openCap, charge = drive[DRIVE_OPEN_CAP], drive[DRIVE_CHARGE]
     local rampUp, rampDown = drive[DRIVE_RAMP_UP], drive[DRIVE_RAMP_DOWN]
-    local minLength = drive[DRIVE_MIN_LENGTH]
+    local minLength, drag = drive[DRIVE_MIN_LENGTH], drive[DRIVE_DRAG]
     local valid = isFinite(openCap) and openCap >= 1 and isFinite(charge) and charge >= 0
-        and isFinite(rampUp) and rampUp > 0 and isFinite(rampDown) and rampDown > 0 and shipDrag > 0
-        and isFinite(minLength) and minLength >= 0
+        and isFinite(rampUp) and rampUp > 0 and isFinite(rampDown) and rampDown > 0
+        and isFinite(minLength) and minLength >= 0 and isFinite(drag) and drag > 0
     if not valid then
         driveOn = false
         return false
     end
     driveOpenCap, driveCharge, driveRampUp, driveRampDown = openCap, charge, rampUp, rampDown
-    driveMinLength = minLength
-    driveShortestLag = min(1 / rampUp, 1 / rampDown, 1 / shipDrag)
-    driveBrakingTime = TravelDriveMath.brakingTime(rampDown, shipDrag)
+    driveMinLength, driveDrag = minLength, drag
+    driveShortestLag = min(1 / rampUp, 1 / rampDown, 1 / drag)
+    driveBrakingTime = TravelDriveMath.brakingTime(rampDown, drag)
     driveRelease = TravelDriveMath.HANDOVER_MULT * driveBrakingTime * speed
     return true
 end
@@ -72,12 +72,15 @@ function Timeline.openCap() return driveOpenCap end
 ---The length below which a leg that does not continue a run is not driven.
 function Timeline.minLength() return driveMinLength end
 
+---The drag rate the ship's velocity follows the drive with.
+function Timeline.drag() return driveDrag end
+
 ---The distance from a leg's end at which the drive is released.
 function Timeline.release() return driveRelease end
 
 ---One step of the drive's multiplier `m` and the ship's speed `v` over `dt` seconds toward a
 ---target multiplier: it rises geometrically (`TravelDriveMath.rise`) and falls toward the target
----exponentially; the speed follows the drive's top speed `speed · m` with the ship's drag.
+---exponentially; the speed follows the drive's top speed `speed · m` with the drive's drag.
 ---@return number m
 ---@return number v
 local function driveStep(m, v, target, dt)
@@ -88,7 +91,7 @@ local function driveStep(m, v, target, dt)
         mNew = target + (m - target) * exp(-driveRampDown * dt)
     end
     local vTarget = speed * mNew
-    return mNew, vTarget + (v - vTarget) * exp(-shipDrag * dt)
+    return mNew, vTarget + (v - vTarget) * exp(-driveDrag * dt)
 end
 
 ---Fills `profile` with the leg of `length` from `a` along `u` as it is flown under the drive from

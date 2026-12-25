@@ -7,6 +7,8 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local NavConfig = {
     -- m: a ship has arrived at a point (a position target, a patrol point) within this distance of it.
     pointArrivalM = 100,
+    -- deg: an order with a facing that ends at its goal ends once the nose is within this of the facing.
+    facingToleranceDeg = 5,
     -- In target radii, when neither the order nor the ship's profile says otherwise: the distance from
     -- a planet's, a moon's or an asteroid's centre at which a ship stops, and how far ahead of a
     -- station's nose its approach point is.

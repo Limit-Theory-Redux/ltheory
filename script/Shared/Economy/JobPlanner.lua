@@ -15,8 +15,8 @@ local JobPlanner = {}
 
 -- The fields of each record, 0-based, and its stride.
 JobPlanner.Layout = {
-    -- A captain's ship: id, position, flight numbers (open cap 0: no drive), the shortest drive leg,
-    -- its hold's free mass (-1: no limit), its owner's balance, its faction (0: none), `Flag`s and
+    -- A captain's ship: id, position, top speed, the drive's drag, open cap (0: no drive), fall rate and
+    -- shortest leg, its hold's free mass (-1: no limit), its owner's balance, its faction (0: none), `Flag`s and
     -- its captain's caution trait (0..1), its owner, its owner's standing orders (`Orders`) and the
     -- project its owner assigned it to (`Project`, 0: none): an assigned ship takes that project's
     -- contracts only (and sells what it carries, or parks), whatever its orders. `Size` is the ship's
@@ -327,9 +327,9 @@ function JobPlanner.planAll(s, checkpoint)
     local results, R = {}, L.Result
     local agents = records(s.agents, L.Agent)
     for index, a in ipairs(agents) do
-        local ship = { maxSpeed = a.MaxSpeed, linearDrag = a.Drag, detourFactor = p.detourFactor or 1 }
+        local ship = { maxSpeed = a.MaxSpeed, detourFactor = p.detourFactor or 1 }
         if a.OpenCap > 0 then
-            ship.openCap, ship.rampDownSpeed = a.OpenCap, a.RampDown
+            ship.openCap, ship.rampDownSpeed, ship.driveDrag = a.OpenCap, a.RampDown, a.Drag
             ship.charge, ship.rampUpSpeed = p.driveCharge, p.driveRampUp
         end
         local profileKey = table.concat({ a.MaxSpeed, a.Drag, a.OpenCap, a.RampDown, a.DriveMin }, ":")

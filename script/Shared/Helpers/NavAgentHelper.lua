@@ -1,10 +1,14 @@
 -- Design: doc/script/flight.md
+local Registry            = require("Core.ECS.Registry")
 local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
+local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
+local NavConfig           = require("Config.Navigation.NavConfig")
+local EntityPosition      = require("Shared.Helpers.EntityPosition")
 
 ---Connects ships to a `NavWorld`: registers a ship by its flight profile, tells it the velocity
 ---the ship's gravity well carries it at, and writes an agent's control axes into the ship's
----control input.
+---control input, within the turn rate of its profile.
 ---@class NavAgentHelper
 local NavAgentHelper = {}
 
@@ -59,14 +63,65 @@ function NavAgentHelper.setFrameFromWell(nav, agent, shipEntity)
     nav:setFrameVelocity(agent, Vec3d(cx, cy, cz))
 end
 
----Copy one agent's slice of the buffer that `NavWorld:copyAxes` filled into a control input.
+---The angle between a body's nose and the direction to a point; 0 for a point at the body's centre.
+---@param rb RigidBody
+---@param point Position
+---@return number deg
+function NavAgentHelper.noseOff(rb, point)
+    local at, nose = rb:getPos(), rb:getRot():getForward()
+    local dx, dy, dz = point.x - at.x, point.y - at.y, point.z - at.z
+    local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if distance == 0 then return 0 end
+    return math.deg(math.acos(Math.Clamp((dx * nose.x + dy * nose.y + dz * nose.z) / distance, -1, 1)))
+end
+
+---Where an order's facing is now: its entity's position, or its point.
+---@param facing FacingGoalComponent
+---@return Position|nil point Nil when the entity is gone
+function NavAgentHelper.facingPoint(facing)
+    local entityId = facing:getTargetEntityId()
+    if not entityId then return facing:getTargetPos() end
+    local target = Registry:getEntityById(entityId)
+    return target and EntityPosition.Get(target) or nil
+end
+
+---Whether a ship's nose is on its order's facing. A ship without one has nothing to turn to, nor has one
+---with the facing within its own radius, where the navigation world gives none.
+---@param rb RigidBody The ship's
+---@param facing FacingGoalComponent|nil
+---@return boolean
+function NavAgentHelper.onFacing(rb, facing)
+    local point = facing and NavAgentHelper.facingPoint(facing)
+    if not point or rb:getPos():distance(point) <= rb:getBoundingRadius() then return true end
+    return NavAgentHelper.noseOff(rb, point) <= NavConfig.facingToleranceDeg
+end
+
+---The largest pitch and yaw axes a steered ship uses: those that turn it at its flight profile's
+---`pilotTurnRate`, the rate a player's full steering gives. The controller only knows the torque, which
+---turns a small hull many times faster. The full axes while the travel drive runs: it steers with a
+---share of the torque, and the corners of a plan's drive run count on a nose that turns at once.
+---@param shipEntity Entity
+---@return ControlAxis pitch
+---@return ControlAxis yaw
+local function turnLimits(shipEntity)
+    local drive = shipEntity:get(ConstructComponents.TravelDrive)
+    if drive and drive:isActive() then return 1, 1 end
+    local rate = ConstructComponents.FlightProfile.ProfileOf(shipEntity).pilotTurnRate
+    local maxPitchRate, maxYawRate = ShipFlightSystem:maxTurnRates(shipEntity)
+    return maxPitchRate > rate and rate / maxPitchRate or 1, maxYawRate > rate and rate / maxYawRate or 1
+end
+
+---Copy one agent's slice of the buffer that `NavWorld:copyAxes` filled into its ship's control input,
+---the turn within `turnLimits`.
 ---@param axes ffi.cdata* The `copyAxes` buffer: `NavWorld.AxisCount()` doubles per agent
 ---@param agent integer The agent's id
----@param input ControlInputComponent
-function NavAgentHelper.writeAxes(axes, agent, input)
+---@param shipEntity Entity
+---@param input ControlInputComponent The ship's
+function NavAgentHelper.writeAxes(axes, agent, shipEntity, input)
     local base = agent * NavWorld.AxisCount()
-    input:setPitch(axes[base + AXIS_PITCH])
-    input:setYaw(axes[base + AXIS_YAW])
+    local maxPitch, maxYaw = turnLimits(shipEntity)
+    input:setPitch(Math.Clamp(axes[base + AXIS_PITCH], -maxPitch, maxPitch))
+    input:setYaw(Math.Clamp(axes[base + AXIS_YAW], -maxYaw, maxYaw))
     input:setRoll(axes[base + AXIS_ROLL])
     input:setThrustForward(axes[base + AXIS_FORWARD])
     input:setThrustRight(axes[base + AXIS_RIGHT])

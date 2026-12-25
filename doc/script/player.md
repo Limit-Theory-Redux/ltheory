@@ -76,7 +76,7 @@ key and the station's name.
   linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
   limited rate, so a flick builds the turn up over a quarter second and letting go eases it off in
   half that. It is a share of a turn rate: full steering asks for the flight profile's
-  `pilotTurnRate` (90°/s for the Solo fighter), or `driveTurnRate` under the travel drive, and
+  `pilotTurnRate` (90°/s for the Solo fighter), at most `driveTurnRate` under the travel drive, and
   `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
   (`ShipFlightSystem:maxTurnRates`). The defaults and limits are `Config.game.playerFlight`;
   `Constructs/SteeringFeelTest` checks the response and logs the fighter's turn rates.

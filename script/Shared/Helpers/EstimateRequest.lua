@@ -63,12 +63,12 @@ end
 ---@param profile FlightProfile
 ---@return NavEstimateShip
 local function shipOf(from, profile)
-    local ship = { maxSpeed = profile.maxSpeed, linearDrag = profile.linearDrag, detourFactor = NavConfig.estimateDetourFactor }
+    local ship = { maxSpeed = profile.maxSpeed, detourFactor = NavConfig.estimateDetourFactor }
     local drive = isEntity(from) and from:get(ConstructComponents.TravelDrive)
     if drive and Config.game.autoPilot.enableTravelDrive ~= false then
         local cfg = Config.game.travelDrive
         ship.openCap = cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
-        ship.rampDownSpeed = cfg.rampDownSpeed
+        ship.rampDownSpeed, ship.driveDrag = cfg.rampDownSpeed, cfg.drag
         local state = drive:getState()
         if state ~= "active" then
             ship.rampUpSpeed = cfg.rampUpSpeed
