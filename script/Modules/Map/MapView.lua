@@ -13,6 +13,7 @@ local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local OrbitMath = require("Shared.Helpers.OrbitMath")
 local MapCamera = require("Modules.Map.MapCamera")
+local MapBattles = require("Modules.Map.MapBattles")
 local MapData = require("Modules.Map.MapData")
 local QueryKinds = require("Shared.Query.QueryKinds")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
@@ -31,6 +32,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Economy = require("Modules.Economy.Components")
 local Items = require("Shared.Registries.Items")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
+local PlayerStance = require("Modules.Player.Managers.PlayerStance")
 
 -- The in-game map (doc/script/map.md): the star system the player is in and the galaxy round it as
 -- one instrument, one camera from a moon's orbit out to the whole galaxy, recoloured by map modes.
@@ -56,7 +58,7 @@ local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 
 -- Smallest size of each kind, pixels.
 local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2, field = 9,
-    asteroid = 4, wreck = 3.4, cargo = 2.8 }
+    asteroid = 4, wreck = 3.4, cargo = 2.8, battle = 11 }
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
@@ -420,6 +422,7 @@ function MapView:scanBodies()
         end
     end
     if layers.traffic then self:addWreckage(add) end
+    MapBattles.addMarks(add)
     -- The ore fields (`SpawnerSystem.fields`): a mark at the middle of each, its extent a dashed ring,
     -- and what its rocks hold.
     if layers.asteroids then
@@ -504,15 +507,7 @@ function MapView:scanBodies()
                 end
                 e.factionName = name
             end
-            if e.kind == "player" or e.own or (playerFaction and faction and faction.id == playerFaction.id) then
-                e.stance = "own"
-            elseif FactionManager:isHostile(playerFaction, faction) then
-                e.stance = "hostile"
-            elseif playerFaction and faction and FactionManager:relation(playerFaction, faction) > 0.3 then
-                e.stance = "friendly"
-            else
-                e.stance = "neutral"
-            end
+            e.stance = (e.kind == "player" or e.own) and "own" or PlayerStance.between(playerFaction, faction)
         end
     end
 
@@ -573,7 +568,7 @@ function MapView:scanBodies()
     local o0 = origin and posOf(origin) or Position(0, 0, 0)
     local reach = 1
     for _, e in ipairs(entries) do
-        if e.kind ~= "ship" and e.kind ~= "player" and e.kind ~= "gate" then
+        if e.kind ~= "ship" and e.kind ~= "player" and e.kind ~= "gate" and e.kind ~= "battle" then
             local p = posOf(e)
             reach = math.max(reach, math.sqrt((p.x - o0.x) ^ 2 + (p.y - o0.y) ^ 2 + (p.z - o0.z) ^ 2) + e.radius)
         end
@@ -635,8 +630,8 @@ function MapView:knownOnly(entries, orbits, reach)
             if ok and level < DiscoveryDefs.Level.Surveyed then
                 e.label, e.itemName = DiscoveryThings.kindName("field"), nil
             end
-        elseif e.kind == "player" or e.kind == "gate" or e.own then
-            -- The gates are charted: every traveller knows where they are.
+        elseif e.kind == "player" or e.kind == "gate" or e.kind == "battle" or e.own then
+            -- The gates are charted: every traveller knows where they are. A battle is one reported.
             ok = true
         elseif e.kind == "wreck" or e.kind == "cargo" then
             -- Contacts, like ships; a signal's site keeps its secret until the signal is located.
@@ -859,7 +854,7 @@ end
 ---@return Entity|nil
 function MapView:selectedEntity()
     local s = self.selected
-    if s and s.entry and (s.entry.mark or s.entry.kind == "field") then return nil end
+    if s and s.entry and (s.entry.mark or s.entry.kind == "field" or s.entry.kind == "battle") then return nil end
     -- A rock: its entity while it is one (near the player's ship).
     if s and s.entry and s.entry.kind == "asteroid" then
         return require("Modules.CelestialObjects.Systems.AsteroidFieldSystem"):rockEntity(s.entry.field, s.entry.index)
@@ -898,13 +893,13 @@ function MapView:pilotTarget()
     return gate and gate.entity or nil
 end
 
----Where the autopilot flies for a selected discovery mark: the signal's place, or the middle of where a
+---Where the autopilot flies for a selected battle, ore field or discovery mark: the place, or the middle of where a
 ---detected thing may be (as it is now: it narrows as the thing is resolved); nil for anything else or
 ---a mark that no longer shows.
 ---@return Position|nil
 function MapView:pilotPoint()
     local s = self.selected
-    if s and s.entry and s.entry.kind == "field" then return s.entry.pos end
+    if s and s.entry and (s.entry.kind == "field" or s.entry.kind == "battle") then return s.entry.pos end
     local mark = s and s.entry and s.entry.mark
     mark = mark and DiscoveryRenderSystem.markOf(mark.thing)
     return mark and mark.pos or nil
