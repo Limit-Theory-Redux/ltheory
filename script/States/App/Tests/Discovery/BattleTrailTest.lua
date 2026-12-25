@@ -4,7 +4,7 @@
 --   system lies; the map's History mode shows what the past left there, and what else it left only where the
 --   player knows;
 -- - the lead comes through a save and a load;
--- - in the system it leads to, the place is a signal the player was told of, and a mission offers to find it;
+-- - in the system it leads to, the place is a signal the player was told of, and a mission is to find it;
 -- - a place in the same system is told at once;
 -- - the trail ends at an old capital, a lost fleet or a cache, told in the losers' voice, with a site;
 -- - its signals come after the system's others, whose placement is the same without them.
@@ -41,6 +41,11 @@ local function offered(kind, entity)
         if data.kind == kind and data.keyId == entity.id then return true end
     end
     return false
+end
+
+---Whether a mission follows the trail to `legend`.
+local function followed(legend)
+    return require('Modules.Missions').Trails.leadsTo(legend.id)
 end
 
 ---Ends the missions under way: at most a few run at once, and a place told of is to be offered.
@@ -98,7 +103,7 @@ function BattleTrailTest:checkTold(when, legend)
         return Knowledge:entityLevel(entity) >= Level.Detected
     end)
     self:check(signal.kind == legend.kind or signal.kind == "battlefield", "%s: of its kind (%s)", when, signal.kind)
-    self:check(offered("FindTold", entity) or offered("InvestigateSignal", entity),
+    self:check(offered("FindTold", entity) or offered("InvestigateSignal", entity) or followed(legend),
         "%s: a mission offers to find it", when)
     return entity
 end

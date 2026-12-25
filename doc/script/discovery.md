@@ -161,8 +161,9 @@ column) or a **cache** of the losers', each with its own log, credits and site. 
 - in the same system, the place points at the next one (`holds.pointsAt`), which is told at once;
 - in another, examining the place leaves a **lead** in the atlas (`Atlas:lead`: by system and legend, and the
   system it was told in; saved, optional) and teaches where that system lies (Located, `told`). On arrival
-  the place it leads to is told (Detected), and *Find it* is offered as for any place told of. The lead
-  goes once the place is examined;
+  the place it leads to is told (Detected). *Follow the trail* ([Missions](missions.md)) leads from system
+  to system, and a place told of off its way is offered as *Find it*. The lead goes once the place is
+  examined;
 - the map's History mode shows what the past left only in systems the player knows, or has a lead to
   ([Map](map.md)).
 
@@ -224,6 +225,8 @@ the systems it arrived in as visited.
   loaded; in the system it leads to the place is told and offered; the trail is followed to its end, whose
   log, credits and site are there; and a trail that stays in one system is told at once.
   `LTHEORY_TRAIL_SHOTS=<dir>` saves the map and the ends.
+- `Discovery/TrailMissionsTest`: examining offers to follow the trail; the mission goes on across jumps, away
+  and back, through saves, to the trail's end.
 - `Discovery/DiscoveryMissionsTest`: the query's gate and signal kind, the offers a find makes, an
   untaken offer lapsing out of range, a distress call going cold.
 - `Testbeds/Discovery`: the default scenario knowing only home, with F4 (a ship lost nearby: a

@@ -361,6 +361,29 @@ MissionSteps.register("SellData", {
     text = "Sell the data at {role}",
 })
 
+-- Travel (ai/inter-system-travel.md) ----------------------------------------------------------------------
+
+-- Where each step's way out of the system the player is in begins, looked up once a second.
+local ways = setmetatable({}, { __mode = "k" })
+
+-- The player is in the galaxy's system `system` (its `name` for the line). Marks the gate the way there
+-- begins at.
+MissionSteps.register("Arrive", {
+    check = function(step)
+        return require("Modules.Discovery.Managers.Atlas").here == step.system and "done" or nil
+    end,
+    roles = function() return {} end,
+    mark = function(step)
+        local way, at = ways[step], now()
+        if not way or at < way.at or at - way.at > 1 then
+            way = { at = at, position = require("Modules.Player.Managers.FarAssets"):gateToward(step.system) }
+            ways[step] = way
+        end
+        return way.position and way or nil
+    end,
+    text = "Travel to the {name} system",
+})
+
 -- The player used `action` (a key's action or a screen, reported as `PlayerUsed`).
 MissionSteps.register("Use", {
     events = { "PlayerUsed" },

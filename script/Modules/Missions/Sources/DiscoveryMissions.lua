@@ -1,6 +1,7 @@
 local MissionDefs = require("Shared.Definitions.MissionDefs")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local MissionSources = require("Modules.Missions.Managers.MissionSources")
+local TrailMissions = require("Modules.Missions.Sources.TrailMissions")
 
 -- Design: doc/script/discovery.md, doc/script/missions.md
 
@@ -109,7 +110,8 @@ MissionSources:register(SOURCE, {
         if not entity or not room() then return end
         if e.what == "signal" then
             local signal = entity:get(require("Modules.Discovery.Components").Signal)
-            if not signal then return end
+            -- A place on a trail being followed is that mission's (`TrailMissions`).
+            if not signal or TrailMissions.leadsTo(signal.legend) then return end
             if signal.kind == "distress" then
                 sources:offer(SOURCE, { kind = "AnswerDistress", key = entity, given = { signal = entity } })
             elseif e.how == "told" then

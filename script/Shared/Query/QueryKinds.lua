@@ -510,12 +510,44 @@ QueryKinds.register("signal", {
         radius = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).radius end },
         strength = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).strength end },
         transient = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).endsAt ~= nil end },
+        -- The legend of the past it is the place of (its id), nil for any other.
+        legend = { type = "number", get = function(e)
+            return e:get(M("Modules.Discovery.Components").Signal).legend
+        end },
         examined = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).examined end },
         -- Seconds until a transient signal ends (nil for a lasting one).
         timeLeft = { type = "number", get = function(e)
             local endsAt = e:get(M("Modules.Discovery.Components").Signal).endsAt
             return endsAt and (endsAt - M("Modules.Economy.Systems.MarketplaceSystem"):now()) or nil
         end },
+    },
+})
+
+-- What the history remembers (`Shared.History.Legends`): a battle, or what a war left.
+local function pastModel()
+    local last = M("Modules.History").Genesis.last
+    return last and last.model
+end
+
+QueryKinds.register("legend", {
+    list = function()
+        local out, model = {}, pastModel()
+        for i, legend in ipairs(model and model.legends or {}) do out[i] = legend end
+        return out
+    end,
+    key = function(l) return l.id end,
+    exists = function(l) return M("Modules.Discovery.Managers.LegendTrail").legendOf(l.id) ~= nil end,
+    find = function(id) return M("Modules.Discovery.Managers.LegendTrail").legendOf(id) end,
+    props = {
+        id = { type = "number", get = function(l) return l.id end },
+        name = { type = "string", get = function(l) return M("Shared.History.Legends").title(l) end },
+        -- "battle", "capital", "fleet" or "cache".
+        type = { type = "string", get = function(l) return l.kind end },
+        system = { type = "number", get = function(l) return l.system end },
+        systemName = { type = "string", get = function(l)
+            return M("Shared.History.Narrator").systemName(pastModel(), l.system)
+        end },
+        year = { type = "number", get = function(l) return l.year end },
     },
 })
 

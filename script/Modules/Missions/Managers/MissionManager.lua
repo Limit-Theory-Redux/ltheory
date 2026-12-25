@@ -125,6 +125,17 @@ function MissionManager:insertSteps(view, specs)
     for i, step in ipairs(steps) do table.insert(view.data.steps, view.data.current + i, step) end
 end
 
+---Puts steps in place of those still to do, the current one first.
+---@param view MissionView
+---@param specs MissionStepSpec[]
+function MissionManager:replaceSteps(view, specs)
+    local data = view.data
+    for i = #data.steps, data.current, -1 do data.steps[i] = nil end
+    for _, step in ipairs(makeSteps(specs, view, RNG.Create(data.seed + 104729 + #data.steps))) do
+        data.steps[#data.steps + 1] = step
+    end
+end
+
 -- Roles ----------------------------------------------------------------------------------------------
 
 ---A mission's roles as a query context: the one it was made with, or, after a load, one found again
