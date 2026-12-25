@@ -64,6 +64,10 @@ local POSE_FRAMES, TOLL_AT = 90, 6
 local STEP_S, SPARE_S = 120, 25
 local SLOT = "test-pirate-realm"
 local CARGO = 40
+-- Another faction's stations in the realm's space.
+local GUEST_STATIONS = 4
+-- How far from the player's ship the raid is, metres: an armed player close by drives raiders off.
+local RAID_M = 30e3
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -168,6 +172,9 @@ function PirateRealmTest:prepare()
     if wild.owner then model:release(wild, wild.owner) end
     model:process("order"):freehold(model, wild)
     self.realm = wild.owner
+    -- The start system's holder keeps a foothold there, to trade among the pirates.
+    local guest = model.systems[self.home].owner
+    if guest then model:settle(wild, model.factions[guest], GUEST_STATIONS) end
     self:check(Order.isFreehold(model.factions[self.realm]), "%s's is a pirate realm now (%d stations)",
         tostring(wild.name), math.floor(model:holding(wild, self.realm).stations))
     -- The gates are the history's: drawn again now that it has changed.
@@ -235,7 +242,10 @@ function PirateRealmTest:arrive()
     if SHOTS and self.den then
         local body = bodyOf(self.den)
         local p, r = body:getPos(), body:getBoundingRadius()
-        self:pose(Position(p.x + r * 3, p.y + r * 0.5, p.z), p)
+        -- From the star's side, so it is lit, and above the ship in the picture.
+        local star = self.starEntity:get(PhysicsComponents.Transform):getPos()
+        local d = Vec3f(star.x - p.x, 0, star.z - p.z):normalize()
+        self:pose(Position(p.x + d.x * r * 3, p.y - r * 0.3, p.z + d.z * r * 3), Position(p.x, p.y - r * 0.8, p.z))
         if not self:shot("den") then return end
         self.frames = 0
         return self:go("dock")
@@ -280,14 +290,14 @@ function PirateRealmTest:dockAndShoot()
     end
 end
 
----Sets the raid by the player's ship.
+---Sets the raid, off from the player's ship.
 function PirateRealmTest:setRaid()
     local entry = LawSystem:realmEntry(self.realm)
-    -- A hauler of the player's with cargo, and a raider of the realm's near it, by the player.
+    -- A hauler of the player's with cargo, and a raider of the realm's near it.
     self.hauler = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = PlayerManager:getPlayer(),
-        position = self:beside(1500) })
+        position = self:beside(1500, RAID_M) })
     self.raider = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = entry.leader, economy = false,
-        position = self:beside(2500) })
+        position = self:beside(2500, RAID_M) })
     self.raider:add(Factions.CombatAgent(Enums.CombatTask.Raid, {}))
     self:fillHold()
     self:go("raid")
@@ -307,13 +317,13 @@ function PirateRealmTest:stage()
     local People = require("Modules.People.Managers.PeopleManager")
     local agent = People:commandOf(self.hauler, Economy.EconomyAgent)
     if not agent then return false end
-    bodyOf(self.hauler):setPos(self:beside(1500))
+    bodyOf(self.hauler):setPos(self:beside(1500, RAID_M))
     local combat = self.raider:get(Factions.CombatAgent)
     if not combat then return false end
     combat.cooldownUntil = nil
     local a, b = bodyOf(self.raider):getPos(), bodyOf(self.hauler):getPos()
     if a:distance(b) > ScaleConfig:toGameUnits(2500, "starSystem") then
-        bodyOf(self.raider):setPos(self:beside(2500))
+        bodyOf(self.raider):setPos(self:beside(2500, RAID_M))
     end
     return true
 end
@@ -360,7 +370,7 @@ end
 function PirateRealmTest:murder()
     local entry = LawSystem:realmEntry(self.realm)
     self.victim = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = entry.leader, economy = false,
-        position = self:beside(2500, 500) })
+        position = self:beside(2500, RAID_M + 500) })
     self:go("murder")
 end
 

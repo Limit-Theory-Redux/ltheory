@@ -218,7 +218,7 @@ end
 ---The time a frame's part of the pass takes, in milliseconds at the 99th percentile.
 function RiskPricingTest:cost()
     local times = {}
-    for _ = 1, 40 do
+    for _ = 1, 400 do
         LawlessnessSystem:begin()
         while LawlessnessSystem.passing do
             local start = TimeStamp.Now()
@@ -228,7 +228,8 @@ function RiskPricingTest:cost()
     end
     table.sort(times)
     local p99 = times[math.max(1, math.ceil(#times * 0.99))]
-    self:check(p99 < 1, "a frame's part of the pass takes %.3f ms (p99 of %d)", p99, #times)
+    self:check(p99 < 1, "a frame's part of the pass takes %.3f ms, at the 99th percentile %.3f, at most %.3f (%d)",
+        times[math.ceil(#times / 2)], p99, times[#times], #times)
 end
 
 ---Raids a station's faction, and has a patrol clear every raider.
