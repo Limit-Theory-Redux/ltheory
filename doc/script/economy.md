@@ -269,6 +269,70 @@ the `FrameScheduler` (`Shared/Tools/FrameScheduler.lua`): one budget a frame for
 that may take longer than a frame. An answer whose stations or rock are gone since is dropped, and
 its captain thinks again; one for a ship that is parking takes it out of the dock queue at once.
 
+## Finding rocks
+
+`Prospecting` has the rules by which a ship finds ore, the same for whoever flies it
+(`Config.game.mining.prospect`):
+
+- **Pulse** (`pulse`): hears the rocks with ore within its reach. It tells each one's likely ore, right for
+  `sureOre` of them, and its signal's strength in one to three bars. The answer goes by the rock's key, so
+  pulsing again tells no more. A wrong one may be any ore, one nobody here buys too: captains leave such a
+  rock alone, and it is there for whoever flies close enough to read it.
+- **Close scan** (`scan`): the rock the ship's nose points at, near by, is read after `holdS`: its ore, units
+  and veins. Anywhere on the rock counts as pointing at it (`rockAhead`). The reading is kept up to date
+  while the ship stays on it.
+
+What they learn goes to `RockKnowledge`, for the player or for a faction. A rock is known by a key that is the
+same after a load and on a revisit, whether it is an entity at the time or not: an ore field's rocks are made
+from a seed its system's plan names (`EconomyPlanner`). A record says what was read and when: others mine
+there, and ore grows back. The player's records are kept per star system; a faction's are the live system's,
+its best `factionRocks`: half of the room is for big rocks (three bars), which only a large ship can use up,
+and half for small ones. The player's own ships find for the player and use what the
+player found (`Prospecting.knowerOf`); ships of no faction share their finds as if they were one. All of it is
+saved (`economy.rocks`).
+
+The player starts with no rock known. A faction asked for the first time (`Prospecting.knownTo`) has a scan of
+the ore field rocks nearest its stations, `startRocks` of each ore: it has lived there for years.
+
+A captain finds ore by the same calls. The job board's mining offers say who buys which ore; the snapshot
+gives the planner the rocks each thinking captain's side knows (`JobPlanner.Layout.Known`), with the units it
+reckons with (`expectedUnits`: what a scan read and what has grown back since, or the least a signal stands
+for). Then:
+
+1. A scanned rock counts in full. One known by its signal counts for `sureOre` of its worth, as it may hold
+   another ore.
+2. A place to look from (`searchPlaces`) counts as a run from there for `searchShare` of its worth. So a
+   captain goes looking when the rocks it knows are poor, far or taken. It flies there, pulses and thinks
+   again; its side doesn't look from there again for `searchAgainS`. A captain assigned to a project looks for
+   the ore its contract wants. The places are four over each ore field, and rocks of the belts and rings its
+   side knows nothing of (below). Captains know where the fields are, the player's too, whatever the player's
+   own map shows.
+3. At a rock it only heard of, the run starts with a close scan (`MiningSystem:scanFirst`), the laser waiting.
+   If it reads another ore than it came for, the run ends and the captain thinks again. So it does when its
+   side has read another ore there while it was on its way.
+4. Leaving a rock, the captain notes what is left in it (`look`).
+
+Industry ships don't search: small ships find rocks for them. `Tests/Player/RockKnowledgeTest` and
+`Tests/Economy/CaptainSearchTest` check all this.
+
+**Belts and rings.** A belt or ring holds up to 100,000 rocks as data, and only those near the player are
+entities (`AsteroidFieldSystem`). Captains find and mine them by the same rules:
+
+- A captain looks at rocks it can see from afar: the largest `bandRocks` unknown ones in each of the
+  `bandStretches` stretches nearest a station, for each ore. Which ore a stretch holds most of is on every map
+  (`BandOre`).
+- A pulse hears a rock whether it is an entity or not (`AsteroidFieldSystem.eachWithin` looks only at the
+  angles round the field that are in reach).
+- The job board lists the belt and ring rocks a faction has found (`Prospecting.foundInBands`), so at most
+  `factionRocks` a faction. Where only numbers go (the snapshot, the claims) such a rock is a number below 0
+  (`RockKnowledge:idOf`).
+- A captain that sets out for one holds it (`EconomyAgentSystem:holdRock`): it is an entity until the captain
+  leaves it, wherever the player is, so the flight, the scan and the run are those of any other rock, and go on
+  when the player comes or goes. There are never more of these than ships at work on them. What was taken stays
+  with the field's data.
+
+`Tests/Economy/BeltMinerTest` checks this with the player far, near and leaving.
+
 ## Mining
 
 `MiningSystem` runs a miner's run at its rock (`MiningComponent` on the ship, from `begin` to

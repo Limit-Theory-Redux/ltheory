@@ -148,7 +148,8 @@ without mounts goes (the mining laser's stays).
   laser on and lets it go with the trigger; the mine key still turns it on and off.
 - **The HUD**: the Weapon groups element, left of the radar, numbers the groups in circles, rings the
   picked one (lit and pulsing while it fires) with its weapons' icons under it, and lights the wheel
-  beside them for a moment after a pick (`Hud/Aim/WeaponGroupsRow.lua`; the `weapons` feed, see
+  beside them for a moment after a pick. While the mining laser is on an arc round its group is its charge,
+  amber while it refills (`Hud/Aim/WeaponGroupsRow.lua`; the `weapons` feed, see
   [HUD feeds](hud-feeds.md)).
 
 ## Trading
@@ -217,27 +218,55 @@ is made when the first goods go in and is gone once it is empty and paid for. It
   goes on: the player gets at them once it lets them dock again.
 - **Saving.** The warehouse is saved with the player's entity: its goods, its station and what is owed.
 
+## The action line
+
+What the player can do now, or is doing, is one short line beside the reticle, the same for every system
+(`PlayerActions`, the HUD's Action line element): a thing and one value of it ("Iron Ore 400"), and under it one
+key in a cap with one verb ("R mine"). A key to hold has a round cap. A thin line shows how far something under
+way has come, and amber text says why it can't go on.
+
+- **Sources**: docking, the radio, salvage and mining (`PlayerDockingSystem`, `PlayerCalls`, `PlayerSalvageSystem`,
+  `MiningGuide`), each with `action(ship)`, which gives its `PlayerAction` or nil. One under way goes before one
+  offered; else the sources' order decides, so there is never more than one. A new system joins with
+  `PlayerActions:addSource` rather than drawing a prompt of its own.
+- **Learned keys**: once the player has done an action `learnedAfter` times (`PlayerUsed`), its key's hint goes
+  and the thing stays. The counts are saved. A way out ("call off") always shows.
+
 ## Mining
 
 The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
-(R) turns it on and off, and with its weapon group picked the trigger holds it on
+(R, the gamepad's D-pad right) turns it on and off, and with its weapon group picked the trigger holds it on
 ([Weapon groups](#weapon-groups)). While it is on it fires along the ship's nose, and the player flies
 and aims the ship. It takes ore from the mineable rock it meets within its reach (an ore field's, or a belt's
 or ring's: [Mining belts and rings](asteroids.md#mining-belts-and-rings)), the most where it hits one
 of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
 it fires again. A full hold turns it off.
 
-**Prospecting** (`PlayerProspecting`): the prospect key (G) sends a pulse out from the ship, a ring
-that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are
-then marked on the HUD, the nearest two dozen, each with its ore, what is left of it and how far it
-is, for a minute and a half; and what they hold together, each ore's share, is the field's make-up.
-It pulses again after a few seconds.
+**Prospecting** (`PlayerProspecting`): the prospect key (G, D-pad left) sends a pulse out from the ship, a ring
+that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are then marked
+on the HUD, the nearest two dozen, for a minute and a half: a diamond in the likely ore's colour (now and then a
+wrong one), bigger the stronger its signal, an outline until the rock is scanned and filled after. The marks carry
+no text: the action line tells of the one the ship points at. It pulses again after a few seconds.
 
-**The mining panel** (`MiningRenderSystem`, at the bottom left over discovery's strip) shows while
-there is something to show: what the laser does (its ore, what is left in the rock, on a vein or
-off), or the rock ahead it would mine ("R  Mine <ore>", which the HUD's line under the dock prompt
-offers too); the laser's charge and the hold's fill as bars; and the prospect key and the make-up
-the last pulse found.
+**The close scan** needs no key: a rock the ship points at from within 1.2 km of its surface is read in
+three seconds. What was found stays known and is saved; it is what the rock held then, and is read again when the
+ship points at it. A rock that wasn't scanned can be mined. Captains find ore by the same rules
+([Finding rocks](economy.md#finding-rocks)). With discovery off a pulse reads the rocks as a scan does.
+
+**The scan view** (`PlayerScanView`, Z turns it on and off) shows where a scanned rock's ore is: while it is on,
+the rock ahead within the laser's reach turns into a scanner's blue projection of itself with its veins as lines, on
+its surface and where they lead down from there, bright where the laser takes its whole rate and faint where it takes
+little. It tells by brightness alone, so it reads without telling colours apart. A rock that isn't scanned looks as always. How it is drawn:
+[The scan look](asteroids.md#the-scan-look).
+
+**What the HUD shows of it**: each fact has one place, and shows only while the player decides something by it.
+
+| What | Where |
+|---|---|
+| the next thing to do, the rock's ore and units, the hold while cutting | the [action line](#the-action-line) (`MiningGuide`) |
+| the laser's charge | an arc round its [weapon group](#weapon-groups) |
+| whether the laser is on a vein | a big dot in its ring on the reticle |
+| the finds, and with a full hold the station that pays the most for the ore | marks in the view (`MiningRenderSystem`) |
 
 **Lasers** (`Config.game.mining.lasers`): every ship has the Mk I; the Mk II and Mk III reach further,
 take more ore a second and hold a longer burn. Docked, the Loadout screen refits the ship with one
@@ -500,8 +529,8 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 
 ## Calls
 
-What the player can say over the radio now is one line on the HUD and one key (`ShipActions.Answer`, J, or
-South on a gamepad), whatever it is about. `PlayerCalls` asks its **sources** in their order, and the first that
+What the player can say over the radio now is on the [action line](#the-action-line), with one key
+(`ShipActions.Answer`, J, or South on a gamepad), whatever it is about. `PlayerCalls` asks its **sources** in their order, and the first that
 has something to say is offered:
 
 - someone demands the player's cargo or credits ([surrender](surrender.md)): the key gives in, silence refuses;

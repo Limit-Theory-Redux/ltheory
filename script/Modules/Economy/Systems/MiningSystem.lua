@@ -9,6 +9,8 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructEntities = require("Modules.Constructs.Entities")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
+local Prospecting = require("Modules.Economy.Managers.Prospecting")
+local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 
 -- Design: doc/script/economy.md
@@ -53,11 +55,12 @@ function MiningSystem:registerVars()
     self.observedWeight = 0.1
     self.minObservedS = 10
     -- The circle: this far off the rock's surface plus `shipRadii` of the ship's radius, with up to
-    -- `radiusSpread` of the rock's radius more: near enough that the largest ship's laser reaches. Flown at
-    -- `circleSpeed` (each run within `speedSpread` of it).
+    -- `radiusSpread` of the rock's radius more, `mostSpread` at most: near enough that the largest ship's laser
+    -- and its close scan reach a rock of any size. Flown at `circleSpeed` (each run within `speedSpread` of it).
     self.clearance = ScaleConfig:toGameUnits(150, "starSystem")
     self.shipRadii = 1.5
     self.radiusSpread = 0.35
+    self.mostSpread = ScaleConfig:toGameUnits(400, "starSystem")
     self.circleSpeed = ScaleConfig:toGameUnits(40, "starSystem")
     self.speedSpread = 0.3
     -- The glide from where the ship arrived onto the circle: at this speed, within these seconds.
@@ -195,7 +198,7 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     mining.axisU = spotDir
     mining.axisV = cross(normal, spotDir):normalize()
     local rockRadius = rockBody:getBoundingRadius()
-    mining.radius = rockRadius * (1 + self.rng:getUniformRange(0, self.radiusSpread))
+    mining.radius = rockRadius + self.rng:getUniformRange(0, math.min(rockRadius * self.radiusSpread, self.mostSpread))
         + self.clearance + shipBody:getBoundingRadius() * self.shipRadii
     mining.direction = self.rng:getUniformRange(0, 1) < 0.5 and -1 or 1
     mining.speed = self.circleSpeed * self.rng:getUniformRange(1 - self.speedSpread, 1 + self.speedSpread)
@@ -213,6 +216,40 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     -- Kinematic and out of collisions: a ship circling just off a rock would make contacts with it.
     shipBody:setKinematic(true)
     shipBody:setCollidable(false)
+    return true
+end
+
+---Has the captain's run just begun read its rock before the laser fires, by the same close scan as the
+---player's (`Prospecting.scan`): a rock known by its signal alone may hold another ore than the captain came
+---for, and then the run ends with nothing taken.
+---@param ship Entity
+---@param knower RockKnower
+---@param wantedId integer The ore it came for
+function MiningSystem:scanFirst(ship, knower, wantedId)
+    local mining = ship:get(Economy.Mining)
+    mining.scan, mining.knower, mining.wantedId = Prospecting.newScan(), knower, wantedId
+end
+
+---Steps the scan a run waits for: from near by with its nose on the rock, or, out of the scene, for the
+---time that takes.
+---@param ship Entity
+---@param mining MiningComponent
+---@param rock Entity
+---@param dt number
+---@param virtual boolean
+---@return boolean reading The laser still waits, or the run has ended
+function MiningSystem:updateScan(ship, mining, rock, dt, virtual)
+    if virtual then
+        mining.scan.held = mining.scan.held + dt
+        if mining.scan.held >= Config.game.mining.prospect.scan.holdS then Prospecting.look(mining.knower, rock) end
+    else
+        Prospecting.scan(mining.scan, ship, mining.knower, dt, rock)
+    end
+    if RockKnowledge:levelOf(mining.knower, RockKnowledge.keyOf(rock)) < RockKnowledge.Level.Scanned then return true end
+    mining.scan = nil
+    if mining.itemId == mining.wantedId then return false end
+    mining.otherOre = true
+    self:stop(ship, mining)
     return true
 end
 
@@ -445,7 +482,9 @@ function MiningSystem:updateRun(ship, mining, dt)
         self:laserOff(mining)
         mining.from, mining.settle = shipBody:getPos(), 0
         mining.lasing = false
-        self:extract(ship, mining, deposit, self:expectedRate(laser) * dt)
+        if not (mining.scan and self:updateScan(ship, mining, rock, dt, true)) then
+            self:extract(ship, mining, deposit, self:expectedRate(laser) * dt)
+        end
         return self:checkEnd(ship, mining, deposit)
     end
 
@@ -459,7 +498,13 @@ function MiningSystem:updateRun(ship, mining, dt)
     local at = Position(from.x + (onCircle.x - from.x) * s, from.y + (onCircle.y - from.y) * s,
         from.z + (onCircle.z - from.z) * s)
 
-    local spotPoint = self:aimLaser(ship, mining, laser, rock, rockBody, at, s >= 1, dt)
+    -- A rock not yet read: the nose on it, the laser waits.
+    if mining.scan then
+        self:updateScan(ship, mining, rock, dt, false)
+        if mining.done then return end
+    end
+    local ready = s >= 1 and not mining.scan
+    local spotPoint = self:aimLaser(ship, mining, laser, rock, rockBody, at, ready, dt)
 
     -- Aim at the spot when it faces the ship, else at the rock's centre; the nose follows the aim.
     local aim = spotPoint or mining.lastAim or centre
@@ -598,6 +643,7 @@ end
 ---@param mining MiningComponent
 ---@param deposit QuantityComponent
 function MiningSystem:checkEnd(ship, mining, deposit)
+    if mining.done then return end
     local inventory = ship:get(Economy.Inventory)
     local full = InventoryManager:getRoomFor(inventory, mining.itemId) <= 0
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
