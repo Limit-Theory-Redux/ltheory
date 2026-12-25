@@ -102,7 +102,8 @@ A world's climate map ([climate.md](climate.md), Readers) shades its look where 
 
 - on a world with plants, its palette is its plant-covered ground, and its palette's `dry` colour its
   bare ground where its climate is too dry or too cold for plants;
-- on a world with seas, its climate's ice and snow take the place of its `ice` caps;
+- on a world with seas, its climate's ice and snow take the place of its `ice` caps; on one without, its lakes and
+  rivers freeze by its climate, and its caps stay;
 - its clouds gather where it rains.
 
 Colours are albedos: real reflectances (basalt, regolith, iron-oxide dust, water ice, ammonia
@@ -315,12 +316,13 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   and sets its surface a little below the floor. The far body's map keeps each texel's share of water (**w**, on a
   world with drainage).
 - Inland water is shaded as the sea is, by its depth: rivers a little silty, lakes clear, both frozen where their own
-  climate freezes them. Their ice (`floatingIce`) is clear and dark in some places and white with bubbles in others,
-  crossed by the pale ridges of refrozen cracks; snow lies over it whole where much falls, and on a dry world in a few
-  drifts strung out along the wind. What of it lies bare mirrors the sky and its star, stiller than water does. No rock
-  and no grass stands in it. The sea's ice (`packIce`) is white even where no snow lies on it, and lies in plates and
-  floes with sharp edges, leads of open water between them that close up as it freezes; from afar they run together into
-  one calm tone.
+  climate is below 0 °C at the season, on worlds without a sea as well (without a climate map, under the `ice` caps
+  alone); the ground beside them is then neither wet nor dark. Their ice (`floatingIce`) is clear and dark in some
+  places and white with bubbles in others, crossed by the pale ridges of refrozen cracks; snow lies over it whole
+  where much falls, and on a dry world in a few drifts strung out along the wind. What of it lies bare mirrors the sky
+  and its star, stiller than water does. No rock and no grass stands in it. The sea's ice (`packIce`) is white even
+  where no snow lies on it, and lies in plates and floes with sharp edges, leads of open water between them that close
+  up as it freezes; from afar they run together into one calm tone.
 
 A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
 in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
