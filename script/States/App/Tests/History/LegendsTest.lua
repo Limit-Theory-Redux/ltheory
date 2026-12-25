@@ -133,7 +133,7 @@ function LegendsTest:capitalWar()
         self:check(legend.sides[1] == b.id and legend.sides[2] == a.id, "its sides are the losers and the winners")
         self:check(legend.war == war, "it belongs to its war")
         local admiral = model.figures[legend.victor]
-        self:check(admiral and admiral.role == "admiral" and admiral.faction == a.id, "it knows the winning admiral")
+        self:check(admiral and Legends.isAdmiral(admiral) and admiral.faction == a.id, "it knows the winning admiral")
         legend = legends[legend.next]
     end
     self:check(table.concat(places, " ") == "3 4 5 5", "the trail runs in year order to the capital (%s)",

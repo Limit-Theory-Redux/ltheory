@@ -221,12 +221,15 @@ local function outcomesOf(model)
     return outcomes, capitals
 end
 
----Whether a figure is one of a faction's admirals: at any time, or in `year`. A role is for life, so the two
----are the same.
+---Whether a figure is one of a faction's admirals: at any time, or in `year`. One who became ruler (`rose`)
+---was an admiral until then.
 ---@param figure CivFigure
 ---@param year number|nil
 ---@return boolean
-function Legends.isAdmiral(figure, year) return figure.role == "admiral" end
+function Legends.isAdmiral(figure, year)
+    if figure.rose then return not year or year < figure.rose end
+    return figure.role == "admiral"
+end
 
 ---The admirals the history knows, by faction, in id order.
 ---@param model CivModel
