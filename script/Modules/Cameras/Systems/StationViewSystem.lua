@@ -24,9 +24,9 @@ local MAX_DT = 0.1
 local GAP_S = 1
 -- How fast the glide goes over what the camera still did when the view took it (seconds it coasts).
 local COAST_S = 0.7
--- Once the player has the ship again, the glide back ends within this, and this much more by how much of it
--- is left (a station that died released the ship with all of it to go).
-local HAND_OVER_S, HAND_OVER_MORE_S = 1.2, 2.3
+-- Once the player has the ship again, the glide back ends within this, and this much more by the square of
+-- how much of it is left (a station that died released the ship with all of it to go).
+local HAND_OVER_S, HAND_OVER_MORE_S = 1.2, 4
 -- The glide back swings round the ship when it starts farther from it than this (its radii), fully from
 -- twice as far; from nearer it is as good as in the cockpit.
 local SWING_FROM = 1.5
@@ -449,6 +449,8 @@ function StationViewSystem:backPose(from, to, ship, dt)
     local seek, look = ease(p / 0.4) * self.swing, ease(p) * (1 - self.swing) + last * self.swing
     local yaw = self:turn("backSeek", from.yaw, shipYaw, seek)
     local pitch = from.pitch + (shipPitch - from.pitch) * seek
+    -- (The short way round from where it looks as it begins to look ahead.)
+    if look <= 1e-4 then self.turns.backLook = nil end
     yaw, pitch = self:turn("backLook", yaw, to.yaw, look), pitch + (to.pitch - pitch) * look
     local toward = direction(yaw, pitch)
     if self.looked then
@@ -588,7 +590,7 @@ function StationViewSystem:update(player, realDt, steers, grab)
     if self.back then
         -- The player flies again: the rest of the way takes no longer than this.
         if phase == nil then
-            self.handOver = (self.handOver or HAND_OVER_S + HAND_OVER_MORE_S * (1 - self.back)) - dt
+            self.handOver = (self.handOver or HAND_OVER_S + HAND_OVER_MORE_S * (1 - self.back) ^ 2) - dt
             local rate = (1 - self.back) / math.max(self.handOver, dt, 1e-3)
             self.backRate = self.backRate + (math.max(self.backRate, rate) - self.backRate) * (1 - math.exp(-6 * dt))
         end

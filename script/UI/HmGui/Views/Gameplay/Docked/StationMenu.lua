@@ -26,18 +26,20 @@ local SHOW_S, GO_S, GAP_S = 0.6, 0.4, 1.5
 -- What it offers and says of the station is read again this often, and its ships, seconds.
 local READ_S, SHIPS_S = 1, 0.5
 -- The shade behind it: how wide, how dark at the screen's edge, and in how many steps it fades.
-local SHADE_W, SHADE, SHADE_STEPS = 900, 0.62, 26
+local SHADE_W, SHADE, SHADE_STEPS = 900, 0.76, 26
 -- The column of the facts' labels.
 local LABEL_W = 78
 -- The ships' list: its width and place from the right, a row's height, the most rows before it scrolls,
 -- and the shade behind it.
 local SHIPS_W, SHIPS_RIGHT, SHIP_H, SHIPS_MOST = 300, 72, 46, 10
-local SHIPS_SHADE_W, SHIPS_SHADE = 560, 0.5
+local SHIPS_SHADE_W, SHIPS_SHADE = 560, 0.62
 
 local UP = { Button.KeyboardUp, Button.GamepadDPadUp }
 local DOWN = { Button.KeyboardDown, Button.GamepadDPadDown }
 local TAKE = { Button.KeyboardEnter, Button.KeyboardNumpadEnter, Button.GamepadSouth }
 
+-- The second words over the picture: lighter than on the screens' panels, for the clouds behind them.
+local SOFT = Color(0.78, 0.83, 0.88, 1)
 local NO_OUTLINE = Color(0, 0, 0, 0)
 local shown, readLeft, lastTime = 0, 0, nil
 local clock
@@ -51,7 +53,7 @@ local about, stance, stanceColor, facts = nil, nil, nil, {}
 local ships, ports, shipsLeft = {}, 0, 0
 
 -- The color of a stance (`PlayerFaction:stanceOf`).
-local STANCE_COLORS = { own = C.Cyan, liege = C.Cyan, hostile = C.DownInk, friendly = C.UpInk, neutral = C.Ink2 }
+local STANCE_COLORS = { own = C.Cyan, liege = C.Cyan, hostile = C.DownInk, friendly = C.UpInk, neutral = SOFT }
 -- What a ship that isn't docked is doing in its port.
 local MOVES = {
     [Enums.DockingPhase.Approaching] = "arriving", [Enums.DockingPhase.Entering] = "arriving",
@@ -113,10 +115,10 @@ local function drawFacts(alpha)
         Gui:setChildrenVerticalAlignment(AlignVertical.Top)
         Gui:beginStackContainer()
         Gui:setFixedWidth(LABEL_W)
-        Style.text(fact.label, 14, fade(C.Ink3, alpha), F.Regular)
+        Style.text(fact.label, 14, fade(C.Ink2, alpha), F.Regular)
         Gui:setHorizontalAlignment(AlignHorizontal.Left)
         Gui:endContainer()
-        Style.wrapped(fact.text, 14, fade(C.Ink2, alpha), F.Regular, WIDTH - LABEL_W)
+        Style.wrapped(fact.text, 14, fade(SOFT, alpha), F.Regular, WIDTH - LABEL_W)
         Gui:endContainer()
     end
 end
@@ -135,9 +137,9 @@ local function drawShip(entry, alpha)
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     Style.cutText(entry.name, 15, fade(entry.own and C.Cyan or C.Ink, alpha), F.Medium)
-    if #entry.about > 0 then Style.cutText(entry.about, 12, fade(C.Ink2, alpha), F.Regular) end
+    if #entry.about > 0 then Style.cutText(entry.about, 12, fade(SOFT, alpha), F.Regular) end
     Gui:endContainer()
-    if MOVES[entry.phase] then Style.text(MOVES[entry.phase], 12, fade(C.Ink3, alpha), F.Regular) end
+    if MOVES[entry.phase] then Style.text(MOVES[entry.phase], 12, fade(C.Ink2, alpha), F.Regular) end
     Gui:endContainer()
 end
 
@@ -157,7 +159,7 @@ local function drawShips(alpha)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.text("Ships here", 17, fade(C.Ink, alpha), F.Medium)
     Style.fill()
-    Style.text(string.format("%d of %d ports", #ships, ports), 13, fade(C.Ink2, alpha), F.Regular)
+    Style.text(string.format("%d of %d ports", #ships, ports), 13, fade(SOFT, alpha), F.Regular)
     Gui:endContainer()
     Style.gap(0, 8)
     Style.rule(fade(C.Line, alpha))
@@ -186,13 +188,13 @@ local function drawEntry(entry, index, alpha, waits)
         Style.rect(2, height - 18, fade(C.Cyan, alpha))
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     end
-    local color = waits and C.Ink3 or (lit and C.Cyan or (entry.main and C.Ink or C.Ink2))
+    local color = waits and C.Ink2 or (lit and C.Cyan or (entry.main and C.Ink or SOFT))
     text(waits and "Waiting for a free way out" or entry.title, entry.main and 21 or 16, color,
         entry.main and F.Medium or F.Regular, alpha)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setMarginLeft(18)
     if entry.hint and not waits then
-        text(entry.hint, 13, C.Ink3, F.Medium, alpha)
+        text(entry.hint, 13, C.Ink2, F.Medium, alpha)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setMarginLeft(108)
     end
@@ -300,7 +302,7 @@ function StationMenu.draw()
     Gui:endContainer()
     if about then
         Style.gap(0, 5)
-        text(about, 15, C.Ink2, F.Regular, alpha)
+        text(about, 15, SOFT, F.Regular, alpha)
         Gui:setMaxWidth(WIDTH)
         Gui:setTextWrap(true)
         Gui:setTextAlign(AlignHorizontal.Left)

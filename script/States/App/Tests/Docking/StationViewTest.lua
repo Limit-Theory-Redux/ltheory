@@ -624,7 +624,8 @@ parts["4"] = function(self)
         self:check(V.len(V.sub(plain(CameraManager:getEye()), plain(bodyOf(self.playerShip):getPos())))
             < 20 * bodyOf(self.playerShip):getBoundingRadius(), "the camera is with the ship")
         self:check(self.path.turn < TURN and self.path.jolt < JOLT,
-            "it went back smoothly (%.0f degrees a second, %.3f radii/s at most)", self.path.turn, self.path.jolt)
+            "it went back smoothly (%.0f degrees a second at %s, %.3f radii/s at %s, at most)", self.path.turn,
+            self.path.turnAt or "-", self.path.jolt, self.path.joltAt or "-")
         self:checkFlight("the station gone")
         self:nextPart()
     end
