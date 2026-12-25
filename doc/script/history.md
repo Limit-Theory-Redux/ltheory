@@ -405,10 +405,12 @@ visit elsewhere.
 #### The player's deeds
 
 The running game adds to the legends (`Shared/History/LiveLegends`, from `Mind`: [strategy.md](strategy.md)). A
-fight in the live system that costs `minShips` ships within a tick of the live history is remembered as
+fight in the live system that costs `minShips` ships is remembered as
 a battle: one between two factions by the names of the past's battles, the player's own after the player
-("Free Company's Victory", or "The Lone Captain's Victory" while they have no faction). More
-fighting between the same sides that year adds to its losses.
+("Free Company's Victory", or "The Lone Captain's Victory" while they have no faction). A fight goes on
+from tick to tick of the live history while ships are lost in it, and what it costs after it became a legend
+adds to the legend's losses. The first tick without a loss ends it. Fights under way are kept in the
+model (`fights`) and saved with it.
 
 It is a legend like the others: when the system is entered again its battlefield is a signal where the fight was,
 with the losers' telling and their captains' logs, the nearest ore field takes its name, and stations tell of it.

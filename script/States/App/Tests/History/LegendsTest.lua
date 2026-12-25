@@ -229,6 +229,7 @@ function LegendsTest:history()
     self:check(next(voiced) ~= nil, "they are told in the losers' voices")
     self:telling(model, plain)
     self:save(model)
+    self:liveFights(model)
 end
 
 ---What a battle's site and its captains tell (`LegendTeller`).
@@ -301,6 +302,35 @@ function LegendsTest:save(model)
     end
     self:check(split, "its battlefields' losses are split evenly")
     Genesis.last = before
+end
+
+---The running game's fights: one fight over several ticks is one legend, and one after a pause another.
+function LegendsTest:liveFights(model)
+    local LiveLegends = History.LiveLegends
+    local before, least = #model.legends, Legends.setting("minShips")
+    local function tick(lost, player)
+        if lost then
+            LiveLegends.fought(model, { system = 1, sides = player and { 1 } or { 1, 2 }, player = player,
+                lost = player and { lost } or { lost, 1 } })
+        end
+        LiveLegends.endTick(model)
+        return #model.legends - before
+    end
+    self:check(tick(least / 2) == 0, "half a legend's losses make none")
+    self:check(tick(least / 2) == 1, "the other half in the next tick makes one")
+    local first = model.legends[before + 1]
+    self:check(first.live and first.notable and first.name ~= nil and first.lost[1] == least and first.lost[2] == 2,
+        "with the losses of both (%s, %s)", tostring(first.name), tostring(first.lost[1]))
+    self:check(tick(5) == 1 and first.lost[1] == least + 5, "what follows adds to it (%s)", tostring(first.lost[1]))
+    tick()
+    self:check(#model.fights == 0, "a tick without a loss ends it")
+    self:check(tick(least - 2) == 1, "the next fight starts from nothing")
+    self:check(tick(least, true) == 2, "the player's own is counted apart")
+    self:check(model.legends[before + 2].who ~= nil, "and named after them (%s)",
+        tostring(model.legends[before + 2].name))
+    tick()
+    tick()
+    self:check(tick(least) == 3 and first.lost[1] == least + 5, "a later battle is one of its own")
 end
 
 function LegendsTest:onInit()

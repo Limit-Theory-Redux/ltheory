@@ -124,6 +124,8 @@ local CivModel = Class("CivModel", function(self, options)
     self.remnantsAt = {}
     ---@type CivLegend[]|nil What of it is remembered by name (`Shared/History/Legends`), once it has run
     self.legends = nil
+    ---@type LiveFight[]|nil The running game's fights under way (`Shared/History/LiveLegends`)
+    self.fights = nil
     -- With `profile`, the CPU seconds each process took, by name.
     ---@type table<string, number>|nil
     self.timings = options.profile and {} or nil

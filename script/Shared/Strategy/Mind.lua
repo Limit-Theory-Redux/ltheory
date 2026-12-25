@@ -228,13 +228,11 @@ local function restrictFacts(model, s, cfg)
     table.sort(order)
     for _, key in ipairs(order) do
         local b = battles[key]
-        if b.lost >= cfg.battleLosses and model.systems[b.system] then
-            local event = model:record(CivModel.Kind.Battle,
-                { actors = { b.a, b.b }, place = b.system, magnitude = b.lost })
-            local loser, winner = b.a, b.b
-            if b.of[winner] > b.of[loser] then loser, winner = winner, loser end
-            LiveLegends.fought(model, { system = b.system, event = event, sides = { loser, winner },
-                lost = { b.of[loser], b.of[winner] }, at = lossAt[loser] })
+        if model.systems[b.system] then
+            local event = b.lost >= cfg.battleLosses and model:record(CivModel.Kind.Battle,
+                { actors = { b.a, b.b }, place = b.system, magnitude = b.lost }) or nil
+            LiveLegends.fought(model, { system = b.system, event = event, sides = { b.a, b.b },
+                lost = { b.of[b.a], b.of[b.b] }, at = lossAt[b.of[b.b] > b.of[b.a] and b.b or b.a] })
         end
     end
     each(signals, "combat.stationLost", function(victim, killer, system, count)
@@ -267,6 +265,7 @@ local function restrictFacts(model, s, cfg)
         LiveLegends.fought(model, { system = system, event = event, sides = { victim }, lost = { count },
             player = true, who = s.who, at = lossAt[victim] })
     end)
+    LiveLegends.endTick(model)
     each(signals, "player.stationKill", function(victim, system, _, count)
         if not known(victim) or not model.systems[system] then return end
         player.standing[victim] = math.max(-1, (player.standing[victim] or 0) - 0.3 * count)

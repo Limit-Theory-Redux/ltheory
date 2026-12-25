@@ -1,7 +1,8 @@
 -- The player's deeds as legends (doc/script/history.md, The player's deeds): in a Galaxy new game the player
 -- destroys ships of a faction, and checks that:
--- - fewer than the ruleset's `minShips` (a lower number here) in a tick make no legend, and enough of them one,
---   named after the player, that tells of the chronicle's own deed; more of them that year add to it;
+-- - fewer than the ruleset's `minShips` (a lower number here) make no legend, and enough of them, in one tick
+--   or in several that follow each other, make one, named after the player, that tells of the chronicle's own
+--   deed; more of them while the fight goes on add to it;
 -- - when the system is entered again its battlefield is a signal where the fight was, by that name, after all
 --   the signals that were there, which keep theirs, and the nearest ore field is named for it;
 -- - all of it comes through a save and a load.
@@ -80,7 +81,7 @@ function PlayerLegendTest:playScript()
     -- Its own ticks only: what falls in one is the test's to say.
     local cfg = {}
     for k, v in pairs(LiveHistory.config) do cfg[k] = v end
-    cfg.tickS = math.huge
+    cfg.tickS, cfg.urgentTickS = math.huge, math.huge
     LiveHistory.config = cfg
     -- As many ships as this plays out in a short time; the history's own legends are made by now.
     local least, before = 12, places()
@@ -90,20 +91,24 @@ function PlayerLegendTest:playScript()
     self:destroy(entry, 2)
     self:tick()
     self:check(#self:deeds() == 0, "a skirmish makes no legend (%d)", #self:deeds())
-    local where = self:destroy(entry, least)
+    -- The rest in two ticks: with the skirmish, enough.
+    self:destroy(entry, 4)
+    self:tick()
+    self:check(#self:deeds() == 0, "six in two ticks make none either (%d)", #self:deeds())
+    local where = self:destroy(entry, least - 6)
     self:tick()
     local deed = self:deeds()[1]
-    if not self:check(deed ~= nil, "%d ships in a tick make one", least) then return end
+    if not self:check(deed ~= nil, "%d ships in a fight of three ticks make one", least) then return end
     local model = self:model()
     Log.Info("PlayerLegendTest: %s", LegendLore.story(deed.id))
     self:check(deed.name:find("Lone Captain", 1, true) ~= nil, "it is named after the player (%s)", deed.name)
     self:check(deed.system == home and deed.sides[1] == entry.history, "in this system, over that faction")
     local event = model.events[deed.event]
-    self:check(event.kind == "deed" and event.place == home and event.magnitude >= least,
+    self:check(event.kind == "deed" and event.place == home and event.magnitude >= least - 6,
         "of the chronicle's deed (%s)", event.kind)
     self:destroy(entry, 2)
     self:tick()
-    self:check(#self:deeds() == 1 and deed.lost[1] >= least + 2, "more of them that year add to it (%d, %d lost)",
+    self:check(#self:deeds() == 1 and deed.lost[1] >= least + 2, "more of them add to it (%d, %d lost)",
         #self:deeds(), deed.lost[1])
 
     if not self:jumpTo(model.systems[home].links[1]) or not self:jumpTo(home) then return end

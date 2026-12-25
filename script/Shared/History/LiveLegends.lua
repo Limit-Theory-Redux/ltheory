@@ -4,65 +4,94 @@ local Legends = require("Shared.History.Legends")
 
 ---The legends the running game makes: a fight in the live system that cost ships enough (the ruleset's
 ---`minShips`) is remembered as a battle of the past is, and the player's own is named after them. They
----follow the history's own legends, so no id changes. A year's fights between the same sides in a system are
----one battle. Plain data in, plain data out.
+---follow the history's own legends, so no id changes. A fight goes on from tick to tick of the live history
+---while ships are lost in it, and ends with the first tick without a loss. Plain data in, plain data out.
 ---@class HistoryLiveLegends
 local LiveLegends = {}
 
 ---@class LiveFight
 ---@field system integer
 ---@field event integer|nil What the chronicle has of it
----@field sides integer[] The history's factions: the one that lost more first; the player's victim alone
+---@field sides integer[] The history's factions; the player's victim alone
 ---@field lost number[] The live ships each side lost
 ---@field who string|nil How the player is called, for a fight of theirs
 ---@field player boolean|nil Whether it is the player's
 ---@field at number[]|nil Where it was fought: { x, y, z } in the live system
+---@field legend integer|nil The legend it became (`CivLegend.id`)
+---@field on boolean|nil Whether ships were lost in it since the last `endTick`
 
----The battle remembered from this year between the sides of a fight, or nil.
+---The fight under way (`model.fights`) that this tick's losses belong to, or nil.
 ---@param model CivModel
 ---@param fight LiveFight
----@return CivLegend|nil
-local function sameBattle(model, fight)
-    for _, legend in ipairs(Legends.at(model, fight.system)) do
-        if legend.live and legend.kind == Legends.Kind.Battle and (legend.who ~= nil) == (fight.player == true)
-            and math.floor(legend.year) == math.floor(model.year) then
-            local a, b = legend.sides[1], legend.sides[2]
-            if a == fight.sides[1] and b == fight.sides[2] or (b and a == fight.sides[2] and b == fight.sides[1]) then
-                return legend
-            end
+---@return LiveFight|nil
+local function underWay(model, fight)
+    for _, known in ipairs(model.fights) do
+        if known.system == fight.system and known.player == fight.player and known.sides[1] == fight.sides[1]
+            and known.sides[2] == fight.sides[2] then
+            return known
         end
     end
     return nil
 end
 
----Remembers a fight, when it cost enough or goes on from one remembered this year.
+---The legend of a fight that cost enough: the side that lost more first.
+---@param model CivModel
+---@param fight LiveFight
+---@return CivLegend
+local function remember(model, fight)
+    local loser, winner = 1, fight.sides[2] and 2 or nil
+    if winner and fight.lost[2] > fight.lost[1] then loser, winner = 2, 1 end
+    local defender = Legends.admiralAt(model, fight.sides[loser], model.year)
+    local victor = winner and Legends.admiralAt(model, fight.sides[winner], model.year) or nil
+    local legend = {
+        kind = Legends.Kind.Battle, system = fight.system, year = model.year, event = fight.event,
+        outcome = fight.player and Legends.Outcome.Deed or Legends.Outcome.Battle,
+        sides = { fight.sides[loser], fight.sides[winner] }, lost = { fight.lost[loser], fight.lost[winner] },
+        figures = { defender or victor }, victor = victor, defender = defender, notable = true, live = true,
+        at = fight.at, who = fight.player and (fight.who or Legends.setting("nameless")) or nil,
+    }
+    fight.legend = Legends.add(model, legend)
+    return legend
+end
+
+---Adds a tick's losses to the fight they belong to, which becomes a legend once it has cost enough; what it
+---costs from then on adds to the legend's losses. The sides come in the same order every time.
 ---@param model CivModel
 ---@param fight LiveFight
 ---@return CivLegend|nil
 function LiveLegends.fought(model, fight)
     if not model.legends then return nil end
-    local known = sameBattle(model, fight)
-    if known then
-        for i, side in ipairs(known.sides) do
+    model.fights = model.fights or {}
+    local known = underWay(model, fight)
+    local legend = known and model.legends[known.legend]
+    if legend then
+        for i, side in ipairs(legend.sides) do
             for j, own in ipairs(fight.sides) do
-                if own == side then known.lost[i] = known.lost[i] + fight.lost[j] end
+                if own == side then legend.lost[i] = legend.lost[i] + fight.lost[j] end
             end
         end
-        return known
     end
-    if fight.lost[1] + (fight.lost[2] or 0) < Legends.setting("minShips") then return nil end
-    local loser, winner = fight.sides[1], fight.sides[2]
-    local defender = Legends.admiralAt(model, loser, model.year)
-    local victor = winner and Legends.admiralAt(model, winner, model.year) or nil
-    local legend = {
-        kind = Legends.Kind.Battle, system = fight.system, year = model.year, event = fight.event,
-        outcome = fight.player and Legends.Outcome.Deed or Legends.Outcome.Battle,
-        sides = { loser, winner }, lost = { fight.lost[1], fight.lost[2] }, figures = { defender or victor },
-        victor = victor, defender = defender, notable = true, live = true, at = fight.at,
-        who = fight.player and (fight.who or Legends.setting("nameless")) or nil,
-    }
-    Legends.add(model, legend)
-    return legend
+    if known then
+        for i in ipairs(known.sides) do known.lost[i] = known.lost[i] + fight.lost[i] end
+        known.event, known.at, known.who = fight.event or known.event, fight.at or known.at, fight.who or known.who
+    else
+        known = { system = fight.system, sides = { fight.sides[1], fight.sides[2] },
+            lost = { fight.lost[1], fight.lost[2] }, event = fight.event, at = fight.at, who = fight.who,
+            player = fight.player }
+        model.fights[#model.fights + 1] = known
+    end
+    known.on = true
+    if legend or known.lost[1] + (known.lost[2] or 0) < Legends.setting("minShips") then return legend end
+    return remember(model, known)
+end
+
+---Ends a tick of the live history: the fights without a loss in it are over.
+---@param model CivModel
+function LiveLegends.endTick(model)
+    local fights = model.fights or {}
+    for i = #fights, 1, -1 do
+        if fights[i].on then fights[i].on = nil else table.remove(fights, i) end
+    end
 end
 
 return LiveLegends
