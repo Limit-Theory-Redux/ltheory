@@ -376,7 +376,7 @@ function WarFrontTest:onInput(data)
             WarFrontSystem:callHelp(self.front.enemyEntry)
         end
         if self.front.waves > 0 then
-            self.wave = self.front.came
+            self.wave = self.front.came or {}
             self:check(#self.wave >= 3, "the first strike wing came through the gate (" .. #self.wave .. " ships)")
             local there, here = self:holdings()
             local kept = math.abs(there + here - self.sentFrom) < 1e-6 * math.max(1, self.sentFrom)
