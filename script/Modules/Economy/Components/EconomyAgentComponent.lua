@@ -78,6 +78,9 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     self.commandIssuedAt = nil
     ---@type boolean|nil Whether the order flies yet (a docked ship leaves its port first)
     self.commandApplied = nil
+    ---@type boolean|nil The player left this ship docked to fly another (`PlayerShipSwap`): on its dock
+    ---order it keeps its port and stays through a jump, earning nothing, until ordered again
+    self.moored = nil
     ---@type integer|nil Its turn among the agents `EconomyAgentSystem` steps in turn
     self.stepSlot = nil
     ---@type number|nil When it was last stepped, in simulated seconds

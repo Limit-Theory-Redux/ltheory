@@ -769,6 +769,28 @@ function SpawnerSystem:keepPerson(person)
     self.people[#self.people + 1] = person
 end
 
+---Keeps the crew of a ship on the spawner's books (`keepPerson`).
+---@param ship Entity
+function SpawnerSystem:remember(ship)
+    for _, member in ipairs(PeopleManager:membersOf(ship)) do self:keepPerson(member.person) end
+end
+
+---Mans a ship with its kind's crew, employed by `owner`: the best for each post of the people on the owner's
+---books but on no ship (`PeopleManager:pickFor`), new ones else.
+---@param ship Entity
+---@param kind ShipKindDefinition
+---@param owner Entity
+function SpawnerSystem:man(ship, kind, owner)
+    PeopleManager:man(ship, {
+        roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
+        hire = function(role)
+            return PeopleManager:pickFor(owner, role,
+                require("Modules.Factions.Systems.OfficerSystem"):characterOf(owner))
+        end,
+    })
+    self:remember(ship)
+end
+
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
 ---after the next physics step: its commander then chooses its jobs by what it carries. With an
 ---`owner` (a faction's leader) the crew are the owner's employees, people it has on its books but on
@@ -794,18 +816,12 @@ function SpawnerSystem:spawnAgent(spec)
     ship:get(NameComponent):setName(name)
     local owner = spec.owner
     if owner then
-        PeopleManager:man(ship, {
-            roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
-            hire = function(role)
-                return PeopleManager:pickFor(owner, role,
-                    require("Modules.Factions.Systems.OfficerSystem"):characterOf(owner))
-            end,
-        })
+        self:man(ship, kind, owner)
     else
         -- An independent: the captain owns the ship and pays the others.
         owner = PeopleManager:manIndependent(ship, { roles = kind.crew, rng = self.rng, credits = spec.credits or kind.credits })
+        self:remember(ship)
     end
-    for _, member in ipairs(PeopleManager:membersOf(ship)) do self:keepPerson(member.person) end
     ship:add(Economy.Ownership(owner.id))
     FactionManager:enlist(ship)
     -- Enlisting makes it a target of its team; its kind says how large a one.

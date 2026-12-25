@@ -1345,6 +1345,29 @@ end
 ---@param generation table|nil A styled hull's generation (`HullStyleDefs.generationOf`); nil for the
 ---ship type's legacy hull
 function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, generation)
+    local handle, config = self:buildPlayerHull(position, shipType, hullIdx, seed, generation)
+    self.playerShipHandle = handle
+    self.playerShip = handle.root
+    -- A save rebuilds it from its seed and hull (`States/GameSave`).
+    self.playerShipHull, self.playerShipStyled = hullIdx, generation ~= nil
+
+    self.playerShip:add(ConstructComponents.AutoPilot())
+    self.playerShip:add(ConstructComponents.ShipFlightControl())
+    -- Its weapons, a fighter's for its hull, fired by the player (Fire).
+    PlayerArmament:arm(self.weaponCombat, self.constructManager, self.playerShipHandle, config, seed)
+
+    Log.Info("Player ship spawned at (%.1f, %.1f, %.1f)", position.x, position.y, position.z)
+end
+
+--- A hull of the player's own build, unarmed and uncontrolled: the one they fly (`createPlayerShip`), or
+--- the one they left to fly another (`PlayerShipSwap`).
+---@param position Position
+---@param shipType integer Enums.ShipType
+---@param hullIdx integer
+---@param seed integer
+---@param generation table|nil
+---@return table handle, table config
+function LimitTheoryRedux:buildPlayerHull(position, shipType, hullIdx, seed, generation)
     local hullCfg = Config.game.shipHulls
     -- A styled hull is sized as an NPC's of its kind (the Solo hull's scale).
     local hull = generation and Enums.ShipHulls.Solo or hullIdx
@@ -1360,22 +1383,14 @@ function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, ge
         flightProfile = Enums.FlightProfile.Solo,
         generation = generation, loadout = "Player", -- its modules (`Loadouts`)
     }
-    self.playerShipHandle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
-    self.playerShip = self.playerShipHandle.root
-    -- A save rebuilds it from its seed and hull (`States/GameSave`).
-    self.playerShipHull, self.playerShipStyled = hullIdx, generation ~= nil
-    SaveArchetypes.mark(self.playerShip, "player.ship")
+    local handle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
+    local ship = handle.root
+    SaveArchetypes.mark(ship, "player.ship")
 
-    self.playerShip:add(ConstructComponents.TravelDrive())
-    self.playerShip:add(ConstructComponents.AutoPilot())
-    self.playerShip:add(ConstructComponents.ShipFlightControl())
-    self.playerShip:add(ConstructComponents.ControlInput())
-    self.playerShip:add(PhysicsComponents.GravityWell(
-        ConstructComponents.FlightProfile.ProfileOf(self.playerShip).linearDrag))
-    -- Its weapons, a fighter's for its hull, fired by the player (Fire).
-    PlayerArmament:arm(self.weaponCombat, self.constructManager, self.playerShipHandle, config, seed)
-
-    Log.Info("Player ship spawned at (%.1f, %.1f, %.1f)", position.x, position.y, position.z)
+    ship:add(ConstructComponents.TravelDrive())
+    ship:add(ConstructComponents.ControlInput())
+    ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
+    return handle, config
 end
 
 --- Swap the player's ship for a new one in the same place (a scenario's
