@@ -27,8 +27,9 @@ key and the station's name.
   work is sent out for the player, and the ask is made again four times a second until a port is
   free; then the ship docks without another press. The HUD shows the wait; the undock key, or flying
   out of reach, calls it off.
-- **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
-  [docked station screens](docked-screens.md) replace the flight HUD.
+- **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest. The view
+  glides out to a camera that circles the station, with a menu that opens the
+  [docked station screens](docked-screens.md); with the Station view setting off they show at once.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
   A course plotted while docked (`setCourse`, the Global market's course buttons) is flown instead: the
   autopilot takes the ship there once it is clear of the port.

@@ -48,7 +48,7 @@ somewhere else has the ship put at its start; in the showcase the autopilot flie
 | `planets` | the nearest planet with terrain (one with a sea first), from three views: closing in from 4 to 3 radii out on its lit side, then a twentieth of its radius up (about 300 km on an Earth-sized one) at 2 km/s, the horizon's curve ahead, then 300 m over its highest ground or its sea at 120 m/s, looking ahead to the horizon; where the near views fly, the sun stands 25 degrees over the horizon (30 s) |
 | `saveload` | saves the game and loads it again |
 | `map` | opens the galaxy map, shows the whole galaxy, then the system, and closes it |
-| `shipyard` | from 5 km outside its docking reach, the autopilot flies to a shipyard and docks, then each docked screen is shown |
+| `shipyard` | from 5 km outside its docking reach, the autopilot flies to a shipyard and docks, then each docked screen is shown. The picture behind a docked screen stands still once the station view's camera has settled, so these stops measure the screens and not the scene behind them; captures from versions that drew the scene there can't be compared with them |
 
 The simulation runs on each frame's own time, as in play, so the ship flies at the same speed at
 any frame rate and a flight leg takes the same time on any machine; only the loading, the jump's
