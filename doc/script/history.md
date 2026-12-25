@@ -152,7 +152,9 @@ difficulty. 2,000 years take, in the game's Lua:
 A new game's galaxy has 80 to 120 systems: its history takes 0.4 to 0.7 s. About one start system in
 four holds several factions (7 of the first 30 seeds; seed 2's two are at war).
 `LTHEORY_CHRONICLE_STARTS=1-30` surveys new games: for each seed, the galaxy and history a new game
-makes, and what its start system is seeded with.
+makes (`LTHEORY_GALAXY=Small,3` for another size and dimensions), and what its start system is seeded with.
+It ends with the starts that offer the most by themselves: stations to trade between, some piracy, and war
+fleets of two sides in a system next door.
 
 ### Civilized and uncivilized space
 

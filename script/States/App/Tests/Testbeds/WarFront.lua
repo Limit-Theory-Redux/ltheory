@@ -13,6 +13,9 @@
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/WarFront
 --
+-- The game is of the seed LTHEORY_WAR_SEED, in the galaxy LTHEORY_GALAXY (its size and dimensions, as "Small,3").
+-- `Testbeds/Chronicle` finds seeds with a front next to the start (LTHEORY_CHRONICLE_STARTS).
+--
 -- Design: doc/script/factions.md
 
 local Scenarios      = require('Config.Scenarios')
@@ -30,6 +33,8 @@ local LiveHistory    = require('Modules.Strategy.Systems.LiveHistorySystem')
 local HullClasses    = require('Shared.Economy.HullClasses')
 local DamageEvents   = require('Shared.Helpers.DamageEvents')
 local DevTools       = require('Shared.Tools.DevTools')
+local SaveGame       = require('Core.Save.SaveGame')
+local GalaxySettings = require('Config.Gen.Rulesets.Galaxy.GalaxySettings')
 local GameSave       = require('States.GameSave')
 local Game           = require('States.App.LTheoryRedux')
 
@@ -40,6 +45,8 @@ local SHOTS = os.getenv('LTHEORY_WAR_SHOTS') or '.'
 local TIME_SCALE = 4
 -- Systems the test may jump through to reach a front.
 local MAX_HOPS = 8
+-- Milliseconds of a frame a jump may build in: the crossing isn't watched here, so it needn't stay smooth.
+local JUMP_BUDGET_MS = 100
 -- How the test ends: "load", "jump" or "both".
 local END = os.getenv('LTHEORY_WAR_END') or "both"
 local SLOT = "warfronttest"
@@ -52,6 +59,7 @@ local LEAVE_LIMIT_S = 120
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+scenario.galaxySettings = GalaxySettings.fromText(os.getenv('LTHEORY_GALAXY'))
 WarFrontTest.autostartScenario = scenario
 WarFrontTest.autostartNewGame = true
 WarFrontTest.autostartSeed = tonumber(os.getenv('LTHEORY_WAR_SEED') or '') or 7
@@ -65,6 +73,11 @@ function WarFrontTest:check(ok, what)
         self.failed = self.failed + 1
         Log.Warn("WarFront: %s failed", what)
     end
+end
+
+function WarFrontTest:onInit()
+    SaveGame.FRAME_BUDGET_MS = JUMP_BUDGET_MS
+    Game.onInit(self)
 end
 
 function WarFrontTest:finishTest()
@@ -212,6 +225,10 @@ function WarFrontTest:orderOut()
             local point = FarAssets:gateToward(toward)
             self:check(point ~= nil, "there is a way out through the gate")
             if not point then break end
+            -- The player waits at the gate, so the ship flies there itself: far from the player it is virtual,
+            -- and its body isn't where it is.
+            DevTools:teleportToGate(self.front.gate)
+            require('Modules.Presence').DormantShips:wake(ship.entity)
             ship.entity:get(require('Modules.Physics.Components').RigidBody):getRigidBody():setPos(point)
             local there = self:holdings()
             -- Out of the fleet, whose admiral would call it back.
