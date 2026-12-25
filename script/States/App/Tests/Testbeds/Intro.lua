@@ -134,9 +134,7 @@ function IntroTest:checkPlaces(what)
     local bx, by = mx + (mark.large[1] - mark.x) * scale, my + (mark.large[2] - mark.y) * scale
     self:check(math.abs(sx - mx) < OFF and math.abs(sy - my) < OFF,
         "%s: the star is in the mark's middle (%.1f, %.1f of %.1f, %.1f)", what, sx, sy, mx, my)
-    -- The wider view of the whole logo draws the planet a little further out than the shrunk mark's body.
-    local far = IntroSequence.clock > Config.render.intro.at.name and logo.h / 40 or OFF
-    self:check(math.abs(px - bx) < far and math.abs(py - by) < far,
+    self:check(math.abs(px - bx) < OFF and math.abs(py - by) < OFF,
         "%s: the planet is behind the large body (%.1f, %.1f of %.1f, %.1f)", what, px, py, bx, by)
 end
 
@@ -258,6 +256,25 @@ function IntroTest:splash(frame, what, name, button)
     self:checkMenu(what)
 end
 
+---How long the frames take as the menu takes over from the splash, without pictures between them.
+function IntroTest:timeHandover(frame)
+    if not self:replay(true) then return end
+    while IntroSequence.phase == "waiting" do frame() end
+    wait(frame, 2.5)
+    tapped[Button.KeyboardSpace] = true
+    local times, from = {}, Engine:getTime()
+    local last = from
+    while last - from < 4 do
+        frame()
+        local now = Engine:getTime()
+        times[#times + 1], last = { ms = (now - last) * 1000, at = now - from }, now
+    end
+    table.sort(times, function(a, b) return a.ms < b.ms end)
+    local n = #times
+    Log.Info("Intro: the menu takes over: %d frames, ms: median %.1f, longest %.1f at %.2f s, then %.1f at %.2f s", n,
+        times[math.ceil(n / 2)].ms, times[n].ms, times[n].at, times[n - 1].ms, times[n - 1].at)
+end
+
 ---Skips it at a moment, by a button.
 function IntroTest:skipAt(frame, at, button, name)
     if not self:replay() then return end
@@ -300,11 +317,12 @@ function IntroTest:run(frame)
     self:play(frame)
     self:skipAt(frame, 2, Button.KeyboardEscape, "Escape")
     self:skipAt(frame, 11.8, Button.MouseLeft, "a click")
-    self:skipAt(frame, 14, Button.MouseRight, "a right click")
+    self:skipAt(frame, 14, Button.GamepadSouth, "the gamepad's A")
     if self:replay(true) then
         while IntroSequence.phase == "waiting" do frame() end
         self:splash(frame, "the splash alone", "splash-alone")
     end
+    self:timeHandover(frame)
 
     local w, h = Window:width(), Window:height()
     for size in (os.getenv('LTHEORY_INTRO_SIZES') or "1280x800,1720x720"):gmatch("[^,]+") do
@@ -316,11 +334,13 @@ function IntroTest:run(frame)
     Window:setSize(w, h)
     for _ = 1, 20 do frame() end
     for seed in (os.getenv('LTHEORY_INTRO_SEEDS') or "4,5,6,7,8"):gmatch("[^,]+") do
-        self:cleanupMenuBackground()
-        GameState:HoldScene("intro test")
-        -- (something looks where the camera is meanwhile)
-        CameraManager:registerCamera("IntroTestCamera", CameraEntity())
-        CameraManager:setActiveCamera("IntroTestCamera")
+        -- (outside the script: in it, frames go by before the scene has a camera again)
+        frame(function()
+            GameState:HoldScene("intro test")
+            self:cleanupMenuBackground()
+            CameraManager:registerCamera("IntroTestCamera", CameraEntity())
+            CameraManager:setActiveCamera("IntroTestCamera")
+        end)
         for _ = 1, 5 do frame() end -- (the renderer lets go of the old scene)
         GameState:ReleaseScene("intro test")
         self.fixedMenuSeed = tonumber(seed)
@@ -358,8 +378,9 @@ function IntroTest:onPostRender(data)
     self.script = self.script or coroutine.create(function()
         if FILM then self:film(coroutine.yield) else self:run(coroutine.yield) end
     end)
-    local ok, err = coroutine.resume(self.script)
-    if not ok then self:check(false, "raised: %s", tostring(err)) end
+    local ok, back = coroutine.resume(self.script)
+    if not ok then self:check(false, "raised: %s", tostring(back)) end
+    if ok and type(back) == "function" then back() end
     if coroutine.status(self.script) == "dead" then
         self.testDone = true
         Log.Info("Intro: %d checks passed, %d failed", self.passed or 0, self.failed or 0)

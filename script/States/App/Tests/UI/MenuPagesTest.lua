@@ -47,6 +47,8 @@ function FakeInput:isPressed(button) return tapped[button] == true end
 
 function MenuPagesTest:onInit()
     Game.onInit(self)
+    -- (the engine's own call needs the real one)
+    setfenv(Gui.endGui, setmetatable({ Input = RealInput }, { __index = _G }))
     Input = FakeInput
 end
 

@@ -67,7 +67,7 @@ end
 ---@return number x, number y, number scale
 function IntroLogo:markAt(t)
     local at = Config.render.intro.at
-    local u = ease(t, at.name, at.name + 1.3)
+    local u = ease(t, at.name, at.name + at.moveUp)
     local scale = self.markScale * (self.smallScale / self.markScale) ^ u
     return self.w / 2, self.h / 2 + (self.smallY - self.h / 2) * u, scale
 end

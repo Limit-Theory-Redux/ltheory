@@ -121,8 +121,9 @@ end
 function IntroSequence:thinHaze(seconds)
     local cfg = Config.render.intro
     local own = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
-    local back = ease(seconds, 0, cfg.blend)
-    RenderCoreSystem.spaceHazeOverride = back < 1 and own + (min(own, cfg.haze) - own) * (1 - back) or nil
+    local back = own > cfg.haze and ease(seconds, 0, cfg.blend) or 1
+    -- (by equal factors: that is how the glow comes up evenly)
+    RenderCoreSystem.spaceHazeOverride = back < 1 and cfg.haze * (own / cfg.haze) ^ back or nil
     self.hazeFor = back < 1 and seconds or nil
 end
 

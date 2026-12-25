@@ -13,7 +13,8 @@ Config.render.intro = {
         orbit     = 13.3, -- the logo's orbit is drawn from there round to its start
         arcs      = 14.3, -- the four arcs inside it
         orbitDone = 14.6,
-        name      = 15.0, -- the mark moves up to make room for the name
+        name      = 15.0, -- the mark moves up to make room for the name..
+        moveUp    = 1.3,  -- ..in so many seconds
         letters   = 15.5, -- LIMIT THEORY
         redux     = 16.5,
         nameDone  = 17.2, -- all of the logo shows
@@ -39,9 +40,10 @@ Config.render.intro = {
     letterbox = 2.39,
     -- The picture's brightness behind the whole logo, so that it stands out.
     dim = 0.7,
-    -- The strength of the space haze meanwhile, where the player's own setting is not thinner still: in a
-    -- thick one the planet sinks into the star's glow. It eases back over the menu camera's `blend`.
-    haze = 0.15,
+    -- The strength of the space haze meanwhile, where the player's own setting is not thinner still. The haze
+    -- shines round the star, and as the glow adds up over all the way it reaches, a tenth of the usual strength
+    -- still fills the sky with it and the planet sinks into it. It eases back over the menu camera's `blend`.
+    haze = 0.001,
     -- The ship: the kinds (`ShipKindDefs`), the styles (`HullStyleDefs`) and the ways past the camera one of
     -- each is picked from, by the system's seed.
     ship = {
