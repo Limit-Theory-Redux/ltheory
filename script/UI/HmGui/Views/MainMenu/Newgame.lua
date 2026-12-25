@@ -1,12 +1,15 @@
 ---@type UIView
 local NewgameView = UICore.View {
     name = "Newgame",
-    noDarken = true -- the sidebar and the panel carry their own backgrounds
+    noDarken = true -- the page darkens the scene itself
 }
 
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
+local MenuRows = require("UI.HmGui.Components.MainMenu.Pages.MenuRows")
 local Scenarios = require("Config.Scenarios")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 ---@type RandomNumberGenerator
@@ -84,7 +87,7 @@ local testSeedIndex = 1
 local scenarioIndex = Scenarios.indexOf(Scenarios.newGame) or 1 -- in Scenarios (Config/Scenarios)
 local ownSeedText = ""
 
-local FIELD_W, FIELD_H = 340, 40
+local FIELD_W, FIELD_H = 230, 30
 local seedView -- rebuilt when the field's state changes
 local seedViewKey
 
@@ -120,12 +123,12 @@ local function getSeedView()
             editable = not usingTestSeed(),
             multiline = false,
             style = {
-                font = { size = 15, family = "Unageo" },
+                font = { size = 14, family = "Unageo" },
                 brush = usingTestSeed() and MenuStyle.color.disabled or MenuStyle.color.fieldText,
                 selectionBrush = MenuStyle.color.selection,
                 cursorBrush = MenuStyle.color.text,
             },
-            width = FIELD_W - 20,
+            width = FIELD_W - 24,
             align = { AlignHorizontal.Left, AlignVertical.Center },
             -- with a callback, the TextView copies what is typed into its text data
             callback = function() end,
@@ -165,12 +168,15 @@ end
 -- down or share) the seed of the game they start.
 function NewgameView:onInput() end
 function NewgameView:onUpdate(dt) end
+local list -- the page's rows
+
 function NewgameView:onViewOpen(isPageOpen)
     -- Back from the galaxy step keeps the seed the galaxy was previewed with.
     if not NewgameView.keepSeed then rollSeed() end
     NewgameView.keepSeed = false
+    PageKit.opened()
 end
-function NewgameView:onViewClose(isPageClose) end
+function NewgameView:onViewClose(isPageClose) list:close() end
 
 local function switchToMainScreen()
     UIRouter:getCurrentPage():setView("Main")
@@ -207,161 +213,163 @@ local function galaxyScenario()
     return Scenarios[scenarioIndex].galaxy ~= nil
 end
 
-local seedField = UIComponent.MenuRaw {
-    x = 305, y = 236, w = FIELD_W, h = FIELD_H,
-    fn = function(ctx)
-        local C = MenuStyle.color
-        Gui:setBackgroundColor(usingTestSeed() and C.box or C.field)
-        Gui:setBorderWidth(2)
-        Gui:setBorderColor(C.fieldBorder)
-        Gui:beginStackContainer()
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setMarginEx(10, 0, 0, 0)
-        getSeedView():render()
-        Gui:endContainer()
-    end
-}
+------------------------------------------------------------------------------
+-- The page
 
-NewgameView:addContent(UIComponent.MenuScreen {
-    contents = {
-        UIComponent.MenuSidebar {
-            contents = {
-                UIComponent.MenuLabel { x = 0, y = 88, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54, align = "center", text = "NEW GAME", color = MenuStyle.color.text },
-                UIComponent.MenuMainNav { selected = 1 },
-                UIComponent.MenuButton { x = 17, y = 996, w = 140, h = 44, title = "Back", callback = switchToMainScreen },
-                UIComponent.MenuButton {
-                    x = 178, y = 996, w = 140, h = 44, style = "go",
-                    title = function() return galaxyScenario() and "Next" or "Start" end,
-                    toolTip = function()
-                        return galaxyScenario() and "The galaxy: its settings, with a preview."
-                            or "Starts the scenario with the universe seed (or the test seed)."
-                    end,
-                    callback = function()
-                        if galaxyScenario() then
-                            UIRouter:getCurrentPage():setView("NewgameGalaxy")
-                        else
-                            startNewGame()
-                        end
-                    end
-                },
-            }
+---@param row MenuRow
+local function drawSeed(row)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(FIELD_W, FIELD_H)
+    Gui:setClipping(true)
+    Gui:setBackgroundColor(usingTestSeed() and Style.Color.Clear or Style.Color.Void)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(Style.Color.Line)
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setMarginEx(12, 0, 0, 0)
+    getSeedView():render()
+    Gui:endContainer()
+    Gui:endContainer()
+    local look = usingTestSeed() and Style.Button.Off or Style.Button.Plain
+    if Style.button("New seed", 104, FIELD_H, look, 13) then
+        MenuStyle.playClick()
+        rollSeed()
+    end
+end
+
+---The index of the entry of `list` whose `key` is `value`; the first without one.
+---@return integer
+local function indexOf(list, key, value)
+    for i, entry in ipairs(list) do
+        if entry[key] == value then return i end
+    end
+    return 1
+end
+
+---@param list table[]
+---@return string[]
+local function namesOf(list)
+    local names = {}
+    for i, entry in ipairs(list) do names[i] = entry.name end
+    return names
+end
+
+---What the player may know at the start (`DiscoveryDefs.StartKnowledge`), a line each.
+---@return string
+local function knowledgeHelp()
+    local text = { "What you know when the game starts. The rest is found by flying, scanning (H) and surveying, "
+        .. "or bought from a cartographic agency." }
+    for _, k in ipairs(DiscoveryDefs.StartKnowledge) do text[#text + 1] = k.name .. ": " .. k.text end
+    return table.concat(text, "\n")
+end
+
+local people = Config.game.people
+
+---@type MenuRow[]
+local rows = {
+    { kind = "section", label = "Game" },
+    {
+        kind = "choice", label = "Scenario",
+        help = function() return Scenarios[scenarioIndex].description or "How the game starts." end,
+        options = scenarioNames,
+        get = function() return scenarioIndex end,
+        set = function(index) scenarioIndex = index end,
+    },
+    {
+        kind = "custom", label = "Universe seed", draw = drawSeed,
+        help = "What the universe is made from: the same seed makes the same one. Type a number or any text, "
+            .. "or take a new random one.",
+    },
+    {
+        kind = "choice", label = "Test seed",
+        help = "Known seeds for testing. One of them takes the place of the universe seed; pick None to use "
+            .. "your own.",
+        options = testSeedNames,
+        get = function() return testSeedIndex end,
+        set = setTestSeed,
+    },
+    { kind = "section", label = "World" },
+    {
+        kind = "choice", label = "Economy",
+        help = "How much of the star system's economy there is: its factions' stations, traders, miners, "
+            .. "security and pirates. Off has none.",
+        options = namesOf(Config.gen.economyDensities),
+        get = function() return indexOf(Config.gen.economyDensities, "value", GameState.gen.economyDensity) end,
+        set = function(index) GameState.gen.economyDensity = Config.gen.economyDensities[index].value end,
+    },
+    {
+        kind = "choice", label = "Known space",
+        help = knowledgeHelp(),
+        options = namesOf(DiscoveryDefs.StartKnowledge),
+        get = function() return indexOf(DiscoveryDefs.StartKnowledge, "id", GameState.gen.startKnowledge) end,
+        set = function(index) GameState.gen.startKnowledge = DiscoveryDefs.StartKnowledge[index].id end,
+    },
+    {
+        -- The deep simulation of crews (Config.game.people), each part on its own.
+        kind = "checks", label = "Crew needs",
+        help = "The deep simulation of crews, each part on its own; all of it is off by default.",
+        checks = {
+            {
+                label = "Provisions",
+                help = "Crews eat rations, and stations keep a larder of them for visiting crews.",
+                get = function() return people.provisions end,
+                set = function(on) people.provisions = on end,
+            },
+            {
+                label = "Morale",
+                help = "What happens to people moves their morale and opinions of others, and they remember it.",
+                get = function() return people.morale end,
+                set = function(on) people.morale = on end,
+            },
+            {
+                label = "Wages",
+                help = "Crews are paid a share of what their ship earns, and spend it at settlements.",
+                get = function() return people.wages end,
+                set = function(on) people.wages = on end,
+            },
         },
-        UIComponent.MenuPanel {
-            x = 432, y = 52, w = 1508, h = 1018,
-            contents = {
-                UIComponent.MenuLabel { x = 100, y = 130, h = 40, text = "Scenario" },
-                UIComponent.MenuDropdown {
-                    x = 305, y = 130, w = 510,
-                    toolTip = "How the game starts: the star system, and test setups.",
-                    selections = scenarioNames,
-                    getIndex = function() return scenarioIndex end,
-                    setIndex = function(index) scenarioIndex = index end
-                },
-                UIComponent.MenuLabel {
-                    x = 305, y = 174, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
-                    text = function() return Scenarios[scenarioIndex].description or "" end
-                },
-                UIComponent.MenuLabel { x = 100, y = 236, h = 40, text = "Universe Seed" },
-                seedField,
-                UIComponent.MenuButton {
-                    x = 665, y = 235, w = 150, h = 42, size = 26, uppercase = false, title = "New Seed",
-                    enabled = function() return not usingTestSeed() end,
-                    toolTip = "Picks a new random seed.\nYou can also type a number, or any text.",
-                    callback = rollSeed
-                },
-                UIComponent.MenuLabel { x = 100, y = 298, h = 40, text = "Test Seed" },
-                UIComponent.MenuDropdown {
-                    x = 305, y = 298, w = FIELD_W,
-                    toolTip = "Known seeds for testing. A test seed replaces the Universe Seed.",
-                    selections = testSeedNames,
-                    getIndex = function() return testSeedIndex end,
-                    setIndex = setTestSeed
-                },
-                UIComponent.MenuLabel {
-                    x = 305, y = 342, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
-                    text = "Starts with this test seed. Pick None to use your own.",
-                    visible = usingTestSeed
-                },
-                UIComponent.MenuLabel { x = 100, y = 400, h = 40, text = "Economy" },
-                UIComponent.MenuDropdown {
-                    x = 305, y = 400, w = FIELD_W,
-                    toolTip = "How much of the star system's economy spawns: its factions' stations,\ntraders, miners, security and pirates. Off spawns none.",
-                    selections = (function()
-                        local names = {}
-                        for i, density in ipairs(Config.gen.economyDensities) do names[i] = density.name end
-                        return names
-                    end)(),
-                    getIndex = function()
-                        for i, density in ipairs(Config.gen.economyDensities) do
-                            if density.value == GameState.gen.economyDensity then return i end
-                        end
-                        return 1
-                    end,
-                    setIndex = function(index) GameState.gen.economyDensity = Config.gen.economyDensities[index].value end
-                },
-                -- What the player knows at the start (`DiscoveryDefs.StartKnowledge`).
-                UIComponent.MenuLabel { x = 100, y = 460, h = 40, text = "Known Space" },
-                UIComponent.MenuDropdown {
-                    x = 305, y = 460, w = FIELD_W,
-                    toolTip = (function()
-                        local lines = { "What you know when the game starts. The rest is found by flying, scanning (H)\nand surveying, or bought from a cartographic agency." }
-                        for _, k in ipairs(DiscoveryDefs.StartKnowledge) do lines[#lines + 1] = k.name .. ": " .. k.text end
-                        return table.concat(lines, "\n")
-                    end)(),
-                    selections = (function()
-                        local names = {}
-                        for i, k in ipairs(DiscoveryDefs.StartKnowledge) do names[i] = k.name end
-                        return names
-                    end)(),
-                    getIndex = function()
-                        for i, k in ipairs(DiscoveryDefs.StartKnowledge) do
-                            if k.id == GameState.gen.startKnowledge then return i end
-                        end
-                        return 1
-                    end,
-                    setIndex = function(index) GameState.gen.startKnowledge = DiscoveryDefs.StartKnowledge[index].id end
-                },
-                -- The deep simulation of crews (Config.game.people), each part on its own.
-                UIComponent.MenuLabel { x = 100, y = 520, h = 40, text = "Crew Needs" },
-                UIComponent.MenuCheckbox {
-                    x = 305, y = 520,
-                    toolTip = "Crews eat rations, and stations keep a larder of them for visiting crews.",
-                    get = function() return Config.game.people.provisions end,
-                    set = function(on) Config.game.people.provisions = on end
-                },
-                UIComponent.MenuLabel { x = 360, y = 520, h = 40, size = 22, font = "regular", text = "Provisions" },
-                UIComponent.MenuCheckbox {
-                    x = 540, y = 520,
-                    toolTip = "What happens to people moves their morale and opinions of others, and they remember it.",
-                    get = function() return Config.game.people.morale end,
-                    set = function(on) Config.game.people.morale = on end
-                },
-                UIComponent.MenuLabel { x = 595, y = 520, h = 40, size = 22, font = "regular", text = "Morale" },
-                UIComponent.MenuCheckbox {
-                    x = 740, y = 520,
-                    toolTip = "Crews are paid a share of what their ship earns, and spend it at settlements.",
-                    get = function() return Config.game.people.wages end,
-                    set = function(on) Config.game.people.wages = on end
-                },
-                UIComponent.MenuLabel { x = 795, y = 520, h = 40, size = 22, font = "regular", text = "Wages" },
-                UIComponent.MenuLabel {
-                    x = 305, y = 566, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
-                    text = "Deep crew simulation, each part on its own (all off by default)."
-                },
-                -- The slider draws its own label above its bar: the row's label sits in the label column
-                -- instead, and the bar in the control column.
-                UIComponent.MenuLabel { x = 100, y = 620, h = 40, text = "Nebula" },
-                UIComponent.MenuSlider {
-                    x = 305, y = 584, label = "",
-                    toolTip = "How bright the background nebula is: 1 low, 10 high.",
-                    min = 1, max = 10, increment = 1,
-                    format = function(v) return string.format("%d", math.floor(v + 0.5)) end,
-                    get = function() return GameState.gen.nebulaBrightnessScale end,
-                    set = function(v) GameState.gen.nebulaBrightnessScale = v end
-                },
-            }
-        },
-    }
+    },
+    {
+        kind = "slider", label = "Nebula",
+        help = "How bright the background nebula is: 1 low, 10 high.",
+        min = 1, max = 10, step = 1,
+        format = function(v) return string.format("%d", math.floor(v + 0.5)) end,
+        get = function() return GameState.gen.nebulaBrightnessScale end,
+        set = function(v) GameState.gen.nebulaBrightnessScale = v end,
+    },
+}
+list = MenuRows("menu-newgame")
+
+---The page's two steps, the one shown lit; nothing for a scenario without a galaxy, which has the first
+---only.
+---@param step integer
+function NewgameView.steps(step)
+    if not galaxyScenario() then return end
+    for i, name in ipairs({ "Game", "Galaxy" }) do
+        if i > 1 then Style.rect(40, 1, Style.Color.Line2) end
+        local color = i == step and Style.Color.Cyan or Style.Color.Ink3
+        Style.text(tostring(i), 18, color, Style.Font.Number)
+        Style.text(name, 16, color, Style.Font.Medium)
+    end
+end
+
+NewgameView:addContent(PageKit.page {
+    title = "NEW GAME",
+    back = switchToMainScreen,
+    header = function() NewgameView.steps(1) end,
+    body = function(_, _, keys) list:draw(rows, keys) end,
+    side = function(width) list:help(width) end,
+    hints = function()
+        return { { "Esc", "back" }, { { "↑", "↓" }, "pick" }, { { "←", "→" }, "change" },
+            { "Enter", galaxyScenario() and "next" or "start" } }
+    end,
+    footer = function(keys)
+        Style.fill()
+        local galaxy = galaxyScenario()
+        if PageKit.action(galaxy and "Next: galaxy" or "Start", Style.Button.Primary, "Enter") or keys.enter then
+            if galaxy then UIRouter:getCurrentPage():setView("NewgameGalaxy") else startNewGame() end
+        end
+    end,
 })
 
 -- For the galaxy step (`NewgameGalaxy`): the seed and scenario picked here, and starting the game.

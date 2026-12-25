@@ -30,7 +30,7 @@ function Loader.defineType()
         PayloadArray = {
             Create  = function()
                 local _instance = libphx.PayloadArray_Create()
-                return Core.ManagedObject(_instance, libphx.PayloadArray_Free)
+                return (Core.ManagedObject(_instance, libphx.PayloadArray_Free))
             end,
         }
 

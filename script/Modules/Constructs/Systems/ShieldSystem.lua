@@ -116,7 +116,7 @@ local function render(_, blendMode)
             local near = math.max(math.sqrt(cx * cx + cy * cy + cz * cz) - math.min(hx, hy, hz), patch)
             local user = d.drawUser
             local dim = ImpactGlare.bubbleDim(math.sqrt(ex * ex + ey * ey + ez * ez))
-            user[0], user[1], user[2], user[3] = COLOR[1], COLOR[2], COLOR[3], dim * ImpactGlare.burstDim(patch, near)
+            user[0], user[1], user[2], user[3] = COLOR[1], COLOR[2], COLOR[3], dim * ImpactGlare.patchDim(patch, near)
             -- The centre, and the seconds (wrapped) its lattice flickers by.
             user[4], user[5], user[6], user[7] = cx, cy, cz, now % 1000
             for k = 1, MAX_HITS do
@@ -167,6 +167,14 @@ function ShieldSystem:absorbed(targetId)
     if targetId then self.lastHitAt[targetId] = self.time end
 end
 
+---Whether `entity` has a shield and it is up.
+---@param entity Entity
+---@return boolean
+function ShieldSystem:raised(entity)
+    local defense = entity:get(Constructs.Defense)
+    return defense ~= nil and defense:getCurrentShield() > 0
+end
+
 ---How far from its bubble's centre a ship's shield bubble reaches along `direction` (world, any
 ---length), and that centre; nil without a body.
 ---@param entity Entity
@@ -184,6 +192,21 @@ function ShieldSystem:bubbleReach(entity, direction)
     local y = (dx * b.u.x + dy * b.u.y + dz * b.u.z) / b.hy
     local z = (dx * b.f.x + dy * b.f.y + dz * b.f.z) / b.hz
     return 1 / math.sqrt(x * x + y * y + z * z), Position(b.x, b.y, b.z)
+end
+
+---Where the way out from a ship's middle through `position` leaves its shield bubble: where something
+---that reached the ship on that side met it. Nil without a body.
+---@param entity Entity
+---@param position Position|Vec3f World
+---@return Position|nil
+function ShieldSystem:shellAt(entity, position)
+    local _, c = self:bubbleReach(entity, Vec3f(0, 1, 0))
+    if not c then return nil end
+    local way = Vec3f(position.x - c.x, position.y - c.y, position.z - c.z)
+    local reach, length = self:bubbleReach(entity, way), way:length()
+    if not reach or length <= 0 then return nil end
+    local k = reach / length
+    return Position(c.x + way.x * k, c.y + way.y * k, c.z + way.z * k)
 end
 
 ---A shot struck a ship's shield at `position`: its bubble shows the hit (the recharge is held off by
@@ -306,6 +329,13 @@ function ShieldSystem:onPreSim(data)
         local broken = hits.broken and now - hits.broken.at < BREAK_S
         if not broken and now - hits[#hits].at >= HIT_S then self.hits[id] = nil end
     end
+end
+
+---Destroys the render entity that draws the bubbles (the system the ships were in ended; the next frame's draw makes
+---it again).
+function ShieldSystem:clearDrawer()
+    if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
+    self.drawer = nil
 end
 
 ---Keeps the render entity that draws the bubbles.

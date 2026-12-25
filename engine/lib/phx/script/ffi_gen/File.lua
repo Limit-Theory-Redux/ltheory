@@ -59,15 +59,15 @@ function Loader.defineType()
             IsDir     = libphx.File_IsDir,
             Create    = function(path)
                 local _instance = libphx.File_Create(path)
-                return Core.ManagedObject(_instance, libphx.File_Free)
+                return (Core.ManagedObject(_instance, libphx.File_Free))
             end,
             Open      = function(path)
                 local _instance = libphx.File_Open(path)
-                return Core.ManagedObject(_instance, libphx.File_Free)
+                return (Core.ManagedObject(_instance, libphx.File_Free))
             end,
             ReadBytes = function(path)
                 local _instance = libphx.File_ReadBytes(path)
-                return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                return (Core.ManagedObject(_instance, libphx.Bytes_Free))
             end,
             ReadCstr  = libphx.File_ReadCstr,
             WriteCstr = libphx.File_WriteCstr,

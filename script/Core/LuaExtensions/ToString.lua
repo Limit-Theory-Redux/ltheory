@@ -12,7 +12,7 @@ local rawtype = rawtype or type -- the built-in: this file loads before TypeEx
 function tostring(x)
     local raw = rawtype(x)
     if raw == 'number' or raw == 'string' then
-        return _tostring(x)
+        return (_tostring(x))
     end
     local result
     if raw == 'function' then

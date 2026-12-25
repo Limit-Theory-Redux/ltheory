@@ -46,6 +46,9 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `Examined` | `by`, `entity` (a wreck reached and looked at) | `PlayerSalvageSystem` |
 | `Salvaged` | `by`, `entity`, `item`, `units` | `PlayerSalvageSystem` |
 | `Docked`, `Undocked` | `ship`, `station` | `DockingSystem` phase changes |
+| `DockRequested` | `ship`, `station`, `waits` (no port is free yet) | `DockingSystem:requestDock` |
+| `Retreating` | `ship`, `from` (whom it fought) | `CombatTacticsSystem` |
+| `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`) | `RaidSystem` |
 | `Traded` | `buyer`, `seller`, `item`, `units`, `price` | `MarketplaceSystem:onSettle` |
 | `ContractTaken`, `ContractEnded` | `ship`, `project`, `kind`, `why` | `PlayerContracts` |
 | `ProjectEnded` | `project`, `status` | `ProjectManager:finish` |
@@ -263,7 +266,9 @@ As Gemberkoekje's mock, drawn immediately in the docked screens' style (`Mission
 - **The tracker**, top right in flight, a box in the holo blue: the tracked mission's source and
   title, its step (with a violet diamond, the mark's) and the distance to its mark, a bar for a step
   done bit by bit, how many steps are still hidden, and the key to the Missions panel. Settings >
-  Interface > Mission Tracker turns it and the flight marker off.
+  Interface > Mission Tracker turns it and the flight marker off. It shows while it has news (another
+  mission or step, a bar that moved on) and the HUD's popup time after, then fades (`PanelNews`); a tutorial's
+  stays, and freeing the cursor brings it back.
 - **The mark** (violet), in space and on the map: a diamond with the thing's name and distance, a
   flag on the screen's edge pointing at a mark off the screen, a dashed ring round an area to
   search. The map shows every active mission's mark, the tracked one brightest.

@@ -31,7 +31,7 @@ function Loader.defineType()
         Triangle = {}
 
         local mt = {
-            __call = function(t, ...) return Triangle_t(...) end,
+            __call = function(t, ...) return (Triangle_t(...)) end,
         }
 
         if onDef_Triangle then onDef_Triangle(Triangle, mt) end
@@ -45,16 +45,16 @@ function Loader.defineType()
                 clone       = function(x) return Triangle_t(x) end,
                 toPlane     = function(self)
                     local _instance = libphx.Triangle_ToPlane(self)
-                    return Core.ManagedObject(_instance, libphx.Plane_Free)
+                    return (Core.ManagedObject(_instance, libphx.Plane_Free))
                 end,
                 toPlaneFast = function(self)
                     local _instance = libphx.Triangle_ToPlaneFast(self)
-                    return Core.ManagedObject(_instance, libphx.Plane_Free)
+                    return (Core.ManagedObject(_instance, libphx.Plane_Free))
                 end,
                 getArea     = libphx.Triangle_GetArea,
                 validate    = function(self)
                     local _instance = libphx.Triangle_Validate(self)
-                    return Core.ManagedObject(_instance, libphx.Error_Free)
+                    return (Core.ManagedObject(_instance, libphx.Error_Free))
                 end,
             },
         }

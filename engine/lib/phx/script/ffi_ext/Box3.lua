@@ -2,10 +2,10 @@ local libphx = require('libphx').lib
 
 local function defineBox3(box3, mt)
     function mt.__tostring(b)
-        return format(
+        return (format(
             '[(%.2f, %.2f, %.2f) -> (%.2f, %.2f, %.2f)]',
             b.lowerx, b.lowery, b.lowerz,
-            b.upperx, b.uppery, b.upperz)
+            b.upperx, b.uppery, b.upperz))
     end
 end
 

@@ -71,15 +71,12 @@ Config.render.speedFeel = {
         -- How space bends round the way the ship flies (filter/traveldrive.glsl)
         warpFullMult = 150, -- the drive multiplier at which it bends fully
     },
-    -- Leaving travel mode: "expand" = the ring and the bubble grow and fade,
-    -- with a blink as the drive drops; "collapse" = they shrink to a point,
-    -- then a blink (the scenario's Numpad 8 switches)
+    -- Leaving travel mode: "expand" = the ring and the bubble grow and fade;
+    -- "collapse" = they shrink to a point (the scenario's Numpad 8 switches)
     travelExit = {
         style     = "expand",
         duration  = 0.6,  -- seconds the expand or collapse takes
         expandTo  = 3.0,  -- x the ring's size at the end of an expand
-        blink     = 0.6,  -- the blink's brightness (0: none)
-        blinkTime = 0.12, -- seconds for the blink to fade
     },
     -- The travel drive spooling up over the picture (filter/traveldrive.glsl): the picture
     -- shimmers round the ship
@@ -111,10 +108,11 @@ Config.render.speedFeel = {
             -- (cube 1 km wide): what gives a ship near its top speed its pace
             { cell = km(1), count = 500, widthPx = 1.2, color = { 0.24, 0.26, 0.31 },
               maxSpeed = 5, fadeIn = { 0.25, 0.8 } },
-            -- Close specks, from rest through boost and into travel mode
-            -- (cube 3 km wide); they move at up to 5x max speed
+            -- Close specks, as soon as the ship is under way, through boost and into travel mode
+            -- (cube 3 km wide); they move at up to 5x max speed. None at rest: with no way to
+            -- streak along, a speck is a dot that hangs beside the ship
             { cell = km(3), count = 1100, widthPx = 1.6, color = { 0.3, 0.32, 0.38 },
-              maxSpeed = 5 },
+              maxSpeed = 5, fadeIn = { 0.02, 0.15 } },
             -- Far specks that join when the travel drive takes off (30 km)
             { cell = km(30), count = 800, widthPx = 1.8, color = { 0.34, 0.36, 0.42 },
               maxSpeed = 25, fadeIn = { 3.5, 6 } },

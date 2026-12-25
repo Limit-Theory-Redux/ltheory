@@ -7,12 +7,12 @@ local libphx = require('libphx').lib
 function onDef_Shader(t, mt)
     t.Create = function(vs, fs)
         local _instance = libphx.Shader_Create(Renderer, vs, fs)
-        return Core.ManagedObject(_instance, libphx.Shader_Free)
+        return (Core.ManagedObject(_instance, libphx.Shader_Free))
     end
 
     t.Load = function(vsName, fsName)
         local _instance = libphx.Shader_Load(Renderer, vsName, fsName)
-        return Core.ManagedObject(_instance, libphx.Shader_Free)
+        return (Core.ManagedObject(_instance, libphx.Shader_Free))
     end
 end
 
@@ -39,6 +39,6 @@ function onDef_Shader_t(t, mt)
     end
 
     mt.__index.reload = function(self)
-        return libphx.Shader_Reload(self, Renderer)
+        return (libphx.Shader_Reload(self, Renderer))
     end
 end

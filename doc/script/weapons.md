@@ -88,7 +88,9 @@ deterministic identity in `ProceduralCatalog`.
   (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy
   (metal boiled off in a jet), kinetic (a flash and molten drops), shield (thin plasma;
   the bubble shows the hit), ion (glowing gas and arcs, `effect/ion_arcs.glsl`) or blast
-  (a warhead). What struck a rock throws off dust and chips the star lights. Each starts with a flash
+  (a warhead). What struck a rock throws off dust and chips the star lights. Debris that runs into a ship is far
+  slower than a shot: a rock breaks into cold chips and dust, a wreck's piece into glowing shards, that
+  splash out along the shield or the plates, with hardly a flash. A shot starts with a flash
   (`effect/impact_flash.glsl`), a point of glare over in a tenth of a second and never smaller than a
   few pixels, so a pilot sees far shots land without the hull round them being lit.
   A burst dims once it covers much of the screen, and a hit on the ship the
@@ -105,12 +107,17 @@ deterministic identity in `ProceduralCatalog`.
   faintly. The hit that breaks it lights the whole bubble, whose panels then fail one after
   another from there to its far side. Where neither a hit nor the rim gives any
   light, a pixel stops before the lattice. The nearer the eye is to a bubble, the
-  less of it lights (`ImpactGlare.bubbleDim`). `ImpactGlareTest` holds the
+  less of it lights (`ImpactGlare.bubbleDim`), and a hit's patch dims once it
+  covers much of the screen (`ImpactGlare.patchDim`). Debris a ship runs into
+  strikes the bubble too, where its way in meets the shell (`ShieldSystem:shellAt`),
+  or the hull's plates once the shield is down (`DebrisImpact`). `ImpactGlareTest` holds the
   player's ship under a hail of hits and checks that the picture stays near
   its brightness without them.
 - **Explosions**: `Shared/Helpers/VacuumBlast.lua` draws every one, from its age alone: hot gas,
-  marched (`effect/vacuum_blast.glsl`), and solid pieces as streaks
-  (`effect/blast_pieces.glsl`). Its kinds (`VacuumBlast.Kind`: ship, station, breach,
+  marched (`effect/vacuum_blast.glsl`), and solid pieces
+  (`include/flying_piece.glsl`, `effect/blast_pieces.glsl`): from near by a tumbling stone broken into flat
+  faces, a torn plate of metal or a drop of melt, with a lit and a dark side; small or fast the streak its
+  disc leaves while the eye sees one frame, worked out exactly. Its kinds (`VacuumBlast.Kind`: ship, station, breach,
   warhead and the impacts') say how hot it starts, how much of it freezes out as dust, its
   gas's colour, whether it is thrown as a jet and what flies out of it. In vacuum nothing
   rises, slows or is pushed aside, and there is no shock front: all of it flies straight
@@ -178,9 +185,11 @@ in one instanced draw in the additive pass.
   runs back along the ship's tail, as wide as the nozzle there and opening evenly: with
   no air to hold it the gas flies straight on, thinning with the square of its width,
   and no shock diamonds stand in it. Each type opens by its own angle (`OPENING`).
-- **Thrust**: a plume's length goes from 5 nozzle radii idle to 30 at full
-  forward thrust (`ControlInput` forward thrust), and its brightness from a
-  quarter to full. Burnt hulks and ships asleep show none; plumes too small on
+- **Thrust**: without forward thrust (`ControlInput`) a plume is a faint glow at the
+  nozzle, 1.5 nozzle radii long; at full thrust it is 26 long and at 70 % of its
+  brightness; boosted 48 long, at full brightness, with a white-hot core far down it.
+  It follows the controls within moments. Under the travel drive, which takes no
+  thrust, it burns low. Burnt hulks and ships asleep show none; plumes too small on
   screen are skipped before any other work.
 - **Type**: a hull style names its drives' plume in `plumes` (a kind's own over
   the style's `default`): its type (`Enums.PlumeType`), a length and width

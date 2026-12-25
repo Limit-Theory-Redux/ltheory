@@ -51,7 +51,7 @@ end
 
 ---@return gameunit
 function MiningLaserComponent:getRange()
-    return ScaleConfig:toGameUnits(self:getStats().rangeM, "starSystem")
+    return (ScaleConfig:toGameUnits(self:getStats().rangeM, "starSystem"))
 end
 
 ---@return number units A second, on a vein

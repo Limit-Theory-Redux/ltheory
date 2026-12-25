@@ -139,7 +139,9 @@ from the economy: a ship from outside. Without that, a
 shipyard starved of ore could never get the miners that bring it (`Economy/FleetBuyingTest`). A big ship
 comes from the shipyard only, where the system has one.
 
-`MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
+The rules a station prices and buys by are plain functions of its lines, stock and credits
+(`Shared/Economy/MarketRules`), so the fast simulation of a system ([system-sim.md](system-sim.md))
+runs the same ones. `MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
 returns), then bids for each input up to a stock target and asks for all it holds of each output.
 A line that idles on unsold output (`ProductionSystem:isStocked`) gets no inputs bought for it until
 the station sells (more input would only tie its credits up in stock); the station's other lines (a
@@ -299,9 +301,10 @@ What a captain's run takes on average (`expectedRate`) is the laser's best (`sus
 less the refills) times the share of it that flown runs have taken so far (`observedShare`). The planner
 counts on it for each ship's own laser, and ships far from the camera mine at it.
 
-`MiningEffectsSystem` shows it: the laser flickers; sparks flash at the spot; chips of ore break off
-it and drift into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined
-out, grows back as it regrows, and tumbles slowly.
+`MiningEffectsSystem` shows it: the laser flickers; glowing drops of melt, chips of stone and a thin
+plume of vapour and dust stream out of the spot (`RockSpray`); chips of ore break off it and drift
+into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined out, grows back
+as it regrows, and tumbles slowly.
 
 `Testbeds/Mining` is a light scene to watch it in: an ore field, a refinery and three miners, no
 player ship, the orbit camera on the miner that starts mining first (Left and Right pick another).

@@ -6,6 +6,8 @@ local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local Rendering           = require("Modules.Rendering.Components")
+local Constructs          = require("Modules.Constructs.Components")
+local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
@@ -265,7 +267,7 @@ end
 -- what a tier near the point may need at most
 local function bandWithin(f, reach)
     local d = AsteroidFieldSystem.bandDensity(f.plane, f.r, f.radius, f.halfWidth, f.sigma, reach)
-    return smoothstep(0, Config.render.asteroidDebris.bandFull, d)
+    return (smoothstep(0, Config.render.asteroidDebris.bandFull, d))
 end
 
 ---Each frame: the quality, the field round the camera, the big rocks near it,
@@ -319,8 +321,9 @@ function AsteroidDebrisSystem:onPreRender(e)
         debris.haloCount = AsteroidFieldSystem:nearestRocks(ex, ey, ez, cfg.halo.count, debris.halos)
     end
 
-    -- The player's ship, kept clear
+    -- The player's ship, kept clear, and the motes shown by its speed (all of them without a ship)
     debris.clear[4] = 0
+    debris.moteShare = 1
     local ship = self.game.playerShip
     if ship and ship:isValid() then
         local tr = ship:get(PhysicsComponents.Transform)
@@ -330,6 +333,11 @@ function AsteroidDebrisSystem:onPreRender(e)
             local p = tr:getPos()
             debris.clear[1], debris.clear[2], debris.clear[3] = p.x - ex, p.y - ey, p.z - ez
             debris.clear[4] = cfg.clear * rbCmp:getRadius()
+        end
+        local profile = ship:get(Constructs.FlightProfile)
+        if body and profile then
+            local fadeIn, most = cfg.motes.fadeIn, profile:getProfile().maxSpeed
+            debris.moteShare = smoothstep(fadeIn[1] * most, fadeIn[2] * most, ShipFlightSystem:getSpeed(ship))
         end
     end
 
@@ -683,7 +691,7 @@ end
 
 ---@private
 function AsteroidDebrisSystem:drawMotes(debris)
-    if not debris.motes then return end
+    if not debris.motes or debris.moteShare <= 0 then return end
     ensureShaders()
     local cfg = Config.render.asteroidDebris.motes
     local pass = Renderer:currentPass()
@@ -698,7 +706,7 @@ function AsteroidDebrisSystem:drawMotes(debris)
     p.moteA.x, p.moteA.y, p.moteA.z, p.moteA.w = s[1], s[2], s[3], cfg.widthPx
     local c = debris.moteColor
     p.moteB.x, p.moteB.y, p.moteB.z, p.moteB.w = c[1], c[2], c[3], cfg.brightness
-    p.moteC.x, p.moteC.y, p.moteC.z, p.moteC.w = cfg.g, cfg.ambient, MOTE_SEGMENTS, 1
+    p.moteC.x, p.moteC.y, p.moteC.z, p.moteC.w = cfg.g, cfg.ambient, MOTE_SEGMENTS, debris.moteShare
     pass:drawMesh(debris.motes)
 end
 

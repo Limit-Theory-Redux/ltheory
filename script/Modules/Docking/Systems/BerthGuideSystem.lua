@@ -16,7 +16,7 @@ local HoloGuide = require("Shared.Helpers.HoloGuide")
 ---bands of light running in toward the hull. A free berth is lit in the gates' cyan, one a ship is on
 ---its way to dimly, one a ship holds not at all; the player's ship's berth is green, and a free berth
 ---too short for the player's ship amber. One render entity draws them all in the additive pass, one
----mesh each (made once for each size of berth), fading out with distance.
+---mesh each (made once for each size of berth), fading out with distance, and in the station view.
 ---@class BerthGuideSystem
 ---@overload fun(self: BerthGuideSystem): BerthGuideSystem class internal
 ---@overload fun(): BerthGuideSystem class external
@@ -108,6 +108,8 @@ end
 local function render(_, blendMode)
     if blendMode ~= BlendMode.Additive or not system then return end
     if not CameraManager:getActiveCameraEntity() then return end
+    local flown = 1 - require("Modules.Cameras.Systems.StationViewSystem"):getShare()
+    if flown <= 0 then return end
     local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
     local PlayerManager = require("Modules.Player.Managers.PlayerManager")
     local eye = CameraManager:getEye()
@@ -146,7 +148,7 @@ local function render(_, blendMode)
                         local fade = 1 - math.max(0, math.min(1, (far - fadeFrom) / (maxD - fadeFrom)))
                         pass = pass or HoloGuide.begin()
                         HoloGuide.draw(pass, guide.mesh, { dx + f[1] * inner, dy + f[2] * inner, dz + f[3] * inner },
-                            r, u, f, berth.beamM / 2 * m, color, strength * fade, guide.zEnd, now)
+                            r, u, f, berth.beamM / 2 * m, color, strength * fade * flown, guide.zEnd, now)
                     end
                 end
             end
@@ -160,11 +162,17 @@ function BerthGuideSystem:clear()
     self.drawer = nil
 end
 
+---@return boolean
+function BerthGuideSystem:anyPorts()
+    for _ in Registry:view(Docking.DockingPorts) do return true end
+    return false
+end
+
 ---Keeps the render entity that draws the holograms.
 function BerthGuideSystem:onPreRender()
     system = self
     if self.drawer and Registry:hasEntity(self.drawer) then return end
-    if not Registry:view(Docking.DockingPorts)() then return end
+    if not self:anyPorts() then return end
     self.drawer = Entity.Create("BerthGuides", Rendering.Render(render))
 end
 
