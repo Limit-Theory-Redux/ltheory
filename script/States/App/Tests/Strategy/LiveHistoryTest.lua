@@ -49,7 +49,8 @@ scenario.historyYears = 150
 scenario.economyDensity = 1
 scenario.knowledge = "everything"
 LiveHistoryTest.autostartScenario = scenario
-LiveHistoryTest.autostartSeed = 7
+-- Two factions share its start system, so the test need not jump to find one that is shared.
+LiveHistoryTest.autostartSeed = 149
 
 function LiveHistoryTest:onInit()
     Game.onInit(self)
