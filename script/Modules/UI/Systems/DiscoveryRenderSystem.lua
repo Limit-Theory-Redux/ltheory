@@ -292,6 +292,8 @@ function DiscoveryRenderSystem:drawStrip(w, h, hold)
         C.Ink2, alpha, F.Medium)
     if thing then
         local name = thing.entity and DiscoveryThings.shownName(thing.entity, DiscoveryThings.fullName(thing.what, thing.entity))
+            -- A field's own name is known once it is surveyed.
+            or thing.space == "field" and level == Level.Mapped and NamedPlaces.fieldName(thing.key)
             or DiscoveryThings.kindName(thing.what)
         MapStyle.text(string.format("%s  %s", what, name or "Unknown signal"), 11, ix, y + 48 * k, iw, 14 * k, C.Ink, alpha, F.Semibold)
         bar(ix, y + 64 * k, iw * 0.7, 3 * k, f, alpha)
