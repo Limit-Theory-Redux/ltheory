@@ -35,7 +35,8 @@ Saving (`SaveGame.save(path, options)`):
 `EntitySerializer` also writes a part of the world on its own (`save(ctx, registry, part)`): only
 the part's entities, with names standing for the few outside it that it refers to, and none of the
 generated world's keys. A context whose `byKey` holds those names loads it into another world
-(`FarAssets`, the player's ships and stations in the systems they are not in).
+(`FarAssets`, the player's ships and stations in the systems they are not in; `LeftWrecks`, the wrecks
+there).
 
 Loading is two steps, because the world is regenerated, not read:
 

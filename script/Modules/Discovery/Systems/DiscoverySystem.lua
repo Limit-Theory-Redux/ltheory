@@ -215,6 +215,7 @@ function DiscoverySystem:tick(ship, dt)
             end
         end
     end
+    require("Modules.Salvage.Systems.WreckSystem"):noteSeen(here, DiscoveryDefs.ContactRange * self.reach)
     self:advanceSurvey(nearest, dt)
     self:advanceResolve(ship, here, dt)
 end

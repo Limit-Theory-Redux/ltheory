@@ -17,6 +17,7 @@ local SimClock = require("Shared.Helpers.SimClock")
 ---@field cargo table<integer, integer> Item id -> units left in its hold
 ---@field integrity number
 ---@field maxIntegrity number
+---@field seen boolean Whether the player's ship had it in contact: they remember it from another system
 ---@overload fun(self: WreckComponent, spec: table): WreckComponent subclass internal
 ---@overload fun(spec: table): WreckComponent subclass external
 local WreckComponent = Subclass("WreckComponent", Component, function(self, spec)
@@ -39,6 +40,7 @@ local WreckComponent = Subclass("WreckComponent", Component, function(self, spec
     -- When it was lost (`SimClock`), for how far its fires have cooled.
     self.lostAt = spec.lostAt or SimClock:now()
     self.integrity = self.maxIntegrity
+    self.seen = false
 end)
 
 ---@return string
@@ -59,6 +61,20 @@ end
 ---@return number Seconds (`SimClock`) when it was lost
 function WreckComponent:getLostAt()
     return self.lostAt
+end
+
+---@param lostAt number Seconds (`SimClock`)
+function WreckComponent:setLostAt(lostAt)
+    self.lostAt = lostAt
+end
+
+---@return boolean Whether the player's ship had it in contact
+function WreckComponent:isSeen()
+    return self.seen
+end
+
+function WreckComponent:setSeen()
+    self.seen = true
 end
 
 ---@return table|nil

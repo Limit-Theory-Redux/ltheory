@@ -79,6 +79,20 @@ function WreckSystem:getWrecks()
     return self.wrecks
 end
 
+---Notes the wrecks within `range` of a place as seen by the player.
+---@param place Position
+---@param range number Game units
+function WreckSystem:noteSeen(place, range)
+    local px, py, pz, range2 = place.x, place.y, place.z, range * range
+    for _, wreck in ipairs(self.wrecks) do
+        local data = wreck:get(Salvage.Wreck)
+        if data and not data:isSeen() then
+            local p = wreck:get(Presence.Components.VirtualBody):getPosition()
+            if (p.x - px) ^ 2 + (p.y - py) ^ 2 + (p.z - pz) ^ 2 <= range2 then data:setSeen() end
+        end
+    end
+end
+
 ---Leaves the wreck of a ship of `kind` where it was lost, drifting on as it moved.
 ---With `field`, the ship broke up: the wreck is its debris field. One `found` was left long ago (a
 ---signal's site's): it holds `cargo` alone (no parts come through), `scrap` units of scrap of its kind's

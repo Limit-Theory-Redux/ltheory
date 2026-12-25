@@ -67,7 +67,8 @@ return function(LimitTheoryRedux)
     function LimitTheoryRedux:handleGameKeys(dt)
         local typing = self:capturesText()
         if GeneralActions.AutoPilotToggle:isPressed() and not typing then
-            if AutoPilotSystem:isActive(self.playerShip) then
+            -- A journey that waits for the undocking is called off as one under way is.
+            if AutoPilotSystem:isActive(self.playerShip) or GalaxyRoute.waiting then
                 AutoPilotSystem:disengage(self.playerShip)
                 GalaxyRoute:clear()
             end

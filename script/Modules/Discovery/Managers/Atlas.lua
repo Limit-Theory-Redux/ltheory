@@ -37,6 +37,7 @@ end)
 ---@field keys string[] The keys of its lasting things, as last seen there (sorted)
 ---@field things table<string, KnowledgeRecord> What is known of them, by key
 ---@field examined table<integer, boolean> The signals examined there, by placement index
+---@field seen SeenSystem|nil The system as the player last left it (`SystemMemory`)
 
 ---@alias AtlasState "unvisited"|"visited"|"scanned"|"surveyed"
 
@@ -412,7 +413,7 @@ function Atlas:data(recordData)
         out[#out + 1] = {
             id = id, visits = s.visits, firstAt = s.firstAt, lastAt = s.lastAt, scanned = s.scanned,
             charted = s.charted, chartHow = s.chartHow, keys = s.keys, things = things,
-            examined = sortedKeys(s.examined), sites = sitesData(s.sites),
+            examined = sortedKeys(s.examined), sites = sitesData(s.sites), seen = s.seen,
         }
     end
     return out
@@ -434,6 +435,9 @@ function Atlas:load(data, record)
                 if r then s.things[t.key] = r end
             end
             for _, place in ipairs(d.examined or {}) do s.examined[place] = true end
+            -- As last seen (`SystemMemory`): none in a save from before it.
+            local seen = type(d.seen) == "table" and d.seen or nil
+            if seen and seen.things and seen.belts and seen.reach and seen.at then s.seen = seen end
             -- Sites (`siteOf`): none in a save from before them.
             for _, site in ipairs(type(d.sites) == "table" and d.sites or {}) do
                 if type(site.place) == "number" then
