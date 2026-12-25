@@ -49,8 +49,15 @@ function GateEntrySystem:reset(gates)
     ---@type table<integer, boolean> The gates the ship was told of, until it leaves their approach
     self.told = {}
     ---@type { toward: integer, lane: LaneScene }|nil The wormhole open in a gate's mouth (`LaneScene:openIn`)
-    if self.mouth then self.mouth.lane:close() end
+    self:closeMouth()
+end
+
+---Closes the wormhole open in a gate's mouth, if there is one: the ship turned from it, or jumps another way.
+function GateEntrySystem:closeMouth()
+    if not self.mouth then return end
+    self.mouth.lane:close()
     self.mouth = nil
+    require("Modules.Travel.Systems.GateGuideSystem"):showHorizons(nil)
 end
 
 ---The wormhole open in the mouth of the gate to `toward`, for the jump that flies into it; nil when there is none.
@@ -72,11 +79,7 @@ function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
     local reach = ours and MOUTH.again or 1
     local near = ahead > 0 and ahead < reach * MOUTH.ahead * radius and aside < reach * MOUTH.aside * radius
     if not near then
-        if ours then
-            mouth.lane:close()
-            self.mouth = nil
-            GateGuideSystem:showHorizons(nil)
-        end
+        if ours then self:closeMouth() end
         return
     end
     if mouth and not ours or not mouth and self:closedWhy(toward) then return end

@@ -190,7 +190,10 @@ return function(LimitTheoryRedux)
         WeatherSystem:clear()
         FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
         UIRouter:setCurrentPage("Jump_Transit")
-        self.lane = job.throughGate and require('Modules.Travel.Systems.GateEntrySystem'):takeMouth(job.to) or LaneScene()
+        local GateEntrySystem = require('Modules.Travel.Systems.GateEntrySystem')
+        self.lane = job.throughGate and GateEntrySystem:takeMouth(job.to) or LaneScene()
+        -- One open in the mouth of a gate it doesn't fly through closes: its system goes.
+        GateEntrySystem:closeMouth()
         local gate = job.throughGate and self.gates and self.gates[job.to]
         if gate and GateManager:isGate(gate) then
             local mouth, _, ring = GateManager:mouthOf(gate)
