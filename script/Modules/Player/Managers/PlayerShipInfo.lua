@@ -229,6 +229,7 @@ function PlayerShipInfo:summary()
         banks = banksOf(ship, draws), power = powerOf(slots),
     }
     addFlight(s, ship, data)
+    s.class = require("Modules.Player.Managers.PlayerShipSwap"):kindOf(ship) or s.class
     addCondition(s, ship)
     return s
 end

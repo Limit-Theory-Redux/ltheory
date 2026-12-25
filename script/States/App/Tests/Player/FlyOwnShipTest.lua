@@ -152,6 +152,8 @@ function FlyOwnShipTest:checkFlown(when, ship, capacity, units)
     self:check(summary.cargoCapacity == capacity, "%s: the hold shown is %d (%s)", when, capacity,
         tostring(summary.cargoCapacity))
     self:check(oreIn(ship) == units, "%s: it holds %d ore (%d)", when, units, oreIn(ship))
+    local kind = capacity == 600 and "Hauler" or "Fighter"
+    self:check(summary.class == kind, "%s: its screens call it a %s (%s)", when, kind, tostring(summary.class))
     self:check(#PeopleManager:membersOf(ship) == 0 and not agentOf(ship), "%s: no captain, no crew and no order on it",
         when)
     local listed = false

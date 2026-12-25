@@ -586,7 +586,7 @@ damaged data is dropped or reported.
 ## The ship and the system
 
 `PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens: hull, flight numbers, defense, engines, the afterburner's fuel against its tank, hold, its
+screens (its class is the fleet kind for a ship [taken from the fleet](#flying-another-of-your-ships)): hull, flight numbers, defense, engines, the afterburner's fuel against its tank, hold, its
 mounts (the hull's sockets, with the weapon its battery puts on each and the weapon group that fires
 it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read without changing the ship, so a ship
 never flown shows the default groups), its capacitor's banks (each marked used when a weapon draws on

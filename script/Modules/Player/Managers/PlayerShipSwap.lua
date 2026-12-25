@@ -92,6 +92,15 @@ function PlayerShipSwap:flownEntry(ship)
     return entry
 end
 
+---The flown ship's kind in words ("Hauler") when it is one taken from the fleet; nil otherwise. Its hull's
+---data names the generator's type, a fighter for a hauler too.
+---@param ship Entity
+---@return string|nil
+function PlayerShipSwap:kindOf(ship)
+    local entry = self.flown
+    return entry and entry.entity == ship and ShipKinds[entry.kind].name or nil
+end
+
 ---Why the player can't fly `ship` now: "undocked" while they are not docked, "none" for a ship that
 ---isn't in their fleet, "away" while it isn't docked where they are, "wreck" for a destroyed one; nil
 ---when they can.
