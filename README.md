@@ -42,6 +42,7 @@ Weapons, shields, explosions, exhausts, travel effects, dust and storms
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
+| [air-burn](effects/air-burn) | 2 | 2026-12-25 | 2026-12-25 | [`3c5120312`](https://github.com/Limit-Theory-Redux/ltheory/commit/3c5120312) | 0 | [#1231](https://github.com/Limit-Theory-Redux/ltheory/issues/1231) |
 | [belt-dust](effects/belt-dust) | 4 | 2026-12-24 | 2026-12-24 | [`524d41471`](https://github.com/Limit-Theory-Redux/ltheory/commit/524d41471) | 9 | [#1221](https://github.com/Limit-Theory-Redux/ltheory/issues/1221), [#1209](https://github.com/Limit-Theory-Redux/ltheory/issues/1209) |
 | [explosions](effects/explosions) | 2 | 2026-12-24 | 2026-12-23 | [`f99fa4092`](https://github.com/Limit-Theory-Redux/ltheory/commit/f99fa4092) | 13 to 25 | [#1138](https://github.com/Limit-Theory-Redux/ltheory/issues/1138) |
 | [impact-sparks](effects/impact-sparks) | 5 | 2026-12-24 | 2026-12-24 | [`869411824`](https://github.com/Limit-Theory-Redux/ltheory/commit/869411824) | 6 | [#1222](https://github.com/Limit-Theory-Redux/ltheory/issues/1222) |
