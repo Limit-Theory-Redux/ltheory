@@ -290,6 +290,7 @@ function PlayerController:toggleDrive()
     self.ship:get(ConstructComponents.ControlInput):setDriveRequest(state == "idle"
         and Enums.TravelDriveRequest.Engage
         or Enums.TravelDriveRequest.Disengage)
+    if state == "idle" then require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "drive" }) end
 end
 
 --- The travel drive's throttle the player set: the share of the drive's local top speed on a log

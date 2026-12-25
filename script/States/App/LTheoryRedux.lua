@@ -728,6 +728,8 @@ function LimitTheoryRedux:finishStartGame()
     require('Modules.Factions.Systems.HunterSystem'):setGame(self)
     self:setupScenario()
     self:collectSceneSystems()
+    -- A new game's first missions; a load brings back its own.
+    if self.isNewGame then require('Modules.Missions').Guide.begin() end
 
     -- Swap the menu for the Gameplay page. Its In_Game view draws on top of
     -- the HUD and labels that the state's onRender draws.

@@ -190,8 +190,18 @@ local function itemName(id)
     return require("Modules.Player.Managers.PlayerTrade"):itemName(id)
 end
 
+---The player's keys for an action of the ship's or the general bindings, by its name there.
+---@param action string
+---@return string
+local function keysOf(action)
+    local binding = require("Input.ActionBindings.ShipActions")[action]
+        or require("Input.ActionBindings.GeneralActions")[action]
+    return binding and require("Input.ControlsHelp").keysOf(binding) or action
+end
+
 ---A line with its `{role}` names filled in from the mission's roles, `{role.prop}` with a property of
----a role (its kind's), and `{role}`, `{item}`, `{units}` and `{action}` from `step`.
+---a role (its kind's), `{key.Action}` with the player's keys for an action, and `{role}`, `{item}`,
+---`{units}` and `{action}` from `step`.
 ---@param view MissionView
 ---@param template string
 ---@param step table|nil
@@ -199,6 +209,7 @@ end
 function MissionManager:fill(view, template, step)
     return (template:gsub("{([%w%.]+)}", function(word)
         local name, prop = word:match("^(%w+)%.(%w+)$")
+        if name == "key" then return keysOf(prop) end
         if name then
             local thing, kind = view.ctx.roles[name], view.ctx.kinds[name]
             local p = kind and kind.props[prop]

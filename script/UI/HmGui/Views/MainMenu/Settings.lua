@@ -220,10 +220,13 @@ local interfaceTab = flatten {
         function() return GameState.ui.hudMissions ~= "off" end,
         function(v) GameState.ui.hudMissions = v and "on" or "off" end),
     checkRow(378, 394, "Tutorials",
-        "Short missions on what you meet first: a dock, a wreck, a contract,\n"
-            .. "each handed the first time it becomes relevant.",
+        "The first missions of a new game, and short ones on what you meet first:\n"
+            .. "a dock, a wreck, a contract.",
         function() return GameState.ui.tutorials ~= false end,
-        function(v) GameState.ui.tutorials = v end),
+        function(v)
+            GameState.ui.tutorials = v
+            require("Modules.Missions.Sources.GuideMissions").refresh()
+        end),
     UIComponent.MenuSlider {
         x = 790, y = 92, label = "Mouse Sensitivity",
         toolTip = "How far a mouse movement aims: the first-person view, steering under the travel drive,\n"

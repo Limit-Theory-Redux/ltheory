@@ -243,6 +243,7 @@ function MissionSystem:finish(view, outcome)
         local next = MissionManager:active()[1]
         self.trackedId = next and next.id or nil
     end
+    WorldEvents:report("MissionEnded", { mission = view.entity, missionKind = view.data.kind, outcome = outcome })
 end
 
 ---Gives up a mission (the player dropped it, or skipped a tutorial).

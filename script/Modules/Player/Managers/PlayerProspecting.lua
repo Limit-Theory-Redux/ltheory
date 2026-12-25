@@ -50,6 +50,7 @@ function PlayerProspecting:pulse(ship)
     local rb = bodyOf(ship)
     if not rb or self.sweepAt or now() < self.readyAt then return false end
     self.sweepAt, self.sweepFrom = now(), rb:getPos()
+    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "prospect" })
     return true
 end
 

@@ -24,6 +24,11 @@ local function tell(format, ...)
     require("UI.HmGui.Views.Gameplay.InGame"):noticef(format, ...)
 end
 
+---Tells the world the player took ore.
+local function reportMined()
+    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "mined" })
+end
+
 ---The ship's mining laser, fitting the first model if it has none.
 ---@param ship Entity
 ---@return MiningLaserComponent
@@ -92,7 +97,10 @@ end
 function PlayerMining:finish(ship)
     if not ship:get(Economy.Mining) then return end
     local taken = require("Modules.Economy.Systems.MiningSystem"):finish(ship)
-    if taken > 0 then tell("Mining laser off: %d units of ore taken", taken) end
+    if taken > 0 then
+        tell("Mining laser off: %d units of ore taken", taken)
+        reportMined()
+    end
 end
 
 ---The ship's mining laser (the first model fitted if it has none).
@@ -131,6 +139,7 @@ function PlayerMining:update(ship)
     if mining and mining.done then
         local taken = require("Modules.Economy.Systems.MiningSystem"):finish(ship)
         tell("Hold full: mining laser off (%d units of ore taken)", taken)
+        if taken > 0 then reportMined() end
     end
 end
 
