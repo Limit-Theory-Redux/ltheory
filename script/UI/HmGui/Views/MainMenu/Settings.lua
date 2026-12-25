@@ -304,6 +304,11 @@ local interfaceTab = flatten {
             .. "stay smooth to steer. It is back at full speed as soon as the frame rate allows.",
         function() return GameState.ui.lowFpsSlowdown end,
         function(v) GameState.ui.lowFpsSlowdown = v end),
+    checkRow(886, 724, "Station View",
+        "Docking shows the station from outside, with a menu beside it.\n"
+            .. "Off: docking opens the station's screens straight away.",
+        function() return GameState.ui.stationView end,
+        function(v) GameState.ui.stationView = v end),
     resetButton("interface"),
 }
 

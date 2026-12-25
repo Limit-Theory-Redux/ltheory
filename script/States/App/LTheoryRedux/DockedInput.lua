@@ -10,6 +10,9 @@ local PhotoModeSystem = require('Modules.Cameras.Systems.PhotoModeSystem')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem = require('Modules.Player.Systems.PlayerSalvageSystem')
 local ShipActions = require('Input.ActionBindings.ShipActions')
+local StationViewSystem = require('Modules.Cameras.Systems.StationViewSystem')
+local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local StationMenu = require('UI.HmGui.Views.Gameplay.Docked.StationMenu')
 local TextField = require('UI.HmGui.Views.Gameplay.Docked.TextField')
 
 ---@param LimitTheoryRedux table
@@ -32,7 +35,7 @@ return function(LimitTheoryRedux)
     --- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
     --- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
     --- docking still on its way in. The salvage key, held, cuts into the wreck in reach. None act while
-    --- text is typed.
+    --- text is typed, and the station's menu keeps the pad's A (the undock button) for its entries.
     function LimitTheoryRedux:updateDocking()
         if not self:hasLetterKeys() or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
             PlayerSalvageSystem:cut(false)
@@ -41,7 +44,8 @@ return function(LimitTheoryRedux)
         PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
         if ShipActions.Dock:isPressed() then
             if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
-        elseif ShipActions.Undock:isPressed() then
+        elseif ShipActions.Undock:isPressed()
+            and not (StationMenu.isShown() and Input:isPressed(Button.GamepadSouth)) then
             PlayerDockingSystem:undock()
         elseif self.player:takesTheControls() then
             PlayerDockingSystem:cancelApproach()
@@ -59,6 +63,19 @@ return function(LimitTheoryRedux)
         elseif self.player then
             self.player:setMode(self.player:getMode())
         end
+    end
+
+    --- Moves the station view on by a frame, before the scene renders. The mouse is the camera's while the
+    --- station's menu shows, but not on it.
+    function LimitTheoryRedux:updateStationView()
+        local steers = self.dockedView == true and not self.pauseMenuOpen and not DockedScreen.isOpen()
+        StationViewSystem:update(self.player, self.realDt or 0, steers, steers and not StationMenu.isOver())
+    end
+
+    --- Escape in the docked screens goes back to the station view, when there is one.
+    ---@return boolean closed
+    function LimitTheoryRedux:closeDockedScreens()
+        return self.dockedView == true and self.mapMode == 0 and DockedScreen.close()
     end
 
     --- The keys that act on the game as a whole: the autopilot off, the scenario's own, everything built

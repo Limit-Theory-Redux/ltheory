@@ -19,6 +19,8 @@ local PlayerMining = require("Modules.Player.Managers.PlayerMining")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Economy = require("Modules.Economy.Components")
 local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
+local StationMenu         = require("UI.HmGui.Views.Gameplay.Docked.StationMenu")
+local StationViewSystem   = require("Modules.Cameras.Systems.StationViewSystem")
 require("UI.HmGui.Components.Hud.Elements.FlightElements") -- defines the speed tape and the ship panel
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
@@ -75,9 +77,15 @@ local function hudVisible()
     return InGame.hudShown and InGame.player ~= nil
 end
 
---- The flight HUD: shown with the HUD, except while docked, where the docked screens fill the window.
+--- The flight HUD: shown with the HUD, except while docked, where the docked screens fill the window or
+--- the station's menu stands beside it, and while the station view's camera glides there and back.
 local function flightHudVisible()
-    return hudVisible() and not docked
+    return hudVisible() and not docked and not StationViewSystem:isActive()
+end
+
+--- Your ship's panel: with the flight HUD, and with the docked screens.
+local function shipPanelVisible()
+    return flightHudVisible() or (hudVisible() and docked and DockedScreen.isOpen())
 end
 
 ------------------------------------------------------------------------------
@@ -102,8 +110,8 @@ local function speedTapeVisible()
     return view ~= nil and view.onShip
 end
 
--- When an element may show, when not with the flight HUD: your ship's panel shows while docked too.
-local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible }
+-- When an element may show, when not with the flight HUD: your ship's panel shows with the docked screens too.
+local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = shipPanelVisible }
 
 local elements = {}
 for i, id in ipairs({ "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label",
@@ -154,7 +162,8 @@ local NOTICE_HOLD, NOTICE_FADE = 2.5, 1.0
 local noticeLeft = 0
 
 ---Shows a short line (a save written, a load that failed) under the camera line for a few seconds;
----while docked, where a screen's title is, as a message in the docked screens' top strip.
+---while docked, where a screen's title is, as a message in the docked screens' top strip (or by the
+---station's menu).
 ---@param text string
 function InGame:notice(text)
     if docked then return DockedScreen.notify(text) end
@@ -373,10 +382,12 @@ local savingLabel = UIComponent.Container {
     },
 }
 
--- The docked station screens, over the whole window while docked (Views/Gameplay/Docked).
+-- The docked station screens, over the whole window while docked, or the station's menu in the station
+-- view (Views/Gameplay/Docked).
 local dockedScreens = UIComponent.RawInput {
     fn = function()
-        if hudVisible() and docked then DockedScreen.draw() end
+        if not (hudVisible() and docked) then return end
+        if DockedScreen.isOpen() then DockedScreen.draw() else StationMenu.draw() end
     end,
 }
 

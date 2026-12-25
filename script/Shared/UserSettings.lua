@@ -143,6 +143,7 @@ local defaults = {
         hudPreset          = Config.ui.general.hudPreset,
         hudMissions        = Config.ui.general.hudMissions,
         tutorials          = Config.ui.general.tutorials,
+        stationView        = Config.ui.general.stationView,
         devTools           = Config.ui.general.devTools,
         perfPanel          = Config.ui.general.perfPanel,
         lowFpsSlowdown     = Config.ui.general.lowFpsSlowdown,
@@ -313,6 +314,7 @@ local groups = {
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" }, { "ui", "devTools" },
         { "ui", "hudMissions" }, { "ui", "tutorials" }, { "ui", "perfPanel" }, { "ui", "lowFpsSlowdown" },
+        { "ui", "stationView" },
     },
     hud = {
         { "ui", "hudPopupTime" }, { "ui", "hudPreset" },

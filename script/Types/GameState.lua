@@ -102,6 +102,7 @@ GameState.ui = {
     hudPreset                        = Config.ui.general.hudPreset,
     hudMissions                      = Config.ui.general.hudMissions,
     tutorials                        = Config.ui.general.tutorials,
+    stationView                      = Config.ui.general.stationView,
     devTools                         = Config.ui.general.devTools,
     perfPanel                        = Config.ui.general.perfPanel,
     lowFpsSlowdown                   = Config.ui.general.lowFpsSlowdown,

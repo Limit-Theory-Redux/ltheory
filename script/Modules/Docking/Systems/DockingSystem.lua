@@ -212,6 +212,21 @@ function DockingSystem:countPorts(station, radiusM)
     return free, total
 end
 
+---The ships that hold a port of the station, in its ports' order: docked, or on their way in or out.
+---@param station Entity
+---@return { ship: Entity, phase: DockingPhase }[]
+function DockingSystem:shipsAt(station)
+    local ships = {}
+    local ports = station:get(Docking.DockingPorts)
+    for index, port in ipairs(ports and ports:getPorts() or {}) do
+        if isHeld(port, station.id, index) then
+            local ship = Registry:alive(port.occupant)
+            ships[#ships + 1] = { ship = ship, phase = ship:get(Docking.Docking):getPhase() }
+        end
+    end
+    return ships
+end
+
 ---Whether the station has a port the ship fits, free or not.
 ---@param ship Entity
 ---@param station Entity

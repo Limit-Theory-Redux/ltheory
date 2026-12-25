@@ -63,6 +63,7 @@ local GeneralActions           = require('Input.ActionBindings.GeneralActions')
 local PhotoActions             = require('Input.ActionBindings.PhotoActions')
 local PhotoModeSystem          = require('Modules.Cameras.Systems.PhotoModeSystem')
 local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirector')
+local StationViewSystem        = require('Modules.Cameras.Systems.StationViewSystem')
 local CursorManager            = require('Input.CursorManager')
 local UniverseManager          = require('Modules.CelestialObjects.Managers.UniverseManager')
 local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
@@ -1093,6 +1094,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- Their cameras go with the scene
     PhotoModeSystem:reset()
     CinematicDirector:reset()
+    StationViewSystem:reset()
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
     require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):disable()
     require('Modules.Salvage.Systems.DebrisContactSystem'):disable()
@@ -1486,11 +1488,11 @@ function LimitTheoryRedux:onRender(data)
     end
 
     CinematicDirector:update(self.realDt or 0)
-    CelestialLightingSystem:update(self.starEntity)
-    local overlay = self:updateAutopilotOverlay()
-
     -- Photo mode and the cinematic camera film without the HUD
     local filming = PhotoModeSystem:isActive() or CinematicDirector:isActive()
+    if self.mapMode ~= 2 and not filming then self:updateStationView() end
+    CelestialLightingSystem:update(self.starEntity)
+    local overlay = self:updateAutopilotOverlay()
 
     -- The HUD text (In_Game view) hides with the HUD toggle and in the 3D map.
     UIViewInGame:setHudShown(not self.hudHidden and self.mapMode ~= 2 and not filming)
@@ -1539,6 +1541,7 @@ function LimitTheoryRedux:onRender(data)
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
             -- the screens it opens and the docked screens: hide them while those are open.
             local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView and not filming
+                and not StationViewSystem:isActive()
             -- Name labels next to planets, stations and the nearest asteroids:
             -- the Show HUD Indicator Names setting.
             local showLabels = showHud and GameState.ui.showIndicatorNames
@@ -1808,7 +1811,7 @@ function LimitTheoryRedux:onInput(data)
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)
-        else
+        elseif not self:closeDockedScreens() then
             self:openPauseMenu()
         end
     end

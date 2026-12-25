@@ -54,6 +54,20 @@ Shot maths runs in doubles, not `Vec3f`, so the camera doesn't jitter about a sh
 
 The director also runs behind the main menu (`cinematic.attractMode`) with `attractLook`, which has no bars over the menu. Render validation captures keep the menu's fixed orbit. `Cameras/PhotoCaptureTest` films the attract mode under a capture too with `LTHEORY_CINEMATIC=1`, and starts the cinematic camera in a game with `LTHEORY_CINEMATIC_GAME=<frame>`. The Battle testbed films its battle on `I`, or from the start with `LTHEORY_CINEMATIC=1`.
 
+## Station view
+
+While the player's ship is docked, `StationViewSystem` circles the station with a camera of its own (`StationCamera`), and the [station's menu](docked-screens.md) stands beside it. `GameState.ui.stationView` (Settings → Interface → Station View) turns it off; its numbers are in `Config.render.stationView`, in radii of the station, so every size of station is framed alike.
+
+- **The orbit** (`StationOrbit`) opens on the best of a ring of candidate shots: the light falls on the station from the side (about 55° off the camera), a planet or moon stands behind it when there is one, the docked ship is on the near side, and nothing is in the way. The lens is longer than the flight's, and the station sits between the menu at the left and the list of ships at the right. The camera drifts on at 1.4° a second with a slow rise and fall. A drag with either mouse button or the right stick turns it, the wheel zooms, and it drifts on 1.2 s after the player lets go.
+- **Room.** The camera never comes nearer than the station's bounding sphere. The other stations, the nearest rocks, planets and moons are spheres: one that would come between the camera and the station brings the camera in before it gets there, and where there is no room at all the drift turns back.
+- **The glide in** starts as the ship touches down, before it turns round in its port, from where the flight's camera is and with its speed running out. It goes round the station in angles and distance rather than in a line, so it can't cross the station, and the distance leads. In an asteroid base's cave the camera first backs out along the port's path, looking back in, and goes round from the gate on.
+- **The glide back** runs as the ship leaves, to where the flight's camera is now: the player's own controller keeps following the ship, and its pose is what the glide ends on, so the hand-over shows nothing. Out of a cave it starts when the ship is nearly at the mouth. Once the player has the ship again it ends within a second or two.
+- **Cuts.** The view is cut to only when nobody saw the way there: the ship docked while the map was open.
+
+The world runs on under it, and the docked screens open over it. The view stops with the world in the pause menu. It draws the player's ship in first person too, where the flight hides it. A station that dies while the ship is docked releases the ship, and the camera glides back to it.
+
+`Tests/Docking/StationViewTest` docks at the largest and the smallest station, in first person and at an asteroid base, and checks the camera's way for jumps, the menu, the screens, the setting, a save and a load while docked, and a station that dies.
+
 ## Field of view
 
 The field of view setting (`Config.render.camera.fov`, Settings → Picture) is horizontal, in degrees: how much of the scene shows from side to side. The projection takes a vertical angle, and `CameraManager:getFov` gives the one that spans the setting across the screen's width (`verticalFov`), so a wider window shows more at the sides and the same at the top and bottom, and things show the same size whatever the window's shape. The speed effects' offset (`setFovOffset`) is added to the setting, so it is horizontal too. An override (`setFovOverride`: photo mode's lens, a cinematic shot, the travel lane) is vertical. Every camera mode draws with the same field of view: first person shows things as large as the chase camera does from the same distance (`Tests/Cameras/ViewSizeProbe`).
