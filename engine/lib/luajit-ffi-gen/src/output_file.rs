@@ -11,7 +11,8 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 ///
 /// The content goes to a uniquely named file in `staging_dir` (created if missing) and is renamed
 /// over `path`, so a reader or a concurrent writer sees either the old file or a whole new one,
-/// never a mix. `staging_dir` must be on the same filesystem as `path`, or the rename fails.
+/// never a mix. When `staging_dir` is on another filesystem than `path`, which a rename can't cross,
+/// `path` is written directly, without that guarantee.
 /// Skipping an unchanged write keeps the file's modification time, so a build that changes
 /// nothing doesn't invalidate what depends on it.
 pub fn write_if_changed(path: &Path, content: &str, staging_dir: &Path) -> io::Result<()> {
@@ -32,10 +33,27 @@ pub fn write_if_changed(path: &Path, content: &str, staging_dir: &Path) -> io::R
     let temp_path = staging_dir.join(temp_name);
 
     fs::write(&temp_path, content)?;
-    fs::rename(&temp_path, path).inspect_err(|_| {
-        // Don't leave the staged file behind when the rename fails.
-        let _ = fs::remove_file(&temp_path);
-    })
+    publish(&temp_path, path, content, |from, to| fs::rename(from, to))
+}
+
+/// Moves the staged file over `path` with `rename`, or writes `content` there when the two are on
+/// different filesystems.
+fn publish(
+    temp_path: &Path,
+    path: &Path,
+    content: &str,
+    rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let Err(error) = rename(temp_path, path) else {
+        return Ok(());
+    };
+    // Don't leave the staged file behind when the rename fails.
+    let removed = fs::remove_file(temp_path);
+    if error.kind() != io::ErrorKind::CrossesDevices {
+        return Err(error);
+    }
+    removed?;
+    fs::write(path, content)
 }
 
 #[cfg(test)]
@@ -54,6 +72,33 @@ mod tests {
         let mut name = dir.file_name().unwrap().to_os_string();
         name.push("_staging");
         dir.with_file_name(name)
+    }
+
+    #[test]
+    fn a_rename_across_filesystems_writes_directly_and_other_failures_are_returned() {
+        let dir = temp_dir("publish");
+        let path = dir.join("Type.lua");
+        let temp_path = dir.join("Type.lua.tmp");
+        let fail = |kind| move |_: &Path, _: &Path| Err(io::Error::from(kind));
+
+        fs::write(&temp_path, "new\n").unwrap();
+        publish(
+            &temp_path,
+            &path,
+            "new\n",
+            fail(io::ErrorKind::CrossesDevices),
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new\n");
+        assert!(!temp_path.exists());
+
+        fs::write(&temp_path, "newer\n").unwrap();
+        let denied = fail(io::ErrorKind::PermissionDenied);
+        let error = publish(&temp_path, &path, "newer\n", denied).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new\n");
+        assert!(!temp_path.exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
