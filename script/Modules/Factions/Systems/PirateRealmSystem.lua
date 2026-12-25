@@ -1,0 +1,216 @@
+local Registry = require("Core.ECS.Registry")
+local Config = require("Config.Economy.PirateRealmConfig")
+local LawlessnessConfig = require("Config.Economy.LawlessnessConfig")
+local LawLedger = require("Shared.Law.LawLedger")
+local Economy = require("Modules.Economy.Components")
+local Factions = require("Modules.Factions.Components")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
+
+-- Design: doc/script/law.md ("Pirate realms")
+
+---The pirate realm that governs the live system, when one does: a haven of the history's that grew into a
+---state (`CivOrderProcess.FREEHOLD`), marauders by type.
+---
+---- **Protection**: whoever pays its fee gets a pass, kept as `flags.protectedUntil` in their row of the
+---  realm's books (`LawLedger`), so it is saved and goes on while they are away. In its own space the
+---  realm's raiders spare a holder's ships (`spares`, one table lookup); anywhere else they raid everyone.
+---  The player pays at any of its stations (`offerAt`, `buyPass`), and is hailed on coming here without a
+---  pass. The other factions here buy theirs by the same rule, when raids would cost them more.
+---- **Peace**: in its own space the realm punishes attacks on its ships by those not at war with it
+---  (`keepsPeaceWith`), though every side is its enemy. Its law is the ruleset's "Freehold".
+---- **Tolls** at its gates are the gate records' (`GalaxyGates`); `payToll` pays them.
+---@class PirateRealmSystem
+local PirateRealmSystem = Class("PirateRealmSystem", function(self)
+    self:clear()
+    EventBus:subscribe(Event.PreSim, self, self.onPreSim)
+end)
+
+---Forgets the system (its scene goes).
+function PirateRealmSystem:clear()
+    ---@type integer|nil The realm's live faction, and its history id
+    self.realm, self.key = nil, nil
+    ---@type table<integer, number> Who holds a pass (a faction's id, or an owner's without one) -> until when
+    self.passes = {}
+    ---@type number|nil
+    self.lastTick = nil
+end
+
+local function law() return require("Modules.Factions.Systems.LawSystem") end
+local function liveHistory() return require("Modules.Strategy.Systems.LiveHistorySystem") end
+
+---@return number Economy seconds
+local function clock()
+    return require("Modules.Economy.Systems.MarketplaceSystem"):now()
+end
+
+---@return Entity|nil
+local function player()
+    return require("Modules.Player.Managers.PlayerManager"):getPlayer()
+end
+
+---The game is in a system whose stations and gates are made: finds its pirate realm, and has it hail the
+---player who comes without a pass (not one whose game was loaded here).
+---@param game table The game state (`LimitTheoryRedux`)
+function PirateRealmSystem:enter(game)
+    self:refresh()
+    if not self.realm or (game.loadJob and game.loadJob.kind ~= "jump") then return end
+    if not self:playerPass() then
+        require("Modules.Player.Managers.PlayerFaction"):notify("hail", "HAIL", law():realmName(self.key),
+            string.format("Pay %d cr at one of our stations, and our raiders leave your ships alone for %d minutes.",
+                Config.passFee, Config.passS / 60))
+    end
+end
+
+---Finds the realm governing the system, and who holds its passes, again.
+function PirateRealmSystem:refresh()
+    local governor = TerritoryManager:systemGovernor()
+    local key = governor and FactionManager:isMarauders(governor) and liveHistory().factionOf[governor.id] or 0
+    if key == 0 then
+        self.realm, self.key, self.passes = nil, nil, {}
+        return
+    end
+    self.realm, self.key = governor.id, key
+    local passes, now = {}, clock()
+    local ledger = law():historyLedger()
+    for _, row in pairs(ledger and ledger.rows or {}) do
+        local till = row.realm == key and LawLedger.protectedUntil(row, now)
+        if till then
+            for _, id in ipairs(self:holdersOf(row.owner)) do passes[id] = till end
+        end
+    end
+    self.passes = passes
+end
+
+---The ids a pass of an offender's key covers here: a faction's, and the player's own.
+---@param owner string A `LawLedger` owner key
+---@return integer[]
+function PirateRealmSystem:holdersOf(owner)
+    if owner == "player" then
+        local person = player()
+        local faction = person and FactionManager:factionOf(person)
+        return { person and person.id, faction and faction.id }
+    end
+    local live = liveHistory().liveOf[tonumber(owner:match("^faction:(%d+)$"))]
+    return { live and live.entity and live.entity.id }
+end
+
+---Whether a raider of faction `own` leaves a ship alone: it is the realm's, in its own space, and the
+---ship's side holds a pass.
+---@param own Entity|nil
+---@param ship Entity
+---@return boolean
+function PirateRealmSystem:spares(own, ship)
+    if not self.realm or not own or own.id ~= self.realm then return false end
+    local faction, ownership = FactionManager:factionOf(ship), ship:get(Economy.Ownership)
+    local holder = faction and faction.id or ownership and ownership:getOwner()
+    local till = holder and self.passes[holder]
+    return till ~= nil and clock() < till
+end
+
+---Whether attacking a ship or a station of `victims` breaks the realm's peace: they are the realm's, in
+---its own space, and the attacker is an independent or the player's faction. States at odds with it are
+---at war, and no court of its own decides that.
+---@param attackers Entity|nil The attacker's faction
+---@param victims Entity|nil
+---@return boolean
+function PirateRealmSystem:keepsPeaceWith(attackers, victims)
+    if not self.realm or not victims or victims.id ~= self.realm then return false end
+    return attackers == nil or attackers:get(Factions.Faction):getType() == Enums.FactionType.Player
+end
+
+-- Protection -------------------------------------------------------------------------------------------
+
+---Buys a pass, or adds one's time to what is left of the last. When it ends, or nil and why not.
+---@param owner string The holder's `LawLedger` key
+---@param payer Entity
+---@return number|nil till, string|nil why
+function PirateRealmSystem:sell(owner, payer)
+    local entry = self.key and law():realmEntry(self.key)
+    local ledger = law():historyLedger()
+    if not entry or not ledger or not Registry:hasEntity(entry.leader) then return nil, "no one here sells it" end
+    if AccountManager:balanceOf(payer) < Config.passFee then return nil, "not enough credits" end
+    if AccountManager:payUpTo(payer, entry.leader, Config.passFee, "protection") < Config.passFee then
+        return nil, "the fee could not be paid"
+    end
+    local till = LawLedger.protect(ledger, owner, self.key, Config.passS, clock())
+    Log.Info("[Law] %s pays %s for protection until %.0f", owner, law():realmName(self.key), till)
+    self:refresh()
+    return till
+end
+
+---The seconds left of the player's pass here, or nil without one.
+---@return number|nil
+function PirateRealmSystem:playerPass()
+    local person = player()
+    local till = person and self.passes[person.id]
+    local left = till and till - clock() or 0
+    return left > 0 and left or nil
+end
+
+---What the realm offers the player at a station: nil anywhere but at its own, in its own space.
+---@param station Entity|nil
+---@return { name: string, credits: number, seconds: number, left: number|nil }|nil
+function PirateRealmSystem:offerAt(station)
+    local faction = self.realm and station and FactionManager:factionOf(station)
+    if not faction or faction.id ~= self.realm then return nil end
+    return { name = law():realmName(self.key), credits = Config.passFee, seconds = Config.passS,
+        left = self:playerPass() }
+end
+
+---The player pays for protection at a station of the realm.
+---@param station Entity
+---@return number|nil till, string|nil why
+function PirateRealmSystem:buyPass(station)
+    if not self:offerAt(station) then return nil, "no one here sells it" end
+    return self:sell("player", player())
+end
+
+---Each faction of the history's here weighs a pass, once it has none: it pays when what it would lose to
+---raiders over a pass's time, at the share lawless trade loses, is more than the fee.
+function PirateRealmSystem:sellToFactions()
+    for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").factions or {}) do
+        local id = Registry:hasEntity(entry.entity) and entry.entity.id
+        if id and id ~= self.realm and entry.history and not entry.visiting and not self.passes[id]
+            and not FactionManager:isMarauders(entry.entity) and Registry:hasEntity(entry.leader) then
+            local loss = AccountManager:earningRate(entry.leader) * Config.passS * LawlessnessConfig.lossShare
+            local held = AccountManager:balanceOf(entry.leader)
+            if loss > Config.passFee and held >= Config.passFee * Config.passReserve then
+                self:sell("faction:" .. entry.history, entry.leader)
+            end
+        end
+    end
+end
+
+-- Tolls ------------------------------------------------------------------------------------------------
+
+---The player pays a gate's toll, to its owner's leader when the owner is here: all of it, or what they
+---have. A gate strands no one.
+---@param toll number
+---@param owner integer|nil The gate's owner, a history id
+---@return number paid
+function PirateRealmSystem:payToll(toll, owner)
+    local person = player()
+    local account = person and AccountManager:accountOf(person)
+    if not account or toll <= 0 then return 0 end
+    local entry = owner and law():realmEntry(owner)
+    if entry and Registry:hasEntity(entry.leader) then
+        return AccountManager:payUpTo(person, entry.leader, toll, "toll")
+    end
+    local paid = math.floor(math.min(toll, AccountManager:balanceOf(person)))
+    return paid > 0 and AccountManager:withdraw(account, paid, "toll") and paid or 0
+end
+
+---@param e EventData
+function PirateRealmSystem:onPreSim(e)
+    if e:deltaTime() <= 0 then return end
+    local now = clock()
+    -- A loaded world's clock may be behind the last one's: that is due too.
+    if self.lastTick and now >= self.lastTick and now - self.lastTick < Config.tickS then return end
+    self.lastTick = now
+    self:refresh()
+    if self.realm then self:sellToFactions() end
+end
+
+return PirateRealmSystem()

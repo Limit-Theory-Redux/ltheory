@@ -1,0 +1,361 @@
+-- Pirate realms in the live game (#884 step L10; `PirateRealmSystem`, `GalaxyGates`, doc/script/law.md):
+-- starts the Galaxy scenario with a history, makes the holder of a system behind a gate a pirate realm, and
+-- goes there and back. Checks that:
+-- - the gate into its space asks a toll, which the player pays on crossing, and other gates are free;
+-- - its live faction are marauders with a den, whose law covers its space, and it hails the player;
+-- - its raider robs a hauler of the player's that has no pass;
+-- - once the player has paid at its den, the raider leaves the hauler alone, also after a save and a load;
+-- - a faction here buys a pass when raids would cost it more;
+-- - a murder of one of its ships in its space makes the player wanted there;
+-- - back home, the pass still runs in its books, and spares no one outside its space.
+-- Logs each failed check and ends with a failure exit code.
+--
+--   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Factions/PirateRealmTest
+local Scenarios = require('Config.Scenarios')
+local PirateRealmConfig = require('Config.Economy.PirateRealmConfig')
+local LawlessnessConfig = require('Config.Economy.LawlessnessConfig')
+local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
+local Registry = require('Core.ECS.Registry')
+local CoreComponents = require('Modules.Core.Components')
+local PhysicsComponents = require('Modules.Physics.Components')
+local Economy = require('Modules.Economy.Components')
+local Factions = require('Modules.Factions.Components')
+local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
+local AccountManager = require('Modules.Economy.Managers.AccountManager')
+local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
+local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
+local FactionManager = require('Modules.Factions.Managers.FactionManager')
+local LawSystem = require('Modules.Factions.Systems.LawSystem')
+local PirateRealmSystem = require('Modules.Factions.Systems.PirateRealmSystem')
+local PlayerManager = require('Modules.Player.Managers.PlayerManager')
+local PlayerFaction = require('Modules.Player.Managers.PlayerFaction')
+local GateManager = require('Modules.Travel.Managers.GateManager')
+local GateEntrySystem = require('Modules.Travel.Systems.GateEntrySystem')
+local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
+local Order = require('Shared.History.Civ.OrderProcess')
+local LawLedger = require('Shared.Law.LawLedger')
+local Items = require('Shared.Registries.Items')
+local DamageEvents = require('Shared.Helpers.DamageEvents')
+local GameSave = require('States.GameSave')
+local Game = require('States.App.LTheoryRedux')
+
+---@class PirateRealmTest: LimitTheoryRedux
+local PirateRealmTest = Subclass("PirateRealmTest", Game)
+
+-- Economy seconds a step may take, and that the raider is watched sparing the hauler.
+local STEP_S, SPARE_S = 120, 25
+local SLOT = "test-pirate-realm"
+local CARGO = 40
+
+local scenario = {}
+for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+scenario.historyYears = 100
+scenario.economyDensity = 1
+PirateRealmTest.autostartScenario = scenario
+PirateRealmTest.autostartSeed = 7
+
+function PirateRealmTest:check(ok, what, ...)
+    if ok then
+        self.passed = (self.passed or 0) + 1
+        Log.Info("PirateRealmTest: ok - " .. what, ...)
+    else
+        self.failed = (self.failed or 0) + 1
+        Log.Warn("PirateRealmTest: FAILED: " .. what, ...)
+    end
+    return ok
+end
+
+function PirateRealmTest:onInit()
+    Game.onInit(self)
+    -- The cards the player is shown, by kind.
+    self.notices = {}
+    local notify = PlayerFaction.notify
+    PlayerFaction.notify = function(faction, kind, ...)
+        self.notices[kind] = (self.notices[kind] or 0) + 1
+        return notify(faction, kind, ...)
+    end
+end
+
+function PirateRealmTest:finish()
+    if self.done then return end
+    self.done = true
+    Log.Info("PirateRealmTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+    self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+function PirateRealmTest:go(step)
+    Log.Info("PirateRealmTest: step %s", step)
+    self.step, self.stepStart = step, MarketplaceSystem:now()
+end
+
+function PirateRealmTest:elapsed()
+    local now = MarketplaceSystem:now()
+    return now - (self.stepStart or now)
+end
+
+---Flies through the gate to a system, as crossing its mouth does, and goes on at `step` once there.
+function PirateRealmTest:cross(to, step)
+    self.heading = to
+    GateEntrySystem:enter(to)
+    if not self:check(self.loadJob ~= nil, "the gate to %d opens", to) then return self:finish() end
+    self:go(step)
+end
+
+local function credits() return AccountManager:balanceOf(PlayerManager:getPlayer()) end
+
+---The player's row in the pirate realm's books.
+function PirateRealmTest:row() return LawSystem:rowOf("player", self.realm) end
+
+---@param entity Entity
+---@return RigidBody
+local function bodyOf(entity) return entity:get(PhysicsComponents.RigidBody):getRigidBody() end
+
+---A point `m` metres to the side of the player's ship.
+function PirateRealmTest:beside(m, up)
+    local p = bodyOf(self.playerShip):getPos()
+    return Position(p.x + ScaleConfig:toGameUnits(m, "starSystem"),
+        p.y + ScaleConfig:toGameUnits(up or 0, "starSystem"), p.z)
+end
+
+---The step at the start: the holder of a system behind a gate turned pirate, and its toll.
+function PirateRealmTest:prepare()
+    local model = LiveHistory:model()
+    self.home = self.galaxySystem
+    local homeOwner = model.systems[self.home].owner
+    for toward in pairs(self.gates or {}) do
+        local owner = model.systems[toward].owner
+        if owner and owner ~= homeOwner and self:canSwitchSystem(toward) and (not self.wild or toward < self.wild) then
+            self.wild = toward
+        end
+    end
+    if not self:check(self.wild ~= nil, "a system of another realm lies behind a gate") then return self:finish() end
+    self.realm = model.systems[self.wild].owner
+    model.factions[self.realm].culture.polity = Order.FREEHOLD
+    -- The gates are the history's: drawn again now that it has changed.
+    GateManager.gates = nil
+    local gates = GateManager:gatesOf(self.galaxy, model)
+    local toll, owner = gates:tollOf(self.home, self.wild)
+    self:check(toll >= PirateRealmConfig.gateToll and owner == self.realm, "its gate asks a toll (%d cr)", toll)
+    self:check(gates:tollOf(self.wild, self.home) == toll, "the same both ways")
+    local free = true
+    for _, gate in ipairs(gates.list) do
+        free = free and (gate.toll == 0 or Order.isFreehold(model.factions[gate.owner]))
+    end
+    self:check(free, "the gates of other realms are free")
+    PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1000000)
+    self.purse = credits()
+    self:cross(self.wild, "arrive")
+    self:check(self.purse - credits() == toll, "crossing costs it (%d cr)", self.purse - credits())
+end
+
+function PirateRealmTest:arrive()
+    local entry = LawSystem:realmEntry(self.realm)
+    if not self:check(entry ~= nil and FactionManager:isMarauders(entry.entity), "its live faction are marauders") then
+        return self:finish()
+    end
+    self:check(PirateRealmSystem.realm == entry.entity.id, "it governs its space")
+    self:check(LawSystem:lawOfRealm(self.realm).enforces == "realm", "its law covers its realm")
+    self:check((self.notices.hail or 0) == 1, "it hails the player")
+    for _, station in ipairs(entry.stations) do
+        if Registry:hasEntity(station) and station:get(Economy.Fence) then self.den = station end
+    end
+    self:check(self.den ~= nil, "it has a den")
+    local health = self.playerShip:get(CoreComponents.Health)
+    health:setMaxHealth(1e8)
+    health:setCurrentHealth(1e8)
+    -- A hauler of the player's with cargo, and a raider of the realm's near it, by the player.
+    self.hauler = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = PlayerManager:getPlayer(),
+        position = self:beside(1500) })
+    self.raider = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = entry.leader, economy = false,
+        position = self:beside(2500) })
+    self.raider:add(Factions.CombatAgent(Enums.CombatTask.Raid, {}))
+    self:fillHold()
+    self:go("raid")
+end
+
+---Fills the hauler's hold again.
+function PirateRealmTest:fillHold()
+    local item = Items.RefinedMaterials.Steel.id
+    self.item = item
+    local hold = self.hauler:get(Economy.Inventory)
+    InventoryManager:add(hold, item, CARGO - InventoryManager:count(hold, item))
+    self.cargo = InventoryManager:count(hold, item)
+end
+
+---Keeps the hauler where it is, and the raider within its reach and ready to raid.
+function PirateRealmTest:stage()
+    local People = require("Modules.People.Managers.PeopleManager")
+    local agent = People:commandOf(self.hauler, Economy.EconomyAgent)
+    if not agent then return false end
+    bodyOf(self.hauler):setPos(self:beside(1500))
+    local combat = self.raider:get(Factions.CombatAgent)
+    if not combat then return false end
+    combat.cooldownUntil = nil
+    local a, b = bodyOf(self.raider):getPos(), bodyOf(self.hauler):getPos()
+    if a:distance(b) > ScaleConfig:toGameUnits(2500, "starSystem") then
+        bodyOf(self.raider):setPos(self:beside(2500))
+    end
+    return true
+end
+
+function PirateRealmTest:cargoLeft()
+    return InventoryManager:count(self.hauler:get(Economy.Inventory), self.item)
+end
+
+function PirateRealmTest:pay()
+    self:check(PirateRealmSystem:offerAt(self.den) ~= nil and PirateRealmSystem:offerAt(self.den).left == nil,
+        "its den offers protection")
+    local before = credits()
+    local till, why = PirateRealmSystem:buyPass(self.den)
+    self:check(till ~= nil and before - credits() == PirateRealmConfig.passFee, "the player pays %d cr for it (%s)",
+        before - credits(), tostring(why))
+    self:check(self:row() ~= nil and self:row().flags.protectedUntil == till, "the pass is in its books")
+    self:fillHold()
+    self.next = "save"
+    self:go("spared")
+end
+
+---A faction here with trade to lose buys its own pass.
+function PirateRealmTest:factionsPay()
+    local entry
+    for _, other in ipairs(SpawnerSystem.factions) do
+        if other.history and other.history ~= self.realm and not FactionManager:isMarauders(other.entity) then
+            entry = entry or other
+        end
+    end
+    if not entry then
+        Log.Info("PirateRealmTest: no other faction is here; its pass is left out")
+        return
+    end
+    local account = AccountManager:accountOf(entry.leader)
+    local rate = 2 * PirateRealmConfig.passFee / (PirateRealmConfig.passS * LawlessnessConfig.lossShare)
+    AccountManager:deposit(account, rate * AccountManager.earningsS + PirateRealmConfig.passFee * 10, "income")
+    PirateRealmSystem.passes[entry.entity.id] = nil
+    PirateRealmSystem:sellToFactions()
+    self:check((PirateRealmSystem.passes[entry.entity.id] or 0) > MarketplaceSystem:now(),
+        "a faction with trade to lose pays for its own")
+end
+
+---The player destroys one of its ships beside another, which tells.
+function PirateRealmTest:murder()
+    local entry = LawSystem:realmEntry(self.realm)
+    self.victim = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = entry.leader, economy = false,
+        position = self:beside(2500, 500) })
+    self:go("murder")
+end
+
+function PirateRealmTest:onInput(data)
+    Game.onInput(self, data)
+    if self.done or self.step ~= "save" then return end
+    if not self.saveStarted then
+        self.saveStarted = true
+        self.saved = { hauler = self.hauler.id, till = self:row().flags.protectedUntil }
+        self:check(self:saveGame(SLOT, { name = "PirateRealmTest", quiet = true }), "the game starts saving")
+    elseif not self.saveJob and not self.loadStarted then
+        self.loadStarted = true
+        self:check(self:loadGame(GameSave.path(SLOT)), "the save starts loading")
+        self.loading = self.loadJob
+    elseif self.loadStarted and self.loading and self.loading.done and not self.loadJob then
+        self:check(self.loading.ok == true, "the save loaded (%s)", tostring(self.loadError))
+        if not self.loading.ok then return self:finish() end
+        self:go("loaded")
+    end
+end
+
+---After a load: the pass, and the hauler and the raider again (the entities are new).
+function PirateRealmTest:loaded()
+    PirateRealmSystem:refresh()
+    local row = self:row()
+    self:check(row ~= nil and row.flags.protectedUntil == self.saved.till and PirateRealmSystem:playerPass() ~= nil,
+        "a save and a load keep the pass")
+    self:check((self.notices.hail or 0) == 1, "and the realm does not hail again")
+    local entry = LawSystem:realmEntry(self.realm)
+    self.hauler, self.raider = nil, nil
+    for _, agent in ipairs(SpawnerSystem:getAgents()) do
+        local ship = agent.entity
+        if Registry:hasEntity(ship) then
+            local owner = ship:get(Economy.Ownership):getOwner()
+            if owner == PlayerManager:getPlayer().id then self.hauler = ship end
+            if owner == entry.leader.id and ship:get(Factions.CombatAgent)
+                and ship:get(Factions.CombatAgent):getTask() == Enums.CombatTask.Raid then
+                self.raider = self.raider or ship
+            end
+        end
+    end
+    if not self:check(self.hauler ~= nil and self.raider ~= nil, "the hauler and a raider are there again") then
+        return self:finish()
+    end
+    self:factionsPay()
+    self:fillHold()
+    self.next = "murder"
+    self:go("spared")
+end
+
+function PirateRealmTest:checkMurder()
+    self:stage()
+    if self.victim then
+        if self:elapsed() < 2 then return end
+        DamageEvents:report(self.victim.id, self.playerShip, 5)
+        self.victim:get(CoreComponents.Health):setCurrentHealth(0)
+        self.victim = nil
+        return
+    end
+    local row = self:row()
+    local status = LawLedger.status(row, LawSystem:lawOfRealm(self.realm))
+    if status ~= "wanted" and status ~= "hunted" then return end
+    local realm = LawSystem:realmEntity(self.realm)
+    self:check(FactionManager:hunting(realm, FactionManager.PLAYER_TEAM),
+        "a murder in its space makes the player wanted there (bounty %d)", math.floor(row.bounty))
+    self:cross(self.home, "home")
+end
+
+function PirateRealmTest:checkHome()
+    local row = self:row()
+    self:check(row ~= nil and LawLedger.protectedUntil(row, MarketplaceSystem:now()) ~= nil,
+        "back home, the pass still runs in its books")
+    local spared = PirateRealmSystem.realm ~= nil
+    for _, entry in ipairs(SpawnerSystem.factions) do
+        spared = spared or PirateRealmSystem:spares(entry.entity, self.playerShip)
+    end
+    self:check(not spared, "and spares no one outside its space")
+    self:finish()
+end
+
+function PirateRealmTest:onPreSim(data)
+    Game.onPreSim(self, data)
+    if self.done or not self.playerShip or self.loadJob or self.historyTimelapse then return end
+    if self.step == "save" then return end
+    if self:elapsed() > STEP_S then
+        self:check(false, "step '%s' in time", tostring(self.step))
+        return self:finish()
+    end
+    if self.heading and self.galaxySystem ~= self.heading then return end
+    local step = self.step
+    if not step then
+        if LiveHistory.system and LiveHistory:model() then self:prepare() end
+    elseif step == "arrive" then
+        self:arrive()
+    elseif step == "raid" then
+        if self:stage() and self:cargoLeft() < self.cargo then
+            self:check(true, "without a pass its raider robs the player's hauler (%d of %d left)", self:cargoLeft(),
+                self.cargo)
+            self:pay()
+        end
+    elseif step == "spared" then
+        self:stage()
+        local target = self.raider:get(Factions.CombatAgent):getTarget()
+        self.chased = self.chased or self:elapsed() > 5 and target == self.hauler.id
+        if self:elapsed() < SPARE_S then return end
+        self:check(not self.chased and self:cargoLeft() == self.cargo,
+            "with a pass it leaves the hauler alone for %d s", SPARE_S)
+        if self.next == "murder" then self:murder() else self:go("save") end
+    elseif step == "loaded" then
+        self:loaded()
+    elseif step == "murder" then
+        self:checkMurder()
+    elseif step == "home" then
+        self:checkHome()
+    end
+end
+
+return PirateRealmTest

@@ -360,6 +360,41 @@ local function line(label, value, color)
     Gui:endContainer()
 end
 
+---A line with a button at its end; whether it was clicked.
+---@param text string
+---@param color any
+---@param label string The button's
+---@return boolean clicked
+local function actionLine(text, color, label)
+    Gui:beginHorizontalContainer()
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Style.cutText(text, 12, color, F.Regular)
+    Style.gap(12, 1)
+    local clicked = Style.button(label, 180, 28, Style.Button.Plain, 12)
+    -- The button's border sits outside its width: without room for it the panel's edge cuts it off.
+    Style.gap(2 * Style.borderSize(1), 1)
+    Gui:endContainer()
+    return clicked
+end
+
+---A pirate realm's protection, at its own stations: what is left of the player's pass, and buying one.
+---@param ctx DockedContext
+local function drawProtection(ctx)
+    local PirateRealmSystem = require("Modules.Factions.Systems.PirateRealmSystem")
+    local offer = PirateRealmSystem:offerAt(ctx.station)
+    if not offer then return end
+    local minutes = math.floor(offer.seconds / 60)
+    local text = offer.left and string.format("Protected by %s · %d min left", offer.name, math.ceil(offer.left / 60))
+        or string.format("%s · protection, %d min", offer.name, minutes)
+    local label = string.format("PAY %s CR", Style.thousands(offer.credits))
+    if actionLine(text, offer.left and C.UpInk or C.Warn, label) then
+        local till, why = PirateRealmSystem:buyPass(ctx.station)
+        ctx.notify(till and string.format("%s's raiders spare your ships", offer.name)
+            or ("Can't pay: " .. tostring(why)))
+    end
+end
+
 ---What the player owes the law that can be settled here, each with its button.
 ---@param ctx DockedContext
 local function drawDues(ctx)
@@ -368,23 +403,15 @@ local function drawDues(ctx)
     if #dues == 0 then return end
     Style.text("The law", 12, C.Ink3, F.Regular)
     for _, due in ipairs(dues) do
-        Gui:beginHorizontalContainer()
-        Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         local what = due.factor == 1 and "owed" or string.format("bounty ×%.1f", due.factor)
-        Style.cutText(string.format("%s · %s", due.name, what), 12,
-            (due.status == "wanted" or due.status == "hunted") and C.DownInk or C.Warn, F.Regular)
-        Style.gap(12, 1)
-        local settle = string.format("SETTLE %s CR", Style.thousands(due.credits))
-        local clicked = Style.button(settle, 180, 28, Style.Button.Plain, 12)
-        -- The button's border sits outside its width: without room for it the panel's edge cuts it off.
-        Style.gap(2 * Style.borderSize(1), 1)
+        local clicked = actionLine(string.format("%s · %s", due.name, what),
+            (due.status == "wanted" or due.status == "hunted") and C.DownInk or C.Warn,
+            string.format("SETTLE %s CR", Style.thousands(due.credits)))
         if clicked then
             local paid, why = LawSystem:settle(due.realm, ctx.station)
             ctx.notify(paid and string.format("Settled %s cr with %s", Style.thousands(paid), due.name)
                 or ("Can't settle: " .. tostring(why)))
         end
-        Gui:endContainer()
     end
 end
 
@@ -445,6 +472,7 @@ local function drawYours(ctx, own)
         if player then line("Your credits", Style.thousands(math.floor(AccountManager:balanceOf(player))) .. " cr") end
     end
     drawDues(ctx)
+    drawProtection(ctx)
     Gui:endContainer()
     Style.endPanel()
 end

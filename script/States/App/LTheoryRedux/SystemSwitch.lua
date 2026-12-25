@@ -569,6 +569,8 @@ return function(LimitTheoryRedux)
         LiveHistorySystem:enter(self)
         -- Its lawlessness, from the history's order and piracy.
         require('Modules.Factions.Systems.LawlessnessSystem'):enter(self)
+        -- The pirate realm that governs it, if one does.
+        require('Modules.Factions.Systems.PirateRealmSystem'):enter(self)
     end
 
     --- The point at the edge of the system the player is in (`galaxySystem`), toward the galaxy's

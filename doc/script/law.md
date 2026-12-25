@@ -5,7 +5,8 @@ keeps books of who broke its law, with fines and bounties, apart from its standi
 the relations between factions. Plan: issue #884 (steps L1–L10); this page grows with each step.
 
 **Done: L1, the offence feed and the books; L2, reputation that matters; L3, police and fines; L4,
-bounties and hunters; L7, lawlessness in the history; L8, live lawlessness; L9, risk prices.**
+bounties and hunters; L7, lawlessness in the history; L8, live lawlessness; L9, risk prices;
+L10, pirate realms.**
 
 ## Two axes
 
@@ -33,7 +34,8 @@ draws it once per kind:
   thresholds.
 
 Empires and kingdoms are strict, unions middling, corporations and guilds lax and only at their own
-stations. Marauders, and space nobody governs, enforce nothing.
+stations. Marauders, and space nobody governs, enforce nothing. A pirate realm ("Freehold") is marauders
+that hold space, and enforces its law in it ([below](#pirate-realms-l10)).
 
 ## Offences (`LawSystem`)
 
@@ -70,8 +72,8 @@ stations. Marauders, and space nobody governs, enforce nothing.
 The books are plain data with no entities, in shared code, and tested headless (`Factions/LawLedgerTest`).
 
 - **Rows** are keyed by offender and realm. Each holds `fine`, `fineAt`, `bounty`, `lastOffence`,
-  `lastSeen { system, at }`, `knownHulls` (the last 4 ship names), `offences` and `flags` (for later
-  steps).
+  `lastSeen { system, at }`, `knownHulls` (the last 4 ship names), `offences` and `flags`
+  (`protectedUntil`: a pirate realm's pass).
 - **Where they live**:
   - a row with a lasting key, in a realm the history knows (by history faction id), goes into
     `model.player.ledger`, saved with the history's section (`Save/LawSaveTest`);
@@ -198,6 +200,31 @@ the threat halves every three minutes and the prices with it. Marauders keep no 
 
 `Economy/RiskPricingTest` checks all of it.
 
+## Pirate realms (L10)
+
+A haven that grew into a state in the history ([history](history.md#order-and-piracy)) is, in the live game,
+marauders that govern. `PirateRealmSystem` runs it while the player is in a system it holds; the sums are
+`PirateRealmConfig`'s.
+
+- **Tolls.** Its gates have a `toll` in their records (`GalaxyGates`), by their size; all others are free. A
+  crossing costs the dearer of the link's two gates (`GalaxyGates:tollOf`), so coming and leaving cost the
+  same. The gate's line on the HUD says it, and crossing pays it to the realm. Who has less pays what they
+  have: a gate strands no one.
+- **Protection.** On coming to its space without a pass, the player is hailed. At any of its stations the
+  Factions screen sells a pass: `passFee` for `passS`, and paying again adds to it.
+  - The pass is `flags.protectedUntil` in the holder's row of the realm's books, so it is saved, and runs on
+    while they are away.
+  - In its own space its raiders pass by a holder's ships (`PirateRealmSystem:spares`, one table lookup in
+    `CombatAgentSystem`'s choice of prey), and let go of prey that has just paid. Outside it they raid
+    everyone.
+  - The other factions there buy theirs by the same rule, at the same price, when raids would cost them more.
+- **Its law.** Every side is its enemy, yet in its own space it keeps the peace: attacks on its ships by
+  independents and the player are crimes there (`keepsPeaceWith`), as are those on independents, with fines,
+  bounties and hunters like any realm's. The states at odds with it are at war, and commit none. It keeps no
+  books on its own raiders. It bans no goods.
+
+`Factions/PirateRealmTest` checks it over a gate there and back, a save and a load.
+
 ## Police and fines (L3)
 
 An offender a realm wants (a bounty past `wantedBounty`) is **hunted**: the realm's ships treat that
@@ -287,5 +314,4 @@ A bounty is money on an offender's head, paid to those who destroy the ship it f
 
 ## Next steps
 
-- L10: pirate realms.
 - L5–L6: contraband and scans.

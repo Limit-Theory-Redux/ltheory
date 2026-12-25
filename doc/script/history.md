@@ -354,7 +354,8 @@ event). It is cleared again under 0.15 (`cleared`, with the years it took).
 - After `realmYears` left alone, it may become a **pirate realm** (`haven` "realm"): a faction of the
   `Freehold` polity, marauders in the live game (`NameCulture.KindOfPolity`).
   - It holds the system and keeps its own space orderly (`freeholdOrder`).
-  - It takes a toll on the trade through its systems in place of a levy.
+  - It takes a toll on the trade through its systems in place of a levy; live, its gates and its passes do
+    ([law](law.md#pirate-realms-l10)).
   - It sends its raiders out to its neighbours.
 - A haven whose system is taken, or made orderly, falls (`haven` "fell") and leaves a `haven` remnant.
 
