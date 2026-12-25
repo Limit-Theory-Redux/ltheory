@@ -402,6 +402,7 @@ return function(LimitTheoryRedux)
             or Position(mouth.x + inward.x * d, mouth.y + inward.y * d, mouth.z + inward.z * d)
         self:placeShip(ship, at, inward,
             require('Config.Gen.UniverseScaleConfig'):toGameUnits(ARRIVAL_SPEED_M, "starSystem"))
+        require('Modules.Travel.Systems.GateEntrySystem'):cameOutOf(gate)
         Log.Info("Jump: the ship comes out of %s's gate", tostring(self.galaxy.systems[fromId].name))
     end
 

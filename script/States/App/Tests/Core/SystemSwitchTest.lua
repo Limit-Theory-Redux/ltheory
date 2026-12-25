@@ -430,8 +430,22 @@ function SystemSwitchTest:camerasRunInLane()
     return false
 end
 
+---Notes in `toldOfGate` what the HUD tells of a gate from now on.
+function SystemSwitchTest:watchGateNotices()
+    local InGame = require('UI.HmGui.Views.Gameplay.InGame')
+    self.toldOfGate = nil
+    if self.watching then return end
+    self.watching = true
+    local notice = InGame.notice
+    InGame.notice = function(view, text)
+        if text:find("^Gate to ") then self.toldOfGate = text end
+        return notice(view, text)
+    end
+end
+
 function SystemSwitchTest:checkArrival()
     local job = self.jumpJob
+    self:watchGateNotices()
     self:check(self:camerasRunInLane(), "the cameras follow the ship in the lane")
     self:check(job.ok == true, "the jump ended well (%s)", tostring(job.error))
     self:check(self.galaxySystem == self.target, "the player is in system %d (%s)", self.target, tostring(self.galaxySystem))
@@ -516,6 +530,10 @@ function SystemSwitchTest:onInput(data)
     self.frames = (self.frames or 0) + 1
     if SHOTS and self.phase == "away" and self.frames == 15 then self.shot = SHOTS .. "/arrival-1.png" end
     if SHOTS and self.phase == "away" and self.frames == 90 then self.shot = SHOTS .. "/arrival-2.png" end
+    -- The gate it came out of is behind it: the ship isn't told to fly through it.
+    if self.phase == "away" and self.frames == 60 then
+        self:check(not self.toldOfGate, "coming out of a gate, the ship is not told of it (%s)", tostring(self.toldOfGate))
+    end
     -- Only the first jump, when working on how it looks.
     if os.getenv('LTHEORY_SWITCH_ONE') == '1' and self.phase == "away" and self.frames == 100 then
         return self:quit(Core.ExitCode.Success)

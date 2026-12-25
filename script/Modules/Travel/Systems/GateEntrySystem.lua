@@ -226,6 +226,13 @@ function GateEntrySystem:tellNear(gate, toward, frame, ahead, aside)
     end
 end
 
+---The ship came out of `gate`, whose name and way it knows: it is told of it again only once it has left its approach.
+---@param gate Entity A gate of the live system
+function GateEntrySystem:cameOutOf(gate)
+    if self.gates ~= self.game.gates then self:reset(self.game.gates) end
+    self.told[gate.id] = true
+end
+
 ---Whether the ship flew to `p` from where it was last, rather than being moved (put somewhere else: a
 ---test, a jump's arrival), which crosses nothing.
 ---@param p Position
