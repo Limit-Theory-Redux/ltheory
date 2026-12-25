@@ -3,6 +3,7 @@
 -- goes there and back. Checks that:
 -- - the gate into its space asks a toll, which the player pays on crossing, and other gates are free;
 -- - its live faction are marauders with a den, whose law covers its space, and it hails the player;
+-- - with LTHEORY_REALM_SHOTS=<dir>, the player docks at the den, and its Factions screen is shot;
 -- - its raider robs a hauler of the player's that has no pass;
 -- - once the player has paid at its den, the raider leaves the hauler alone, also after a save and a load;
 -- - a faction here buys a pass when raids would cost it more;
@@ -28,6 +29,8 @@ local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local LawSystem = require('Modules.Factions.Systems.LawSystem')
 local PirateRealmSystem = require('Modules.Factions.Systems.PirateRealmSystem')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local PlayerFaction = require('Modules.Player.Managers.PlayerFaction')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local GateEntrySystem = require('Modules.Travel.Systems.GateEntrySystem')
@@ -42,6 +45,10 @@ local Game = require('States.App.LTheoryRedux')
 
 ---@class PirateRealmTest: LimitTheoryRedux
 local PirateRealmTest = Subclass("PirateRealmTest", Game)
+
+-- Where the pictures go, if anywhere, and the frames docking and the screen may take.
+local SHOTS = os.getenv('LTHEORY_REALM_SHOTS')
+local DOCK_FRAMES, SCREEN_FRAMES = 1800, 40
 
 -- Economy seconds a step may take, and that the raider is watched sparing the hauler.
 local STEP_S, SPARE_S = 120, 25
@@ -68,6 +75,7 @@ end
 
 function PirateRealmTest:onInit()
     Game.onInit(self)
+    if SHOTS then self.captureMode = true end
     -- The cards the player is shown, by kind.
     self.notices = {}
     local notify = PlayerFaction.notify
@@ -164,6 +172,48 @@ function PirateRealmTest:arrive()
     local health = self.playerShip:get(CoreComponents.Health)
     health:setMaxHealth(1e8)
     health:setCurrentHealth(1e8)
+    if SHOTS and self.den then
+        local body = bodyOf(self.den)
+        local p, r = body:getPos(), body:getBoundingRadius()
+        bodyOf(self.playerShip):setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+        self.frames = 0
+        return self:go("dock")
+    end
+    self:setRaid()
+end
+
+function PirateRealmTest:captureTick()
+    if not self.shotPending then return end
+    self:captureSave(string.format("%s/realm-%s.png", SHOTS, self.shotPending))
+    self.shotPending = nil
+end
+
+---Docks at the den, shoots what it offers on the Factions screen, and leaves for the raid.
+function PirateRealmTest:dockAndShoot()
+    self.frames = self.frames + 1
+    if self.step == "dock" then
+        if PlayerDockingSystem:isDocked() then
+            self:check(true, "the player docks at its den")
+            DockedScreen.show("Factions")
+            self.frames = 0
+            self:go("shot")
+        elseif PlayerDockingSystem.inReach == self.den and not PlayerDockingSystem.docking then
+            PlayerDockingSystem:dock()
+        elseif self.frames > DOCK_FRAMES then
+            self:check(false, "the player docks at its den")
+            self:setRaid()
+        end
+    elseif self.frames == SCREEN_FRAMES then
+        self.shotPending = "protection"
+    elseif self.frames > SCREEN_FRAMES * 2 then
+        PlayerDockingSystem:undock()
+        self:setRaid()
+    end
+end
+
+---Sets the raid by the player's ship.
+function PirateRealmTest:setRaid()
+    local entry = LawSystem:realmEntry(self.realm)
     -- A hauler of the player's with cargo, and a raider of the realm's near it, by the player.
     self.hauler = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = PlayerManager:getPlayer(),
         position = self:beside(1500) })
@@ -249,6 +299,7 @@ function PirateRealmTest:onInput(data)
     Game.onInput(self, data)
     self.jumpWatch = self.jumpWatch or JumpWatch()
     self.jumpWatch:look(self.loadJob)
+    if not self.done and not self.loadJob and (self.step == "dock" or self.step == "shot") then self:dockAndShoot() end
     if self.done or self.step ~= "save" then return end
     if not self.saveStarted then
         self.saveStarted = true
