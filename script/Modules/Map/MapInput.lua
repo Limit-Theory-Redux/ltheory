@@ -195,6 +195,8 @@ return function(MapView)
             local target = PlayerFleet:targetFor("attack")
             if target then
                 items[#items + 1] = { "Attack your target" .. suffix, function() PlayerFleet:command(ordered, "attack") end }
+                items[#items + 1] = { "Assault it and its defenders" .. suffix,
+                    function() PlayerFleet:command(ordered, "assault") end }
             end
             items[#items + 1] = { "Guard" .. suffix, function() PlayerFleet:command(ordered, "guard") end }
             items[#items + 1] = { "Dock" .. suffix, function() PlayerFleet:command(ordered, "dock") end }

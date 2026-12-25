@@ -581,7 +581,7 @@ local function collectObstacles(game, center, reach)
         end
     end
 
-    for _, item in ipairs(game.labeledEntities or {}) do
+    for _, item in ipairs(game.occluders or {}) do
         local transform = item.entity:get(PhysicsComponents.Transform)
         if transform then
             local p = transform:getPos()
@@ -692,7 +692,7 @@ local function spawnDrone(game, slot)
     drone.body = drone.handle.rigidBody
     drone.health = drone.entity:get(CoreComponents.Health)
     drone.defense = drone.entity:get(ConstructComponents.Defense)
-    game:addSceneConstruct(drone.handle, config.label)
+    game:addSceneConstruct(drone.handle)
     table.insert(data.drones, drone)
 end
 
@@ -783,7 +783,7 @@ return {
             },
         })
         construction.shipBody:setCollidable(true)
-        game:addSceneConstruct(construction.shipHandle, "Armed capital")
+        game:addSceneConstruct(construction.shipHandle)
         data.capital = construction
 
         data.battery = game.weaponCombat:addBattery(WeaponBattery(construction, {

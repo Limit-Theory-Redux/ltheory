@@ -139,7 +139,9 @@ from the economy: a ship from outside. Without that, a
 shipyard starved of ore could never get the miners that bring it (`Economy/FleetBuyingTest`). A big ship
 comes from the shipyard only, where the system has one.
 
-`MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
+The rules a station prices and buys by are plain functions of its lines, stock and credits
+(`Shared/Economy/MarketRules`), so the fast simulation of a system ([system-sim.md](system-sim.md))
+runs the same ones. `MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
 returns), then bids for each input up to a stock target and asks for all it holds of each output.
 A line that idles on unsold output (`ProductionSystem:isStocked`) gets no inputs bought for it until
 the station sells (more input would only tie its credits up in stock); the station's other lines (a
@@ -331,8 +333,8 @@ entities (`AsteroidFieldSystem`). Captains find and mine them by the same rules:
 `finish`):
 
 - The ship's controls are claimed and its body made kinematic. It glides onto a circle just off the
-  rock's surface (`clearance`), at the latitude of the deposit's main ore spot, and flies round it at
-  `circleSpeed` with its nose on the rock.
+  rock's surface (`clearance`, `shipRadii`: near enough that the largest ship's laser reaches), at the
+  latitude of the deposit's main ore spot, and flies round it at `circleSpeed` with its nose on the rock.
 - A deposit (`YieldComponent`) has ore spots: directions in the rock's own axes. The laser (a beam that
   does no damage, `MiningLaserDefs`) plays on the spot that faces the ship most, moving to another point
   near it every few seconds; the captain holds the trigger while the spot faces the ship.
@@ -366,7 +368,8 @@ as it regrows, and tumbles slowly.
 player ship, the orbit camera on the miner that starts mining first (Left and Right pick another).
 The laser fires round its spot until its capacitor is empty, then recharges while the ship
 circles and moves on to the spot that faces it. `Economy/MiningLaserRuleTest` runs it in the same field:
-a laser held on a vein by hand, captains with two lasers, and one far from the camera.
+a laser held on a vein by hand, captains with two lasers, large industry ships, and captains far from the
+camera.
 
 ### Industry ships
 

@@ -102,7 +102,8 @@ A world's climate map ([climate.md](climate.md), Readers) shades its look where 
 
 - on a world with plants, its palette is its plant-covered ground, and its palette's `dry` colour its
   bare ground where its climate is too dry or too cold for plants;
-- on a world with seas, its climate's ice and snow take the place of its `ice` caps;
+- on a world with seas, its climate's ice and snow take the place of its `ice` caps; on one without, its lakes and
+  rivers freeze by its climate, and its caps stay;
 - its clouds gather where it rains.
 
 Colours are albedos: real reflectances (basalt, regolith, iron-oxide dust, water ice, ammonia
@@ -230,20 +231,23 @@ Where a world's rain runs is not local: a river's size depends on everything ups
 of one point can say it. `PlanetDrainage` (in `Modules/CelestialObjects`) solves it once per world over a cube
 of coarse cells (256 a face's side, ~39 km on an Earth), from the heights `PlanetHeight` reads back at their
 centres:
-- The depressions are filled to their spill points, with a tiny slope over the filled ground so that flats
-  and filled basins drain toward their outlets (Priority-Flood, Barnes, Lehman & Mulla 2014). The flood
-  starts from the sea's coasts, or on a world without seas from its lowest cell.
+- A flood from the sea's coasts, or on a world without seas from its lowest cell, finds the ground's hollows
+  and the way out of each (Priority-Flood, Barnes, Lehman & Mulla 2014).
+- The hollows that hold no lake are breached: the way out is cut down to the hollow's lowest cell (Lindsay 2016),
+  as rivers cut through the ridges in their way, where that takes no more than a valley's greatest depth. What is
+  left is filled to its spill point, with a tiny slope over the filled ground so that flats drain too.
+- A hollow too deep for that keeps its own drainage, as Earth's closed basins do: its rivers run down its own ground
+  into a small lake or a salt flat at its lowest cells. So no river stands on a dike over the ground beside it.
 - Each cell flows to its steepest neighbour of eight over the filled ground, across the cube's edges as on a
   face, each way's slope lessened by chance (always the same for a cell). By slope alone, rivers on a plain run
   side by side in straight lines and never meet (Fairfield & Leymarie 1991). The flood's order puts every cell
   after the one it flows to, so each cell's drainage area and discharge are summed in one pass back through it.
-- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake, on a world with seas the
-  steepest of them up to 2.5 % of its land (Earth's lakes cover 1.8 %, Messager et al. 2016); shallower ones have
-  filled with sediment, and those and smaller ones are flats the rivers cross, as sediment fills such pits on Earth. A
-  lake's catchment's runoff meets its surface's evaporation. An open lake fills to its spill point and passes on what
-  it does not evaporate. A closed (endorheic) lake stands over its lowest ground where the two balance and passes on
-  nothing; the flat floor just above its water is a playa or salt flat. A world without seas ends in a closed lake
-  round its lowest cell.
+- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake, on a world with
+  seas the steepest of them up to 2.5 % of its land (Earth's lakes cover 1.8 %, Messager et al. 2016); the
+  rivers have cut their way out of the others. A lake's catchment's runoff meets its surface's evaporation. An
+  open lake fills to its spill point and passes on what it does not evaporate. A closed (endorheic) lake stands
+  over its lowest ground where the two balance and passes on nothing; the flat floor just above its water is a
+  playa or salt flat. A world without seas ends in a closed lake round its lowest cell.
 - Closed lakes' water is where a next pass of the flood ends, so their basins drain over the ground into them
   rather than across a fill to a spill point the water never reaches; a lake that then fills opens again and
   stays open. The passes go on until no lake closes or opens.
@@ -260,10 +264,10 @@ channel's bed toward the cell it flows to, faster the larger the area draining t
 eases with that area (Flint's law). Nothing lifts the ground back up, so a big river's cut would reach the whole
 height above its sea: a valley takes at most half the relief round it (its ground's span over the cells two out),
 so lowland rivers stay shallow and gorges stay in high ground, up to ~1.3 km on an Earth. The look's
-`erodibility` scales the cutting (soft desert ground cuts deeper). Beds fall down every channel: one in a hollow
-too small for a lake is raised to the next, the ground sloping down from it as sediment would fill it, and each
-stands at least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth, but
-never above the filled ground, so none runs on a dike. On a world with seas no valley cuts its land below them.
+`erodibility` scales the cutting (soft desert ground cuts deeper). Beds fall down every channel: one in the
+little a breach leaves of a hollow is raised to the next, the ground sloping down from it, and each stands at
+least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth, but never
+above the filled ground, so none runs on a dike. On a world with seas no valley cuts its land below them.
 
 A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge to the
 power 0.5), ~250 m across a small channel's half on an Earth, and wider where it is deep, its walls standing at most
@@ -312,12 +316,13 @@ its floor reaches where it dries, and the half-widths of its river and of the be
   and sets its surface a little below the floor. The far body's map keeps each texel's share of water (**w**, on a
   world with drainage).
 - Inland water is shaded as the sea is, by its depth: rivers a little silty, lakes clear, both frozen where their own
-  climate freezes them. Their ice (`floatingIce`) is clear and dark in some places and white with bubbles in others,
-  crossed by the pale ridges of refrozen cracks; snow lies over it whole where much falls, and on a dry world in a few
-  drifts strung out along the wind. What of it lies bare mirrors the sky and its star, stiller than water does. No rock
-  and no grass stands in it. The sea's ice (`packIce`) is white even where no snow lies on it, and lies in plates and
-  floes with sharp edges, leads of open water between them that close up as it freezes; from afar they run together into
-  one calm tone.
+  climate is below 0 °C at the season, on worlds without a sea as well (without a climate map, under the `ice` caps
+  alone); the ground beside them is then neither wet nor dark. Their ice (`floatingIce`) is clear and dark in some
+  places and white with bubbles in others, crossed by the pale ridges of refrozen cracks; snow lies over it whole
+  where much falls, and on a dry world in a few drifts strung out along the wind. What of it lies bare mirrors the sky
+  and its star, stiller than water does. No rock and no grass stands in it. The sea's ice (`packIce`) is white even
+  where no snow lies on it, and lies in plates and floes with sharp edges, leads of open water between them that close
+  up as it freezes; from afar they run together into one calm tone.
 
 A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
 in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
@@ -337,11 +342,20 @@ Its air, clouds and shading stay the same material's.
   where the eye is closer than a few patch sizes. A patch behind the horizon or outside the view
   is not drawn and its children not made. The patches in view are drawn nearest first.
 - **Seen, then shaded.** The patches are drawn before the scene with no more than which patch each pixel shows and how
-  far off it is (`PlanetTerrain.see`, `material/planet_terrain_seen`). `material/planet_terrain` then shades every pixel
-  of the ground once, over the whole view: a pixel's place is its ray's at that distance, and its patch's values lie in
+  far off it is (`PlanetTerrain.see`, `material/planet_terrain_seen`). `material/planet_terrain` then shades the ground
+  over the whole view: a pixel's place is its ray's at that distance, and its patch's values lie in
   a texture, a row a patch. Shaded as they are drawn, triangles about a pixel large run the ground's shader several
-  times a pixel, as a GPU shades two by two pixels for every triangle that touches one of them. Rocks, grass and trees
-  are drawn after it, against the depth it writes.
+  times a pixel, as a GPU shades two by two pixels for every triangle that touches one of them.
+- **A quarter a frame.** The ground's shading is most of what a planet that fills the view costs, so a frame shades
+  one pixel of every two by two, each of the four in turn (`PlanetTerrain:shade`, before the scene).
+  `material/planet_terrain_kept` puts the whole picture together: the pixels shaded now, and the others from the last
+  picture, where the same place was (found by its distance and the last view). A view that stands still shows after four
+  frames exactly what shading every pixel would. A place that was not in the last picture (it lay behind a hill or
+  outside the view) takes the mean of the pixels shaded round it until its own turn, within three frames, and while the
+  view moves a pixel kept stays within the light of those round it. When the view
+  cuts (the first frame, a new size, a turn or a move too large to follow: `isCut`), all four turns are shaded at once.
+  `material/planet_terrain_shown` then copies the picture into the scene with its depth, which rocks, grass and trees
+  are drawn after and against.
 - **Coarser grids.** A patch is drawn with every fourth or every second vertex of its grid where that moves its
   ground by less than about a pixel (`PlanetTerrain.errorPx`). Seen at a low angle, quads a few pixels wide are
   a fraction of a pixel high, and triangles that small cost more than they show. How far off each
@@ -414,8 +428,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
   list of types.
   - *Loose sand* (sand seas, sheets blown between them, shores): ripples 13 cm apart across the wind, but for patches a
     few metres wide without any. Crests fork, end and wander, and their spacing changes from place to place, as real
-    ones do. In thin air a second kind lies over them, about 3 m apart, as on Mars (Lapotre et al. 2016); in thick air
-    larger ones of coarse grain, in patches.
+    ones do. In thin air a second kind lies over them, about 3 m apart, as on Mars (Lapotre et al. 2016): short winding
+    crests that rise and die away. In thick air there are larger ones of coarse grain, in patches.
   - *Steep rock*: its beds, by its height, hard ones paler and standing out over soft ones. `beds` sets how clearly: a
     desert's sandstone all of it, a shattered airless crust hardly.
   - *Dry plains*: pebbles, a desert's pavement of them (its stones cover over 65% of such ground: Wood et al. 2005).
@@ -506,10 +520,14 @@ Within a few hundred metres, the ground's own material takes over from the far b
     and shaded by the crown toward the star and by the wood round it.
   - The ground finds the shade of the trees on it from the same tiles (`include/terrain_tree_shade`), from cell to
     cell toward the star.
+  - Each tree ends at a distance of its own over the last quarter of their range, at close to its full size, and the
+    ground shows as large a share of its painted crowns there as trees have ended: no line where one hands over to
+    the other.
   - Past them the ground shows its woods itself (`include/planet_canopy`): while a pixel is smaller than a crown, each
-    crown as a round body at its height, found along the line of sight, so it hides what is behind it and shades its
-    neighbour; then their mean, in which a low view shows more of the crowns and a low star more of the ground in
-    shade. Both are darker toward the star and brighter away from it, and as bright as each other.
+    crown as a round body of its own height, found along the line of sight, so it hides what is behind it and shades
+    its neighbour, as uneven in brightness as the trees; then their mean, in which a low view shows more of the
+    crowns and a low star more of the ground in shade. Both are darker toward the star and brighter away from it,
+    and as bright as each other.
   - Only worlds with `plants` have any: no plants grow without liquid water and air. Nothing collides with a tree.
 - **Rocks and trees** are both `TerrainObjects`, each kind in tiers of patches as wide as it is seen far, placed
   once on the GPU in tiles of one atlas they share.
@@ -558,12 +576,20 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - From higher than 30 km the clouds are painted on the ground with that structure: denser toward its middle, thin at
     its edges, brighter where it falls off toward the star, and casting their shadow away from it. From orbit they
     hide the ground by their thickness (`cloudThick`): thin ones are veils, and only the thickest are white.
-  - From lower they stand over the ground, crossing over between 30 and 15 km: a layer 1.3 to 3.2 km up, its cover the
-    structure's broad part, its shape the same volume's. A ray crosses clear air in steps as long as the billows still
+  - Clouds of water and ice are as thick as the air has vapour for (`PlanetLook.cloudDepth`): an Earth's from 0.8 of its
+    air up, thin veils on a Mars, whose clouds have an optical depth of 0.1 to 0.5. A lava world's are ash, thick in any
+    air.
+  - From lower they stand over the ground, crossing over between 30 and 15 km: a layer 1.3 to 3.2 km up, its cover as
+    much as the structure's broad part hides from orbit, its shape the same volume's. So one weather is as broken from
+    near as from far, and a sky closes only where its clouds are thick; the wettest climates come near full cover, but
+    only a world wholly under cloud has it (`cloudsUnder`; satellites see 55% of the Earth's land and 72% of its sea
+    covered: King et al. 2013). A ray crosses clear air in steps as long as the billows still
     fall short of a cloud's surface, so no thin cloud is missed; where one lands in cloud its surface is found by
     halving the way back, and short steps go on from there, with two samples toward the star at each: 128 steps in all
     at most. Where they close up they stand on an unbroken layer, so the hollows between the billows show cloud, not
-    holes. They shade the ground by their own shape, and under an overcast the sky's light is white and even.
+    holes. From under them a cloud is as bright as what comes down through the billows overhead (a share of
+    1 / (1 + 0.11 depth)), so an overcast has dark bellies and pale gaps. They shade the ground by their own shape,
+    and under an overcast the sky's light is white and even.
   - `PlanetClouds` marches them once a frame for the sky and the ground alike, a ray for each block of 2 x 2 pixels
     (`light/clouds`), after the frame's lighting and before its transparent things (`RenderCoreSystem:setOverLit`). They
     are then put over the ground and the ships on it (`light/clouds_apply`), each pixel taking the rays round it that
@@ -652,6 +678,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
     Haze is also what lights a desert's shaded slopes: clean thin air leaves them near black.
   - The star's light reaches each sample through the air's column toward it in closed form
     (`airColumn`, a Chapman function), not by a march of its own.
+  Light the air has scattered before lights it again (`kAgain`), from all round and through a quarter of the depth the
+  star's beam meets. An Earth's sky gets about a third of its light that way; a thick air's horizon nearly all, so it
+  stays pale under a low star instead of going dark. A desert's dust takes in blue, so its sky is yellow-brown, the
+  darker and bluer the less dust there is (Mars's: Bell et al. 2006).
 
 ## Checking it
 
@@ -671,15 +701,15 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - the ground stays within the terrain's relief;
   - a lake lies flat at its level across two patches.
 - `Gen/PlanetDrainageTest` solves the drainage of several worlds of each type and checks that every land cell
-  drains to the sea or a closed basin without cycles; that lakes lie at or below their spill points and close
-  only where their inflow fails, a few held open where it about meets their loss; that rivers cross the cube's
-  edges and its edges hold no more lakes than its faces' middles; that the networks of the big basins
-  (Strahler order 4 and up), averaged over a type's worlds, follow Horton's bifurcation ratio (2.7..5, Earth's
-  3..5 with a coarse grid's few orders at the low end) and, on wet worlds, Hack's law (exponent 0.45..0.65; a
-  dry world's rivers end spreading on fans and playas); that wet worlds' lakes are few and dry worlds end in
-  many closed basins; that the ground read back is carved by each cell's depth and its lakes stand at their level over
-  their own cells alone; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
-  type's map as an equirectangular image.
+  drains to the sea or a closed basin without cycles; that no river stands over the ground that is there; that
+  lakes lie at or below their spill points and close only where their inflow fails, a few held open where it
+  about meets their loss; that rivers cross the cube's edges and its edges hold no more lakes than its faces'
+  middles; that the networks of the big basins (Strahler order 4 and up), averaged over a type's worlds, follow
+  Horton's bifurcation ratio (2.7..5, Earth's 3..5 with a coarse grid's few orders at the low end) and, on wet
+  worlds, Hack's law (exponent 0.45..0.65; a dry world's rivers end spreading on fans and playas); that wet
+  worlds' lakes are few and dry worlds end in many closed basins; that the ground read back is carved by each
+  cell's depth and its lakes stand at their level over their own cells alone; and that the sliced solve gives
+  the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each type's map as an equirectangular image.
 - `Gen/TerrainTreesTest` places the trees of a square of patches under one climate at a time and checks that a wet
   temperate land is closed forest, its crowns over as much of the ground as its rule has; that a dry one has few
   trees and more shrubs, a desert and a polar land none; that a cold one's are conifers; that a patch's border

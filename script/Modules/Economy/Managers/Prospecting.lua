@@ -491,7 +491,7 @@ function Prospecting.pulse(from, knower)
     return finds
 end
 
----The rock with ore nearest a ship within a cone round its nose and a distance of the rock's surface.
+---The rock with ore nearest a ship within a cone round its nose and a distance from hull to surface.
 ---@param ship Entity
 ---@param reach number Game units
 ---@param coneCos number The cone's half angle's cosine
@@ -500,7 +500,7 @@ end
 function Prospecting.rockAhead(ship, reach, coneCos, only)
     local rb = bodyOf(ship)
     if not rb then return nil end
-    local p, fwd = rb:getPos(), rb:getRot():getForward()
+    local p, fwd, hull = rb:getPos(), rb:getRot():getForward(), rb:getBoundingRadius()
     local best, bestGap
     for rock in Registry:view(CelestialComponents.Asteroid) do
         local rockRb = (not only or rock.id == only.id) and oreOf(rock) and bodyOf(rock)
@@ -508,7 +508,7 @@ function Prospecting.rockAhead(ship, reach, coneCos, only)
             local c = rockRb:getPos()
             local dx, dy, dz = c.x - p.x, c.y - p.y, c.z - p.z
             local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            local gap = d - rockRb:getBoundingRadius()
+            local gap = d - rockRb:getBoundingRadius() - hull
             if gap <= reach and d > 0 and (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d >= coneCos
                 and (not bestGap or gap < bestGap) then
                 best, bestGap = rock, gap

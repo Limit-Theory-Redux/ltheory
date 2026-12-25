@@ -6,6 +6,7 @@ local BackgroundView = UICore.View {
 
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
+local CinematicDirector = require("Modules.Cameras.Systems.CinematicDirector")
 ---@type ResponsiveSize
 local ResponsiveSize = require("Types.ResponsiveSize")
 
@@ -38,10 +39,12 @@ end
 function BackgroundView:onUpdate(dt) end
 
 function BackgroundView:onViewOpen(isPageOpen)
+    CinematicDirector:setRoaming(true)
     lastMoved = TimeStamp.Now()
 end
 
 function BackgroundView:onViewClose(isPageClose)
+    CinematicDirector:setRoaming(false)
     menuVisible = true
     Input:setCursorVisible(true) -- reset
 end

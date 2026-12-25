@@ -929,6 +929,64 @@ function AsteroidFieldSystem.rockShape(beltEntity, index)
     return lodsOf(set:pick(a.rotSeed, a.scale, a.ore).lodMesh), AsteroidSpinSystem.spinFor(a.rotSeed, a.scale)
 end
 
+--- The rock of a field a ray meets, the nearest, or else the one it passes closest beside.
+---
+--- Only rocks near enough to show are looked at: the field's angular buckets are walked outwards from the
+--- ray's origin as in `collectNearCandidates`, until none that far round could span `least`.
+---@param beltEntity Entity
+---@param from Position
+---@param dir Vec3f The ray's direction, a unit vector
+---@param least number The least a rock spans: its radius over its distance
+---@param beside number How far beside a rock the ray may pass, over the rock's distance
+---@return integer|nil index
+---@return number|nil off 0 when the ray meets it, else how far beside its surface, over its distance
+---@return number|nil along How far along the ray it is
+function AsteroidFieldSystem.rockAlong(beltEntity, from, dir, least, beside)
+    local beltCmp = Registry:hasEntity(beltEntity) and beltEntity:get(CelestialComponents.AsteroidBeltData)
+    local asteroids = beltCmp and beltCmp:getAsteroidData()
+    if not asteroids or #asteroids == 0 then return nil end
+    local index = beltCmp:angularIndex()
+    local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
+    local x, y, z = from.x - ox, from.y - oy, from.z - oz
+    local ux, uy, uz = dir.x, dir.y, dir.z
+    local v = -y * index.sin + z * index.cos
+    local rho = math.sqrt(x * x + v * v)
+    local above = math.max(0, math.abs(y * index.cos + z * index.sin) - index.maxH)
+    local count, width = index.count, 2 * math.pi / index.count
+    local home = math.floor((math.atan2(v, x) + math.pi) / width) % count
+    -- The farthest its largest rock still spans `least`.
+    local far = largestRadius(index, asteroids) / least
+    local far2, least2 = far * far, least * least
+
+    local best, bestOff, bestAlong = nil, beside, math.huge
+    for away = 0, math.floor(count / 2) do
+        local c = math.cos(math.max(0, away - 1) * width)
+        local r = math.min(index.maxR, math.max(index.minR, rho * c))
+        if rho * rho + r * r - 2 * rho * r * c + above * above > far2 then break end
+        for side = 1, (away == 0 or away * 2 == count) and 1 or 2 do
+            local bucket = index.buckets[(side == 1 and home + away or home - away) % count + 1]
+            for j = 1, #bucket do
+                local a = asteroids[bucket[j]]
+                local dx, dy, dz = a.px - x, a.py - y, a.pz - z
+                local along = dx * ux + dy * uy + dz * uz
+                if along > 0 and not a.cleared then
+                    local radius, d2 = a.scale or 0, dx * dx + dy * dy + dz * dz
+                    local reach = radius + beside * along
+                    local off2 = d2 - along * along
+                    if off2 <= reach * reach and radius * radius >= least2 * d2 then
+                        local off = math.max(0, math.sqrt(math.max(0, off2)) - radius) / along
+                        if off < bestOff or (off == bestOff and along < bestAlong) then
+                            best, bestOff, bestAlong = bucket[j], off, along
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if not best then return nil end
+    return best, bestOff, bestAlong
+end
+
 --- What a rock of a field is called.
 ---@param index integer
 ---@return string

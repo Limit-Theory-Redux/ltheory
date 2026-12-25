@@ -11,7 +11,7 @@
 // level Lambert surface of albedo 1 shows under the sky, in the units the star's own light gives a surface
 // (material/planet: its albedo times 1.5 for the Sun), for a white star.
 // After Bruneton and Neyret's ground irradiance (2008) and Hillaire's sky (2020), from the sky's single
-// scattering and the share of light scattered more often that `kPlanetAirSun` adds to it.
+// scattering and the light scattered more often that `atmosphereSpan` adds to it.
 
 #group 2
 layout(std140) uniform Params {

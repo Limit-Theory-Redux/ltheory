@@ -16,7 +16,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use super::*;
 use crate::render::thread::gpu_timing::{
-    GpuSample, GpuTimingState, MAX_TIMED_PASSES, gpu_timing_enabled,
+    GpuSample, GpuTimingState, MAX_TIMED_PASSES, capture_add, gpu_label, gpu_timing_enabled,
+    intern_label,
 };
 
 const PENDING: u8 = 0;
@@ -33,6 +34,10 @@ struct Slot {
     mapping: Option<Arc<AtomicU8>>,
     /// The slot's frame is not timed (its previous map has not finished).
     skip: bool,
+    /// The capture the slot's frame is measured for (`capture_start`), if one runs.
+    capture: Option<u32>,
+    /// Passes of the slot's frame that found no timestamps left.
+    untimed: u32,
 }
 
 pub(super) struct WgpuTimer {
@@ -41,6 +46,12 @@ pub(super) struct WgpuTimer {
     /// Nanoseconds per timestamp tick.
     period: f64,
     scratch: Vec<GpuSample>,
+    /// The capture asked for, the one the running frame is drawn under, and its serial.
+    asked: GpuCapture,
+    capture: GpuCapture,
+    serial: u32,
+    /// Label ids of materials within passes, by the pass's label id and the shader.
+    materials: HashMap<(u32, ResourceId), u32>,
 }
 
 const BYTES: u64 = (2 * MAX_TIMED_PASSES * 8) as u64;
@@ -78,6 +89,8 @@ impl WgpuTimer {
                 labels: Vec::with_capacity(MAX_TIMED_PASSES),
                 mapping: None,
                 skip: false,
+                capture: None,
+                untimed: 0,
             })
             .collect();
         Some(Self {
@@ -85,6 +98,10 @@ impl WgpuTimer {
             slots,
             period,
             scratch: Vec::with_capacity(MAX_TIMED_PASSES),
+            asked: GpuCapture::Off,
+            capture: GpuCapture::Off,
+            serial: 0,
+            materials: HashMap::new(),
         })
     }
 }
@@ -96,6 +113,8 @@ impl WgpuCommandExecutor {
         let Some(t) = self.timer.as_mut() else {
             return;
         };
+        t.capture = t.asked;
+        let capture = (t.capture != GpuCapture::Off).then_some(t.serial);
         let s = &mut t.slots[slot];
         s.skip = false;
         if let Some(flag) = s.mapping.clone() {
@@ -128,13 +147,73 @@ impl WgpuCommandExecutor {
                         }
                         s.read.unmap();
                         let samples = std::mem::take(&mut t.scratch);
-                        t.state.finish_frame(&samples);
+                        match s.capture {
+                            Some(serial) => capture_add(serial, &samples, s.untimed),
+                            None => t.state.finish_frame(&samples),
+                        }
                         t.scratch = samples;
                     }
                 }
             }
         }
         s.labels.clear();
+        s.capture = capture;
+        s.untimed = 0;
+    }
+
+    /// `SetGpuCapture`: the capture begins or ends with the next frame.
+    pub(super) fn cmd_set_gpu_capture(&mut self, capture: GpuCapture, serial: u32) {
+        let Some(t) = self.timer.as_mut() else {
+            return;
+        };
+        t.asked = capture;
+        t.serial = serial;
+    }
+
+    /// The running frame's capture.
+    pub(super) fn capturing(&self) -> GpuCapture {
+        self.timer.as_ref().map_or(GpuCapture::Off, |t| t.capture)
+    }
+
+    /// A capture by material: from here on `pass` draws with `pipeline`'s program. What it drew with
+    /// another one is submitted under that one's label, and the pass goes on under this one's.
+    pub(super) fn capture_material(&mut self, pass: &mut PassRt, pipeline: PipelineId) {
+        let Some(shader) = self.pipeline_descs.get(&pipeline).map(|d| d.shader) else {
+            return;
+        };
+        let Some(t) = self.timer.as_mut() else {
+            return;
+        };
+        let label = match t.materials.get(&(pass.pass_label_id, shader)) {
+            Some(&label) => label,
+            None => {
+                let name = match self.resources.get(&shader) {
+                    Some(WgpuResource::Shader(s)) if !s.name.is_empty() => s.name.as_str(),
+                    _ => "(unnamed)",
+                };
+                let label = intern_label(&format!("{}: {name}", gpu_label(pass.pass_label_id)));
+                t.materials.insert((pass.pass_label_id, shader), label);
+                label
+            }
+        };
+        if label == pass.label_id {
+            return;
+        }
+        pass.label_id = label;
+        if pass.drawn {
+            pass.rpass = None;
+            self.submit_frame();
+        } else if let Some(i) = pass.timer {
+            // Open, with nothing drawn yet: its timestamps are this material's.
+            let slot = self.frame_slot;
+            if let Some(l) = self
+                .timer
+                .as_mut()
+                .and_then(|t| t.slots[slot].labels.get_mut(i))
+            {
+                *l = label;
+            }
+        }
     }
 
     /// Reserve a pair of timestamps for a wgpu pass labelled `label_id` in
@@ -142,7 +221,11 @@ impl WgpuCommandExecutor {
     pub(super) fn timer_alloc(&mut self, label_id: u32) -> Option<(wgpu::QuerySet, u32)> {
         let t = self.timer.as_mut()?;
         let s = &mut t.slots[self.frame_slot];
-        if s.skip || s.labels.len() >= MAX_TIMED_PASSES {
+        if s.skip {
+            return None;
+        }
+        if s.labels.len() >= MAX_TIMED_PASSES {
+            s.untimed += 1;
             return None;
         }
         let i = s.labels.len() as u32;
