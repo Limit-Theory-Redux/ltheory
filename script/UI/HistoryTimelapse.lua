@@ -147,8 +147,15 @@ function HistoryTimelapse:skip()
     self.elapsed = math.max(self.elapsed, self.complete and self.seconds or self:madeUpTo())
 end
 
--- What skips it: Space, Enter or Escape (and a click, `pressed`).
-local SKIP = { Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardEscape }
+-- What skips it, besides a click (`pressed`).
+local SKIP = { Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardNumpadEnter, Button.KeyboardEscape,
+    Button.GamepadSouth, Button.GamepadStart }
+
+---The name of the button that skips, on the device the player last used.
+---@return string
+function HistoryTimelapse.keyName()
+    return Input:activeDeviceType() == InputDeviceType.Gamepad and "A" or "SPACE"
+end
 
 ---The realms key turns the realms on and off, and a press skips (`pressed`, `skip`).
 function HistoryTimelapse:handleInput()
@@ -453,7 +460,7 @@ function HistoryTimelapse:drawHint(x, y, w, h, hint)
     MapStyle.text(text, 13, tx - tw, ty, tw, kh, C.Ink2, 1, F.Medium, 1)
     local kx = tx - tw - 10 * k - kw
     DrawEx.SimpleBorder(1, kx, ty, kw, kh, MapStyle.color(C.Line2))
-    MapStyle.text("SPACE", 11, kx, ty, kw, kh, C.Ink, 1, F.Number, 0.5)
+    MapStyle.text(HistoryTimelapse.keyName(), 11, kx, ty, kw, kh, C.Ink, 1, F.Number, 0.5)
 end
 
 ---What the skip key does now, or what it already did.

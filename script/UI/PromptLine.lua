@@ -12,9 +12,16 @@ local ink, outline, halo = Color(1, 1, 1, 1), Color(0, 0, 0, 0.6), Color(0, 0, 0
 ---@overload fun(self: PromptLine, text: string): PromptLine class internal
 ---@overload fun(text: string): PromptLine class external
 local PromptLine = Class("PromptLine", function(self, text)
-    self.text, self.letters, self.at = text, {}, {}
-    for i = 1, #text do self.letters[i] = text:sub(i, i) end
+    self:say(text)
 end)
+
+---Changes what it says.
+---@param text string
+function PromptLine:say(text)
+    if self.text == text then return end
+    self.text, self.letters, self.at, self.h = text, {}, {}, nil
+    for i = 1, #text do self.letters[i] = text:sub(i, i) end
+end
 
 ---Lays it out for a window of `h` pixels.
 ---@private

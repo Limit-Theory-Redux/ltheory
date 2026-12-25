@@ -418,7 +418,7 @@ pulsing red. The map's panels go round it: the year and the leading faction's er
 the whole history (how much of it is written, how much has played), the largest factions, and the
 chronicle of the last decades' notable events. It never plays past the last frame written; until the
 annals are compiled at the end, the chronicle tells the turning points by their kind. A drag turns and
-tilts the galaxy; a click, Space, Enter or Escape skips to the present. R turns
+tilts the galaxy; a click, Space, Enter, Escape or a gamepad's A or Start skips to the present. R turns
 the realms on and off: each system in the colour of its holder's realm (the liege it is sworn to, and
 that one's, as the frame records them), a sworn holder's system ringed in its own colour, the panel and
 the names over the territories listing the realms and only their heads' capitals marked.
@@ -438,8 +438,9 @@ skip while the history is still being made comes to it once the history is.
 - **The story** comes line by line beside it: the start system and its people, who holds it and since when,
   the neighbours and their wars, a few of the past's events and one place to go and find. Events and the
   place are marked on the map as their lines come. A press before the story is told tells the rest faster.
-- **The prompt** ("PRESS SPACE TO ENTER", `UI/PromptLine`) comes after the story, and only once the world is
-  built; until then the build's progress stands there. One press (a click, Space, Enter or Escape) enters.
+- **The prompt** ("PRESS SPACE TO ENTER", or A when the player last used a gamepad; `UI/PromptLine`) comes
+  after the story, and only once the world is built; until then the build's progress stands there. One press of
+  what skips the timelapse enters.
 - **Into the game:** the screen goes black, the rest of the start is made behind it (`finishStartGame`),
   and the game comes up out of it once its frames run smoothly (`EnterScreen.arrive`), so a long first frame
   is not seen.

@@ -12,6 +12,8 @@ local max, min, floor = math.max, math.min, math.floor
 
 -- Seconds: the move in on the start system, and what the timelapse drew over the galaxy fading before it.
 local MOVE, CLEAR_AWAY = 4.5, 1.2
+-- The prompt, with the name of the button to press.
+local PROMPT = "PRESS %s TO ENTER"
 -- How far the galaxy moves aside for the story, as a share of the window; how bright what is out of reach stays.
 local ASIDE, DIM = 0.3, 0.22
 -- How far from the middle of the screen most of the systems in reach go, as a share of its height, and the
@@ -50,7 +52,7 @@ local EnterScreen = Class("EnterScreen", function(self, timelapse, systemId, una
     local model = timelapse.model
     self.story = LocalHistory.of(model, timelapse.annals, timelapse.frames, systemId)
     self.name = LocalHistory.systemName(model, systemId)
-    self.prompt = PromptLine("PRESS SPACE TO ENTER")
+    self.prompt = PromptLine(PROMPT:format(HistoryTimelapse.keyName()))
     self:write()
     self:chooseZoom()
     -- Seconds since it came, since the prompt did, and since the press that enters; nil before.
@@ -293,6 +295,7 @@ function EnterScreen:drawStory(w, h, label, fraction)
     end
     self:drawWaiting(w, h, label, fraction)
     if self.prompted then
+        self.prompt:say(PROMPT:format(HistoryTimelapse.keyName()))
         self.prompt:draw(w / 2, 0.9 * h, h, self.prompted, ease(self.prompted / PROMPT_SECONDS))
     end
     if self.leaving then
