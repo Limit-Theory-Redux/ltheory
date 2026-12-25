@@ -842,6 +842,21 @@ function SpawnerSystem:spawnAgent(spec)
     return ship
 end
 
+---A ship is about to change hands: it keeps the look its faction built it with, also when a save makes it
+---again (`builtBy` of its entry, false for an independent's).
+---@param ship Entity
+function SpawnerSystem:keepStyle(ship)
+    for _, entry in ipairs(self.agents) do
+        if entry.entity.id == ship.id then
+            if entry.builtBy == nil then
+                local faction = FactionManager:factionOf(ship)
+                entry.builtBy = faction and faction:get(Factions.Faction):getType() or false
+            end
+            return
+        end
+    end
+end
+
 ---Ships of each kind in a ring around a station, beyond its hull.
 ---@param station Entity
 ---@param counts table<string, integer> Ship kind -> how many

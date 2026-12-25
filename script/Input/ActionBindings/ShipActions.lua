@@ -108,6 +108,15 @@ local ShipActions = {
         gamepad = { Control.Single(Button.GamepadSouth) },
     }),
 
+    -- Says over the radio what the HUD's line offers (`PlayerCalls`): answers a call for help. The undock
+    -- key: with the ship in a port, it is the port's.
+    ---@type ActionBinding
+    Answer = ActionBinding({
+        hidden = true,
+        keyboard = { Control.Single(Button.KeyboardJ) },
+        gamepad = { Control.Single(Button.GamepadSouth) },
+    }),
+
     ---@type ActionBinding
     Salvage = ActionBinding({
         label = "Salvage wreck (hold)", group = "Flight",
