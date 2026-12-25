@@ -15,6 +15,7 @@
 --                            over, Loadout after the switch, and the HUD and first-person view in flight
 
 local Scenarios          = require('Config.Scenarios')
+local ScaleConfig        = require('Config.Gen.UniverseScaleConfig')
 local Economy            = require('Modules.Economy.Components')
 local Rendering          = require('Modules.Rendering.Components')
 local Registry           = require('Core.ECS.Registry')
