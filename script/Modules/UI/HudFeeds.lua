@@ -64,6 +64,7 @@ local SensorComponents    = require("Modules.Sensors.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local SensorPicture       = require("Modules.Sensors.SensorPicture")
 local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
+local FlightPointer       = require("Modules.Player.Managers.FlightPointer")
 local PlayerWeaponGroups  = require("Modules.Player.Managers.PlayerWeaponGroups")
 local ShipBrief           = require("Modules.Player.Managers.ShipBrief")
 local HudPlaces           = require("Modules.UI.HudPlaces")
@@ -104,6 +105,7 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field piloting boolean the player flies the ship (not a camera flying free)
 ---@field onShip boolean the camera is on the ship: flying it, or the orbit camera following it
 ---@field names boolean the marks in the view have names (Settings > Interface)
+---@field pointed table<integer, boolean> the entities the free cursor names itself (`FlightPointer:named`)
 
 ---@class HudAimLead
 ---@field kind string "projectile", "beam" or "missile"
@@ -305,6 +307,7 @@ local function viewOf(player)
         piloting = player:isPiloting(),
         onShip = player:isPiloting() or player:getOrbitTarget() == player:getShip(),
         names = GameState.ui.showIndicatorNames,
+        pointed = FlightPointer:named(player),
     }
 end
 
