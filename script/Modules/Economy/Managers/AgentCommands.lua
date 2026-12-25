@@ -26,6 +26,7 @@ local CoreComponents = require("Modules.Core.Components")
 local AgentCommands = {
     -- A hold keeps an armed ship on a patrol this far round its spot (metres), so it still fights.
     holdRadiusM = 150,
+    waitM = 3e3,
     holdPoints = 6,
     -- The shape of a wing following a leader (`FormationDefs`).
     wingShape = "Wedge",
@@ -337,7 +338,10 @@ function AgentCommands:apply(ship, agent)
             local radius = ScaleConfig:toGameUnits(self.holdRadiusM, "starSystem")
             ship:add(combatComponent()(Enums.CombatTask.Patrol, circleRound(centre, radius, self.holdPoints), nil))
         else
-            agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = centre })
+            -- One told to hold its fire waits where it stops, as long as that is near the place.
+            local near = ScaleConfig:toGameUnits(self.waitM, "starSystem")
+            local there = agent.commandHoldsFire and EntityPosition.Get(ship):distance(centre) <= near
+            agent.order = Nav.order(ship, there and Nav.Orders.Hold {} or Nav.Orders.MoveTo { target = centre })
         end
         agent.activity = "holding position"
     elseif kind == "follow" then
