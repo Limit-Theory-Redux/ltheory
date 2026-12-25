@@ -450,13 +450,11 @@ return function(MapView)
                     and now - self.lastClick.time < DOUBLE_CLICK_SECONDS
                 if target and again then
                     self:flyTo(target)
-                elseif target and target.entry then
-                    -- A body: the view moves to it and follows it, at its zoom.
-                    self:centerOn(target.entry)
-                elseif not target then
-                    self.follow = nil
                 end
                 self:select(target)
+                -- With Ctrl the view also moves to it (after `select`, which would cut that flight short).
+                local ctrl = kb:isDown(KeyboardButton.ControlLeft) or kb:isDown(KeyboardButton.ControlRight)
+                if ctrl and not again and target and target.entry then self:centerOn(target.entry) end
                 if command and target then self:pickClick(target, shift) end
                 self.lastClick.time, self.lastClick.target = now, target
             end

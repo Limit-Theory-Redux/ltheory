@@ -210,10 +210,6 @@ function MapView:open()
         local ship = self:playerEntry()
         if ship then self:followEntry(ship) end
         self.opened = true
-        -- The player's own ship starts selected, and the view is centred on it and follows it, as on a click.
-        if self.playerShip then self:selectEntity(self.playerShip) end
-        if self.selected and self.selected.entry then self:centerOn(self.selected.entry) end
-        self.labelsDirty = true
     end
 end
 
@@ -1040,15 +1036,6 @@ function MapView:flyTo(target)
     end
 end
 
----Moves the view's focus to a body and follows it, at the zoom it has.
----@param entry table a map entry
-function MapView:centerOn(entry)
-    local cam = self.camera
-    local x, y, z = self:toMap(posOf(entry))
-    cam:moveTo(x, y, z, 0.6)
-    self.follow = entry.kind ~= "star" and entry or nil
-end
-
 ---A selectable entry for a discovery mark: its kind "signal", its place its own (`pos`).
 ---@param mark DiscoveryMark
 ---@return table entry
@@ -1064,7 +1051,15 @@ function MapView:nearest()
     local anchor = self.camera.anchor
     local e = self.follow
     if not e or e.kind == "point" then e = anchor and anchor.entry or e end
-    local units = e and HULLED[e.kind] and math.max(e.radius * NEAREST_RADII * self:nearness(e), NEAREST_UNITS) or NEAREST_UNITS
+    return self:closestTo(e, e and self:nearness(e))
+end
+
+---The closest zoom to an entry, in the map's frame.
+---@param e table|nil
+---@param nearness number|nil `MapView:nearness`; 1 with the entry in the middle
+---@return number
+function MapView:closestTo(e, nearness)
+    local units = e and HULLED[e.kind] and math.max(e.radius * NEAREST_RADII * (nearness or 1), NEAREST_UNITS) or NEAREST_UNITS
     return units * (self.sysScale or 1)
 end
 

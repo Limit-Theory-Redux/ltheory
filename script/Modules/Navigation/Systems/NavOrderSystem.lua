@@ -694,7 +694,7 @@ local ETA_REFRESH_S, ETA_SCENE_S = 0.5, 2
 ---@return number eta Seconds
 local function playerEta(head, flight, profile, dist, driven, fallback)
     local goal = head.goal
-    if flight.etaAt and flight.etaGoal == goal and flight.elapsed - flight.etaAt < ETA_REFRESH_S then
+    if flight.etaAt and flight.etaGoalKey == flight.plannedGoalKey and flight.elapsed - flight.etaAt < ETA_REFRESH_S then
         return math.max(0, flight.eta - (flight.elapsed - flight.etaAt))
     end
     if not flight.etaScene or flight.elapsed - flight.etaSceneAt >= ETA_SCENE_S then
@@ -704,7 +704,7 @@ local function playerEta(head, flight, profile, dist, driven, fallback)
     local stop = PlanFlight.standOffGoal(start, goal.targetPos, dist, dist, goal.safeRange)
     local estimate = EstimateRequest.flight(flight.etaScene, head.ship, profile, stop, goal.arrivalRadius, driven)
     flight.eta = estimate.reachable and estimate.time or fallback
-    flight.etaAt, flight.etaGoal = flight.elapsed, goal
+    flight.etaAt, flight.etaGoalKey = flight.elapsed, flight.plannedGoalKey
     return flight.eta
 end
 

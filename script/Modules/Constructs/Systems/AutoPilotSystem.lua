@@ -70,8 +70,9 @@ function AutoPilotSystem:engage(shipEntity, target, frame)
     local approach, arriveFacing = arrivalAt(shipEntity, target)
     local order = ap:getOrder()
     local moveTo = order and order:get(Nav.Components.MoveToOrder)
-    -- An order's approach is set when it is made: a change of it takes a new order.
-    if order and (approach or (moveTo and moveTo:getApproach())) then
+    -- An order's approach is set when it is made: a change of it takes a new order. So does a route's
+    -- patrol order, which takes no target.
+    if order and (approach or not moveTo or moveTo:getApproach()) then
         Nav.cancelAndRelease(order)
         ap:endEngagement()
         order = nil

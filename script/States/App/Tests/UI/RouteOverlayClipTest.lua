@@ -74,6 +74,17 @@ function RouteOverlayClipTest:onInit()
     self:check(x1 ~= nil and x2 ~= nil, "a leg crossing the view with both ends off the screen shows",
         tostring(x1))
 
+    -- The label sits in the middle of the part of a leg that is on the screen.
+    local label = RouteOverlayRenderSystem.labelPoint
+    local lx, ly = label({ focusX, focusY, focusX + 4 * VIEW_W, focusY }, VIEW_W, VIEW_H)
+    self:check(near(lx, (focusX + VIEW_W) * 0.5) and near(ly, focusY), "a leg running off the screen is labelled on it",
+        string.format("%s, %s", lx, ly))
+    lx, ly = label({ focusX, -VIEW_H, focusX, 2 * VIEW_H }, VIEW_W, VIEW_H)
+    self:check(near(lx, focusX) and near(ly, focusY), "a leg with both ends off the screen is labelled on it",
+        string.format("%s, %s", lx, ly))
+    lx, ly = label({ 100, 100, 300, 200 }, VIEW_W, VIEW_H)
+    self:check(near(lx, 200) and near(ly, 150), "a leg on the screen is labelled at its middle")
+
     Log.Info("UIRouteOverlayClipTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
