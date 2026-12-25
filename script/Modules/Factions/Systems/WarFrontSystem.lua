@@ -13,6 +13,7 @@ local CivRates = require("Shared.History.CivRates")
 local SimRandom = require("Shared.Helpers.SimRandom")
 local Seeder = require("Shared.History.Seeder")
 local NameCulture = require("Shared.History.NameCulture")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- Design: doc/script/factions.md (war fronts)
 
@@ -117,7 +118,8 @@ local function enemyEntryOf(model, id)
     local entry = liveEntryOf(model, id)
     if not entry then
         local f = model.factions[id]
-        SpawnerSystem:spawnFaction({ type = Seeder.kindOf(f), name = NameCulture.shortName(f.name), seed = id, credits = 0 })
+        SpawnerSystem:spawnFaction({ type = Seeder.kindOf(f), name = NameCulture.shortName(f.name), seed = id,
+            credits = 0 })
         entry = SpawnerSystem.factions[#SpawnerSystem.factions]
         entry.history = id
         entry.visiting = true
@@ -320,7 +322,9 @@ function WarFrontSystem:deploy(model)
     end
 end
 
----Brings ships of a faction through a gate, to its admiral's fleet.
+---Brings ships of a faction through a gate, to its admiral's fleet: all within one frame, also when a task
+---(an admiral's thinking, a year of the history) sent for them, so that a save or a jump never finds a wing that
+---is half here.
 ---@param gate Entity
 ---@param toward integer The system it leads to
 ---@param entry SpawnedFaction
@@ -328,19 +332,22 @@ end
 ---@return Entity[] came
 function WarFrontSystem:comeThrough(gate, toward, entry, ships)
     local mouth, radius, forward, right = GateManager:frameOf(gate)
-    local came = {}
-    for _, s in ipairs(ships) do
-        for _ = 1, s.count do
-            local count = #came
-            local along = self.arriveAt * radius + math.floor(count / 5) * self.spacing
-            local side = ((count % 5) - 2) * self.spacing
-            local position = Position(mouth.x + forward.x * along + right.x * side,
-                mouth.y + forward.y * along + right.y * side, mouth.z + forward.z * along + right.z * side)
-            came[count + 1] = SpawnerSystem:spawnAgent({ kind = s.kind, position = position, owner = entry.leader,
-                awaitsOrders = true })
+    local came = FrameScheduler:whole(function()
+        local list = {}
+        for _, s in ipairs(ships) do
+            for _ = 1, s.count do
+                local count = #list
+                local along = self.arriveAt * radius + math.floor(count / 5) * self.spacing
+                local side = ((count % 5) - 2) * self.spacing
+                local position = Position(mouth.x + forward.x * along + right.x * side,
+                    mouth.y + forward.y * along + right.y * side, mouth.z + forward.z * along + right.z * side)
+                list[count + 1] = SpawnerSystem:spawnAgent({ kind = s.kind, position = position,
+                    owner = entry.leader, awaitsOrders = true })
+            end
         end
-    end
-    AdmiralSystem:join(entry, came)
+        AdmiralSystem:join(entry, list)
+        return list
+    end)
     Log.Info("[WarFront] %d ships of %s through the gate to %s", #came,
         tostring(entry.entity:get(FactionsComponents.Faction):getName()), tostring(toward))
     return came
