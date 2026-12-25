@@ -55,6 +55,7 @@ local function sourcesOf(self)
     if not self.sources then
         self.sources = {
             require("Modules.Player.Systems.PlayerDockingSystem"),
+            require("Modules.Player.Managers.PlayerCalls"),
             require("Modules.Player.Systems.PlayerSalvageSystem"),
             require("Modules.Player.Managers.MiningGuide"),
         }

@@ -70,6 +70,8 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     self.commandSystem = nil
     ---@type { x: number, y: number, z: number }|nil Where the ship was when ordered: a "hold" keeps to it
     self.commandAt = nil
+    ---@type boolean|nil Whether a hold picks no fight
+    self.commandHoldsFire = nil
     ---@type integer|nil The wing of its fleet it patrols in under the order (`FleetOrders`)
     self.commandWing = nil
     ---@type number|nil When it was ordered (economy seconds)
