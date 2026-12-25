@@ -211,6 +211,9 @@ function SurrenderTest:demand(ship, share, manner)
     self:move(ship, self.at)
     if not PlayerAim:pick(ship) then return false end
     if not self:picture("demand-" .. self.step) then return false end
+    -- A ship that broke off and isn't hit any more patches its hull (`CombatTacticsSystem`).
+    setHull(ship, share)
+    DamageEvents:report(ship.id, self.playerShip, 10)
     self.offences = {}
     local call = offer()
     local line = PlayerCalls:status("J")
