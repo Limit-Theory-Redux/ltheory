@@ -41,12 +41,17 @@ function onDef_TaskQueue_t(t, mt)
             WorkerId.Register(workerName)
         end
 
+        -- A host that runs several apps in one process keeps their workers (`Core/Reload/DevHost.lua`).
+        local running = Core.RunHost and Core.RunHost:runningWorker(workerName, scriptPath, instancesCount)
+        if running then return running end
+
         local workerId = WorkerId[workerName]
         if not libphx.TaskQueue_StartWorker(self, workerId, workerName, scriptPath, instancesCount) then
             Log.Warn("Cannot start worker '" .. tostring(workerName) .. "' (script: " .. tostring(scriptPath) ..
                 "). See the log above for the reason.")
             return nil
         end
+        if Core.RunHost then Core.RunHost:workerStarted(workerName, workerId, scriptPath, instancesCount) end
         return workerId
     end
 
