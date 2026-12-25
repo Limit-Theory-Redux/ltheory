@@ -7,7 +7,8 @@
 --   follows them in the fleet, and that is no crime;
 -- - a realm's trader taken over is piracy, which it can't report itself; of an owner who is wanted, it is none;
 -- - a badly beaten trader gives up to a marauder unasked, who flies there and takes the ship;
--- - a marauder demands from the player: ignored, it is a refusal; given in, the player pays and is let go;
+-- - a marauder demands from the player: ignored, it is a refusal; given in, the player pays and is let go,
+--   until they fire on;
 -- - the game is saved and loaded with a ship waiting to be taken over: it still waits, and the captured ship
 --   is still the player's, with the look it was built with;
 -- - the player fires on the ship that gave up: the truce is over, and that ship trusts them no
@@ -26,6 +27,7 @@ local Economy = require('Modules.Economy.Components')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
+local AdmiralSystem = require('Modules.Factions.Systems.AdmiralSystem')
 local LawSystem = require('Modules.Factions.Systems.LawSystem')
 local SurrenderSystem = require('Modules.Factions.Systems.SurrenderSystem')
 local People = require('Modules.People.Components')
@@ -246,6 +248,14 @@ end
 
 function steps.refuse(self)
     if not self:demand(self.ship, 0.95, "aggression") then return self:late("the warship has a captain") end
+    if not self.fleetSeen then
+        self.fleetSeen = true
+        local commands = AdmiralSystem.commands
+        self:check(SurrenderSystem:canGiveUp(self.ship), "a captain on their own could give up")
+        AdmiralSystem.commands = { { admiral = { ships = { [self.ship.id] = 1 } } } }
+        self:check(not SurrenderSystem:canGiveUp(self.ship), "one of a war fleet doesn't")
+        AdmiralSystem.commands = commands
+    end
     if SurrenderSystem.byShip[self.ship.id] then return self:late("the warship answers") end
     self:check(not FactionManager:inTruce(self.ship.id) and cargoOf(self.ship) == CARGO,
         "a warship as good as whole refuses")
@@ -360,8 +370,17 @@ function steps.paid(self)
     self:check(cargoOf(self.playerShip) == 0 and surrender ~= nil and surrender.stage == "free",
         "the cargo is gone and the player free")
     self:check(FactionManager:inTruce(self.playerShip.id), "and let go")
+    local control = self.playerShip:get(ConstructComponents.WeaponControl)
+    if self:check(control ~= nil, "the player's ship is armed") then
+        control:setTriggerHeld(true)
+        SurrenderSystem:watchTrigger(now())
+        self:check(FactionManager:inTruce(self.playerShip.id), "a finger still on the trigger breaks nothing")
+        SurrenderSystem:watchTrigger(now() + SurrenderSystem.triggerS + 1)
+        self:check(not FactionManager:inTruce(self.playerShip.id), "firing on does")
+        control:setTriggerHeld(false)
+    end
     -- Under truce the player could demand nothing.
-    SurrenderSystem:remove(surrender)
+    SurrenderSystem:remove(SurrenderSystem.byShip[self.playerShip.id])
     self.ship = self:spawn("Hauler", self.entry.leader, 6e6)
     self:go("before")
 end

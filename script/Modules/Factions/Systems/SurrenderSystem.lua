@@ -41,8 +41,8 @@ local function Canisters() return require("Modules.Salvage.Systems.CanisterSyste
 ---no one's weapons or captains pick it. The victor that keeps firing on it breaks the truce: that is an assault
 ---between enemies too, and that ship gives up to its owner no more for `faithlessS`. So does the ship by firing.
 ---
----Only captains who choose their work give up (`EconomyAgentComponent`); hunters and the soldiers of a war
----front fight on. The ship the player flies is never asked for.
+---Only captains who choose their work give up (`EconomyAgentComponent`); hunters and the ships of a war fleet
+---(`AdmiralSystem`) fight on. The ship the player flies is never asked for.
 ---
 ---A hit costs a few table lookups, and a beaten ship is looked at once in `lookS`. The surrenders under way
 ---are walked every `tickS`.
@@ -91,6 +91,8 @@ function SurrenderSystem:registerVars()
     self.boardM = 500
     -- Fire already under way when the ship gave up, and stray hits, break no truce.
     self.settleS = 5
+    -- How long the player, asked for something or under truce, has to let go of the trigger.
+    self.triggerS = 2
     self.strayHits = 3
     self.faithlessS = 1800
     -- How far a robbery or a capture turns the victim's faction, as a raid does.
@@ -241,8 +243,8 @@ function SurrenderSystem:fearOf(ship, victor)
     return fear + pointsFor(rules.faction, "kind", kind)
 end
 
----Whether a ship can give up: flown by the player or by a captain who chooses their work, in the scene, out
----of port, no wreck, and under no truce.
+---Whether a ship can give up: flown by the player or by a captain who chooses their work, in no war fleet, in
+---the scene, out of port, no wreck, and under no truce.
 ---@param ship Entity
 ---@return boolean
 function SurrenderSystem:canGiveUp(ship)
@@ -250,7 +252,9 @@ function SurrenderSystem:canGiveUp(ship)
     if surrender and surrender.stage ~= "asked" then return false end
     if ship:get(Economy.Marketplace) or hullOf(ship) <= 0 or DockingSystem:phaseOf(ship) then return false end
     if require("Modules.Presence").DormantShips:isDormant(ship) then return false end
-    return isFlown(ship) or PeopleManager:commandOf(ship, Economy.EconomyAgent) ~= nil
+    if isFlown(ship) then return true end
+    return PeopleManager:commandOf(ship, Economy.EconomyAgent) ~= nil
+        and not require("Modules.Factions.Systems.AdmiralSystem"):leads(ship)
 end
 
 ---Whether a ship can take a surrender: someone's, no station, and of another side than the ship.
@@ -379,7 +383,7 @@ function SurrenderSystem:ceaseFire(ship)
     end
     local attacking = {}
     for commander, agent in Registry:view(Economy.EconomyAgent) do
-        if agent.command == "attack" and agent.commandTargetId == ship.id then
+        if (agent.command == "attack" or agent.command == "assault") and agent.commandTargetId == ship.id then
             attacking[#attacking + 1] = { ship = PeopleManager:postOf(commander), agent = agent }
         end
     end
@@ -564,6 +568,17 @@ end
 
 -- What happens --------------------------------------------------------------------------------------
 
+---The player's guns still fire while no one else's take their ship: whoever keeps on firing refuses, or breaks
+---the truce, whatever the shots hit.
+---@param now number
+function SurrenderSystem:watchTrigger(now)
+    local ship = PlayerManager():getShip()
+    local own = ship and self.byShip[ship.id]
+    local control = own and ship:get(ConstructComponents.WeaponControl)
+    if not control or not control:isTriggerHeld() or now - own.since <= self.triggerS then return end
+    if own.stage == "asked" then self:refuse(own) else self:breakTruce(own, false) end
+end
+
 ---@param victim Entity
 ---@param source Entity|nil
 function SurrenderSystem:onHit(victim, source)
@@ -700,6 +715,7 @@ end
 function SurrenderSystem:onPreSim(e)
     local dt = e:deltaTime()
     if dt <= 0 then return end
+    if #self.list > 0 then self:watchTrigger(MarketplaceSystem:now()) end
     self.untilTick = self.untilTick - dt
     if self.untilTick > 0 then return end
     self.untilTick = self.tickS

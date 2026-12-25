@@ -33,7 +33,8 @@ points:
 - how the captain is (`RadioVoice.manner`), and whom the ship belongs to.
 
 At `lastHull` or less a captain may give up the ship unasked, at a higher fear. Only captains who choose their work
-give up (`EconomyAgentComponent`): bounty hunters and the soldiers of a war front fight on.
+give up (`EconomyAgentComponent`): bounty hunters and the ships of a war fleet ([admirals](factions.md#admirals))
+fight on.
 
 ## Who demands
 
@@ -41,8 +42,9 @@ give up (`EconomyAgentComponent`): bounty hunters and the soldiers of a war fron
 - **Marauders**, of any ship they shot down to `demandHull`, the player's included. They hold their fire until the
   answer.
 
-A captain answers after `answerS`; the player has `playerAnswerS`. Silence is a refusal, and so is firing on the
-victor's ships. Marauders ask a ship once, then not for `spareS`; the player may ask again after `againS`.
+A captain answers after `answerS`; the player has `playerAnswerS`. Silence is a refusal, and so is firing on,
+whatever the shots hit; the player has `triggerS` to let go of the trigger. Marauders ask a ship once, then not for
+`spareS`; the player may ask again after `againS`.
 
 ## The truce
 
@@ -56,7 +58,7 @@ and raiders look for other prey.
 
 The victor who keeps firing, past a few stray hits (`strayHits`, after `settleS`), breaks the truce: it is an
 assault between enemies too, and that ship gives up to its owner no more for `faithlessS`. The player who fires
-under truce breaks it as well.
+on under truce breaks it as well.
 
 ## A ship taken over
 
