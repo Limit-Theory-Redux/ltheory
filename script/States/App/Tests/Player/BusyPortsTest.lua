@@ -136,6 +136,8 @@ function BusyPortsTest:checkHauler()
     self:sellLeg(agent, State.Waiting)
     EconomyAgentSystem:step(hauler, agent, now, 0)
     self:check(agent.state == State.Waiting and agent.job ~= nil, "with every port taken it waits")
+    local why = agent.job and agent.job.setback
+    self:check(why ~= nil and why:find("no free port") ~= nil, "and keeps why (%s)", tostring(why))
     EconomyAgentSystem:step(hauler, agent, now + limit + 1, 0)
     self:check(agent.job == nil, "it gives the job up once the leg's time is over")
 
@@ -150,6 +152,8 @@ function BusyPortsTest:checkHauler()
     self:check(agent.state == State.DockingToSell, "a port free, it flies to it (%s)", tostring(agent.activity))
     DockingSystem:release(hauler)
     EconomyAgentSystem:step(hauler, agent, now + 200, 0)
+    self:check(agent.job ~= nil and agent.job.setback == "its docking ended", "a docking lost is kept as why (%s)",
+        tostring(agent.job and agent.job.setback))
     self:check(agent.job ~= nil and agent.job.legSince == now, "a retry doesn't start the leg's time again")
     EconomyAgentSystem:step(hauler, agent, now + limit + 1, 0)
     self:check(agent.job == nil, "it gives the job up all the same")
