@@ -12,6 +12,7 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local Seeder = require("Shared.History.Seeder")
+local LiveLegends = require("Shared.History.LiveLegends")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
 local LiveMarket = require("Shared.Strategy.LiveMarket")
@@ -79,7 +80,8 @@ function LiveHistorySystem:clear()
     self.liveOf = {}
     ---@type table<integer, integer> A station's last attacker, by station id, since the last tick
     self.lastHit = {}
-    ---@type table<integer, number[]> Where each history faction last lost a ship since the last tick: { x, y, z }
+    ---@type table<integer, number[]> Where each history faction lost most of its ships since the last
+    ---tick (`LiveLegends.mark`)
     self.lossAt = {}
     ---@type { kind: string, faction: integer, target: integer|nil, count: integer|nil, year: integer, status: string, why: string|nil, reason: string }[]
     self.directives = {}
@@ -173,9 +175,7 @@ function LiveHistorySystem:onShipLost(e)
         self.losses = self.losses + 1
         if Registry:hasEntity(e.ship) then
             local p = EntityPosition.Get(e.ship)
-            local at = self.lossAt[victim] or {}
-            at[1], at[2], at[3] = p.x, p.y, p.z
-            self.lossAt[victim] = at
+            self.lossAt[victim] = LiveLegends.mark(self.lossAt[victim], p.x, p.y, p.z, 1, self:lossReach())
         end
     end
     local player = self.game and self.game.playerShip
@@ -341,6 +341,12 @@ function LiveHistorySystem:yearUnderWay()
     return self.task ~= nil
 end
 
+---How far apart ships are lost in one place, in game units.
+---@return number
+function LiveHistorySystem:lossReach()
+    return ScaleConfig:toGameUnits(self.config.battleReachM, "starSystem")
+end
+
 ---What the history calls the player: the faction they founded; nil without one.
 local function playerName()
     local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
@@ -357,6 +363,7 @@ function LiveHistorySystem:tick(seconds)
     local snapshot = {
         system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
         years = seconds / self.config.yearS, who = playerName(), lossAt = self.lossAt,
+        lossReach = self:lossReach(),
     }
     self.lastHit, self.lossAt, self.losses = {}, {}, 0
     self.lastTickYears = snapshot.years

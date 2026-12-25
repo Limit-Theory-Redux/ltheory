@@ -16,9 +16,32 @@ local LiveLegends = {}
 ---@field lost number[] The live ships each side lost
 ---@field who string|nil How the player is called, for a fight of theirs
 ---@field player boolean|nil Whether it is the player's
----@field at number[]|nil Where it was fought: { x, y, z } in the live system
+---@field at number[]|nil Where it was fought: { x, y, z, weight } in the live system (`mark`)
+---@field reach number|nil How far apart ships are lost in one place
 ---@field legend integer|nil The legend it became (`CivLegend.id`)
 ---@field on boolean|nil Whether ships were lost in it since the last `endTick`
+
+---Marks where ships were lost: the place most of them were, whoever was lost far from it. Each loss within
+---`reach` of the place marked weighs for it, each other one against it, until another place has it.
+---@param at number[]|nil The place marked so far: { x, y, z, weight }, changed in place
+---@param x number
+---@param y number
+---@param z number
+---@param weight number
+---@param reach number
+---@return number[] at
+function LiveLegends.mark(at, x, y, z, weight, reach)
+    if not at then return { x, y, z, weight } end
+    local dx, dy, dz = x - at[1], y - at[2], z - at[3]
+    if dx * dx + dy * dy + dz * dz <= reach * reach then
+        at[4] = at[4] + weight
+    elseif weight > at[4] then
+        at[1], at[2], at[3], at[4] = x, y, z, weight - at[4]
+    else
+        at[4] = at[4] - weight
+    end
+    return at
+end
 
 ---The fight under way (`model.fights`) that this tick's losses belong to, or nil.
 ---@param model CivModel
@@ -48,7 +71,8 @@ local function remember(model, fight)
         outcome = fight.player and Legends.Outcome.Deed or Legends.Outcome.Battle,
         sides = { fight.sides[loser], fight.sides[winner] }, lost = { fight.lost[loser], fight.lost[winner] },
         figures = { defender or victor }, victor = victor, defender = defender, notable = true, live = true,
-        at = fight.at, who = fight.player and (fight.who or Legends.setting("nameless")) or nil,
+        at = fight.at and { fight.at[1], fight.at[2], fight.at[3] },
+        who = fight.player and (fight.who or Legends.setting("nameless")) or nil,
     }
     fight.legend = Legends.add(model, legend)
     return legend
@@ -73,11 +97,13 @@ function LiveLegends.fought(model, fight)
     end
     if known then
         for i in ipairs(known.sides) do known.lost[i] = known.lost[i] + fight.lost[i] end
-        known.event, known.at, known.who = fight.event or known.event, fight.at or known.at, fight.who or known.who
+        known.event, known.who = fight.event or known.event, fight.who or known.who
+        local at = fight.at
+        if at then known.at = LiveLegends.mark(known.at, at[1], at[2], at[3], at[4] or 1, fight.reach or 0) end
     else
         known = { system = fight.system, sides = { fight.sides[1], fight.sides[2] },
-            lost = { fight.lost[1], fight.lost[2] }, event = fight.event, at = fight.at, who = fight.who,
-            player = fight.player }
+            lost = { fight.lost[1], fight.lost[2] }, event = fight.event, who = fight.who,
+            at = fight.at and { fight.at[1], fight.at[2], fight.at[3], fight.at[4] or 1 }, player = fight.player }
         model.fights[#model.fights + 1] = known
     end
     known.on = true

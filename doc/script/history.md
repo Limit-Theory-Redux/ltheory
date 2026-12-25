@@ -412,9 +412,10 @@ Victory" while they have no faction). A fight goes on from tick to tick of the l
 in it, and what it costs after it became a legend adds to the legend's losses. The first tick without a loss
 ends it. Fights under way are kept in the model (`fights`) and saved with it.
 
-It is a legend like the others: when the system is entered again its battlefield is a signal where the fight was,
-with the losers' telling and their captains' logs, the nearest ore field takes its name, and stations tell of it.
-Its signals are placed after all others, so those keep their placement indices.
+It is a legend like the others: when the system is entered again its battlefield is a signal where the fight was
+(where most of the losers' ships were lost, `mark`), with the losers' telling and their captains' logs, the
+nearest ore field takes its name, and stations tell of it. Its signals are placed after all others, so those
+keep their placement indices.
 
 `Strategy/PlayerLegendTest` plays a win past the threshold through a visit elsewhere and a save.
 

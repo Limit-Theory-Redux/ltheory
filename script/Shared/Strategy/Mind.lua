@@ -40,7 +40,8 @@ local Mind = {}
 ---@field signals table The folded signals (`StrategySignals:fold`)
 ---@field years number The model years the tick covers
 ---@field who string|nil How the chronicle names the player
----@field lossAt table<integer, number[]>|nil Where each faction last lost a ship there: { x, y, z }
+---@field lossAt table<integer, number[]>|nil Where each faction lost most of its ships there (`LiveLegends.mark`)
+---@field lossReach number|nil How far apart ships are lost in one place
 
 ---@class StrategyDecision
 ---@field kind string "expand", "fleet", "raid", "war" or "peace"
@@ -232,7 +233,8 @@ local function restrictFacts(model, s, cfg)
             local event = b.lost >= cfg.battleLosses and model:record(CivModel.Kind.Battle,
                 { actors = { b.a, b.b }, place = b.system, magnitude = b.lost }) or nil
             LiveLegends.fought(model, { system = b.system, event = event, sides = { b.a, b.b },
-                lost = { b.of[b.a], b.of[b.b] }, at = lossAt[b.of[b.b] > b.of[b.a] and b.b or b.a] })
+                lost = { b.of[b.a], b.of[b.b] }, at = lossAt[b.of[b.b] > b.of[b.a] and b.b or b.a],
+                reach = s.lossReach })
         end
     end
     each(signals, "combat.stationLost", function(victim, killer, system, count)
@@ -263,7 +265,7 @@ local function restrictFacts(model, s, cfg)
         local event = model:record(CivModel.Kind.Deed,
             { actors = { victim }, place = system, magnitude = count, who = s.who })
         LiveLegends.fought(model, { system = system, event = event, sides = { victim }, lost = { count },
-            player = true, who = s.who, at = lossAt[victim] })
+            player = true, who = s.who, at = lossAt[victim], reach = s.lossReach })
     end)
     LiveLegends.endTick(model)
     each(signals, "player.stationKill", function(victim, system, _, count)

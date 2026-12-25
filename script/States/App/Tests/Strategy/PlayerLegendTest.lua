@@ -42,8 +42,8 @@ local function places()
     return out
 end
 
----The player destroys `count` ships of a live faction, near its first station.
----@return Position where The last of them was
+---The player destroys `count` ships of a live faction, near its first station (one may have flown off).
+---@return Position where They were
 function PlayerLegendTest:destroy(entry, count)
     local p = LegendGame.bodyOf(entry.stations[1]):getPos()
     local ships = {}
@@ -52,7 +52,6 @@ function PlayerLegendTest:destroy(entry, count)
             position = Position(p.x + 30 + 4 * i, p.y + 30, p.z) })
     end
     self:wait(5)
-    local where = LegendGame.bodyOf(ships[count]):getPos()
     for _, ship in ipairs(ships) do
         CrewSystem.lastAttacker[ship.id] = self.playerShip.id
         ship:get(Health):setCurrentHealth(0)
@@ -63,7 +62,7 @@ function PlayerLegendTest:destroy(entry, count)
         end
         return true
     end)
-    return where
+    return Position(p.x + 30, p.y + 30, p.z)
 end
 
 ---Writes the facts so far into the history, as a tick does.

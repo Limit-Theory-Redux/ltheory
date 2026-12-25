@@ -332,6 +332,9 @@ function LegendsTest:liveFights(model)
     tick()
     tick()
     self:check(tick(least) == 3 and first.lost[1] == least + 5, "a later battle is one of its own")
+    local at
+    for _, x in ipairs({ 900, 10, 12, 500, 11, 9, 800 }) do at = LiveLegends.mark(at, x, 0, 0, 1, 20) end
+    self:check(at[1] == 12, "a fight is where most ships were lost (%s)", at[1])
 end
 
 function LegendsTest:onInit()
