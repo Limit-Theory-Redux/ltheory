@@ -55,6 +55,18 @@ vec4 groundCell(PlanetPoint p, float metres, float radiusM, float foot, vec3 str
   return c;
 }
 
+// The same cell's place alone, read from the one texel there: exact up to the cell's border, where a blend of texels of
+// two cells would be no place at all. For cells well over a pixel wide.
+vec3 groundCellPlace(PlanetPoint p, float metres, float radiusM, vec3 stray, uint salt, out vec3 own) {
+  vec3 cell, place;
+  groundLattice(p, radiusM / metres, cell, place);
+  vec3 q = mod(cell, kCellVolumeCells) + place + stray;
+  vec3 texel = (floor(q * kCellVolumeTexels) + 0.5) / kCellVolumeTexels;
+  vec3 c = textureLod(groundCells, texel / kCellVolumeCells, 0.0).yzw + q - texel;
+  own = cellHash(mod(cell + floor(place + stray - c), kGroundPeriod), salt);
+  return c;
+}
+
 // The share of a pixel `foot` across that a seam `wide` either side of a border takes, `d` from it (one unit).
 float groundSeam(float d, float wide, float foot) {
   return saturate((wide - d) / max(foot, 1e-5) + 0.5) * min(1.0, 2.0 * wide / max(foot, 1e-5));
