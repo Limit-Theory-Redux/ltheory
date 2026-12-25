@@ -66,6 +66,7 @@ local _                   = require("Modules.People.Systems")
 ---@field leader Entity The player that owns its stations and ships, and pays for them
 ---@field stations Entity[]
 ---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
+---@field warships Entity[]|nil The war fleet it came into the system with
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
 
@@ -760,6 +761,14 @@ function SpawnerSystem:constructHull(kind, config, seed, name, team)
     return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil
 end
 
+---Notes a person as one of the scene's: they are saved with it and go with it.
+---@param person Entity
+function SpawnerSystem:keepPerson(person)
+    if self.known[person.id] then return end
+    self.known[person.id] = true
+    self.people[#self.people + 1] = person
+end
+
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
 ---after the next physics step: its commander then chooses its jobs by what it carries. With an
 ---`owner` (a faction's leader) the crew are the owner's employees, people it has on its books but on
@@ -767,8 +776,10 @@ end
 ---owns it, starts with `credits` (its kind's by default) and employs the rest of the crew. With
 ---`economy = false` it stays crewed and enlisted but never becomes an economic agent: whoever spawned
 ---it gives it its work (a fighting job, say). With a `projectId` its captain starts assigned to that
----project (`EconomyAgentComponent.projectId`).
----@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil, credits: number|nil, economy: boolean|nil, projectId: integer|nil }
+---project (`EconomyAgentComponent.projectId`); one that `awaitsOrders` (a war fleet's) starts under the order
+---to hold where it is (`AgentCommands`).
+---@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil,
+---credits: number|nil, economy: boolean|nil, projectId: integer|nil, awaitsOrders: boolean|nil }
 ---@return Entity ship
 function SpawnerSystem:spawnAgent(spec)
     assert(self.world, "SpawnerSystem:spawnAgent: no scene attached")
@@ -785,18 +796,16 @@ function SpawnerSystem:spawnAgent(spec)
     if owner then
         PeopleManager:man(ship, {
             roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
-            hire = function() return PeopleManager:unassigned(owner)[1] end,
+            hire = function(role)
+                return PeopleManager:pickFor(owner, role,
+                    require("Modules.Factions.Systems.OfficerSystem"):characterOf(owner))
+            end,
         })
     else
         -- An independent: the captain owns the ship and pays the others.
         owner = PeopleManager:manIndependent(ship, { roles = kind.crew, rng = self.rng, credits = spec.credits or kind.credits })
     end
-    for _, member in ipairs(PeopleManager:membersOf(ship)) do
-        if not self.known[member.person.id] then
-            self.known[member.person.id] = true
-            self.people[#self.people + 1] = member.person
-        end
-    end
+    for _, member in ipairs(PeopleManager:membersOf(ship)) do self:keepPerson(member.person) end
     ship:add(Economy.Ownership(owner.id))
     FactionManager:enlist(ship)
     -- Enlisting makes it a target of its team; its kind says how large a one.
@@ -826,7 +835,8 @@ function SpawnerSystem:spawnAgent(spec)
     -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).
     SaveArchetypes.mark(ship, "spawner.ship")
     if spec.economy ~= false then
-        self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner, projectId = spec.projectId }
+        self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner,
+            projectId = spec.projectId, awaitsOrders = spec.awaitsOrders }
     end
     self:announce(ship, name, "ship")
     return ship
@@ -1065,8 +1075,11 @@ function SpawnerSystem:startPending()
                 lasers = kind.lasers, refineLines = kind.refineLines, name = ship.name,
                 owner = ship.owner, credits = not ship.owner and kind.credits or nil,
             })
-            local agent = ship.projectId and PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
-            if agent then agent.projectId = ship.projectId end
+            local agent = PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
+            if agent and ship.projectId then agent.projectId = ship.projectId end
+            if agent and ship.awaitsOrders then
+                require("Modules.Economy.Managers.AgentCommands"):issue(ship.entity, agent, "hold")
+            end
         end
     end
     self.pending = {}
@@ -1191,6 +1204,22 @@ function SpawnerSystem:populate(planets, density)
                         seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
                     FrameScheduler:checkpoint()
                 end
+            end
+        end
+        -- Its war fleet takes no jobs: its admiral leads it (`AdmiralSystem`).
+        local around = gather or (stations[1] and require("Shared.Helpers.EntityPosition").Get(stations[1]))
+        for _, ships in ipairs(around and plan.warships or {}) do
+            for _ = 1, scaled(ships.count, density) do
+                index = index + 1
+                local angle = index * 2.39996
+                local ship = self:spawnAgent({ kind = ships.kind, owner = leader, awaitsOrders = true,
+                    position = Position(around.x + math.cos(angle) * spread, around.y,
+                        around.z + math.sin(angle) * spread),
+                    seed = self:designSeed(leader, ShipKinds[ships.kind], rng) })
+                local entry = self:factionEntryOf(leader)
+                entry.warships = entry.warships or {}
+                entry.warships[#entry.warships + 1] = ship
+                FrameScheduler:checkpoint()
             end
         end
     end
@@ -1331,6 +1360,13 @@ function SpawnerSystem:hasShipyard()
     return false
 end
 
+---The share of what a faction earns that goes to its guards, as its governor here sees it.
+---@param leader Entity
+---@return number
+function SpawnerSystem:defenseShareOf(leader)
+    return self.defenseShare * require("Modules.Factions.Systems.OfficerSystem"):guardFactor(leader)
+end
+
 ---How many fighters a faction keeps: what its defense budget pays for (`defenseShare` of what its
 ---leader's account earns an hour over the upkeep of one), and at least one for every
 ---`unarmedPerFighter` of its unarmed ships; at most `maxFleetPerKind`.
@@ -1338,7 +1374,7 @@ end
 ---@param unarmed integer|nil Its unarmed ships
 ---@return integer
 function SpawnerSystem:defenseFleetOf(leader, unarmed)
-    local budget = AccountManager:earningRate(leader) * 3600 * self.defenseShare
+    local budget = AccountManager:earningRate(leader) * 3600 * self:defenseShareOf(leader)
     local paid = math.floor(budget / self.fighterUpkeepPerHour)
     local escorts = math.ceil((unarmed or 0) / self.unarmedPerFighter)
     return math.min(self.maxFleetPerKind, math.max(paid, escorts))
@@ -1471,7 +1507,7 @@ function SpawnerSystem:upkeepFleets()
             for kind, count in pairs(fleet) do
                 if not (ShipKinds[kind] or {}).armed then unarmed = unarmed + count end
             end
-            local budget = AccountManager:earningRate(entry.leader) * 3600 * self.defenseShare / self.fighterUpkeepPerHour
+            local budget = AccountManager:earningRate(entry.leader) * 3600 * self:defenseShareOf(entry.leader) / self.fighterUpkeepPerHour
             -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
             if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
             local fighters = self:keepBattleGroup(entry.leader, entry.stations, self:defenseFleetOf(entry.leader, unarmed), budget)

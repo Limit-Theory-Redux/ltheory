@@ -257,11 +257,12 @@ function RenderCoreSystem:registerVars()
     -- radius (mesh units),
     -- lo, hi (its field's corners, mesh space), nx, ny, nz (the field's cells), slotX, slotY (where
     -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
-    -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
+    -- drift (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
     -- spear), size (0..1), density, kind (what it is made of, 0..1), shield (how much of its shield is up,
-    -- 0..1) }.
+    -- 0..1), air (the air it burns through, `AirBurn`, or nil) }.
     self.travelVolumes   = {}
     self.travelOwn       = nil
+    self.travelOwnAir    = nil
 
     local win            = Window:size()
     self.resX, self.resY = self:renderSize(win.x, win.y)
@@ -551,6 +552,7 @@ function RenderCoreSystem:render(data)
         table.remove(self.frameTimes, 1)
     end
 
+    local t = Engine:getTime()
     self:handleResize()
 
     -- Only the final present draws to the window, in its own backbuffer pass.
@@ -567,7 +569,7 @@ function RenderCoreSystem:render(data)
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
-    local t = Engine:getTime()
+    SubscriberProfile:mark("render: set up", t) t = Engine:getTime()
     PointLightSystem:update(dt)
     SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
@@ -643,7 +645,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: additive and alpha", t) t = Engine:getTime()
 
     -- The travel drive's glow round the ships under way, over everything drawn so far
-    if self.settings.deferredLighting and (#self.travelVolumes > 0 or self.travelOwn) then
+    if self.settings.deferredLighting and (#self.travelVolumes > 0 or self.travelOwn or self.travelOwnAir) then
         Profiler.Begin('Render.TravelVolumes')
         self:travelVolumesPass()
         Profiler.End() -- Render.TravelVolumes
@@ -679,6 +681,7 @@ function RenderCoreSystem:render(data)
     local exposure, localExposure = ExposureManager:update(self.buffers[Enums.BufferName.buffer0]:mipView(0),
         self.buffers[Enums.BufferName.zBufferL]:mipView(0), self.ssResX, self.ssResY, dt)
     Profiler.End() -- Render.Exposure
+    SubscriberProfile:mark("render: exposure", t) t = Engine:getTime()
 
     -- Manual UI Composite: buffer0 (scene, exposed here) + buffer1 (UI) → buffer2
     Profiler.Begin('Render.UI.Composite')
@@ -768,8 +771,11 @@ function RenderCoreSystem:render(data)
     self:film()
     Profiler.End()
 
+    SubscriberProfile:mark("render: post effects", t) t = Engine:getTime()
+
     self:warmPost()
     PipelineManifest.saveIfDue(Engine:getTime())
+    SubscriberProfile:mark("render: pipelines ahead", t) t = Engine:getTime()
 
     Profiler.Begin('Render.Present')
     local win = Window:size()
@@ -784,6 +790,8 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End()
+
+    SubscriberProfile:mark("render: present", t)
 
     if self.shotFrame then self:saveHiResShot() end
 
@@ -2385,8 +2393,19 @@ function RenderCoreSystem:travelVolumesMarch()
         p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.drift, v.dissolve, v.ball
         p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2], p.volumeShape[b + 3] = v.size, v.density, v.kind,
             v.shield
+        -- The air it burns through (AirBurnSystem)
+        local air = v.air
+        p.airWay[b + 3], p.airLook[b + 2] = 0, 0
+        if air then
+            local standoff, reach = require("Modules.Constructs.Systems.AirBurnSystem").shape(air)
+            p.airWay[b], p.airWay[b + 1], p.airWay[b + 2], p.airWay[b + 3] = air.x, air.y, air.z, air.kelvin
+            p.airLook[b], p.airLook[b + 1], p.airLook[b + 2] = standoff, reach, air.hull
+        end
     end
     p.volumeCount = n
+    local ownAir = self.travelOwnAir
+    p.ownAir.w = 0
+    if ownAir then p.ownAir.x, p.ownAir.y, p.ownAir.z, p.ownAir.w = ownAir.x, ownAir.y, ownAir.z, ownAir.kelvin end
     -- The ship the eye is in (a radius of 0: none)
     local own = self.travelOwn
     p.ownUp.w = 0

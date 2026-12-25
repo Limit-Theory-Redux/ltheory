@@ -37,9 +37,10 @@ local LIMITED = {
     ["speed-tape"] = "papah", ["ship-panel"] = "phhap", ["travel-drive"] = "pahhh", ["travel-info"] = "pahhh",
     ["zone-line"] = "pahhp",
     ["camera-label"] = "aaaaa", radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa",
-    ["contacts-in-view"] = "phaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
+    ["places-in-view"] = "aaahh",
+    ["contacts-in-view"] = "ahaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
     ["heat-warning"] = "ppppp", ["aim-reticle"] = "aaaaa", capacitor = "phaah", ["missile-warning"] = "aaaaa",
-    ["action-line"] = "aaaaa", ["fleet-strip"] = "pppap", ["weapon-groups"] = "phaah",
+    ["action-line"] = "aaaaa", ["fleet-strip"] = "pppap", ["comms-log"] = "aaaaa", ["weapon-groups"] = "phaah",
 }
 local LETTERS = { a = "always", p = "popup", h = "hidden" }
 

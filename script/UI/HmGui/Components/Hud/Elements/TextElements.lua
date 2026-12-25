@@ -1,6 +1,7 @@
 -- HUD elements that are lines of text: the autopilot's line at the top centre,
 -- the zone line at the top left, the camera label at the top, a star's heat
--- warning under the autopilot's line, and the fleet's groups on the left (see
+-- warning under the autopilot's line, the fleet's groups on the left, and the
+-- radio's calls under the zone line (see
 -- HudElement for what an element is).
 --
 -- Each is a screen-filling container (a UIComponent.Container fills its parent
@@ -16,6 +17,8 @@
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local HudFeeds = require("Modules.UI.HudFeeds")
+local SensorHudStyle = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 
 --- The UI scale of HUD text on a screen of `s` window pixels per reference
 --- pixel (the declarations' `drawScale`): its sizes are for a 1080p window and
@@ -457,6 +460,104 @@ HudElement.define {
             view = v
             if strip.state.visible() then
                 HudElement.shifted(v.dx, v.dy, function() strip:render() end)
+            end
+        end
+        return element
+    end,
+}
+
+------------------------------------------------------------------------------
+-- The radio: what ships and stations near said lately (the `comms` feed), a line for each call, the
+-- newest at the bottom: who speaks, in the colour of how they stand to you, a distress call's distance,
+-- and the words. Each line fades out at the end of its time.
+
+local COMMS_LINES = HudFeeds.COMMS_MAX
+local COMMS_TEXT_COLOR = Color(0.80, 0.86, 0.94, 1.0)
+local COMMS_QUIET = 0.65 -- how strong everyday calls are; a distress call is full
+local COMMS_FADE_IN, COMMS_FADE_OUT = 0.25, 1.5 -- seconds
+-- A speaker's colour by their stance: the sensor's for that standing.
+local COMMS_COLORS = {}
+for stance, standing in pairs({ own = "owned", friendly = "friendly", neutral = "neutral", hostile = "hostile" }) do
+    local c = SensorHudStyle.STYLE.standing[standing]
+    COMMS_COLORS[stance] = Color(c[1], c[2], c[3], 1.0)
+end
+local NO_CALL = { name = "", text = "", age = 0, stance = "neutral" }
+
+HudElement.define {
+    id = "comms-log", name = "Radio", kind = "comms",
+    about = "What ships and stations near you say over the radio, under the zone line.",
+    reads = { "comms" },
+    anchor = "tl", home = { 40, 128 },
+    box = { -6, -2, 700, 22 * COMMS_LINES }, sizedBy = "text", drawScale = textScaleAt,
+    text = true,
+    news = { "radio" },
+    new = function()
+        local view
+        local calls = {}
+
+        local function shown(i)
+            return function() return calls[i] ~= nil end
+        end
+        local function speaker(call)
+            if not call.distance then return call.name end
+            return call.name .. "  ·  " .. UniverseScaleConfig:formatDistance(call.distance)
+        end
+        local function alphaOf(call)
+            local left = HudFeeds.COMMS_S - call.age
+            local strength = call.distance and 1 or COMMS_QUIET -- only a distress call has a distance
+            return math.max(0, math.min(1, call.age / COMMS_FADE_IN, left / COMMS_FADE_OUT)) * strength * view.alpha
+        end
+
+        local contents = {}
+        for i = 1, COMMS_LINES do
+            contents[i] = UIComponent.Container {
+                visible = shown(i),
+                width = "fit",
+                height = "fit",
+                layoutType = GuiLayoutType.Horizontal,
+                childrenAlign = { AlignHorizontal.Left, AlignVertical.Center },
+                spacing = 10,
+                contents = {
+                    UIComponent.Text {
+                        text = function() return speaker(calls[i] or NO_CALL) end,
+                        font = "UbuntuMedium",
+                        size = 13,
+                        color = function()
+                            local call = calls[i] or NO_CALL
+                            return faded(COMMS_COLORS[call.stance], alphaOf(call))
+                        end,
+                        outline = true,
+                    },
+                    UIComponent.Text {
+                        text = function() return (calls[i] or NO_CALL).text end,
+                        font = "UbuntuMedium",
+                        size = 13,
+                        color = function() return faded(COMMS_TEXT_COLOR, alphaOf(calls[i] or NO_CALL)) end,
+                        outline = true,
+                    },
+                },
+            }
+        end
+        local log = UIComponent.Container {
+            visible = shown(1),
+            align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+            layoutType = GuiLayoutType.Vertical,
+            childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
+            spacing = 4,
+            scale = function() return textScale() * view.textSize end,
+            padding = function()
+                local x, y = homeIn(view, textScale() * view.textSize)
+                return { x, y }
+            end,
+            contents = contents,
+        }
+
+        local element = {}
+        function element:update(feeds) calls = feeds.comms or {} end
+        function element:draw(v)
+            view = v
+            if log.state.visible() then
+                HudElement.shifted(v.dx, v.dy, function() log:render() end)
             end
         end
         return element

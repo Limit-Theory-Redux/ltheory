@@ -108,10 +108,11 @@ Config.render.speedFeel = {
             -- (cube 1 km wide): what gives a ship near its top speed its pace
             { cell = km(1), count = 500, widthPx = 1.2, color = { 0.24, 0.26, 0.31 },
               maxSpeed = 5, fadeIn = { 0.25, 0.8 } },
-            -- Close specks, from rest through boost and into travel mode
-            -- (cube 3 km wide); they move at up to 5x max speed
+            -- Close specks, as soon as the ship is under way, through boost and into travel mode
+            -- (cube 3 km wide); they move at up to 5x max speed. None at rest: with no way to
+            -- streak along, a speck is a dot that hangs beside the ship
             { cell = km(3), count = 1100, widthPx = 1.6, color = { 0.3, 0.32, 0.38 },
-              maxSpeed = 5 },
+              maxSpeed = 5, fadeIn = { 0.02, 0.15 } },
             -- Far specks that join when the travel drive takes off (30 km)
             { cell = km(30), count = 800, widthPx = 1.8, color = { 0.34, 0.36, 0.42 },
               maxSpeed = 25, fadeIn = { 3.5, 6 } },

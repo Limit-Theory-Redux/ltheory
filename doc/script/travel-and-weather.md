@@ -120,7 +120,38 @@ generator makes the hull, once for a design, whose ships all share it; a hull wh
 baked again the next time its gas is drawn. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
 sets them swirling where the flow leaves the hull's edges and behind its stern.
 
-Nothing else is drawn on the hull. Only the ships with their drive on (from `JumpEvents`) are looked at.
+Nothing else is drawn on the hull. Only the ships with their drive on (from `JumpEvents`) and those burning in a
+planet's air (`AirBurnSystem`, below) are looked at.
+
+### Flying fast through a planet's air: `AirBurnSystem`
+
+A ship far faster than sound squeezes the air before it until it glows. `AirBurnSystem` works out how hot
+(`Config.render.airBurn`), and it is only a look: nothing slows or harms the ship.
+
+- The heat at a blunt nose goes with the square root of (the air's density / the nose's radius) times the cube of
+  the speed ([Sutton and Graves](https://ntrs.nasa.gov/citations/19720003329)), and the nose grows hot until it
+  shines as much away. So the glow begins by itself high up and grows as the air thickens; without air, or at
+  rest over the ground, there is none. A bigger ship, blunter, heats up less.
+- The density falls with the height by the planet's own `air` and the thickness of its atmosphere.
+- Ships without the drive are far slower than a real entry, so their speed counts `flightSpeed` times: a boost
+  through thick air burns, cruising does not.
+- The colours (`include/air_burn.glsl`) follow the heat: dull red, orange, white, and blue-white to violet
+  where the air is torn into ions, cooling through pink to red in the wake.
+
+The two ways to fly burn differently:
+
+- without the drive the air strikes the hull. A thin layer glows on what faces the way the ship *moves* (not the
+  way it points: a ship sliding sideways burns along its side), tears off in tongues and closes into a wake. The
+  hull heats up over `heatS`, and glows on for a while after (`coolS`);
+- under the drive the front of the ship's gas catches the air first. The gas burns along its front, far hotter, the
+  hull stays cool, and a straight, thin streak glows behind the ship as a meteor's does (`streakS` seconds of
+  its way, in `effect/drive_path.glsl`), going out over `streakOutS` once the drive lets go.
+
+It is drawn by the march that draws the drives' gas (`light/travel_volume.glsl`), with its limits: the same hull
+fields, at most as many ships, none smaller than `minPixels`. A ship without gas is marched only in a cylinder along
+its way, from just ahead of it to the end of its wake. From the cockpit the burning air streams over the rim of
+the view and leaves the middle clear to aim (`ownBurn`); however hot it burns, it is about as bright. Every
+`lookS` seconds the system looks which ships are in some body's air; only those are worked on each frame.
 
 ### The traces a drive leaves: `DriveTraceSystem`
 
