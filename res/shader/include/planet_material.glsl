@@ -57,6 +57,7 @@ layout(std140) uniform MaterialParams {
   float eyeGroundM;  // the terrain's height under the eye (metres over its sea), which its haze lies over
   float beds;        // how far its bare rock shows its beds (0..1; include/ground_marks)
   float pebbles;     // the share of its bare plains pebbles pave (0..1)
+  float cloudDepth;  // how thick its clouds are against an Earth's (`PlanetLook.cloudDepth`)
   // Its sky's light on its level ground (gen/planet_sky_light, `PlanetMaterials`) at five heights of its star:
   // rgb the light, w the sine of the star's elevation, rising from the first to the last; all 0 until made.
   vec4 skyLight0;

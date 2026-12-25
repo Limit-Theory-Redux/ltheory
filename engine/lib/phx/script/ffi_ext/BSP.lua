@@ -8,7 +8,7 @@ function onDef_BSP(t, mt)
             Log.Warn('BSP Incoming Mesh Error:')
             libphx.Error_Print(e)
         end
-        return Core.ManagedObject(libphx.BSP_Create(...), libphx.BSP_Free)
+        return (Core.ManagedObject(libphx.BSP_Create(...), libphx.BSP_Free))
     end
 end
 

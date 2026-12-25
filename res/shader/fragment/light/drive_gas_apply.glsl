@@ -2,32 +2,21 @@
 #include space_fog
 
 /* -- The travel drive's gas over the picture ---------------------------------------
-   The drive trails near the eye and the ships' gas (light/travel_volume, each
-   marched at its own share of the resolution), put over the picture in one
-   pass: first the trails, which lie behind the ships that left them, then the
-   ships' gas. The ships' gas is upsampled as the composite upsamples the fog (a
-   joint bilateral upsample over the 4x4 texels round it, weighted by distance
-   and by how close the depth each was marched to is to this pixel's), so it
-   stays sharp against the hulls; the trails are soft gas with no edges to keep,
-   so four filtered reads in a tent do. Through each, what lies behind fades by its
-   transmittance and its light is added.
+   The gas round the ships under way (light/travel_volume, marched at a share of the
+   resolution), put over the picture. It is upsampled as the composite upsamples the
+   fog (a joint bilateral upsample over the 4x4 texels round the pixel, weighted by
+   distance and by how close the depth each was marched to is to this pixel's), so it
+   stays sharp against the hulls. What lies behind it fades by its transmittance and
+   its light is added.
 ----------------------------------------------------------------------------- */
 
 #group 3
 uniform sampler2D texScene;
 uniform sampler2D texDepth;
 uniform sampler2D texGas;
-uniform sampler2D texTrails;
 
 void main() {
   vec3 c = texture(texScene, uv).xyz;
-  // Four filtered reads half a texel off each way: a tent over the 4x4 texels round it, which
-  // evens out the jitter of the trails' steps (their target is coarse, its texels large here).
-  vec2 tt = 0.5 / vec2(textureSize(texTrails, 0));
-  vec4 trails = 0.25 * (texture(texTrails, uv + vec2(-tt.x, -tt.y)) + texture(texTrails, uv + vec2(tt.x, -tt.y))
-                      + texture(texTrails, uv + vec2(-tt.x, tt.y)) + texture(texTrails, uv + vec2(tt.x, tt.y)));
-  c = c * trails.a + trails.rgb;
-
   float depth = texture(texDepth, uv).x;
   vec2 ssize = vec2(textureSize(texGas, 0));
   ivec2 dsize = textureSize(texDepth, 0);

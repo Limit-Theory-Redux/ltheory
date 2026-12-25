@@ -32,7 +32,7 @@ function Loader.defineType()
         Directory = {
             Open        = function(path)
                 local _instance = libphx.Directory_Open(path)
-                return Core.ManagedObject(_instance, libphx.Directory_Free)
+                return (Core.ManagedObject(_instance, libphx.Directory_Free))
             end,
             Change      = libphx.Directory_Change,
             Create      = libphx.Directory_Create,
