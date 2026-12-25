@@ -52,6 +52,7 @@ end)
 ---@field at { x: number, y: number, z: number }|nil Where their target was when they were given
 ---@field seen table<integer, SeenEnemy> Enemy ships they know of, by id
 ---@field thinkAt number
+---@field calls boolean|nil They called for ships from next door, and it is not answered yet (`answerCall`)
 
 ---@class SeenEnemy: Combatant
 ---@field at number When it was seen last
@@ -421,9 +422,7 @@ function AdmiralSystem:think(command)
     s.heldS = admiral.plan == "hold" and math.max(0, now - admiral.since) or 0
     local decision = AdmiralPlan.decide(s, self.config)
     command.decision = decision
-    if decision.call and WarFrontSystem:callHelp(entry) then
-        Log.Info("[Admiral] %s calls for ships from next door", person:get(People.Person):getFullName())
-    end
+    command.calls = decision.call
     local target = decision.targetId
     if decision.plan == "hold" and not target then
         local gate = WarFrontSystem:gateOf(entry)
@@ -517,6 +516,18 @@ function AdmiralSystem:tick()
     end
 end
 
+---An admiral's call for ships is answered here, outside the task that decided it: the ships come within one frame,
+---so nothing (a save, a jump) finds a wing that is half here.
+---@param command FleetCommand
+function AdmiralSystem:answerCall(command)
+    command.calls = nil
+    local person, entry = Registry:alive(command.person), entryOf(command.leader)
+    if not person or not entry then return end
+    if require("Modules.Factions.Systems.WarFrontSystem"):callHelp(entry) then
+        Log.Info("[Admiral] %s calls for ships from next door", person:get(People.Person):getFullName())
+    end
+end
+
 ---@param e EventData
 function AdmiralSystem:onPostSim(e)
     local dt = e:deltaTime()
@@ -532,6 +543,7 @@ function AdmiralSystem:onPostSim(e)
     if n > 0 then
         self.next = self.next % n + 1
         local command, now = self.commands[self.next], SimClock:now()
+        if command.calls then self:answerCall(command) end
         if not self.task and command.person and now >= command.thinkAt then
             command.thinkAt = now + self.config.thinkS
             self.task = FrameScheduler:spawn("admiral", function() self:think(command) end)

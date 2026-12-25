@@ -237,7 +237,8 @@ allows.
 | attack | the enemy station, or fleet in the open, of the most worth for its odds and distance, at `acceptOdds` or better | assault |
 | hold | else: at their most valuable station, or the gate they came through | guard |
 
-- When they lack the strength for what they want, they call for help.
+- When they lack the strength for what they want, they call for help. The ships come within one frame, so a save or
+  a jump never finds a wing that is half here.
 - **Character**: a bold admiral (aggression over caution, high morale) takes worse odds and stays longer. The
   longer one holds, the less they ask for, so a stand-off ends.
 - Marauders are not their business: security ships see to those.
