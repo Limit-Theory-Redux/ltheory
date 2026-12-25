@@ -427,10 +427,12 @@ local function drawYours(ctx, own)
         local governor = TerritoryManager:governorOf(ctx.station)
         line("Charter fee", Style.thousands(PlayerFaction.charterFee) .. " cr")
         line("Governor here", governor and nameOf(governor) or "no one")
-        if governor then
-            line("Its levy of your earnings", percent(TerritoryManager:levyOf(governor)))
+        -- One swears to no pirate realm: it is everyone's enemy.
+        local liege = governor and not FactionManager:isMarauders(governor) and governor or nil
+        if liege then
+            line("Its levy of your earnings", percent(TerritoryManager:levyOf(liege)))
         end
-        Style.wrapped(governor and NOTE_CHARTER or "Chartered here, your faction stands alone.", 12, C.Ink2, F.Regular,
+        Style.wrapped(liege and NOTE_CHARTER or "Chartered here, your faction stands alone.", 12, C.Ink2, F.Regular,
             470)
         local why = PlayerFaction:whyNot(ctx.station)
         local look = why and Style.Button.Off or Style.Button.Primary
