@@ -322,8 +322,10 @@ field's data):
 - **Saves.** The entity is never saved (`FieldRock` is a transient entity). What was mined is saved
   with its field, by the field's seed: the `celestial.fieldOre` section (`AsteroidFieldSystem:minedOf`,
   `setMined`).
-- **The player's to mine.** The economy's miners keep to the ore fields: the job board and the
-  projects' "can it be mined" leave out a `FieldRock`, since one exists only while the player is near.
+- **Anyone's to mine.** Captains find and mine these rocks by the player's rules
+  ([Finding rocks](economy.md#finding-rocks)). One that sets out for a rock holds it (`AsteroidFieldSystem:hold`):
+  it is an entity until the captain leaves, wherever the player is. The job board and the projects' "can it
+  be mined" count the rocks a faction has found, by their data, not the entities near the player.
 
 `Tests/Player/RingOreTest` mines a ring rock, leaves and comes back, and checks the save data and
 the job board.

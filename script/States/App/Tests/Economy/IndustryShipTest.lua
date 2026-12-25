@@ -239,7 +239,7 @@ function IndustryShipTest:checkBatch()
     InventoryManager:add(inventory, ore, 500)
     local now = MarketplaceSystem:now()
     agent.job = { kind = "mining", stage = "mine", itemId = ore, quantity = 500, source = self.station.id,
-        destination = self.station.id, sellPrice = 80, refine = OnboardRecipes.forOre(ore), claims = {} }
+        rockId = self.station.id, destination = self.station.id, sellPrice = 80, refine = OnboardRecipes.forOre(ore), claims = {} }
     agent.state = State.Mining
     EconomyAgentSystem:mine(ship, agent, now)
     local running = refinery:getBatch()
@@ -272,7 +272,7 @@ function IndustryShipTest:checkJobEndsRun(ship, agent, now)
     if not rock then return end
     local item = rock:get(Economy.Item):getItem()
     agent.job = { kind = "mining", stage = "mine", itemId = item, quantity = 10, source = rock.id,
-        destination = self.station.id, sellPrice = 80, claims = {} }
+        rockId = rock.id, destination = self.station.id, sellPrice = 80, claims = {} }
     agent.state = State.Mining
     self:check(MiningSystem:begin(ship, rock, 10, 600, now) and ControlOwnerSystem:isClaimed(ship),
         "a mining run claims the ship's controls")

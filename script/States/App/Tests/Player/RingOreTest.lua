@@ -5,7 +5,7 @@
 --   3. the rock goes when the player leaves, what is left in it kept on its field;
 --   4. back again, the rock comes back holding what it held (grown back a little at most);
 --   5. what was mined round-trips through the field's save data (`minedOf`, `setMined`);
---   6. the economy's miners are not sent to the ring's rocks (they come and go with the player).
+--   6. the job board lists no ring rock: no faction has found one.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Player/RingOreTest
 -- Design: doc/script/player.md
@@ -207,9 +207,9 @@ function RingOreTest:onPreSim(data)
         if Engine:getTime() - self.jobsFrom < 6 then return end
         local onField = 0
         for _, job in ipairs(JobBoardSystem:getMining()) do
-            if Registry:hasEntity(job.rock) and job.rock:get(CelestialComponents.FieldRock) then onField = onField + 1 end
+            if job.rock.id < 0 then onField = onField + 1 end
         end
-        self:check(onField == 0, "no mining job sends the economy's miners to a ring rock (%d)", onField)
+        self:check(onField == 0, "a ring rock no faction has found is on no mining job (%d)", onField)
         self:finish()
     end
 end

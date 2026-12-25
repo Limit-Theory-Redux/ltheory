@@ -178,13 +178,16 @@ local function ownShips(ownerId, accept)
     return n
 end
 
----Whether some rock of an ore field yields the item (the economy can mine it; a belt's or ring's rocks
----near the player, `FieldRock`, come and go with the player).
+---Whether the economy can mine the item: some rock of an ore field yields it, or one a faction has found in
+---a belt or ring.
 ---@param itemId integer
 ---@return boolean
 local function mined(itemId)
     for rock, _, item in Registry:iterEntities(Economy.Yield, Economy.Item) do
         if item:getItem() == itemId and not rock:get(FieldRock) then return true end
+    end
+    for _, found in ipairs(require("Modules.Economy.Managers.Prospecting").foundInBands()) do
+        if found.itemId == itemId then return true end
     end
     return false
 end

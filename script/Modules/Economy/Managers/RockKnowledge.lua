@@ -1,7 +1,11 @@
+local Registry = require("Core.ECS.Registry")
 local SaveKeys = require("Core.Save.SaveKeys")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 
 -- Design: doc/script/economy.md (Finding rocks)
+
+-- The numbers `idOf` gives start below this, clear of the ore fields' search places (`Prospecting.searchPlaces`).
+local FIRST_ID = -1000000
 
 ---What is known of the rocks that hold ore, and by whom: the player, and each faction (its captains
 ---share what they find). A rock is known by its key, which is the same after a load and on a revisit of
@@ -50,11 +54,43 @@ function RockKnowledge:clear()
     self.searched = {}
     -- Bumped whenever a record changes: a reader can tell whether to look again.
     self.version = 0
+    self:clearIds()
+end
+
+---Forgets the numbers given to keys (`idOf`): they are the live system's.
+function RockKnowledge:clearIds()
+    ---@type table<string, integer>
+    self.ids = {}
+    ---@type table<integer, string>
+    self.keys = {}
+    self.lastId = FIRST_ID
+end
+
+---The number a rock that is no entity goes by where only numbers do (the captains' snapshot, their claims):
+---below 0, the same for its key as long as the system lives.
+---@param key string
+---@return integer
+function RockKnowledge:idOf(key)
+    local id = self.ids[key]
+    if not id then
+        id = self.lastId - 1
+        self.lastId = id
+        self.ids[key], self.keys[id] = id, key
+    end
+    return id
+end
+
+---The key `idOf` gave a number to; nil for any other number.
+---@param id integer
+---@return string|nil
+function RockKnowledge:keyOfId(id)
+    return self.keys[id]
 end
 
 ---Lets go of the live system as the player leaves it: its factions go with it.
 function RockKnowledge:leaveSystem()
     self.factions, self.started, self.searched = {}, {}, {}
+    self:clearIds()
     self.version = self.version + 1
 end
 
@@ -73,6 +109,18 @@ end
 ---@return string
 function RockKnowledge.fieldRockKey(field, index)
     return string.format("rock:%s:%d", SaveKeys.keyOf(field.id) or tostring(field.id), index)
+end
+
+---The belt or ring and the index a belt's or ring's rock key names (`fieldRockKey`); nil for another key,
+---or a field that is not in the live system.
+---@param key string
+---@return Entity|nil field, integer|nil index
+function RockKnowledge.fieldRockOf(key)
+    local fieldKey, index = key:match("^rock:(.+):(%d+)$")
+    if not fieldKey then return nil, nil end
+    local field = Registry:alive(SaveKeys.idOf(fieldKey) or tonumber(fieldKey))
+    if not field or not field:get(CelestialComponents.AsteroidBeltData) then return nil, nil end
+    return field, tonumber(index)
 end
 
 ---The live system's galaxy id; 0 for a scene that is not part of a galaxy.

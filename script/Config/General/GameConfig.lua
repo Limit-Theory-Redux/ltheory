@@ -307,6 +307,9 @@ Config.game = {
             -- A captain looks for ore from places over an ore field, and at one of them again only after
             -- this many seconds; it reckons with finding what it looks for there in `searchShare` of them.
             searchAgainS = 1200, searchShare = 0.5,
+            -- In the belts and rings it looks at this many large rocks in each of this many stretches for
+            -- each ore, the nearest a station.
+            bandStretches = 3, bandRocks = 3,
         },
     },
 

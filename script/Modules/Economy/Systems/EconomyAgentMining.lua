@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Nav = require("Modules.Navigation")
+local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
 local JobBoardSystem = require("Modules.Economy.Systems.JobBoardSystem")
 local Economy = require("Modules.Economy.Components")
@@ -23,6 +24,27 @@ local State = Enums.EconomyAgentState
 ---@param parts EconomyAgentParts
 return function(EconomyAgentSystem, parts)
     local enter, itemName, dropClaims = parts.enter, parts.itemName, parts.dropClaims
+
+    ---Has the belt's or ring's rock a job goes to be an entity while the ship works it (`job.source`),
+    ---wherever the player is.
+    ---@param ship Entity
+    ---@param job EconomyJob
+    ---@return boolean there False when the rock is gone
+    function EconomyAgentSystem:holdRock(ship, job)
+        if not job.site then return true end
+        local rock = AsteroidFieldSystem:hold(job.site.field, job.site.index, ship)
+        job.source = rock and rock.id or nil
+        return rock ~= nil
+    end
+
+    ---Lets go of the belt's or ring's rock of a job (`holdRock`): the ship is done with it.
+    ---@param ship Entity
+    ---@param job EconomyJob
+    function EconomyAgentSystem:releaseRock(ship, job)
+        if not job.site then return end
+        AsteroidFieldSystem:release(job.site.field, job.site.index, ship)
+        job.site = nil
+    end
 
     ---@param ship Entity
     ---@param agent EconomyAgentComponent
@@ -92,8 +114,9 @@ return function(EconomyAgentSystem, parts)
         if rock then Prospecting.look(Prospecting.knowerOf(ship), rock) end
         if taken <= 0 then
             agent.badRocks = agent.badRocks or {}
-            agent.badRocks[job.source] = now + self.badRockS
+            agent.badRocks[job.rockId] = now + self.badRockS
         end
+        self:releaseRock(ship, job)
         dropClaims(job, "rock:")
         dropClaims(job, "miners:")
         -- An industry ship refines all the ore it holds (its own and what it was fed) as it flies to its

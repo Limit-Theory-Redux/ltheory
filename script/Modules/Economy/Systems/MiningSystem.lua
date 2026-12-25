@@ -55,11 +55,12 @@ function MiningSystem:registerVars()
     self.observedWeight = 0.1
     self.minObservedS = 10
     -- The circle: this far off the rock's surface plus `shipRadii` of the ship's radius, with up to
-    -- `radiusSpread` of the rock's radius more: near enough that the largest ship's laser reaches. Flown at
-    -- `circleSpeed` (each run within `speedSpread` of it).
+    -- `radiusSpread` of the rock's radius more, `mostSpread` at most: near enough that the largest ship's laser
+    -- and its close scan reach a rock of any size. Flown at `circleSpeed` (each run within `speedSpread` of it).
     self.clearance = ScaleConfig:toGameUnits(150, "starSystem")
     self.shipRadii = 1.5
     self.radiusSpread = 0.35
+    self.mostSpread = ScaleConfig:toGameUnits(400, "starSystem")
     self.circleSpeed = ScaleConfig:toGameUnits(40, "starSystem")
     self.speedSpread = 0.3
     -- The glide from where the ship arrived onto the circle: at this speed, within these seconds.
@@ -197,7 +198,7 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     mining.axisU = spotDir
     mining.axisV = cross(normal, spotDir):normalize()
     local rockRadius = rockBody:getBoundingRadius()
-    mining.radius = rockRadius * (1 + self.rng:getUniformRange(0, self.radiusSpread))
+    mining.radius = rockRadius + self.rng:getUniformRange(0, math.min(rockRadius * self.radiusSpread, self.mostSpread))
         + self.clearance + shipBody:getBoundingRadius() * self.shipRadii
     mining.direction = self.rng:getUniformRange(0, 1) < 0.5 and -1 or 1
     mining.speed = self.circleSpeed * self.rng:getUniformRange(1 - self.speedSpread, 1 + self.speedSpread)

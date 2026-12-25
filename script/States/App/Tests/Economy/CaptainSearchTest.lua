@@ -131,7 +131,8 @@ function CaptainSearchTest:checkProjectSnapshot()
     local contract = { fee = 5, project = { id = PROJECT }, data = { ownerId = 0, takers = "Own" } }
     local offers = { { station = self.refinery, itemId = Items.RawMaterials.IronOre.id, sellPrice = 30, demand = 400,
         contract = contract } }
-    local board = setmetatable({ getMining = function() return offers end }, { __index = JobBoardSystem })
+    local board = setmetatable({ getMining = function() return offers end,
+        getOreBuyers = function() return { [Items.RawMaterials.IronOre.id] = offers } end }, { __index = JobBoardSystem })
     local ships = {}
     for _, ship in ipairs(self.miners) do
         ships[#ships + 1] = { ship = ship, agent = PeopleManager:commandOf(ship, Economy.EconomyAgent) }

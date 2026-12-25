@@ -5,6 +5,7 @@ local EstimateRequest = require("Shared.Helpers.EstimateRequest")
 local OrderGoals = require("Shared.Helpers.OrderGoals")
 local PlanFlight = require("Shared.Helpers.PlanFlight")
 local NavConfig = require("Config.Navigation.NavConfig")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local JobPlanner = require("Shared.Economy.JobPlanner")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -17,7 +18,7 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
 local Prospecting = require("Modules.Economy.Managers.Prospecting")
 local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
-local SaveKeys = require("Core.Save.SaveKeys")
+local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
@@ -98,9 +99,9 @@ local function knowerCode(knower)
     return knower == RockKnowledge.Player and -1 or knower
 end
 
----The rocks each knower knows that an offer can be made for: ones of the ore fields, still there.
+---The rocks each knower knows that an offer can be made for: ones still there.
 ---@param knowers table<integer, RockKnower> By code
----@return { knower: integer, rock: Entity, record: RockRecord }[]
+---@return { knower: integer, site: RockSite, record: RockRecord }[]
 local function knownRocks(knowers)
     local list, codes = {}, {}
     for code in pairs(knowers) do codes[#codes + 1] = code end
@@ -110,10 +111,8 @@ local function knownRocks(knowers)
         for key in pairs(records) do keys[#keys + 1] = key end
         table.sort(keys)
         for _, key in ipairs(keys) do
-            local rock = Registry:alive(SaveKeys.idOf(key) or tonumber(key:match("^id:(%d+)$")))
-            if rock and rock:get(Economy.Yield) then
-                list[#list + 1] = { knower = code, rock = rock, record = records[key] }
-            end
+            local site = Prospecting.siteOf(key)
+            if site then list[#list + 1] = { knower = code, site = site, record = records[key] } end
         end
     end
     return list
@@ -131,6 +130,19 @@ local function placeOf(entity)
         Id = entity.id, X = goal.targetPos.x, Y = goal.targetPos.y, Z = goal.targetPos.z,
         Safe = goal.safeRange or 0, Arrival = goal.arrivalRadius or 0, Radius = body and body:getBoundingRadius() or 0,
     }
+end
+
+---Where a ship stops at a rock to mine it and how big it is.
+---@param site RockSite
+---@param gapM number How far off its hull a miner stops at a belt's or ring's rock (metres)
+---@return table fields X, Y, Z, Safe, Arrival, Radius
+local function rockPlace(site, gapM)
+    if site.rock then return placeOf(site.rock) end
+    local at = AsteroidFieldSystem.rockPosition(site.field, site.index)
+    local radius = AsteroidFieldSystem.rockOf(site.field, site.index).scale
+    local profile, gap = FlightProfileRegistry:get(Enums.FlightProfile.Freighter), ScaleConfig:toGameUnits(gapM, "starSystem")
+    return { Id = site.id, X = at.x, Y = at.y, Z = at.z, Safe = PlanFlight.standOff(radius, 0, profile, gap),
+        Arrival = PlanFlight.arrivalRadius(radius, 0, profile, gap), Radius = radius }
 end
 
 ---The snapshot for the captains of `ships`. Run as a `FrameScheduler` task it yields between its
@@ -256,31 +268,34 @@ function JobSnapshot.build(ships, board, claims, params)
             knowers[knowerCode(knower)] = knower
         end
     end
-    local buyers, seenBuyer = {}, {}
-    for _, offer in ipairs(next(knowers) and board:getMining() or {}) do
-        local key = offer.station.id .. ":" .. offer.itemId
-        if not seenBuyer[key] and Registry:hasEntity(offer.station) then
-            seenBuyer[key] = true
-            buyers[offer.itemId] = buyers[offer.itemId] or {}
-            table.insert(buyers[offer.itemId], offer)
+    local buyers = {}
+    for itemId, list in pairs(next(knowers) and board:getOreBuyers() or {}) do
+        for _, buyer in ipairs(list) do
+            if Registry:hasEntity(buyer.station) then
+                buyers[itemId] = buyers[itemId] or {}
+                table.insert(buyers[itemId], buyer)
+            end
         end
     end
     local mining, rocks, known, search, seenRock, offered = {}, {}, {}, {}, {}, {}
+    ---@param site RockSite
+    local function addRock(site)
+        if seenRock[site.id] then return end
+        seenRock[site.id] = true
+        push(rocks, L.Rock, rockPlace(site, params.mineGapM))
+    end
     for _, find in ipairs(knownRocks(knowers)) do
-        local rock, itemId = find.rock, find.record.itemId
+        local site, itemId = find.site, find.record.itemId
         if buyers[itemId] then
             addItem(itemId)
-            if not seenRock[rock.id] then
-                seenRock[rock.id] = true
-                push(rocks, L.Rock, placeOf(rock))
-            end
-            push(known, L.Known, { Knower = find.knower, Rock = rock.id, Item = itemId,
-                Left = Prospecting.expectedUnits(find.record, rock),
+            addRock(site)
+            push(known, L.Known, { Knower = find.knower, Rock = site.id, Item = itemId,
+                Left = Prospecting.expectedUnits(find.record, site),
                 Scanned = find.record.level >= RockKnowledge.Level.Scanned and 1 or 0 })
-            local key = rock.id .. ":" .. itemId
+            local key = site.id .. ":" .. itemId
             for _, offer in ipairs(offered[key] and {} or buyers[itemId]) do
                 local contract = offer.contract
-                push(mining, L.Mining, { Rock = rock.id, Station = offer.station.id, Item = itemId,
+                push(mining, L.Mining, { Rock = site.id, Station = offer.station.id, Item = itemId,
                     Sell = offer.sellPrice, Demand = offer.demand, UseRate = offer.useRate or 0,
                     ContractFee = contract and contract.fee or 0,
                     Takers = contract and ProjectMethods.TakerCodes[takersOf(contract)] or 0,
@@ -291,8 +306,8 @@ function JobSnapshot.build(ships, board, claims, params)
             offered[key] = true
         end
     end
-    -- Where they could look for more: places over the ore fields, among the rocks; for any captain, and for
-    -- those assigned to a project that wants the ore.
+    -- Where they could look for more: over the ore fields, and at the belts' and rings' rocks; for any captain, and
+    -- for those assigned to a project that wants the ore.
     local wantedBy = {}
     for itemId, offers in pairs(buyers) do
         local seen = { [0] = true }
@@ -305,11 +320,13 @@ function JobSnapshot.build(ships, board, claims, params)
             end
         end
     end
-    for _, place in ipairs(next(knowers) and Prospecting.searchPlaces() or {}) do
-        for code, knower in pairs(knowers) do
-            if buyers[place.itemId] and Prospecting.worthSearching(knower, place.id) then
+    for code, places in pairs(next(knowers) and Prospecting.searchPlaces(knowers) or {}) do
+        for _, place in ipairs(places) do
+            if buyers[place.itemId] then
                 addItem(place.itemId)
-                if not seenRock[place.id] then
+                if place.site then
+                    addRock(place.site)
+                elseif not seenRock[place.id] then
                     seenRock[place.id] = true
                     push(rocks, L.Rock, { Id = place.id, X = place.pos.x, Y = place.pos.y, Z = place.pos.z, Safe = 0,
                         Arrival = NavConfig.pointArrival(), Radius = 0 })
