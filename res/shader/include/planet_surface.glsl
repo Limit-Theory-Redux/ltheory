@@ -65,6 +65,11 @@ const float kCityGlow = 1.4;
 const float kLavaGlow = 7.0;
 const float kLavaEdge = 950.0;   // the lava's temperature at its edge (K)
 
+// How far `x` moves over a pixel of the screen (the including material's own, where it draws fewer than those).
+#ifndef pixelWidth
+#define pixelWidth(x) fwidth(x)
+#endif
+
 // A step from 0 to 1 across `edge`, linear over `aa` either side (any width, even wider than the step).
 float aaStep(float edge, float aa, float x) {
   return saturate((x - edge) / max(2.0 * aa, 1e-6) + 0.5);
@@ -568,7 +573,7 @@ void main() {
             float lies = pack.depth * held * max(1.0 + lump, 0.1);
             snowed = snowCover(lies - 0.8 * bump, pack.dense, rough);
             // From near by its patches end in an edge a pixel or two wide: there is snow at a place or none.
-            float edge = clamp(fwidth(snowed), 0.02, 0.2);
+            float edge = clamp(pixelWidth(snowed), 0.02, 0.2);
             snowed = mix(snowed, smoothstep(0.5 - edge, 0.5 + edge, snowed), groundNear);
             // Where it thaws, the ground between is wet.
             if (climateHere) {
@@ -882,7 +887,7 @@ void main() {
         if (airNear > 0.0) weather = weatherAt(n0, cloudPlace(storms, 0.0, weatherTurn), groundM, muStar);
     }
     if (cloudAmount > 0.0) {
-        float seen = max(length(fwidth(n0)), 1e-7), hides = cloudHides();
+        float seen = max(length(pixelWidth(n0)), 1e-7), hides = cloudHides();
         CloudPlace at = CloudPlace(n0, 0.0, 1.0, 0.0);
         if (!streaked) at = cloudPlace(storms, seen, weatherTurn);
         if (cloudsNear < 1.0) {
@@ -923,7 +928,7 @@ void main() {
     vec2 ash = vec2(0.0);
     float ashToward = 0.0;
     if (volcanoes > 0.0 && style < 0.5) {
-        ash = ashAt(n0, time, detailFade(length(fwidth(n0)), 300.0));
+        ash = ashAt(n0, time, detailFade(length(pixelWidth(n0)), 300.0));
         ashToward = ashAt(normalize(n0 + Lp * 0.01), time, 0.0).x;
         broadShadow *= ashShade(ash, ashToward);
     }

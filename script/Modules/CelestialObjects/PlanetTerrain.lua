@@ -1040,25 +1040,150 @@ local function frameOf(self, rb, cloudTime)
     return f
 end
 
--- The terrains' first pass: its target, its pass, and the group `draw` reads it by.
+-- The terrains' own passes before the scene's, and what they draw into, for the scene's size (`seenTarget`).
 local seen
+-- The pixel of every two by two shaded in a frame, by turns, diagonals apart.
+local TURNS = { { 0, 0 }, { 1, 1 }, { 1, 0 }, { 0, 1 } }
+-- A view turned by more than this (its cosine) since the last frame, or moved by more than this share of the way to
+-- the planet's ground, is another view: its whole ground is shaded at once.
+local CUT_TURN, CUT_MOVE = math.cos(math.rad(20)), 0.5
+
+---@param core RenderCoreSystem
+---@return table
 local function seenTarget(core)
     local w, h, zBuffer = core.ssResX, core.ssResY, core.buffers[Enums.BufferName.zBuffer]
-    if not seen or seen.w ~= w or seen.h ~= h or seen.zBuffer ~= zBuffer then
-        local tex = Tex2D.Create(w, h, TexFormat.RG32F)
-        local desc = RenderPassDesc.Create("Terrain.seen")
-        desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
-        -- (The scene's own depth, which it clears before it draws.)
-        desc:depth(zBuffer:view(), LoadOp.Clear, Pipelines.SceneDepthClear)
-        local group = BindGroupDesc.Create(Cache.Shader('fullscreen_ray', 'material/planet_terrain'), 2)
-        group:texture("terrainSeen", tex:view(), Samplers.Point)
-        seen = { w = w, h = h, zBuffer = zBuffer, tex = tex, desc = desc, group = Renderer:createBindGroup(group) }
+    if seen and seen.w == w and seen.h == h and seen.zBuffer == zBuffer then return seen end
+    local tex = Tex2D.Create(w, h, TexFormat.RG32F)
+    local desc = RenderPassDesc.Create("Terrain.seen")
+    desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
+    -- (The scene's own depth, which it clears before it draws.)
+    desc:depth(zBuffer:view(), LoadOp.Clear, Pipelines.SceneDepthClear)
+
+    local hw, hh = math.ceil(w / 2), math.ceil(h / 2)
+    local color, normal = Tex2D.Create(hw, hh, TexFormat.RGBA16F), Tex2D.Create(hw, hh, TexFormat.RGBA16F)
+    local shade = RenderPassDesc.Create("Terrain.shade")
+    shade:color(0, color:view(), LoadOp.Clear, 0, 0, 0, 0)
+    shade:color(1, normal:view(), LoadOp.Clear, 0, 0, 0, 0)
+    local shadeGroup = BindGroupDesc.Create(Cache.Shader('fullscreen_ray', 'material/planet_terrain'), 2)
+    shadeGroup:texture("terrainSeen", tex:view(), Samplers.Point)
+
+    -- The ground's whole picture (material/planet_terrain_kept), this frame's and the last's by turns.
+    local kept = {}
+    for i = 1, 2 do
+        local k = { color = Tex2D.Create(w, h, TexFormat.RGBA16F), more = Tex2D.Create(w, h, TexFormat.RGBA8) }
+        k.desc = RenderPassDesc.Create("Terrain.kept")
+        k.desc:color(0, k.color:view(), LoadOp.Clear, 0, 0, 0, 0)
+        k.desc:color(1, k.more:view(), LoadOp.Clear, 0, 0, 0, 0)
+        kept[i] = k
     end
+    seen = {
+        w = w, h = h, zBuffer = zBuffer, tex = tex, desc = desc,
+        color = color, normal = normal, shadeDesc = shade, shadeGroup = Renderer:createBindGroup(shadeGroup),
+        kept = kept, cur = 1,
+        frame = 0,  -- frames drawn: which pixels are shaded, and whether a terrain was in the last
+        rows = nil, -- the last frame's view-projection, by rows
+        look = nil, -- the way it looked
+    }
     return seen
 end
 
----Draws which patch of these terrains each pixel shows, and how far off (material/planet_terrain_seen), in a pass of its
----own before the scene's: `draw` then shades each pixel once.
+---Has the pipelines the ground is shaded with made ahead, in passes of their own (they draw into targets the scene's
+---passes don't).
+---@param core RenderCoreSystem
+function PlanetTerrain.warmGround(core)
+    local t = seenTarget(core)
+    local made = { { t.shadeDesc, 'material/planet_terrain' }, { t.kept[1].desc, 'material/planet_terrain_kept' } }
+    for _, one in ipairs(made) do
+        local pass = Renderer:beginPass(one[1])
+        pass:warmPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', one[2]), PlanetTerrain.shadeState()))
+        pass:finish()
+    end
+end
+
+---Whether the planet's turn `rot` is another than the last frame's, `was`: its ground's places moved with it.
+---@param rot Quat
+---@param was table a terrain's `keptFrom`
+---@return boolean
+local function turned(rot, was)
+    return math.max(math.abs(rot.x - was.rx), math.abs(rot.y - was.ry), math.abs(rot.z - was.rz),
+        math.abs(rot.w - was.rw)) > 1e-7
+end
+
+---Whether this frame's view of the terrains `shown` is another than the last's (a cut, the first, another size).
+---@param t table `seenTarget`'s
+---@param shown table[] as `PlanetTerrain.see` takes them
+---@param look Vec3f the way the eye looks
+---@return boolean
+local function isCut(t, shown, look)
+    local last = t.look
+    if not last or last.x * look.x + last.y * look.y + last.z * look.z < CUT_TURN then return true end
+    for _, one in ipairs(shown) do
+        local self = one.terrain
+        local f, was = self.drawFrame, self.keptFrom
+        if self.drawn.n > 0 and was and was.frame == t.frame - 1 then
+            local dx, dy, dz = was.x - f.px, was.y - f.py, was.z - f.pz
+            local far = math.max(math.sqrt(f.px * f.px + f.py * f.py + f.pz * f.pz) - f.r, 1e-3 * f.r)
+            if dx * dx + dy * dy + dz * dz > (CUT_MOVE * far) ^ 2 then return true end
+        end
+    end
+    return false
+end
+
+---Shades a quarter of the pixels the ground is seen in, those of the turn `turn`, and makes its picture of them and
+---of the last one (material/planet_terrain, material/planet_terrain_kept).
+---@param t table `seenTarget`'s
+---@param shown table[] as `PlanetTerrain.see` takes them
+---@param turn integer 1..4
+---@param again boolean the last picture is this very frame's
+local function shadeGround(t, shown, turn, again)
+    local sub = TURNS[turn]
+    local shader = Cache.Shader('fullscreen_ray', 'material/planet_terrain')
+    local pass = Renderer:beginPass(t.shadeDesc)
+    pass:setPipeline(Pipelines.get(shader, PlanetTerrain.shadeState()))
+    for _, one in ipairs(shown) do
+        local self = one.terrain
+        if self.drawn.n > 0 then self:shade(pass, shader, sub) end
+    end
+    for slot = 0, 6 do pass:clearInput(slot) end
+    pass:finish()
+
+    local last = t.kept[t.cur]
+    t.cur = 3 - t.cur
+    shader = Cache.Shader('fullscreen_ray', 'material/planet_terrain_kept')
+    local Params = PlanetTerrain.keptParams or shader:blockType('Params')
+    PlanetTerrain.keptParams = Params
+    pass = Renderer:beginPass(t.kept[t.cur].desc)
+    pass:setPipeline(Pipelines.get(shader, PlanetTerrain.shadeState()))
+    pass:setInputs(t.tex:view(), Samplers.Point, t.color:view(), Samplers.Point, t.normal:view(), Samplers.Point,
+        last.color:view(), Samplers.Point, last.more:view(), Samplers.Point)
+    local rows = again and t.rowsNow or t.rows
+    for _, one in ipairs(shown) do
+        local self = one.terrain
+        local f, was = self.drawFrame, self.keptFrom
+        if self.drawn.n > 0 then
+            local p = pass:alloc(Params)
+            for r = 0, 3 do
+                local row, b = (rows or t.rowsNow)[r + 1], 4 * r
+                p.prevViewProj[b], p.prevViewProj[b + 1], p.prevViewProj[b + 2], p.prevViewProj[b + 3] =
+                    row.x, row.y, row.z, row.w
+            end
+            if again then
+                p.eyeMove.x, p.eyeMove.y, p.eyeMove.z, p.eyeMove.w = 0, 0, 0, 1
+            elseif rows and was and was.frame == t.frame - 1 and not turned(f.rot, was) then
+                p.eyeMove.x, p.eyeMove.y, p.eyeMove.z, p.eyeMove.w = was.x - f.px, was.y - f.py, was.z - f.pz, 1
+            else
+                p.eyeMove.x, p.eyeMove.y, p.eyeMove.z, p.eyeMove.w = 0, 0, 0, 0
+            end
+            p.turn.x, p.turn.y, p.turn.z, p.turn.w = sub[1], sub[2], self.firstRow, self.pastRow
+            pass:drawFullscreen()
+        end
+    end
+    pass:finish()
+end
+
+---Draws the ground of these terrains, before the scene's passes: which patch each pixel shows, and how far off
+---(material/planet_terrain_seen), then its light, each pixel shaded once every four frames (`shadeGround`), or all of
+---them where the view is another than the last frame's. `draw` puts its picture into the scene.
 ---@param core RenderCoreSystem
 ---@param shown table[] { terrain, rb, cloudTime } each
 function PlanetTerrain.see(core, shown)
@@ -1100,21 +1225,44 @@ function PlanetTerrain.see(core, shown)
     end
     pass:finish()
     frameTex:setDataBytes(Bytes.FromData(ffi.cast("const uint8_t*", frameRows), ffi.sizeof(frameRows)), PixelFormat.RGBA, DataFormat.Float)
+    if row == 1 then return end
+
+    local t = seen
+    t.frame = t.frame + 1
+    local viewProj = CameraManager:getProjectionMatrix():product(CameraManager:getViewMatrix())
+    t.rowsNow = t.rowsNow or { Vec4f(), Vec4f(), Vec4f(), Vec4f() }
+    for r = 0, 3 do viewProj:getRow(r, t.rowsNow[r + 1]) end
+    local look = CameraManager:getViewRot():getForward()
+    if isCut(t, shown, look) then
+        t.rows = nil
+        for turn = 1, 4 do shadeGround(t, shown, turn, turn > 1) end
+    else
+        shadeGround(t, shown, t.frame % 4 + 1, false)
+    end
+    t.rows, t.rowsNow = t.rowsNow, t.rows
+    t.look = t.look or Vec3f()
+    t.look.x, t.look.y, t.look.z = look.x, look.y, look.z
+    for _, one in ipairs(shown) do
+        local self = one.terrain
+        if self.drawn.n > 0 then
+            local f, was = self.drawFrame, self.keptFrom or {}
+            was.x, was.y, was.z, was.frame = f.px, f.py, f.pz, t.frame
+            was.rx, was.ry, was.rz, was.rw = f.rot.x, f.rot.y, f.rot.z, f.rot.w
+            self.keptFrom = was
+        end
+    end
 end
 
----Shades the ground seen of this terrain (`see`) and draws what stands on it, into the open pass, before anything else
----of the scene covers it or stands behind it.
-function PlanetTerrain:draw()
+---Shades the pixels `sub` of every two by two of the ground seen of this terrain, into the open pass.
+---@param pass RenderPass its pipeline set
+---@param shader Shader material/planet_terrain's
+---@param sub integer[] x and y, 0 or 1
+function PlanetTerrain:shade(pass, shader, sub)
     local f = self.drawFrame
-    if self.drawn.n == 0 or not atlas or not f then return end
-    local started = TimeStamp.Now()
-    local shader = Cache.Shader('fullscreen_ray', 'material/planet_terrain')
-    local DrawBlock = self.drawBlockType or shader:blockType('DrawBlock')
-    self.drawBlockType = DrawBlock
-    local pass = Renderer:currentPass()
-    pass:setPipeline(Pipelines.get(shader, PlanetTerrain.groundState()))
+    local DrawBlock = PlanetTerrain.shadeBlockType or shader:blockType('DrawBlock')
+    PlanetTerrain.shadeBlockType = DrawBlock
     pass:setMaterial(self.material.handle)
-    pass:setBindGroup(2, seen.group)
+    pass:setBindGroup(2, seen.shadeGroup)
     self:bindShadow(pass, 0)
     pass:setInput(2, GroundNoise.volume():view(), Samplers.LinearMipRepeat)
     pass:setInput(3, GroundNoise.cells():view(), Samplers.LinearMipRepeat)
@@ -1125,9 +1273,29 @@ function PlanetTerrain:draw()
     ffi.copy(b.mWorld, f.m, 64)
     ffi.copy(b.mWorldIT, f.it, 64)
     b.drawScale.x, b.drawScale.z, b.drawScale.w = f.r, self.firstRow, self.pastRow
+    b.drawUser[0], b.drawUser[1] = sub[1], sub[2]
+    pass:drawFullscreen()
+end
+
+---Draws the ground's picture (`see`) of this terrain and what stands on it, into the open pass, before anything else
+---of the scene covers it or stands behind it.
+function PlanetTerrain:draw()
+    local f = self.drawFrame
+    if self.drawn.n == 0 or not atlas or not f then return end
+    local started = TimeStamp.Now()
+    local shader = Cache.Shader('fullscreen_ray', 'material/planet_terrain_shown')
+    local DrawBlock = PlanetTerrain.shownBlockType or shader:blockType('DrawBlock')
+    PlanetTerrain.shownBlockType = DrawBlock
+    local pass = Renderer:currentPass()
+    pass:setPipeline(Pipelines.get(shader, PlanetTerrain.groundState()))
+    local kept = seen.kept[seen.cur]
+    pass:setInput(0, seen.tex:view(), Samplers.Point)
+    pass:setInput(1, kept.color:view(), Samplers.Point)
+    pass:setInput(2, kept.more:view(), Samplers.Point)
+    local b = pass:alloc(DrawBlock)
+    b.drawScale.z, b.drawScale.w = self.firstRow, self.pastRow
     pass:drawFullscreen()
     pass:clearInput(0)
-    for slot = 3, 6 do pass:clearInput(slot) end
     self:bindShadow(pass, 1)
     self:drawGrass(pass, f, f.it)
     pass:clearInput(1)
@@ -1256,8 +1424,16 @@ function PlanetTerrain.pipelineState()
     return pipelineState
 end
 
+local shadeState
+---The fixed-function state of the ground's own passes (`shadeGround`): over the whole target, without a depth.
+function PlanetTerrain.shadeState()
+    shadeState = shadeState or { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = false,
+        depthWrite = false, vertex = VertexLayout.Fullscreen }
+    return shadeState
+end
+
 local groundState
----The fixed-function state the ground seen is shaded with (`draw`).
+---The fixed-function state the ground's picture is drawn into the scene with (`draw`).
 function PlanetTerrain.groundState()
     groundState = groundState or { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true,
         depthWrite = true, depthFunc = Pipelines.SceneDepthFunc, vertex = VertexLayout.Fullscreen }
