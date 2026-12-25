@@ -363,7 +363,6 @@ function SurrenderSystem:refuse(surrender)
     local again = Reputation:isPlayers(Registry:alive(surrender.victor)) and self.againS or self.spareS
     self.askAt[surrender.ship] = MarketplaceSystem:now() + again
     local ship = Registry:alive(surrender.ship)
-    Log.Info("[Surrender] %s refuses: %s", tostring(ship), surrender.what)
     if ship and not isFlown(ship) then
         require("Modules.Comms.Systems.RadioSystem"):ask { kind = "refused", sender = ship,
             other = Registry:alive(surrender.victor) }
@@ -632,8 +631,9 @@ end
 function SurrenderSystem:answer(surrender, ship, victor)
     local yields = Rulesets.Combat.Surrender.yields
     local needs = surrender.what == "ship" and yields.ship or yields.goods
-    if isFlown(ship) or not self:trusted(victor, ship) or self:fearOf(ship, victor) < needs
-        or not self:giveUp(ship, victor) then
+    local fear = isFlown(ship) and 0 or self:fearOf(ship, victor)
+    if fear < needs or not self:trusted(victor, ship) or not self:giveUp(ship, victor) then
+        Log.Info("[Surrender] %s refuses its %s: a fear of %d of %d", tostring(ship), surrender.what, fear, needs)
         self:refuse(surrender)
     end
 end
