@@ -566,6 +566,7 @@ function LimitTheoryRedux:endGame()
     require('Modules.Player.Managers.PlayerFaction'):clear()
     PlayerArmament:clear()
     PlayerAim:clear()
+    FlightPointer:clear()
     Discovery.Signals:clear()
     Discovery.System:clear()
     GateEntrySystem:clear()
@@ -1849,7 +1850,10 @@ function LimitTheoryRedux:onInput(data)
         if ShipActions.LockTarget:isPressed() and not typing and self.mapMode == 0 then
             PlayerAim:targetNearestReticle(self.playerShip)
         end
-        if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then PlayerAim:clearTarget() end
+        if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then
+            PlayerAim:clearTarget()
+            FlightPointer:select(nil)
+        end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
         -- The fleet's groups (digits; Ctrl+digit makes one; a held digit opens the order wheel while
         -- flying), unless the HUD modes' wheel or photo mode has the digits.
