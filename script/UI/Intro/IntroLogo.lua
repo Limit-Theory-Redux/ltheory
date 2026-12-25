@@ -1,4 +1,4 @@
-local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
 local VectorLogo = require("UI.VectorLogo")
 
 -- The mark while it is drawn: its radius over the window's height, on a window at least so many times as
@@ -33,7 +33,7 @@ end
 
 ---The logo in the intro: when each part of it comes, and where it is. The mark is drawn round the star,
 ---its large body over the planet (`IntroCamera` holds them there); it then moves up over the name, and at
----the end the name goes to its place in the menu's sidebar. What it draws is the logo's own shapes
+---the end the name goes to its place in the main menu. What it draws is the logo's own shapes
 ---(`VectorLogo`).
 ---@class IntroLogo
 ---@overload fun(self: IntroLogo): IntroLogo class internal
@@ -83,12 +83,12 @@ function IntroLogo:promptAt(letterbox)
     return self.w / 2, logoFoot + 0.6 * (pictureFoot - logoFoot)
 end
 
----The name's place in the menu's sidebar, where its picture shows (the Main view's).
+---The name's place in the main menu, where its picture shows (`PageKit.masthead`).
 ---@return number x, number y, number scale
 function IntroLogo:nameInMenu()
-    local place, ctx = MenuStyle.SIDEBAR_LOGO, MenuStyle.context()
+    local place, ctx = PageKit.LOGO, PageKit.context()
     local s = place.w / IMAGE_WIDTH * ctx.s
-    return (MenuStyle.SIDEBAR_X + place.x) * ctx.s + IMAGE_X * s, (ctx.oy + place.y) * ctx.s + IMAGE_Y * s,
+    return place.x * ctx.s + IMAGE_X * s, (ctx.oy + place.y) * ctx.s + IMAGE_Y * s,
         IMAGE_SCALE * s
 end
 

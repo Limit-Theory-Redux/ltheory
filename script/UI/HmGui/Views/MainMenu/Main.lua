@@ -1,66 +1,103 @@
 ---@type UIView
 local MainView = UICore.View {
     name = "Main",
-    noDarken = true -- the sidebar carries its own background
+    noDarken = true -- the scene is the menu's picture
 }
+
+-- The main menu: the game's name and a list of large words over its star system, at a planet's lit edge
+-- (`CinematicDirector`), with a line about the picked one. Left alone for a while it shows the scene by
+-- itself (the Background view).
 
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
+local GameSave = require("States.GameSave")
+local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
 
-local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
-local place = MenuStyle.SIDEBAR_LOGO
-local logo = UIComponent.MenuImage { x = place.x, y = place.y, w = place.w, image = MenuStyle.logo() }
+-- Seconds without a key or the mouse until the scene shows by itself.
+local IDLE_SECONDS = 20
+local LIST_Y = 628
 
-local function distance(x1, y1, x2, y2)
-    return math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+local lastUsed = TimeStamp.Now()
+local list = { picked = 1, shown = {} }
+---@type SaveSlotInfo[]
+local saves = {}
+---@type SaveSlotInfo|nil the newest save that can be read
+local newest = nil
+
+local function goTo(view)
+    return function() UIRouter:getCurrentPage():setView(view) end
 end
 
-local lastMousePos = Vec2f(0, 0)
-local lastMoved = TimeStamp.Now()
-local minDistance = 50 -- pixel
-local timeTillBackground = 20
+---@return string
+local function newestText()
+    local parts = { newest.name }
+    if newest.info.system then parts[2] = newest.info.system end
+    parts[#parts + 1] = PageKit.ago(newest.created / 1000)
+    return table.concat(parts, " · ")
+end
+
+---@return string
+local function savesText()
+    if #saves == 0 then return "No saved games yet" end
+    local count = #saves == 1 and "1 save" or #saves .. " saves"
+    return newest and count .. ", the newest " .. PageKit.ago(newest.created / 1000) or count
+end
+
+---@type ScenicItem[]
+local items = {
+    {
+        title = "CONTINUE",
+        visible = function() return newest ~= nil end,
+        about = newestText,
+        run = function()
+            local ok, err = LimitTheoryRedux:requestLoad(newest.path)
+            if not ok then Log.Warn("Main menu: can't load %s: %s", newest.name, tostring(err)) end
+        end,
+    },
+    { title = "NEW GAME", about = "A new galaxy: pick a scenario and a seed", run = goTo("Newgame") },
+    { title = "LOAD GAME", about = savesText, run = goTo("Loadgame") },
+    { title = "SETTINGS", about = "Interface, HUD, graphics, audio and controls", run = goTo("Settings") },
+    { title = "CREDITS", about = "The people behind Limit Theory Redux", run = goTo("Credits") },
+    { title = "QUIT", about = "Back to the desktop", run = function() LimitTheoryRedux:exit() end },
+}
+
+local HINTS = { { { "↑", "↓" }, "pick" }, { "Enter", "choose" } }
 
 function MainView:onInput()
-    local mousePos = Input:mouse():position()
-
-    if distance(mousePos.x, mousePos.y, lastMousePos.x, lastMousePos.y) > minDistance then
-        lastMoved = TimeStamp.Now()
-        lastMousePos = mousePos
-    end
-
-    if lastMoved:getElapsed() >= timeTillBackground then
-        UIRouter:getCurrentPage():setView("Background")
-    end
+    if lastUsed:getElapsed() >= IDLE_SECONDS then goTo("Background")() end
 end
 
 function MainView:onUpdate(dt) end
 
 function MainView:onViewOpen(isPageOpen)
-    lastMoved = TimeStamp.Now()
+    lastUsed = TimeStamp.Now()
+    list.picked = 1
+    saves, newest = GameSave.list(), nil
+    for _, save in ipairs(saves) do
+        if not save.error then
+            newest = save
+            break
+        end
+    end
+    PageKit.opened()
 end
 
 function MainView:onViewClose(isPageClose) end
 
--- The idle screensaver view, on demand (it also opens after `timeTillBackground`
--- seconds without mouse movement).
-local function switchToBackgroundView()
-    UIRouter:getCurrentPage():setView("Background")
-end
-
-MainView:addContent(UIComponent.MenuScreen {
-    contents = {
-        UIComponent.MenuSidebar {
-            contents = {
-                function() return MenuStyle.entrance.logo and logo end,
-                UIComponent.MenuMainNav {},
-                UIComponent.MenuNav {
-                    y = 980, size = 26, itemHeight = 60,
-                    items = { { title = "Background", callback = switchToBackgroundView } }
-                },
-                UIComponent.MenuVersion(),
-            }
-        },
-    }
+MainView:addContent({
+    state = {},
+    render = function()
+        local entrance = PageKit.entrance
+        local ctx = PageKit.begin()
+        local keys = PageKit.keys()
+        if keys.mouseMoved or keys.up or keys.down or entrance.list < 1 then lastUsed = TimeStamp.Now() end
+        PageKit.leftShade(ctx, entrance.list)
+        if entrance.logo then PageKit.masthead(ctx) end
+        PageKit.build()
+        PageKit.scenicList(ctx, list, items, keys, PageKit.LOGO.x, LIST_Y, entrance.list)
+        if entrance.list >= 1 then PageKit.footLine(ctx, HINTS) end
+        Gui:endContainer()
+    end,
 })
 
 return MainView

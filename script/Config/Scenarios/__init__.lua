@@ -38,7 +38,7 @@
 --                the star system's things their signatures (SensorSignatures)
 --   picksSensorTarget  true: the scenario sets the target of the player's
 --                ship's sensor itself; else it is what the player targets
---   controls     the scenario's own keys, a group of their own in Settings > Keybinding:
+--   controls     the scenario's own keys, a group of their own in Settings > Controls:
 --                { { keys = "B", action = "New planet" }, ... }
 --   teardown(game)         undo what setup changed outside the scene (things
 --                          added with `game:addSceneEntity` are removed anyway)

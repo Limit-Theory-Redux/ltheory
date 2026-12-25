@@ -8,7 +8,7 @@ When the game starts, one shot of about twenty seconds plays in the main menu's 
 4. Where it arrives, the logo's large body lights up. The orbit is drawn from there, the small body lights up as the line reaches it, and the four arcs close in. The star shines in the middle of the mark.
 5. The mark moves up, with the view opening at the same rate, and the name comes in under it.
 6. This is the splash: the whole logo over the scene, and "press any key to continue" under it. It waits.
-7. On a press the name goes to its place in the menu's sidebar, the sidebar slides in, and the menu's camera goes on from where the intro's was. There is no cut from the first picture to the menu.
+7. On a press the name goes to its place in the main menu, the menu's list comes in, and the menu's camera goes on from where the intro's was, round the same planet to its lit edge ([the menus](menus.md)). There is no cut from the first picture to the menu.
 
 Any key or button skips the intro: the picture goes through a short black to the splash. There a press goes on to the menu, on the next frame, so that it doesn't also click something in it. **Settings > Interface > Intro** (`GameState.ui.intro`) turns the intro off; the game then opens on the splash.
 
@@ -56,7 +56,7 @@ The curves end where the logo needs them. `IntroCamera:plan` takes the mark's pl
 
 `VectorLogo` reads `res/images/LTR-logo-mark.svg` and `LTR-logo-title.svg` (`SvgPath`) and draws their shapes in a shader that measures the exact distance to the outline at each pixel (`fragment/ui/vector_shape`). It is sharp at any size and there is no texture. Curves are fitted by circular arcs, closer than a tenth of a pixel on a 4K screen. The shapes and colours are the files'; a piece may only be cut short, faded or drawn a little larger while it comes in.
 
-At the end the drawing lies on the sidebar's picture of the name (`MenuStyle.SIDEBAR_LOGO`), which takes over from it.
+At the end the drawing lies on the main menu's picture of the name (`PageKit.LOGO`), which takes over from it.
 
 ## The ship
 

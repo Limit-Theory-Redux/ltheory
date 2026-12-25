@@ -42,6 +42,7 @@
 1. [Asteroid bases](asteroid-bases.md)
 1. [HmGui](../../script/UI/HmGui/README.md)
 1. [The intro](intro.md)
+1. [The menus](menus.md)
 1. [Sensors](sensors.md)
 1. [HUD holograms](hud-holograms.md)
 1. [Light shafts through ring dust](ring-dust-shafts.md)

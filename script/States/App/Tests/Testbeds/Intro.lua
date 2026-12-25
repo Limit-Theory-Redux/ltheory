@@ -26,7 +26,7 @@ local CinematicDirector = require('Modules.Cameras.Systems.CinematicDirector')
 local RenderCoreSystem  = require('Modules.Rendering.Systems.RenderCoreSystem')
 local IntroSequence     = require('UI.Intro.IntroSequence')
 local MusicPlayer       = require('Shared.Audio.MusicPlayer')
-local MenuStyle         = require('UI.HmGui.Styles.MenuStyle')
+local PageKit           = require('UI.HmGui.Components.MainMenu.Pages.PageKit')
 local UIPageMainMenu    = require('UI.HmGui.Pages.MainMenu')
 
 ---@class IntroTestbed: LimitTheoryRedux
@@ -149,8 +149,8 @@ function IntroTest:checkMenu(what)
         "%s: the menu's camera films (%s)", what, tostring(CameraManager:getActiveCameraName()))
     self:check(fx.exposure == 1 and fx.letterbox == 0,
         "%s: the picture is as bright as the menu's, without bars", what)
-    self:check(MenuStyle.entrance.sidebar == 1 and MenuStyle.entrance.logo,
-        "%s: the sidebar is in, with its logo", what)
+    self:check(PageKit.entrance.list == 1 and PageKit.entrance.logo,
+        "%s: the list is in, with the name over it", what)
     self:check(not CameraManager:hasCamera("IntroCamera"), "%s: the intro's camera is gone", what)
 end
 

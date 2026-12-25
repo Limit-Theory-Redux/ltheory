@@ -6,7 +6,7 @@ local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local Bindings = require("States.ApplicationBindings")
 local MusicPlayer = require("Shared.Audio.MusicPlayer")
 local StartupWindow = require("Shared.Tools.StartupWindow")
-local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
 local IntroCamera = require("UI.Intro.IntroCamera")
 local IntroLogo = require("UI.Intro.IntroLogo")
 local IntroPrompt = require("UI.Intro.IntroPrompt")
@@ -17,8 +17,8 @@ local MAX_DT = 0.1
 -- How much faster or slower the clock runs at most to stay with the music, and by how much for each
 -- second that it is off.
 local CATCH_UP, CATCH_RATE = 0.25, 1.5
--- When the sidebar slides in and the mark goes, as shares of the way into the menu.
-local SIDEBAR_FROM, SIDEBAR_TO, MARK_GONE = 0.15, 0.85, 0.45
+-- When the menu's list comes in and the mark goes, as shares of the way into the menu.
+local LIST_FROM, LIST_TO, MARK_GONE = 0.15, 0.85, 0.45
 
 local min, max = math.min, math.max
 
@@ -173,7 +173,7 @@ function IntroSequence:leave()
     self.shownFrom, self.promptFrom = self:shown(), self:promptShown()
     self.promptAt = self.since
     self.phase, self.since = "leaving", 0
-    MenuStyle.entrance.sidebar, MenuStyle.entrance.logo = 0, false
+    PageKit.entrance.list, PageKit.entrance.logo = 0, false
     self:look()
     self.openMenu()
     require("UI.HmGui.Views.MainMenu.Title"):pass()
@@ -269,7 +269,7 @@ function IntroSequence:update(realDt)
             self:place()
         end
     else
-        MenuStyle.entrance.sidebar = ease(self.since / Config.render.intro.leave, SIDEBAR_FROM, SIDEBAR_TO)
+        PageKit.entrance.list = ease(self.since / Config.render.intro.leave, LIST_FROM, LIST_TO)
         self:look()
         -- Whoever opens another screen of the menu meanwhile has it at once.
         local view = require("UI.HmGui.Pages.MainMenu"):getCurrentView()
@@ -312,7 +312,7 @@ function IntroSequence:finish()
     self.phase = "off"
     self:dropShip()
     self.film:reset()
-    MenuStyle.entrance.sidebar, MenuStyle.entrance.logo = 1, true
+    PageKit.entrance.list, PageKit.entrance.logo = 1, true
     if hadCamera then
         Input:setCursorVisible(true)
     else

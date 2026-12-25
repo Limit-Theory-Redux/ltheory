@@ -11,7 +11,7 @@
 -- draw, the mods' with their switches (SettingsHudElements). Every page has
 -- Import and Export, which share the HUD as a file or text (HudImportDialog,
 -- HudExportDialog).
--- Positions are design pixels inside the Settings panel.
+-- Positions are design pixels inside the Settings panel, which scales them to its room (`SettingsHud.AREA`).
 
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
@@ -191,16 +191,16 @@ local function elementRow(i, id)
     }
 end
 
----Import and Export, beside Reset at the bottom of every page.
+---Import and Export, at the bottom of every page.
 local function shareButtons()
     return {
         UIComponent.MenuButton {
-            x = 360, y = 950, w = 190, h = 42, size = 23, title = "Import",
+            x = COLUMNS.element, y = 950, w = 190, h = 42, size = 23, title = "Import",
             toolTip = "Takes a HUD someone shared, or one you exported: all of it, or some of its modes and rules.",
             callback = HudImportDialog.open,
         },
         UIComponent.MenuButton {
-            x = 566, y = 950, w = 190, h = 42, size = 23, title = "Export",
+            x = COLUMNS.element + 206, y = 950, w = 190, h = 42, size = 23, title = "Export",
             toolTip = "Shares this HUD, or some of its modes, as a file or as text:\n"
                 .. "where each element sits, its size, and when it shows.",
             callback = HudExportDialog.open,
@@ -257,7 +257,7 @@ end
 
 local MODE_ROW = { y = 330, dropdownW = 440, edit = 555, editW = 104, add = 671, addW = 190, switcher = 893 }
 
-local function modesPage(resetButton)
+local function modesPage()
     local rows = topRows()
     rows[#rows + 1] = UIComponent.MenuLabel {
         x = COLUMNS.element, y = 286, h = 30, size = 20, font = "regular", color = C.dim,
@@ -305,7 +305,6 @@ local function modesPage(resetButton)
     }
     rows[#rows + 1] = ruleLine(440)
     for i, id in ipairs(HudProfile.ELEMENTS) do rows[#rows + 1] = elementRow(i, id) end
-    rows[#rows + 1] = resetButton
     rows[#rows + 1] = shareButtons()
     rows[#rows + 1] = editHudButton()
     rows[#rows + 1] = UIComponent.MenuModeDropdown { -- last: its list opens over the table
@@ -376,7 +375,7 @@ end
 
 local HOLDS = { "situation", "auto" } -- as `HudProfile.pickHolds`
 
-local function switchingPage(resetButton)
+local function switchingPage()
     local rows = topRows()
     local function off() return not HudProfile.auto() end
     rows[#rows + 1] = UIComponent.MenuLabel { x = COLUMNS.element, y = 308, h = 40, text = "Switch modes by itself" }
@@ -482,35 +481,30 @@ local function switchingPage(resetButton)
         x = COLUMNS.element, y = 900, h = 30, size = 19, font = "regular", color = C.dim,
         text = "Hold X in flight: Auto is the wheel's first slot and gives the mode back to the rules."
     }
-    rows[#rows + 1] = resetButton
     rows[#rows + 1] = shareButtons()
     return rows
 end
 
 -- PAGE 3: ELEMENTS
 
-local function elementsPage(resetButton)
+local function elementsPage()
     local rows = topRows()
     rows[#rows + 1] = SettingsHudElements.rows(header, ruleLine)
-    rows[#rows + 1] = resetButton
     rows[#rows + 1] = shareButtons()
     rows[#rows + 1] = editHudButton()
     return rows
 end
 
----The tab's widgets, as Settings shows a tab: one widget that shows the page
----picked. `resetButton` puts the tab back to its defaults.
----@param resetButton table a widget
----@return table[]
-function SettingsHud.tab(resetButton)
-    local pages = {
-        flatten(modesPage(resetButton)), flatten(switchingPage(resetButton)), flatten(elementsPage(resetButton)),
-    }
-    return {
-        Common.widget(function(self, ctx)
-            Common.renderChildren(pages[page] or pages[1], ctx)
-        end)
-    }
+--- The room the pages take, design pixels: from `x`, `y`, `w` by `h`.
+SettingsHud.AREA = { x = COLUMNS.element, y = 40, w = COLUMNS.right - COLUMNS.element, h = 960 }
+
+---The tab's widget: it shows the page picked.
+---@return table widget
+function SettingsHud.tab()
+    local pages = { flatten(modesPage()), flatten(switchingPage()), flatten(elementsPage()) }
+    return Common.widget(function(_, ctx)
+        Common.renderChildren(pages[page] or pages[1], ctx)
+    end)
 end
 
 return SettingsHud

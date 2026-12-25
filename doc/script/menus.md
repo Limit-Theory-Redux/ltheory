@@ -1,0 +1,52 @@
+# The menus
+
+The menu's screens are full pages over the scene, in the look of the docked station's (`Docked/Style`). They fit any window: a page is laid out on 1920 x 1080 design pixels, scaled to the window and centred in it (`PageKit.context`).
+
+| Screen | File |
+|---|---|
+| Main menu | `Views/MainMenu/Main.lua` |
+| New Game, and its galaxy step | `Views/MainMenu/Newgame.lua`, `NewgameGalaxy.lua` |
+| Load Game, and in a game Save and Load | `Views/MainMenu/Loadgame.lua`, `Views/Gameplay/Saves.lua` |
+| Settings | `Views/MainMenu/Settings.lua`, its rows in `SettingsRows.lua` |
+| Credits | `Views/MainMenu/Credits.lua` |
+| Pause menu | `Views/Gameplay/Paused.lua` |
+
+(Under `script/UI/HmGui`.)
+
+## Two kinds of screen
+
+**Scenic:** the main menu and the pause menu. A list of words on the window's left over the scene, with a line about the picked one under it. There is no panel, only a shade behind the list. The list stays at the left edge in a wide window.
+
+**Page:** everything else. A header with the title and the page's own tabs, one panel, a column beside it that says what the picked thing is, a footer with the page's buttons, and the keys at the lower edge.
+
+## The parts
+
+All in `Components/MainMenu/Pages`.
+
+- `PageKit.page` is a whole page: give it functions that add the header's tabs, the body, the side column and the footer. It draws the rest and hands each of them the keys pressed this frame.
+- `PageKit.scenicList` is the scenic screens' list.
+- `MenuRows` is a page's settings as rows: a toggle, a choice, a slider, checks, a button or a control of its own. The arrow keys pick and change them, and the page shows the picked one's help.
+- `SavesPage` is the table of saved games. The main menu's Load Game and the game's Save and Load are the same page.
+
+Questions and dialogs over a page are the older widgets (`UIComponent.Menu*`, `Styles/MenuStyle`), in the same colours. While one is open, or a choice's list is, the page takes no keys and no clicks (`args.blocked`, `PageKit.coverPage`).
+
+## Keys
+
+Enter is always the page's main action (Start, Load, Save) and never a row's. Escape goes back, or closes what is open. Up and down pick, left and right change, Space switches a toggle or opens a choice's list, Q and E go through a page's tabs.
+
+## A new setting
+
+1. Give it a default and a group in `Shared/UserSettings.lua`.
+2. Add its row to `SettingsRows.lua`, with one sentence of help.
+
+It is then shown, searched, saved, undone and reset like the others.
+
+## Behind the main menu
+
+`PlanetEdgeShot` films a planet of the menu's star system from its night side: dark on the left, where the list is, with the sunlit edge down the middle. It drifts a little and stays. Its measures are `Config.render.cinematic.edge`. After the [intro](intro.md) it is the intro's own planet and the camera moves there without a cut; otherwise the director picks one with air and without rings.
+
+After a while without input the menu fades and the camera films the rest of the system, shot after shot (`Views/MainMenu/Background`, `CinematicDirector:setRoaming`).
+
+## Testing
+
+`UI/MenuPagesTest` opens every page at several window shapes and saves a picture of each. It changes every setting through its row and checks that it is saved, read back, undone and reset, and it presses the keys above.
