@@ -357,7 +357,13 @@ function steps.hear(self)
     for _, mission in ipairs(MissionManager:active()) do MissionManager:finish(mission, "dropped") end
     Knowledge:learn("entity", signal.id, DiscoveryDefs.Level.Detected, "scan", "signal",
         { fuzz = { x = 0, y = 0, z = 0, r = 1 } })
-    self:check(MissionManager:find(signal) ~= nil, "answering it is offered like any other call")
+    self.signal = signal
+    self:go("offered")
+end
+
+function steps.offered(self)
+    if not MissionManager:find(self.signal) then return self:late("answering it is offered") end
+    self:check(true, "answering it is offered like any other call")
     self:trader(nil, 4e6)
     self:go("open")
 end
@@ -390,6 +396,8 @@ function steps.loaded(self)
     local signal = Registry:alive(lure.signal)
     self:check(signal ~= nil and signal:get(Discovery.Components.Signal).lure, "its signal is still a false one")
     self.mission = signal and MissionManager:find(signal)
+    self:check(self.mission ~= nil and MissionManager:dataOf(self.mission):isActive(),
+        "from far off it can't be told")
     self.wing = { Registry:alive(lure.bait) }
     for _, other in ipairs(lure.wing) do self.wing[#self.wing + 1] = Registry:alive(other.ship) end
     self.unsubscribe = DamageEvents:subscribe(function(victim, attacker)

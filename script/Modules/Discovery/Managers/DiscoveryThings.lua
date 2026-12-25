@@ -21,6 +21,7 @@ local DiscoveryThings = {}
 ---@field radius number Its own size (game units)
 ---@field size number Its ranges' scale (1 for a typical one of its kind)
 ---@field strength number|nil A signal's
+---@field nearOnly boolean|nil Surveyed only from as near as its own size asks (a false call: `LureSystem`)
 
 local function M(path) return require(path) end
 
@@ -180,7 +181,7 @@ function DiscoveryThings.list()
     for entity, signal in Registry:view(M("Modules.Discovery.Components").Signal) do
         out[#out + 1] = {
             space = "entity", key = entity.id, what = "signal", entity = entity, radius = math.max(signal.radius, 1e-3),
-            size = 0.6 + 0.8 * signal.strength, strength = signal.strength,
+            size = 0.6 + 0.8 * signal.strength, strength = signal.strength, nearOnly = signal.lure,
         }
     end
     return out

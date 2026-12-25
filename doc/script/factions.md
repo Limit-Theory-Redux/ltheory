@@ -153,7 +153,7 @@ The player's own ships don't open rescues, so nobody spends the player's money f
 Not every call for help is true. Marauders set a trap where space is dangerous (`LureSystem`): one of their ships
 flies to a danger spot as bait, up to `maxWing` others wait `wingM` away, and the bait calls for help over the
 radio as a ship that isn't there. Its distress signal is offered to the player like any other
-([Discovery](discovery.md)). Once the player's ship is within `springM`, or fires at it, the signal is gone, its
+([Discovery](discovery.md)), but can be surveyed from within `springM` only. Once the player's ship is that near, or fires at it, the signal is gone, its
 mission goes cold, and they all attack, until the player got away or `sprungS` are over.
 
 They are the marauders' own captains with orders anyone can give (`AgentCommands`: hold there and hold fire,

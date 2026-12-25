@@ -316,10 +316,10 @@ end
 ---@param now number
 function LureSystem:startCalling(lure, bait, now)
     enter(lure, "call", now)
-    -- The signal is as small as the trap: whoever surveys it is in it.
+    -- The signal is surveyed from within the trap only, counted from its edge: whoever does is in it.
     local SURVEY = require("Shared.Definitions.DiscoveryDefs").Things.signal.survey
     lure.signal = Signals():make("Distress call: " .. lure.name, {
-        kind = "distress", lure = true, x = lure.x, y = lure.y, z = lure.z, radius = units(self.springM) / SURVEY,
+        kind = "distress", lure = true, x = lure.x, y = lure.y, z = lure.z, radius = units(self.springM) / (SURVEY + 1),
         strength = 1, endsAt = now + self.callS, sourceId = bait.id,
         holds = { log = "No ship of this name was ever here." },
     }).id
