@@ -155,15 +155,4 @@ function RockKnowledge:learn(knower, key, reading)
     return not old or reading.level > old.level
 end
 
----Forgets a rock (it is gone).
----@param knower RockKnower
----@param key string
-function RockKnowledge:forget(knower, key)
-    local records = self:all(knower)
-    if records[key] then
-        records[key] = nil
-        self.version = self.version + 1
-    end
-end
-
 return RockKnowledge()

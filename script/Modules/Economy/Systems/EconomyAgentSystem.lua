@@ -10,7 +10,6 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
 local Prospecting = require("Modules.Economy.Managers.Prospecting")
-local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local Presence = require("Modules.Presence")
 local JobBoardSystem = require("Modules.Economy.Systems.JobBoardSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -1026,105 +1025,6 @@ function EconomyAgentSystem:sell(ship, agent)
     self:endJob(agent)
 end
 
----@param ship Entity
----@param agent EconomyAgentComponent
----@param now number
-function EconomyAgentSystem:flyToMine(ship, agent, now)
-    local rock = Registry:alive(agent.job.source)
-    if not rock then return self:endJob(agent) end
-    local status = agent.order and Nav.status(agent.order)
-    if status == Enums.NavOrderStatus.Done then
-        self:dropOrder(agent)
-        local room = InventoryManager:getRoomFor(ship:get(Economy.Inventory), agent.job.itemId)
-        if not MiningSystem:begin(ship, rock, math.min(agent.job.quantity, room), self.maxMiningS, now) then
-            return self:endJob(agent)
-        end
-        -- A rock it has only heard of it reads first.
-        local knower = Prospecting.knowerOf(ship)
-        if knower ~= RockKnowledge.Player or require("Modules.Discovery.Managers.Knowledge"):enabled() then
-            if RockKnowledge:levelOf(knower, RockKnowledge.keyOf(rock)) < RockKnowledge.Level.Scanned then
-                MiningSystem:scanFirst(ship, knower, agent.job.itemId)
-            end
-        end
-        enter(agent, State.Mining, "mining " .. itemName(agent.job.itemId))
-        -- An industry ship takes the ore from feeding miners while it mines.
-        if agent.job.refine then OnboardRefining.openFeed(ship, agent.job.itemId, self:feedPriceOf(agent.job)) end
-    elseif not status or status == Enums.NavOrderStatus.Failed or status == Enums.NavOrderStatus.Cancelled then
-        self:endJob(agent)
-    end
-end
-
----Flies to the place it looks for ore from, and there sends a prospect pulse, as the player does; the
----captain thinks again once it has listened to it, with what it told.
----@param ship Entity
----@param agent EconomyAgentComponent
----@param now number
-function EconomyAgentSystem:flyToSearch(ship, agent, now)
-    local status = agent.order and Nav.status(agent.order)
-    if status == Enums.NavOrderStatus.Done then
-        self:dropOrder(agent)
-        local knower = Prospecting.knowerOf(ship)
-        Prospecting.markSearched(knower, agent.job.placeId)
-        local finds = Prospecting.pulse(EntityPosition.Get(ship), knower)
-        Log.Debug("[EconomyAgent] %s hears %d rocks with ore", tostring(ship), #finds)
-        agent.waitUntil = now + Config.game.mining.prospect.sweepS
-        enter(agent, State.Searching, "listening for ore")
-    elseif not status or status == Enums.NavOrderStatus.Failed or status == Enums.NavOrderStatus.Cancelled then
-        self:endJob(agent)
-    end
-end
-
----Waits for the mining run to end, then sells what it took.
----@param ship Entity
----@param agent EconomyAgentComponent
----@param now number
-function EconomyAgentSystem:mine(ship, agent, now)
-    local run = MiningSystem:runOf(ship)
-    if run and not run:isDone() then return end
-    local taken = MiningSystem:finish(ship)
-    local job = agent.job
-    -- Its scan read another ore: it thinks again, with that known.
-    if run and run.otherOre then return self:endJob(agent) end
-    local rock = Registry:alive(job.source)
-    if rock then Prospecting.look(Prospecting.knowerOf(ship), rock) end
-    if taken <= 0 then
-        agent.badRocks = agent.badRocks or {}
-        agent.badRocks[job.source] = now + self.badRockS
-    end
-    dropClaims(job, "rock:")
-    dropClaims(job, "miners:")
-    -- An industry ship refines all the ore it holds (its own and what it was fed) as it flies to its
-    -- buyer, and sells the material.
-    if job.refine then
-        local batch = OnboardRefining.start(ship, job.itemId, now)
-        if not batch then return self:endJob(agent) end
-        Log.Debug("[EconomyAgent] %s refines %d %s into %d %s, done in %.0f s", tostring(ship), batch.oreCount,
-            itemName(batch.ore), batch.outCount, itemName(batch.output), batch.doneAt - now)
-        job.itemId, job.quantity = batch.output, batch.outCount
-        job.stage = "sell"
-        return self:startStage(ship, agent, now)
-    end
-    local held = InventoryManager:count(ship:get(Economy.Inventory), job.itemId)
-    if held <= 0 then return self:endJob(agent) end
-    job.quantity = held
-    job.stage = "sell"
-    self:startStage(ship, agent, now)
-end
-
----What an industry ship pays feeding miners for a unit of its run's ore: `feedShare` of the ore's worth
----refined, at the price its material sells for on the run, and at least the best station bid for the ore.
----@param job EconomyJob
----@return number
-function EconomyAgentSystem:feedPriceOf(job)
-    local recipe = job.refine
-    if not recipe then return 0 end
-    local floorPrice = 0
-    for _, bid in ipairs(JobBoardSystem:getBids(job.itemId)) do
-        if not bid.feed then floorPrice = math.max(floorPrice, bid.price) end
-    end
-    return math.max(floorPrice, math.floor(self.feedShare * job.sellPrice * recipe.ratio))
-end
-
 ---Flies a feeding miner to the industry ship it sells its ore to, and hands it over there. The job ends
 ---with no sale when the ship is gone or takes that ore no more (its run ended): the miner keeps its
 ---ore, and its next job sells it.
@@ -1201,5 +1101,9 @@ function EconomyAgentSystem:salvage(ship, agent, now, dt)
     job.stage = "sell"
     self:startStage(ship, agent, now)
 end
+
+-- Looking for ore and mining it.
+require("Modules.Economy.Systems.EconomyAgentMining")(EconomyAgentSystem,
+    { enter = enter, itemName = itemName, dropClaims = dropClaims })
 
 return EconomyAgentSystem()

@@ -221,7 +221,8 @@ end
 ---@field pos Position
 
 ---The places over the system's ore fields to look for ore from: four over each, so that pulses from all of
----them reach nearly the whole field. Where the fields are, and of what ore, is on every map.
+---them reach nearly the whole field. Captains know where the fields are and of what ore, the player's too:
+---they live here. The player's own map shows a field once they have found it.
 ---@return SearchPlace[]
 function Prospecting.searchPlaces()
     local places = {}
@@ -291,7 +292,8 @@ function Prospecting.pulse(from, knower)
     return finds
 end
 
----The rock with ore nearest a ship within a cone round its nose and a distance from hull to surface.
+---The rock with ore nearest a ship that its nose points at, within a distance from hull to surface: into the
+---rock's radius, or, for a rock that looks small from there, within a cone round it.
 ---@param ship Entity
 ---@param reach number Game units
 ---@param coneCos number The cone's half angle's cosine
@@ -308,8 +310,10 @@ function Prospecting.rockAhead(ship, reach, coneCos, only)
             local c = rockRb:getPos()
             local dx, dy, dz = c.x - p.x, c.y - p.y, c.z - p.z
             local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            local gap = d - rockRb:getBoundingRadius() - hull
-            if gap <= reach and d > 0 and (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d >= coneCos
+            local radius = rockRb:getBoundingRadius()
+            local gap, along = d - radius - hull, dx * fwd.x + dy * fwd.y + dz * fwd.z
+            if gap <= reach and d > 0 and along > 0
+                and (along >= coneCos * d or d * d - along * along <= radius * radius)
                 and (not bestGap or gap < bestGap) then
                 best, bestGap = rock, gap
             end
