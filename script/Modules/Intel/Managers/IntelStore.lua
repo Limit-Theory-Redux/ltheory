@@ -31,7 +31,6 @@ end)
 ---@field fee number What decrypting it costs
 ---@field locked boolean Encrypted: only whose ship it was can be told
 ---@field story string|nil The last entry of a log from the history: it does not grow old
----@field sold table<string, boolean> The factions it was sold to, by name
 
 local function now()
     return require("Modules.Economy.Systems.MarketplaceSystem"):now()
@@ -41,6 +40,9 @@ end
 function IntelStore:clear()
     ---@type IntelPiece[] The latest learned last
     self.pieces = {}
+    ---@type table<string, table<string, boolean>> By a piece's key, the factions it was sold to, by name: kept
+    ---when the piece goes, so the same loss learned again does not sell to them again
+    self.sold = {}
     self.lastId = 0
 end
 
@@ -64,7 +66,31 @@ end
 ---@param piece IntelPiece
 ---@return boolean
 function IntelStore:isSold(piece)
-    return next(piece.sold) ~= nil
+    return self.sold[piece.key] ~= nil
+end
+
+---@param piece IntelPiece
+---@param faction string Its name
+---@return boolean
+function IntelStore:isSoldTo(piece, faction)
+    local sold = self.sold[piece.key]
+    return sold ~= nil and sold[faction] == true
+end
+
+---How many factions a piece was sold to.
+---@param piece IntelPiece
+---@return integer
+function IntelStore:timesSold(piece)
+    local count = 0
+    for _ in pairs(self.sold[piece.key] or {}) do count = count + 1 end
+    return count
+end
+
+---@param piece IntelPiece
+---@param faction string Its name
+function IntelStore:markSold(piece, faction)
+    self.sold[piece.key] = self.sold[piece.key] or {}
+    self.sold[piece.key][faction] = true
 end
 
 ---Keeps a piece. One about the same thing takes its place when it is the better source (a black box after
@@ -75,11 +101,10 @@ function IntelStore:add(piece)
     local known = self:find(piece.key)
     if known then
         if IntelDefs.Rarity[piece.how] <= IntelDefs.Rarity[known.how] then return nil end
-        piece.sold = known.sold
         self:remove(known)
     end
     self.lastId = self.lastId + 1
-    piece.id, piece.sold, piece.locked = self.lastId, piece.sold or {}, piece.locked == true
+    piece.id, piece.locked = self.lastId, piece.locked == true
     self.pieces[#self.pieces + 1] = piece
     self:trim()
     Log.Info("[Intel] %s of %s learned (%s%s)", piece.what, piece.name, piece.how, piece.locked and ", encrypted" or "")
@@ -91,6 +116,8 @@ function IntelStore:remove(piece)
     for i, other in ipairs(self.pieces) do
         if other == piece then
             table.remove(self.pieces, i)
+            -- Ships seen at a time are not learned again.
+            if piece.who then self.sold[piece.key] = nil end
             return
         end
     end
@@ -101,20 +128,20 @@ function IntelStore:update()
     for i = #self.pieces, 1, -1 do
         local piece = self.pieces[i]
         if (piece.how == "sighting" or self:isSold(piece)) and self:freshness(piece) < IntelDefs.Forgotten then
-            table.remove(self.pieces, i)
+            self:remove(piece)
         end
     end
 end
 
 ---Past the most kept, those sold go first, then those that have lost the most, the oldest of equals first.
----A sold log of the history's stays: it does not grow old, so found again it would sell again.
+---Ships sold and still in sight stay (`Sighting.renewS`): seen again they would be a new piece.
 function IntelStore:trim()
     while #self.pieces > IntelDefs.Kept do
         local worst, worstScore
         for _, piece in ipairs(self.pieces) do
-            local sold = self:isSold(piece)
+            local sold, sight = self:isSold(piece), IntelDefs.Sighting.renewS
             local score = piece.worth * self:freshness(piece) - (sold and 1e9 or 0)
-            if not (sold and piece.story) and (not worstScore or score < worstScore) then
+            if not (sold and piece.who and now() - piece.at < sight) and (not worstScore or score < worstScore) then
                 worst, worstScore = piece, score
             end
         end
@@ -127,17 +154,16 @@ end
 
 ---@return table
 function IntelStore:data()
-    return { lastId = self.lastId, pieces = self.pieces }
+    return { lastId = self.lastId, pieces = self.pieces, sold = self.sold }
 end
 
 ---@param data table (`IntelStore:data`)
 function IntelStore:load(data)
     self:clear()
-    self.lastId = data.lastId or 0
+    self.lastId, self.sold = data.lastId or 0, data.sold or {}
     for _, piece in ipairs(data.pieces or {}) do
         -- One about something this build does not know could be neither priced nor shown.
         if IntelDefs.HalfLifeS[piece.what] and IntelDefs.Rarity[piece.how] then
-            piece.sold = piece.sold or {}
             self.pieces[#self.pieces + 1] = piece
         end
     end

@@ -1,4 +1,6 @@
 local MissionDefs = require("Shared.Definitions.MissionDefs")
+local Query = require("Shared.Query.Query")
+local QueryKinds = require("Shared.Query.QueryKinds")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local Economy = require("Modules.Economy.Components")
 local Salvage = require("Modules.Salvage.Components")
@@ -57,6 +59,16 @@ MissionDefs.register({
         { kind = "Destroy", role = "raider", hidden = true },
     },
 })
+
+---Whether a wreck's lead would have a step now: a buyer for its cargo, or its killer to hunt.
+---@param wreck Entity
+---@return boolean
+function WreckMissions.leads(wreck)
+    local ctx = Query.context({ seed = wreck.id, player = require("Modules.Player.Managers.PlayerManager"):getShip() })
+    ctx.roles.wreck, ctx.kinds.wreck = wreck, QueryKinds.get("wreck")
+    return Query.bind(MissionDefs.get(WreckMissions.KIND).roles, ctx)
+        and (ctx.roles.buyer ~= nil or ctx.roles.raider ~= nil)
+end
 
 ---Offers a wreck's lead.
 ---@param wreck Entity

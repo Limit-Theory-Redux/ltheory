@@ -330,6 +330,10 @@ function IntelTradeTest:on_offers()
     WorldEvents:report("Examined", { by = ship(), entity = self.warship })
     WorldEvents:report("Salvaged", { by = ship(), entity = self.warship, item = self.item, units = 1 })
     self:check(#Store.pieces == held and Broker.offerFor(self.box, station).price == 0, "found again, it is still sold")
+    Store:remove(self.box)
+    WorldEvents:report("Salvaged", { by = ship(), entity = self.warship, item = self.item, units = 1 })
+    self.box = Store:find(self.box.key)
+    self:check(self.box ~= nil and Broker.offerFor(self.box, station).price == 0, "forgotten and learned again, too")
     self:sellHistory()
 
     local fresh = Broker.offerFor(self.fleet, station).price

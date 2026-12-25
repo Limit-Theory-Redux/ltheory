@@ -107,14 +107,17 @@ end
 
 -- Sightings --------------------------------------------------------------------------------------------
 
----A station found whose faction is the player's enemy.
+---A station found that is the player's enemy: its faction is hostile to theirs, or it turns them away.
 ---@param station Entity
 ---@param ship Entity The player's
 ---@return IntelPiece|nil learned
 function IntelSources.fromStation(station, ship)
     local faction = FactionManager:factionOf(station)
     local name = DiscoveryThings.ownName(station)
-    if not (faction and name and FactionManager:isHostile(FactionManager:factionOf(ship), faction)) then return nil end
+    if not faction or not name then return nil end
+    if not FactionManager:isHostile(FactionManager:factionOf(ship), faction) and not Reputation:refusal(station) then
+        return nil
+    end
     return IntelStore:add({
         key = "station " .. name, what = "station", how = "sighting", name = name, faction = factionName(faction),
         system = Atlas.here, place = placeOf(QueryKinds.positionOf(station), station), at = now(),

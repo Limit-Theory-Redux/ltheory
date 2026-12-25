@@ -3,6 +3,7 @@ local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local MissionManager = require("Modules.Missions.Managers.MissionManager")
 local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
 local WreckMissions = require("Modules.Missions.Sources.WreckMissions")
@@ -88,10 +89,10 @@ end
 function IntelBroker.offerFor(piece, station)
     local buyer, name = IntelBroker.at(station)
     if not buyer then return nil end
-    if piece.sold[name] then return { price = 0, why = "Sold to them", canPay = true } end
+    if IntelStore:isSoldTo(piece, name) then return { price = 0, why = "Sold to them", canPay = true } end
     local care, why = IntelBroker.careOf(piece, buyer)
     local rarity = IntelDefs.Rarity[piece.story and "history" or piece.how]
-    for _ in pairs(piece.sold) do rarity = rarity * IntelDefs.SoldFactor end
+        * IntelDefs.SoldFactor ^ IntelStore:timesSold(piece)
     if piece.locked and piece.faction ~= name then rarity = rarity * IntelDefs.LockedFactor end
     local price = math.floor(piece.worth * care * rarity * IntelStore:freshness(piece))
     return { price = price, why = why, canPay = AccountManager:balanceOf(station) >= price }
@@ -120,11 +121,31 @@ function IntelBroker.leadOf(piece)
     return mission and MissionManager:dataOf(mission).kind == WreckMissions.KIND and mission or nil
 end
 
----Whether a piece can be followed: a loss whose log is open, not sold, its wreck still here.
+-- Whether a wreck leads anywhere, by its id, asked again after a while: it looks through the system's
+-- stations and ships.
+local LEADS_S = 10
+---@type table<integer, { at: number, leads: boolean }>
+local leadsKnown = {}
+
+---@param wreck Entity
+---@return boolean
+local function leads(wreck)
+    local now, known = MarketplaceSystem:now(), leadsKnown[wreck.id]
+    if not known or math.abs(now - known.at) >= LEADS_S then
+        known = { at = now, leads = WreckMissions.leads(wreck) }
+        leadsKnown[wreck.id] = known
+    end
+    return known.leads
+end
+
+---Whether a piece can be followed: a loss whose log is open, not sold, its wreck still here with a lead
+---running or one to give.
 ---@param piece IntelPiece
 ---@return boolean
 function IntelBroker.canFollow(piece)
-    return not piece.locked and not IntelStore:isSold(piece) and IntelBroker.wreckOf(piece) ~= nil
+    if piece.locked or IntelStore:isSold(piece) then return false end
+    local wreck = IntelBroker.wreckOf(piece)
+    return wreck ~= nil and (IntelBroker.leadOf(piece) ~= nil or leads(wreck))
 end
 
 ---Follows a piece: the lead its wreck gives, offered (again, if it was let go) and tracked.
@@ -151,7 +172,7 @@ function IntelBroker.sell(piece, station)
     local paid = AccountManager:payUpTo(station, PlayerManager:getPlayer(), offer.price, IntelBroker.CATEGORY)
     if paid <= 0 then return 0 end
     local lead = IntelBroker.leadOf(piece)
-    piece.sold[name] = true
+    IntelStore:markSold(piece, name)
     if lead then MissionSystem:drop(lead, "closed") end
     return paid
 end
