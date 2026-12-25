@@ -12,7 +12,8 @@
 --   is still the player's, with the look it was built with;
 -- - the player fires on the ship that gave up: the truce is over, and that ship trusts them no
 --   more, though others do.
--- Logs each failed check and ends with a failure exit code.
+-- Logs each failed check and ends with a failure exit code. With LTHEORY_SURRENDER_SHOTS (a folder) it saves
+-- a picture of each thing the player can say.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Factions/SurrenderTest
 local Scenarios = require('Config.Scenarios')
@@ -50,6 +51,10 @@ local SurrenderTest = Subclass("SurrenderTest", Game)
 local STEP_S, CARGO, HULL = 150, 20, 1e7
 local SLOT = "test-surrender"
 
+local SHOTS = os.getenv('LTHEORY_SURRENDER_SHOTS')
+-- Frames the camera and the HUD get before a picture is taken.
+local POSE_FRAMES = 60
+
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
 scenario.historyYears = 100
@@ -66,6 +71,29 @@ function SurrenderTest:check(ok, what, ...)
         Log.Warn("SurrenderTest: FAILED: " .. what, ...)
     end
     return ok
+end
+
+---Takes a picture of what is on screen, once by its name; the step waits for it.
+---@param name string
+---@return boolean taken True without a folder for them too
+function SurrenderTest:picture(name)
+    self.pictured = self.pictured or {}
+    if not SHOTS or self.pictured[name] then return true end
+    if self.posing ~= name then self.posing, self.poseFrames = name, POSE_FRAMES end
+    return false
+end
+
+function SurrenderTest:captureTick()
+    if not self.posing then return end
+    self.poseFrames = self.poseFrames - 1
+    if self.poseFrames > 0 then return end
+    self:captureSave(string.format("%s/%s.png", SHOTS, self.posing))
+    self.pictured[self.posing], self.posing = true, nil
+end
+
+function SurrenderTest:onInit()
+    if SHOTS then self.captureMode = true end
+    Game.onInit(self)
 end
 
 function SurrenderTest:finish()
@@ -157,9 +185,13 @@ end
 ---The player hits a ship, picks it as their target and demands what it has. True once they have.
 function SurrenderTest:demand(ship, share, manner)
     if self.demanded == ship then return true end
-    if not self:beat(ship, share, self.playerShip, manner) then return false end
+    if self.beatenShip ~= ship then
+        if not self:beat(ship, share, self.playerShip, manner) then return false end
+        self.beatenShip = ship
+        PlayerAim:pick(ship)
+    end
+    if not self:picture("demand-" .. self.step) then return false end
     self.offences = {}
-    PlayerAim:pick(ship)
     local call = offer()
     self:check(call ~= nil and call.id == "demand" and PlayerCalls:press(), "the player can demand: %s",
         PlayerCalls:status("J"))
@@ -230,9 +262,13 @@ function steps.prize(self)
         return self:finish()
     end
     local battery = DormantShips:batteryOf(self.ship)
-    self:check(battery ~= nil and battery.team == FactionManager.TRUCE_TEAM, "its guns are silent")
-    self:check(offer() == nil or offer().id ~= "takeOver", "from 2 km away it can't be taken over")
-    self:move(self.playerShip, off(EntityPosition.Get(self.ship), 0, 300))
+    if not self.near then
+        self.near = true
+        self:check(battery ~= nil and battery.team == FactionManager.TRUCE_TEAM, "its guns are silent")
+        self:check(offer() == nil or offer().id ~= "takeOver", "from 2 km away it can't be taken over")
+        self:move(self.playerShip, off(EntityPosition.Get(self.ship), 0, 300))
+    end
+    if not self:picture("take-over") then return end
     local call = offer()
     self:check(call ~= nil and call.id == "takeOver" and PlayerCalls:press(), "from 300 m it can")
     self:check(PlayerFleet:owns(self.ship) and PlayerFleet:commandOf(self.ship) == "follow",
@@ -240,6 +276,11 @@ function steps.prize(self)
     self:check(battery ~= nil and battery.team == FactionManager.PLAYER_FLEET_TEAM, "its guns are the player's")
     self:check(self:offended("piracy") == nil, "taking a marauder's ship is no crime")
     self.prize = self.ship
+    self:go("captured")
+end
+
+function steps.captured(self)
+    if not self:picture("captured") then return end
     self.ship = self:spawn("Hauler", self.entry.leader, 3e6)
     self:go("piracy")
 end
@@ -299,7 +340,10 @@ function steps.ignored(self)
         self:check(FactionManager:inTruce(self.playerShip.id), "and holds its fire until the answer")
         return
     end
-    if SurrenderSystem.byShip[self.playerShip.id] then return self:late("the demand lapses") end
+    if SurrenderSystem.byShip[self.playerShip.id] then
+        self:picture("give-in")
+        return self:late("the demand lapses")
+    end
     self:check(cargoOf(self.playerShip) == CARGO and not FactionManager:inTruce(self.playerShip.id),
         "ignored, it is a refusal")
     SurrenderSystem.askAt, SurrenderSystem.lookAt = {}, {}
