@@ -100,7 +100,9 @@ function PlayerLegendTest:playScript()
     local deed = self:deeds()[1]
     if not self:check(deed ~= nil, "%d ships in a fight of three ticks make one", least) then return end
     local model = self:model()
-    Log.Info("PlayerLegendTest: %s", LegendLore.story(deed.id))
+    local story = LegendLore.story(deed.id)
+    self:check(story:find(string.format("destroys %d ships", least), 1, true) ~= nil,
+        "its story counts the ships of the whole fight (%s)", story)
     self:check(deed.name:find("Lone Captain", 1, true) ~= nil, "it is named after the player (%s)", deed.name)
     self:check(deed.system == home and deed.sides[1] == entry.history, "in this system, over that faction")
     local event = model.events[deed.event]

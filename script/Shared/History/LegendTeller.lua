@@ -28,14 +28,17 @@ local function capitalise(text)
     return (text:gsub("^%l", string.upper):gsub("([%.!?] )(%l)", function(stop, c) return stop .. c:upper() end))
 end
 
----The battle's own event, or for one that settled nothing what the history knows of it.
+---The battle's own event, or for one that settled nothing what the history knows of it. A live battle's counts
+---the ships of the whole fight: the chronicle has one for each tick of it.
 ---@param model CivModel
 ---@param legend CivLegend
 ---@return CivEvent
 local function eventOf(model, legend)
-    if legend.event then return model.events[legend.event] end
-    return { kind = "battle", year = legend.year, actors = { legend.sides[1], legend.sides[2] }, figures = {},
-        place = legend.system, magnitude = legend.lost[1] + legend.lost[2] }
+    local event = legend.event and model.events[legend.event]
+    if event and not (legend.live and legend.kind == Legends.Kind.Battle) then return event end
+    return { kind = event and event.kind or "battle", year = legend.year, figures = {}, who = legend.who,
+        actors = { legend.sides[1], legend.sides[2] }, place = legend.system,
+        magnitude = legend.lost[1] + (legend.lost[2] or 0) }
 end
 
 ---What a legend tells of, as a line of the history.
