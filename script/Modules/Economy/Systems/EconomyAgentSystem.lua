@@ -128,7 +128,7 @@ function EconomyAgentSystem:registerVars()
     -- off the wreck's centre (in metres: clear of its hulk).
     self.salvageRate = 0.5
     self.salvageGapM = 300
-    -- A run is planned to take about `miningRunS` at the rate miners make (`MiningSystem:expectedRate`),
+    -- A run is planned to take about `miningRunS` at the rate its lasers take (`MiningSystem:expectedRate`),
     -- so a station's demand goes to several miners at once rather than one hold that takes many minutes.
     self.miningRunS = 180
     -- An industry ship's run is longer: feeding miners have the time to reach it while it mines.
@@ -356,7 +356,7 @@ function EconomyAgentSystem:think(now)
     self.snapshotTask = FrameScheduler:spawn("captains' snapshot", JobSnapshot.build, ships, JobBoardSystem, self.claims or {}, {
         now = now, dockOverheadS = self.dockOverheadS, minProfit = self.minProfit, berthRate = self.berthRate,
         bulkMinMass = self.bulkMinMass, bulkFill = self.bulkFill,
-        miningRate = MiningSystem:expectedRate(), miningRunS = self.miningRunS, refineRunS = self.refineRunS,
+        miningRunS = self.miningRunS, refineRunS = self.refineRunS,
         salvageRate = self.salvageRate,
         maxMinersPerAsteroid = self.maxMinersPerAsteroid, raidS = self.raidS, raidValue = self.raidValue,
     })
