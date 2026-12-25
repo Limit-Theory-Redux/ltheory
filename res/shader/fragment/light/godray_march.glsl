@@ -45,8 +45,8 @@ void main() {
     // The disc counts whole, fading from 1 to 2 of its radii: a hard edge would show each tap that crosses it.
     float disc = 2.0 * sinStar;
 
-    // A tap counts within `nearest` of the star: the march starts there. Its place is counted in 48ths
-    // of the way, and each tap stands for the stretch to the next. The weights of the whole way divide the sum.
+    // A tap counts within `nearest` of the star: the march starts there. Its place is counted in steps
+    // of `delta`, and each tap stands for the stretch to the next. The weights of the whole way divide the sum.
     float nearest = max(sqrt(18.42 / glowPower), disc);   // exp(-18.42 / 2) = 1e-4
     float whole = length(2.0 * (uv - sunUV) / focal);
     float from = clamp((1.0 - nearest / max(whole, 1e-6)) * float(TAPS) / reach, 0.0, float(TAPS));
