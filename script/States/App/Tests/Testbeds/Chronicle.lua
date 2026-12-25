@@ -19,6 +19,8 @@
 --   LTHEORY_CHRONICLE_STARTS game seeds, comma separated or a range ("1-20"): instead of the above, for
 --                            each the galaxy and history a new game of that seed makes, and the
 --                            factions, stations, ships and relations its start system is seeded with
+--   LTHEORY_GALAXY           with LTHEORY_CHRONICLE_STARTS, the new game's galaxy: its size and dimensions, as
+--                            "Small,3" (`GalaxySettings.fromText`, default New Game's own defaults)
 -- Design: doc/script/history.md
 
 local Application = require('States.Application')
@@ -374,16 +376,86 @@ function ChronicleTest:export(model, annals, frames, seconds)
     end
 end
 
+-- What a start offers is told for the best so many.
+local OFFERS = 15
+
+---The war fleets a system is seeded with, by the two sides of its largest war: ships and their worth.
+---@param model CivModel
+---@param taken HistorySeeded
+---@return { one: string, other: string, ships: integer[], worth: number[] }|nil
+local function battleIn(model, taken)
+    local WarFleetDefs = require('Shared.Definitions.WarFleetDefs')
+    local best
+    for _, a in ipairs(taken.factions) do
+        for _, b in ipairs(taken.factions) do
+            if a.warships and b.warships and a.faction.id < b.faction.id
+                and model:atWar(a.faction.id, b.faction.id) then
+                local worth = { WarFleetDefs.worthOf(a.warships), WarFleetDefs.worthOf(b.warships) }
+                if not best or math.min(worth[1], worth[2]) > math.min(best.worth[1], best.worth[2]) then
+                    local ships = { 0, 0 }
+                    for _, w in ipairs(a.warships) do ships[1] = ships[1] + w.count end
+                    for _, w in ipairs(b.warships) do ships[2] = ships[2] + w.count end
+                    best = { one = a.faction.name, other = b.faction.name, ships = ships, worth = worth }
+                end
+            end
+        end
+    end
+    return best
+end
+
+---What a new game's start offers of itself: stations to trade between at home, some piracy on its lanes, and
+---two war fleets meeting in a system next door. Each is up to 1, the battle up to 2.
+---@param seed integer
+---@param model CivModel
+---@param layout EconomyLayout
+---@param start integer
+---@param taken HistorySeeded The start system's
+---@return table
+local function offerOf(seed, model, layout, start, taken)
+    local system = model.systems[start]
+    local offer = { seed = seed, name = taken.system.name or "?", stations = 0,
+        piracy = system.piracy or 0, order = system.order or 0 }
+    for _, f in ipairs(taken.factions) do offer.stations = offer.stations + f.stations end
+    for _, id in ipairs(system.links) do
+        local _, there = History.Seeder.seed(model, layout, id)
+        local battle = there and there.system.id == id and battleIn(model, there)
+        if battle and (not offer.battle or math.min(battle.worth[1], battle.worth[2])
+            > math.min(offer.battle.worth[1], offer.battle.worth[2])) then
+            offer.battle = battle
+            battle.name = there.system.name or "?"
+        end
+    end
+    -- Pirates enough to meet, not so many that nobody trades: about a third.
+    local raids = math.max(0, 1 - math.abs(offer.piracy - 0.35) / 0.35)
+    -- A battle of 40 solo hulls a side is as good as any larger one, and better the more even it is.
+    local fight = offer.battle and offer.battle.worth
+    local size = fight and math.min(1, math.min(fight[1], fight[2]) / 40) or 0
+    local even = fight and math.min(fight[1], fight[2]) / math.max(fight[1], fight[2]) or 0
+    offer.score = math.min(1, offer.stations / 10) + raids + size + size * even
+    return offer
+end
+
+---@param o table What a start offers
+---@return string
+local function tell(o)
+    return string.format("seed %d (%.2f): %s with %d stations, piracy %.2f, order %.2f; next door %s",
+        o.seed, o.score, o.name, o.stations, o.piracy, o.order, o.battle and string.format(
+            "%s, where %s (%d ships) meet %s (%d)", o.battle.name, o.battle.one, o.battle.ships[1], o.battle.other,
+            o.battle.ships[2]) or "no battle")
+end
+
 ---For each game seed, the galaxy New Game makes (its galaxy settings) and the history Genesis runs on it,
 ---and what the start system is seeded with (`Shared.History.Seeder`, on the default economy's plan).
 ---@param seeds integer[]
 function ChronicleTest:surveyStarts(seeds)
+    local offers = {}
     local Rulesets = require('Config.Gen.Rulesets')
     local GalaxySettings = require('Config.Gen.Rulesets.Galaxy.GalaxySettings')
     local EconomyPlanner = require('Modules.Spawning.Managers.EconomyPlanner')
     local shared, wars = 0, 0
+    local settings = GalaxySettings.fromText(os.getenv('LTHEORY_GALAXY'))
     for _, seed in ipairs(seeds) do
-        local ruleset = GalaxySettings.apply(Rulesets.Galaxies.StandardGalaxy, Config.gen.galaxy)
+        local ruleset = GalaxySettings.apply(Rulesets.Galaxies.StandardGalaxy, settings)
         local graph = Galaxy.Generator.generate(ruleset, GalaxySettings.galaxySeed(seed))
         local clock = TimeStamp.Now()
         local model = History.runOnGalaxy(graph, seed, YEARS, { model = { settleDifficulty = DIFFICULTY } })
@@ -408,6 +480,18 @@ function ChronicleTest:surveyStarts(seeds)
         else
             Log.Info("Chronicle: seed %d: nothing to seed", seed)
         end
+        if taken then
+            local offer = offerOf(seed, model, layout, graph.start, taken)
+            offers[#offers + 1] = offer
+            if offer.battle then Log.Info("Chronicle: battle next door: %s", tell(offer)) end
+        end
+    end
+    table.sort(offers, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        return a.seed < b.seed
+    end)
+    for i = 1, math.min(OFFERS, #offers) do
+        Log.Info("Chronicle: offer %d: %s", i, tell(offers[i]))
     end
     Log.Info("Chronicle: %d of %d start systems hold several factions; %d pairs at war", shared, #seeds, wars)
 end

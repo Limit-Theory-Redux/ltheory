@@ -5,7 +5,7 @@ local MapActions          = require('Input.ActionBindings.MapActions')
 local PhotoActions        = require('Input.ActionBindings.PhotoActions')
 local ApplicationBindings = require('States.ApplicationBindings')
 
---- ControlsHelp: the list of keys in Settings > Keybinding, built from the game's
+--- ControlsHelp: the list of keys in Settings > Controls, built from the game's
 --- input bindings, so a new binding shows up there without touching the screen.
 --- Bindings can set `label`, `group` and `hidden` next to their device lists
 --- (see DeviceBindings in Input/ActionBinding.lua).
@@ -142,7 +142,7 @@ local function alternativesText(...)
     return table.concat(texts, ", ")
 end
 
---- A binding's keyboard and mouse keys as Settings > Keybinding names them ("N", "Left mouse"), for a
+--- A binding's keyboard and mouse keys as Settings > Controls names them ("N", "Left mouse"), for a
 --- button or hint that shows its key.
 ---@param binding ActionBinding
 ---@return string

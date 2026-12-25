@@ -21,8 +21,12 @@ end)
 -- not know) and history system ids.
 Signals.Defs = {
     { id = "combat.shipLost", keys = { "faction", "killer", "system" }, doc = "A ship of `faction` destroyed in `system`, by `killer`." },
+    { id = "war.shipLost", keys = { "faction", "system" },
+        doc = "A ship of `faction` lost to an enemy at war or to the player: its hull's worth (value)." },
     { id = "combat.stationLost", keys = { "faction", "killer", "system" }, doc = "A station of `faction` destroyed." },
     { id = "economy.traded", keys = { "faction", "system" }, doc = "Credits a faction's stations and ships traded (value)." },
+    { id = "economy.between", keys = { "seller", "buyer" }, doc = "Credits passed between two factions in trade (value)." },
+    { id = "economy.raided", keys = { "system" }, doc = "A ship destroyed by pirates in `system`: its cargo's worth (value)." },
     { id = "player.shipKill", keys = { "faction", "system" }, doc = "A ship of `faction` the player destroyed." },
     { id = "law.raid", keys = { "faction", "system" }, doc = "Cargo taken from a ship of `faction` by raiders." },
     { id = "law.offence", keys = { "faction", "system" },

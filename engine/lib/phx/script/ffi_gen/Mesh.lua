@@ -63,8 +63,8 @@ function Loader.defineType()
             void               Mesh_ComputeNormals    (Mesh*);
             void               Mesh_SplitNormals      (Mesh*, float minDot);
             CollisionShapeJob* Mesh_CollisionJob      (Mesh const*);
-            void               Mesh_ComputeAO         (Mesh*, Renderer* r, float radius);
-            MeshBakeJob*       Mesh_AoJob             (Mesh*, Renderer* r, float radius);
+            void               Mesh_ComputeAO         (Mesh*, float radius);
+            MeshBakeJob*       Mesh_AoJob             (Mesh const*, float radius);
             void               Mesh_ComputeOcclusion  (Mesh*, Renderer* r, Tex3D* sdf, float radius);
         ]]
     end
@@ -157,8 +157,8 @@ function Loader.defineType()
                     return (Core.ManagedObject(_instance, libphx.CollisionShapeJob_Free))
                 end,
                 computeAO         = libphx.Mesh_ComputeAO,
-                aoJob             = function(self, r, radius)
-                    local _instance = libphx.Mesh_AoJob(self, r, radius)
+                aoJob             = function(self, radius)
+                    local _instance = libphx.Mesh_AoJob(self, radius)
                     return (Core.ManagedObject(_instance, libphx.MeshBakeJob_Free))
                 end,
                 computeOcclusion  = libphx.Mesh_ComputeOcclusion,

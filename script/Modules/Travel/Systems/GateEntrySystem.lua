@@ -28,6 +28,9 @@ local TELL = { ahead = 10, aside = 4, again = 1.5 }
 -- mouth (`approach`) straight to the one behind it (`past`), which the ship never reaches: crossing the
 -- mouth jumps.
 local THROUGH = { approach = 4, past = 3 }
+-- The wormhole opens in the mouth of a gate a ship is this near the front of (mouth radii along its axis and off
+-- it), and is gone again so much farther off.
+local MOUTH = { ahead = 4, aside = 1.6, again = 1.3 }
 -- A ship that moved this many times farther in a tick than its speed carries it was put there.
 local TELEPORT = 3
 local VELOCITY = Vec3f()
@@ -45,6 +48,52 @@ function GateEntrySystem:reset(gates)
     self.last = nil
     ---@type table<integer, boolean> The gates the ship was told of, until it leaves their approach
     self.told = {}
+    ---@type { toward: integer, lane: LaneScene }|nil The wormhole open in a gate's mouth (`LaneScene:openIn`)
+    self:closeMouth()
+end
+
+---Closes the wormhole open in a gate's mouth, if there is one: the ship turned from it, or jumps another way.
+function GateEntrySystem:closeMouth()
+    if not self.mouth then return end
+    self.mouth.lane:close()
+    self.mouth = nil
+    require("Modules.Travel.Systems.GateGuideSystem"):showHorizons(nil)
+end
+
+---The wormhole open in the mouth of the gate to `toward`, for the jump that flies into it; nil when there is none.
+---@param toward integer
+---@return LaneScene|nil
+function GateEntrySystem:takeMouth(toward)
+    local mouth = self.mouth
+    if not mouth or mouth.toward ~= toward then return nil end
+    self.mouth = nil
+    return mouth.lane
+end
+
+---Opens the wormhole in the mouth of the gate to `toward` as the ship comes near its front, wider the nearer it is,
+---and closes it when the ship turns away.
+function GateEntrySystem:openMouth(gate, toward, frame, ahead, aside)
+    local GateGuideSystem = require("Modules.Travel.Systems.GateGuideSystem")
+    local radius, mouth = frame.radius, self.mouth
+    local ours = mouth and mouth.toward == toward
+    local reach = ours and MOUTH.again or 1
+    local near = ahead > 0 and ahead < reach * MOUTH.ahead * radius and aside < reach * MOUTH.aside * radius
+    if not near then
+        if ours then self:closeMouth() end
+        return
+    end
+    if mouth and not ours or not mouth and self:closedWhy(toward) then return end
+    if not mouth then
+        local LaneScene = require("Modules.Travel.Managers.LaneScene")
+        local game = self.game
+        local at, _, ring = GateManager:mouthOf(gate)
+        mouth = { toward = toward, lane = LaneScene() }
+        mouth.lane:openIn({ mouth = at, ring = ring, inward = frame.forward },
+            game:starLightOf(game.galaxy.systems[toward]), LaneScene.seedOf(game.galaxySystem, toward))
+        self.mouth = mouth
+    end
+    mouth.lane:near(ahead / radius)
+    GateGuideSystem:showHorizons(1 - mouth.lane.wide)
 end
 
 function GateEntrySystem:registerEvents()
@@ -193,6 +242,13 @@ function GateEntrySystem:tellNear(gate, toward, frame, ahead, aside)
     end
 end
 
+---The ship came out of `gate`, whose name and way it knows: it is told of it again only once it has left its approach.
+---@param gate Entity A gate of the live system
+function GateEntrySystem:cameOutOf(gate)
+    if self.gates ~= self.game.gates then self:reset(self.game.gates) end
+    self.told[gate.id] = true
+end
+
 ---Whether the ship flew to `p` from where it was last, rather than being moved (put somewhere else: a
 ---test, a jump's arrival), which crosses nothing.
 ---@param p Position
@@ -243,7 +299,9 @@ function GateEntrySystem:onPreSim(e)
                 return self:enter(toward)
             end
             local ax, ay, az = dx - f.x * ahead, dy - f.y * ahead, dz - f.z * ahead
-            self:tellNear(gate, toward, frame, ahead, math.sqrt(ax * ax + ay * ay + az * az))
+            local aside = math.sqrt(ax * ax + ay * ay + az * az)
+            self:tellNear(gate, toward, frame, ahead, aside)
+            self:openMouth(gate, toward, frame, ahead, aside)
         end
     end
     self:remember(p, speed)

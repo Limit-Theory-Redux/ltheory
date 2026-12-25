@@ -30,8 +30,9 @@ work at the galaxy's scale, the next three at the systems':
 | `Economy` | Each holding's stations earn their net and pay their faction's tax, scaled by era, manning and war (an enemy in the system or next door); its people grow toward what its stations and colonies support. |
 | `Investment` | A faction keeps the fleet its stations call for and replaces attrition. Past a reserve, it builds stations where its people are and there is room, settles unowned neighbours within its reach, founds footholds in neighbours' systems and colonies on free worlds. A treasury past ten years of tax flows back into its systems. |
 | `Order` | Each system's order and piracy (below): order follows what its holder pays for security; piracy grows where order is low and trade is worth taking, and roams along the links (moved, not copied). Havens rise in lawless space no one holds and may become pirate realms. |
-| `Diplomacy` | Tension builds along shared borders: links between two factions' systems, and more for each system both hold stations in. Past a threshold they go to war; weariness ends a war in a treaty, sooner for a side that has lost half of what it went to war with. |
-| `Deployment` | Fleets: at peace, spread over a faction's holdings by stations. At war, most go to the front: its own systems an enemy fleet came into, then the least defended enemy systems next to its own. |
+| `Diplomacy` | Tension builds along shared borders: links between two factions' systems, and more for each system both hold stations in. Past a threshold either leader may go to war, or neither ([careers.md](careers.md)); weariness ends a war in a treaty, sooner for a side that has lost half of what it went to war with. |
+| `Strategy` | What the leaders and officers decide ([careers.md](careers.md)): the goals of a faction at war and who has charge of each, where its leader lives. |
+| `Deployment` | Fleets: at peace, spread over a faction's holdings by stations. At war, most go to the goals its leader set, the rest to its garrisons, more on the borders and where the leader lives. |
 | `Conflict` | Battles, system by system, wherever two factions at war are both present: each loses ships to the other's strength there. The side well ahead takes a share of the other's stations and people there each year; a side merely ahead raids. |
 | `Control` | Tallies each system: it passes to the faction that stands highest there by its stations and colonies, a conquest when taken from an enemy. An owner that loses its capital moves it, or falls apart. |
 | `Events` | Eras reached by research, secession of far systems and of cut-off local branches, the collapse of a broke faction, plague. |
@@ -96,6 +97,28 @@ At 5,000 systems a market step takes about 11 ms on an M1 Air, whatever the span
 every process, about 10 ms more (`Strategy/StrategyModelTest` measures both). The map's overview of
 a system shows the goods furthest from their usual price.
 
+### What a faction needs
+
+The market is not only told, it is acted on. After each market step `Shared/History/Needs` surveys
+what each faction runs short of (`faction.needs`, 0 to 1 a good): how dear a good is where its
+stations are, less what it lacks everywhere, since what everyone lacks alike is nothing to take from
+another.
+
+- **War.** A faction covets a neighbour's systems by what they make to spare of what it needs
+  (`Needs.covets`). Their tension builds faster by it (`DiplomacyProcess`, `covet`), a leader goes to
+  war on worse odds for it (`StrategyProcess`, `wantOdds`), and one who declined is asked again once
+  there is more to gain. A war for a good says so: "goes to war with ... over food" (the event's
+  `outcome`).
+- **Goals.** The systems that make what is needed are attacked first (`wantWorth`).
+- **Peace.** Trade between two factions ties them (`Needs.tie`, the share of all their trade that is
+  with each other) and slows their tension (`peaceOfTrade`). War cuts it: nothing is carried across a
+  border between two at war, so both miss what the other sold them. A faction short of food and fuel
+  tires of war sooner (`hungerWeariness`).
+- **Settling.** New stations go first where there is more of what is lacking (`needSettles`).
+
+About one war in three is over a good; the rest are over borders, grudges and faith as
+before. `Strategy/NeedsTest` holds all of this.
+
 ### The chronicle
 
 `Shared.History.Chronicle` indexes the model's events by the system they happened at, newest first,
@@ -152,7 +175,9 @@ difficulty. 2,000 years take, in the game's Lua:
 A new game's galaxy has 80 to 120 systems: its history takes 0.4 to 0.7 s. About one start system in
 four holds several factions (7 of the first 30 seeds; seed 2's two are at war).
 `LTHEORY_CHRONICLE_STARTS=1-30` surveys new games: for each seed, the galaxy and history a new game
-makes, and what its start system is seeded with.
+makes (`LTHEORY_GALAXY=Small,3` for another size and dimensions), and what its start system is seeded with.
+It ends with the starts that offer the most by themselves: stations to trade between, some piracy, and war
+fleets of two sides in a system next door.
 
 ### Civilized and uncivilized space
 
@@ -385,7 +410,8 @@ developed system stands in.
   planets at further angles. They are dealt to the factions by their holdings, so the largest holds
   the chain's core.
 - **Ships:** haulers and miners by each faction's live stations, as far as its fleet there fills them.
-  Its ships past what its stations need (a war fleet) are fighters. A faction present with ships alone
+  Its ships past what its stations need are fighters, or at war a war fleet of every size of warship, all of
+  them ([war fronts](factions.md#war-fronts)). A faction present with ships alone
   gathers them at a place of its own.
 - **Relations:** from the history's: at war, hostile (disposition -0.8, baseline -0.6); at peace,
   from friendly (0.4) without tension to cool (-0.3) at the tension of a war, and at most wary (0.1)

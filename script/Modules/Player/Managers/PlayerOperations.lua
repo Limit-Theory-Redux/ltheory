@@ -1137,6 +1137,8 @@ function PlayerOperations:contractText(data)
         return string.format("%s at hotspot %s: %d a ship", c.defense and "Defense" or "Sweep", tostring(c.spot), c.payout or 0)
     elseif c.kind == "escort" then
         return string.format("Escort %s: %d", nameOf(c.ward), c.payout or 0)
+    elseif c.kind == "rescue" then
+        return string.format("Rescue of %s: %d", nameOf(c.ward), c.payout or 0)
     elseif c.kind == "bounty" then
         return string.format("Bounty on %s: %d", nameOf(c.entity), c.payout or 0)
     end

@@ -5,9 +5,14 @@ return {
     -- Simulated seconds between ticks: the live system's facts go into the history, its market
     -- steps, and a history year runs once one is due.
     tickS = 600,
-    -- Simulated seconds a history year takes while the game is played: a long session moves the
-    -- history by years, not centuries.
-    yearS = 8 * 3600,
+    -- A tick comes early, this long after the last, once a station or this many ships were lost since: the leaders
+    -- answer to a battle while it goes on.
+    urgentTickS = 120,
+    urgentLosses = 6,
+    -- Simulated seconds a history year takes while the game is played: a year. The calendar runs in real
+    -- time, so a ruler lives through a player's career; what changes a galaxy sooner is what happens in it
+    -- (losses, trade, the player's deeds), which counts as it happens.
+    yearS = 365.25 * 24 * 3600,
 
     -- What a live fact does to the history.
     -- A pair's tension, a ship one of them destroyed of the other's (0..1 a pair).
@@ -18,6 +23,12 @@ return {
     -- The share of the credits a faction's stations and ships trade in a system that its treasury
     -- earns (the history's tax).
     tradeTax = 0.04,
+    -- What a good running as short as can be adds to the tension with a neighbour who has only that; what a credit
+    -- traded between two factions takes off theirs.
+    tensionPerShortage = 0.4,
+    calmPerCredit = 1e-6,
+    -- What a ship lost to pirates adds to a system's piracy, of what is left to 1.
+    piracyPerRaid = 0.01,
     -- Ships lost between two factions in a tick that make a battle for the chronicle.
     battleLosses = 3,
     -- What the live system's law does to its order and piracy in the history (`law.*` signals): each fact

@@ -24,8 +24,9 @@ A crime moves the legal status, and the standing with the realm.
 the context's `kind` set to the realm's kind of state (`Enums.FactionType` name). `LawLedger.lawFor(kind)`
 draws it once per kind:
 
-- `crimes`: assault, murder, station attack, station destroyed, theft (a raid), contraband and false
-  distress. Each has a fine, a bounty and a standing loss, times the kind's `strictness`.
+- `crimes`: assault, murder, station attack, station destroyed, theft (a raid, or a
+  [demand](surrender.md)), piracy (a ship taken over), contraband and false distress. Each has a
+  fine, a bounty and a standing loss, times the kind's `strictness`.
 - `enforces`: "realm" (its own and its sworn factions' ships and stations, and independents in the space
   it governs), "stations" (its own stations, and its ships within its witness range of one), or
   "none".
@@ -61,6 +62,10 @@ that hold space, and enforces its law in it ([below](#pirate-realms-l10)).
   - The report goes in after `reportDelayS`.
   - If every witness is dead by then, nothing is written: killing the witnesses works.
   - An offence nobody saw is never written.
+- **Surrender** ([surrender.md](surrender.md)): whether taking from a ship that gave up is a crime is settled
+  when it gives up. It is none when a realm here wants the ship's owner (`isWanted`). A ship taken over can't
+  report it itself, so piracy needs another witness. Firing on a ship under truce is an assault, between
+  enemies too.
 - **Self-defence** is none: a ship under fire, and those that stand by it, may fire at the attacker
   (factions.md), the player's own ship included. They do so past the same tolerance.
 - **Cost**: a hit between enemies, most hits of a battle, costs two table lookups (is the pair watched)

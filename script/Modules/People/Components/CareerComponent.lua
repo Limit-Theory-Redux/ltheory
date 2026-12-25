@@ -1,4 +1,5 @@
 local Component = require("Core.ECS.Component")
+local Careers = require("Shared.History.Careers")
 
 ---@class CareerEntry
 ---@field postId integer Where they served
@@ -16,6 +17,10 @@ local Component = require("Core.ECS.Component")
 ---@field experience table<string, number>
 ---@field earned number
 ---@field hazard number|nil The lawlessness (0..1) their pay was agreed at; nil until the first pay of a job
+---@field figureId integer|nil Who they are in the history (`CivFigure`), for its leaders and officers (`OfficerSystem`)
+---@field trust number|nil Of those above them, 0..1 (`Careers`)
+---@field told number|nil How much of their experience of war the history knows
+---@field office string|nil "Leader" or "Governor": what they are at home, where they take no other post
 ---@overload fun(self: CareerComponent, employerId: integer|nil): CareerComponent subclass internal
 ---@overload fun(employerId: integer|nil): CareerComponent subclass external
 local CareerComponent = Subclass("CareerComponent", Component, function(self, employerId)
@@ -70,6 +75,17 @@ end
 ---@param amount number
 function CareerComponent:addExperience(activity, amount)
     self.experience[activity] = (self.experience[activity] or 0) + amount
+end
+
+---Their record for a post, in the fields it is weighed by (`Careers`).
+---@return CareerRecord
+function CareerComponent:getRecord()
+    local fields = {}
+    for activity, amount in pairs(self.experience) do
+        local field = Careers.FieldOf[activity]
+        if field then fields[field] = (fields[field] or 0) + amount end
+    end
+    return { experience = fields, trust = self.trust }
 end
 
 ---@return number

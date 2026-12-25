@@ -27,6 +27,7 @@ local Component = require("Core.ECS.Component")
 ---@field miners integer
 ---@field fighters integer
 ---@field bigShips table<string, integer>|nil Big working ships by kind (`ShipKindDefs`' big kinds)
+---@field warships { kind: string, count: integer }[]|nil Its war fleet here (a history's at war), the largest first
 ---@field credits integer|nil Its leader's credits at the start (a history's seeding sets them)
 ---@field name string|nil Its name (a history's faction's); drawn from its seed without one
 ---@field history integer|nil The history's faction it is (`CivFaction.id`)
@@ -38,6 +39,7 @@ local Component = require("Core.ECS.Component")
 ---@class LayoutOreField: LayoutPlace
 ---@field count integer Rocks
 ---@field item ItemDefinition|nil The ore its rocks yield (iron ore without one)
+---@field seed integer|nil What its rocks are made from; drawn as it is built without one
 
 ---@class EconomyLayout
 ---@field factions LayoutFaction[]

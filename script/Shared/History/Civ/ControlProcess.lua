@@ -58,9 +58,11 @@ function CivControlProcess:change(model, s, from, to)
     if model:atWar(from, to) then
         model:takeColonies(s, from, to)
         local r = model:relation(from, to)
-        local admiral = model:figureFor(winner, "admiral")
+        local admiral = model:admiralAt(winner, s.id)
         event = model:record(model.Kind.Conquest, { actors = { to, from }, figures = { admiral.id }, place = s.id,
             outcome = wasCapital and "capital" or "system", magnitude = 1 + s.stations / 5, cause = r.warEvent })
+        local strategy = model:process("strategy")
+        if strategy then strategy:strike(model, loser, s.id, to, event) end
     else
         -- A sub-faction that outgrew its liege there rises over it.
         event = model:record(model.Kind.Dominance, { actors = { to, from }, place = s.id, magnitude = 1 + s.stations / 10,

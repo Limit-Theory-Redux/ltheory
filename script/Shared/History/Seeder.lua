@@ -2,6 +2,7 @@ local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
 local Order = require("Shared.History.Civ.OrderProcess")
 local Lawlessness = require("Shared.Law.Lawlessness")
+local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
 
 -- Design: doc/script/history.md
 
@@ -17,8 +18,9 @@ local Lawlessness = require("Shared.Law.Lawlessness")
 ---   to the factions by their holdings: each station to the faction furthest below its share, so the
 ---   largest holds the chain's core.
 --- - **Ships:** haulers, miners and big haulers by its live stations at the layout's rate a station, as
----   far as its fleet there fills its stations' needs; fighters likewise, and its ships past those needs (a war
----   fleet) as more fighters. A faction present with ships only gathers them at a place of its own.
+---   far as its fleet there fills its stations' needs; fighters likewise, and its ships past those needs as
+---   more fighters, or at war as a war fleet (`WarFleetDefs`), all of them. A faction present with ships only
+---   gathers them at a place of its own.
 --- - **Relations:** between each two of them, from the history's: at war (hostile), or at peace from
 ---   friendly to cool by their tension, never better than wary within a treaty's years. A pirate realm
 ---   is everyone's enemy.
@@ -244,8 +246,8 @@ function Seeder.defenseShare(model, system, faction, stations)
 end
 
 ---Gives the system the raiders its piracy calls for: in a pirate realm's own system they join the
----realm's fighters, elsewhere they are the marauders by the plan's place or one of the system's own.
----Each pirate realm here gets a den.
+---realm's fighters (at war its war fleet is all it has), elsewhere they are the marauders by the plan's
+---place or one of the system's own. Each pirate realm here gets a den.
 ---@param model CivModel
 ---@param system CivSystem
 ---@param seeded EconomyLayout
@@ -263,7 +265,8 @@ function Seeder.raiders(model, system, seeded, planet)
             plan.stations[#plan.stations + 1] = { kind = "Den", planet = place.planet, angleDeg = place.angleDeg,
                 radii = place.radii, heightRadii = place.heightRadii }
             if system.owner == faction.id then
-                plan.fighters = math.max(plan.fighters or 0, pirates, 1)
+                -- At war its fleet here is its war fleet, all of it.
+                if not plan.warships then plan.fighters = math.max(plan.fighters or 0, pirates, 1) end
                 seeded.marauders = nil
             end
         end
@@ -344,7 +347,8 @@ function Seeder.seed(model, layout, systemId)
     end
 
     seeded.factions = {}
-    local taken = { system = system, factions = {}, settled = settled, scale = scale, faction = present[1].faction }
+    local taken = { system = system, factions = {}, settled = settled, scale = scale, faction = present[1].faction,
+        shipsPerShip = shipsPerShip }
     local baseSeed = plans[1].seed
     for i, p in ipairs(present) do
         local f = p.faction
@@ -360,12 +364,17 @@ function Seeder.seed(model, layout, systemId)
         end
         local n = #plan.stations
         -- Its fleet here against what its stations here call for (`fleetPerStation`); ships past that
-        -- are a war fleet, fighters.
+        -- are a war fleet at war, else fighters.
         local needed = p.stations * CivRates.fleetPerStation
         local filled = needed > 0 and math.min(1, p.fleet / needed) or 0
         plan.haulers = n > 0 and math.max(1, math.floor(n * perStation[1] * filled + 0.5)) or 0
         plan.miners = n > 0 and math.max(1, math.floor(n * perStation[2] * filled + 0.5)) or 0
         local extra = math.max(0, p.fleet - needed) * shipsPerShip
+        if f.wars > 0 and extra >= 1 then
+            -- At war they are its war fleet here: all of it, whatever its size.
+            plan.warships = WarFleetDefs.compose(extra)
+            extra = 0
+        end
         local cap = math.max(MIN_FIGHTER_CAP, FIGHTERS_PER_SHIP * (plan.haulers + plan.miners))
         plan.fighters = math.min(cap, math.floor(n * perStation[3] * filled + extra + 0.5))
         for _, kind in ipairs(bigKinds) do
@@ -375,10 +384,10 @@ function Seeder.seed(model, layout, systemId)
                 plan.bigShips[kind] = count
             end
         end
-        if f.wars > 0 then plan.fighters = math.max(plan.fighters, 1) end
+        if f.wars > 0 and not plan.warships then plan.fighters = math.max(plan.fighters, 1) end
         if n == 0 then
             -- Ships alone: they gather by the first station's planet, at an angle of their own.
-            plan.fighters = math.max(1, plan.fighters)
+            if not plan.warships then plan.fighters = math.max(1, plan.fighters) end
             plan.place = { planet = stations[1] and stations[1].planet or 1, angleDeg = 90 + 53 * i, radii = 5, heightRadii = 1.5 }
         end
         -- Credits in the live economy's terms: days of its tax here, by how full its coffers are.
@@ -391,7 +400,7 @@ function Seeder.seed(model, layout, systemId)
         -- What it held in the history, for the live game to write its own counts back in the history's
         -- terms (`Modules/Strategy`).
         taken.factions[i] = { faction = f, stations = n, haulers = plan.haulers, miners = plan.miners, fighters = plan.fighters,
-            bigShips = plan.bigShips, heldStations = p.stations, heldFleet = p.fleet }
+            bigShips = plan.bigShips, warships = plan.warships, heldStations = p.stations, heldFleet = p.fleet }
     end
     local indexOf = {}
     for i, p in ipairs(present) do indexOf[p.faction.id] = i end
