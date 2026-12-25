@@ -1664,13 +1664,20 @@ function LimitTheoryRedux:mapPilot()
             return ap and ap:isActive() and ap:getTargetEntity() or nil
         end,
         targetName = function() return AutoPilotSystem:getTargetName(self.playerShip) end,
-        -- A gate is flown through, which jumps; anything else is flown to.
+        -- A gate is flown through, which jumps; anything else is flown to. It takes the place of a journey.
         engage = function(entity)
+            GalaxyRoute:clear()
             if GateManager:isGate(entity) then return GateEntrySystem:flyThrough(entity) end
             AutoPilotSystem:engage(self.playerShip, entity)
         end,
-        engagePoint = function(pos) AutoPilotSystem:engage(self.playerShip, pos) end,
-        engagePlace = function(place) AutoPilotSystem:engagePlace(self.playerShip, place) end,
+        engagePoint = function(pos)
+            GalaxyRoute:clear()
+            AutoPilotSystem:engage(self.playerShip, pos)
+        end,
+        engagePlace = function(place)
+            GalaxyRoute:clear()
+            AutoPilotSystem:engagePlace(self.playerShip, place)
+        end,
         placeKey = function()
             local ap = self.playerShip:get(ConstructComponents.AutoPilot)
             local place = ap and ap:getPlace()

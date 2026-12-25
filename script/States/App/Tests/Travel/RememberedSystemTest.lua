@@ -8,8 +8,10 @@
 --   - saves and loads, and finds both as they were (the size of each in the save is logged);
 --   - sets a course to the station from the map: the autopilot flies through both gates and, at home, on
 --     to that station.
--- There the wreck lies where it was, with its log and cargo, and is no longer kept as left. Last, a course
--- whose station is gone says so and leaves the autopilot off.
+-- There the wreck lies where it was, with its log and cargo, and is no longer kept as left. A course whose
+-- station is gone says so and leaves the autopilot off. The wreck had broken up: beside it, its debris field
+-- is made again. Its log gave a lead before the player left: one they dropped is not offered again, one
+-- their leaving ended is.
 --
 -- The ship is put on each gate's axis before it flies, so the test does not wait on the crossing of a
 -- whole system.
@@ -30,6 +32,8 @@ local ConstructComponents = require('Modules.Constructs.Components')
 local Discovery = require('Modules.Discovery')
 local Factions = require('Modules.Factions.Components')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
+local Missions = require('Modules.Missions')
+local WorldEvents = require('Shared.Helpers.WorldEvents')
 local Salvage = require('Modules.Salvage')
 local Travel = require('Modules.Travel')
 local GalaxyRoute = require('Modules.Travel.Managers.GalaxyRoute')
@@ -43,6 +47,8 @@ local Knowledge, Atlas, Memory, LeftWrecks = Discovery.Knowledge, Discovery.Atla
 local SETTLE_FRAMES = 90
 -- Seconds the autopilot has for each gate, and discovery to see the wrecks near the ship.
 local GATE_S, SEEN_S = 120, 20
+-- And the wreck's debris field to be made again, once the ship is beside it.
+local FIELD_S = 60
 local SLOT = "test-remembered"
 local SHOTS = os.getenv('LTHEORY_REMEMBERED_SHOTS')
 local WRECK, FAR_WRECK = "Lost Wren", "Unseen Heron"
@@ -142,6 +148,22 @@ local function leaveWreck(ship, name, off, cargo, record)
         record = record })
 end
 
+---The leads from the lost ship's log, the newest last.
+---@return MissionComponent[]
+local function leads()
+    local out = {}
+    for _, mission in ipairs(Missions.Manager:all()) do
+        local data = mission:get(Missions.Components.Mission)
+        if data.kind == "WreckLead" and data.keyName and data.keyName:find(WRECK, 1, true) then out[#out + 1] = data end
+    end
+    return out
+end
+
+---The player looks at a wreck.
+function RememberedSystemTest:examine(wreck)
+    WorldEvents:report("Examined", { by = self.playerShip, entity = wreck })
+end
+
 ---What lies in the home system when the player leaves it.
 function RememberedSystemTest:prepareHome()
     self.home = self.galaxySystem
@@ -160,6 +182,15 @@ function RememberedSystemTest:prepareHome()
     self.lostAt = MarketplaceSystem:now()
     self.wreck = leaveWreck(self.playerShip, WRECK, 0.5, cargo, { name = WRECK, kind = "Hauler", faction = faction,
         cargo = { [self.item] = CARGO_UNITS }, killerName = "Red Kite", lostAt = self.lostAt })
+    -- As one whose hull broke up.
+    self.wreck:get(Salvage.Components.Wreck).brokeSeed = 99
+    self:examine(self.wreck)
+    if self:check(#leads() == 1, "its log gives a lead (%d)", #leads()) then
+        for _, mission in ipairs(Missions.Manager:active()) do
+            if mission:get(Missions.Components.Mission) == leads()[1] then Missions.System:drop(mission) end
+        end
+        self:check(leads()[1].status == "dropped", "which the player drops (%s)", tostring(leads()[1].status))
+    end
     -- One full enough to be kept, but too far for the player ever to have had it in contact.
     leaveWreck(self.playerShip, FAR_WRECK, Discovery.System.reach * 3, { [self.item] = CARGO_UNITS - 1 })
     for i = 1, SMALL_WRECKS do leaveWreck(self.playerShip, "Scrap " .. i, 0.6 + 0.1 * i, {}) end
@@ -258,6 +289,7 @@ function RememberedSystemTest:checkHome()
     self:check(count >= KEPT, "the wrecks kept are back (%d)", count)
     self:check(#LeftWrecks:of(self.home) == 0, "and no longer kept as left")
     if not self:check(found ~= nil, "the wreck of the %s is one of them", WRECK) then return end
+    self.wreck = found
     local at, data, log = self.wreckAt, found:get(Salvage.Components.Wreck), found:get(Salvage.Components.WreckLog)
     self:check(near(QueryKinds.positionOf(found), at.x, at.y, at.z, 1), "it lies where it lay")
     self:check(data:getCargo()[self.item] == CARGO_UNITS, "with its cargo (%s)", tostring(data:getCargo()[self.item]))
@@ -268,6 +300,20 @@ function RememberedSystemTest:checkHome()
         local name = log.faction and Registry:hasEntity(log.faction) and log.faction:get(Factions.Faction):getName()
         self:check(name == self.factionName or not self:factionHere(), "and whom it flew for (%s)", tostring(name))
     end
+end
+
+---The lead of a wreck the player comes back to.
+function RememberedSystemTest:checkLead()
+    local before = leads()
+    if #before ~= 1 then return end
+    self:examine(self.wreck)
+    self:check(#leads() == 1, "a lead the player dropped is not offered again (%d)", #leads())
+    -- As a jump ends one that is running.
+    before[1].status = "cold"
+    self:examine(self.wreck)
+    self:check(#leads() == 2, "one that ended because they left is (%d)", #leads())
+    self:examine(self.wreck)
+    self:check(#leads() == 2, "once (%d)", #leads())
 end
 
 ---Whether the lost ship's faction is one of the live system's.
@@ -406,7 +452,18 @@ function RememberedSystemTest:onInput(data)
     elseif self.phase == "home" then
         self:checkHome()
         self:checkGone()
-        self:finish()
+        if not Registry:hasEntity(self.wreck) then return self:finish() end
+        self:checkLead()
+        local p = QueryKinds.positionOf(self.wreck)
+        self:placeShip(self.playerShip, Position(p.x, p.y, p.z + 0.5), Vec3f(0, 0, -1))
+        self:enter("field")
+    elseif self.phase == "field" then
+        local field = self.wreck:get(Salvage.Components.Wreck):getField()
+        local built = field and Registry:hasEntity(field) and field:get(Salvage.Components.DebrisField):isBuilt()
+        if built or now - self.phaseAt > FIELD_S then
+            self:check(built, "beside the wreck its debris field is made again (%.1f s)", now - self.phaseAt)
+            self:finish()
+        end
     end
 end
 

@@ -115,8 +115,12 @@ and stations it names are gone. The wrecks at a signal's site are its site's, wh
 Kept are at most `perSystem` (40) wrecks a system, the emptiest going first and of equally empty ones
 the oldest, and `inAll` (400) in all, those of the system left longest ago going first. The records are
 the save's optional `salvage.leftWrecks` section; a save without it has none. While the player is away
-the wrecks lie still: nobody salvages them, and they do not drift. A ship that had broken up comes back
-as its whole hulk, as it does from a save.
+the wrecks lie still: nobody salvages them, and they do not drift. Drifting canisters are not kept.
+
+Neither a save nor a record holds a debris field, only the seed its hull broke up by
+(`WreckComponent.brokeSeed`). When such a wreck comes into view, its field is made again from it over a
+few frames (`WreckSystem:breakAgain`), cold and drifted apart, with the share of its pieces salvage has
+left. A wreck saved without the seed comes back as a whole hulk.
 
 ## Salvage
 

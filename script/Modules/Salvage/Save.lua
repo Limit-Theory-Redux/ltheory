@@ -13,7 +13,7 @@ SaveSchema.component(Salvage.Wreck, {
     fields = {
         kind = "string", seed = "seed", generation = "any", hull = "any", name = "string", scrap = "number",
         cargo = { itemMap = "number" }, integrity = "number", maxIntegrity = "number",
-        seen = { type = "boolean", default = false },
+        seen = { type = "boolean", default = false }, brokeSeed = "any",
     },
     -- Its times are on the engine's clock, which starts again with each session: as if it were
     -- lost just now and had stopped burning.
