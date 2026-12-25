@@ -37,6 +37,27 @@ function Lawlessness.hotspots(piracy)
     return math.floor(clamp(piracy) * Config.hotspotsMost + 0.5), clamp(piracy) * Config.hotspotDanger
 end
 
+---What a station's lawlessness multiplies its asks, its bids and its freight fees by.
+---@param level number 0..1
+---@return number ask, number bid, number freight
+function Lawlessness.premiums(level)
+    return 1 + Config.askPremium * level, 1 + Config.bidPremium * level, 1 + Config.freightPremium * level
+end
+
+---What crew hired at a level of lawlessness multiply their role's share of the earnings by.
+---@param level number 0..1
+---@return number
+function Lawlessness.hazardPay(level)
+    return 1 + Config.hazardPay * level
+end
+
+---The share of its earnings a faction spends on defense at its stations' level: what it expects to lose.
+---@param level number 0..1
+---@return number
+function Lawlessness.defenseFor(level)
+    return Lawlessness.defenseShare(Config.lossShare * level)
+end
+
 ---A share of a faction's earnings, kept within what one spends on defense.
 ---@param share number
 ---@return number

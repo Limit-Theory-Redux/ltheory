@@ -1,6 +1,7 @@
 local Items = require("Shared.Registries.Items")
 local Registry = require("Core.ECS.Registry")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
+local Lawlessness = require("Shared.Law.Lawlessness")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -25,6 +26,10 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---never falls under the glut price (`askGlutFactor`) for it: a station short of inputs would otherwise ask
 ---more than the next one's cycles are worth, nothing would move, and both would starve. It sells at what
 ---the chain pays; its reference price, and with it what its own lines may bid, follows.
+---The station's lawlessness (`LawlessnessSystem:levelOf`) puts a risk premium on both sides, more on the
+---asks than on the bids, and raises the fee of its haul contracts. A premium stays under the same limits
+---as the price it is on (`bidCeilings`, `downstreamShare`), and the market maker keeps the part that
+---showed (`MarketMakerComponent:getRisk`) for the trade panel.
 ---An input's bid never goes above what the cycle it feeds is worth (`bidCeilings`): its income and
 ---its outputs at the station's reference prices, times `bidCeilingFactor`, shared over its inputs at
 ---their bids. Short of an input, a station bids it up only as far as running the line still pays: a
@@ -221,18 +226,19 @@ end
 ---@param production ProductionComponent
 ---@param itemId integer
 ---@param fill number Stock over target
----@return integer
-function MarketMakerSystem:outputAsk(entity, marketplace, production, itemId, fill)
+---@param premium number|nil What risk multiplies it by, before that limit; nil for none
+---@return integer price, number risk The share of the price without the premium that it adds
+function MarketMakerSystem:outputAsk(entity, marketplace, production, itemId, fill, premium)
     local reference = self:referencePrice(marketplace, itemId)
     local price = self:askPrice(reference, fill)
     local cost = self:costOf(marketplace, production, itemId)
     if cost then price = math.max(price, math.ceil(cost * self.costFloorFactor)) end
+    local most = math.huge
     local bid = self:downstreamBid(entity, itemId)
-    if bid then
-        local cap = math.max(math.floor(bid * self.downstreamShare), math.ceil(reference * self.askGlutFactor))
-        price = math.min(price, cap)
-    end
-    return math.max(1, price)
+    if bid then most = math.max(math.floor(bid * self.downstreamShare), math.ceil(reference * self.askGlutFactor)) end
+    local plain = math.max(1, math.min(price, most))
+    local ask = math.max(1, math.min(math.floor(price * (premium or 1) + 0.5), most))
+    return ask, ask / plain - 1
 end
 
 ---@param reference number
@@ -291,12 +297,18 @@ function MarketMakerSystem:repost(entity, maker)
     local rbc = entity:get(require("Modules.Physics.Components").RigidBody)
     local body = rbc and rbc:getRigidBody()
     local premium = body and 1 + require("Modules.Weather.Systems.WeatherSystem"):premiumAt(body:getPos()) or 1
+    -- Raiders are a risk to every run, in or out: both sides and the freight fee take a premium for them.
+    local lawless = require("Modules.Factions.Systems.LawlessnessSystem"):levelOf(entity)
+    local askRisk, bidRisk, freightRisk = Lawlessness.premiums(lawless)
+    maker:clearRisk()
     -- Its larder: rations for the crews that dock, bought like an input.
     local rationsId = Items.Consumables.Rations.id
     if Config.game.people.provisions and not outputs[rationsId] then
         local stock = InventoryManager:count(inventory, rationsId)
         if stock < self.larderRations then
-            local price = self:bidPrice(self:referencePrice(marketplace, rationsId), stock / self.larderRations)
+            local plain = self:bidPrice(self:referencePrice(marketplace, rationsId), stock / self.larderRations)
+            local price = math.floor(plain * bidRisk)
+            maker:setRisk("bid", rationsId, price / plain - 1)
             wanted[#wanted + 1] = { itemId = rationsId, quantity = self.larderRations - stock, price = price }
             cost = cost + (self.larderRations - stock) * price
         end
@@ -312,7 +324,12 @@ function MarketMakerSystem:repost(entity, maker)
             bids[itemId] = self:bidPrice(self:referencePrice(marketplace, itemId), stock / target)
         end
     end
-    local prices = self:inputPrices(marketplace, production, needed, bids, premium)
+    local prices = self:inputPrices(marketplace, production, needed, bids, premium * bidRisk)
+    if lawless > 0 then
+        for itemId, plain in pairs(self:inputPrices(marketplace, production, needed, bids, premium)) do
+            maker:setRisk("bid", itemId, prices[itemId] / plain - 1)
+        end
+    end
     for itemId in pairs(inputs) do
         if not needed[itemId] then goto next_input end
         local target = targets[itemId]
@@ -327,7 +344,7 @@ function MarketMakerSystem:repost(entity, maker)
             cost = cost + (target - stock) * price
             local fill = stock / target
             if fill < self.freightBelow then
-                local fee = math.floor(price * self.freightFeeShare * (1 - fill / self.freightBelow))
+                local fee = math.floor(price * self.freightFeeShare * freightRisk * (1 - fill / self.freightBelow))
                 if fee > 0 then
                     fees[itemId] = { fee = fee, wanted = target - stock, target = target }
                     feeCost = feeCost + fee * (target - stock)
@@ -381,7 +398,8 @@ function MarketMakerSystem:repost(entity, maker)
             local stock = InventoryManager:count(inventory, itemId)
             if stock > 0 then
                 local target = perCycle * maker:getStockCycles()
-                local price = self:outputAsk(entity, marketplace, production, itemId, stock / target)
+                local price, risk = self:outputAsk(entity, marketplace, production, itemId, stock / target, askRisk)
+                maker:setRisk("ask", itemId, risk)
                 MarketplaceSystem:postAsk(entity, entity, itemId, stock, price, ttl)
             end
         end

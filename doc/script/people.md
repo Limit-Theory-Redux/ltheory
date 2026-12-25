@@ -71,6 +71,11 @@ promotion are reported where they happen. Low morale makes a captain break off a
 (`CombatTacticsSystem`), and a badly demoralised crew member who dislikes their employer walks off
 (`ProvisionsSystem`, under Provisions). Nothing reads the remembered events yet.
 
+Crew are paid their role's share of what their post earns (`PeopleManager:shareOf`, while
+`Config.game.people.wages` is on). Hired in a lawless system they ask hazard pay on top: up to `hazardPay`
+of that share more, by the system's lawlessness when it was agreed ([law](law.md)). They keep it until they
+change employer. An owner's far ships pay the same.
+
 ## Provisions
 
 Off by default (`Config.game.people.provisions = false`): crews then need no food, and stations

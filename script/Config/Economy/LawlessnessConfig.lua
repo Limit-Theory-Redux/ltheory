@@ -26,7 +26,19 @@ return {
     hotspotsMost = 4,
     hotspotDanger = 6,
 
-    -- A faction's defense budget as a share of what it earns: at least and at most.
+    -- A faction's defense budget as a share of what it earns: at least and at most. It is the share of its
+    -- earnings the faction expects to lose at its stations' lawlessness: `lossShare` of them at full. Each
+    -- fleet interval the budget closes `defenseStep` of the gap to that.
     defenseFloor = 0.01,
     defenseCap = 0.1,
+    lossShare = 0.4,
+    defenseStep = 0.1,
+
+    -- What full lawlessness adds to a station's prices, less in proportion below it: its asks by more than
+    -- its bids, so the spread widens; and to the freight fee it offers a hauler.
+    askPremium = 0.25,
+    bidPremium = 0.1,
+    freightPremium = 1,
+    -- What crew hired at full lawlessness ask over their role's share of the earnings, as a share of it.
+    hazardPay = 0.5,
 }

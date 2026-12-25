@@ -2,6 +2,7 @@ local Registry = require("Core.ECS.Registry")
 local TraitDefs = require("Shared.Definitions.TraitDefs")
 local Words = require("Shared.Generation.Words")
 local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
+local Lawlessness = require("Shared.Law.Lawlessness")
 local LifeEvents = require("Shared.Definitions.LifeEventDefs")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -292,6 +293,21 @@ function PeopleManager:unassigned(employer)
     return list
 end
 
+---The share of what their post earns that an employed person is paid: their role's, with hazard pay for the
+---lawlessness of the system they were hired in. It is agreed the first time it is asked for after the
+---hiring, since a system's first crews are hired before its history is known.
+---@param person Entity
+---@param roleId string A `CrewRoleDefs` id
+---@return number
+function PeopleManager:shareOf(person, roleId)
+    local role, career = CrewRoles[roleId], person:get(People.Career)
+    if not role or not role.share then return 0 end
+    if not career:getHazard() then
+        career:setHazard(require("Modules.Factions.Systems.LawlessnessSystem"):systemLevel())
+    end
+    return role.share * Lawlessness.hazardPay(career:getHazard())
+end
+
 ---What a post earned on a job of `activity`: everyone aboard gains experience, and each employed
 ---member gets their role's share, paid by the post's owner when it can (while `Config.game.people.wages`
 ---is on). A self-employed member (an owner-captain) keeps what the post earns in their own account already.
@@ -308,7 +324,7 @@ function PeopleManager:reportEarnings(post, activity, credits)
         local employer = PeopleManager:employerOf(person)
         local wallet = person:get(Economy.PlayerBankAccount)
         if Config.game.people.wages and employer and role and credits > 0 and wallet ~= ownerAccount then
-            local share = math.floor(credits * role.share)
+            local share = math.floor(credits * PeopleManager:shareOf(person, entry.role))
             if share > 0 and AccountManager:transfer(ownerAccount, wallet, share, "wages", { actor = post.id }) then
                 career:addEarned(share)
                 PeopleManager:experience(person, "Paid", employer.id)

@@ -5,7 +5,7 @@ keeps books of who broke its law, with fines and bounties, apart from its standi
 the relations between factions. Plan: issue #884 (steps L1–L10); this page grows with each step.
 
 **Done: L1, the offence feed and the books; L2, reputation that matters; L3, police and fines; L4,
-bounties and hunters; L7, lawlessness in the history; L8, live lawlessness.**
+bounties and hunters; L7, lawlessness in the history; L8, live lawlessness; L9, risk prices.**
 
 ## Two axes
 
@@ -180,6 +180,24 @@ The live system starts from the history's order and piracy, and writes back what
 
 `Strategy/LawlessnessHandoffTest` checks it over three jumps, a save and a load.
 
+## The price of risk (L9)
+
+What a station's level costs, all in `Lawlessness` and `LawlessnessConfig`:
+
+| what | at full lawlessness | read by |
+| --- | --- | --- |
+| the station's asks | +25 % (`askPremium`) | `MarketMakerSystem:repost`, each time it posts |
+| its bids | +10 % (`bidPremium`) | the same |
+| the fee of its haul contracts | twice (`freightPremium`) | the same |
+| the share a new crew asks | half as much again (`hazardPay`) | `PeopleManager:shareOf` |
+| a faction's defense budget | 40 % of its earnings (`lossShare`), capped at 10 % | `SpawnerSystem:weighDefense` |
+
+Premiums stay under the market maker's own limits ([economy](economy.md)), so a chain that can't pay for
+the risk goes on trading at what it can pay. They follow the level: once patrols have cleared the raiders,
+the threat halves every three minutes and the prices with it. Marauders keep no defense budget.
+
+`Economy/RiskPricingTest` checks all of it.
+
 ## Police and fines (L3)
 
 An offender a realm wants (a bounty past `wantedBounty`) is **hunted**: the realm's ships treat that
@@ -269,5 +287,5 @@ A bounty is money on an offender's head, paid to those who destroy the ship it f
 
 ## Next steps
 
-- L9–L10: risk prices, pirate realms.
+- L10: pirate realms.
 - L5–L6: contraband and scans.

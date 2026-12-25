@@ -27,6 +27,7 @@ SaveSchema.component(People.Career, {
         } },
         experience = "any",
         earned = "number",
+        hazard = "number",
     },
 })
 

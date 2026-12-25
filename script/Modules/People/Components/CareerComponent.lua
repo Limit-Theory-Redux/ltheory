@@ -15,6 +15,7 @@ local Component = require("Core.ECS.Component")
 ---@field history CareerEntry[]
 ---@field experience table<string, number>
 ---@field earned number
+---@field hazard number|nil The lawlessness (0..1) their pay was agreed at; nil until the first pay of a job
 ---@overload fun(self: CareerComponent, employerId: integer|nil): CareerComponent subclass internal
 ---@overload fun(employerId: integer|nil): CareerComponent subclass external
 local CareerComponent = Subclass("CareerComponent", Component, function(self, employerId)
@@ -31,9 +32,21 @@ function CareerComponent:getEmployer()
     return self.employerId
 end
 
+---A new employer, and pay to agree on anew.
 ---@param employerId integer|nil
 function CareerComponent:setEmployer(employerId)
     self.employerId = employerId
+    self.hazard = nil
+end
+
+---@return number|nil
+function CareerComponent:getHazard()
+    return self.hazard
+end
+
+---@param level number 0..1
+function CareerComponent:setHazard(level)
+    self.hazard = level
 end
 
 ---@return CareerEntry[]
