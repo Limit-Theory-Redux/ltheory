@@ -131,7 +131,7 @@ local ShipActions = {
 
     ---@type ActionBinding
     ScanView = ActionBinding({
-        label = "Scan the target ship or wreck (hold), else the ore in the rock ahead (on / off)", group = "Flight",
+        label = "Show the ore in the rock ahead (on / off)", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardZ) },
     }),
 

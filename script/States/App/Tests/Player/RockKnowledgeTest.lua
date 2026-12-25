@@ -201,6 +201,10 @@ function RockKnowledgeTest:checkScan()
     action, words = self:shown()
     self:check(action.verb == "see its ore" and action.key ~= nil, "who knows the laser's key is told the scan view's (%s)",
         words)
+    PlayerScanView.on = true
+    action, words = self:shown()
+    self:check(action.text ~= nil and action.verb == nil, "but not while the view is on (%s)", words)
+    PlayerScanView.on = false
     PlayerActions.used.scanView = PlayerActions.learnedAfter
     action, words = self:shown()
     self:check(action.text ~= nil and action.key == nil and action.verb == nil,
