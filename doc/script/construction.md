@@ -58,6 +58,8 @@ it up as far as it can. What is left when it is finished goes back.
   with its station.
 - **Destroyed**: a site has `siteHullShare` of a station's hull and no guns or shield. Its goods burn, its
   credits go back, and its project fails.
+- **Left behind**: when the scene ends, as when the player leaves the system, a site goes with it: its
+  credits go back to its owner, its project is cancelled, and the log names the goods lost.
 
 ## Who builds
 

@@ -429,6 +429,8 @@ function SpawnerSystem:clear()
     if not self.world then return end
     -- Its ships' bodies back in the physics world first, which the teardown takes them out of.
     require("Modules.Presence").DormantShips:clear()
+    -- What is being built is given up while its stations and owners are still there.
+    Construction.Managers.ConstructionSites.clear()
     WreckSystem:clear()
     require("Modules.Salvage.Systems.CanisterSystem"):clear()
     require("Modules.Colonies.Systems.ColonyPortSystem"):clear()
@@ -441,7 +443,6 @@ function SpawnerSystem:clear()
         self.constructs:destroy(station.handle)
     end
     for _, site in ipairs(self.sites) do self.constructs:destroy(site.handle) end
-    Construction.Managers.ConstructionSites.clear()
     for _, rock in ipairs(self.rocks) do
         if Registry:hasEntity(rock) then
             local rbCmp = rock:get(PhysicsComponents.RigidBody)

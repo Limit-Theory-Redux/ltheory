@@ -341,13 +341,27 @@ function ConstructionSites.finish(site)
     require("Shared.Helpers.WorldEvents"):report("StationBuilt", { station = station, extension = data.extends ~= nil })
 end
 
----The scene ends: the extensions go, which have no body the spawner would destroy.
+---The scene ends, and what is being built in it: each site's credits go back to its owner, its project is
+---cancelled, and the goods lost with it are named in the log. The extensions are destroyed here; a new station's
+---hull is the spawner's to take down.
 function ConstructionSites.clear()
-    local gone = {}
-    for site, data in Registry:view(Construction.ConstructionSite) do
-        if data.extends then gone[#gone + 1] = site end
+    local sites = {}
+    for site in Registry:view(Construction.ConstructionSite) do sites[#sites + 1] = site end
+    table.sort(sites, function(a, b) return a.id < b.id end)
+    for _, site in ipairs(sites) do
+        local data, inventory = site:get(Construction.ConstructionSite), site:get(Economy.Inventory)
+        local units = 0
+        for itemId in pairs(inventory:getInventory()) do units = units + InventoryManager:count(inventory, itemId) end
+        local project = Registry:alive(data.projectId)
+        local projectData = ProjectManager:dataOf(project)
+        local credits = AccountManager:balanceOf(site) + (projectData and projectData.escrow or 0)
+        local name = site:get(NameComponent)
+        Log.Info("[Construction] %s goes with its system, %.0f %% built: %d units lost, %d credits back to its owner",
+            name and name:getName() or tostring(site), 100 * ConstructionSites.share(site), units, math.floor(credits))
+        ConstructionSites.refund(site)
+        if projectData and projectData:isOpen() then ProjectManager:finish(project, "cancelled") end
+        if data.extends then Registry:destroyEntity(site) end
     end
-    for _, site in ipairs(gone) do Registry:destroyEntity(site) end
 end
 
 ---Gives a site up: its credits go back to its owner and its project ends; an extension's goods stay with its

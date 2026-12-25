@@ -5,8 +5,8 @@
 -- finished, it is a working station with its kind's modules, its working capital and an owner's guns and
 -- drones, its project is done, and no credits came or went but what the goods from outside cost. Then a
 -- station grows by a module size and gets a new module out of goods sold at its own market; a site given up
--- pays its owner back and leaves its goods; and a destroyed one ends its project. Logs each failed check
--- and ends with a failure exit code.
+-- pays its owner back and leaves its goods; a destroyed one ends its project; and one whose scene ends pays its
+-- owner back and leaves nothing behind. Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/ConstructionTest
 local Application = require("States.Application")
@@ -109,6 +109,7 @@ function ConstructionTest:onInit()
     self:checkExtension()
     self:checkAbandoned()
     self:checkDestroyed()
+    self:checkLeft()
     Log.Info("EconomyConstructionTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
@@ -276,6 +277,23 @@ function ConstructionTest:checkDestroyed()
     self:check(AccountManager:balanceOf(leader) > before, "and what was set aside for it goes back")
     run(20)
     self:check(#Sites.openOf(leader) == 0, "its owner can build again")
+end
+
+function ConstructionTest:checkLeft()
+    local leader = self.leader
+    local before = AccountManager:balanceOf(leader)
+    local site = Sites.found({ kind = "Refinery", position = Sites.placeBeside(self.home, "Refinery"), owner = leader })
+    if not self:check(site ~= nil, "a site is founded before its scene ends") then return end
+    local project = ProjectManager:dataOf(Registry:alive(site:get(Construction.Components.ConstructionSite).projectId))
+    self:check(AccountManager:balanceOf(leader) < before, "with credits set aside for it")
+    Sites.clear()
+    self:check(math.abs(AccountManager:balanceOf(leader) - before) < 1, "its owner has them back (%d of %d)",
+        AccountManager:balanceOf(leader), before)
+    self:check(project.status == "cancelled" and project.escrow == 0, "its project is cancelled (%s)", project.status)
+    SpawnerSystem:clear()
+    local left = 0
+    for _ in Registry:view(Construction.Components.ConstructionSite) do left = left + 1 end
+    self:check(left == 0 and not Registry:alive(site.id), "nothing of it outlives the scene (%d)", left)
 end
 
 return ConstructionTest
