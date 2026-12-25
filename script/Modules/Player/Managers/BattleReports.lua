@@ -7,6 +7,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerStance = require("Modules.Player.Managers.PlayerStance")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local EntityPosition = require("Shared.Helpers.EntityPosition")
 local SimClock = require("Shared.Helpers.SimClock")
 
 -- Design: doc/script/battles.md
@@ -192,9 +193,9 @@ end
 local function placeOf(battle)
     local best, near = nil, math.huge
     local function consider(entity)
-        local transform, name = entity:get(PhysicsComponents.Transform), nameOf(entity)
-        if not transform or not name then return end
-        local p = transform:getPos()
+        local name = nameOf(entity)
+        if not name then return end
+        local p = EntityPosition.Get(entity)
         local d2 = (p.x - battle.x) ^ 2 + (p.y - battle.y) ^ 2 + (p.z - battle.z) ^ 2
         if d2 < near then best, near = name, d2 end
     end
