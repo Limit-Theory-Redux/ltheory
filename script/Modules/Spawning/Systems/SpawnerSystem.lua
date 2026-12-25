@@ -641,6 +641,20 @@ function SpawnerSystem:armStation(handle, seed, config, name, team)
     return weaponCombat:addBattery(battery)
 end
 
+---Lists an ore field's spec, by which captains know where to look for ore, and gives its rocks their save
+---keys: a field is made again from its spec when a save loads, and its rocks get the same keys.
+---@param spec { centre: Position, halfExtent: number, count: integer, minRadius: number, maxRadius: number, gap: number, quantity: integer, regrowPerSecond: number|nil }
+---@param item ItemDefinition
+---@param seed integer What its rocks were made from
+---@param rocks Entity[]
+function SpawnerSystem:addOreField(spec, item, seed, rocks)
+    local field, c = #self.fields + 1, spec.centre
+    self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
+        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
+        regrowPerSecond = spec.regrowPerSecond, seed = seed }
+    for i, rock in ipairs(rocks) do SaveKeys.assign(rock, string.format("ore:%d:%d", field, i)) end
+end
+
 ---A field of rocks that yield an item (iron ore when none is named). Sizes are in game units.
 ---@param spec { centre: Position, halfExtent: number, count: integer, minRadius: number, maxRadius: number, gap: number, quantity: integer, regrowPerSecond: number|nil, item: ItemDefinition|nil, seed: integer|nil }
 ---@return Entity[] rocks
@@ -653,14 +667,8 @@ function SpawnerSystem:spawnOreField(spec)
         minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap,
         item = item, quantity = spec.quantity, regrowPerSecond = spec.regrowPerSecond,
     })
-    -- A field is made again from its spec when a save loads: its rocks get the same keys.
-    local field = #self.fields + 1
-    local c = spec.centre
-    self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
-        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
-        regrowPerSecond = spec.regrowPerSecond, seed = seed }
-    for i, rock in ipairs(rocks) do
-        SaveKeys.assign(rock, string.format("ore:%d:%d", field, i))
+    self:addOreField(spec, item, seed, rocks)
+    for _, rock in ipairs(rocks) do
         self.rocks[#self.rocks + 1] = rock
         self:announce(rock, nil, "rock")
     end
@@ -769,6 +777,28 @@ function SpawnerSystem:keepPerson(person)
     self.people[#self.people + 1] = person
 end
 
+---Keeps the crew of a ship on the spawner's books (`keepPerson`).
+---@param ship Entity
+function SpawnerSystem:remember(ship)
+    for _, member in ipairs(PeopleManager:membersOf(ship)) do self:keepPerson(member.person) end
+end
+
+---Mans a ship with its kind's crew, employed by `owner`: the best for each post of the people on the owner's
+---books but on no ship (`PeopleManager:pickFor`), new ones else.
+---@param ship Entity
+---@param kind ShipKindDefinition
+---@param owner Entity
+function SpawnerSystem:man(ship, kind, owner)
+    PeopleManager:man(ship, {
+        roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
+        hire = function(role)
+            return PeopleManager:pickFor(owner, role,
+                require("Modules.Factions.Systems.OfficerSystem"):characterOf(owner))
+        end,
+    })
+    self:remember(ship)
+end
+
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
 ---after the next physics step: its commander then chooses its jobs by what it carries. With an
 ---`owner` (a faction's leader) the crew are the owner's employees, people it has on its books but on
@@ -794,18 +824,12 @@ function SpawnerSystem:spawnAgent(spec)
     ship:get(NameComponent):setName(name)
     local owner = spec.owner
     if owner then
-        PeopleManager:man(ship, {
-            roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
-            hire = function(role)
-                return PeopleManager:pickFor(owner, role,
-                    require("Modules.Factions.Systems.OfficerSystem"):characterOf(owner))
-            end,
-        })
+        self:man(ship, kind, owner)
     else
         -- An independent: the captain owns the ship and pays the others.
         owner = PeopleManager:manIndependent(ship, { roles = kind.crew, rng = self.rng, credits = spec.credits or kind.credits })
+        self:remember(ship)
     end
-    for _, member in ipairs(PeopleManager:membersOf(ship)) do self:keepPerson(member.person) end
     ship:add(Economy.Ownership(owner.id))
     FactionManager:enlist(ship)
     -- Enlisting makes it a target of its team; its kind says how large a one.
@@ -840,6 +864,21 @@ function SpawnerSystem:spawnAgent(spec)
     end
     self:announce(ship, name, "ship")
     return ship
+end
+
+---A ship is about to change hands: it keeps the look its faction built it with, also when a save makes it
+---again (`builtBy` of its entry, false for an independent's).
+---@param ship Entity
+function SpawnerSystem:keepStyle(ship)
+    for _, entry in ipairs(self.agents) do
+        if entry.entity.id == ship.id then
+            if entry.builtBy == nil then
+                local faction = FactionManager:factionOf(ship)
+                entry.builtBy = faction and faction:get(Factions.Faction):getType() or false
+            end
+            return
+        end
+    end
 end
 
 ---Ships of each kind in a ring around a station, beyond its hull.
@@ -1312,6 +1351,7 @@ function SpawnerSystem:populate(planets, density)
         self:spawnOreField({
             centre = positionOf(planets, field), halfExtent = 1.0, count = field.count,
             minRadius = 0.06, maxRadius = 0.1, gap = 0.25, quantity = 400, regrowPerSecond = 0.5, item = field.item,
+            seed = field.seed,
         })
         FrameScheduler:checkpoint()
     end

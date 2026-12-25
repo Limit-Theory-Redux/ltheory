@@ -54,6 +54,9 @@ end)
 ---@field other Entity|nil Whom it is to or about
 ---@field station Entity|nil The station whose traffic it belongs to
 ---@field from number When it may be spoken (`SimClock`)
+---@field name string|nil What the sender calls itself, when that is not its name (`LureSystem`)
+---@field stance Stance|nil What it passes for, when that is not how it stands to the player
+---@field names table<string, string>|nil More that its line can name (`RadioVoice.line`)
 ---@field onSpoken fun()|nil Called once it was
 
 -- Seconds a station takes to answer, and after which what is remembered of senders is looked through.
@@ -257,7 +260,7 @@ function RadioSystem:speak(request, now)
     self.tokens, self.count = self.tokens - 1, self.count + 1
     local other = request.other and Registry:alive(request.other.id) or nil
     local rng = RNG.Create(sender.id * 7919 + self.count)
-    local text, used = RadioVoice.line(request.kind, sender, other, rng, self.said)
+    local text, used = RadioVoice.line(request.kind, sender, other, rng, self.said, request.names)
     for _, entry in ipairs(used) do self.said[entry] = self.count end
     for entry, at in pairs(self.said) do
         if self.count - at >= self.config.noRepeat then self.said[entry] = nil end
@@ -271,8 +274,8 @@ function RadioSystem:speak(request, now)
     local calls = self.calls
     calls[#calls + 1] = {
         id = self.count, kind = request.kind, channel = def.channel, priority = def.priority, sender = sender,
-        name = RadioVoice.nameOf(sender) or "Unknown", text = text, at = now,
-        stance = PlayerStance.of(sender, ship),
+        name = request.name or RadioVoice.nameOf(sender) or "Unknown", text = text, at = now,
+        stance = request.stance or PlayerStance.of(sender, ship),
         distance = EntityPosition.Get(ship):distance(EntityPosition.Get(sender)),
     }
     if #calls > self.config.keep then table.remove(calls, 1) end

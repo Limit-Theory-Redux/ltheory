@@ -16,6 +16,9 @@ local PlayerArmament = Class("PlayerArmament", function(self)
     self:clear()
 end)
 
+-- The armament of the player's own build (`LimitTheoryRedux:buildPlayerHull`): a fighter's.
+PlayerArmament.OWN_BUILD = "Fighter"
+
 ---Forgets the armament (the game ended, or the ship was replaced).
 function PlayerArmament:clear()
     ---@type ArmedShipConstruction|nil
@@ -38,17 +41,46 @@ end
 function PlayerArmament:arm(weaponCombat, constructManager, handle, config, seed, recipe)
     self:clear()
     if not weaponCombat then return end
+    self:adopt(weaponCombat, PlayerArmament.build(constructManager, handle, config, seed, recipe))
+end
+
+---The weapons of a hull (`handle`, its `config` and `seed`), built onto it; nil, and logged, for one whose
+---mounts don't build.
+---@param constructManager ConstructManager
+---@param handle table
+---@param config table
+---@param seed integer
+---@param recipe string The armament's entry in `ArmamentRecipeDefs`
+---@return ArmedShipConstruction|nil
+function PlayerArmament.build(constructManager, handle, config, seed, recipe)
     local ok, construction = pcall(function()
         local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
         return ArmedShipBuilder:build(ArmamentRecipes[recipe](seed, config),
             { constructManager = constructManager, shipConfig = config, shipHandle = handle })
     end)
     if not ok then
-        Log.Warn("PlayerArmament: the player's ship flies unarmed: %s", tostring(construction))
-        return
+        Log.Warn("PlayerArmament: the ship flies unarmed: %s", tostring(construction))
+        return nil
     end
+    return construction
+end
+
+---Takes over the weapons of a ship the player boards, aimed by hand; none for an unarmed ship.
+---@param weaponCombat WeaponCombatSystem|nil
+---@param construction ArmedShipConstruction|nil
+function PlayerArmament:adopt(weaponCombat, construction)
+    self:clear()
     self.construction = construction
     self:rearm(weaponCombat)
+end
+
+---Lets go of the weapons of a ship the player leaves: their battery is removed, the turrets stay.
+---@return ArmedShipConstruction|nil
+function PlayerArmament:release()
+    local construction = self.construction
+    if self.battery and self.weaponCombat then self.weaponCombat:removeBattery(self.battery) end
+    self:clear()
+    return construction
 end
 
 ---Gives the armament a battery in `weaponCombat` (the system's, after a jump's teardown destroyed the

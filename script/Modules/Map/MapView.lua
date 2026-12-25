@@ -20,7 +20,6 @@ local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
-local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
 local CommandModes = require("Modules.Map.Command")
@@ -434,7 +433,7 @@ function MapView:scanBodies()
             local name = def and def.name and def.name:gsub("(%l)(%u)", "%1 %2") or "Ore"
             local e = add({
                 kind = "field", fieldIndex = index, pos = Position(c[1], c[2], c[3]), radius = spec.halfExtent or 1,
-                label = name .. " field", itemName = name, color = NATURAL.field,
+                label = name .. " field", itemName = name, item = spec.item, color = NATURAL.field,
                 entity = { id = -index }, rocks = 0, ore = 0, oreMax = 0,
             })
             e.reach2 = (e.radius * 1.6) ^ 2
@@ -725,50 +724,6 @@ end
 
 ---Flattens the map into 2D (seen from above) or raises it back into 3D.
 ---@param flat boolean
----Which systems the filter and the search keep in front, by id, or nil when nothing is filtered.
----@return table<integer, boolean>|nil
-function MapView:matchSystems()
-    local d, mode = self.data, self.modes[self.mode]
-    local key, query = self.filter.key, self.filter.query
-    if key == nil and query == "" then return nil end
-    local match = {}
-    local q = query:lower()
-    for i = 1, d.count do
-        local ok = true
-        if key ~= nil then ok = mode.matches ~= nil and mode.matches(d, i, key) end
-        -- Only what the player knows is found.
-        if ok and q ~= "" then
-            ok = d:known(i) and d.names[i]:lower():find(q, 1, true) ~= nil
-            if not ok then
-                -- Or its owner's name.
-                local c = d:civ(i)
-                local owner = d:known(i) and c and c.owner and d:factionName(c.owner)
-                ok = owner and owner:lower():find(q, 1, true) ~= nil
-            end
-        end
-        match[i] = ok
-    end
-    return match
-end
-
----The panel of the filtered key (`MapMode.keyInfo`), made once a style write: it reads the whole galaxy.
-function MapView:keyInfo()
-    local key = self.filter.key
-    local cache = self.keyInfoCache
-    if not cache or cache.key ~= key or cache.mode ~= self.mode then
-        cache = { key = key, mode = self.mode, info = self.modes[self.mode].keyInfo(self.data, key) }
-        self.keyInfoCache = cache
-    end
-    return cache.info
-end
-
----Filters by a legend entry's key (nil: none); the same key again clears it.
-function MapView:setFilter(key)
-    if self.filter.key == key then key = nil end
-    self.filter.key = key
-    self.stylesDirty = self.stylesDirty or "fade"
-end
-
 ---Starts the sweep (`map_params.glsl`): a front out from the screen's centre that re-lays the
 ---hologram in the shown set's palette, the chrome sliding in and the labels typing on behind it.
 ---@param seconds number
@@ -855,49 +810,6 @@ function MapView:selectedEntity()
     return s and s.entry and s.entry.entity or nil
 end
 
----The gate of the player's system that leads to the galaxy's system `id`, or nil.
----@param id integer
----@return table|nil entry
-function MapView:gateToward(id)
-    return self.gateByToward and self.gateByToward[id] or nil
-end
-
----The route of jumps to the selected galaxy system through systems the player knows
----(`GalaxyRoute.plan`), the player's system first, or nil.
----@return integer[]|nil
-function MapView:selectedRoute()
-    local s = self.selected
-    if not (s and s.system and self.here and self.data.graph) or s.system == self.here then return nil end
-    return GalaxyRoute.plan(self.data.graph, self.here, s.system)
-end
-
----What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
----the gate of the player's system that leads there, or toward it on the route through known systems.
----@return Entity|nil
-function MapView:pilotTarget()
-    local entity = self:selectedEntity()
-    if entity then return entity end
-    local s = self.selected
-    local gate = s and s.system and self:gateToward(s.system)
-    if not gate and s and s.system then
-        local route = self:selectedRoute()
-        gate = route and self:gateToward(route[2])
-    end
-    return gate and gate.entity or nil
-end
-
----Where the autopilot flies for a selected battle, ore field or discovery mark: the place, or the middle of where a
----detected thing may be (as it is now: it narrows as the thing is resolved); nil for anything else or
----a mark that no longer shows.
----@return Position|nil
-function MapView:pilotPoint()
-    local s = self.selected
-    if s and s.entry and (s.entry.kind == "field" or s.entry.kind == "battle") then return s.entry.pos end
-    local mark = s and s.entry and s.entry.mark
-    mark = mark and DiscoveryRenderSystem.markOf(mark.thing)
-    return mark and mark.pos or nil
-end
-
 ---Whether the discovery mark of `thing` is selected (`DiscoveryRenderSystem:drawMarks` rings it).
 ---@param thing DiscoveryThing
 ---@return boolean
@@ -905,53 +817,6 @@ function MapView:isMarkSelected(thing)
     local s = self.selected
     local mark = s and s.entry and s.entry.mark
     return mark ~= nil and DiscoveryThings.same(mark.thing, thing)
-end
-
----Whether the autopilot's target for the selection is a gate (it is flown through, which jumps).
----@return boolean
-function MapView:pilotJumps()
-    local entity = self:pilotTarget()
-    return entity ~= nil and entity:get(TravelComponents.Gate) ~= nil
-end
-
----What the autopilot's key or button does now: "engage" flies to the selection (a body or another
----ship that the autopilot does not fly to already, or through a gate: one selected, or the one to a
----selected system), "cancel" hands the controls back (the autopilot flies, to the selection or with
----nothing else to fly to selected), nil nothing.
----@return "engage"|"cancel"|nil
-function MapView:pilotAction()
-    local pilot = self.pilot
-    if not pilot then return nil end
-    if self:pilotPoint() then return "engage" end
-    local active = pilot.active()
-    local place = self:pilotPlace()
-    if place then return active and pilot.placeKey() == place.key and "cancel" or "engage" end
-    local entity = self:pilotTarget()
-    if entity and not same(entity, self.playerShip) and not (active and same(entity, pilot.target())) then
-        return "engage"
-    end
-    return active and "cancel" or nil
-end
-
----Does what the autopilot's key or button does now (`pilotAction`).
-function MapView:runPilotAction()
-    local action = self:pilotAction()
-    local point, place = self:pilotPoint(), self:pilotPlace()
-    if action == "engage" and point then
-        self.pilot.engagePoint(point)
-    elseif action == "engage" and place then
-        self.pilot.engagePlace(place)
-    elseif action == "engage" then
-        -- A system beyond the next: the journey, gate after gate.
-        local route = self:selectedRoute()
-        if route and #route > 2 then
-            GalaxyRoute:begin(route)
-            return
-        end
-        self.pilot.engage(self:pilotTarget())
-    elseif action == "cancel" then
-        self.pilot.cancel()
-    end
 end
 
 ---The selected entry as the old maps gave it (`{ entity = ... }`), or nil.
@@ -1148,6 +1013,8 @@ function MapView:prepare(dt)
     self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = 0, 0, 0, 0
     self:findRocks(self.sysAlpha)
     r:beginRocks()
+    -- The areas before the bodies: a mode colours a field's mark by what its area is thought to hold.
+    self:areaDraws(1 + (VIEWS[self.view].orbits - 1) * self:worldAlpha())
     if self.sysAlpha > 0.001 then
         self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.sysAlpha)
     end
@@ -1264,6 +1131,8 @@ function MapView:draw(w, h)
     frame.systemAlpha = sysA
     frame.bodies, frame.orbits, frame.orbitBase = self.frameBodies or 0, self.frameOrbits or 0, self.frameOrbitBase or 0
     frame.realBodies = self.frameRealBodies or 0
+    frame.areas, frame.areaCount, frame.areaKey = self.areaDrawList, self.areasDrawn or 0, self.areaKeyDrawn
+    frame.areaHeights = math.max(self.heightScale, self:worldAlpha())
     frame.heightScale = self.heightScale
     local _, scy = self:systemCenter()
     frame.systemPlane = scy - ey
@@ -1306,8 +1175,11 @@ MapView.posOf = posOf
 MapView.smoothstep = smoothstep
 
 require("Modules.Map.MapRocks")(MapView)
+require("Modules.Map.MapAreas")(MapView)
 require("Modules.Map.MapPick")(MapView)
 require("Modules.Map.MapFocus")(MapView)
+require("Modules.Map.MapPilot")(MapView)
+require("Modules.Map.MapFilter")(MapView)
 require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
 require("Modules.Map.MapTactical")(MapView)
