@@ -73,8 +73,8 @@ function SensorSystem:disable()
     self.game, self.signatures = nil, nil
 end
 
---- The dials a ship's sensor gets: the frigate's preset, whatever the hull,
---- with the game's scan (`Config.game.sensors`).
+--- The dials a ship's sensor gets, whoever flies it: the frigate's preset,
+--- whatever the hull, with the game's scan (`Config.game.sensors`).
 ---@param _ship Entity
 ---@return SensorDials
 function SensorSystem:dialsFor(_ship)

@@ -389,8 +389,8 @@ the top of `SensorModel.lua`. They are tuned so a frigate against a 20 m ship
 drawing 50 MW, in open space, hears it at 50 km (T1), classes it at 10 km (T2),
 sees who it is at 2 km (T3) and reads it with a scan at 2 km (T3) and 200 m
 (T4); a scan's distances grow in step with the target's size. The other values
-are placeholders. In a game the player's scan is `scanGain` (9) times as
-strong, so it reaches 3 times as far: without it, a scan would tell who a ship
+are placeholders. In a game every ship's scan (`SensorSystem:dialsFor`) is `scanGain` (9) times as
+strong, whoever flies it, so it reaches 3 times as far: without it, a scan would tell who a ship
 is only where it can already be seen.
 
 `SensorModelTest` checks the model against those distances (and a scan's for
