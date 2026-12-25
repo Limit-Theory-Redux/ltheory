@@ -44,6 +44,7 @@
 1. [HmGui](../../script/UI/HmGui/README.md)
 1. [Sensors](sensors.md)
 1. [Radio](radio.md)
+1. [Battles](battles.md)
 1. [HUD holograms](hud-holograms.md)
 1. [Light shafts through ring dust](ring-dust-shafts.md)
 1. [The star's shadow map](star-shadows.md)
