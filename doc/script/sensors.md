@@ -84,7 +84,8 @@ and aims the sensor's scan:
   does. From close by it goes on to the cargo, item by item, and a wreck's log:
   when it was lost, who it flew for, its job and who hit it.
 - The scan fills while the target is within `scanConeDeg` of the ship's nose
-  with nothing in between, and falls back while it is not. How far it reaches
+  with nothing in between (a broken-up wreck's own pieces don't count), and
+  falls back while it is not. How far it reaches
   goes by the target's size and `scanGain`:
 
   | Hull | Who it is | Cargo and log |

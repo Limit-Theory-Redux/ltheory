@@ -6,6 +6,7 @@
 --   between, and reads the hauler's real cargo once it holds;
 -- - its cargo stays known as it was at the last read once it is far off again;
 -- - a wreck the player selected: its cargo and its log;
+-- - a wreck that broke up, one of its pieces drifting in the way: it is read all the same;
 -- - after a save and a load, all of it is still known, and the target panel shows it without a scan.
 -- Logs each failed check and ends with a failure exit code. With LTHEORY_SCAN_SHOTS set to a folder, saves
 -- screenshots there.
@@ -25,13 +26,16 @@ local FlightObjects = require('Modules.Player.Managers.FlightObjects')
 local FlightPointer = require('Modules.Player.Managers.FlightPointer')
 local PlayerAim = require('Modules.Player.Managers.PlayerAim')
 local PlayerScan = require('Modules.Player.Managers.PlayerScan')
+local RenderComponents = require('Modules.Rendering.Components')
 local Salvage = require('Modules.Salvage.Components')
+local DebrisFieldSystem = require('Modules.Salvage.Systems.DebrisFieldSystem')
 local WreckSystem = require('Modules.Salvage.Systems.WreckSystem')
 local SensorComponents = require('Modules.Sensors.Components')
 local ScanReads = require('Modules.Sensors.Managers.ScanReads')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local HudFeeds = require('Modules.UI.HudFeeds')
 local EntityPosition = require('Shared.Helpers.EntityPosition')
+local RaycastHelper = require('Shared.Helpers.RaycastHelper')
 local WorldEvents = require('Shared.Helpers.WorldEvents')
 local Items = require('Shared.Registries.Items')
 local GameSave = require('States.GameSave')
@@ -45,6 +49,8 @@ local SLOT = "ship-scan-test"
 local HAULER, WRECK = "Scan Test Hauler", "Wreck of Scan Test Prospector"
 -- Metres ahead: past where the hauler is known by sight, and within reach of a full scan.
 local FAR_M, CLOSE_M = 3000, 260
+-- Where the broken wreck lies: as far ahead, and so far to the side.
+local ASIDE_M = 120
 -- The longest a step may take, seconds of play (a load's by the engine's clock).
 local STEP_S, LOAD_S = 20, 240
 
@@ -292,6 +298,37 @@ function steps.wreckRead(self)
     self:check(text:find("LOG: Lost 2 h ago", 1, true) ~= nil and text:find("Hit by Black Kite", 1, true) ~= nil,
         "the target panel tells its log (%s)", text)
     self.keyDown = false
+    local render = self.blocker:get(RenderComponents.Render):getMeshes()[1]
+    local at = self:off(CLOSE_M, ASIDE_M)
+    self.field = DebrisFieldSystem:breakUp(bodyOf(self.blocker), render.mesh, render.material, 3)
+    self.broken = WreckSystem:wreck({ kind = "Hauler", seed = 12, name = "Scan Test Broken", position = at,
+        velocity = Vec3d(0, 0, 0), rotation = Quat.Identity(), cargo = {}, field = self.field })
+    self:go("broken")
+end
+
+function steps.broken(self)
+    local data = self.field:get(Salvage.DebrisField)
+    if not self.piece then
+        if self:elapsed() < 0.5 then return end
+        self:check(#data.chunks > 1, "the broken wreck's pieces are there (%d)", #data.chunks)
+        if #data.chunks < 2 then return self:finish() end
+        DebrisFieldSystem:loosen(data, 2, self.world, bodyOf(self.blocker):getMass(), Config.game.wreckDebris)
+        self.piece = data.chunks[2]
+        self:put(self.piece, self:off(CLOSE_M / 2, ASIDE_M / 2), self.heading)
+        FlightPointer:select(FlightObjects.ofEntity(self.broken, "wreck"))
+        return
+    end
+    if self:elapsed() > 2 then self.keyDown = true end
+    if not self.wayChecked and self:elapsed() > 2.5 then
+        self.wayChecked = true
+        local hit = RaycastHelper:castSegment(self.world, self.at, self:off(CLOSE_M * 0.8, ASIDE_M * 0.8),
+            { ignoreBody = bodyOf(self.playerShip) })
+        self:check(hit ~= nil and hit.body == bodyOf(self.piece), "one of its pieces lies in the way")
+    end
+    local known = ScanReads.known(self.broken)
+    if not self.wayChecked or not known or known.level < ScanReads.Full then return end
+    self:check(known.who.name == "Wreck of Scan Test Broken", "a broken-up wreck is read past its own pieces")
+    self.keyDown, self.held[self.piece.id] = false, nil
     self:check(self:saveGame(SLOT, { name = "ShipScanTest" }), "the game starts saving")
     self:go("saving")
 end

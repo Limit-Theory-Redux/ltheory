@@ -231,8 +231,25 @@ local function physicsWorld()
     return nil
 end
 
+--- Whether a body is a piece of a wreck that broke up: they drift apart, far
+--- beyond the hull they were.
+---@param wreck Entity|nil
+---@param body RigidBody
+---@return boolean
+local function isPieceOf(wreck, body)
+    local Salvage = require("Modules.Salvage.Components")
+    local data = wreck and wreck:get(Salvage.Wreck)
+    local field = data and Registry:alive(data:getField())
+    local pieces = field and field:get(Salvage.DebrisField)
+    for _, chunk in ipairs(pieces and pieces.chunks or {}) do
+        local rbCmp = chunk:get(PhysicsComponents.RigidBody)
+        if rbCmp and rbCmp:getRigidBody() == body then return true end
+    end
+    return false
+end
+
 --- Whether the aimed scan can reach its target: within its cone round the
---- ship's nose, with nothing solid in between. A sensor without a cone reaches
+--- ship's nose, with nothing solid but its own pieces in between. A sensor without a cone reaches
 --- all round.
 ---@param entity Entity the sensor's
 ---@param state SensorState
@@ -252,7 +269,8 @@ function SensorSystem:sees(entity, state)
     if not world then return true end
     local from = rb:getPos()
     local to = Position(from.x + x * gap, from.y + y * gap, from.z + z * gap)
-    return RaycastHelper:castSegment(world, from, to, { ignoreBody = rb }) == nil
+    local hit = RaycastHelper:castSegment(world, from, to, { ignoreBody = rb })
+    return hit == nil or isPieceOf(o.entity, hit.body)
 end
 
 --- Points the sensor's target at its target entity's object: the view of
