@@ -68,6 +68,12 @@ end
 DockingSystem.berthShipM = 100
 DockingSystem.berthGapM = 40
 DockingSystem.berthApproachM = 600
+-- The least distance of a large berth's point from the station's centre, in station radii: a berth's ring
+-- depends on the berth, not on the station, and the planner has no route to a goal inside the radius.
+DockingSystem.berthPointMinRadii = 1.15
+-- How far past its ring a ship's berth point lies, in ship radii. Navigation calls a flight done this far
+-- from its point, so the ship still starts its glide outside the ring.
+DockingSystem.berthArrivalRadii = 2
 
 ---Sets which docked ships give their port up (`yieldRule`): a ship that asks to dock with `evict` at a
 ---station whose ports are all held sends one docked ship the rule names on its way, and takes its
@@ -350,11 +356,15 @@ function DockingSystem:requestDock(ship, station, evict, preempt)
         self:sendToHold(ship, docking, station, ports)
         return true
     end
-    -- Navigation brings the ship near; the glide does the precise part (see `beginGlide`).
-    docking.order = Nav.order(ship, Nav.Orders.MoveTo {
-        target = station,
-        approach = ApproachSpec.Of { kind = Enums.ApproachKind.StandOff, gapM = self.approachGapM },
-    })
+    -- Navigation brings the ship near; the glide does the precise part (see `beginGlide`). To a large
+    -- berth it brings it onto the berth's axis, so that the glide comes straight in.
+    local port = ports:getPort(index)
+    local approach = { kind = Enums.ApproachKind.StandOff, gapM = self.approachGapM }
+    if port.berth then
+        local offsetRadii = DockingSystem.berthPoint(port, bodyOf(station):getBoundingRadius(), radiusM)
+        approach = { kind = Enums.ApproachKind.Point, offsetRadii = offsetRadii }
+    end
+    docking.order = Nav.order(ship, Nav.Orders.MoveTo { target = station, approach = ApproachSpec.Of(approach) })
     return true
 end
 
@@ -563,6 +573,21 @@ local function times(v, k)
     return { right = v.right * k, up = v.up * k, forward = v.forward * k }
 end
 
+---Where a ship flies to for a large berth, on its axis: `berthArrivalRadii` of its own radii past its
+---ring (`portPlace`), or further out when that is nearer the station than `berthPointMinRadii`. Along the
+---station's axes, in station radii.
+---@param port DockingPort A large berth
+---@param radius number The station's
+---@param shipM number|nil The ship's radius, metres
+---@return { right: number, up: number, forward: number } offsetRadii
+---@return { right: number, up: number, forward: number } out The unit direction out of the berth
+function DockingSystem.berthPoint(port, radius, shipM)
+    local _, ring = portPlace(port, radius, shipM)
+    local margin = DockingSystem.berthArrivalRadii * ScaleConfig:toGameUnits(shipM or port.berth.lengthM / 2, "starSystem")
+    local out = times(port.offsetRadii, 1 / length(port.offsetRadii))
+    return times(out, math.max((ring + margin) / radius, DockingSystem.berthPointMinRadii)), out
+end
+
 ---Where a ship waits outside the port it would be given now, and the direction from there into the
 ---port: both along the station's axes, the place in station radii. Nothing is held.
 ---@param ship Entity
@@ -579,10 +604,7 @@ function DockingSystem:approachPoint(ship, station)
     local port, radius = ports:getPort(index), body:getBoundingRadius()
     local wait, out
     if port.berth then
-        -- A large berth has no waiting point of its own: its ring is out along its axis, by ship size.
-        local _, ring = portPlace(port, radius, radiusM)
-        out = times(port.offsetRadii, 1 / length(port.offsetRadii))
-        wait = times(out, ring / radius)
+        wait, out = DockingSystem.berthPoint(port, radius, radiusM)
     else
         -- The way in starts towards the port, or, for a port with a path, towards its first point.
         local to = port.pathRadii and port.pathRadii[1] or port.offsetRadii
@@ -625,7 +647,8 @@ end
 ---@param port DockingPort
 ---@param radius number The station's
 ---@param phase DockingPhase Entering: out or in to the approach ring, round it to the port and into
----the port; Leaving: from the port straight out to the ring
+---the port, but to a large berth straight to the ring on its axis and in; Leaving: from the port
+---straight out to the ring
 ---@param shipM number|nil The ship's radius (metres), where the port places it by size (a large berth)
 ---@return table[] legs, number total
 local function gliderPath(from, port, radius, phase, shipM)
@@ -634,6 +657,11 @@ local function gliderPath(from, port, radius, phase, shipM)
     local legs = {}
     if phase == Enums.DockingPhase.Leaving then
         legs[1] = { kind = "line", a = from, b = times(portDir, ring) }
+    elseif port.berth then
+        -- The ship comes from near the axis, outside the ring: on the axis by the ring, it is clear of
+        -- the station and straight in the berth's guide.
+        legs[1] = { kind = "line", a = from, b = times(portDir, ring) }
+        legs[2] = { kind = "line", a = times(portDir, ring), b = inPort }
     else
         local fromLength = length(from)
         local fromDir = fromLength > 1e-9 and times(from, 1 / fromLength) or portDir

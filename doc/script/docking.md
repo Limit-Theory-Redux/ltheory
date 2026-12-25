@@ -11,11 +11,11 @@ it, glides in, stays with the station while docked, and glides out again.
   (`Enums.DockingPhase`):
   1. `Approaching`: a navigation `MoveTo` to the station with a `StandOff` of `approachGapM` (1.5 km)
      off its hull. A loose stand-off is what navigation arrives at reliably; the precise part is the
-     glide's.
+     glide's. To a large berth the `MoveTo` has a `Point` approach on the berth's axis instead (below).
   2. `Entering`: the order is done; `DockingSystem` claims the ship's controls (`Nav.claim`), makes its
      body kinematic and glides it along a traffic path: out or in to the approach ring (the ports'
      approach points' distance), round the ring to the port's side, and into the port, turning its
-     nose out of the port.
+     nose out of the port. A large berth's path has no arc (below).
   3. `Docked`: the ship is held in the port as the station moves and turns.
   4. `Leaving`: the ship glides back to the approach point; then its body is dynamic again, its
      controls go back to its orders (`Nav.unclaim`), the port is freed and the component removed.
@@ -56,9 +56,15 @@ stations have docks for large ships apart from their pads.
   most closely. A ship that fits no port of a station is refused (`canTake` false): the economy's agent drops
   that job, not waiting for a port that will never take it. An asteroid base has no berths, and its cave
   berths take only ships that fit the tunnel.
-- **The glide.** As at an ordinary port (above), but placed by the ship's size (`portPlace`): the ship docks
-  on the berth's axis, nose out, its stern `berthGapM` (40 m) off the hull, and its approach ring lies
-  `berthApproachM` (600 m) past the berth's far end, so it comes in along the axis.
+- **The place.** By the ship's size (`portPlace`): the ship docks on the berth's axis, nose out, its stern
+  `berthGapM` (40 m) off the hull, and its approach ring lies `berthApproachM` (600 m) past the berth's far
+  end.
+- **The way in.** The ship flies to a point on the axis (`berthPoint`): `berthArrivalRadii` (2) of its own
+  radii past the ring, and at least `berthPointMinRadii` (1.15) station radii from the centre, as a ring
+  can lie inside a large station's safe sphere. The player's autopilot flies to the same point. Navigation
+  calls a flight done within 2 ship radii of its point, with the ship still moving, so the glide may start
+  well off the axis, but outside the ring. It goes straight to the axis at the ring, then along it into the
+  berth: inside the ring the ship stays in the hologram.
 - **Holograms.** `BerthGuideSystem` marks the berths in the gates' guide light (`HoloGuide`, shared with
   `GateGuideSystem`, and `effect/gate_guide.glsl`): a tube the berth's length by its beam, ringed at both ends,
   and a funnel of rails and chevrons along the approach, with bands of light running in toward the hull.
