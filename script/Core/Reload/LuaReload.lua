@@ -78,13 +78,13 @@ local function now()
     return os.clock()
 end
 
----@param path string
+---@param source ScriptSource
 ---@return string|nil why
-local function needsRestart(path)
+local function needsRestart(source)
     for pattern, why in next, NEEDS_RESTART do
-        if path:find(pattern) then return why end
+        if source.path:find(pattern) then return why end
     end
-    return nil
+    return source.text:find("CType%.Struct") and "a C type can't be declared again" or nil
 end
 
 ---Turns reloading on: the scripts' texts must have been recorded from the start (`SourceRecord.install`).
@@ -162,7 +162,7 @@ local function takersOf(plan)
     end
     if #paths == 0 then return takers end
     for _, source in ipairs(SourceRecord.list) do
-        if source.path ~= plan.path and not needsRestart(source.path) then
+        if source.path ~= plan.path and not needsRestart(source) then
             for _, path in ipairs(paths) do
                 local atLoad = "\nlocal [^\n]*" .. path:gsub("%.", "%%.") .. "%f[^%w_]"
                 if source.text:find(path, 1, true)
@@ -231,7 +231,7 @@ function LuaReload:apply(batch)
     for _, item in ipairs(batch) do
         local source, text = item.source, item.text
         local chunk, err = SourceRecord.compile(text, source.path)
-        local why = needsRestart(source.path)
+        local why = needsRestart(source)
         if not chunk then
             rejected[source.path], self.errors[source.path] = text, err
             report(source.path, false, err)

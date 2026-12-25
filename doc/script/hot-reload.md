@@ -52,7 +52,7 @@ These get a note in the log:
 - **A closure** made while running keeps the old code when the new one needs a variable of its maker that it doesn't
   have. Making the object again (opening the screen again) helps.
 - **A coroutine** that is under way finishes on the old code.
-- **C types** (`ffi.cdef`) can't be declared again.
+- **C types** (`ffi.cdef`, `CType.Struct`) can't be declared again.
 - **Files that need a restart**: `Main.lua`, `Init.lua`, `Globals.lua`, `Config/Aliases.lua`, `Core/CFFI`,
   `Core/LuaExtensions`, `Class.lua`, `RequireAll.lua`, `Namespace.lua`, `ItemDefs.lua`, `MaterialDefs.lua`, the
   engine's `ffi` scripts and the reloader itself.
