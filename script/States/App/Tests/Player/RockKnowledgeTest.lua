@@ -1,8 +1,9 @@
 -- Finding ore (`Prospecting`, `RockKnowledge`): starts the Galaxy scenario knowing only home and checks that
--- the player knows no rock; that a pulse tells the likely ore and signal of the rocks round the ship and no
--- more, the same each time; that holding the nose on a rock from near by reads it, and not before its time;
--- that the scan view (`PlayerScanView`) shows on a scanned rock only, and only while it is on; that a
--- miner's captain learns by the same calls the same of it, for its faction and not for the player;
+-- the player knows no rock; that an ore field's rocks are the same on every visit; that a pulse tells the
+-- likely ore and signal of the rocks round the ship and no more, the same each time; that holding the nose on
+-- a rock from near by, anywhere on it, reads it, and not before its time;
+-- that the scan view (`PlayerScanView`) shows on a scanned rock only, and only while it is on;
+-- that a miner's captain learns by the same calls the same of it, for its faction and not for the player;
 -- that a faction keeps its best finds only; what the action line (`PlayerActions`) says at each point; and
 -- that a save brings all of it back. Logs each failed check and ends with a failure exit code.
 --
@@ -20,6 +21,8 @@ local Economy = require('Modules.Economy.Components')
 local Prospecting = require('Modules.Economy.Managers.Prospecting')
 local RockKnowledge = require('Modules.Economy.Managers.RockKnowledge')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
+local SpawningComponents = require('Modules.Spawning.Components')
+local EconomyPlanner = require('Modules.Spawning.Managers.EconomyPlanner')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local PlayerProspecting = require('Modules.Player.Managers.PlayerProspecting')
 local PlayerActions = require('Modules.Player.Managers.PlayerActions')
@@ -136,10 +139,48 @@ local function sameReading(a, b)
         and math.abs(a.radiusM - b.radiusM) < 0.5
 end
 
+---A field's rocks are made from a seed its system's plan names, so a revisit makes the same ones.
+function RockKnowledgeTest:checkFields()
+    local layout
+    for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layout = cmp:getLayout() break end
+    local planned, fields = layout and layout.oreFields or {}, SpawnerSystem.fields
+    local same, seeds = #planned > 0 and #fields >= #planned, {}
+    for i, field in ipairs(planned) do
+        same = same and field.seed ~= nil and fields[i].seed == field.seed and not seeds[field.seed]
+        seeds[field.seed or 0] = true
+    end
+    self:check(same, "each ore field is made from its plan's seed (%d fields)", #planned)
+    local first, again = EconomyPlanner.plan(nil, 42, 3), EconomyPlanner.plan(nil, 42, 3)
+    for i, field in ipairs(first.oreFields) do
+        self:check(field.seed ~= nil and field.seed == again.oreFields[i].seed, "planned again, field %d has the same", i)
+    end
+end
+
+---A rock is pointed at anywhere on it, however large it looks from there.
+function RockKnowledgeTest:checkPointing()
+    local cfg, body, rock = Config.game.mining.prospect.scan, bodyOf(self.playerShip), bodyOf(self.rock)
+    self:hold(self.playerShip, false)
+    local c, r = rock:getPos(), rock:getBoundingRadius()
+    local d = c:distance(body:getPos())
+    local function points(share)
+        local angle = math.asin(math.min(1, share * r / d))
+        body:setRot(Quat.FromLookUp(Vec3f(math.sin(angle), -math.cos(angle), 0), Vec3f(math.cos(angle), math.sin(angle), 0)))
+        return Prospecting.rockAhead(self.playerShip, ScaleConfig:toGameUnits(cfg.rangeM, "starSystem"),
+            math.cos(math.rad(cfg.coneDeg)), self.rock) ~= nil
+    end
+    local wide = math.deg(math.asin(0.9 * r / d))
+    self:check(wide > cfg.coneDeg and points(0) and points(0.5) and points(0.9),
+        "a rock is pointed at anywhere on it, to %.0f degrees off its middle", wide)
+    self:check(not points(1.1), "and not past its edge")
+    self:hold(self.playerShip, true)
+end
+
 function RockKnowledgeTest:checkStart()
     self.rock = self:nearestRock()
     if not self:check(self.rock ~= nil, "the system has an ore field") then return self:finish() end
     self.key = RockKnowledge.keyOf(self.rock)
+    self:checkFields()
+    self:checkPointing()
     self:check(count(RockKnowledge:all(Player)) == 0, "a new game's player knows no rock")
     self:check(PlayerProspecting:known(self.rock) == nil, "not the nearest either")
     -- The factions have lived here for years.

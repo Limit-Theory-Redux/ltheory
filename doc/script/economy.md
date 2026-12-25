@@ -276,15 +276,18 @@ its captain thinks again; one for a ship that is parking takes it out of the doc
 
 - **Pulse** (`pulse`): hears the rocks with ore within its reach. It tells each one's likely ore, right for
   `sureOre` of them, and its signal's strength in one to three bars. The answer goes by the rock's key, so
-  pulsing again tells no more.
-- **Close scan** (`scan`): the rock ahead of the ship's nose, near by, is read after `holdS`: its ore, units
-  and veins. The reading is kept up to date while the ship stays on it.
+  pulsing again tells no more. A wrong one may be any ore, one nobody here buys too: captains leave such a
+  rock alone, and it is there for whoever flies close enough to read it.
+- **Close scan** (`scan`): the rock the ship's nose points at, near by, is read after `holdS`: its ore, units
+  and veins. Anywhere on the rock counts as pointing at it (`rockAhead`). The reading is kept up to date
+  while the ship stays on it.
 
 What they learn goes to `RockKnowledge`, for the player or for a faction. A rock is known by a key that is the
-same after a load and on a revisit, whether it is an entity at the time or not. A record says what was read
-and when: others mine there, and ore grows back. The player's records are kept per star system; a faction's
-are the live system's, its best `factionRocks`: half of the room is for big rocks (three bars), which only a
-large ship can use up, and half for small ones. The player's own ships find for the player and use what the
+same after a load and on a revisit, whether it is an entity at the time or not: an ore field's rocks are made
+from a seed its system's plan names (`EconomyPlanner`). A record says what was read and when: others mine
+there, and ore grows back. The player's records are kept per star system; a faction's are the live system's,
+its best `factionRocks`: half of the room is for big rocks (three bars), which only a large ship can use up,
+and half for small ones. The player's own ships find for the player and use what the
 player found (`Prospecting.knowerOf`); ships of no faction share their finds as if they were one. All of it is
 saved (`economy.rocks`).
 
@@ -300,9 +303,12 @@ for). Then:
    another ore.
 2. A place to look from (`searchPlaces`, four over each ore field) counts as a run from there for
    `searchShare` of its worth. So a captain goes looking when the rocks it knows are poor, far or taken. It
-   flies there, pulses and thinks again; its side doesn't look from there again for `searchAgainS`.
+   flies there, pulses and thinks again; its side doesn't look from there again for `searchAgainS`. A captain
+   assigned to a project looks for the ore its contract wants. Captains know where the fields are, the
+   player's too, whatever the player's own map shows.
 3. At a rock it only heard of, the run starts with a close scan (`MiningSystem:scanFirst`), the laser waiting.
-   If it reads another ore than it came for, the run ends and the captain thinks again.
+   If it reads another ore than it came for, the run ends and the captain thinks again. So it does when its
+   side has read another ore there while it was on its way.
 4. Leaving a rock, the captain notes what is left in it (`look`).
 
 Industry ships don't search: small ships find rocks for them. `Tests/Player/RockKnowledgeTest` and

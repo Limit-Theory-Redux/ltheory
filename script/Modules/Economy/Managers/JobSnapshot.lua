@@ -290,7 +290,20 @@ function JobSnapshot.build(ships, board, claims, params)
             offered[key] = true
         end
     end
-    -- Where they could look for more: places over the ore fields, among the rocks.
+    -- Where they could look for more: places over the ore fields, among the rocks; for any captain, and for
+    -- those assigned to a project that wants the ore.
+    local wantedBy = {}
+    for itemId, offers in pairs(buyers) do
+        local seen = { [0] = true }
+        wantedBy[itemId] = { 0 }
+        for _, offer in ipairs(offers) do
+            local project = offer.contract and offer.contract.project.id or 0
+            if not seen[project] then
+                seen[project] = true
+                table.insert(wantedBy[itemId], project)
+            end
+        end
+    end
     for _, place in ipairs(next(knowers) and Prospecting.searchPlaces() or {}) do
         for code, knower in pairs(knowers) do
             if buyers[place.itemId] and Prospecting.worthSearching(knower, place.id) then
@@ -300,7 +313,9 @@ function JobSnapshot.build(ships, board, claims, params)
                     push(rocks, L.Rock, { Id = place.id, X = place.pos.x, Y = place.pos.y, Z = place.pos.z, Safe = 0,
                         Arrival = NavConfig.pointArrival(), Radius = 0 })
                 end
-                push(search, L.Search, { Knower = code, Place = place.id, Item = place.itemId })
+                for _, project in ipairs(wantedBy[place.itemId]) do
+                    push(search, L.Search, { Knower = code, Place = place.id, Item = place.itemId, Project = project })
+                end
             end
         end
     end

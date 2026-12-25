@@ -48,8 +48,9 @@ JobPlanner.Layout = {
     -- it has only heard a signal of, which may hold another ore. A captain mines the rocks its knower knows;
     -- without these records, every rock offered.
     Known = { Knower = 0, Rock = 1, Item = 2, Left = 3, Scanned = 4, Stride = 5 },
-    -- A place among the rocks a knower's captains could look for a field's ore from.
-    Search = { Knower = 0, Place = 1, Item = 2, Stride = 3 },
+    -- A place among the rocks a knower's captains could look for a field's ore from. `Project` is a project
+    -- whose contract wants that ore, for the ships assigned to it (0: for any other).
+    Search = { Knower = 0, Place = 1, Item = 2, Project = 3, Stride = 4 },
     -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction, its
     -- project, and `Barred` (as a Trade's).
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Takers = 4, Owner = 5, Faction = 6, Project = 7,
@@ -392,7 +393,7 @@ function JobPlanner.planAll(s, checkpoint)
             return score / (1 + wary * dangerAlong(a.X, a.Y, a.Z, ...) + stormWary * stormAlong(a.X, a.Y, a.Z, ...))
         end
         -- An assigned ship works its project only: sales of what it carries and parking aside, a job
-        -- counts when it is that project's contract; its standing orders don't apply meanwhile.
+        -- counts when it is that project's contract, or a search for the ore it wants; its standing orders don't apply meanwhile.
         local project = a.Project or 0
         local allowed = project == 0 and JobPlanner.OrderKinds[a.Orders or 0] or nil
         local function consider(job)
@@ -479,7 +480,7 @@ function JobPlanner.planAll(s, checkpoint)
         if has(a.Flags, Flag.Laser) and not has(a.Flags, Flag.Refines) then
             for _, search in ipairs(searches[a.Knower] or {}) do
                 local place = placeOfRock(search.Place)
-                if place and claimed("search:" .. search.Place) < 1 then
+                if place and search.Project == project and claimed("search:" .. search.Place) < 1 then
                     for _, bid in ipairs(bids[search.Item] or {}) do
                         local station = placeOfStation(bid.Station)
                         if station and not closedTo(a, stations[station]) and docksAt(stations[station]) then
@@ -489,7 +490,7 @@ function JobPlanner.planAll(s, checkpoint)
                             if amount > 0 and value >= minProfit then
                                 local time = fromHere[place] + legs(ship, a.DriveMin, profileKey, place)[station]
                                     + 2 * scanS + amount / rate + dock + handling(search.Item, amount)
-                                consider({ kind = Kind.Search, item = search.Item, source = search.Place,
+                                consider({ kind = Kind.Search, item = search.Item, source = search.Place, project = search.Project,
                                     score = risked(searchShare * value / max(1, time), places[place], stations[station]) })
                             end
                         end
