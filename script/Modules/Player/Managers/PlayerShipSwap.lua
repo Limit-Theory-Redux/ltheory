@@ -146,16 +146,24 @@ end
 
 ---Takes a fleet ship out of the fleet: what its captain was doing ends, its crew goes ashore.
 ---@param ship Entity
----@return PlayerShipEntry|nil
+---@return PlayerShipEntry|nil entry
+---@return string|nil gaveUp The contract its captain gave up, if they worked one
 local function leaveFleet(ship)
     local entry, index = fleetEntry(ship)
     if not entry then return nil end
     require("Modules.Presence").DormantShips:wake(ship)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
-    if agent then agentCommands():stopWork(ship, agent) end
+    local gaveUp = agent and agentCommands():stopWork(ship, agent) or nil
     PeopleManager:disembark(ship)
     table.remove(spawner():getAgents(), index)
-    return entry
+    return entry, gaveUp
+end
+
+---A ship that waits for the departure lane stays in its port: whoever asked for it is off it.
+---@param ship Entity
+local function stayDocked(ship)
+    local docking = ship:get(DockingComponents.Docking)
+    if docking then docking.wantsOut, docking.wantsOutSince = nil, nil end
 end
 
 ---Gives the player the controls and weapons of a ship taken out of the fleet.
@@ -230,9 +238,9 @@ local function moveGone(condition, old, new)
     for _, part in ipairs(condition) do moveGone(part, old, new) end
 end
 
----What the player's ships and projects did about the ship the player flew, they do about the one they
----fly now: Follow and Guard orders, escorts under way and the player's escort projects. (Standing
----escort orders move in `PlayerManager:setShip`.)
+---What others did about the ship the player flew, they do about the one they fly now: Follow and Guard
+---orders, escorts under way, the player's escort projects and ships that gave up to it. (Standing escort
+---orders move in `PlayerManager:setShip`.)
 ---@param old Entity
 ---@param new Entity
 local function retarget(old, new)
@@ -252,6 +260,10 @@ local function retarget(old, new)
     end
     for _, combat in Registry:view(Factions.CombatAgent) do
         if combat.ward == old.id then combat.ward = new.id end
+    end
+    -- A ship that waits to be taken over waits for the player, not for the hull they flew.
+    for _, surrender in ipairs(require("Modules.Factions.Systems.SurrenderSystem").list) do
+        if surrender.victor == old.id then surrender.victor = new.id end
     end
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
     local player = PlayerManager:getPlayer()
@@ -282,6 +294,7 @@ end
 ---fleet.
 ---@param ship Entity
 ---@return boolean done
+---@return string|nil gaveUp The contract the captain of `ship` gave up, if they worked one
 function PlayerShipSwap:fly(ship)
     local game = require("Modules.Player.Managers.FarAssets").game
     if not game or self:blocker(ship) or not fleetEntry(ship) then return false end
@@ -293,7 +306,9 @@ function PlayerShipSwap:fly(ship)
     local picked = PlayerAim:getPicked()
 
     local construction = PlayerArmament:release()
-    local entry = leaveFleet(ship)
+    local entry, gaveUp = leaveFleet(ship)
+    stayDocked(ship)
+    stayDocked(old)
     PlayerManager:setShip(ship)
     self:board(game, entry)
     game.player:setShip(ship)
@@ -315,7 +330,7 @@ function PlayerShipSwap:fly(ship)
     require("Modules.Player.Managers.PlayerShipSales").pick(nil)
     require("Modules.Player.Managers.PlayerAssets"):rebuild()
     Log.Info("Player: flies %s now, %s stays docked at %s", nameOf(ship), left.name, nameOf(station))
-    return true
+    return true, gaveUp
 end
 
 ---A load: a flown ship taken from the fleet was rebuilt as a fleet ship, and the player takes it again.

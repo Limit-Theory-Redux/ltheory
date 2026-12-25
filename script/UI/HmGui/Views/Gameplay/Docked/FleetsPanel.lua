@@ -125,10 +125,13 @@ local function now(ctx, row, state, width)
     if not PlayerShipSwap:blocker(row.ship)
         and Style.button("FLY THIS SHIP", width - 2 * PAD, 30, Style.Button.Selected, 11) then
         local left = PlayerManager:getShip()
-        if PlayerShipSwap:fly(row.ship) then
+        local flies, gaveUp = PlayerShipSwap:fly(row.ship)
+        if flies then
             state.selected = left.id
             ctx.refresh()
-            ctx.notify(string.format("You fly %s now.", row.name))
+            local text = string.format("You fly %s now.", row.name)
+            if gaveUp then text = text .. string.format(" It gave up its %s.", gaveUp) end
+            ctx.notify(text)
         end
     end
     Gui:endContainer()

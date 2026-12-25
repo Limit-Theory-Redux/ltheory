@@ -371,10 +371,13 @@ refineries, ore works and power plants.
 
 While the player is docked, the Fleets screen offers **Fly this ship** for one of their ships docked at
 the same station (`PlayerShipSwap:blocker` says why not: "undocked", "none", "away", "wreck"). A ship
-elsewhere has to come to the station first. `PlayerShipSwap:fly` swaps the two:
+elsewhere has to come to the station first. A [captured ship](surrender.md#a-ship-taken-over) is flown as any
+other and keeps the look it was built with. `PlayerShipSwap:fly` swaps the two, and calls off a departure
+either of them had asked for:
 
 - **The ship boarded** leaves the fleet: its captain's order, job, standing orders and project end with
-  the crew, who stay on the player's books with no ship. The player gets its controls (autopilot, flight
+  the crew, who stay on the player's books with no ship. A contract its captain worked is given up, and the
+  notice says so. The player gets its controls (autopilot, flight
   control, sensors) and its weapons, fired by hand, and it stays in its port until they undock. Its hold
   is its own: the size and the cargo stay with the ship.
 - **The ship left** stays docked there as a fleet ship, with its hold and cargo, its weapons on their own
@@ -383,7 +386,8 @@ elsewhere has to come to the station first. `PlayerShipSwap:fly` swaps the two:
   through the player's jumps, and earns nothing until ordered again (Resume, or any direct order).
   A ship that never had a name gets one. The one New Game built flies in the fleet as a fighter.
 - **What was about the ship flown follows the player**: the security contract they had taken, their
-  ships' escort and Follow and Guard orders, and their escort projects. Ownership, teams, the HUD, the
+  ships' escort and Follow and Guard orders, their escort projects, and ships that gave up and wait to be
+  taken over. Ownership, teams, the HUD, the
   map and the docked screens read the player's ship, so they follow by themselves. The picked target
   stays picked unless it is the ship boarded.
 
