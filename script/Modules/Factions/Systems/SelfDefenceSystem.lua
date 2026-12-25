@@ -52,9 +52,10 @@ end)
 ---@field weapons table<integer, boolean> What of it is fired at: the ship, and its drones that hit a defender
 ---@field victim integer The ship it attacked first
 ---@field defenders table<integer, boolean>
----@field lastHit number Economy seconds
+---@field lastHit number When the attacker hit or threatened its victim last, economy seconds
 ---@field answered table<integer, boolean>|nil What of the player's fires back at the attacker: ships and their drones
 ---@field answeredAt number|nil When one of them hit it last
+---@field raid boolean|nil Whether it began with a raider closing in
 ---@field flight Entity|nil The order the victim runs by
 ---@field flightAt number|nil When it was given
 
@@ -153,6 +154,20 @@ function SelfDefenceSystem:onHit(victim, source)
     self:begin(ship, attacker, source, now)
 end
 
+---A raider close to its prey is an attack without a hit: the unarmed prey runs and calls for help. Told
+---again while the raider is near, it keeps the fight going.
+---@param ship Entity The prey
+---@param raider Entity
+---@param now number
+function SelfDefenceSystem:threaten(ship, raider, now)
+    local fight = self.fights[raider.id] and self.fights[raider.id][ship.id]
+    if fight then
+        fight.lastHit = now
+    elseif not isArmed(ship) and positionOf(ship) and not sameSide(ship, raider) then
+        self:begin(ship, raider, raider, now, true)
+    end
+end
+
 ---A defender hit the attacker of its fight. If the defender is the player's, the attacker fires back.
 ---@param ship Entity The attacker of the fight
 ---@param defender Entity
@@ -199,10 +214,11 @@ end
 ---@param attacker Entity
 ---@param source Entity What of the attacker's hit it: itself or its drone
 ---@param now number
-function SelfDefenceSystem:begin(ship, attacker, source, now)
+---@param raid boolean|nil Whether it is a raider closing in, before any hit
+function SelfDefenceSystem:begin(ship, attacker, source, now, raid)
     local fight = {
         attacker = attacker.id, victim = ship.id, weapons = { [attacker.id] = true, [source.id] = true },
-        defenders = self:defendersOf(ship, attacker), lastHit = now,
+        defenders = self:defendersOf(ship, attacker), lastHit = now, raid = raid,
     }
     local helpers = 0
     if not isArmed(ship) then
@@ -270,8 +286,10 @@ function SelfDefenceSystem:run(fight, now)
     if d < 1e-9 then dx, dy, dz, d = 0, 0, 1, 1 end
     local far = ScaleConfig:toGameUnits(self.runM, "starSystem") / d
     Nav.cancelAndRelease(fight.flight)
-    fight.flight = Nav.order(ship, Nav.Orders.MoveTo {
-        target = Position(at.x + dx * far, at.y + dy * far, at.z + dz * far), priority = Nav.Priority.Combat })
+    local away = Position(at.x + dx * far, at.y + dy * far, at.z + dz * far)
+    -- A raider this close leaves no time to charge the travel drive: an order with a facing flies without it.
+    fight.flight = Nav.order(ship, Nav.Orders.MoveTo { target = away, facing = fight.raid and { target = away } or nil,
+        priority = Nav.Priority.Combat })
     fight.flightAt = now
 end
 

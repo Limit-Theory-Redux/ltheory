@@ -139,7 +139,9 @@ from the economy: a ship from outside. Without that, a
 shipyard starved of ore could never get the miners that bring it (`Economy/FleetBuyingTest`). A big ship
 comes from the shipyard only, where the system has one.
 
-`MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
+The rules a station prices and buys by are plain functions of its lines, stock and credits
+(`Shared/Economy/MarketRules`), so the fast simulation of a system ([system-sim.md](system-sim.md))
+runs the same ones. `MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
 returns), then bids for each input up to a stock target and asks for all it holds of each output.
 A line that idles on unsold output (`ProductionSystem:isStocked`) gets no inputs bought for it until
 the station sells (more input would only tie its credits up in stock); the station's other lines (a

@@ -1,4 +1,5 @@
 return {
+    Admiral = require("Modules.Factions.Components.AdmiralComponent"),
     Allegiance = require("Modules.Factions.Components.AllegianceComponent"),
     CombatAgent = require("Modules.Factions.Components.CombatAgentComponent"),
     CombatTactics = require("Modules.Factions.Components.CombatTacticsComponent"),
