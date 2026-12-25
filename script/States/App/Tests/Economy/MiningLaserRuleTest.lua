@@ -5,8 +5,8 @@
 --   - captains take less, about the share a planner starts from (`expectedShare`): they fly round the rock,
 --     wait for a vein to face them, and a part of their shots ends over a hollow of the rock without meeting it;
 --   - with a better laser they take more by about as much as the laser is better;
---   - the largest industry ships reach the largest rock from their circles: what a shot of theirs meets is
---     nearly always within their laser's range;
+--   - the largest industry ships do so too, at the largest rock: from their circles, what a shot of theirs
+--     meets is nearly always within their laser's range;
 --   - far from the camera (virtual ships) they take about as much as near it.
 -- One captain's circle may meet its veins half as well as another's, so the captains' runs are averaged, over
 -- some rounds of new circles.
@@ -38,10 +38,10 @@ local RUN_S = 320
 local PLENTY = 1000000
 -- Captains with each laser, the rounds they fly, and how far apart two averages of their runs may be: of all of
 -- them, and of those with one laser and those with the other.
-local CAPTAINS, ROUNDS, WITHIN, LASERS_WITHIN = 5, 3, 0.25, 0.45
--- Industry ships, the largest of so many designs, the least part of the rock their shots meet that is within
--- range, and the least share of their lasers they take on average.
-local INDUSTRY, DESIGNS, REACH_LEAST, INDUSTRY_LEAST = 3, 40, 0.75, 0.15
+local CAPTAINS, ROUNDS, WITHIN, LASERS_WITHIN = 5, 20, 0.25, 0.45
+-- Of how many designs the industry ships are the largest, and the least part of their shots that meet the rock
+-- within range. They are as many as a planner sends to one rock: more take the veins from each other.
+local DESIGNS, REACH_LEAST = 40, 0.75
 -- Steps between two looks at where an industry ship's shot goes.
 local LOOK_STEPS = 20
 
@@ -63,9 +63,9 @@ function MiningLaserRuleTest:onInit()
         self.miners[#self.miners + 1] = ship
     end
     self.industry = {}
-    for i, seed in ipairs(largestDesigns("IndustryShip")) do
-        if i > INDUSTRY then break end
-        self.industry[i] = SpawnerSystem:spawnAgent({ kind = "IndustryShip", seed = seed,
+    local designs = largestDesigns("IndustryShip")
+    for i = 1, EconomyAgentSystem.maxMinersPerAsteroid do
+        self.industry[i] = SpawnerSystem:spawnAgent({ kind = "IndustryShip", seed = designs[i],
             position = SpawnerSystem:besideStation(self.refinery, #self.miners + i) })
     end
     self.fixedSimStepS = 0.05
@@ -277,8 +277,9 @@ function MiningLaserRuleTest:onPreSim(data)
         self:check(self.met > 0 and self.inReach / self.met >= REACH_LEAST,
             "industry ships of %.0f m reach a rock of %.0f m: %d of %d shots that meet it are within range",
             metres(self.industry[1]), metres(largest(self.rocks)), self.inReach, self.met)
-        self:check(shares.industry >= INDUSTRY_LEAST, "industry ships take their share: %.2f of their lasers' best",
-            shares.industry)
+        self:check(math.abs(shares.industry / MiningSystem.expectedShare - 1) <= WITHIN,
+            "industry ships take about the share a planner starts from: %.2f, expected %.2f", shares.industry,
+            MiningSystem.expectedShare)
         -- The same captains and rocks again, far from the camera.
         self.isDormant = DormantShipSystem.isDormant
         DormantShipSystem.isDormant = function() return true end
