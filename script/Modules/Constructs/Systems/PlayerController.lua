@@ -44,6 +44,9 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
     -- Whether the cursor is free of the steering (`freeCursor`): the system cursor points at things and
     -- the HUD, the ship holds its heading and the trigger doesn't fire.
     self.cursorFree = false
+    -- Whether the held Fire is a press that doesn't count, and whether the ship had the controls at the
+    -- last update (`latchFire`).
+    self.fireLatched, self.hadControls = false, false
     -- The travel drive's throttle, 0..1 (`ControlInputComponent:setDriveThrottle`), kept between
     -- engagements, and when the player last changed it (wall-clock seconds), for the HUD.
     self.driveThrottle = 1
@@ -342,6 +345,20 @@ function PlayerController:throttleDrive(input, dt)
     input:setDriveThrottle(self.driveThrottle < 1 and self.driveThrottle or nil)
 end
 
+--- Fire counts only for a press that starts while the ship has the controls. One held since a menu, a
+--- map, the docked view, the free cursor or a pause had them (the click that closes a menu) is consumed
+--- until it is released.
+function PlayerController:latchFire()
+    local controls = not (self.inputBlocked or self.cursorFree or GameState.paused)
+    if ShipActions.Fire:get() <= FIRE_THRESHOLD then
+        self.fireLatched = false
+    elseif not (controls and self.hadControls) then
+        self.fireLatched = true
+    end
+    self.hadControls = controls
+    if self.fireLatched then ShipActions.Fire:consume() end
+end
+
 --- Whether the player holds the fire key (not while input is blocked: a click on the map is not a shot).
 ---@return boolean
 function PlayerController:fireHeld()
@@ -590,6 +607,7 @@ function PlayerController:update(dt)
     for _, binding in pairs(ShipActions) do
         binding:update(dt)
     end
+    self:latchFire()
     if self:steersByCursor() and not self.inputBlocked and not self:aimsByMovement() and not self.cursorFree then
         self:moveCursor()
     end
