@@ -645,6 +645,20 @@ function SpawnerSystem:armStation(handle, seed, config, name, team)
     return weaponCombat:addBattery(battery)
 end
 
+---Lists an ore field's spec, by which captains know where to look for ore, and gives its rocks their save
+---keys: a field is made again from its spec when a save loads, and its rocks get the same keys.
+---@param spec { centre: Position, halfExtent: number, count: integer, minRadius: number, maxRadius: number, gap: number, quantity: integer, regrowPerSecond: number|nil }
+---@param item ItemDefinition
+---@param seed integer What its rocks were made from
+---@param rocks Entity[]
+function SpawnerSystem:addOreField(spec, item, seed, rocks)
+    local field, c = #self.fields + 1, spec.centre
+    self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
+        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
+        regrowPerSecond = spec.regrowPerSecond, seed = seed }
+    for i, rock in ipairs(rocks) do SaveKeys.assign(rock, string.format("ore:%d:%d", field, i)) end
+end
+
 ---A field of rocks that yield an item (iron ore when none is named). Sizes are in game units.
 ---@param spec { centre: Position, halfExtent: number, count: integer, minRadius: number, maxRadius: number, gap: number, quantity: integer, regrowPerSecond: number|nil, item: ItemDefinition|nil, seed: integer|nil }
 ---@return Entity[] rocks
@@ -657,14 +671,8 @@ function SpawnerSystem:spawnOreField(spec)
         minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap,
         item = item, quantity = spec.quantity, regrowPerSecond = spec.regrowPerSecond,
     })
-    -- A field is made again from its spec when a save loads: its rocks get the same keys.
-    local field = #self.fields + 1
-    local c = spec.centre
-    self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
-        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
-        regrowPerSecond = spec.regrowPerSecond, seed = seed }
-    for i, rock in ipairs(rocks) do
-        SaveKeys.assign(rock, string.format("ore:%d:%d", field, i))
+    self:addOreField(spec, item, seed, rocks)
+    for _, rock in ipairs(rocks) do
         self.rocks[#self.rocks + 1] = rock
         self:announce(rock, nil, "rock")
     end
