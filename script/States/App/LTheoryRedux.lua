@@ -62,6 +62,7 @@ local GeneralActions           = require('Input.ActionBindings.GeneralActions')
 local PhotoActions             = require('Input.ActionBindings.PhotoActions')
 local PhotoModeSystem          = require('Modules.Cameras.Systems.PhotoModeSystem')
 local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirector')
+local StationViewSystem        = require('Modules.Cameras.Systems.StationViewSystem')
 local CursorManager            = require('Input.CursorManager')
 local UniverseManager          = require('Modules.CelestialObjects.Managers.UniverseManager')
 local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
@@ -1110,6 +1111,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- Their cameras go with the scene
     PhotoModeSystem:reset()
     CinematicDirector:reset()
+    StationViewSystem:reset()
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
     require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):disable()
     require('Modules.Salvage.Systems.DebrisContactSystem'):disable()
@@ -1515,11 +1517,12 @@ function LimitTheoryRedux:onRender(data)
     end
 
     CinematicDirector:update(self.realDt or 0)
-    CelestialLightingSystem:update(self.starEntity)
-    local overlay = self:updateAutopilotOverlay()
-
     -- Photo mode and the cinematic camera film without the HUD
     local filming = PhotoModeSystem:isActive() or CinematicDirector:isActive()
+    local covered = self:isSceneCovered(filming)
+    if self.mapMode ~= 2 and not filming then self:updateStationView(covered) end
+    CelestialLightingSystem:update(self.starEntity)
+    local overlay = self:updateAutopilotOverlay()
 
     -- The HUD text (In_Game view) hides with the HUD toggle and in the 3D map.
     UIViewInGame:setHudShown(not self.hudHidden and self.mapMode ~= 2 and not filming)
@@ -1549,7 +1552,7 @@ function LimitTheoryRedux:onRender(data)
     else
         self.lastMapRender = nil
         local t = Engine:getTime()
-        RenderCoreSystem:render(data)
+        if not covered or not RenderCoreSystem:renderStill() then RenderCoreSystem:render(data) end
         SubscriberProfile:mark("render: scene", t)
 
         t = Engine:getTime()
@@ -1568,13 +1571,14 @@ function LimitTheoryRedux:onRender(data)
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
             -- the screens it opens and the docked screens: hide them while those are open.
             local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView and not filming
+                and not StationViewSystem:isActive()
             if overlay and showHud and overlay.route and #overlay.route > 0 then
                 -- Flight view: a marker on the next waypoint
                 RouteOverlayRenderSystem:drawNextMarker(
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
             -- The tracked mission's mark and the tracker (Settings > Interface > Mission Tracker), and the missions'
-            -- cards (over the docked screens too).
+            -- cards (over the docked screens too; in the station view they wait).
             local trackerBottom
             -- The panels that go without news stay while the cursor is free to click them.
             local holdPanels = self.player and self.player:isCursorFree()
@@ -1607,7 +1611,7 @@ function LimitTheoryRedux:onRender(data)
                 SlowWorldNotice.draw(Window:width(), Window:height(),
                     SimPace.ofClock(self.simPace.speed, self.simPace:typical()))
             end
-            if not self.hudHidden and not self.pauseMenuOpen and not filming then
+            if not self.hudHidden and not self.pauseMenuOpen and not filming and not self:isStationShown() then
                 MissionRenderSystem:drawCards(Window:width(), Window:height())
                 DiscoveryRenderSystem:drawCards(Window:width(), Window:height())
             end
@@ -1809,7 +1813,7 @@ function LimitTheoryRedux:onInput(data)
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)
-        else
+        elseif not self:closeDockedScreens() then
             self:openPauseMenu()
         end
     end

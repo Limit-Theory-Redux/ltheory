@@ -179,15 +179,15 @@ end
 
 ---How a faction stands toward the player: a chip.
 ---@param faction Entity
----@param own Entity|nil The player's faction
-local function standingChip(faction, own)
-    if own and faction == own then
+local function standingChip(faction)
+    local stance = PlayerFaction:stanceOf(faction)
+    if stance == "own" then
         Style.chip("YOU", C.Cyan, C.HoloDim)
-    elseif own and FactionManager:liegeOf(own) == faction then
+    elseif stance == "liege" then
         Style.chip("YOUR LIEGE", C.Cyan, C.HoloDim)
-    elseif FactionManager:isHostile(own, faction) then
+    elseif stance == "hostile" then
         Style.chip("HOSTILE", C.DownInk, C.DownDim)
-    elseif own and FactionManager:relation(own, faction) > 0.3 then
+    elseif stance == "friendly" then
         Style.chip("FRIENDLY", C.Up)
     else
         Style.chip("NEUTRAL", C.Ink2)
@@ -283,7 +283,7 @@ end
 ---governs, how it stands toward the player, the player's standing there and whom it is at war with.
 ---@param faction Entity
 ---@param depth integer
----@param facts { all: Entity[], own: Entity|nil, stations: table, ships: table, settled: table, governs: table }
+---@param facts { all: Entity[], stations: table, ships: table, settled: table, governs: table }
 local function factionRow(faction, depth, facts)
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(FACTION_H)
@@ -300,7 +300,7 @@ local function factionRow(faction, depth, facts)
     Style.cell(governs or "—", W.governs, 12, governs and C.Ink2 or C.Ink3, F.Regular)
     Gui:beginStackContainer()
     Gui:setFixedWidth(W.toward)
-    standingChip(faction, facts.own)
+    standingChip(faction)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     standingCell(faction)
@@ -326,7 +326,7 @@ local function drawList(ctx, all, own, colonies)
             settled[info.owner.id] = s
         end
     end
-    local facts = { all = all, own = own, stations = stations, ships = ships, settled = settled, governs = governed() }
+    local facts = { all = all, stations = stations, ships = ships, settled = settled, governs = governed() }
     Style.beginPanel(nil, nil)
     Style.panelHead("Factions", string.format("%d", #all))
     Style.columnHeads(COLUMNS)

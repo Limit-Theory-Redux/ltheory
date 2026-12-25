@@ -5,7 +5,8 @@
 --   - captains take less, about the share a planner starts from (`expectedShare`): they fly round the rock and
 --     meet its veins from the side, where the ship by hand hangs still over one;
 --   - with a better laser they take more by about as much as the laser is better;
---   - an industry ship, far larger, still reaches the rock from its circle and takes about the same share;
+--   - the largest industry ships reach the largest rock from their circles, each of them, and take about the
+--     same share;
 --   - far from the camera (virtual ships) they take about as much as near it.
 -- One captain's circle may meet its veins half as well as another's, so the captains' runs are averaged.
 -- Logs each failed check, and what each run took, and ends with a failure exit code.
@@ -36,8 +37,9 @@ local RUN_S = 320
 local PLENTY = 1000000
 -- Captains with each laser, and how far apart two averages of their runs may be.
 local CAPTAINS, WITHIN = 5, 0.2
--- Industry ships, the largest of so many designs, and the least share of their lasers they take.
-local INDUSTRY, DESIGNS, INDUSTRY_LEAST = 3, 40, 0.3
+-- Industry ships, the largest of so many designs, and the least share of their lasers each takes, and all on
+-- average.
+local INDUSTRY, DESIGNS, EACH_LEAST, INDUSTRY_LEAST = 3, 40, 0.1, 0.3
 
 ---The seeds of a kind's designs, the largest ship first.
 ---@param kind string
@@ -88,6 +90,13 @@ local function bodyOf(entity)
     return entity:get(PhysicsComponents.RigidBody):getRigidBody()
 end
 
+---An entity's radius in metres.
+---@param entity Entity
+---@return number
+local function metres(entity)
+    return ScaleConfig:toRealMeters(bodyOf(entity):getBoundingRadius(), "starSystem")
+end
+
 ---The testbed's rocks, with ore that lasts.
 ---@return Entity[]
 local function rocks()
@@ -101,6 +110,16 @@ local function rocks()
     end
     table.sort(list, function(a, b) return a.id < b.id end)
     return list
+end
+
+---@param list Entity[]
+---@return Entity
+local function largest(list)
+    local best = list[1]
+    for _, rock in ipairs(list) do
+        if bodyOf(rock):getBoundingRadius() > bodyOf(best):getBoundingRadius() then best = rock end
+    end
+    return best
 end
 
 ---Takes a miner from its captain's own work, with a hold that never fills and the laser `model`.
@@ -162,6 +181,12 @@ function MiningLaserRuleTest:stopAll()
             off = math.max(off, math.abs(taken - run.onVein * laser:getRate() * laser:getCount()))
         end
         local share = taken / seconds / MiningSystem:sustainedRate(laser)
+        if run.group == "industry" then
+            Log.Info("MiningLaserRuleTest: an industry ship of %.0f m at a rock of %.0f m: %.0f%% of its lasers at best",
+                metres(run.ship), metres(run.rock), share * 100)
+            self:check(share >= EACH_LEAST, "an industry ship of %.0f m reaches a rock of %.0f m: %.2f of its lasers' best",
+                metres(run.ship), metres(run.rock), share)
+        end
         groups[run.group] = groups[run.group] or { sum = 0, count = 0, least = share, most = share, units = 0 }
         local g = groups[run.group]
         g.sum, g.count, g.units = g.sum + share, g.count + 1, g.units + taken
@@ -192,9 +217,9 @@ function MiningLaserRuleTest:onPreSim(data)
             return self:finish()
         end
         for i, ship in ipairs(self.miners) do ready(ship, i > 1 + CAPTAINS and "MkII" or "MkI") end
-        for i, ship in ipairs(self.industry) do
+        for _, ship in ipairs(self.industry) do
             ready(ship, "MkI")
-            self:start("industry", ship, self.rocks[2 + i % (#self.rocks - 1)], false)
+            self:start("industry", ship, largest(self.rocks), false)
         end
         self:start("by hand", self.miners[1], self.rocks[1], true)
         for i = 1, 2 * CAPTAINS do
@@ -224,9 +249,8 @@ function MiningLaserRuleTest:onPreSim(data)
         self:check(math.abs(shares["Mk II"] / shares["Mk I"] - 1) <= WITHIN,
             "with a better laser they take more by about as much as it is better: %.2f and %.2f of its best",
             shares["Mk II"], shares["Mk I"])
-        self:check(shares.industry >= INDUSTRY_LEAST,
-            "industry ships of %.0f m reach their rocks: %.2f of their lasers' best",
-            ScaleConfig:toRealMeters(bodyOf(self.industry[1]):getBoundingRadius(), "starSystem"), shares.industry)
+        self:check(shares.industry >= INDUSTRY_LEAST, "industry ships take about as much: %.2f of their lasers' best",
+            shares.industry)
         -- The same captains and rocks again, far from the camera.
         self.isDormant = DormantShipSystem.isDormant
         DormantShipSystem.isDormant = function() return true end
