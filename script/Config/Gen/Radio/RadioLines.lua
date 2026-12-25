@@ -9,6 +9,7 @@
 ---  {other}   whom the call is to or about: the station to dock at, the ship that asked, the attacker
 ---  {cargo}   what the ship's job brings here
 ---  {pickup}  what it comes to fetch
+---  {port}    where a marauder that calls falsely for help says it is from (`LureNames`)
 
 local Faction = Enums.FactionType
 
@@ -193,6 +194,37 @@ return {
                 "We need repairs.", "Cover us!", "We'll be back.",
                 { "Damage control, report.", manner = "formal" },
                 { "Go, go, go!", manner = "nervous" },
+            },
+        },
+    },
+    -- A marauder's false call for help (`LureSystem`), in words no honest ship uses: a port on no map, and a
+    -- registry that isn't there. Then what the marauders say once the player has come.
+    lure = {
+        channel = "distress", priority = 3,
+        parts = {
+            {
+                "Any ship, any ship! Our engines are out.", "Help! We're adrift.", "Mayday. Hull breach, no engines.",
+                { "This is an automatic distress call.", manner = "formal" },
+                { "Hello? Oh, good. We're, ah, in trouble.", manner = "nervous" },
+                { "Hey! Broken ship over here!", manner = "brash" },
+            },
+            {
+                { "We're a hauler out of {port}, holds full.", weight = 3 },
+                { "Registered at {port}. You can look it up.", weight = 3 },
+                { "Last port was {port}. Please hurry.", weight = 3 },
+                "Our registry? It's, ah, a hauler's.", "The registry must have burned out. Come close.",
+                { "Registry number to follow. Approach at once.", manner = "formal" },
+            },
+        },
+    },
+    trap = {
+        channel = "open", priority = 3,
+        parts = {
+            {
+                "Took you long enough.", "Nobody ever checks the registry.", "How kind of you to come.",
+                { "There is no {port}, friend.", weight = 2 },
+                { "Look what came to help!", manner = "brash" },
+                { "All ships, close in.", manner = "formal" },
             },
         },
     },

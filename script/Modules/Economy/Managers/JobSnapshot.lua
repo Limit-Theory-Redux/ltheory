@@ -266,7 +266,8 @@ function JobSnapshot.build(ships, board, claims, params)
 
     -- Security beyond the stations: each hotspot a place among the rocks, at its centre.
     local sweeps = {}
-    -- An escort: the ship to escort a place among the rocks, where it flies now (Defense 2).
+    -- An escort: the ship to escort a place among the rocks, where it flies now (Defense 2; 3 for a ship
+    -- under attack, to be rescued).
     for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
         local ward = offer.ward
         if ward and Registry:hasEntity(ward) and not seenRock[ward.id] then
@@ -276,7 +277,8 @@ function JobSnapshot.build(ships, board, claims, params)
                 Arrival = NavConfig.pointArrival(), Radius = 0 })
             local data = offer.contract.data
             push(sweeps, L.Sweep, { Spot = ward.id, Faction = offer.faction and offer.faction.id or 0,
-                Payout = offer.payout, Duration = offer.duration, Slots = offer.slots, Defense = 2,
+                Payout = offer.payout, Duration = offer.duration, Slots = offer.slots,
+                Defense = offer.rescue and 3 or 2,
                 Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
                 Project = offer.contract.project.id, Barred = barred(offer.contract) })
         end

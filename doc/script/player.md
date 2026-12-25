@@ -319,8 +319,8 @@ refineries, ore works and power plants.
   player's ship, unpaced, the Follow slots of `FormationSystem`; a follower more than 20 km behind,
   after the player's travel drive, leaves its slot and flies to the player on its own plan, drive and
   all, aimed again every 10 s, and takes its slot again within 4 km), to **hold** where they are (an armed
-  ship patrols a 150 m circle round its spot, so it still fights; another flies back to its spot and
-  holds there), to **attack** the player's target (armed ships only, a hostile target: the
+  ship patrols a 150 m circle round its spot, so it still fights, unless told to hold its fire;
+  another flies back to its spot and holds there), to **attack** the player's target (armed ships only, a hostile target: the
   `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
   their standing orders), to **assault** a hostile station or ship (armed ships only: a patrol 6 km round it, in
   wings of eight, that fights what defends it as well as the target, until that is gone; on the map's menu), to
@@ -447,7 +447,8 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 
 - `open()`: the open contracts the player's ship may take (each project's `takers`), best paying
   first. A haul pays when the player sells the item to the station's bid; a bounty when the player's
-  ship hit the target last before it was destroyed (`DamageEvents`). A patrol, sweep or escort is
+  ship hit the target last before it was destroyed (`DamageEvents`); a rescue when the player saved the
+  ship ([factions](factions.md#rescues)). A patrol, sweep or escort is
   taken with `accept` (one at a time; `current`, `abandon`): it holds the contract's slot, and
   `PlayerContractSystem` counts the time the player's ship is on post (a patrol within ten station
   radii, a sweep within its hotspot's reach, an escort by its ward) and pays it when served (a
@@ -460,6 +461,18 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 - `own()` and `cancel(project)`: the player's projects, and calling one off (its escrow comes back).
 - `escortMe(seconds, budget, takers)`: an Escort project for the ship the player flies; it fails when
   the ship is lost. `escortSpec` builds its spec, which an operation's Escort task uses too.
+
+## Calls
+
+What the player can say over the radio now is one line on the HUD and one key (`ShipActions.Answer`, J, or
+South on a gamepad), whatever it is about. `PlayerCalls` asks its **sources** in their order, and the first that
+has something to say is offered:
+
+- a ship calls for help and pays for it: the nearest one the player hears, for `offerS` after it called. The key
+  takes the contract as the tracked mission. After that it is on the Contracts screen only.
+
+A feature that lets the player say something adds a source (`addSource(order, find)`), not a panel. In a port, or
+on the way in or out, the line and the key are the port's.
 
 ## The player's faction
 

@@ -19,6 +19,7 @@ local Component = require("Core.ECS.Component")
 ---@field examined boolean Whether the player examined it (what it holds was given)
 ---@field sourceId integer|nil What it came from in the live game (a wreck, a zone)
 ---@field place integer|nil A lasting one's placement index in its system: its key in the atlas
+---@field lure boolean Whether it is a marauders' false call (`LureSystem`)
 ---@overload fun(self: SignalComponent, spec: table): SignalComponent subclass internal
 ---@overload fun(spec: table): SignalComponent subclass external
 local SignalComponent = Subclass("SignalComponent", Component, function(self, spec)
@@ -34,6 +35,7 @@ local SignalComponent = Subclass("SignalComponent", Component, function(self, sp
     self.examined = spec.examined or false
     self.sourceId = spec.sourceId
     self.place = spec.place
+    self.lure = spec.lure or false
     -- What is physically there (`SiteSystem`): its age, how much was lost and who lost it (`SiteSpec`'s
     -- `age`, `amount`, `sides`); nil for one whose kind says enough.
     self.site = spec.site

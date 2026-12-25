@@ -1,9 +1,11 @@
 local Registry = require("Core.ECS.Registry")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Reputation = require("Modules.Factions.Managers.Reputation")
 local SelfDefenceSystem = require("Modules.Factions.Systems.SelfDefenceSystem")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local StandingDefs = require("Shared.Definitions.StandingDefs")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/factions.md ("Raids")
@@ -16,8 +18,8 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 ---fire does (`SelfDefenceSystem:threaten`): it runs, and calls the patrols near it.
 ---
 ---Whoever drives the raider off saved the ship: security or an armed player who came close, or whoever hit
----the raider before it was destroyed. The player's standing with the ship's realm rises for it
----(`Reputation:rescued`), once in `thanksS` for the same ship. Raids are not saved.
+---the raider before it was destroyed. Its crew remembers them, and its realm thinks better of theirs
+---(`thank`), once in `thanksS` for the same ship. Raids are not saved.
 ---
 ---The cost is the raids' own: nothing is done for a ship that is in none.
 ---@class RaidSystem
@@ -49,7 +51,7 @@ end)
 function RaidSystem:clear()
     ---@type table<integer, Raid> Raider id -> its raid
     self.raids = {}
-    ---@type table<integer, number> Ship id -> when the player was thanked for saving it last
+    ---@type table<integer, number> Ship id -> when someone was thanked for saving it last
     self.thankedAt = {}
     self.untilTick = 0
 end
@@ -113,19 +115,25 @@ function RaidSystem:finish(raid, outcome, by)
     local victim = Registry:alive(raid.victim.id)
     if not victim then return end
     by = by and Registry:alive(by.id) or nil
-    if by and Reputation:isPlayers(by) then self:thank(victim, by) end
+    if by then self:thank(victim, by) end
     WorldEvents:report("RaidEnded", { ship = victim, raider = Registry:alive(raid.raider.id), outcome = outcome,
         by = by })
 end
 
----The player saved a ship: its captain remembers it, and its realm thinks better of them.
+---Someone saved a ship: its crew remembers it, and its realm thinks better of them: of the player
+---(`Reputation:rescued`), or of another captain's faction.
 ---@param victim Entity
 ---@param by Entity
 function RaidSystem:thank(victim, by)
     local now = MarketplaceSystem:now()
     if now - (self.thankedAt[victim.id] or -math.huge) < self.thanksS then return end
     self.thankedAt[victim.id] = now
-    Reputation:rescued(victim)
+    if Reputation:isPlayers(by) then
+        Reputation:rescued(victim)
+    else
+        local own, theirs = FactionManager:factionOf(victim), FactionManager:factionOf(by)
+        if own and theirs and own.id ~= theirs.id then FactionManager:adjust(own, theirs, StandingDefs.rescueGain) end
+    end
     PeopleManager:experienceAll(victim, "Rescued", by.id)
 end
 
