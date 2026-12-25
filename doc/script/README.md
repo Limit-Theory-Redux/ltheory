@@ -32,6 +32,7 @@
 1. [People](people.md)
 1. [Formations](formations.md)
 1. [Economy simulation](economy-sim.md)
+1. [Fast system simulation](system-sim.md)
 1. [The economy: legacy and now](economy-legacy.md)
 1. [Spawning](spawning.md)
 1. [Colonies: orbital ports and shuttles](colonies.md)

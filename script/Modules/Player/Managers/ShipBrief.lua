@@ -15,7 +15,7 @@ local ShipBrief = {}
 
 ---@class ShipBriefWords
 ---@field captain string|nil Its commander's name
----@field rank string What goes before it: "Capt.", or "Adm." for one who leads a fleet
+---@field rank string What goes before it: "Capt.", "Adm." for one who leads a fleet, a station's "Leader" or "Governor"
 ---@field work string|nil What it does
 
 ---@param id integer|nil
@@ -86,11 +86,15 @@ end
 
 ---@param ship Entity
 ---@param player Entity|nil The ship the player flies
----@return ShipBriefWords|nil nil for what is no ship
+---@return ShipBriefWords|nil nil for what is no ship and has nobody in charge
 function ShipBrief.of(ship, player)
-    if not ship:get(ConstructComponents.ShipData) then return nil end
     local commander = PeopleManager:commanderOf(ship)
     local person = commander and commander:get(People.Person)
+    if not ship:get(ConstructComponents.ShipData) then
+        -- A station with a faction's leader or governor
+        local office = person and commander:get(People.Career).office
+        return office and { captain = person:getFullName(), rank = office } or nil
+    end
     return { captain = person and person:getFullName() or nil, work = workWords(ship, player),
         rank = commander and commander:get(Factions.Admiral) and "Adm." or "Capt." }
 end

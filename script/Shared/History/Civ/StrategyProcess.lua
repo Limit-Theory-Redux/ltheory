@@ -1,5 +1,6 @@
 local Careers = require("Shared.History.Careers")
 local Character = require("Shared.History.Character")
+local Needs = require("Shared.History.Needs")
 
 -- Design: doc/script/careers.md ("Strategy"), doc/script/history.md
 
@@ -13,6 +14,7 @@ local Character = require("Shared.History.Character")
 ---@field score number What it was worth when it was set last
 ---@field since number The year it was set
 ---@field fleet number The faction's fleet then
+---@field good integer|nil What the faction is short of and hopes to get there (`CivMarketProcess.Goods`)
 
 ---What a faction's leader decided (`CivFaction.plan`).
 ---@class CivPlan
@@ -66,6 +68,8 @@ local CivStrategyProcess = Class("CivStrategyProcess", function(self)
     self.officers = 5
     -- The odds a leader of even character goes to war at; more for each war they are in already.
     self.warOdds, self.warsWeigh = 0.2, 0.1
+    -- How much worse odds a leader takes for what they covet most, and how much more a place is worth that has it.
+    self.wantOdds, self.wantWorth = 0.3, 2
     -- A year until a leader who declined is asked again.
     self.askYears = 1
     -- The chance a leader gets away when their seat is taken.
@@ -75,6 +79,8 @@ local CivStrategyProcess = Class("CivStrategyProcess", function(self)
     self.newsAt, self.newsPerStation = 3, 5
     -- Experience of war an officer earns for a ship destroyed in the system they have charge of.
     self.experiencePerKill = 0.2
+    ---@type integer|nil The system the live game runs (`LiveHistorySystem`)
+    self.live = nil
 end)
 
 ---@param model CivModel
@@ -243,6 +249,8 @@ end
 ---@param officer CivFigure
 ---@param years number
 function CivStrategyProcess:risk(model, faction, goal, officer, years)
+    -- In the live system the live game decides who dies.
+    if goal.system == self.live then return end
     local s = model.systems[goal.system]
     local own = model:holding(s, faction.id)
     local _, ships, enemy = enemyIn(model, s, faction.id)
@@ -339,7 +347,7 @@ function CivStrategyProcess:think(model, faction, plan, held)
         local own = model:holding(s, faction.id)
         local mine = own and own.stations or 0
         local before = standing[s.id]
-        local kind, score
+        local kind, score, good
         if mine > 0 and ships > 0 and mine >= stations then
             -- Theirs, with an enemy fleet in it: before any other.
             kind, score = "hold", 100 + mine
@@ -347,12 +355,14 @@ function CivStrategyProcess:think(model, faction, plan, held)
             local chance = odds(force + mine * self.stationDefence, ships + stations * self.stationDefence)
             if chance >= (self.takeOdds - 0.2 * boldness) * (before and 0.7 or 1) then
                 kind = "take"
-                score = (1 + stations + (s.capital and 4 or 0)) ^ 0.5 * chance
+                local worth
+                worth, good = Needs.worth(model, faction, s.id)
+                score = (1 + stations + (s.capital and 4 or 0)) ^ 0.5 * chance * (1 + self.wantWorth * worth)
             end
         end
         if not kind then return end
         if before and before.kind == kind then score = score * self.steady end
-        options[#options + 1] = { kind = kind, system = s.id, against = enemy, score = score }
+        options[#options + 1] = { kind = kind, system = s.id, against = enemy, score = score, good = good }
     end
     for _, entry in ipairs(held) do
         consider(entry[1])
@@ -369,7 +379,7 @@ function CivStrategyProcess:think(model, faction, plan, held)
         local option = options[i]
         local goal = standing[option.system]
         if goal and goal.kind == option.kind then
-            goal.score, goal.against = option.score, option.against
+            goal.score, goal.against, goal.good = option.score, option.against, option.good
         else
             option.since, option.fleet = model.year, faction.fleet
             goal = option
@@ -410,14 +420,15 @@ end
 
 -- War and peace ------------------------------------------------------------------------------------
 
----Whether a faction's leader goes to war with another they have reason to: by the odds, their character, and the
----wars they are in. One who won't is asked again after `askYears`.
+---Whether a faction's leader goes to war with another they have reason to: by the odds, their character, what they
+---covet of the other's (`Needs.covets`), and the wars they are in. One who won't is asked again after `askYears`.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param enemy CivFaction
 ---@param grudge boolean Whether the two leaders are rivals
+---@param want number|nil 0..1
 ---@return boolean
-function CivStrategyProcess:willing(model, faction, enemy, grudge)
+function CivStrategyProcess:willing(model, faction, enemy, grudge, want)
     local byFaction = model:holdingsByFaction()
     local function strength(f)
         local sum = f.fleet
@@ -427,7 +438,7 @@ function CivStrategyProcess:willing(model, faction, enemy, grudge)
     -- An enemy who fights others already has less to meet them with.
     local chance = odds(strength(faction), strength(enemy) / (1 + 0.5 * enemy.wars))
     local least = self.warOdds - 0.25 * CivStrategyProcess.boldness(model, faction) + self.warsWeigh * faction.wars
-        - (grudge and 0.1 or 0)
+        - (grudge and 0.1 or 0) - self.wantOdds * ((want or 0) - 0.15)
     return chance >= least
 end
 
@@ -482,12 +493,66 @@ function CivStrategyProcess:strike(model, faction, systemId, by, cause)
     if not ruler or ruler.died then return false end
     -- The bold stay too long.
     if model:draw(faction) < self.escape - 0.2 * CivStrategyProcess.boldness(model, faction) then return false end
+    self:leaderKilled(model, faction, systemId, by, cause)
+    return true
+end
+
+---A faction's leader is killed by an enemy, and another follows.
+---@param model CivModel
+---@param faction CivFaction
+---@param systemId integer|nil Where
+---@param by integer|nil The faction that did it
+---@param cause integer|nil
+function CivStrategyProcess:leaderKilled(model, faction, systemId, by, cause)
+    local ruler = model.figures[faction.ruler]
+    local place = systemId and model.systems[systemId]
     local event = model:record(model.Kind.Fallen, { actors = { faction.id, by }, figures = { ruler.id },
         place = systemId, magnitude = 3 + ruler.fame / 10, outcome = "leader", cause = cause })
-    model:retire(ruler, "killed at the fall of " .. (model.systems[systemId].name or "their seat"))
+    model:retire(ruler, "killed at " .. (place and place.name or "their seat"))
+    planOf(model, faction).thinkAt = model.year
     local people = model:process("people")
     if people then people:succeed(model, faction, ruler, event) end
-    return true
+end
+
+---Puts one who leads the faction's ships in a system in charge of its goal there, as one of its officers.
+---@param model CivModel
+---@param faction CivFaction
+---@param figure CivFigure
+---@param systemId integer
+function CivStrategyProcess:enlist(model, faction, figure, systemId)
+    local officers = faction.officers or {}
+    faction.officers = officers
+    local goal, busy = CivStrategyProcess.goalIn(faction, systemId), {}
+    for _, other in ipairs(planOf(model, faction).goals) do
+        if other.officer == figure.id and other ~= goal then other.officer = nil end
+        if other.officer then busy[other.officer] = true end
+    end
+    if goal then goal.officer = figure.id end
+    figure.relieved = nil
+    for _, id in ipairs(officers) do if id == figure.id then return end end
+    if #officers >= self.officers then
+        for i, id in ipairs(officers) do
+            if not busy[id] then table.remove(officers, i) break end
+        end
+    end
+    officers[#officers + 1] = figure.id
+end
+
+---Who governs the faction's stations in a system, nil where it has none. Only the systems the player comes to
+---have one by name.
+---@param model CivModel
+---@param faction CivFaction
+---@param systemId integer
+---@return CivFigure|nil
+function CivStrategyProcess:governorOf(model, faction, systemId)
+    local holding = model:holding(model.systems[systemId], faction.id)
+    if not holding or holding.stations <= 0 then return nil end
+    local figure = holding.governor and model.figures[holding.governor]
+    if not figure or not model:living(figure) or figure.faction ~= faction.id then
+        figure = model:newFigure(faction, "governor")
+        holding.governor = figure.id
+    end
+    return figure
 end
 
 ---The officer to follow a leader who leaves no heir: the best of the faction's, by the character of the one who is

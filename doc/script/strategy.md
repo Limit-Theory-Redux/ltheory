@@ -35,6 +35,8 @@ history and the counters start again.
 | `combat.shipLost` | faction, killer's faction, system | `WorldEvents` `ShipLost` |
 | `combat.stationLost` | faction, attacker's faction, system | `WorldEvents` `StationLost`, the last hit (`DamageEvents`) |
 | `economy.traded` | faction, system (value: credits) | `WorldEvents` `Traded`, both sides |
+| `economy.between` | seller's faction, buyer's faction (value: credits) | a `Traded` between two factions |
+| `economy.raided` | system (value: its cargo's worth) | a `ShipLost` to the marauders |
 | `war.shipLost` | faction, system | a `ShipLost` to an enemy at war or to the player, with its hull's worth: it leaves the faction's fleet |
 | `player.shipKill` | faction, system | a `ShipLost` the player's ship killed |
 | `player.stationKill` | faction, system | a `StationLost` the player's ship last hit |
@@ -58,7 +60,9 @@ faction's stations and ships in the system, the folded signals, and the model ye
    the stations it was seeded with). Ships lost raise their factions' tension and weariness; a
    battle (`battleLosses` or more in a tick) and every lost station go into the chronicle, and so
    do the player's kills, which cost their standing with the victim (`model.player`). Trade pays its
-   tax into the treasuries.
+   tax into the treasuries, and takes tension off the two factions that trade; ships lost to pirates
+   make the system more lawless, and its trade dearer to carry. The stations' stocks set its prices
+   (below).
 2. **Steps** every process by the tick's years: the history comes out alike at any step
    ([history.md](history.md), "At any step"), so a war breaks out and a battle moves in the tick it
    happens. The step runs as a `FrameScheduler` task, pausing between processes and every few
@@ -69,13 +73,30 @@ faction's stations and ships in the system, the folded signals, and the model ye
 
 | Decision | When | Applied as |
 |---|---|---|
-| `expand` | a faction's stations there grew | a station of a kind it runs, beside one of its own, paid from its account (`stationCost`) |
+| `expand` | a faction's stations there grew | a station of a kind it runs, one that makes what it is shortest of if it has such a kind, beside one of its own, paid from its account (`stationCost`) |
 | `fleet` | its fleet there grew | `BuildShip` projects at a shipyard (at most three a tick): fighters at war, haulers at peace; for one at war without a station here, ships through its front's gate |
 | `raid` | a raid, seizure or conquest there | a war front's strike through the gate (`WarFrontSystem:sendWave`) |
 | `war`, `peace` | a pair there went to war or made peace | their relations, as the history has them now (`Seeder.disposition`) |
 
 At most `directivesPerTick` apply a tick; the rest are dropped, and the history decides again as
 it grows. The live history logs each one (`directives`), applied or not, and why.
+
+### Shortages and prices
+
+The history's market has six coarse goods; the live economy has dozens of items. `Shared/Strategy/LiveMarket`
+puts each item under one of the six and measures how well stocked the live system's stations are with
+each: what they hold (their asks included) over what they would like to, by worth.
+
+Live stations hardly ever hold all they would like to, so the level says little: it is the **change**
+that counts. The first measure after arriving goes with the prices the history had; from then on a
+good's price there moves as its stock does, by the history's own price law (`CivMarketProcess.answer`).
+So a shipyard starved by a blockade, a refinery lost or a convoy brought in by the player shows in
+the history's prices, in what factions need, and from there in whom they covet, attack and settle by
+([history.md](history.md#what-a-faction-needs)).
+
+A good that runs shorter than it has since the player arrived also strains relations at once
+(`tensionPerShortage`) with the neighbours who have it to spare: a session is too short for the
+yearly build-up to tell.
 
 ### What a real-time year leaves to the tick
 
@@ -99,7 +120,7 @@ changes it within a session does not hang on the year's length:
   history as it is now (`Genesis:seedSystem`), so a system left at war comes back at war.
 - **A save.** The history saves as before (`history`), now with its market and the player's
   standing; the chronicle's index is rebuilt. `strategy.clock` keeps the live system's growth
-  carried, the ticks run and the time since the last; the facts of a tick not yet run are not kept.
+  carried, the prices and stocks its market is measured from, the ticks run and the time since the last; the facts of a tick not yet run are not kept.
 - **The map.** A system's overview shows its market (the goods furthest from their usual price) and
   its chronicle (the last few events there).
 
@@ -107,6 +128,8 @@ changes it within a session does not hang on the year's length:
 
 - `Strategy/StrategyModelTest` (no game): signals, a tick's rules, a year's decisions, the market's
   prices and trade, determinism, and the cost of a tick and a year at 500, 2,000 and 5,000 systems.
+- `Strategy/NeedsTest` (no game): what factions need and covet, trade's ties, wars over goods, and how
+  live stocks, trade and raids reach the history.
 - `Strategy/LiveHistoryTest`: in a Galaxy game, with the clock fast (`LTHEORY_STRATEGY_TICK_S`,
   `LTHEORY_STRATEGY_YEAR_S` set it too): the link, the ticks, losses and the player's kills into the
   history, the directives, a save's round trip, a jump away and back, and the map's overview
