@@ -37,6 +37,7 @@ local LawLedger = require('Shared.Law.LawLedger')
 local Items = require('Shared.Registries.Items')
 local DamageEvents = require('Shared.Helpers.DamageEvents')
 local GameSave = require('States.GameSave')
+local JumpWatch = require('States.App.Tests.Support.JumpWatch')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class PirateRealmTest: LimitTheoryRedux
@@ -246,6 +247,8 @@ end
 
 function PirateRealmTest:onInput(data)
     Game.onInput(self, data)
+    self.jumpWatch = self.jumpWatch or JumpWatch()
+    self.jumpWatch:look(self.loadJob)
     if self.done or self.step ~= "save" then return end
     if not self.saveStarted then
         self.saveStarted = true

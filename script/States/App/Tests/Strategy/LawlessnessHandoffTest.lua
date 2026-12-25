@@ -30,6 +30,7 @@ local Chronicle = require('Shared.History.Chronicle')
 local Narrator = require('Shared.History.Narrator')
 local DamageEvents = require('Shared.Helpers.DamageEvents')
 local GameSave = require('States.GameSave')
+local JumpWatch = require('States.App.Tests.Support.JumpWatch')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class LawlessnessHandoffTest: LimitTheoryRedux
@@ -131,6 +132,8 @@ end
 
 function LawlessnessHandoffTest:onInput(data)
     Game.onInput(self, data)
+    self.jumpWatch = self.jumpWatch or JumpWatch()
+    self.jumpWatch:look(self.loadJob)
     if self.done or self.step ~= "save" then return end
     if not self.saveStarted then
         self.saveStarted = true
