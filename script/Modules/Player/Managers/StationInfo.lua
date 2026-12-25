@@ -1,4 +1,3 @@
-local Registry = require("Core.ECS.Registry")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 local Constructs = require("Modules.Constructs.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")

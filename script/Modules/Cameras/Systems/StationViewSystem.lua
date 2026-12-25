@@ -277,10 +277,10 @@ function StationViewSystem:wayOut(station, port)
     local line = DockPath.sub(top, gate)
     local far = math.min(1, 0.6 * radius / math.max(DockPath.len(line), 1e-12))
     local past = { gate[1] + line[1] * far, gate[2] + line[2] * far, gate[3] + line[3] * far }
-    local points, outer = { from }, nil
+    local points = { from }
     for i = #path, 1, -1 do
         local at = point(path[i])
-        outer = i > 1 and point(path[i - 1]) or past
+        local outer = i > 1 and point(path[i - 1]) or past
         -- (Not back in to a point the camera is already outside of.)
         if DockPath.dot(DockPath.sub(at, from), DockPath.sub(outer, at)) > 0 then points[#points + 1] = at end
     end
@@ -588,6 +588,23 @@ function StationViewSystem:showShip(player, shown)
     if render and render:isVisible() ~= shown then render:setVisible(shown) end
 end
 
+--- Moves the glide back on by a frame.
+---@private
+---@param flies boolean the player has the ship again
+---@param flight table the pose of the flight's camera
+---@param dt number
+---@return boolean over
+function StationViewSystem:goBack(flies, flight, dt)
+    -- The rest of the way takes no longer than this then.
+    if flies then
+        self.handOver = (self.handOver or HAND_OVER_S + HAND_OVER_MORE_S * (1 - self.back) ^ 2) - dt
+        local rate = (1 - self.back) / math.max(self.handOver, dt, 1e-3)
+        self.backRate = self.backRate + (math.max(self.backRate, rate) - self.backRate) * (1 - math.exp(-6 * dt))
+    end
+    self.back = self.back + self.backRate * dt
+    return self.back >= 1 or V.len(flight.eye) > 4 * REACH * self.radius
+end
+
 --- Follows the ship's docking and places the camera. Call once a frame before the scene renders, while the
 --- scene is drawn with the player's camera (not in the map or while something else films).
 ---@param player PlayerController|nil
@@ -643,14 +660,7 @@ function StationViewSystem:update(player, realDt, steers, grab)
         end
     end
     if self.back then
-        -- The player flies again: the rest of the way takes no longer than this.
-        if phase == nil then
-            self.handOver = (self.handOver or HAND_OVER_S + HAND_OVER_MORE_S * (1 - self.back) ^ 2) - dt
-            local rate = (1 - self.back) / math.max(self.handOver, dt, 1e-3)
-            self.backRate = self.backRate + (math.max(self.backRate, rate) - self.backRate) * (1 - math.exp(-6 * dt))
-        end
-        self.back = self.back + self.backRate * dt
-        if self.back >= 1 or V.len(flight.eye) > 4 * REACH * self.radius then return self:close(player) end
+        if self:goBack(phase == nil, flight, dt) then return self:close(player) end
         pose = self:backPose(pose, flight, shipBody, dt)
     end
     self:placeCamera(player, shipBody, pose)

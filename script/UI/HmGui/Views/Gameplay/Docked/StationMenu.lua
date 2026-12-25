@@ -227,10 +227,10 @@ local function readKeys()
     return anyPressed(TAKE) and pick or nil
 end
 
----Whether the menu shows: docked, with the docked screens closed. The pad's A is its own then.
+---Whether the menu shows: docked, with the docked screens closed and the HUD on. The pad's A is its own then.
 ---@return boolean
 function StationMenu.isShown()
-    return DockedScreen.place() ~= nil and not DockedScreen.isOpen()
+    return shown > 0 and DockedScreen.place() ~= nil and not DockedScreen.isOpen()
 end
 
 ---Whether the mouse was over the menu when it was last drawn (a press there is not the camera's).

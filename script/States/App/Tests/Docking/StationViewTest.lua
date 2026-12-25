@@ -540,6 +540,13 @@ parts["1"] = function(self)
         self:check(self.path.near > 1.04, "at its nearest it is outside the hull's sphere (%.2f radii)", self.path.near)
         self.path = nil
         orbit:input(0, 0, -100, true)
+        self.hudHidden = true
+        self:go("bare")
+    elseif self.step == "bare" and self.stepFrames == 5 then
+        self:check(not StationMenu.isShown(), "with the HUD hidden the menu is away, and the pad's A undocks")
+        self.hudHidden = false
+    elseif self.step == "bare" and self.stepFrames == 10 then
+        self:check(StationMenu.isShown(), "and is back with it")
         local _, yard = menu("Shipyard")
         yard.go()
         self:go("screen")

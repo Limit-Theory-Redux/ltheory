@@ -371,7 +371,7 @@ local savingLabel = UIComponent.Container {
 -- view (Views/Gameplay/Docked).
 local dockedScreens = UIComponent.RawInput {
     fn = function()
-        if not hudVisible() then return end
+        if not hudVisible() then return StationMenu.hide() end
         if docked and DockedScreen.isOpen() then
             StationMenu.hide()
             DockedScreen.draw()
