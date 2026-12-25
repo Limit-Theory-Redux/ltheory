@@ -29,7 +29,6 @@ local Legends, Narrator = History.Legends, History.Narrator
 ---@class BattleTrailTest: LegendGame
 local BattleTrailTest = LegendGame.define("BattleTrailTest", { shots = 'LTHEORY_TRAIL_SHOTS' })
 
-local MAKE_FRAMES = 60 * 30
 local HISTORY_MODE = "History"
 
 local function battle(legend) return legend.kind == Legends.Kind.Battle and legend.notable end
@@ -117,8 +116,7 @@ function BattleTrailTest:checkEnd(legend, entity)
     self:check(log:find(Narrator.factionName(model, legend.sides[1]), 1, true) ~= nil
         or log:lower():find("our ", 1, true) ~= nil, "it tells whose it was")
     self:check((signal.holds.credits or 0) > 0, "it holds credits (%s)", tostring(signal.holds.credits))
-    self:putShip(signal.x, signal.y, signal.z, 3000)
-    self:waitUntil("its site is made", MAKE_FRAMES, function() return Sites.System:isMade(entity) end)
+    self:visit(entity)
     local pieces = 0
     for _ in pairs(Sites.System:piecesOf(entity) or {}) do pieces = pieces + 1 end
     self:check(pieces > 0, "its site has pieces (%d)", pieces)

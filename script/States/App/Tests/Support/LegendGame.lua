@@ -196,6 +196,16 @@ function LegendGame:putShip(x, y, z, metres)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
+---Flies to a signal's site and waits until it stands.
+---@param entity Entity
+function LegendGame:visit(entity)
+    local signal = entity:get(Discovery.Components.Signal)
+    self:putShip(signal.x, signal.y, signal.z, 3000)
+    self:waitUntil("its site is made", 60 * 60, function()
+        return require('Modules.Sites').System:isMade(entity)
+    end)
+end
+
 ---Maps a signal at once: the player examines it.
 function LegendGame:examine(entity)
     Discovery.Knowledge:learn("entity", entity.id, require('Shared.Definitions.DiscoveryDefs').Level.Mapped, "survey",
