@@ -6,7 +6,7 @@ local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, the fleet groups and weapon groups of the
 -- player's ships, the player's warehouses, who the player and the player's ship are and the course
--- plotted while docked, the player's finances and project reports, and what the player owns in the
+-- plotted while docked, the key hints they have learned, the player's finances and project reports, and what the player owns in the
 -- systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
@@ -84,6 +84,8 @@ SaveGame.section {
             player = ctx:refOf(PlayerManager.player.id),
             ship = PlayerManager.ship and ctx:refOf(PlayerManager.ship.id),
             course = course and ctx:refOf(course.id),
+            -- How often each action was done: the key hints learned (`PlayerActions`).
+            actions = require("Modules.Player.Managers.PlayerActions").used,
         }
     end,
     load = function(data, ctx)
@@ -96,6 +98,11 @@ SaveGame.section {
             require("Modules.Factions.Managers.FactionManager"):enlistAll(PlayerManager.player)
         end
         require("Modules.Player.Systems.PlayerDockingSystem"):setCourse(ctx:entityOf(data.course))
+        local used = {}
+        for id, count in pairs(type(data.actions) == "table" and data.actions or {}) do
+            if type(id) == "string" and type(count) == "number" then used[id] = count end
+        end
+        require("Modules.Player.Managers.PlayerActions").used = used
     end,
 }
 

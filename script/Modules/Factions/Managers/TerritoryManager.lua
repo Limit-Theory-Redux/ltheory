@@ -24,7 +24,7 @@ local KIND_NAME = {}
 for name, value in pairs(Enums.FactionType) do
     if type(value) == "number" then KIND_NAME[value] = name end
 end
--- Kinds of state that never govern.
+-- Kinds of state that take no levy: a pirate realm takes tolls and protection money (`PirateRealmSystem`).
 local UNGOVERNED = { Marauders = true }
 
 ---Forgets the record (another system, or the game ended).
@@ -71,8 +71,8 @@ function TerritoryManager:governorOf(entity)
     return governor or Registry:alive(self.system)
 end
 
----The share of the taxes in its space a governor takes: by its kind of state, none for one that never
----governs.
+---The share of the taxes in its space a governor takes: by its kind of state, none for one that
+---takes none.
 ---@param governor Entity
 ---@return number share 0..1
 function TerritoryManager:levyOf(governor)

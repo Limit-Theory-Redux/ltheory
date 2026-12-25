@@ -16,6 +16,7 @@ local Careers = require("Shared.History.Careers")
 ---@field history CareerEntry[]
 ---@field experience table<string, number>
 ---@field earned number
+---@field hazard number|nil The lawlessness (0..1) their pay was agreed at; nil until the first pay of a job
 ---@field figureId integer|nil Who they are in the history (`CivFigure`), for its leaders and officers (`OfficerSystem`)
 ---@field trust number|nil Of those above them, 0..1 (`Careers`)
 ---@field told number|nil How much of their experience of war the history knows
@@ -36,9 +37,21 @@ function CareerComponent:getEmployer()
     return self.employerId
 end
 
+---A new employer, and pay to agree on anew.
 ---@param employerId integer|nil
 function CareerComponent:setEmployer(employerId)
     self.employerId = employerId
+    self.hazard = nil
+end
+
+---@return number|nil
+function CareerComponent:getHazard()
+    return self.hazard
+end
+
+---@param level number 0..1
+function CareerComponent:setHazard(level)
+    self.hazard = level
 end
 
 ---@return CareerEntry[]

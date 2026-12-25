@@ -57,6 +57,8 @@ local RADIUS = 14
 -- The way in: the seconds the eye takes through a gate's ring, and a mouth without a gate takes to open and
 -- reach the eye, from how far (its radii).
 local IN_GATE_S, IN_OPEN_S, IN_OPEN_FROM = 0.9, 1.3, 70
+-- The most seconds of the way in through a gate: a jump that starts far from its gate is in the tunnel by then too.
+local IN_GATE_MOST_S = IN_GATE_S * 3
 -- The seconds the old system's light takes to give way to the lane's once the eye is inside.
 local LIGHT_S = 1.2
 -- The seconds the mist in the opening takes to clear.
@@ -608,7 +610,7 @@ function LaneScene:look(dt)
             v.mouth = IN_OPEN_FROM * (1 - Math.Clamp01(self.time / IN_OPEN_S)) ^ 3
             v.mouthX, v.mouthY = -offX, -offY
         end
-        if v.mouth <= 0.01 then
+        if v.mouth <= 0.01 or self.mouthIn and self.time >= IN_GATE_MOST_S then
             v.mouth = 0
             self:enter()
         else
@@ -664,7 +666,7 @@ function LaneScene:update(dt)
     self.time = self.time + dt
     if not self.ship or not Registry:hasEntity(self.ship) then return end
     local t = self:approach()
-    if self.mouth then self:moveWithOpening() elseif self.mouthIn and self.time < IN_GATE_S * 3 then self:flyIn(dt) end
+    if self.mouth then self:moveWithOpening() elseif self.mouthIn and self.time < IN_GATE_MOST_S then self:flyIn(dt) end
     -- The walls stream past, and in the approach as fast as the opening comes.
     local before = self.view and self.view.ahead
     self:look(dt)

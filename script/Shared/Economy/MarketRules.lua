@@ -146,24 +146,29 @@ function MarketRules.inputPrices(cfg, lines, referenceOf, needed, bids, premium)
 end
 
 ---An output's ask: its price at its stock (`askPrice`), at least what its inputs cost (`costOf`), and
----then at most `downstreamShare` of the best bid elsewhere, but not under its glut price.
+---then at most `downstreamShare` of the best bid elsewhere, but not under its glut price. A risk premium
+---raises it within that limit.
 ---@param cfg MarketRulesConfig
 ---@param lines ProductionLine[]
 ---@param referenceOf fun(itemId: integer): number
 ---@param itemId integer
 ---@param fill number Stock over target
 ---@param downstream number|nil The best bid for it at another station
----@return integer
-function MarketRules.outputAsk(cfg, lines, referenceOf, itemId, fill, downstream)
+---@param risk number|nil What raiders multiply it by; nil for none
+---@return integer price, number risk The share of the price without the risk that it adds
+function MarketRules.outputAsk(cfg, lines, referenceOf, itemId, fill, downstream, risk)
     local reference = referenceOf(itemId)
     local price = MarketRules.askPrice(cfg, reference, fill)
     local cost = MarketRules.costOf(lines, referenceOf, itemId)
     if cost then price = math.max(price, math.ceil(cost * cfg.costFloorFactor)) end
+    local most = math.huge
     if downstream then
-        local cap = math.max(math.floor(downstream * cfg.downstreamShare), math.ceil(reference * cfg.askGlutFactor))
-        price = math.min(price, cap)
+        most = math.max(math.floor(downstream * cfg.downstreamShare), math.ceil(reference * cfg.askGlutFactor))
     end
-    return math.max(1, price)
+    local plain = math.max(1, math.min(price, most))
+    if not risk or risk == 1 then return plain, 0 end
+    local ask = math.max(1, math.min(math.floor(price * risk + 0.5), most))
+    return ask, ask / plain - 1
 end
 
 ---What a station uses of each input: a cycle of each of its lines together and a second, all its lines and
@@ -220,12 +225,15 @@ end
 ---@field stockCycles number
 ---@field resupplyS number
 ---@field premium number|nil What a risky way to it adds to its bids (1 without one)
+---@field risk number|nil What raiders on the way to it multiply its bids by, under the same ceilings; nil for none
+---@field freightRisk number|nil What they multiply its delivery fees by; nil for none
 ---@field larder { item: integer, target: number }|nil Rations it keeps for the crews that dock
 
 ---@class MarketBid
 ---@field itemId integer
 ---@field quantity integer
 ---@field price integer
+---@field risk number|nil The share of the price without the risk that `MarketStation.risk` adds; nil without one
 
 ---@class MarketFee
 ---@field fee integer A unit
@@ -241,6 +249,7 @@ end
 ---@return MarketBid[] bids, table<integer, MarketFee> fees, number feeCost What the fees come to, before `feeScale`
 function MarketRules.bids(cfg, s)
     local flows, premium = s.flows, s.premium or 1
+    local risk = s.risk ~= 1 and s.risk or nil
     local needed = {}
     for _, line in ipairs(s.lines) do
         if #line.recipe.outputs == 0 or not s.stocked(line.recipe) then
@@ -254,8 +263,10 @@ function MarketRules.bids(cfg, s)
         local id, target = s.larder.item, s.larder.target
         local stock = s.stock(id)
         if stock < target then
-            local price = MarketRules.bidPrice(cfg, s.reference(id), stock / target)
-            wanted[#wanted + 1] = { itemId = id, quantity = target - stock, price = price }
+            local plain = MarketRules.bidPrice(cfg, s.reference(id), stock / target)
+            local price = risk and math.floor(plain * risk) or plain
+            wanted[#wanted + 1] = { itemId = id, quantity = target - stock, price = price,
+                risk = risk and price / plain - 1 }
             cost = cost + (target - stock) * price
         end
     end
@@ -267,18 +278,23 @@ function MarketRules.bids(cfg, s)
             raw[itemId] = MarketRules.bidPrice(cfg, s.reference(itemId), stocks[itemId] / targets[itemId])
         end
     end
-    local prices = MarketRules.inputPrices(cfg, s.lines, s.reference, needed, raw, premium)
+    local prices = MarketRules.inputPrices(cfg, s.lines, s.reference, needed, raw, premium * (risk or 1))
+    local plain = risk and MarketRules.inputPrices(cfg, s.lines, s.reference, needed, raw, premium)
     for itemId, target in pairs(targets) do
         local stock, price = stocks[itemId], prices[itemId]
+        -- Under the ceilings rounding could take a cheap good's price below the one without the risk.
+        if plain then price = math.max(price, plain[itemId]) end
+        local added = plain and price / plain[itemId] - 1 or nil
         if stock < target and not flows.chain[itemId] then
-            sideline[#sideline + 1] = { itemId = itemId, quantity = target - stock, price = price }
+            sideline[#sideline + 1] = { itemId = itemId, quantity = target - stock, price = price, risk = added }
             sidelineCost = sidelineCost + (target - stock) * price
         elseif stock < target then
-            wanted[#wanted + 1] = { itemId = itemId, quantity = target - stock, price = price }
+            wanted[#wanted + 1] = { itemId = itemId, quantity = target - stock, price = price, risk = added }
             cost = cost + (target - stock) * price
             local fill = stock / target
             if fill < cfg.freightBelow then
-                local fee = math.floor(price * cfg.freightFeeShare * (1 - fill / cfg.freightBelow))
+                local fee = math.floor(price * cfg.freightFeeShare * (s.freightRisk or 1)
+                    * (1 - fill / cfg.freightBelow))
                 if fee > 0 then
                     fees[itemId] = { fee = fee, wanted = target - stock, target = target }
                     feeCost = feeCost + fee * (target - stock)

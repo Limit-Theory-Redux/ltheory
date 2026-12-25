@@ -50,6 +50,8 @@ local Predicates = {
     Seen = function(c) return c.target ~= nil and c.target.seenBy ~= nil end,
     -- A Recover project's cargo all brought in (`ProjectMethods.payRecover` counts it).
     Recovered = function(c) return c.target ~= nil and (c.target.recovered or 0) >= (c.target.quantity or 0) end,
+    -- A Rescue project's ship out of danger (`RescueProjectSystem` marks it).
+    Saved = function(c) return c.target ~= nil and c.target.safe == true end,
     -- A ship on, or about to start, the leg an escort covers (`EconomyAgentSystem:escortable`).
     Escortable = function(c)
         local ship = Registry:alive(c.entity)

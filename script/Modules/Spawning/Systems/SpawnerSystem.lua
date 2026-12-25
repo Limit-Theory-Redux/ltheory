@@ -25,6 +25,9 @@ local SpawningComponents  = require("Modules.Spawning.Components")
 local EconomySystems      = require("Modules.Economy.Systems")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
 local _                   = require("Modules.Factions.Systems")
+local LawlessnessSystem   = require("Modules.Factions.Systems.LawlessnessSystem")
+local Lawlessness         = require("Shared.Law.Lawlessness")
+local LawlessnessConfig   = require("Config.Economy.LawlessnessConfig")
 local _                   = require("Modules.Projects") -- projects run where the economy does
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
@@ -66,6 +69,7 @@ local _                   = require("Modules.People.Systems")
 ---@field leader Entity The player that owns its stations and ships, and pays for them
 ---@field stations Entity[]
 ---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
+---@field defenseShare number|nil The share of its earnings its defense budget is
 ---@field warships Entity[]|nil The war fleet it came into the system with
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
@@ -120,10 +124,10 @@ function SpawnerSystem:registerVars()
     self.bigAfterLight = 3
     self.bigFill = 0.3
     self.maxBigPerKind = 2
-    -- Faction defense: a faction (not marauders) sets `defenseShare` of what it earns aside for its
-    -- fighters, each costing `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays
-    -- for (at most `maxFleetPerKind`); it buys them before ships for other work.
-    self.defenseShare = 0.03
+    -- Faction defense: a faction (not marauders) sets the share of what it earns aside that it expects to
+    -- lose to raiders (its entry's `defenseShare`, seeded by its history), for its fighters, each costing
+    -- `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays for (at most
+    -- `maxFleetPerKind`); it buys them before ships for other work.
     self.fighterUpkeepPerHour = 1500
     -- Whatever the budget pays for, a faction keeps a fighter for every this many of its unarmed ships
     -- (haulers, miners): their escorts, which a fleet sized by earnings alone leaves no fighter free for.
@@ -641,6 +645,20 @@ function SpawnerSystem:armStation(handle, seed, config, name, team)
     return weaponCombat:addBattery(battery)
 end
 
+---Lists an ore field's spec, by which captains know where to look for ore, and gives its rocks their save
+---keys: a field is made again from its spec when a save loads, and its rocks get the same keys.
+---@param spec { centre: Position, halfExtent: number, count: integer, minRadius: number, maxRadius: number, gap: number, quantity: integer, regrowPerSecond: number|nil }
+---@param item ItemDefinition
+---@param seed integer What its rocks were made from
+---@param rocks Entity[]
+function SpawnerSystem:addOreField(spec, item, seed, rocks)
+    local field, c = #self.fields + 1, spec.centre
+    self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
+        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
+        regrowPerSecond = spec.regrowPerSecond, seed = seed }
+    for i, rock in ipairs(rocks) do SaveKeys.assign(rock, string.format("ore:%d:%d", field, i)) end
+end
+
 ---A field of rocks that yield an item (iron ore when none is named). Sizes are in game units.
 ---@param spec { centre: Position, halfExtent: number, count: integer, minRadius: number, maxRadius: number, gap: number, quantity: integer, regrowPerSecond: number|nil, item: ItemDefinition|nil, seed: integer|nil }
 ---@return Entity[] rocks
@@ -653,14 +671,8 @@ function SpawnerSystem:spawnOreField(spec)
         minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap,
         item = item, quantity = spec.quantity, regrowPerSecond = spec.regrowPerSecond,
     })
-    -- A field is made again from its spec when a save loads: its rocks get the same keys.
-    local field = #self.fields + 1
-    local c = spec.centre
-    self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
-        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
-        regrowPerSecond = spec.regrowPerSecond, seed = seed }
-    for i, rock in ipairs(rocks) do
-        SaveKeys.assign(rock, string.format("ore:%d:%d", field, i))
+    self:addOreField(spec, item, seed, rocks)
+    for _, rock in ipairs(rocks) do
         self.rocks[#self.rocks + 1] = rock
         self:announce(rock, nil, "rock")
     end
@@ -769,6 +781,28 @@ function SpawnerSystem:keepPerson(person)
     self.people[#self.people + 1] = person
 end
 
+---Keeps the crew of a ship on the spawner's books (`keepPerson`).
+---@param ship Entity
+function SpawnerSystem:remember(ship)
+    for _, member in ipairs(PeopleManager:membersOf(ship)) do self:keepPerson(member.person) end
+end
+
+---Mans a ship with its kind's crew, employed by `owner`: the best for each post of the people on the owner's
+---books but on no ship (`PeopleManager:pickFor`), new ones else.
+---@param ship Entity
+---@param kind ShipKindDefinition
+---@param owner Entity
+function SpawnerSystem:man(ship, kind, owner)
+    PeopleManager:man(ship, {
+        roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
+        hire = function(role)
+            return PeopleManager:pickFor(owner, role,
+                require("Modules.Factions.Systems.OfficerSystem"):characterOf(owner))
+        end,
+    })
+    self:remember(ship)
+end
+
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
 ---after the next physics step: its commander then chooses its jobs by what it carries. With an
 ---`owner` (a faction's leader) the crew are the owner's employees, people it has on its books but on
@@ -794,18 +828,12 @@ function SpawnerSystem:spawnAgent(spec)
     ship:get(NameComponent):setName(name)
     local owner = spec.owner
     if owner then
-        PeopleManager:man(ship, {
-            roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
-            hire = function(role)
-                return PeopleManager:pickFor(owner, role,
-                    require("Modules.Factions.Systems.OfficerSystem"):characterOf(owner))
-            end,
-        })
+        self:man(ship, kind, owner)
     else
         -- An independent: the captain owns the ship and pays the others.
         owner = PeopleManager:manIndependent(ship, { roles = kind.crew, rng = self.rng, credits = spec.credits or kind.credits })
+        self:remember(ship)
     end
-    for _, member in ipairs(PeopleManager:membersOf(ship)) do self:keepPerson(member.person) end
     ship:add(Economy.Ownership(owner.id))
     FactionManager:enlist(ship)
     -- Enlisting makes it a target of its team; its kind says how large a one.
@@ -840,6 +868,21 @@ function SpawnerSystem:spawnAgent(spec)
     end
     self:announce(ship, name, "ship")
     return ship
+end
+
+---A ship is about to change hands: it keeps the look its faction built it with, also when a save makes it
+---again (`builtBy` of its entry, false for an independent's).
+---@param ship Entity
+function SpawnerSystem:keepStyle(ship)
+    for _, entry in ipairs(self.agents) do
+        if entry.entity.id == ship.id then
+            if entry.builtBy == nil then
+                local faction = FactionManager:factionOf(ship)
+                entry.builtBy = faction and faction:get(Factions.Faction):getType() or false
+            end
+            return
+        end
+    end
 end
 
 ---Ships of each kind in a ring around a station, beyond its hull.
@@ -1209,6 +1252,7 @@ function SpawnerSystem:populate(planets, density)
         local rng = RNG.Create(plan.seed)
         local faction, leader = self:spawnFaction({ type = plan.type, name = plan.name, seed = plan.seed, credits = plan.credits })
         self.factions[#self.factions].history = plan.history
+        self.factions[#self.factions].defenseShare = plan.defenseShare
         planned[i] = faction
         local seeds = {}
         for n = 1, #plan.stations do seeds[n] = rng:get31() end
@@ -1312,6 +1356,7 @@ function SpawnerSystem:populate(planets, density)
         self:spawnOreField({
             centre = positionOf(planets, field), halfExtent = 1.0, count = field.count,
             minRadius = 0.06, maxRadius = 0.1, gap = 0.25, quantity = 400, regrowPerSecond = 0.5, item = field.item,
+            seed = field.seed,
         })
         FrameScheduler:checkpoint()
     end
@@ -1419,14 +1464,26 @@ function SpawnerSystem:hasShipyard()
     return false
 end
 
----The share of what a faction earns that goes to its guards, as its governor here sees it.
+---The share of its earnings a faction's defense budget is: its history's to begin with, else what its
+---stations' lawlessness calls for (`Lawlessness.defenseFor`), as its governor here sees it.
 ---@param leader Entity
 ---@return number
 function SpawnerSystem:defenseShareOf(leader)
-    return self.defenseShare * require("Modules.Factions.Systems.OfficerSystem"):guardFactor(leader)
+    local entry = self:factionEntryOf(leader)
+    local share = entry and entry.defenseShare
+        or Lawlessness.defenseFor(LawlessnessSystem:levelAmong(entry and entry.stations or {}))
+    return share * require("Modules.Factions.Systems.OfficerSystem"):guardFactor(leader)
 end
 
----How many fighters a faction keeps: what its defense budget pays for (`defenseShare` of what its
+---Moves a faction's defense budget a step toward what its stations' lawlessness calls for now.
+---@param entry SpawnedFaction
+function SpawnerSystem:weighDefense(entry)
+    local want = Lawlessness.defenseFor(LawlessnessSystem:levelAmong(entry.stations))
+    local share = entry.defenseShare or want
+    entry.defenseShare = share + (want - share) * LawlessnessConfig.defenseStep
+end
+
+---How many fighters a faction keeps: what its defense budget pays for (`defenseShareOf` what its
 ---leader's account earns an hour over the upkeep of one), and at least one for every
 ---`unarmedPerFighter` of its unarmed ships; at most `maxFleetPerKind`.
 ---@param leader Entity
@@ -1566,7 +1623,9 @@ function SpawnerSystem:upkeepFleets()
             for kind, count in pairs(fleet) do
                 if not (ShipKinds[kind] or {}).armed then unarmed = unarmed + count end
             end
-            local budget = AccountManager:earningRate(entry.leader) * 3600 * self:defenseShareOf(entry.leader) / self.fighterUpkeepPerHour
+            self:weighDefense(entry)
+            local budget = AccountManager:earningRate(entry.leader) * 3600 * self:defenseShareOf(entry.leader)
+                / self.fighterUpkeepPerHour
             -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
             if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
             local fighters = self:keepBattleGroup(entry.leader, entry.stations, self:defenseFleetOf(entry.leader, unarmed), budget)

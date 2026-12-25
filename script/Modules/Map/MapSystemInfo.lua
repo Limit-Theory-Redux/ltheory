@@ -30,7 +30,7 @@ local MAX_HOLDERS = 4
 -- Ore kinds shown at most.
 local MAX_ORES = 4
 -- The market's goods shown, and the chronicle's lines.
-local MAX_GOODS, MAX_CHRONICLE = 3, 3
+local MAX_GOODS, MAX_CHRONICLE, MAX_ERAS = 3, 3, 2
 
 -- The stances of the traffic, in the order its bar shows them, with their colours (the panel's).
 local STANCES = {
@@ -304,7 +304,16 @@ local function sectionsOf(view, info)
             { "bar", "Security", security, sc, string.format("%d %%", math.floor(security * 100 + 0.5)) },
             { "row", "Danger", string.format("%d %%", math.floor(danger * 100 + 0.5)) },
         }
+        local lawless = d.lawlessness and d.lawlessness[here]
+        if lawless then
+            rows[#rows + 1] = { "row", "Lawlessness", string.format("%d %%", math.floor(lawless * 100 + 0.5)),
+                lawless >= 0.33 and C.DownInk or nil }
+        end
         if d.atWar and d.atWar[here] then rows[#rows + 1] = { "row", "War", "On a front", C.DownInk } end
+        -- When it was lawless, and who cleared it.
+        for _, era in ipairs(d.model and Chronicle.lawlessEras(d.model, here, MAX_ERAS) or {}) do
+            rows[#rows + 1] = { "text", Narrator.era(d.model, era) }
+        end
         sections[#sections + 1] = { "SECURITY", rows }
     end
 
@@ -361,9 +370,12 @@ local function sectionsOf(view, info)
         sections[#sections + 1] = { "MARKET", market }
     end
     -- Its chronicle: what the history, and the live game since, recorded here.
-    if d.model and here and d.count > 0 and Chronicle.count(d.model, here) > 0 then
+    -- Its lawless eras are told under its security.
+    local told = d.model and here and d.count > 0
+        and Chronicle.events(d.model, here, MAX_CHRONICLE, Chronicle.LAWLESS) or {}
+    if #told > 0 then
         local lines = {}
-        for _, e in ipairs(Chronicle.events(d.model, here, MAX_CHRONICLE)) do
+        for _, e in ipairs(told) do
             local text = Narrator.line(d.model, e):gsub("^Year (%d+): ", "%1  ")
             lines[#lines + 1] = { "text", text }
         end

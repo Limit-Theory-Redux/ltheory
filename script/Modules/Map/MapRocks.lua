@@ -397,8 +397,7 @@ return function(MapView)
         return nil
     end
 
-    ---What a selected rock's panel tells: its field, its size, and its ore while the player's prospecting
-    ---marks it.
+    ---What a selected rock's panel tells: its field, its size, and what the player knows of its ore.
     ---@param e table
     ---@return { [1]: string, [2]: string }[]
     function MapView:rockLines(e)
@@ -410,11 +409,14 @@ return function(MapView)
             if body and same(other.entity, body) then lines[1] = { "Ring of", other.label } end
         end
         lines[#lines + 1] = { "Radius", ScaleConfig:formatDistance(e.radius) }
+        local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
         local entity = AsteroidFieldSystem:rockEntity(e.field, e.index)
-        for _, mark in ipairs(entity and require("Modules.Player.Managers.PlayerProspecting"):marks() or {}) do
-            if same(mark.rock, entity) then
-                lines[#lines + 1] = { "Ore", string.format("%s · %d units", Items:displayName(mark.itemId), mark.left) }
-            end
+        local known = entity and require("Modules.Player.Managers.PlayerProspecting"):known(entity)
+            or RockKnowledge:recordOf(RockKnowledge.Player, RockKnowledge.fieldRockKey(e.field, e.index))
+        if known then
+            local ore = Items:displayName(known.itemId)
+            lines[#lines + 1] = { "Ore", known.units and string.format("%s · %d units", ore, known.units)
+                or "likely " .. ore }
         end
         return lines
     end

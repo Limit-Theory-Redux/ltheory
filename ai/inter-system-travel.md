@@ -30,8 +30,9 @@ The live game plays one star system: it is built by `LimitTheoryRedux:startGame`
    ships crossing systems, the data stream and cross-system trade follow.
 6. **News travels along the links.** What the player knows of a far system is its digest as it was
    when the news left it: fresh for neighbours, older with each link away (section 6.4).
-7. **Gates are open in the first deliverable.** Every active gate lets everyone through; access,
-   refusals and tolls come with AI traffic and the strategic layer (section 2.3).
+7. **Gates are open in the first deliverable.** Every active gate lets everyone through. Only a pirate
+   realm's gates take a toll (`doc/script/law.md`), from the player; access, refusals and the AI's tolls
+   come with AI traffic and the strategic layer (section 2.3).
 8. **A save waits for the exit.** A save asked for in the lane is written when the crossing ends, so
    every save is in a system (section 7).
 9. **The player's own ships cross with the player.** Wingmen and escorts in formation share the lane
@@ -118,9 +119,9 @@ position, with its faction's colours, a targetable body and a hull that can be d
   point in front of the mouth and a time; at `capacity` the rest hold in a waiting pattern, as docking
   queues do (`doc/script/docking.md`);
 - **access and tolls**: a ship the gate won't let through is refused with a reason; a toll is paid at
-  the slot, booked under a new ledger category `toll`. In the first deliverable every active gate is
-  `open` with no toll; the record and the checks are there from the start, so turning the rules on
-  later changes data, not code;
+  the slot, booked under the ledger category `toll`. In the first deliverable every active gate is
+  `open`, and only a pirate realm's has a toll; the record is there from the start, so turning more
+  rules on later changes data;
 - **the crossing**: a ship in its slot, lined up with the mouth, is taken by the gate. A flown ship
   leaves the scene into the lane (the player) or becomes a traveller (any other ship).
 

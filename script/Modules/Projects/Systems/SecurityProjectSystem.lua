@@ -7,6 +7,8 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
+local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/projects.md
 
@@ -89,6 +91,24 @@ function SecurityProjectSystem:registerEvents()
         share.damage, share.at = share.damage + amount, now
         shares.last = attacker.id
     end)
+    WorldEvents:subscribe("Captured", function(e) self:onCaptured(e.ship, e.by) end)
+end
+
+---A ship with a bounty on it was taken over: the bounties are done, and go to who took it.
+---@param ship Entity
+---@param by Entity
+function SecurityProjectSystem:onCaptured(ship, by)
+    local bounties = {}
+    for project, data in Registry:view(ProjectComponent) do
+        if data.kind == "Destroy" and data:isOpen() and data.target.entity == ship.id then
+            bounties[#bounties + 1] = { project = project, data = data }
+        end
+    end
+    table.sort(bounties, function(a, b) return a.project.id < b.project.id end)
+    for _, bounty in ipairs(bounties) do
+        bounty.data.target.takenBy = by.id
+        require("Modules.Projects.Systems.ProjectSystem"):complete(bounty.project, bounty.data)
+    end
 end
 
 ---Follows a bounty's target: its hits are counted from now on.

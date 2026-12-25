@@ -16,6 +16,7 @@
 --   weapons     the weapons' capacitor charge and the weapon groups with the picked one
 --               (PlayerWeaponGroups:feed); whether they fire is the aim feed's
 --   comms       the radio's latest calls (RadioSystem), as many as the Radio setting shows
+--   action      what the player can do now or is doing, one thing at a time (PlayerActions)
 --   missiles    the guided missiles homing on the ship: how many, and how soon the nearest hits
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
@@ -130,7 +131,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field target table|nil { id, name, position, radius, distance, hull, shield, picked, assisted, sizeClass }
 ---@field leads HudAimLead[] one per kind of weapon on the ship, the most mounts first
 ---@field lock table|nil a missile launcher's lock: { progress 0..1, locked }
----@field mining table|nil the hand-fired mining laser while it is on: { direction, reach, lasing }
+---@field mining table|nil the hand-fired mining laser while it is on: { direction, reach, lasing, onVein }
 
 ---@class HudWeaponsFeed
 ---@field charge number|nil the capacitor's charge over all its banks, 0 to 1; nil without a capacitor
@@ -161,6 +162,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field fleet table|nil { groups = { { n, count, doing } }, ack = string|nil, ackAge = number }
 ---@field weapons HudWeaponsFeed|nil nil without a capacitor and weapon groups
 ---@field comms HudCommsCall[]|nil oldest first; nil while nobody has spoken lately
+---@field action HudActionFeed|nil nil while there is nothing to do or to tell
 ---@field missiles HudMissilesFeed|nil nil while no missile homes on the ship
 ---@field time number the feeds' clock: simulated seconds of refreshes
 ---@field events table<string, number> each event's last time on the clock
@@ -417,6 +419,7 @@ end
 function HudFeeds:clear()
     self.flight, self.ship, self.navigation, self.view, self.sensor = nil, nil, nil, nil, nil
     self.aim, self.fleet, self.weapons, self.missiles, self.places, self.comms = nil, nil, nil, nil, nil, nil
+    self.action = nil
     HudPlaces:clear()
     fleetLeft, fleetSeen = 0, nil
     self.events = {}
@@ -557,6 +560,7 @@ function HudFeeds:update(player, dt)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)
     self.weapons = weaponsOf(ship)
+    self.action = require("Modules.Player.Managers.PlayerActions"):current(ship)
     self.missiles = missilesOf(ship, rb)
     self:updateComms()
     if self.aim.firing and self.aim.armed then happened(self, "fire") end

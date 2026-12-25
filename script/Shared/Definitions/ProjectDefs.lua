@@ -107,6 +107,14 @@ local Kinds = {
         done = function(t) return { "Recovered", target = t } end,
         methods = { "PostRecover" },
     },
+    -- A ship under attack (`ward`) brought through it alive: its attacker (`attacker`) gone or broken off
+    -- (`safe`, `RescueProjectSystem`). Whoever saved it (`savedBy`) is paid.
+    Rescue = {
+        id = "Rescue",
+        target = { "ward", "attacker", "untilTime" },
+        done = function(t) return { "Saved", target = t } end,
+        methods = { "PostRescue" },
+    },
 }
 
 ---@class ProjectDefs

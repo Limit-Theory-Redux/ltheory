@@ -31,6 +31,15 @@ return {
     piracyPerRaid = 0.01,
     -- Ships lost between two factions in a tick that make a battle for the chronicle.
     battleLosses = 3,
+    -- What the live system's law does to its order and piracy in the history (`law.*` signals): each fact
+    -- closes this share of the gap to lawless or to orderly, whatever the length of the tick.
+    raidOrder = 0.03,
+    raidPiracy = 0.02,
+    offenceOrder = 0.01,
+    clearedOrder = 0.04,
+    clearedPiracy = 0.06,
+    -- A den destroyed counts as this many raiders.
+    denWorth = 6,
 
     -- The live system's share of the history's decisions: at most this many directives a tick, and
     -- a station or ship ordered only once the history wants a whole live one more.

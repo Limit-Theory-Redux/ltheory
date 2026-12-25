@@ -24,6 +24,10 @@ local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local ControlOwnerSystem = require('Modules.Constructs.Systems.ControlOwnerSystem')
 local MiningSystem = require('Modules.Economy.Systems.MiningSystem')
 local PlayerMining = require('Modules.Player.Managers.PlayerMining')
+local PlayerActions = require('Modules.Player.Managers.PlayerActions')
+local PlayerWeaponGroups = require('Modules.Player.Managers.PlayerWeaponGroups')
+local Prospecting = require('Modules.Economy.Managers.Prospecting')
+local RockKnowledge = require('Modules.Economy.Managers.RockKnowledge')
 local PlayerProspecting = require('Modules.Player.Managers.PlayerProspecting')
 local Items = require('Shared.Registries.Items')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
@@ -107,6 +111,21 @@ function PlayerMiningTest:pointAt(rock, dir)
     ship:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
+---Puts the ship beside the marked rocks, still, its nose at their middle.
+---@param marks ProspectMark[]
+function PlayerMiningTest:overlook(marks)
+    local x, y, z, far = 0, 0, 0, 0
+    for _, mark in ipairs(marks) do
+        x, y, z = x + mark.pos.x / #marks, y + mark.pos.y / #marks, z + mark.pos.z / #marks
+    end
+    local middle = Position(x, y, z)
+    for _, mark in ipairs(marks) do far = math.max(far, middle:distance(mark.pos)) end
+    local ship = body(self.playerShip)
+    ship:setPos(Position(x, y, z + 1.2 * far))
+    ship:setRot(Quat.FromLookUp(Vec3f(0, 0, -1), Vec3f(0, 1, 0)))
+    ship:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+end
+
 ---The direction from the rock's centre to its first vein (world axes), and the one furthest from all.
 function PlayerMiningTest:veinDirections(rock)
     local rb = body(rock)
@@ -139,7 +158,7 @@ end
 ---@param data EventData
 function PlayerMiningTest:onPreSim(data)
     Game.onPreSim(self, data)
-    if self.done or not self.playerShip or self.historyTimelapse or self.loadJob then return end
+    if self.done or not self.playerShip or self.historyTimelapse or self.loadJob or self.shot then return end
     self.frames = (self.frames or 0) + 1
     if self.frames < SETTLE_FRAMES then return end
     local now = Engine:getTime()
@@ -155,9 +174,12 @@ function PlayerMiningTest:onPreSim(data)
         self.rock, self.other = rocks[1], rocks[2]
         self.onVein, self.offVein = self:veinDirections(self.rock)
         self:pointAt(self.rock, self.offVein)
-        local line = PlayerMining:status(ship, "R")
+        -- Read by a close scan (`RockKnowledgeTest` checks that).
+        RockKnowledge:learn(RockKnowledge.Player, RockKnowledge.keyOf(self.rock), Prospecting.reading(self.rock))
+        local action = PlayerActions:current(ship) or {}
         local name = require('Shared.Registries.Items'):displayName(self.rock:get(Economy.Item):getItem())
-        self:check(line:find("Mine " .. name, 1, true) ~= nil, "the HUD offers to mine the %s rock ahead: '%s'", name, line)
+        self:check(action.text == name and action.verb == "mine" and action.key ~= nil,
+            "the action line offers to mine the %s rock ahead: '%s', %s", name, tostring(action.text), tostring(action.verb))
         PlayerMining:toggle(ship)
         self.mining = ship:get(Economy.Mining)
         self:check(self.mining ~= nil and self.mining.manual, "the mine key turns the laser on")
@@ -165,12 +187,15 @@ function PlayerMiningTest:onPreSim(data)
         self.oreAt = self:ore()
         self:go("offVein")
     elseif step == "offVein" then
+        local action
         self:pointAt(self.rock, self.offVein)
         if not self.mining.lasing then return end
         self.offShare = self.offShare or self.mining.share
         if self:ore() > self.oreAt then
             self:check(self.mining.rock == self.rock.id, "the laser works the rock ahead")
-            self:check(PlayerMining:status(ship, "R"):find("Mining", 1, true) ~= nil, "the HUD says what the laser mines")
+            action = PlayerActions:current(ship) or {}
+            self:check(action.text == "Hold" and (action.progress or 0) > 0, "the action line shows the hold filling (%s %s)",
+                tostring(action.text), tostring(action.value))
             self.oreAt = self:ore()
             self:go("onVein")
         end
@@ -193,7 +218,15 @@ function PlayerMiningTest:onPreSim(data)
             return
         end
         if self.mining.recharging then
-            if not self.sawRecharge then self:check(not self.mining.lasing, "an empty capacitor stops the laser") end
+            if not self.sawRecharge then
+                self:check(not self.mining.lasing, "an empty capacitor stops the laser")
+                local group
+                for _, g in ipairs((PlayerWeaponGroups:feed() or {}).groups or {}) do
+                    if g.kind == "mining" then group = g end
+                end
+                self:check(group ~= nil and group.recharging and group.charge ~= nil and group.charge < 1,
+                    "and its weapon group shows it refilling")
+            end
             self.sawRecharge = true
             self.oreRecharge = self.oreRecharge or self:ore()
             if self:ore() ~= self.oreRecharge then self.tookWhileRecharging = true end
@@ -220,7 +253,10 @@ function PlayerMiningTest:onPreSim(data)
         self.mining.charge = 1
         if not ship:get(Economy.Mining) then
             self:check(true, "a full hold turns the laser off")
-            self:check(PlayerMining:status(ship, "R"):find("Mining", 1, true) == nil, "and the HUD's line no longer shows it")
+            local action = PlayerActions:current(ship) or {}
+            self:check(action.text == "Hold full" and action.warn, "and the action line says it is full (%s, %s)",
+                tostring(action.text), tostring(action.value))
+            if SHOT then self.shot = SHOT .. "/mining-full.png" end
             self:go("prospect")
         end
     elseif step == "prospect" then
@@ -239,17 +275,17 @@ function PlayerMiningTest:onPreSim(data)
         for _, mark in ipairs(marks) do
             local rb = body(mark.rock)
             if p:distance(rb:getPos()) - rb:getBoundingRadius() > reach * 1.01 then within = false end
-            if mark.left <= 0 then held = false end
+            if mark.rock:get(Economy.Quantity):getQuantity() <= 0 then held = false end
         end
-        local share = 0
-        for _, entry in ipairs(PlayerProspecting.makeup) do share = share + entry.share end
         self:check(#marks > 0, "the pulse marks the rocks with ore round the ship (%d)", #marks)
         self:check(within and held, "each one within its reach, and holding ore")
-        self:check(math.abs(share - 1) < 1e-6, "their make-up's shares add up to all of it (%.3f)", share)
-        self:check(PlayerProspecting:makeupText("", ""):find("%%") ~= nil, "the make-up reads as shares: '%s'",
-            PlayerProspecting:makeupText("", ""))
         self:check(not PlayerProspecting:pulse(ship) and PlayerProspecting:cooldown() > 0, "it can't pulse again at once")
-        if SHOT then self.shot = SHOT .. "/mining-prospect.png" end
+        self:go(SHOT and "field" or "buyers")
+    elseif step == "field" then
+        -- For the picture: from outside, looking at the middle of the marked rocks.
+        self:overlook(PlayerProspecting:marks())
+        if now - self.stepAt < 3 then return end
+        self.shot = SHOT .. "/mining-prospect.png"
         self:go("buyers")
     elseif step == "buyers" then
         -- The stations repost their orders every few seconds: waited for.

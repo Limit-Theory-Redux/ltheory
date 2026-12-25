@@ -2,6 +2,7 @@ local Registry = require("Core.ECS.Registry")
 local TraitDefs = require("Shared.Definitions.TraitDefs")
 local Words = require("Shared.Generation.Words")
 local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
+local Lawlessness = require("Shared.Law.Lawlessness")
 local LifeEvents = require("Shared.Definitions.LifeEventDefs")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -198,6 +199,14 @@ function PeopleManager:unassign(person)
     end
 end
 
+---Takes a post's whole crew off it, the lowest rank first so none is promoted on the way out. They stay
+---employed, on no post: the next one their employer mans hires them first.
+---@param post Entity
+function PeopleManager:disembark(post)
+    local members = PeopleManager:membersOf(post)
+    for i = #members, 1, -1 do PeopleManager:unassign(members[i].person) end
+end
+
 ---Gives command of the post to `person` (nil: nobody), moving the decision-making components from
 ---the commander before (or `from`, one just taken off the post) to them. Everyone aboard learns of it.
 ---@param post Entity
@@ -295,6 +304,21 @@ function PeopleManager:unassigned(employer)
     return list
 end
 
+---The share of what their post earns that an employed person is paid: their role's, with hazard pay for the
+---lawlessness of the system they were hired in. It is agreed the first time it is asked for after the
+---hiring, since a system's first crews are hired before its history is known.
+---@param person Entity
+---@param roleId string A `CrewRoleDefs` id
+---@return number
+function PeopleManager:shareOf(person, roleId)
+    local role, career = CrewRoles[roleId], person:get(People.Career)
+    if not role or not role.share then return 0 end
+    if not career:getHazard() then
+        career:setHazard(require("Modules.Factions.Systems.LawlessnessSystem"):systemLevel())
+    end
+    return role.share * Lawlessness.hazardPay(career:getHazard())
+end
+
 ---The one an employer gives a post to, of the people on its books that have none: the best for the role by what
 ---they did, the trust in them and what they think of the employer, as its leader weighs these (`Careers.pick`).
 ---@param employer Entity
@@ -358,7 +382,7 @@ function PeopleManager:reportEarnings(post, activity, credits)
         local employer = PeopleManager:employerOf(person)
         local wallet = person:get(Economy.PlayerBankAccount)
         if Config.game.people.wages and employer and role and credits > 0 and wallet ~= ownerAccount then
-            local share = math.floor(credits * role.share)
+            local share = math.floor(credits * PeopleManager:shareOf(person, entry.role))
             if share > 0 and AccountManager:transfer(ownerAccount, wallet, share, "wages", { actor = post.id }) then
                 career:addEarned(share)
                 PeopleManager:experience(person, "Paid", employer.id)

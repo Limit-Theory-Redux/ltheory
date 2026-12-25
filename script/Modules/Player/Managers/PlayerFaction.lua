@@ -62,7 +62,7 @@ function PlayerFaction:clear()
 end
 
 ---@class PlayerFactionNotice
----@field kind string "charter", "independence", "levy" or "war"
+---@field kind string "charter", "independence", "levy", "war", "wanted" or "hail"
 ---@field eyebrow string
 ---@field title string
 ---@field text string

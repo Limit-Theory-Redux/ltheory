@@ -28,6 +28,7 @@ SaveSchema.component(People.Career, {
         } },
         experience = "any",
         earned = "number",
+        hazard = "number",
         figureId = "number",
         trust = "number",
         told = "number",

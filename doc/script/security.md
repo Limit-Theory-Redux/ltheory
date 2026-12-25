@@ -48,8 +48,10 @@ through danger pays more for them (its freight fee).
 
 A faction protects its assets with a fleet of its own, sized by what it can pay:
 
-- **Budget**: a share of the faction's earnings (its stations' and ships') goes to defense upkeep;
-  each fighter costs its upkeep a second.
+- **Budget**: a share of the faction's earnings (its stations' and ships') goes to defense upkeep: what it
+  expects to lose at its stations' lawlessness (`Lawlessness.defenseFor`, 1 % to 10 %). It starts from its
+  history's and closes a tenth of the gap each fleet interval, so fighters are hired as raids go on and let
+  go as they stop. Each fighter costs its upkeep a second.
 - **Standing fleet**: ships stationed at its most valuable stations (by what they hold and earn),
   guarding them without being hired.
 - **Patrol fleet**: ships flying the lanes and fields its traffic uses most, sweeping hotspots.

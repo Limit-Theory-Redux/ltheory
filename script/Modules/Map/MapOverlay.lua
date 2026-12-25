@@ -608,7 +608,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     local lines, title, note = {}, "", ""
     local accent = C.Ink
     local mode = view.modes[view.mode]
-    local keyed = (not s) and view.filter.key ~= nil and mode.keyInfo and view:keyInfo()
+    local keyed = (not s) and view.filter.key ~= nil and view:keyInfo()
     if not s and not keyed then return 0 end
     if keyed then
         title, note, lines = keyed.title or "", keyed.note or "", keyed.lines or {}
@@ -754,6 +754,15 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     for i = first, first + count - 1 do
         local l = lines[i]
         local c = l.color
+        if l.go then
+            -- A line to click: a place to go to.
+            local rx, rw = x + 8 * k, w - 16 * k
+            local mp = Input:mouse():position()
+            if mp.x >= rx and mp.x <= rx + rw and mp.y >= ly and mp.y <= ly + rowH then
+                DrawEx.SimpleRect(rx, ly, rw, rowH, MapStyle.color(C.Raise, 0.8))
+            end
+            self.ui.buttons[#self.ui.buttons + 1] = { x = rx, y = ly, w = rw, h = rowH, action = function() l.go(view) end }
+        end
         if l.bar then
             -- A bar of two parts: the first's, then the rest.
             local bx, bw, by, bh = x + 14 * k, w - 28 * k, ly + rowH * 0.5 - 3 * k, 6 * k
@@ -808,11 +817,15 @@ function MapOverlay:legendEntries()
     end
     self.legendInSystem = inSystem
     local stamp = inSystem and view.scanStamp or 0
-    if cache and cache.mode == view.mode and cache.query == q and cache.stamp == stamp then return cache.list end
     local mode = view.modes[view.mode]
+    if cache and cache.mode == mode and cache.query == q and cache.stamp == stamp then return cache.list end
     local list
     if inSystem then
         list = mode.systemLegend(view) or {}
+        -- A filter whose entry is gone (its last place turned out to hold something else) goes with it.
+        local key, there = view.filter.key, false
+        for _, item in ipairs(list) do there = there or item.key == key end
+        if key ~= nil and not there then view:setFilter(nil) end
     else
         list = (mode.legend and view.data.count > 0) and mode.legend(view.data) or {}
     end
@@ -823,7 +836,7 @@ function MapOverlay:legendEntries()
         end
         list = kept
     end
-    self.legendCache = { mode = view.mode, query = q, stamp = stamp, list = list }
+    self.legendCache = { mode = mode, query = q, stamp = stamp, list = list }
     return list
 end
 
@@ -847,7 +860,7 @@ function MapOverlay:drawLegend(x, bottom, measure)
     local y = bottom - hgt
     MapStyle.panel(x, y, w, hgt, 0.88)
     local title = inSystem and (mode.name .. " · " .. (view.here and view.data.names[view.here] or "this system")) or mode.name
-    local ly = MapStyle.head(x, y, w - 14 * k, title, view.filter.key ~= nil and "Filtered · click again to clear" or "Click to filter")
+    local ly = MapStyle.head(x, y, w - 14 * k, title, view.filter.key ~= nil and "Filtered" or "Click to filter")
     -- The search field.
     local sx, sw = x + 12 * k, w - 24 * k
     local f = view.filter

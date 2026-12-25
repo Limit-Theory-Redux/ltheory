@@ -29,7 +29,8 @@ end
 ---played, as the one record of every system, and the system the player is in is linked to it both
 ---ways.
 --- - **Into the history.** The live system's facts are emitted as they happen (ships and stations
----   destroyed, by whom; trade; the player's kills, from `WorldEvents`) into counters (`Signals`), and
+---   destroyed, by whom; trade; crimes and raids; marauders cleared; the player's kills, from
+---   `WorldEvents`) into counters (`Signals`), and
 ---   each tick (`StrategyConfig.tickS` of simulated time) they, with the live factions' stations and
 ---   ships, go into the model (`Mind`): the live game is the authority on what exists in its system.
 --- - **The history runs.** Every process steps by the tick's part of a year (`StrategyConfig.yearS`),
@@ -56,6 +57,7 @@ local LiveHistorySystem = Class("LiveHistorySystem", function(self)
     WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
     WorldEvents:subscribe("StationLost", function(e) self:onStationLost(e) end)
     WorldEvents:subscribe("Traded", function(e) self:onTraded(e) end)
+    WorldEvents:subscribe("Offence", function(e) self:onOffence(e) end)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
 end)
 
@@ -164,6 +166,7 @@ function LiveHistorySystem:onShipLost(e)
     local victim = r.faction and self.factionOf[r.faction.id] or 0
     local killer = r.killerFaction and self.factionOf[r.killerFaction.id] or 0
     self.signals:emit("combat.shipLost", victim, killer, self.system)
+    if r.killer then self:cleared(r.faction, r.killerFaction, killer, 1) end
     if victim > 0 then self.losses = self.losses + 1 end
     local player = self.game and self.game.playerShip
     local byPlayer = player ~= nil and r.killer ~= nil and r.killer.id == player.id
@@ -194,9 +197,37 @@ function LiveHistorySystem:onStationLost(e)
     local attacker = attackerId and Registry:getEntityById(attackerId)
     local killer = attacker and Registry:hasEntity(attacker) and self:historyFaction(attacker) or 0
     self.signals:emit("combat.stationLost", victim, killer, self.system)
+    if attacker then
+        self:cleared(e.faction, Registry:hasEntity(attacker) and FactionManager:factionOf(attacker) or nil, killer,
+            self.config.denWorth)
+    end
     if victim > 0 then self.losses = self.losses + self.config.urgentLosses end
     local player = self.game and self.game.playerShip
     if player and attackerId == player.id and victim > 0 then self.signals:emit("player.stationKill", victim, self.system) end
+end
+
+---Marauders destroyed by anyone but marauders clear the system of raiders.
+---@param victims Entity|nil The faction that lost a ship or a station
+---@param killers Entity|nil The faction of who destroyed it (the player may have none)
+---@param killer integer Its history id
+---@param worth number In raiders
+function LiveHistorySystem:cleared(victims, killers, killer, worth)
+    if FactionManager:isMarauders(victims) and not FactionManager:isMarauders(killers) then
+        self.signals:emit("law.cleared", killer, self.system, nil, worth)
+    end
+end
+
+---A witnessed crime went into the books. A theft is a raid's, which counts as one (`onRaid`).
+---@param e table
+function LiveHistorySystem:onOffence(e)
+    if not self.system or e.crime == "theft" then return end
+    self.signals:emit("law.offence", e.realm and self.factionOf[e.realm.id] or 0, self.system)
+end
+
+---A raider took cargo from a ship (`LawSystem:onRaid`), seen or not.
+---@param victim Entity
+function LiveHistorySystem:onRaid(victim)
+    if self.system then self.signals:emit("law.raid", self:historyFaction(victim), self.system) end
 end
 
 ---@param e table

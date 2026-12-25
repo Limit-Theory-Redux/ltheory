@@ -19,7 +19,7 @@
 --   the guns to it.
 -- - A missile launcher's lock: an arc closing round the target, a full ring and LOCK once locked.
 -- - The mining laser while it fires by hand: a small ring where it points, within its reach, dotted
---   until it cuts.
+--   until it cuts, with a big dot in it while it is on a vein.
 --
 -- Positions come from the world through the active camera (`ScreenProjection`); the painter
 -- (`HudPainter`) draws at 1080p sizes.
@@ -196,7 +196,7 @@ function AimReticle.render(p, aim, s, alpha, options)
         if mx then
             local lasing = aim.mining.lasing
             ring(p, (lasing and 0.95 or 0.6) * alpha, 1.1, mx / s, my / s, 7, 0, 360, not lasing and { 2, 3 } or nil)
-            dot(p, alpha, mx / s, my / s, 1.2)
+            dot(p, alpha, mx / s, my / s, aim.mining.onVein and 3.4 or 1.2)
         end
     end
 

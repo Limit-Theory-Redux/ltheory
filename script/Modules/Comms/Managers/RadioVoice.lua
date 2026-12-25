@@ -105,9 +105,11 @@ end
 ---@param other Entity|nil Whom it is to or about
 ---@param rng RNG
 ---@param recent table<string, integer> Entries said lately, by their text, and the call each was last said in
+---@param names table<string, string>|nil More that a line can name, by field
 ---@return string text, string[] used
-function RadioVoice.line(kind, sender, other, rng, recent)
+function RadioVoice.line(kind, sender, other, rng, recent, names)
     local manner, fields = RadioVoice.manner(sender), fieldsOf(sender, other)
+    for field, name in pairs(names or {}) do fields[field] = name end
     local faction = FactionManager:factionOf(sender)
     local factionType = faction and faction:get(Factions.Faction):getType() or nil
     local used = {}

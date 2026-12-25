@@ -100,7 +100,7 @@ function PlayerDocking:onPreSim(data)
         self:go("reach")
     elseif step == "reach" then
         if PlayerDockingSystem.inReach == self.station then
-            self:check(PlayerDockingSystem:status("F", "J"):find("Dock at") ~= nil, "the HUD offers to dock")
+            self:check((PlayerDockingSystem:action(self.playerShip) or {}).verb == "dock", "the HUD offers to dock")
             self:check(PlayerDockingSystem:dock(), "the player asks to dock")
             self:check(ControlOwnerSystem:ownerOf(self.playerShip) ~= Enums.ControlOwner.Manual, "the docking flies the ship in")
             self:go("docking")

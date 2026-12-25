@@ -28,6 +28,11 @@ Signals.Defs = {
     { id = "economy.between", keys = { "seller", "buyer" }, doc = "Credits passed between two factions in trade (value)." },
     { id = "economy.raided", keys = { "system" }, doc = "A ship destroyed by pirates in `system`: its cargo's worth (value)." },
     { id = "player.shipKill", keys = { "faction", "system" }, doc = "A ship of `faction` the player destroyed." },
+    { id = "law.raid", keys = { "faction", "system" }, doc = "Cargo taken from a ship of `faction` by raiders." },
+    { id = "law.offence", keys = { "faction", "system" },
+        doc = "A witnessed crime against `faction`'s law, raids apart." },
+    { id = "law.cleared", keys = { "faction", "system" },
+        doc = "Marauders `faction` destroyed: their ships' worth (value; a den is several)." },
     { id = "player.stationKill", keys = { "faction", "system" }, doc = "A station of `faction` the player destroyed." },
 }
 

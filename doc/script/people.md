@@ -68,6 +68,7 @@ opinion of the event's subject, and the ones that count are remembered.
 - a ship or station destroyed: each of its people may die (`Config.game.people.deathChance`); the others lose it
   (`ShipLost`, toward their employer) and are free for a new post with the same employer, which picks the best for
   it ([careers.md](careers.md));
+- a ship taken over ([surrender](surrender.md)): its crew stay aboard and work for the new owner (`Captured`);
 - a hit on a ship: everyone aboard is `Attacked`, toward the attacker's faction (or the attacker);
 - a vacant command: the highest rank aboard takes it.
 
@@ -75,6 +76,11 @@ Pay (`Paid`, toward the employer), finished jobs (`JobDone`, toward the commande
 promotion are reported where they happen. Low morale makes a captain break off a fight sooner
 (`CombatTacticsSystem`), and a badly demoralised crew member who dislikes their employer walks off
 (`ProvisionsSystem`, under Provisions). Nothing reads the remembered events yet.
+
+Crew are paid their role's share of what their post earns (`PeopleManager:shareOf`, while
+`Config.game.people.wages` is on). Hired in a lawless system they ask hazard pay on top: up to `hazardPay`
+of that share more, by the system's lawlessness when it was agreed ([law](law.md)). They keep it until they
+change employer. An owner's far ships pay the same.
 
 ## Provisions
 

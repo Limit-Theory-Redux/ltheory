@@ -22,7 +22,8 @@ local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
 ---the job board (a patrol at a station, a sweep or a defense at a hotspot, an escort of a ship), its
 ---pay a job out of the escrow at most what the escrow holds for its slots (`Security`). **Bounty**
 ---(Destroy): once the target is destroyed, the escrow is split among the ships that hit it in its last
----minute, by the damage each did, as far as the captains `takers` allows.
+---minute, by the damage each did, as far as the captains `takers` allows. **PostRescue** (Rescue): the
+---escrow goes to whoever saved the ship.
 ---@class ProjectMethods
 local ProjectMethods = {}
 
@@ -177,13 +178,16 @@ local function ownShips(ownerId, accept)
     return n
 end
 
----Whether some rock of an ore field yields the item (the economy can mine it; a belt's or ring's rocks
----near the player, `FieldRock`, come and go with the player).
+---Whether the economy can mine the item: some rock of an ore field yields it, or one a faction has found in
+---a belt or ring.
 ---@param itemId integer
 ---@return boolean
 local function mined(itemId)
     for rock, _, item in Registry:iterEntities(Economy.Yield, Economy.Item) do
         if item:getItem() == itemId and not rock:get(FieldRock) then return true end
+    end
+    for _, found in ipairs(require("Modules.Economy.Managers.Prospecting").foundInBands()) do
+        if found.itemId == itemId then return true end
     end
     return false
 end
@@ -433,6 +437,11 @@ local Methods = {
                     total = total + share.damage
                 end
             end
+            -- Taken over, not destroyed: it goes to who took it.
+            local taker = Registry:alive(data.target.takenBy)
+            if taker and ProjectMethods.mayTake(data, taker) then
+                hunters, total = { { ship = taker, damage = 1, took = true } }, 1
+            end
             if data.target.offender then
                 require("Modules.Factions.Systems.LawSystem"):claim(data.target.offender, data.target.realm)
             end
@@ -451,9 +460,12 @@ local Methods = {
                     end
                     local Reputation = require("Modules.Factions.Managers.Reputation")
                     if Reputation:isPlayers(hunter.ship) then
+                        local name = tostring(data.target.name or "the target")
                         require("Modules.Player.Managers.PlayerFaction"):notify("bounty", "BOUNTY",
-                            string.format("%d credits", paid), string.format("Your share of the bounty on %s: %d %% of the damage.",
-                                tostring(data.target.name or "the target"), math.floor(100 * hunter.damage / total + 0.5)))
+                            string.format("%d credits", paid), hunter.took
+                            and string.format("The bounty on %s, for taking the ship over.", name)
+                            or string.format("Your share of the bounty on %s: %d %% of the damage.", name,
+                                math.floor(100 * hunter.damage / total + 0.5)))
                     end
                     names[#names + 1] = string.format("%s %d", tostring(hunter.ship), paid)
                 end
@@ -552,6 +564,35 @@ local Methods = {
                 x = t.x, y = t.y, z = t.z, radius = t.radius,
                 fee = math.max(1, math.floor(data.escrow / math.max(1, t.quantity - (t.recovered or 0)))) }
             data.note = string.format("recovery contract, %d a unit", data.contract.fee)
+        end,
+    },
+    -- Rescue: a contract for the ship under attack; once it is out of danger, the escrow is paid to whoever
+    -- saved it (`target.savedBy`), if it may take the contract.
+    PostRescue = {
+        usable = function(data) return data.escrow > 0 and Registry:alive(data.target.ward) ~= nil end,
+        start = function(project, data)
+            data.contract = { kind = "rescue", ward = data.target.ward, payout = data.escrow }
+            data.note = string.format("rescue contract, %d", data.escrow)
+        end,
+        done = function(project, data)
+            local ship = Registry:alive(data.target.savedBy)
+            if not ship then
+                data.note = "got away by itself"
+                return
+            end
+            local paid = ProjectManager:pay(project, ship, data.escrow, "contract")
+            if paid <= 0 then return end
+            local PeopleManager = require("Modules.People.Managers.PeopleManager")
+            local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+            if agent then
+                agent:addEarnings("patrol", paid)
+                PeopleManager:reportEarnings(ship, "patrol", paid)
+            end
+            data.note = string.format("saved by %s, paid %d", tostring(ship), paid)
+            if require("Modules.Factions.Managers.Reputation"):isPlayers(ship) then
+                require("Modules.Player.Managers.PlayerFaction"):notify("contract", "RESCUE",
+                    string.format("%d credits", paid), "The ship you saved has paid you.")
+            end
         end,
     },
     Haul = {
@@ -710,7 +751,7 @@ function ProjectMethods.muster(project, data, def)
     return have
 end
 
----The open security contracts (patrols, sweeps, escorts), keyed by what their jobs claim
+---The open security contracts (patrols, sweeps, escorts, rescues), keyed by what their jobs claim
 ---(`patrol:<station>`, `sweep:<spot or ward>`), each `{ project, data, contract }`: the best paying
 ---one of a key.
 ---@return table<string, table>
@@ -723,7 +764,7 @@ function ProjectMethods.securityContracts()
             key = "patrol:" .. c.station
         elseif c and c.kind == "sweep" then
             key = "sweep:" .. c.spot
-        elseif c and c.kind == "escort" then
+        elseif c and (c.kind == "escort" or c.kind == "rescue") then
             key = "sweep:" .. c.ward
         end
         if key and c.payout > 0 then

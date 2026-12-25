@@ -21,11 +21,11 @@ JobPlanner.Layout = {
     -- project its owner assigned it to (`Project`, 0: none): an assigned ship takes that project's
     -- contracts only (and sells what it carries, or parks), whatever its orders. `Size` is the ship's
     -- radius in metres (0: unknown, a small ship) and `Hold` its hold's whole mass (-1: no limit).
-    -- `Lasers` is how many mining lasers it fires at once (0: none) and `Lines` its on-board refinery's
-    -- lines (0: none).
+    -- `MineRate` is the units of ore a second its mining lasers take on a run (0: none) and `Lines` its
+    -- on-board refinery's lines (0: none). `Knower` is whose finds of ore it goes by (`Known`).
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
         FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Project = 16,
-        Size = 17, Hold = 18, Lasers = 19, Lines = 20, Stride = 21 },
+        Size = 17, Hold = 18, MineRate = 19, Lines = 20, Knower = 21, Stride = 22 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports
     -- for small ships, `Open` 1 for a black market (a fence), where captains of any faction trade, its
     -- large berths (`DockingSystem`): the largest ship radius (metres) one takes (`Berths`) and a free
@@ -44,6 +44,13 @@ JobPlanner.Layout = {
     -- A Mine method's contract on a mining run pays its fee a unit, as a Trade's does.
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, ContractFee = 7, Takers = 8,
         ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
+    -- What a knower knows of a rock: its ore, the units it reckons with there, and `Scanned` 0 for a rock
+    -- it has only heard a signal of, which may hold another ore. A captain mines the rocks its knower knows;
+    -- without these records, every rock offered.
+    Known = { Knower = 0, Rock = 1, Item = 2, Left = 3, Scanned = 4, Stride = 5 },
+    -- A place among the rocks a knower's captains could look for a field's ore from. `Project` is a project
+    -- whose contract wants that ore, for the ships assigned to it (0: for any other).
+    Search = { Knower = 0, Place = 1, Item = 2, Project = 3, Stride = 4 },
     -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction, its
     -- project, and `Barred` (as a Trade's).
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Takers = 4, Owner = 5, Faction = 6, Project = 7,
@@ -72,13 +79,14 @@ JobPlanner.Layout = {
         Payout = 8, Duration = 9, Score = 10, Fee = 11, Stride = 12 },
 }
 
-JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7, Sweep = 8 }
+JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7, Sweep = 8,
+    Search = 9 }
 -- `Player`: a ship of the player's fleet.
 JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16, Refines = 32, Player = 64 }
 -- The job kinds each standing order lets a captain take (`EconomyAgentComponent.Orders`; 0: any).
 JobPlanner.OrderKinds = {
     [1] = { [1] = true, [2] = true, [6] = true },                  -- trade: sales, trade routes, parking
-    [2] = { [1] = true, [3] = true, [6] = true, [7] = true },      -- mine: sales, mining, salvage, parking
+    [2] = { [1] = true, [3] = true, [6] = true, [7] = true, [9] = true }, -- mine: sales, mining, salvage, search, parking
     [3] = { [4] = true, [6] = true, [8] = true },                  -- security: patrols, sweeps, parking
     [4] = { [6] = true },                                          -- escort: given its escort, else parks
 }
@@ -235,6 +243,27 @@ function JobPlanner.planAll(s, checkpoint)
     end
     local trades, mining, patrols = records(s.trades, L.Trade), records(s.mining, L.Mining), records(s.patrols, L.Patrol)
     local salvage = records(s.salvage or {}, L.Salvage)
+    -- What each knower knows of the rocks, and where its captains could look for more.
+    local knownOf, searches = {}, {}
+    for _, row in ipairs(records(s.known or {}, L.Known)) do
+        knownOf[row.Knower] = knownOf[row.Knower] or {}
+        knownOf[row.Knower][row.Rock] = row
+    end
+    for _, row in ipairs(records(s.search or {}, L.Search)) do
+        searches[row.Knower] = searches[row.Knower] or {}
+        table.insert(searches[row.Knower], row)
+    end
+    -- A captain sure of its find counts on all of it; on a signal's ore, or a search, on a share.
+    local sureOre, searchShare, scanS = p.sureOre or 1, p.searchShare or 0, p.scanS or 0
+    ---The units an agent reckons with in a mining offer's rock, and how sure it is of its ore; nil when it
+    ---knows of none there.
+    local function knownIn(a, offer)
+        if not s.known then return offer.Left, 1, 0 end
+        local row = knownOf[a.Knower] and knownOf[a.Knower][offer.Rock]
+        if not row or row.Item ~= offer.Item then return nil, 0, 0 end
+        if row.Scanned == 1 then return row.Left, 1, 0 end
+        return row.Left, sureOre, scanS
+    end
     local sweeps = records(s.sweeps or {}, L.Sweep)
     local hotspots = records(s.danger or {}, L.Danger)
     local dangerR2 = (p.dangerRadius or 0) ^ 2
@@ -297,7 +326,7 @@ function JobPlanner.planAll(s, checkpoint)
     end
 
     local now, dock, minProfit = p.now or 0, p.dockOverheadS or 0, p.minProfit or 0
-    local miningRate, miningRunS = max(p.miningRate or 0.1, 1e-6), p.miningRunS or 180
+    local miningRunS = p.miningRunS or 180
     local refineRunS = p.refineRunS or miningRunS
     local maxMiners, raidS, raidValue = p.maxMinersPerAsteroid or 1, p.raidS or 60, p.raidValue or 0
     local salvageRate = max(p.salvageRate or 0.5, 1e-6)
@@ -364,7 +393,7 @@ function JobPlanner.planAll(s, checkpoint)
             return score / (1 + wary * dangerAlong(a.X, a.Y, a.Z, ...) + stormWary * stormAlong(a.X, a.Y, a.Z, ...))
         end
         -- An assigned ship works its project only: sales of what it carries and parking aside, a job
-        -- counts when it is that project's contract; its standing orders don't apply meanwhile.
+        -- counts when it is that project's contract, or a search for the ore it wants; its standing orders don't apply meanwhile.
         local project = a.Project or 0
         local allowed = project == 0 and JobPlanner.OrderKinds[a.Orders or 0] or nil
         local function consider(job)
@@ -416,8 +445,7 @@ function JobPlanner.planAll(s, checkpoint)
             end
         end
 
-        -- A ship firing several lasers mines that many times as fast.
-        local rate = miningRate * max(1, a.Lasers or 1)
+        local rate = max(a.MineRate or 0, 1e-6)
 
         -- A mining run, of the length miners make, counting what the station uses meanwhile as demand.
         -- An industry ship refines what it mines instead (below).
@@ -425,12 +453,13 @@ function JobPlanner.planAll(s, checkpoint)
             for _, offer in ipairs(mining) do
                 local rockPlace, station = placeOfRock(offer.Rock), placeOfStation(offer.Station)
                 local avoidUntil = bad[offer.Rock]
-                if rockPlace and station and claimed("miners:" .. offer.Rock) < maxMiners
+                local known, sure, lookS = knownIn(a, offer)
+                if known and rockPlace and station and claimed("miners:" .. offer.Rock) < maxMiners
                     and not (avoidUntil and now < avoidUntil) and not closedTo(a, stations[station])
                     and docksAt(stations[station]) then
-                    local left = offer.Left - claimed(claimKey("rock", offer.Rock, offer.Item))
+                    local left = known - claimed(claimKey("rock", offer.Rock, offer.Item))
                     local load = min(room(offer.Item), max(1, floor(rate * miningRunS)))
-                    local flightS = fromHere[rockPlace] + legs(ship, a.DriveMin, profileKey, rockPlace)[station]
+                    local flightS = fromHere[rockPlace] + legs(ship, a.DriveMin, profileKey, rockPlace)[station] + lookS
                     local runS = flightS + load / rate
                     local demand = offer.Demand + floor(offer.UseRate * runS) - claimed(claimKey("bid", offer.Station, offer.Item))
                     local amount = min(left, demand, load)
@@ -438,8 +467,33 @@ function JobPlanner.planAll(s, checkpoint)
                     if amount > 0 and value >= minProfit then
                         consider({ kind = Kind.Mining, item = offer.Item, quantity = amount, source = offer.Rock,
                             destination = offer.Station, sell = offer.Sell, project = offer.Project,
-                            score = risked(value / max(1, flightS + amount / rate + dock + handling(offer.Item, amount)),
+                            score = risked(sure * value / max(1, flightS + amount / rate + dock + handling(offer.Item, amount)),
                                 places[rockPlace], stations[station]) })
+                    end
+                end
+            end
+        end
+
+        -- A search: to a place over an ore field, to listen for rocks there. It counts on a run from
+        -- there with the field's ore, in a share of the searches; so a captain goes looking when the rocks it
+        -- knows are poor, far or taken. An industry ship leaves that to small ships.
+        if has(a.Flags, Flag.Laser) and not has(a.Flags, Flag.Refines) then
+            for _, search in ipairs(searches[a.Knower] or {}) do
+                local place = placeOfRock(search.Place)
+                if place and search.Project == project and claimed("search:" .. search.Place) < 1 then
+                    for _, bid in ipairs(bids[search.Item] or {}) do
+                        local station = placeOfStation(bid.Station)
+                        if station and not closedTo(a, stations[station]) and docksAt(stations[station]) then
+                            local amount = min(bid.Demand - claimed(claimKey("bid", bid.Station, search.Item)),
+                                room(search.Item), max(1, floor(rate * miningRunS)))
+                            local value = bid.Price * amount
+                            if amount > 0 and value >= minProfit then
+                                local time = fromHere[place] + legs(ship, a.DriveMin, profileKey, place)[station]
+                                    + 2 * scanS + amount / rate + dock + handling(search.Item, amount)
+                                consider({ kind = Kind.Search, item = search.Item, source = search.Place, project = search.Project,
+                                    score = risked(searchShare * value / max(1, time), places[place], stations[station]) })
+                            end
+                        end
                     end
                 end
             end
@@ -454,10 +508,11 @@ function JobPlanner.planAll(s, checkpoint)
                 local recipe, rockPlace = refines[offer.Item], placeOfRock(offer.Rock)
                 local key = offer.Rock .. ":" .. offer.Item
                 local avoidUntil = bad[offer.Rock]
-                if recipe and rockPlace and not seen[key] and claimed("miners:" .. offer.Rock) < maxMiners
+                local known, sure, lookS = knownIn(a, offer)
+                if known and recipe and rockPlace and not seen[key] and claimed("miners:" .. offer.Rock) < maxMiners
                     and not (avoidUntil and now < avoidUntil) then
                     seen[key] = true
-                    local left = offer.Left - claimed(claimKey("rock", offer.Rock, offer.Item))
+                    local left = known - claimed(claimKey("rock", offer.Rock, offer.Item))
                     local load = min(left, room(offer.Item), max(1, floor(rate * refineRunS)))
                     local toBuyer = legs(ship, a.DriveMin, profileKey, rockPlace)
                     for _, bid in ipairs(bids[recipe.Output] or {}) do
@@ -467,13 +522,13 @@ function JobPlanner.planAll(s, checkpoint)
                             local ore = min(load, ceil(open / max(recipe.Ratio, 1e-6)))
                             local made = floor(ore * recipe.Ratio)
                             local refineS = ore * recipe.Seconds / max(1, a.Lines or 1)
-                            local time = fromHere[rockPlace] + ore / rate + max(toBuyer[station], refineS) + dock
+                            local time = fromHere[rockPlace] + lookS + ore / rate + max(toBuyer[station], refineS) + dock
                                 + handling(recipe.Output, made)
                             local value = bid.Price * made
                             if made > 0 and value >= minProfit then
                                 consider({ kind = Kind.Mining, item = offer.Item, quantity = ore, source = offer.Rock,
                                     destination = bid.Station, sell = bid.Price,
-                                    score = risked(value / max(1, time), places[rockPlace], stations[station]) })
+                                    score = risked(sure * value / max(1, time), places[rockPlace], stations[station]) })
                             end
                         end
                     end
@@ -552,6 +607,8 @@ function JobPlanner.planAll(s, checkpoint)
                 addClaim(claimKey("rock", best.source, best.item), best.quantity)
                 addClaim("miners:" .. best.source, 1)
                 addClaim(claimKey("bid", best.destination, best.item), best.quantity)
+            elseif best.kind == Kind.Search then
+                addClaim("search:" .. best.source, 1)
             elseif best.kind == Kind.Salvage then
                 addClaim(claimKey("wreck", best.source, best.item), best.quantity)
                 addClaim(claimKey("bid", best.destination, best.item), best.quantity)

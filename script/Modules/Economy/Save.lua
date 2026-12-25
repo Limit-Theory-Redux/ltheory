@@ -267,7 +267,7 @@ SaveSchema.component(Economy.EconomyAgent, {
         earnedAtTrip = { type = "number", default = function(cmp) return cmp.earned end },
         -- A direct order (`AgentCommands`) stands through a save: it flies again on load.
         command = "string", commandTargetId = "entityId", commandAt = "any", commandIssuedAt = "number",
-        commandSystem = "number", commandWing = "number",
+        commandSystem = "number", commandHoldsFire = "boolean", commandWing = "number", moored = "boolean",
     },
     afterLoad = function(cmp)
         cmp.state = Enums.EconomyAgentState.Idle
@@ -311,6 +311,64 @@ SaveGame.section {
         -- No ledger saved: nothing took it, so it stays unkept.
         Accounts.ledger = data.ledger and (idMap.load(data.ledger, ctx, Accounts.ledger) or {}) or nil
         Accounts.books = idMap.load(data.books or {}, ctx, Accounts.books) or {}
+    end,
+}
+
+-- What the player and the factions know of the rocks with ore (`RockKnowledge`): the player's by star
+-- system, the live system's factions' by faction; each rock by its key, its ore by the item's.
+local function saveRocks(records)
+    local out = {}
+    for key, r in pairs(records) do
+        out[key] = { level = r.level, item = SaveTypes.itemKey(r.itemId), bars = r.bars, radiusM = r.radiusM,
+            units = r.units, veins = r.veins, at = r.at }
+    end
+    return out
+end
+
+local function loadRocks(saved, ctx)
+    local records = {}
+    for key, r in pairs(type(saved) == "table" and saved or {}) do
+        local itemId = SaveTypes.itemId(r.item, ctx)
+        if itemId and type(r.level) == "number" then
+            records[key] = { level = r.level, itemId = itemId, bars = r.bars or 1, radiusM = r.radiusM or 0,
+                units = r.units, veins = r.veins, at = r.at or 0 }
+        end
+    end
+    return records
+end
+
+SaveGame.section {
+    id = "economy.rocks",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
+        local player, factions = {}, {}
+        for system, records in pairs(RockKnowledge.player) do
+            if next(records) then player[#player + 1] = { system = system, rocks = saveRocks(records) } end
+        end
+        local independents = RockKnowledge.factions[RockKnowledge.Independents]
+        for id, records in pairs(RockKnowledge.factions) do
+            local ref = id ~= RockKnowledge.Independents and next(records) and ctx:refOf(id)
+            if ref then factions[#factions + 1] = { ref = ref, rocks = saveRocks(records) } end
+        end
+        table.sort(player, function(a, b) return a.system < b.system end)
+        table.sort(factions, function(a, b) return tostring(a.ref) < tostring(b.ref) end)
+        return { player = player, factions = factions, independents = independents and saveRocks(independents) }
+    end,
+    load = function(data, ctx)
+        local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
+        RockKnowledge:clear()
+        for _, entry in ipairs(data.player or {}) do
+            RockKnowledge.player[entry.system] = loadRocks(entry.rocks, ctx)
+        end
+        for _, entry in ipairs(data.factions or {}) do
+            local id = ctx:idOf(entry.ref)
+            if id then RockKnowledge.factions[id] = loadRocks(entry.rocks, ctx) end
+        end
+        if data.independents then
+            RockKnowledge.factions[RockKnowledge.Independents] = loadRocks(data.independents, ctx)
+        end
     end,
 }
 

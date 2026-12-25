@@ -21,6 +21,8 @@ local LifeEvents = {
     Victory = { id = "Victory", morale = 0.08, opinion = -0.05, remember = true },
     -- Someone drove a raider off their ship (toward whoever did).
     Rescued = { id = "Rescued", morale = 0.10, opinion = 0.30, remember = true },
+    -- Their ship was taken over, and they with it.
+    Captured = { id = "Captured", morale = -0.15, opinion = 0, remember = true },
     Promoted = { id = "Promoted", morale = 0.15, opinion = 0.10, remember = true },
     CommandChanged = { id = "CommandChanged", morale = 0, opinion = 0, remember = true },
     -- An hour on half rations, or with the stores empty (toward their employer, who feeds them).

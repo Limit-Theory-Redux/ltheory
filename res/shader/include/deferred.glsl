@@ -1,15 +1,8 @@
 #include math
+#include material_id
 
 layout(location = 1) out vec4 outGBuffer1;
 layout(location = 2) out vec4 outGBuffer2;
-
-const float Material_SIZE       = 8.0;
-
-const float Material_Diffuse = 0.0 / Material_SIZE;  // rock, ore: a dielectric
-const float Material_Metal   = 1.0 / Material_SIZE;  // bare metal: a conductor, reflecting in its own colour
-const float Material_Ice     = 2.0 / Material_SIZE;
-const float Material_NoShade = 3.0 / Material_SIZE;  // lit by itself: its albedo is its light
-const float Material_Paint   = 4.0 / Material_SIZE;  // paint over metal: a dielectric coat
 
 // A lit material's lane of a per-material vec4 (Diffuse, Metal, Ice, Paint): its id is a multiple
 // of 1 / Material_SIZE. NoShade takes no light, so has no lane.

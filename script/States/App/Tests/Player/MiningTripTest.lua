@@ -203,7 +203,7 @@ function MiningTripTest:onPreSim(data)
     if not self.trip then
         -- What the prospect pulse shows a new player where the game starts.
         PlayerProspecting:survey(bodyOf(ship):getPos())
-        Log.Info("MiningTripTest: at the start the prospect pulse finds %d rocks", PlayerProspecting.rocks)
+        Log.Info("MiningTripTest: at the start the prospect pulse finds %d rocks", #PlayerProspecting.found)
         PlayerProspecting:clear()
         self:startTrip()
         self:flyToRock()

@@ -8,7 +8,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---doesn't have, it is the first of them.
 ---@class MiningLaserComponent: Component
 ---@field model string The model's key in `Config.game.mining.lasers`
----@field count integer How many of them the ship fires at once on a mining run (an industry ship's several)
+---@field count integer How many of them the ship fires at once, for a captain and by hand (an industry ship's several)
 ---@overload fun(self: MiningLaserComponent, model: string|nil, count: integer|nil): MiningLaserComponent subclass internal
 ---@overload fun(model: string|nil, count: integer|nil): MiningLaserComponent subclass external
 local MiningLaserComponent = Subclass("MiningLaserComponent", Component, function(self, model, count)

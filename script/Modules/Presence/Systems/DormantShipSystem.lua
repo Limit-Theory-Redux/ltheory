@@ -488,16 +488,30 @@ function DormantShipSystem:anchor(ship, dormant)
     end
 end
 
+---The estimate of a virtual ship's flight to `target`. It flies straight through the bodies in its way, so a leg can
+---start or end inside one: the estimate is then taken from over it (`NavEstimate.outside`).
+---@param ship Entity
+---@param target Entity|Position
+---@return NavEstimateResult
+local function estimateLeg(ship, target)
+    local NavEstimate = require("Shared.Helpers.NavEstimate")
+    local request = require("Shared.Helpers.EstimateRequest").build(ship, { target })
+    local start, goals, Goal = request.start, request.goals, NavEstimate.Goal
+    local x, y, z = Goal.X + 1, Goal.Y + 1, Goal.Z + 1
+    start[1], start[2], start[3] = NavEstimate.outside(request, start[1], start[2], start[3])
+    goals[x], goals[y], goals[z] = NavEstimate.outside(request, goals[x], goals[y], goals[z])
+    return NavEstimate.many(request, request.ship, start, goals, request.goalCount)[1]
+end
+
 ---The speed a virtual ship flies a leg of `length` toward `target` at: the leg's length over the
----navigation estimate's time (however slow the ship), or `minSpeed` when there is no estimate (an
----unreachable target, or an estimate that failed, which is logged once with its reason).
+---navigation estimate's time (however slow the ship), or `minSpeed` when there is no estimate (a
+---target that is gone, or an estimate that failed, which is logged once with its reason).
 ---@param ship Entity
 ---@param target Entity|Position
 ---@param length number
 ---@return number
 function DormantShipSystem:legSpeed(ship, target, length)
-    local Nav = require("Modules.Navigation")
-    local ok, estimate = pcall(Nav.estimate, ship, target)
+    local ok, estimate = pcall(estimateLeg, ship, target)
     if not ok and not self.estimateFailed then
         self.estimateFailed = true
         Log.Warn("[DormantShips] a virtual leg's estimate failed (legs fly at minSpeed): %s", tostring(estimate))

@@ -9,7 +9,8 @@ aiming reticle (the flight's cursor, the gun pip, the target's brackets and its
 leads; `Hud/Aim/AimReticle.lua`), the weapons' capacitor, the missile warning
 under the reticle (a red triangle and LOCK DETECTED, blinking while a guided
 missile closes in on your ship, nothing while none does), the weapon groups
-(`Hud/Aim/WeaponGroupsRow.lua`), and the sensor's parts (the radar, the target
+(`Hud/Aim/WeaponGroupsRow.lua`), the action line beside the reticle (what the player can do now, see
+[the player](player.md#the-action-line); `Hud/Aim/ActionLine.lua`), and the sensor's parts (the radar, the target
 panel, the contacts in your view, the target's brackets, the edge glow and the
 edge markers). Each element:
 - draws from the [HUD feeds](hud-feeds.md) alone,

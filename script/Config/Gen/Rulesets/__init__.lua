@@ -33,6 +33,10 @@ return {
     Law = {
         Standard = require("Config.Gen.Rulesets.Law.StandardLaw"),
     },
+    -- When a beaten captain gives up, and what for (`SurrenderSystem`).
+    Combat = {
+        Surrender = require("Config.Gen.Rulesets.Combat.Surrender"),
+    },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")
     }

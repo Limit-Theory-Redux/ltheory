@@ -25,6 +25,7 @@ opaque	wvp	material/moon	0	0	T	T	6	-	-
 opaque	wvp	material/metal	0	0	T	T	6	-	-
 opaque	wvp	material/planet	0	0	T	T	6	-	-
 alpha	wvp	material/planetring	2	0	T	F	6	-	-
+alpha	wvp	material/asteroid_scan	2	0	T	F	6	-	-
 alpha	wvp	material/atmosphere	2	0	T	F	6	-	-
 alpha	fullscreen_ray	light/godray_march	-	-	-	-	-	-	1
 alpha	fullscreen_ray	light/godray_apply	1	-	-	-	-	-	1

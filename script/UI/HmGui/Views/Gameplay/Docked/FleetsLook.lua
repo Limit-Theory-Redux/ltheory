@@ -65,10 +65,11 @@ FleetsLook.GLYPH = GLYPH
 local BY_STATE = {
     [State.DockingToBuy] = "fly", [State.DockingToSell] = "fly", [State.FlyingToMine] = "fly",
     [State.FlyingToSalvage] = "fly", [State.Undocking] = "fly", [State.Buying] = "dock", [State.Selling] = "dock",
-    [State.Mining] = "mine", [State.Salvaging] = "mine", [State.Fighting] = "fight",
+    [State.FlyingToSearch] = "fly", [State.Searching] = "mine", [State.Mining] = "mine", [State.Salvaging] = "mine",
+    [State.Fighting] = "fight",
 }
 -- The work a job kind is, for its colour.
-local WORK = { mining = "mine", salvage = "mine", sale = "trade", trade = "trade", patrol = "security",
+local WORK = { mining = "mine", search = "mine", salvage = "mine", sale = "trade", trade = "trade", patrol = "security",
     sweep = "security", raid = "security", escort = "security" }
 
 ---@class FleetsDoing

@@ -27,8 +27,9 @@ sim:fills()   -- how well stocked it is with each of the history's goods
   planets or to an ore field (`legS`, `nearShare`, `fieldLegS`), measured from recorded games.
 - **Losses are a rate** (`lossPerHour`), none unless asked for. There are no fights, raids or
   escorts, so it can't say how a war goes.
-- **Left out:** security contracts and bounties, the pirates' own trade, and wages and provisions
-  (both off in the game by default).
+- **Left out:** security contracts and bounties, the pirates' own trade, the premium lawless space puts on
+  prices and delivery fees ([law](law.md#the-price-of-risk-l9)), and wages and provisions (both off in the
+  game by default).
 
 ## How far to trust it
 
