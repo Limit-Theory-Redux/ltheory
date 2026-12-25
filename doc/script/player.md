@@ -62,6 +62,8 @@ key and the station's name.
     wrecks and cargo count within the picking range (`pickRangeM`), the rest at any distance at which
     they can be seen. As on the map, small things win over the disc of a world behind them, a belt's
     rocks give way to the other small things, and what a world hides can't be picked.
+  - A ship or station goes by what the player knows (`ContactNames`, the aim's target too): a surveyed
+    or identified one by its name, one the sensor has only classed by its class, else "Contact".
   - A belt's rocks are looked for in the field's data (`AsteroidFieldSystem.rockAlong`), entity or
     not, and only among those large enough to be seen from where the eye is.
   - `Tests/Player/FlightPointerTest` checks it on each kind.

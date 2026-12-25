@@ -38,6 +38,7 @@ local DiscoveryRenderSystem = require('Modules.UI.Systems.DiscoveryRenderSystem'
 local TravelComponents = require('Modules.Travel.Components')
 local QueryKinds = require('Shared.Query.QueryKinds')
 local DiscoverySystem = require('Modules.Discovery.Systems.DiscoverySystem')
+local ContactNames = require('Modules.Sensors.ContactNames')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
 
@@ -280,6 +281,11 @@ function FlightPointerTest:tour(f)
         self:check(hover and (not self.pointEntity or (hover.entity and hover.entity.id == self.pointEntity.id)),
             "%s: the right one", stop.name)
         if hover then
+            if stop.kind == "target" or stop.kind == "station" then
+                -- As the sensor and the survey know it.
+                self:check(hover.name ~= "Contact" and hover.name == ContactNames.of(hover.entity),
+                    "%s: its name is what the player knows it by (%s)", stop.name, hover.name)
+            end
             Log.Info("FlightPointerTest: %s: %s, %s away, %.0f px", stop.name, hover.name,
                 ScaleConfig:formatDistance(hover.distance), hover.half)
         end
