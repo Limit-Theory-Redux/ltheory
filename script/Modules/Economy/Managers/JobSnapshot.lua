@@ -10,9 +10,11 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local FlightProfile = require("Modules.Constructs.Components.FlightProfileComponent")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local NavEstimate = require("Shared.Helpers.NavEstimate")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
@@ -105,7 +107,7 @@ end
 ---@param ships { ship: Entity, agent: EconomyAgentComponent }[]
 ---@param board JobBoardSystem
 ---@param claims table<string, number> The agents' claims now
----@param params table The planner's numbers (`now`, `dockOverheadS`, `minProfit`, `miningRate`...)
+---@param params table The planner's numbers (`now`, `dockOverheadS`, `minProfit`, `miningRunS`...)
 ---@return table snapshot
 function JobSnapshot.build(ships, board, claims, params)
     local s = EstimateRequest.scene(nil)
@@ -344,7 +346,12 @@ function JobSnapshot.build(ships, board, claims, params)
         local ship, agent = entry.ship, entry.agent
         if not (Registry:hasEntity(ship) and ship:get(Economy.Inventory)) then goto nextShip end
         index = index + 1
-        local pos = EntityPosition.Get(ship)
+        -- A ship in a port plans from outside its station, where its flights start, and a virtual one inside a body
+        -- on its way from over that body.
+        local pos = require("Modules.Docking.Systems.DockingSystem"):startOf(ship) or EntityPosition.Get(ship)
+        if require("Modules.Presence").DormantShips:isDormant(ship) then
+            pos = Position(NavEstimate.outside(s, pos.x, pos.y, pos.z))
+        end
         local profile = FlightProfile.ProfileOf(ship)
         local inventory = ship:get(Economy.Inventory)
         local free = InventoryManager:getFreeMass(inventory)
@@ -369,7 +376,7 @@ function JobSnapshot.build(ships, board, claims, params)
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),
             Orders = Economy.EconomyAgent.Orders[agent.orders or "any"] or 0, Project = assignedProject(agent),
             Size = require("Modules.Docking.Systems.DockingSystem"):sizeOf(ship) or 0,
-            Hold = capacity == nil and -1 or capacity, Lasers = laser and laser:getCount() or 0,
+            Hold = capacity == nil and -1 or capacity, MineRate = laser and MiningSystem:expectedRate(laser) or 0,
             Lines = refinery and refinery:getLines() or 0,
         })
         -- The ore of a batch under way is the material it becomes: the captain sells that.

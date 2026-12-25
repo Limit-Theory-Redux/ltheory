@@ -19,13 +19,13 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 ---of its own round the rock: in a plane through that spot, at a radius that clears the rock and the
 ---ship, flown one way or the other at a speed of its own. It glides onto the circle and flies it,
 ---nose to where its laser hits. The laser leaves the ship's nose and stops where a ray toward the
----spot meets the rock's surface (cast once a pulse, then kept on the rock); it is on while the spot
----faces the ship, and ore is taken while
----it is, at `rate` units a second. The run ends when the hold is full, the run's quantity is
+---spot meets the rock's surface (cast once a point, then kept on the rock); its trigger is held while
+---the spot faces the ship. The run ends when the hold is full, the run's quantity is
 ---taken, the rock is empty or gone, or time is up; the body and controls go back to the ship's
 ---orders then and the run is marked done (`isDone`, `finish`). A laser fired by hand
 ---(`beginManual`, the player's) flies nothing: it fires along the ship's nose while it has charge and
----takes ore from whatever mineable rock it meets within its reach (`updateManualRun`). Runs at
+---takes ore from whatever mineable rock it meets within its reach (`updateManualRun`). Both work the
+---laser by the same rule and the stats of the ship's `MiningLaserComponent` (`power`, `cut`). Runs at
 ---PreSim.
 ---@class MiningSystem
 local MiningSystem = Class("MiningSystem", function(self)
@@ -36,31 +36,27 @@ end)
 function MiningSystem:registerVars()
     self.profiler = QuickProfiler("MiningSystem", false, false)
     self.rng = require("Shared.Helpers.SimRandom").get("MiningSystem")
-    -- Units of ore a second while the laser is on the rock.
-    self.rate = 0.6
-    -- The laser fires in pulses: `pulseOnS` on, `pulseOffS` off, each on a point of its own near the
-    -- spot (within `pulseSpread` of the rock's radius). A full capacitor holds `pulsesPerCharge`; an
-    -- empty one recharges in `rechargeS` while the ship keeps circling, and the next pulses go to the
-    -- spot that faces the ship then. A run is so many short shots over several spots.
-    self.pulseOnS = 2.5
-    self.pulseOffS = 1.2
-    self.pulseSpread = 0.15
-    self.pulsesPerCharge = 5
-    self.rechargeS = 6
-    -- About this share of the pulses meets the spot (the laser's on only when it faces the ship): for
-    -- the expected rate before any run has ended, and the rate of virtual runs then. Measured: flown
-    -- runs settle at about 0.28 units a second, which this gives.
-    self.facingShare = 0.9
-    -- A run's rate counts this much in the rate observed so far (`expectedRate`); runs this short
-    -- don't count.
-    self.observedWeight = 0.3
+    -- While it fires, a captain moves the laser to another point near the spot (within `pointSpread` of
+    -- the rock's radius) about every `pointS`.
+    self.pointS = 2.5
+    self.pointSpread = 0.15
+    -- It aims this far out along the spot's direction, in rock radii: well inside the uneven hull, and near
+    -- enough its surface that a ray from the side still meets the vein.
+    self.spotDepth = 0.6
+    -- What a captain's run takes of all its laser could (`sustainedRate`): it glides to the rock, waits for
+    -- a spot, and a part of its shots end over a hollow, where the rock is lower than `spotDepth`. This before any
+    -- run has ended, and what runs have shown since (`expectedRate`).
+    self.expectedShare = 0.43
+    self.observedShare = self.expectedShare
+    -- A run's share counts this much in the share observed so far: one run's circle may meet its veins half
+    -- as well as another's. Runs shorter than this don't count.
+    self.observedWeight = 0.1
     self.minObservedS = 10
-    ---@type number|nil Units a second taken over whole runs, settling and pauses included
-    self.observedRate = nil
-    -- The circle: this far off the rock's surface plus a few ship radii, with up to `radiusSpread`
-    -- of the rock's radius more, flown at `circleSpeed` (each run within `speedSpread` of it).
+    -- The circle: this far off the rock's surface plus `shipRadii` of the ship's radius, with up to
+    -- `radiusSpread` of the rock's radius more: near enough that the largest ship's laser reaches. Flown at
+    -- `circleSpeed` (each run within `speedSpread` of it).
     self.clearance = ScaleConfig:toGameUnits(150, "starSystem")
-    self.shipRadii = 3
+    self.shipRadii = 1.5
     self.radiusSpread = 0.35
     self.circleSpeed = ScaleConfig:toGameUnits(40, "starSystem")
     self.speedSpread = 0.3
@@ -163,7 +159,7 @@ function MiningSystem:pickSpot(rock, rockBody, from)
 end
 
 ---Starts a mining run of the ship at the rock, from where the ship is now.
----@param ship Entity A ship that takes navigation orders, with an inventory
+---@param ship Entity A ship that takes navigation orders, with an inventory (and the first laser, if it has none)
 ---@param rock Entity An asteroid with Yield, Item and Quantity
 ---@param quantity integer The most to take
 ---@param maxSeconds number The longest the run lasts
@@ -173,12 +169,10 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     if ship:get(Economy.Mining) then return false end
     local shipBody, rockBody = bodyOf(ship), bodyOf(rock)
     if not shipBody or not rockBody then return false end
+    if not ship:get(Economy.MiningLaser) then ship:add(Economy.MiningLaser()) end
 
     local mining = ship:add(Economy.Mining(rock.id, rock:get(Economy.Item):getItem(), quantity, now + maxSeconds))
     mining.startedAt = now
-    -- An industry ship fires several lasers: the run takes ore that many times as fast.
-    local laser = ship:get(Economy.MiningLaser)
-    mining.lasers = laser and laser:getCount() or 1
     local pos, centre = shipBody:getPos(), rockBody:getPos()
     mining.from = pos
     mining.fromRot = shipBody:getRot()
@@ -213,7 +207,7 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     local d = Vec3f(start.x - pos.x, start.y - pos.y, start.z - pos.z):length()
     mining.settleS = math.max(self.minSettleS, math.min(self.maxSettleS, d / self.settleSpeed))
     mining.charge, mining.recharging = 1, false
-    mining.pulseTimer, mining.pulseOn = 0, false
+    mining.pointTimer = 0
 
     Nav.claim(ship)
     -- Kinematic and out of collisions: a ship circling just off a rock would make contacts with it.
@@ -300,23 +294,30 @@ function MiningSystem:stop(ship, mining)
     Nav.unclaim(ship)
 
     local elapsed = require("Modules.Economy.Systems.MarketplaceSystem"):now() - (mining.startedAt or 0)
-    -- Only runs flown in the scene teach the rate: a virtual run takes ore at it.
-    if mining.startedAt and elapsed >= self.minObservedS and not mining.virtual then
-        local rate = mining.taken / elapsed / (mining.lasers or 1)
-        self.observedRate = self.observedRate and (self.observedWeight * rate + (1 - self.observedWeight) * self.observedRate) or rate
+    -- Only runs flown in the scene teach the share: a virtual run takes ore at it.
+    local laser = ship:get(Economy.MiningLaser)
+    if laser and mining.startedAt and elapsed >= self.minObservedS and not mining.virtual then
+        local share = mining.taken / elapsed / self:sustainedRate(laser)
+        self.observedShare = self.observedWeight * share + (1 - self.observedWeight) * self.observedShare
     end
 end
 
----Units of ore a run takes a second on average, settling, pulse pauses, recharges and the spot
----turned away included: what runs have taken so far, or before any has ended, an estimate from the
----pulses. Far below `rate`, the rate while the laser is on the rock.
----For one laser: a ship firing several takes that many times as much.
+---Units of ore a second a ship's lasers take at best, held on a vein without a break: their rate, less
+---the time their capacitor refills.
+---@param laser MiningLaserComponent
 ---@return number
-function MiningSystem:expectedRate()
-    if self.observedRate and self.observedRate > 0 then return self.observedRate end
-    local pulses = self.pulsesPerCharge
-    local duty = pulses * self.pulseOnS / (pulses * (self.pulseOnS + self.pulseOffS) + self.rechargeS)
-    return self.rate * duty * self.facingShare
+function MiningSystem:sustainedRate(laser)
+    local burnS = laser:getBurnS()
+    return laser:getRate() * laser:getCount() * burnS / (burnS + laser:getRechargeS())
+end
+
+---Units of ore a second a captain's run takes with these lasers on average, gliding to the rock and
+---waiting for a spot to face the ship included: the share of `sustainedRate` that runs take, from an
+---estimate on as they end.
+---@param laser MiningLaserComponent
+---@return number
+function MiningSystem:expectedRate(laser)
+    return self:sustainedRate(laser) * self.observedShare
 end
 
 ---@param mining MiningComponent
@@ -346,6 +347,86 @@ local function smoothstep(t)
     return t * t * (3 - 2 * t)
 end
 
+-- The laser ----------------------------------------------------------------------------------------
+-- One rule for every ship. Whoever flies it, a captain or the player, only holds the trigger and says
+-- where the laser points: `power`, then `cut` where it meets a rock.
+
+---Runs the laser's capacitor for `dt`: holding the trigger empties it, and once empty it refills in full
+---before the laser fires again.
+---@param mining MiningComponent
+---@param laser MiningLaserComponent
+---@param trigger boolean Whether the trigger is held
+---@param dt number
+---@return boolean firing
+function MiningSystem:power(mining, laser, trigger, dt)
+    if mining.recharging then
+        mining.charge = math.min(1, mining.charge + dt / laser:getRechargeS())
+        if mining.charge < 1 then return false end
+        mining.recharging = false
+    end
+    if not trigger then return false end
+    mining.charge = math.max(0, mining.charge - dt / laser:getBurnS())
+    -- The frame it runs out the laser is already off.
+    if mining.charge <= 0 then mining.recharging = true end
+    return not mining.recharging
+end
+
+---Takes ore for `dt` with the firing laser on the rock at `hit`: its rate, times its count, by how near a
+---vein it hits (`veinShare`).
+---@param ship Entity
+---@param mining MiningComponent
+---@param laser MiningLaserComponent
+---@param rock Entity
+---@param rockBody RigidBody
+---@param nose Position
+---@param hit Position
+---@param dt number
+function MiningSystem:cut(ship, mining, laser, rock, rockBody, nose, hit, dt)
+    self:laserOn(ship, mining, nose, hit)
+    mining.share = self:veinShare(rock, rockBody, hit)
+    self:extract(ship, mining, rock:get(Economy.Quantity), laser:getRate() * laser:getCount() * mining.share * dt)
+end
+
+---Works the trigger, held on the circle while the spot faces the ship, and moves the laser on: to the spot
+---that faces the ship then when the capacitor has refilled or the run's spot has turned away, and every few
+---seconds of firing to another point near the spot.
+---@param ship Entity
+---@param mining MiningComponent
+---@param laser MiningLaserComponent
+---@param rock Entity
+---@param rockBody RigidBody
+---@param at Position The ship's
+---@param ready boolean It is on its circle
+---@param dt number
+---@return Position|nil spotPoint Where it fires at; nil while it doesn't
+function MiningSystem:aimLaser(ship, mining, laser, rock, rockBody, at, ready, dt)
+    local spotPoint = ready and self:visibleSpot(rock, rockBody, mining, at) or nil
+    if ready and not spotPoint and not mining.recharging then
+        self:changeSpot(ship, rock, rockBody, mining, at)
+        mining.pointTimer = 0
+        spotPoint = self:visibleSpot(rock, rockBody, mining, at)
+    end
+    local wasRecharging = mining.recharging
+    local firing = self:power(mining, laser, spotPoint ~= nil, dt)
+    if wasRecharging and not mining.recharging then
+        self:changeSpot(ship, rock, rockBody, mining, at)
+        mining.pointTimer = 0
+    end
+    if not firing then return nil end
+    mining.pointTimer = (mining.pointTimer or 0) - dt
+    if mining.pointTimer <= 0 then
+        mining.pointTimer = self.pointS * self.rng:getUniformRange(0.7, 1.3)
+        local spread = self.pointSpread
+        mining.pointOffset = Vec3f(self.rng:getUniformRange(-spread, spread),
+            self.rng:getUniformRange(-spread, spread), self.rng:getUniformRange(-spread, spread))
+        -- A new point is found on the surface again.
+        mining.hitLocal = nil
+    end
+    return self:visibleSpot(rock, rockBody, mining, at)
+end
+
+---A captain's run: it flies the circle and works the laser as a player would, the trigger held while a
+---spot faces the ship.
 ---@param ship Entity
 ---@param mining MiningComponent
 ---@param dt number
@@ -354,7 +435,8 @@ function MiningSystem:updateRun(ship, mining, dt)
     local rockBody = rock and bodyOf(rock)
     local deposit = rock and rock:get(Economy.Quantity)
     local shipBody = bodyOf(ship)
-    if not rockBody or not deposit or not shipBody then return self:stop(ship, mining) end
+    local laser = ship:get(Economy.MiningLaser)
+    if not rockBody or not deposit or not shipBody or not laser then return self:stop(ship, mining) end
 
     -- A virtual ship (`DormantShipSystem`, out of the scene) takes ore at the rate runs take it, with
     -- no circle or laser; it glides onto its circle from where it is when it comes back.
@@ -363,7 +445,7 @@ function MiningSystem:updateRun(ship, mining, dt)
         self:laserOff(mining)
         mining.from, mining.settle = shipBody:getPos(), 0
         mining.lasing = false
-        self:extract(ship, mining, deposit, self:expectedRate() * (mining.lasers or 1) * dt)
+        self:extract(ship, mining, deposit, self:expectedRate(laser) * dt)
         return self:checkEnd(ship, mining, deposit)
     end
 
@@ -377,42 +459,9 @@ function MiningSystem:updateRun(ship, mining, dt)
     local at = Position(from.x + (onCircle.x - from.x) * s, from.y + (onCircle.y - from.y) * s,
         from.z + (onCircle.z - from.z) * s)
 
-    -- The capacitor: an empty one recharges in full before the laser fires again, and the next
-    -- pulses go to the spot that faces the ship then.
-    if mining.recharging then
-        mining.charge = math.min(1, mining.charge + dt / self.rechargeS)
-        if mining.charge >= 1 then
-            mining.recharging = false
-            mining.pulseTimer, mining.pulseOn = 0, false
-            self:changeSpot(ship, rock, rockBody, mining, at)
-        end
-    end
-
-    -- The pulses: on and off in turn while there is charge; each new pulse spends a share of it and
-    -- takes a point of its own near the spot.
-    local firing = false
-    if s >= 1 and not mining.recharging then
-        mining.pulseTimer = mining.pulseTimer - dt
-        if mining.pulseTimer <= 0 then
-            mining.pulseOn = not mining.pulseOn
-            mining.pulseTimer = mining.pulseOn and self.pulseOnS * self.rng:getUniformRange(0.7, 1.3)
-                or self.pulseOffS * self.rng:getUniformRange(0.6, 1.4)
-            if mining.pulseOn then
-                mining.charge = mining.charge - 1 / self.pulsesPerCharge
-                local spread = self.pulseSpread
-                mining.pulseOffset = Vec3f(self.rng:getUniformRange(-spread, spread), self.rng:getUniformRange(-spread, spread),
-                    self.rng:getUniformRange(-spread, spread))
-                -- A new pulse finds its point on the surface again.
-                mining.hitLocal = nil
-            elseif mining.charge <= 1e-6 then
-                mining.charge, mining.recharging = 0, true
-            end
-        end
-        firing = mining.pulseOn
-    end
+    local spotPoint = self:aimLaser(ship, mining, laser, rock, rockBody, at, s >= 1, dt)
 
     -- Aim at the spot when it faces the ship, else at the rock's centre; the nose follows the aim.
-    local spotPoint = firing and self:visibleSpot(rock, rockBody, mining, at) or nil
     local aim = spotPoint or mining.lastAim or centre
     if spotPoint then mining.lastAim = spotPoint end
     local toAim = Vec3f(aim.x - at.x, aim.y - at.y, aim.z - at.z):normalize()
@@ -421,21 +470,21 @@ function MiningSystem:updateRun(ship, mining, dt)
     shipBody:setKinematicTarget(at, s < 1 and mining.fromRot:slerp(mining.facing, s) or mining.facing)
 
     -- The laser, from the nose to where a ray toward the spot meets the rock. The ray is cast once a
-    -- pulse; its hit is kept in the rock's frame and stays on that point of the surface while the
-    -- pulse lasts (a ray a frame for every miner is what mining cost most).
+    -- point; its hit is kept in the rock's frame and stays there until the laser moves on (a ray a frame
+    -- for every miner is what mining cost most).
     local nose = self:nosePoint(shipBody, at, mining.facing)
     local hit = nil
     if spotPoint then
         if mining.hitLocal == nil then
             local surface = self:surfaceHit(nose, spotPoint, rockBody, shipBody)
-            mining.hitLocal = surface and self:toLocal(rockBody, surface) or false
+            local inReach = surface and nose:distance(surface) <= laser:getRange()
+            mining.hitLocal = inReach and self:toLocal(rockBody, surface) or false
         end
         hit = mining.hitLocal and self:toWorld(rockBody, mining.hitLocal) or nil
     end
     mining.lasing = hit ~= nil
     if hit then
-        self:laserOn(ship, mining, nose, hit)
-        self:extract(ship, mining, deposit, self.rate * (mining.lasers or 1) * dt)
+        self:cut(ship, mining, laser, rock, rockBody, nose, hit, dt)
     else
         self:laserOff(mining)
     end
@@ -500,19 +549,11 @@ end
 function MiningSystem:updateManualRun(ship, mining, dt)
     local shipBody, laser = bodyOf(ship), ship:get(Economy.MiningLaser)
     if not shipBody or not laser then return self:stop(ship, mining) end
-    if mining.recharging then
-        mining.charge = math.min(1, mining.charge + dt / laser:getRechargeS())
-        if mining.charge >= 1 then mining.recharging = false end
-    end
+    local firing = self:power(mining, laser, true, dt)
     local hit, rock = nil, nil
     local rot = shipBody:getRot()
     local nose = self:nosePoint(shipBody, shipBody:getPos(), rot)
-    if not mining.recharging then
-        -- Firing spends the charge; the frame it runs out the laser is already off.
-        mining.charge = math.max(0, mining.charge - dt / laser:getBurnS())
-        if mining.charge <= 0 then mining.recharging = true end
-    end
-    if not mining.recharging then
+    if firing then
         -- Where the player aims it (`PlayerAim`), else along the nose.
         local fwd, range = mining.aimDirection or rot:getForward(), laser:getRange()
         hit, rock = self:oreHit(nose, Position(nose.x + fwd.x * range, nose.y + fwd.y * range, nose.z + fwd.z * range), shipBody)
@@ -527,11 +568,7 @@ function MiningSystem:updateManualRun(ship, mining, dt)
         mining.share = 0
         return self:laserOff(mining)
     end
-    self:laserOn(ship, mining, nose, hit)
-    local rockBody = bodyOf(rock)
-    mining.share = self:veinShare(rock, rockBody, hit)
-    local deposit = rock:get(Economy.Quantity)
-    self:extract(ship, mining, deposit, laser:getRate() * mining.share * dt)
+    self:cut(ship, mining, laser, rock, bodyOf(rock), nose, hit, dt)
     if InventoryManager:getRoomFor(ship:get(Economy.Inventory), mining.itemId) <= 0 then self:stop(ship, mining) end
 end
 
@@ -584,9 +621,9 @@ function MiningSystem:visibleSpot(rock, rockBody, mining, from)
     local dir = self:worldDirection(rockBody, local3)
     local toShip = Vec3f(from.x - centre.x, from.y - centre.y, from.z - centre.z):normalize()
     if dir.x * toShip.x + dir.y * toShip.y + dir.z * toShip.z < self.minSpotCosine then return nil end
-    -- Inside the hull: the ray toward it meets the surface on the way; a pulse's own point is off the
+    -- Inside the hull: the ray toward it meets the surface on the way; the laser's own point is off the
     -- spot's line by its offset.
-    local depth, off = radius * 0.3, mining.pulseOffset or Vec3f(0, 0, 0)
+    local depth, off = radius * self.spotDepth, mining.pointOffset or Vec3f(0, 0, 0)
     return Position(centre.x + (dir.x + off.x) * depth, centre.y + (dir.y + off.y) * depth, centre.z + (dir.z + off.z) * depth)
 end
 
