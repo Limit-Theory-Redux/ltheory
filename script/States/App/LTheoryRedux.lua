@@ -1565,7 +1565,7 @@ function LimitTheoryRedux:onRender(data)
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
             -- The tracked mission's mark and the tracker (Settings > Interface > Mission Tracker), and the missions'
-            -- cards (over the docked screens too).
+            -- cards (over the docked screens too; in the station view they wait).
             local trackerBottom
             -- The panels that go without news stay while the cursor is free to click them.
             local holdPanels = self.player and self.player:isCursorFree()
@@ -1599,7 +1599,7 @@ function LimitTheoryRedux:onRender(data)
                 SlowWorldNotice.draw(Window:width(), Window:height(),
                     SimPace.ofClock(self.simPace.speed, self.simPace:typical()))
             end
-            if not self.hudHidden and not self.pauseMenuOpen and not filming then
+            if not self.hudHidden and not self.pauseMenuOpen and not filming and not self:isStationShown() then
                 MissionRenderSystem:drawCards(Window:width(), Window:height())
                 DiscoveryRenderSystem:drawCards(Window:width(), Window:height())
             end

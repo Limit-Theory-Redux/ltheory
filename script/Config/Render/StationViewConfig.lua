@@ -2,7 +2,7 @@
 -- station the player's ship is docked at. Distances are in radii of the station unless said otherwise.
 Config.render.stationView = {
     fov = 38,              -- vertical, degrees: a longer lens than flight's, so the station keeps its weight
-    distance = 3.4,        -- from the station's middle, when the view opens
+    distance = 2.9,        -- from the station's middle, when the view opens
     minDistance = 1.35,    -- the nearest and the farthest the wheel goes
     maxDistance = 8,
     -- Where the station sits, shares of the half-frame off its middle (+ right, up): between the
@@ -21,7 +21,7 @@ Config.render.stationView = {
     -- The glides, seconds: from the flight view, more by how far round the station it goes (per half
     -- turn), and back to the ship
     glideIn = 5.5, glideInTurn = 2.5,
-    glideOut = 5, glideOutTurn = 1.5,
+    glideOut = 5.5, glideOutTurn = 1.5,
     -- Out of a cave the camera backs along its path first, this fast at most (metres a second)
     caveSpeed = 160,
 }

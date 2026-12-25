@@ -34,6 +34,7 @@ local STANCES = { own = "Yours", liege = "Your liege", hostile = "Hostile", frie
 ---@field name string
 ---@field kind string|nil what it is ("Hauler"), when known
 ---@field owner string its faction's name, or "Independent"
+---@field about string what it is and whose, without what its name says already
 ---@field own boolean the player's: the one they fly or one of their fleet's
 ---@field flown boolean the one they fly
 ---@field phase DockingPhase
@@ -94,7 +95,7 @@ local function goods(flow, weight)
     return table.concat(names, ", ") .. (#list > MOST_GOODS and " and more" or "")
 end
 
----What it makes, the most first, and what it takes in, the shortest of stock first.
+---What it makes, the most first, and what it takes in and doesn't make, the shortest of stock first.
 ---@param station Entity
 ---@return string|nil makes, string|nil needs
 function StationInfo.goods(station)
@@ -102,8 +103,12 @@ function StationInfo.goods(station)
     if not production then return nil, nil end
     local inventory, definition = station:get(Economy.Inventory), definitionOf(station)
     local inputs, outputs = production:getFlows()
+    local bought = {}
+    for id, count in pairs(inputs) do
+        if not outputs[id] then bought[id] = count end
+    end
     local makes = definition and definition.makes or goods(outputs, function(_, count) return count end)
-    return makes, goods(inputs, function(id, count)
+    return makes, goods(bought, function(id, count)
         return -(inventory and InventoryManager:count(inventory, id) or 0) / math.max(count, 1)
     end)
 end
@@ -187,12 +192,15 @@ function StationInfo.ships(station)
         local ship = held.ship
         local faction = FactionManager:factionOf(ship)
         local flown, named = ship == PlayerManager:getShip(), ship:get(NameComponent)
-        local kind = kindOf(ship)
+        local kind, own = kindOf(ship), flown or Reputation:isPlayers(ship)
+        local name = named and named:getOwnName() or (flown and "Your ship" or kind or "Unknown ship")
+        local owner = faction and faction:get(Factions.Faction):getName() or "Independent"
+        local about = {}
+        if kind and not name:find(kind, 1, true) then about[1] = kind end
+        if name ~= "Your ship" then about[#about + 1] = flown and "You fly it" or (own and "Yours" or owner) end
         ships[#ships + 1] = {
-            ship = ship, name = named and named:getOwnName() or (flown and "Your ship" or kind or "Unknown ship"),
-            kind = kind, phase = held.phase,
-            owner = faction and faction:get(Factions.Faction):getName() or "Independent",
-            own = flown or Reputation:isPlayers(ship), flown = flown,
+            ship = ship, name = name, kind = kind, phase = held.phase, owner = owner, own = own, flown = flown,
+            about = table.concat(about, " · "),
         }
     end
     table.sort(ships, function(a, b)

@@ -72,6 +72,12 @@ return function(LimitTheoryRedux)
         StationViewSystem:update(self.player, self.realDt or 0, steers, steers and not StationMenu.isOver())
     end
 
+    --- Whether the picture is the station's, with no screen over it: what isn't about it waits.
+    ---@return boolean
+    function LimitTheoryRedux:isStationShown()
+        return StationViewSystem:getShare() > 0.5 and not DockedScreen.isOpen()
+    end
+
     --- Escape in the docked screens goes back to the station view, when there is one.
     ---@return boolean closed
     function LimitTheoryRedux:closeDockedScreens()

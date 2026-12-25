@@ -1,13 +1,14 @@
 -- The station view (`StationViewSystem`, `StationMenu`): starts the default scenario with its economy and
 -- docks the player's ship in turn
 --   1. at the shipyard (the largest station): the view opens as the ship touches down, with no jump in
---      where the camera is or looks on its way out; the orbit shows the station right of the middle, stands
---      clear of it, drifts on by itself, turns and zooms when asked, and stays outside at the nearest; the
---      menu lists the way into the screens, the Shipyard among them, and out; the screens open from it and
---      close back to it; the ships in the station's ports are listed, the player's first, as they come and
---      go, and what is told of the station is there in its data; with the setting off the screens show at
---      once and the camera is the flight's; ships move meanwhile; undocking brings the camera back behind
---      the ship with no jump, and the ship is the player's again;
+--      where the camera is or looks on its way out, and through no hull or planet; the orbit shows the
+--      station right of the middle, stands clear of it, drifts on by itself, turns and zooms when asked,
+--      and stays outside at the nearest; the menu lists the way into the screens, the Shipyard among them,
+--      and out; the screens open from it and close back to it; the ships in the station's ports are
+--      listed, the player's first, as they come and go, and what is told of the station is there in its
+--      data; with the setting off the screens show at once and the camera is the flight's; ships move
+--      meanwhile; undocking brings the camera back behind the ship with no jump, and the ship is the
+--      player's again;
 --   2. at the smallest station, in first person: the ship is drawn in the view and hidden again after; the
 --      game is saved and loaded while docked: the ship is loaded in flight, with the flight's camera;
 --   3. at an asteroid base built for it: the camera comes out of the cave the way the ship went in, and
@@ -53,11 +54,14 @@ local StationViewTest = Subclass("StationViewTest", Game)
 local SHOTS = os.getenv('LTHEORY_STATION_VIEW_SHOTS')
 local PARTS = os.getenv('LTHEORY_STATION_VIEW_PARTS') or "1234"
 local SLOT = "test-station-view"
--- Wall-clock seconds a step may take.
-local STEP_S = 150
+-- Wall-clock seconds a step may take (the way into a base's cave and out of it is long).
+local STEP_S = 280
 -- A glide's camera changes its speed by less than this share of the station's radius a second from one
 -- frame to the next, and turns slower than this, degrees a second. A cut is far past either.
 local JOLT, TURN = 0.5, 170
+-- The room (metres) the camera keeps to every hull. The frames (seconds) right after the view takes the
+-- camera or gives it back.
+local ROOM_M, TAKE_S = 2, 0.5
 -- How far from the player's start (metres) the base's rock is looked for.
 local AWAY_M = 60e3
 local BASE_SEED = 217378
@@ -137,7 +141,44 @@ end
 
 ---Starts to watch the camera's way, as it goes.
 function StationViewTest:watch()
-    self.path = { jolt = 0, turn = 0, near = math.huge, frames = 0 }
+    self.path = { jolt = 0, turn = 0, near = math.huge, frames = 0, ground = math.huge, hits = {}, times = {},
+        take = 0 }
+end
+
+---Whether the camera went through anything since the frame before: a hull (the player's ship aside, which
+---the view leaves from and comes back to), or a planet or moon.
+function StationViewTest:watchHulls(path)
+    local at, from = CameraManager:getEye(), path.at
+    path.at = Position(at.x, at.y, at.z)
+    if from then
+        local hit = self.world:sphereSweep(from, path.at, metres(ROOM_M), bodyOf(self.playerShip))
+        if hit.body ~= nil then
+            local station, ship = bodyOf(self.station), bodyOf(self.playerShip)
+            local function off(body)
+                return V.len(V.sub(plain(at), plain(body:getPos()))) / body:getBoundingRadius()
+            end
+            path.hits[#path.hits + 1] = string.format("%s, the station being %s, %.2f of its radii off it, %.1f of the "
+                .. "ship's off the ship, at %s", tostring(tonumber(hit.id)), tostring(self.station.id), off(station),
+                off(ship), self:moment(self.realDt or 0))
+        end
+    end
+    for _, kind in ipairs({ Celestial.Planet, Celestial.Moon }) do
+        for entity in Registry:view(kind) do
+            local transform = entity:get(PhysicsComponents.Transform)
+            local p = transform:getPos()
+            path.ground = math.min(path.ground, V.len(V.sub(plain(at), plain(p))) / transform:getScale())
+        end
+    end
+end
+
+---How long the frames take: the longest as the view takes the camera or gives it back, for `checkPath`.
+function StationViewTest:watchFrames(path)
+    local active, now = StationViewSystem:isActive(), Engine:getTime()
+    if active ~= path.active and path.active ~= nil then path.takenAt = now end
+    path.active = active
+    local dt = self.realDt or 0
+    if path.takenAt and now - path.takenAt < TAKE_S then path.take = math.max(path.take, dt) end
+    path.times[#path.times + 1] = dt
 end
 
 ---Where in a glide the camera is, for the log.
@@ -159,7 +200,9 @@ function StationViewTest:onRender(data)
     if not StationViewSystem:isActive() and not path.viewed then
         path.eye, path.speed, path.look = nil, nil, nil
     end
+    self:watchFrames(path)
     path.viewed = path.viewed or StationViewSystem:isActive()
+    if StationViewSystem:isActive() then self:watchHulls(path) end
     local dt = math.min(self.realDt or 0, 0.1)
     if dt < 1e-3 then return end
     local radius = station:getBoundingRadius()
@@ -190,6 +233,13 @@ function StationViewTest:checkPath(what)
         path.jolt, tostring(path.joltAt))
     self:check(path.turn < TURN, "%s: it turns smoothly (at most %.0f degrees a second, at %s)", what, path.turn,
         tostring(path.turnAt))
+    self:check(#path.hits == 0, "%s: it goes through no hull (%d times: %s)", what, #path.hits,
+        table.concat(path.hits, "; ", 1, math.min(4, #path.hits)))
+    self:check(path.ground > 1, "%s: and no planet (nearest %.2f radii)", what, path.ground)
+    table.sort(path.times)
+    Log.Info("StationViewTest: %s: frames of %.0f ms (median), %.0f ms (longest); %.0f ms the longest as the camera "
+        .. "changes hands", what, 1000 * (path.times[math.ceil(#path.times / 2)] or 0),
+        1000 * (path.times[#path.times] or 0), 1000 * path.take)
 end
 
 -- Pieces ---------------------------------------------------------------------------------------------------
@@ -239,7 +289,9 @@ function StationViewTest:checkOrbit()
         Log.Info("StationViewTest: the light is %.0f degrees off the camera's side, %d bodies round the station",
             math.deg(math.acos(math.max(-1, math.min(1, V.dot(out, orbit.light))))), #orbit.bodies)
     end
-    self:check(CameraManager:getActiveCameraName() == "StationCamera", "the view is the station's")
+    self:check(CameraManager:getActiveCameraName() == "StationCamera" and StationViewSystem:getShare() == 1,
+        "the view is the station's, without the pilot's guides")
+    self:check(self:isStationShown(), "cards wait")
     self:check(CursorManager:isVisible() and self.player.inputBlocked == true,
         "the cursor is free and the ship's keys rest")
     self:check(not DockedScreen.isOpen(), "the docked screens are closed")
@@ -321,7 +373,9 @@ end
 
 ---The flight as it was: its camera, its keys and its ship.
 function StationViewTest:checkFlight(what)
-    self:check(not StationViewSystem:isActive(), "%s: the station view is over", what)
+    self:check(not StationViewSystem:isActive() and StationViewSystem:getShare() == 0,
+        "%s: the station view is over", what)
+    self:check(not StationMenu.isShown() and not StationMenu.isGoing(), "%s: its menu is gone", what)
     local name = CameraManager:getActiveCameraName()
     self:check(name == "PlayerChase" or name == "PlayerFirstPerson", "%s: the flight's camera is back (%s)", what,
         tostring(name))
@@ -336,7 +390,9 @@ end
 ---Waits for the ship to be out and the view back with it.
 ---@return boolean
 function StationViewTest:leaves(name)
-    if StationViewSystem.back and StationViewSystem.back > 0.45 then self:shoot(name .. "-5-leaving") end
+    local back = StationViewSystem.back
+    if back and back > 0.35 then self:shoot(name .. "-5-leaving") end
+    if back and back > 0.65 then self:shoot(name .. "-6-back") end
     if StationViewSystem:isActive() or DockingSystem:phaseOf(self.playerShip) then
         self.outAt = nil
         return false
@@ -404,7 +460,12 @@ function StationViewTest:settles(name)
         end
         return false
     end
-    return self.step ~= "settled" or Engine:getTime() - self.stepAt > 2
+    if self.step ~= "settled" then return true end
+    -- (The menu has come up by then; its picture is taken before the step goes on.)
+    if Engine:getTime() - self.stepAt > 2 and self.part ~= "1" and not self.again then
+        self:shoot(name .. "-3-orbit")
+    end
+    return Engine:getTime() - self.stepAt > 3
 end
 
 parts["1"] = function(self)
@@ -461,8 +522,8 @@ parts["1"] = function(self)
         self:go("screen")
     elseif self.step == "screen" and self.stepFrames == 20 then
         self:check(DockedScreen.isOpen() and StationViewSystem:isActive(), "the Shipyard screen opens over the view")
-        self:check(not StationMenu.isShown(), "the menu is away under it")
-        self:shoot("shipyard-6-screen")
+        self:check(not StationMenu.isShown() and not self:isStationShown(), "the menu is away under it")
+        self:shoot("shipyard-7-screen")
     elseif self.step == "screen" and self.stepFrames == 25 then
         self:check(self:closeDockedScreens(), "Escape closes the screens")
         self:check(not DockedScreen.isOpen() and not self.pauseMenuOpen, "back to the view")
@@ -484,6 +545,7 @@ parts["1"] = function(self)
     elseif self.step == "off" and self.stepFrames == 15 then
         self:check(StationViewSystem:isActive() and not DockedScreen.isOpen(), "with it on again the view is there")
         self:check(CursorManager:isVisible(), "the cursor is free")
+    elseif self.step == "off" and self.stepFrames > 15 and StationViewSystem:isSettled() then
         self:watch()
         self:check(PlayerDockingSystem:undock(), "the ship undocks")
         self:go("leaving")
@@ -509,7 +571,6 @@ parts["2"] = function(self)
     if self.step == "settled" and self.again then
         self:go("save")
     elseif self.step == "settled" then
-        self:shoot("small-3-orbit")
         self:checkOrbit()
         self:tellFacts()
         local _, yard = menu("Shipyard")
@@ -535,7 +596,6 @@ parts["3"] = function(self)
     end
     if not self:settles("base") then return end
     if self.step == "settled" then
-        self:shoot("base-3-orbit")
         self:checkOrbit()
         self:tellFacts()
         self:watch()
@@ -574,7 +634,7 @@ end
 function StationViewTest:nextPart()
     local at = self.part and PARTS:find(self.part, 1, true) or 0
     self.part = PARTS:sub(at + 1, at + 1)
-    self.station, self.path, self.openedAt = nil, nil, nil
+    self.station, self.path, self.openedAt, self.again = nil, nil, nil, nil
     if self.part == "" then return self:finish() end
     self:go("start")
 end

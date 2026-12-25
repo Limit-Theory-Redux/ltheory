@@ -6,7 +6,6 @@
 -- station's ports.
 -- Design: doc/script/docked-screens.md
 
-local Registry = require("Core.ECS.Registry")
 local Docking = require("Modules.Docking.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local StationInfo = require("Modules.Player.Managers.StationInfo")
@@ -22,8 +21,8 @@ local StationMenu = {}
 local DESIGN_W, DESIGN_H = 1920, 1080
 local LEFT, WIDTH = 116, 460
 local ROW_W = 330
--- Seconds it takes to show, and how long without a frame of it makes it show anew.
-local SHOW_S, GAP_S = 0.6, 1.5
+-- Seconds it takes to show and to go, and how long without a frame of it makes it show anew.
+local SHOW_S, GO_S, GAP_S = 0.6, 0.4, 1.5
 -- What it offers and says of the station is read again this often, and its ships, seconds.
 local READ_S, SHIPS_S = 1, 0.5
 -- The shade behind it: how wide, how dark at the screen's edge, and in how many steps it fades.
@@ -46,6 +45,8 @@ local over = false
 local pick = 1
 ---@type { title: string, main: boolean|nil, go: fun(), hint: string|nil }[]
 local entries = {}
+-- The station it shows and its words; they stay while it goes.
+local shownName, shownOwner = "", ""
 local about, stance, stanceColor, facts = nil, nil, nil, {}
 local ships, ports, shipsLeft = {}, 0, 0
 
@@ -134,8 +135,7 @@ local function drawShip(entry, alpha)
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     Style.cutText(entry.name, 15, fade(entry.own and C.Cyan or C.Ink, alpha), F.Medium)
-    local whose = entry.flown and "You fly it" or (entry.own and "Yours" or entry.owner)
-    Style.cutText(entry.kind and entry.kind .. " · " .. whose or whose, 12, fade(C.Ink2, alpha), F.Regular)
+    if #entry.about > 0 then Style.cutText(entry.about, 12, fade(C.Ink2, alpha), F.Regular) end
     Gui:endContainer()
     if MOVES[entry.phase] then Style.text(MOVES[entry.phase], 12, fade(C.Ink3, alpha), F.Regular) end
     Gui:endContainer()
@@ -237,7 +237,19 @@ function StationMenu.isOver()
     return over
 end
 
----Draws the menu over the station view. Call while docked with the docked screens closed.
+---Whether it shows, or did until a moment ago and is still going.
+---@return boolean
+function StationMenu.isGoing()
+    return shown > 0 and not StationMenu.isShown()
+end
+
+---Puts it away at once: the docked screens are over it. It shows anew after them.
+function StationMenu.hide()
+    shown, over = 0, false
+end
+
+---Draws the menu over the station view. Call while docked with the docked screens closed, and after that
+---until it is gone (`isGoing`).
 function StationMenu.draw()
     clock = clock or TimeStamp.Now()
     local now = clock:getElapsed()
@@ -246,18 +258,22 @@ function StationMenu.draw()
     local dt = math.min(0.1, since)
     if since > GAP_S then shown, readLeft, shipsLeft, pick = 0, 0, 0, 1 end
     local station, name, owner = DockedScreen.place()
-    if not station or not Registry:hasEntity(station) then return end
-    readLeft = readLeft - dt
-    if readLeft <= 0 then
-        readLeft = READ_S
-        read(station, name)
+    if station then
+        shownName, shownOwner = name, owner
+        readLeft, shipsLeft = readLeft - dt, shipsLeft - dt
+        if readLeft <= 0 then
+            readLeft = READ_S
+            read(station, name)
+        end
+        if shipsLeft <= 0 then
+            shipsLeft = SHIPS_S
+            ships, ports = StationInfo.ships(station)
+        end
+        shown = math.min(1, shown + dt / SHOW_S)
+    else
+        shown, readLeft, shipsLeft = shown - dt / GO_S, 0, 0
+        if shown <= 0 then return StationMenu.hide() end
     end
-    shipsLeft = shipsLeft - dt
-    if shipsLeft <= 0 then
-        shipsLeft = SHIPS_S
-        ships, ports = StationInfo.ships(station)
-    end
-    shown = math.min(1, shown + dt / SHOW_S)
     local alpha = shown * shown * (3 - 2 * shown)
 
     Gui:beginStackContainer()
@@ -274,12 +290,12 @@ function StationMenu.draw()
     Gui:setSpacing(0)
     Gui:setBackgroundColor(C.Clear)
     over = Style.hover()
-    text(name, 44, C.Ink, F.Regular, alpha)
+    text(shownName, 44, C.Ink, F.Regular, alpha)
     Style.gap(0, 8)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(14)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    text(owner, 17, C.Ink, F.Medium, alpha)
+    text(shownOwner, 17, C.Ink, F.Medium, alpha)
     if stance then text(stance, 15, stanceColor, F.Regular, alpha) end
     Gui:endContainer()
     if about then
@@ -293,7 +309,7 @@ function StationMenu.draw()
     drawFacts(alpha)
     Style.gap(0, 26)
     local waits = waitsToLeave()
-    local taken = readKeys()
+    local taken = station and readKeys()
     for i, entry in ipairs(entries) do
         if entry.main and i > 1 then Style.gap(0, 10) end
         local leaves = entry.go == undock
@@ -302,7 +318,8 @@ function StationMenu.draw()
     end
     Gui:endContainer()
     if drawShips(alpha) then over = true end
-    if taken and not (waits and entries[taken].go == undock) then entries[taken].go() end
+    over = over and station ~= nil
+    if station and taken and not (waits and entries[taken].go == undock) then entries[taken].go() end
 
     -- The docked screens' latest message, where it moves nothing.
     local message, left = DockedScreen.message(dt)

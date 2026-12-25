@@ -27,8 +27,14 @@ local COAST_S = 0.7
 -- Once the player has the ship again, the glide back ends within this, and this much more by how much of it
 -- is left (a station that died released the ship with all of it to go).
 local HAND_OVER_S, HAND_OVER_MORE_S = 1.2, 2.3
--- The glide back passes the ship this far off its middle (its radii).
-local PASS_RADII = 4
+-- The glide back swings round the ship when it starts farther from it than this (its radii), fully from
+-- twice as far; from nearer it is as good as in the cockpit.
+local SWING_FROM = 1.5
+-- Before that it goes round the station until the ship is within this of the way to it, degrees, where the
+-- straight way there is clear of the station.
+local SAME_SIDE = 50
+-- The most it turns, degrees a second, where the ship passes close by the camera.
+local MOST_TURN = 110
 -- The rocks and the reach (station radii) looked at round the station, and the room kept to each body.
 local ROCKS, REACH = 48, 14
 local ROOM, WORLD_ROOM = 1.15, 1.03
@@ -63,8 +69,12 @@ function StationViewSystem:clear()
     self.start, self.inS, self.inLength, self.cave = nil, 0, 1, nil
     -- The glide back: how far it is (0..1; nil: not leaving) and how fast it goes.
     self.back, self.backRate, self.handOver = nil, 0, nil
-    -- Where the glide back looks to see the ship (yaw and pitch).
-    self.aim = nil
+    -- How much of the glide back goes round the ship (0..1).
+    self.swing = nil
+    -- How much of the way round the station to the ship's side it goes (0..1).
+    self.aside = nil
+    -- Which way the glide back looked last.
+    self.looked = nil
     self.turns = {}
 end
 
@@ -76,6 +86,14 @@ end
 ---@return boolean settled Whether the camera is in its orbit, with neither glide under way
 function StationViewSystem:isSettled()
     return self.orbit ~= nil and self.back == nil and self.inS >= self.inLength
+end
+
+--- How much of the view is the station's: 0 in flight, 1 in the orbit, between them in the glides. What
+--- helps the pilot fades with it.
+---@return number share
+function StationViewSystem:getShare()
+    if not self.orbit then return 0 end
+    return ease(self.inS / math.max(self.inLength, 1e-3) * 2) * (1 - ease((self.back or 0) * 2 - 1))
 end
 
 --- Forgets the view (its camera goes with the scene).
@@ -380,37 +398,72 @@ function StationViewSystem:between(from, azimuth, height, distance, away, round,
     return V.scale(direction(self:turn(key, a, azimuth, round), h + (height - h) * round), r + (distance - r) * away)
 end
 
---- The view on its way back to the flight's camera, `self.back` of the way: round the station first, then
---- in, over the ship and down behind it. It looks at the ship first, and its way from where it comes near.
+--- The view on its way back to the flight's camera, `self.back` of the way: in to the ship, looking at it,
+--- and round it to behind it, from where the flight looks ahead.
 ---@private
 ---@param from table
 ---@param to table
 ---@param ship RigidBody
+---@param dt number
 ---@return table pose
-function StationViewSystem:backPose(from, to, ship)
-    local p = self.back
-    local round, near = ease(p / 0.8), ease((p - 0.05) / 0.95)
-    local seek, look = ease(p / 0.4), ease((p - 0.12) / 0.86)
-    local r = V.len(to.eye)
-    local d = V.scale(to.eye, 1 / math.max(r, 1e-12))
-    local eye = self:between(from.eye, math.atan2(d.x, d.z), math.asin(math.max(-1, math.min(1, d.y))), r, near, round,
-        "back")
-    local size = PASS_RADII * ship:getBoundingRadius()
-    local x = V.len(V.sub(eye, to.eye)) / math.max(size, 1e-12)
-    local u = ship:getRot():getUp()
-    eye = V.add(eye, V.scale({ x = u.x, y = u.y, z = u.z }, size * x * math.exp(1 - x) * ease(p / 0.4)))
-    local at, c = ship:getPos(), self.centre
-    local toShip = V.sub({ x = at.x - c.x, y = at.y - c.y, z = at.z - c.z }, eye)
-    local shipYaw, shipPitch = anglesOf(V.norm(toShip, u), { x = 0, y = 1, z = 0 })
-    -- It stops following the ship before it passes over it, where the way to it would swing round.
-    local aim, follow = self.aim or { yaw = shipYaw, pitch = shipPitch }, ease((0.55 - p) / 0.35)
-    aim.yaw = aim.yaw + (turnNear(shipYaw, aim.yaw) - aim.yaw) * follow
-    aim.pitch = aim.pitch + (shipPitch - aim.pitch) * follow
-    self.aim = aim
-    local yaw, pitch = self:turn("backSeek", from.yaw, aim.yaw, seek), from.pitch + (aim.pitch - from.pitch) * seek
-    return { eye = eye, yaw = self:turn("backLook", yaw, to.yaw, look),
-        pitch = pitch + (to.pitch - pitch) * look,
-        roll = self:turn("backRoll", from.roll, to.roll, look), fov = from.fov + (to.fov - from.fov) * look }
+function StationViewSystem:backPose(from, to, ship, dt)
+    local p, r = self.back, ship:getBoundingRadius()
+    local rot, at, c = ship:getRot(), ship:getPos(), self.centre
+    local ahead, up = rot:getForward(), rot:getUp()
+    local middle = { x = at.x - c.x, y = at.y - c.y, z = at.z - c.z }
+    local function off(forward, above)
+        return { x = ahead.x * forward + up.x * above, y = ahead.y * forward + up.y * above,
+            z = ahead.z * forward + up.z * above }
+    end
+    -- (From within the ship there is no way round it: it goes straight.)
+    self.swing = self.swing or ease((V.len(V.sub(from.eye, middle)) / r - SWING_FROM) / SWING_FROM)
+
+    -- Round the station to the ship's side of it.
+    local side = V.norm(middle, V.norm(from.eye))
+    if not self.aside then
+        local apart = math.acos(math.max(-1, math.min(1, V.dot(V.norm(from.eye), side)))) / DEG
+        self.aside = math.max(0, 1 - SAME_SIDE / math.max(apart, 1e-3))
+    end
+    local start = self:between(from.eye, math.atan2(side.x, side.z), math.asin(math.max(-1, math.min(1, side.y))), 0, 0,
+        self.aside * ease(p / 0.6), "aside")
+    local away = V.sub(start, middle)
+
+    -- Round the ship to behind it, where the flight's camera is unless it looks out of the cockpit. It comes
+    -- close first, so that it goes round between the ship and the station.
+    local behind = V.sub(to.eye, middle)
+    if V.dot(behind, off(1, 0)) > -r then behind = off(-3 * r, r) end
+    local far, close = V.len(away), V.len(behind)
+    local d = V.scale(behind, 1 / close)
+    local distance = (far ^ (1 / 3) + (close ^ (1 / 3) - far ^ (1 / 3)) * ease(p / 0.85)) ^ 3
+    local dir = V.norm(self:between(away, math.atan2(d.x, d.z), math.asin(math.max(-1, math.min(1, d.y))), close, 0,
+        ease((p - 0.2) / 0.75), "back"))
+    local last = ease((p - 0.7) / 0.3)
+    local eye = V.add(middle, V.scale(dir, distance))
+    eye = V.add(eye, V.scale(V.sub(to.eye, eye), last))
+    -- It looks at the ship, then past it.
+    local shipYaw, shipPitch = anglesOf(V.norm(V.sub(V.add(middle, off(6 * r * last, 0)), eye), off(1, 0)),
+        { x = 0, y = 1, z = 0 })
+
+    local straight = V.add(from.eye, V.scale(V.sub(to.eye, from.eye), ease(p)))
+    eye = V.add(straight, V.scale(V.sub(eye, straight), self.swing))
+    local seek, look = ease(p / 0.4) * self.swing, ease(p) * (1 - self.swing) + last * self.swing
+    local yaw = self:turn("backSeek", from.yaw, shipYaw, seek)
+    local pitch = from.pitch + (shipPitch - from.pitch) * seek
+    yaw, pitch = self:turn("backLook", yaw, to.yaw, look), pitch + (to.pitch - pitch) * look
+    local toward = direction(yaw, pitch)
+    if self.looked then
+        local angle = math.acos(math.max(-1, math.min(1, V.dot(self.looked, toward))))
+        local most = MOST_TURN * DEG * dt
+        if angle > most then
+            -- (Along the arc between them.)
+            local on = V.norm(V.sub(toward, V.scale(self.looked, V.dot(self.looked, toward))))
+            toward = V.add(V.scale(self.looked, math.cos(most)), V.scale(on, math.sin(most)))
+            yaw, pitch = anglesOf(toward, { x = 0, y = 1, z = 0 })
+        end
+    end
+    self.looked = toward
+    return { eye = eye, yaw = yaw, pitch = pitch,
+        roll = self:turn("backRoll", from.roll, to.roll, look), fov = from.fov + (to.fov - from.fov) * ease(p) }
 end
 
 -------------------------------------------------------------------------------
@@ -541,7 +594,7 @@ function StationViewSystem:update(player, realDt, steers, grab)
         end
         self.back = self.back + self.backRate * dt
         if self.back >= 1 or V.len(flight.eye) > 4 * REACH * self.radius then return self:close(player) end
-        pose = self:backPose(pose, flight, shipBody)
+        pose = self:backPose(pose, flight, shipBody, dt)
     end
     self:placeCamera(player, shipBody, pose)
 end

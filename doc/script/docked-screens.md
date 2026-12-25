@@ -5,22 +5,23 @@ When the player's ship docks, the view glides out to a camera that circles the s
 
 - the station's name, its owner and how the owner stands to the player, and what it is where its name
   doesn't say it;
-- what is known of it (`StationInfo`): what it makes, what it needs with the shortest first, a colony's
-  people and when it was settled, and when the owner's faction was founded and by whom (from the
-  history). A line with nothing to say is left out;
+- what is known of it (`StationInfo`): what it makes, what it needs and doesn't make with the shortest
+  first, a colony's people and when it was settled, and when the owner's faction was founded and by whom
+  (from the history). A line with nothing to say is left out;
 - **Open station**: the docked screens, on the one used last;
 - a few screens directly: those the rail's list marks `quick` and this station has something for
   (Loadout, Contracts, Commodities at a market, Shipyard where ships are sold);
 - **Undock**.
 
 At the right are the ships in the station's ports, read off the ports twice a second: the player's
-first, then by name, each with its kind and its owner's faction, and whether it is arriving or leaving.
-A long list scrolls with the wheel.
+first, then by name, each with its kind where its name doesn't say it, its owner's faction, and whether
+it is arriving or leaving. A long list scrolls with the wheel. The missions' and discoveries' cards wait
+until a screen is open or the ship flies again.
 
 The mouse, the up and down keys and Enter, or a gamepad's D-pad and A pick an entry (A undocks only
-from the Undock entry while the menu shows); the mouse beside the menu turns the
-camera and the wheel zooms. **Back** in the rail, or Escape, closes the screens again. With
-Settings > Interface > Station View off, the screens show as soon as the ship is docked and stay
+from the Undock entry while the menu shows); the mouse beside the menu turns the camera and the wheel
+zooms. **Back** in the rail, or Escape, closes the screens again. With
+Settings > Interface > Station view off, the screens show as soon as the ship is docked and stay
 until it leaves.
 
 The docked station screens fill the window in place of the flight HUD. They follow the docked
@@ -306,7 +307,8 @@ autopilot flies there.
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, lists that scroll, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
 
 The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and, while
-docked, draws the screens when `DockedScreen.isOpen()` and the station's menu when not; it hides the flight HUD meanwhile. World labels and the aim marker, which draw
+docked, draws the screens when `DockedScreen.isOpen()` and the station's menu when not; it hides the
+flight HUD meanwhile. World labels and the aim marker, which draw
 after the GUI, are hidden too.
 
 The screens are raw HmGui, drawn every frame (immediate mode), since their lists change with the
