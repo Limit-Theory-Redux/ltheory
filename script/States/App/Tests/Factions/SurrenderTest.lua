@@ -25,6 +25,7 @@ local NameComponent = require('Modules.Core.Components.NameComponent')
 local ConstructComponents = require('Modules.Constructs.Components')
 local Economy = require('Modules.Economy.Components')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
+local AgentCommands = require('Modules.Economy.Managers.AgentCommands')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local AdmiralSystem = require('Modules.Factions.Systems.AdmiralSystem')
@@ -165,9 +166,13 @@ function SurrenderTest:spawn(kind, owner, y)
 end
 
 ---Sets a captain's manner (nil: plain) and the ship's hull, holds it where it was made, and has it hit by
----`attacker`. False until its captain is there and the ship flies in the scene.
+---`attacker`. False until its captain is there, waits under an order, and the ship flies in the scene.
 function SurrenderTest:beat(ship, share, attacker, manner)
-    if not PeopleManager:commandOf(ship, Economy.EconomyAgent) or DormantShips:isDormant(ship) then return false end
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    if not agent then return false end
+    -- Or it is off to work, and asleep, before the camera is there.
+    if not agent.command then AgentCommands:issue(ship, agent, "hold") end
+    if DormantShips:isDormant(ship) then return false end
     local person = PeopleManager:commanderOf(ship):get(People.Person)
     for _, trait in ipairs({ "aggression", "caution", "discipline" }) do
         person:setTrait(trait, trait == manner and 1 or TraitDefs.traits[trait].mean)

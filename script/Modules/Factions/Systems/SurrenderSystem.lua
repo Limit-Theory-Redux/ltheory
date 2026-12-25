@@ -363,6 +363,7 @@ function SurrenderSystem:refuse(surrender)
     local again = Reputation:isPlayers(Registry:alive(surrender.victor)) and self.againS or self.spareS
     self.askAt[surrender.ship] = MarketplaceSystem:now() + again
     local ship = Registry:alive(surrender.ship)
+    Log.Info("[Surrender] %s refuses: %s", tostring(ship), surrender.what)
     if ship and not isFlown(ship) then
         require("Modules.Comms.Systems.RadioSystem"):ask { kind = "refused", sender = ship,
             other = Registry:alive(surrender.victor) }
