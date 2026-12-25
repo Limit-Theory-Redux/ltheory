@@ -129,8 +129,10 @@ the budget allows it.
   percentiles and hitches, `FrameTimeLog`), all in seconds between reports. `LTHEORY_HITCH_LOG=25`
   (`HitchRecorder`) names what made a single frame long: each frame over that many milliseconds and
   over twice the median is logged with the systems that took the most, the sections they mark, what
-  they allocated, the event loop's time outside them, the wait for the render thread and the render
-  thread's own times in the frames after it. `LTHEORY_GC_LOG=1` (`GcPacer`) logs every cycle of the Lua
+  they allocated, the event loop's time outside them, the wait for the render thread, what the Lua
+  compiler did (`JitWatch`: the traces it compiled, and whether it had just dropped all its code, after
+  which every system runs slower for a while) and the render thread's own times in the frames after
+  it. `LTHEORY_GC_LOG=1` (`GcPacer`) logs every cycle of the Lua
   garbage collector: the heap before and after, its time, its longest slice of a frame and its longest
   single step. The [benchmark tour](benchmark-tour.md) (`Perf/Tour`)
   runs the game through its heaviest places and reports each part's frames, hitches and memory.

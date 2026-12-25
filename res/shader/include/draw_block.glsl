@@ -24,7 +24,7 @@
 layout(std140) uniform DrawBlock {
     mat4 mWorld;
     mat4 mWorldIT;
-    vec4 drawScale;        // x = uniform scale, y = fade
+    vec4 drawScale;        // x = uniform scale, y = fade, z, w = its first and past its last patch (material/planet_terrain)
     vec4 drawUser[7];      // material-defined per-draw values
 };
 

@@ -12,7 +12,7 @@ Config.game.wreckDebris = {
     -- seconds. The ship is a sphere of `shipShare` of its bounding radius (a hull is long).
     impact = {
         minSpeed = 20, density = 60, damagePerMJ = 0.0004, maxDamage = 12, shipShare = 0.6, cooldown = 1.5,
-        spark = { color = { 1.6, 1.1, 0.7 }, intensity = 3.0, radius = metres(30), duration = 0.3 },
+        spark = { of = "metal", color = { 1.6, 1.1, 0.7 }, intensity = 3.0, radius = metres(30), duration = 0.3 },
     },
     -- Shrapnel: its shards hit as hull pieces do, at most `maxDamage`, and are gone (in sparks).
     shrapnel = { maxDamage = 2 },

@@ -43,7 +43,7 @@ function Loader.defineType()
                 setManaged   = libphx.BoxTest_SetManaged,
                 getManaged   = function(self)
                     local _instance = libphx.BoxTest_GetManaged(self)
-                    return Core.ManagedObject(_instance, libphx.ManagedData_Free)
+                    return (Core.ManagedObject(_instance, libphx.ManagedData_Free))
                 end,
                 setCopyable  = libphx.BoxTest_SetCopyable,
                 getCopyable  = libphx.BoxTest_GetCopyable,

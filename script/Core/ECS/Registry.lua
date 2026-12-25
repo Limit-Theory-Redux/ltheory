@@ -67,7 +67,7 @@ end
 ---@param component T
 ---@return T|nil
 function Entity:add(component)
-    return Registry.Instance:add(self, component)
+    return (Registry.Instance:add(self, component))
 end
 
 ---@generic T
@@ -77,14 +77,14 @@ function Entity:get(componentType)
     if not self:isValid() then
         return nil
     end
-    return Registry.Instance:get(self, componentType)
+    return (Registry.Instance:get(self, componentType))
 end
 
 ---@generic T
 ---@param componentType T
 ---@return T|nil
 function Entity:remove(componentType)
-    return Registry.Instance:remove(self, componentType)
+    return (Registry.Instance:remove(self, componentType))
 end
 
 -- This function constructs a new entity with the specified name and list of components.
@@ -115,7 +115,7 @@ function Entity.CreateKind(kind, ...)
 end
 
 function Entity:isValid()
-    return Registry.Instance:hasEntity(self)
+    return (Registry.Instance:hasEntity(self))
 end
 
 function Registry:clear()
@@ -139,7 +139,7 @@ function Registry:createEntity()
     local id = tonumber(Guid.Create())
     assert(id < MAX_EXACT_ID, "entity id is too large to be exact as a Lua number")
     self.entities[id] = {}
-    return self:handleOf(id)
+    return (self:handleOf(id))
 end
 
 ---The live entity's one handle (made at its first lookup).
@@ -162,7 +162,7 @@ function Registry:getEntityById(id)
     if self.entities[id] == nil then
         return nil
     end
-    return self:handleOf(id)
+    return (self:handleOf(id))
 end
 
 ---The entity, while it exists: from a handle to it or its id (`getEntityById`); nil for nil or an
@@ -172,7 +172,7 @@ end
 function Registry:alive(entityOrId)
     if entityOrId == nil then return nil end
     if rawtype(entityOrId) == "table" then return self.entities[entityOrId.id] ~= nil and entityOrId or nil end
-    return self:getEntityById(entityOrId)
+    return (self:getEntityById(entityOrId))
 end
 
 ---@param entity Entity
@@ -475,74 +475,80 @@ function Registry:iterComponents(entity)
     return Iterator(components)
 end
 
+-- What a `for` loop over entities is given calls once a turn, with its state: plain functions with a table, not closures.
+-- LuaJIT can't compile the making of a closure, and such loops are begun all over the frame.
+local function nothing() end
+
+local function nextOfType(state)
+    local id, comp = next(state.sparse, state.id)
+    state.id = id
+    if id ~= nil then return state.registry:handleOf(id), comp end
+end
+
+local function nextOfTypes(state)
+    local sparse, others, found, n = state.sparse, state.others, state.found, state.n
+    while true do
+        local id, comp = next(sparse, state.id)
+        state.id = id
+        if id == nil then return nil end
+        local hasAll = true
+        for i = 1, n do
+            local c = others[i][id]
+            if c == nil then
+                hasAll = false
+                break
+            end
+            found[i] = c
+        end
+        if hasAll then
+            if n == 1 then return state.registry:handleOf(id), comp, found[1] end
+            if n == 2 then return state.registry:handleOf(id), comp, found[1], found[2] end
+            return state.registry:handleOf(id), comp, table.unpack(found, 1, n)
+        end
+    end
+end
+
 ---@generic T1, T2, T3, T4, T5
 ---@param ... T1, T2, T3, T4, T5
 ---@return fun(): Entity, T1, T2, T3, T4, T5
 function Registry:iterEntities(...)
     local count = select("#", ...)
     local primary = count > 0 and self.components[(...)]
-    if not primary then return function() end end
+    if not primary then return nothing end
     local sparse = primary.sparse
-    local id = nil
-    if count == 1 then
-        -- One type: its entities, in its storage's order (no table, no coroutine).
-        return function()
-            local comp
-            id, comp = next(sparse, id)
-            if id ~= nil then return self:handleOf(id), comp end
-        end
-    end
+    -- One type: its entities, in its storage's order (no coroutine).
+    if count == 1 then return nextOfType, { registry = self, sparse = sparse, id = nil } end
     -- More: the entities of the first type that have all the others too.
     local others = {}
     for i = 2, count do
         local store = self.components[(select(i, ...))]
-        if not store then return function() end end
+        if not store then return nothing end
         others[i - 1] = store.sparse
     end
-    local n, found = count - 1, {}
-    return function()
-        while true do
-            local comp
-            id, comp = next(sparse, id)
-            if id == nil then return nil end
-            local hasAll = true
-            for i = 1, n do
-                local c = others[i][id]
-                if c == nil then
-                    hasAll = false
-                    break
-                end
-                found[i] = c
-            end
-            if hasAll then
-                if n == 1 then return self:handleOf(id), comp, found[1] end
-                if n == 2 then return self:handleOf(id), comp, found[1], found[2] end
-                return self:handleOf(id), comp, table.unpack(found, 1, n)
-            end
-        end
+    return nextOfTypes, { registry = self, sparse = sparse, id = nil, others = others, n = count - 1, found = {} }
+end
+
+-- The next entity of a `view`.
+local function nextInView(state)
+    local i = state.i + 1
+    state.i = i
+    if i <= state.n then
+        local comp = state.dense[i]
+        return state.registry:handleOf(comp:getEntityId()), comp
     end
 end
 
+---The entities with a component, for a `for` loop: `for entity, component in Registry:view(Type) do`.
 ---@generic T
 ---@param componentType T
----@return fun(): Entity, T
+---@return fun(state: table|nil): Entity, T
+---@return table|nil state what the iterator is called with
 function Registry:view(componentType)
     local storage = self.components[componentType]
-    if not storage or not storage.dense then
-        return function() end
-    end
+    if not storage or not storage.dense then return nothing end
 
     local dense = storage.dense
-    local i = 0
-    local n = rawlen(dense)
-
-    return function()
-        i = i + 1
-        if i <= n then
-            local comp = dense[i]
-            return self:handleOf(comp:getEntityId()), comp
-        end
-    end
+    return nextInView, { registry = self, dense = dense, i = 0, n = rawlen(dense) }
 end
 
 -- Alias

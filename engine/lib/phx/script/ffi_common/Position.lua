@@ -8,7 +8,7 @@ do -- Global Symbol Table
     }
 
     local mt = {
-        __call = function(t, ...) return Position_t(...) end,
+        __call = function(t, ...) return (Position_t(...)) end,
     }
 
     if onDef_Position then onDef_Position(Position, mt) end
@@ -19,7 +19,7 @@ do -- Metatype for class instances
     local t  = ffi.typeof('Position')
     local mt = {
         __index = {
-            clone = function(x) return Position_t(x) end,
+            clone = function(x) return (Position_t(x)) end,
         },
     }
 

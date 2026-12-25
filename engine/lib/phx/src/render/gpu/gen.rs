@@ -209,6 +209,8 @@ pub struct TexGenJob {
     /// Rows the next slice draws.
     slice: i32,
     size: i32,
+    /// What `step` has waited for: rows and the GPU's seconds for them.
+    timed: (i32, f64),
 }
 
 impl TexGenJob {
@@ -226,6 +228,56 @@ impl TexGenJob {
             row: 1,
             slice: 1,
             size,
+            timed: (0, 0.0),
+        }
+    }
+
+    /// Opens a pass on the running face, keeping the rows drawn so far. The caller ends it.
+    fn begin_face(&mut self, r: &mut Renderer) {
+        let pipeline = *self
+            .pipeline
+            .get_or_insert_with(|| r.gen_pipeline(&self.desc));
+        let face = K_FACES[self.face];
+        // A face's first rows clear it; a later step's keep what earlier ones drew.
+        let load = if self.row == 1 {
+            LoadOp::Clear
+        } else {
+            LoadOp::Load
+        };
+        let pass_desc = RenderPassDesc::with_color(
+            &self.desc.label,
+            self.cube.face_view(face.face),
+            load,
+            [0.0, 0.0, 0.0, 1.0],
+        );
+        r.gen_begin(&self.desc, &pass_desc, pipeline);
+        write_vec4(&mut self.block, 0, vec4(face.look, 0.0));
+        write_vec4(&mut self.block, 1, vec4(face.up, 0.0));
+        write_vec4(&mut self.block, 2, [self.size as f32, 0.0, 0.0, 0.0]);
+        r.gen_block(&self.block);
+    }
+
+    /// Draws up to `rows` more rows of the running face into its open pass.
+    fn draw_slice(&mut self, r: &mut Renderer, rows: i32) -> i32 {
+        let rows = rows.min(self.size - self.row + 1);
+        ClipRect::push(
+            r,
+            0.0f32,
+            (self.row - 1) as f32,
+            self.size as f32,
+            rows as f32,
+        );
+        r.pass_draw(PassCmd::DrawFullscreen);
+        ClipRect::pop(r);
+        self.row += rows;
+        rows
+    }
+
+    /// Goes on to the next face once the running one is full.
+    fn next_face(&mut self) {
+        if self.row > self.size {
+            self.face += 1;
+            self.row = 1;
         }
     }
 }
@@ -238,60 +290,50 @@ impl TexGenJob {
         if self.face >= K_FACES.len() {
             return true;
         }
-        let pipeline = *self
-            .pipeline
-            .get_or_insert_with(|| r.gen_pipeline(&self.desc));
         let target = seconds.clamp(0.001, SLICE_SECONDS);
-        let size_f = self.size as f32;
         // The GPU finishes what came before (a frame drawn meanwhile) first: the step's time and its
         // slices' are the generation's own, or the frame's cost shrinks every slice to a row.
         r.wait_for_gpu();
         let started = TimeStamp::now();
         while self.face < K_FACES.len() {
-            let face = K_FACES[self.face];
-            // A face's first rows clear it; a later step's keep what earlier ones drew.
-            let load = if self.row == 1 {
-                LoadOp::Clear
-            } else {
-                LoadOp::Load
-            };
-            let pass_desc = RenderPassDesc::with_color(
-                &self.desc.label,
-                self.cube.face_view(face.face),
-                load,
-                [0.0, 0.0, 0.0, 1.0],
-            );
-            r.gen_begin(&self.desc, &pass_desc, pipeline);
-            write_vec4(&mut self.block, 0, vec4(face.look, 0.0));
-            write_vec4(&mut self.block, 1, vec4(face.up, 0.0));
-            write_vec4(&mut self.block, 2, [size_f, 0.0, 0.0, 0.0]);
-            r.gen_block(&self.block);
-
+            self.begin_face(r);
             let mut spent = started.get_elapsed() >= seconds;
             while self.row <= self.size && !spent {
                 let time = TimeStamp::now();
-                let rows = self.slice.min(self.size - self.row + 1);
-                ClipRect::push(r, 0.0f32, (self.row - 1) as f32, size_f, rows as f32);
-                r.pass_draw(PassCmd::DrawFullscreen);
-                ClipRect::pop(r);
+                let rows = self.draw_slice(r, self.slice);
                 // Recording takes microseconds; the slice's cost is the GPU's.
                 r.wait_for_gpu();
-                self.row += rows;
                 let elapsed = time.get_elapsed().max(1e-6);
+                self.timed.0 += rows;
+                self.timed.1 += elapsed;
                 self.slice = ((target * rows as f64 / elapsed + 0.5).floor() as i32).max(1);
                 spent = started.get_elapsed() >= seconds;
             }
             r.end_pass_intern();
-
-            if self.row > self.size {
-                self.face += 1;
-                self.row = 1;
-            }
+            self.next_face();
             if spent {
                 break;
             }
         }
         self.face >= K_FACES.len()
+    }
+
+    /// Generates the next `rows` rows with the frame's other work, without waiting for the GPU as
+    /// `step` does: the caller knows what a row costs. True once every face is done.
+    pub fn draw_rows(&mut self, r: &mut Renderer, rows: i32) -> bool {
+        let mut left = rows.max(1);
+        while left > 0 && self.face < K_FACES.len() {
+            self.begin_face(r);
+            left -= self.draw_slice(r, left);
+            r.end_pass_intern();
+            self.next_face();
+        }
+        self.face >= K_FACES.len()
+    }
+
+    /// The GPU's seconds a row took in the steps so far (0 before the first).
+    pub fn row_seconds(&self) -> f64 {
+        self.timed.1 / self.timed.0.max(1) as f64
     }
 
     /// How much is done, 0..1.

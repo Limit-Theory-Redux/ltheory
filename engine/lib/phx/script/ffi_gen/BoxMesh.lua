@@ -28,7 +28,7 @@ function Loader.defineType()
         BoxMesh = {
             Create  = function()
                 local _instance = libphx.BoxMesh_Create()
-                return Core.ManagedObject(_instance, libphx.BoxMesh_Free)
+                return (Core.ManagedObject(_instance, libphx.BoxMesh_Free))
             end,
         }
 
@@ -43,7 +43,7 @@ function Loader.defineType()
                 add     = libphx.BoxMesh_Add,
                 getMesh = function(self, res)
                     local _instance = libphx.BoxMesh_GetMesh(self, res)
-                    return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                    return (Core.ManagedObject(_instance, libphx.Mesh_Free))
                 end,
             },
         }

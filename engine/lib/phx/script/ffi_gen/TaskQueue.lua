@@ -57,11 +57,11 @@ function Loader.defineType()
                 end,
                 nextTaskResult  = function(self, workerId)
                     local _instance = libphx.TaskQueue_NextTaskResult(self, workerId)
-                    return Core.ManagedObject(_instance, libphx.TaskResult_Free)
+                    return (Core.ManagedObject(_instance, libphx.TaskResult_Free))
                 end,
                 waitTaskResult  = function(self, workerId, timeoutMs)
                     local _instance = libphx.TaskQueue_WaitTaskResult(self, workerId, timeoutMs)
-                    return Core.ManagedObject(_instance, libphx.TaskResult_Free)
+                    return (Core.ManagedObject(_instance, libphx.TaskResult_Free))
                 end,
                 sendEcho        = libphx.TaskQueue_SendEcho,
                 getEcho         = libphx.TaskQueue_GetEcho,

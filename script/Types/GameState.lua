@@ -105,6 +105,7 @@ GameState.ui = {
     tutorials                        = Config.ui.general.tutorials,
     devTools                         = Config.ui.general.devTools,
     perfPanel                        = Config.ui.general.perfPanel,
+    lowFpsSlowdown                   = Config.ui.general.lowFpsSlowdown,
 
     -- Trackers
     showTrackers                     = Config.ui.general.showTrackers,
