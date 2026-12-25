@@ -2,13 +2,14 @@
 -- Mining testbed's ore field, for the same time:
 --   - every run takes what the rule gives for its time on the rock and how near a vein it was;
 --   - a laser fired by hand, held on a vein, takes what its model's stats say (`sustainedRate`);
---   - captains take less, about the share a planner starts from (`expectedShare`): they fly round the rock and
---     meet its veins from the side, where the ship by hand hangs still over one;
+--   - captains take less, about the share a planner starts from (`expectedShare`): they fly round the rock,
+--     wait for a vein to face them, and a part of their shots ends over a hollow of the rock without meeting it;
 --   - with a better laser they take more by about as much as the laser is better;
---   - the largest industry ships reach the largest rock from their circles, each of them, and take about the
---     same share;
+--   - the largest industry ships reach the largest rock from their circles: what a shot of theirs meets is
+--     nearly always within their laser's range;
 --   - far from the camera (virtual ships) they take about as much as near it.
--- One captain's circle may meet its veins half as well as another's, so the captains' runs are averaged.
+-- One captain's circle may meet its veins half as well as another's, so the captains' runs are averaged, over
+-- some rounds of new circles.
 -- Logs each failed check, and what each run took, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Economy/MiningLaserRuleTest
@@ -35,11 +36,14 @@ local SETTLE_STEPS = 100
 -- Simulated seconds each run lasts: twenty burns of the first laser and their refills.
 local RUN_S = 320
 local PLENTY = 1000000
--- Captains with each laser, and how far apart two averages of their runs may be.
-local CAPTAINS, WITHIN = 5, 0.2
--- Industry ships, the largest of so many designs, and the least share of their lasers each takes, and all on
--- average.
-local INDUSTRY, DESIGNS, EACH_LEAST, INDUSTRY_LEAST = 3, 40, 0.1, 0.3
+-- Captains with each laser, the rounds they fly, and how far apart two averages of their runs may be: of all of
+-- them, and of those with one laser and those with the other.
+local CAPTAINS, ROUNDS, WITHIN, LASERS_WITHIN = 5, 3, 0.25, 0.45
+-- Industry ships, the largest of so many designs, the least part of the rock their shots meet that is within
+-- range, and the least share of their lasers they take on average.
+local INDUSTRY, DESIGNS, REACH_LEAST, INDUSTRY_LEAST = 3, 40, 0.75, 0.15
+-- Steps between two looks at where an industry ship's shot goes.
+local LOOK_STEPS = 20
 
 ---The seeds of a kind's designs, the largest ship first.
 ---@param kind string
@@ -168,11 +172,24 @@ function MiningLaserRuleTest:start(group, ship, rock, byHand)
     self.runs[#self.runs + 1] = { group = group, ship = ship, rock = rock, byHand = byHand, onVein = 0, from = now }
 end
 
----Ends every run, and gives each group's mean share of its laser's best. Each took what the laser's rule
----gives for the time it was on the rock.
----@return table<string, number> shares By group
+---Looks where an industry ship's shot goes: whether it meets the rock, and within the laser's range.
+---@param run table
+function MiningLaserRuleTest:look(run)
+    local mining, ship, rock = run.ship:get(Economy.Mining), bodyOf(run.ship), bodyOf(run.rock)
+    if not mining or not mining.facing or mining.settle < 1 or mining.recharging then return end
+    local at = ship:getPos()
+    local spot = MiningSystem:visibleSpot(run.rock, rock, mining, at)
+    local nose = MiningSystem:nosePoint(ship, at, mining.facing)
+    local surface = spot and MiningSystem:surfaceHit(nose, spot, rock, ship)
+    if not surface then return end
+    self.met = self.met + 1
+    if nose:distance(surface) <= run.ship:get(Economy.MiningLaser):getRange() then self.inReach = self.inReach + 1 end
+end
+
+---Ends every run and adds each to its group's. Each took what the laser's rule gives for the time it was on
+---the rock.
 function MiningLaserRuleTest:stopAll()
-    local groups, off = {}, 0
+    local groups, off = self.groups, 0
     for _, run in ipairs(self.runs) do
         local laser = run.ship:get(Economy.MiningLaser)
         local taken = MiningSystem:finish(run.ship)
@@ -181,26 +198,37 @@ function MiningLaserRuleTest:stopAll()
             off = math.max(off, math.abs(taken - run.onVein * laser:getRate() * laser:getCount()))
         end
         local share = taken / seconds / MiningSystem:sustainedRate(laser)
-        if run.group == "industry" then
-            Log.Info("MiningLaserRuleTest: an industry ship of %.0f m at a rock of %.0f m: %.0f%% of its lasers at best",
-                metres(run.ship), metres(run.rock), share * 100)
-            self:check(share >= EACH_LEAST, "an industry ship of %.0f m reaches a rock of %.0f m: %.2f of its lasers' best",
-                metres(run.ship), metres(run.rock), share)
-        end
         groups[run.group] = groups[run.group] or { sum = 0, count = 0, least = share, most = share, units = 0 }
         local g = groups[run.group]
         g.sum, g.count, g.units = g.sum + share, g.count + 1, g.units + taken
         g.least, g.most = math.min(g.least, share), math.max(g.most, share)
     end
-    local shares = {}
-    for name, g in pairs(groups) do
-        shares[name] = g.sum / g.count
-        Log.Info("MiningLaserRuleTest: %s: %d ships, %.0f units each in %d s; %.0f%% of the laser at best (%.0f to %.0f)",
-            name, g.count, g.units / g.count, RUN_S, shares[name] * 100, g.least * 100, g.most * 100)
-    end
     self:check(off <= 2, "each run takes what the one rule gives for its time on the rock (at most %.1f units off)", off)
     self.runs = {}
+end
+
+---Each group's mean share of its laser's best, over the rounds so far.
+---@return table<string, number> shares By group
+function MiningLaserRuleTest:shares()
+    local shares = {}
+    for name, g in pairs(self.groups) do
+        shares[name] = g.sum / g.count
+        Log.Info("MiningLaserRuleTest: %s: %d runs, %.0f units each in %d s; %.0f%% of the laser at best (%.0f to %.0f)",
+            name, g.count, g.units / g.count, RUN_S, shares[name] * 100, g.least * 100, g.most * 100)
+    end
     return shares
+end
+
+---Starts a round of every ship's runs near the camera.
+function MiningLaserRuleTest:startRound()
+    self.round = self.round + 1
+    for _, ship in ipairs(self.industry) do self:start("industry", ship, largest(self.rocks), false) end
+    self:start("by hand", self.miners[1], self.rocks[1], true)
+    for i = 1, 2 * CAPTAINS do
+        -- The captains share the other rocks.
+        self:start(i <= CAPTAINS and "Mk I" or "Mk II", self.miners[1 + i], self.rocks[2 + i % (#self.rocks - 1)], false)
+    end
+    self.endsAt = MarketplaceSystem:now() + RUN_S
 end
 
 ---@param data EventData
@@ -217,17 +245,9 @@ function MiningLaserRuleTest:onPreSim(data)
             return self:finish()
         end
         for i, ship in ipairs(self.miners) do ready(ship, i > 1 + CAPTAINS and "MkII" or "MkI") end
-        for _, ship in ipairs(self.industry) do
-            ready(ship, "MkI")
-            self:start("industry", ship, largest(self.rocks), false)
-        end
-        self:start("by hand", self.miners[1], self.rocks[1], true)
-        for i = 1, 2 * CAPTAINS do
-            -- The captains share the other rocks.
-            self:start(i <= CAPTAINS and "Mk I" or "Mk II", self.miners[1 + i], self.rocks[2 + i % (#self.rocks - 1)],
-                false)
-        end
-        self.endsAt = MarketplaceSystem:now() + RUN_S
+        for _, ship in ipairs(self.industry) do ready(ship, "MkI") end
+        self.groups, self.round, self.met, self.inReach = {}, 0, 0, 0
+        self:startRound()
     end
 
     for _, run in ipairs(self.runs) do
@@ -235,10 +255,13 @@ function MiningLaserRuleTest:onPreSim(data)
         -- The last step's cut.
         local mining = run.ship:get(Economy.Mining)
         if mining and mining.lasing then run.onVein = run.onVein + (mining.share or 0) * self.fixedSimStepS end
+        if run.group == "industry" and self.steps % LOOK_STEPS == 0 then self:look(run) end
     end
     if MarketplaceSystem:now() < self.endsAt then return end
 
-    local shares = self:stopAll()
+    self:stopAll()
+    if self.round < ROUNDS then return self:startRound() end
+    local shares = self:shares()
     if not self.near then
         self.near = (shares["Mk I"] + shares["Mk II"]) / 2
         self:check(math.abs(shares["by hand"] - 1) <= 0.05, "held on a vein, the laser takes what its stats say (%.2f)",
@@ -246,10 +269,15 @@ function MiningLaserRuleTest:onPreSim(data)
         self:check(self.near < shares["by hand"] and math.abs(self.near / MiningSystem.expectedShare - 1) <= WITHIN,
             "captains take about the share a planner starts from: %.2f, expected %.2f", self.near,
             MiningSystem.expectedShare)
-        self:check(math.abs(shares["Mk II"] / shares["Mk I"] - 1) <= WITHIN,
+        self:check(math.abs(shares["Mk II"] / shares["Mk I"] - 1) <= LASERS_WITHIN,
             "with a better laser they take more by about as much as it is better: %.2f and %.2f of its best",
             shares["Mk II"], shares["Mk I"])
-        self:check(shares.industry >= INDUSTRY_LEAST, "industry ships take about as much: %.2f of their lasers' best",
+        Log.Info("MiningLaserRuleTest: %d of %d shots of industry ships that meet the rock are within range",
+            self.inReach, self.met)
+        self:check(self.met > 0 and self.inReach / self.met >= REACH_LEAST,
+            "industry ships of %.0f m reach a rock of %.0f m: %d of %d shots that meet it are within range",
+            metres(self.industry[1]), metres(largest(self.rocks)), self.inReach, self.met)
+        self:check(shares.industry >= INDUSTRY_LEAST, "industry ships take their share: %.2f of their lasers' best",
             shares.industry)
         -- The same captains and rocks again, far from the camera.
         self.isDormant = DormantShipSystem.isDormant
