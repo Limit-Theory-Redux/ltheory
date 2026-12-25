@@ -8,8 +8,8 @@ local SaveGame = require("Core.Save.SaveGame")
 -- Rules: doc/script/savegame.md
 
 local MODEL_FIELDS = {
-    "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "nextFactionId",
-    "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
+    "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "legends",
+    "nextFactionId", "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
 }
 
 SaveGame.section {
@@ -57,6 +57,8 @@ SaveGame.section {
         model.cache = {}
         -- A model saved before colonies gets them as settling would have given them.
         model:ensureColonies()
+        -- And one saved before legends the ones its history left.
+        History.Legends.ensure(model)
 
         local taken = nil
         local t = data.taken

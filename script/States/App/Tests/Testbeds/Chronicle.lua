@@ -53,9 +53,9 @@ function ChronicleTest:runGalaxy(count)
             #graph.systems, graph.stats.totalS)
     end
     -- Exported galaxies keep a frame of their own every few years; the time is the history's either
-    -- way (the snapshots are only a few array copies). The annals are timed apart, below.
+    -- way (the snapshots are only a few array copies). The annals and legends are timed apart, below.
     local export = EXPORT and count == EXPORT_SIZE
-    local model, frames = History.runOnGalaxy(graph, SEED, YEARS, { systems = count, annals = false,
+    local model, frames = History.runOnGalaxy(graph, SEED, YEARS, { systems = count, annals = false, legends = false,
         record = export and EXPORT_EVERY or nil, snapshot = export and function(m) return self:snapshot(m) end or nil,
         model = { profile = true, settleDifficulty = DIFFICULTY } })
     local seconds = clock:getElapsed()
@@ -265,6 +265,12 @@ function ChronicleTest:runGalaxy(count)
         if na ~= nb then return na > nb end
         return a.id < b.id
     end)
+    -- The legends, timed apart too.
+    local legendsClock = TimeStamp.Now()
+    local legends = History.Legends.compile(model, annals)
+    local legendsSeconds, named = legendsClock:getElapsed(), 0
+    for _, l in ipairs(legends) do if l.notable then named = named + 1 end end
+    Log.Info("Chronicle:   legends in %.3f s: %d, %d of them named", legendsSeconds, #legends, named)
     self.lastAnnals, self.lastTop = annals, alive[1]
     if frames then self:export(model, annals, frames, seconds) end
     for i = 1, math.min(3, #alive) do

@@ -308,10 +308,37 @@ system, `SignalSystem` places them as signals to find, all but resettled ruins
 - **haven:** a pirate haven's den, left when the haven fell; its faction is the one that broke it (or
   the pirate realm that held it). Found as a "Pirate den" signal.
 
-A remnant grows while its cause goes on: one war's raids on one system make one wreck field.
+A remnant grows while its cause goes on: one war's raids on one system make one wreck field. A
+battlefield also keeps each side's losses (`lostA`, its `faction`'s, and `lostB`, its `other`'s).
 
 What comes next, the model as the factions' strategic layer in the live game and what the history
 leaves to discover, is designed in [`ai/history.md`](../../ai/history.md).
+
+### Legends
+
+What of a history is remembered by name is its legends (`CivModel.legends`, `Shared/History/Legends`).
+They are made once, after the history has run and its annals are scored, from its events and remnants.
+The pass changes neither and never draws from the model's own streams, so a seed's history is the same
+with and without it. It is one walk over the events, figures and remnants.
+
+- **Battles:** each battlefield that cost at least `minShips` is a legend, with its war, its sides (the
+  losers first), what each lost, the winning and the losing admiral where the history knows them, and what
+  came of it: the capital taken, a conquest, a seizure, a raid, or nothing (`Legends.Outcome`).
+- **Notable** battles are named: those whose outcome the annals tell of, and a war's costliest, at most
+  `maxPerWar` of one war (`trailShare` lets battles nearly as costly in).
+- **The trail:** a war's notable battles point on to each other (`next`) in the order they were fought. The
+  last points to what the war left to find, a legend of its own: the **old capital** where one was taken,
+  else the **lost fleet** of the side that lost most in one battle (`fleetShips` or more), else a **cache**
+  of the losers', a jump from where the war was lost.
+- **Names** are templates by a legend's kind, a battle's outcome and the losing side's voice, drawn with
+  an RNG of the legend's own (`Legends.rngOf`: the history's seed and the legend's id).
+
+The settings and names are a ruleset, `Config/Gen/Rulesets/History/StandardLegends.lua`. Legends are kept
+in id order and only ever added to; the save keeps them, and a save from before them gets them as it loads.
+`Legends.at` finds a system's, `Legends.ofRemnant` a battlefield's.
+
+`History/LegendsTest` checks the rules on hand-made wars and over a whole history; `Testbeds/Chronicle`
+times the pass.
 
 ### Order and piracy
 
