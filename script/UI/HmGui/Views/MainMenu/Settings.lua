@@ -294,6 +294,13 @@ local interfaceTab = flatten {
         get = function() return GameState.input.aimAssistCone end,
         set = function(v) GameState.input.aimAssistCone = v end
     },
+    dropdownRow(886, 786, 260, "Throttle", {
+        toolTip = "Hold speed: W and S set a speed, which the ship keeps with no key held.\n"
+            .. "Hold to thrust: the ship thrusts while W or S is held, and slows once let go.",
+        selections = { "Hold speed", "Hold to thrust" },
+        getIndex = function() return GameState.input.holdSpeed ~= false and 1 or 2 end,
+        setIndex = function(i) GameState.input.holdSpeed = i == 1 end
+    }),
     checkRow(378, 680, "Performance Panel",
         "Frame times, the GPU's heaviest passes, memory and hitches, in the bottom-right corner.\n"
             .. "Starting the game with --perf-panel shows it for that run.",

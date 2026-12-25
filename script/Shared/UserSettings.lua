@@ -127,6 +127,7 @@ local defaults = {
     input = {
         invertPitch         = false,
         mouseSensitivity    = 0.5,
+        holdSpeed           = Config.game.playerFlight.holdSpeed,
         steeringSensitivity = Config.game.playerFlight.steeringSensitivity,
         steeringCurve       = Config.game.playerFlight.steeringCurve,
         rollSensitivity     = Config.game.playerFlight.rollSensitivity,
@@ -307,7 +308,7 @@ end
 -- The values each Settings tab resets, as { GameState category, key }.
 local groups = {
     interface = {
-        { "input", "invertPitch" }, { "input", "mouseSensitivity" },
+        { "input", "invertPitch" }, { "input", "mouseSensitivity" }, { "input", "holdSpeed" },
         { "input", "steeringSensitivity" }, { "input", "steeringCurve" }, { "input", "rollSensitivity" },
         { "input", "aimAssist" }, { "input", "aimAssistCone" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },

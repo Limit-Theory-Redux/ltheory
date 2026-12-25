@@ -2,7 +2,9 @@ These are the controls for Limit Theory Redux.
 (Gamepad controls will be documented in an update.)
 
 *** MOVEMENT CONTROLS ***
-W, S          -- moves your ship forward and backward
+W, S          -- raise and lower the speed your ship holds (backwards below zero); with the Throttle
+                 setting on Hold to thrust, moves your ship forward and backward while held
+Z             -- stop: sets the held speed to zero
 A, D          -- moves your ship left and right
 Ctrl          -- moves your ship down
 Space         -- moves your ship up
@@ -20,7 +22,6 @@ N             -- target the nearest ship that is targeting the player's ship
 T             -- enable target lock on when the reticle is over a targetable object in Flight Mode view
 \             -- toggle the HUD off and back on again (the key left of Enter, or above it)
 X             -- HUD modes: hold for the quick switcher (move toward a mode and let go, or press its number; Auto gives the mode back to the HUD rules), tap for the mode before
-Z             -- toggle sensors display on/off
 Numpad1, 2, 3 -- change range of tactical radar among Close, Normal, and Distant
 
 *** OTHER CONTROLS ***

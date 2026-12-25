@@ -46,7 +46,7 @@ key and the station's name.
   back. A small dot marks where the ship's nose points.
 - **The free cursor** (right click, the gamepad's Select): the cursor lets go of the steering where
   the aim marker was (`PlayerController:freeCursor`), to point at things and use the HUD
-  (`FlightPointer`). The ship holds its heading; thrust, strafe, the travel drive and the autopilot
+  (`FlightPointer`). The ship holds its heading; thrust (or the [set speed](flight.md#set-speed)), strafe, the travel drive and the autopilot
   keep working, and the trigger rests. The marker gives way to the nose's dot, the HUD draws a
   small pointer, and a faint frame runs round the screen's edge. The object under the pointer gets
   thin brackets, its name as far as the player knows it, and its distance. A right click opens its

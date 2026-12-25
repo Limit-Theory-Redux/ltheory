@@ -11,9 +11,17 @@ local ShipActions = {
 
     ---@type ActionBinding
     ThrustZ = ActionBinding({
-        label = "Thrust forward / back", group = "Flight",
+        label = "Speed up / down (Hold to thrust: thrust)", group = "Flight",
         keyboard = { Control.Pair(Button.KeyboardW, Button.KeyboardS) },
         gamepad = { Control.GamepadAxis(Button.GamepadLeftStickY) },
+    }),
+
+    -- Sets the held speed to zero (Throttle setting: Hold speed).
+    ---@type ActionBinding
+    FullStop = ActionBinding({
+        label = "Stop (set speed to 0)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardZ) },
+        gamepad = { Control.Single(Button.GamepadDPadLeft) },
     }),
 
     ---@type ActionBinding
