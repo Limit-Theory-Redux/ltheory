@@ -15,6 +15,9 @@ local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local StationMenu = require('UI.HmGui.Views.Gameplay.Docked.StationMenu')
 local TextField = require('UI.HmGui.Views.Gameplay.Docked.TextField')
 
+-- The frames the scene is still drawn once the docked screens cover it.
+local COVERED_AFTER = 2
+
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
 
@@ -67,9 +70,24 @@ return function(LimitTheoryRedux)
 
     --- Moves the station view on by a frame, before the scene renders. The mouse is the camera's while the
     --- station's menu shows, but not on it.
-    function LimitTheoryRedux:updateStationView()
+    ---@param covered boolean the camera stands still (`isSceneCovered`)
+    function LimitTheoryRedux:updateStationView(covered)
         local steers = self.dockedView == true and not self.pauseMenuOpen and not DockedScreen.isOpen()
-        StationViewSystem:update(self.player, self.realDt or 0, steers, steers and not StationMenu.isOver())
+        StationViewSystem:update(self.player, covered and 0 or self.realDt or 0, steers,
+            steers and not StationMenu.isOver())
+    end
+
+    --- Whether the docked screens cover the scene, called once a frame: the picture behind them stands still
+    --- then, for drawing it would cost them as much as flight does. It is drawn until the station view's camera
+    --- has settled, and for the first frames the screens show.
+    ---@param filming boolean
+    ---@return boolean
+    function LimitTheoryRedux:isSceneCovered(filming)
+        local moving = StationViewSystem:isActive() and not StationViewSystem:isSettled()
+        local covered = self.dockedView == true and self.mapMode == 0 and not self.pauseMenuOpen and not self.hudHidden
+            and not filming and not moving and DockedScreen.isOpen()
+        self.coveredFrames = covered and (self.coveredFrames or 0) + 1 or 0
+        return self.coveredFrames > COVERED_AFTER
     end
 
     --- Whether the picture is the station's, with no screen over it: what isn't about it waits.

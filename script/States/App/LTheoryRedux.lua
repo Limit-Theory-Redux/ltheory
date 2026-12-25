@@ -1507,7 +1507,8 @@ function LimitTheoryRedux:onRender(data)
     CinematicDirector:update(self.realDt or 0)
     -- Photo mode and the cinematic camera film without the HUD
     local filming = PhotoModeSystem:isActive() or CinematicDirector:isActive()
-    if self.mapMode ~= 2 and not filming then self:updateStationView() end
+    local covered = self:isSceneCovered(filming)
+    if self.mapMode ~= 2 and not filming then self:updateStationView(covered) end
     CelestialLightingSystem:update(self.starEntity)
     local overlay = self:updateAutopilotOverlay()
 
@@ -1539,7 +1540,7 @@ function LimitTheoryRedux:onRender(data)
     else
         self.lastMapRender = nil
         local t = Engine:getTime()
-        RenderCoreSystem:render(data)
+        if not covered or not RenderCoreSystem:renderStill() then RenderCoreSystem:render(data) end
         SubscriberProfile:mark("render: scene", t)
 
         t = Engine:getTime()

@@ -523,8 +523,11 @@ parts["1"] = function(self)
     elseif self.step == "screen" and self.stepFrames == 20 then
         self:check(DockedScreen.isOpen() and StationViewSystem:isActive(), "the Shipyard screen opens over the view")
         self:check(not StationMenu.isShown() and not self:isStationShown(), "the menu is away under it")
+        self:check(self.coveredFrames > 10, "the scene stands still behind it")
+        self.heldAzimuth = orbit.shownAzimuth
         self:shoot("shipyard-7-screen")
     elseif self.step == "screen" and self.stepFrames == 25 then
+        self:check(orbit.shownAzimuth == self.heldAzimuth, "and so does the camera")
         self:check(self:closeDockedScreens(), "Escape closes the screens")
         self:check(not DockedScreen.isOpen() and not self.pauseMenuOpen, "back to the view")
         self:check(not self:closeDockedScreens(), "a second Escape is the pause menu's")
