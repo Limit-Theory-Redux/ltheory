@@ -61,7 +61,7 @@ end
 
 local function getBodyVelocity(body)
     if body and body.getVelocity then
-        return copyVector(body:getVelocity())
+        return (copyVector(body:getVelocity()))
     end
     return Vec3f(0, 0, 0)
 end
@@ -126,7 +126,7 @@ local function getTrackingConfig(weapon, turret, component)
 end
 
 local resolveWeapon = function(turret)
-    return WeaponSystem:resolveWeapon(turret)
+    return (WeaponSystem:resolveWeapon(turret))
 end
 
 local function clearComponent(component, targetKey)
@@ -350,7 +350,7 @@ end
 ---The distance between two points.
 local function distance(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
+    return (math.sqrt(dx * dx + dy * dy + dz * dz))
 end
 
 ---A hand-aimed mount's lead on the aim's target, and its shot's flight time: none without a track

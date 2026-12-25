@@ -36,7 +36,7 @@ function Loader.defineType()
         TextData = {
             Create            = function(text, defaultStyle, cursorColor, selectionColor, alignment, multiline)
                 local _instance = libphx.TextData_Create(text, defaultStyle, cursorColor, selectionColor, alignment, multiline)
-                return Core.ManagedObject(_instance, libphx.TextData_Free)
+                return (Core.ManagedObject(_instance, libphx.TextData_Free))
             end,
         }
 

@@ -16,7 +16,8 @@ the flag and the tour still do.
 
 ## What it shows
 
-- frames a second, the frame's time, and a graph of the last five seconds, each bar the slowest
+- frames a second, the frame's time, the world's speed (1.00x is the clock's; less, in amber, when it is
+  [slowed at very low frame rates](sim-pace.md), in slow motion or paused), and a graph of the last five seconds, each bar the slowest
   frame of its slice of time (green to 60 frames a second, amber to 30, red past that);
 - the median, 95%, 99% and worst frame of the last five seconds, or, in the tour, of the leg;
 - the main thread's, the render thread's and the GPU's time a frame, the GPU's share of the frame

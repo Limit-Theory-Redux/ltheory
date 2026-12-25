@@ -225,6 +225,8 @@ end
 
 PlanetFlight.leg = {
     name = "planets", title = "Planet", place = "planet", simS = 3 * PHASE_S, limitS = 300,
+    -- Its costs are taken in the low view, over ground that has had time to be made.
+    costsAt = 2.4 * PHASE_S,
     -- The far view's start, which moves with the planet.
     entry = function(game)
         local planet, look = choosePlanet(Fly.body(game.playerShip):getPos())

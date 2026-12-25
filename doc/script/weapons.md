@@ -88,7 +88,9 @@ deterministic identity in `ProceduralCatalog`.
   (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy
   (metal boiled off in a jet), kinetic (a flash and molten drops), shield (thin plasma;
   the bubble shows the hit), ion (glowing gas and arcs, `effect/ion_arcs.glsl`) or blast
-  (a warhead). What struck a rock throws off dust and chips the star lights. Each starts with a flash
+  (a warhead). What struck a rock throws off dust and chips the star lights. Debris that runs into a ship is far
+  slower than a shot: a rock breaks into cold chips and dust, a wreck's piece into glowing shards, that
+  splash out along the shield or the plates, with hardly a flash. A shot starts with a flash
   (`effect/impact_flash.glsl`), a point of glare over in a tenth of a second and never smaller than a
   few pixels, so a pilot sees far shots land without the hull round them being lit.
   A burst dims once it covers much of the screen, and a hit on the ship the
@@ -105,12 +107,17 @@ deterministic identity in `ProceduralCatalog`.
   faintly. The hit that breaks it lights the whole bubble, whose panels then fail one after
   another from there to its far side. Where neither a hit nor the rim gives any
   light, a pixel stops before the lattice. The nearer the eye is to a bubble, the
-  less of it lights (`ImpactGlare.bubbleDim`). `ImpactGlareTest` holds the
+  less of it lights (`ImpactGlare.bubbleDim`), and a hit's patch dims once it
+  covers much of the screen (`ImpactGlare.patchDim`). Debris a ship runs into
+  strikes the bubble too, where its way in meets the shell (`ShieldSystem:shellAt`),
+  or the hull's plates once the shield is down (`DebrisImpact`). `ImpactGlareTest` holds the
   player's ship under a hail of hits and checks that the picture stays near
   its brightness without them.
 - **Explosions**: `Shared/Helpers/VacuumBlast.lua` draws every one, from its age alone: hot gas,
-  marched (`effect/vacuum_blast.glsl`), and solid pieces as streaks
-  (`effect/blast_pieces.glsl`). Its kinds (`VacuumBlast.Kind`: ship, station, breach,
+  marched (`effect/vacuum_blast.glsl`), and solid pieces
+  (`include/flying_piece.glsl`, `effect/blast_pieces.glsl`): from near by a tumbling stone broken into flat
+  faces, a torn plate of metal or a drop of melt, with a lit and a dark side; small or fast the streak its
+  disc leaves while the eye sees one frame, worked out exactly. Its kinds (`VacuumBlast.Kind`: ship, station, breach,
   warhead and the impacts') say how hot it starts, how much of it freezes out as dust, its
   gas's colour, whether it is thrown as a jet and what flies out of it. In vacuum nothing
   rises, slows or is pushed aside, and there is no shock front: all of it flies straight

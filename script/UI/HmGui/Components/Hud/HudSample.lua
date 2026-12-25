@@ -107,7 +107,7 @@ function HudSample.feeds()
             autopilot = true, autopilotTarget = "SpaceStationEntity(7)", autopilotPlanning = false,
             autopilotEta = 125, autopilotDistance = 1.8e6 * metres, autopilotNext = nil, autopilotToGo = 0,
         },
-        view = { cameraMode = 2, cameraName = "Chase", piloting = false, names = true },
+        view = { cameraMode = 2, cameraName = "Chase", piloting = false, names = true, pointed = {} },
         sensor = sensorPicture(),
         comms = {
             { id = 1, name = "Halvorsen Mule", text = "Aurora control, requesting a berth.", age = 6,

@@ -42,19 +42,19 @@ function Loader.defineType()
         Tex2D = {
             Create        = function(r, sx, sy, format)
                 local _instance = libphx.Tex2D_Create(r, sx, sy, format)
-                return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+                return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
             end,
             CreateDesc    = function(r, sx, sy, format, mips, usage)
                 local _instance = libphx.Tex2D_CreateDesc(r, sx, sy, format, mips, usage)
-                return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+                return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
             end,
             Load          = function(r, name)
                 local _instance = libphx.Tex2D_Load(r, name)
-                return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+                return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
             end,
             ScreenCapture = function(r)
                 local _instance = libphx.Tex2D_ScreenCapture(r)
-                return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+                return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
             end,
         }
 
@@ -68,26 +68,26 @@ function Loader.defineType()
             __index = {
                 clone        = function(self)
                     local _instance = libphx.Tex2D_Clone(self)
-                    return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+                    return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
                 end,
                 save         = libphx.Tex2D_Save,
                 view         = function(self)
                     local _instance = libphx.Tex2D_View(self)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
                 mipView      = function(self, level)
                     local _instance = libphx.Tex2D_MipView(self, level)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
                 clear        = libphx.Tex2D_Clear,
                 deepClone    = function(self, r)
                     local _instance = libphx.Tex2D_DeepClone(self, r)
-                    return Core.ManagedObject(_instance, libphx.Tex2D_Free)
+                    return (Core.ManagedObject(_instance, libphx.Tex2D_Free))
                 end,
                 genMipmap    = libphx.Tex2D_GenMipmap,
                 getDataBytes = function(self, r, pf, df)
                     local _instance = libphx.Tex2D_GetDataBytes(self, r, pf, df)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 getFormat    = libphx.Tex2D_GetFormat,
                 getSize      = libphx.Tex2D_GetSize,
