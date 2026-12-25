@@ -191,7 +191,8 @@ its own and a share per luminosity. A bright star's thresholds rise with it, so 
   its hull.
 
 Ships are checked a few times a second, each check dealing the damage of the time since the last. Each
-star carries a cost zone of the warning's radius, so navigation plans round its heat.
+star carries a cost zone of the warning's radius, so navigation plans round its heat. The autopilot,
+given a star as its target, stops outside that radius ([navigation](nav/navigation.md#the-players-autopilot)).
 
 For a Sun-like star the warning starts at about 0.09 AU (20 of its radii) and the damage at about 0.07
 AU (15 radii). Past four suns' luminosity both lie at 0.18 and 0.14 AU at every luminosity. A large cool

@@ -7,7 +7,8 @@
 -- drive runs on through the well's entry to the stand-off point. A drive flight among rocks logs the
 -- time the update takes with and without sensing, and each scenario logs its arrival time. Taking
 -- the controls by hand cancels the order, and a new engagement while one is on gives it a new target.
--- A click on a menu's or a map's button, still held when the screen has closed, is no shot.
+-- A click on a menu's or a map's button, still held when the screen has closed, is no shot. A star as
+-- the target is flown to outside its heat, from outside it and from inside.
 -- Logs each failed check and ends with a failure exit code.
 
 local Application           = require("States.Application")
@@ -28,6 +29,7 @@ local PlanFlight            = require("Shared.Helpers.PlanFlight")
 local OrderGoals            = require("Shared.Helpers.OrderGoals")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
 local NoseSwing             = require("States.App.Tests.Support.NoseSwing")
+local StarHeat              = require("Modules.CelestialObjects.StarHeat")
 
 ---@class ConstructsAutoPilotTest: Application
 local AutoPilotTest = Subclass("ConstructsAutoPilotTest", Application)
@@ -60,6 +62,12 @@ local FIELD_ALONG_SPAN  = 0.9
 local MENU_DISTANCE     = 60000
 local MENU_HELD_FRAMES  = 6
 local MENU_DRIVE_WAIT_S = 20
+-- The flights to a star: its hull radius, the radius its heat warns within, and where the ship starts,
+-- from the star's centre: outside the heat, and inside it.
+local STAR_RADIUS = 200
+local STAR_WARN_R = 5000
+local STAR_STARTS = { { "from outside the heat: ", 30000 }, { "from inside the heat: ", 4000 } }
+local STAR_MAX_FLIGHT_S = 700
 -- The angle between the sides of consecutive rocks, around the course (the golden angle).
 local FIELD_TURN = math.pi * (3 - math.sqrt(5))
 
@@ -984,6 +992,42 @@ function AutoPilotTest:runMenuClick()
     self:despawn(ship, nil, {})
 end
 
+---A star as the target: the ship stops outside the radius its heat warns within, never entering it from
+---outside, and turns out of it from inside.
+function AutoPilotTest:runStar(where, startDistance)
+    local name = "a star, " .. where
+    local star = self:spawnBody(Position(0, 0, 0), STAR_RADIUS)
+    -- A luminosity this low has its warning's flux at `STAR_WARN_R`.
+    local au = StarHeat.radius({ flux = 1, perLuminosity = 0 }, 1)
+    local luminosity = Config.game.starHeat.warn.flux * (STAR_WARN_R / au) ^ 2
+    star.entity:add(CelestialComponents.Star())
+    star.entity:add(CelestialComponents.Luminosity(luminosity))
+    local warnR = StarHeat.radius(Config.game.starHeat.warn, luminosity)
+
+    local ship = self:spawnShip(Position(startDistance, 0, 0), false, true)
+    local flyer = playerFlyer(ship, self.world)
+    flyer.engage(star.entity, star.rb:getPos())
+    self:check(self:awaitPlan(flyer), name .. "the plan comes")
+    local closest, flownFor = math.huge, 0
+    while flyer.flying() and flownFor < STAR_MAX_FLIGHT_S do
+        self:step(flyer)
+        flownFor = flownFor + STEP
+        closest = math.min(closest, ship.rb:getPos():distance(star.rb:getPos()))
+    end
+    local stopped = ship.rb:getPos():distance(star.rb:getPos())
+    local detail = string.format("%.0f s, stopped at %.0f, closest %.0f, warning at %.0f", flownFor, stopped,
+        closest, warnR)
+    self:check(flyer.arrived(), name .. "it arrives", detail)
+    self:check(stopped > warnR, name .. "it stops outside the warning's radius", detail)
+    self:check(stopped < warnR * 1.3, name .. "it stops just outside it", detail)
+    if startDistance > warnR then
+        self:check(closest > warnR, name .. "it never enters the heat", detail)
+    end
+    Log.Info("ConstructsAutoPilotTest: %s%s", name, detail)
+    flyer.finish()
+    self:despawn(ship, star, {})
+end
+
 ---Engaging while the autopilot flies gives its order a new target, and the ship flies to it.
 function AutoPilotTest:runRetarget()
     local name = "retarget: "
@@ -1043,6 +1087,7 @@ function AutoPilotTest:onInit()
 
     self:runTakeover()
     self:runMenuClick()
+    for _, start in ipairs(STAR_STARTS) do self:runStar(unpack(start)) end
     self:runRetarget()
 
     Log.Info("ConstructsAutoPilotTest: %d checks passed, %d failed", self.passed, self.failed)
