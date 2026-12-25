@@ -252,6 +252,8 @@ local TOUR = {
     end },
 }
 local STOP_FRAMES = 60
+-- Seconds the sensor may take to make a ship out.
+local SENSOR_S = 10
 
 ---A frame of the tour, `f` from its start.
 ---@return boolean done
@@ -272,6 +274,15 @@ function FlightPointerTest:tour(f)
     if at < 50 then
         if x then FlightPointer:pointTo(x, y) end
         return false
+    end
+    if at == 50 and stop.kind == "target" and not ContactNames.of(self.pointEntity) then
+        -- A ship is "Contact" until the sensor has made it out: hold the tour a frame, for so long at most.
+        self.unknownAt = self.unknownAt or Engine:getTime()
+        if Engine:getTime() - self.unknownAt < SENSOR_S then
+            if x then FlightPointer:pointTo(x, y) end
+            self.frames = self.frames - 1
+            return false
+        end
     end
     if at == 50 then
         local hover = FlightPointer.hover
