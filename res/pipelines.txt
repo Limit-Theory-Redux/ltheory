@@ -1,7 +1,8 @@
 opaque	wvp_instanced_asteroid	material/asteroid_proc_instanced	0	0	T	T	6	-	-
 opaque	farplane	skybox	0	0	T	F	6	-	3
 opaque	wvp_asteroid_debris	material/asteroid_debris	0	0	T	T	6	-	-
-opaque	farplane	effect/wormhole_lane	0	0	T	T	6	-	3
+opaque	farplane	effect/wormhole_lane	0	0	T	T	6	-	-
+alpha	farplane	effect/wormhole_mist	3	0	T	F	6	-	-
 opaque	wvp	material/asteroid	0	0	T	T	6	-	-
 opaque	wvp	material/solidcolor	0	0	T	T	6	-	-
 opaque	wvp	material/asteroid_proc	0	0	T	T	6	-	-
