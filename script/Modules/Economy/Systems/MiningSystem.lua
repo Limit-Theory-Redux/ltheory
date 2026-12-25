@@ -46,7 +46,7 @@ function MiningSystem:registerVars()
     -- enough its surface that a ray from the side still meets the vein.
     self.spotDepth = 0.6
     -- What a captain's run takes of all its laser could (`sustainedRate`): it glides to the rock, waits for
-    -- a spot and, flying round the rock, meets most of them from the side, off the vein. This before any
+    -- a spot, and a part of its shots end over a hollow, where the rock is lower than `spotDepth`. This before any
     -- run has ended, and what runs have shown since (`expectedRate`).
     self.expectedShare = 0.43
     self.observedShare = self.expectedShare
