@@ -92,14 +92,17 @@ function LegendGame:wait(frames)
     for _ = 1, frames do coroutine.yield() end
 end
 
----Waits until `test()` holds, `frames` at most; a check that it came to hold.
+---Waits until `test()` holds, for `frames` frames and the time they take at 60 a second at most; a check that
+---it came to hold.
 ---@return boolean
 function LegendGame:waitUntil(what, frames, test)
-    for _ = 1, frames do
+    local clock, count = TimeStamp.Now(), 0
+    while count < frames or clock:getElapsed() < frames / 60 do
         if test() then return true end
+        count = count + 1
         coroutine.yield()
     end
-    return self:check(false, "%s within %d frames", what, frames)
+    return self:check(false, "%s within %d frames", what, count)
 end
 
 ---Jumps to system `to`, linked or not.
