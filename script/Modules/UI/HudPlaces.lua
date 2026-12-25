@@ -1,5 +1,5 @@
 local Registry = require("Core.ECS.Registry")
-local PhysicsComponents = require("Modules.Physics.Components")
+local EntityPosition = require("Shared.Helpers.EntityPosition")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local TravelComponents = require("Modules.Travel.Components")
@@ -88,9 +88,9 @@ function HudPlaces:refresh(from, picture, dt)
     local sensed = sensedIn(picture)
     for i = #places, 1, -1 do
         local place = places[i]
-        local transform = Registry:hasEntity(place.entity) and place.entity:get(PhysicsComponents.Transform)
-        if transform then
-            place.position = transform:getPos()
+        if Registry:hasEntity(place.entity) then
+            -- A station is where its body is.
+            place.position = EntityPosition.Get(place.entity)
             place.distance = from:distance(place.position)
             place.sensed = sensed[place.entity.id] == true
         else
