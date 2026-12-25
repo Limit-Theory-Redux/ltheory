@@ -293,10 +293,11 @@ function steps.prize(self)
     if surrender and surrender.stage == "asked" then return self:late("the marauder answers") end
     local battery = DormantShips:batteryOf(self.ship)
     if not self.near then
-        if not self:check(surrender ~= nil and surrender.what == "ship" and surrender.stage == "waiting",
-            "a marauder gives up its ship") then
-            return self:finish()
+        if not self.yielded then
+            self.yielded = self:check(surrender ~= nil and surrender.what == "ship" and surrender.stage == "waiting",
+                "a marauder gives up its ship")
         end
+        if not self.yielded or not surrender then return self:finish() end
         -- It comes to a stop first.
         if now() - surrender.since < SurrenderSystem.stopS then return end
         self.near = true
