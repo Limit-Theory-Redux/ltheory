@@ -1,11 +1,15 @@
 -- Pirate realms in the live game (#884 step L10; `PirateRealmSystem`, `GalaxyGates`, doc/script/law.md):
 -- starts the Galaxy scenario with a history, makes the holder of a system behind a gate a pirate realm, and
 -- goes there and back. Checks that:
--- - the gate into its space asks a toll, which goes from the player to the realm, and other gates are free;
--- - its live faction are marauders with a den, whose law covers its space, and it hails the player;
--- - with LTHEORY_REALM_SHOTS=<dir>, the player docks at the den, and its Factions screen is shot;
+-- - the gate into its space asks a toll on the action line, which goes from the player to the realm, and other
+--   gates are free;
+-- - its live faction are marauders with a den, whose law covers its space, and it hails the player, who is
+--   offered its protection on the action line;
+-- - with LTHEORY_REALM_SHOTS=<dir>, both lines and the den are shot, and the player docks there for its
+--   Factions screen;
 -- - its raider robs a hauler of the player's that has no pass;
--- - once the player has paid at its den, the raider leaves the hauler alone, also after a save and a load;
+-- - once the player has paid at its den, the raider leaves the hauler alone and may demand nothing of it, also
+--   after a save and a load;
 -- - a faction here buys a pass when raids would cost it more;
 -- - a murder of one of its ships in its space makes the player wanted there;
 -- - back home, the pass still runs in its books, and spares no one outside its space.
@@ -28,6 +32,9 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local LawSystem = require('Modules.Factions.Systems.LawSystem')
 local PirateRealmSystem = require('Modules.Factions.Systems.PirateRealmSystem')
+local SurrenderSystem = require('Modules.Factions.Systems.SurrenderSystem')
+local PlayerActions = require('Modules.Player.Managers.PlayerActions')
+local PlayerCalls = require('Modules.Player.Managers.PlayerCalls')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
@@ -49,6 +56,9 @@ local PirateRealmTest = Subclass("PirateRealmTest", Game)
 -- Where the pictures go, if anywhere, and the frames docking and the screen may take.
 local SHOTS = os.getenv('LTHEORY_REALM_SHOTS')
 local DOCK_FRAMES, SCREEN_FRAMES = 1800, 40
+-- Frames the camera and the HUD get before a picture is taken, and how far before the gate its toll is seen
+-- (mouth radii).
+local POSE_FRAMES, TOLL_AT = 90, 6
 
 -- Economy seconds a step may take, and that the raider is watched sparing the hauler.
 local STEP_S, SPARE_S = 120, 25
@@ -77,7 +87,7 @@ function PirateRealmTest:onInit()
     Game.onInit(self)
     if SHOTS then self.captureMode = true end
     -- The cards the player is shown, by kind.
-    self.notices = {}
+    self.notices, self.pictured = {}, {}
     local notify = PlayerFaction.notify
     PlayerFaction.notify = function(faction, kind, ...)
         self.notices[kind] = (self.notices[kind] or 0) + 1
@@ -119,6 +129,25 @@ function PirateRealmTest:row() return LawSystem:rowOf("player", self.realm) end
 ---@return RigidBody
 local function bodyOf(entity) return entity:get(PhysicsComponents.RigidBody):getRigidBody() end
 
+---Puts the player's ship at a place, still, looking at another.
+---@param at Position
+---@param toward Position
+function PirateRealmTest:pose(at, toward)
+    local body = bodyOf(self.playerShip)
+    body:setPos(at)
+    body:setRot(Quat.FromLookUp(Vec3f(toward.x - at.x, toward.y - at.y, toward.z - at.z):normalize(), Vec3f(0, 1, 0)))
+    body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+end
+
+---Whether the picture `name` is taken, or none is wanted; asks for it at first.
+---@param name string
+---@return boolean
+function PirateRealmTest:shot(name)
+    if not SHOTS or self.pictured[name] then return true end
+    if self.posing ~= name then self.posing, self.poseFrames = name, POSE_FRAMES end
+    return false
+end
+
 ---A point `m` metres to the side of the player's ship.
 function PirateRealmTest:beside(m, up)
     local p = bodyOf(self.playerShip):getPos()
@@ -152,6 +181,20 @@ function PirateRealmTest:prepare()
     end
     self:check(free, "the gates of other realms are free")
     PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1000000)
+    self.toll = toll
+    self:go("toll")
+end
+
+---The step before the gate: its toll on the action line, then through it.
+function PirateRealmTest:payToll()
+    local gate, toll = self.gates[self.wild], self.toll
+    self:pose(GateManager:pointOnAxis(gate, TOLL_AT), (GateManager:frameOf(gate)))
+    local action = GateEntrySystem:action()
+    if not action or not self:shot("toll") then return end
+    local line = PlayerActions:current(self.playerShip)
+    self:check(line ~= nil and line.id == "payToll" and line.value == string.format("%d cr", toll),
+        "the action line says so: '%s %s'", line and tostring(line.text) or "", line and tostring(line.value) or "")
+    local model = LiveHistory:model()
     self.purse = credits()
     local faction = model.factions[self.realm]
     local treasury = faction.treasury
@@ -163,23 +206,36 @@ end
 
 function PirateRealmTest:arrive()
     local entry = LawSystem:realmEntry(self.realm)
-    if not self:check(entry ~= nil and FactionManager:isMarauders(entry.entity), "its live faction are marauders") then
+    if not entry then
+        self:check(false, "the realm is in its system")
         return self:finish()
     end
-    self:check(PirateRealmSystem.realm == entry.entity.id, "it governs its space")
-    self:check(LawSystem:lawOfRealm(self.realm).enforces == "realm", "its law covers its realm")
-    self:check((self.notices.hail or 0) == 1, "it hails the player")
-    for _, station in ipairs(entry.stations) do
-        if Registry:hasEntity(station) and station:get(Economy.Fence) then self.den = station end
+    if not self.hailed then
+        self.hailed = true
+        self:check(FactionManager:isMarauders(entry.entity), "its live faction are marauders")
+        self:check(PirateRealmSystem.realm == entry.entity.id, "it governs its space")
+        self:check(LawSystem:lawOfRealm(self.realm).enforces == "realm", "its law covers its realm")
+        self:check((self.notices.hail or 0) == 1, "it hails the player")
+        PlayerCalls.lookAt = 0
+        local call = PlayerCalls:current(self.playerShip)
+        self:check(call ~= nil and call.id == "payProtection", "and its protection is offered over the radio: %s",
+            PlayerCalls:status("J"))
     end
-    self:check(self.den ~= nil, "it has a den")
+    if not self:shot("hail") then return end
+    if not self.den then
+        for _, station in ipairs(entry.stations) do
+            if Registry:hasEntity(station) and station:get(Economy.Fence) then self.den = station end
+        end
+        self:check(self.den ~= nil, "it has a den")
+    end
     local health = self.playerShip:get(CoreComponents.Health)
     health:setMaxHealth(1e8)
     health:setCurrentHealth(1e8)
     if SHOTS and self.den then
         local body = bodyOf(self.den)
         local p, r = body:getPos(), body:getBoundingRadius()
-        bodyOf(self.playerShip):setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+        self:pose(Position(p.x + r * 3, p.y + r * 0.5, p.z), p)
+        if not self:shot("den") then return end
         self.frames = 0
         return self:go("dock")
     end
@@ -187,6 +243,14 @@ function PirateRealmTest:arrive()
 end
 
 function PirateRealmTest:captureTick()
+    if self.posing then
+        self.poseFrames = self.poseFrames - 1
+        if self.poseFrames <= 0 then
+            self:captureSave(string.format("%s/realm-%s.png", SHOTS, self.posing))
+            self.pictured[self.posing], self.posing = true, nil
+        end
+        return
+    end
     if not self.shotPending then return end
     self:captureSave(string.format("%s/realm-%s.png", SHOTS, self.shotPending))
     self.shotPending = nil
@@ -391,12 +455,15 @@ function PirateRealmTest:onPreSim(data)
     local step = self.step
     if not step then
         if LiveHistory.system and LiveHistory:model() then self:prepare() end
+    elseif step == "toll" then
+        self:payToll()
     elseif step == "arrive" then
         self:arrive()
     elseif step == "raid" then
         if self:stage() and self:cargoLeft() < self.cargo then
             self:check(true, "without a pass its raider robs the player's hauler (%d of %d left)", self:cargoLeft(),
                 self.cargo)
+            self:check(SurrenderSystem:mayDemand(self.raider, self.hauler), "and could demand its cargo of it")
             self:pay()
         end
     elseif step == "spared" then
@@ -406,6 +473,7 @@ function PirateRealmTest:onPreSim(data)
         if self:elapsed() < SPARE_S then return end
         self:check(not self.chased and self:cargoLeft() == self.cargo,
             "with a pass it leaves the hauler alone for %d s", SPARE_S)
+        self:check(not SurrenderSystem:mayDemand(self.raider, self.hauler), "and may demand nothing of it")
         if self.next == "murder" then self:murder() else self:go("save") end
     elseif step == "loaded" then
         self:loaded()

@@ -213,16 +213,18 @@ marauders that govern. `PirateRealmSystem` runs it while the player is in a syst
 
 - **Tolls.** Its gates have a `toll` in their records (`GalaxyGates`), by their size; all others are free. A
   crossing costs the dearer of the link's two gates (`GalaxyGates:tollOf`), so coming and leaving cost the
-  same. The gate's line on the HUD says it, and crossing pays it to the realm: to its leader when it is in
+  same. The [action line](player.md#the-action-line) says it as the ship nears the gate, and crossing pays it to
+  the realm: to its leader when it is in
   the system, else into its treasury in the history. Who has less pays what they have: a gate strands no
   one. Only the ship the player flies pays; ships that follow it through and all other traffic cross free.
-- **Protection.** On coming to its space without a pass, the player is hailed. At any of its stations the
-  Factions screen sells a pass: `passFee` for `passS`, and paying again adds to it.
+- **Protection.** On coming to its space without a pass, the player is hailed, and for a while one key pays
+  over the radio ([calls](player.md#calls), `ProtectionCalls`). At any of its stations the Factions screen
+  sells a pass too: `passFee` for `passS`, and paying again adds to it.
   - The pass is `flags.protectedUntil` in the holder's row of the realm's books, so it is saved, and runs on
     while they are away.
   - In its own space its raiders pass by a holder's ships (`PirateRealmSystem:spares`, one table lookup in
-    `CombatAgentSystem`'s choice of prey), and let go of prey that has just paid. Outside it they raid
-    everyone.
+    `CombatAgentSystem`'s choice of prey), and let go of prey that has just paid. They demand nothing of
+    them either ([surrender](surrender.md)), and lay no lures for them. Outside it they raid everyone.
   - The other factions there buy theirs by the same rule, at the same price, when raids would cost them more.
 - **Its law.** Every side is its enemy, yet in its own space it keeps the peace: attacks on its ships by
   independents and the player are crimes there (`keepsPeaceWith`), as are those on independents, with fines,

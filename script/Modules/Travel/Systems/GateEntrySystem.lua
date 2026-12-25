@@ -48,6 +48,8 @@ function GateEntrySystem:reset(gates)
     self.last = nil
     ---@type table<integer, boolean> The gates the ship was told of, until it leaves their approach
     self.told = {}
+    ---@type { toward: integer, action: PlayerAction }|nil The toll of the gate the ship is near the front of
+    self.asking = nil
     ---@type { toward: integer, lane: LaneScene }|nil The wormhole open in a gate's mouth (`LaneScene:openIn`)
     self:closeMouth()
 end
@@ -175,6 +177,7 @@ function GateEntrySystem:enter(toward)
     local toll, owner = self:tollOf(toward)
     local ok, err = self.game:switchSystem(toward, true)
     if not ok then return tell("Can't jump to %s: %s", self:systemName(toward), tostring(err)) end
+    self.asking = nil
     require("Modules.Factions.Systems.PirateRealmSystem"):payToll(toll, owner)
 end
 
@@ -232,14 +235,31 @@ function GateEntrySystem:tellNear(gate, toward, frame, ahead, aside)
         if why then
             tell("Gate to %s: closed, %s", self:systemName(toward), why)
         else
-            local toll = self:tollOf(toward)
-            tell("Gate to %s: fly through the ring to jump%s", self:systemName(toward),
-                toll > 0 and string.format(", toll %d cr", toll) or "")
+            tell("Gate to %s: fly through the ring to jump", self:systemName(toward))
+            self:askToll(toward)
         end
     elseif not near and self.told[gate.id]
         and (ahead > TELL.again * TELL.ahead * radius or aside > TELL.again * TELL.aside * radius) then
         self.told[gate.id] = nil
+        if self.asking and self.asking.toward == toward then self.asking = nil end
     end
+end
+
+---Shows the toll of the gate to `toward` on the action line until the ship has left its approach.
+---@param toward integer
+function GateEntrySystem:askToll(toward)
+    local toll, owner = self:tollOf(toward)
+    if toll <= 0 then return end
+    local realm = owner and require("Modules.Factions.Systems.LawSystem"):realmName(owner)
+    self.asking = { toward = toward, action = { id = "payToll",
+        text = realm and "Toll to " .. realm or "Toll", value = string.format("%d cr", toll) } }
+end
+
+---What the action line shows of the gate ahead (`PlayerActions`): the toll that crossing it costs. Flying
+---through pays it, so it has no key.
+---@return PlayerAction|nil
+function GateEntrySystem:action()
+    return self.asking and self.asking.action or nil
 end
 
 ---The ship came out of `gate`, whose name and way it knows: it is told of it again only once it has left its approach.

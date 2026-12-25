@@ -20,6 +20,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 -- Design: doc/script/factions.md ("Lures"), doc/script/radio.md
 
 local function AgentCommands() return require("Modules.Economy.Managers.AgentCommands") end
+local function PirateRealm() return require("Modules.Factions.Systems.PirateRealmSystem") end
 local function PlayerManager() return require("Modules.Player.Managers.PlayerManager") end
 local function Radio() return require("Modules.Comms.Systems.RadioSystem") end
 local function Signals() return require("Modules.Discovery.Systems.SignalSystem") end
@@ -180,7 +181,7 @@ function LureSystem:findSpot(here)
 end
 
 ---The marauder captains free to come to a place, nearest first: armed, out of port, under no order and
----in no raid, with enough of a hull left.
+---in no raid, with enough of a hull left. None of a realm the player has paid for protection.
 ---@param at Position
 ---@param playerFaction Entity|nil
 ---@return Entity[]
@@ -190,6 +191,7 @@ function LureSystem:crewFor(at, playerFaction)
         local ship = not agent.command and PeopleManager:postOf(commander)
         local faction = ship and FactionManager:factionOf(ship)
         if faction and FactionManager:isMarauders(faction) and FactionManager:isHostile(faction, playerFaction)
+            and not PirateRealm():spares(faction, PlayerManager():getShip())
             and ship:get(ConstructComponents.WeaponControl) and not DockingSystem:phaseOf(ship)
             and not RaidSystem.raids[ship.id] then
             local d = at:distance(EntityPosition.Get(ship))

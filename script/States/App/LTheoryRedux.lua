@@ -110,6 +110,8 @@ local PlayerScanView           = require('Modules.Player.Managers.PlayerScanView
 require('Modules.Player.Managers.BattleReports')
 -- What the player can say in a fight.
 require('Modules.Player.Managers.SurrenderCalls')
+-- And to a pirate realm that hails them.
+require('Modules.Player.Managers.ProtectionCalls')
 local RockKnowledge            = require('Modules.Economy.Managers.RockKnowledge')
 local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')

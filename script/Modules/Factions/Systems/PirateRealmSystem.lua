@@ -16,8 +16,9 @@ local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
 ---- **Protection**: whoever pays its fee gets a pass, kept as `flags.protectedUntil` in their row of the
 ---  realm's books (`LawLedger`), so it is saved and goes on while they are away. In its own space the
 ---  realm's raiders spare a holder's ships (`spares`, one table lookup); anywhere else they raid everyone.
----  The player pays at any of its stations (`offerAt`, `buyPass`), and is hailed on coming here without a
----  pass. The other factions here buy theirs by the same rule, when raids would cost them more.
+---  The player is hailed on coming here without a pass and can pay over the radio then (`hailing`,
+---  `ProtectionCalls`), or later at any of its stations (`offerAt`, `buyPass`). The other
+---  factions here buy theirs by the same rule, when raids would cost them more.
 ---- **Peace**: in its own space the realm punishes attacks on its ships by those not at war with it
 ---  (`keepsPeaceWith`), though every side is its enemy. Its law is the ruleset's "Freehold".
 ---- **Tolls** at its gates are the gate records' (`GalaxyGates`); `payToll` pays them.
@@ -33,6 +34,8 @@ function PirateRealmSystem:clear()
     self.realm, self.key = nil, nil
     ---@type table<integer, number> Who holds a pass (a faction's id, or an owner's without one) -> until when
     self.passes = {}
+    ---@type number|nil When it hailed the player
+    self.hailedAt = nil
     ---@type number|nil
     self.lastTick = nil
 end
@@ -57,9 +60,9 @@ function PirateRealmSystem:enter(game)
     self:refresh()
     if not self.realm or (game.loadJob and game.loadJob.kind ~= "jump") then return end
     if not self:playerPass() then
+        self.hailedAt = clock()
         require("Modules.Player.Managers.PlayerFaction"):notify("hail", "HAIL", law():realmName(self.key),
-            string.format("Pay %d cr at one of our stations, and our raiders leave your ships alone for %d minutes.",
-                Config.passFee, Config.passS / 60))
+            "Pay for protection, now or at one of our stations, and our raiders leave your ships alone.")
     end
 end
 
@@ -149,6 +152,21 @@ function PirateRealmSystem:playerPass()
     return left > 0 and left or nil
 end
 
+---Whether the realm hailed the player in the last `seconds` and they have no pass yet.
+---@param seconds number
+---@return boolean
+function PirateRealmSystem:hailing(seconds)
+    if not self.realm or not self.hailedAt or self:playerPass() then return false end
+    local since = clock() - self.hailedAt
+    return since >= 0 and since <= seconds
+end
+
+---The player pays for protection, wherever they are in the realm's space.
+---@return number|nil till, string|nil why
+function PirateRealmSystem:payProtection()
+    return self:sell("player", player())
+end
+
 ---What the realm offers the player at a station: nil anywhere but at its own, in its own space.
 ---@param station Entity|nil
 ---@return { name: string, credits: number, seconds: number, left: number|nil }|nil
@@ -164,7 +182,7 @@ end
 ---@return number|nil till, string|nil why
 function PirateRealmSystem:buyPass(station)
     if not self:offerAt(station) then return nil, "no one here sells it" end
-    return self:sell("player", player())
+    return self:payProtection()
 end
 
 ---Each faction of the history's here weighs a pass, once it has none: it pays when what it would lose to
