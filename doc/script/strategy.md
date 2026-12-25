@@ -41,9 +41,14 @@ history and the counters start again.
 
 A faction the history does not know (the marauders, the player) is 0.
 
+Losses are also **news** to the leaders of both sides (`CivStrategyProcess:news`): once enough came in, they think
+again at that tick rather than when their year is up, and set the goals of their fleets by what the live game left of
+them. The officer in charge there gains experience by what their side destroyed.
+
 ## A tick
 
-Every `tickS` (600) seconds of simulated time, the live history takes a snapshot: each linked
+Every `tickS` (600) seconds of simulated time, or `urgentTickS` (120) after the last once a station or
+`urgentLosses` ships were lost, the live history takes a snapshot: each linked
 faction's stations and ships in the system, the folded signals, and the model years the tick covers
 (one year is `yearS`: a year of simulated time, so the calendar runs in real time). `Mind.tick` then:
 
