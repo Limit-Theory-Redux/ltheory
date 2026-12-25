@@ -14,6 +14,7 @@
 ---| "Docked"         a ship came to rest in a station's port
 ---| "Undocked"       a ship left a station's port, or its docking was let go
 ---| "Retreating"     a ship broke off a fight for the state of its hull (`CombatTacticsSystem`); `from` is whom it fought
+---| "HelpCalled"     an unarmed ship came under attack and calls for help (`SelfDefenceSystem`); `by` attacks it
 ---| "RaidBegun"      a raider closed in on its prey (`RaidSystem`)
 ---| "RaidEnded"      and it is over: `outcome` is a `RaidOutcome`, `by` whoever saved the ship
 ---| "Traded"         a market settled a trade
@@ -41,6 +42,7 @@ return {
     Docked = { ship = "entity", station = "entity" },
     Undocked = { ship = "entity", station = "entity?" },
     Retreating = { ship = "entity", from = "entity?" },
+    HelpCalled = { ship = "entity", by = "entity" },
     RaidBegun = { ship = "entity", by = "entity" },
     RaidEnded = { ship = "entity", raider = "entity?", outcome = "string", by = "entity?" },
     Traded = { buyer = "entity", seller = "entity", item = "item", units = "number", price = "number" },

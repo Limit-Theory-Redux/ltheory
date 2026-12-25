@@ -429,8 +429,8 @@ function EconomyAgentSystem:applyThoughts(values)
                     DockingSystem:release(ship)
                     agent.job = job
                     self:startStage(ship, agent, now)
-                elseif (job.kind == "escort" or job.kind == "sweep") and agent.state == State.Fighting
-                    and agent.job and agent.job.kind == "patrol" then
+                elseif (job.kind == "escort" or job.kind == "sweep" or job.kind == "rescue")
+                    and agent.state == State.Fighting and agent.job and agent.job.kind == "patrol" then
                     -- A guard leaves its station for security work beyond it, paid for the time it guarded.
                     local guard = agent.job
                     local served = 1 - math.max(0, agent.waitUntil - now) / math.max(1, guard.duration)
@@ -496,6 +496,14 @@ function EconomyAgentSystem:jobOf(values, base)
         job.payout, job.duration = values[base + R.Payout], self.escortMaxS
         source = nil
         plan(job, "sweep:" .. job.wardId, 1)
+    elseif kind == Kind.Sweep and values[base + R.Item] == 3 then
+        -- A rescue: the source is the ship under attack. Whoever saves it is paid by its project.
+        local contract = JobBoardSystem:securityContract("sweep:" .. source)
+        if not contract or contract.contract.kind ~= "rescue" then return nil end
+        job.kind, job.stage, job.wardId = "rescue", "fight", source
+        job.payout, job.duration = values[base + R.Payout], self.escortMaxS
+        source = nil
+        plan(job, "sweep:" .. job.wardId, 1)
     elseif kind == Kind.Sweep then
         -- Its hotspot is no entity: it is looked up when the fight begins.
         job.kind, job.stage, job.spotId, job.defense = "sweep", "fight", source, values[base + R.Item] == 1
@@ -513,7 +521,7 @@ function EconomyAgentSystem:jobOf(values, base)
     -- A security job is a project's contract: it is paid out of that project's escrow, or by the
     -- project's owner once the project has ended.
     local key = job.kind == "patrol" and "patrol:" .. job.destination
-        or (job.kind == "escort" and "sweep:" .. job.wardId) or (job.kind == "sweep" and "sweep:" .. job.spotId) or nil
+        or (job.wardId and "sweep:" .. job.wardId) or (job.kind == "sweep" and "sweep:" .. job.spotId) or nil
     local contract = key and JobBoardSystem:securityContract(key)
     if contract then job.projectId, job.payerId = contract.project.id, contract.data.ownerId end
     return job
@@ -764,6 +772,7 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         local escortOver = job and job.kind == "escort" and (not ward
             or (job.follow and (self:standingWard(agent) or {}).id ~= job.wardId)
             or (not job.follow and not self:escortable(ward)))
+        if job and job.kind == "rescue" then escortOver = not self:rescueOpen(job) end
         -- A battle group's ship keeps its post while the group stands there.
         local post = job and job.group and self:groupPost(agent)
         if post and post.station == job.destination and now >= agent.waitUntil then
@@ -819,14 +828,17 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     local job = agent.job
     local CombatAgent = require("Modules.Factions.Components").CombatAgent
     local centre, radius, task, postId, points = nil, nil, nil, nil, 4
-    if job.kind == "escort" then
-        local ward = Registry:alive(job.wardId)
-        if not ward or (not job.follow and not self:escortable(ward)) then return self:endJob(agent) end
+    if job.kind == "escort" or job.kind == "rescue" then
+        local ward, rescue = Registry:alive(job.wardId), job.kind == "rescue"
+        if not ward then return self:endJob(agent) end
+        if rescue and not self:rescueOpen(job) then return self:endJob(agent) end
+        if not rescue and not job.follow and not self:escortable(ward) then return self:endJob(agent) end
         -- Its escort follows it in the scene.
         Presence.DormantShips:wake(ward)
         centre, radius, task, points = EntityPosition.Get(ward), self.defenseRadius, Enums.CombatTask.Escort, 4
-        agent.activity = "escorting " .. tostring(ward)
-        Log.Debug("[EconomyAgent] %s took an escort of %s for %d", tostring(ship), tostring(ward), job.payout)
+        agent.activity = (rescue and "answering the call of " or "escorting ") .. tostring(ward)
+        Log.Debug("[EconomyAgent] %s took %s %s for %d", tostring(ship), rescue and "a rescue of" or "an escort of",
+            tostring(ward), job.payout)
     elseif job.kind == "sweep" then
         local threats = require("Modules.Factions.Systems.ThreatSystem")
         local spot = threats:getHotspot(job.spotId)
@@ -853,13 +865,22 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     end
     if not ship:get(CombatAgent) then
         local combat = CombatAgent(task, circleRound(centre, radius, points), postId)
-        combat.ward = job.kind == "escort" and job.wardId or nil
+        combat.ward = job.wardId
         -- A battle group flies as its own wing, not with the station's other guards.
         combat.wingKey = job.group and ("group:" .. job.group) or nil
         ship:add(combat)
     end
     agent.waitUntil = now + job.duration
     enter(agent, State.Fighting, agent.activity)
+end
+
+---Whether the call for help a rescue answers still stands: its project is open.
+---@param job EconomyJob
+---@return boolean
+function EconomyAgentSystem:rescueOpen(job)
+    local project = Registry:alive(job.projectId)
+    local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
+    return data ~= nil and data:isOpen() and Registry:alive(job.wardId) ~= nil
 end
 
 ---The post of a ship whose captain is assigned to an open battle group (`BattleGroup` project): the
@@ -920,7 +941,8 @@ end
 
 ---Ends the fighting job: the ship leaves `CombatAgentSystem`, and a security job is paid: out of its
 ---project's escrow while the project is open, else by the project's owner (a patrol's station, a
----hotspot's payer, an escorted ship).
+---hotspot's payer, an escorted ship). A rescue pays whoever saved the ship, when it is saved
+---(`RescueProjectSystem`), not here.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:endFight(ship, agent)
@@ -933,7 +955,7 @@ function EconomyAgentSystem:endFight(ship, agent)
     end
     -- An escort earns its pay when its ward made it to its buyer with the escort near: within the
     -- defense radius, twice over for the ward's approach to the port.
-    local earned = true
+    local earned = job ~= nil and job.kind ~= "rescue"
     if job and job.kind == "escort" then
         local ward = Registry:alive(job.wardId)
         local near = ward and EntityPosition.Get(ward):distance(EntityPosition.Get(ship)) <= 2 * self.defenseRadius

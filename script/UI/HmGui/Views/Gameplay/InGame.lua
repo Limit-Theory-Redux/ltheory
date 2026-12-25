@@ -15,6 +15,7 @@ local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements        = require("UI.HmGui.Components.Hud.Elements.TextElements")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
+local PlayerCalls = require("Modules.Player.Managers.PlayerCalls")
 local PlayerMining = require("Modules.Player.Managers.PlayerMining")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Economy = require("Modules.Economy.Components")
@@ -56,15 +57,16 @@ local dockText, docked = "", false
 local noticeText, noticeAlpha = "", 0
 
 -- The keys the docking line names (the Dock, Undock, Salvage and Mine bindings' keyboard keys).
-local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY = "F", "J", "V", "R"
+local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY, ANSWER_KEY = "F", "J", "V", "R", "J"
 
 local function updateDocking()
-    -- The dock prompt or the docking, the salvage, and the mining prompt, in that order; while the
+    -- The dock prompt or the docking, a call to answer, the salvage, and the mining prompt, in that order; while the
     -- mining laser is on, the mining panel says what it does (MiningRenderSystem).
     local ship = PlayerManager:getShip()
     local mining = PlayerMining:status(ship, MINE_KEY)
     local laserOn = ship and ship:get(Economy.Mining) ~= nil
     dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
+    if dockText == "" then dockText = PlayerCalls:status(ANSWER_KEY) end
     if dockText == "" then dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
     if dockText == "" and not laserOn then dockText = mining end
     docked = PlayerDockingSystem:isDocked()

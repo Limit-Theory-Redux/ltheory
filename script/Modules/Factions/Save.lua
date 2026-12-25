@@ -100,6 +100,30 @@ SaveGame.section {
     end,
 }
 
+-- The marauders' lure under way and when each system last had one (`LureSystem`): the orders its ships
+-- fly are their captains' own, and saved with them.
+local lureData = SaveTypes.plainWith({ "bait", "ship", "signal" })
+SaveGame.section {
+    id = "factions.lure",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local Lures = require("Modules.Factions.Systems.LureSystem")
+        local lastAt = {}
+        for system, at in pairs(Lures.lastAt) do lastAt[#lastAt + 1] = { system = system, at = at } end
+        table.sort(lastAt, function(a, b) return a.system < b.system end)
+        return { lastAt = lastAt, lure = Lures.lure and lureData.save(Lures.lure, ctx) or nil }
+    end,
+    load = function(data, ctx)
+        local Lures = require("Modules.Factions.Systems.LureSystem")
+        Lures:forget()
+        for _, entry in ipairs(data.lastAt or {}) do Lures.lastAt[entry.system] = entry.at end
+        local lure = data.lure and lureData.load(data.lure, ctx)
+        if lure and lure.bait then Lures.lure = lure end
+    end,
+}
+
+SaveGame.rng("factions.lure", function() return require("Modules.Factions.Systems.LureSystem").rng end)
 SaveGame.rng("factions.tactics", function() return require("Modules.Factions.Systems.CombatTacticsSystem").rng end)
 
 return true

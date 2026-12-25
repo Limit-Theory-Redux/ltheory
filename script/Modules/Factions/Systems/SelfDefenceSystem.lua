@@ -14,6 +14,7 @@ local Reputation = require("Modules.Factions.Managers.Reputation")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local LawLedger = require("Shared.Law.LawLedger")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/factions.md (self-defence)
 
@@ -119,6 +120,7 @@ local function launcherOf(entity)
     if not drone then return entity end
     return Registry:alive(drone.carrierId)
 end
+SelfDefenceSystem.launcherOf = launcherOf
 
 ---@param victim Entity
 ---@param source Entity|nil The ship or drone whose weapon hit it
@@ -166,6 +168,19 @@ function SelfDefenceSystem:threaten(ship, raider, now)
     elseif not isArmed(ship) and positionOf(ship) and not sameSide(ship, raider) then
         self:begin(ship, raider, raider, now, true)
     end
+end
+
+---An attacker goes for a ship that its guns would leave alone (they pick no fight with the ship an
+---independent player flies): the fight begins without a hit, the ship may defend itself, and the
+---attacker's guns take the player's ship. Told again while the attack goes on, it keeps the fight going.
+---@param attacker Entity
+---@param ship Entity
+---@param now number
+function SelfDefenceSystem:assail(attacker, ship, now)
+    if sameSide(ship, attacker) or not positionOf(ship) then return end
+    local fight = self.fights[attacker.id] and self.fights[attacker.id][ship.id]
+    if fight then fight.lastHit = now else self:begin(ship, attacker, attacker, now) end
+    self:answer(attacker, ship, ship, now)
 end
 
 ---A defender hit the attacker of its fight. If the defender is the player's, the attacker fires back.
@@ -227,6 +242,7 @@ function SelfDefenceSystem:begin(ship, attacker, source, now, raid)
     end
     self.list[#self.list + 1] = fight
     self:publish()
+    if not isArmed(ship) then WorldEvents:report("HelpCalled", { ship = ship, by = attacker }) end
     -- Its hits are the fight's now: once that is over, the tolerance counts from the start.
     local hits = self.watch.hits[attacker.id]
     if hits then hits[ship.id] = nil end
@@ -234,6 +250,36 @@ function SelfDefenceSystem:begin(ship, attacker, source, now, raid)
     for _ in pairs(fight.defenders) do count = count + 1 end
     Log.Info("[Defence] %s is attacked by %s: %d ships may fire back, %d of them came to help", tostring(ship),
         tostring(attacker), count, helpers)
+end
+
+---An armed ship stands by one under attack (a rescuer, `RescueProjectSystem`): it joins the defenders in
+---every fight that `ward` was attacked in. Told again, it changes nothing.
+---@param ward Entity
+---@param ship Entity
+function SelfDefenceSystem:join(ward, ship)
+    if ship.id == ward.id or not isArmed(ship) then return end
+    local changed = false
+    for _, fight in ipairs(self.list) do
+        if fight.victim == ward.id and fight.attacker ~= ship.id and not fight.defenders[ship.id] then
+            local attacker = Registry:alive(fight.attacker)
+            if attacker and not sameSide(ship, attacker) then
+                fight.defenders[ship.id], changed = true, true
+            end
+        end
+    end
+    if changed then self:publish() end
+end
+
+---When a ship was last hit or threatened by whoever it defends itself against, in economy seconds; nil
+---when it is in no fight that began with it.
+---@param ship Entity
+---@return number|nil
+function SelfDefenceSystem:lastAttackOn(ship)
+    local last
+    for _, fight in ipairs(self.list) do
+        if fight.victim == ship.id and (not last or fight.lastHit > last) then last = fight.lastHit end
+    end
+    return last
 end
 
 ---The nearest patrols of the ship's faction join its defenders.

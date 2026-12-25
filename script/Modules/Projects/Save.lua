@@ -7,7 +7,8 @@ local Projects = require("Modules.Projects.Components")
 -- doc/script/savegame.md
 
 local projectData = SaveTypes.plainWith(
-    { "station", "ward", "entity", "wreck", "ownerId", "parentId", "wardId", "stationId", "projectId" },
+    { "station", "ward", "entity", "wreck", "ownerId", "parentId", "wardId", "stationId", "projectId",
+        "attacker", "savedBy" },
     { "item", "itemId" })
 
 SaveSchema.component(Projects.Project, {
@@ -23,7 +24,7 @@ SaveSchema.component(Projects.Project, {
         -- it pays for the ship it gets.
         orderSince = "number", design = "number", partsPrice = "number",
     },
-    -- A condition that reads the project's target (an Explore's `Seen`, a Recover's `Recovered`)
+    -- A condition that reads the project's target (an Explore's `Seen`, a Recover's `Recovered`, a Rescue's `Saved`)
     -- holds the target itself, not the copy the save read back for it. A ship order from a save that
     -- didn't keep its start counts as waited out.
     afterLoad = function(cmp)

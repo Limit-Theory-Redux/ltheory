@@ -6,5 +6,6 @@ return {
     Law = require("Modules.Factions.Systems.LawSystem"),
     Hunter = require("Modules.Factions.Systems.HunterSystem"),
     Raid = require("Modules.Factions.Systems.RaidSystem"),
+    Lure = require("Modules.Factions.Systems.LureSystem"),
     SelfDefence = require("Modules.Factions.Systems.SelfDefenceSystem"),
 }

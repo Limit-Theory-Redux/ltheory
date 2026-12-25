@@ -116,9 +116,10 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
   to charge the travel drive. So a fighter catches a hauler, and only help in time saves the cargo.
 - **A guard** is a ship on a fighting job of a faction hostile to the raider's, or the player's ship if it is
   armed.
-- **Who saved the ship** is the guard, or whoever hit the raider last before it was destroyed. For the player
-  it raises the standing with the ship's realm by `StandingDefs.rescueGain`, at most once in `thanksS` for the
-  same ship, and the crew remembers it (`Rescued`).
+- **Who saved the ship** is the guard, or whoever hit the raider last before it was destroyed: the player or
+  another captain. The ship's realm thinks better of the player, or its faction of the captain's, by
+  `StandingDefs.rescueGain`, at most once in `thanksS` for the same ship, and the crew remembers who it was
+  (`Rescued`).
 - The ship says over the [radio](radio.md) that a raider is closing in, and how it ended. A mark in the flight
   view shows where a ship is that called.
 
@@ -127,6 +128,50 @@ close, or a guard drives it off.
 
 `Factions/RaidTest` checks the three ends that matter: nobody comes and the cargo is lost, a patrol comes, and
 the player does.
+
+## Rescues
+
+An unarmed captain's ship under attack pays for help (`RescueProjectSystem`): when a raid on it begins, or the
+first fight in which it is fired on (`HelpCalled`), it opens a [Rescue project](projects.md) for `share` of its
+cargo's worth, as far as its owner can pay. The contract is on the job board at once, the same for everyone:
+
+- **Security captains** take it as they take an escort (job kind `rescue`): up to `rescueSlots` of them, also
+  ones on guard at a station, fly to the ship and fight beside it.
+- **The player** answers the call with a key while it is fresh ([Calls](player.md#calls)), or tracks it on the
+  Contracts screen. It is a mission until the rescue ends.
+
+Who follows the contract is one of the ship's defenders, so their fire at its attacker is no crime. The ship is
+saved when its raider is driven off or destroyed, or once nobody has attacked it for `calmS`. The money goes to
+whoever did it: the guard the raider broke off from, else the last to hit the attacker, else the nearest rescuer
+beside the ship. With none of them the ship got away by itself and keeps its money. The rescue fails when the
+cargo is taken, the ship is lost, or after `giveUpS`.
+
+The player's own ships don't open rescues, so nobody spends the player's money for them.
+
+## Lures
+
+Not every call for help is true. Marauders set a trap where space is dangerous (`LureSystem`): one of their ships
+flies to a danger spot as bait, up to `maxWing` others wait `wingM` away, and the bait calls for help over the
+radio as a ship that isn't there. Its distress signal is offered to the player like any other
+([Discovery](discovery.md)). Once the player's ship is within `springM`, or fires at it, the signal is gone, its
+mission goes cold, and they all attack, until the player got away or `sprungS` are over.
+
+They are the marauders' own captains with orders anyone can give (`AgentCommands`: hold there and hold fire,
+attack), and go back to their work after. Their guns take the player's ship because they attack it
+(`SelfDefenceSystem:assail`), so the player's return fire is no crime.
+
+The rules keep it fair:
+
+- never in the first hour of a game (`graceS`), and one in `everyS` in a star system at most;
+- only at a spot with `minDanger`, with no patrol within `patrolM`;
+- the call always gives itself away: its lines are its own ([Radio](radio.md)) and it names a port that is on no
+  map (`Config/Gen/Radio/LureNames.lua`), or has trouble with its registry;
+- the player's sensors are not fooled: a ship they have classed shows as the hostile it is.
+
+Lures are for the player only: other captains don't answer distress signals. The lure under way and when each
+system had its last are saved.
+
+`Missions/RescueTest` checks rescues and lures in one Galaxy game, with a save and load while both are under way.
 
 ## Threat and fighting jobs
 

@@ -7,6 +7,7 @@ local CursorManager = require('Input.CursorManager')
 local GalaxyRoute = require('Modules.Travel.Managers.GalaxyRoute')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local PhotoModeSystem = require('Modules.Cameras.Systems.PhotoModeSystem')
+local PlayerCalls = require('Modules.Player.Managers.PlayerCalls')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem = require('Modules.Player.Systems.PlayerSalvageSystem')
 local ShipActions = require('Input.ActionBindings.ShipActions')
@@ -31,14 +32,15 @@ return function(LimitTheoryRedux)
 
     --- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
     --- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
-    --- docking still on its way in. The salvage key, held, cuts into the wreck in reach. None act while
-    --- text is typed.
+    --- docking still on its way in, and the answer key says what the radio line offers. The salvage key,
+    --- held, cuts into the wreck in reach. None act while text is typed.
     function LimitTheoryRedux:updateDocking()
         if not self:hasLetterKeys() or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
             PlayerSalvageSystem:cut(false)
             return
         end
         PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
+        if ShipActions.Answer:isPressed() and not PlayerDockingSystem.waitingAt and PlayerCalls:press() then return end
         if ShipActions.Dock:isPressed() then
             if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
         elseif ShipActions.Undock:isPressed() then

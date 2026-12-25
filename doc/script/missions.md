@@ -49,6 +49,7 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `DockRequested` | `ship`, `station`, `waits` (no port is free yet) | `DockingSystem:requestDock` |
 | `Retreating` | `ship`, `from` (whom it fought) | `CombatTacticsSystem` |
 | `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`) | `RaidSystem` |
+| `HelpCalled` | `ship` (unarmed, now under attack), `by` | `SelfDefenceSystem` |
 | `Traded` | `buyer`, `seller`, `item`, `units`, `price` | `MarketplaceSystem:onSettle` |
 | `ContractTaken`, `ContractEnded` | `ship`, `project`, `kind`, `why` | `PlayerContracts` |
 | `ProjectEnded` | `project`, `status` | `ProjectManager:finish` |
@@ -254,7 +255,11 @@ their outcome.
    system after the first find (scan, then locate two signals), investigate a heard signal (pinpoint,
    then survey it), survey a located body (and sell the data at a known station's cartographic
    agency), find a place a find told of, answer a distress call before it fades. At most three run at
-   once; each lapses when the player leaves it behind untaken (`range`).
+   once; each lapses when the player leaves it behind untaken (`range`). A distress call can be a
+   marauders' [lure](factions.md#lures): the mission then goes cold as the trap springs.
+7. **Save a ship** (`ContractRescue`). A ship under attack pays for help ([rescues](factions.md#rescues)):
+   the player answers its call, or tracks the contract. Reach it, then drive its attacker off. Complete
+   when the player saved it, closed when someone else did, failed when it was robbed or lost.
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.
@@ -292,6 +297,8 @@ through `MissionHud`, which knows nothing of how it is drawn.
 - `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
   mission (its search, its pay a unit); examining the wreck hands a lead and the wreck tutorial;
   the tutorials setting; skipping.
+- `Missions/RescueTest`: a call for help answered, paid and thanked for; one answered by a guard; one that
+  comes too late; a lure and its tells; a save and load with a rescue and a lure under way.
 - `Testbeds/Missions`: the default scenario with keys that make what missions come from (F4 a laden
   ship lost nearby, F7 the nearest wreck examined, Page Up the best contract tracked or taken, R
   the ship moved to the tracked mark), for watching the HUD, the map and the panel. Not in New Game.
