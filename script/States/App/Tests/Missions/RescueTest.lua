@@ -145,13 +145,15 @@ function RescueTest:spawn(kind, owner, at, task)
     return ship
 end
 
----A trader with cargo and money, `y` metres off to the side of the others, and a raider after it. The
+---A trader with cargo and money, `y` metres off to the side of the others, and a raider after it. The player
+---is near enough for them to fly in the scene, and too far off to drive the raider away. The
 ---raider is sent (`sendRaider`) once the trader has a captain at work, who holds there under an order.
 function RescueTest:trader(owner, y)
     self.at = off(self.home, 0, y)
     self.ward = self:spawn("Hauler", owner, self.at)
     InventoryManager:add(self.ward:get(Economy.Inventory), Items.RawMaterials.IronOre.id, CARGO)
     self.raider, self.project, self.data = nil, nil, nil
+    self:move(self.playerShip, off(self.at, 0, 30e3))
 end
 
 ---@return boolean sent
@@ -213,7 +215,6 @@ function steps.start(self)
     health:setCurrentHealth(1e8)
     self:check(not LureSystem:allowed(LureSystem.graceS - 1), "no lure in a game's first hour")
     self:trader(self.entry.leader, 0)
-    self:move(self.playerShip, off(self.at, 0, 30e3))
     self:go("answer")
 end
 
@@ -253,7 +254,6 @@ function steps.save(self)
     if status == "active" and now() - self.since < STEP_S then return end
     self:check(status == "complete", "the mission is complete (%s)", tostring(status))
     self:retire()
-    self:move(self.playerShip, off(self.home, 0, -5e6))
     self:trader(nil, 1e6)
     self:go("patrol")
 end
