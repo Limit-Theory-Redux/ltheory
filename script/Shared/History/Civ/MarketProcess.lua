@@ -1,3 +1,5 @@
+local Needs = require("Shared.History.Needs")
+
 -- Design: doc/script/history.md ("The market")
 
 ---The civilization model's market (`CivModel`): a few coarse goods per system, each with a stock and a
@@ -169,6 +171,29 @@ function CivMarketProcess:step(model, years, pause)
         if pause and id % 512 == 0 then pause() end
     end
     self:trade(model, m, years, pause)
+    Needs.survey(model, goods)
+end
+
+---Sets what a good costs in a system, by the stock that gives it that price: what is known of the system from
+---outside the model (the live game's own market, `Mind`).
+---@param model CivModel
+---@param id integer The system's
+---@param g integer The good's place in `Goods`
+---@param price number
+function CivMarketProcess:setPrice(model, id, g, price)
+    local m = self:ensure(model)
+    local i = (id - 1) * G + g
+    local base = CivMarketProcess.Goods[g].base
+    price = math.min(base * PRICE_MAX, math.max(base * PRICE_MIN, price))
+    m.price[i] = price
+    m.stock[i] = math.max(m.used[i] * BUFFER_YEARS, 1) * (base / price) ^ (1 / ELASTICITY)
+end
+
+---What a stock so many times as full does to a price.
+---@param fuller number
+---@return number factor
+function CivMarketProcess.answer(fuller)
+    return fuller ^ -ELASTICITY
 end
 
 ---Ships counted by system: each faction's holdings' fleets.
@@ -187,7 +212,9 @@ end
 
 ---Carries goods along each link, once a link, from the cheaper end to the dearer, while the gap pays
 ---for the carrying (dearer through lawless systems, `CivOrderProcess.lawlessness`); each unit earns
----both ends a margin. Each system's `flow` follows the value traded through it.
+---both ends a margin. Each system's `flow` follows the value traded through it. No trade passes between the
+---systems of two factions at war. What passed between the systems of two factions, and through each one's, in this
+---step is kept in `between` (by pair) and `through` (`Needs.tie`).
 ---@param model CivModel
 ---@param m table The market
 ---@param years number
@@ -200,12 +227,18 @@ function CivMarketProcess:trade(model, m, years, pause)
     local traded, flow = m.traded, m.flow
     local lawlessCarry = model.rates.lawlessCarry or 0
     for i = 1, #systems do traded[i] = 0 end
+    local between, through, wars = {}, {}, model.activeWars
+    self.between, self.through = between, through
     for a = 1, #systems do
         local sa = systems[a]
+        local oa = sa.owner
         local la = (sa.piracy or 0) * (1 - (sa.order or 1))
         for _, b in ipairs(sa.links) do
-            if b > a then
+            local ob = systems[b].owner
+            local pair = oa and ob and oa ~= ob and model.pairKey(oa, ob) or nil
+            if b > a and not (pair and wars[pair]) then
                 local sb = systems[b]
+                local passed = 0
                 local ba, bb = (a - 1) * G, (b - 1) * G
                 local risk = CARRY_COST * (1 + lawlessCarry * 0.5 * (la + (sb.piracy or 0) * (1 - (sb.order or 1))))
                 for g = 1, G do
@@ -226,8 +259,14 @@ function CivMarketProcess:trade(model, m, years, pause)
                             local earned = value * TRADE_MARGIN
                             sa.credits, sb.credits = sa.credits + earned, sb.credits + earned
                             traded[a], traded[b] = traded[a] + value, traded[b] + value
+                            passed = passed + value
                         end
                     end
+                end
+                if passed > 0 then
+                    if pair then between[pair] = (between[pair] or 0) + passed end
+                    if oa then through[oa] = (through[oa] or 0) + passed end
+                    if ob and ob ~= oa then through[ob] = (through[ob] or 0) + passed end
                 end
             end
         end

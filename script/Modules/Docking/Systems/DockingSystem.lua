@@ -326,6 +326,7 @@ function DockingSystem:requestDock(ship, station, evict, preempt)
     if index then ports:getPort(index).occupant = ship.id end
     local docking = ship:add(Docking.Docking(station.id, index))
     docking.radiusM = radiusM
+    WorldEvents:report("DockRequested", { ship = ship, station = station, waits = index == nil })
     if traffic then
         docking.waitSince = SimClock:now()
         self:sendToHold(ship, docking, station, ports)

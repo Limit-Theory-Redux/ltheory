@@ -101,10 +101,12 @@ GameState.ui = {
     hudPopupTime                     = Config.ui.general.hudPopupTime,
     hudPreset                        = Config.ui.general.hudPreset,
     hudMissions                      = Config.ui.general.hudMissions,
+    hudRadio                         = Config.ui.general.hudRadio,
     tutorials                        = Config.ui.general.tutorials,
     devTools                         = Config.ui.general.devTools,
     perfPanel                        = Config.ui.general.perfPanel,
     lowFpsSlowdown                   = Config.ui.general.lowFpsSlowdown,
+    intro                            = Config.ui.general.intro,
 
     -- Trackers
     showTrackers                     = Config.ui.general.showTrackers,

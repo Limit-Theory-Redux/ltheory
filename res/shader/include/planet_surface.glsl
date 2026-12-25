@@ -135,7 +135,8 @@ vec3 floatingIce(vec3 p, float foot, float snowed, float shoal, out float bareIc
     wide *= 0.4;
   }
   bare = mix(bare, vec3(0.55), 0.8 * ridge);
-  bareIce = 1.0 - smoothstep(-0.2, 0.25, drift + 2.0 * snowed - 0.6);
+  // (No drifts where no snow lies.)
+  bareIce = 1.0 - smoothstep(-0.2, 0.25, drift * min(1.0, 5.0 * snowed) + 2.0 * snowed - 0.6);
   return mix(kIce, bare, bareIce);
 }
 
@@ -371,6 +372,7 @@ void main() {
         PlanetClimate cl, clSea;
         vec3 low = colorLow, high = colorHigh;
         float jitter = 0.0;      // breaks up its climate's edges (-1..1)
+        float freezes = 0.0;     // how far fresh water is frozen here by its climate (0..1)
         // How much of its land plants cover here: none on a sand sea's dunes.
         float sandSea = planetSandCover(n0, h, ps);
         float plantShare = plants * (1.0 - sandSea);
@@ -379,7 +381,8 @@ void main() {
             jitter = climateJitter(n0, v);
             cl = planetClimate(texel, (h - 0.5) * climateRelief, season);
             clSea = planetClimate(texel, 0.0, season);
-            cloudAmount = saturate(clouds * cloudiness(cl));
+            freezes = freshIce(cl, jitter);
+            cloudAmount = cloudsUnder(cl, clouds);
             // Plants where it is warm and wet enough (the palette's ground), elsewhere bare ground: sand and
             // dust where it is dry, the highlands' scrub and tundra where it is cold.
             if (plants > 0.0) {
@@ -483,10 +486,10 @@ void main() {
         if (groundNear > 0.0) ground = mix(ground, pg.albedo, groundNear);
         if (terrainMesh) {
             // Hollows darker (damper; their sides' shade is the sky they hide), crests a little paler; the
-            // ground just above water wet and dark.
+            // ground just above water wet and dark, unless it is frozen.
             float hollow = clamp(here.x * 6.0, -1.0, 1.0);
             ground *= 1.0 - 0.12 * max(hollow, 0.0) + 0.08 * max(-hollow, 0.0);
-            ground *= mix(0.55, 1.0, smoothstep(0.1, 1.4, -here.y * terrainRadiusM));
+            ground *= mix(mix(0.55, 1.0, freezes), 1.0, smoothstep(0.1, 1.4, -here.y * terrainRadiusM));
         }
         // Flows of their own ages across a lava world's crust: lobes darker or paler than those round them.
         if (lava > 0.0) ground *= exp(lavaFlowAge(n0, lavaSeedOffset(seed), foot));
@@ -513,7 +516,7 @@ void main() {
             water = mix(run, water, smoothstep(0.0, 2.0, here.y * terrainRadiusM / riverM - 1.0));
         }
         // The beds its floods sweep are sand and gravel; what dried lakes leave is pale clay and salt.
-        ground *= 1.0 - 0.3 * damp;
+        ground *= 1.0 - 0.3 * damp * (1.0 - freezes);
         ground = mix(ground, sand * (0.65 + 0.3 * v), 0.6 * bed);
         vec3 lakeBed = mix(sand, vec3(0.62, 0.6, 0.55), smoothstep(0.35, 0.65, v)) * mix(1.0, pg.tone, groundNear);
         ground = mix(ground, lakeBed, 0.85 * playa);
@@ -524,12 +527,12 @@ void main() {
         // The snow lying here, by its climate on a world with seas (snow needs their water), and what its weather has
         // let fall in the last hours; without one its polar caps, reaching further over high ground, and snow above
         // the snow line, lower toward the poles, where it has water to fall (a dry world's ice is its polar caps
-        // alone). Ice where its sea or its lakes freeze.
+        // alone). Ice where its sea freezes, and on every world where its lakes and rivers do.
         SnowPack pack = kNoSnow;
         float frozen = 0.0, freshMm = 0.0;
         if (climateHere && ocean > 0.0) {
             pack = snowPack(cl, jitter);
-            frozen = inland > 0.0 ? seaIce(cl, jitter) : seaIce(clSea, jitter);
+            frozen = seaIce(clSea, jitter);
         } else if (ice > 0.0) {
             float edge = 1.0 - ice;
             frozen = smoothstep(edge - 0.03, edge + 0.05, abs(n0.y) + 0.08 * (v - 0.5) + 0.45 * ice * land);
@@ -537,6 +540,7 @@ void main() {
                        * smoothstep(0.0, 0.1, ocean);
             pack = SnowPack(0.7 * max(frozen, line), 180.0);
         }
+        if (climateHere && inland > 0.0) frozen = ocean > 0.0 ? freezes : max(frozen, freezes);
         if (terrainMesh && air > 0.0 && ocean > 0.0) {
             float near = cloudsStand((length(eye - origin) / rPlanet - 1.0) * terrainRadiusM);
             if (near > 0.0) {
@@ -605,6 +609,9 @@ void main() {
                 iced = smoothstep(0.35, 0.65, frozen + 0.4 * (shoalIce - 0.5));
                 afloat = floatingIce(n0, foot, dusted, shoalIce, bareIce);
                 iceShine = sea * iced * bareIce;
+                // It lies flat over its bed, and shows none of the ground's marks.
+                nb = normalize(mix(nb, plainNormal, sea * iced));
+                Nb = normalize(mat3(mWorldIT) * nb);
             } else {
                 // The sea's: snow lies evenly on its floes; calm from afar, where they run together.
                 float tone;
@@ -873,7 +880,7 @@ void main() {
     }
     if (cloudAmount > 0.0) {
         bool streaked = style > 0.5 && style < 1.5;  // a giant's
-        float seen = max(length(fwidth(n0)), 1e-7);
+        float seen = max(length(fwidth(n0)), 1e-7), hides = cloudHides();
         CloudPlace at = CloudPlace(n0, 0.0, 1.0, 0.0);
         if (!streaked) at = cloudPlace(n0, seen);
         if (cloudsNear < 1.0) {
@@ -885,15 +892,15 @@ void main() {
                                         : cloudPaint(cloudPlace(toward, seen), cloudAmount, seen);
             // Only their thin edges let the ground through, so from afar they hide as much of it as near the eye.
             float thick = smoothstep(-0.02, 0.4, over.deep);
-            cover = over.cover * mix(0.8, 1.0, smoothstep(0.0, 0.12, over.deep)) * (1.0 - cloudsNear);
+            cover = over.cover * mix(0.8, 1.0, smoothstep(0.0, 0.12, over.deep)) * hides * (1.0 - cloudsNear);
             // Lit by their shape, and the brighter the thicker they are (a thin cloud sends back half as much of the
             // star's light as a deep one), short of white in the main, so their sunlit sides and their tops stand out.
             cloudLit = clamp(0.68 + 2.0 * (over.deep - ahead.deep), 0.4, 0.92) * mix(0.5, 1.0, thick);
-            float shade = ahead.cover;
+            float shade = ahead.cover * hides;
             // From orbit a cloud hides and shades by its thickness: thin ones are veils, only the thickest are white.
             float far = smoothstep(3e-5, 5e-4, seen);
             if (far > 0.0) {
-                float depth = cloudThick(over.deep), aheadDepth = cloudThick(ahead.deep);
+                float depth = cloudDepth * cloudThick(over.deep), aheadDepth = cloudDepth * cloudThick(ahead.deep);
                 cover = mix(cover, (1.0 - exp(-depth)) * (1.0 - cloudsNear), far);
                 float lit = mix(0.36, 0.8, 1.0 - exp(-0.3 * depth)) + 1.1 * (over.deep - ahead.deep);
                 cloudLit = mix(cloudLit, clamp(lit, 0.2, 0.85), far);
@@ -902,7 +909,7 @@ void main() {
             broadShadow *= 1.0 - 0.6 * shade * (1.0 - cover) * (1.0 - cloudsNear);
         }
         if (cloudsNear > 0.0) {
-            overcast = cloudCover(at, cloudAmount) * cloudsNear;
+            overcast = hides * cloudCover(at, cloudAmount) * cloudsNear;
             broadShadow *= mix(1.0, cloudShade(n0, Lp, muStar, terrainRadiusM, groundM, cloudAmount),
                                cloudsNear);
         }

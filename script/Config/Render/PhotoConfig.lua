@@ -99,6 +99,17 @@ Config.render.cinematic = {
         aperture  = 6,
         maxBlur   = 10,
     },
+    -- The main menu's own shot (`PlanetEdgeShot`): a planet's night side over the picture's left and its
+    -- sunlit edge down the middle. Places in the picture are in shares of half its height from its middle,
+    -- + right and up.
+    edge = {
+        phase        = 112,             -- degrees at the planet between the star and the camera
+        middle       = { -2.97, -0.28 }, -- the planet's middle
+        rim          = 0.06,            -- its edge, level with that
+        fov          = 30,              -- vertical, degrees
+        drift        = 3,               -- degrees round the planet to each side ...
+        driftSeconds = 140,             -- ... there and back
+    },
     -- The look behind the main menu (attract mode): no bars over the menu
     attractLook = {
         letterbox = 0,

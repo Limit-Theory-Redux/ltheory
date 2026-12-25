@@ -1,5 +1,6 @@
 local MapMode = require("Modules.Map.MapMode")
 local SystemMarks = require("Modules.Map.Modes.SystemMarks")
+local MapBattles = require("Modules.Map.MapBattles")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- How safe each system is (`MapData:deriveSecurity`): green where a strong holder keeps it, amber,
@@ -30,7 +31,7 @@ return MapMode {
         out.r, out.g, out.b = MapMode.ramp(SAFE, s)
         out.a = 0.95
         out.haze = (1 - s) * (1 - s) * 1.4
-        if data.atWar[id] then
+        if data.atWar[id] or MapBattles.fleetsIn(data, id) then
             out.rr, out.rg, out.rb, out.ra, out.pulse = WAR[1], WAR[2], WAR[3], 0.9, 0.8
         end
     end,
@@ -124,11 +125,13 @@ return MapMode {
     info = function(data, id)
         local c = data:civ(id)
         local s = data.graph.systems[id]
-        return {
+        local lines = {
             { "Security", string.format("%d %%", math.floor((data.security[id] or 0) * 100 + 0.5)) },
             { "Danger", string.format("%d %%", math.floor(((c and c.danger) or s.danger or 0) * 100 + 0.5)) },
             { "At war", data.atWar[id] and "yes" or "no" },
             { "Contested", c and c.contested and "yes" or "no" },
         }
+        for _, l in ipairs(MapBattles.galaxyLines(data, id)) do lines[#lines + 1] = l end
+        return lines
     end,
 }

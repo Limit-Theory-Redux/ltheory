@@ -1,3 +1,4 @@
+local SaveGame = require("Core.Save.SaveGame")
 local SaveSchema = require("Core.Save.SaveSchema")
 local People = require("Modules.People.Components")
 
@@ -27,6 +28,10 @@ SaveSchema.component(People.Career, {
         } },
         experience = "any",
         earned = "number",
+        figureId = "number",
+        trust = "number",
+        told = "number",
+        office = "string",
     },
 })
 
@@ -51,5 +56,8 @@ SaveSchema.component(People.Provisions, {
     version = 1,
     fields = { stores = "number", short = "boolean", hungerS = "number" },
 })
+
+-- Who dies with their ship.
+SaveGame.rng("people.crew", function() return require("Modules.People.Systems.CrewSystem").rng end)
 
 return true

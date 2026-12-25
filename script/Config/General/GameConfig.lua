@@ -120,6 +120,80 @@ Config.game = {
         mining             = { gimbalDeg = 20, coneScale = 2.5 },
     },
 
+    -- Battles (Modules/Factions/Systems/BattleSystem.lua) and what the player hears of them
+    -- (Modules/Player/Managers/BattleReports.lua).
+    battles = {
+        tickS       = 2,
+        lookPerFrame = 60, -- ships looked at a frame, so that a system full of them causes no hitch
+        minShips    = 10, -- armed ships in a fight that make it a battle, `minSide` of them on each side
+        minSide     = 3,
+        engageM     = 50e3, -- m: ships within this of the enemy they are after are in the fight
+        joinM       = 40e3, -- m: fights of the same factions this near each other are one
+        hitS        = 20,   -- s a hit counts as fighting
+        calmS       = 60,   -- s without a fight until a battle is over
+        trendS      = 60,   -- s the balance's change is taken over
+        -- The share of the shots at a target of each size that hit (as `DormantShipSystem.hitBySize`).
+        hitBySize   = { small = 0.6, medium = 1, large = 1 },
+        -- What the player is told: a witness reports again after `reportS`; a report is forgotten after
+        -- `forgetS`; a guess is off by up to `guess` of the strength either way.
+        reportS     = 30,
+        forgetS     = 900,
+        guess       = 0.25,
+        witnessM    = 100e3, -- m: ships and stations this near a battle see it
+        seenShare   = 0.5,   -- of the strength the player's sensor has to make out for a picture of its own
+    },
+
+    -- The admirals of war fleets (Modules/Factions/Systems/AdmiralSystem.lua, Shared/Strategy/AdmiralPlan.lua).
+    admirals = {
+        tickS         = 2,    -- between looks at who commands and which ships lack their order
+        thinkS        = 10,   -- between an admiral's decisions
+        sightM        = 60e3, -- m: what a wing or a station of theirs sees of the enemy
+        memoryS       = 180,  -- s an enemy ship out of sight is reckoned with where it was seen
+        placeM        = 50e3, -- m: enemies this near a place fight for it
+        fightM        = 30e3, -- m: enemies this near the fleet are in its fight
+        wingSize      = 8,
+        crewLearns    = 0.5,  -- of the experience its captain has from a ship destroyed, the rest of the crew's
+        -- Odds are a fight's balance (`CombatPower.balance`, 0.5: even).
+        acceptOdds    = 0.58, -- that they attack at
+        quitOdds      = 0.18, -- under which they withdraw
+        homeStand     = 0.4,  -- of the above for one with stations here
+        boldShift     = 0.1,  -- what a bold (or careful) character moves both by
+        patienceS     = 1200, -- s of holding until they ask for the least
+        patienceShift = 0.14, -- by which that is less
+        goalShift     = 0.05, -- what one sent to take a system allows more, one sent to hold it less
+        resolve       = 0.1,  -- what they allow the place they are at over another
+        farM          = 400e3, -- m at which a place is worth half
+        regroupS      = 1800, -- s until a fleet that withdrew can come again
+        stationShare  = 0.1,  -- of a station's hull counted in a fight: its guns fall silent long before it does
+        fleetValue    = 0.6,  -- an enemy fleet's in the open, against a plain station's
+        stationValue  = { Shipyard = 1.6 },
+    },
+
+    -- The history's leaders and officers in the live game (Modules/Factions/Systems/OfficerSystem.lua).
+    officers = {
+        tickS      = 2,   -- between looks at who holds which post
+        movesInS   = 180, -- s until the next holder of an office is there, or one who lost their home has another
+        guardShift = 0.3, -- what a careful governor spends more on guards, a bold one less
+    },
+
+    -- The radio calls of ships and stations near the player (Modules/Comms/Systems/RadioSystem.lua).
+    radio = {
+        perMinute        = 12, -- calls a minute at most, `burst` of them one after the other
+        burst            = 3,
+        senderS          = 45, -- s until a ship speaks again, unless it has something more urgent to say
+        stationPerMinute = 4,  -- calls a minute between a station and the ships that dock there
+        -- How far each channel is heard, m; a distress call carries this share of the system's reach.
+        rangeM           = { traffic = 50e3, open = 25e3 },
+        distressReach    = 0.4,
+        fightQuietS      = 10, -- s without traffic calls after a call from a fight or a hit on the player
+        hitLookS         = 5,  -- s until another hit on the same ship is looked at
+        maxQueue         = 16,
+        staleS           = 5,  -- s a call waits for its turn at most
+        tickS            = 0.5,
+        noRepeat         = 8,  -- calls until the same words are used again
+        keep             = 40, -- calls kept
+    },
+
     -- Physics tuning for ship-scale contacts, set by apps with ship flight.
     physics = (function()
         local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -190,6 +264,9 @@ Config.game = {
         -- Crews are paid a share of what their post earns, and spend their savings at the system's
         -- settlements (`PeopleManager:reportEarnings`, `CrewSystem`). Off: the owner keeps the earnings.
         wages = false,
+        -- The chance of each person aboard to die with their ship or station; the others are free for a new
+        -- post (`CrewSystem`).
+        deathChance = 0.5,
     },
 
     -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one every ship has
