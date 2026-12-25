@@ -1,7 +1,7 @@
 -- Checks the navigation estimates: a flight in open space (with and without the travel drive), a stand-off
 -- to an entity, a destination or a start inside a hull and a target that is gone, the risk of a
--- cost zone on the line and how a cost profile weighs it, the slowdown in a planet's drive zone, and the
--- batch form on a worker (the same numbers as the single form, in the targets' order, and a discarded
+-- cost zone on the line and how a cost profile weighs it, the slowdown in a planet's drive zone, a planet in the
+-- way, and the batch form on a worker (the same numbers as the single form, in the targets' order, and a discarded
 -- request). Logs each failed check and ends with a failure exit code.
 
 local Application          = require("States.Application")
@@ -42,6 +42,11 @@ local ZONE_AT, ZONE_RADIUS, ZONE_COST = 5000, 400, 2.5
 local PLANET_AT = { x = 3000, y = 300, z = 0 }
 local PLANET_RADIUS = 50
 local PLANET_SPEEDUP = 0.01
+-- A planet in the way: its radius, where it lies along the line and how far off it (inside its radius: the
+-- line runs through it), and how far an estimate may be from the plan's time.
+local BLOCKER_RADIUS = 600
+local BLOCKED = { { at = 8000, off = 0 }, { at = 8000, off = 500 }, { at = 630, off = 0 } }
+local BLOCKED_WITHIN = 0.3
 
 function EstimateTest:check(ok, what, detail)
     if ok then
@@ -278,6 +283,41 @@ function EstimateTest:caseDriveZone()
     self:release({ ship })
 end
 
+---The seconds the planner's own path to a point takes; nil when no plan came.
+---@param ship table
+---@param goal Position
+---@return number|nil
+local function plannedTime(ship, goal)
+    local plan = PlanFlight.begin(ship.entity, ship.entity:get(PhysicsComponents.RigidBody):getRigidBody(), goal, 0,
+        NavConfig.pointArrival())
+    local start = InstantTime.Now()
+    while InstantTime.Now():durationSince(start) < WORKER_WAIT_S * MS_PER_S do
+        if PlanFlight.receive(plan) then return plan.result.times[#plan.result.times] end
+    end
+    return nil
+end
+
+---A planet in the way is flown round: the flight is timed on that way, about as the planner's own path is, from
+---far off and from low over the planet, and not along the line through the planet.
+function EstimateTest:caseBodyInTheWay()
+    local name = "a planet in the way: "
+    local goal = Position(FAR, 0, 0)
+    for _, case in ipairs(BLOCKED) do
+        local ship = self:ship(Position(0, 0, 0))
+        local well = FlightScene.buildWell(self.world, Position(case.at, case.off, 0), BLOCKER_RADIUS, PLANET_SPEEDUP)
+        self.world:update(1 / 60)
+        local estimate, planned = Nav.estimate(ship.entity, goal), plannedTime(ship, goal)
+        Log.Info("NavigationEstimateTest: %splanet at %g, %g off the line: estimated %.1f s, planned %.1f s", name,
+            case.at, case.off, estimate.time or -1, planned or -1)
+        self:check(planned ~= nil and estimate.reachable and math.abs(estimate.time / planned - 1) <= BLOCKED_WITHIN,
+            name .. "the estimate is about the plan's time", string.format("%.1f against %.1f", estimate.time or -1,
+                planned or -1))
+        FlightScene.despawnWell(self.world, well)
+        FlightScene.despawn(self.world, { well.planetBody })
+        self:release({ ship })
+    end
+end
+
 ---Waits for the estimates of a request, for at most `WORKER_WAIT_S` of real time.
 ---@param request integer
 ---@return NavEstimateResult[]|nil
@@ -343,6 +383,7 @@ function EstimateTest:onInit()
     self:caseHull()
     self:caseRisk()
     self:caseDriveZone()
+    self:caseBodyInTheWay()
     self:caseBatch()
 
     Log.Info("NavigationEstimateTest: %d checks passed, %d failed", self.passed, self.failed)

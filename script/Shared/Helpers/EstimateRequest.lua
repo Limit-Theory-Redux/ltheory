@@ -38,6 +38,7 @@ local function sceneOf(snapshot)
         row[EstBody.Hull + 1] = snapshot.bodies[base + PlannerBody.Radius]
         row[EstBody.ZoneRadius + 1] = snapshot.bodies[base + PlannerBody.ZoneRadius]
         row[EstBody.ZoneCap + 1] = snapshot.bodies[base + PlannerBody.ZoneCap]
+        row[EstBody.Safe + 1] = snapshot.bodies[base + PlannerBody.SafeRadius]
         for k = 1, NavEstimate.BODY_STRIDE do bodies[#bodies + 1] = row[k] end
     end
     local zones = {}
