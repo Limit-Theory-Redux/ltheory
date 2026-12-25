@@ -282,6 +282,8 @@ function MarketRules.bids(cfg, s)
     local plain = risk and MarketRules.inputPrices(cfg, s.lines, s.reference, needed, raw, premium)
     for itemId, target in pairs(targets) do
         local stock, price = stocks[itemId], prices[itemId]
+        -- Under the ceilings rounding could take a cheap good's price below the one without the risk.
+        if plain then price = math.max(price, plain[itemId]) end
         local added = plain and price / plain[itemId] - 1 or nil
         if stock < target and not flows.chain[itemId] then
             sideline[#sideline + 1] = { itemId = itemId, quantity = target - stock, price = price, risk = added }
