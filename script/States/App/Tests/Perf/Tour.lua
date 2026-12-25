@@ -17,6 +17,11 @@
 -- recorder), the memory at its start and end (the process's, the Lua heap's, entities, textures) and
 -- the world at its end; it goes to tour/ in the game's files folder, and its summary to the log.
 --
+-- Partway through a leg that stays in one place, a cost capture (`CostCapture`) lists what its frames go
+-- to: each system on the main thread, each render pass and material on the GPU. The simulation is held
+-- and the frames are slow while the GPU's passes are timed one by one; those frames are left out of the
+-- leg's times and hitches.
+--
 -- The galaxy is the same in every run (its seed, and New Game's settings as the game ships them), and
 -- the game's seed seeds the systems' generators (`SimRandom`). The simulation runs on the frames' own
 -- times, as in play, so the ship flies at the same speed at any frame rate and a leg's simulated
@@ -31,6 +36,7 @@
 --                                showcase, each with its trip)
 --   LTHEORY_TOUR_SHIPS=<n>       fighters a side in the battle (default 40)
 --   LTHEORY_TOUR_CROWD=<n>       ships added round the crowded station (default 300)
+--   LTHEORY_TOUR_COSTS=0         no cost captures (below)
 --   LTHEORY_TOUR_REPORT=<path>   the report's file (default tour/tour-<seed>-<time>.md in the files folder)
 --   LTHEORY_TOUR_FIXED_STEP=1    a fixed step of 1/60 s, with checksums to compare runs by
 --   LTHEORY_TOUR_COMPARE=<path>  an earlier fixed-step report to compare the checksums with
@@ -52,6 +58,7 @@ local PlanetFlight = require("States.App.Tests.Perf.Tour.PlanetFlight")
 local Trip         = require("States.App.Tests.Perf.Tour.Trip")
 local Progress     = require("States.App.Tests.Perf.Tour.Progress")
 local PerfPanel    = require("Shared.Tools.PerfPanel")
+local CostCapture  = require("Shared.Tools.CostCapture")
 local Report       = require("States.App.Tests.Perf.Tour.Report")
 local Digest       = require("States.App.Tests.Perf.Tour.Digest")
 local RunInfo      = require("States.App.Tests.Perf.Tour.RunInfo")
@@ -62,6 +69,9 @@ local Tour = Subclass("BenchmarkTour", Game)
 
 local SEED = tonumber(os.getenv("LTHEORY_TOUR_SEED")) or 7
 local FIXED_STEP = os.getenv("LTHEORY_TOUR_FIXED_STEP") == "1"
+local COSTS = os.getenv("LTHEORY_TOUR_COSTS") ~= "0"
+-- Where in a leg of a set length its cost capture is taken, as a share of its simulated seconds.
+local COSTS_SHARE = 0.5
 -- Simulation steps between two checksums: a second of simulated time at the fixed step.
 local SAMPLE_EVERY = 60
 -- A leg that takes this long (s) to set up says so in the report.
@@ -292,6 +302,14 @@ function Tour:onInput(data)
     if not leg then return end
     if s.fresh then
         s.fresh = nil
+        return
+    end
+    -- A leg waits for its cost capture to end.
+    if CostCapture.stage then return end
+    local costsAt = COSTS and (leg.costsAt or (leg.simS and leg.simS * COSTS_SHARE))
+    if costsAt and not s.costsTaken and s.simS >= costsAt and not s.result then
+        s.costsTaken = true
+        CostCapture:start(function(r) self.report:costs(r) end)
         return
     end
     local result, why = s.result, s.why

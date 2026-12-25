@@ -551,6 +551,7 @@ function RenderCoreSystem:render(data)
         table.remove(self.frameTimes, 1)
     end
 
+    local t = Engine:getTime()
     self:handleResize()
 
     -- Only the final present draws to the window, in its own backbuffer pass.
@@ -567,7 +568,7 @@ function RenderCoreSystem:render(data)
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
-    local t = Engine:getTime()
+    SubscriberProfile:mark("render: set up", t) t = Engine:getTime()
     PointLightSystem:update(dt)
     SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
@@ -679,6 +680,7 @@ function RenderCoreSystem:render(data)
     local exposure, localExposure = ExposureManager:update(self.buffers[Enums.BufferName.buffer0]:mipView(0),
         self.buffers[Enums.BufferName.zBufferL]:mipView(0), self.ssResX, self.ssResY, dt)
     Profiler.End() -- Render.Exposure
+    SubscriberProfile:mark("render: exposure", t) t = Engine:getTime()
 
     -- Manual UI Composite: buffer0 (scene, exposed here) + buffer1 (UI) → buffer2
     Profiler.Begin('Render.UI.Composite')
@@ -768,8 +770,11 @@ function RenderCoreSystem:render(data)
     self:film()
     Profiler.End()
 
+    SubscriberProfile:mark("render: post effects", t) t = Engine:getTime()
+
     self:warmPost()
     PipelineManifest.saveIfDue(Engine:getTime())
+    SubscriberProfile:mark("render: pipelines ahead", t) t = Engine:getTime()
 
     Profiler.Begin('Render.Present')
     local win = Window:size()
@@ -784,6 +789,8 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End()
+
+    SubscriberProfile:mark("render: present", t)
 
     if self.shotFrame then self:saveHiResShot() end
 
