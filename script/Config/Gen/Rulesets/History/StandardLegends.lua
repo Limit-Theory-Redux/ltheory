@@ -25,14 +25,11 @@ end
 return {
     -- The ships a battle must have cost, both sides together, to be told of at all.
     minShips = fixed(80),
-    -- The live ships a fight of the running game must cost within a tick of the live history (`StrategyConfig`)
-    -- to be told of: a live system has fewer ships than the history counts there.
-    minLiveShips = fixed(12),
     -- What the player is called while they have no faction of their own.
     nameless = fixed("the Lone Captain"),
     -- A battle is named when the annals tell of its outcome, or when it cost at least this share of its
     -- war's costliest: at 1 the costliest alone; less makes longer trails.
-    trailShare = fixed(1),
+    trailShare = fixed(0.5),
     -- The most battles of one war that are named, a trail's links.
     maxPerWar = fixed(5),
     -- The ships one side must have lost in a battle for its lost fleet to end the war's trail; under it

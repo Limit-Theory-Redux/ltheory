@@ -3,7 +3,7 @@ local Legends = require("Shared.History.Legends")
 -- Design: doc/script/history.md (The player's deeds)
 
 ---The legends the running game makes: a fight in the live system that cost ships enough (the ruleset's
----`minLiveShips`) is remembered as a battle of the past is, and the player's own is named after them. They
+---`minShips`) is remembered as a battle of the past is, and the player's own is named after them. They
 ---follow the history's own legends, so no id changes. A year's fights between the same sides in a system are
 ---one battle. Plain data in, plain data out.
 ---@class HistoryLiveLegends
@@ -50,7 +50,7 @@ function LiveLegends.fought(model, fight)
         end
         return known
     end
-    if fight.lost[1] + (fight.lost[2] or 0) < Legends.setting("minLiveShips") then return nil end
+    if fight.lost[1] + (fight.lost[2] or 0) < Legends.setting("minShips") then return nil end
     local loser, winner = fight.sides[1], fight.sides[2]
     local defender = Legends.admiralAt(model, loser, model.year)
     local victor = winner and Legends.admiralAt(model, winner, model.year) or nil

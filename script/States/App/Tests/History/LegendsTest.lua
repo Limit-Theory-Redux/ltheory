@@ -168,10 +168,14 @@ function LegendsTest:otherEnds()
     self:check(last.kind == Kind.Cache and (last.system == 2 or last.system == 4),
         "else at a cache a jump away (%s in %d)", last.kind, last.system)
 
-    -- Many battles alike in one war, and only the costliest without the annals.
+    -- Many battles of one war the annals tell of; without the annals, the costliest and those that cost at
+    -- least half as much.
     local most = RULES.maxPerWar.value
     model, a, b = atWar(6, most + 4)
-    for id = 2, most + 3 do fight(model, a, b, id, 100 + id, 4000 - id, 2000, true) end
+    for id = 2, most + 3 do
+        local share = id <= 4 and 1 or 0.4
+        fight(model, a, b, id, 100 + id, (4000 - id) * share, 2000 * share, true)
+    end
     local function named()
         local n = 0
         for _, l in ipairs(model.legends) do
@@ -182,7 +186,7 @@ function LegendsTest:otherEnds()
     legendsOf(model)
     self:check(named() == most, "a war names at most %d battles (%d)", most, named())
     Legends.compile(model, { notable = {} })
-    self:check(named() == 1, "without notable events only the costliest is named (%d)", named())
+    self:check(named() == 3, "without notable events those near the costliest are named (%d)", named())
 end
 
 function LegendsTest:history()

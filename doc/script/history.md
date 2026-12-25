@@ -324,8 +324,8 @@ with and without it. It is one walk over the events, figures and remnants.
 - **Battles:** each battlefield that cost at least `minShips` is a legend, with its war, its sides (the
   losers first), what each lost, the winning and the losing admiral where the history knows them, and what
   came of it: the capital taken, a conquest, a seizure, a raid, or nothing (`Legends.Outcome`).
-- **Notable** battles are named: those whose outcome the annals tell of, and a war's costliest, at most
-  `maxPerWar` of one war (`trailShare` lets battles nearly as costly in).
+- **Notable** battles are named: those whose outcome the annals tell of, and those that cost at least
+  `trailShare` (half) of what the war's costliest did, at most `maxPerWar` of one war.
 - **The trail:** a war's notable battles point on to each other (`next`) in the order they were fought. The
   last points to what the war left to find, a legend of its own: the **old capital** where one was taken,
   else the **lost fleet** of the side that lost most in one battle (`fleetShips` or more), else a **cache**
@@ -381,11 +381,10 @@ visit elsewhere.
 #### The player's deeds
 
 The running game adds to the legends (`Shared/History/LiveLegends`, from `Mind`: [strategy.md](strategy.md)). A
-fight in the live system that costs `minLiveShips` live ships within a tick of the live history is remembered as
+fight in the live system that costs `minShips` ships within a tick of the live history is remembered as
 a battle: one between two factions by the names of the past's battles, the player's own after the player
-("Free Company's Victory", or "The Lone Captain's Victory" while they have no faction). It counts live ships,
-of which a system has fewer than the history counts there, so its threshold is its own. More fighting between the
-same sides that year adds to its losses.
+("Free Company's Victory", or "The Lone Captain's Victory" while they have no faction). More
+fighting between the same sides that year adds to its losses.
 
 It is a legend like the others: when the system is entered again its battlefield is a signal where the fight was,
 with the losers' telling and their captains' logs, the nearest ore field takes its name, and stations tell of it.

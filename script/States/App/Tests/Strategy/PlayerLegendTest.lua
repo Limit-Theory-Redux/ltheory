@@ -1,7 +1,7 @@
 -- The player's deeds as legends (doc/script/history.md, The player's deeds): in a Galaxy new game the player
 -- destroys ships of a faction, and checks that:
--- - fewer than the ruleset's `minLiveShips` in a tick make no legend, and enough of them one, named after the
---   player, that tells of the chronicle's own deed; more of them that year add to it;
+-- - fewer than the ruleset's `minShips` (a lower number here) in a tick make no legend, and enough of them one,
+--   named after the player, that tells of the chronicle's own deed; more of them that year add to it;
 -- - when the system is entered again its battlefield is a signal where the fight was, by that name, after all
 --   the signals that were there, which keep theirs, and the nearest ore field is named for it;
 -- - all of it comes through a save and a load.
@@ -82,7 +82,9 @@ function PlayerLegendTest:playScript()
     for k, v in pairs(LiveHistory.config) do cfg[k] = v end
     cfg.tickS = math.huge
     LiveHistory.config = cfg
-    local least, before = Legends.setting("minLiveShips"), places()
+    -- As many ships as this plays out in a short time; the history's own legends are made by now.
+    local least, before = 12, places()
+    Legends.rules().minShips = { type = Enums.Gen.Rule.Fixed, value = least }
     self:tick()
 
     self:destroy(entry, 2)
