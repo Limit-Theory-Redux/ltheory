@@ -1,25 +1,25 @@
-local CameraManager = require("Modules.Cameras.Managers.CameraManager")
-local ScreenProjection = require("Shared.Helpers.ScreenProjection")
-local PhysicsComponents = require("Modules.Physics.Components")
-local CoreComponents = require("Modules.Core.Components")
-local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local GamepadCursorActions = require("Input.ActionBindings.GamepadCursorActions")
 local PlayerAim = require("Modules.Player.Managers.PlayerAim")
+local FlightObjects = require("Modules.Player.Managers.FlightObjects")
 local MapStyle = require("Modules.Map.MapStyle")
 local DrawEx = require("UI.DrawEx")
 
 ---The cursor in flight, free of the steering (`PlayerController:freeCursor`): right click (the
 ---gamepad's Select) frees it where the aim marker was; the ship holds its heading and the trigger
 ---rests. Then:
----- **Pointing**: the ship or station under the pointer gets a thin bracket and its name.
+---- **Pointing**: the object under the pointer (`FlightObjects`: anything in the view) gets a thin bracket, its
+---  name and its distance.
 ---- **Left click** (the gamepad's South): on a HUD panel that takes clicks (`spot`: the mission
 ---  tracker, the assets, the exploration strip) it does what the panel's key does; on a ship or
----  station it targets it (`PlayerAim:pick`), its details on the target panel.
----- **Right click**: on a ship or station, its menu (autopilot to it, dock, an own ship's orders);
----  elsewhere the cursor steers again, from the screen's middle, the ship not turning.
+---  station it targets it (`PlayerAim:pick`), its details on the target panel; on any other object it
+---  selects it (`select`).
+---- **Right click**: on an object, its menu (autopilot to it, dock, an own ship's orders); elsewhere, and on
+---  a world that fills the view, the cursor steers again, from the screen's middle, the ship not turning.
 ---- **Esc** steers again too (`close`). The gamepad's right stick moves the pointer.
+---The selected object keeps its bracket while flying, until it is deselected or gone, or the player has a
+---target: one thing is picked at a time.
 ---While it is free, a faint frame round the screen's edge says so, and the HUD draws its own pointer.
 ---@class FlightPointer
 ---@overload fun(self: FlightPointer): FlightPointer class internal
@@ -28,9 +28,9 @@ local FlightPointer = Class("FlightPointer", function(self)
     self:clear()
 end)
 
--- How near the pointer a thing is taken as under it, at the least (window pixels at 1080p): a far ship
--- is a speck.
-local PICK_PX = 18
+-- From this share of the window's height on, an object's radius fills the view: no bracket goes round it, and
+-- a right click on it steers again.
+local FILLS_VIEW = 0.45
 -- How fast the gamepad's right stick moves the pointer: screen heights a second, at full tilt.
 local STICK_SPEED = 0.9
 local STICK_DEAD = 0.15
@@ -39,6 +39,8 @@ local STICK_DEAD = 0.15
 local POINTER = { arm = 7, gap = 3, dot = 1.5 }
 local BRACKET = { min = 16, arm = 7 }
 local FRAME_INSET = 6
+-- How clearly the selected object's bracket shows, beside one under the pointer (1).
+local SELECTED_ALPHA = 0.6
 local MENU = { w = 230, row = 26, head = 28 }
 
 local WHITE = { 1, 1, 1 }
@@ -48,8 +50,12 @@ function FlightPointer:clear()
     -- The HUD panels that take clicks: drawn this frame (`spot`), and the last frame's, which this
     -- frame's clicks are on (`draw` turns one into the other).
     self.drawing, self.spots = self.drawing or {}, self.spots or {}
-    ---@type table|nil { entity, x, y, half, name } the ship or station under the pointer
+    ---@type FlightObject|nil the object under the pointer
     self.hover = nil
+    ---@type FlightObject|nil the object the player selected (`select`)
+    self.selected = nil
+    ---@type string|nil the key of the object the autopilot was last sent to from here
+    self.pointKey = nil
     ---@type table|nil the spot under the pointer
     self.hoverSpot = nil
     ---@type table|nil { x, y, entity, name, items } the menu a right click opened
@@ -96,56 +102,26 @@ function FlightPointer:position()
     return mp.x, mp.y
 end
 
-local function bodyOf(entity)
-    local rb = entity and entity:isValid() and entity:get(PhysicsComponents.RigidBody)
-    return rb and rb:getRigidBody()
+---Whether `object` is as large as the view (`FILLS_VIEW`).
+local function fillsView(object)
+    return object.half > FILLS_VIEW * Window:height()
 end
 
-local function nameOf(entity)
-    local name = entity:get(CoreComponents.Name)
-    return name and name:getName() or "Contact"
+---Selects `object`, or (nil) nothing. The target, if the player has one, is let go.
+---@param object FlightObject|nil
+function FlightPointer:select(object)
+    self.selected = object
+    if object then PlayerAim:clearTarget() end
 end
 
----Window pixels an angle off the view's axis spans, near the middle of the screen.
-local function pixelsOf(angle)
-    local tanHalf = math.tan(math.rad(CameraManager:getFov()) * 0.5)
-    return math.tan(angle) / tanHalf * Window:height() * 0.5
-end
-
-local projector = {}
-
----The ship or station under the pointer at `x`, `y`: of those whose disc on screen (at least
----`PICK_PX` across) holds it, the nearest the pointer, the nearer one on a tie. Nil over nothing.
----@param ship Entity the player's (never picked)
----@param x number
----@param y number
----@return table|nil { entity, x, y, half, name }
-function FlightPointer:thingAt(ship, x, y)
-    local eye = CameraManager:getEye()
-    if not eye then return nil end
-    ScreenProjection.active(projector)
-    local range = ScaleConfig:toGameUnits(Config.game.playerAim.pickRangeM, "starSystem")
-    local least = PICK_PX * Window:height() / 1080
-    local best, bestD
-    ContactIndex:visit(eye.x, eye.y, eye.z, range, function(row, d2)
-        local entity = row.entity
-        if entity.id == ship.id or not row.enabled or row.source ~= "body" or d2 <= 0 then return end
-        -- Its body now: the row's may be gone since the index read it.
-        local body = bodyOf(entity)
-        local p = body and body:getPos()
-        local distance = p and eye:distance(p)
-        if not distance or distance <= 0 then return end
-        local sx, sy = ScreenProjection.toScreen(projector, p)
-        if sx then
-            local half = math.max(least, pixelsOf(math.atan(body:getBoundingRadius() / distance)))
-            local d = math.sqrt((sx - x) ^ 2 + (sy - y) ^ 2)
-            if d <= half and (not best or d / half < bestD or (d / half == bestD and distance < best.distance)) then
-                best = { entity = entity, x = sx, y = sy, half = half, name = nameOf(entity), distance = distance }
-                bestD = d / half
-            end
-        end
-    end)
-    return best
+---Picks `object` as a click on it does: the ship's target if it can be one, else the selection.
+---@param object FlightObject
+function FlightPointer:pick(object)
+    if object.target and PlayerAim:pick(object.entity) then
+        self.selected = nil
+    else
+        self:select(object)
+    end
 end
 
 ---The spot under `x`, `y` (the last frame's), the one drawn last when they overlap.
@@ -157,30 +133,60 @@ local function spotAt(spots, x, y)
     return nil
 end
 
----What a thing's menu offers: rows of a label and what choosing it does.
----@param entity Entity
+---Whether the autopilot flies to `object` now.
+---@param object FlightObject
+---@param pilot MapPilot
+---@return boolean
+function FlightPointer:fliesTo(object, pilot)
+    if not pilot.active() then return false end
+    if object.place then return pilot.placeKey() == object.place.key end
+    local going = pilot.target()
+    if object.entity then return going ~= nil and going.id == object.entity.id end
+    -- To a point the autopilot has no name for: the last one it was sent to from here.
+    return not going and not pilot.placeKey() and self.pointKey == object.key
+end
+
+---Flies to `object` with the autopilot: beside a place, to an entity, else to the point it is at.
+---@param object FlightObject
+---@param pilot MapPilot
+function FlightPointer:flyTo(object, pilot)
+    self.pointKey = object.key
+    if object.place then return pilot.engagePlace(object.place) end
+    if object.entity then return pilot.engage(object.entity) end
+    local p = object.where()
+    if p then pilot.engagePoint(p) end
+end
+
+---What an object's menu offers: rows of a label and what choosing it does.
+---@param object FlightObject
 ---@param actions table `update`'s
 ---@return table[] { label, fn }
-function FlightPointer:itemsFor(entity, actions)
+function FlightPointer:itemsFor(object, actions)
     local items = {}
-    local pilot = actions.pilot
+    local entity, pilot = object.entity, actions.pilot
     if pilot then
-        local going = pilot.active() and pilot.target()
-        if going and going.id == entity.id then
+        if self:fliesTo(object, pilot) then
             items[#items + 1] = { "Cancel autopilot", pilot.cancel }
         else
-            items[#items + 1] = { actions.isGate and actions.isGate(entity) and "Jump through it" or "Autopilot to it",
-                function() pilot.engage(entity) end }
+            items[#items + 1] = { entity and actions.isGate and actions.isGate(entity) and "Jump through it"
+                or "Autopilot to it", function() self:flyTo(object, pilot) end }
         end
     end
-    if actions.dockable and actions.dockable(entity) then
+    if entity and actions.dockable and actions.dockable(entity) then
         items[#items + 1] = { "Dock", actions.dock }
     end
-    if PlayerAim:getPicked() ~= entity then
-        items[#items + 1] = { "Target", function() PlayerAim:pick(entity) end }
+    if object.target then
+        local picked = PlayerAim:getPicked()
+        if not (picked and picked.id == entity.id) then
+            items[#items + 1] = { "Target", function() self:pick(object) end }
+        end
+    elseif self.selected and self.selected.key == object.key then
+        items[#items + 1] = { "Deselect", function() self:select(nil) end }
+    else
+        items[#items + 1] = { "Select", function() self:select(object) end }
     end
     -- One of the player's own ships: its standing orders, those it can carry out and has not now.
-    for _, o in ipairs(actions.ordersFor and actions.ordersFor(entity) or {}) do items[#items + 1] = o end
+    for _, o in ipairs(entity and actions.ordersFor and actions.ordersFor(entity) or {}) do items[#items + 1] = o end
     return items
 end
 
@@ -215,10 +221,14 @@ function FlightPointer:menuRowPlace(i)
     return mx + w / 2, my + head + (i - 0.5) * row
 end
 
----Opens `thing`'s menu at the pointer (none when it offers nothing).
-function FlightPointer:openMenu(thing, x, y, actions)
-    local items = self:itemsFor(thing.entity, actions)
-    self.menu = #items > 0 and { x = x, y = y, entity = thing.entity, name = thing.name, items = items } or nil
+---Opens an object's menu at the pointer (none when it offers nothing).
+---@param object FlightObject
+---@param x number
+---@param y number
+---@param actions table `update`'s
+function FlightPointer:openMenu(object, x, y, actions)
+    local items = self:itemsFor(object, actions)
+    self.menu = #items > 0 and { x = x, y = y, entity = object.entity, name = object.name, items = items } or nil
 end
 
 ---A press of a pointer's button at `x`, `y`: "primary" (left click) or "secondary" (right click).
@@ -247,15 +257,15 @@ function FlightPointer:press(player, button, x, y, actions)
             if fn then fn() end
             return
         end
-        local thing = self:thingAt(ship, x, y)
-        if thing then PlayerAim:pick(thing.entity) end
+        local object = FlightObjects.at(ship, x, y)
+        if object then self:pick(object) end
         return
     end
-    -- Secondary: a thing's menu, or (over nothing, or the menu) back to steering.
+    -- Secondary: an object's menu, or (over nothing, or a world that fills the view) back to steering.
     if self.menu and self:menuRowAt(x, y) then return end
-    local thing = self:thingAt(ship, x, y)
-    if thing then
-        self:openMenu(thing, x, y, actions)
+    local object = FlightObjects.at(ship, x, y)
+    if object and not fillsView(object) then
+        self:openMenu(object, x, y, actions)
     else
         self:close(player)
     end
@@ -279,13 +289,14 @@ local function stick()
 end
 
 ---Reads the player's pointing for the frame, in flight (not in a map, not docked): the toggle and
----the clicks, the gamepad's stick, what is under the pointer.
+---the clicks, the gamepad's stick, what is under the pointer, and whether the selection still stands.
 ---@param player PlayerController
 ---@param actions table What the game does: `pilot` (`MapPilot`), `missions`, `assets`, `scan`
 ---(functions), `isGate(entity)`, `dockable(entity)`, `dock()`, `ordersFor(entity)` (menu rows)
 ---@param dt number Real seconds
 function FlightPointer:update(player, actions, dt)
     local free = player:isCursorFree()
+    if self.selected and (PlayerAim:getPicked() or not self.selected.where()) then self.selected = nil end
     if free and (player.inputBlocked or not player:isPiloting() or not player:steersByCursor()) then
         self:close(player)
         return
@@ -306,12 +317,26 @@ function FlightPointer:update(player, actions, dt)
         if self.forced then self:pointTo(x, y) else Window:setCursorPosition(Vec2f(x, y)) end
     end
     self.hoverSpot = spotAt(self.spots, x, y)
-    self.hover = not self.hoverSpot and not self:menuRowAt(x, y) and self:thingAt(player:getShip(), x, y) or nil
+    self.hover = not self.hoverSpot and not self:menuRowAt(x, y) and FlightObjects.at(player:getShip(), x, y) or nil
     if Input:isPressed(Button.MouseLeft) or GamepadCursorActions.Confirm:isPressed() then
         self:press(player, "primary", x, y, actions)
     elseif ShipActions.FreeCursor:isPressed() then
         self:press(player, "secondary", x, y, actions)
     end
+end
+
+---The entities whose names `draw` shows: the one under the pointer, the selected one and the menu's. The HUD's
+---marks leave their own words at these out, so a name shows once.
+---@param player PlayerController
+---@return table<integer, boolean> named by entity id
+function FlightPointer:named(player)
+    local free, named = player:isCursorFree(), {}
+    local function name(object)
+        if object and object.entity then named[object.entity.id] = true end
+    end
+    name(self.selected)
+    if free then name(self.menu or self.hover) end
+    return named
 end
 
 -- Drawing --------------------------------------------------------------------------------------------
@@ -321,18 +346,29 @@ local function line(x0, y0, x1, y1, alpha, width)
     DrawEx.SimpleLine(x0, y0, x1, y1, MapStyle.color(WHITE, alpha), width)
 end
 
----The bracket round a thing under the pointer: four thin corners, its name and distance by them.
-local function drawBracket(thing, k)
-    local half, arm = math.max(thing.half, BRACKET.min * k), BRACKET.arm * k
-    for _, c in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
-        local cx, cy = thing.x + c[1] * half, thing.y + c[2] * half
-        line(cx, cy, cx, cy - c[2] * arm, 0.85, 1)
-        line(cx, cy, cx - c[1] * arm, cy, 0.85, 1)
-    end
-    local tx, ty = thing.x + half + 6 * k, thing.y - half
-    MapStyle.text(thing.name:upper(), 11, tx, ty, 260 * k, 14 * k, WHITE, 0.9, MapStyle.Font.Semibold)
-    MapStyle.text(ScaleConfig:formatDistance(thing.distance), 10, tx, ty + 14 * k, 260 * k, 14 * k, WHITE, 0.6,
+---An object's name and distance, its top left at `x`, `y`, kept within a `w` x `h` window.
+local function drawName(object, x, y, k, w, h, alpha)
+    x, y = Math.Clamp(x, 8 * k, w - 200 * k), Math.Clamp(y, 8 * k, h - 40 * k)
+    MapStyle.text(object.name:upper(), 11, x, y, 260 * k, 14 * k, WHITE, 0.9 * alpha, MapStyle.Font.Semibold)
+    MapStyle.text(ScaleConfig:formatDistance(object.distance), 10, x, y + 14 * k, 260 * k, 14 * k, WHITE, 0.6 * alpha,
         MapStyle.Font.Number)
+end
+
+---The bracket round an object: four thin corners, its name and distance by them, within a `w` x `h` window.
+---@param object FlightObject
+---@param k number
+---@param w number
+---@param h number
+---@param alpha number
+local function drawBracket(object, k, w, h, alpha)
+    local half, arm = math.max(object.half, BRACKET.min * k), BRACKET.arm * k
+    for _, c in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+        local cx, cy = object.x + c[1] * half, object.y + c[2] * half
+        line(cx, cy, cx, cy - c[2] * arm, 0.85 * alpha, 1)
+        line(cx, cy, cx - c[1] * arm, cy, 0.85 * alpha, 1)
+    end
+    -- A signal's own mark has its name.
+    if object.kind ~= "signal" then drawName(object, object.x + half + 6 * k, object.y - half, k, w, h, alpha) end
 end
 
 ---The pointer: a small cross with a gap and a dot.
@@ -348,7 +384,8 @@ end
 
 ---Ends the frame's HUD (call once a frame, after the panels' `spot`s): its spots become the ones
 ---clicks are on, and while `shown` and the cursor is free, draws its look on a `w` x `h` window over
----the HUD: the edge's frame, the panel and the thing under the pointer, the menu and the pointer.
+---the HUD: the edge's frame, the panel and the object under the pointer, the menu and the pointer. The
+---selected object's bracket shows whether or not it is free.
 ---@param player PlayerController
 ---@param w number
 ---@param h number
@@ -357,9 +394,16 @@ function FlightPointer:draw(player, w, h, shown)
     local done = self.spots
     for i = #done, 1, -1 do done[i] = nil end
     self.spots, self.drawing = self.drawing, done
-    if not (shown and player and player:isCursorFree()) then return end
-    local k = h / 1080
+    if not (shown and player) then return end
+    local k, free = h / 1080, player:isCursorFree()
+    local selected, hover = self.selected, free and not self.menu and self.hover or nil
+    if not (free or selected) then return end
     MapStyle.setWindow(w, h)
+    if selected and not (hover and hover.key == selected.key) and FlightObjects.onScreen(selected)
+        and not fillsView(selected) then
+        drawBracket(selected, k, w, h, SELECTED_ALPHA)
+    end
+    if not free then return end
     -- The frame: a faint line round the screen, inset a little.
     local i = FRAME_INSET * k
     local frame = MapStyle.color(WHITE, 0.18)
@@ -369,7 +413,12 @@ function FlightPointer:draw(player, w, h, shown)
     DrawEx.SimpleLine(i, h - i, i, i, frame, 1)
     local s = self.hoverSpot
     if s then DrawEx.SimpleBorder(1, s.x - 2, s.y - 2, s.w + 4, s.h + 4, MapStyle.color(WHITE, 0.55)) end
-    if self.hover and not self.menu then drawBracket(self.hover, k) end
+    if hover and fillsView(hover) then
+        local x, y = self:position()
+        drawName(hover, x + 18 * k, y - 6 * k, k, w, h, 1)
+    elseif hover then
+        drawBracket(hover, k, w, h, 1)
+    end
     local menu = self.menu
     if menu then
         local C, F = MapStyle.Color, MapStyle.Font

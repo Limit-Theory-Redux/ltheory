@@ -185,9 +185,11 @@ in one instanced draw in the additive pass.
   runs back along the ship's tail, as wide as the nozzle there and opening evenly: with
   no air to hold it the gas flies straight on, thinning with the square of its width,
   and no shock diamonds stand in it. Each type opens by its own angle (`OPENING`).
-- **Thrust**: a plume's length goes from 5 nozzle radii idle to 30 at full
-  forward thrust (`ControlInput` forward thrust), and its brightness from a
-  quarter to full. Burnt hulks and ships asleep show none; plumes too small on
+- **Thrust**: without forward thrust (`ControlInput`) a plume is a faint glow at the
+  nozzle, 1.5 nozzle radii long; at full thrust it is 26 long and at 70 % of its
+  brightness; boosted 48 long, at full brightness, with a white-hot core far down it.
+  It follows the controls within moments. Under the travel drive, which takes no
+  thrust, it burns low. Burnt hulks and ships asleep show none; plumes too small on
   screen are skipped before any other work.
 - **Type**: a hull style names its drives' plume in `plumes` (a kind's own over
   the style's `default`): its type (`Enums.PlumeType`), a length and width

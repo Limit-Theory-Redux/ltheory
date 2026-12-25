@@ -48,13 +48,25 @@ key and the station's name.
   the aim marker was (`PlayerController:freeCursor`), to point at things and use the HUD
   (`FlightPointer`). The ship holds its heading; thrust, strafe, the travel drive and the autopilot
   keep working, and the trigger rests. The marker gives way to the nose's dot, the HUD draws a
-  small pointer, and a faint frame runs round the screen's edge. The ship or station under the
-  pointer gets thin brackets and its name; a click targets it, a right click opens its menu
-  (autopilot to it or cancel, dock when in reach, target it, an own ship's standing orders). A click
-  on the mission tracker, the assets panel or the exploration strip does what its key does (Y, K,
-  the system scan). A right click on empty space, or Esc, steers again from the screen's middle,
-  so the ship doesn't turn toward where the pointer was. The gamepad's right stick moves the
-  pointer and South clicks. `Tests/Player/FlightPointerTest` checks it.
+  small pointer, and a faint frame runs round the screen's edge. The object under the pointer gets
+  thin brackets, its name as far as the player knows it, and its distance. A right click opens its
+  menu (autopilot to it or cancel, dock when in reach, target or select it, an own ship's standing
+  orders). A click on a ship, a drone or a station targets it. A click on anything else selects it:
+  its brackets stay while flying, until Clear target (Backspace), until it is gone, or until the
+  player has a target. A click on the mission tracker, the assets panel or the exploration strip does
+  what its key does (Y, K, the system scan). A right click on empty space or on a world that fills
+  the view, or Esc, steers again from the screen's middle, so the ship doesn't turn toward where the
+  pointer was. The gamepad's right stick moves the pointer and South clicks.
+  - **What it points at** (`FlightObjects`): ships, drones, stations, gates, wrecks, drifting cargo,
+    located signals, rocks of ore fields, belts and rings, moons, planets and stars. Ships, drones,
+    wrecks and cargo count within the picking range (`pickRangeM`), the rest at any distance at which
+    they can be seen. As on the map, small things win over the disc of a world behind them, a belt's
+    rocks give way to the other small things, and what a world hides can't be picked.
+  - A ship or station goes by what the player knows (`ContactNames`, the aim's target too): a surveyed
+    or identified one by its name, one the sensor has only classed by its class, else "Contact".
+  - A belt's rocks are looked for in the field's data (`AsteroidFieldSystem.rockAlong`), entity or
+    not, and only among those large enough to be seen from where the eye is.
+  - `Tests/Player/FlightPointerTest` checks it on each kind.
 - **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
   that drifts back to centre, so a steady movement holds a steady turn. The reticle's cursor marks
   where the target points.
@@ -332,7 +344,9 @@ refineries, ore works and power plants.
   ship patrols a 150 m circle round its spot, so it still fights; another flies back to its spot and
   holds there), to **attack** the player's target (armed ships only, a hostile target: the
   `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
-  their standing orders), to **guard** a ship (an escort of it) or a station (a patrol round it): the
+  their standing orders), to **assault** a hostile station or ship (armed ships only: a patrol 6 km round it, in
+  wings of eight, that fights what defends it as well as the target, until that is gone; on the map's menu), to
+  **guard** a ship (an escort of it), a station or a gate (a patrol round it): the
   player's target when it isn't hostile, else the player's ship (armed ships only), to **dock** at the
   player's target station, or the nearest one that isn't hostile and has a port free (a station that
   turns them away sends them to the next; docked, they stay until resumed), or to **resume** their
@@ -343,7 +357,8 @@ refineries, ore works and power plants.
   state), so the job planner never sees it, and an assignment to a project waits until it is lifted.
   A docked ship undocks first. The order stands through a save; when the player leaves the system
   every order but Follow is lifted and the ships fly their standing orders (see fleet jumps). The map's
-  right-click menu gives the orders to the picked ships or the one selected.
+  right-click menu gives the orders to the picked ships or the one selected. `FleetOrders` gives them to any
+  owner's ships: a faction's admiral commands with the same ones ([factions.md](factions.md#admirals)).
 - **Fleet jumps** (`FarAssets:carry`, `landCarried`, `gateToward`, `depart`): ships following the
   player within `FarAssets.carryM` (30 km) go through the player's jump with them: they are written
   as records as the old system goes, and come out of the far gate behind the player in a wedge, at

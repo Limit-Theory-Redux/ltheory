@@ -186,16 +186,15 @@ function Mesh:splitNormals(minDot) end
 ---@return CollisionShapeJob
 function Mesh:collisionJob() end
 
----@param r Renderer
+-- Bakes the mesh's ambient occlusion into its vertices (`uv.x`), and waits for it.
 ---@param radius number
-function Mesh:computeAO(r, radius) end
+function Mesh:computeAO(radius) end
 
--- The ambient occlusion bake of `compute_ao`, to be run a step at a time
--- (`MeshBakeJob:step`).
----@param r Renderer
+-- The ambient occlusion bake of `compute_ao` on threads of its own: poll the job
+-- (`MeshBakeJob:poll`) until it is done.
 ---@param radius number
 ---@return MeshBakeJob
-function Mesh:aoJob(r, radius) end
+function Mesh:aoJob(radius) end
 
 ---@param r Renderer
 ---@param sdf Tex3D

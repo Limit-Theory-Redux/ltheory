@@ -31,6 +31,8 @@ end)
 PlayerFleet.GROUPS = 10
 -- The most characters a ship's name has.
 PlayerFleet.NAME_LENGTH = 24
+-- An assault is flown in wings of so many ships.
+PlayerFleet.WING_SIZE = 8
 
 ---@return table Spawner (`SpawnerSystem`)
 local function spawner()
@@ -361,11 +363,13 @@ end
 
 -- Each direct order: what its slot on the order wheel says, what the lead ship answers when it is
 -- taken, and what the HUD's group strip says the ships are doing (`%s`: the target's name).
-local COMMAND_NAMES = { follow = "Follow me", hold = "Hold", attack = "Attack", guard = "Guard", dock = "Dock",
-    jump = "Jump", resume = "Resume" }
-local ACK = { follow = "forming on you", hold = "holding here", attack = "engaging %s", guard = "guarding %s",
+local COMMAND_NAMES = { follow = "Follow me", hold = "Hold", attack = "Attack", assault = "Assault", guard = "Guard",
+    dock = "Dock", jump = "Jump", resume = "Resume" }
+local ACK = { follow = "forming on you", hold = "holding here", attack = "engaging %s", assault = "assaulting %s",
+    guard = "guarding %s",
     dock = "docking at %s", jump = "jumping to %s", resume = "back to standing orders" }
-local DOING = { follow = "following you", hold = "holding", attack = "attacking %s", guard = "guarding %s",
+local DOING = { follow = "following you", hold = "holding", attack = "attacking %s", assault = "assaulting %s",
+    guard = "guarding %s",
     dock = "docking at %s", jump = "jumping to %s" }
 -- The order wheel's slots, clockwise from the top.
 PlayerFleet.WHEEL = { "attack", "guard", "dock", "resume", "hold", "follow" }
@@ -380,7 +384,7 @@ local function nameOf(entity)
 end
 
 ---The target an order goes to when the caller names none: the player's ship for "follow"; the
----player's target for "attack"; for "guard" the player's target when it isn't hostile, else the
+---player's target for "attack" and "assault"; for "guard" the player's target when it isn't hostile, else the
 ---player's ship; for "dock" the player's target when it is a station (else the nearest that will have
 ---them).
 ---@param kind string
@@ -389,7 +393,7 @@ function PlayerFleet:targetFor(kind)
     local own = PlayerManager:getShip()
     local picked = require("Modules.Player.Managers.PlayerAim"):getPicked()
     if kind == "follow" then return own end
-    if kind == "attack" then return picked end
+    if kind == "attack" or kind == "assault" then return picked end
     if kind == "guard" then
         local FactionManager = require("Modules.Factions.Managers.FactionManager")
         local friendly = picked and not FactionManager:isHostile(FactionManager:factionOf(PlayerManager:getPlayer()),
@@ -403,39 +407,27 @@ function PlayerFleet:targetFor(kind)
 end
 
 ---Gives the player's ships a direct order (`AgentCommands`): "follow" the player's ship, "hold" where
----they are, "attack" a target (the player's, by default) until it dies, "guard" a ship or station,
+---they are, "attack" a target (the player's, by default) until it dies, "assault" one and what defends it,
+---"guard" a ship or station,
 ---"dock" at a station, or "resume" their standing orders. Each ordered ship ends its job first; a
 ---contract job is given up, and the player is told. A ship that can't take the order (an unarmed
 ---one told to attack or guard) is skipped and says why. Ships not the player's are skipped.
 ---@param ships Entity[]
----@param kind string "follow", "hold", "attack", "guard", "dock" or "resume"
+---@param kind string "follow", "hold", "attack", "assault", "guard", "dock", "jump" or "resume"
 ---@param target Entity|nil What the order is about (`targetFor` when nil)
 ---@param label string|nil What the ships are called in the acknowledgement ("Group 2"), if anything
 ---@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[],
 ---ack: string }
 function PlayerFleet:command(ships, kind, target, label)
-    local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
-    local result = { ordered = {}, gaveUp = {}, cant = {} }
-    if not COMMAND_NAMES[kind] then return result end
+    local FleetOrders = require("Modules.Economy.Managers.FleetOrders")
+    local player = PlayerManager:getPlayer()
+    if not COMMAND_NAMES[kind] or not player then return { ordered = {}, gaveUp = {}, cant = {} } end
     target = target or self:targetFor(kind)
+    local own = {}
     for _, ship in ipairs(ships) do
-        local agent = self:owns(ship) and agentOf(ship)
-        if agent and kind == "resume" then
-            if agent.command then
-                AgentCommands:lift(ship, agent)
-                result.ordered[#result.ordered + 1] = ship
-            end
-        elseif agent then
-            local why = AgentCommands:canTake(ship, kind, target)
-            if why then
-                result.cant[#result.cant + 1] = { ship = ship, why = why }
-            else
-                local what = AgentCommands:issue(ship, agent, kind, target)
-                result.ordered[#result.ordered + 1] = ship
-                if what then result.gaveUp[#result.gaveUp + 1] = { ship = ship, what = what } end
-            end
-        end
+        if self:owns(ship) then own[#own + 1] = ship end
     end
+    local result = FleetOrders.give(player, own, kind, target, kind == "assault" and PlayerFleet.WING_SIZE or nil)
     result.ack = self:acknowledge(kind, target, result, label)
     -- What these ships fly now is the player's doing: no line when the strip sees it next.
     if self.watched then
@@ -537,7 +529,7 @@ function PlayerFleet:orderSlots(ships)
         local hint
         if not enabled then
             hint = kind == "resume" and "No order stands" or (why and (why:sub(1, 1):upper() .. why:sub(2)))
-        elseif kind == "dock" or kind == "attack" or kind == "guard" then
+        elseif kind == "dock" or kind == "attack" or kind == "assault" or kind == "guard" then
             hint = phrase(ACK, kind, target)
             hint = hint:sub(1, 1):upper() .. hint:sub(2)
         end
@@ -602,7 +594,7 @@ function PlayerFleet:watchOrders(own)
         end
         local was, is = last[ship.id], now[ship.id]
         local key
-        if was and not is and (was.kind == "attack" or was.kind == "guard")
+        if was and not is and (was.kind == "attack" or was.kind == "assault" or was.kind == "guard")
             and require("Modules.Economy.Managers.AgentCommands").targetGone(was.targetId) then
             key = was.kind .. ":" .. tostring(was.targetId)
         elseif is and is.docked and was and not was.docked then
