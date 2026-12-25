@@ -328,7 +328,7 @@ function WarFrontTest:watchFrames()
         table.sort(self.frames)
         table.sort(self.arriving)
         local n, m = #self.frames, #self.arriving
-        Log.Info("WarFront: %d ships came in %d frames: usually %.1f ms, longest %.1f ms; before that %.1f ms and %.1f ms",
+        Log.Info("WarFront: %d ships came in %d frames: usually %.1f ms, longest %.1f ms; before %.1f ms and %.1f ms",
             #self.wave, m, self.arriving[math.ceil(m / 2)], self.arriving[m], self.frames[math.ceil(n / 2)] or 0,
             self.frames[n] or 0)
         self:check((self.astray or math.huge) < math.max(1, self.sentFrom * 0.02), string.format(
