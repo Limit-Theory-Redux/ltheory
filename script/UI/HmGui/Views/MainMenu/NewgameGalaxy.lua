@@ -7,22 +7,25 @@
 ---@type UIView
 local NewgameGalaxyView = UICore.View {
     name = "NewgameGalaxy",
-    noDarken = true -- the sidebar and the panel carry their own backgrounds
+    noDarken = true -- the page darkens the scene itself
 }
 
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
-local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
+local MenuRows = require("UI.HmGui.Components.MainMenu.Pages.MenuRows")
 local GalaxySettings = require("Config.Gen.Rulesets.Galaxy.GalaxySettings")
 local GalaxyGenerator = require("Shared.Galaxy.GalaxyGenerator")
 local GalaxyMap = require("UI.GalaxyMap")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
-local FIELD_W = 340
-
--- The panel and the preview box in it, design pixels (the box relative to the panel).
-local PANEL_X, PANEL_Y, PANEL_W, PANEL_H = 432, 52, 1508, 1018
-local BOX_X, BOX_Y, BOX_W, BOX_H = 450, 40, 1018, 890
+-- The settings' column, and the preview's box in the rest of the page's panel, design pixels.
+local LEFT_W, GAP, SUMMARY_H = 640, 20, 40
+local PANEL = PageKit.PANEL
+local BOX_X, BOX_Y = PANEL.x + LEFT_W + GAP, PANEL.y + GAP
+local BOX_W = PANEL.w - LEFT_W - 2 * GAP
+local BOX_H = PANEL.h - PageKit.FOOTER_H - 2 * GAP - SUMMARY_H
 
 local VIEWS = { { name = "3D map", view = "map" }, { name = "Side", view = "side" },
     { name = "Topological", view = "topo" }, { name = "Clusters", view = "clusters" } }
@@ -89,9 +92,9 @@ end
 
 ---The preview box in window pixels.
 local function box()
-    local ctx = MenuStyle.context()
+    local ctx = PageKit.context()
     local s = ctx.s
-    return (ctx.ox + PANEL_X + BOX_X) * s, (ctx.oy + PANEL_Y + BOX_Y) * s, BOX_W * s, BOX_H * s
+    return (ctx.ox + BOX_X) * s, (ctx.oy + BOX_Y) * s, BOX_W * s, BOX_H * s
 end
 
 ---Draws the preview (after the menu, as an overlay).
@@ -107,7 +110,7 @@ local function drawPreview()
         -- The topological layout doesn't turn.
         fixedFit = view ~= "topo",
     })
-    Imm.Border(1, x, y, w, h, MenuStyle.color.fieldBorder)
+    Imm.Border(1, x, y, w, h, Style.Color.Line)
 end
 
 ---The names of a galaxy setting's choices, as `label` writes them.
@@ -130,6 +133,8 @@ local function names(list)
     for i, e in ipairs(list) do out[i] = e.name end
     return out
 end
+
+local list = MenuRows("menu-galaxy")
 
 function NewgameGalaxyView:onInput() end
 
@@ -163,11 +168,13 @@ end
 function NewgameGalaxyView:onViewOpen(isPageOpen)
     preview.key = nil
     refresh()
+    PageKit.opened()
     GameState.render.menuOverlay = drawPreview
 end
 
 function NewgameGalaxyView:onViewClose(isPageClose)
     if GameState.render.menuOverlay == drawPreview then GameState.render.menuOverlay = nil end
+    list:close()
 end
 
 local function back()
@@ -191,92 +198,98 @@ local function summaryText()
         preview.task and " Generating the new one..." or "")
 end
 
-local LABEL_X, FIELD_X = 60, 60
+---@param key string a `GalaxySettings` choice of the galaxy
+---@param from table[] its choices
+---@return fun(): integer get, fun(index: integer) set
+local function choiceOf(key, from)
+    return function() return settingIndex(from, key) end,
+        function(index) GameState.gen.galaxy[key] = from[index].name end
+end
 
-NewgameGalaxyView:addContent(UIComponent.MenuScreen {
-    contents = {
-        UIComponent.MenuSidebar {
-            contents = {
-                UIComponent.MenuLabel { x = 0, y = 88, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54, align = "center", text = "GALAXY", color = MenuStyle.color.text },
-                UIComponent.MenuMainNav { selected = 1 },
-                UIComponent.MenuButton { x = 17, y = 996, w = 140, h = 44, title = "Back", callback = back },
-                UIComponent.MenuButton {
-                    x = 178, y = 996, w = 140, h = 44, title = "Start", style = "go",
-                    toolTip = "Starts the game in this galaxy.",
-                    callback = start
-                },
-            }
-        },
-        UIComponent.MenuPanel {
-            x = PANEL_X, y = PANEL_Y, w = PANEL_W, h = PANEL_H,
-            contents = {
-                UIComponent.MenuLabel { x = LABEL_X, y = 80, h = 40, text = "Size" },
-                UIComponent.MenuDropdown {
-                    x = FIELD_X, y = 126, w = FIELD_W,
-                    toolTip = "How many star systems the galaxy has.",
-                    selections = settingNames(GalaxySettings.sizes, function(e)
-                        return e.min == e.max and e.name or string.format("%s (%d-%d)", e.name, e.min, e.max)
-                    end),
-                    getIndex = function() return settingIndex(GalaxySettings.sizes, "size") end,
-                    setIndex = function(index) GameState.gen.galaxy.size = GalaxySettings.sizes[index].name end
-                },
-                UIComponent.MenuLabel { x = LABEL_X, y = 196, h = 40, text = "Shape" },
-                UIComponent.MenuDropdown {
-                    x = FIELD_X, y = 242, w = FIELD_W,
-                    toolTip = "Flat (2D), or with height: systems above and below the plane, linked in 3D.",
-                    selections = { "Flat (2D)", "With height (3D)" },
-                    getIndex = function() return GameState.gen.galaxy.dimensions == 3 and 2 or 1 end,
-                    setIndex = function(index) GameState.gen.galaxy.dimensions = index == 2 and 3 or 2 end
-                },
-                UIComponent.MenuLabel { x = LABEL_X, y = 312, h = 40, text = "Links" },
-                UIComponent.MenuDropdown {
-                    x = FIELD_X, y = 358, w = FIELD_W,
-                    toolTip = "How many jump links the star systems have, and how many dead ends.",
-                    selections = settingNames(GalaxySettings.connections, function(e) return e.name end),
-                    getIndex = function() return settingIndex(GalaxySettings.connections, "connection") end,
-                    setIndex = function(index) GameState.gen.galaxy.connection = GalaxySettings.connections[index].name end
-                },
-                UIComponent.MenuCheckbox {
-                    x = FIELD_X, y = 414,
-                    toolTip = "Rare long links between distant parts of the galaxy.",
-                    get = function() return GameState.gen.galaxy.wildLinks end,
-                    set = function(on) GameState.gen.galaxy.wildLinks = on end
-                },
-                UIComponent.MenuLabel { x = FIELD_X + 55, y = 414, h = 40, size = 22, font = "regular", text = "Wild links" },
-                UIComponent.MenuLabel { x = LABEL_X, y = 484, h = 40, text = "Clustering" },
-                UIComponent.MenuDropdown {
-                    x = FIELD_X, y = 530, w = FIELD_W,
-                    toolTip = "How the galaxy groups into clusters: Low makes few large ones, High many small ones.",
-                    selections = settingNames(GalaxySettings.clusterings, function(e) return e.name end),
-                    getIndex = function() return settingIndex(GalaxySettings.clusterings, "clustering") end,
-                    setIndex = function(index) GameState.gen.galaxy.clustering = GalaxySettings.clusterings[index].name end
-                },
-                UIComponent.MenuLabel { x = LABEL_X, y = 640, h = 40, text = "Preview" },
-                UIComponent.MenuDropdown {
-                    x = FIELD_X, y = 686, w = FIELD_W,
-                    toolTip = "How the preview shows the galaxy.",
-                    selections = names(VIEWS),
-                    getIndex = function() return preview.view end,
-                    setIndex = function(index) preview.view = index end
-                },
-                UIComponent.MenuDropdown {
-                    x = FIELD_X, y = 742, w = FIELD_W,
-                    toolTip = "What the preview's colours show.",
-                    selections = names(COLORS),
-                    getIndex = function() return preview.color end,
-                    setIndex = function(index) preview.color = index end
-                },
-                UIComponent.MenuLabel {
-                    x = FIELD_X, y = 800, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
-                    text = "Drag the galaxy to turn it."
-                },
-                UIComponent.MenuLabel {
-                    x = BOX_X, y = BOX_Y + BOX_H + 12, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
-                    text = summaryText
-                },
-            }
-        },
-    }
+---@type MenuRow[]
+local rows = {
+    { kind = "section", label = "Galaxy" },
+    {
+        kind = "choice", label = "Size", help = "How many star systems the galaxy has.",
+        options = settingNames(GalaxySettings.sizes, function(e)
+            return e.min == e.max and e.name or string.format("%s (%d-%d)", e.name, e.min, e.max)
+        end),
+    },
+    {
+        kind = "choice", label = "Shape",
+        help = "Flat (2D), or with height: systems above and below the plane, linked in 3D.",
+        options = { "Flat (2D)", "With height (3D)" },
+        get = function() return GameState.gen.galaxy.dimensions == 3 and 2 or 1 end,
+        set = function(index) GameState.gen.galaxy.dimensions = index == 2 and 3 or 2 end,
+    },
+    {
+        kind = "choice", label = "Links", help = "How many jump links the star systems have, and how many dead ends.",
+        options = names(GalaxySettings.connections),
+    },
+    {
+        kind = "toggle", label = "Wild links", help = "Rare long links between distant parts of the galaxy.",
+        get = function() return GameState.gen.galaxy.wildLinks end,
+        set = function(on) GameState.gen.galaxy.wildLinks = on end,
+    },
+    {
+        kind = "choice", label = "Clustering",
+        help = "How the galaxy groups into clusters: Low makes few large ones, High many small ones.",
+        options = names(GalaxySettings.clusterings),
+    },
+    { kind = "section", label = "Preview" },
+    {
+        kind = "choice", label = "View", help = "How the preview shows the galaxy. Drag it to turn it.",
+        options = names(VIEWS),
+        get = function() return preview.view end,
+        set = function(index) preview.view = index end,
+    },
+    {
+        kind = "choice", label = "Colours", help = "What the preview's colours show.",
+        options = names(COLORS),
+        get = function() return preview.color end,
+        set = function(index) preview.color = index end,
+    },
+}
+rows[2].get, rows[2].set = choiceOf("size", GalaxySettings.sizes)
+rows[4].get, rows[4].set = choiceOf("connection", GalaxySettings.connections)
+rows[6].get, rows[6].set = choiceOf("clustering", GalaxySettings.clusterings)
+
+-- The height the picked setting's help has under the settings.
+local HELP_H = 220
+
+NewgameGalaxyView:addContent(PageKit.page {
+    title = "NEW GAME",
+    back = back,
+    header = function() require("UI.HmGui.Views.MainMenu.Newgame").steps(2) end,
+    sideWidth = PANEL.w - 2 - LEFT_W,
+    body = function(width, height, keys)
+        Gui:beginVerticalContainer()
+        Gui:setFixedHeight(height - HELP_H)
+        Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+        list:draw(rows, keys)
+        Gui:endContainer()
+        Style.rule()
+        list:help(width)
+    end,
+    -- (the preview is drawn over the box, `drawPreview`)
+    side = function(_, height)
+        Style.gap(nil, height - GAP / 2 - SUMMARY_H)
+        Gui:beginStackContainer()
+        Gui:setFixedHeight(SUMMARY_H)
+        Style.text(summaryText(), 14, Style.Color.Ink3, Style.Font.Regular)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setMarginEx(GAP, 0, 0, 0)
+        Gui:endContainer()
+    end,
+    hints = { { "Esc", "back" }, { { "↑", "↓" }, "pick" }, { { "←", "→" }, "change" }, { "Enter", "start" } },
+    footer = function(keys)
+        if PageKit.action("Game") then
+            back()
+            return
+        end
+        Style.fill()
+        if PageKit.action("Start", Style.Button.Primary, "Enter") or keys.enter then start() end
+    end,
 })
 
 NewgameGalaxyView.setPreviewView = function(index) preview.view = index end

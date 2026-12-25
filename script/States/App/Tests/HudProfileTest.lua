@@ -37,9 +37,11 @@ local LIMITED = {
     ["zone-line"] = "popup",
     ["camera-label"] = "always", ["aim-reticle"] = "always", capacitor = "popup", ["heat-warning"] = "popup",
     ["missile-warning"] = "always", ["fleet-strip"] = "popup", ["weapon-groups"] = "popup",
+    ["comms-log"] = "always",
     radar = "popup",
     ["target-panel"] = "popup",
-    ["edge-glow"] = "always", ["contacts-in-view"] = "popup", ["target-brackets"] = "always",
+    ["edge-glow"] = "always", ["places-in-view"] = "always",
+    ["contacts-in-view"] = "always", ["target-brackets"] = "always",
     ["edge-markers"] = "hidden",
 }
 

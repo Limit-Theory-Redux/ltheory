@@ -25,3 +25,6 @@ Steps to create a new worker and run it:
         If `taskId == nil` then worker queue doesn't have any output messages.
     
     In the main game loop send messages to corresponding workers and then check each frame for response from them.
+
+With [Lua hot reloading](hot-reload.md) on, a worker takes edits of its script and of the modules it uses before its
+next task.

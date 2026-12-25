@@ -17,9 +17,8 @@ function Loader.defineType()
 
     do -- C Definitions
         ffi.cdef [[
-            void   MeshBakeJob_Free     (MeshBakeJob*);
-            bool   MeshBakeJob_Step     (MeshBakeJob*, Renderer* r, double seconds);
-            double MeshBakeJob_Progress (MeshBakeJob const*);
+            void MeshBakeJob_Free (MeshBakeJob*);
+            bool MeshBakeJob_Poll (MeshBakeJob*);
         ]]
     end
 
@@ -34,8 +33,7 @@ function Loader.defineType()
         local t  = ffi.typeof('MeshBakeJob')
         local mt = {
             __index = {
-                step     = libphx.MeshBakeJob_Step,
-                progress = libphx.MeshBakeJob_Progress,
+                poll = libphx.MeshBakeJob_Poll,
             },
         }
 

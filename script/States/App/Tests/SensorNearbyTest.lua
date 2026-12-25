@@ -1,0 +1,211 @@
+-- Ships and stations near the player's ship show on its sensor by themselves in a normal game
+-- (`NearbySignatures`, doc/script/sensors.md): starts the Galaxy scenario with a history and, out in
+-- space, spawns ships ahead of the player's:
+-- - close by, a fighter is identified, one farther off classed, one far off only heard, and a freighter
+--   classed from much farther away; each has its name, hull size and stance; one past the range has no
+--   signature;
+-- - a marauder reads hostile, and the player's own ship owned;
+-- - of a crowd, the nearest `maxShips` have a signature, and the rest none;
+-- - far from them all, none of them keeps it, and a station the player comes to has one.
+-- Logs each failed check and ends with a failure exit code. With LTHEORY_NEARBY_SHOT set, saves a
+-- screenshot of the first ships there.
+--
+--   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr SensorNearbyTest
+local Scenarios = require('Config.Scenarios')
+local Registry = require('Core.ECS.Registry')
+local NameComponent = require('Modules.Core.Components.NameComponent')
+local PhysicsComponents = require('Modules.Physics.Components')
+local SensorComponents = require('Modules.Sensors.Components')
+local Nearby = require('Modules.Sensors.NearbySignatures')
+local FactionManager = require('Modules.Factions.Managers.FactionManager')
+local PlayerManager = require('Modules.Player.Managers.PlayerManager')
+local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
+local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
+local EntityPosition = require('Shared.Helpers.EntityPosition')
+local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
+local Game = require('States.App.LTheoryRedux')
+
+---@class SensorNearbyTest: LimitTheoryRedux
+local SensorNearbyTest = Subclass("SensorNearbyTest", Game)
+
+local SHOT = os.getenv('LTHEORY_NEARBY_SHOT')
+-- Seconds the sensor gets to read what changed (it works its model out once a second).
+local SETTLE_S = 4
+local CROWD = 80
+
+local scenario = {}
+for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+scenario.historyYears = 100
+scenario.economyDensity = 1
+SensorNearbyTest.autostartScenario = scenario
+SensorNearbyTest.autostartSeed = 7
+
+function SensorNearbyTest:check(ok, what, ...)
+    if ok then
+        self.passed = (self.passed or 0) + 1
+        Log.Info("SensorNearbyTest: ok - " .. what, ...)
+    else
+        self.failed = (self.failed or 0) + 1
+        Log.Warn("SensorNearbyTest: FAILED: " .. what, ...)
+    end
+end
+
+function SensorNearbyTest:finish()
+    self.step = "done"
+    Log.Info("SensorNearbyTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+    self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+---The place `ahead` metres off the player's nose and `aside` metres to its right.
+function SensorNearbyTest:off(ahead, aside)
+    local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    local p, rot = body:getPos(), body:getRot()
+    local f, r = rot:getForward(), rot:getRight()
+    local a, s = ScaleConfig:toGameUnits(ahead, "starSystem"), ScaleConfig:toGameUnits(aside, "starSystem")
+    return Position(p.x + f.x * a + r.x * s, p.y + f.y * a + r.y * s, p.z + f.z * a + r.z * s)
+end
+
+function SensorNearbyTest:movePlayer(at)
+    local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    body:setPos(at)
+    body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+end
+
+---A ship that stays where it is.
+function SensorNearbyTest:spawn(kind, owner, ahead, aside)
+    return SpawnerSystem:spawnAgent({ kind = kind, owner = owner, economy = false, position = self:off(ahead, aside) })
+end
+
+---@return SensorObject|nil object, SensorResult|nil reading
+function SensorNearbyTest:readingOf(entity)
+    local sensor = self.playerShip:get(SensorComponents.Sensor)
+    for _, o in ipairs(sensor:getObjects()) do
+        if o.entity == entity then return o, sensor:getReadings()[o] end
+    end
+    return nil
+end
+
+local function isSigned(entity) return entity:get(SensorComponents.SensorSignature) ~= nil end
+
+---Checks what the sensor knows of a ship.
+function SensorNearbyTest:checkReads(what, entity, tier, hull, standing)
+    local o, r = self:readingOf(entity)
+    if not o or not r then return self:check(false, "%s has a reading", what) end
+    self:check(r.tier == tier, "%s: tier %d (%s; expected %d)", what, r.tier, r.why, tier)
+    self:check(o.hull == hull and o.standing == standing and o.name == entity:get(NameComponent):getName(),
+        "%s: its hull size %s, standing %s and name", what, tostring(o.hull), tostring(o.standing))
+end
+
+local steps = {}
+
+function steps.start(self)
+    if not LiveHistory.system or not LiveHistory:model() then return end
+    local neutral, marauders
+    for _, entry in ipairs(SpawnerSystem.factions) do
+        if FactionManager:isMarauders(entry.entity) then
+            marauders = marauders or entry
+        elseif not neutral and #entry.stations > 0 then
+            neutral = entry
+        end
+    end
+    if not marauders then
+        SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, credits = 0 })
+        marauders = SpawnerSystem.factions[#SpawnerSystem.factions]
+    end
+    self:check(neutral ~= nil, "a faction with a station is here")
+    if not neutral then return self:finish() end
+    self.neutral, self.station = neutral, neutral.stations[1]
+    local here = EntityPosition.Get(self.playerShip)
+    self:movePlayer(Position(here.x, here.y + ScaleConfig:toGameUnits(3e6, "starSystem"), here.z))
+    self:go("ships")
+end
+
+function steps.ships(self)
+    local owner = self.neutral.leader
+    self.close = self:spawn("Fighter", owner, 900, 250)
+    self.mid = self:spawn("Hauler", owner, 4000, -900)
+    self.far = self:spawn("Hauler", owner, 25000, 9000)
+    self.freighter = self:spawn("Freighter", owner, 48000, -14000)
+    self.beyond = self:spawn("Hauler", owner, 130000, 0)
+    self.own = self:spawn("Hauler", PlayerManager:getPlayer(), 4000, 2200)
+    local boss
+    for _, entry in ipairs(SpawnerSystem.factions) do
+        if FactionManager:isMarauders(entry.entity) then boss = entry.leader end
+    end
+    self.pirate = self:spawn("Hauler", boss, 4500, 500)
+    self:go("reads")
+end
+
+function steps.reads(self)
+    if self:elapsed() < SETTLE_S then return end
+    local Hulls = Enums.ShipHulls
+    self:checkReads("a fighter close by", self.close, 3, Hulls.Solo, "neutral")
+    self:checkReads("a hauler at 4 km", self.mid, 2, Hulls.Solo, "neutral")
+    self:checkReads("a hauler at 27 km", self.far, 1, Hulls.Solo, "neutral")
+    self:checkReads("a freighter at 50 km", self.freighter, 2, Hulls.Large, "neutral")
+    self:checkReads("a marauder", self.pirate, 2, Hulls.Solo, "hostile")
+    self:checkReads("the player's own", self.own, 2, Hulls.Solo, "owned")
+    self:check(not isSigned(self.beyond), "a ship past the range has no signature")
+    self:check(not isSigned(self.playerShip), "the ship the player flies has none")
+    if SHOT then self.pendingShot = SHOT end
+    self:go("crowd")
+end
+
+function steps.crowd(self)
+    if not self.crowd then
+        if self:elapsed() < 1 then return end
+        self.crowd = {}
+        for i = 1, CROWD do
+            local angle = i * 2.39996
+            self.crowd[i] = self:spawn("Hauler", self.neutral.leader, math.cos(angle) * (8000 + i * 300),
+                math.sin(angle) * (8000 + i * 300))
+        end
+        self.crowdAt = self.clock
+    end
+    if self.clock - self.crowdAt < SETTLE_S then return end
+    local signed = 0
+    for _, record in ipairs(SpawnerSystem:getAgents()) do
+        if Registry:hasEntity(record.entity) and isSigned(record.entity) then signed = signed + 1 end
+    end
+    self:check(signed == Nearby.maxShips, "of a crowd, %d ships have a signature (expected %d)", signed,
+        Nearby.maxShips)
+    self:check(isSigned(self.crowd[1]) and not isSigned(self.crowd[CROWD]), "the nearest ones")
+    local station = EntityPosition.Get(self.station)
+    self:movePlayer(Position(station.x, station.y + ScaleConfig:toGameUnits(20e3, "starSystem"), station.z))
+    self:go("station")
+end
+
+function steps.station(self)
+    if self:elapsed() < SETTLE_S then return end
+    local left = 0
+    for _, ship in ipairs(self.crowd) do
+        if Registry:hasEntity(ship) and isSigned(ship) then left = left + 1 end
+    end
+    self:check(left == 0, "far from the crowd, %d of it still have a signature", left)
+    local o, r = self:readingOf(self.station)
+    self:check(o ~= nil and o.kind == "station" and r ~= nil and r.tier >= 2,
+        "a station 20 km off is classed (tier %s)", tostring(r and r.tier))
+    self:finish()
+end
+
+function SensorNearbyTest:go(step) self.step, self.stepAt = step, self.clock end
+
+function SensorNearbyTest:elapsed() return self.clock - self.stepAt end
+
+function SensorNearbyTest:onInput(data)
+    Game.onInput(self, data)
+    if self.historyTimelapse or (self.loadJob and not self.loadJob.done) or not self.playerShip then return end
+    self.clock = (self.clock or 0) + data:deltaTime()
+    if not self.step then self:go("start") end
+    if steps[self.step] then steps[self.step](self) end
+end
+
+function SensorNearbyTest:onPostRender(data)
+    Game.onPostRender(self, data)
+    if self.pendingShot then
+        self:captureSave(self.pendingShot)
+        self.pendingShot = nil
+    end
+end
+
+return SensorNearbyTest

@@ -16,6 +16,8 @@ local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSystem")
 local People = require("Modules.People.Components")
 
+local function RaidSystem() return require("Modules.Factions.Systems.RaidSystem") end
+
 -- Design: doc/script/factions.md
 
 ---Flies the ships on fighting jobs (`CombatAgentComponent`). On a patrol, a ship circles its points
@@ -28,13 +30,14 @@ local People = require("Modules.People.Components")
 ---faction it is hostile to within `huntRange` (not one docked), and follows it; staying within
 ---`raidRange` for `raidS` forces part of the victim's cargo out into its hold (carried to its
 ---faction's den to sell, or, without one, fenced at once for part of its value), raises the threat at the victim's stations, turns the victim's
----faction against the raider, and sends it off to find another. A raider that a hostile patrol comes
----close to breaks off. An escort follows its ward and engages hostile ships within `guardRange` of
----it. A ship that defends itself against an attacker (`FactionManager:attackersOf`) engages it as an enemy; a
----raider only turns its guns on it, and keeps to its raid. The decisions are made every `scanS`; the
----flights are navigation orders (Patrol, Follow). The ships that patrol one station fly it as a wing (`FormationSystem`): the
----most experienced captain leads and flies the route, the others hold their slots, and an engagement
----(a Combat order) takes a wingman out of its slot until it ends. Runs at PreSim.
+---faction against the raider, and sends it off to find another. Prey defends itself once the raider is
+---near (`RaidSystem`). A raider that a hostile patrol or the player in an armed ship comes close to breaks off. An
+---escort follows its ward and engages hostile ships within `guardRange` of it. A ship that defends itself against an
+---attacker (`FactionManager:attackersOf`) engages it as an enemy; a raider only turns its guns on it, and keeps to
+---its raid. The decisions are made every `scanS`; the flights are navigation orders (Patrol, Follow). The ships that
+---patrol one station fly it as a wing (`FormationSystem`): the most experienced captain leads and flies the route,
+---the others hold their slots, and an engagement (a Combat order) takes a wingman out of its slot until it ends. Runs
+---at PreSim.
 ---@class CombatAgentSystem
 local CombatAgentSystem = Class("CombatAgentSystem", function(self)
     self:registerVars()
@@ -310,8 +313,13 @@ function CombatAgentSystem:decide(ship, agent, now)
     end
 
     if agent.task == Enums.CombatTask.Raid then
-        -- Security close by drives a pirate off.
+        -- Security close by drives a pirate off, and so does the player in an armed ship.
+        local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
         local guard = nearest(pos, self.raidRange * 2, function(other)
+            if flown and other.id == flown.id then
+                return other:get(ConstructComponents.WeaponControl) ~= nil
+                    and FactionManager:isHostile(own, FactionManager:factionOf(other))
+            end
             local combat = other:get(Factions.CombatAgent)
             return combat ~= nil and combat:getTask() ~= Enums.CombatTask.Raid
                 and FactionManager:isHostile(own, FactionManager:factionOf(other))
@@ -319,11 +327,13 @@ function CombatAgentSystem:decide(ship, agent, now)
         if guard then
             agent.cooldownUntil, target = now + self.pirateCooldownS, nil
             agent.activity = "fleeing security"
+            RaidSystem():drivenOff(ship, guard)
         elseif not target and now >= (agent.cooldownUntil or 0) then
             -- Prey: an unarmed agent of a hostile faction, out of port; one with cargo first.
             local function prey(other, laden)
                 local economic = PeopleManager:commandOf(other, Economy.EconomyAgent)
                 if not economic or other:get(ConstructComponents.WeaponControl) then return false end
+                if FactionManager:inTruce(other.id) then return false end
                 if not FactionManager:isHostile(own, FactionManager:factionOf(other)) then return false end
                 local phase = DockingSystem:phaseOf(other)
                 if phase ~= nil and phase ~= Enums.DockingPhase.Approaching then return false end
@@ -361,6 +371,15 @@ function CombatAgentSystem:decide(ship, agent, now)
         control:setFocusTarget(focus and focus.id or nil)
         -- A raid is a hold-up: the prey is unarmed and gives up cargo; only armed ships are shot at.
         control:setArmedOnly(agent.task == Enums.CombatTask.Raid)
+    end
+
+    if target and agent.task == Task.Raid then
+        local DormantShips = require("Modules.Presence").DormantShips
+        local alarm = ScaleConfig:toGameUnits(RaidSystem().alarmM, "starSystem")
+        if distance(pos, positionOf(target)) <= alarm and now >= (agent.cooldownUntil or 0)
+            and not DormantShips:isDormant(ship) and not DormantShips:isDormant(target) then
+            RaidSystem():closing(ship, target, now)
+        end
     end
 
     if target then
@@ -450,6 +469,7 @@ function CombatAgentSystem:raid(ship, agent, now)
     if victimFaction and own then FactionManager:adjust(victimFaction, own, -self.raidPenalty) end
     require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim, ship)
     if taken > 0 then require("Modules.Factions.Systems.LawSystem"):onRaid(victim, ship) end
+    RaidSystem():robbed(ship)
     -- Loot an owner's Steal contract wants goes to its station, for the contract's fee. The rest stays
     -- in the raider's hold: it sells it at its faction's den (`FenceSystem`), whose fence pays from its
     -- own account. A raider with no den has nowhere to sell it, and keeps it; no credits are made for

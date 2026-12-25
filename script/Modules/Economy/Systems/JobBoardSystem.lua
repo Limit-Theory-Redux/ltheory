@@ -81,6 +81,9 @@ function JobBoardSystem:registerVars()
     self.patrols = {}
     self.security = {}
     self.sweeps = {}
+    -- A rescue: how many captains may answer one call, and the seconds they reckon it takes.
+    self.rescueSlots = 2
+    self.rescueS = 90
 end
 
 function JobBoardSystem:registerEvents()
@@ -213,7 +216,8 @@ function JobBoardSystem:refresh()
         for itemId, quantity in pairs(data:getCargo()) do offerSalvage(wreck, itemId, quantity) end
     end
 
-    -- Security: the contracts of Secure, Guard and Escort projects (`SecurityProjectSystem` opens them).
+    -- Security: the contracts of Secure, Guard, Escort and Rescue projects (`SecurityProjectSystem` and
+    -- `RescueProjectSystem` open them).
     local patrols, sweeps = {}, {}
     local threats = require("Modules.Factions.Systems.ThreatSystem")
     local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -244,12 +248,13 @@ function JobBoardSystem:refresh()
                     slots = c.slots, contract = entry,
                 }
             end
-        elseif c.kind == "escort" then
-            local ward = Entity(c.ward)
+        elseif c.kind == "escort" or c.kind == "rescue" then
+            local ward, rescue = Entity(c.ward), c.kind == "rescue"
             if Registry:hasEntity(ward) then
                 sweeps[#sweeps + 1] = {
-                    ward = ward, faction = FactionManager:factionOf(ward), payout = c.payout, duration = c.duration,
-                    slots = 1, contract = entry,
+                    ward = ward, faction = FactionManager:factionOf(ward), payout = c.payout,
+                    duration = c.duration or self.rescueS, slots = rescue and self.rescueSlots or 1, rescue = rescue,
+                    contract = entry,
                 }
             end
         end

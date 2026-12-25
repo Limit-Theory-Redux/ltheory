@@ -8,6 +8,9 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local Factions = require("Modules.Factions.Components")
 local People = require("Modules.People.Components")
 local NpcEntity = require("Modules.People.Entities.NpcEntity")
+local NameComponent = require("Modules.Core.Components.NameComponent")
+local Careers = require("Shared.History.Careers")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/people.md
 
@@ -298,6 +301,53 @@ function PeopleManager:unassigned(employer)
     end
     table.sort(list, function(a, b) return a.id < b.id end)
     return list
+end
+
+---The one an employer gives a post to, of the people on its books that have none: the best for the role by what
+---they did, the trust in them and what they think of the employer, as its leader weighs these (`Careers.pick`).
+---@param employer Entity
+---@param role string A `Careers.Posts` id
+---@param character table<string, number>|nil The leader's
+---@return Entity|nil
+function PeopleManager:pickFor(employer, role, character)
+    return (Careers.pick(PeopleManager:unassigned(employer), Careers.Posts[role] and role or "Hand", character,
+        function(person)
+            local career = person:get(People.Career)
+            if career.office then return nil end
+            local record, memory = career:getRecord(), person:get(People.Memory)
+            record.loyalty = memory and (memory:getOpinion(employer.id) + 1) / 2 or nil
+            return record
+        end))
+end
+
+---Someone dies. What they had on their account goes to their employer. One who worked for themselves leaves
+---what they own (ships, credits, projects, a crew) to an heir of their name, who starts anew.
+---@param person Entity
+---@param rng RNG
+---@param by Entity|nil The faction whose attack it was
+function PeopleManager:die(person, rng, by)
+    local persona, career = person:get(People.Person), person:get(People.Career)
+    local employer = PeopleManager:employerOf(person)
+    WorldEvents:report("PersonDied", { person = person, name = persona:getFullName(), figureId = career.figureId,
+        by = by })
+    if not employer then
+        persona.givenName = PeopleManager:nameFor(rng)
+        persona.traits, persona.morale = TraitDefs.draw(rng), 0.6
+        person:get(NameComponent):setName(persona:getFullName())
+        career.history, career.experience, career.earned = {}, {}, 0
+        career.figureId, career.trust, career.told = nil, nil, nil
+        person:remove(People.Memory)
+        person:add(People.Memory())
+        PeopleManager:unassign(person)
+        return
+    end
+    local credits = AccountManager:balanceOf(person)
+    if credits > 0 then
+        AccountManager:transfer(person:get(Economy.PlayerBankAccount), AccountManager:accountOf(employer), credits,
+            "estate")
+    end
+    PeopleManager:unassign(person)
+    Registry:destroyEntity(person)
 end
 
 ---What a post earned on a job of `activity`: everyone aboard gains experience, and each employed
