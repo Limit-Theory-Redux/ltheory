@@ -1,7 +1,7 @@
 -- Finding ore (`Prospecting`, `RockKnowledge`): starts the Galaxy scenario knowing only home and checks that
--- the player knows no rock; that an ore field's rocks are the same on every visit; that a pulse tells the likely ore and signal of the rocks round the ship and no
--- more, the same each time; that holding the nose on a rock from near by, anywhere on it, reads it, and not
--- before its time;
+-- the player knows no rock; that an ore field's rocks are the same on every visit; that a pulse tells the
+-- likely ore and signal of the rocks round the ship and no more, the same each time; that holding the nose on
+-- a rock from near by, anywhere on it, reads it, and not before its time;
 -- that a miner's captain learns by the same calls the same of it, for its faction and not for the player;
 -- that a faction keeps its best finds only; what the action line (`PlayerActions`) says at each point; and
 -- that a save brings all of it back. Logs each failed check and ends with a failure exit code.
