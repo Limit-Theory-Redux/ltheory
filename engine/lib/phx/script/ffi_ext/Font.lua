@@ -5,7 +5,7 @@ local libphx = require('libphx').lib
 function onDef_Font(t, mt)
     t.Load = function(name, size)
         local _instance = libphx.Font_Load(Renderer, name, size)
-        return Core.ManagedObject(_instance, libphx.Font_Free)
+        return (Core.ManagedObject(_instance, libphx.Font_Free))
     end
 end
 
@@ -17,7 +17,7 @@ function onDef_Font_t(t, mt)
     end
 
     mt.__index.getSize2 = function(self, text)
-        return libphx.Font_GetSize2(self, Renderer, text)
+        return (libphx.Font_GetSize2(self, Renderer, text))
     end
 
     -- Now takes the current Renderer as an explicit argument (see

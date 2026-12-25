@@ -71,15 +71,12 @@ Config.render.speedFeel = {
         -- How space bends round the way the ship flies (filter/traveldrive.glsl)
         warpFullMult = 150, -- the drive multiplier at which it bends fully
     },
-    -- Leaving travel mode: "expand" = the ring and the bubble grow and fade,
-    -- with a blink as the drive drops; "collapse" = they shrink to a point,
-    -- then a blink (the scenario's Numpad 8 switches)
+    -- Leaving travel mode: "expand" = the ring and the bubble grow and fade;
+    -- "collapse" = they shrink to a point (the scenario's Numpad 8 switches)
     travelExit = {
         style     = "expand",
         duration  = 0.6,  -- seconds the expand or collapse takes
         expandTo  = 3.0,  -- x the ring's size at the end of an expand
-        blink     = 0.6,  -- the blink's brightness (0: none)
-        blinkTime = 0.12, -- seconds for the blink to fade
     },
     -- The travel drive spooling up over the picture (filter/traveldrive.glsl): the picture
     -- shimmers round the ship

@@ -55,7 +55,7 @@ function Class(name, ctor)
     -- Set up the class metatable.
     setmetatable(cls, {
         __call = function(T, ...)
-            return cls.new(...)
+            return (cls.new(...))
         end,
         __tostring = function()
             return name
@@ -84,7 +84,7 @@ function Subclass(name, base, ctor)
     -- Set up the class metatable.
     setmetatable(cls, {
         __call = function(T, ...)
-            return cls.new(...)
+            return (cls.new(...))
         end,
         __tostring = function()
             return name

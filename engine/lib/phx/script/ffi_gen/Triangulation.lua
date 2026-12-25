@@ -32,11 +32,11 @@ function Loader.defineType()
         Triangulation = {
             Create2    = function(xs, xs_size, ys, ys_size)
                 local _instance = libphx.Triangulation_Create2(xs, xs_size, ys, ys_size)
-                return Core.ManagedObject(_instance, libphx.Triangulation_Free)
+                return (Core.ManagedObject(_instance, libphx.Triangulation_Free))
             end,
             Create3    = function(xs, xs_size, ys, ys_size, zs, zs_size)
                 local _instance = libphx.Triangulation_Create3(xs, xs_size, ys, ys_size, zs, zs_size)
-                return Core.ManagedObject(_instance, libphx.Triangulation_Free)
+                return (Core.ManagedObject(_instance, libphx.Triangulation_Free))
             end,
         }
 

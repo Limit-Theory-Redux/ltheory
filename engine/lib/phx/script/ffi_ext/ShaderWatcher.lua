@@ -5,7 +5,7 @@ local libphx = require('libphx').lib
 -- inject the global `Renderer` set by SetEngine so call sites don't change.
 function onDef_ShaderWatcher(t, mt)
     t.Init = function()
-        return libphx.ShaderWatcher_Init(Renderer)
+        return (libphx.ShaderWatcher_Init(Renderer))
     end
 
     t.Shutdown = function()
@@ -13,7 +13,7 @@ function onDef_ShaderWatcher(t, mt)
     end
 
     t.IsActive = function()
-        return libphx.ShaderWatcher_IsActive(Renderer)
+        return (libphx.ShaderWatcher_IsActive(Renderer))
     end
 
     t.Register = function(shaderKey, vsPath, fsPath)
@@ -21,11 +21,11 @@ function onDef_ShaderWatcher(t, mt)
     end
 
     t.Poll = function()
-        return libphx.ShaderWatcher_Poll(Renderer)
+        return (libphx.ShaderWatcher_Poll(Renderer))
     end
 
     t.GetChanged = function(index)
-        return libphx.ShaderWatcher_GetChanged(Renderer, index)
+        return (libphx.ShaderWatcher_GetChanged(Renderer, index))
     end
 
     t.ClearChanged = function()

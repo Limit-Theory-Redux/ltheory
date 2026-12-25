@@ -29,7 +29,7 @@ function Loader.defineType()
         Sound = {
             Load        = function(path, isLooping)
                 local _instance = libphx.Sound_Load(path, isLooping)
-                return Core.ManagedObject(_instance, libphx.Sound_Free)
+                return (Core.ManagedObject(_instance, libphx.Sound_Free))
             end,
         }
 
