@@ -243,6 +243,15 @@ function WarFrontTest:checkOut()
     return true
 end
 
+---Who leads a fleet, by what they decided, and with how many ships. By name: a load gives everything new ids.
+---@param command FleetCommand|nil
+---@return string|nil
+local function ledBy(command)
+    if not command or not command.person then return nil end
+    return string.format("%s, %s, %d ships", command.person:get(People.Person):getFullName(),
+        tostring(command.admiral.plan), #command.order)
+end
+
 ---What a save has to keep of the war: each war fleet here, the size of its faction's whole fleet, and who leads it.
 ---@return table<integer, table> kept by the faction's id in the history
 function WarFrontTest:warState()
@@ -251,7 +260,7 @@ function WarFrontTest:warState()
         local command = AdmiralSystem:commandOf(entry.leader.id)
         if entry.warFooting or id == self.front.enemy then
             kept[id] = { worth = worthHere(entry), fleet = model.factions[id].fleet,
-                admiral = command and command.person and command.person.id }
+                admiral = ledBy(command) }
         end
     end
     return kept
@@ -261,6 +270,7 @@ end
 ---@return boolean ok
 function WarFrontTest:startReload()
     LiveHistory:tick(0)
+    AdmiralSystem:tick()
     self.kept = self:warState()
     local ok = self:saveGame(SLOT, { now = true, quiet = true })
     self:check(ok, "the war saves")
@@ -288,7 +298,9 @@ function WarFrontTest:checkReload()
             "and the fleet it had in all (%.2f of %.2f)", model.factions[id].fleet, was.fleet))
         local command = was.admiral and entry and AdmiralSystem:commandOf(entry.leader.id)
         if was.admiral then
-            self:check(command and command.person and command.person.id == was.admiral, "led by the same admiral")
+            local now = ledBy(command)
+            self:check(now == was.admiral,
+                string.format("led by the same admiral (%s; %s)", was.admiral, tostring(now)))
         end
     end
     self:check(factions > 0, "a war fleet was here to save")
@@ -373,6 +385,7 @@ function WarFrontTest:onInput(data)
         self:checkFleets()
         -- Waves come sooner in the test; the player waits by the gate to see the first one.
         self.front.nextWaveAt = WarFrontSystem.time + 20
+        self.callAt = self.front.nextWaveAt
         DevTools:teleportToGate(self.front.gate)
         EventBus:setTimeScale(TIME_SCALE)
         self.waitStart = self.clock
@@ -390,7 +403,7 @@ function WarFrontTest:onInput(data)
     if not self.wave then
         -- An enemy with a fleet here sends more when its admiral calls: the test calls for them.
         if self.front.waves == 0 and AdmiralSystem:admiralOf(self.front.enemyEntry)
-            and WarFrontSystem.time >= self.front.nextWaveAt then
+            and WarFrontSystem.time >= self.callAt then
             WarFrontSystem:callHelp(self.front.enemyEntry)
         end
         if self.front.waves > 0 then
