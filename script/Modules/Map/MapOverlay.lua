@@ -817,11 +817,15 @@ function MapOverlay:legendEntries()
     end
     self.legendInSystem = inSystem
     local stamp = inSystem and view.scanStamp or 0
-    if cache and cache.mode == view.mode and cache.query == q and cache.stamp == stamp then return cache.list end
     local mode = view.modes[view.mode]
+    if cache and cache.mode == mode and cache.query == q and cache.stamp == stamp then return cache.list end
     local list
     if inSystem then
         list = mode.systemLegend(view) or {}
+        -- A filter whose entry is gone (its last place turned out to hold something else) goes with it.
+        local key, there = view.filter.key, false
+        for _, item in ipairs(list) do there = there or item.key == key end
+        if key ~= nil and not there then view:setFilter(nil) end
     else
         list = (mode.legend and view.data.count > 0) and mode.legend(view.data) or {}
     end
@@ -832,7 +836,7 @@ function MapOverlay:legendEntries()
         end
         list = kept
     end
-    self.legendCache = { mode = view.mode, query = q, stamp = stamp, list = list }
+    self.legendCache = { mode = mode, query = q, stamp = stamp, list = list }
     return list
 end
 

@@ -178,10 +178,10 @@ return function(MapView)
     function MapView:modeMarks()
         local marks = self.markList or {}
         self.markList = marks
-        if self.markStamp == self.scanStamp and self.markMode == self.mode then return marks end
-        self.markStamp, self.markMode = self.scanStamp, self.mode
-        for i = #marks, 1, -1 do marks[i] = nil end
         local mode = self.modes[self.mode]
+        if self.markStamp == self.scanStamp and self.markMode == mode then return marks end
+        self.markStamp, self.markMode = self.scanStamp, mode
+        for i = #marks, 1, -1 do marks[i] = nil end
         if mode.zones or mode.lanes then
             local add = self.addMark or function(m) marks[#marks + 1] = m end
             self.addMark = add

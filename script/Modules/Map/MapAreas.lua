@@ -20,10 +20,10 @@ return function(MapView)
     function MapView:modeAreas()
         local list = self.areaList or {}
         self.areaList = list
-        if self.areaStamp == self.scanStamp and self.areaMode == self.mode then return list end
-        self.areaStamp, self.areaMode = self.scanStamp, self.mode
-        for i = #list, 1, -1 do list[i] = nil end
         local mode = self.modes[self.mode]
+        if self.areaStamp == self.scanStamp and self.areaMode == mode then return list end
+        self.areaStamp, self.areaMode = self.scanStamp, mode
+        for i = #list, 1, -1 do list[i] = nil end
         if mode.areas then
             mode.areas(self, function(area) list[#list + 1] = area end)
             self:writeAreas(list)
