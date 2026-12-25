@@ -189,6 +189,9 @@ are in the scene (`materializeGates`), and fights them live:
   `garrisonShare` of what they call for). The first comes `firstWaveS` after the player arrives, then one each
   `waveIntervalS` (give or take `waveJitter`). With fewer than `leastWave` to spare none comes. A wing comes out
   a few mouth radii in front of the gate, and is a fleet with an admiral from then on.
+- **A wing comes ship by ship** (`arriveEveryS` apart), so that no frame makes them all. Each ship moves in the
+  history and in the scene at once: when the player saves or jumps meanwhile, those still to come are next door.
+  The admiral decides, and the strike is told of, when the last one is here.
 - One **with a fleet here** sends more when its admiral calls (`callHelp`), from the system next door with the
   most to spare, through its gate; a call is heard once in the same interval. Defenders can call too.
 - When the history sends more ships to a fleet here, they come through the front's gate (`reinforce`).
@@ -237,8 +240,7 @@ allows.
 | attack | the enemy station, or fleet in the open, of the most worth for its odds and distance, at `acceptOdds` or better | assault |
 | hold | else: at their most valuable station, or the gate they came through | guard |
 
-- When they lack the strength for what they want, they call for help. The ships come within one frame, so a save or
-  a jump never finds a wing that is half here.
+- When they lack the strength for what they want, they call for help.
 - **Character**: a bold admiral (aggression over caution, high morale) takes worse odds and stays longer. The
   longer one holds, the less they ask for, so a stand-off ends.
 - Marauders are not their business: security ships see to those.
