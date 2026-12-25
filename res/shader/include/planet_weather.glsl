@@ -80,6 +80,11 @@ const float kCycloneTail = 0.74;
 const float kCycloneFrom = -2.62;  // the tail's direction (radians from east, toward the pole)
 const float kCycloneCloud = 0.15;  // how much its band and its dry air move the clouds' field
 const float kCycloneTurn = 1.1;    // how far its winds have turned the clouds at its heart (radians)
+// What a cyclone reaches at most, by its belt and its size (`cyclones`): how near the equator, and how far round the
+// planet to either side of its middle (radians); and how far that lies from the start of its share of the belt.
+const float kCycloneLeast = 0.14;
+const float kCycloneWide = 0.88;
+const float kCycloneStray = 0.6 * TAU / float(kCyclones / 2);
 
 // What the cyclones do at a place.
 struct Cyclones {
@@ -111,10 +116,15 @@ float cycloneBand(float r, float round0, float tip) {
 // the south, and gathers them into its band.
 Cyclones cyclones(vec3 n) {
   Cyclones here = Cyclones(n, 0.0, 0.0, 1.0);
+  if (abs(n.y) < kCycloneLeast) return here;
   uint salt = 3300u + floatBitsToUint(seed);
-  for (int i = 0; i < kCyclones; ++i) {
+  // Only its own hemisphere's reach a place, and of those only the ones round its longitude.
+  float side = n.y > 0.0 ? 1.0 : -1.0;
+  float round1 = atan(n.z, n.x) + kCycloneWide;
+  for (int i = n.y > 0.0 ? 0 : 1; i < kCyclones; i += 2) {
+    float from = round1 - TAU * float(i / 2) / float(kCyclones / 2);
+    if (from - TAU * floor(from / TAU) > 2.0 * kCycloneWide + kCycloneStray) continue;
     vec3 at = cellHash(vec3(float(i), 7.0, 3.0), salt);
-    float side = (i & 1) == 0 ? 1.0 : -1.0;
     float y = side * mix(kCycloneBelt.x, kCycloneBelt.y, at.x);
     float round0 = TAU * (float(i / 2) + 0.6 * at.y) / float(kCyclones / 2);
     vec3 c = vec3(sqrt(1.0 - y * y) * vec2(cos(round0), sin(round0)), y).xzy;
@@ -151,10 +161,9 @@ struct CloudPlace {
   float hold;   // `Cyclones`
 };
 
-// The place of `n`, its field as fine as `footprint` (radians; 0: as fine as its map is) shows it, the layers turned as
-// far as `turn` (`weatherTurn`).
-CloudPlace cloudPlace(vec3 n, float footprint, vec4 turn) {
-  Cyclones storms = cyclones(turned(n, turn.xy));
+// The place whose cyclones are `storms`, its field as fine as `footprint` (radians; 0: as fine as its map is) shows it,
+// the layers turned as far as `turn` (`weatherTurn`).
+CloudPlace cloudPlace(Cyclones storms, float footprint, vec4 turn) {
   vec3 p = storms.p, back = turned(p, vec2(turn.x, -turn.y));
   float lod = max(log2(max(footprint, 1e-9) * float(textureSize(surface, 0).x) / 1.6), 0.0);
   float a = textureLod(surface, p, lod).z;
@@ -162,6 +171,11 @@ CloudPlace cloudPlace(vec3 n, float footprint, vec4 turn) {
   // Where a cyclone holds the weather its own band shows, with less of what lay there before.
   float field = mix(0.7 * a + 0.3 * b, 0.5, 0.5 * storms.hold) + storms.cloud;
   return CloudPlace(p, field, storms.drawn, storms.hold);
+}
+
+// The place of `n`.
+CloudPlace cloudPlace(vec3 n, float footprint, vec4 turn) {
+  return cloudPlace(cyclones(turned(n, turn.xy)), footprint, turn);
 }
 
 CloudPlace cloudPlace(vec3 n, float footprint) {
@@ -245,11 +259,12 @@ struct CloudPaint {
   float deep;   // how far into the clouds it lies: below 0 outside them, about 0.35 in their thickest
 };
 
-// The clouds at `at` where `amount` of the sky is covered, seen as fine as `footprint` (radians).
-CloudPaint cloudPaint(CloudPlace at, float amount, float footprint) {
+// The clouds at `at` where `amount` of the sky is covered, seen as fine as `footprint` (radians). `winds` are those
+// there (`cloudWinds`), worked out here where none are given (w below 0) and there are clouds.
+CloudPaint cloudPaint(CloudPlace at, float amount, float footprint, inout vec4 winds) {
   float d = at.field - cloudLevel(1.0 - amount);
   if (d < -0.3 || amount <= 0.0) return CloudPaint(0.0, min(d, -0.3));
-  vec4 winds = cloudWinds(at.p);
+  if (winds.w < 0.0) winds = cloudWinds(at.p);
   float still = (1.0 - winds.w) * (1.0 - at.hold);
   footprint *= at.drawn;
   float own = 0.0;
@@ -270,6 +285,11 @@ CloudPaint cloudPaint(CloudPlace at, float amount, float footprint) {
   if (d > 0.0) own = max(own, -1.1 * d - 0.1);
   float deep = d + own;
   return CloudPaint(smoothstep(-0.05, 0.11, deep) * smoothstep(0.0, 0.05, amount), deep);
+}
+
+CloudPaint cloudPaint(CloudPlace at, float amount, float footprint) {
+  vec4 winds = vec4(-1.0);
+  return cloudPaint(at, amount, footprint, winds);
 }
 
 // A closed deck's billows: how high each size stands and how far it is swept, up the slopes, so it gathers into swirls.
@@ -395,11 +415,11 @@ float snowFallen(vec3 n, PlanetClimate c) {
   return share * fallen;
 }
 
-// The weather at `n`, on ground `heightM` above its sea, its star at the sine `mu` of its elevation.
-Weather weatherAt(vec3 n, float heightM, float mu) {
+// The weather at `n` (`at` among the clouds), on ground `heightM` above its sea, its star at the sine `mu` of its
+// elevation.
+Weather weatherAt(vec3 n, CloudPlace at, float heightM, float mu) {
   Weather w;
   PlanetClimate c = weatherClimate(n, heightM);
-  CloudPlace at = cloudPlace(n);
   w.field = at.field;
   w.amount = hasClimate > 0.5 ? cloudsUnder(c, clouds) : clouds;
   w.rain = 0.0;
@@ -420,6 +440,10 @@ Weather weatherAt(vec3 n, float heightM, float mu) {
   // Mist gathers through the night and burns off as its star climbs.
   w.mist *= weatherOften.z > 2.0 ? 1.0 : 1.0 - 0.8 * smoothstep(0.15, 0.5, mu);
   return w;
+}
+
+Weather weatherAt(vec3 n, float heightM, float mu) {
+  return weatherAt(n, cloudPlace(n), heightM, mu);
 }
 
 // The clouds' base above the sea where the ground lies at `groundM`.
