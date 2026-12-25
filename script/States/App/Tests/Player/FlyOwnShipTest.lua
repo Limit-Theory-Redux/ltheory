@@ -3,14 +3,16 @@
 -- and the hauler at the shipyard. The player takes the hauler: checks that the game, the camera, the
 -- hold, the ship's summary, the weapons, the taken contract, the escorts and the fleet follow, that the
 -- ship left stays docked in the fleet with its cargo and a captain, and that nobody and no order is left
--- on the hauler. Then they fly it, save and load, dock again, switch back and save and load once more:
--- the cargo stays in its ship and no ship is there twice or gone. Logs each failed check and ends with a
--- failure exit code.
+-- on the hauler. A contract its captain worked is given up, and a departure asked for is called off. Then
+-- they fly it, save and load, dock again, switch back and save and load once more: the cargo stays in its
+-- ship and no ship is there twice or gone. Last, a faction's hauler gives up to the player, who takes it
+-- over, has it dock and flies it: it keeps the look it was built with, also through a save and load. Logs
+-- each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/FlyOwnShipTest
 --
---   LTHEORY_OWNSHIPS_SHOTS   a folder: screenshots of Fleets before the switch, Loadout after it, and
---                            the HUD and the first-person view of the ship taken, in flight
+--   LTHEORY_OWNSHIPS_SHOTS   a folder: screenshots of Fleets before the switch and with the ship taken
+--                            over, Loadout after the switch, and the HUD and first-person view in flight
 
 local Scenarios          = require('Config.Scenarios')
 local Economy            = require('Modules.Economy.Components')
@@ -19,6 +21,11 @@ local Registry           = require('Core.ECS.Registry')
 local PhysicsComponents  = require('Modules.Physics.Components')
 local PlayerComponents   = require('Modules.Player.Components')
 local Constructs         = require('Modules.Constructs.Components')
+local CoreComponents     = require('Modules.Core.Components')
+local NameComponent      = require('Modules.Core.Components.NameComponent')
+local Factions           = require('Modules.Factions.Components')
+local DockingComponents  = require('Modules.Docking.Components')
+local SurrenderSystem    = require('Modules.Factions.Systems.SurrenderSystem')
 local InventoryManager   = require('Modules.Economy.Managers.InventoryManager')
 local MarketplaceSystem  = require('Modules.Economy.Systems.MarketplaceSystem')
 local AutoPilotSystem    = require('Modules.Constructs.Systems.AutoPilotSystem')
@@ -284,7 +291,14 @@ steps[#steps + 1] = function(self)
     self.wait = self.wait - 1
     if self.wait > 0 then return end
     local yard = yardStation()
-    if not self:check(PlayerShipSwap:fly(self.hauler), "the player takes the hauler") then return self:finish() end
+    -- Its captain works a contract, and both ships have asked for the departure lane.
+    agentOf(self.hauler).job = { kind = "patrol", projectId = 0 }
+    local waiting = { self.hauler:get(DockingComponents.Docking), self.own:get(DockingComponents.Docking) }
+    for _, docking in ipairs(waiting) do docking.wantsOut, docking.wantsOutSince = true, 0 end
+    local flies, gaveUp = PlayerShipSwap:fly(self.hauler)
+    if not self:check(flies, "the player takes the hauler") then return self:finish() end
+    self:check(gaveUp == "patrol contract", "the contract its captain worked is given up (%s)", tostring(gaveUp))
+    self:check(not waiting[1].wantsOut and not waiting[2].wantsOut, "neither ship still asks to leave its port")
     self:checkFlown("switched", self.hauler, 600, HAULER_ORE)
     self:checkLeft("switched", self.own, yard, 120, OWN_ORE)
     self:checkFollows("switched", self.hauler, self.own)
@@ -442,6 +456,110 @@ steps[#steps + 1] = function(self)
     self:checkFlown("loaded again", flown, 120, OWN_ORE)
     self:checkLeft("loaded again", hauler, yardStation(), 600, HAULER_ORE)
     self:checkFollows("loaded again", flown, hauler)
+    self.own, self.hauler = flown, hauler
+    return true
+end
+
+-- A faction's hauler, spawned beside the player: the ship to take over.
+steps[#steps + 1] = function(self)
+    local faction = SpawnerSystem:getFactions()[1]
+    if not faction then return end
+    local p = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    local aside = ScaleConfig:toGameUnits(150, "starSystem")
+    self.prize = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = faction.leader,
+        position = Position(p.x + aside, p.y, p.z) })
+    self.prizeName = self.prize:get(NameComponent):getName()
+    self.builtBy = FactionManager:factionOf(self.prize):get(Factions.Faction):getType()
+    return true
+end
+
+-- Its captain aboard, it is beaten, gives up and is taken over, and told to dock at the yard.
+steps[#steps + 1] = function(self)
+    if not agentOf(self.prize) then return end
+    local health = self.prize:get(CoreComponents.Health)
+    health:setCurrentHealth(health:getMaxHealth() * 0.25)
+    local surrender = SurrenderSystem:giveUp(self.prize, self.playerShip)
+    if not self:check(surrender ~= nil and surrender.what == "ship", "a beaten hauler gives up its ship") then
+        return self:finish()
+    end
+    if not self:check(SurrenderSystem:capture(self.prize, self.playerShip), "the player takes it over") then
+        return self:finish()
+    end
+    self:check(PlayerFleet:owns(self.prize), "it is in the player's fleet")
+    PlayerFleet:command({ self.prize }, "dock", yardStation())
+    EventBus:setTimeScale(4)
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    local yard = yardStation()
+    if not PlayerDockingSystem:isDocked() then
+        if not DockingSystem:phaseOf(self.playerShip) then
+            if PlayerDockingSystem.inReach == yard then PlayerDockingSystem:dock() else self:beside(yard) end
+        end
+        return
+    end
+    if not DockingSystem:isDocked(self.prize) then return end
+    EventBus:setTimeScale(1)
+    self:check(PlayerShipSwap:blocker(self.prize) == nil, "the captured hauler, docked here, can be flown")
+    DockedScreen.show("Fleets")
+    Fleets.state().selected = self.prize.id
+    self.wait = SHOT_FRAMES
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
+    if SHOTS then self.shot = SHOTS .. "/own-ships-captured.png" end
+    self.wait = 3
+    return true
+end
+
+---The player flies the captured hauler, built as its faction builds; their first ship is left docked.
+---@param when string
+function FlyOwnShipTest:checkPrize(when)
+    local flown = PlayerManager:getShip()
+    self:check(flown ~= nil and flown:get(NameComponent):getName() == self.prizeName, "%s: the captured one is flown",
+        when)
+    self:check(#PeopleManager:membersOf(flown) == 0 and not agentOf(flown) and not PlayerFleet:owns(flown),
+        "%s: with no crew, order or place in the fleet", when)
+    self:check(flown:get(Constructs.Targetable):getTeam() == FactionManager.PLAYER_TEAM,
+        "%s: it is on the player's team", when)
+    local entry = PlayerShipSwap.flown
+    self:check(entry ~= nil and entry.entity == flown and entry.builtBy == self.builtBy,
+        "%s: it keeps the look it was built with (%s, %s)", when, tostring(entry and entry.builtBy),
+        tostring(self.builtBy))
+    self:checkLeft(when, self.own, yardStation(), 120, OWN_ORE)
+end
+
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
+    if not self:check(PlayerShipSwap:fly(self.prize), "the player takes the captured hauler") then
+        return self:finish()
+    end
+    self:checkPrize("captured, flown")
+    self:check(self:saveGame(SLOT, { name = "FlyOwnShipTest" }), "the game starts saving the captured ship")
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    if self.saveJob then return end
+    self.lastLoad = nil
+    self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    if self.loadJob or not self.playerShip or #PlayerFleet:ownShips() < 2 then return end
+    self:check(self.lastLoad ~= nil and not self.loadError, "the third save loaded (%s)", tostring(self.loadError))
+    self.own = nil
+    for _, ship in ipairs(PlayerFleet:ownShips()) do
+        if ship:get(Economy.Inventory):getCapacity() == 120 and oreIn(ship) == OWN_ORE then self.own = ship end
+    end
+    if not self:check(self.own ~= nil, "loaded: the ship left is back") then return self:finish() end
+    self:checkPrize("captured, loaded")
     self:finish()
     return true
 end
