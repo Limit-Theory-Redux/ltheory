@@ -202,8 +202,9 @@ stateDiagram-v2
 - **Flights.** Docking legs use `DockingSystem:requestDock`; a ship docked elsewhere undocks first. A
   miner flies a `MoveTo` with a stand-off of `mineGapM` from the rock and hands over to
   `MiningSystem`; a fighting job hands the ship to `CombatAgentSystem` for its length. A leg that
-  hasn't ended after `maxLegS` is given up with its job; a ship with nothing to do docks at the
-  nearest station to wait, and keeps looking for work on the way.
+  hasn't ended after `maxLegS`, its waits for a port and its retries included, is given up with its
+  job; a ship with nothing to do docks at the nearest station to wait, and keeps looking for work on
+  the way.
 - **Trades** happen docked, after `serviceS`, at once, within `priceSlack` of the planned price.
   What didn't sell is sold by the next job. Earnings are kept per kind of job.
 - **Big ships** (a radius of `DockingSystem.berthShipM`, 100 m, or more: the freighters) dock only at large

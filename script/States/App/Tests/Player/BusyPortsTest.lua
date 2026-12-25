@@ -5,6 +5,8 @@
 --   2. Every port holds a docked ship that won't leave: the dock key waits, and the HUD says so.
 --      When a port frees, the player docks without pressing again.
 --   3. The undock key calls the wait off.
+--   4. A hauler that can't get a port to sell at gives the job up after `maxLegS`, also when it got
+--      one on the way and lost it.
 -- The economy's ships stay in the scene for the whole test (no dormancy).
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Player/BusyPortsTest
@@ -21,6 +23,10 @@ local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem'
 local Game                = require('States.App.LTheoryRedux')
 local DormantShipSystem   = require('Modules.Presence.Systems.DormantShipSystem')
 local Presence            = require('Modules.Presence.Components')
+local Economy             = require('Modules.Economy.Components')
+local EconomyAgentSystem  = require('Modules.Economy.Systems.EconomyAgentSystem')
+local PeopleManager       = require('Modules.People.Managers.PeopleManager')
+local Items               = require('Shared.Registries.Items')
 
 ---@class BusyPortsTest: LimitTheoryRedux
 local BusyPortsTest = Subclass("BusyPortsTest", Game)
@@ -92,6 +98,61 @@ function BusyPortsTest:putInPort(ship)
     DockingSystem:dropOrder(docking)
     DockingSystem:holdBody(ship)
     docking:setPhase(Enums.DockingPhase.Docked)
+end
+
+---A hauler with a sell leg to the station, in `state`.
+---@param agent EconomyAgentComponent
+---@param state EconomyAgentState
+function BusyPortsTest:sellLeg(agent, state)
+    EconomyAgentSystem:endJob(agent)
+    agent.job = { kind = "haul", stage = "sell", destination = self.station.id, source = self.station.id,
+        itemId = Items.RefinedMaterials.Iron.id, claims = {} }
+    agent.state, agent.activity, agent.resume, agent.waitUntil = state, "flying to sell", true, 0
+end
+
+---A hauler that can't get a port: its leg's time runs through its waits and retries.
+function BusyPortsTest:checkHauler()
+    local State = Enums.EconomyAgentState
+    local hauler, agent
+    for ship in Registry:view(Constructs.ControlInput) do
+        if ship ~= self.playerShip and not ship:get(Docking.Docking) and ship:get(Economy.Inventory)
+            and DockingSystem:canTake(ship, self.station) then
+            local command = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+            if command and not command.command then
+                -- One that gets no port now (a size another free port takes would dock).
+                if DockingSystem:requestDock(ship, self.station) then
+                    DockingSystem:release(ship)
+                else
+                    hauler, agent = ship, command
+                    break
+                end
+            end
+        end
+    end
+    if not self:check(hauler ~= nil, "a hauler is out in space") then return end
+    local limit = EconomyAgentSystem.maxLegS
+    local now = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+
+    self:sellLeg(agent, State.Waiting)
+    EconomyAgentSystem:step(hauler, agent, now, 0)
+    self:check(agent.state == State.Waiting and agent.job ~= nil, "with every port taken it waits")
+    EconomyAgentSystem:step(hauler, agent, now + limit + 1, 0)
+    self:check(agent.job == nil, "it gives the job up once the leg's time is over")
+
+    -- Its docking lost (as when the flight to the port fails): it retries, and the leg's time runs on.
+    self:sellLeg(agent, State.DockingToSell)
+    EconomyAgentSystem:step(hauler, agent, now, 0)
+    for _, port in ipairs(self:ports()) do
+        local holder = port.occupant and require('Core.ECS.Entity')(port.occupant)
+        if holder and Registry:hasEntity(holder) then DockingSystem:release(holder) end
+    end
+    EconomyAgentSystem:step(hauler, agent, now + 100, 0)
+    self:check(agent.state == State.DockingToSell, "a port free, it flies to it (%s)", tostring(agent.activity))
+    DockingSystem:release(hauler)
+    EconomyAgentSystem:step(hauler, agent, now + 200, 0)
+    self:check(agent.job ~= nil and agent.job.legSince == now, "a retry doesn't start the leg's time again")
+    EconomyAgentSystem:step(hauler, agent, now + limit + 1, 0)
+    self:check(agent.job == nil, "it gives the job up all the same")
 end
 
 ---@param data EventData
@@ -172,6 +233,9 @@ function BusyPortsTest:onPreSim(data)
         self:check(PlayerDockingSystem:undock(), "the undock key is taken")
         self:check(PlayerDockingSystem.waitingAt == nil and PlayerDockingSystem:status("F", "J"):find("Waiting") == nil,
             "the undock key calls the wait off")
+
+        -- 4. A hauler that can't get a port.
+        self:checkHauler()
         self:finish()
     end
 end

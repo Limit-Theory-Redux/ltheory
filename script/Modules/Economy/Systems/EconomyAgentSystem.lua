@@ -700,11 +700,19 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
     local state = agent.state
     local inventory = ship:get(Economy.Inventory)
 
-    if LEG_STATES[state] and now - (agent.stateSince or now) > self.maxLegS then
-        Log.Debug("[EconomyAgent] %s gave up %s after %.0f s", tostring(ship), agent.activity, now - agent.stateSince)
-        if DockingSystem:phaseOf(ship) then DockingSystem:release(ship) end
-        self:endJob(agent)
-        return self:wait(agent, now, self.idleRetryS, false)
+    -- A leg's time runs from its first try, through its waits for a port and its retries: a ship that
+    -- can't make it gives the job up.
+    local job = agent.job
+    if job and (LEG_STATES[state] or (state == State.Waiting and agent.resume)) then
+        job.legSince = job.legSince or now
+        if now - job.legSince > self.maxLegS then
+            Log.Debug("[EconomyAgent] %s gave up %s after %.0f s", tostring(ship), agent.activity, now - job.legSince)
+            if DockingSystem:phaseOf(ship) then DockingSystem:release(ship) end
+            self:endJob(agent)
+            return self:wait(agent, now, self.idleRetryS, false)
+        end
+    elseif job then
+        job.legSince = nil
     end
 
     if state == State.Idle then
