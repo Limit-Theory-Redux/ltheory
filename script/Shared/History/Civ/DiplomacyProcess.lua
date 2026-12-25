@@ -2,7 +2,8 @@
 
 ---The civilization model's diplomacy (`CivModel`): tension between two factions grows with the
 ---borders they share (links between their systems, and more for each system both are in) and their
----aggression, and decays; past `warAt` they go to war (unless a treaty still holds). The fighting is
+---aggression, and decays; past `warAt` either leader may go to war (`CivStrategyProcess:willing`), unless a
+---treaty still holds. The fighting is
 ---the systems': fleets move to the fronts (`DeploymentProcess`) and battle where both are present
 ---(`ConflictProcess`). Here, weariness grows each war year until a treaty ends it, for a few decades,
 ---and a side that has lost `sueAt` of the systems or ships it went to war with sues for peace.
@@ -197,13 +198,24 @@ function CivDiplomacyProcess:step(model, years)
             if subject then input = input * (1 - (subject.loyalty or 0)) end
             local kept = decay ^ years
             r.tension = r.tension * kept + input * (decay < 1 and (1 - kept) / (1 - decay) or years)
-            if r.tension >= rates.warAt and model.year - r.treaty > self.treatyYears then
+            if r.tension >= rates.warAt and model.year - r.treaty > self.treatyYears
+                and model.year >= (r.askAt or -math.huge) then
                 -- The aggressor first; the war follows from whatever last passed between them.
                 local first, second = fa, fb
                 if aggressionOf(fb) > aggressionOf(fa) then first, second = fb, fa end
+                -- Either leader may start it, or neither will for now.
+                local strategy = model:process("strategy")
+                if strategy and not strategy:willing(model, first, second, grudge > 0) then
+                    first, second = second, first
+                    if not strategy:willing(model, first, second, grudge > 0) then
+                        r.askAt = model.year + strategy.askYears
+                        goto nextPair
+                    end
+                end
+                r.askAt = nil
                 local ruler, foe = model.figures[first.ruler], model.figures[second.ruler]
                 if ruler and foe then ruler.rival, foe.rival = foe.id, ruler.id end
-                local admiral = model:figureFor(first, "admiral")
+                local admiral = model:admiralAt(first, 0)
                 self:declare(model, first, second, holdings, 2 + count, r.lastEvent, { first.ruler, admiral.id })
                 -- A war between a liege and its sub-faction is theirs alone.
                 if not subject then self:takeSides(model, key, holdings) end

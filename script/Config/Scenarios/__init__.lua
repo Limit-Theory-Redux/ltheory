@@ -49,7 +49,7 @@
 --   PlayerController), game.weaponCombat (runs armed ships: add a ship's
 --   WeaponBattery with game.weaponCombat:addBattery(battery); it is cleared
 --   with the scene), game.scenarioData (a table of the scenario's own, new
---   for every start), game:addSceneEntity(entity, label),
+--   for every start), game:addSceneEntity(entity, options),
 --   game:removeSceneEntity(entity), game:setOrbitFocus(entity, distances),
 --   game:regenerate().
 

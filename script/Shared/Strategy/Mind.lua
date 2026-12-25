@@ -7,7 +7,8 @@ local CivModel = require("Shared.History.CivModel")
 --- 1. **restrict**: the live system's facts go into the model: its factions' stations and ships there
 ---    are the model's holdings there (the live game is the authority on what exists where it runs),
 ---    ships and stations destroyed raise tension and weariness between their factions, trade earns the
----    treasuries their tax, and battles, lost stations and the player's deeds go into the chronicle;
+---    treasuries their tax, battles, lost stations and the player's deeds go into the chronicle, and the
+---    leaders of those concerned hear of it (`CivStrategyProcess:news`);
 --- 2. **step**: every process steps by the tick's years (the history steps alike at any size:
 ---    doc/script/history.md, "At any step");
 --- 3. **lift**: what the tick decided for the live system becomes decisions for the live game (a
@@ -25,6 +26,7 @@ local Mind = {}
 ---@field heldFleet number
 ---@field seededStations integer The live stations and ships it was seeded with
 ---@field seededShips integer
+---@field shipWorth number|nil History ships a live one stands for, where it was seeded with none
 
 ---@class StrategySnapshot
 ---@field system integer|nil The live system's history id, nil when none is
@@ -54,7 +56,7 @@ end
 ---@return number
 function Mind.shipRatio(f)
     if (f.seededShips or 0) > 0 and (f.heldFleet or 0) > 0 then return f.heldFleet / f.seededShips end
-    return 1
+    return f.shipWorth or 1
 end
 
 ---@param model CivModel
@@ -92,7 +94,9 @@ local function restrictFacts(model, s, cfg)
     local known = function(id) return id > 0 and model.factions[id] ~= nil end
     -- Losses between pairs, summed by pair and system for the chronicle's battles.
     local battles, order = {}, {}
+    local strategy = model:process("strategy")
     each(signals, "combat.shipLost", function(victim, killer, system, count)
+        if strategy then strategy:news(model, victim, killer, system, count) end
         if known(victim) and known(killer) and victim ~= killer then
             local rel = model:relation(victim, killer)
             rel.tension = math.min(1, rel.tension + count * cfg.tensionPerLoss)
@@ -114,6 +118,7 @@ local function restrictFacts(model, s, cfg)
         end
     end
     each(signals, "combat.stationLost", function(victim, killer, system, count)
+        if strategy then strategy:news(model, victim, killer, system, 0, count) end
         if not known(victim) or not model.systems[system] then return end
         if known(killer) and killer ~= victim then
             local rel = model:relation(victim, killer)
@@ -122,6 +127,14 @@ local function restrictFacts(model, s, cfg)
         for _ = 1, count do
             model:record(CivModel.Kind.StationLost, { actors = { victim, known(killer) and killer or nil }, place = system })
         end
+    end)
+    -- Ships lost to enemies are gone from their faction's fleet, wherever it goes next (what a ship meets in
+    -- peace is the model's own attrition).
+    local ratios = {}
+    for _, f in ipairs(s.live) do ratios[f.faction] = Mind.shipRatio(f) end
+    each(signals, "war.shipLost", function(victim, _, _, _, hulls)
+        local faction = known(victim) and model.factions[victim]
+        if faction then faction.fleet = math.max(0, faction.fleet - hulls * (ratios[victim] or 1)) end
     end)
     -- The player: their deeds in the chronicle, and what each faction thinks of them.
     local player = model.player or { standing = {} }

@@ -161,7 +161,7 @@ SettingsRows.interface = {
         "The size of the in-game HUD. At 100% it fits the window's height. The menus fit themselves to the "
             .. "window."),
     toggle("ui", "showIndicatorNames", "Show HUD indicator names",
-        "Shows the names next to planets, stations and asteroids."),
+        "Shows names at the marks of planets, stations and ships in your view."),
     -- (kept as a word)
     setting("ui", "hudMissions", {
         kind = "toggle", label = "Mission tracker",
@@ -176,6 +176,12 @@ SettingsRows.interface = {
         help = "Short missions on what you meet first: a dock, a wreck, a contract, each handed the first time it "
             .. "becomes relevant.",
         get = function() return GameState.ui.tutorials ~= false end,
+    }),
+    choiceOf("ui", "hudRadio", { "all", "important", "off" }, {
+        label = "Radio calls",
+        help = "What ships and stations near you say, in flight: every call, only those from fights and calls for "
+            .. "help, or none.",
+        options = { "All", "Important only", "Off" },
     }),
     choice("ui", "hudStyle", "HUD style", Enums.HudStyleNames,
         "Switches between HUD display styles. Not used by the current HUD yet."),

@@ -142,6 +142,14 @@ local TEMPLATES = {
         return string.format("%s of %s is murdered; %s's hand is suspected", figureName(m, e.figures[1]),
             factionName(m, e.actors[1]), figureName(m, e.figures[2]))
     end,
+    fallen = function(m, e)
+        if e.outcome == "leader" then
+            return string.format("%s of %s is killed at the fall of %s", figureName(m, e.figures[1]),
+                factionName(m, e.actors[1]), systemName(m, e.place))
+        end
+        return string.format("%s of %s falls at %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),
+            systemName(m, e.place))
+    end,
     plague = function(m, e) return string.format("plague strikes %s", systemName(m, e.place)) end,
     -- Written by the live game (`Modules/Strategy`).
     battle = function(m, e)

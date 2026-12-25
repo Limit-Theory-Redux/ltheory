@@ -13,10 +13,11 @@ Config.ui.general = {
     hudScale                         = 1.0,  -- the in-game UI's size (Settings > Interface > UI Scale)
 
     drawHud                          = true, -- HUD shown when a game starts (V toggles it in game)
-    showIndicatorNames               = true, -- name labels next to planets, stations and asteroids
+    showIndicatorNames               = true, -- names at the HUD's marks of planets, stations and ships
     hudPopupTime                     = 5,    -- seconds a HUD popup stays after its news (Settings > HUD)
     hudPreset                        = "limited", -- the HUD preset: "off", "limited" or "full" (Settings > HUD)
     hudMissions                      = "on", -- the mission tracker: "on" or "off" (Settings > Interface)
+    hudRadio                         = "all", -- radio calls: "all", "important" or "off" (Settings > Interface)
     tutorials                        = true, -- tutorial missions handed when first relevant (Settings > Interface)
     devTools                         = false, -- developer tools in the map's and the pause menu (Settings > Interface)
     perfPanel                        = false, -- the performance panel in the bottom-right corner (Settings > Interface)

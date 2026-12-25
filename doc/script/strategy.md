@@ -35,16 +35,22 @@ history and the counters start again.
 | `combat.shipLost` | faction, killer's faction, system | `WorldEvents` `ShipLost` |
 | `combat.stationLost` | faction, attacker's faction, system | `WorldEvents` `StationLost`, the last hit (`DamageEvents`) |
 | `economy.traded` | faction, system (value: credits) | `WorldEvents` `Traded`, both sides |
+| `war.shipLost` | faction, system | a `ShipLost` to an enemy at war or to the player, with its hull's worth: it leaves the faction's fleet |
 | `player.shipKill` | faction, system | a `ShipLost` the player's ship killed |
 | `player.stationKill` | faction, system | a `StationLost` the player's ship last hit |
 
 A faction the history does not know (the marauders, the player) is 0.
 
+Losses are also **news** to the leaders of both sides (`CivStrategyProcess:news`): once enough came in, they think
+again at that tick rather than when their year is up, and set the goals of their fleets by what the live game left of
+them. The officer in charge there gains experience by what their side destroyed.
+
 ## A tick
 
-Every `tickS` (600) seconds of simulated time, the live history takes a snapshot: each linked
+Every `tickS` (600) seconds of simulated time, or `urgentTickS` (120) after the last once a station or
+`urgentLosses` ships were lost, the live history takes a snapshot: each linked
 faction's stations and ships in the system, the folded signals, and the model years the tick covers
-(one year is `yearS`, 8 game hours). `Mind.tick` then:
+(one year is `yearS`: a year of simulated time, so the calendar runs in real time). `Mind.tick` then:
 
 1. **Restricts** the model to the live facts. The live game is the authority on what exists where
    it runs: each faction's holding in the system is its live stations and ships, in the history's
@@ -64,12 +70,27 @@ faction's stations and ships in the system, the folded signals, and the model ye
 | Decision | When | Applied as |
 |---|---|---|
 | `expand` | a faction's stations there grew | a station of a kind it runs, beside one of its own, paid from its account (`stationCost`) |
-| `fleet` | its fleet there grew | `BuildShip` projects at a shipyard (at most three a tick): fighters at war, haulers at peace |
+| `fleet` | its fleet there grew | `BuildShip` projects at a shipyard (at most three a tick): fighters at war, haulers at peace; for one at war without a station here, ships through its front's gate |
 | `raid` | a raid, seizure or conquest there | a war front's strike through the gate (`WarFrontSystem:sendWave`) |
 | `war`, `peace` | a pair there went to war or made peace | their relations, as the history has them now (`Seeder.disposition`) |
 
 At most `directivesPerTick` apply a tick; the rest are dropped, and the history decides again as
 it grows. The live history logs each one (`directives`), applied or not, and why.
+
+### What a real-time year leaves to the tick
+
+At this pace a session moves what grows by the year (people, stations, treasuries, a ruler's age) by next to
+nothing, and the galaxy the player sees is the one their game began with, changed by what happened since. What
+changes it within a session does not hang on the year's length:
+
+- **facts** weigh the moment they happen: a ship lost is so much tension or weariness, so an incident can bring
+  a war and a bloody battle can end one;
+- **deployment** gives every fleet its place anew each tick, so a faction at war sends ships to its front, and
+  replaces those lost there out of its fleet, within ticks. The fleet itself regrows only by the year: a war
+  uses it up;
+- **admirals** ([factions.md](factions.md#admirals)) lead the fleets in the live system by the second.
+
+`LTHEORY_STRATEGY_YEAR_S` runs it faster, to watch a history go on.
 
 ## Jumps, saves and the map
 

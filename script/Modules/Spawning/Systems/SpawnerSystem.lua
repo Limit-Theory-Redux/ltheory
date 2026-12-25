@@ -66,6 +66,7 @@ local _                   = require("Modules.People.Systems")
 ---@field leader Entity The player that owns its stations and ships, and pays for them
 ---@field stations Entity[]
 ---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
+---@field warships Entity[]|nil The war fleet it came into the system with
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
 
@@ -767,8 +768,10 @@ end
 ---owns it, starts with `credits` (its kind's by default) and employs the rest of the crew. With
 ---`economy = false` it stays crewed and enlisted but never becomes an economic agent: whoever spawned
 ---it gives it its work (a fighting job, say). With a `projectId` its captain starts assigned to that
----project (`EconomyAgentComponent.projectId`).
----@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil, credits: number|nil, economy: boolean|nil, projectId: integer|nil }
+---project (`EconomyAgentComponent.projectId`); one that `awaitsOrders` (a war fleet's) starts under the order
+---to hold where it is (`AgentCommands`).
+---@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil,
+---credits: number|nil, economy: boolean|nil, projectId: integer|nil, awaitsOrders: boolean|nil }
 ---@return Entity ship
 function SpawnerSystem:spawnAgent(spec)
     assert(self.world, "SpawnerSystem:spawnAgent: no scene attached")
@@ -826,7 +829,8 @@ function SpawnerSystem:spawnAgent(spec)
     -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).
     SaveArchetypes.mark(ship, "spawner.ship")
     if spec.economy ~= false then
-        self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner, projectId = spec.projectId }
+        self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner,
+            projectId = spec.projectId, awaitsOrders = spec.awaitsOrders }
     end
     self:announce(ship, name, "ship")
     return ship
@@ -1065,8 +1069,11 @@ function SpawnerSystem:startPending()
                 lasers = kind.lasers, refineLines = kind.refineLines, name = ship.name,
                 owner = ship.owner, credits = not ship.owner and kind.credits or nil,
             })
-            local agent = ship.projectId and PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
-            if agent then agent.projectId = ship.projectId end
+            local agent = PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
+            if agent and ship.projectId then agent.projectId = ship.projectId end
+            if agent and ship.awaitsOrders then
+                require("Modules.Economy.Managers.AgentCommands"):issue(ship.entity, agent, "hold")
+            end
         end
     end
     self.pending = {}
@@ -1191,6 +1198,22 @@ function SpawnerSystem:populate(planets, density)
                         seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
                     FrameScheduler:checkpoint()
                 end
+            end
+        end
+        -- Its war fleet takes no jobs: its admiral leads it (`AdmiralSystem`).
+        local around = gather or (stations[1] and require("Shared.Helpers.EntityPosition").Get(stations[1]))
+        for _, ships in ipairs(around and plan.warships or {}) do
+            for _ = 1, scaled(ships.count, density) do
+                index = index + 1
+                local angle = index * 2.39996
+                local ship = self:spawnAgent({ kind = ships.kind, owner = leader, awaitsOrders = true,
+                    position = Position(around.x + math.cos(angle) * spread, around.y,
+                        around.z + math.sin(angle) * spread),
+                    seed = self:designSeed(leader, ShipKinds[ships.kind], rng) })
+                local entry = self:factionEntryOf(leader)
+                entry.warships = entry.warships or {}
+                entry.warships[#entry.warships + 1] = ship
+                FrameScheduler:checkpoint()
             end
         end
     end

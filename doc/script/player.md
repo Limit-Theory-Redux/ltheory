@@ -62,6 +62,8 @@ key and the station's name.
     wrecks and cargo count within the picking range (`pickRangeM`), the rest at any distance at which
     they can be seen. As on the map, small things win over the disc of a world behind them, a belt's
     rocks give way to the other small things, and what a world hides can't be picked.
+  - A ship or station goes by what the player knows (`ContactNames`, the aim's target too): a surveyed
+    or identified one by its name, one the sensor has only classed by its class, else "Contact".
   - A belt's rocks are looked for in the field's data (`AsteroidFieldSystem.rockAlong`), entity or
     not, and only among those large enough to be seen from where the eye is.
   - `Tests/Player/FlightPointerTest` checks it on each kind.
@@ -319,7 +321,9 @@ refineries, ore works and power plants.
   ship patrols a 150 m circle round its spot, so it still fights; another flies back to its spot and
   holds there), to **attack** the player's target (armed ships only, a hostile target: the
   `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
-  their standing orders), to **guard** a ship (an escort of it) or a station (a patrol round it): the
+  their standing orders), to **assault** a hostile station or ship (armed ships only: a patrol 6 km round it, in
+  wings of eight, that fights what defends it as well as the target, until that is gone; on the map's menu), to
+  **guard** a ship (an escort of it), a station or a gate (a patrol round it): the
   player's target when it isn't hostile, else the player's ship (armed ships only), to **dock** at the
   player's target station, or the nearest one that isn't hostile and has a port free (a station that
   turns them away sends them to the next; docked, they stay until resumed), or to **resume** their
@@ -330,7 +334,8 @@ refineries, ore works and power plants.
   state), so the job planner never sees it, and an assignment to a project waits until it is lifted.
   A docked ship undocks first. The order stands through a save; when the player leaves the system
   every order but Follow is lifted and the ships fly their standing orders (see fleet jumps). The map's
-  right-click menu gives the orders to the picked ships or the one selected.
+  right-click menu gives the orders to the picked ships or the one selected. `FleetOrders` gives them to any
+  owner's ships: a faction's admiral commands with the same ones ([factions.md](factions.md#admirals)).
 - **Fleet jumps** (`FarAssets:carry`, `landCarried`, `gateToward`, `depart`): ships following the
   player within `FarAssets.carryM` (30 km) go through the player's jump with them: they are written
   as records as the old system goes, and come out of the far gate behind the player in a wedge, at
