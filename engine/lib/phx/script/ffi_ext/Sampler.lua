@@ -5,6 +5,6 @@ local libphx = require('libphx').lib
 -- inject the global `Renderer` set by SetEngine.
 function onDef_Sampler(t, mt)
     t.Get = function(desc)
-        return libphx.Sampler_Get(Renderer, desc)
+        return (libphx.Sampler_Get(Renderer, desc))
     end
 end

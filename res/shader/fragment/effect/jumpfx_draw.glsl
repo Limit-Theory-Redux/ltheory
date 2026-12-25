@@ -6,9 +6,9 @@
 
 // The travel drive's effects, drawn additively by JumpEffectSystem on the quads
 // of vertex/billboard/jumpfx_draw.glsl (uv -1..1 across each):
-//   2 streak   the warp streak: brightest at the ship's end (uv.y = 1),
-//              thinning down its length
-//   4 flare    the engines lighting for the jump: a wide horizontal flare
+//   2 streak   the line a jump shows as from far off: brightest at the ship's
+//              end (uv.y = 1), thinning down its length
+//   4 flare    the engines lighting for the jump: a soft glow
 //
 //   drawUser[0]: rgb colour, w shape
 //   drawUser[1]: xy size (for the vertex stage), z progress 0..1, w strength
@@ -33,19 +33,18 @@ vec3 streak(vec2 p) {
   float core = exp(-(p.x * p.x) / (width * width * 0.02));
   // Bright at the ship, a long tail still there far behind it, gone at its very end.
   float body = mix(0.25, 1.0, pow(along, 2.0)) * smoothstep(0.0, 0.15, along);
-  // Fine filaments running down the length.
-  float fil = 0.7 + 0.3 * sin(along * 60.0 - time * 50.0);
   float fade = 1.0 - progress;
-  vec3 c = tint * (across * 1.2 * fil + core * 1.5) * body * fade;
+  vec3 c = tint * (across * 1.2 + core * 1.5) * body * fade;
   return hot(c, core * body * fade * 0.7);
 }
 
 vec3 flare(vec2 p) {
   float k = progress;
-  float wide = exp(-abs(p.y) * 40.0) * exp(-abs(p.x) * 1.5);
-  float core = exp(-length(p * vec2(1.0, 1.0)) * 10.0);
-  float flick = 0.9 + 0.1 * smoothNoise(vec2(time * 25.0, seed));
-  vec3 c = tint * (wide * 2.5 + core * 4.0) * k * k * flick;
+  float r = length(p);
+  float core = exp(-r * 10.0);
+  // It breathes a little as it fills.
+  float flick = 0.94 + 0.06 * smoothNoise(vec2(time * 4.0, seed));
+  vec3 c = tint * (0.5 * exp(-r * r * 9.0) + core * 3.0) * k * k * flick;
   return hot(c, core * k);
 }
 

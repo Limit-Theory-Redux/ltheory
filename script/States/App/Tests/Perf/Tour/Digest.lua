@@ -9,6 +9,7 @@
 -- the memory over the tour, and `findings`, the problems ranked by how much they cost
 -- (`Perf/Tour/Findings`).
 local JsonText = require("Shared.Tools.JsonText")
+local CostCapture = require("Shared.Tools.CostCapture")
 local Findings = require("States.App.Tests.Perf.Tour.Findings")
 local Report   = require("States.App.Tests.Perf.Tour.Report")
 
@@ -212,6 +213,7 @@ local function legOf(record, origin)
         "hitches", obj("count", #(record.hitches or {}), "causes", causesOf(record.hitches or {}, TOP_CAUSES)),
         "memory", obj("start", memoryOf(record.startMem), "end", memoryOf(record.endMem),
             "change", memoryChange(record.startMem, record.endMem)),
+        "costs", record.costs and CostCapture.json(record.costs) or nil,
         "world", w and obj("system", w.system, "ships", w.ships, "virtualShips", w.virtual, "stations", w.stations,
             "wrecks", w.wrecks, "debrisFields", w.debrisFields, "debrisPieces", w.debrisPieces,
             "asteroidBodies", w.rocks) or nil)

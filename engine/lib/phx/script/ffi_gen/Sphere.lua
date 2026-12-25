@@ -24,7 +24,7 @@ function Loader.defineType()
         Sphere = {}
 
         local mt = {
-            __call = function(t, ...) return Sphere_t(...) end,
+            __call = function(t, ...) return (Sphere_t(...)) end,
         }
 
         if onDef_Sphere then onDef_Sphere(Sphere, mt) end

@@ -599,15 +599,26 @@ end
 ---@field r number its distance from the field's axis, in the plane
 ---@field entity Entity the belt or ring
 
+--- The planet's ring a field is the rocks of: a ring's rocks are a field of their own, a child of the ring,
+--- which holds the density and the optics. Nil for a star's belt.
+---@param beltEntity Entity
+---@return Entity|nil ring
+local function ringOf(beltEntity)
+    if beltEntity:get(CelestialComponents.Density) then return nil end
+    local parentCmp = beltEntity:get(CoreComponents.Parent)
+    return parentCmp and parentCmp:getParent() or nil
+end
+
 --- The asteroid fields (rings, belts) whose band comes within `reach` of a
---- point, nearest plane first, at most `maxCount`: the dust the rocks'
---- shafts show in (RenderCoreSystem:setDustFields), laid out as light/fog_fill's
---- `fieldDust` reads them.
+--- point, nearest plane first, at most `maxCount`. With `ringsOnly` the planets' rings alone: those have
+--- dust the rocks' shafts show in (RenderCoreSystem:setDustFields, laid out as light/fog_fill's
+--- `fieldDust` reads them), the space between a belt's rocks is clear.
 ---@param pos Position
 ---@param maxCount integer
 ---@param reach number world units
+---@param ringsOnly boolean|nil
 ---@return AsteroidDustField[]
-function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
+function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach, ringsOnly)
     local fields = {}
     for beltEntity in Registry:view(CelestialComponents.AsteroidBeltData) do
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
@@ -617,7 +628,8 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
             local x, y, z = pos.x - ox, pos.y - oy, pos.z - oz
             local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
             local R, sigma = beltCmp:getOrbitRadius(), beltCmp:getSigma()
-            if math.abs(h) < 4 * sigma + reach and math.abs(r - R) < 0.5 * w + reach then
+            if math.abs(h) < 4 * sigma + reach and math.abs(r - R) < 0.5 * w + reach
+                and not (ringsOnly and not ringOf(beltEntity)) then
                 fields[#fields + 1] = {
                     x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
                     radius = R, halfWidth = 0.5 * w, sigma = sigma, plane = math.abs(h), r = r, entity = beltEntity,
@@ -636,14 +648,14 @@ end
 ---@field radius number its band's mid radius
 ---@field halfWidth number
 ---@field sigma number its spread across its plane (`AsteroidBeltData:getSigma`)
----@field density number its Density (0..1), or its ring's; 0.5 without one
----@field depth number|nil its ring's densest bands' normal optical depth (`RingOptics`); nil for a belt
----@field albedo number|nil its ring's particles' albedo (`RingOptics`); nil for a belt
+---@field density number its ring's Density (0..1), 0.5 without one
+---@field depth number|nil its ring's densest bands' normal optical depth (`RingOptics`)
+---@field albedo number|nil its ring's particles' albedo (`RingOptics`)
 ---@field entity Entity
 
---- Every ring's and belt's band as the space fog draws its dust from afar (light/fog_detail), at
+--- Every planet's ring's band as the space fog draws its dust from afar (light/fog_detail), at
 --- most `maxCount`, those nearest `pos` for their size first: the distance to the band over the
---- band's outer radius, so a near ring of a planet comes before a star's far belt.
+--- band's outer radius.
 ---@param pos Position
 ---@param maxCount integer
 ---@return AsteroidDustBand[]
@@ -652,19 +664,14 @@ function AsteroidFieldSystem:dustBands(pos, maxCount)
     for beltEntity in Registry:view(CelestialComponents.AsteroidBeltData) do
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
         local w = beltCmp:getWidth()
-        if w > 0 then
+        local ring = ringOf(beltEntity)
+        if ring and w > 0 then
             local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
             local x, y, z = pos.x - ox, pos.y - oy, pos.z - oz
             local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
             local R = beltCmp:getOrbitRadius()
             local off = math.max(0, math.abs(r - R) - 0.5 * w)
-            -- A ring's rocks are a field of their own, a child of the ring: the ring holds the density
-            -- and its optics
-            local densityCmp = beltEntity:get(CelestialComponents.Density)
-            local parentCmp = not densityCmp and beltEntity:get(CoreComponents.Parent)
-            local parent = parentCmp and parentCmp:getParent()
-            densityCmp = densityCmp or (parent and parent:get(CelestialComponents.Density))
-            local optics = parent and parent:get(CelestialComponents.RingOptics)
+            local densityCmp, optics = ring:get(CelestialComponents.Density), ring:get(CelestialComponents.RingOptics)
             bands[#bands + 1] = {
                 x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
                 radius = R, halfWidth = 0.5 * w, sigma = beltCmp:getSigma(),
@@ -806,6 +813,64 @@ function AsteroidFieldSystem.rockShape(beltEntity, index)
     local set = a and beltEntity:get(CelestialComponents.AsteroidBeltData):getLodMesh()
     if rawtype(set) ~= "table" or not set.variants then return nil end
     return lodsOf(set:pick(a.rotSeed, a.scale, a.ore).lodMesh), AsteroidSpinSystem.spinFor(a.rotSeed, a.scale)
+end
+
+--- The rock of a field a ray meets, the nearest, or else the one it passes closest beside.
+---
+--- Only rocks near enough to show are looked at: the field's angular buckets are walked outwards from the
+--- ray's origin as in `collectNearCandidates`, until none that far round could span `least`.
+---@param beltEntity Entity
+---@param from Position
+---@param dir Vec3f The ray's direction, a unit vector
+---@param least number The least a rock spans: its radius over its distance
+---@param beside number How far beside a rock the ray may pass, over the rock's distance
+---@return integer|nil index
+---@return number|nil off 0 when the ray meets it, else how far beside its surface, over its distance
+---@return number|nil along How far along the ray it is
+function AsteroidFieldSystem.rockAlong(beltEntity, from, dir, least, beside)
+    local beltCmp = Registry:hasEntity(beltEntity) and beltEntity:get(CelestialComponents.AsteroidBeltData)
+    local asteroids = beltCmp and beltCmp:getAsteroidData()
+    if not asteroids or #asteroids == 0 then return nil end
+    local index = beltCmp:angularIndex()
+    local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
+    local x, y, z = from.x - ox, from.y - oy, from.z - oz
+    local ux, uy, uz = dir.x, dir.y, dir.z
+    local v = -y * index.sin + z * index.cos
+    local rho = math.sqrt(x * x + v * v)
+    local above = math.max(0, math.abs(y * index.cos + z * index.sin) - index.maxH)
+    local count, width = index.count, 2 * math.pi / index.count
+    local home = math.floor((math.atan2(v, x) + math.pi) / width) % count
+    -- The farthest its largest rock still spans `least`.
+    local far = largestRadius(index, asteroids) / least
+    local far2, least2 = far * far, least * least
+
+    local best, bestOff, bestAlong = nil, beside, math.huge
+    for away = 0, math.floor(count / 2) do
+        local c = math.cos(math.max(0, away - 1) * width)
+        local r = math.min(index.maxR, math.max(index.minR, rho * c))
+        if rho * rho + r * r - 2 * rho * r * c + above * above > far2 then break end
+        for side = 1, (away == 0 or away * 2 == count) and 1 or 2 do
+            local bucket = index.buckets[(side == 1 and home + away or home - away) % count + 1]
+            for j = 1, #bucket do
+                local a = asteroids[bucket[j]]
+                local dx, dy, dz = a.px - x, a.py - y, a.pz - z
+                local along = dx * ux + dy * uy + dz * uz
+                if along > 0 and not a.cleared then
+                    local radius, d2 = a.scale or 0, dx * dx + dy * dy + dz * dz
+                    local reach = radius + beside * along
+                    local off2 = d2 - along * along
+                    if off2 <= reach * reach and radius * radius >= least2 * d2 then
+                        local off = math.max(0, math.sqrt(math.max(0, off2)) - radius) / along
+                        if off < bestOff or (off == bestOff and along < bestAlong) then
+                            best, bestOff, bestAlong = bucket[j], off, along
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if not best then return nil end
+    return best, bestOff, bestAlong
 end
 
 --- What a rock of a field is called.
