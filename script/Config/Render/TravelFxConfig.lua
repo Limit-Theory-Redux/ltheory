@@ -1,6 +1,6 @@
 -- The travel drive's effects in the world (JumpEffectSystem) and the arrival's shockwave
 -- (JumpShockwaveSystem), for every ship: the player's, NPCs' and virtual ships'. Sizes are in ship
--- radii; times in seconds. The player's own view (the ring, streaks and blink over the screen) is
+-- radii; times in seconds. The player's own view (space bending over the screen) is
 -- Config.render.speedFeel's.
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
@@ -39,49 +39,37 @@ Config.render.travelFx = {
     -- A ship with no body radius to go by is sized as this
     virtualRadius = metres(120),
 
-    -- The sheath round a ship under way (TravelSheathSystem): its hull wrapped in light streaming
-    -- past it. `inflate` is how far out of the hull it lies; the snap in drags it out behind the ship
-    -- by up to `stretchIn`. Its glowing gas gathers round the ship as a cocoon while the drive
-    -- charges (from `gatherFrom` of its strength) and collapses into a spear in `collapseS` after
-    -- the jump; at the drop out the spear's gas slows down with the ship and breaks up round it,
-    -- gone by `outS`, and the hull's grains drift `drift` off it and up to `stretchOut` on ahead
-    -- (radii). Drawn for the
-    -- nearest `maxSheaths` ships, up to `maxDistance` radii away.
+    -- The sheath round a ship under way (TravelSheathSystem): glowing gas streaming back round its
+    -- hull. It gathers round the ship as a cocoon while the drive charges (from `gatherFrom` of its
+    -- strength) and collapses into a spear in `collapseS` after the jump. The ship bursts through the
+    -- cocoon: its smoke stays behind, drawn out after the ship by `drawnOut` hull half lengths, gone by
+    -- `leftS`. At the drop out the spear's gas runs on ahead of the ship by `runsOn` half lengths and
+    -- breaks up, gone by `outS`. Drawn for ships up to `maxDistance` radii away.
     sheath = {
-        inflate    = 0.05,
-        stretchIn  = 6,
-        stretchOut = 0.8,
-        drift      = 0.25,
-        outS       = 1.6,
+        leftS      = 2.6,
+        drawnOut   = 2.2,
+        outS       = 1.8,
+        runsOn     = 4.0,
         gatherFrom = 0.15,
         collapseS  = 0.25,
-        -- The drive paths (DriveTraceSystem), soft ribbons of gas along the lines ships flew
-        -- (effect/drive_path.glsl): `width` of the ship's radius across, spreading by `spread` of
-        -- it as they age, at `strength`, in filaments `filament` radii wide, `drawnOut` times as long;
-        -- drawn `window` of the ship's radii each way from their point nearest the
-        -- eye, within `maxDistance` radii, never thinner than `minWidth` of their distance.
-        paths = {
-            width = 2.5, spread = 3.0, strength = 0.25, filament = 2.5, drawnOut = 6,
-            window = 1500, maxDistance = 4000, minWidth = 0.002,
-            -- Near the eye (within `near` of the ship's radii) a trail is gas in the volume pass
-            -- instead, its stretch `nearWindow` radii each way from its point nearest the eye,
-            -- marched in at most `nearSteps`, at `nearDensity`; the ribbon takes over toward `near`.
-            near = 400, nearWindow = 120, nearSteps = 6, nearDensity = 0.3,
-        },
-        maxSheaths = 12,
+        -- The trails (DriveTraceSystem), the gas ships leave along the way they flew
+        -- (effect/drive_path.glsl), at `strength`: behind a ship under way it opens out over `opens` of
+        -- its radii; drawn within `maxDistance` of them (fading out toward it), at most `maxDraws`
+        -- straight stretches a frame, the nearest first.
+        paths = { strength = 0.25, opens = 14, maxDistance = 4000, maxDraws = 48 },
         maxDistance = 600,
-        -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first; the
-        -- hull's own streams are drawn at `lanes` of their strength beneath it
+        -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first
         volume = {
-            lanes      = 0.35,
-            -- The residual behind the cloud: the gas the ship leaves behind, trailing off over
-            -- `length` of the hull's half lengths, at `density` of the cloud's (length 0: none)
-            residual   = { length = 4.0, density = 0.3 },
+            -- How far behind the stern it narrows into the trail (the hull's half lengths)
+            wake       = 6.0,
             -- The ship's size shapes its gas, on a log scale of its radius: at
             -- `sizeSmall` and below a wedge with a long, thin, fast wake, at `sizeLarge` and above a
-            -- blunt bubble with heavy billows and a wider, slower wake
+            -- fuller sheath with heavy billows and a wider, slower wake
             -- How thick the gas is (x its shape's density): less is fainter and more see-through
-            density    = 0.7,
+            density    = 1.1,
+            -- How bright the gas of the ship the eye is in is, seen from its cockpit, at
+            -- the full strength of the player's Speed Effects setting (0: none)
+            cockpit    = 1.4,
             sizeSmall  = metres(50),
             sizeLarge  = metres(400),
             -- How it is drawn, by the Volumetric Quality setting's quality (`quality` for one it has
@@ -93,19 +81,16 @@ Config.render.travelFx = {
             --   skip        how many steps' length a step through empty space takes
             --   temporal    each frame marches half the pixels (a checkerboard), the rest as before
             --   maxVolumes  the most ships drawn with it (the nearest; at most `HullFieldAtlas.SLOTS`)
-            --   maxTrails   the most drive trails near the eye drawn as gas (the rest as ribbons)
-            --   trailResolution  how many times coarser than the ships' gas they are marched (their
-            --               own pass: soft gas without fine detail)
-            --   minPixels   a ship or trace smaller than this on screen (its radius) has none; a
+            --   minPixels   a ship smaller than this on screen (its radius) has none; a
             --               small one takes fewer steps
             quality = "high",
             qualities = {
-                low    = { resolution = 3, maxSteps = 14, stepRadii = 0.6, skip = 3.0, temporal = true,
-                           maxVolumes = 4, maxTrails = 0, minPixels = 28 },
-                medium = { resolution = 2, maxSteps = 20, stepRadii = 0.5, skip = 2.5, temporal = true,
-                           maxVolumes = 6, maxTrails = 1, trailResolution = 2, minPixels = 18 },
-                high   = { resolution = 2, maxSteps = 28, stepRadii = 0.45, skip = 2.0, temporal = false,
-                           maxVolumes = 8, maxTrails = 2, trailResolution = 2, minPixels = 10 },
+                low    = { resolution = 3, maxSteps = 14, stepRadii = 0.42, skip = 3.0, temporal = true,
+                           maxVolumes = 4, minPixels = 28 },
+                medium = { resolution = 2, maxSteps = 20, stepRadii = 0.34, skip = 2.5, temporal = true,
+                           maxVolumes = 6, minPixels = 18 },
+                high   = { resolution = 2, maxSteps = 28, stepRadii = 0.28, skip = 2.0, temporal = false,
+                           maxVolumes = 8, minPixels = 10 },
             },
         },
     },

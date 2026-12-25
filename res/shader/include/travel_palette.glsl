@@ -2,9 +2,8 @@
 #define include_travel_palette
 
 /* -- The travel drive's colours ---------------------------------------------------
-   The light streaming past a ship under its travel drive: its sheath
-   (effect/travel_sheath) and the dust rushing past the eye (effect/dust_streak)
-   pick their colours here, so the two match.
+   The light streaming past a ship under its travel drive: what draws it picks its
+   colours here, so they match.
 
    Usage: #include travel_palette
      travelColor(h)   h 0..1 (a hash) -> HDR colour: blues and cyans most, violets

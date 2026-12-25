@@ -27,7 +27,7 @@ function Loader.defineType()
         BindGroupDesc = {
             Create  = function(shader, group)
                 local _instance = libphx.BindGroupDesc_Create(shader, group)
-                return Core.ManagedObject(_instance, libphx.BindGroupDesc_Free)
+                return (Core.ManagedObject(_instance, libphx.BindGroupDesc_Free))
             end,
         }
 

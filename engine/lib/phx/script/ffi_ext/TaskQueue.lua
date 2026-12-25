@@ -68,7 +68,7 @@ function onDef_TaskQueue_t(t, mt)
             Log.Warn("Cannot send task to worker " .. tostring(workerId))
             return nil
         end
-        return tonumber(taskIdPtr[0])
+        return (tonumber(taskIdPtr[0]))
     end
 
     -- Non-blocking: returns nothing when no result is ready.

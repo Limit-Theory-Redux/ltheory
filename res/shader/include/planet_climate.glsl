@@ -113,6 +113,11 @@ float seaIce(PlanetClimate c, float jitter) {
   return 1.0 - smoothstep(kMelt - 4.0, kMelt - 1.8, c.now + 1.5 * jitter);
 }
 
+// The ice (0..1) of lakes and rivers with climate `c`: their fresh water freezes at 0 C, at its own height and season.
+float freshIce(PlanetClimate c, float jitter) {
+  return 1.0 - smoothstep(kMelt - 2.2, kMelt, c.now + 1.5 * jitter);
+}
+
 // How much (0..1) of floating ice with climate `c` lies under snow: all of it where a couple of hundred millimetres
 // a year fall, little on a dry world, whose ice the wind keeps bare (as the lakes of Antarctica's Dry Valleys).
 float iceSnow(PlanetClimate c, float jitter) {
@@ -124,6 +129,14 @@ float iceSnow(PlanetClimate c, float jitter) {
 // and the ITCZ, under 30% over the great deserts).
 float cloudiness(PlanetClimate c) {
   return mix(0.45, 1.4, smoothstep(5.0, 8.0, log(c.rain + 1.0)));
+}
+
+// How much of the sky (0..1) clouds cover in climate `c` where they cover `mean` of the world's: the wettest skies near
+// a closed one, but only a wholly clouded world's is.
+float cloudsUnder(PlanetClimate c, float mean) {
+  float more = cloudiness(c);
+  mean = clamp(mean, 0.0, 1.0);
+  return more <= 1.0 ? mean * more : 1.0 - pow(1.0 - mean, more);
 }
 
 #endif

@@ -101,7 +101,7 @@ Config.render.asteroidDebris = {
         impact = {
             minSpeed = 80, density = 2500, damagePerMJ = 0.00003, maxDamage = 25, shipShare = 0.6,
             shatterSpeed = 400, cooldown = 4,
-            spark = { color = { 1.6, 1.2, 0.8 }, intensity = 4.0, radius = metres(40), duration = 0.35 },
+            spark = { of = "rock", color = { 1.6, 1.2, 0.8 }, intensity = 4.0, radius = metres(40), duration = 0.35 },
         },
     },
     fade = 0.3,
