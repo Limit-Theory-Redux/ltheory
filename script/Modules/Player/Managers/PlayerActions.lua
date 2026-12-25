@@ -56,6 +56,7 @@ local function sourcesOf(self)
         self.sources = {
             require("Modules.Player.Systems.PlayerDockingSystem"),
             require("Modules.Player.Managers.PlayerCalls"),
+            require("Modules.Travel.Systems.GateEntrySystem"),
             require("Modules.Player.Systems.PlayerSalvageSystem"),
             require("Modules.Player.Managers.MiningGuide"),
         }

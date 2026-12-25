@@ -160,6 +160,11 @@ another station, the most the chain downstream pays, though it stays at the glut
 that cap, a station short of inputs bid them up, its floor rose above the next station's ceiling, and
 the goods sat while both starved; with it, the station sells at what the chain pays, and its reference
 price, and with that what its own lines may bid, follows.
+A station in lawless space adds a risk premium, more to its asks than to its bids, so the spread widens
+(`Lawlessness.premiums`: up to `askPremium` and `bidPremium` at full lawlessness), and offers more
+freight. The limits above hold for the raised prices too, and the market maker keeps the part of the
+premium that is in each price (`MarketMakerComponent:getRisk`): the trade panel shows it as "Risk premium
++6 %". It has no amount beside it, since the price already holds it. See [law](law.md) for the level.
 
 ## Agents
 

@@ -225,8 +225,9 @@ What the player can do now, or is doing, is one short line beside the reticle, t
 key in a cap with one verb ("R mine"). A key to hold has a round cap. A thin line shows how far something under
 way has come, and amber text says why it can't go on.
 
-- **Sources**: docking, the radio, salvage and mining (`PlayerDockingSystem`, `PlayerCalls`, `PlayerSalvageSystem`,
-  `MiningGuide`), each with `action(ship)`, which gives its `PlayerAction` or nil. One under way goes before one
+- **Sources**: docking, the radio, a gate's toll, salvage and mining (`PlayerDockingSystem`, `PlayerCalls`,
+  `GateEntrySystem`, `PlayerSalvageSystem`, `MiningGuide`), each with `action(ship)`, which gives its
+  `PlayerAction` or nil. One under way goes before one
   offered; else the sources' order decides, so there is never more than one. A new system joins with
   `PlayerActions:addSource` rather than drawing a prompt of its own.
 - **Learned keys**: once the player has done an action `learnedAfter` times (`PlayerUsed`), its key's hint goes
@@ -536,6 +537,7 @@ has something to say is offered:
 - someone demands the player's cargo or credits ([surrender](surrender.md)): the key gives in, silence refuses;
 - a ship gave itself up to the player and is within `boardM`: the key takes it over, and it follows in the fleet;
 - the player's target, hit by their side in the last `hitS`: the key demands what it has to give;
+- a pirate realm hailed the player: for `offerS` after it, the key pays for its [protection](law.md#pirate-realms-l10);
 - a ship calls for help and pays for it: the nearest one the player hears, for `offerS` after it called. The key
   takes the contract as the tracked mission. After that it is on the Contracts screen only.
 

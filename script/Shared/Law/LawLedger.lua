@@ -12,7 +12,7 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---- **A ledger** (`new`): one row per offender (an owner key: "player", "faction:<history id>", or a
 ---  live-only key) and realm (a history faction id, or a live-only key), with the `fine` owed, the
 ---  `bounty` on the offender's head, when the last offence was and where they were last seen, the hulls
----  they were seen in and `flags` for later steps.
+---  they were seen in and `flags` (`protectedUntil`: a pirate realm's pass).
 ---- **A watch** (`newWatch`): the stray-hit tolerance per attacker and victim, and the offences waiting
 ---  for their witnesses to report them.
 ---@class LawLedger
@@ -142,6 +142,23 @@ local function decay(row, law, now)
     row.decayedAt = now
 end
 
+---An offender's row in a realm, made blank when there is none.
+---@param ledger table
+---@param owner string
+---@param realm string|integer
+---@param now number
+---@return LawRow
+local function rowFor(ledger, owner, realm, now)
+    local key = LawLedger.key(owner, realm)
+    local row = ledger.rows[key]
+    if not row then
+        row = { owner = owner, realm = realm, fine = 0, bounty = 0, lastOffence = now, decayedAt = now,
+            knownHulls = {}, offences = 0, flags = {} }
+        ledger.rows[key] = row
+    end
+    return row
+end
+
 ---Writes an offence into the ledger: the crime's fine and bounty by the realm's law, when and where.
 ---What the realm doesn't enforce is not written. The row, and the standing the offender loses with
 ---the realm, or nil.
@@ -153,13 +170,7 @@ end
 function LawLedger.record(ledger, law, offence)
     local cost = law.crimes[offence.crime]
     if not cost or law.enforces == "none" then return nil, 0 end
-    local key = LawLedger.key(offence.owner, offence.realm)
-    local row = ledger.rows[key]
-    if not row then
-        row = { owner = offence.owner, realm = offence.realm, fine = 0, bounty = 0, lastOffence = offence.at,
-            decayedAt = offence.at, knownHulls = {}, offences = 0, flags = {} }
-        ledger.rows[key] = row
-    end
+    local row = rowFor(ledger, offence.owner, offence.realm, offence.at)
     decay(row, law, offence.at)
     if cost.fine > 0 then
         row.fine = row.fine + cost.fine
@@ -180,8 +191,30 @@ function LawLedger.record(ledger, law, offence)
     return row, cost.standing
 end
 
----Brings the ledger to `now`: a fine past the law's grace becomes a bounty, bounties decay, and a row
----with nothing owed and no flags goes.
+---Until when a row's owner has paid the realm for protection, or nil once that has passed.
+---@param row LawRow
+---@param now number
+---@return number|nil
+function LawLedger.protectedUntil(row, now)
+    local till = row.flags.protectedUntil
+    return till and till > now and till or nil
+end
+
+---Gives an owner `seconds` more of a realm's protection, from now or from the end of what they have.
+---@param ledger table
+---@param owner string
+---@param realm string|integer
+---@param seconds number
+---@param now number
+---@return number till
+function LawLedger.protect(ledger, owner, realm, seconds, now)
+    local row = rowFor(ledger, owner, realm, now)
+    row.flags.protectedUntil = (LawLedger.protectedUntil(row, now) or now) + seconds
+    return row.flags.protectedUntil
+end
+
+---Brings the ledger to `now`: a fine past the law's grace becomes a bounty, bounties decay, protection
+---ends, and a row with nothing owed and no flags goes.
 ---@param ledger table
 ---@param lawOf fun(realm: string|integer): Law The law of each row's realm
 ---@param now number
@@ -192,6 +225,7 @@ function LawLedger.tick(ledger, lawOf, now)
             row.bounty, row.fine, row.fineAt = row.bounty + row.fine, 0, nil
         end
         decay(row, law, now)
+        row.flags.protectedUntil = LawLedger.protectedUntil(row, now)
         if row.fine <= 0 and row.bounty <= 0 and next(row.flags) == nil then ledger.rows[key] = nil end
     end
 end

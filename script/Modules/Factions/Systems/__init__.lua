@@ -5,6 +5,8 @@ return {
     CombatTactics = require("Modules.Factions.Systems.CombatTacticsSystem"),
     Faction = require("Modules.Factions.Systems.FactionSystem"),
     Law = require("Modules.Factions.Systems.LawSystem"),
+    Lawlessness = require("Modules.Factions.Systems.LawlessnessSystem"),
+    PirateRealm = require("Modules.Factions.Systems.PirateRealmSystem"),
     Hunter = require("Modules.Factions.Systems.HunterSystem"),
     Raid = require("Modules.Factions.Systems.RaidSystem"),
     Lure = require("Modules.Factions.Systems.LureSystem"),

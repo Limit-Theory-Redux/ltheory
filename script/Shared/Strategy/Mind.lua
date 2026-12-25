@@ -1,4 +1,5 @@
 local CivModel = require("Shared.History.CivModel")
+local Order = require("Shared.History.Civ.OrderProcess")
 local Needs = require("Shared.History.Needs")
 
 -- Design: doc/script/strategy.md
@@ -8,9 +9,10 @@ local Needs = require("Shared.History.Needs")
 --- 1. **restrict**: the live system's facts go into the model: its factions' stations and ships there
 ---    are the model's holdings there (the live game is the authority on what exists where it runs),
 ---    ships and stations destroyed raise tension and weariness between their factions, trade earns the
----    treasuries their tax, battles, lost stations and the player's deeds go into the chronicle, and the
----    leaders of those concerned hear of it (`CivStrategyProcess:news`); how short the live system's stations are of
----    each good sets its prices in the history's market (`restrictMarket`), and pirates' raids its piracy;
+---    treasuries their tax, raids, crimes and cleared raiders move the system's order and piracy,
+---    battles, lost stations and the player's deeds go into the chronicle, and the leaders of those
+---    concerned hear of it (`CivStrategyProcess:news`); how short the live system's stations are of each
+---    good sets its prices in the history's market (`restrictMarket`), and ships lost to pirates its piracy;
 --- 2. **step**: every process steps by the tick's years (the history steps alike at any size:
 ---    doc/script/history.md, "At any step");
 --- 3. **lift**: what the tick decided for the live system becomes decisions for the live game (a
@@ -160,6 +162,41 @@ local function each(signals, id, fn)
     end
 end
 
+---Folds the live system's law into its order and piracy: raids and crimes pull order down, and raids that
+---pay draw more raiders; raiders destroyed do the reverse. In a pirate realm's own space its raiders are
+---its peace, so killing them brings no order. Each fact closes a share of the gap, so many of them never
+---pass the ends.
+---@param model CivModel
+---@param signals table
+---@param cfg table `StrategyConfig`
+local function restrictLaw(model, signals, cfg)
+    -- `x` moved toward `goal` by `share` of the gap, `times` over.
+    local function toward(x, goal, share, times)
+        return goal + (x - goal) * (1 - share) ^ times
+    end
+    each(signals, "law.raid", function(_, system, _, count)
+        local s = model.systems[system]
+        if not s then return end
+        Order.ensure(s)
+        s.order, s.piracy = toward(s.order, 0, cfg.raidOrder, count), toward(s.piracy, 1, cfg.raidPiracy, count)
+    end)
+    each(signals, "law.offence", function(_, system, _, count)
+        local s = model.systems[system]
+        if not s then return end
+        Order.ensure(s)
+        s.order = toward(s.order, 0, cfg.offenceOrder, count)
+    end)
+    each(signals, "law.cleared", function(_, system, _, _, worth)
+        local s = model.systems[system]
+        if not s then return end
+        Order.ensure(s)
+        s.piracy = toward(s.piracy, 0, cfg.clearedPiracy, worth)
+        if not Order.isFreehold(s.owner and model.factions[s.owner]) then
+            s.order = toward(s.order, 1, cfg.clearedOrder, worth)
+        end
+    end)
+end
+
 ---@param model CivModel
 ---@param s StrategySnapshot
 ---@param cfg table `StrategyConfig`
@@ -226,6 +263,7 @@ local function restrictFacts(model, s, cfg)
     each(signals, "economy.traded", function(faction, _, _, _, credits)
         if known(faction) then model.factions[faction].treasury = model.factions[faction].treasury + credits * cfg.tradeTax end
     end)
+    restrictLaw(model, signals, cfg)
     -- Who trades with each other has something to lose.
     each(signals, "economy.between", function(seller, buyer, _, _, credits)
         if known(seller) and known(buyer) and seller ~= buyer then

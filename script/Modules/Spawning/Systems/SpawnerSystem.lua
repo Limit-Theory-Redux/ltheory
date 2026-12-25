@@ -25,6 +25,9 @@ local SpawningComponents  = require("Modules.Spawning.Components")
 local EconomySystems      = require("Modules.Economy.Systems")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
 local _                   = require("Modules.Factions.Systems")
+local LawlessnessSystem   = require("Modules.Factions.Systems.LawlessnessSystem")
+local Lawlessness         = require("Shared.Law.Lawlessness")
+local LawlessnessConfig   = require("Config.Economy.LawlessnessConfig")
 local _                   = require("Modules.Projects") -- projects run where the economy does
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
@@ -66,6 +69,7 @@ local _                   = require("Modules.People.Systems")
 ---@field leader Entity The player that owns its stations and ships, and pays for them
 ---@field stations Entity[]
 ---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
+---@field defenseShare number|nil The share of its earnings its defense budget is
 ---@field warships Entity[]|nil The war fleet it came into the system with
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
@@ -120,10 +124,10 @@ function SpawnerSystem:registerVars()
     self.bigAfterLight = 3
     self.bigFill = 0.3
     self.maxBigPerKind = 2
-    -- Faction defense: a faction (not marauders) sets `defenseShare` of what it earns aside for its
-    -- fighters, each costing `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays
-    -- for (at most `maxFleetPerKind`); it buys them before ships for other work.
-    self.defenseShare = 0.03
+    -- Faction defense: a faction (not marauders) sets the share of what it earns aside that it expects to
+    -- lose to raiders (its entry's `defenseShare`, seeded by its history), for its fighters, each costing
+    -- `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays for (at most
+    -- `maxFleetPerKind`); it buys them before ships for other work.
     self.fighterUpkeepPerHour = 1500
     -- Whatever the budget pays for, a faction keeps a fighter for every this many of its unarmed ships
     -- (haulers, miners): their escorts, which a fleet sized by earnings alone leaves no fighter free for.
@@ -1248,6 +1252,7 @@ function SpawnerSystem:populate(planets, density)
         local rng = RNG.Create(plan.seed)
         local faction, leader = self:spawnFaction({ type = plan.type, name = plan.name, seed = plan.seed, credits = plan.credits })
         self.factions[#self.factions].history = plan.history
+        self.factions[#self.factions].defenseShare = plan.defenseShare
         planned[i] = faction
         local seeds = {}
         for n = 1, #plan.stations do seeds[n] = rng:get31() end
@@ -1459,14 +1464,26 @@ function SpawnerSystem:hasShipyard()
     return false
 end
 
----The share of what a faction earns that goes to its guards, as its governor here sees it.
+---The share of its earnings a faction's defense budget is: its history's to begin with, else what its
+---stations' lawlessness calls for (`Lawlessness.defenseFor`), as its governor here sees it.
 ---@param leader Entity
 ---@return number
 function SpawnerSystem:defenseShareOf(leader)
-    return self.defenseShare * require("Modules.Factions.Systems.OfficerSystem"):guardFactor(leader)
+    local entry = self:factionEntryOf(leader)
+    local share = entry and entry.defenseShare
+        or Lawlessness.defenseFor(LawlessnessSystem:levelAmong(entry and entry.stations or {}))
+    return share * require("Modules.Factions.Systems.OfficerSystem"):guardFactor(leader)
 end
 
----How many fighters a faction keeps: what its defense budget pays for (`defenseShare` of what its
+---Moves a faction's defense budget a step toward what its stations' lawlessness calls for now.
+---@param entry SpawnedFaction
+function SpawnerSystem:weighDefense(entry)
+    local want = Lawlessness.defenseFor(LawlessnessSystem:levelAmong(entry.stations))
+    local share = entry.defenseShare or want
+    entry.defenseShare = share + (want - share) * LawlessnessConfig.defenseStep
+end
+
+---How many fighters a faction keeps: what its defense budget pays for (`defenseShareOf` what its
 ---leader's account earns an hour over the upkeep of one), and at least one for every
 ---`unarmedPerFighter` of its unarmed ships; at most `maxFleetPerKind`.
 ---@param leader Entity
@@ -1606,7 +1623,9 @@ function SpawnerSystem:upkeepFleets()
             for kind, count in pairs(fleet) do
                 if not (ShipKinds[kind] or {}).armed then unarmed = unarmed + count end
             end
-            local budget = AccountManager:earningRate(entry.leader) * 3600 * self:defenseShareOf(entry.leader) / self.fighterUpkeepPerHour
+            self:weighDefense(entry)
+            local budget = AccountManager:earningRate(entry.leader) * 3600 * self:defenseShareOf(entry.leader)
+                / self.fighterUpkeepPerHour
             -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
             if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
             local fighters = self:keepBattleGroup(entry.leader, entry.stations, self:defenseFleetOf(entry.leader, unarmed), budget)

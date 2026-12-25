@@ -35,6 +35,9 @@ history and the counters start again.
 | `combat.shipLost` | faction, killer's faction, system | `WorldEvents` `ShipLost` |
 | `combat.stationLost` | faction, attacker's faction, system | `WorldEvents` `StationLost`, the last hit (`DamageEvents`) |
 | `economy.traded` | faction, system (value: credits) | `WorldEvents` `Traded`, both sides |
+| `law.raid` | victim's faction, system | cargo taken by a raider (`LawSystem:onRaid`), seen or not |
+| `law.offence` | realm, system | `WorldEvents` `Offence`, thefts apart |
+| `law.cleared` | killer's faction, system (value: raiders' worth) | marauders' ships and dens destroyed by others |
 | `economy.between` | seller's faction, buyer's faction (value: credits) | a `Traded` between two factions |
 | `economy.raided` | system (value: its cargo's worth) | a `ShipLost` to the marauders |
 | `war.shipLost` | faction, system | a `ShipLost` to an enemy at war or to the player, with its hull's worth: it leaves the faction's fleet |
@@ -60,9 +63,11 @@ faction's stations and ships in the system, the folded signals, and the model ye
    the stations it was seeded with). Ships lost raise their factions' tension and weariness; a
    battle (`battleLosses` or more in a tick) and every lost station go into the chronicle, and so
    do the player's kills, which cost their standing with the victim (`model.player`). Trade pays its
-   tax into the treasuries, and takes tension off the two factions that trade; ships lost to pirates
-   make the system more lawless, and its trade dearer to carry. The stations' stocks set its prices
-   (below).
+   tax into the treasuries, and takes tension off the two factions that trade. Raids, crimes and
+   cleared raiders move the system's `order` and `piracy` (`raidOrder`, `clearedPiracy` and so on): each
+   closes a share of the gap, whatever the tick's length, so leaving at once counts them too. Ships lost to
+   pirates add to its piracy too (`piracyPerRaid`), which makes its trade dearer to carry. The stations'
+   stocks set its prices (below).
 2. **Steps** every process by the tick's years: the history comes out alike at any step
    ([history.md](history.md), "At any step"), so a war breaks out and a battle moves in the tick it
    happens. The step runs as a `FrameScheduler` task, pausing between processes and every few

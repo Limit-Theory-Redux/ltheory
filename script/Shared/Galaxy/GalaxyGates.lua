@@ -1,3 +1,6 @@
+local Config = require("Config.Economy.PirateRealmConfig")
+local Order = require("Shared.History.Civ.OrderProcess")
+
 -- The galaxy's gates: a gate record at each end of each link (`GalaxyGraph.links`), plain data like
 -- the graph, so navigation, the AI and the map know every gate whether its system is loaded or not.
 -- A link can be crossed when the gates at both its ends work and let the traveller through.
@@ -24,7 +27,7 @@
 ---@field state GateState
 ---@field owner integer|nil The history faction that runs it
 ---@field access GateAccess
----@field toll number Credits a crossing
+---@field toll number Credits a crossing: a pirate realm's gates ask one, the others are free
 ---@field size integer 1 (one small ship at a time) to 3 (a trunk route's: capitals, several abreast)
 ---@field capacity number Crossings a minute
 ---@field seed integer Its design's seed
@@ -94,6 +97,7 @@ function GalaxyGates.build(graph, model)
                     size = 2
                 end
             end
+            local pirates = owner and Order.isFreehold(model.factions[owner])
             local gate = {
                 id = #self.list + 1,
                 link = index,
@@ -102,7 +106,7 @@ function GalaxyGates.build(graph, model)
                 state = gated[index] and "active" or "none",
                 owner = owner,
                 access = "open",
-                toll = 0,
+                toll = pirates and Config.gateToll * size or 0,
                 size = size,
                 capacity = CAPACITY[size],
                 seed = mix((graph.seed or 0) + index * 2 + e),
@@ -139,8 +143,21 @@ function GalaxyGates:between(here, there)
     return nil
 end
 
----Whether the link from `here` to `there` can be crossed: both its gates work. (Access and tolls are
----the gate's to check for each traveller, `GateSystem`.)
+---What a crossing from `here` to `there` costs, and the faction it is paid to: the dearer of the link's
+---two gates, so leaving a pirate realm costs what coming to it does, and once between two of its systems.
+---@param here integer
+---@param there integer
+---@return number toll, integer|nil owner
+function GalaxyGates:tollOf(here, there)
+    local gate = self:between(here, there)
+    if not gate then return 0, nil end
+    local far = self.list[gate.peer]
+    if far and far.toll > gate.toll then gate = far end
+    return gate.toll, gate.toll > 0 and gate.owner or nil
+end
+
+---Whether the link from `here` to `there` can be crossed: both its gates work. (Access is the gate's to
+---check for each traveller, `GateSystem`.)
 ---@param here integer
 ---@param there integer
 ---@return boolean

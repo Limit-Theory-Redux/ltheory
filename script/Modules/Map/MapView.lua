@@ -196,6 +196,11 @@ function MapView:open()
     self.labelsDirty = true
     self:renderer()
     self:scanBodies()
+    -- Who keeps the peace where has moved on since the map was last open.
+    if self.data.count > 0 then
+        self.data:deriveSecurity()
+        self.styled = false
+    end
     if self.data.count > 0 and not self.styled then
         self:writeStyles(false)
         self.styled = true
