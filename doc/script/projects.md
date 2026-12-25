@@ -192,7 +192,8 @@ and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
    - each faction keeps a standing Guard project at its best earning station, its guards posted while
      no Secure project covers the station, its escrow topped up from the station;
    - a laden unarmed ship heading through danger opens an Escort project, funded by the ship, done
-     once it is past the leg an escort covers; any captain not hostile may take it;
+     once it is past the leg an escort covers; any captain not hostile may take it. A trade convoy opens
+     one for its cargo ships ([convoys](convoys.md)), for as long as its target's `duration`;
    - an attacker seen at a hotspot gets a Destroy project from whom it hurt: a bounty paid, when the
      attacker is gone, to the ships that hit it in its last minute, split by their damage
      (`DamageEvents`), as far as `takers` allows;

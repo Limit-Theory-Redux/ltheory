@@ -31,6 +31,7 @@ local JobPlanner = require("Shared.Economy.JobPlanner")
 local JobSnapshot = require("Modules.Economy.Managers.JobSnapshot")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
+local ConvoyMember = require("Modules.Convoys.Components").Member
 
 -- The agent is the decision-making of a ship's commander: it lives on the person and moves with command.
 PeopleManager:registerCommandComponent(Economy.EconomyAgent)
@@ -895,6 +896,9 @@ function EconomyAgentSystem:escortable(ward, wardAgent)
     wardAgent = wardAgent or PeopleManager:commandOf(ward, Economy.EconomyAgent)
     -- A ship with no captain's job (the player's) is escorted while its Escort project lasts.
     if not wardAgent and ward:get(require("Modules.Constructs.Components").ControlInput) then return true end
+    -- A convoy's ship is escorted until the convoy is where it was to bring it (`ConvoySystem`).
+    local convoy = ward:get(ConvoyMember)
+    if convoy then return convoy.underWay end
     local job = wardAgent and wardAgent.job
     if not job then return false end
     local state = wardAgent.state
@@ -913,6 +917,8 @@ end
 function EconomyAgentSystem:wardArrived(ward)
     local wardAgent = PeopleManager:commandOf(ward, Economy.EconomyAgent)
     if not wardAgent then return true end
+    local convoy = ward:get(ConvoyMember)
+    if convoy then return convoy.arrived end
     if wardAgent.state == State.Selling then return true end
     local phase = DockingSystem:phaseOf(ward)
     return wardAgent.state == State.DockingToSell and (phase == Phase.Entering or phase == Phase.Docked)

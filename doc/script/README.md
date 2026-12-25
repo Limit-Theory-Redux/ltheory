@@ -29,6 +29,7 @@
 1. [Law and crime](law.md)
 1. [People](people.md)
 1. [Formations](formations.md)
+1. [Trade convoys](convoys.md)
 1. [Economy simulation](economy-sim.md)
 1. [The economy: legacy and now](economy-legacy.md)
 1. [Spawning](spawning.md)

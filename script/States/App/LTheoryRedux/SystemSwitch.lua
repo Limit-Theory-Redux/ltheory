@@ -442,6 +442,8 @@ return function(LimitTheoryRedux)
         -- Their ships that follow them near enough go through the jump with them (`FarAssets:carry`).
         FarAssets:setGame(self)
         local carried = FarAssets:carry(self.playerShip)
+        -- Trade convoys go on without the player, or through the same gate (`ConvoySystem`).
+        require('Modules.Convoys.Systems.ConvoySystem'):leave(self.galaxySystem, self.loadJob and self.loadJob.to)
         -- Other direct orders to the player's ships end here: they fly their standing orders (`AgentCommands`).
         require('Modules.Economy.Managers.AgentCommands'):liftAll()
         -- Hunters on the player's tail follow them through the gate (`HunterSystem`).

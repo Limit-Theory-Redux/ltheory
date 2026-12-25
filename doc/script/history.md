@@ -91,6 +91,8 @@ makes no tables and costs a few operations per system, good and link.
   its stations' output (`CivEconomyProcess`, from 85 % to 103 %).
 - **Trade:** along each link, a good goes from the cheaper end to the dearer while the gap pays for
   carrying it; each unit earns both systems a margin.
+- **Convoys:** a live faction's trade convoy buys from and sells into a system's stock too
+  ([convoys](convoys.md)), at the prices the same formula gives (`priceAt`, `stockAt`).
 
 At 5,000 systems a market step takes about 11 ms on an M1 Air, whatever the span; a whole year of
 every process, about 10 ms more (`Strategy/StrategyModelTest` measures both). The map's overview of
