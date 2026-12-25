@@ -48,13 +48,23 @@ key and the station's name.
   the aim marker was (`PlayerController:freeCursor`), to point at things and use the HUD
   (`FlightPointer`). The ship holds its heading; thrust, strafe, the travel drive and the autopilot
   keep working, and the trigger rests. The marker gives way to the nose's dot, the HUD draws a
-  small pointer, and a faint frame runs round the screen's edge. The ship or station under the
-  pointer gets thin brackets and its name; a click targets it, a right click opens its menu
-  (autopilot to it or cancel, dock when in reach, target it, an own ship's standing orders). A click
-  on the mission tracker, the assets panel or the exploration strip does what its key does (Y, K,
-  the system scan). A right click on empty space, or Esc, steers again from the screen's middle,
-  so the ship doesn't turn toward where the pointer was. The gamepad's right stick moves the
-  pointer and South clicks. `Tests/Player/FlightPointerTest` checks it.
+  small pointer, and a faint frame runs round the screen's edge. The object under the pointer gets
+  thin brackets, its name as far as the player knows it, and its distance. A right click opens its
+  menu (autopilot to it or cancel, dock when in reach, target or select it, an own ship's standing
+  orders). A click on a ship, a drone or a station targets it. A click on anything else selects it:
+  its brackets stay while flying, until Clear target (Backspace), until it is gone, or until the
+  player has a target. A click on the mission tracker, the assets panel or the exploration strip does
+  what its key does (Y, K, the system scan). A right click on empty space or on a world that fills
+  the view, or Esc, steers again from the screen's middle, so the ship doesn't turn toward where the
+  pointer was. The gamepad's right stick moves the pointer and South clicks.
+  - **What it points at** (`FlightObjects`): ships, drones, stations, gates, wrecks, drifting cargo,
+    located signals, rocks of ore fields, belts and rings, moons, planets and stars. Ships, drones,
+    wrecks and cargo count within the picking range (`pickRangeM`), the rest at any distance at which
+    they can be seen. As on the map, small things win over the disc of a world behind them, a belt's
+    rocks give way to the other small things, and what a world hides can't be picked.
+  - A belt's rocks are looked for in the field's data (`AsteroidFieldSystem.rockAlong`), entity or
+    not, and only among those large enough to be seen from where the eye is.
+  - `Tests/Player/FlightPointerTest` checks it on each kind.
 - **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
   that drifts back to centre, so a steady movement holds a steady turn. The reticle's cursor marks
   where the target points.
