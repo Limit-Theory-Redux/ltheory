@@ -133,9 +133,19 @@ all on the quick switcher; the first mode is in use.
 | Tilted radar | popup | hidden | always | always | popup |
 | Target panel | popup | hidden | always | always | always |
 | Edge glow | always | always | always | always | always |
+| Places in view | always | always | always | hidden | hidden |
 | Contacts in view | always | hidden | always | always | hidden |
 | Target brackets | always | hidden | always | always | always |
 | Edge markers | hidden | hidden | always | always | hidden |
+
+**Places in view** marks the planets, moons, stations and gates the player knows, at any distance, with their map
+icons; ships and what the sensor hears are the contacts' (see [sensors.md](sensors.md)). It is quiet: the nearest
+three have their name in faint words, and what is near the middle of the view its name and distance in clear ones.
+What the free cursor names itself, under it or selected ([player.md](player.md)), gets no second name here nor at a
+contact's mark.
+A place shows under the name discovery gives it ([discovery.md](discovery.md)), a moon only clear of its planet, and
+a station the sensor marks only once. Settings > Interface > Show HUD Indicator Names turns the names at places and
+contacts off. `HudPlacesTest` checks what is marked and named.
 
 ## Settings > HUD
 

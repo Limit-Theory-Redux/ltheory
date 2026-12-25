@@ -16,7 +16,7 @@ local Looks = require('Shared.Rendering.Looks')
 
 -- UI pages (HmGui): the Main_Menu page before a game, the Gameplay page in
 -- game (In_Game view with the HUD text, Paused view for the pause menu, and the
--- screens it opens). The maps and world labels are still drawn by the state's
+-- screens it opens). The maps are still drawn by the state's
 -- onRender through the rendering systems.
 local UIRouter            = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu      = require('UI.HmGui.Pages.MainMenu')
@@ -44,7 +44,6 @@ local TravelDriveSystem        = require('Modules.Constructs.Systems.TravelDrive
 local GravityWellSystem        = require('Modules.Physics.Systems.GravityWellSystem')
 local CelestialLightingSystem  = require('Modules.Rendering.Systems.CelestialLightingSystem')
 local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSystem')
-local WorldLabelRenderSystem   = require('Modules.UI.Systems.WorldLabelRenderSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
 local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
@@ -409,7 +408,7 @@ function LimitTheoryRedux:cleanupMenuBackground()
 
     self.universe = nil
     self.planets = {}
-    self.labeledEntities = {}
+    self.occluders = {}
     self.beltEntities = {}
     self.starEntity = nil
     self.menuWorld = nil
@@ -824,21 +823,13 @@ function LimitTheoryRedux:beginHistory()
         settleDifficulty = self.scenario.historySettleDifficulty or gen.historySettleDifficulty })
 end
 
---- Attaches the spawner to the scene: what it makes (stations, ore fields, AI ships) is labelled like
---- the scene's own things.
+--- Attaches the spawner to the scene: the stations and ships it makes hide a star's flare like the
+--- scene's own things.
 function LimitTheoryRedux:attachSpawner()
     SpawnerSystem:attach(self.world, self.constructManager, {
         weaponCombat = self.weaponCombat,
-        onSpawned = function(entity, label, kind)
-            if not label then return end
-            -- A ship docked at a station would cover the station's label with its own.
-            local visible = kind == "ship" and function()
-                local phase = DockingSystem:phaseOf(entity)
-                return phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
-            end or nil
-            -- A ship may be renamed: its label follows its own name.
-            table.insert(self.labeledEntities,
-                { entity = entity, label = label, visible = visible, ownName = kind == "ship" })
+        onSpawned = function(entity, label)
+            if label then table.insert(self.occluders, { entity = entity }) end
         end,
     })
 end
@@ -962,9 +953,9 @@ function LimitTheoryRedux:materializeUniverse()
 end
 
 --- Something a scenario added to the scene: it is removed with the scene
---- (Back to Main Menu, Regenerate), and labelled if it has a label.
+--- (Back to Main Menu, Regenerate).
 ---@param entity Entity
----@param options { label: string|nil, addBody: boolean|nil, bodyAdded: boolean|nil }|nil addBody: put its rigid body into the physics world (and take it out again on removal); bodyAdded: it is in the world already (take it out on removal)
+---@param options { occludes: boolean|nil, addBody: boolean|nil, bodyAdded: boolean|nil }|nil occludes: it hides a star's flare; addBody: put its rigid body into the physics world (and take it out again on removal); bodyAdded: it is in the world already (take it out on removal)
 function LimitTheoryRedux:addSceneEntity(entity, options)
     options = options or {}
     local ownsBody = options.bodyAdded == true
@@ -976,26 +967,21 @@ function LimitTheoryRedux:addSceneEntity(entity, options)
         end
     end
     table.insert(self.sceneEntities, { entity = entity, ownsBody = ownsBody })
-    if options.label then
-        table.insert(self.labeledEntities, { entity = entity, label = options.label })
-    end
+    if options.occludes then table.insert(self.occluders, { entity = entity }) end
 end
 
 --- A construct (ConstructManager handle) a scenario added: destroyed with the
---- scene, and labelled if it has a label.
+--- scene.
 ---@param handle table
----@param label string|nil
-function LimitTheoryRedux:addSceneConstruct(handle, label)
+function LimitTheoryRedux:addSceneConstruct(handle)
     table.insert(self.sceneConstructs, handle)
-    if label then
-        table.insert(self.labeledEntities, { entity = handle.root, label = label })
-    end
+    table.insert(self.occluders, { entity = handle.root })
 end
 
-local function forgetLabel(labels, entity)
-    for i = #labels, 1, -1 do
-        if labels[i].entity == entity then
-            table.remove(labels, i)
+local function forgetOccluder(occluders, entity)
+    for i = #occluders, 1, -1 do
+        if occluders[i].entity == entity then
+            table.remove(occluders, i)
         end
     end
 end
@@ -1015,7 +1001,7 @@ function LimitTheoryRedux:removeSceneEntity(entity)
             break
         end
     end
-    forgetLabel(self.labeledEntities, entity)
+    forgetOccluder(self.occluders, entity)
     if self.player and self.player:getOrbitTarget() == entity then
         self.player:setOrbitTarget(nil)
     end
@@ -1031,7 +1017,7 @@ function LimitTheoryRedux:removeSceneConstruct(handle)
             break
         end
     end
-    forgetLabel(self.labeledEntities, handle.root)
+    forgetOccluder(self.occluders, handle.root)
     if self.player and self.player:getOrbitTarget() == handle.root then
         self.player:setOrbitTarget(nil)
     end
@@ -1172,7 +1158,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     end
 
     self.planets = {}
-    self.labeledEntities = {}
+    self.occluders = {}
     self.starEntity, self.starEntities = nil, {}
     self.beltEntities = {}
     AsteroidFieldSystem:cleanup(self.world)
@@ -1180,22 +1166,20 @@ function LimitTheoryRedux:destroyScene(keepShip)
     releaseGpuMemory()
 end
 
---- Collect planets, labels, the star and the belts from the registry views.
+--- Collect planets, what can hide a star's flare (`occluders`), the star and the belts from the registry views.
 function LimitTheoryRedux:collectEntities()
     self.planets = {}
-    self.labeledEntities = {}
+    self.occluders = {}
     self.beltEntities = {}
     self.starEntity = nil
 
     -- Numbered in registry order, as the system map numbers them.
     for entity in Registry:view(CelestialComponents.Planet) do
         table.insert(self.planets, entity)
-        table.insert(self.labeledEntities, { entity = entity, label = "Planet " .. #self.planets })
+        table.insert(self.occluders, { entity = entity })
     end
-    local moons = 0
     for entity in Registry:view(CelestialComponents.Moon) do
-        moons = moons + 1
-        table.insert(self.labeledEntities, { entity = entity, label = "Moon " .. moons })
+        table.insert(self.occluders, { entity = entity })
     end
     self.starEntities = {}
     for entity in Registry:view(CelestialComponents.Star) do
@@ -1397,7 +1381,7 @@ function LimitTheoryRedux:spawnStations()
         end
 
         table.insert(self.stations, station)
-        table.insert(self.labeledEntities, { entity = station, label = "Station " .. i })
+        table.insert(self.occluders, { entity = station })
     end
 end
 
@@ -1528,7 +1512,7 @@ function LimitTheoryRedux:onRender(data)
             -- The flares go under the HUD and the pause menu
             local th = Engine:getTime()
             for _, star in ipairs(self.starEntities or {}) do
-                LensFlareSystem:drawStar(star, self.labeledEntities)
+                LensFlareSystem:drawStar(star, self.occluders)
             end
             ExplosionEffectSystem:drawFlares()
             SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
@@ -1539,37 +1523,6 @@ function LimitTheoryRedux:onRender(data)
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
             -- the screens it opens and the docked screens: hide them while those are open.
             local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView and not filming
-            -- Name labels next to planets, stations and the nearest asteroids:
-            -- the Show HUD Indicator Names setting.
-            local showLabels = showHud and GameState.ui.showIndicatorNames
-            -- Labels keep clear of the scenario's overlay text.
-            local overlayText = UIViewInGame:overlayRect()
-            local reserved = overlayText and { overlayText } or nil
-            if showLabels then
-                WorldLabelRenderSystem:draw(self.labeledEntities, nil, reserved)
-            end
-            SubscriberProfile:mark("hud: labels", th) th = Engine:getTime()
-
-            local spawned = AsteroidFieldSystem:getSpawnedEntities()
-            if #spawned > 0 and showLabels then
-                local eye = CameraManager:getEye()
-                if eye then
-                    for _, aInfo in ipairs(spawned) do
-                        aInfo._dist = (aInfo.pos.x - eye.x)^2 + (aInfo.pos.z - eye.z)^2
-                    end
-                    table.sort(spawned, function(a, b) return a._dist < b._dist end)
-                end
-                local asteroidLabels = {}
-                for i = 1, math.min(10, #spawned) do
-                    table.insert(asteroidLabels, {
-                        entity = spawned[i].entity,
-                        label = spawned[i].label,
-                    })
-                end
-                WorldLabelRenderSystem:draw(asteroidLabels, 20000, reserved)
-            end
-
-            SubscriberProfile:mark("hud: asteroid labels", th)
             if overlay and showHud and overlay.route and #overlay.route > 0 then
                 -- Flight view: a marker on the next waypoint
                 RouteOverlayRenderSystem:drawNextMarker(
