@@ -116,7 +116,8 @@ the budget allows it.
   and a switch between its mesh and its dot cross-fades the two over the fade's time: the mesh's
   share goes to the shaders as `drawScale.y`, where the opaque materials drop that share of their
   pixels by a still screen-space dither (`include/fade.glsl`, no blending or sorting, the G-buffer
-  intact), and the dot's to its alpha. A body behind the eye keeps its presence, so turning round
+  intact), and the dot's to its alpha. A dot has the body's size, so a body suddenly near (a jump, a
+  teleport) shows as its mesh at once rather than fading out of a large flat square. A body behind the eye keeps its presence, so turning round
   shows what was there; one not seen for a frame is gone, and fades in if it comes back. An entity
   that takes the place of something already drawn shows at once (`RenderComponent:appearAtOnce`,
   `SceneList:showNow`): a field's rock turned into a body, a ship's wreck.
