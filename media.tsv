@@ -89,6 +89,15 @@ interface/ships-on-hud/nearby.jpg	2026-12-24	52108acd4	1224
 interface/sim-pace/flight.jpg	2026-12-24	8b9cc1610	1215
 interface/sim-pace/low-fps-half-speed.jpg	2026-12-24	0c9dfaaa1	1212
 interface/sim-pace/notice.jpg	2026-12-24	8b9cc1610	1215
+interface/station-view/docking-glide-out.jpg	2026-12-25	971ae98e5	1275
+interface/station-view/facts-and-docked-ships-close.jpg	2026-12-25	971ae98e5	1275
+interface/station-view/orbit-asteroid-base.jpg	2026-12-25	971ae98e5	1275
+interface/station-view/orbit-large-shipyard.jpg	2026-12-25	971ae98e5	1275
+interface/station-view/orbit-small-foundry.jpg	2026-12-25	971ae98e5	1275
+interface/station-view/screens-over-the-view.jpg	2026-12-25	971ae98e5	1275
+interface/station-view/undocking-behind-ship.jpg	2026-12-25	971ae98e5	1275
+interface/station-view/undocking-first-half.jpg	2026-12-25	971ae98e5	1275
+interface/station-view/undocking-second-half.jpg	2026-12-25	971ae98e5	1275
 interface/target-crew/patrol.jpg	2026-12-24	0226d30b1	1225
 interface/target-crew/pirate.jpg	2026-12-24	0226d30b1	1225
 interface/war-fleets/wing-arrival.jpg	2026-12-25	e8b5248dd	1286
