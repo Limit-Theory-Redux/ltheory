@@ -113,8 +113,6 @@ function FrameScheduler:run()
         local task = tasks[self.cursor]
         local t = Engine:getTime()
         local ok, value = coroutine.resume(task.co)
-        -- Left set only by an error in `whole`.
-        self.unbroken = false
         -- The section's name is built only while sections are timed.
         if SubscriberProfile.enabled then SubscriberProfile:mark("scheduler: " .. task.name, t) end
         if not ok then

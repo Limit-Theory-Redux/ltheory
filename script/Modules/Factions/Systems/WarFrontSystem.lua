@@ -332,6 +332,7 @@ end
 ---@return Entity[] came
 function WarFrontSystem:comeThrough(gate, toward, entry, ships)
     local mouth, radius, forward, right = GateManager:frameOf(gate)
+    local started = Engine:getTime()
     local came = FrameScheduler:whole(function()
         local list = {}
         for _, s in ipairs(ships) do
@@ -348,8 +349,9 @@ function WarFrontSystem:comeThrough(gate, toward, entry, ships)
         AdmiralSystem:join(entry, list)
         return list
     end)
-    Log.Info("[WarFront] %d ships of %s through the gate to %s", #came,
-        tostring(entry.entity:get(FactionsComponents.Faction):getName()), tostring(toward))
+    Log.Info("[WarFront] %d ships of %s through the gate to %s, made in %.1f ms", #came,
+        tostring(entry.entity:get(FactionsComponents.Faction):getName()), tostring(toward),
+        (Engine:getTime() - started) * 1000)
     return came
 end
 
