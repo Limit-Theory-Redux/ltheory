@@ -200,7 +200,7 @@ afar, or a radius in pixels (`px`) where it only marks a thing. The marks are ma
 | Factions | each station's guard range (`CombatAgentSystem.guardRange`), brighter with its faction's ships in it; dashed and pulsing while an enemy is inside | the factions present, by stations | own ships and enemies in its guard range |
 | Economy | each working ship's leg now (to its job's source or destination) flowing, the leg after it faint; patrols ring the station they guard | ships by job | a station's cheapest offer and best bid; a ship's job, goods and margin |
 | Security | hostile ships' weapon reach, friendly stations' guard range, the danger hotspots of lately attacked ships (`ThreatSystem`) pulsing by danger | ships and stations by stance, danger zones | a hostile ship's weapon reach, a station's threat |
-| Resources | each ore field ringed in its ore's colour, a ring inside it as large as the share of its ore left | the ores, with what is left of each | the ore left in its rocks |
+| Resources | each ore field ringed in its ore's colour, a ring inside it as large as the share of its ore left; belts and rings in stretches (`BandOre`), each in the colour of the ore it holds most of, wider and brighter the richer; grey what isn't surveyed | the ores, with what is left of each in the fields, or how many belts have stretches of it | the ore left in its rocks |
 | History | the sites the history left that the player knows (lasting discovery signals), wrecks of ships lost lately fading as they cool | sites by kind | |
 | Exploration | a dashed ring on what is located but not surveyed, the circle where a detected signal may be, what is being surveyed now | things by what is known, the survey under way | what is known of it and what to do next |
 | Realms | a ring round each planet governed apart from the system, in its governor's colour (`TerritoryManager`) | who governs the system and its planets | a planet's or station's governor, its levy and its liege |
@@ -240,8 +240,8 @@ The map scans its bodies again when the player's knowledge changes (`Knowledge.v
 - **Belts and rings** are soft bands round their parents, tilted as their rocks lie, and shown once
   the planet they go round is known. Closing in on one brings its **single rocks** (`MapRocks`), the
   large ones first and all of them close by. A rock can be hovered, selected, followed (F) and flown
-  to. Its panel names it and tells its radius, and its ore only while the player's prospecting marks
-  it. The wheel over a band closes on the band, and the view then goes along with it.
+  to. Its panel names it and tells its radius, and its ore as far as the player knows it (`RockKnowledge`).
+  The wheel over a band closes on the band, and the view then goes along with it.
   The rocks are drawn and picked from the field's data (`AsteroidBeltDataComponent`): the map makes no
   entities, and those near the player's ship (`AsteroidFieldSystem`) do not depend on where the map
   looks. Each frame looks at no more than `MapView.ROCKS_LOOKED` rocks, however many a field holds: of

@@ -129,6 +129,9 @@ end
 ---@param down boolean
 function PlayerSalvageSystem:cut(down)
     if down and self.inReach then
+        if not self.cutting then
+            require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "cutWreck" })
+        end
         self.cutting = true
     elseif self.cutting then
         self:stop()
@@ -177,23 +180,26 @@ local function nameOf(wreck)
     return name and name:getName() or "wreck"
 end
 
----The salvage line for the HUD: the prompt by a wreck, or what the laser is doing.
----@param key string The salvage key's name
----@return string
-function PlayerSalvageSystem:status(key)
+---What the action line shows of salvage (`PlayerActions`): the wreck in reach and how much is in it, or
+---how much is left of it while the laser cuts, or why it doesn't.
+---@param _ship Entity
+---@return PlayerAction|nil
+function PlayerSalvageSystem:action(_ship)
     local wreck = self.inReach
     local data = wreck and Registry:hasEntity(wreck) and wreck:get(Salvage.Wreck)
-    if not data then return "" end
+    if not data then return nil end
     if self.cutting then
-        if self.problem then return string.format("Salvaging %s  ·  %s", nameOf(wreck), self.problem) end
-        local item = self.lastItem and require("Modules.Player.Managers.PlayerTrade"):itemName(self.lastItem)
-        return string.format("Salvaging %s  ·  %s  ·  %d%% left", nameOf(wreck), item or "...",
-            math.floor(data:getShareLeft() * 100 + 0.5))
+        if self.problem then
+            return { id = "cutWreck", text = "Can't salvage: " .. self.problem, warn = true, busy = true }
+        end
+        local left = data:getShareLeft()
+        return { id = "cutWreck", text = nameOf(wreck), value = string.format("%d%% left", math.floor(left * 100 + 0.5)),
+            progress = 1 - left, busy = true }
     end
-    local parts = 0
-    for _, quantity in pairs(data:getCargo()) do parts = parts + quantity end
-    return string.format("%s (hold)  Salvage %s  ·  %d scrap, %d cargo", key, nameOf(wreck),
-        math.floor(data:getScrap()), parts)
+    local units = math.floor(data:getScrap())
+    for _, quantity in pairs(data:getCargo()) do units = units + quantity end
+    return { id = "cutWreck", text = nameOf(wreck), value = tostring(units),
+        binding = require("Input.ActionBindings.ShipActions").Salvage, verb = "salvage", hold = true }
 end
 
 return PlayerSalvageSystem()

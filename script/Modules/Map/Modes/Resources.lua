@@ -1,11 +1,14 @@
 local MapMode = require("Modules.Map.MapMode")
 local SystemMarks = require("Modules.Map.Modes.SystemMarks")
+local BandOre = require("Modules.Map.Modes.BandOre")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 
 -- What the systems are rich in (the galaxy's resource fields): each system in its richest resource's
 -- colour, as large and bright as it is rich. In the player's system, its ore fields in their ore's
 -- colour, a ring inside each as large as the share of its ore still in its rocks, and the ores with
--- what is left of them in the legend; a field not yet surveyed is grey.
+-- what is left of them in the legend; a field not yet surveyed is grey. Its belts and rings are drawn in
+-- stretches (`BandOre`), each in the colour of the ore it holds most of, the wider and brighter the richer
+-- it is; grey while the body they go round isn't surveyed.
 
 -- Each ore's colour, by its item's name.
 local ORES = {
@@ -15,6 +18,7 @@ local ORES = {
     ["Aluminum Ore"] = { 0.72, 0.82, 0.98 },
     ["Beryllium Ore"] = { 0.62, 0.95, 0.45 },
     ["Thorium Ore"] = { 1.0, 0.42, 0.95 },
+    ["Water Ice"] = { 0.45, 0.85, 1.0 },
 }
 local UNKNOWN = { 0.5, 0.55, 0.62 }
 
@@ -29,6 +33,25 @@ local function oreOf(entry)
     -- `itemName` splits a definition's name; the definitions name their ores with a space already.
     local name = entry.itemName or "Ore"
     return name, ORES[name] or UNKNOWN
+end
+
+---The belts and rings the map shows, and whether the player knows what each holds: a planet's ring by the
+---planet, the system's belts by its star.
+---@param view MapView
+---@return { entity: Entity, surveyed: boolean }[]
+local function bandsOf(view)
+    local levels, list, star = {}, {}, nil
+    for _, e in ipairs(view.entries or {}) do
+        levels[e.entity.id] = surveyed(e)
+        if e.kind == "star" then star = star or e.entity end
+    end
+    for _, o in ipairs(view.orbits or {}) do
+        if o.kind == "belt" then
+            local body = view.bodyAbove(o.entity) or star
+            list[#list + 1] = { entity = o.entity, surveyed = not body or levels[body.id] ~= false }
+        end
+    end
+    return list
 end
 
 local KINDS = {
@@ -91,23 +114,51 @@ local mode = MapMode {
             end
         end
     end,
+    lanes = function(view, add)
+        for _, band in ipairs(bandsOf(view)) do
+            local arcs = BandOre.arcsOf(band.entity)
+            for i, arc in ipairs(arcs) do
+                local name = band.surveyed and SystemMarks.itemName(arc.itemId) or "Unsurveyed"
+                local c = ORES[name] or UNKNOWN
+                -- Even a poor stretch shows, thin and dim.
+                local rich = band.surveyed and arc.rich * arc.rich or 0
+                add({ from = BandOre.pointAt(band.entity, i), to = BandOre.pointAt(band.entity, i % #arcs + 1),
+                    color = { c[1], c[2], c[3], 0.25 + 0.65 * rich }, width = 1.2 + 4 * rich, key = name })
+            end
+        end
+    end,
     systemLegend = function(view)
         local list, byName = {}, {}
+        local function itemOf(name, c)
+            local item = byName[name]
+            if not item then
+                item = { c[1], c[2], c[3], name, key = name, ore = 0, fields = 0, bands = 0 }
+                byName[name] = item
+                list[#list + 1] = item
+            end
+            return item
+        end
         for _, e in ipairs(view.entries or {}) do
             if e.kind == "field" then
-                local name, c = oreOf(e)
-                local item = byName[name]
-                if not item then
-                    item = { c[1], c[2], c[3], name, key = name, ore = 0, fields = 0 }
-                    byName[name] = item
-                    list[#list + 1] = item
-                end
+                local item = itemOf(oreOf(e))
                 item.fields = item.fields + 1
                 item.ore = item.ore + (surveyed(e) and e.ore or 0)
             end
         end
+        for _, band in ipairs(bandsOf(view)) do
+            local counted = {}
+            for _, arc in ipairs(BandOre.arcsOf(band.entity)) do
+                local name = band.surveyed and SystemMarks.itemName(arc.itemId) or "Unsurveyed"
+                if not counted[name] then
+                    counted[name] = true
+                    local item = itemOf(name, ORES[name] or UNKNOWN)
+                    item.bands = item.bands + 1
+                end
+            end
+        end
         for _, item in ipairs(list) do
-            item.count = item.ore > 0 and (SystemMarks.units(item.ore) .. " u")
+            item.count = item.fields == 0 and string.format("%d %s", item.bands, item.bands == 1 and "belt" or "belts")
+                or item.ore > 0 and (SystemMarks.units(item.ore) .. " u")
                 or string.format("%d %s", item.fields, item.fields == 1 and "field" or "fields")
         end
         table.sort(list, function(a, b)

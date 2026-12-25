@@ -1327,6 +1327,7 @@ function SpawnerSystem:populate(planets, density)
         self:spawnOreField({
             centre = positionOf(planets, field), halfExtent = 1.0, count = field.count,
             minRadius = 0.06, maxRadius = 0.1, gap = 0.25, quantity = 400, regrowPerSecond = 0.5, item = field.item,
+            seed = field.seed,
         })
         FrameScheduler:checkpoint()
     end

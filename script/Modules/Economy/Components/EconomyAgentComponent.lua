@@ -1,12 +1,13 @@
 local Component = require("Core.ECS.Component")
 
 ---@class EconomyJob
----@field kind string "sale", "trade", "mining", "patrol", "raid" or "park"
----@field stage string What the job is at: "buy", "mine", "sell", "fight" or "park"
+---@field kind string "sale", "trade", "mining", "search", "patrol", "raid" or "park"
+---@field stage string What the job is at: "buy", "mine", "sell", "search", "fight" or "park"
 ---@field itemId integer|nil
 ---@field quantity integer|nil What the job plans to carry
 ---@field source integer|nil Entity id of the station it buys at, or the asteroid it mines
 ---@field destination integer|nil Entity id of the station it sells at, guards or parks at
+---@field placeId integer|nil The place it looks for ore from (`Prospecting.searchPlace`)
 ---@field buyPrice integer|nil The price it plans to pay per unit
 ---@field sellPrice integer|nil The price it plans to get per unit
 ---@field payout number|nil What a patrol pays when it ends
