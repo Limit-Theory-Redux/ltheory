@@ -127,7 +127,7 @@ function PlayerLegendTest:checkSite(id, where, before)
     local found = self:legendSignals()[id]
     if not self:check(found ~= nil, "its battlefield is a signal") then return end
     local signal = found.signal
-    self:check(signal.kind == "battlefield" and signal.holds.log:find("a lone captain", 1, true) ~= nil,
+    self:check(signal.kind == "battlefield" and signal.holds.log:lower():find("the lone captain destroys", 1, true) ~= nil,
         "that tells of it (%s)", signal.holds.log)
     local d = math.sqrt((signal.x - where.x) ^ 2 + (signal.y - where.y) ^ 2 + (signal.z - where.z) ^ 2)
     self:check(d < 200, "where the fight was (%.1f from it)", d)
