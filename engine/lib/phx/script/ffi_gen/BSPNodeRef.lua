@@ -22,7 +22,7 @@ function Loader.defineType()
         BSPNodeRef = {}
 
         local mt = {
-            __call = function(t, ...) return BSPNodeRef_t(...) end,
+            __call = function(t, ...) return (BSPNodeRef_t(...)) end,
         }
 
         if onDef_BSPNodeRef then onDef_BSPNodeRef(BSPNodeRef, mt) end

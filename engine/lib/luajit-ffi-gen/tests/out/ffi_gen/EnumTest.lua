@@ -27,7 +27,7 @@ function Loader.defineType()
         EnumTest = {
             New  = function(myEnum)
                 local _instance = libphx.EnumTest_New(myEnum)
-                return Core.ManagedObject(_instance, libphx.EnumTest_Free)
+                return (Core.ManagedObject(_instance, libphx.EnumTest_Free))
             end,
         }
 
@@ -41,7 +41,7 @@ function Loader.defineType()
             __index = {
                 get  = function(self)
                     local _instance = libphx.EnumTest_Get(self)
-                    return Core.ManagedObject(_instance, libphx.MyEnum1_Free)
+                    return (Core.ManagedObject(_instance, libphx.MyEnum1_Free))
                 end,
             },
         }

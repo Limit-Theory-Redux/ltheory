@@ -19,7 +19,7 @@ function onDef_Tex3D(t, mt)
         else
             _instance = libphx.Tex3D_Create(Renderer, sx, sy, sz, format)
         end
-        return Core.ManagedObject(_instance, libphx.Tex3D_Free)
+        return (Core.ManagedObject(_instance, libphx.Tex3D_Free))
     end
 end
 
@@ -31,7 +31,7 @@ function onDef_Tex3D_t(t, mt)
     mt.__index.view = function(self, opts)
         local v = view(self)
         if opts then
-            return v:mips(opts.baseMip or 0, opts.mipCount or 0)
+            return (v:mips(opts.baseMip or 0, opts.mipCount or 0))
         end
         return v
     end
@@ -42,7 +42,7 @@ function onDef_Tex3D_t(t, mt)
 
     mt.__index.getDataBytes = function(self, pf, df)
         local _instance = libphx.Tex3D_GetDataBytes(self, Renderer, pf, df)
-        return Core.ManagedObject(_instance, libphx.Bytes_Free)
+        return (Core.ManagedObject(_instance, libphx.Bytes_Free))
     end
 
     mt.__index.setDataBytes = function(self, data, pf, df)

@@ -6,11 +6,18 @@ local PerfPanel = require('Shared.Tools.PerfPanel')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
+local CostCapture = require("Shared.Tools.CostCapture")
 local GpuTimingLog = require("Shared.Tools.GpuTimingLog")
 local FrameTimeLog = require("Shared.Tools.FrameTimeLog")
 local StartupWindow = require("Shared.Tools.StartupWindow")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GcPacer = require("Core.Util.GcPacer")
+local SimPace = require("Core.Util.SimPace")
+
+-- Whether the world slows down at very low frame rates (`Application:paceFactor`): in the game itself, and in a
+-- test app that asks for it with LTHEORY_SIM_PACE=1 (0: nowhere).
+local PACED = os.getenv("LTHEORY_SIM_PACE") == "1"
+    or (os.getenv("LTHEORY_SIM_PACE") ~= "0" and __app__ == "LTheoryRedux")
 
 -- The frame stages a fixed step (`Application.fixedSimStepS`) applies to and runs again (made on first
 -- use: the engine's `FrameStage` is there by then).
@@ -117,6 +124,11 @@ function Application:eventLoop()
     end
 
     HitchRecorder:frameStart()
+    CostCapture:tick()
+    SubscriberProfile:refresh()
+    -- The bus's own work is timed as sections of their own: no subscriber holds it.
+    local timed = SubscriberProfile.enabled
+    local t = timed and Engine:getTime() or 0
     PerfPanel:tick()
     EventBus:startEventIteration()
     SubscriberProfile:frame()
@@ -124,6 +136,7 @@ function Application:eventLoop()
     FrameTimeLog:frame()
     StartupWindow.frame()
     self:jitProfileFrame()
+    SubscriberProfile:mark("event loop: starting", t)
 
     -- With a fixed step (`fixedSimStepS`), the simulation's stages see that step instead of the
     -- frame's time, and run `simStepsPerFrame` times a frame: the frame's stage subscriptions are
@@ -137,7 +150,10 @@ function Application:eventLoop()
     end
     -- A held simulation (`GameState:HoldSim`) skips its stages from the moment it is held; input
     -- and rendering run.
+    local fetching = 0
+    t = timed and Engine:getTime() or 0
     local eventData, payload = EventBus:nextEvent()
+    if timed then fetching = Engine:getTime() - t end
     while eventData ~= nil do
         -- EventBus:unsubscribe drops the Lua handler at once, but the bus only
         -- removes the subscriber at the next startEventIteration: the rest of
@@ -165,8 +181,15 @@ function Application:eventLoop()
                 self:callTunnel(tunnelId, tunnel, eventData, payload)
             end
         end
-        eventData, payload = EventBus:nextEvent()
+        if timed then
+            t = Engine:getTime()
+            eventData, payload = EventBus:nextEvent()
+            fetching = fetching + Engine:getTime() - t
+        else
+            eventData, payload = EventBus:nextEvent()
+        end
     end
+    SubscriberProfile:add("event loop: the bus", fetching)
     if replay and GameState.simHolds == 0 then
         for _ = 2, self.simStepsPerFrame or 1 do
             for _, entry in ipairs(replay) do
@@ -231,6 +254,7 @@ function Application:appInit()
     -- The collector doesn't run by itself: `GcPacer` steps it once a frame (`onPostRender`).
     GC.Stop()
     self.gcPacer = GcPacer()
+    self.simPace = SimPace()
 
     self:onInit()
     self:onResize(self.resX, self.resY)
@@ -260,6 +284,28 @@ function Application:onPreSim(data) end
 function Application:onSim(data) end
 function Application:onPostSim(data) end
 
+---Whether the world keeps the clock's speed at any frame rate just now (`paceFactor`).
+---@return boolean
+function Application:keepsClock() return false end
+
+---The world's speed at the frame rate of the last frames (`SimPace`): 1 but at very low ones.
+---A test app's world keeps the clock's speed (`PACED`): its run would take longer than its deadline allows for.
+---@return number
+function Application:paceFactor()
+    local now = Engine:getTime()
+    local frameS = now - (self.pacedAt or now)
+    self.pacedAt = now
+    local plain = GameState.ui.lowFpsSlowdown and GameState.timeScale == 1 and not self.fixedSimStepS
+        and not self:keepsClock()
+    if not plain or not PACED or self.captureMode then
+        self.simPace:reset()
+    elseif GameState.simHolds == 0 and frameS > 0 then
+        -- (a held world is loading, jumping or saving: those frames say nothing of the ones after them)
+        self.simPace:frame(frameS)
+    end
+    return self.simPace.speed
+end
+
 function Application:onPreRender(data)
     ShaderHotReload:update()
 
@@ -282,7 +328,7 @@ function Application:onPreRender(data)
     if GameState.paused then
         self.timeScale = 0.0
     else
-        self.timeScale = GameState.timeScale
+        self.timeScale = GameState.timeScale * self:paceFactor()
     end
 
     if Bindings.timeAccelDown() and not self:capturesText() then
@@ -508,7 +554,8 @@ function Application:handleAppInput()
     if Input:isPressed(Bindings.Exit) then self:quit() end
 
     if Input:isPressed(Bindings.ToggleProfiler) then
-        self.toggleProfiler = true
+        -- With Ctrl: what the view's frames cost, part by part.
+        if Input:isKeyboardCtrlDown() then CostCapture:start() else self.toggleProfiler = true end
     end
 
     if Input:isPressed(Bindings.Screenshot) then

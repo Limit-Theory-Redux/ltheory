@@ -1674,6 +1674,11 @@ passes are labelled by their `Enums.RenderingPasses` name: `Scene.Opaque`, `Scen
   section shows total avg / max, and the five heaviest passes.
 - **Capture**: the `CAPTURE` line (and the JSON of `capture.py`) has `gpu_ms` (median of the measured frames, `-1` if
   n/a) and `gpu_top=label=ms,...` (the three heaviest, smoothed). Timing does not change any pixel.
+- **Capture by cost** (`GpuCapture`, `RenderCommand::SetGpuCapture`): the times above are of passes that overlap, so
+  they can't be compared with each other. `Renderer:gpuCapture(1)` submits each pass by itself and waits for it;
+  `gpuCapture(2)` also splits a pass wherever its program changes, under the label `pass: program`
+  (`ShaderLayout::name`); `gpuCapture(0)` ends it. `gpuCaptureFrames()` counts the frames measured, `gpuCaptureReport()`
+  lists the averages. The ordinary figures stand still meanwhile. See [Cost capture](../script/cost-capture.md).
 - **Opt out**: `LTHEORY_GPU_TIMING=0` (no queries are issued; the getters report n/a).
 - **Caveat**: the GPU clock covers the passes only; copies, mip generation and uploads between passes show up in
   `total_us - busy_us`. Time-slicing with other GPU users (the compositor) is included in the passes.

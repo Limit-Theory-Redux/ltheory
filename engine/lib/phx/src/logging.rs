@@ -40,9 +40,10 @@ impl Write for MessageCleaner {
 }
 
 pub fn init_log(settings: &EngineSettings) -> Option<WorkerGuard> {
-    // Use either RUST_LOG environment variable or 'info' log level directives
+    // Use either the RUST_LOG environment variable or the default directives. (At debug, wgpu_hal logs the whole
+    // text of every shader it compiles: hundreds of thousands of lines a run.)
     let filter_layer = EnvFilter::try_from_default_env()
-        .or_else(|_| EnvFilter::try_new("debug,symphonia=error,naga=warn"))
+        .or_else(|_| EnvFilter::try_new("debug,symphonia=error,naga=warn,wgpu_hal=info"))
         .expect("Cannot create log env filter layer");
     let registry = tracing_subscriber::registry().with(filter_layer);
 

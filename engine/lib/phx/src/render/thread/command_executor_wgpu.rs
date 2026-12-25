@@ -62,8 +62,8 @@ use tracing::{debug, error, warn};
 use crate::render::thread::ExecutorStats;
 use crate::render::{
     BindEntry, BindGroupId, BlendMode, BlockLayout, BufferId, CommandReply, CompareFn, CullFace,
-    ImmLayout, InstanceData, LoadOp, MipFilter, PassCmd, PassCommands, PipelineDesc, PipelineId,
-    RenderCommand, RenderPassDesc, RenderStats, ResourceId, ReturnedChunk, SamplerDesc,
+    GpuCapture, ImmLayout, InstanceData, LoadOp, MipFilter, PassCmd, PassCommands, PipelineDesc,
+    PipelineId, RenderCommand, RenderPassDesc, RenderStats, ResourceId, ReturnedChunk, SamplerDesc,
     SamplerFilter, SamplerId, ShaderLayout, TexDesc, TexFormat, TexRegion, TexUsages, TexView,
     TexWrapMode, Topology, VertexFormat, ViewDim,
 };
@@ -90,6 +90,8 @@ pub(crate) use shader::{READ_LOOSE_UNIFORM, adapt_single_stage, parse_adapted};
 /// A compiled shader program: the two modules, the layout it was declared
 /// with and what the executor reflected from it.
 pub(super) struct WgpuShader {
+    /// `ShaderLayout::name`.
+    name: String,
     vs: wgpu::ShaderModule,
     fs: wgpu::ShaderModule,
     /// The adapted fragment source and its outputs: the clamped fragment
@@ -514,6 +516,7 @@ impl WgpuCommandExecutor {
         self.resources.insert(
             id,
             WgpuResource::Shader(Box::new(WgpuShader {
+                name: layout.name.clone(),
                 vs,
                 fs,
                 fs_code: pair.fs_code,
@@ -750,6 +753,9 @@ impl WgpuCommandExecutor {
             }
             RenderCommand::PacingFence { fence_id } => {
                 reply = self.cmd_pacing_fence(fence_id);
+            }
+            RenderCommand::SetGpuCapture { capture, serial } => {
+                self.cmd_set_gpu_capture(capture, serial)
             }
             RenderCommand::SetPipelineCacheDir { dir } => self.open_pipeline_cache(&dir),
             RenderCommand::Shutdown => self.save_pipeline_cache(true),
