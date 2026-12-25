@@ -161,7 +161,9 @@ function MiningGuide:action(ship)
     if rock then
         local name, known = PlayerMining:nameOf(rock)
         local rockBody = rock:get(PhysicsComponents.RigidBody):getRigidBody()
-        local gap = body:getRigidBody():getPos():distance(rockBody:getPos()) - rockBody:getBoundingRadius()
+        local shipBody = body:getRigidBody()
+        local gap = shipBody:getPos():distance(rockBody:getPos()) - rockBody:getBoundingRadius()
+            - shipBody:getBoundingRadius()
         local reach = ScaleConfig:toGameUnits(Config.game.mining.prospect.scan.rangeM, "starSystem")
         return rockAction(name, known, nil, gap <= reach)
     end
