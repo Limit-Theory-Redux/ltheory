@@ -11,6 +11,7 @@ local Application = require("States.Application")
 local History = require("Shared.History")
 local CivModel = require("Shared.History.CivModel")
 local Market = require("Shared.History.Civ.MarketProcess")
+local CivStrategy = require("Shared.History.Civ.StrategyProcess")
 local Chronicle = require("Shared.History.Chronicle")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
@@ -209,6 +210,17 @@ function StrategyModelTest:market()
         "a market saved without its trade figures gets them and steps on")
 end
 
+---The best of a faction's officers follows a ruler without an heir, and the year is kept.
+function StrategyModelTest:succession()
+    local model = history(150, 120, 11)
+    local faction = model.factions[1]
+    local officer = model:newFigure(faction, "admiral")
+    faction.officers = { officer.id }
+    local heir = CivStrategy.successor(model, faction, model.figures[faction.ruler])
+    self:check(heir == officer and heir.role == "ruler", "the officer becomes ruler")
+    self:check(officer.rose == model.year and #faction.officers == 0, "in this year, and leaves their post")
+end
+
 function StrategyModelTest:determinism()
     local function run()
         local model = history(200, 80, 3)
@@ -351,7 +363,7 @@ end
 
 function StrategyModelTest:onInit()
     self.passed, self.failed = 0, 0
-    for _, part in ipairs({ "signals", "rules", "market", "determinism", "stepping", "performance" }) do
+    for _, part in ipairs({ "signals", "rules", "market", "succession", "determinism", "stepping", "performance" }) do
         local ok, err = pcall(self[part], self)
         self:check(ok, "%s ran (%s)", part, tostring(err))
     end

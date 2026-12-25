@@ -277,6 +277,7 @@ CivModel.Kind = {
 ---@field experience table<string, number>|nil What they did, by field (`Careers`)
 ---@field trust number|nil How the goals they were given ended (`Careers.settle`)
 ---@field relieved number|nil The year they lost their post
+---@field rose number|nil The year an admiral became their faction's ruler
 
 ---@class CivEvent
 ---@field id integer Its index in `events`
