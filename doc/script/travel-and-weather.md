@@ -3,6 +3,24 @@
 Travel between places is something you see happen, and space between the stations has weather:
 ion storms that slow and push ships, blind their sensors and change which routes captains take.
 
+## Why it looks as it does
+
+The story every effect and text about the travel drive follows:
+
+- **The gas.** The space between the planets holds a little gas, a few atoms in a cubic centimetre. The
+  drive's field gathers it along the way and squeezes it until it glows, hardest at the nose.
+- **The shape.** The field is made by the hull and lies close along it, so the gas flows along the hull.
+- **The shield.** In normal flight it is a wide bubble that stops shots well clear of the hull. At the drive's
+  speed a bubble would plough into far too much gas, so the field presses it flat onto the hull, where it glows
+  as a skin; at the drop out it springs back. It protects the ship the same either way.
+- **The colours.** Gas just struck is white-blue. It cools as it streams back, through violet and rose to a
+  deep red, and goes out: that is the trail. What the gas is made of differs from ship to ship, and so its tint.
+- **Charging and dropping out.** The field builds up round the ship and draws the gas in; once it is
+  gone nothing holds the gas, which drifts apart.
+
+The thin gas, its glow where something fast strikes it and its colours as it cools are real. The field is invented,
+and with it how much there is to see: ungathered, the gas is far too thin.
+
 ## The travel drive's moments
 
 The travel drive (`TravelDriveSystem`, `Config.game.travelDrive`) goes idle → charging → active →
@@ -28,9 +46,8 @@ Every ship, the player's too (`Config.render.travelFx`):
 
 - **spool-up**: its engines glow faintly behind it as the charge fills (its gas gathers round it
   meanwhile, below);
-- **jump out**: the faint wake it shoots away along, left hanging;
-- **under way**: nothing of its own; its glowing gas (below) is the look;
-- **arrival**: a faint streak collapsing in behind it.
+- **jump out** and **arrival**: from far off, a faint line of light the way it shot away or came in. Where
+  the ship is near enough to show its gas, the line gives way to it.
 
 There are no flashes: the ship's own glowing gas (below) is the moment.
 
@@ -47,23 +64,30 @@ smaller than a tenth of that, or beyond `maxDistance`, is skipped first.
 From the moment its drive spools up a flown ship is wrapped in glowing gas
 (`Config.render.travelFx.sheath`):
 
-- while the drive charges it gathers round the ship as a soft, roiling cocoon, a few hull radii off
+- while the drive charges it gathers round the ship as a soft, roiling cocoon, about a hull radius off
   it, growing with the charge;
 - at the jump the cocoon collapses (`collapseS`) into a sheath whose shape is the hull's own: the
   hull's distance field sets how far the gas lies off its surface, thin at the nose (so its tip is
   the nose's shape) and thickening down the hull and past the stern into the wake; it lifts a
-  little off the surface, so the hull stays readable through it. Its wisps stream back round the
-  hull as in a wind tunnel, in patches of the drive's colours (`include/travel_palette.glsl`) over
-  a deep blue-violet; its edge billows all along, gently at the nose and more down the wake, behind
-  the hull its axis wanders, and past its end a sparse wake of its densest wisps trails off
-  (`volume.residual`);
+  little off the surface, so the hull stays readable through it. The gas hangs in a few broad, soft
+  veils of billowing smoke one outside the other, torn into sheets with dark gaps between them that stream back round the
+  hull as in a wind tunnel; the outermost has a clean edge, brightest at the nose, where the ship runs
+  into the gas. Its light is dim, blue to indigo with patches of violet and grey-teal
+  (`include/drive_gas.glsl`; every ship's gas has a kind of its own), and it billows, gently at the
+  nose and more down the hull; past the stern it stays open and draws in slowly to the trail (`volume.wake`);
+- a shield that is up doesn't change that shape: under the drive it lies on the hull like a skin, which
+  glows white-blue where the gas meets it, and goes dark as it fails (`ShieldSystem:raised`);
 - its size sets how full it is, on a log scale of the ship's radius (`volume.sizeSmall` ..
   `sizeLarge`): a small ship's sheath is thin and its wake long, thin and fast; a big ship's fuller,
   with heavy billows and a wider, shorter, slower wake;
 - it is drawn at `volume.density` of its shape's thickness, and fades out quadratically toward the
   bounds it is marched in, so it is never cut off where they end;
-- at the drop out the gas slows down with the ship and comes to rest round it, loosening, tearing
-  into wisps and thinning out (`outS`).
+- at the jump the ship bursts through its cocoon, whose smoke stays where it was as a volume of its own
+  (`leaveCocoon`): it comes out as the ship's own collapses, is drawn out after the ship (`drawnOut`),
+  widens, tears and cools from blue through violet to a dull rose, gone by `leftS`;
+- at the drop out the ship is held back and its gas is not: it runs on past the ship and ahead of it
+  (`runsOn`), the wake overtaking the hull, while it widens, tears and cools the same way (`outS`).
+  Gas let go of no longer streams back: its billows are carried along with it.
 
 The gas is a volume, marched per pixel at a share of the resolution after the scene is drawn and
 put over it with a depth-aware upsample (`RenderCoreSystem:travelVolumesPass`,
@@ -96,50 +120,74 @@ generator makes the hull, once for a design, whose ships all share it; a hull wh
 baked again the next time its gas is drawn. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
 sets them swirling where the flow leaves the hull's edges and behind its stern.
 
-Beneath the gas the hull's own meshes are drawn again a little outside themselves
-(`vertex/travel_sheath.glsl`, `fragment/effect/travel_sheath.glsl`) with fine lanes of coloured
-motes racing nose to tail, at `volume.lanes` of their strength once the gas is a spear; at the drop
-out they break into grains that drift off the hull and go out one by one. Only the ships with their
-drive on (from `JumpEvents`) are looked at, the nearest `maxSheaths` drawn, one draw per hull mesh.
+Nothing else is drawn on the hull. Only the ships with their drive on (from `JumpEvents`) and those burning in a
+planet's air (`AirBurnSystem`, below) are looked at.
+
+### Flying fast through a planet's air: `AirBurnSystem`
+
+A ship far faster than sound squeezes the air before it until it glows. `AirBurnSystem` works out how hot
+(`Config.render.airBurn`), and it is only a look: nothing slows or harms the ship.
+
+- The heat at a blunt nose goes with the square root of (the air's density / the nose's radius) times the cube of
+  the speed ([Sutton and Graves](https://ntrs.nasa.gov/citations/19720003329)), and the nose grows hot until it
+  shines as much away. So the glow begins by itself high up and grows as the air thickens; without air, or at
+  rest over the ground, there is none. A bigger ship, blunter, heats up less.
+- The density falls with the height by the planet's own `air` and the thickness of its atmosphere.
+- Ships without the drive are far slower than a real entry, so their speed counts `flightSpeed` times: a boost
+  through thick air burns, cruising does not.
+- The colours (`include/air_burn.glsl`) follow the heat: dull red, orange, white, and blue-white to violet
+  where the air is torn into ions, cooling through pink to red in the wake.
+
+The two ways to fly burn differently:
+
+- without the drive the air strikes the hull. A thin layer glows on what faces the way the ship *moves* (not the
+  way it points: a ship sliding sideways burns along its side), tears off in tongues and closes into a wake. The
+  hull heats up over `heatS`, and glows on for a while after (`coolS`);
+- under the drive the front of the ship's gas catches the air first. The gas burns along its front, far hotter, the
+  hull stays cool, and a straight, thin streak glows behind the ship as a meteor's does (`streakS` seconds of
+  its way, in `effect/drive_path.glsl`), going out over `streakOutS` once the drive lets go.
+
+It is drawn by the march that draws the drives' gas (`light/travel_volume.glsl`), with its limits: the same hull
+fields, at most as many ships, none smaller than `minPixels`. A ship without gas is marched only in a cylinder along
+its way, from just ahead of it to the end of its wake. From the cockpit the burning air streams over the rim of
+the view and leaves the middle clear to aim (`ownBurn`); however hot it burns, it is about as bright. Every
+`lookS` seconds the system looks which ships are in some body's air; only those are worked on each frame.
 
 ### The traces a drive leaves: `DriveTraceSystem`
 
-Along the line a ship flies under its drive, from where the drive engaged to where it dropped out,
+Along the way a ship flies under its drive, from where the drive engaged to where it dropped out,
 the space it cut through glows faintly for minutes (`Config.game.travelDrive.traces`: `lifeS`, at
-most `max`, the oldest giving way). A trace is a path: a plain record, not an entity, aged at
-PreSim, its far end following the ship while it is under way. A virtual ship's jumps leave them too.
-`DriveTraceSystem:near(pos, range)` finds the paths passing near a point, with how long ago each was
-left: intel that a ship passed there, its ends where it jumped and arrived.
+most `max`, the oldest giving way). A trace is a path: a plain record, not an entity, of straight
+stretches between the points where the ship's way bent (by `bendDeg`; at most `maxPoints`), its far
+end following the ship while it is under way. Each point keeps when the ship was there, so every place
+on a trail is as old as it should be, and a direction across the way, carried from point to point
+without a twist, so the pattern runs on through the bends. A virtual ship's jumps leave traces too.
+`DriveTraceSystem:near(pos, range)` finds the paths passing near a point: intel that a ship passed
+there, its ends where it jumped and arrived.
 
-The trails nearest the eye (within `paths.near` of their ship's radii, `maxTrails` of them by the
-quality: none on `low`) are gas in a volume pass of their own, before the ships' gas and
-`trailResolution` times coarser than it (soft gas without fine detail; the same depth-aware
-upsample), the trails in it sharing one space so trails crossing mix: each its stretch of
-`nearWindow` radii round its point nearest the eye, a soft tube round the line marched in at most
-`nearSteps`, its filaments from the noise texture in the path's own frame; they hand
-over to the ribbons below toward `near`. The trails and the ships' gas are put over the picture in
-one pass (`fragment/light/drive_gas_apply.glsl`): the trails, soft, with a tent of four filtered
-reads, the ships' gas with the depth-aware upsample. `high` has two trail volumes, `medium` one,
-`low` none.
+`TravelSheathSystem` draws the stretches near the eye (`sheath.paths`: within `maxDistance` of the
+ship's radii, at most `maxDraws`, the nearest first) at the end of the alpha pass (after see-through
+meshes such as a planet's rings, which would otherwise paint over them), added to the picture, one
+quad each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`). Near the eye and far
+off a trail is one and the same effect:
 
-`TravelSheathSystem` draws the other paths near the eye (`sheath.paths`) at the end of the alpha pass
-(after see-through meshes such as a planet's rings, which would otherwise paint over them), added to
-the picture, one quad
-each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`): a soft ribbon facing
-the eye all along its length, placed at the path's point nearest the eye and reaching `window` of
-the ship's radii each way. On it the gas glows in filaments drawn out along the way it was laid
-(`filament` radii wide, `drawnOut` times as long): warped value noise in the path's own frame,
-measured from where the drive engaged, so a place on it always shows the same ones, broken into
-wisps and clumps, white-hot where thickest. It behaves as gas in vacuum: nothing stirs it or holds
-it, so there are no eddies; every part flies straight out from the path at a steady speed (`width`,
-widening by `spread` over its life) and the whole pattern widens with it, keeping its shape; its wisps
-erode into ever sparser threads and it fades out. In the drive's
-colours in empty space, it brightens and takes the colour of a local dust cloud
-(`NebulaCloudSystem`) it runs through, sampled at its ends and middle. Each noise scale gives way to
-its mean once its cells are smaller than a pixel, and a far ribbon stays `minWidth` of its distance
-across, so it never shimmers. Its depth is worked out per pixel (the ribbon reaches from beside
-the eye far out along the path), its newest end is the ship's place as it is drawn (a frame under
-the drive is a long way), and seen along its length it glows more, as gas looked through.
+- it is billowing smoke, with a handful of broad, soft threads winding round each other
+  in it while it is fresh. Nothing stirs it or holds it: every part flies straight out from the path,
+  so the whole pattern widens in proportion to its age, thins, breaks up and cools, from white-blue
+  through the colours of its kind to a deep red, and goes out;
+- there is no marching: each thread is a line with a soft round profile, and where a pixel's ray
+  passes nearest it, and the light the ray gathers there, are worked out exactly, from outside and
+  from within the trail alike. A ray that can't meet a thread's glow skips it;
+- a thread thinner than a pixel is drawn a pixel wide and as much dimmer, and whatever varies along the
+  trail faster than a pixel shows, or than the eye flies past it in a frame, gives way to its mean, so
+  nothing shimmers and a ship riding along sees straight streams of light;
+- a ray down the trail's length would gather the light of all of it in one point, where it runs off out of
+  sight: the trail fades toward there instead;
+- two stretches meet in the plane halfway between their directions, so a bend shows no seam;
+- its pattern is measured from where the drive engaged, so a place on it always shows the same one;
+- it takes up the light of a local dust cloud (`NebulaCloudSystem`) it runs through, sampled at its ends
+  and middle;
+- its depth is worked out per pixel, so hulls and rocks stand in it.
 
 ### The arrival's shockwave: `JumpShockwaveSystem`
 
@@ -152,15 +200,26 @@ arrival is far from everyone and pushes nothing.
 ### Seen from the cockpit and close behind: `SpeedFeelSystem`
 
 Under the drive space bends round the way the ship flies, the stars still showing
-(`filter/traveldrive.glsl`, `Config.render.speedFeel`): from the cockpit the sheath is seen from
-inside, coloured motes streaming out along the edges of the view (the middle clear) through gently
-rippling glass, faint ribbons of colour sliding past at the sides; behind the ship the stars waver
-through refractive waves flowing outward along a tube, gently (`thirdPerson.warp` of the warp's
-strength), and only a hint of the radial blur is left (`thirdPerson.travelBlur`), so the ship and
-its gas stay sharp and the view never becomes a tunnel. The space dust rushing past the eye takes the drive's colours as it takes over
+(`filter/traveldrive.glsl`, `Config.render.speedFeel`): from the cockpit the edges of the view
+ripple gently, the middle, where the player aims, lying still; behind the ship the stars waver through refractive waves flowing outward along a tube, gently
+(`thirdPerson.warp` of the warp's strength), and only a hint of the radial blur is left
+(`thirdPerson.travelBlur`), so the ship and its gas stay sharp and the view never becomes a tunnel. The space dust rushing past the eye takes the drive's colours as it takes over
 (`dust.travel`), and is left out under the drive (`travel.left`, `firstPerson.dust`): the looks
 above stand for it. The picture also shimmers round the ship while the drive spools up
-(`travelBend`), and blinks as the drive drops out.
+(`travelBend`).
+
+From the cockpit the ship's own gas is seen from inside (`ownGas` in `light/travel_volume.glsl`,
+`TravelSheathSystem:ownGas`). The pilot sits above the hull, over most of the gas the shader marches
+round it, so that would show as no more than a haze along the bottom of the view. Instead:
+- the gas parts before the nose and streams past on every side, in five open bowls one outside the
+  other, of the same smoke, colours and seed as the ship shows from outside;
+- a ray crosses each bowl once, at a place worked out exactly: five reads of the smoke instead of a
+  march of up to `maxSteps`, and no grain;
+- it shows only round the rim of the view, faintest while the drive charges: the player steers and aims
+  over the rest, with thin marks that bright smoke would drown;
+- a shield that is up makes the innermost hotter;
+- they lie loose while the drive charges, are drawn in as it fills, and fly off as it drops out;
+- its brightness is `volume.cockpit`, times the player's Speed Effects settings (none with the travel drive's off).
 
 ## Space weather: ion storms
 

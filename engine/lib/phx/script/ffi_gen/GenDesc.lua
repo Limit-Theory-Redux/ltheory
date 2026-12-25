@@ -29,7 +29,7 @@ function Loader.defineType()
         GenDesc = {
             Create = function(shader)
                 local _instance = libphx.GenDesc_Create(shader)
-                return Core.ManagedObject(_instance, libphx.GenDesc_Free)
+                return (Core.ManagedObject(_instance, libphx.GenDesc_Free))
             end,
         }
 

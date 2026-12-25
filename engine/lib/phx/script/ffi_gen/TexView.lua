@@ -43,7 +43,7 @@ function Loader.defineType()
                 getMipCount = libphx.TexView_GetMipCount,
                 mips        = function(self, baseMip, mipCount)
                     local _instance = libphx.TexView_Mips(self, baseMip, mipCount)
-                    return Core.ManagedObject(_instance, libphx.TexView_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexView_Free))
                 end,
             },
         }

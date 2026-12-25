@@ -186,7 +186,7 @@ local function defineVec3_t(t, mt)
     end
 
     function mt.__index.inverse(v)
-        return v:scale(-1)
+        return (v:scale(-1))
     end
 
     function mt.__index.isZero(v)
@@ -304,93 +304,93 @@ end
 
 local function defineVec3i_t(t, mt)
     function mt.__index.toVec3f(v)
-        return Vec3f(v.x, v.y, v.z)
+        return (Vec3f(v.x, v.y, v.z))
     end
 
     function mt.__index.toVec3d(v)
-        return Vec3d(v.x, v.y, v.z)
+        return (Vec3d(v.x, v.y, v.z))
     end
 
     function mt.__index.toVec2i(v)
-        return Vec2i(v.x, v.y)
+        return (Vec2i(v.x, v.y))
     end
 
     function mt.__index.toVec4i(v)
-        return Vec4i(v.x, v.y, v.z, 0.0)
+        return (Vec4i(v.x, v.y, v.z, 0.0))
     end
 
     function mt.__tostring(v)
-        return string.format('(%i, %i, %i)', v.x, v.y, v.z)
+        return (string.format('(%i, %i, %i)', v.x, v.y, v.z))
     end
 end
 
 local function defineVec3f_t(t, mt)
     function mt.__index.toVec3i(v)
-        return Vec3i(v.x, v.y, v.z)
+        return (Vec3i(v.x, v.y, v.z))
     end
 
     function mt.__index.toVec3d(v)
-        return Vec3d(v.x, v.y, v.z)
+        return (Vec3d(v.x, v.y, v.z))
     end
 
     function mt.__index.toPosition(v)
-        return Position(v.x, v.y, v.z)
+        return (Position(v.x, v.y, v.z))
     end
 
     function mt.__index.toVec2f(v)
-        return Vec2f(v.x, v.y)
+        return (Vec2f(v.x, v.y))
     end
 
     function mt.__index.toVec4f(v)
-        return Vec4f(v.x, v.y, v.z, 0.0)
+        return (Vec4f(v.x, v.y, v.z, 0.0))
     end
 
     function mt.__tostring(v)
-        return string.format('(%.4f, %.4f, %.4f)', v.x, v.y, v.z)
+        return (string.format('(%.4f, %.4f, %.4f)', v.x, v.y, v.z))
     end
 end
 
 local function defineVec3d_t(t, mt)
     function mt.__index.toVec3i(v)
-        return Vec3i(v.x, v.y, v.z)
+        return (Vec3i(v.x, v.y, v.z))
     end
 
     function mt.__index.toVec3f(v)
-        return Vec3f(v.x, v.y, v.z)
+        return (Vec3f(v.x, v.y, v.z))
     end
 
     function mt.__index.toVec2d(v)
-        return Vec2d(v.x, v.y)
+        return (Vec2d(v.x, v.y))
     end
 
     function mt.__index.toVec4d(v)
-        return Vec4d(v.x, v.y, v.z, 0.0)
+        return (Vec4d(v.x, v.y, v.z, 0.0))
     end
 
     function mt.__tostring(v)
-        return string.format('(%.4f, %.4f, %.4f)', v.x, v.y, v.z)
+        return (string.format('(%.4f, %.4f, %.4f)', v.x, v.y, v.z))
     end
 end
 
 local function definePosition_t(t, mt)
     function mt.__index.toVec3i(v)
-        return Vec3i(v.x, v.y, v.z)
+        return (Vec3i(v.x, v.y, v.z))
     end
 
     function mt.__index.toVec3f(v)
-        return Vec3f(v.x, v.y, v.z)
+        return (Vec3f(v.x, v.y, v.z))
     end
 
     function mt.__index.toVec3d(v)
-        return Vec3d(v.x, v.y, v.z)
+        return (Vec3d(v.x, v.y, v.z))
     end
 
     function mt.__index.relativeTo(v, frame)
-        return Vec3f(v.x - frame.x, v.y - frame.y, v.z - frame.z)
+        return (Vec3f(v.x - frame.x, v.y - frame.y, v.z - frame.z))
     end
 
     function mt.__tostring(v)
-        return string.format('(%.4f, %.4f, %.4f)', v.x, v.y, v.z)
+        return (string.format('(%.4f, %.4f, %.4f)', v.x, v.y, v.z))
     end
 end
 

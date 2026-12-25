@@ -33,11 +33,11 @@ function Loader.defineType()
         SDF = {
             Create         = function(sx, sy, sz)
                 local _instance = libphx.SDF_Create(sx, sy, sz)
-                return Core.ManagedObject(_instance, libphx.SDF_Free)
+                return (Core.ManagedObject(_instance, libphx.SDF_Free))
             end,
             FromTex3D      = function(r, tex)
                 local _instance = libphx.SDF_FromTex3D(r, tex)
-                return Core.ManagedObject(_instance, libphx.SDF_Free)
+                return (Core.ManagedObject(_instance, libphx.SDF_Free))
             end,
         }
 
@@ -51,7 +51,7 @@ function Loader.defineType()
             __index = {
                 toMesh         = function(self)
                     local _instance = libphx.SDF_ToMesh(self)
-                    return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                    return (Core.ManagedObject(_instance, libphx.Mesh_Free))
                 end,
                 clear          = libphx.SDF_Clear,
                 dropLoose      = libphx.SDF_DropLoose,

@@ -146,6 +146,7 @@ local defaults = {
         tutorials          = Config.ui.general.tutorials,
         devTools           = Config.ui.general.devTools,
         perfPanel          = Config.ui.general.perfPanel,
+        lowFpsSlowdown     = Config.ui.general.lowFpsSlowdown,
     },
 }
 
@@ -313,7 +314,7 @@ local groups = {
         { "ui", "hudRadio" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" }, { "ui", "devTools" },
-        { "ui", "hudMissions" }, { "ui", "tutorials" }, { "ui", "perfPanel" },
+        { "ui", "hudMissions" }, { "ui", "tutorials" }, { "ui", "perfPanel" }, { "ui", "lowFpsSlowdown" },
     },
     hud = {
         { "ui", "hudPopupTime" }, { "ui", "hudPreset" },

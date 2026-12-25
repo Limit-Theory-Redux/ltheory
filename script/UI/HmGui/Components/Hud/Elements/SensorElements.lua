@@ -13,10 +13,13 @@ local SensorTargetPanel = require("UI.HmGui.Components.Hud.Sensor.SensorTargetPa
 local SensorViewMarkers = require("UI.HmGui.Components.Hud.Sensor.SensorViewMarkers")
 local PlacesInView = require("UI.HmGui.Components.Hud.Sensor.PlacesInView")
 
+local NONE = {}
+
 --- Defines a sensor element. `def` is its declaration with `draw(ctx, element)`,
 --- and optionally `setup(element, options)`, `tick(element, dt)` and
 --- `exists(picture)`, whether the picture has what it shows (default: it
 --- does), and `feed`, the feed it draws (default `sensor`).
+---
 --- Every element has a painter of its own and a clock, and draws the
 --- picture its feed held at its last update, in a full-window layer:
 --- its parts place themselves in window pixels.
@@ -34,6 +37,7 @@ local function defineSensorElement(def)
         function element:update(feeds, dt)
             picture = feeds[feed]
             ctx.names = not feeds.view or feeds.view.names
+            ctx.pointed = feeds.view and feeds.view.pointed or NONE
             self.clock = self.clock + (dt or 0)
             if tick then tick(self, dt or 0) end
         end

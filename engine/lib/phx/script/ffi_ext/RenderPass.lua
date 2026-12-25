@@ -35,12 +35,20 @@ function onDef_RenderPass_t(t, mt)
 
     --- `pass:setInputs(view0, sampler0, view1, sampler1, ...)`: group 3
     --- textures (up to 6), bound together before the next draw.
-    index.setInputs = function(self, ...)
-        local n = select('#', ...)
-        for i = 1, n, 2 do
-            local view, sampler = select(i, ...)
-            libphx.RenderPass_SetInput(self, Renderer, (i - 1) / 2, view, sampler)
-        end
+    --- (Named arguments: LuaJIT can't compile reading them out of `...` one by one.)
+    index.setInputs = function(self, view0, sampler0, view1, sampler1, view2, sampler2, view3, sampler3,
+                               view4, sampler4, view5, sampler5)
+        libphx.RenderPass_SetInput(self, Renderer, 0, view0, sampler0)
+        if view1 == nil then return end
+        libphx.RenderPass_SetInput(self, Renderer, 1, view1, sampler1)
+        if view2 == nil then return end
+        libphx.RenderPass_SetInput(self, Renderer, 2, view2, sampler2)
+        if view3 == nil then return end
+        libphx.RenderPass_SetInput(self, Renderer, 3, view3, sampler3)
+        if view4 == nil then return end
+        libphx.RenderPass_SetInput(self, Renderer, 4, view4, sampler4)
+        if view5 == nil then return end
+        libphx.RenderPass_SetInput(self, Renderer, 5, view5, sampler5)
     end
 
     index.setInput = function(self, slot, view, sampler)
@@ -109,6 +117,6 @@ function onDef_RenderPass_t(t, mt)
             pointerType = ffi.typeof('$ *', T)
             pointerTypes[T] = pointerType
         end
-        return ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, ffi.sizeof(T)))
+        return (ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, ffi.sizeof(T))))
     end
 end
