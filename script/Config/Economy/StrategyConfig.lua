@@ -23,6 +23,12 @@ return {
     -- The share of the credits a faction's stations and ships trade in a system that its treasury
     -- earns (the history's tax).
     tradeTax = 0.04,
+    -- What a good running as short as can be adds to the tension with a neighbour who has only that; what a credit
+    -- traded between two factions takes off theirs.
+    tensionPerShortage = 0.4,
+    calmPerCredit = 1e-6,
+    -- What a ship lost to pirates adds to a system's piracy, of what is left to 1.
+    piracyPerRaid = 0.01,
     -- Ships lost between two factions in a tick that make a battle for the chronicle.
     battleLosses = 3,
 

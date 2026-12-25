@@ -1,11 +1,16 @@
--- Design: doc/script/history.md
+local Needs = require("Shared.History.Needs")
+local Goods = require("Shared.History.Civ.MarketProcess").Goods
+
+-- Design: doc/script/history.md, "What a faction needs"
 
 ---The civilization model's diplomacy (`CivModel`): tension between two factions grows with the
 ---borders they share (links between their systems, and more for each system both are in) and their
----aggression, and decays; past `warAt` either leader may go to war (`CivStrategyProcess:willing`), unless a
+---aggression, and decays: faster where one of them has what the other runs short of, slower where they live off
+---each other's trade (`Needs`); past `warAt` either leader may go to war (`CivStrategyProcess:willing`), unless a
 ---treaty still holds. The fighting is
 ---the systems': fleets move to the fronts (`DeploymentProcess`) and battle where both are present
----(`ConflictProcess`). Here, weariness grows each war year until a treaty ends it, for a few decades,
+---(`ConflictProcess`). Here, weariness grows each war year, the faster the more a side runs short of, until a
+---treaty ends it, for a few decades,
 ---and a side that has lost `sueAt` of the systems or ships it went to war with sues for peace.
 ---A liege and its sub-faction share space by design: their borders build tension only as far as the
 ---sub-faction is disloyal, and a war between them ends its allegiance.
@@ -23,6 +28,15 @@ local CivDiplomacyProcess = Class("CivDiplomacyProcess", function(self)
     self.sharedBorder = 2
     -- A sub-faction this loyal joins its liege's war; one under `defectAt` goes over to a stronger enemy.
     self.joinAt, self.defectAt = 0.6, 0.3
+    -- The tension of a border between two who want nothing of each other, against the usual, and what coveting
+    -- adds to it; the part of it that living off each other's trade takes away.
+    self.pride, self.covet, self.peaceOfTrade = 0.8, 3, 0.5
+    -- A war is over a good when the one who starts it covets it this much.
+    self.overAt = 0.06
+    -- A leader who declined a war thinks of it again once this much more is to be had by it.
+    self.wantMore = 0.1
+    -- How much faster a side that is as short as can be of something tires of a war.
+    self.hungerWeariness = 1
 end)
 
 ---The two go to war: `first` the aggressor. Returns the war's event.
@@ -33,18 +47,19 @@ end)
 ---@param magnitude number
 ---@param cause integer|nil
 ---@param figures integer[]
+---@param over integer|nil The good it is fought for, by its place in `CivMarketProcess.Goods`
 ---@return integer
-function CivDiplomacyProcess:declare(model, first, second, holdings, magnitude, cause, figures)
+function CivDiplomacyProcess:declare(model, first, second, holdings, magnitude, cause, figures, over)
     local key = model.pairKey(first.id, second.id)
     local r = model:relation(first.id, second.id)
-    r.war, r.weariness = true, 0
+    r.war, r.weariness, r.over = true, 0, over
     -- What each side goes to war with, for what it loses.
     r.start = { [first.id] = { systems = holdings[first.id] or 0, fleet = first.fleet },
         [second.id] = { systems = holdings[second.id] or 0, fleet = second.fleet } }
     first.wars, second.wars = first.wars + 1, second.wars + 1
     model.activeWars[key] = true
     r.warEvent = model:record(model.Kind.WarDeclared, { actors = { first.id, second.id }, figures = figures,
-        magnitude = magnitude, cause = cause })
+        magnitude = magnitude, cause = cause, outcome = over and Goods[over].name or nil })
     r.lastEvent = r.warEvent
     first.lastWar, second.lastWar = r.warEvent, r.warEvent
     -- A sub-faction at war with its liege is sworn to it no more.
@@ -153,7 +168,7 @@ function CivDiplomacyProcess:step(model, years)
     end
     -- The pairs to look at: those that share a border, and those at war whether they still do or not,
     -- in order (the model is deterministic from its seed).
-    local seen, keys = {}, {}
+    local seen, keys, byFaction = {}, {}, nil
     for key in pairs(borders) do if not seen[key] then seen[key] = true keys[#keys + 1] = key end end
     for key in pairs(model.activeWars) do if not seen[key] then seen[key] = true keys[#keys + 1] = key end end
     table.sort(keys)
@@ -196,32 +211,43 @@ function CivDiplomacyProcess:step(model, years)
             local input = count * rates.tensionPerBorder * (aggressionOf(fa) + aggressionOf(fb)) + grudge
             local subject = (fa.liege == fb.id and fa) or (fb.liege == fa.id and fb) or nil
             if subject then input = input * (1 - (subject.loyalty or 0)) end
+            -- What each could take from the other, and what both would lose by it.
+            byFaction = byFaction or model:holdingsByFaction()
+            local wantA, goodA = Needs.covets(model, fa, fb, byFaction[a])
+            local wantB, goodB = Needs.covets(model, fb, fa, byFaction[b])
+            local want = math.max(wantA, wantB)
+            input = input * (self.pride + self.covet * want)
+                * (1 - self.peaceOfTrade * Needs.tie(model, a, b))
             local kept = decay ^ years
             r.tension = r.tension * kept + input * (decay < 1 and (1 - kept) / (1 - decay) or years)
+            -- A leader who declined is asked again after a while, or once there is more to gain.
             if r.tension >= rates.warAt and model.year - r.treaty > self.treatyYears
-                and model.year >= (r.askAt or -math.huge) then
+                and (model.year >= (r.askAt or -math.huge) or want >= (r.askWant or 0) + self.wantMore) then
                 -- The aggressor first; the war follows from whatever last passed between them.
                 local first, second = fa, fb
                 if aggressionOf(fb) > aggressionOf(fa) then first, second = fb, fa end
                 -- Either leader may start it, or neither will for now.
                 local strategy = model:process("strategy")
-                if strategy and not strategy:willing(model, first, second, grudge > 0) then
+                local wants = { [a] = wantA, [b] = wantB }
+                if strategy and not strategy:willing(model, first, second, grudge > 0, wants[first.id]) then
                     first, second = second, first
-                    if not strategy:willing(model, first, second, grudge > 0) then
-                        r.askAt = model.year + strategy.askYears
+                    if not strategy:willing(model, first, second, grudge > 0, wants[first.id]) then
+                        r.askAt, r.askWant = model.year + strategy.askYears, want
                         goto nextPair
                     end
                 end
-                r.askAt = nil
+                r.askAt, r.askWant = nil, nil
                 local ruler, foe = model.figures[first.ruler], model.figures[second.ruler]
                 if ruler and foe then ruler.rival, foe.rival = foe.id, ruler.id end
                 local admiral = model:admiralAt(first, 0)
-                self:declare(model, first, second, holdings, 2 + count, r.lastEvent, { first.ruler, admiral.id })
+                self:declare(model, first, second, holdings, 2 + count, r.lastEvent, { first.ruler, admiral.id },
+                    wants[first.id] >= self.overAt and (first == fa and goodA or goodB) or nil)
                 -- A war between a liege and its sub-faction is theirs alone.
                 if not subject then self:takeSides(model, key, holdings) end
             end
         else
             r.weariness = r.weariness + rates.wearinessPerYear * years
+                * (1 + self.hungerWeariness * (math.max(Needs.hunger(fa), Needs.hunger(fb)) - 0.5))
             -- A side that has lost half its systems or ships sues for peace on the other's terms.
             local function beaten(f)
                 local start = r.start and r.start[f.id]

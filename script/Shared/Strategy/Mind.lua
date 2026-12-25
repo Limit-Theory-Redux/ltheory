@@ -1,4 +1,5 @@
 local CivModel = require("Shared.History.CivModel")
+local Needs = require("Shared.History.Needs")
 
 -- Design: doc/script/strategy.md
 
@@ -8,7 +9,8 @@ local CivModel = require("Shared.History.CivModel")
 ---    are the model's holdings there (the live game is the authority on what exists where it runs),
 ---    ships and stations destroyed raise tension and weariness between their factions, trade earns the
 ---    treasuries their tax, battles, lost stations and the player's deeds go into the chronicle, and the
----    leaders of those concerned hear of it (`CivStrategyProcess:news`);
+---    leaders of those concerned hear of it (`CivStrategyProcess:news`); how short the live system's stations are of
+---    each good sets its prices in the history's market (`restrictMarket`), and pirates' raids its piracy;
 --- 2. **step**: every process steps by the tick's years (the history steps alike at any size:
 ---    doc/script/history.md, "At any step");
 --- 3. **lift**: what the tick decided for the live system becomes decisions for the live game (a
@@ -31,6 +33,7 @@ local Mind = {}
 ---@class StrategySnapshot
 ---@field system integer|nil The live system's history id, nil when none is
 ---@field live StrategyLiveFaction[] In faction order
+---@field market table<integer, number>|nil How well stocked the live system is with each good (`LiveMarket.fills`)
 ---@field signals table The folded signals (`StrategySignals:fold`)
 ---@field years number The model years the tick covers
 ---@field who string|nil How the chronicle names the player
@@ -40,6 +43,7 @@ local Mind = {}
 ---@field faction integer
 ---@field target integer|nil The other faction (a raid's victim, a war's or peace's other side)
 ---@field count integer|nil Stations or ships
+---@field good integer|nil What a station is wanted for: the good its faction is shortest of (`CivMarketProcess.Goods`)
 ---@field year integer The model year it was made in
 ---@field reason string
 
@@ -73,6 +77,76 @@ local function restrictHoldings(model, s)
     end
     model:tally(system)
     model:changed()
+end
+
+-- A good this much of what its stations keep is as good as none.
+local LEAST_FILL = 0.05
+
+---The live system's prices in the history's market: what they were when the system was first measured, moved as its
+---stock of each good has since. Its stations never hold all they would like to, so it is the change that tells. A
+---good that runs shorter than it has been so far strains the relations of the factions living there with their
+---neighbours who have it to spare.
+---@param model CivModel
+---@param s StrategySnapshot
+---@param cfg table `StrategyConfig`
+---@param state { market: table|nil }
+local function restrictMarket(model, s, cfg, state)
+    local market = model:process("market")
+    if not market or not s.market or not s.system or not model.systems[s.system] then return end
+    local m = market:ensure(model)
+    local goods = market.Goods
+    local base = (s.system - 1) * #goods
+    local seen = state.market
+    if not seen or seen.system ~= s.system then
+        seen = { system = s.system, price = {}, fill = {}, lack = {} }
+        state.market = seen
+    end
+    for g = 1, #goods do
+        local fill = s.market[g]
+        if fill then
+            fill = math.max(LEAST_FILL, fill)
+            if not seen.fill[g] or seen.fill[g] == 0 then
+                seen.price[g], seen.fill[g] = m.price[base + g], fill
+                seen.lack[g] = Needs.lack(m.price[base + g], goods[g].base)
+            end
+            market:setPrice(model, s.system, g, seen.price[g] * market.answer(fill / seen.fill[g]))
+            local lack = Needs.lack(m.price[base + g], goods[g].base)
+            if lack > seen.lack[g] then
+                Mind.strain(model, s, g, (lack - seen.lack[g]) * cfg.tensionPerShortage)
+                seen.lack[g] = lack
+            end
+        else
+            -- A list without holes: a save keeps it as one.
+            seen.price[g], seen.fill[g], seen.lack[g] = seen.price[g] or 0, seen.fill[g] or 0, seen.lack[g] or 0
+        end
+    end
+end
+
+---A shortage of a good strains what the live system's factions have to those next door who make more of it than
+---they use, by how much they have to spare.
+---@param model CivModel
+---@param s StrategySnapshot
+---@param g integer
+---@param strain number
+function Mind.strain(model, s, g, strain)
+    local m, n = model.market, #model:process("market").Goods
+    local system = model.systems[s.system]
+    local spare = {}
+    for _, id in ipairs(system.links) do
+        local owner = model.systems[id].owner
+        local i = (id - 1) * n + g
+        if owner and m.made[i] > m.used[i] then
+            spare[owner] = math.max(spare[owner] or 0, (m.made[i] - m.used[i]) / m.made[i])
+        end
+    end
+    for _, f in ipairs(s.live) do
+        for owner, share in pairs(spare) do
+            if owner ~= f.faction and f.stations > 0 then
+                local rel = model:relation(f.faction, owner)
+                rel.tension = math.min(1, rel.tension + strain * share)
+            end
+        end
+    end
 end
 
 ---Walks a folded signal's entries: `fn(a, b, c, count, value)`.
@@ -152,6 +226,17 @@ local function restrictFacts(model, s, cfg)
     each(signals, "economy.traded", function(faction, _, _, _, credits)
         if known(faction) then model.factions[faction].treasury = model.factions[faction].treasury + credits * cfg.tradeTax end
     end)
+    -- Who trades with each other has something to lose.
+    each(signals, "economy.between", function(seller, buyer, _, _, credits)
+        if known(seller) and known(buyer) and seller ~= buyer then
+            local rel = model:relation(seller, buyer)
+            rel.tension = math.max(0, rel.tension - credits * cfg.calmPerCredit)
+        end
+    end)
+    each(signals, "economy.raided", function(system, _, _, count)
+        local place = model.systems[system]
+        if place then place.piracy = 1 - (1 - (place.piracy or 0)) * (1 - cfg.piracyPerRaid) ^ count end
+    end)
 end
 
 ---What the live system's factions hold there, to put back after a year and to tell what it decided.
@@ -198,7 +283,12 @@ local function lift(model, s, before, decisions, state)
         local stationRatio, shipRatio = Mind.stationRatio(f), Mind.shipRatio(f)
         local stations = math.floor(grown.stations / stationRatio + 1e-6)
         if stations >= 1 then
-            decisions[#decisions + 1] = { kind = "expand", faction = f.faction, count = stations, year = year,
+            local good, lack = nil, 0
+            for g, need in ipairs(model.factions[f.faction].needs or {}) do
+                if need > lack then good, lack = g, need end
+            end
+            decisions[#decisions + 1] = { kind = "expand", faction = f.faction, count = stations,
+                year = year, good = good,
                 reason = string.format("its holding grew by %.2f stations", grown.stations) }
             grown.stations = math.max(0, grown.stations - stations * stationRatio)
         end
@@ -257,7 +347,7 @@ end
 ---A tick: restrict, step, lift (see above). `state` is the link's own and saved: the growth carried
 ---to the next tick (`lift`) and the ticks run.
 ---@param model CivModel
----@param state { grown: table|nil, ticks: integer }
+---@param state { grown: table|nil, ticks: integer, market: table|nil }
 ---@param s StrategySnapshot
 ---@param cfg table `StrategyConfig`
 ---@param pause fun()|nil Between a year's processes
@@ -265,6 +355,7 @@ end
 function Mind.tick(model, state, s, cfg, pause)
     local decisions = {}
     if s.system and model.systems[s.system] then restrictHoldings(model, s) end
+    restrictMarket(model, s, cfg, state)
     restrictFacts(model, s, cfg)
     state.ticks = (state.ticks or 0) + 1
     if s.years <= 0 then return decisions end
