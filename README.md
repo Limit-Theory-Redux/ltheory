@@ -43,6 +43,7 @@ Weapons, shields, explosions, exhausts, travel effects, dust and storms
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
 | [air-burn](effects/air-burn) | 2 | 2026-12-25 | 2026-12-25 | [`3c5120312`](https://github.com/Limit-Theory-Redux/ltheory/commit/3c5120312) | 0 | [#1231](https://github.com/Limit-Theory-Redux/ltheory/issues/1231) |
+| [plume-boost](effects/plume-boost) | 1 | 2026-12-25 | 2026-12-25 | [`1a0f42c9c`](https://github.com/Limit-Theory-Redux/ltheory/commit/1a0f42c9c) | 0 | [#1277](https://github.com/Limit-Theory-Redux/ltheory/issues/1277) |
 | [still-dust](effects/still-dust) | 1 | 2026-12-25 | 2026-12-25 | [`f84fcc7a9`](https://github.com/Limit-Theory-Redux/ltheory/commit/f84fcc7a9) | 0 | [#1276](https://github.com/Limit-Theory-Redux/ltheory/issues/1276) |
 | [belt-dust](effects/belt-dust) | 4 | 2026-12-24 | 2026-12-24 | [`524d41471`](https://github.com/Limit-Theory-Redux/ltheory/commit/524d41471) | 10 | [#1221](https://github.com/Limit-Theory-Redux/ltheory/issues/1221), [#1209](https://github.com/Limit-Theory-Redux/ltheory/issues/1209) |
 | [explosions](effects/explosions) | 2 | 2026-12-24 | 2026-12-23 | [`f99fa4092`](https://github.com/Limit-Theory-Redux/ltheory/commit/f99fa4092) | 14 to 26 | [#1138](https://github.com/Limit-Theory-Redux/ltheory/issues/1138) |
