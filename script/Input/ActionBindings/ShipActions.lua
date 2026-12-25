@@ -92,8 +92,8 @@ local ShipActions = {
 
     ---@type ActionBinding
     Dock = ActionBinding({
-        -- Not in Settings > Controls, so it can't be rebound: the HUD's docking line names its key
-        -- (`InGame.lua`).
+        -- Not in Settings > Controls, so it can't be rebound: the action line names its key
+        -- (`PlayerDockingSystem`).
         hidden = true,
         keyboard = { Control.Single(Button.KeyboardF) },
         gamepad = { Control.Single(Button.GamepadNorth) },
@@ -101,8 +101,8 @@ local ShipActions = {
 
     ---@type ActionBinding
     Undock = ActionBinding({
-        -- Not in Settings > Controls, so it can't be rebound: the HUD's docking line names its key
-        -- (`InGame.lua`).
+        -- Not in Settings > Controls, so it can't be rebound: the action line names its key
+        -- (`PlayerDockingSystem`).
         hidden = true,
         keyboard = { Control.Single(Button.KeyboardJ) },
         gamepad = { Control.Single(Button.GamepadSouth) },
