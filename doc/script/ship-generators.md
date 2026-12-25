@@ -54,13 +54,11 @@ No step of it holds a frame for long:
 
 - **The hull.** `HullBuilder` lets the frame go on every few thousand faces as it lays them into
   meshes.
-- **Occlusion.** `GenUtil.ComputeAO` hands the GPU the bake a band a frame and never waits for it
-  (`Mesh:aoJob`). Each band is sized to take a share of `STEP_SECONDS` on the GPU, at the rate
-  measured by the run's first bake. The result is read back without waiting, a few frames later.
-  A vertex is shaded by clusters of 32 triangles that face alike: far ones each count as one, near
-  ones triangle by triangle. The GPU can't stop inside a texel to let other work in, so one that ran
-  too long would count as a hang, and after a few of those macOS drops all the game draws without an
-  error. A costly vertex is therefore summed over several short texels (`BAKE_STEPS_PER_TEXEL`).
+- **Occlusion.** `GenUtil.ComputeAO` leaves the bake to a few threads of its own (`Mesh:aoJob`,
+  `render/occlusion.rs`) and never waits for them. The triangles count as discs in trees, those that face
+  alike in one: seen from a vertex, a part of the hull that adds little, or is small for its distance, counts
+  as one, and any other gives way to the parts in it, down to single triangles. Vertices that lie together
+  share a walk through the trees.
 - **The collision shape.** A new design's convex decomposition is built on a thread of its own
   (`Mesh:collisionJob`). The ship's body is made once it is done; the designs built before have
   theirs already. Stations do the same.
@@ -179,7 +177,7 @@ from the hull builder's lofts:
 - **Built ahead.** A look takes a few milliseconds to build, so `TurretLooks:warm` builds them all in a
   `FrameScheduler` task from startup, within the scheduler's budget, before any ship flies.
 - **Occlusion.** Each vertex's occlusion is shaded from the way it faces and its height above the ring,
-  not baked with `Mesh:computeAO`, which waits on the GPU for a frame.
+  not baked with `Mesh:computeAO`, which the frame waits for.
 - **Checks.** `Tests/Constructs/TurretLooksTest` checks every look in every form. To see them all,
   run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`. To see every weapon type fitted on a fighter,
   a frigate and a station of two styles, each turret close up, run `LTHEORY_ARSENAL_SHOW=types`
