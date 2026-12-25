@@ -6,6 +6,7 @@ local Economy = require("Modules.Economy.Components")
 local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local Items = require("Shared.Registries.Items")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- Design: doc/script/economy.md (Finding rocks)
 
@@ -109,6 +110,20 @@ end
 function Prospecting.reading(rock)
     local itemId, units = oreOf(rock)
     return itemId and read(rock, itemId, units) or nil
+end
+
+---What a close scan of a belt's or ring's rock would read now, whether it is an entity or not (its veins aside);
+---nil when it holds no ore.
+---@param site RockSite
+---@return RockRecord|nil
+local function bandReading(site)
+    local rock = bands():rockEntity(site.field, site.index)
+    if rock then return Prospecting.reading(rock) end
+    local a = bands().rockOf(site.field, site.index)
+    local units = bands().leftOf(a, now())
+    if units <= 0 then return nil end
+    return { level = Level.Scanned, itemId = a.ore, bars = barsOf(units), units = units, at = now(),
+        radiusM = ScaleConfig:toRealMeters(a.scale, "starSystem") }
 end
 
 ---A ship at a rock it knows sees what is left in it, nothing included, and has `knower` learn it.
@@ -239,7 +254,8 @@ end
 
 ---What a knower knows of the live system's rocks, by their keys: not to be changed. A faction asked for
 ---the first time gets what living here taught it (`start`); one that knows rocks already (a loaded
----game's) is left as it is. With discovery off the player knows every ore field.
+---game's) is left as it is. With discovery off the player knows every ore field, and what each belt's or ring's
+---rock holds that their ships have heard.
 ---@param knower RockKnower
 ---@return table<string, RockRecord>
 function Prospecting.knownTo(knower)
@@ -247,6 +263,10 @@ function Prospecting.knownTo(knower)
         if require("Modules.Discovery.Managers.Knowledge"):enabled() then return RockKnowledge:all(knower) end
         local all = {}
         eachFieldRock(function(rock) all[RockKnowledge.keyOf(rock)] = Prospecting.reading(rock) end)
+        for key in pairs(RockKnowledge:all(knower)) do
+            local site = RockKnowledge.fieldRockOf(key) and Prospecting.siteOf(key)
+            if site then all[key] = bandReading(site) end
+        end
         return all
     end
     if not RockKnowledge.started[knower] then
@@ -256,18 +276,37 @@ function Prospecting.knownTo(knower)
     return RockKnowledge:all(knower)
 end
 
+---Whether a record of a rock tells more of it than another: a scan over a signal, then the later one. Two that
+---tell as much are told apart by their units, so that it doesn't matter which is met first.
+---@param a RockRecord
+---@param b RockRecord
+---@return boolean
+local function tellsMore(a, b)
+    if a.level ~= b.level then return a.level > b.level end
+    if a.at ~= b.at then return a.at > b.at end
+    return (a.units or a.bars) > (b.units or b.bars)
+end
+
 ---The belts' and rings' rocks the factions and the ships of none have found, each ore a rock is taken for
----once. The player's finds are the player's.
+---once, by the record that tells most of it. The player's finds are the player's.
 ---@return { site: RockSite, itemId: integer, units: integer }[]
 function Prospecting.foundInBands()
-    local list, seen = {}, {}
+    local best = {}
     for _, records in pairs(RockKnowledge.factions) do
         for key, record in pairs(records) do
-            local site = not seen[key .. record.itemId] and RockKnowledge.fieldRockOf(key) and Prospecting.siteOf(key)
-            if site then
-                seen[key .. record.itemId] = true
-                list[#list + 1] = { site = site, itemId = record.itemId, units = Prospecting.expectedUnits(record, site) }
+            if RockKnowledge.fieldRockOf(key) then
+                local byOre = best[key] or {}
+                best[key] = byOre
+                local other = byOre[record.itemId]
+                if not other or tellsMore(record, other) then byOre[record.itemId] = record end
             end
+        end
+    end
+    local list = {}
+    for key, byOre in pairs(best) do
+        local site = Prospecting.siteOf(key)
+        for itemId, record in pairs(site and byOre or {}) do
+            list[#list + 1] = { site = site, itemId = itemId, units = Prospecting.expectedUnits(record, site) }
         end
     end
     table.sort(list, function(a, b)
@@ -341,7 +380,8 @@ end
 ---@field distance number To the nearest station
 
 ---The stretches of the belts and rings nearest a station, `bandStretches` for each ore: which ore a stretch
----holds most of is on every map (`BandOre`).
+---holds most of is on every map (`BandOre`). A task may yield between the fields: the first look at one goes
+---through all its rocks.
 ---@return BandStretch[]
 local function bandStretches()
     if not Config.gen.asteroids.ore.mineableBelts then return {} end
@@ -351,14 +391,17 @@ local function bandStretches()
         local rb = Registry:hasEntity(station.entity) and bodyOf(station.entity)
         if rb then homes[#homes + 1] = rb:getPos() end
     end
-    local byOre = {}
-    for field in Registry:view(CelestialComponents.AsteroidBeltData) do
-        local data = field:get(CelestialComponents.AsteroidBeltData)
-        local arcs = BandOre.arcsOf(field)
-        local x, y, z = bands().originOf(field)
-        local r, sinI, cosI = data:getOrbitRadius(), math.sin(data:getInclination()), math.cos(data:getInclination())
+    local byOre, fields = {}, {}
+    for field in Registry:view(CelestialComponents.AsteroidBeltData) do fields[#fields + 1] = field end
+    for _, field in ipairs(fields) do
+        FrameScheduler:checkpoint()
+        local data = Registry:hasEntity(field) and field:get(CelestialComponents.AsteroidBeltData)
+        local arcs = data and BandOre.arcsOf(field) or {}
         for arc, held in ipairs(arcs) do
             if held.itemId ~= 0 then
+                local x, y, z = bands().originOf(field)
+                local r = data:getOrbitRadius()
+                local sinI, cosI = math.sin(data:getInclination()), math.cos(data:getInclination())
                 local angle = (arc - 0.5) / #arcs * 2 * math.pi
                 local along = r * math.sin(angle)
                 local at = Position(x + r * math.cos(angle), y - along * sinI, z + along * cosI)
@@ -372,7 +415,10 @@ local function bandStretches()
     end
     local list = {}
     for _, itemId in ipairs(Prospecting.ores()) do
-        local stretches = byOre[itemId] or {}
+        local stretches = {}
+        for _, stretch in ipairs(byOre[itemId] or {}) do
+            if Registry:hasEntity(stretch.field) then stretches[#stretches + 1] = stretch end
+        end
         table.sort(stretches, function(a, b)
             if a.distance ~= b.distance then return a.distance < b.distance end
             if a.field.id ~= b.field.id then return a.field.id < b.field.id end

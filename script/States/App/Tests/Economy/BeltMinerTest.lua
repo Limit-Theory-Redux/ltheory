@@ -6,7 +6,10 @@
 --      before the laser fires; what the hold gained is gone from the field's data; the ore is sold;
 --   3. near the player: the ship is flown and its laser cuts the same rock the player sees;
 --   4. the player leaves in the middle of the run: it goes on with the same rock and what was taken stays taken;
---   5. what it costs is bounded: the rocks a captain weighs, the entities held, the rocks a pulse looks at.
+--   5. what it costs is bounded: the rocks a captain weighs, the entities held, the rocks a pulse looks at;
+--   6. every circle round the largest rock is within the close scan's reach; a rock two sides know is on the
+--      board by the better record; with discovery off the player's captains know what they heard; and the search
+--      places can be made over several frames, a field at a time.
 -- Logs each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Economy/BeltMinerTest
@@ -26,6 +29,9 @@ local Prospecting = require('Modules.Economy.Managers.Prospecting')
 local RockKnowledge = require('Modules.Economy.Managers.RockKnowledge')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local DormantShips = require('Modules.Presence').DormantShips
+local MiningSystem = require('Modules.Economy.Systems.MiningSystem')
+local Knowledge = require('Modules.Discovery.Managers.Knowledge')
+local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local EconomyGame = require('States.App.Tests.Testbeds.EconomyGame')
 
@@ -156,8 +162,102 @@ function BeltMinerTest:go(step)
     self.step, self.stepAt = step, MarketplaceSystem:now()
 end
 
+---The belt or ring rock with ore that is the largest.
+---@return Entity field, integer index, number radius Game units
+local function largestRock()
+    local field, index, most = nil, 0, 0
+    for candidate in Registry:view(CelestialComponents.AsteroidBeltData) do
+        for i, a in ipairs(candidate:get(CelestialComponents.AsteroidBeltData):getAsteroidData()) do
+            if a.ore and not a.cleared and a.scale > most then field, index, most = candidate, i, a.scale end
+        end
+    end
+    return field, index, most
+end
+
+---From every circle a run may fly round the largest rock, the close scan reaches its surface.
+function BeltMinerTest:checkCircles()
+    local field, index, radius = largestRock()
+    local ship
+    for candidate in Registry:view(Economy.MiningLaser) do
+        if candidate.id ~= self.playerShip.id and body(candidate) and not candidate:get(Economy.Mining) then
+            ship = ship or candidate
+        end
+    end
+    local rock = AsteroidFieldSystem:hold(field, index, ship)
+    local reach, furthest = Config.game.mining.prospect.scan.rangeM, 0
+    for _ = 1, 100 do
+        if MiningSystem:begin(ship, rock, 1, 600, MarketplaceSystem:now()) then
+            local gap = ship:get(Economy.Mining).radius - body(rock):getBoundingRadius() - body(ship):getBoundingRadius()
+            furthest = math.max(furthest, ScaleConfig:toRealMeters(gap, "starSystem"))
+        end
+        MiningSystem:finish(ship)
+    end
+    AsteroidFieldSystem:release(field, index, ship)
+    self:check(furthest > 0 and furthest < reach,
+        "the close scan reaches the largest rock from every circle (%.0f m of %d, a rock of %.0f m)", furthest, reach,
+        ScaleConfig:toRealMeters(radius, "starSystem"))
+end
+
+---A rock that several sides know is listed by what tells most of it, whoever is asked first.
+function BeltMinerTest:checkBestRecord()
+    local field, index = largestRock()
+    local key = RockKnowledge.fieldRockKey(field, index)
+    local ore, right = AsteroidFieldSystem.rockOf(field, index).ore, 0
+    local at, Level = MarketplaceSystem:now(), RockKnowledge.Level
+    local function record(level, when, units)
+        return { level = level, itemId = ore, bars = 3, units = units, radiusM = 100, at = when }
+    end
+    -- Each order of the sides' numbers, as their tables' order goes by them.
+    for shift = 0, 11 do
+        RockKnowledge:clear()
+        local tells = { record(Level.Signal, at, nil), record(Level.Scanned, at - 100, 1), record(Level.Scanned, at, 7) }
+        for i, reading in ipairs(tells) do RockKnowledge:learn(900 + (i * 5 + shift * 7) % 12, key, reading) end
+        for _, found in ipairs(Prospecting.foundInBands()) do
+            if found.units == 7 then right = right + 1 end
+        end
+    end
+    RockKnowledge:clear()
+    self:check(right == 12, "a rock is on the board by its latest scan (%d of 12)", right)
+end
+
+---With discovery off the player's captains know what the rocks they heard hold.
+function BeltMinerTest:checkDiscoveryOff()
+    local field, index = largestRock()
+    local key, a = RockKnowledge.fieldRockKey(field, index), AsteroidFieldSystem.rockOf(field, index)
+    local mode = Knowledge.mode
+    Knowledge.mode = "everything"
+    RockKnowledge:learn(RockKnowledge.Player, key,
+        { level = RockKnowledge.Level.Signal, itemId = 0, bars = 1, radiusM = 100, at = MarketplaceSystem:now() })
+    local known = not Knowledge:enabled() and Prospecting.knownTo(RockKnowledge.Player)[key]
+    self:check(known and known.level == RockKnowledge.Level.Scanned and known.itemId == a.ore and known.units > 0,
+        "with discovery off the player's captains know what a rock they heard holds")
+    Knowledge.mode = mode
+    RockKnowledge:clear()
+end
+
+---The places to look from are made a field at a time: a task out of its frame's budget waits before each.
+function BeltMinerTest:checkSpread()
+    local fields = 0
+    for _ in Registry:view(CelestialComponents.AsteroidBeltData) do fields = fields + 1 end
+    local deadline, yields = FrameScheduler.deadline, 0
+    FrameScheduler.deadline = 0
+    local task = coroutine.create(function() return Prospecting.searchPlaces({ [0] = RockKnowledge.Independents }) end)
+    local ok, places = coroutine.resume(task)
+    while ok and coroutine.status(task) ~= "dead" do
+        yields = yields + 1
+        ok, places = coroutine.resume(task)
+    end
+    FrameScheduler.deadline = deadline
+    self:check(ok and #places[0] > 0 and yields >= fields,
+        "the search places take a turn a belt or ring (%d, %d of them)", yields, fields)
+end
+
 ---The captains start with nothing known, the ore fields looked over.
 function BeltMinerTest:begin()
+    self:checkCircles()
+    self:checkBestRecord()
+    self:checkDiscoveryOff()
+    self:checkSpread()
     local knowers = { [RockKnowledge.Independents] = true }
     for _, faction in ipairs(SpawnerSystem:getFactions()) do knowers[faction.entity.id] = true end
     RockKnowledge:clear()
