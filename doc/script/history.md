@@ -116,7 +116,7 @@ another.
   tires of war sooner (`hungerWeariness`).
 - **Settling.** New stations go first where there is more of what is lacking (`needSettles`).
 
-About one war in five to one in four is over a good; the rest are over borders, grudges and faith as
+About one war in three is over a good; the rest are over borders, grudges and faith as
 before. `Strategy/NeedsTest` holds all of this.
 
 ### The chronicle
