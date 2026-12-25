@@ -31,6 +31,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Economy = require("Modules.Economy.Components")
 local Items = require("Shared.Registries.Items")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
+local PlayerStance = require("Modules.Player.Managers.PlayerStance")
 
 -- The in-game map (doc/script/map.md): the star system the player is in and the galaxy round it as
 -- one instrument, one camera from a moon's orbit out to the whole galaxy, recoloured by map modes.
@@ -504,15 +505,7 @@ function MapView:scanBodies()
                 end
                 e.factionName = name
             end
-            if e.kind == "player" or e.own or (playerFaction and faction and faction.id == playerFaction.id) then
-                e.stance = "own"
-            elseif FactionManager:isHostile(playerFaction, faction) then
-                e.stance = "hostile"
-            elseif playerFaction and faction and FactionManager:relation(playerFaction, faction) > 0.3 then
-                e.stance = "friendly"
-            else
-                e.stance = "neutral"
-            end
+            e.stance = (e.kind == "player" or e.own) and "own" or PlayerStance.between(playerFaction, faction)
         end
     end
 

@@ -16,13 +16,12 @@
 
 local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorText = require("Modules.Sensors.SensorText")
-local HullIconDefs = require("Shared.Definitions.HullIconDefs")
 local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 local TargetHologram = require("UI.HmGui.Components.Hud.Sensor.TargetHologram")
 
 local DEG, STALE_FULL, clamp = Style.DEG, Style.STALE_FULL, Style.clamp
-local contactColor, hullIcon = Style.contactColor, Style.hullIcon
+local contactColor, hullIcon, classOf = Style.contactColor, Style.hullIcon, Style.classOf
 
 local PANEL = { x = 1720, y = 858, r = 128 } -- the HUD vision's target panel
 local PANEL_BLOB, MERGED_PANEL_BLOB = 36, 46
@@ -35,13 +34,6 @@ local TITLE = { first = 40, second = 22, size = 13, small = 12, icon = 13 }
 local READOUT = { gap = 25, dx = 80, label = 11, value = 23 }
 -- The kinds that have a standing, and shield and hull numbers under the panel.
 local HAS_STANDING = { ship = true, station = true }
-
---- A hull size icon's class, as words: "Medium hull", "Very large hull".
-local CLASS_NAMES = {}
-for name, hull in pairs(Enums.ShipHulls) do
-    local words = name:gsub("(%l)(%u)", "%1 %2"):lower()
-    CLASS_NAMES[HullIconDefs.byHull[hull]] = words:sub(1, 1):upper() .. words:sub(2) .. " hull"
-end
 
 --- The hologram stand-in: a wireframe per kind, in radii of the panel's
 --- figure (y down), with a few lines inside. `round` draws a circle first.
@@ -266,14 +258,6 @@ local function drawScanLines(ctx)
         local half = math.sqrt(R * R - dy * dy) * 0.92
         ctx.painter.line(ctx.style.pale, 0.1, 1, x - half, y + dy, x + half, y + dy)
     end
-end
-
---- What it is, in words: a ship's hull class ("Medium hull"), else its kind
---- ("Station", "Wreck").
-local function classOf(o, icon)
-    if o.kind == "ship" and icon and CLASS_NAMES[icon] then return CLASS_NAMES[icon] end
-    local kind = SensorModel.kinds[o.kind]
-    return kind and kind.name or o.kind
 end
 
 --- Over the panel, where the HUD vision's panel has its title. At T1 the

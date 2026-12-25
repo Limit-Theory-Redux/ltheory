@@ -22,8 +22,8 @@ capital ship. Planets, asteroids, a star's glare, nebulae, debris fields and
 radiation belts block or smear signals.
 
 The code is in `script/Modules/Sensors/`. In a normal game the player's ship
-has a sensor, but nothing has a signature yet, so it hears nothing; the Sensor
-Testbed shows the model at work.
+has a sensor, and the ships and stations near it have signatures, so the HUD
+shows them by itself; the Sensor Testbed shows the whole model at work.
 
 ## In the game
 
@@ -50,13 +50,23 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
   (`Enums.SensorSignatureKind`): star, planet, moon, station, ship and belt
   rock (belt rocks once they are spawned near the ship). An entry is a
   signature's arguments, or a function that makes them for each entity
-  (`SensorSignatures.lua`). The game's table lists no kind, so nothing in a
-  normal game has a signature. A scenario can bring its own (`signatures`, see
-  `script/Config/Scenarios/__init__.lua`).
+  (`SensorSignatures.lua`). The game's table lists no kind. A scenario can
+  bring its own (`signatures`, see `script/Config/Scenarios/__init__.lua`),
+  and then only what it lists has a signature.
+- With the game's table, `NearbySignatures` gives the ships and stations near
+  the player's ship theirs: the nearest 64 ships and 16 stations within
+  100 km, found again once a second, and takes it from those that left. A
+  sensor compares every signature with every other, so a system's thousand
+  ships never have one at once. Its power draw goes by a ship's hull size
+  (30 MW for a Solo hull to 500 for a VeryLarge one) and is 500 MW for any
+  station: a stand-in until signatures come from the fitted modules. Its
+  standing is the player's stance to it (`PlayerStance`, which the map's
+  colours use too), and hostile for a faction that hunts the player. A docked
+  ship has none. Wrecks, drones, rocks and natural bodies have none either, so
+  a planet hides nothing behind it.
 - The HUD feeds refresh the sensor picture with their other feeds (see
   [HUD feeds](hud-feeds.md)), and the game's HUD draws the sensor's elements
-  (below). With nothing signed, that is an empty radar with your own heard ring
-  and heat arc.
+  (below).
 
 There are no sensor keys in normal play: the sensor's target is the one you
 pick to aim at, and scanning, pulses and focusing the radar are the Sensor
@@ -138,14 +148,17 @@ say it: a target's name and distance, and what a full scan read.
   its contacts show as their icons. A small button right of the rim shows the
   key that does it (`focusKey` when the HUD is made), lit while it's focused.
 - **Your view**: each contact's icon where it is on the screen (except
-  planets and stars, and anything already big on screen), and the target in
-  brackets with its icon, its distance under them and, once it's identified,
-  its name over them. Off screen, the screen's edge glows toward contacts that
-  are unknown (yellow, faintly) or hostile (red, brighter, with a quicker
-  pulse): a thin line along the edge with a short glow into the screen. Glows
-  that overlap don't add up past their colour. A chevron with its icon points
-  to every classed contact, and a white arrow with its distance points to the
-  target.
+  planets and stars, and anything already big on screen). The four nearest
+  classed ones have a word or two under them, small and faint: their class
+  ("Medium hull"), or their name once they're identified. Near the middle of the
+  view, where you look, the words are clear and the class stands under the name.
+  They stay when the ship itself has grown too big for an icon. The target is in brackets with its icon, its
+  distance under them and, once it's identified, its name over them. Off
+  screen, the screen's edge glows toward contacts that are unknown (yellow,
+  faintly) or hostile (red, brighter, with a quicker pulse): a thin line along
+  the edge with a short glow into the screen. Glows that overlap don't add up
+  past their colour. A chevron with its icon points to every classed contact,
+  and a white arrow with its distance points to the target.
 - **The target panel**, at the bottom right: a hologram circle that fills in
   as the sensor learns more about the target. The circle is the target's
   health: no icon or standing colour inside it before T3. Static without a
@@ -236,9 +249,9 @@ Each of its parts is a HUD element (see [HUD elements](hud-elements.md)) and
 shows as the [HUD profile](hud-profile.md) says, at the place it gives. The
 target panel has nothing to show without a target, and doesn't draw then. In
 the Full preset they always show. In the Limited preset the radar shows in Scanning
-and Combat; in Roaming the radar, the target panel and the contacts in view pop
-up with news (something heard or known better, a new target, a scan, a pulse),
-and the radar shows while it's focused. A scenario with keys of its own for it
+and Combat; in Roaming the contacts in view always show, the radar and the
+target panel pop up with news (something heard or known better, a new target, a
+scan, a pulse), and the radar shows while it's focused. A scenario with keys of its own for it
 gets it from the view (`InGame:sensorHud()`): the Sensor Testbed focuses the
 radar with the key above Tab, and names that key on the radar's button
 (`setFocusKey`).
@@ -268,6 +281,8 @@ with the game's HUD while the scenario runs.
   targets and the sensor's state (scan target and progress, reads, pulse
   echoes, its own heat), the last readings, and how often it works the model
   out.
+- `NearbySignatures.lua`: the signatures of the ships and stations near the
+  player's ship in a normal game.
 - `SensorSignatures.lua`: the signature table by kind, and `sign`, which gives
   every entity of a kind the table lists its signature.
 - `Systems/SensorSystem.lua`: runs in the game (see [In the game](#in-the-game)).
@@ -340,6 +355,14 @@ scenario its own target, and that the target panel draws only while there is a t
 
 ```sh
 cargo run -p ltr -- SensorTargetTest
+```
+
+`SensorNearbyTest` checks, in a game, that ships and stations near the player's ship are heard, classed
+and identified by their distance with their name, hull size and stance, and that only the nearest have a
+signature:
+
+```sh
+cargo run -p ltr -- SensorNearbyTest
 ```
 
 `SensorSetupsTest` goes through every setup of the testbed with every hull and
