@@ -19,10 +19,11 @@ const int kTreeBorder = 8;
 const float kTreeFar = 900.0;    // how far they are drawn (metres)
 const float kShrubFar = 150.0;   // and the shrubs
 
-// The share of the trees (x) and of the shrubs (y) `distM` metres from the eye that are drawn as such.
+// The share of the trees (x) and of the shrubs (y) `distM` metres from the eye that are drawn as such: each ends at a
+// distance of its own over the last quarter of their range (vertex/terrain_tree).
 vec2 treesDrawn(float distM) {
   if ((int(drawUser[0].z + 0.5) >> 8) % 200 == 0) return vec2(0.0);
-  return vec2(1.0 - smoothstep(0.75, 1.0, distM / kTreeFar), 1.0 - smoothstep(0.75, 1.0, distM / kShrubFar));
+  return saturate(4.0 - 4.0 * distM / vec2(kTreeFar, kShrubFar));
 }
 
 // What the trees leave of the star's light on the ground, `mean` where they are not found one by one. Arguments as

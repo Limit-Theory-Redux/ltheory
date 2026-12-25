@@ -10,9 +10,9 @@ use crossbeam::channel::Sender;
 
 use super::command_category::CommandCategory;
 use crate::render::{
-    BindEntry, BindGroupId, BlockLayout, BufferId, PassCommands, PipelineDesc, PipelineId,
-    ReadSource, ReadbackSlot, RenderPassDesc, SamplerDesc, SamplerId, ShaderLayout, TexDesc,
-    TexFormat, TexRegion, TexView, VertexFormat,
+    BindEntry, BindGroupId, BlockLayout, BufferId, GpuCapture, PassCommands, PipelineDesc,
+    PipelineId, ReadSource, ReadbackSlot, RenderPassDesc, SamplerDesc, SamplerId, ShaderLayout,
+    TexDesc, TexFormat, TexRegion, TexView, VertexFormat,
 };
 use crate::window::PresentMode;
 
@@ -205,6 +205,10 @@ pub enum RenderCommand {
     /// `Engine::changed_window`.
     SetPresentMode { mode: PresentMode },
 
+    /// Time each pass on its own from the next frame on, or stop doing so (`GpuCapture`).
+    /// Its frames add to the totals `serial` (`capture_start`).
+    SetGpuCapture { capture: GpuCapture, serial: u32 },
+
     /// Keep the pipeline cache in `dir` (the driver's compiled pipelines, read back at the next start;
     /// where the backend has one, Vulkan's), under a name for the adapter and its driver.
     SetPipelineCacheDir { dir: String },
@@ -274,6 +278,7 @@ impl RenderCommand {
             Resize { .. }
             | SetPresentMode { .. }
             | SetPipelineCacheDir { .. }
+            | SetGpuCapture { .. }
             | SwapBuffers
             | Flush
             | Fence { .. }

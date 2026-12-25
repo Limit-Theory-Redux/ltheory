@@ -12,12 +12,10 @@
    - Normal: none; the material finds the ground's slope by the pixel (include/terrain_slope).
    - `vertPos` is the place relative to the patch's centre (the material's terrain mode builds the
      direction from it and the centre, precisely); a skirt's is its edge vertex's.
-   - `uv.x` how hollow the ground is: its altitude below its neighbours' mean, over their spacing; `uv.y` how deep
-     the vertex lies under water (planet radii; below 0, how far over it): the sea, from the sea floor the atlas
-     keeps, or a lake or a river (gen/terrain_patch).
-   - `vertNormal.yz` the vertex's place in the grid, for the ground's slope and the rocks' shade
-     (include/terrain_rock_shade).
-   - `vertNormal.x` the sky's share the ground sees past the terrain round it (gen/terrain_sky).
+   - `vertNormal.yz` the vertex's place in the grid, for what the material reads from the tile by the pixel: the
+     ground's slope, hollows, water and sky (include/terrain_slope) and the rocks' shade (include/terrain_rock_shade).
+   - The grid may be a coarser one, every 2nd or 4th vertex of the tile's, where that moves the ground by less than a
+     pixel or so (`PlanetTerrain`): only the ground's shape depends on it, none of its shading.
 
    The group-2 DrawBlock is the planet's (its world matrix, scale and cloud time), with:
      drawUser[1]  x, y: the tile's first texel in the atlas; z: n (the grid's quads a side); w: the skirt's
@@ -58,14 +56,8 @@ void main() {
   vertPos = local;
   if (vertex_normal.x > 0.5) local -= dir * drawUser[1].w;
   objPos = drawUser[4].xyz + local;
-  // How hollow the ground is here: its altitude below its neighbours' mean, over the vertices' spacing
-  // (> 0 in hollows, < 0 on crests), for the material's cavity shade.
-  float lap = 0.25 * (groundAltitude(ij + ivec2(1, 0)) + groundAltitude(ij - ivec2(1, 0))
-                      + groundAltitude(ij + ivec2(0, 1)) + groundAltitude(ij - ivec2(0, 1))) - groundAltitude(ij);
-  vec2 t = packedAt(ij);
-  float seaDepth = max(terrainFloor - (t.x + terrainMorph(t.y) * morph), terrainWaterM(t.y) / drawUser[5].y);
-  uv = vec2(lap / max(drawUser[2].y, 1e-12), seaDepth);
-  vertNormal = vec3(terrainSkyShare(t.y), vertex_uv);
+  uv = vec2(0.0);
+  vertNormal = vec3(0.0, vertex_uv);
   normal = normalize(mat3(mWorldIT) * dir);
   pos = centre + toWorld * local;
   gl_Position = mProj * (mView * vec4(pos, 1.0));

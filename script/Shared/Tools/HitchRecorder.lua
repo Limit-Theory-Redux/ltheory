@@ -4,14 +4,16 @@
 -- splits the frame into the event loop (the Lua subscribers, each system's handler of an event, with
 -- the engine work they call), the wait for the render thread at the frame's end and the rest of the
 -- engine's frame (window events, input); lists the subscribers that took the most and the sections
--- they mark by name (`SubscriberProfile:mark`); and adds the render thread's times in the frames after
--- it. Averages (`FrameTimeLog`, `SubscriberProfile`) smooth such a frame away; this names what made it
+-- they mark by name (`SubscriberProfile:mark`); tells what the Lua compiler did in it (`JitWatch`); and
+-- adds the render thread's times in the frames after it. Averages (`FrameTimeLog`, `SubscriberProfile`) smooth such a frame away; this names what made it
 -- long.
 --
 -- The timings come from `SubscriberProfile`, which times every subscriber and section while this is
 -- on and hands each timing over as it is taken. Recording a frame allocates nothing: the frame's
 -- lists are reused, and only a hitch's report is built as tables.
 local SubscriberName = require("Shared.Tools.SubscriberName")
+local CostCapture = require("Shared.Tools.CostCapture")
+local JitWatch = require("Shared.Tools.JitWatch")
 
 -- Frames whose times give the median a frame is judged against.
 local HISTORY = 120
@@ -26,6 +28,9 @@ local SETTLE_FRAMES = 4
 -- Seconds between full reports. A hitch sooner after the last full one gets one line, so a stall of
 -- many slow frames (a loading screen) logs one breakdown and then a line a frame.
 local FULL_EVERY_S = 1
+-- Frames after the Lua compiler dropped its code in which a slow frame is put down to it: the code is
+-- compiled again as it runs hot.
+local FLUSH_FRAMES = 60
 -- The shortest time (ms) a subscriber or section is listed with on its own; shorter ones are summed.
 local SHOW_MS = 0.5
 -- The smallest allocation (KB) a subscriber's line shows.
@@ -50,6 +55,8 @@ local HitchRecorder = Class("HitchRecorder", function(self)
     self.slot, self.stamp = {}, {}
     self.keys, self.isSection, self.secs, self.calls, self.kb, self.n = {}, {}, {}, {}, {}, 0
     self.startAt, self.loopEndAt = nil, nil
+    -- The compiler's counts at the frame's start, and the frame of its last flush.
+    self.compiled, self.givenUp, self.flushes, self.flushFrame = 0, 0, 0, nil
     -- Reports waiting for the render thread's times (`SETTLE_FRAMES`).
     self.pending = {}
     self.rtFrame = nil
@@ -72,6 +79,7 @@ end
 ---subscribers.
 function HitchRecorder:disable()
     self.enabled = false
+    JitWatch:set(false)
     self.startAt, self.loopEndAt = nil, nil
     self.pending = {}
 end
@@ -79,7 +87,7 @@ end
 ---What a hitch's time went to: the section or the subscriber that took the most of it (a section
 ---that holds most of its subscriber's time names it more closely; one outside every subscriber, a
 ---scheduler's task, can take more than any), or, when neither took a third of the frame, the part
----of the frame that did.
+---of the frame that did; a frame that was slow in all its subscribers alike is told as that.
 ---@param p table A hitch report (`listen`)
 ---@return string
 function HitchRecorder.causeOf(p)
@@ -87,6 +95,10 @@ function HitchRecorder.causeOf(p)
     if p.section and p.sectionMs >= 0.5 * ms then name, ms = p.section, p.sectionMs end
     if ms >= p.ms / 3 then return name end
     local outside, wait, rest = p.outsideMs or 0, p.waitMs or 0, p.restMs or 0
+    local spread = (p.loopMs or 0) - outside
+    if spread >= wait and spread >= rest and spread >= outside then
+        return p.flushAgo and "all systems at once, after the Lua compiler dropped its code" or "all systems at once"
+    end
     if wait >= outside and wait >= rest then return "waiting for the render thread" end
     if rest >= outside then return "outside the event loop" end
     return "the event loop, outside the subscribers"
@@ -138,8 +150,15 @@ end
 ---Judges the frame that just ended and writes the reports that are due; call first thing in a frame.
 function HitchRecorder:frameStart()
     if not self.enabled then return end
+    JitWatch:set(true)
+    if JitWatch.flushes > self.flushes then self.flushFrame = self.frameNo end
     local now = Engine:getTime()
     self:settle()
+    -- A cost capture's own frames are slow by its measuring, not by the scene.
+    if CostCapture.isolating then
+        self.frameNo, self.n, self.startAt = self.frameNo + 1, 0, nil
+        return
+    end
     if self.startAt then
         local ms = (now - self.startAt) * 1000
         if ms > self.floorMs then
@@ -153,12 +172,13 @@ function HitchRecorder:frameStart()
         self.head = self.head % HISTORY + 1
         self.times[self.head] = ms
         self.count = math.min(self.count + 1, HISTORY)
-    else
+    elseif self.count == 0 then
         Log.Info("HitchRecorder: logging frames over %.0f ms and over twice the median", self.floorMs)
     end
     self.frameNo = self.frameNo + 1
     self.n = 0
     self.startAt = now
+    self.compiled, self.givenUp, self.flushes = JitWatch.compiled, JitWatch.givenUp, JitWatch.flushes
 end
 
 ---Notes the end of the frame's event loop; call last thing in it.
@@ -198,6 +218,9 @@ function HitchRecorder:hold(ms, median)
         number = self.hitches, at = self.startAt, ms = ms, median = median, entries = entries,
         loopMs = loopMs, outsideMs = math.max(0, loopMs - subscribersMs), waitMs = waitMs,
         restMs = math.max(0, ms - loopMs - waitMs),
+        compiled = JitWatch.compiled - self.compiled, givenUp = JitWatch.givenUp - self.givenUp,
+        flushAgo = self.flushFrame and self.frameNo - self.flushFrame <= FLUSH_FRAMES
+            and self.frameNo - self.flushFrame or nil,
         due = self.frameNo + SETTLE_FRAMES, rtFrames = 0, execMs = 0, presentMs = 0, gpuMs = 0,
     }
 end
@@ -310,6 +333,11 @@ function HitchRecorder:write(p)
         p.loopMs, p.outsideMs, p.waitMs, p.restMs)
     writeSubscribers(p.entries)
     writeSections(p.entries)
+    if p.compiled + p.givenUp > 0 or p.flushAgo then
+        Log.Info("HitchRecorder:   Lua compiler: %d traces compiled, %d given up%s", p.compiled, p.givenUp,
+            p.flushAgo and string.format("; it dropped all its code %d frames before (%d times so far)", p.flushAgo,
+                JitWatch.flushes) or "")
+    end
     if p.rtFrames > 0 then
         Log.Info("HitchRecorder:   render thread, %d frames after it: up to %.1f ms executing, %.1f ms"
             .. " presenting%s", p.rtFrames, p.execMs, p.presentMs,

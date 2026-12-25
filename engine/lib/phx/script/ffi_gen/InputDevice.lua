@@ -27,7 +27,7 @@ function Loader.defineType()
         InputDevice = {}
 
         local mt = {
-            __call = function(t, ...) return InputDevice_t(...) end,
+            __call = function(t, ...) return (InputDevice_t(...)) end,
         }
 
         if onDef_InputDevice then onDef_InputDevice(InputDevice, mt) end
