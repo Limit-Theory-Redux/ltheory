@@ -9,7 +9,8 @@
 -- - the game is saved and loaded with a rescue open and the lure calling: both are still there;
 -- - the player flies to the bait: the signal is gone, its mission goes cold, and the marauders attack the
 --   player. Once the player is away they are free again, and there is no second lure so soon.
--- Logs each failed check and ends with a failure exit code.
+-- Logs each failed check and ends with a failure exit code. With LTHEORY_RESCUE_SHOTS (a folder) it saves a
+-- picture of the call, the lure and the trap.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Missions/RescueTest
 local Scenarios = require('Config.Scenarios')
@@ -52,6 +53,10 @@ local RescueTest = Subclass("RescueTest", Game)
 local STEP_S, START_M, CARGO = 240, 20e3, 40
 local SLOT = "test-rescue"
 
+local SHOTS = os.getenv('LTHEORY_RESCUE_SHOTS')
+-- Frames the camera and the HUD get before a picture is taken.
+local POSE_FRAMES = 60
+
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
 scenario.historyYears = 100
@@ -68,6 +73,29 @@ function RescueTest:check(ok, what, ...)
         Log.Warn("RescueTest: FAILED: " .. what, ...)
     end
     return ok
+end
+
+---Takes a picture of what is on screen, once by its name; the step waits for it.
+---@param name string
+---@return boolean taken True without a folder for them too
+function RescueTest:picture(name)
+    self.pictured = self.pictured or {}
+    if not SHOTS or self.pictured[name] then return true end
+    if self.posing ~= name then self.posing, self.poseFrames = name, POSE_FRAMES end
+    return false
+end
+
+function RescueTest:captureTick()
+    if not self.posing then return end
+    self.poseFrames = self.poseFrames - 1
+    if self.poseFrames > 0 then return end
+    self:captureSave(string.format("%s/%s.png", SHOTS, self.posing))
+    self.pictured[self.posing], self.posing = true, nil
+end
+
+function RescueTest:onInit()
+    if SHOTS then self.captureMode = true end
+    Game.onInit(self)
 end
 
 function RescueTest:finish()
@@ -186,10 +214,11 @@ end
 ---The player answers a call for help.
 function steps.answer(self)
     if not self:sendRaider() or not self:rescue() then return self:late("the trader pays for help") end
-    self:check(self.data.contract and self.data.contract.kind == "rescue" and self.data.contract.payout > 0,
-        "it offers a contract at once: %s", tostring(self.data.contract and self.data.contract.payout))
     local call = PlayerCalls:current(self.playerShip)
     if not call and now() - self.since < STEP_S and self.data:isOpen() then return end
+    if call and not self:picture("rescue-call") then return end
+    self:check(self.data.contract and self.data.contract.kind == "rescue" and self.data.contract.payout > 0,
+        "it offers a contract at once: %s", tostring(self.data.contract and self.data.contract.payout))
     self:check(call ~= nil and call.id == "answerCall", "the player can answer it: %s",
         PlayerCalls:status("J"))
     self:check(call ~= nil and PlayerCalls:press(), "and does")
@@ -285,7 +314,7 @@ end
 
 function steps.hear(self)
     local lure, call = LureSystem.lure, lastCall("lure")
-    if not call then return self:late("the call is heard") end
+    if not call or not self:picture("lure") then return self:late("the call is heard") end
     local bait = Registry:alive(lure.bait)
     self:check(call.name == lure.name and call.stance == "neutral", "it calls as %s, %s: %s", call.name,
         tostring(call.stance), call.text)
@@ -364,7 +393,7 @@ function steps.sprung(self)
             self:check(agent ~= nil and agent.command == "attack", "%s attacks", tostring(ship))
         end
     end
-    if not self.hits then return self:late("they fire at the player") end
+    if not self.hits or not self:picture("trap") then return self:late("they fire at the player") end
     local data = self.mission and MissionManager:dataOf(self.mission)
     if data and data:isActive() then return self:late("the mission ends") end
     self:check(data ~= nil and data.status == "cold", "the mission goes cold (%s)", tostring(data and data.status))
