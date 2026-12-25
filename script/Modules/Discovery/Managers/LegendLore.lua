@@ -92,9 +92,9 @@ local shown = {}
 function LegendLore.rowsFor(entity, index)
     local id = NamedPlaces.legendOf(entity, index)
     local legend = LegendTrail.legendOf(id)
-    -- A legend's own site carries its name already, and its log.
-    if not legend or not LegendLore.knows(id) or (entity and entity:get(require("Modules.Discovery.Components").Signal))
-    then return {} end
+    if not legend or not LegendLore.knows(id) then return {} end
+    -- A legend's own site carries its name already, and its log. (The map's entry of a field is no entity.)
+    if not index and entity and entity:get(require("Modules.Discovery.Components").Signal) then return {} end
     if shown.legend == legend then return shown.rows end
     local rows = { { "Named for", LegendTeller.honours(modelOf(), legend) } }
     local line = ""
