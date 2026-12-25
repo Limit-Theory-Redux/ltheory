@@ -70,8 +70,10 @@ mkdir -p /tmp/ltr-dev
 LTHEORY_DEV_DIR=/tmp/ltr-dev ltr DevIdle
 ```
 
-`DevIdle` only waits. The game takes each `<name>.lua` in the folder, runs it and writes `<name>.out`: what it
-printed and returned, and a last line `-- ok <seconds> s` or `-- error <seconds> s`. `tools/dev/ltr_dev.py` writes
+`DevIdle` only waits. The game takes each `<name>.lua` in the folder, **deletes it**, runs it and writes
+`<name>.out`: what it printed and returned, and a last line `-- ok <seconds> s` or `-- error <seconds> s`. Give it an
+empty folder of its own: it refuses one inside the game's folder, and one that has `.lua` files when the game starts.
+`tools/dev/ltr_dev.py` writes
 the files and waits for the answers:
 
 ```sh

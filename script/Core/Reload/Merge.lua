@@ -23,6 +23,9 @@ local REMOVED = Evaluate.REMOVED
 -- Methods a constructor sets its object up with: an edit of one is an edit of the constructor.
 local SETUP_METHODS = { "^register", "^init", "^setup", "^__init" }
 
+-- Where the reloader's own files are.
+local RELOADER = "script/Core/Reload/"
+
 local Merge = {}
 
 ---@param f function
@@ -424,6 +427,10 @@ function Merge.plan(source, old, new, walk)
             local kind = rawtype(v)
             if (kind == "table" or kind == "function") and not visited[v] and not walk.seen[v] then
                 visited[v] = true
+                -- Not into the reloader's own objects, which a stand-in leads to.
+                if Evaluate.standIns[v] ~= nil or kind == "function" and whereIs(v):find(RELOADER, 1, true) then
+                    return
+                end
                 stack[#stack + 1] = v
             end
         end
@@ -478,9 +485,7 @@ function Merge.plan(source, old, new, walk)
                 if not plan.cells[upvalueid(v, i)] then
                     if not liveByName then
                         local live = {}
-                        for f, path in next, walk.own do
-                            if path == source.path then live[f] = true end
-                        end
+                        for _, f in ipairs(walk.ownOf[source.path] or {}) do live[f] = true end
                         liveByName, oldByName = index(live), index(ownFunctionsOf(old))
                     end
                     local l, b = liveByName[name], oldByName[name]
@@ -629,6 +634,27 @@ function Merge.plan(source, old, new, walk)
         note("subscriptions the file makes outside a system changed; they need a restart")
     end
     return plan
+end
+
+---The subscriptions of an object: the `EventBus` keeps a closure over it for each.
+---@param object table
+---@return integer[] tunnelIds In ascending order
+function Merge.tunnelsOf(object)
+    local ids = {}
+    for id, tunnel in next, EventTunnels do
+        local i = 1
+        while true do
+            local name, v = getupvalue(tunnel, i)
+            if not name then break end
+            if rawequal(v, object) then
+                ids[#ids + 1] = id
+                break
+            end
+            i = i + 1
+        end
+    end
+    table.sort(ids)
+    return ids
 end
 
 ---Puts a function in the place of another everywhere it is held.
@@ -861,16 +887,14 @@ function Merge.apply(plan)
 
     -- The closures the game has made share the file's locals with the new functions, and get the new code.
     local closures = {}
-    for f, path in next, walk.own do
-        if path == plan.path then
-            local i = 1
-            while getupvalue(f, i) do
-                local cell = plan.cellOf[upvalueid(f, i)]
-                if cell then debug.upvaluejoin(f, i, cell[1], cell[2]) end
-                i = i + 1
-            end
-            if not plan.newOf[f] and isHeld(plan, f) then closures[#closures + 1] = f end
+    for _, f in ipairs(walk.ownOf[plan.path] or {}) do
+        local i = 1
+        while getupvalue(f, i) do
+            local cell = plan.cellOf[upvalueid(f, i)]
+            if cell then debug.upvaluejoin(f, i, cell[1], cell[2]) end
+            i = i + 1
         end
+        if not plan.newOf[f] and isHeld(plan, f) then closures[#closures + 1] = f end
     end
     if #closures > 0 then swapClosures(plan, closures) end
     if walk.running[plan.path] then
@@ -910,9 +934,9 @@ function Merge.apply(plan)
             local events = {}
             for _, entry in ipairs(s.old) do events[tostring(entry.event)] = true end
             local ids = {}
-            for id, owner in next, EventTunnelOwners do
+            for _, id in ipairs(Merge.tunnelsOf(s.object)) do
                 local event = (EventTunnelNames[id] or ""):match(":([^:]*)$")
-                if rawequal(owner, s.object) and events[event] then ids[#ids + 1] = id end
+                if events[event] then ids[#ids + 1] = id end
             end
             for _, id in ipairs(ids) do EventBus:unsubscribe(id) end
             for _, entry in ipairs(s.new) do

@@ -121,12 +121,29 @@ function DevHost:listen()
     end)
 end
 
+---Why a folder can't be the one for commands: its scripts are deleted as they are read, so it must not be one
+---that has scripts of anyone's.
+---@param dir string Ending in "/"
+---@return string|nil
+local function whyNot(dir)
+    if not io.isdir(dir) then return "there is no such folder" end
+    local function plain(path) return (path:gsub("\\", "/"):gsub("/*$", "/"):lower()) end
+    local here = plain(lfs.currentdir())
+    if plain(io.abspath(dir)):sub(1, #here) == here then return "it is inside the game's folder" end
+    for _, name in ipairs((io.listdirex(dir))) do
+        if name:lower():find("%.lua$") then return "it has .lua files already (" .. name .. ")" end
+    end
+    return nil
+end
+
 ---Remembers the Lua state as it is before any app is loaded, and starts to answer commands.
 ---@param dir string
 function DevHost:begin(dir)
     self.dir = dir:gsub("[/\\]+$", "") .. "/"
-    if not io.isdir(self.dir) then
-        Log.Warn("DEV no such folder: %s (LTHEORY_DEV_DIR); no commands are read", self.dir)
+    local why = whyNot(self.dir)
+    if why then
+        Log.Warn("DEV refused LTHEORY_DEV_DIR=%s: %s. Commands are deleted as they are read, so it must be an "
+            .. "empty folder of its own; no commands are read", self.dir, why)
         return false
     end
     self.modules = shallow(package.loaded)

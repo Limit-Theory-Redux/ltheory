@@ -20,6 +20,8 @@ local SCAN_MS = 0.3
 -- Files saved together (a branch checked out, an editor's "save all") go in as one batch: it waits until no
 -- text has changed for this many seconds. An editor's half-written file has passed by then as well.
 local SETTLE_S = 0.06
+-- The collector stands still during a batch, up to this much garbage: a branch checked out can be a large one.
+local GARBAGE_KB = 256 * 1024
 -- A file saved within the last seconds is compared by its text: its time only counts whole seconds.
 local RECENT_S = 2
 
@@ -63,7 +65,7 @@ local LuaReload = {
     seconds = {},
 }
 
-local stats = {}    -- path -> { time, size } when last looked at
+local times = {}    -- path -> when it was saved, as last looked at
 local pending = {}  -- path -> { text, since }
 local rejected = {} -- path -> the text that didn't load
 local recent = {}   -- the files saved before, looked at in every frame
@@ -96,19 +98,12 @@ end
 ---@param at number
 local function look(source, at)
     local path = source.path
-    local time, size = lfs.attributes(path, "modification"), lfs.attributes(path, "size")
+    local time = lfs.attributes(path, "modification")
     if not time then return end -- taken away: the live code stays
-    local last = stats[path]
-    if last and last.time == time and last.size == size and time < os.time() - RECENT_S and not pending[path] then
-        return
-    end
-    if not last then
-        last = {}
-        stats[path] = last
-    end
-    local first = last.time == nil
-    last.time, last.size = time, size
-    if first and time < SourceRecord.since - RECENT_S then return end
+    local last = times[path]
+    if last == time and time < os.time() - RECENT_S and not pending[path] then return end
+    times[path] = time
+    if not last and time < SourceRecord.since - RECENT_S then return end
     local text = SourceRecord.read(path)
     if not text or text == "" then return end
     if text == source.text then
@@ -214,7 +209,7 @@ local function mergeFile(source, text, walk, follow)
     local planned, plan = xpcall(Merge.plan, debug.traceback, source, old, new, walk)
     if not planned then return nil, "can't be compared with the running code: " .. tostring(plan) end
     local applied, applyErr = xpcall(Merge.apply, debug.traceback, plan)
-    Evaluate.watched = nil
+    Evaluate.refresh()
     source.text = text
     if not applied then return nil, "went in only in part, restart: " .. tostring(applyErr) end
     return plan, nil, old, new
@@ -262,16 +257,21 @@ function LuaReload:apply(batch)
         -- Files load after those they need; one that needs a later one of the batch gets a second try.
         table.sort(work, function(a, b) return a.source.order > b.source.order end)
         collectgarbage("stop")
-        local walk = HolderWalk.run(byPath, { SourceRecord.byPath, SourceRecord.list, SourceRecord, stats, pending })
+        local walk = HolderWalk.run(byPath, { SourceRecord.byPath, SourceRecord.list, SourceRecord, times, pending })
         self.seconds.walk = now() - began
         Evaluate.walk, Evaluate.watched = walk, nil
-        local tries = 0
+        local tries, heldKb = 0, collectgarbage("count")
         while #work > 0 and tries < 2 do
             tries = tries + 1
             local again = {}
             for _, item in ipairs(work) do
                 local source = item.source
                 local path = source.path
+                if collectgarbage("count") - heldKb > GARBAGE_KB then
+                    collectgarbage()
+                    collectgarbage("stop")
+                    heldKb = collectgarbage("count")
+                end
                 local plan, err, old, new = mergeFile(source, item.text, walk)
                 if plan then
                     rejected[path], self.errors[path] = nil, nil

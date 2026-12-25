@@ -6,6 +6,9 @@
 local rawtype = rawtype or type
 local getinfo, getupvalue, upvalueid = debug.getinfo, debug.getupvalue, debug.upvalueid
 
+-- Where the reloader's own files are.
+local RELOADER = "script/Core/Reload/"
+
 -- Levels of a suspended coroutine's stack looked at.
 local MAX_LEVELS = 64
 
@@ -19,6 +22,7 @@ local MAX_LEVELS = 64
 ---@class HolderWalkResult
 ---@field seen table<any, true> Every table and function reached
 ---@field own table<function, string> The functions of the walked-for scripts, by the path of theirs
+---@field ownOf table<string, function[]> The same, by path
 ---@field holders table<function, FunctionHolder[]>
 ---@field running table<string, integer> Suspended coroutines that are inside a function of a script, by path
 ---@field tables integer
@@ -33,7 +37,8 @@ local HolderWalk = {}
 ---@return HolderWalkResult
 function HolderWalk.run(paths, ignore)
     local seen, own, holders, running = {}, {}, {}, {}
-    local upvalueTables, counters, counted = {}, {}, {}
+    local upvalueTables, counters, counted, ownOf = {}, {}, {}, {}
+    local reloaders = {} -- the reloader's own functions: what they hold is no part of the game
     local stack, top = {}, 0
     local tables, functions = 0, 0
     for _, t in ipairs(ignore) do seen[t] = true end
@@ -47,7 +52,16 @@ function HolderWalk.run(paths, ignore)
                 functions = functions + 1
                 local source = getinfo(v, "S").source
                 local path = source:sub(1, 1) == "@" and source:sub(2)
-                if path and paths[path] then own[v] = path end
+                if path and path:find(RELOADER, 1, true) then reloaders[v] = true end
+                if path and paths[path] then
+                    own[v] = path
+                    local list = ownOf[path]
+                    if not list then
+                        list = {}
+                        ownOf[path] = list
+                    end
+                    list[#list + 1] = v
+                end
             end
         end
     end
@@ -90,11 +104,11 @@ function HolderWalk.run(paths, ignore)
             local tv = rawtype(v)
             if tv == "table" or tv == "thread" then
                 push(v)
-                if tv == "table" then upvalueTables[v] = true end
+                if tv == "table" and not reloaders[f] then upvalueTables[v] = true end
             elseif tv == "function" then
                 push(v)
                 if own[v] then hold(v, { owner = f, index = i }) end
-            elseif tv == "number" and name ~= "" then
+            elseif tv == "number" and name ~= "" and not reloaders[f] then
                 local id = upvalueid(f, i)
                 if not counted[id] then
                     counted[id] = true
@@ -149,7 +163,7 @@ function HolderWalk.run(paths, ignore)
     end
     return {
         seen = seen, own = own, holders = holders, running = running, tables = tables, functions = functions,
-        upvalueTables = upvalueTables, counters = counters,
+        upvalueTables = upvalueTables, counters = counters, ownOf = ownOf,
     }
 end
 

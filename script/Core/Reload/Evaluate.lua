@@ -173,6 +173,20 @@ local function restoreCounters(values)
     end
 end
 
+---Takes over what a merge has written, for the next file of the batch.
+function Evaluate.refresh()
+    for t, before in next, Evaluate.watched or {} do
+        if before then
+            for k, v in next, t do
+                if not rawequal(before[k], v) then before[k] = v end
+            end
+            for k in next, before do
+                if rawget(t, k) == nil then before[k] = nil end
+            end
+        end
+    end
+end
+
 ---What was written to the watched tables since, taken back.
 ---@param watched table<table, table>
 ---@return table<table, table<any, any>>

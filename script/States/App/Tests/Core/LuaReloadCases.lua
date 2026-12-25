@@ -1,6 +1,7 @@
 -- The cases of `LuaReloadTest`: each writes a scratch script, loads it, edits it on disk and checks what the
 -- running code does then. They need the reloader and an event bus only, no scene.
 local LuaReload = require("Core.Reload.LuaReload")
+local Merge = require("Core.Reload.Merge")
 
 ---@class LuaReloadCases
 ---@field dir string Where the scratch scripts are written, ending in "script/" (it is on `package.path`)
@@ -104,14 +105,7 @@ cases[2] = { "a system's callback swapped", function(self)
     ]]
     self:write("ReloadScratch/System.lua", text)
     local system = require("ReloadScratch.System")
-    local function tunnels()
-        local list = {}
-        for id, owner in pairs(EventTunnelOwners) do
-            if rawequal(owner, system) then list[#list + 1] = id end
-        end
-        table.sort(list)
-        return list
-    end
+    local function tunnels() return Merge.tunnelsOf(system) end
     local function frame()
         for _, id in ipairs(tunnels()) do EventTunnels[id](nil) end
     end
@@ -137,6 +131,7 @@ cases[2] = { "a system's callback swapped", function(self)
     self:edit("ReloadScratch/System.lua", edited)
     equal("the added subscription", #tunnels(), 2)
     frame()
+    for _, id in ipairs(tunnels()) do EventBus:unsubscribe(id) end
     equal("the added callback runs", system.sims, 1)
     equal("the first one runs once", system.frames, 52)
 end }

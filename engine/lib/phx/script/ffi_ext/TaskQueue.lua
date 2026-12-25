@@ -55,6 +55,16 @@ function onDef_TaskQueue_t(t, mt)
         return workerId
     end
 
+    -- Such a host keeps the workers running until the process ends.
+    local stopWorker, stopAllWorkers = mt.__index.stopWorker, mt.__index.stopAllWorkers
+    mt.__index.stopWorker = function(self, workerId)
+        if Core.RunHost then return true end
+        return stopWorker(self, workerId)
+    end
+    mt.__index.stopAllWorkers = function(self)
+        if not Core.RunHost then stopAllWorkers(self) end
+    end
+
     ---@return integer? taskId nil if the task could not be sent
     mt.__index.sendTask = function(self, workerId, data)
         if workerId == nil then
