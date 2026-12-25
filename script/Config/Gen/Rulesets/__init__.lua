@@ -8,6 +8,7 @@ return {
     StandardTrinarySolarSystem = require("Config.Gen.Rulesets.StandardTrinarySolarSystem"),
     SinglePlanetWithBelt = require("Config.Gen.Rulesets.SinglePlanetWithBelt"),
     PlanetShowcase = require("Config.Gen.Rulesets.PlanetShowcase"),
+    MenuSystem = require("Config.Gen.Rulesets.MenuSystem"),
     -- Galaxy rulesets (a `galaxy` section; `Shared/Galaxy/GalaxyGenerator`). Their systems' rulesets
     -- are the ones above, by name.
     Galaxies = {

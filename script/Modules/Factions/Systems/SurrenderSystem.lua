@@ -405,7 +405,7 @@ function SurrenderSystem:giveUp(ship, victor)
     self:ceaseFire(ship)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if not isFlown(ship) then
-        AgentCommands():issue(ship, agent, "hold", nil, nil, true)
+        AgentCommands():issue(ship, agent, "hold", nil, nil, { holdFire = true })
         require("Modules.Comms.Systems.RadioSystem"):ask { kind = "yields", sender = ship, other = victor }
     end
     if surrender.what == "ship" then

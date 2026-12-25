@@ -103,9 +103,11 @@ GameState.ui = {
     hudMissions                      = Config.ui.general.hudMissions,
     hudRadio                         = Config.ui.general.hudRadio,
     tutorials                        = Config.ui.general.tutorials,
+    stationView                      = Config.ui.general.stationView,
     devTools                         = Config.ui.general.devTools,
     perfPanel                        = Config.ui.general.perfPanel,
     lowFpsSlowdown                   = Config.ui.general.lowFpsSlowdown,
+    intro                            = Config.ui.general.intro,
 
     -- Trackers
     showTrackers                     = Config.ui.general.showTrackers,

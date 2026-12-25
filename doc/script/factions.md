@@ -157,8 +157,8 @@ radio as a ship that isn't there. Its distress signal is offered to the player l
 mission goes cold, and they all attack, until the player got away or `sprungS` are over.
 
 They are the marauders' own captains with orders anyone can give (`AgentCommands`: hold there and hold fire,
-attack), and go back to their work after. Their guns take the player's ship because they attack it
-(`SelfDefenceSystem:assail`), so the player's return fire is no crime.
+attack), and go back to their work after, but for one that got another order meanwhile. Their guns take the
+player's ship because they attack it (`SelfDefenceSystem:assail`), so the player's return fire is no crime.
 
 The rules keep it fair:
 
@@ -224,20 +224,75 @@ are in the scene (`materializeGates`), and fights them live:
   in the system; otherwise it is made as a **visitor** (`SpawnedFaction.visiting`) that keeps no fleet
   of its own here. Its relations to the factions here are the history's (`Seeder.disposition`), so
   war is hostility and the weapons, `CombatAgentSystem` and the threat board need nothing more.
-- It sends **strike wings** through the gate (`WarWaveDefs`): a raid of fighters first, then strikes
-  a frigate leads, and every fourth wave a line group a battleship leads. The first comes
-  `firstWaveS` after the player arrives, then one each `waveIntervalS` (give or take `waveJitter`),
-  while fewer than `maxAttackers` of the enemy's ships are in the scene. A wing comes out a few mouth
-  radii in front of the gate and patrols round the defenders' station nearest the gate as one wing
-  (`wingKey`), fighting whatever hostile it meets; its ships are not economic agents.
+- **Every ship is one of the history's.** The war fleet a faction has in the system (its ships past what its
+  stations need, `Seeder`) is there whole: battleships, frigates, bombers and fighters by their share of its
+  worth (`WarFleetDefs`). There is no limit to its size.
+- **Each fleet has an [admiral](#admirals)**, who decides where it fights. One without a station here stands
+  `fleetRange` from its enemy's nearest when the player comes in (`deploy`); the others are at home.
+- An enemy next door **with no fleet here** strikes through the gate on its own (`sendWave`), with ships it has
+  in the system behind it: a wing takes `waveShare` of what it can spare there (its stations keep
+  `garrisonShare` of what they call for). The first comes `firstWaveS` after the player arrives, then one each
+  `waveIntervalS` (give or take `waveJitter`). With fewer than `leastWave` to spare none comes. A wing comes out
+  a few mouth radii in front of the gate, and is a fleet with an admiral from then on.
+- **A wing comes ship by ship** (`arriveEveryS` apart), so that no frame makes them all. Each ship moves in the
+  history and in the scene at once: when the player saves or jumps meanwhile, those still to come are next door.
+  The admiral decides, and the strike is told of, when the last one is here.
+- One **with a fleet here** sends more when its admiral calls (`callHelp`), from the system next door with the
+  most to spare, through its gate; a call is heard once in the same interval. Defenders can call too.
+- When the history sends more ships to a fleet here, they come through the front's gate (`reinforce`).
+- A fleet that **withdraws** goes out through the gate and is the history's again, in the system behind it
+  (`departed`): no ship of it is lost. It regroups for `regroupS`, in which none of its faction's come.
+- **Ships lost are lost.** One destroyed by an enemy at war, or by the player, leaves its faction's fleet in the
+  history (`war.shipLost`); the ships still here are what the faction holds here, for when the player leaves
+  and comes back.
 - The defenders answer as to any attack: hits make hotspots and threat, and the Secure, Guard and
   Destroy projects send their ships. They also go on a **war footing** (`SpawnedFaction.warFooting`):
   their [battle group](projects.md#battle-groups) needs no defense budget, and a one-time war chest
   pays for its ships.
-- The enemy's sub-factions that joined its war on a defender (`relation.joined` in the history) send
-  every other wave in its stead, in turn; their ships count toward `maxAttackers`.
+- The enemy's sub-factions that joined its war on a defender (`relation.joined` in the history) strike in
+  turn with it, each while it has ships to spare and no fleet here.
 - Each wave is a `WarStrike` world event; the HUD shows it as a card.
 
-Nothing of it is saved: entering a system again (a load too) finds its fronts anew.
+The fronts are not saved: entering a system again (a load too) finds them anew. A loaded game has the ships
+that were there, and their admirals.
 
-`Testbeds/WarFront` jumps a Galaxy game to the nearest front and checks the wing comes and fights.
+`Testbeds/WarFront` jumps a Galaxy game to the nearest front and checks the wing comes and fights under its
+admiral, that a ship ordered out is in the system behind the gate, and that no ship appears or is lost but as
+the history has it.
+
+### Admirals
+
+A war fleet is led by a **person** of its faction, as the player leads theirs: one of its captains, in the
+leader's pay, who flies a ship of the fleet (`AdmiralComponent` on the person, the crew role "Admiral",
+`AdmiralSystem`). They have no way of their own to move ships: they give the captains the
+[direct orders](player.md) a player gives, through the same `FleetOrders`, and call for ships as the war front
+allows.
+
+- **Who leads**: the captain with the most experience of war, then the one with the largest ship. Experience
+  ("war", `CareerComponent`) comes from the ships a captain's ship destroys, by their hulls' worth, so a fighter
+  pilot can rise to lead the fleet. An admiral whose ship is destroyed survives as every crew does
+  ([people.md](people.md)) and the next captain takes over.
+- **What they know** (`look`): enemy ships within `sightM` of a wing of theirs or a station of their faction,
+  remembered for `memoryS` where they were last seen; the enemy's stations; and for one nobody has looked at, the
+  enemy's fleet here by the news (the history's), spread over its stations.
+- **What they decide** (`AdmiralPlan`, every `thinkS`; plain data, no entities), from the strengths battles are
+  weighed by (`CombatPower`, [battles.md](battles.md)):
+
+| Plan | When | Order |
+|---|---|---|
+| withdraw | the fight they are in is worse than `quitOdds` and there is a system to go to; or no enemy is left and they have no station here | jump |
+| defend | an enemy is near a station of theirs: the most valuable such | guard |
+| attack | the enemy station, or fleet in the open, of the most worth for its odds and distance, at `acceptOdds` or better | assault |
+| hold | else: at their most valuable station, or the gate they came through | guard |
+
+- When they lack the strength for what they want, they call for help.
+- **Character**: a bold admiral (aggression over caution, high morale) takes worse odds and stays longer. The
+  longer one holds, the less they ask for, so a stand-off ends.
+- Marauders are not their business: security ships see to those.
+
+An admiral thinks as a task spread over frames, one admiral at a time, and orders go out a wing a frame. The
+command (its ships, plan and target) is saved; what they have seen is found again. The admirals are of the
+system the player is in: a crew that leaves it is not kept, and which wars a faction wages, and with how many
+ships, is still the history's.
+
+`Factions/AdmiralTest` checks the decisions without a game.

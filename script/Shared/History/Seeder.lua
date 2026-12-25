@@ -1,5 +1,6 @@
 local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
+local WarFleetDefs = require("Shared.Definitions.WarFleetDefs")
 
 -- Design: doc/script/history.md
 
@@ -15,8 +16,9 @@ local NameCulture = require("Shared.History.NameCulture")
 ---   to the factions by their holdings: each station to the faction furthest below its share, so the
 ---   largest holds the chain's core.
 --- - **Ships:** haulers, miners and big haulers by its live stations at the layout's rate a station, as
----   far as its fleet there fills its stations' needs; fighters likewise, and its ships past those needs (a war
----   fleet) as more fighters. A faction present with ships only gathers them at a place of its own.
+---   far as its fleet there fills its stations' needs; fighters likewise, and its ships past those needs as
+---   more fighters, or at war as a war fleet (`WarFleetDefs`), all of them. A faction present with ships only
+---   gathers them at a place of its own.
 --- - **Relations:** between each two of them, from the history's: at war (hostile), or at peace from
 ---   friendly to cool by their tension, never better than wary within a treaty's years.
 --- - **Credits:** days of its tax here, by how full the history left its treasury (a history's treasury
@@ -291,7 +293,8 @@ function Seeder.seed(model, layout, systemId)
     end
 
     seeded.factions = {}
-    local taken = { system = system, factions = {}, settled = settled, scale = scale, faction = present[1].faction }
+    local taken = { system = system, factions = {}, settled = settled, scale = scale, faction = present[1].faction,
+        shipsPerShip = shipsPerShip }
     local baseSeed = plans[1].seed
     for i, p in ipairs(present) do
         local f = p.faction
@@ -307,12 +310,17 @@ function Seeder.seed(model, layout, systemId)
         end
         local n = #plan.stations
         -- Its fleet here against what its stations here call for (`fleetPerStation`); ships past that
-        -- are a war fleet, fighters.
+        -- are a war fleet at war, else fighters.
         local needed = p.stations * CivRates.fleetPerStation
         local filled = needed > 0 and math.min(1, p.fleet / needed) or 0
         plan.haulers = n > 0 and math.max(1, math.floor(n * perStation[1] * filled + 0.5)) or 0
         plan.miners = n > 0 and math.max(1, math.floor(n * perStation[2] * filled + 0.5)) or 0
         local extra = math.max(0, p.fleet - needed) * shipsPerShip
+        if f.wars > 0 and extra >= 1 then
+            -- At war they are its war fleet here: all of it, whatever its size.
+            plan.warships = WarFleetDefs.compose(extra)
+            extra = 0
+        end
         local cap = math.max(MIN_FIGHTER_CAP, FIGHTERS_PER_SHIP * (plan.haulers + plan.miners))
         plan.fighters = math.min(cap, math.floor(n * perStation[3] * filled + extra + 0.5))
         for _, kind in ipairs(bigKinds) do
@@ -322,10 +330,10 @@ function Seeder.seed(model, layout, systemId)
                 plan.bigShips[kind] = count
             end
         end
-        if f.wars > 0 then plan.fighters = math.max(plan.fighters, 1) end
+        if f.wars > 0 and not plan.warships then plan.fighters = math.max(plan.fighters, 1) end
         if n == 0 then
             -- Ships alone: they gather by the first station's planet, at an angle of their own.
-            plan.fighters = math.max(1, plan.fighters)
+            if not plan.warships then plan.fighters = math.max(1, plan.fighters) end
             plan.place = { planet = stations[1] and stations[1].planet or 1, angleDeg = 90 + 53 * i, radii = 5, heightRadii = 1.5 }
         end
         -- Credits in the live economy's terms: days of its tax here, by how full its coffers are.
@@ -337,7 +345,7 @@ function Seeder.seed(model, layout, systemId)
         -- What it held in the history, for the live game to write its own counts back in the history's
         -- terms (`Modules/Strategy`).
         taken.factions[i] = { faction = f, stations = n, haulers = plan.haulers, miners = plan.miners, fighters = plan.fighters,
-            bigShips = plan.bigShips, heldStations = p.stations, heldFleet = p.fleet }
+            bigShips = plan.bigShips, warships = plan.warships, heldStations = p.stations, heldFleet = p.fleet }
     end
     local indexOf = {}
     for i, p in ipairs(present) do indexOf[p.faction.id] = i end

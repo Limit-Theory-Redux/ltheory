@@ -68,6 +68,7 @@ end)
 ---@field port string Where it says it is from
 ---@field callAt number When it calls next
 ---@field signal integer|nil Its distress signal's entity id
+---@field orderedAt number|nil When its ships got the orders they fly for it, economy seconds
 
 function LureSystem:registerVars()
     self.tickS = 1
@@ -131,6 +132,18 @@ local function shipsOf(lure)
     local list = { Registry:alive(lure.bait) }
     for _, other in ipairs(lure.wing) do list[#list + 1] = Registry:alive(other.ship) end
     return list
+end
+
+---The captain of a ship that still flies the lure's own order: hold fire and wait, or attack once it is
+---sprung. nil when someone has given it another since, or it took one itself: that one stands.
+---@param lure Lure
+---@param ship Entity
+---@return EconomyAgentComponent|nil
+local function underOrder(lure, ship)
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    if not agent or agent.commandIssuedAt ~= lure.orderedAt then return nil end
+    if agent.command == (lure.stage == "sprung" and "attack" or "hold") then return agent end
+    return nil
 end
 
 -- Starting one ---------------------------------------------------------------------------------------
@@ -249,6 +262,7 @@ function LureSystem:begin(at, ships, now)
         name = name, port = port, callAt = now }
     for i = 2, #ships do lure.wing[#lure.wing + 1] = { ship = ships[i].id } end
     self.lure, self.lastAt[self:systemHere()] = lure, now
+    lure.orderedAt = MarketplaceSystem:now()
     local turn, off = self.rng:getUniformRange(0, 2 * math.pi), units(self.wingM)
     for i, ship in ipairs(ships) do
         local place = at
@@ -257,7 +271,8 @@ function LureSystem:begin(at, ships, now)
             local angle = turn + (i - 2) * 0.01
             place = Position(at.x + math.cos(angle) * off, at.y, at.z + math.sin(angle) * off)
         end
-        AgentCommands():issue(ship, PeopleManager:commandOf(ship, Economy.EconomyAgent), "hold", nil, place, true)
+        AgentCommands():issue(ship, PeopleManager:commandOf(ship, Economy.EconomyAgent), "hold", nil, nil,
+            { at = place, holdFire = true })
     end
     Log.Info("[Lure] %s goes out as bait with %d others", tostring(ships[1]), #lure.wing)
     return lure
@@ -316,14 +331,15 @@ end
 ---@param player Entity
 ---@param now number
 function LureSystem:spring(lure, player, now)
-    enter(lure, "sprung", now)
     self:endSignal(lure)
     for _, ship in ipairs(shipsOf(lure)) do
-        local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+        local agent = underOrder(lure, ship)
         if agent and not AgentCommands():canTake(ship, "attack", player) then
             AgentCommands():issue(ship, agent, "attack", player)
         end
     end
+    enter(lure, "sprung", now)
+    lure.orderedAt = MarketplaceSystem:now()
     local bait = Registry:alive(lure.bait)
     if bait then Radio():ask { kind = "trap", sender = bait, other = player, names = { port = lure.port } } end
     require("Modules.Player.Managers.PlayerFaction"):notify("trap", "DISTRESS CALL", "A trap",
@@ -339,7 +355,7 @@ function LureSystem:endSignal(lure)
     if signal then Signals():remove({ signal }) end
 end
 
----The lure is over: its ships go back to their work.
+---The lure is over: its ships go back to their work, but for one that has another order by now.
 ---@param why string For the log
 function LureSystem:finish(why)
     local lure = self.lure
@@ -347,8 +363,8 @@ function LureSystem:finish(why)
     self.lure = nil
     self:endSignal(lure)
     for _, ship in ipairs(shipsOf(lure)) do
-        local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
-        if agent and agent.command then AgentCommands():lift(ship, agent) end
+        local agent = underOrder(lure, ship)
+        if agent then AgentCommands():lift(ship, agent) end
     end
     Log.Info("[Lure] over: %s", why)
 end
@@ -362,8 +378,7 @@ function LureSystem:press(lure, player, ships, now)
     if now - lure.since > self.sprungS then return self:finish("the attack went on for long enough") end
     local here, reach, near = EntityPosition.Get(player), units(self.giveUpM), false
     for _, ship in ipairs(ships) do
-        local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
-        if agent and agent.command == "attack" and here:distance(EntityPosition.Get(ship)) <= reach * 1.5 then
+        if underOrder(lure, ship) and here:distance(EntityPosition.Get(ship)) <= reach * 1.5 then
             near = true
             SelfDefenceSystem:assail(ship, player, now)
         end
@@ -385,8 +400,7 @@ function LureSystem:update(lure, now)
         return self:press(lure, player, ships, now)
     end
     -- An order given or taken since by someone else ends it.
-    local agent = bait and PeopleManager:commandOf(bait, Economy.EconomyAgent)
-    if not agent or not agent.commandHoldsFire then return self:finish("the bait is gone") end
+    if not bait or not underOrder(lure, bait) then return self:finish("the bait is gone") end
     local at, place = spotOf(lure), EntityPosition.Get(bait)
     local close = EntityPosition.Get(player):distance(place) <= units(self.springM)
     if lure.stage == "gather" then

@@ -6,6 +6,7 @@
 ---@alias WorldEventKind
 ---| "ShipLost"       a ship was destroyed; `record` is its loss record (`LossRecords`)
 ---| "StationLost"    a station was destroyed
+---| "PersonDied"     someone died with their ship or station; `figureId` is who they were in the history, `by` whose attack it was
 ---| "WreckMade"      a lost ship left its wreck; `record` is the wreck's log
 ---| "WreckGone"      a wreck left the world: "emptied" (salvaged), "broken", "aged" (too many) or "cleared" (the scene ended)
 ---| "Examined"       a ship reached a wreck and looked at it
@@ -17,6 +18,8 @@
 ---| "HelpCalled"     an unarmed ship came under attack and calls for help (`SelfDefenceSystem`); `by` attacks it
 ---| "RaidBegun"      a raider closed in on its prey (`RaidSystem`)
 ---| "RaidEnded"      and it is over: `outcome` is a `RaidOutcome`, `by` whoever saved the ship
+---| "BattleBegun"    a fight grew into a battle (`BattleSystem`)
+---| "BattleEnded"    nobody fights in it any more; `winner` is the `BattleSide` whose enemies are all gone
 ---| "Surrendered"    a ship gave up to `by`: its cargo, credits or itself (`what`, `SurrenderSystem`)
 ---| "Captured"       a ship that gave up was taken over by `by`, whose owner's it is now
 ---| "Traded"         a market settled a trade
@@ -36,6 +39,7 @@
 return {
     ShipLost = { ship = "entity", record = "table" },
     StationLost = { station = "entity", faction = "entity?" },
+    PersonDied = { person = "entity", name = "string", figureId = "number?", by = "entity?" },
     WreckMade = { wreck = "entity", record = "table" },
     WreckGone = { wreck = "entity", why = "string" },
     Examined = { by = "entity", entity = "entity" },
@@ -47,6 +51,8 @@ return {
     HelpCalled = { ship = "entity", by = "entity" },
     RaidBegun = { ship = "entity", by = "entity" },
     RaidEnded = { ship = "entity", raider = "entity?", outcome = "string", by = "entity?" },
+    BattleBegun = { battle = "table" },
+    BattleEnded = { battle = "table", winner = "table?" },
     Surrendered = { ship = "entity", by = "entity", what = "string" },
     Captured = { ship = "entity", by = "entity" },
     Traded = { buyer = "entity", seller = "entity", item = "item", units = "number", price = "number" },

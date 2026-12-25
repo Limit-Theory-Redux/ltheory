@@ -7,9 +7,12 @@ local People = require("Modules.People.Components")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local SimRandom = require("Shared.Helpers.SimRandom")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
----Keeps posts and their people in step as things happen: the people of a post that is gone (a ship
----destroyed) survive it, lose it (`ShipLost`, toward their employer) and are free for a new post; a
+---Keeps posts and their people in step as things happen: of the people of a post that is destroyed, a ship or a
+---station, each may die (`Config.game.people.deathChance`, the same for everyone); the others lose it
+---(`ShipLost`, toward their employer) and are free for a new post; a
 ---post whose commander is gone gets the highest rank aboard as commander; everyone on a post that is
 ---hit learns who attacked them (`Attacked`, toward the attacker's faction, else the attacker; once in
 ---`attackMemoryS` for the same attacker). Every `livingS` an employed crew member with savings past
@@ -34,6 +37,9 @@ function CrewSystem:registerVars()
     ---@type table<integer, integer> Post id -> the ship that hit it last
     self.lastAttacker = {}
     self.clock = 0
+    self.rng = SimRandom.get("CrewSystem")
+    ---@type table<integer, { by: Entity|nil }> Who dies with the ship they are on, by person id
+    self.doomed = {}
     -- Living costs: how often, above what savings, and what share of the excess.
     self.livingS, self.livingReserve, self.livingShare = 60, 1500, 0.1
     self.untilLiving = self.livingS
@@ -42,6 +48,43 @@ end
 function CrewSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
+    WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
+    WorldEvents:subscribe("StationLost", function(e) self:onStationLost(e) end)
+end
+
+---Who of a post's people dies with it.
+---@param post Entity
+---@return Entity[] dead, Entity[] alive
+function CrewSystem:casualties(post)
+    local dead, alive = {}, {}
+    for _, entry in ipairs(PeopleManager:membersOf(post)) do
+        local list = self.rng:getUniform() < Config.game.people.deathChance and dead or alive
+        list[#list + 1] = entry.person
+    end
+    return dead, alive
+end
+
+---Its dead go once it is gone (`update`): until then their jobs are ended through them.
+---@param e { ship: Entity, record: table }
+function CrewSystem:onShipLost(e)
+    for _, person in ipairs((self:casualties(e.ship))) do
+        self.doomed[person.id] = { by = e.record and e.record.killerFaction }
+    end
+end
+
+---A station's hull stays: its people leave it now.
+---@param e { station: Entity }
+function CrewSystem:onStationLost(e)
+    local attacker = Registry:alive(self.lastAttacker[e.station.id])
+    local by = attacker and FactionManager:factionOf(attacker)
+    self.lastAttacker[e.station.id] = nil
+    local dead, alive = self:casualties(e.station)
+    for _, person in ipairs(dead) do PeopleManager:die(person, self.rng, by) end
+    for _, person in ipairs(alive) do
+        local employer = PeopleManager:employerOf(person)
+        PeopleManager:experience(person, "ShipLost", employer and employer.id or nil)
+        PeopleManager:unassign(person)
+    end
 end
 
 ---@param e EventData
@@ -65,9 +108,15 @@ function CrewSystem:update()
         if not Registry:hasEntity(Entity(assignment:getPost())) then adrift[#adrift + 1] = person end
     end
     for _, person in ipairs(adrift) do
-        local employer = PeopleManager:employerOf(person)
-        PeopleManager:experience(person, "ShipLost", employer and employer.id or nil)
-        PeopleManager:unassign(person)
+        local doom = self.doomed[person.id]
+        self.doomed[person.id] = nil
+        if doom then
+            PeopleManager:die(person, self.rng, doom.by and Registry:alive(doom.by) or nil)
+        else
+            local employer = PeopleManager:employerOf(person)
+            PeopleManager:experience(person, "ShipLost", employer and employer.id or nil)
+            PeopleManager:unassign(person)
+        end
     end
 
     local leaderless = {}

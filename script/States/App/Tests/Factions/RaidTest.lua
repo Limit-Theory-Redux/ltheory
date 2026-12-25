@@ -94,6 +94,12 @@ function RaidTest:raid(y)
     self:movePlayer(off(at, 0, 30e3))
 end
 
+---A patrol of the hauler's faction, off to the side of the raider's way to it: with the hauler between the two, a
+---shot at the patrol can hit it, and it flees before the raid begins.
+function RaidTest:guard()
+    self.patrol = self:spawn("Fighter", self.entry.leader, off(self.raidAt, 0, -15e3), Enums.CombatTask.Patrol)
+end
+
 function RaidTest:cargo() return InventoryManager:count(self.hauler:get(Economy.Inventory), self.item) end
 
 function RaidTest:movePlayer(at)
@@ -190,7 +196,7 @@ function steps.alone(self)
     self:check(self:called("raided") ~= nil, "it called for help over the radio")
     self:retire()
     self:raid(1e6)
-    self.patrol = self:spawn("Fighter", self.entry.leader, off(self.raidAt, -15e3), Enums.CombatTask.Patrol)
+    self:guard()
     self.step = "patrol"
 end
 

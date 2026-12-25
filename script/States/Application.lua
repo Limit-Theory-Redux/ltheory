@@ -3,6 +3,8 @@ local ShaderHotReload = require('Render.ShaderHotReload')
 local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
 local PerfPanel = require('Shared.Tools.PerfPanel')
+-- With Lua hot reloading on: what it did (doc/script/hot-reload.md).
+local ReloadOverlay = package.loaded['Core.Reload.LuaReload'] and require('Shared.Tools.ReloadOverlay') or nil
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
@@ -420,6 +422,7 @@ function Application:drawOverlays(dt)
         self:immediateUI(function() RenderInfoOverlay:draw() end)
     end
     if PerfPanel.active then self:immediateUI(function() PerfPanel:draw() end) end
+    if ReloadOverlay and not self.captureMode and ReloadOverlay.isDue() then self:immediateUI(ReloadOverlay.draw) end
 end
 
 function Application:captureTick()

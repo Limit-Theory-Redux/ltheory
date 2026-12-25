@@ -10,7 +10,8 @@ local HullTransfer = require("Shared.Generation.Hulls.HullTransfer")
 
 local WORKER_NAME   = "HullWorker"
 local WORKER_SCRIPT = "script/Shared/Generation/Hulls/HullWorker.lua"
-local WORKER_COUNT  = 2
+-- (A loading system asks for all its hulls at once; the main and the render thread need cores of their own.)
+local WORKER_COUNT  = 3
 -- Seconds the workers may answer nothing, with a hull asked for, before they are taken for broken.
 local TIMEOUT_S     = 20
 
