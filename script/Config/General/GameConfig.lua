@@ -152,6 +152,7 @@ Config.game = {
         placeM        = 50e3, -- m: enemies this near a place fight for it
         fightM        = 30e3, -- m: enemies this near the fleet are in its fight
         wingSize      = 8,
+        crewLearns    = 0.5,  -- of the experience its captain has from a ship destroyed, the rest of the crew's
         -- Odds are a fight's balance (`CombatPower.balance`, 0.5: even).
         acceptOdds    = 0.58, -- that they attack at
         quitOdds      = 0.18, -- under which they withdraw
@@ -159,12 +160,20 @@ Config.game = {
         boldShift     = 0.1,  -- what a bold (or careful) character moves both by
         patienceS     = 1200, -- s of holding until they ask for the least
         patienceShift = 0.14, -- by which that is less
+        goalShift     = 0.05, -- what one sent to take a system allows more, one sent to hold it less
         resolve       = 0.1,  -- what they allow the place they are at over another
         farM          = 400e3, -- m at which a place is worth half
         regroupS      = 1800, -- s until a fleet that withdrew can come again
         stationShare  = 0.1,  -- of a station's hull counted in a fight: its guns fall silent long before it does
         fleetValue    = 0.6,  -- an enemy fleet's in the open, against a plain station's
         stationValue  = { Shipyard = 1.6 },
+    },
+
+    -- The history's leaders and officers in the live game (Modules/Factions/Systems/OfficerSystem.lua).
+    officers = {
+        tickS      = 2,   -- between looks at who holds which post
+        movesInS   = 180, -- s until the next holder of an office is there, or one who lost their home has another
+        guardShift = 0.3, -- what a careful governor spends more on guards, a bold one less
     },
 
     -- The radio calls of ships and stations near the player (Modules/Comms/Systems/RadioSystem.lua).
@@ -255,6 +264,9 @@ Config.game = {
         -- Crews are paid a share of what their post earns, and spend their savings at the system's
         -- settlements (`PeopleManager:reportEarnings`, `CrewSystem`). Off: the owner keeps the earnings.
         wages = false,
+        -- The chance of each person aboard to die with their ship or station; the others are free for a new
+        -- post (`CrewSystem`).
+        deathChance = 0.5,
     },
 
     -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one every ship has

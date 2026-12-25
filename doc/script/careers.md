@@ -33,6 +33,30 @@ drawn from its subjects' own streams.
   Nothing else protects them.
 - **Succession.** Without an heir the best officer follows, or an outsider when there is none.
 
+## In the live game
+
+`OfficerSystem` (`Modules/Factions/Systems`) keeps the history's leaders and officers and the people of the system
+the player is in as one: the same name, character, record and fate in both.
+
+- **At home.** Each faction with a station in the system has a governor living at one; a leader lives where their
+  faction has its seat. The target panel names them. A careful governor spends more on guards, a bold one less
+  (`guardShift`), and they learn from the projects done under them.
+- **In command.** A war fleet that comes in is led by the officer the history gave the system to, from its largest
+  ship ([admirals](factions.md#admirals)). One sent to take the system asks for less than one sent to hold it.
+  Whoever takes the fleet over in the game goes into the history as an officer, in charge of that goal: a fighter
+  pilot can rise to admiral, and be met again elsewhere.
+- **Relief.** An officer whose goals failed too often loses the fleet to the best of its captains and stays the
+  captain of their ship.
+- **Learning.** The crew of a ship that destroys another gains experience of war, its captain the most.
+- **Hiring.** A new ship is manned by the best of the faction's free people, as its leader weighs them (`pick`).
+- **Death.** Each person aboard a ship or station that is destroyed may die (`Config.game.people.deathChance`), the
+  same for everyone, a leader and the player's crews too. The history has the dead as dead: another leader
+  follows, another officer gets the goal. Someone who worked for themselves leaves what they own to an heir.
+- In the live system only the live game decides who dies in battle.
+
+Not yet: people move between posts without flying there; captains and admirals who leave the system without a place
+in the history are forgotten; nobody quits or changes sides.
+
 ## Cost
 
 A step is a pass over the factions; a leader's thought is a pass over the systems they hold and the links of those.
@@ -41,4 +65,5 @@ Only a faction whose year is up, or whose wars or goals changed, thinks.
 ## Tests
 
 `Strategy/StrategyModelTest` steps the same start by a year, a tick and a tenth of a tick (`stepping`).
-`Strategy/CareersTest` checks the rules above on a small galaxy.
+`Strategy/CareersTest` checks the rules above on a small galaxy, `Factions/OfficersTest` the officers in the live
+game.

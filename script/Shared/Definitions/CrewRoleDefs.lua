@@ -13,6 +13,9 @@
 
 ---@type table<string, CrewRoleDefinition>
 local CrewRoles = {
+    -- Who leads a faction and who runs its stations in a system: they live at a station (`OfficerSystem`).
+    Leader = { id = "Leader", name = "Leader", commands = true, share = 0, rank = 6 },
+    Governor = { id = "Governor", name = "Governor", commands = true, share = 0, rank = 5 },
     -- A captain who leads a fleet from their ship (`AdmiralSystem`).
     Admiral = { id = "Admiral", name = "Admiral", commands = true, share = 0.15, rank = 4 },
     Captain = { id = "Captain", name = "Captain", commands = true, share = 0.10, rank = 3 },

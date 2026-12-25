@@ -79,6 +79,8 @@ local CivStrategyProcess = Class("CivStrategyProcess", function(self)
     self.newsAt, self.newsPerStation = 3, 5
     -- Experience of war an officer earns for a ship destroyed in the system they have charge of.
     self.experiencePerKill = 0.2
+    ---@type integer|nil The system the live game runs (`LiveHistorySystem`)
+    self.live = nil
 end)
 
 ---@param model CivModel
@@ -247,6 +249,8 @@ end
 ---@param officer CivFigure
 ---@param years number
 function CivStrategyProcess:risk(model, faction, goal, officer, years)
+    -- In the live system the live game decides who dies.
+    if goal.system == self.live then return end
     local s = model.systems[goal.system]
     local own = model:holding(s, faction.id)
     local _, ships, enemy = enemyIn(model, s, faction.id)
@@ -489,12 +493,66 @@ function CivStrategyProcess:strike(model, faction, systemId, by, cause)
     if not ruler or ruler.died then return false end
     -- The bold stay too long.
     if model:draw(faction) < self.escape - 0.2 * CivStrategyProcess.boldness(model, faction) then return false end
+    self:leaderKilled(model, faction, systemId, by, cause)
+    return true
+end
+
+---A faction's leader is killed by an enemy, and another follows.
+---@param model CivModel
+---@param faction CivFaction
+---@param systemId integer|nil Where
+---@param by integer|nil The faction that did it
+---@param cause integer|nil
+function CivStrategyProcess:leaderKilled(model, faction, systemId, by, cause)
+    local ruler = model.figures[faction.ruler]
+    local place = systemId and model.systems[systemId]
     local event = model:record(model.Kind.Fallen, { actors = { faction.id, by }, figures = { ruler.id },
         place = systemId, magnitude = 3 + ruler.fame / 10, outcome = "leader", cause = cause })
-    model:retire(ruler, "killed at the fall of " .. (model.systems[systemId].name or "their seat"))
+    model:retire(ruler, "killed at " .. (place and place.name or "their seat"))
+    planOf(model, faction).thinkAt = model.year
     local people = model:process("people")
     if people then people:succeed(model, faction, ruler, event) end
-    return true
+end
+
+---Puts one who leads the faction's ships in a system in charge of its goal there, as one of its officers.
+---@param model CivModel
+---@param faction CivFaction
+---@param figure CivFigure
+---@param systemId integer
+function CivStrategyProcess:enlist(model, faction, figure, systemId)
+    local officers = faction.officers or {}
+    faction.officers = officers
+    local goal, busy = CivStrategyProcess.goalIn(faction, systemId), {}
+    for _, other in ipairs(planOf(model, faction).goals) do
+        if other.officer == figure.id and other ~= goal then other.officer = nil end
+        if other.officer then busy[other.officer] = true end
+    end
+    if goal then goal.officer = figure.id end
+    figure.relieved = nil
+    for _, id in ipairs(officers) do if id == figure.id then return end end
+    if #officers >= self.officers then
+        for i, id in ipairs(officers) do
+            if not busy[id] then table.remove(officers, i) break end
+        end
+    end
+    officers[#officers + 1] = figure.id
+end
+
+---Who governs the faction's stations in a system, nil where it has none. Only the systems the player comes to
+---have one by name.
+---@param model CivModel
+---@param faction CivFaction
+---@param systemId integer
+---@return CivFigure|nil
+function CivStrategyProcess:governorOf(model, faction, systemId)
+    local holding = model:holding(model.systems[systemId], faction.id)
+    if not holding or holding.stations <= 0 then return nil end
+    local figure = holding.governor and model.figures[holding.governor]
+    if not figure or not model:living(figure) or figure.faction ~= faction.id then
+        figure = model:newFigure(faction, "governor")
+        holding.governor = figure.id
+    end
+    return figure
 end
 
 ---The officer to follow a leader who leaves no heir: the best of the faction's, by the character of the one who is

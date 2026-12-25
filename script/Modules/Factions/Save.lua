@@ -108,6 +108,7 @@ SaveGame.section {
     end,
 }
 
+SaveGame.rng("factions.officers", function() return require("Modules.Factions.Systems.OfficerSystem").rng end)
 SaveGame.rng("factions.tactics", function() return require("Modules.Factions.Systems.CombatTacticsSystem").rng end)
 
 return true

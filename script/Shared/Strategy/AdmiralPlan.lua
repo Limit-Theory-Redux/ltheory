@@ -9,7 +9,7 @@ local CombatPower = require("Shared.Combat.CombatPower")
 ---Whenever they lack the strength for what they want they also call for help, if there is any.
 ---
 ---What odds they take is a matter of character (`boldness`), and of patience: the longer they hold, the
----less they ask for.
+---less they ask for. One sent to take the system asks for less, one sent to hold it for more (`goal`).
 ---
 ---Design: doc/script/factions.md ("Admirals")
 ---@class AdmiralPlan
@@ -32,6 +32,7 @@ local AdmiralPlan = {}
 ---@field heldS number How long they have held, in seconds
 ---@field plan string|nil What they are at
 ---@field targetId integer|nil
+---@field goal string|nil "take" or "hold": what their leader wants of the system
 
 ---@class AdmiralDecision
 ---@field plan string "attack", "defend", "hold" or "withdraw"
@@ -62,7 +63,9 @@ local function oddsAt(place) return CombatPower.balance(place.own, place.enemy) 
 ---@param cfg table `Config.game.admirals`
 ---@return AdmiralDecision
 function AdmiralPlan.decide(s, cfg)
-    local accept = cfg.acceptOdds - s.boldness * cfg.boldShift - math.min(1, s.heldS / cfg.patienceS) * cfg.patienceShift
+    local accept = cfg.acceptOdds - s.boldness * cfg.boldShift
+        - math.min(1, s.heldS / cfg.patienceS) * cfg.patienceShift
+    if s.goal then accept = accept + (s.goal == "take" and -cfg.goalShift or cfg.goalShift) end
     local quit = cfg.quitOdds - s.boldness * cfg.boldShift
     -- With stations here to lose they stay longer.
     if #s.posts > 0 then quit = quit * cfg.homeStand end

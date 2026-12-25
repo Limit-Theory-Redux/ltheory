@@ -52,6 +52,9 @@ function AdmiralTest:onInit()
     local even = place(4, 100, 100)
     self:check(decide({ targets = { even } }).plan == "hold", "a careful mind asks for more than even odds")
     self:check(decide({ targets = { even }, boldness = 1 }).plan == "attack", "a bold one takes them")
+    local close = place(4, 100, 88)
+    self:check(decide({ targets = { close }, goal = "take" }).plan == "attack"
+        and decide({ targets = { close }, goal = "hold" }).plan == "hold", "one sent to take a system asks for less")
     self:check(decide({ targets = { even }, heldS = 1e4 }).plan == "attack", "and so does one who has waited long")
     self:check(decide({ targets = { even }, plan = "attack", targetId = 4 }).plan == "attack",
         "an attack under way goes on at even odds")
