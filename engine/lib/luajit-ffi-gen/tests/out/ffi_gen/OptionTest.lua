@@ -67,7 +67,7 @@ function Loader.defineType()
                 setManagedMut   = libphx.OptionTest_SetManagedMut,
                 getManaged      = function(self)
                     local _instance = libphx.OptionTest_GetManaged(self)
-                    return Core.ManagedObject(_instance, libphx.ManagedData_Free)
+                    return (Core.ManagedObject(_instance, libphx.ManagedData_Free))
                 end,
                 getManagedRef   = libphx.OptionTest_GetManagedRef,
                 getManagedMut   = libphx.OptionTest_GetManagedMut,

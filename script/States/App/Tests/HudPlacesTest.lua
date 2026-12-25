@@ -6,7 +6,8 @@ and gates the player knows. Bare entities, without a game.
   itself is `sensed`, a planet it hears isn't.
 - The marks: only what is in view and not sensed; of two on top of each other the planet before its moon, of two
   stations the nearer; one that fills the view has none.
-- The words: the place looked at, and the three nearest others whose name is known.
+- The words: the place looked at, and the three nearest others whose name is known; none at one the free cursor
+  names itself.
 
 Logs "HudPlacesTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
 ]]
@@ -97,6 +98,8 @@ function HudPlacesTest:marks()
     local words = PlacesInView.wordsOf(marks)
     self:check(words[1].place.name == "Brosi I" and words[1].looked == 1, "the one looked at has the first words")
     self:check(#words == 3, "and the nearest others have words too: " .. #words)
+    words = PlacesInView.wordsOf(marks, { [self.planet.id] = true })
+    self:check(#words == 2 and words[1].place.name ~= "Brosi I", "the one the free cursor names has none")
 
     self.moon:get(PhysicsComponents.Transform):setPos(Position(100, 0, 1000))
     marks = PlacesInView.marksOf(VIEW, HudPlaces:refresh(Position(0, 0, 0), nil, 0))

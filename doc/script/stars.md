@@ -174,7 +174,8 @@ none of it, and stays bright wherever the star stands in the frame, while the re
 A brown dwarf, dim and with no spikes, barely flares; a white dwarf or a neutron star is a sharp point
 of spikes once near. A planet or a moon in front of the star hides the share of its disc it covers (two
 flat circles' overlap), so its flare fades as the limb crosses it; a star smaller than a few pixels is
-taken as that large, so the fade still takes a few pixels.
+taken as that large, so the fade still takes a few pixels. Low over a world with clouds, those before the star and the
+ground hide it too (`PlanetClouds.screen`).
 
 ## Heat
 

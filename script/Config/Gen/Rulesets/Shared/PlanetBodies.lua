@@ -184,7 +184,8 @@ return {
             beds = fixed(1), pebbles = fixed(0.8),
             rainy = fixed(1), dusty = fixed(1), misty = fixed(0),
             clouds = range(0, 0.1), cloudColor = fixed({ 0.85, 0.78, 0.68 }),
-            air = range(0.15, 0.5), sky = fixed({ 0.6, 0.55, 0.5 }), haze = range(0.5, 0.9),
+            -- Its dust, as yellow-brown as Mars's, which takes in most of the blue it meets.
+            air = range(0.15, 0.5), sky = fixed({ 0.6, 0.46, 0.32 }), haze = range(0.5, 0.9),
             airMass = fixed(44), -- carbon dioxide
             relief = range(0.8, 1.3), craters = range(0, 0.3), bands = NO, storms = NO,
             lowlands = fixed(0.4),
