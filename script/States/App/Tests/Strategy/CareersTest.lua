@@ -74,25 +74,34 @@ end
 ---What happens in the live game reaches the leaders: losses there make them think again before their year is up.
 function CareersTest:news()
     local model = History.runOnGalaxy(nil, 3, YEARS, { systems = SYSTEMS, annals = false })
-    local strategy, a, b = model:process("strategy"), nil, nil
-    -- The leaders thought at different times: a short step in, two whose year is not up. They are at peace and have
-    -- no goal, since a war or a goal that ends makes a leader think again as well.
+    local strategy, told = model:process("strategy"), {}
+    -- The leaders thought at different times: a short step in, those whose year is not up. They are at peace and
+    -- have no goal, since a war that begins and a goal that ends make a leader think again as well.
     model:run(0.01, 0.01)
     for _, faction in ipairs(model.factions) do
         local plan = faction.alive and faction.wars == 0 and faction.plan
         if plan and #plan.goals == 0 and plan.thinkAt > model.year + 0.1 then
-            if not a then a = faction elseif not b then b = faction end
+            told[#told + 1] = { faction = faction, thinkAt = plan.thinkAt }
+            strategy:news(model, faction.id, 0, nil, 1)
         end
     end
-    if not a or not b then return self:check(false, "two leaders at peace whose year is not up") end
-    local before, other = a.plan.thinkAt, b.plan.thinkAt
-    strategy:news(model, a.id, 0, nil, 1)
     model:run(0.01, 0.01)
-    self:check(a.plan.thinkAt == before, "one ship lost does not make a leader think again")
+    local quiet, again = {}, 0
+    for _, t in ipairs(told) do
+        if t.faction.alive and t.faction.wars == 0 then
+            quiet[#quiet + 1] = t.faction
+            if t.faction.plan.thinkAt ~= t.thinkAt then again = again + 1 end
+        end
+    end
+    self:check(#quiet >= 2 and again == 0,
+        string.format("one ship lost does not make a leader think again (%d of %d did)", again, #quiet))
+    local a, b = quiet[1], quiet[2]
+    if not b then return end
+    local before, other = a.plan.thinkAt, b.plan.news
     strategy:news(model, a.id, 0, nil, 0, 1)
+    self:check(b.plan.news == other, "nobody hears of it whom it does not concern")
     model:run(0.01, 0.01)
     self:check(a.plan.thinkAt > before and a.plan.news == 0, "a station lost does")
-    self:check(b.plan.thinkAt == other, "and nobody it does not concern")
 end
 
 function CareersTest:onInit()
