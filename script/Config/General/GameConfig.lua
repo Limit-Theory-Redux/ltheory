@@ -143,6 +143,30 @@ Config.game = {
         seenShare   = 0.5,   -- of the strength the player's sensor has to make out for a picture of its own
     },
 
+    -- The admirals of war fleets (Modules/Factions/Systems/AdmiralSystem.lua, Shared/Strategy/AdmiralPlan.lua).
+    admirals = {
+        tickS         = 2,    -- between looks at who commands and which ships lack their order
+        thinkS        = 10,   -- between an admiral's decisions
+        sightM        = 60e3, -- m: what a wing or a station of theirs sees of the enemy
+        memoryS       = 180,  -- s an enemy ship out of sight is reckoned with where it was seen
+        placeM        = 50e3, -- m: enemies this near a place fight for it
+        fightM        = 30e3, -- m: enemies this near the fleet are in its fight
+        wingSize      = 8,
+        -- Odds are a fight's balance (`CombatPower.balance`, 0.5: even).
+        acceptOdds    = 0.58, -- that they attack at
+        quitOdds      = 0.18, -- under which they withdraw
+        homeStand     = 0.4,  -- of the above for one with stations here
+        boldShift     = 0.1,  -- what a bold (or careful) character moves both by
+        patienceS     = 1200, -- s of holding until they ask for the least
+        patienceShift = 0.14, -- by which that is less
+        resolve       = 0.1,  -- what they allow the place they are at over another
+        farM          = 400e3, -- m at which a place is worth half
+        regroupS      = 1800, -- s until a fleet that withdrew can come again
+        stationShare  = 0.1,  -- of a station's hull counted in a fight: its guns fall silent long before it does
+        fleetValue    = 0.6,  -- an enemy fleet's in the open, against a plain station's
+        stationValue  = { Shipyard = 1.6 },
+    },
+
     -- The radio calls of ships and stations near the player (Modules/Comms/Systems/RadioSystem.lua).
     radio = {
         perMinute        = 12, -- calls a minute at most, `burst` of them one after the other

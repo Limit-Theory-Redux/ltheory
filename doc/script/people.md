@@ -19,7 +19,7 @@ A person is an entity (`NpcEntity`) of its own, apart from any ship:
   shift how a captain fights (`CombatTacticsSystem`).
 - `CareerComponent`: who employs them (an entity with an account, such as a faction's leader; none
   for a self-employed owner), the posts they held (`history`), their experience by activity
-  ("trade", "mining", "patrol", "raid") and what they were paid.
+  ("trade", "mining", "patrol", "raid", "war") and what they were paid.
 - `MemoryComponent`: the events they lived through that count, and an opinion (-1 to 1) of each
   person, faction or other entity an event was about.
 - A wallet (`PlayerBankAccount`), and a `FactionMembershipComponent` when they belong to a faction.
@@ -42,6 +42,10 @@ commander leaving or dying, later a mutiny), those components move to the new co
 crew learn of it. Code that wants a ship's AI asks `PeopleManager:commandOf(ship, componentType)`.
 Navigation orders, dockings and a ship's fight controller (`CombatAgentComponent`) stay on the ship:
 they are how it is flown, not who decides.
+
+A captain can lead a **fleet** as well as their ship: an admiral ([factions.md](factions.md#admirals)) holds the
+fleet's command (`AdmiralComponent`) on their own person and gives its other captains orders. Who that is follows
+from their career: experience of "war" counts the ships theirs destroyed.
 
 ## Employment and independents
 

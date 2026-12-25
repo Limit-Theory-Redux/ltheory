@@ -158,13 +158,23 @@ function BattleSystem.weaponRate(entity)
     return rate
 end
 
+---How much an entity can still take (`CombatPower.staying`); nil for one without a hull, or destroyed.
+---@param entity Entity
+---@return number|nil
+function BattleSystem.stayingOf(entity)
+    local health, defense = entity:get(CoreComponents.Health), entity:get(ConstructComponents.Defense)
+    if not health or health:isDestroyed() then return nil end
+    return CombatPower.staying(health:getCurrentHealth(), defense and defense:getCurrentShield(),
+        defense and defense:getShieldRegen())
+end
+
 ---What is known of an armed ship in a fight, its state as of now; nil for one that can't fight.
 ---@param entity Entity|nil
 ---@return table|nil
 function BattleSystem:look(entity)
     if not entity or not entity:get(ConstructComponents.WeaponControl) then return nil end
-    local health, at = entity:get(CoreComponents.Health), positionOf(entity)
-    if not health or health:isDestroyed() or not at then return nil end
+    local staying, at = BattleSystem.stayingOf(entity), positionOf(entity)
+    if not staying or not at then return nil end
     local known = self.known[entity.id]
     if not known then
         local targetable = entity:get(ConstructComponents.Targetable)
@@ -175,9 +185,7 @@ function BattleSystem:look(entity)
     if known.lookedAt == self.stamp then return known end
     known.lookedAt = self.stamp
     known.team, known.faction = teamOf(entity)
-    local defense = entity:get(ConstructComponents.Defense)
-    known.staying = CombatPower.staying(health:getCurrentHealth(), defense and defense:getCurrentShield(),
-        defense and defense:getShieldRegen())
+    known.staying = staying
     known.x, known.y, known.z = at.x, at.y, at.z
     return known
 end

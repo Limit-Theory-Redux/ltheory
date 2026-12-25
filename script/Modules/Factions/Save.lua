@@ -37,6 +37,14 @@ SaveSchema.component(Factions.CombatAgent, {
     },
 })
 
+-- The fleet and the plan are kept; what the admiral knows of the enemy they find out again.
+SaveSchema.component(Factions.Admiral, {
+    version = 1,
+    fields = {
+        leaderId = "entityId", ships = { idMap = "number" }, plan = "string", targetId = "entityId", since = "number",
+    },
+})
+
 -- The doctrine is kept; the manoeuvre in progress is chosen again.
 SaveSchema.component(Factions.CombatTactics, {
     version = 1,

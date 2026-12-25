@@ -65,7 +65,7 @@ local function sensorPicture()
     }
     local picture = SensorPicture.build(sensor, { x = 0, y = 0, z = 1 }, { x = 1, y = 0, z = 0 },
         { x = 0, y = 1, z = 0 })
-    picture.target.brief = { captain = "Mira Voss", work = "Steel to Aurora Colony" }
+    picture.target.brief = { captain = "Mira Voss", rank = "Capt.", work = "Steel to Aurora Colony" }
     return picture
 end
 

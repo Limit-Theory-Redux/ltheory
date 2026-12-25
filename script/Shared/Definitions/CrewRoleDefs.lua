@@ -13,6 +13,8 @@
 
 ---@type table<string, CrewRoleDefinition>
 local CrewRoles = {
+    -- A captain who leads a fleet from their ship (`AdmiralSystem`).
+    Admiral = { id = "Admiral", name = "Admiral", commands = true, share = 0.15, rank = 4 },
     Captain = { id = "Captain", name = "Captain", commands = true, share = 0.10, rank = 3 },
     Mate = { id = "Mate", name = "Mate", commands = false, share = 0.06, rank = 2 },
     Hand = { id = "Hand", name = "Hand", commands = false, share = 0.03, rank = 1 },
