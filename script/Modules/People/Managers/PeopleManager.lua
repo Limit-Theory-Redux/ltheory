@@ -195,6 +195,14 @@ function PeopleManager:unassign(person)
     end
 end
 
+---Takes a post's whole crew off it, the lowest rank first so none is promoted on the way out. They stay
+---employed, on no post: the next one their employer mans hires them first.
+---@param post Entity
+function PeopleManager:disembark(post)
+    local members = PeopleManager:membersOf(post)
+    for i = #members, 1, -1 do PeopleManager:unassign(members[i].person) end
+end
+
 ---Gives command of the post to `person` (nil: nobody), moving the decision-making components from
 ---the commander before (or `from`, one just taken off the post) to them. Everyone aboard learns of it.
 ---@param post Entity

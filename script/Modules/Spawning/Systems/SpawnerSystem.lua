@@ -760,6 +760,30 @@ function SpawnerSystem:constructHull(kind, config, seed, name, team)
     return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil
 end
 
+---Keeps the crew of a ship on the spawner's books (saved with it, destroyed with the scene).
+---@param ship Entity
+function SpawnerSystem:remember(ship)
+    for _, member in ipairs(PeopleManager:membersOf(ship)) do
+        if not self.known[member.person.id] then
+            self.known[member.person.id] = true
+            self.people[#self.people + 1] = member.person
+        end
+    end
+end
+
+---Mans a ship with its kind's crew, employed by `owner`: people on the owner's books but on no ship
+---first, new ones else.
+---@param ship Entity
+---@param kind ShipKindDefinition
+---@param owner Entity
+function SpawnerSystem:man(ship, kind, owner)
+    PeopleManager:man(ship, {
+        roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
+        hire = function() return PeopleManager:unassigned(owner)[1] end,
+    })
+    self:remember(ship)
+end
+
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
 ---after the next physics step: its commander then chooses its jobs by what it carries. With an
 ---`owner` (a faction's leader) the crew are the owner's employees, people it has on its books but on
@@ -783,19 +807,11 @@ function SpawnerSystem:spawnAgent(spec)
     ship:get(NameComponent):setName(name)
     local owner = spec.owner
     if owner then
-        PeopleManager:man(ship, {
-            roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
-            hire = function() return PeopleManager:unassigned(owner)[1] end,
-        })
+        self:man(ship, kind, owner)
     else
         -- An independent: the captain owns the ship and pays the others.
         owner = PeopleManager:manIndependent(ship, { roles = kind.crew, rng = self.rng, credits = spec.credits or kind.credits })
-    end
-    for _, member in ipairs(PeopleManager:membersOf(ship)) do
-        if not self.known[member.person.id] then
-            self.known[member.person.id] = true
-            self.people[#self.people + 1] = member.person
-        end
+        self:remember(ship)
     end
     ship:add(Economy.Ownership(owner.id))
     FactionManager:enlist(ship)

@@ -201,14 +201,6 @@ local function moveCargo(ship)
     end
 end
 
----Takes a ship's crew off it, the lowest rank first so none is promoted on the way out. They stay
----employed, on no ship: the next ship their employer mans hires them first.
----@param ship Entity
-local function disembark(ship)
-    local members = PeopleManager:membersOf(ship)
-    for i = #members, 1, -1 do PeopleManager:unassign(members[i].person) end
-end
-
 ---Sells one of the player's ships to the shipyard it is docked at (`saleOf`), paid from the yard's
 ---account and booked under "ships". What the ship was doing ends; a contract it worked is given up.
 ---Nil and why (`blocker`, or "none" where it can't be sold at all) when it isn't sold.
@@ -236,7 +228,7 @@ function PlayerShipSales:sell(station, ship)
     moveCargo(ship)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     local gaveUp = agent and require("Modules.Economy.Managers.AgentCommands"):stopWork(ship, agent) or nil
-    disembark(ship)
+    PeopleManager:disembark(ship)
     ShipRemoval.takeOut(spawner(), entry)
     -- The hull is the yard's to sell again; one with no room for it breaks it up.
     local stock = station:get(Economy.Inventory)

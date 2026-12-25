@@ -171,7 +171,7 @@ function AgentCommands:lift(ship, agent, quiet)
     agent.command, agent.commandTargetId, agent.commandAt, agent.commandIssuedAt, agent.commandApplied =
         nil, nil, nil, nil, nil
     agent.commandSystem = nil
-    agent.catchingUp, agent.catchUpAt = nil, nil
+    agent.catchingUp, agent.catchUpAt, agent.moored = nil, nil, nil
     if ship and Registry:hasEntity(ship) then
         if kind == "follow" then self:leaveWing(ship) end
         if ship:get(combatComponent()) then combatSystem():release(ship) end
@@ -372,6 +372,8 @@ end
 ---@return boolean
 function AgentCommands:keepsPort(ship, agent)
     if agent.command ~= "dock" then return false end
+    -- The ship the player left to fly another stays where they left it.
+    if agent.moored then return true end
     if not require("Modules.Player.Managers.PlayerShipSales").isPicked(ship) then return false end
     local Docking = require("Modules.Docking.Components").Docking
     local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
@@ -456,7 +458,9 @@ function AgentCommands:liftAll()
     local PeopleManager = require("Modules.People.Managers.PeopleManager")
     local ordered = {}
     for commander, agent in Registry:view(Economy.EconomyAgent) do
-        if agent.command then ordered[#ordered + 1] = { commander = commander, agent = agent } end
+        if agent.command and not agent.moored then
+            ordered[#ordered + 1] = { commander = commander, agent = agent }
+        end
     end
     for _, entry in ipairs(ordered) do
         self:lift(PeopleManager:postOf(entry.commander), entry.agent)

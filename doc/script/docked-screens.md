@@ -141,7 +141,8 @@ operation's log.
   short lines, hull and hold as bars, its fleet groups, and what it earned with a sparkline of its
   last jobs; and the fleet groups at the foot as the HUD's group strip shows them, a cell a digit with
   a dot a ship and what they do; a click on a cell lists only that group. The panel: the ship's crew
-  as figures, what it is doing (Resume while on a direct order), its standing orders as five glyph
+  as figures, what it is doing (Resume while on a direct order), **Fly this ship** while it is docked
+  where the player is (`PlayerShipSwap`, doc/script/player.md), its standing orders as five glyph
   buttons (any work, trade, mine, security, escort), its fleet groups as ten digits, what its last
   eight jobs earned as bars, and its hull, hold and project. Its name is a text field: what the player
   types renames the ship (`PlayerFleet:rename`). An order the ship lacks the equipment

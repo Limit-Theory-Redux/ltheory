@@ -142,7 +142,9 @@ SaveMigrations.register("archetype.spawner.station", 1, function(recipe) return 
 SaveArchetypes.define("spawner.ship", {
     version = 1,
     save = function(entity, ctx)
+        -- The ship the player flies is none of the spawner's: the player keeps its entry.
         local entry = entryOf(spawner().agents, entity, ctx)
+            or require("Modules.Player.Managers.PlayerShipSwap"):flownEntry(entity)
         local body = SavedBody.capture(entity)
         local dormant = entity:get(require("Modules.Presence.Components").Dormant)
         if body and dormant and dormant.position then

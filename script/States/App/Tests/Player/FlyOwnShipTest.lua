@@ -1,0 +1,412 @@
+-- Flying another of the player's ships (doc/script/player.md, "Flying another of your ships"): starts
+-- the game into the default scenario with its economy, buys a hauler and a fighter, and docks the player
+-- and the hauler at the shipyard. The player takes the hauler: checks that the game, the camera, the
+-- hold, the ship's summary, the weapons, the taken contract, the escorts and the fleet follow, that the
+-- ship left stays docked in the fleet with its cargo and a captain, and that nobody and no order is left
+-- on the hauler. Then they fly it, save and load, dock again, switch back and save and load once more:
+-- the cargo stays in its ship and no ship is there twice or gone. Logs each failed check and ends with a
+-- failure exit code.
+--
+--   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/FlyOwnShipTest
+--
+--   LTHEORY_OWNSHIPS_SHOTS   a folder: screenshots of Fleets before the switch and Loadout after it
+
+local Scenarios          = require('Config.Scenarios')
+local Economy            = require('Modules.Economy.Components')
+local Registry           = require('Core.ECS.Registry')
+local PhysicsComponents  = require('Modules.Physics.Components')
+local PlayerComponents   = require('Modules.Player.Components')
+local Constructs         = require('Modules.Constructs.Components')
+local InventoryManager   = require('Modules.Economy.Managers.InventoryManager')
+local MarketplaceSystem  = require('Modules.Economy.Systems.MarketplaceSystem')
+local AutoPilotSystem    = require('Modules.Constructs.Systems.AutoPilotSystem')
+local DockingSystem      = require('Modules.Docking.Systems.DockingSystem')
+local FactionManager     = require('Modules.Factions.Managers.FactionManager')
+local PeopleManager      = require('Modules.People.Managers.PeopleManager')
+local SpawnerSystem      = require('Modules.Spawning.Systems.SpawnerSystem')
+local PlayerManager      = require('Modules.Player.Managers.PlayerManager')
+local PlayerContracts    = require('Modules.Player.Managers.PlayerContracts')
+local PlayerFleet        = require('Modules.Player.Managers.PlayerFleet')
+local PlayerShipInfo     = require('Modules.Player.Managers.PlayerShipInfo')
+local PlayerShipSwap     = require('Modules.Player.Managers.PlayerShipSwap')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local ProjectManager     = require('Modules.Projects.Managers.ProjectManager')
+local DockedScreen       = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local Fleets             = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
+local Items              = require('Shared.Registries.Items')
+local GameSave           = require('States.GameSave')
+local Game               = require('States.App.LTheoryRedux')
+
+---@class FlyOwnShipTest: LimitTheoryRedux
+local FlyOwnShipTest = Subclass("FlyOwnShipTest", Game)
+
+local SHOTS = os.getenv('LTHEORY_OWNSHIPS_SHOTS')
+local SLOT = "test-fly-own-ship"
+-- Frames any one step may wait for something (a crew, a docking, a save) before it counts as failed.
+local STEP_LIMIT = 7200
+-- Frames a screen is up before its screenshot.
+local SHOT_FRAMES = 20
+-- Units of ore put in each hold: what tells the two holds apart.
+local OWN_ORE, HAULER_ORE = 5, 40
+-- How far from the port the taken ship flies before the save.
+local AWAY_M = 3000
+
+Config.paths.files = Directory.GetPrefPath(Config.org, 'FlyOwnShipTest')
+
+local scenario = {}
+for key, value in pairs(Scenarios.default) do scenario[key] = value end
+scenario.economyDensity = 1
+FlyOwnShipTest.autostartScenario = scenario
+FlyOwnShipTest.autostartSeed = 1
+
+function FlyOwnShipTest:onInit()
+    Game.onInit(self)
+    if SHOTS then self.captureMode = true end
+end
+
+function FlyOwnShipTest:captureTick()
+    if not self.shot then return end
+    local path = self.shot
+    self.shot = nil
+    self:captureSave(path)
+    Log.Info("FlyOwnShipTest: saved %s", path)
+end
+
+function FlyOwnShipTest:check(ok, what, ...)
+    if ok then
+        self.passed = (self.passed or 0) + 1
+        Log.Info("FlyOwnShipTest: ok - " .. what, ...)
+    else
+        self.failed = (self.failed or 0) + 1
+        Log.Warn("FlyOwnShipTest: FAILED: " .. what, ...)
+    end
+    return ok
+end
+
+function FlyOwnShipTest:finish()
+    os.remove(GameSave.path(SLOT))
+    EventBus:setTimeScale(1)
+    Log.Info("FlyOwnShipTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+    self.done = true
+    self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+local function ore()
+    return Items.RawMaterials.IronOre.id
+end
+
+local function oreIn(ship)
+    return InventoryManager:count(ship:get(Economy.Inventory), ore())
+end
+
+local function agentOf(ship)
+    return PeopleManager:commandOf(ship, Economy.EconomyAgent)
+end
+
+local function yardStation()
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        if station.kind == "Shipyard" then return station.entity end
+    end
+    return nil
+end
+
+---The player's fleet ship of a kind.
+---@param kind string
+---@return Entity|nil
+local function fleetShip(kind)
+    for _, row in ipairs(PlayerFleet:ships()) do
+        if row.kind == kind then return row.ship end
+    end
+    return nil
+end
+
+---Puts the player's ship beside the yard, in reach to dock.
+function FlyOwnShipTest:beside(yard)
+    local body = yard:get(PhysicsComponents.RigidBody):getRigidBody()
+    local p, r = body:getPos(), body:getBoundingRadius()
+    local own = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    own:setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+    own:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+end
+
+---The game, the camera, the hold and the summary are about `ship`, of `capacity` with `units` of ore;
+---nobody is aboard it, it is in no fleet, and the three ships are each there once.
+---@param when string
+function FlyOwnShipTest:checkFlown(when, ship, capacity, units)
+    self:check(PlayerManager:getShip() == ship and self.playerShip == ship, "%s: the player's ship is it", when)
+    self:check(self.player.ship == ship, "%s: the controls and camera are on it", when)
+    self:check(self.playerShipHandle ~= nil and self.playerShipHandle.root == ship, "%s: the game holds its hull",
+        when)
+    local summary = PlayerShipInfo:summary()
+    self:check(summary.cargoCapacity == capacity, "%s: the hold shown is %d (%s)", when, capacity,
+        tostring(summary.cargoCapacity))
+    self:check(oreIn(ship) == units, "%s: it holds %d ore (%d)", when, units, oreIn(ship))
+    self:check(#PeopleManager:membersOf(ship) == 0 and not agentOf(ship), "%s: no captain, no crew and no order on it",
+        when)
+    local listed = false
+    for _, entry in ipairs(SpawnerSystem:getAgents()) do listed = listed or entry.entity == ship end
+    self:check(not listed and not PlayerFleet:owns(ship), "%s: it is no fleet ship", when)
+    self:check(ship:get(Constructs.AutoPilot) and ship:get(Constructs.ShipFlightControl)
+        and ship:get(Constructs.ControlInput) and ship:get(Constructs.TravelDrive),
+        "%s: it can be flown", when)
+    self:check(ship:get(Constructs.Targetable):getTeam() == FactionManager.PLAYER_TEAM,
+        "%s: it is on the player's team", when)
+    local owned = 0
+    local player = PlayerManager:getPlayer()
+    for entity, ownership in Registry:view(Economy.Ownership) do
+        if ownership:getOwner() == player.id and entity:get(Constructs.ShipData) then owned = owned + 1 end
+    end
+    self:check(#PlayerFleet:ownShips() == 2 and owned == 3, "%s: two ships in the fleet, three owned (%d, %d)", when,
+        #PlayerFleet:ownShips(), owned)
+end
+
+---`ship` is a fleet ship the player left: a captain on a dock order at `yard`, its hold and its cargo.
+---@param when string
+function FlyOwnShipTest:checkLeft(when, ship, yard, capacity, units)
+    if not self:check(ship ~= nil and PlayerFleet:owns(ship), "%s: the ship left is in the fleet", when) then return end
+    local agent = agentOf(ship)
+    self:check(agent.command == "dock" and agent.moored and agent.commandTargetId == yard.id,
+        "%s: ordered to stay docked there (%s, %s)", when, tostring(agent.command), tostring(agent.moored))
+    self:check(not agent.job and not agent.projectId and agent.orders == "any", "%s: no other work (%s)", when,
+        tostring(agent.orders))
+    self:check(ship:get(Economy.Inventory):getCapacity() == capacity and oreIn(ship) == units,
+        "%s: its hold of %d with %d ore (%s, %d)", when, capacity, units,
+        tostring(ship:get(Economy.Inventory):getCapacity()), oreIn(ship))
+    self:check(not ship:get(Constructs.AutoPilot) and not ship:get(Constructs.ShipFlightControl),
+        "%s: the player's controls are off it", when)
+    self:check(ship:get(Constructs.Targetable):getTeam() == FactionManager.PLAYER_FLEET_TEAM,
+        "%s: it is on the fleet's team", when)
+end
+
+---What is about the ship the player flies: the taken contract, the escort project and the escort.
+---@param when string
+function FlyOwnShipTest:checkFollows(when, ship, left)
+    self:check(ship:get(PlayerComponents.Contract) ~= nil and left:get(PlayerComponents.Contract) == nil,
+        "%s: the taken contract is on the ship flown", when)
+    local warded = nil
+    for _, project in ipairs(PlayerContracts:own()) do
+        local data = ProjectManager:dataOf(project)
+        if data.kind == "Escort" and data:isOpen() then warded = data.target.ward end
+    end
+    self:check(warded == ship.id, "%s: the escort project guards it (%s)", when, tostring(warded))
+    local escort = fleetShip("Fighter")
+    for _, row in ipairs(PlayerFleet:ships()) do
+        if row.kind == "Fighter" and row.orders == "escort" then escort = row.ship end
+    end
+    self:check(agentOf(escort).escortWardId == ship.id, "%s: the escorting fighter escorts it", when)
+end
+
+---The batteries that fire for the player's ships.
+function FlyOwnShipTest:batteries()
+    local n = 0
+    for _, battery in ipairs(self.weaponCombat.batteries) do
+        if battery.team == FactionManager.PLAYER_TEAM or battery.team == FactionManager.PLAYER_FLEET_TEAM then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- The steps, one a call; a step returns true when done (nil: call it again next frame).
+local steps = {}
+
+-- Buys a hauler and a fighter, with hulls stocked for them.
+steps[#steps + 1] = function(self)
+    local yard = yardStation()
+    if not yard then return end
+    PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1000000)
+    local bought = {}
+    for _, kind in ipairs({ "Hauler", "Fighter" }) do
+        InventoryManager:add(yard:get(Economy.Inventory), Items.Constructs["ShipHull,Solo"].id, 1)
+        bought[#bought + 1] = PlayerFleet:buy(yard, kind)
+    end
+    self.hauler, self.escort = bought[1], bought[2]
+    if not self:check(#bought == 2, "a hauler and a fighter are bought") then return self:finish() end
+    self:beside(yard)
+    return true
+end
+
+-- Cargo in both, the fighter escorting, a contract and an escort project on the ship flown; both dock.
+steps[#steps + 1] = function(self)
+    if not (PlayerFleet:owns(self.hauler) and PlayerFleet:owns(self.escort)) then return end
+    local yard = yardStation()
+    if PlayerDockingSystem.inReach ~= yard then
+        self:beside(yard)
+        return
+    end
+    self.own = self.playerShip
+    self:check(InventoryManager:add(self.own:get(Economy.Inventory), ore(), OWN_ORE)
+        and InventoryManager:add(self.hauler:get(Economy.Inventory), ore(), HAULER_ORE), "ore goes into both holds")
+    self:check(PlayerFleet:setOrders(self.escort, "escort"), "the fighter escorts the player")
+    local now = MarketplaceSystem:now()
+    self.own:add(PlayerComponents.Contract({
+        kind = "patrol", projectId = 0, ownerId = yard.id, key = "patrol:" .. yard.id, stationId = yard.id,
+        payout = 1, duration = 1e9, expiresAt = now + 1e9,
+    }))
+    self:check(PlayerContracts:escortMe(100000, 1000, "own") ~= nil, "an escort is asked for the ship flown")
+    self:check(PlayerDockingSystem:dock(), "the player docks")
+    PlayerFleet:command({ self.hauler }, "dock", yard)
+    EventBus:setTimeScale(4)
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    if not (PlayerDockingSystem:isDocked() and DockingSystem:isDocked(self.hauler)) then return end
+    EventBus:setTimeScale(1)
+    self:check(PlayerShipSwap:blocker(self.hauler) == nil, "the docked hauler can be flown")
+    self:check(PlayerShipSwap:blocker(self.escort) == "away", "a ship not docked here can't")
+    self:check(PlayerShipSwap:blocker(self.own) == "none", "nor the ship flown")
+    self.armed = self:batteries()
+    DockedScreen.show("Fleets")
+    Fleets.state().selected = self.hauler.id
+    self.wait = SHOT_FRAMES
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
+    if SHOTS then self.shot = SHOTS .. "/own-ships-fleets.png" end
+    self.wait = 3
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
+    local yard = yardStation()
+    if not self:check(PlayerShipSwap:fly(self.hauler), "the player takes the hauler") then return self:finish() end
+    self:checkFlown("switched", self.hauler, 600, HAULER_ORE)
+    self:checkLeft("switched", self.own, yard, 120, OWN_ORE)
+    self:checkFollows("switched", self.hauler, self.own)
+    self:check(DockingSystem:isDocked(self.own) and DockingSystem:isDocked(self.hauler), "both stay docked")
+    self:check(self:batteries() == self.armed, "each armed ship has one battery (%d, %d)", self:batteries(),
+        self.armed)
+    local row = nil
+    for _, r in ipairs(PlayerFleet:ships()) do
+        if r.ship == self.own then row = r end
+    end
+    self:check(row ~= nil and row.kind == "Fighter" and row.name ~= "SpaceshipEntity",
+        "the ship left is listed as a fighter with a name (%s)", row and row.name or "?")
+    DockedScreen.show("Loadout")
+    self.wait = SHOT_FRAMES
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
+    if SHOTS then self.shot = SHOTS .. "/own-ships-loadout.png" end
+    self:check(PlayerDockingSystem:undock(), "the hauler leaves its port")
+    return true
+end
+
+-- Out of the port the player has the controls: the autopilot flies it off.
+steps[#steps + 1] = function(self)
+    if DockingSystem:phaseOf(self.hauler) then return end
+    local p = self.hauler:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    self.from = Position(p.x, p.y, p.z)
+    local away = ScaleConfig:toGameUnits(AWAY_M * 2, "starSystem")
+    AutoPilotSystem:engage(self.hauler, Position(p.x, p.y + away, p.z))
+    EventBus:setTimeScale(4)
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    local p = self.hauler:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    if p:distance(self.from) < ScaleConfig:toGameUnits(AWAY_M, "starSystem") then return end
+    EventBus:setTimeScale(1)
+    AutoPilotSystem:disengage(self.hauler)
+    self:check(true, "the hauler flies")
+    self:check(DockingSystem:isDocked(self.own) and agentOf(self.own).command == "dock",
+        "the ship left stays docked meanwhile")
+    self:check(self:saveGame(SLOT, { name = "FlyOwnShipTest" }), "the game starts saving")
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    if self.saveJob then return end
+    self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    if self.loadJob or not self.playerShip or #PlayerFleet:ownShips() < 2 then return end
+    self:check(self.lastLoad ~= nil and not self.loadError, "the save loaded (%s)", tostring(self.loadError))
+    local yard = yardStation()
+    local flown = PlayerManager:getShip()
+    local own = nil
+    for _, ship in ipairs(PlayerFleet:ownShips()) do
+        if ship:get(Economy.Inventory):getCapacity() == 120 and oreIn(ship) == OWN_ORE then own = ship end
+    end
+    if not self:check(flown ~= nil and own ~= nil, "loaded: both ships are back") then return self:finish() end
+    self.hauler, self.own = flown, own
+    self:checkFlown("loaded", flown, 600, HAULER_ORE)
+    self:checkLeft("loaded", own, yard, 120, OWN_ORE)
+    self:checkFollows("loaded", flown, own)
+    self:check(self:batteries() == self.armed, "loaded: each armed ship has one battery (%d, %d)", self:batteries(),
+        self.armed)
+    EventBus:setTimeScale(4)
+    return true
+end
+
+-- Ships load undocked: the ship left goes back to its port, and the player docks again.
+steps[#steps + 1] = function(self)
+    local yard = yardStation()
+    if not PlayerDockingSystem:isDocked() then
+        if not DockingSystem:phaseOf(self.playerShip) then
+            if PlayerDockingSystem.inReach == yard then PlayerDockingSystem:dock() else self:beside(yard) end
+        end
+        return
+    end
+    if not DockingSystem:isDocked(self.own) then return end
+    EventBus:setTimeScale(1)
+    if not self:check(PlayerShipSwap:fly(self.own), "the player takes their first ship back") then
+        return self:finish()
+    end
+    self:checkFlown("switched back", self.own, 120, OWN_ORE)
+    self:checkLeft("switched back", self.hauler, yard, 600, HAULER_ORE)
+    self:checkFollows("switched back", self.own, self.hauler)
+    self:check(self:batteries() == self.armed, "switched back: each armed ship has one battery (%d, %d)",
+        self:batteries(), self.armed)
+    self:check(self:saveGame(SLOT, { name = "FlyOwnShipTest" }), "the game starts saving again")
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    if self.saveJob then return end
+    self.lastLoad = nil
+    self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    if self.loadJob or not self.playerShip or #PlayerFleet:ownShips() < 2 then return end
+    self:check(self.lastLoad ~= nil and not self.loadError, "the second save loaded (%s)", tostring(self.loadError))
+    local flown, hauler = PlayerManager:getShip(), fleetShip("Hauler")
+    if not self:check(flown ~= nil and hauler ~= nil, "loaded again: both ships are back") then return self:finish() end
+    self:checkFlown("loaded again", flown, 120, OWN_ORE)
+    self:checkLeft("loaded again", hauler, yardStation(), 600, HAULER_ORE)
+    self:checkFollows("loaded again", flown, hauler)
+    self:finish()
+    return true
+end
+
+function FlyOwnShipTest:onInput(data)
+    Game.onInput(self, data)
+    if self.done or not self.playerShip or self.historyTimelapse then return end
+    self.frames = (self.frames or 0) + 1
+    self.stepFrames = (self.stepFrames or 0) + 1
+    if self.frames < 60 then return end
+    self.step = self.step or 1
+    local step = steps[self.step]
+    if not step then return end
+    if step(self) then
+        self.step, self.stepFrames = self.step + 1, 0
+    elseif self.stepFrames > STEP_LIMIT then
+        self:check(false, "step %d in time", self.step)
+        self:finish()
+    end
+end
+
+return FlyOwnShipTest

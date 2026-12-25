@@ -246,7 +246,7 @@ function FarAssets:rateOf(ship, now)
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     if not agent then return 0, 1 end
     local keep = keepOf(ship)
-    if agent.orders == "escort" then return 0, keep end
+    if agent.orders == "escort" or agent.moored then return 0, keep end
     local own = ownRate(agent, keep, now)
     if own then return own, keep end
     local sum, n = 0, 0
