@@ -18,6 +18,18 @@ Config.render.postFx = {
         glow     = 0.0,
         glowTint = { 0.1, 0.3, 1.0, 0.4 }
     },
+    -- The streaks an anamorphic lens draws out of small, very bright lights (RenderCoreSystem:streak):
+    -- `threshold` the exposed luminance one starts at, `most` the most a pixel gives, `stretch` how far they
+    -- reach (0..1), `limit` the brightest one gets (exposed), `coating` the lens coating's colour and its share.
+    streak = {
+        enable    = true,
+        strength  = 0.20,
+        threshold = 1.8,
+        most      = 8.0,
+        stretch   = 0.92,
+        limit     = 0.45,
+        coating   = { 0.25, 0.5, 1.0, 0.55 }
+    },
     radialblur = {
         enable    = false,
         strength  = 1.0,
@@ -89,6 +101,10 @@ Config.render.postFx = {
         -- 0.28 under the surfaces' light (1.5 x albedo, `kExposure` in material/planet), so a sunlit day
         -- keeps the exposure the art is tuned at. Moves with that light scale.
         key            = -1.25,
+        -- White ground (snow, ice, salt) is exposed up to this many EV over the mid-grey the meter takes it for..
+        whiteLift      = 0.8,
+        whiteHeadroom  = 0.5,   -- ..with the highlights this many EV over the key at most: its slopes in full sun
+                                -- keep their ripples and drifts
         lowCut         = 0.05,  -- the darkest share of the histogram the mean leaves out
         highCut        = 0.03,  -- the brightest share it leaves out
         highlightShare = 0.08,  -- the brightest share of the view (backdrop and all) that caps the exposure..
@@ -110,6 +126,10 @@ Config.render.postFx = {
         centreWeight   = 2.0,   -- a cell's extra weight at the middle of the view over one at its edge
         evMin          = -4.5,  -- the darkest exposure (a star's disc filling the view)
         evMax          = 5.0,   -- the brightest (a night side up close: dark, but there)
+        spaceEvMax     = 1.0,   -- the brightest in space: a dark rock up close is brightened this much and no more,
+                                -- so space looks alike near it and far from it..
+        groundLo       = 0.2,   -- ..up to a planet's disc of this radius in view (heights of the view), going to evMax
+        groundHi       = 0.6,   -- at this one: it fills the view
         tauBright      = 0.6,   -- seconds to adapt most of the way to a brighter view (1 - 1/e)..
         tauDark        = 4.0,   -- ..and to a darker one: the eye is slower to adapt to the dark
         -- The night look (the Purkinje shift): the rods' grey, tinted blue, over the dim parts of the scene

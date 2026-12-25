@@ -1,48 +1,35 @@
 #include fragment
-#include fog
-#include math
-#include noise
 #include draw_block
+#include beam
 
-// A particle beam, on an axis billboard (vertex/billboard/axis_draw, mesh from 0 to 1 along):
-// uv.x across it, uv.y from the muzzle (0) to the target (1). A hot hairline core, two strands
-// wound round it in a helix, and bright motes that stream from muzzle to target; additive.
-//   drawUser[0]: rgb colour, w brightness
-//   drawUser[1]: xy size (half width, length), z seed, w seconds (wrapped)
-
-#define color (drawUser[0].xyz)
-#define alpha (drawUser[0].w)
-#define size (drawUser[1].xy)
-#define seed (drawUser[1].z)
-#define time (drawUser[1].w)
-
-vec3 hot(vec3 c, float whiteness) {
-  vec3 h = mix(c, vec3(1.0), whiteness);
-  return h * (h / max(avg(h), 1e-3));
-}
+// A particle beam (vertex/billboard/beam): a hot hairline core, two strands wound round it in a
+// helix, and bright motes that stream from muzzle to target; additive.
+//   drawUser: see vertex/billboard/beam
 
 void main() {
-  float x = uv.x;
-  float travel = saturate(uv.y);
-  // Distance along the beam in half widths, so the pattern keeps its pitch at any length.
-  float along = travel * size.y / max(size.x, 1e-6);
-  float ends = smoothstep(0.0, 0.01, travel) * (1.0 - smoothstep(0.985, 1.0, travel));
+  BeamPoint b = beamPoint();
+  float core = glowLine(b.s, 16.0, b.pixels);
+  float sheath = exp(-pow2(b.s * 3.0));
+  vec3 c = glowHot(color, 0.85) * core * 2.4 + color * sheath * 0.35;
 
-  float core = exp(-pow2(x * 16.0));
-  float sheath = exp(-pow2(x * 3.0));
-  float phase = along * 0.9 - time * 24.0 + seed;
-  float s1 = 0.45 * sin(phase);
-  float s2 = 0.45 * sin(phase + PI);
-  // A strand is brighter on the near side of its turn (cos > 0).
-  float strand1 = exp(-pow2((x - s1) * 12.0)) * (0.55 + 0.45 * cos(phase));
-  float strand2 = exp(-pow2((x - s2) * 12.0)) * (0.55 + 0.45 * cos(phase + PI));
-  // Motes: cells along the beam that run toward the target.
-  float cell = along * 0.35 - time * 60.0;
-  float mote = step(0.7, noise(floor(cell) + seed * 3.0)) * exp(-pow2((fract(cell) - 0.5) * 6.0))
-             * exp(-pow2((x - 0.6 * (noise(floor(cell) * 1.7) - 0.5)) * 8.0));
-
-  vec3 c = hot(color, 0.85) * core * 2.4 + color * sheath * 0.35
-         + hot(color, 0.4) * (strand1 + strand2) * 1.1 + hot(color, 0.7) * mote * 1.6;
-  outColor = vec4(applyFogLight(c * alpha * ends, pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
+  if (b.detail > 0.0) {
+    // The strands draw in at the muzzle and wind out from it; each is brighter on the near side of
+    // its turn, and passes behind the core on the far one.
+    float reach = 0.45 * (1.0 - exp(-b.along * 0.15));
+    float phase = b.along * 0.9 - time * 24.0 + seed;
+    vec2 turn = vec2(sin(phase), cos(phase));
+    float near = exp(-pow2((b.x - reach * turn.x) * 12.0)) * (0.55 + 0.45 * turn.y)
+               + exp(-pow2((b.x + reach * turn.x) * 12.0)) * (0.55 - 0.45 * turn.y);
+    // Motes: cells along the beam that run toward the target, each with a short tail.
+    float cell = b.along * 0.35 - time * 60.0;
+    float lit = latticeValue(ivec3(int(floor(cell)), int(seed), 0), 31u);
+    float at = latticeValue(ivec3(int(floor(cell)), int(seed), 1), 31u) - 0.5;
+    float into = fract(cell);
+    float tail = into < 0.75 ? exp((into - 0.75) * 5.0) : exp(-pow2((into - 0.75) * 14.0));
+    float mote = smoothstep(0.62, 0.75, lit) * tail * exp(-pow2((b.x - 0.6 * at) * 9.0));
+    c += (glowHot(color, 0.4) * near * 1.1 + glowHot(color, 0.7) * mote * 2.0) * b.detail;
+  }
+  // Too thin to show them, the strands and motes are a glow round the core.
+  c += color * exp(-pow2(b.s * 2.2)) * 0.5 * (1.0 - b.detail);
+  outColor = vec4(c * (alpha * b.light * vFog), 0.0);
 }

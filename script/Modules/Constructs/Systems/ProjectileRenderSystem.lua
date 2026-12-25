@@ -6,14 +6,17 @@ local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
+local InstanceList = require("Render.InstanceList")
 
 ---Projectiles in flight, the smoke trails missiles leave and the weapons' muzzle flashes. One render
----entity draws them all: every shot (`ProjectileSystem:allShots`) a head (a camera-facing quad,
----res/shader/fragment/effect/projectile_head.glsl) and a streak behind it along its flight
----(effect/projectile_tail.glsl), both in its visual's style (`Enums.Weapon.ProjectileStyle`);
----guided shots also leave a smoke trail, kept here so it lingers after the shot is gone. Flashes
----(`addMuzzleFlash`) are a burst at the muzzle and a cone down the line of fire, following the
----mount for their short life.
+---entity draws them all: every shot (`ProjectileSystem:allShots`) a glowing head with a streak behind it
+---along its flight, in its visual's style (`Enums.Weapon.ProjectileStyle`); guided shots also leave a
+---trail of dust from their motor, kept here so it lingers after the shot is gone. Flashes
+---(`addMuzzleFlash`) are what each kind of weapon lets out as it fires, following the mount for their
+---short life.
+---Two instanced draws, however many there are: the shots and flashes in the additive pass
+---(res/shader/vertex/billboard/shot.glsl, fragment/effect/shot.glsl), the smoke's pieces in the alpha
+---pass (vertex/billboard/smoke_trail.glsl, fragment/effect/smoke_trail.glsl).
 ---Sizes come from the visual (`headSize`, `tailWidth`), the streak's length from the shot's speed;
 ---anything smaller on screen than a few pixels is drawn at that size, so a shot stays visible far
 ---off, and nothing beyond `MAX_DISTANCE` is drawn.
@@ -21,13 +24,26 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 ---@overload fun(self: ProjectileRenderSystem): ProjectileRenderSystem class internal
 ---@overload fun(): ProjectileRenderSystem class external
 local ProjectileRenderSystem = Class("ProjectileRenderSystem", function(self)
-    self.trails = {}   -- Shot -> trail (see `recordTrail`)
+    self.trails = {}   -- the smoke trails, oldest first (see `recordTrail`)
+    self.trailOf = {}  -- Shot -> its trail
     self.flashes = {}  -- live muzzle flashes
     self:registerEvents()
 end)
 
 local Style = Enums.Weapon.ProjectileStyle
-local STYLE_SMOKE, STYLE_MUZZLE = 8, 9
+-- A muzzle flash's style in effect/shot.glsl: its weapon's shots', past this.
+local STYLE_MUZZLE = 10
+-- The shots a beam's muzzle looks like.
+local BEAM_MUZZLE = {
+    [Enums.Weapon.BeamStyle.Laser] = Style.Bolt,
+    [Enums.Weapon.BeamStyle.Particle] = Style.Plasma,
+    [Enums.Weapon.BeamStyle.Arc] = Style.Ion,
+}
+-- A flash's half width in its length: gas opens wide in empty space, a rail gun's and a laser's little.
+local FLASH_OPENING = {
+    [Style.Bolt] = 0.25, [Style.Plasma] = 0.6, [Style.Slug] = 0.35, [Style.Tracer] = 0.75,
+    [Style.Ion] = 0.5, [Style.Wave] = 0.7, [Style.Missile] = 0.75, [Style.Torpedo] = 0.75,
+}
 
 -- A visual's `headSize` and `tailWidth` (authored for the legacy pulse sprites) to game units.
 local SIZE_SCALE = 0.05
@@ -36,32 +52,36 @@ local STREAK_SECONDS = {
     [Style.Bolt] = 0.012, [Style.Plasma] = 0.018, [Style.Slug] = 0.035, [Style.Tracer] = 0.014,
     [Style.Ion] = 0.014, [Style.Wave] = 0.016, [Style.Missile] = 0, [Style.Torpedo] = 0,
 }
--- A motor's flame behind a missile, in head sizes.
-local FLAME_LENGTH = 7
+-- The fire behind a missile's motor, in head sizes: its length, and its half width where it ends.
+local FLAME_LENGTH, FLAME_WIDTH = 7, 1.7
 -- Least sizes on screen, as a share of the distance (about 3 px and 1 px at 1080p).
 local MIN_HEAD_ANGLE, MIN_TAIL_ANGLE = 0.0035, 0.0010
+-- A shot's glow is as wide as its visual says from this far off (game units, 600 m) on. Nearer the eye it is
+-- narrower by the square root of the distance, down to this share: passing by it is a slim streak still, not a
+-- wall of light over the ship it leaves.
+local FULL_SIZE_FROM, LEAST_SHARE = 0.06, 0.15
 -- Beyond this (game units, 100 km) nothing is drawn.
 local MAX_DISTANCE = 10
 -- Smoke trails: a point every this many game units of flight, kept this many seconds, at most this
--- many points a trail; their half width grows from the missile's head size by `SMOKE_SPREAD`.
-local TRAIL_SPACING, TRAIL_LIFE, TRAIL_POINTS = 0.004, 2.2, 48
-local SMOKE_WIDTH, SMOKE_SPREAD = 0.45, 2.5
--- The smoke's noise cell, in game units (the billows keep their size along the whole trail).
+-- many points a trail; their half width grows from the missile's head size by `SMOKE_SPREAD`. A fast
+-- missile's points lie further apart (`TRAIL_STEP_S` at least), so its trail lasts as long at any frame rate.
+local TRAIL_SPACING, TRAIL_LIFE, TRAIL_POINTS = 0.004, 2.2, 64
+local TRAIL_STEP_S = TRAIL_LIFE / (TRAIL_POINTS - 2)
+local SMOKE_WIDTH, SMOKE_SPREAD = 0.45, 5
+-- The smoke's noise cell, in game units (as vertex/billboard/smoke_trail.glsl has it).
 local SMOKE_CELL = 0.0025
 
 -- LTHEORY_PROJECTILE_DEBUG=1 logs, once a second, the projectiles drawn and the nearest one.
 local DEBUG = os.getenv('LTHEORY_PROJECTILE_DEBUG') ~= nil
 
-local quadMesh, axisMesh, headShader, tailShader, HeadBlock, TailBlock
+local quadMesh, shotShader, smokeShader
+local shotList, smokeList = InstanceList(), InstanceList()
 
 local function ensureResources()
     if quadMesh then return end
     quadMesh = Primitive.Billboard(-1, -1, 1, 1)
-    axisMesh = quadMesh
-    headShader = Cache.Shader("billboard/quad_draw", "effect/projectile_head")
-    tailShader = Cache.Shader("billboard/axis_draw", "effect/projectile_tail")
-    HeadBlock = headShader:blockType("DrawBlock")
-    TailBlock = tailShader:blockType("DrawBlock")
+    shotShader = Cache.Shader("billboard/shot", "effect/shot")
+    smokeShader = Cache.Shader("billboard/smoke_trail", "effect/smoke_trail")
 end
 
 ---The style of a shot's visual: its own, else its kind's.
@@ -71,26 +91,25 @@ local function styleOf(visual)
     return visual.style or Style.Bolt
 end
 
----Write an axis billboard's transform: centred half its length behind (dx, dy, dz) along the unit
----direction (bx, by, bz).
-local function axisTransform(m, dx, dy, dz, bx, by, bz, half)
-    local ax, ay, az = 0, 1, 0
-    if math.abs(by) > 0.9 then ax, ay, az = 1, 0, 0 end
-    local rx, ry, rz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
-    local rl = math.sqrt(rx * rx + ry * ry + rz * rz)
-    rx, ry, rz = rx / rl, ry / rl, rz / rl
-    local ux, uy, uz = by * rz - bz * ry, bz * rx - bx * rz, bx * ry - by * rx
-    m[0], m[1], m[2], m[3] = rx, ry, rz, 0
-    m[4], m[5], m[6], m[7] = ux, uy, uz, 0
-    m[8], m[9], m[10], m[11] = bx, by, bz, 0
-    m[12], m[13], m[14], m[15] = dx + bx * half, dy + by * half, dz + bz * half, 1
+---Adds a shot or a flash to the additive draw: its head at (x, y, z) against the eye, its streak
+---`length` long and `width` half wide down the unit direction (bx, by, bz).
+---@param since number|nil how far through its life a flash is
+local function addGlow(style, x, y, z, bx, by, bz, length, head, width, seed, brightness, r, g, b, since)
+    local m, color = shotList:add()
+    m[0], m[1], m[2], m[3] = x, y, z, style
+    m[4], m[5], m[6], m[7] = bx, by, bz, length
+    m[8], m[9], m[10], m[11] = head, width, seed, brightness
+    m[12] = since or 0
+    color[0], color[1], color[2] = r, g, b
 end
 
-local function quadTransform(m, dx, dy, dz)
-    m[0], m[1], m[2], m[3] = 1, 0, 0, 0
-    m[4], m[5], m[6], m[7] = 0, 1, 0, 0
-    m[8], m[9], m[10], m[11] = 0, 0, 1, 0
-    m[12], m[13], m[14], m[15] = dx, dy, dz, 1
+---Adds the length of a trail's piece from point `i` to what has dropped off it: the noise along the trail
+---counts from there, so its pattern stays put as its oldest points go.
+local function dropPiece(trail, i)
+    local a, b = trail.points[i], trail.points[i + 1]
+    if not b then return end
+    local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+    trail.dropped = (trail.dropped or 0) + math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
 ---Keep a guided shot's smoke trail: a point each `TRAIL_SPACING` of its flight.
@@ -99,27 +118,34 @@ end
 ---@param now number
 ---@param visual table
 function ProjectileRenderSystem:recordTrail(component, pos, now, visual)
-    local trail = self.trails[component]
+    local trail = self.trailOf[component]
     if not trail then
-        trail = { points = {}, visual = visual, seed = (#self.flashes + now * 7.31) % 97 }
-        self.trails[component] = trail
+        trail = { points = {}, visual = visual, seed = (#self.flashes + now * 7.31) % 97, component = component,
+            tip = { x = 0, y = 0, z = 0, t = 0 } }
+        self.trailOf[component] = trail
+        self.trails[#self.trails + 1] = trail
     end
     trail.seen = now
     local points = trail.points
     local last = points[#points]
     if last then
         local dx, dy, dz = pos.x - last.x, pos.y - last.y, pos.z - last.z
-        if dx * dx + dy * dy + dz * dz < TRAIL_SPACING * TRAIL_SPACING then
-            trail.head = { x = pos.x, y = pos.y, z = pos.z, t = now }
+        if now - last.t < TRAIL_STEP_S or dx * dx + dy * dy + dz * dz < TRAIL_SPACING * TRAIL_SPACING then
+            local tip = trail.tip
+            tip.x, tip.y, tip.z, tip.t = pos.x, pos.y, pos.z, now
+            trail.head = tip
             return
         end
     end
     points[#points + 1] = { x = pos.x, y = pos.y, z = pos.z, t = now }
-    if #points > TRAIL_POINTS then table.remove(points, 1) end
+    if #points > TRAIL_POINTS then
+        dropPiece(trail, 1)
+        table.remove(points, 1)
+    end
     trail.head = nil
 end
 
----A muzzle flash at a mount: a burst and a cone down `direction` for `duration` seconds.
+---A muzzle flash at a mount: what its weapon lets out down `direction` for `duration` seconds.
 ---@param mount Entity|nil The mount (the flash follows it while it lives); nil keeps it at `position`
 ---@param position Position Where the flash is when fired
 ---@param direction Vec3f The line of fire
@@ -132,6 +158,8 @@ function ProjectileRenderSystem:addMuzzleFlash(mount, position, direction, visua
     local color = flash.color or visual.bodyColor or visual.lightColor
     if not color then return end
     local origin = self:mountPos(mount)
+    local style = styleOf(visual)
+    if visual.kind == Enums.Weapon.Visual.Beam then style = BEAM_MUZZLE[visual.style or 0] or Style.Bolt end
     self.flashes[#self.flashes + 1] = {
         mount = origin and mount,
         ox = origin and position.x - origin.x or 0,
@@ -142,6 +170,7 @@ function ProjectileRenderSystem:addMuzzleFlash(mount, position, direction, visua
         r = color.r or color.x, g = color.g or color.y, b = color.b or color.z,
         size = size or flash.size or math.max(0.0012, (visual.headSize or 0.03) * SIZE_SCALE * 1.4),
         length = flash.length or 4,
+        style = style,
         duration = flash.duration or 0.09,
         born = Engine:getTime(),
         seed = (#self.flashes * 13.7 + Engine:getTime() * 3.1) % 97,
@@ -158,110 +187,102 @@ function ProjectileRenderSystem:mountPos(mount)
     return body and body:getPos()
 end
 
----Draw everything in the additive pass, and the smoke in the alpha pass.
+---Draw the shots and flashes in the additive pass, and the smoke in the alpha pass.
 function ProjectileRenderSystem:render(blendMode)
     local additive = blendMode == BlendMode.Additive
     if not additive and blendMode ~= BlendMode.Alpha then return end
     ensureResources()
     local eye = CameraManager:getEye()
     local now = Engine:getTime()
-    local wrapped = now % 1000
     local pass = Renderer:currentPass()
-
     if additive then
-        -- Heads first (one pipeline), then streaks and flames (the other).
-        pass:setPipeline(Pipelines.get(headShader, Pipelines.Additive))
-        local streaks = self.streakScratch or {}
-        self.streakScratch = streaks
-        local n = 0
-        local shots = ProjectileSystem:allShots()
-        for i = 1, #shots do
-            local record = shots[i]
-            local component = record.component
-            local pos = record.pos
-            local visual = component.visual
-            local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
-            local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
-            local style = styleOf(visual)
-            if component.guidance then self:recordTrail(component, pos, now, visual) end
-            if distance < MAX_DISTANCE then
-                local fade = component.fade or 1
-                local color = visual.bodyColor
-                local head = (visual.headSize or 0.03) * SIZE_SCALE
-                local d = pass:alloc(HeadBlock)
-                quadTransform(d.mWorld, dx, dy, dz)
-                local user = d.drawUser
-                user[0], user[1], user[2], user[3] = color.r, color.g, color.b, fade
-                user[4] = math.max(head, distance * MIN_HEAD_ANGLE)
-                user[5], user[6], user[7] = style, wrapped, (component.seed or 0)
-                pass:drawMesh(quadMesh)
-                if fade >= 1 then
-                    n = n + 1
-                    local s = streaks[n] or {}
-                    streaks[n] = s
-                    s.dx, s.dy, s.dz, s.distance, s.component, s.style, s.head = dx, dy, dz, distance,
-                        component, style, head
-                end
-            end
-        end
-
-        if DEBUG then
-            self.debugFrames = (self.debugFrames or 0) + 1
-            if self.debugFrames % 60 == 0 then
-                local total, near, guided, trails = 0, 1e9, 0, 0
-                for _ in pairs(self.trails) do trails = trails + 1 end
-                for _, record in ipairs(shots) do
-                    total = total + 1
-                    if record.component.guidance then guided = guided + 1 end
-                    local p = record.pos
-                    local d = math.sqrt((p.x - eye.x) ^ 2 + (p.y - eye.y) ^ 2 + (p.z - eye.z) ^ 2)
-                    near = math.min(near, d)
-                end
-                Log.Info("ProjectileRenderSystem: %d projectiles (%d guided, %d smoke trails), %d drawn with streaks, nearest %.0f m",
-                    total, guided, trails, n, near * 1e4)
-            end
-        end
-        pass:setPipeline(Pipelines.get(tailShader, Pipelines.Additive))
-        for i = 1, n do
-            local s = streaks[i]
-            local component = s.component
-            local visual = component.visual
-            local v = component.velocity
-            local speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-            if speed > 1e-9 then
-                local bx, by, bz = -v.x / speed, -v.y / speed, -v.z / speed
-                local length
-                if s.style == Style.Missile or s.style == Style.Torpedo then
-                    length = s.head * FLAME_LENGTH
-                else
-                    length = speed * (STREAK_SECONDS[s.style] or 0.04)
-                    -- Never longer than the shot has flown.
-                    local flown = ProjectileSystem:flown(component) or length
-                    length = math.min(length, flown)
-                end
-                if length > 0 then
-                    local width = math.max((visual.tailWidth or visual.headSize or 0.02) * SIZE_SCALE,
-                        s.distance * MIN_TAIL_ANGLE)
-                    local d = pass:alloc(TailBlock)
-                    axisTransform(d.mWorld, s.dx, s.dy, s.dz, bx, by, bz, length * 0.5)
-                    local user = d.drawUser
-                    local color = visual.bodyColor
-                    user[0], user[1], user[2], user[3] = color.r, color.g, color.b, 1
-                    user[4], user[5], user[6], user[7] = width, length * 0.5, wrapped, component.seed or 0
-                    user[8], user[9], user[10] = s.style, 0, 0
-                    pass:drawMesh(axisMesh)
-                end
-            end
-            s.component = nil
-        end
-        self:renderFlashes(pass, eye, now, wrapped)
+        shotList:reset()
+        self:addShots(eye, now)
+        self:addFlashes(eye, now)
+        if shotList.count == 0 then return end
+        pass:setPipeline(Pipelines.get(shotShader, Pipelines.Additive))
+        shotList:draw(pass, quadMesh)
     else
-        self:renderTrails(pass, eye, now, wrapped)
+        smokeList:reset()
+        self:addTrails(eye, now)
+        if smokeList.count == 0 then return end
+        pass:setPipeline(Pipelines.get(smokeShader, Pipelines.PreMultAlpha))
+        smokeList:draw(pass, quadMesh)
     end
 end
 
----The muzzle flashes still burning, in the additive pass (the tail pipeline is set).
-function ProjectileRenderSystem:renderFlashes(pass, eye, now, wrapped)
+---How long a shot's streak is: what it flew in the last moments, or a motor's flame.
+local function streakLength(component, style, head, speed)
+    if style == Style.Missile or style == Style.Torpedo then return head * FLAME_LENGTH end
+    local length = speed * (STREAK_SECONDS[style] or 0.04)
+    -- Never longer than the shot has flown.
+    return math.min(length, ProjectileSystem:flown(component) or length)
+end
+
+---The share of its width a shot shows, by how near the eye comes to its streak: the head at (x, y, z)
+---against the eye, `length` long down the unit direction (bx, by, bz).
+local function shareSeen(x, y, z, bx, by, bz, length)
+    local t = math.min(math.max(-(x * bx + y * by + z * bz), 0), length)
+    x, y, z = x + bx * t, y + by * t, z + bz * t
+    local near = math.sqrt(x * x + y * y + z * z)
+    return math.min(math.max(math.sqrt(near / FULL_SIZE_FROM), LEAST_SHARE), 1)
+end
+
+---The shots in flight; a guided one's place is kept for its smoke.
+function ProjectileRenderSystem:addShots(eye, now)
+    local shots = ProjectileSystem:allShots()
+    local ex, ey, ez = eye.x, eye.y, eye.z
+    for i = 1, #shots do
+        local record = shots[i]
+        local component = record.component
+        local pos = record.pos
+        local visual = component.visual
+        if component.guidance then self:recordTrail(component, pos, now, visual) end
+        local dx, dy, dz = pos.x - ex, pos.y - ey, pos.z - ez
+        local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if distance < MAX_DISTANCE then
+            local style = styleOf(visual)
+            local fade = component.fade or 1
+            local color = visual.bodyColor
+            local head = (visual.headSize or 0.03) * SIZE_SCALE
+            local v = component.velocity
+            local vx, vy, vz = v.x, v.y, v.z
+            local speed = math.sqrt(vx * vx + vy * vy + vz * vz)
+            -- One that dissipates has no streak left.
+            local length = 0
+            if speed > 1e-9 then
+                vx, vy, vz = -vx / speed, -vy / speed, -vz / speed
+                if fade >= 1 then length = streakLength(component, style, head, speed) end
+            else
+                vx, vy, vz = 0, 0, 1
+            end
+            local share = shareSeen(dx, dy, dz, vx, vy, vz, length)
+            head = head * share
+            local width = math.max((visual.tailWidth or visual.headSize or 0.02) * SIZE_SCALE * share,
+                distance * MIN_TAIL_ANGLE)
+            if style == Style.Missile or style == Style.Torpedo then width = math.max(width, head * FLAME_WIDTH) end
+            addGlow(style, dx, dy, dz, vx, vy, vz, length, math.max(head, distance * MIN_HEAD_ANGLE), width,
+                component.seed or 0, fade, color.r, color.g, color.b)
+        end
+    end
+    if DEBUG then self:logShots(shots, eye) end
+end
+
+---Logs, once a second, how many projectiles there are and how far the nearest is.
+function ProjectileRenderSystem:logShots(shots, eye)
+    self.debugFrames = (self.debugFrames or 0) + 1
+    if self.debugFrames % 60 ~= 0 then return end
+    local near, guided = 1e9, 0
+    for _, record in ipairs(shots) do
+        if record.component.guidance then guided = guided + 1 end
+        near = math.min(near, record.pos:relativeTo(eye):length())
+    end
+    Log.Info("ProjectileRenderSystem: %d projectiles (%d guided, %d smoke trails), %d drawn, nearest %.0f m",
+        #shots, guided, #self.trails, shotList.count, near * 1e4)
+end
+
+---The muzzle flashes still burning.
+function ProjectileRenderSystem:addFlashes(eye, now)
     local flashes = self.flashes
     local keep = 0
     for i = 1, #flashes do
@@ -272,120 +293,103 @@ function ProjectileRenderSystem:renderFlashes(pass, eye, now, wrapped)
             flashes[keep] = f
             local origin = self:mountPos(f.mount)
             if origin then f.x, f.y, f.z = origin.x + f.ox, origin.y + f.oy, origin.z + f.oz end
-            local x, y, z = f.x, f.y, f.z
-            local dx, dy, dz = x - eye.x, y - eye.y, z - eye.z
+            local dx, dy, dz = f.x - eye.x, f.y - eye.y, f.z - eye.z
             local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
             if distance < MAX_DISTANCE then
-                local k = 1 - age / f.duration
-                local size = math.max(f.size, distance * MIN_HEAD_ANGLE)
-                local length = size * f.length * (0.6 + 0.4 * k)
-                local d = pass:alloc(TailBlock)
-                -- The cone points down the line of fire: its billboard's axis is the direction.
-                axisTransform(d.mWorld, dx, dy, dz, f.dx, f.dy, f.dz, length * 0.5)
-                local user = d.drawUser
-                user[0], user[1], user[2], user[3] = f.r, f.g, f.b, k * k
-                user[4], user[5], user[6], user[7] = size * (0.6 + 0.4 * k), length * 0.5, wrapped, f.seed
-                user[8], user[9], user[10] = STYLE_MUZZLE, 0, 0
-                pass:drawMesh(axisMesh)
+                local least = distance * MIN_HEAD_ANGLE
+                local size = math.max(f.size, least)
+                local length = size * f.length
+                addGlow(STYLE_MUZZLE + f.style, dx, dy, dz, f.dx, f.dy, f.dz, length, size,
+                    length * (FLASH_OPENING[f.style] or 0.5), f.seed, 1, f.r, f.g, f.b, age / f.duration)
             end
         end
     end
     for i = keep + 1, #flashes do flashes[i] = nil end
-    -- The bursts at the muzzles, with the head pipeline.
-    if keep == 0 then return end
-    pass:setPipeline(Pipelines.get(headShader, Pipelines.Additive))
-    for i = 1, keep do
-        local f = flashes[i]
-        local age = now - f.born
-        local k = 1 - age / f.duration
-        local x, y, z = f.x, f.y, f.z
-        local dx, dy, dz = x - eye.x, y - eye.y, z - eye.z
-        local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
-        if distance < MAX_DISTANCE then
-            local d = pass:alloc(HeadBlock)
-            quadTransform(d.mWorld, dx, dy, dz)
-            local user = d.drawUser
-            user[0], user[1], user[2], user[3] = f.r, f.g, f.b, k
-            user[4] = math.max(f.size * (1.4 - 0.6 * k), distance * MIN_HEAD_ANGLE)
-            user[5], user[6], user[7] = Style.Missile, wrapped, f.seed
-            pass:drawMesh(quadMesh)
-        end
-    end
 end
 
----Smoke trails, premultiplied in the alpha pass; trails whose every point has aged out are dropped.
-function ProjectileRenderSystem:renderTrails(pass, eye, now, wrapped)
-    local pipelineSet = false
-    for component, trail in pairs(self.trails) do
-        local points = trail.points
-        -- Drop the points that have aged out.
-        local first = 1
-        while points[first] and now - points[first].t > TRAIL_LIFE do
-            local a, b = points[first], points[first + 1]
-            if b then
-                local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
-                trail.dropped = (trail.dropped or 0) + math.sqrt(dx * dx + dy * dy + dz * dz)
-            end
-            first = first + 1
-        end
-        if first > 1 then
-            for i = first, #points do points[i - first + 1] = points[i] end
-            for i = #points - first + 2, #points do points[i] = nil end
-        end
-        -- The shot gone: its trail stops growing (and is dropped once empty).
-        if trail.seen ~= now and now - trail.seen > 0.25 then trail.head = nil end
-        if #points == 0 then
-            self.trails[component] = nil
+---The smoke trails' pieces; trails whose every point has aged out are dropped.
+function ProjectileRenderSystem:addTrails(eye, now)
+    local trails = self.trails
+    local keep = 0
+    for i = 1, #trails do
+        local trail = trails[i]
+        self:ageTrail(trail, now)
+        if #trail.points > 0 then
+            keep = keep + 1
+            trails[keep] = trail
+            self:addTrail(trail, eye, now)
         else
-            local visual = trail.visual
-            local color = visual.smokeColor or visual.bodyColor
-            local base = (visual.headSize or 0.03) * SIZE_SCALE * SMOKE_WIDTH
-            local count = #points
-            local head = trail.head
-            -- Distance along the trail from its oldest point, for the noise (`SMOKE_CELL`): the
-            -- oldest point's own distance is kept as it drops off, so the pattern stays put.
-            local along = trail.dropped or 0
-            for i = 1, count do
-                local a = points[i]
-                local b = points[i + 1] or head
-                if b then
-                    local mx, my, mz = (a.x + b.x) * 0.5 - eye.x, (a.y + b.y) * 0.5 - eye.y, (a.z + b.z) * 0.5 - eye.z
-                    local distance = math.sqrt(mx * mx + my * my + mz * mz)
-                    -- From the newer point (b) back to the older (a).
-                    local sx, sy, sz = a.x - b.x, a.y - b.y, a.z - b.z
-                    local length = math.sqrt(sx * sx + sy * sy + sz * sz)
-                    if distance < MAX_DISTANCE then
-                        if not pipelineSet then
-                            pass:setPipeline(Pipelines.get(tailShader, Pipelines.PreMultAlpha))
-                            pipelineSet = true
-                        end
-                        if length > 1e-9 then
-                            local ageNear = math.min(1, (now - b.t) / TRAIL_LIFE)
-                            local ageFar = math.min(1, (now - a.t) / TRAIL_LIFE)
-                            -- The smoke widens as it ages: the billboard is as wide as its older end,
-                            -- the shader narrows it toward the newer (`user[13]`, `user[14]`).
-                            local least = distance * MIN_TAIL_ANGLE
-                            local nearWidth = math.max(base * (1 + SMOKE_SPREAD * ageNear), least)
-                            local width = math.max(base * (1 + SMOKE_SPREAD * ageFar), least)
-                            local half = length * 0.5
-                            local d = pass:alloc(TailBlock)
-                            axisTransform(d.mWorld, b.x - eye.x, b.y - eye.y, b.z - eye.z,
-                                sx / length, sy / length, sz / length, half)
-                            local user = d.drawUser
-                            user[0], user[1], user[2], user[3] = color.r, color.g, color.b, 1
-                            user[4], user[5], user[6], user[7] = width, half, wrapped, trail.seed
-                            -- From the newer end (b) back: its cell is the farther one along.
-                            local cells = length / SMOKE_CELL
-                            user[8], user[9], user[10], user[11] = STYLE_SMOKE, ageNear, ageFar,
-                                (along + length) / SMOKE_CELL
-                            user[12], user[13], user[14] = -cells, nearWidth / width, 1
-                            pass:drawMesh(axisMesh)
-                        end
-                    end
-                    along = along + length
-                end
-            end
+            self.trailOf[trail.component] = nil
         end
+    end
+    for i = keep + 1, #trails do trails[i] = nil end
+end
+
+---Drops a trail's points that have aged out, and its tip once its shot is gone.
+function ProjectileRenderSystem:ageTrail(trail, now)
+    local points = trail.points
+    local first = 1
+    while points[first] and now - points[first].t > TRAIL_LIFE do
+        dropPiece(trail, first)
+        first = first + 1
+    end
+    if first > 1 then
+        local count = #points
+        for i = first, count do points[i - first + 1] = points[i] end
+        for i = count - first + 2, count do points[i] = nil end
+    end
+    -- The shot gone: its trail stops growing (and is dropped once empty).
+    if trail.seen ~= now and now - trail.seen > 0.25 then trail.head = nil end
+end
+
+---The unit direction from (x1, y1, z1) to (x0, y0, z0), or the one given where they meet.
+local function direction(x0, y0, z0, x1, y1, z1, ox, oy, oz)
+    local dx, dy, dz = x0 - x1, y0 - y1, z0 - z1
+    local l = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if l < 1e-9 then return ox, oy, oz end
+    return dx / l, dy / l, dz / l
+end
+
+---A trail's pieces, oldest first, each end turned halfway between the pieces that meet there.
+function ProjectileRenderSystem:addTrail(trail, eye, now)
+    local points, head, visual = trail.points, trail.head, trail.visual
+    local color = visual.smokeColor or visual.bodyColor
+    local base = (visual.headSize or 0.03) * SIZE_SCALE * SMOKE_WIDTH
+    local ex, ey, ez = eye.x, eye.y, eye.z
+    local count = #points + (head and 1 or 0)
+    -- Distance along the trail from its oldest point, for the noise (`SMOKE_CELL`): the oldest point's
+    -- own distance is kept as it drops off, so the pattern stays put.
+    local along = trail.dropped or 0
+    local seed = trail.seed * 7.0
+    local a = points[1]
+    -- The trail's direction at its older end, toward older smoke.
+    local ax, ay, az = 0, 0, 1
+    if count > 1 then
+        local b = points[2] or head
+        ax, ay, az = direction(a.x, a.y, a.z, b.x, b.y, b.z, 0, 0, 1)
+    end
+    for i = 1, count - 1 do
+        local b = points[i + 1] or head
+        local c = i + 2 <= count and (points[i + 2] or head) or b
+        local bx, by, bz = direction(a.x, a.y, a.z, c.x, c.y, c.z, ax, ay, az)
+        local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+        local length = math.sqrt(dx * dx + dy * dy + dz * dz)
+        along = along + length
+        local rx, ry, rz = b.x - ex, b.y - ey, b.z - ez
+        local distance = math.sqrt(rx * rx + ry * ry + rz * rz)
+        if distance < MAX_DISTANCE and length > 1e-9 then
+            local ageNew = math.min(1, (now - b.t) / TRAIL_LIFE)
+            local ageOld = math.min(1, (now - a.t) / TRAIL_LIFE)
+            -- The smoke widens as it ages.
+            local least = distance * MIN_TAIL_ANGLE
+            local m, tint = smokeList:add()
+            m[0], m[1], m[2], m[3] = rx, ry, rz, math.max(base * (1 + SMOKE_SPREAD * ageNew), least)
+            m[4], m[5], m[6], m[7] = a.x - ex, a.y - ey, a.z - ez, math.max(base * (1 + SMOKE_SPREAD * ageOld), least)
+            m[8], m[9], m[10], m[11] = bx, by, bz, ageNew
+            m[12], m[13], m[14], m[15] = ax, ay, az, ageOld
+            tint[0], tint[1], tint[2], tint[3] = color.r, color.g, color.b, along / SMOKE_CELL + seed
+        end
+        a, ax, ay, az = b, bx, by, bz
     end
 end
 
@@ -393,18 +397,18 @@ function ProjectileRenderSystem:registerEvents()
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
----Destroys the render entity that draws the projectiles, and forgets their trails and flashes: the game ended (the next draw
----makes it again).
+---Destroys the render entity that draws the projectiles, and forgets their trails and flashes: the game ended (the
+---next draw makes it again).
 function ProjectileRenderSystem:clear()
     if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
     self.drawer = nil
-    self.trails, self.flashes = {}, {}
+    self.trails, self.trailOf, self.flashes = {}, {}, {}
 end
 
 ---Keeps the render entity that draws the projectiles (a new scene's registry starts without it).
 function ProjectileRenderSystem:onPreRender()
     if self.drawer and Registry:hasEntity(self.drawer) then return end
-    self.trails, self.flashes = {}, {}
+    self.trails, self.trailOf, self.flashes = {}, {}, {}
     self.drawer = Entity.Create("ProjectileRenderer", Rendering.Render(function(_, blendMode)
         self:render(blendMode)
     end))

@@ -2,14 +2,17 @@
 -- game survives it whole: starts the Galaxy scenario with its economy, runs it a while, jumps to a
 -- linked system, runs there, and jumps back. After each jump: it ended well, the player is in the
 -- system asked for, in the same ship, at rest at the system's edge on the side it came from; the old
--- system left nothing behind (`sweepSystem`: not its signals, and the player's missions are kept); no
+-- system left nothing behind (`sweepSystem`: not its signals nor a fire, and the player's missions are kept); no
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
--- first visit. A ship the player bought there before the first jump waits there while they are away
+-- first visit. The cameras run in the lane, where the scene is held.
+-- A ship the player bought there before the first jump waits there while they are away
 -- (`FarAssets`) and is back on their return, where it was, with its cargo and crew;
 -- given books that earn, it pays the player while away, as time passes there and not only at the
 -- jump home (`FarAssetsSystem`, which the game runs), and its books show it when they are back. A
--- second ship bought with it is lost while the player is away: it is gone on their return.
+-- second ship bought with it is lost while the player is away: it is gone on their return. Goods in
+-- the player's warehouse at a home station (`PlayerWarehouse`) are kept while they are away, their fee
+-- going on, and are at that station again on the return.
 --
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
 --   LTHEORY_SWITCH_SHOTS    a folder: screenshots of the first jump's overlay (2.5 s and 6 s into it)
@@ -26,6 +29,7 @@ local GateManager = require('Modules.Travel.Managers.GateManager')
 local Discovery = require('Modules.Discovery')
 local Level = require('Shared.Definitions.DiscoveryDefs').Level
 local Economy = require('Modules.Economy.Components')
+local Player = require('Modules.Player.Components')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local Items = require('Shared.Registries.Items')
@@ -33,9 +37,14 @@ local Game      = require('States.App.LTheoryRedux')
 local PlayerFleet = require('Modules.Player.Managers.PlayerFleet')
 local PlayerShipyard = require('Modules.Player.Managers.PlayerShipyard')
 local FarAssets = require('Modules.Player.Managers.FarAssets')
+local PlayerWarehouse = require('Modules.Player.Managers.PlayerWarehouse')
+local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local NameComponent = require('Modules.Core.Components.NameComponent')
 local PlayerFinances = require('Modules.Player.Systems.PlayerFinancesSystem')
+local SimClock = require('Shared.Helpers.SimClock')
+local FireSystem = require('Modules.Salvage.Systems.FireSystem')
+local CameraSystem = require('Modules.Cameras.Systems.CameraSystem')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
@@ -60,16 +69,16 @@ scenario.knowledge = "home"
 SystemSwitchTest.autostartScenario = scenario
 SystemSwitchTest.autostartSeed = 7
 
---- The shots through the lane's portal (`LaneScene:portal`): as it opens, in the approach and in the
---- plunge: sets `shot` when one is due.
+--- The shots through the lane's portal (`LaneScene:open`): as it opens, and as the approach brings the
+--- far end up and past: sets `shot` when one is due.
 function SystemSwitchTest:portalShot()
     local lane, job = self.lane, self.jumpJob
     if not lane or not lane.portalAt then return end
     self.portalShots = self.portalShots or {}
     local due
-    if not self.portalShots[1] and lane.time - lane.portalAt >= 0.3 then due = 1
-    elseif not self.portalShots[2] and lane.approachAt and lane.time - lane.approachAt >= 1.5 then due = 2
-    elseif not self.portalShots[3] and job.exitAt and Engine:getTime() - job.exitAt >= 0.35 then due = 3
+    if not self.portalShots[1] and lane.time - lane.portalAt >= 0.6 then due = 1
+    elseif not self.portalShots[2] and lane.approachAt and lane:approach() >= 0.45 then due = 2
+    elseif not self.portalShots[3] and lane:approach() >= 0.7 then due = 3
     end
     if not due then return end
     self.portalShots[due] = true
@@ -193,6 +202,43 @@ function SystemSwitchTest:buyFleetShip()
     self:check(false, "a ship can be bought in the home system")
 end
 
+---Puts goods into a warehouse at a home station, some of them out on a sell order there.
+function SystemSwitchTest:stockWarehouse()
+    local station
+    for _, s in ipairs(SpawnerSystem:getStations()) do
+        local alive = Registry:alive(s.entity)
+        if not station and alive and alive:get(Economy.Marketplace) then station = alive end
+    end
+    if not station then return self:check(false, "a home station has a market") end
+    local item = Items.RefinedMaterials.Iron.id
+    local warehouse = PlayerWarehouse:open(PlayerManager:getPlayer(), station)
+    InventoryManager:add(warehouse:get(Economy.Inventory), item, 1000)
+    self:check(MarketplaceSystem:postAsk(station, warehouse, item, 200, 1e6) ~= nil, "the warehouse posts a sell order")
+    self.stored = { item = item, count = 1000, name = station:get(NameComponent):getName() }
+end
+
+---The goods in the home station's warehouse: kept while the player is away, at the station on their return.
+function SystemSwitchTest:checkWarehouse()
+    local w, warehouse = self.stored, PlayerWarehouse:all()[1]
+    if not w then return end
+    self:check(warehouse ~= nil and PlayerWarehouse:goodsOf(warehouse)[w.item] == w.count,
+        "the warehouse keeps its goods, those on orders with them")
+    if not warehouse then return end
+    local cmp, owed = warehouse:get(Player.Warehouse), PlayerWarehouse:owedAt(warehouse, MarketplaceSystem:now())
+    local spent = owed - (PlayerFinances.book[PlayerWarehouse.category] or 0)
+    if self.target ~= self.home then
+        self:check(cmp.station == nil and cmp.system == self.home and cmp.key ~= nil,
+            "away, it notes its station's key (%s)", tostring(cmp.key))
+        w.spent = spent
+        return
+    end
+    local station = Registry:alive(cmp.station)
+    local name = station and station:get(NameComponent):getName() or "none"
+    self:check(name == w.name, "back home, it is at its station again (%s)", name)
+    self:check(w.spent ~= nil and spent > w.spent, "and its fee went on while the player was away (%.2f, then %.2f)",
+        w.spent or 0, spent)
+end
+
 ---Gives the bought ship books of a ship that has earned a while (`FarAssets:rateOf`), so it earns away.
 function SystemSwitchTest:fleetBooks()
     local f = self.fleet
@@ -201,7 +247,7 @@ function SystemSwitchTest:fleetBooks()
         if row.name == f.name then
             local agent = PeopleManager:commandOf(row.ship, Economy.EconomyAgent)
             if agent then
-                local now = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+                local now = MarketplaceSystem:now()
                 agent.joined, agent.earned, agent.spent = now - 2000, 20000, 0
                 f.agentEarned = agent.earned
                 f.rate = FarAssets:rateOf(row.ship, now)
@@ -314,7 +360,7 @@ end
 function SystemSwitchTest:recallStep()
     local f = self.fleet
     if not f or self.phase ~= "away" then return false end
-    local now = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+    local now = MarketplaceSystem:now()
     if not self.recall then
         -- Short delays, for the test: the order and the jump take seconds.
         FarAssets.linkS, FarAssets.jumpS = 2, 6
@@ -376,8 +422,31 @@ function SystemSwitchTest:jump(to)
     self.phase, self.target, self.from = "jumping", to, self.galaxySystem
 end
 
+---The cameras' system owns its events: a lane, which holds the scene, runs only what it knows by its owner.
+function SystemSwitchTest:camerasRunInLane()
+    for _, owner in pairs(EventTunnelOwners) do
+        if rawequal(owner, CameraSystem) then return owner.runsInLane == true end
+    end
+    return false
+end
+
+---Notes in `toldOfGate` what the HUD tells of a gate from now on.
+function SystemSwitchTest:watchGateNotices()
+    local InGame = require('UI.HmGui.Views.Gameplay.InGame')
+    self.toldOfGate = nil
+    if self.watching then return end
+    self.watching = true
+    local notice = InGame.notice
+    InGame.notice = function(view, text)
+        if text:find("^Gate to ") then self.toldOfGate = text end
+        return notice(view, text)
+    end
+end
+
 function SystemSwitchTest:checkArrival()
     local job = self.jumpJob
+    self:watchGateNotices()
+    self:check(self:camerasRunInLane(), "the cameras follow the ship in the lane")
     self:check(job.ok == true, "the jump ended well (%s)", tostring(job.error))
     self:check(self.galaxySystem == self.target, "the player is in system %d (%s)", self.target, tostring(self.galaxySystem))
     self:check(self.playerShip ~= nil and self.playerShip.id == self.shipId and Registry:hasEntity(self.playerShip),
@@ -385,6 +454,7 @@ function SystemSwitchTest:checkArrival()
     self:check(self.lastSystemSweep == 0, "the old system left nothing behind (%s)", tostring(self.lastSystemSweep))
     self:checkCargo()
     self:checkFleet()
+    self:checkWarehouse()
     self:check(self.longest < LONGEST_FRAME_MS, "no frame of the jump took %d ms or more (%.0f)", LONGEST_FRAME_MS, self.longest)
     local Knowledge = Discovery.Knowledge
     self:check(Knowledge:levelOf("system", self.target) >= Level.Located, "the player knows system %d", self.target)
@@ -460,6 +530,10 @@ function SystemSwitchTest:onInput(data)
     self.frames = (self.frames or 0) + 1
     if SHOTS and self.phase == "away" and self.frames == 15 then self.shot = SHOTS .. "/arrival-1.png" end
     if SHOTS and self.phase == "away" and self.frames == 90 then self.shot = SHOTS .. "/arrival-2.png" end
+    -- The gate it came out of is behind it: the ship isn't told to fly through it.
+    if self.phase == "away" and self.frames == 60 then
+        self:check(not self.toldOfGate, "coming out of a gate, the ship is not told of it (%s)", tostring(self.toldOfGate))
+    end
     -- Only the first jump, when working on how it looks.
     if os.getenv('LTHEORY_SWITCH_ONE') == '1' and self.phase == "away" and self.frames == 100 then
         return self:quit(Core.ExitCode.Success)
@@ -469,7 +543,12 @@ function SystemSwitchTest:onInput(data)
         self.fleet.told = self:toldOfLoss(self.fleet.doomed)
     end
     -- The ship bought at home joins the economy a step after it is bought, well before the jump.
-    if not self.phase and self.frames == math.floor(FRAMES / 2) then self:buyFleetShip() end
+    if not self.phase and self.frames == math.floor(FRAMES / 2) then
+        self:buyFleetShip()
+        self:stockWarehouse()
+        -- What burns in a system goes out with it (the sweep finds none of it).
+        FireSystem:ignite(self.playerShip, SimClock:now() + 1000, { count = 1 })
+    end
     if os.getenv('LTHEORY_SWITCH_RECALL') == '1' and self.frames >= 10 and self:recallStep() then return end
     if self.frames < FRAMES then return end
 

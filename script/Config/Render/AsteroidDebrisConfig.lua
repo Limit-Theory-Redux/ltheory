@@ -101,7 +101,7 @@ Config.render.asteroidDebris = {
         impact = {
             minSpeed = 80, density = 2500, damagePerMJ = 0.00003, maxDamage = 25, shipShare = 0.6,
             shatterSpeed = 400, cooldown = 4,
-            spark = { color = { 1.6, 1.2, 0.8 }, intensity = 4.0, radius = metres(40), duration = 0.35 },
+            spark = { of = "rock", color = { 1.6, 1.2, 0.8 }, intensity = 4.0, radius = metres(40), duration = 0.35 },
         },
     },
     fade = 0.3,
@@ -144,9 +144,11 @@ Config.render.asteroidDebris = {
 
     -- Motes: specks of the field's dust in a cube `cell` wide round the
     -- camera, lit by the star (forward scattering `g`, plus `ambient`),
-    -- streaking with the camera's motion over `streakTime` seconds.
+    -- streaking with the camera's motion over `streakTime` seconds. They fade in between the
+    -- two speeds of `fadeIn` (multiples of the player's ship's max speed): round a ship at rest
+    -- they would hang as dots.
     motes = {
         cell = metres(250), widthPx = 1.5, brightness = 2.2, g = 0.6, ambient = 0.04,
-        streakTime = 0.04, maxStreak = metres(40),
+        streakTime = 0.04, maxStreak = metres(40), fadeIn = { 0.02, 0.15 },
     },
 }

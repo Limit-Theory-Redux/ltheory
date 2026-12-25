@@ -2,6 +2,7 @@
 //! buffers, the backbuffer and presentation, and frame pacing.
 
 use super::*;
+use crate::render::thread::gpu_timing::capture_textures;
 use crate::render::{CHUNK_SIZE, MAX_FRAMES_IN_FLIGHT, RingChunk, VERTEX_CHUNK_SIZE};
 
 /// The window's backbuffer is an ordinary texture in the OpenGL convention (see
@@ -70,7 +71,7 @@ impl WgpuCommandExecutor {
                 let index = self.queue.submit([encoder.finish()]);
                 self.frame_counters.submits += 1;
                 self.diag_submitted();
-                if self.diag.wait {
+                if self.diag.wait || self.capturing() != GpuCapture::Off {
                     let _ = self.device.poll(wgpu::PollType::Wait {
                         submission_index: Some(index),
                         timeout: Some(Duration::from_secs(10)),
@@ -332,22 +333,30 @@ impl WgpuCommandExecutor {
 
     /// The swapchain image to present into, the swapchain made at the first
     /// call (see `reconfigure_surface`). None without a surface, and none when
-    /// the swapchain gives no image (outdated, lost): it is then reconfigured
-    /// and the frame skipped.
+    /// the swapchain gives no image: the frame is skipped. An outdated or lost
+    /// one is reconfigured, which waits for the GPU; while the window is
+    /// covered or hidden there is nothing to remake, only no image.
     fn acquire_frame(&mut self) -> Option<wgpu::SurfaceTexture> {
         if !self.surface_configured {
             self.surface_configured = true;
             self.reconfigure_surface();
         }
-        let frame = match self.surface.as_ref()?.get_current_texture() {
+        let current = self.surface.as_ref()?.get_current_texture();
+        let covered = matches!(current, wgpu::CurrentSurfaceTexture::Occluded);
+        if covered != self.surface_covered {
+            self.surface_covered = covered;
+            let state = if covered { "covered" } else { "in view" };
+            tracing::debug!("wgpu: the window is {state}");
+        }
+        match current {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => Some(frame),
-            _ => None,
-        };
-        if frame.is_none() {
-            self.reconfigure_surface();
+            wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => None,
+            _ => {
+                self.reconfigure_surface();
+                None
+            }
         }
-        frame
     }
 
     /// Present: submit the frame's work, copy the backbuffer onto the
@@ -425,19 +434,14 @@ impl WgpuCommandExecutor {
             match r {
                 WgpuResource::Texture { desc, .. } => {
                     textures += 1;
-                    let faces = if matches!(desc.dim, crate::render::TexDim::Cube) {
-                        6
-                    } else {
-                        1
-                    };
-                    texture_bytes += faces
-                        * (0..desc.mips.max(1))
-                            .map(|l| desc.level_bytes(l) as u64)
-                            .sum::<u64>();
+                    texture_bytes += desc.total_bytes();
                 }
                 WgpuResource::Mesh(_) => meshes += 1,
                 WgpuResource::Shader(_) => {}
             }
+        }
+        if self.capturing() != GpuCapture::Off {
+            capture_textures(|| self.texture_kinds());
         }
         self.last_stats = RenderStats {
             commands_processed: self.stats.commands_processed,
@@ -474,6 +478,24 @@ impl WgpuCommandExecutor {
         self.stats.state_changes += c.state_changes;
         self.frame_start = Instant::now();
         CommandReply::Stats(Box::new(self.last_stats.clone()))
+    }
+
+    /// The textures alive, counted by kind, for a capture's list.
+    fn texture_kinds(&self) -> HashMap<String, (u32, u64)> {
+        let mut kinds: HashMap<String, (u32, u64)> = HashMap::new();
+        for r in self.resources.values() {
+            if let WgpuResource::Texture { desc, .. } = r {
+                let [w, h, d] = desc.size;
+                let kind = format!(
+                    "{:?} {w}x{h}x{d} {:?}, {} mips",
+                    desc.dim, desc.format, desc.mips
+                );
+                let sum = kinds.entry(kind).or_default();
+                sum.0 += 1;
+                sum.1 += desc.total_bytes();
+            }
+        }
+        kinds
     }
 
     /// `Flush` (`Renderer:gpuFinish`): submit and wait for the GPU.

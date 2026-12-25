@@ -15,11 +15,11 @@ function onDef_Color_t(t, mt)
     end
 
     mt.__index.lerp = function(self, target, t)
-        return Color(
+        return (Color(
             (1.0 - t) * self.r + t * target.r,
             (1.0 - t) * self.g + t * target.g,
             (1.0 - t) * self.b + t * target.b,
-            (1.0 - t) * self.a + t * target.a)
+            (1.0 - t) * self.a + t * target.a))
     end
 
     mt.__index.lum = function(self)
@@ -27,7 +27,7 @@ function onDef_Color_t(t, mt)
     end
 
     mt.__index.toVec3 = function(self)
-        return Vec3f(self.r, self.g, self.b)
+        return (Vec3f(self.r, self.g, self.b))
     end
 end
 

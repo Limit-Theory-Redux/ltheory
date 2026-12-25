@@ -3,17 +3,23 @@
 -- occupation, market) and has the Undock button; a strip along the top carries the market's alerts
 -- and prices, and short messages (a trade done); the chosen screen fills the rest.
 --
+-- With the station view on (`GameState.ui.stationView`) a visit opens on it (`StationMenu`), and the
+-- screens open from there and close back to it (`open`, `close`); without it they are open all visit.
+--
 -- Of the screens, those not built yet are listed, dimmed, for the layout's sake and say so when
 -- picked.
 
 local Registry = require("Core.ECS.Registry")
+local Economy = require("Modules.Economy.Components")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
+local PlayerShipyard = require("Modules.Player.Managers.PlayerShipyard")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
+local TextField = require("UI.HmGui.Views.Gameplay.Docked.TextField")
 local Commodities = require("UI.HmGui.Views.Gameplay.Docked.Commodities")
 local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
 local CargoHold = require("UI.HmGui.Views.Gameplay.Docked.CargoHold")
@@ -54,28 +60,40 @@ local MESSAGE_FADE_S = 0.6
 local NEWS_KEPT = 50
 local NEWS_W = 460
 
--- The rail's screens by section; `draw` marks a built one.
+---@param station Entity
+---@return boolean
+local function hasMarket(station) return station:get(Economy.Marketplace) ~= nil end
+---@param station Entity
+---@return boolean
+local function sellsShips(station) return #PlayerShipyard:offers(station) > 0 end
+local function always() return true end
+
+-- The rail's screens by section; `draw` marks a built one, `quick` one the station's menu offers directly
+-- where it says so of the station.
 local SECTIONS = {
     { title = "Ship", items = {
-        { name = "Cargo hold", draw = CargoHold.draw }, { name = "Loadout", draw = Loadout.draw },
+        { name = "Cargo hold", draw = CargoHold.draw }, { name = "Loadout", draw = Loadout.draw, quick = always },
         { name = "Ship overview", draw = ShipOverview.draw }, { name = "Scanner database" },
     } },
     -- Contracts are the jobs the player does, so they sit with the occupation; Finances is money
     -- moving, so it sits with the market (BFett's tester).
     { title = "Occupation", items = {
         { name = "Fleets", draw = Fleets.draw }, { name = "Projects", draw = Projects.draw },
-        { name = "Contracts", draw = Contracts.draw }, { name = "Factions", draw = FactionsScreen.draw },
+        { name = "Contracts", draw = Contracts.draw, quick = always },
+        { name = "Factions", draw = FactionsScreen.draw },
     } },
     { title = "Market", items = {
-        { name = "Commodities", draw = Commodities.draw },
+        { name = "Commodities", draw = Commodities.draw, quick = hasMarket },
         { name = "Global market", draw = GlobalMarket.draw }, { name = "Finances", draw = Finances.draw },
         { name = "Data & intel", draw = DataIntel.draw },
         { name = "Cartographic Agency", draw = CartographicsScreen.draw },
-        { name = "Shipyard", draw = Shipyard.draw },
+        { name = "Shipyard", draw = Shipyard.draw, quick = sellsShips },
     } },
 }
 
 local screen = "Commodities"
+-- Whether the screens were opened over the station view this visit.
+local opened = false
 
 -- The current visit: the station, the credits on arrival, and the market as last read.
 local visit = { stationId = nil, creditsAtDock = 0 }
@@ -100,14 +118,14 @@ local function nameOf(entity)
     return EntityName.of(entity, "")
 end
 
----Shows one of the built screens (a rail entry's name, such as "Commodities").
+---Shows one of the built screens (a rail entry's name, such as "Commodities"), over the station view too.
 ---@param name string
 ---@return boolean shown False for a screen that isn't built
 function DockedScreen.show(name)
     for _, section in ipairs(SECTIONS) do
         for _, item in ipairs(section.items) do
             if item.name == name and item.draw then
-                screen = name
+                screen, opened = name, true
                 return true
             end
         end
@@ -115,13 +133,70 @@ function DockedScreen.show(name)
     return false
 end
 
----Shows a short message in the top strip for a few seconds.
+---Opens a screen as the player does (nil: the one used last).
+---@param name string|nil
+function DockedScreen.open(name)
+    if DockedScreen.show(name or screen) then
+        require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "screen:" .. screen })
+    end
+end
+
+---Closes the screens, back to the station view. False without one, or with the screens closed.
+---@return boolean closed
+function DockedScreen.close()
+    if not opened or not DockedScreen.isOpen() or not GameState.ui.stationView then return false end
+    opened, newsOpen = false, false
+    if message then message.hover = false end
+    TextField.reset()
+    return true
+end
+
+---Whether the screens show: docked, and opened over the station view or without one.
+---@return boolean
+function DockedScreen.isOpen()
+    return visit.stationId ~= nil and (opened or not GameState.ui.stationView)
+end
+
+---The station docked at, its name and its owner's; nil when not docked.
+---@return Entity|nil station, string name, string owner
+function DockedScreen.place()
+    local station = visit.stationId and ctx.station
+    if not station or not Registry:hasEntity(station) then return nil, "", "" end
+    return station, ctx.stationName, ownerName
+end
+
+---The names of the screens the station's menu offers directly, in the rail's order.
+---@param station Entity
+---@return string[]
+function DockedScreen.quick(station)
+    local names = {}
+    for _, section in ipairs(SECTIONS) do
+        for _, item in ipairs(section.items) do
+            if item.quick and item.quick(station) then names[#names + 1] = item.name end
+        end
+    end
+    return names
+end
+
+---Shows a short message for a few seconds, in the top strip or by the station's menu.
 ---@param text string
 function DockedScreen.notify(text)
     message = { text = text, left = MESSAGE_S, hover = false }
     table.insert(news, 1, { text = text, at = clock and clock:getElapsed() or 0 })
     if #news > NEWS_KEPT then news[#news] = nil end
     if not newsOpen then unread = unread + 1 end
+end
+
+---The message showing, and how much of it (0..1, it fades out), its time moved on by `dt` seconds.
+---@param dt number
+---@return string|nil text, number alpha
+function DockedScreen.message(dt)
+    if message and not message.hover then
+        message.left = message.left - dt
+        if message.left <= 0 then message = nil end
+    end
+    if not message then return nil, 0 end
+    return message.text, math.min(1, message.left / MESSAGE_FADE_S)
 end
 
 ---Follows the docking: a new visit starts when the ship docks at a station (its trades list starts
@@ -131,10 +206,11 @@ end
 function DockedScreen.update(station)
     local id = station and station.id or nil
     if id == visit.stationId then return end
-    visit.stationId = id
+    visit.stationId, opened = id, false
     if not station then return end
     visit.creditsAtDock = PlayerManager:credits()
     Cache.clear()
+    TextField.reset()
     message = nil
     ctx.station, ctx.stationName = station, nameOf(station)
     local faction = FactionManager:factionOf(station)
@@ -271,8 +347,7 @@ local function drawRail()
             Gui:endContainer()
             if hover and Style.pressed() then
                 if item.draw then
-                    screen = item.name
-                    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "screen:" .. item.name })
+                    DockedScreen.open(item.name)
                 else
                     DockedScreen.notify(string.format("%s: not built yet", item.name))
                 end
@@ -283,10 +358,12 @@ local function drawRail()
     Style.fill()
     Style.rect(nil, 1, C.Line2)
     Gui:setMargin(18, 0)
-    Gui:beginStackContainer()
+    Gui:beginVerticalContainer()
     Gui:setPadding(16, 22)
+    Gui:setSpacing(10)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+    if GameState.ui.stationView and Style.button("BACK", nil, 34, Style.Button.Plain, 13) then DockedScreen.close() end
     if Style.button("UNDOCK", nil, 46, Style.Button.Primary, 15) then PlayerDockingSystem:undock() end
-    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:endContainer()
     Gui:endContainer()
 end
@@ -431,11 +508,7 @@ function DockedScreen.draw()
     local dt = lastTime and math.min(0.1, now - lastTime) or 0
     lastTime = now
     Cache.tick(dt)
-
-    if message and not message.hover then
-        message.left = message.left - dt
-        if message.left <= 0 then message = nil end
-    end
+    DockedScreen.message(dt)
 
     local station = ctx.station
     if not station or not Registry:hasEntity(station) then return end
@@ -467,6 +540,7 @@ function DockedScreen.draw()
         end
     end
     if newsOpen then drawNews() end
+    TextField.endFrame()
     Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()

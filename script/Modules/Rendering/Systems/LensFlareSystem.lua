@@ -4,6 +4,8 @@ local Pipelines         = require("Render.Pipelines")
 local ScaleConfig       = require("Config.Gen.UniverseScaleConfig")
 local PlanetMaterials   = require("Shared.Rendering.PlanetMaterials")
 local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
+local ExposureManager   = require("Modules.Rendering.Managers.ExposureManager")
+local PlanetClouds      = require("Modules.CelestialObjects.PlanetClouds")
 
 -- The flare adds onto the pass it is drawn in.
 ---@type PipelineState
@@ -28,12 +30,12 @@ local LensFlareSystem = {}
 ---@field occluders table|nil array of { entity = Entity } that can hide the light
 ---@field radius number|nil the light's own radius (world units): an occluder hides the share of its disc it covers
 ---@field ghosts number|nil 0-1, the ghost chain's strength (default 1)
----@field halo number|nil 0-1, the iris halo's strength (default 1)
----@field xStreak number|nil 0-1, the diagonal streaks (default: from the intensity)
+---@field halo number|nil 0-1, the arc's across from the light (default 1)
 ---@field streak number|nil 0-1, the anamorphic streak's length and width (default 1)
 ---@field streakTint number[]|nil { r, g, b } the anamorphic streak's colour (default: the tint)
----@field spikes number|nil 0-1, the diffraction spikes (default 0)
+---@field spikes number|nil 0-1, the starburst round the light (default 0)
 ---@field veil number|nil 0-1, the veiling glare over the frame (default 0)
+---@field beyondClouds boolean|nil whether a planet's clouds, where the eye is under or among them, hide it
 
 local function smoothstep(a, b, x)
     local t = Math.Clamp((x - a) / (b - a), 0, 1)
@@ -134,6 +136,8 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local screenCenterDist = math.sqrt((screenU - 0.5) ^ 2 + (screenV - 0.5) ^ 2)
     local lookAtFactor = Math.Clamp(1.0 - screenCenterDist * 2.0, 0.05, 1.0)
     lookAtFactor = lookAtFactor * lookAtFactor
+    -- The streak runs across the frame wherever the light stands in it
+    local streakFactor = Math.Clamp(1.0 - screenCenterDist * 0.8, 0.5, 1.0)
 
     -- Fade at screen edges
     local edgeFade = Math.Clamp(1.0 - math.max(
@@ -141,9 +145,10 @@ function LensFlareSystem:drawAt(worldPos, opts)
         math.max(0, math.abs(screenV - 0.5) - 0.45) * 10
     ), 0, 1)
     local intensity = strength * visible * lookAtFactor * edgeFade
+    local streakLight = strength * visible * streakFactor * edgeFade
     local veil = (opts.veil or 0) * visible
 
-    if intensity < 0.01 and veil < 0.01 then return end
+    if streakLight < 0.01 and veil < 0.01 then return end
 
     -- Draw lens flare: one additive fullscreen quad in the open pass
     local resX, resY = Window:width(), Window:height()
@@ -159,8 +164,8 @@ function LensFlareSystem:drawAt(worldPos, opts)
     p.lightColor.x, p.lightColor.y, p.lightColor.z = tint[1], tint[2], tint[3]
     p.streakColor.x, p.streakColor.y, p.streakColor.z = streakTint[1], streakTint[2], streakTint[3]
     p.intensity = intensity * gain
+    p.streakLight = streakLight * gain
     p.screenSize.x, p.screenSize.y = resX, resY
-    p.xStreak = opts.xStreak or Math.Clamp((intensity - 0.4) * 3.0, 0, 1)
     p.ghosts = opts.ghosts or 1.0
     p.halo = opts.halo or 1.0
     p.streak = opts.streak or 1.0
@@ -169,6 +174,9 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local tanHalfFov = math.tan(math.rad(CameraManager:getFov()) * 0.5)
     p.size = math.tan(angular) / (2 * tanHalfFov)
     p.veil = veil * gain
+    local clouds = opts.beyondClouds and PlanetClouds.screen or nil
+    p.behind = clouds and 1 or 0
+    pass:setInputs(clouds and clouds:mipView(0) or PlanetMaterials.emptyClouds():mipView(0), Samplers.Point)
     pass:drawFullscreen()
 end
 
@@ -191,17 +199,20 @@ local ADAPTED_DISC, ADAPT_MIN, GLOW_FLOOR, LUMA_FLOOR = 0.08, 0.05, 0.9, 0.6
 -- (at the longest streak).
 local LENS_BLUE, STREAK_BLUE = { 0.55, 0.72, 1.0 }, 0.4
 
-local starOptions = { color = { 1, 1, 1 }, streakTint = { 1, 1, 1 } }
+local starOptions = { beyondClouds = true, color = { 1, 1, 1 }, streakTint = { 1, 1, 1 } }
 
 ---A star's lens flare, from its look (`StarLook`) and its light at the camera: its black body's colour,
 ---its strength by its flux at the camera and its disc's apparent size, its anamorphic streak's length and
 ---tint and its diffraction spikes by its look, the ghosts and the halo with its strength, its bursts (a
 ---magnetar's) as its surface's; veiling glare over the frame as its disc grows, and the exposure adapting
----to a disc filling the view (`RenderCoreSystem:adaptToStar`). A planet or a moon in front hides the share
----of its disc it covers.
+---to a disc filling the view (`RenderCoreSystem:adaptToStar`; a brown dwarf's keeps it from brightening,
+---`ExposureManager:holdBrightening`). A planet or a moon in front hides the share
+---of its disc it covers, and the clouds and the ground of a world the eye is on what they do.
 ---@param star Entity the star (its `Gen.Star` look, `Luminosity`, `Transform`)
 ---@param occluders table|nil array of { entity = Entity } that can hide it
-function LensFlareSystem:drawStar(star, occluders)
+---@param exposureOnly boolean|nil only the exposure adapts to it: no flare and no glare
+---@param share number|nil how much of its flare and glare shows (0..1, default all)
+function LensFlareSystem:drawStar(star, occluders, exposureOnly, share)
     if not star then return end
     local Celestial = require("Modules.CelestialObjects.Components")
     local transform = star:get(PhysicsComponents.Transform)
@@ -212,6 +223,8 @@ function LensFlareSystem:drawStar(star, occluders)
     if not camTransform then return end
 
     local look = gen:getLook()
+    -- No light comes from a black hole's middle, where the flare would sit
+    if look.style == 2 then return end
     local lumCmp = star:get(Celestial.Luminosity)
     local luminosity = lumCmp and lumCmp:getLuminosity() or 1
     local pos = transform:getPos()
@@ -230,13 +243,17 @@ function LensFlareSystem:drawStar(star, occluders)
         strength = strength * (1 + 3 * look.flares * burst ^ 6)
     end
     local adapted = smoothstep(ADAPT_FROM, ADAPT_TO, angular)
-    if adapted > 0 then
+    if adapted > 0 and look.style == 1 then
+        -- A brown dwarf glows too dimly to adapt to: it stays as dim as it is, and so does the sky round it
+        ExposureManager:holdBrightening(adapted)
+    elseif adapted > 0 then
         local k = look.color
         local luma = math.max(0.2126 * k.x + 0.7152 * k.y + 0.0722 * k.z, LUMA_FLOOR)
         local disc = math.max(PlanetMaterials.starGlow(look), GLOW_FLOOR) * luma
         local want = Math.Clamp(ADAPTED_DISC / disc, ADAPT_MIN, 1)
         RenderCoreSystem:adaptToStar(1 + (want - 1) * adapted)
     end
+    if exposureOnly then return end
     strength = Math.Clamp(strength, 0, STRENGTH_MAX) * (1 - (1 - FLARE_ADAPTED) * adapted)
     local veil = smoothstep(VEIL_FROM, VEIL_TO, angular) * (1 - (1 - VEIL_ADAPTED) * adapted)
     if strength < 0.01 and veil < 0.01 then return end
@@ -254,8 +271,8 @@ function LensFlareSystem:drawStar(star, occluders)
     o.spikes = (look.spikes or 0) * Math.Clamp(strength - 0.2, 0, 1)
     o.ghosts = Math.Clamp(strength - 0.3, 0, 1.2)
     o.halo = Math.Clamp(strength - 0.7, 0, 1)
-    o.xStreak = 0
     o.veil = veil
+    o.intensity = share or 1
     o.radius = radius
     o.occluders = occluders
     self:drawAt(pos, o)

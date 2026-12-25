@@ -1,39 +1,31 @@
-// Draw-block variant of beam.glsl for scene passes: color (xyz) and alpha (w)
-// are drawUser[0], size (xy) and seed (z) drawUser[1] of the group-2 DrawBlock.
 #include fragment
-#include fog
-#include math
-#include noise
 #include draw_block
+#include beam
 
-#define color (drawUser[0].xyz)
-#define alpha (drawUser[0].w)
-#define size (drawUser[1].xy)
-#define seed (drawUser[1].z)
+// A laser beam (vertex/billboard/beam): a white-hot core in a haze of its colour, with the faint
+// wall of the tube it burns through whatever drifts there. Pulses of power run down it, and dust in
+// its path flares as it passes; additive.
+//   drawUser: see vertex/billboard/beam
 
 void main() {
-  float radial = abs(uv.x);
-  float travel = saturate(uv.y);
-  float radialAA = max(fwidth(radial), 0.0015);
-  float longitudinal = smoothstep(0.0, 0.025, travel) *
-                       (1.0 - smoothstep(0.965, 1.0, travel));
-  float boundary = 1.0 - smoothstep(0.72 - radialAA, 1.0 + radialAA, radial);
-  float halo = exp(-pow2(3.25 * radial));
-  float core = exp(-pow2(10.0 * radial));
-  float filament = exp(-pow2(18.0 * (radial - 0.30)));
+  BeamPoint b = beamPoint();
+  float core = glowLine(b.s, 10.0, b.pixels);
+  float halo = 0.42 * exp(-pow2(b.s * 3.25)) + 0.10 / (1.0 + pow2(b.s * 5.0));
+  float wall = 0.20 * exp(-pow2((b.s - 0.30) * 18.0));
 
-  float noiseScale = max(4.0, min(48.0, size.y * 2.0));
-  float broadNoise = fSmoothNoise(
-      vec2(travel * noiseScale + seed * 7.0, seed + 19.0), 3, 1.7);
-  float fineNoise = fSmoothNoise(
-      vec2(travel * noiseScale * 2.7 - seed * 11.0, seed * 3.0 + 5.0), 2, 2.1);
-  float variation = mix(0.82, 1.18, broadNoise);
-  variation *= mix(0.92, 1.08, fineNoise);
+  // Power runs toward the target in long swells and short beats; the swells move slower than light
+  // would, to be seen.
+  float swell = valueNoise1(b.along * 0.035 - time * 9.0, int(seed), 13u);
+  float beat = valueNoise1(b.along * 0.22 - time * 40.0, int(seed), 17u);
+  float power = 0.72 + 0.36 * swell + b.detail * 0.28 * (beat - 0.5);
+  // Motes hang in space: they burn where they are, a few at a time.
+  float cell = b.along * 0.6;
+  float mote = latticeValue(ivec3(int(floor(cell)), int(floor(time * 6.0 + b.along * 0.013)), int(seed)), 23u);
+  mote = smoothstep(0.93, 1.0, mote) * exp(-pow2((fract(cell) - 0.5) * 5.0)) * exp(-pow2(b.s * 4.0)) * b.detail;
 
-  vec3 hotCore = mix(color, vec3(1.0, 0.90, 0.84), 0.78);
-  vec3 emission = color * (0.42 * halo * boundary + 0.20 * filament)
-      + hotCore * (1.55 * core);
-  emission *= alpha * longitudinal * variation;
-  outColor = vec4(applyFogLight(emission, pos), 1.0);
-  FRAGMENT_CORRECT_DEPTH;
+  vec3 hot = mix(color, vec3(1.0, 0.90, 0.84), 0.78);
+  vec3 c = (color * (halo + wall) + hot * core * 1.55) * power + glowHot(color, 0.5) * mote * 1.2;
+  // The muzzle's glow, dying within a few widths; both ends soft.
+  c += color * exp(-b.along * 0.25) * exp(-pow2(b.s * 1.8)) * 0.9;
+  outColor = vec4(c * (alpha * b.light * vFog), 0.0);
 }

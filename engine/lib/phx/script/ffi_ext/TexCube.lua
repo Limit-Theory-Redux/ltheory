@@ -21,12 +21,12 @@ function onDef_TexCube(t, mt)
         else
             _instance = libphx.TexCube_Create(Renderer, size, format)
         end
-        return Core.ManagedObject(_instance, libphx.TexCube_Free)
+        return (Core.ManagedObject(_instance, libphx.TexCube_Free))
     end
 
     t.Load = function(path)
         local _instance = libphx.TexCube_Load(Renderer, path)
-        return Core.ManagedObject(_instance, libphx.TexCube_Free)
+        return (Core.ManagedObject(_instance, libphx.TexCube_Free))
     end
 end
 
@@ -38,7 +38,7 @@ function onDef_TexCube_t(t, mt)
     mt.__index.view = function(self, opts)
         local v = view(self)
         if opts then
-            return v:mips(opts.baseMip or 0, opts.mipCount or 0)
+            return (v:mips(opts.baseMip or 0, opts.mipCount or 0))
         end
         return v
     end
@@ -57,7 +57,7 @@ function onDef_TexCube_t(t, mt)
 
     mt.__index.getDataBytes = function(self, face, level, tf, df)
         local _instance = libphx.TexCube_GetDataBytes(self, Renderer, face, level, tf, df)
-        return Core.ManagedObject(_instance, libphx.Bytes_Free)
+        return (Core.ManagedObject(_instance, libphx.Bytes_Free))
     end
 
     mt.__index.genMipmap = function(self)
@@ -70,6 +70,6 @@ function onDef_TexCube_t(t, mt)
 
     mt.__index.genIRMap = function(self, sampleCount)
         local _instance = libphx.TexCube_GenIRMap(self, Renderer, sampleCount)
-        return Core.ManagedObject(_instance, libphx.TexCube_Free)
+        return (Core.ManagedObject(_instance, libphx.TexCube_Free))
     end
 end

@@ -15,11 +15,10 @@
      a volume of its own per cloud, that glows nowhere and is lit by the star
    - the blobs (include/nebula): soft ellipsoids of glowing gas folded into filaments
      and sheets, or of dust lit as the clouds' is (an asteroid field's rubble pockets)
-   - the ion storms (Modules/Weather, include/storm): billowing lumps whose
-     skins glow in their own colour over dark cores, streaks of charge in the
-     lightning's, a ragged edge, lit by the star on their sunward side and by
-     their last strike
-   - the dust of the rings and belts round the eye (AsteroidFieldSystem:
+   - the ion storms (Modules/Weather, include/storm): thin charged gas that glows by
+     itself, baked into a volume of its own per storm, brightest in its fronts and
+     along its currents, and lit from within by its lightning
+   - the dust of the planets' rings round the eye (AsteroidFieldSystem:
      dustFieldsNear), laid out like their rocks and lit past the star's
      shadow map, so the rocks, ships and stations carve light shafts into it;
      it thins out past the outermost cascade, so a far ring keeps its look
@@ -73,7 +72,7 @@ layout(std140) uniform Params {
     vec3 lightDir;        // toward the star
     float wispContrast;   // how much the wisps thicken/thin the haze (0..1)
     vec3 lightColor;
-    float time;           // seconds (wrapped): the storms' churn
+    int dustCount;        // dust clouds
     vec4 grid;            // xy froxels across the screen, z where in its slice each froxel is sampled (0..1),
                           // w which slices are filled this frame: -1 all, 0 or 1 the even or the odd ones
     vec4 hazeOrigin;      // xyz the eye in the haze's noise (cells), w world units per cell
@@ -83,28 +82,21 @@ layout(std140) uniform Params {
     vec4 occluders[8];    // camera-relative centre, radius: the bodies that shadow the star
     int occluderCount;
     int blobCount;        // soft ellipsoids of gas or dust
-    int stormCount;       // ion storms
     float blobScatter;    // share of the star's light the nebulae's dust scatters
     float blobAmbient;    // share of the nebula's light it scatters
     float blobSelfShadow; // how deep the star's light reaches into a nebula
     float blobWisp;       // how much the gas gathers into filaments (0..1)
-    float stormSun;       // how much of the star's light the storms' lumps catch
     vec4 blobPos[16];     // camera-relative centre, w: signed density (< 0 carves)
     vec4 blobRadii[16];   // xyz radii, world units
     vec4 blobColor[16];   // the gas's glow shielded from the star (deep), w 1 where it is dust
     vec4 blobGlow[16];    // its glow in the star's full light (hot)
-    vec4 storms[4];       // camera-relative centre, radius
-    vec4 stormLook[4];    // x optical depth across the middle, y seed, z the flash (0..1)
-    vec4 stormStrike[4];  // camera-relative point of the last strike, w the flash's reach
-    vec4 stormTint;       // rgb the storms' own glow
-    vec4 lightningColor;  // rgb
     // The star's shadow map (RenderCoreSystem:starShadows; see star_shadow.glsl)
     vec4 shadowR;
     vec4 shadowU;
     vec4 shadowF;
     vec4 shadowCascades[3]; // x, y: centre along R, U; z: half extent; w: world units per texel
     vec4 shadowInfo;        // x: cascades (0: off), y: texels per cascade side, w: depth bias (texels)
-    // The dust of the rings and belts round the eye (AsteroidFieldSystem:dustFieldsNear)
+    // The dust of the rings round the eye (AsteroidFieldSystem:dustFieldsNear)
     vec4 dustOrigin[2];     // camera-relative origin, w: the band's mid radius
     vec4 dustAxis[2];       // the plane's normal, w: half the band's width
     vec4 dustSigma;         // x, y: each band's spread across its plane (AsteroidBeltData:getSigma)
@@ -125,7 +117,19 @@ layout(std140) uniform Params {
     vec4 dustSun[4];
     vec4 dustSeed[4];
     vec4 dustLook[4];
-    int dustCount;
+    // The ion storms (include/storm)
+    vec4 stormPos[4];
+    vec4 stormX[4];
+    vec4 stormY[4];
+    vec4 stormZ[4];
+    vec4 stormSeed[4];
+    vec4 stormLook[4];
+    vec4 stormThin[4];
+    vec4 stormMiddle[4];
+    vec4 stormDense[4];
+    vec4 stormBolt[4];
+    vec4 stormLit[4];
+    int stormCount;
 };
 
 #group 3
@@ -135,6 +139,9 @@ uniform sampler2D historyHaze;    // the previous frame's outHaze
 uniform sampler3D fogNoise;       // fragment/gen/fog_noise: r smooth, g ridged, b billows, a smooth
 uniform sampler3D dustDensity;    // fragment/gen/dust_cloud
 uniform sampler3D dustLight;      // fragment/gen/dust_cloud_light
+
+#group 1
+uniform sampler3D stormGas;       // fragment/gen/storm
 
 #include nebula
 #include dust_cloud
@@ -182,7 +189,7 @@ float casterShadow(vec3 p) {
   return 1.0;
 }
 
-// --- The dust of rings and belts ---------------------------------------------------------
+// --- The dust of the rings -----------------------------------------------------------------
 // How dense the fields' dust is at p, 0..1 (the densest field's): laid out like
 // their rocks (AsteroidBeltRenderer.generateBeltAsteroids), a triangle across the band's
 // width and a gaussian across its plane.
@@ -220,7 +227,7 @@ bool history(vec3 V, float t0, float t1, vec2 cells, out vec4 hm, out vec4 hh) {
   return all(equal(hm, hm)) && all(equal(hh, hh));
 }
 
-const int WITHIN = 4;   // looks at a cloud along a slice
+const int WITHIN = 4;   // looks at a cloud or storm along a slice
 
 void main() {
   // This froxel: its tile is its slice, its place in the tile its place on screen.
@@ -313,7 +320,7 @@ void main() {
     }
   }
 
-  // The rings' and belts' dust round the eye: only within the shadow map's reach
+  // The rings' dust round the eye: only within the shadow map's reach
   // (past it a ring keeps its own look; the dust would turn it into a wall)
   if (dustFieldCount > 0 && shaftDust > 0.0 && t < 1.5 * dustReach) {
     float dens = shaftDust * fieldDust(p) * (1.0 - smoothstep(0.8 * dustReach, 1.5 * dustReach, t));
@@ -330,27 +337,37 @@ void main() {
     }
   }
 
-  // The ion storms
+  // The ion storms, as the dust clouds
   vec3 stormSum = vec3(0.0);
   for (int k = 0; k < 4; k++) {
     if (k >= stormCount) break;
-    vec3 l;
-    float s;
-    if (!stormMedia(k, p, footprint, vis, l, s)) continue;
-    stormSum += l;
-    sigma += s;
+    vec3 along = vec3(dot(V, stormX[k].xyz), dot(V, stormY[k].xyz), dot(V, stormZ[k].xyz));
+    vec2 inside = withBox(vec2(1e30, -1e30), stormLocal(k, vec3(0.0)), along,
+                          vec3(stormX[k].w, stormY[k].w, stormZ[k].w), stormPos[k].w);
+    inside = vec2(max(inside.x, t0), min(inside.y, t1));
+    if (inside.y <= inside.x) continue;
+    float share = (inside.y - inside.x) / ((t1 - t0) * float(WITHIN));
+    for (int i = 0; i < WITHIN; i++) {
+      float at = mix(inside.x, inside.y, (float(i) + offset) / float(WITHIN));
+      vec3 q = V * at, u = stormLocal(k, q);
+      vec2 gas = stormSoft(k, u, at * froxel / stormPos[k].w);
+      if (gas.x + gas.y <= 1e-4) continue;
+      vec3 sun = lightColor * (cast * bodyShadow(q));
+      stormSum += share * stormGlow(k, u, gas.x, gas.y, stormShade(k, u), V, sun);
+      sigma += share * stormSigma(k, gas.x);
+    }
   }
 
   // The haze between the eye and here, and what of it still veils a surface
   float floorT = 1.0 - spaceFogMax;
   float hazeT = exp(-sigmaHaze * t);
   float fill = floorT > 0.0 ? smoothstep(floorT * 0.85, floorT * 1.15, hazeT) : 1.0;
-  vec3 storms = stormSum * max(hazeT, floorT);
-  vec4 media = vec4(light + storms, sigma);
+  vec3 stormLight = stormSum * max(hazeT, floorT);
+  vec4 media = vec4(light + stormLight, sigma);
   // The share of it alike in every direction (the storms glow alike every way)
   const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
   float seen = dot(media.rgb, luma);
-  float alike = seen > 1e-12 ? clamp(dot(iso + storms, luma) / seen, 0.0, 8.0) : 1.0;
+  float alike = seen > 1e-12 ? clamp(dot(iso + stormLight, luma) / seen, 0.0, 8.0) : 1.0;
   vec4 haze = vec4(sigmaHaze, sigmaHaze * vis, sigmaHaze * fill, alike);
 
   // Blended with the same place in the previous frame's grid

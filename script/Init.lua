@@ -12,6 +12,15 @@ if __perf_panel__ == nil then __perf_panel__ = false end
 ]]
 ffi = require('ffi')
 jit = require('jit')
+
+--[[
+    Lua hot reloading (doc/script/hot-reload.md), for development: LTHEORY_RELOAD=1 keeps each script's text from here
+    on, so that a script saved while the game runs can be put into it. LTHEORY_DEV_DIR turns it on as well.
+]]
+if os.getenv("LTHEORY_RELOAD") == "1" or (os.getenv("LTHEORY_DEV_DIR") or "") ~= "" then
+    require('Core.Reload.SourceRecord').install()
+end
+
 lfs = require('lfs_ffi')
 
 --[[
@@ -216,5 +225,5 @@ function Core.ManagedObject(instance, free_func)
         return nil
     end
 
-    return ffi.gc(instance, free_func)
+    return (ffi.gc(instance, GC.Finalizer(instance, free_func)))
 end

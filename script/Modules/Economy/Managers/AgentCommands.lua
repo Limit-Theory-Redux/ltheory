@@ -14,10 +14,12 @@ local CoreComponents = require("Modules.Core.Components")
 
 ---Direct orders to a captain, on top of its owner's standing orders (`EconomyAgentComponent.command`):
 ---`hold` (keep to where it is), `follow` (a slot in a wing led by another ship, the player's), `attack`
----(a target it keeps to until it dies), `guard` (a ship or a station) and `dock` (at a station that isn't
----hostile and has a free port); `lift` gives the standing orders back. Only an armed ship attacks or
----guards (`canTake`). An order ends the captain's job first: what it carries stays
----aboard, and a contract job is given up (the caller is told which). While it stands the captain
+---(a target it keeps to until it dies), `assault` (a hostile station or ship and whatever defends it: it
+---fights what is nearest there), `guard` (a ship, a station or a gate) and `dock` (at a station that isn't
+---hostile and has a free port); `lift` gives the standing orders back. Only an armed ship attacks,
+---assaults or guards (`canTake`). The player and a faction's admiral give the same ones (`FleetOrders`).
+---An order ends the captain's job first: what it carries stays aboard, and a contract job is given up (the
+---caller is told which). While it stands the captain
 ---doesn't think (`EconomyAgentSystem:step` hands the ship here first), so the job planner never sees
 ---it, and an assignment to a project waits. When it is lifted the captain is idle, and thinks again
 ---under its standing orders.
@@ -31,6 +33,9 @@ local AgentCommands = {
     -- A guarded station is patrolled this many of its radii out, on this many points (as a guard job's).
     guardRadii = 8,
     guardPoints = 16,
+    -- An assault circles its target this far out (metres), and each wing of a fleet its own part and height.
+    assaultRadiusM = 6000,
+    wingHeightM = 300,
     -- A follower farther than this from its leader (metres; the leader went off on the travel drive)
     -- leaves the wing and flies to the leader on its own plan, drive and all (the order follows the
     -- leader as it moves, and plans again by itself: aiming it again would restart its plan and keep the
@@ -39,11 +44,12 @@ local AgentCommands = {
     rejoinM = 4000,
 }
 
--- Each order, and the target it takes: none, a ship to follow, one to attack, a ship or station to
--- guard, or a station to dock at (nil: the nearest that will have it).
-AgentCommands.Kinds = { hold = "none", follow = "ship", attack = "ship", guard = "any", dock = "station", jump = "system" }
+-- Each order, and the target it takes: none, a ship to follow, one to attack, what to assault or to guard,
+-- or a station to dock at (nil: the nearest that will have it).
+AgentCommands.Kinds = { hold = "none", follow = "ship", attack = "ship", assault = "any", guard = "any",
+    dock = "station", jump = "system" }
 -- The orders only an armed ship takes.
-AgentCommands.ArmedOnly = { attack = true, guard = true }
+AgentCommands.ArmedOnly = { attack = true, assault = true, guard = true }
 
 local function agentSystem() return require("Modules.Economy.Systems.EconomyAgentSystem") end
 local function combatSystem() return require("Modules.Factions.Systems.CombatAgentSystem") end
@@ -122,7 +128,8 @@ function AgentCommands:canTake(ship, kind, target)
     if self.ArmedOnly[kind] and not armed(ship) then return "unarmed" end
     local wants = self.Kinds[kind]
     if (wants == "ship" or wants == "any") and not target then return "no target" end
-    if kind == "attack" and not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then
+    if (kind == "attack" or kind == "assault")
+        and not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then
         return "not hostile"
     end
     if wants == "system" then
@@ -136,9 +143,11 @@ end
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 ---@param kind string A key of `AgentCommands.Kinds`
----@param target Entity|integer|nil What the order is about: the ship to follow or attack, the ship or station to guard, the station to dock at, the system to jump to
+---@param target Entity|integer|nil What the order is about: the ship to follow or attack, what to assault or
+---guard, the station to dock at, the system to jump to
+---@param wing integer|nil The wing of its fleet it patrols in, from 0 (`FleetOrders`); nil: alone
 ---@return string|nil gaveUp The contract it gave up, if its job was one
-function AgentCommands:issue(ship, agent, kind, target)
+function AgentCommands:issue(ship, agent, kind, target, wing)
     assert(self.Kinds[kind], "AgentCommands: no order " .. tostring(kind))
     assert(not self:canTake(ship, kind, target), "AgentCommands: the ship can't take this order")
     if agent.command then self:lift(ship, agent, true) end
@@ -152,7 +161,7 @@ function AgentCommands:issue(ship, agent, kind, target)
     end
     agent.commandAt = { x = at.x, y = at.y, z = at.z }
     agent.commandIssuedAt = require("Modules.Economy.Systems.MarketplaceSystem"):now()
-    agent.commandApplied = false
+    agent.commandApplied, agent.commandWing = false, wing
     agent.state = Enums.EconomyAgentState.Commanded
     -- It flies in the scene while ordered, and so does what it attacks.
     Presence.DormantShips:wake(ship)
@@ -170,7 +179,7 @@ function AgentCommands:lift(ship, agent, quiet)
     if not kind then return end
     agent.command, agent.commandTargetId, agent.commandAt, agent.commandIssuedAt, agent.commandApplied =
         nil, nil, nil, nil, nil
-    agent.commandSystem = nil
+    agent.commandSystem, agent.commandWing = nil, nil
     agent.catchingUp, agent.catchUpAt = nil, nil
     if ship and Registry:hasEntity(ship) then
         if kind == "follow" then self:leaveWing(ship) end
@@ -255,6 +264,48 @@ function AgentCommands:dockAt(ship, wanted)
     return nil
 end
 
+---Whether a guard of it is a patrol round it: a station or a gate, which stays where it is.
+---@param ward Entity
+---@return boolean
+local function standsStill(ward)
+    return ward:get(require("Modules.Docking.Components").DockingPorts) ~= nil
+        or ward:get(require("Modules.Travel.Components").Gate) ~= nil
+end
+
+---A patrol round `centre`, engaging what is hostile there; a wing of a fleet (`agent.commandWing`) flies its
+---own part of the circle, together.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param at Entity What it patrols at
+---@param centre Position
+---@param radius number
+---@return CombatAgentComponent
+function AgentCommands:patrolAt(ship, agent, at, centre, radius)
+    local wing = agent.commandWing
+    if not wing then
+        return combatComponent()(Enums.CombatTask.Patrol, circleRound(centre, radius, self.guardPoints), nil)
+    end
+    local height = ScaleConfig:toGameUnits(self.wingHeightM, "starSystem") * (wing % 5 - 2)
+    local points = circleRound(Position(centre.x, centre.y + height, centre.z), radius, self.guardPoints)
+    local patrol, first = {}, math.floor(wing * 0.382 * self.guardPoints)
+    for i = 1, #points do patrol[i] = points[(first + i - 1) % #points + 1] end
+    local combat = combatComponent()(Enums.CombatTask.Patrol, patrol, at.id)
+    local owner = ship:get(require("Modules.Economy.Components").Ownership):getOwner()
+    combat.wingKey = string.format("fleet:%d:%s:%d:%d", owner, agent.command, at.id, wing)
+    return combat
+end
+
+---Whether a ship ordered to dock is docked, or docking, at the station it is to (any, when the order names
+---none): there it stays.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@return boolean
+local function docksAsOrdered(ship, agent)
+    local docking = ship:get(require("Modules.Docking.Components").Docking)
+    if agent.command ~= "dock" or not docking then return false end
+    return not agent.commandTargetId or docking:getStation() == agent.commandTargetId
+end
+
 ---Sets the ship flying its order: out of its port first (unless it docks there), then a hold (a small
 ---patrol for an armed ship, back to its spot and a Hold for another), its slot in the leader's wing, a
 ---fight with its target, a guard of its ward, or a docking.
@@ -263,8 +314,7 @@ end
 function AgentCommands:apply(ship, agent)
     local phase = DockingSystem:phaseOf(ship)
     local kind = agent.command
-    if kind == "dock" and phase then
-        -- Docked or docking already: there it stays.
+    if docksAsOrdered(ship, agent) then
         agent.commandApplied = true
         return
     end
@@ -302,15 +352,20 @@ function AgentCommands:apply(ship, agent)
         combat.forcedTarget = target.id
         ship:add(combat)
         agent.activity = "attacking " .. nameOf(target)
+    elseif kind == "assault" then
+        local target = Registry:alive(agent.commandTargetId)
+        if dead(target) then return self:lift(ship, agent) end
+        local radius = ScaleConfig:toGameUnits(self.assaultRadiusM, "starSystem")
+        ship:add(self:patrolAt(ship, agent, target, EntityPosition.Get(target), radius))
+        agent.activity = "assaulting " .. nameOf(target)
     elseif kind == "guard" then
         local ward = Registry:alive(agent.commandTargetId)
         if dead(ward) then return self:lift(ship, agent) end
         local combat
-        if ward:get(require("Modules.Docking.Components").DockingPorts) then
-            -- A station: a patrol round it, as its guards fly, in a wing of the player's own.
+        if standsStill(ward) then
+            -- A station or a gate: a patrol round it, as a station's guards fly.
             local body = ward:get(require("Modules.Physics.Components").RigidBody):getRigidBody()
-            combat = combatComponent()(Enums.CombatTask.Patrol,
-                circleRound(body:getPos(), body:getBoundingRadius() * self.guardRadii, self.guardPoints), nil)
+            combat = self:patrolAt(ship, agent, ward, body:getPos(), body:getBoundingRadius() * self.guardRadii)
         else
             local radius = ScaleConfig:toGameUnits(self.holdRadiusM, "starSystem")
             combat = combatComponent()(Enums.CombatTask.Escort, circleRound(EntityPosition.Get(ward), radius, self.holdPoints), nil)
@@ -354,8 +409,24 @@ function AgentCommands:catchUp(ship, agent, leader)
     agent.activity = "catching up with " .. nameOf(leader)
 end
 
+---Whether a docked ship on an order keeps its port from ships that come to trade: the one the player has
+---picked to sell (`PlayerShipSales.pick`), ordered to dock at the station they are docked at. Any other
+---gives way, so a fleet ordered in can't shut out the station's trade.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@return boolean
+function AgentCommands:keepsPort(ship, agent)
+    if agent.command ~= "dock" then return false end
+    if not require("Modules.Player.Managers.PlayerShipSales").isPicked(ship) then return false end
+    local Docking = require("Modules.Docking.Components").Docking
+    local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
+    if not flown or DockingSystem:phaseOf(flown) ~= Enums.DockingPhase.Docked then return false end
+    local docking = ship:get(Docking)
+    return docking ~= nil and docking:getStation() == flown:get(Docking):getStation()
+end
+
 ---The ship's step while it has an order (`EconomyAgentSystem:step`): keeps it flying the order. An
----attack ends with its target, a guard with its ward; a docked ship stays docked.
+---attack or an assault ends with its target, a guard with its ward; a docked ship stays docked.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 function AgentCommands:step(ship, agent)
@@ -385,7 +456,7 @@ function AgentCommands:step(ship, agent)
         -- Its target dead or gone, it goes back to its standing orders.
         if dead(Registry:alive(agent.commandTargetId)) then return self:lift(ship, agent) end
         if not ship:get(combatComponent()) then agent.commandApplied = false end
-    elseif kind == "guard" then
+    elseif kind == "guard" or kind == "assault" then
         if dead(Registry:alive(agent.commandTargetId)) then return self:lift(ship, agent) end
         if not ship:get(combatComponent()) then agent.commandApplied = false end
     elseif kind == "dock" then

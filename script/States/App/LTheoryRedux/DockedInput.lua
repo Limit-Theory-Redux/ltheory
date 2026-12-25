@@ -1,0 +1,131 @@
+-- The docked view and its keys for the main game state: docking and undocking, the docked screens'
+-- cursor, the keys that act on the whole game, and whether typed text has the keyboard. Installs its
+-- methods on the LimitTheoryRedux class.
+local AutoPilotSystem = require('Modules.Constructs.Systems.AutoPilotSystem')
+local CinematicDirector = require('Modules.Cameras.Systems.CinematicDirector')
+local CursorManager = require('Input.CursorManager')
+local GalaxyRoute = require('Modules.Travel.Managers.GalaxyRoute')
+local GeneralActions = require('Input.ActionBindings.GeneralActions')
+local PhotoModeSystem = require('Modules.Cameras.Systems.PhotoModeSystem')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local PlayerSalvageSystem = require('Modules.Player.Systems.PlayerSalvageSystem')
+local ShipActions = require('Input.ActionBindings.ShipActions')
+local StationViewSystem = require('Modules.Cameras.Systems.StationViewSystem')
+local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local StationMenu = require('UI.HmGui.Views.Gameplay.Docked.StationMenu')
+local TextField = require('UI.HmGui.Views.Gameplay.Docked.TextField')
+
+-- The frames the scene is still drawn once the docked screens cover it.
+local COVERED_AFTER = 2
+
+---@param LimitTheoryRedux table
+return function(LimitTheoryRedux)
+
+    --- The map's search and the docked screens' text fields take typed text: the app's hotkeys and the
+    --- ship's keys leave the letters to them.
+    ---@return boolean
+    function LimitTheoryRedux:capturesText()
+        if self.dockedView and self.mapMode == 0 then return TextField.isTyping() end
+        return self.mapMode == 2 and self.gameMap ~= nil and self.gameMap:capturesKeys()
+    end
+
+    --- Whether a letter key acts on the game's view: no menu or map is open, and no text is typed.
+    ---@return boolean
+    function LimitTheoryRedux:hasLetterKeys()
+        return not self.pauseMenuOpen and self.mapMode == 0 and not self:capturesText()
+    end
+
+    --- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
+    --- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
+    --- docking still on its way in. The salvage key, held, cuts into the wreck in reach. None act while
+    --- text is typed, and the station's menu keeps the pad's A (the undock button) for its entries.
+    function LimitTheoryRedux:updateDocking()
+        if not self:hasLetterKeys() or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
+            PlayerSalvageSystem:cut(false)
+            return
+        end
+        PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
+        if ShipActions.Dock:isPressed() then
+            if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
+        elseif ShipActions.Undock:isPressed()
+            and not (StationMenu.isShown() and Input:isPressed(Button.GamepadSouth)) then
+            PlayerDockingSystem:undock()
+        elseif self.player:takesTheControls() then
+            PlayerDockingSystem:cancelApproach()
+        end
+    end
+
+    --- Shows or hides the docked view: the cursor is freed for the station's market while docked, and
+    --- the camera mode's cursor comes back on leaving.
+    ---@param docked boolean
+    function LimitTheoryRedux:setDockedView(docked)
+        if (self.dockedView == true) == docked then return end
+        self.dockedView = docked
+        if docked then
+            CursorManager:free()
+        elseif self.player then
+            self.player:setMode(self.player:getMode())
+        end
+    end
+
+    --- Moves the station view on by a frame, before the scene renders. The mouse is the camera's while the
+    --- station's menu shows, but not on it.
+    ---@param covered boolean the camera stands still (`isSceneCovered`)
+    function LimitTheoryRedux:updateStationView(covered)
+        local steers = self.dockedView == true and not self.pauseMenuOpen and not DockedScreen.isOpen()
+        StationViewSystem:update(self.player, covered and 0 or self.realDt or 0, steers,
+            steers and not StationMenu.isOver())
+    end
+
+    --- Whether the docked screens cover the scene, called once a frame: the picture behind them stands still
+    --- then, for drawing it would cost them as much as flight does. It is drawn until the station view's camera
+    --- has settled, and for the first frames the screens show.
+    ---@param filming boolean
+    ---@return boolean
+    function LimitTheoryRedux:isSceneCovered(filming)
+        local moving = StationViewSystem:isActive() and not StationViewSystem:isSettled()
+        local covered = self.dockedView == true and self.mapMode == 0 and not self.pauseMenuOpen and not self.hudHidden
+            and not filming and not moving and DockedScreen.isOpen()
+        self.coveredFrames = covered and (self.coveredFrames or 0) + 1 or 0
+        return self.coveredFrames > COVERED_AFTER
+    end
+
+    --- Whether the picture is the station's, with no screen over it: what isn't about it waits.
+    ---@return boolean
+    function LimitTheoryRedux:isStationShown()
+        return StationViewSystem:getShare() > 0.5 and not DockedScreen.isOpen()
+    end
+
+    --- Escape in the docked screens goes back to the station view, when there is one.
+    ---@return boolean closed
+    function LimitTheoryRedux:closeDockedScreens()
+        return self.dockedView == true and self.mapMode == 0 and DockedScreen.close()
+    end
+
+    --- The keys that act on the game as a whole: the autopilot off, the scenario's own, everything built
+    --- again, and the shaders read again. They wait while text is typed: most are letters or digits.
+    ---@param dt number
+    function LimitTheoryRedux:handleGameKeys(dt)
+        local typing = self:capturesText()
+        if GeneralActions.AutoPilotToggle:isPressed() and not typing then
+            if AutoPilotSystem:isActive(self.playerShip) then
+                AutoPilotSystem:disengage(self.playerShip)
+                GalaxyRoute:clear()
+            end
+        end
+
+        if self.scenario.onInput and not typing then
+            self.scenario.onInput(self, dt)
+        end
+
+        if GeneralActions.Regenerate:isPressed() and not typing then
+            self:regenerateScenario()
+        end
+
+        if GeneralActions.ReloadShaders:isPressed() and not typing then
+            local Material = require("Shared.Rendering.Material")
+            Cache.ReloadShaders()
+            Material.ReloadAll()
+        end
+    end
+end

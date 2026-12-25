@@ -166,13 +166,13 @@ works the same way with stride alignment rather than 256 alignment.
 
 | Group | Contents | Set by | Changes | GL binding points / units |
 |---|---|---|---|---|
-| 0 frame/view | `ViewBlock` (ring, dynamic offset) + `envMap`, `irMap` (+1 spare) | pass begin (`Renderer:setCamera/setEnvironment` state) | per pass | UBO 0, units 0–2 |
-| 1 material | `MaterialParams` block (material arena slice) + material textures | `Material` | on material change (sort key) | UBO 4, units 3–9 |
-| 2 draw | `DrawBlock` or shader-declared draw/filter block (ring, dynamic offset); instance data texture | scene list / `pass:alloc` | per draw | UBO 8, units 10–11 |
-| 3 pass inputs | textures produced earlier in the frame (`texDepth`, `texNormalMat`, `src`, ...) | `pass:setInputs` | per fullscreen draw | up to 6 samplers |
+| 0 frame/view | `ViewBlock` (ring, dynamic offset) + `envMap`, `irMap`, `fogGrid` | pass begin (`Renderer:setCamera/setEnvironment` state) | per pass | UBO 0, up to 3 samplers |
+| 1 material | `MaterialParams` block (material arena slice) + material textures | `Material` | on material change (sort key) | UBO 4, up to 5 samplers |
+| 2 draw | `DrawBlock` or shader-declared draw/filter block (ring, dynamic offset); instance data texture | scene list / `pass:alloc` | per draw | UBO 8, up to 2 samplers |
+| 3 pass inputs | textures produced earlier in the frame (`texDepth`, `texNormalMat`, `src`, ...) | `pass:setInputs` | per fullscreen draw | up to 7 samplers |
 
-All sixteen units fit in the GL 3.3 minimum `MAX_TEXTURE_IMAGE_UNITS` (16,
-which is also macOS's limit). Block bindings are `group*4 + k`, which fits the
+A shader's groups hold at most sixteen samplers together (`MAX_UNITS`): the GL
+3.3 minimum `MAX_TEXTURE_IMAGE_UNITS`, macOS's limit and wgpu's default one. Block bindings are `group*4 + k`, which fits the
 GL 3.3 minimum of 36. wgpu uses `set = group`, with bindings numbered in
 declaration order (§2).
 
@@ -869,7 +869,7 @@ these paths correctly. S11 replaced it (see the S11 notes).
 - `DrawBlock` members are named `mWorld`, `mWorldIT`, `drawScale`, `drawUser[7]` (no `ubo_` prefix: the shaders use
   them directly). Size 256 bytes, binding 8, checked at link like `ViewBlock`
   (`draw_block_matches_the_rust_struct` covers a vertex and a fragment user in the parity test).
-- `include/vertex.glsl` is split: `vertex_base.glsl` (attributes, varyings, `VS_BEGIN/VS_END`, `logDepth`),
+- `include/vertex.glsl` is split: `vertex_base.glsl` (attributes, varyings, `VS_BEGIN/VS_END`),
   `vertex.glsl` (base plus the loose `mWorld`/`mWorldIT`, for the shaders that are not scene materials until S6) and
   `vertex_scene.glsl` (base plus the draw block). `wvp.glsl` and `traveldrive.glsl` use `vertex_scene`.
   `fragment.glsl` no longer declares the loose `mWorldIT`, which no fragment shader read.
@@ -879,7 +879,7 @@ these paths correctly. S11 replaced it (see the S11 notes).
   functions are behind `#if CLOUDS_ENABLED` (it is 0), and two dead `getClouds` calls in `atmosphere()` are gone.
 - Define macros over `drawUser` after the includes (see `planet.glsl`, `star.glsl`).
 - Effects that draw in a scene pass with their own pipeline use the same block: the new `billboard/quad_draw`,
-  `billboard/axis_draw`, `effect/pulsehead_draw` and `effect/beam_draw` read color, alpha, size and seed from
+  `effect/pulsehead_draw` and `effect/beam_draw` read color, alpha, size and seed from
   `drawUser` (the Legacy effect objects keep the loose-uniform originals). `starbg.glsl` has a group-2
   `StarBackgroundParams { brightnessScale }`. `wvp_instanced_tex.glsl` has a group-2 `InstanceParams` block and the
   `instanceDataTex` sampler in group 2.
@@ -1156,13 +1156,13 @@ field was already a quad mesh (`pass:drawMesh`), so no point sprites were needed
 `shader` argument and `BSP.Create(mesh)` its (hidden) renderer; the BSP debug draws, which set `wireframe` through the old
 state stack, use `ImmDebugState { blend, depth_test, wireframe }` pipelines.
 
-*Fullscreen compute.* `Mesh:computeAO`/`computeOcclusion` (the asteroid meshes) draw their fullscreen quad in a pass with
-a `Params` block (their sizes and `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion*.glsl` declare them under
+*Fullscreen compute.* `Mesh:computeOcclusion` (the asteroid meshes) draws its fullscreen quad in a pass with a `Params`
+block (its `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion_sdf.glsl` declares them under
 `#group 2/3`).
 
 *Shaders.* `create_shader` rejects a program with an active uniform that is neither in a block nor a sampler, with the
 names in the error (the shader falls back to the error shader and the overlay shows it). The wgpu executor has no such
-check. The loose-uniform effect shaders that active code used move to draw-block variants (`quad_draw`, `axis_draw`,
+check. The loose-uniform effect shaders that active code used move to draw-block variants (`quad_draw`,
 `quadpos_draw`, `*head_draw`, `*tail_draw`, `explosion_draw`; the originals that no active or ported code loads are
 deleted).
 
@@ -1274,7 +1274,7 @@ ticket has `:ready()` (the read is over, successfully or not; it never blocks), 
 empty until ready or after a failure), `:getWidth()/getHeight()` and `:free()` (`release`; the garbage collector frees
 the ticket anyway, and a read still in flight just drops its pixels when it arrives). The Rust side is
 `Renderer::read_texture_sync/read_texture_async(ReadSource, TexRegion, TexFormat)`; `Tex1D/2D/3D/Cube::get_data` (and
-`getDataBytes`, `Tex2D:save`, `TexCube:save`, `Mesh::compute_ao/occlusion`, `SDF.FromTex3D`) are one `read_layout` call over
+`getDataBytes`, `Tex2D:save`, `TexCube:save`, `Mesh::compute_occlusion`, `SDF.FromTex3D`) are one `read_layout` call over
 it (`(PixelFormat, DataFormat)` mapped to a `TexFormat` by `format_for_layout`; a three-component layout has none and
 reads as zeros with a warning). `Tex2D.ScreenCapture` (and so `LTHEORY_CAPTURE`, which is Lua in `Application:captureTick`,
 not Rust) reads `ReadSource::Backbuffer` synchronously.
@@ -1502,8 +1502,9 @@ ships several times slower than on GL.
 `y = -1`, wgpu's at `y = +1`, while textures are indexed identically. Every vertex shader is wrapped (`main` renamed, then
 `gl_Position.y = -y; z = (z + w) / 2`), so **every render target, the window included, is a GL-convention texture**: row 0 is
 the bottom, uv `v = 0` is the bottom, viewports and scissors need no conversion (rows count from the same origin),
-`gl_FragCoord` and `dFdy` keep their GL meaning, and logarithmic depth works unchanged (`gl_FragDepth` is a `0..1` window
-value in both APIs; the clip-space z remap keeps `z/w = 1` of the far plane at depth 1). The backbuffer is an `RGBA8`
+`gl_FragCoord` and `dFdy` keep their GL meaning, and `gl_FragDepth` is a `0..1` window value in both APIs (the clip-space
+z remap keeps `z/w = 1` of the far plane at depth 1; the scene's reversed depth goes past it, see "Scene depth" in
+[renderer.md](renderer.md)). The backbuffer is an `RGBA8`
 texture with a `Depth32Float` buffer; `SwapBuffers` flips it onto the swapchain with a blit (`textureLoad`, one texel per
 pixel), and `ReadSource::Backbuffer` reads the same rows GL does. The surface uses the linear twin of the
 default sRGB format (the GL default framebuffer is not sRGB). A fragment output that goes to a fixed-point target is clamped
@@ -1673,6 +1674,11 @@ passes are labelled by their `Enums.RenderingPasses` name: `Scene.Opaque`, `Scen
   section shows total avg / max, and the five heaviest passes.
 - **Capture**: the `CAPTURE` line (and the JSON of `capture.py`) has `gpu_ms` (median of the measured frames, `-1` if
   n/a) and `gpu_top=label=ms,...` (the three heaviest, smoothed). Timing does not change any pixel.
+- **Capture by cost** (`GpuCapture`, `RenderCommand::SetGpuCapture`): the times above are of passes that overlap, so
+  they can't be compared with each other. `Renderer:gpuCapture(1)` submits each pass by itself and waits for it;
+  `gpuCapture(2)` also splits a pass wherever its program changes, under the label `pass: program`
+  (`ShaderLayout::name`); `gpuCapture(0)` ends it. `gpuCaptureFrames()` counts the frames measured, `gpuCaptureReport()`
+  lists the averages. The ordinary figures stand still meanwhile. See [Cost capture](../script/cost-capture.md).
 - **Opt out**: `LTHEORY_GPU_TIMING=0` (no queries are issued; the getters report n/a).
 - **Caveat**: the GPU clock covers the passes only; copies, mip generation and uploads between passes show up in
   `total_us - busy_us`. Time-slicing with other GPU users (the compositor) is included in the passes.

@@ -71,11 +71,11 @@ end)
 
 function EconomyAgentSystem:registerVars()
     self.profiler = QuickProfiler("EconomyAgentSystem", false, false)
-    -- A docked ship whose captain has no job (it waits there for work) gives its port up to a ship
+    -- A docked ship whose captain has no job (it waits there for work, or is parked) gives its port up to a ship
     -- that comes to trade: otherwise waiting ships fill a station's ports and shut its trade out.
     DockingSystem:setYieldRule(function(ship)
         local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
-        return agent ~= nil and agent.job == nil
+        return agent ~= nil and agent.job == nil and not AgentCommands:keepsPort(ship, agent)
     end)
     -- How long an escort under standing orders follows before it renews (it renews at once).
     self.followEscortS = 600

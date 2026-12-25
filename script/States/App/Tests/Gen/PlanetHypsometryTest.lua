@@ -33,7 +33,8 @@ local N = 96
 -- reaches (mountains) and the most its highest may. Earth's land (ETOPO1, Eakins & Sharman 2012): median
 -- 420 m, mean 796 m; about 73% of it below 1 km, 89% below 2 km, 96% below 3 km, 99% below 4 km (ETOPO5's
 -- bands). Read 100 km apart, the peaks are smoothed: the 99th percentile's floor is lower than Earth's. A
--- world's `relief` (0.7..1.2) scales its heights: the bounds are wider than Earth's own numbers.
+-- world's `relief` (0.7..1.2) scales its heights: the bounds are wider than Earth's own numbers, and the 99th
+-- percentile's floor is lower by it on a world of less relief than Earth's.
 local SEA_MEDIAN = { 300, 800 }
 local SEA_P90 = { 1100, 2800 }
 local SEA_P99_LEAST = 2800
@@ -155,7 +156,7 @@ function PlanetHypsometryTest:run()
                 self:check(m.p50 >= SEA_MEDIAN[1] and m.p50 <= SEA_MEDIAN[2] and m.p90 >= SEA_P90[1]
                     and m.p90 <= SEA_P90[2], "%s seed %d: its land low as Earth's (median %.0f m, 90%% %.0f m)",
                     planetType, seed, m.p50, m.p90)
-                self:check(m.p99 >= SEA_P99_LEAST and m.top <= SEA_TOP_MOST,
+                self:check(m.p99 >= SEA_P99_LEAST * math.min(1, look.relief or 1) and m.top <= SEA_TOP_MOST,
                     "%s seed %d: its mountains a thin tail (99%% %.0f m, top %.0f m)", planetType, seed, m.p99,
                     m.top)
             end

@@ -8,7 +8,7 @@ Config.render.camera = {
     -- Panini; the sides of a wide view are drawn in instead of stretched
     panini              = 0.5,   -- Horizontal, degrees: 60 - 120 (the projection's vertical one follows the screen's shape)
     -- Both zNear/zFar potentially duplicated in 'Config/genConfig'
-    -- Log depth means the GPU never clips at zNear, so this only bounds frustum culling (1 m)
+    -- The GPU clips at the scene depth's own near plane (include/scene_depth), so this only bounds frustum culling (1 m)
     zNear               = metres(1),
     zFar                = km(1e9), -- for solar system scale rendering
 }

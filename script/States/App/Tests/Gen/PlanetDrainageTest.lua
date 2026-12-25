@@ -2,14 +2,17 @@
 -- heights read back over the drainage's cube and solved.
 -- - every land cell drains to the sea or to a closed basin, each down the filled ground (no cycles, nothing
 --   flows up it);
--- - a lake lies in a depression, at or below its spill point; a closed one's inflow does not fill it, an open
---   one's does;
+-- - no river stands over the ground that is there, on a dike across a hollow;
+-- - a lake lies in a depression, at or below its spill point; a closed one's inflow does not fill it (but in a
+--   basin too deep to breach, whose water is kept low), an open one's does;
 -- - rivers cross the cube's edges, and its edges hold no more lakes than its faces' middles;
 -- - the big basins' river networks (Strahler order 4 and up), averaged over a type's worlds, follow Earth's:
 --   Horton's bifurcation ratio (3..5 streams of an order to one of the next, Strahler 1957; down to 2.7 here, as
 --   a coarse grid's four or five orders sit at the low end) and, on wet worlds, Hack's law (main stream length
 --   ~ area^0.45..0.65; Hack 1957, Mueller 1973, Rigon et al. 1996);
 -- - lakes held open (their inflow about their loss) stay a few;
+-- - valleys are wide on flat land and narrow between hills;
+-- - a river that runs keeps its water down its course: it does not thin where a dry valley joins it;
 -- - a wet world's lakes cover a few hundredths of its land, and a dry one ends in many closed basins;
 -- - a world without rain (Barren, Lava) has no drainage;
 -- - solved a slice a frame (`request`, `update`), a world comes out as solved in one go.
@@ -23,6 +26,17 @@ local PlanetLook        = require('Modules.CelestialObjects.PlanetLook')
 local PlanetChannelMap = require('Modules.CelestialObjects.PlanetChannelMap')
 local GenerationContext = require('Modules.CelestialObjects.Managers.UniverseManager.GenerationContext')
 local ffi               = require('ffi')
+
+-- How many times as wide a valley on flat land is, at least, as one between hills that drains as much.
+local WIDER = 1.5
+-- How far (`h`) a bed may stand over its filled ground: the centimetre a cell it climbs across a plain, some 10 m
+-- over a whole continent's. And (metres on an Earth) over the ground itself: a hollow shallower than a playa.
+local DIKE, GROUND_DIKE = 1.5e-4, 60
+
+-- The texels a side of each face the ground between the cells is read at, and how far (`h`) a lake's inlet may lie
+-- under the sea's level.
+local FINE_N = 512
+local SUNK = 5e-4
 
 ---@class PlanetDrainageTest: Application
 local PlanetDrainageTest = Subclass('PlanetDrainageTest', Application)
@@ -292,25 +306,32 @@ function PlanetDrainageTest:checkWorld(name, seed, look, map, wet, humid)
     -- The carved ground (the ground less the valleys) falls down every channel; the deepest valley is logged in
     -- metres on an Earth-sized world.
     local channelArea = CHANNEL_CELLS * 4 * math.pi / count
-    local rising, links, deepest = 0, 0, 0
+    local rising, links, deepest, highest, over = 0, 0, 0, 0, 0
     for o = 0, map.ordered - 1 do
         local c = map.order[o]
         local r = receiver[c]
         deepest = math.max(deepest, map.depth[c])
+        if map.channelTo[c] >= 0 and map.lake[c] == 0 then
+            highest = math.max(highest, map.h[c] - map.depth[c] - map.filled[c])
+            over = math.max(over, -map.depth[c])
+        end
         if r >= 0 and map.area[c] >= channelArea and map.lake[c] == 0 then
             links = links + 1
             if map.h[r] - map.depth[r] > map.h[c] - map.depth[c] + 1e-9 then rising = rising + 1 end
         end
     end
-    Log.Info("PlanetDrainageTest: %s: deepest valley %.0f m (on an Earth)", label,
-        deepest * 0.012 * (look.relief or 1) * 6371000)
+    local metres = 0.012 * (look.relief or 1) * 6371000
+    Log.Info("PlanetDrainageTest: %s: deepest valley %.0f m (on an Earth)", label, deepest * metres)
     self:check(rising <= 0.01 * links, "%s: the carved ground falls down its channels (%d of %d links rise)", label,
         rising, links)
+    self:check(highest <= DIKE, "%s: no river's bed stands over its filled ground (%.2g over at most)", label, highest)
+    self:check(over * metres <= GROUND_DIKE, "%s: no river stands on a dike (%.0f m over its ground at most)", label,
+        over * metres)
     local badLevel, badBalance, held = 0, 0, 0
     for _, l in ipairs(map.lakes) do
         if l.level > l.spill + 1e-12 then badLevel = badLevel + 1 end
         if l.held then held = held + 1 end
-        if l.spill < math.huge and not l.held and l.closed ~= (l.inflow < l.loss) then
+        if l.spill < math.huge and not l.held and not l.low and l.closed ~= (l.inflow < l.loss) then
             badBalance = badBalance + 1
         end
     end
@@ -319,21 +340,50 @@ function PlanetDrainageTest:checkWorld(name, seed, look, map, wet, humid)
         badLevel, badBalance)
     -- Lakes held open (their inflow about their loss, they filled in an earlier pass) stay a few.
     self:check(held <= 0.15 * #map.lakes, "%s: %d of %d lakes held open", label, held, #map.lakes)
+    -- A river runs on as wide as it came, where its water does and its valley has room for it.
+    local river = PlanetChannelMap.widths(map)
+    local running, thinner = 0, 0
+    for o = 0, map.ordered - 1 do
+        local c = map.order[o]
+        local to = map.channelTo[c]
+        if river[c] > 0 and to >= 0 and map.channelTo[to] >= 0 and map.flow[to] >= map.flow[c] then
+            running = running + 1
+            if river[to] < 0.7 * math.min(river[c], 0.1 * map.halfWidth[to]) then thinner = thinner + 1 end
+        end
+    end
+    self:check(thinner <= 0.01 * running, "%s: rivers keep their water down their course (%d of %d links thin)", label,
+        thinner, running)
+    -- On flat land a valley is wide for the ground it drains, between hills narrow.
+    local wide, counted = { 0, 0 }, { 0, 0 }
+    for c = 0, map.count - 1 do
+        local side = map.flat[c] >= 0.75 and 1 or map.flat[c] == 0 and 2
+        if map.channelTo[c] >= 0 and side and map.depth[c] >= 0 then
+            wide[side] = wide[side] + map.halfWidth[c] / math.sqrt(map.area[c])
+            counted[side] = counted[side] + 1
+        end
+    end
+    if counted[1] > 50 and counted[2] > 50 then
+        local more = wide[1] / counted[1] / (wide[2] / counted[2])
+        self:check(more >= WIDER, "%s: valleys are wider on flat land than between hills (%.1f times, %d and %d cells)",
+            label, more, counted[1], counted[2])
+    end
     local net = network(map, g)
     local w = waters(map, g)
     local orders = {}
     for k, s in ipairs(net.streams) do orders[k] = tostring(s) end
-    local openCount = 0
+    local openCount, lowCount = 0, 0
     for _, l in ipairs(map.lakes) do
         if not l.closed then openCount = openCount + 1 end
+        if l.low then lowCount = lowCount + 1 end
     end
     Log.Info("PlanetDrainageTest: %s (sea %.2f, rain %.2f, evaporation %.2f): solved in %.2f s (%d passes%s); "
         .. "%d big basins: Hack %.3f, "
         .. "bifurcation %.2f (streams by order %s); %d channels cross the faces' edges; lakes %.3f of the land "
-        .. "(%d open, %d closed), closed basins %.3f (largest %.3f); lake cells at the edges %.4f, middles %.4f",
+        .. "(%d open, %d closed, %d of them in basins too deep to breach), closed basins %.3f "
+        .. "(largest %.3f); lake cells at the edges %.4f, middles %.4f",
         label, look.ocean or 0, look.rain, look.evaporation, map.seconds, map.passes,
         map.settled and "" or ", unsettled", net.basins, net.hack, net.bifurcation, table.concat(orders, "/"),
-        net.crossing, w.lakes, openCount, w.closedCount, w.closed, w.largest, w.edge, w.mid)
+        net.crossing, w.lakes, openCount, w.closedCount, lowCount, w.closed, w.largest, w.edge, w.mid)
     if net.basins >= MIN_BASINS then
         self:check(net.crossing > 0, "%s: rivers cross the cube's edges (%d)", label, net.crossing)
     end
@@ -343,7 +393,7 @@ function PlanetDrainageTest:checkWorld(name, seed, look, map, wet, humid)
     end
     if wet and map.sea then
         -- Lakes cover ~0.04 of Earth's unglaciated land, more on its glaciated shields (Verpoorter et al. 2014).
-        self:check(w.lakes <= 0.08, "%s: lakes cover a few hundredths of the land at most (%.3f)", label, w.lakes)
+        self:check(w.lakes <= 0.03, "%s: lakes cover little of the land (%.3f, Earth's 0.018)", label, w.lakes)
     end
     if humid and map.sea then
         self:check(w.closed <= 0.4, "%s: closed basins drain %.3f of the land (Earth ~0.2)", label, w.closed)
@@ -421,9 +471,14 @@ end
 
 ---The GPU's reads of a world carved by its map (`PlanetChannelMap`): at each cell's centre the terrain's height
 ---less the cell's valley depth (a channel's centre lies on its bed; a cell without one is left as it stands), so the
----map lies on its faces as the cells do and the channels' bends pass through their cells' centres; and the heights
----read back fall down every channel outside the lakes.
+---map lies on its faces as the cells do and the channels' bends pass through their cells' centres; the heights read
+---back fall down every channel outside the lakes; and the lakes' water stands at their level over their cells' ground,
+---at least as deep as it was, and over no other cell. Between the cells, no valley sinks dry land under its
+---sea.
 function PlanetDrainageTest:checkCarved(look, map)
+    local whole = { x = 0, y = 0, w = 1, h = 1 }
+    local between = {}
+    for face = 1, 6 do between[face] = PlanetHeight.readNow(look, face, whole, FINE_N, math.pi / 2 / N) end
     local before, after = {}, {}
     for face = 1, 6 do
         before[face] = PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, N, math.pi / 2 / N)
@@ -432,8 +487,22 @@ function PlanetDrainageTest:checkCarved(look, map)
     for face = 1, 6 do
         after[face] = PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, N, math.pi / 2 / N)
     end
+    local land, sunk, lowest = 0, 0, 0
+    for face = 1, 6 do
+        local dug = PlanetHeight.readNow(look, face, whole, FINE_N, math.pi / 2 / N)
+        for k = 1, dug and between[face] and FINE_N * FINE_N or 0 do
+            if between[face].base[k] >= 0.5 then
+                land = land + 1
+                local under = 0.5 - dug.base[k]
+                if under > SUNK and dug.water[k] <= 0 then sunk, lowest = sunk + 1, math.max(lowest, under) end
+            end
+        end
+    end
+    self:check(land > 0 and sunk == 0, "no valley sinks dry land under its sea (%d of %d places, by %.2g at most)",
+        sunk, land, lowest)
     PlanetChannelMap.clear(look)
     local worst, deepest, off = 0, 0, 0
+    local lakeCells, wet, wrong = 0, 0, 0
     for face = 1, 6 do
         if not (before[face] and after[face]) then
             self:check(false, "the carved world's heights read back")
@@ -442,15 +511,33 @@ function PlanetDrainageTest:checkCarved(look, map)
         for c = 0, N * N - 1 do
             local k = (face - 1) * N * N + c
             local ground = before[face].base[c + 1]
+            local lake, water = map.lakes[map.lake[k]], after[face].water[c + 1]
+            if lake then
+                lakeCells = lakeCells + 1
+                -- Its floor lies deeper than its ground stood, never higher, and its water's surface at its level; a
+                -- cell that has dried holds none.
+                local deep = lake.level - ground
+                if deep > 0 then wet = wet + 1 end
+                local level = after[face].base[c + 1] + water
+                if deep > 0 and (water < deep - 2e-5 or math.abs(level - lake.level) > 2e-5)
+                    or deep < -2e-5 and water > 0 then
+                    wrong = wrong + 1
+                end
+                goto next_cell
+            end
+            if water > 0 then wrong = wrong + 1 end
             local want = ground - map.depth[k]
             local d = math.abs(after[face].base[c + 1] - want)
             if d > worst then worst = d end
             if map.depth[k] > deepest then deepest = map.depth[k] end
             if d > 2e-5 then off = off + 1 end
+            ::next_cell::
         end
     end
     self:check(off == 0 and deepest > 0, "the GPU carves each cell by its depth (worst %.2g, deepest %.3g, %d off)",
         worst, deepest, off)
+    self:check(wet > 0 and wrong == 0, "lakes stand at their level over %d of their %d cells and nowhere else "
+        .. "(%d wrong)", wet, lakeCells, wrong)
     local function read(k) return after[math.floor(k / (N * N)) + 1].base[k % (N * N) + 1] end
     local channelArea = CHANNEL_CELLS * 4 * math.pi / map.count
     local rising, links = 0, 0

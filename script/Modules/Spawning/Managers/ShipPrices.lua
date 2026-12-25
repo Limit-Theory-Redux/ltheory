@@ -63,14 +63,15 @@ end
 
 ---How the market at `market` moves the price of what follows `good`: the good's asking price there
 ---(`MarketplaceSystem:getSuggestedAskPrice`, its market price moved by its demand and supply) over its
----start price. 1 where there is no market.
+---start price, `most` at most. 1 where there is no market.
 ---@param market Entity|nil
 ---@param good ItemDefinition
+---@param most number|nil
 ---@return number
-function ShipPrices.marketFactor(market, good)
+function ShipPrices.marketFactor(market, good, most)
     if not (market and Registry:hasEntity(market) and market:get(Economy.Marketplace)) then return 1 end
     local Marketplace = require("Modules.Economy.Systems").Marketplace
-    return Marketplace:getSuggestedAskPrice(market, good.id) / StartPrices:of(good.id)
+    return math.min(Marketplace:getSuggestedAskPrice(market, good.id) / StartPrices:of(good.id), most or math.huge)
 end
 
 ---What a part costs at `market` (a station; nil where there is none): its base price by its type and
@@ -81,10 +82,11 @@ end
 ---@param size string|nil
 ---@param market Entity|nil
 ---@param factors table<integer, number>|nil
+---@param most number|nil The most the market moves it (`marketFactor`)
 ---@return integer
-function ShipPrices.partPrice(partType, size, market, factors)
+function ShipPrices.partPrice(partType, size, market, factors, most)
     local good = ShipPrices.goodOf(partType)
-    local factor = factors and factors[good.id] or ShipPrices.marketFactor(market, good)
+    local factor = factors and factors[good.id] or ShipPrices.marketFactor(market, good, most)
     if factors then factors[good.id] = factor end
     return math.floor((BASE_PRICES[partType] or 800) * (SIZE_FACTOR[tostring(size):lower()] or 1) * factor)
 end
@@ -109,24 +111,26 @@ end
 ---@param slots SlotsComponent
 ---@param guns table<string, string> Gun names by mount role (`gunsOf`)
 ---@param market Entity|nil
+---@param most number|nil The most the market moves a part's price (`marketFactor`)
 ---@return ShipOfferPart[]
-function ShipPrices.partsOf(def, slots, guns, market)
+function ShipPrices.partsOf(def, slots, guns, market, most)
     local parts, modules, factors = {}, {}, {}
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
         local gun = slot.kind == "mount" and slot.role and guns[slot.role]
         if module then
             modules[#modules + 1] = { name = module.archetype, type = module.type, size = module.size,
-                revision = module.revision, price = ShipPrices.partPrice(module.type, module.size, market, factors) }
+                revision = module.revision,
+                price = ShipPrices.partPrice(module.type, module.size, market, factors, most) }
         elseif gun then
             parts[#parts + 1] = { name = gun, type = "weapon", size = slot.size,
-                price = ShipPrices.partPrice("weapon", slot.size, market, factors) }
+                price = ShipPrices.partPrice("weapon", slot.size, market, factors, most) }
         end
     end
     if def.miningLaser then
         local laser = Config.game.mining.lasers[1]
         parts[#parts + 1] = { name = laser.name, type = "mining-laser",
-            price = ShipPrices.partPrice("mining-laser", nil, market, factors) }
+            price = ShipPrices.partPrice("mining-laser", nil, market, factors, most) }
     end
     for _, part in ipairs(modules) do parts[#parts + 1] = part end
     return parts

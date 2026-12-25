@@ -8,6 +8,7 @@ local EconomyEntities = require("Modules.Economy.Entities")
 local CoreComponents = require("Modules.Core.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local Traders = require("Modules.Economy.Managers.Traders")
 
 -- Design: doc/script/economy.md
 
@@ -408,7 +409,7 @@ function MarketplaceSystem:matchItem(marketplace, itemType)
             -- The asks are sorted: none after this one is cheap enough.
             if bidPrice < askPrice then break end
             local seller = holderOf(ask)
-            if not seller or seller.id == buyer.id then goto continueAsk end
+            if not seller or Traders:areOne(seller.id, buyer.id) then goto continueAsk end
 
             local quantity = math.min(bidQuantity, askQuantity, InventoryManager:getRoomFor(buyerInventory, itemType))
             if quantity <= 0 then break end
@@ -694,14 +695,8 @@ function MarketplaceSystem:calculateEmergentPrice(marketplace, itemType, bids, a
         basePrice = historicalPrice
     elseif bestBid and bestAsk then
         basePrice = (bestBid + bestAsk) / 2
-    elseif bestBid then
-        basePrice = bestBid
-    elseif bestAsk then
-        basePrice = bestAsk
-    elseif historicalPrice then
-        basePrice = historicalPrice
     else
-        basePrice = startEq
+        basePrice = bestBid or bestAsk or historicalPrice or startEq
     end
 
     local sdRatio = math.max(0.2, math.min(5.0, supplyDemandRatio))
@@ -780,7 +775,7 @@ function MarketplaceSystem:getHistoricalAverage(marketplace, itemType)
 end
 
 ---The best bid and ask of an item, with their quantities, and the whole demand and supply. The
----orders of `exclude` (an issuer looking at the market) are left out.
+---orders of `exclude` (an issuer looking at the market) are left out (`Traders:areOne`).
 ---@param market Entity|MarketplaceComponent
 ---@param itemType integer
 ---@param exclude Entity|nil
@@ -792,7 +787,7 @@ function MarketplaceSystem:quote(market, itemType, exclude)
     local function scan(orders, best, quantity, total, better)
         for _, order in ipairs(orders) do
             if Registry:hasEntity(order) and order:get(Economy.Item):getItem() == itemType
-                and not (exclude and order:get(Economy.Ownership):getOwner() == exclude.id) then
+                and not (exclude and Traders:areOne(order:get(Economy.Ownership):getOwner(), exclude.id)) then
                 local price = order:get(Economy.Price):getPrice()
                 local q = order:get(Economy.Quantity):getQuantity()
                 quote[total] = quote[total] + q

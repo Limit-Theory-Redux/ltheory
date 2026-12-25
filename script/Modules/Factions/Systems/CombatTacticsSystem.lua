@@ -15,6 +15,7 @@ local CombatTactics = require("Modules.Factions.Components.CombatTacticsComponen
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/battle-ai.md
 
@@ -214,7 +215,7 @@ end
 ---@param body RigidBody
 ---@return Vec3f
 local function velocityOf(body)
-    return body:getVelocity()
+    return (body:getVelocity())
 end
 
 ---What a tick reads, for the conditions and the maneuvers: positions, the unit direction to the
@@ -581,6 +582,7 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     if (want == "bracket" or want == "formUp") and not c.lead then want = "turnIn" end
     -- Broken off until patched up: it stays out, and returns once its hull allows.
     if want == "retreat" then
+        if not tactics.brokeOff then WorldEvents:report("Retreating", { ship = ship, from = c.target }) end
         tactics.brokeOff = true
     elseif tactics.brokeOff then
         tactics.brokeOff, tactics.returnedAt = false, now

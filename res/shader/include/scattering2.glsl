@@ -122,12 +122,22 @@ vec2 airColumn(float r, float mu, vec2 sh, vec2 density) {
   return max(chord - up, vec2(0.0));
 }
 
+// The share of the dust's `g` that light keeps once it has met dust before.
+const float kSpreadGlow = 0.2;
+// Light the air has scattered before lights it again: this share of the star's, from all round and through a quarter
+// of the depth its beam meets (as Wrenninge et al. 2013's octaves have it in clouds). Straight up through an Earth's
+// air it adds about a third to the light scattered once; along a thick air's horizon, where hardly any comes straight,
+// it is nearly all there is.
+const float kAgain = 0.3;
+
 // The air along the ray from `ro` toward `rd` (unit) as far as `tMax`, or to the sphere of radius `rClip`
 // if it reaches that first (the ground, where the ray's end is not given): x, y, z the light it scatters
 // toward `ro`, w its opacity (the mean of `trans`), and `trans` what it lets through of the light from
 // behind, by colour. Lengths in the planet's radii (its centre the origin), the air's density measured from
 // its sea level (radius 1). Of the light the dust meets it scatters the share `dust` on, by colour, and takes in the
 // rest.
+// Light that has crossed much dust has turned in it more than once: it is scattered on more evenly
+// (`kSpreadGlow`), so a dusty horizon under the star is a wide pale glow.
 // The samples crowd toward the ray's lowest point, where the air is densest: the eye's end looking up, the
 // ground's looking down from high up, the middle along the limb. The star's light reaches each through the
 // air's column toward it (`airColumn`), so a low star reddens.
@@ -162,6 +172,8 @@ vec4 atmosphereSpan(
   vec2 sh = vec2(shRlh, shMie);
   vec3 totalRlh = vec3(0.0);
   vec3 totalMie = vec3(0.0);
+  vec3 straightMie = vec3(0.0);  // the part of it whose light met no other dust on its way
+  vec3 againRlh = vec3(0.0), againMie = vec3(0.0);  // what light scattered before adds
   vec2 passed = vec2(0.0);
   // The samples even in the square root of their distance from the lowest point, either way.
   float lowest = clamp(-dot(ro, rd), tAtmo.x, tAtmo.y);
@@ -185,14 +197,20 @@ vec4 atmosphereSpan(
     vec3 attn = exp(-(kRlh * way.x + kMie * way.y));
     totalRlh += here.x * attn;
     totalMie += here.y * attn;
+    straightMie += here.y * attn * exp(-kMie * way.y);
+    vec3 again = kAgain * sqrt(sqrt(attn));
+    againRlh += here.x * again;
+    againMie += here.y * again;
     passed += here;
     t0 = t1;
   }
 
   float pRlh = phaseHG(rd, dSun, 0.0);
   float pMie = phaseHG(rd, dSun, g);
+  float pSpread = phaseHG(rd, dSun, kSpreadGlow * g);
   trans = exp(-(kRlh * passed.x + kMie * passed.y));
-  return vec4(iSun * (pRlh * kRlh * totalRlh + pMie * kMie * dust * totalMie), avg(1.0 - trans));
+  vec3 mie = pMie * straightMie + pSpread * (totalMie - straightMie + againMie);
+  return vec4(iSun * (kRlh * (pRlh * totalRlh + againRlh / (4.0 * PI)) + kMie * dust * mie), avg(1.0 - trans));
 }
 
 vec4 atmosphere(
@@ -263,6 +281,19 @@ struct PlanetAir {
 
 // The air's top, in Rayleigh scale heights over the sea (`PlanetLook.setAir` sets `atmoScale` by it).
 const float kAirHeights = 12.0;
+
+// How many times its height an air is drawn at from space, where at its real one it would be a line a pixel or two
+// wide; and between which heights of the eye over the ground (planet radii) it grows to that. Its depth straight up
+// stays, so a world's disc does.
+const float kAirSwell = 4.0;
+const vec2 kAirSwells = vec2(0.02, 0.45);
+// The highest an air's top may reach (radii), within its shell's mesh (`PlanetLook`'s `AIR_TOP`).
+const float kAirTop = 1.45;
+
+// The air's top (planet radii) as an eye `eyeR` radii from the planet's centre sees it, `top` its real one.
+float airTopSeen(float top, float eyeR) {
+  return min(1.0 + (top - 1.0) * mix(1.0, kAirSwell, smoothstep(kAirSwells.x, kAirSwells.y, eyeR - 1.0)), kAirTop);
+}
 // An Earth's air's vertical optical depth to Rayleigh scattering over `kRayleigh`.
 const float kAirColumn = 0.00409;
 
@@ -284,10 +315,9 @@ PlanetAir planetAir(float rPlanet, float rAtmo, vec3 sky, float haze, float air)
 
 // The star's light the planet's air scatters, as bright as the light its surfaces get: they are lit by 1.5
 // times their albedo (planet_surface's kExposure), a Lambert surface's radiance being its albedo times the
-// light over pi, so the air's is pi times that, and about a third more for the light scattered more than once,
-// which the single scattering integrated here leaves out. From orbit a clear sea then lies dark under a thin
+// light over pi, so the air's is pi times that. From orbit a clear sea then lies dark under a thin
 // blue veil, and land shows its own colours through it.
-const float kPlanetAirSun = 3.14159265 * 1.5 * 1.3;
+const float kPlanetAirSun = 3.14159265 * 1.5;
 
 vec4 atmospherePlanetSpan(vec3 rd, vec3 ro, float dist, float rClip, float rPlanet, float rAtmo, vec3 sky,
                           float haze, float air, out vec3 trans) {

@@ -24,7 +24,7 @@ Config.render.spaceLight = {
         -- across the screen (down: as the screen's aspect); with `halfRate` each frame fills every
         -- other slice, the others keep the frame before's;
         -- `detail` samples per pixel through the nebulae for the detail the grid can't hold (0:
-        -- none; up to 32, placed where the clouds hold gas; a storm's up to 8), at one pixel per
+        -- none; up to 28, placed where the clouds hold gas; 4 more in a storm), at one pixel per
         -- `detailScale` of the screen's across; `detailSparse`
         -- marches one of each 2x2 of them a frame, in turn (the rest from the frames before)
         quality      = "high",
@@ -36,7 +36,6 @@ Config.render.spaceLight = {
         },
         wispContrast = 0.9,                  -- how much the nebula wisps thicken and thin the medium (0..1)
         cellScale    = km(60000),            -- per cell of the haze's noise (its finer octaves: halves of it)
-        stormSun     = 0.35,                 -- how much of the star's light the storms' lumps catch
         history      = 0.85,                 -- how much of the previous frames each froxel keeps (smooths the slices)
         detailHistory = 0.9,                 -- how much of the previous frames the nebulae's and storms' detail keeps
         historyCut   = km(20000),            -- how far the eye moves in a frame that drops the history (a jump)
@@ -49,7 +48,7 @@ Config.render.spaceLight = {
     -- in its own colour. Rock keeps its matte look (no reflection); hulls take the sky's light on
     -- their shaded side as well as its reflection.
     ambient = {
-        diffuse    = { Diffuse = 2.5,  Metal = 1.5, Ice = 2.5,  Paint = 2.0 },
+        diffuse    = { Diffuse = 2.5,  Metal = 1.5, Ice = 2.5,  Paint = 3.0 },
         reflection = { Diffuse = 0.0,  Metal = 1.0, Ice = 0.5,  Paint = 1.0 },
         f0         = { Diffuse = 0.04, Metal = 1.0, Ice = 0.02, Paint = 0.04 },
         -- The sunlit haze's glow all round a surface (include/space_fog `spaceFogGlowAmbient`):
@@ -130,22 +129,23 @@ Config.render.spaceLight = {
         beltCasterFinestLod = 6,
         normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
         depthBias       = 1.5,           -- and tested with this much slack (texels)
-        -- The dust of asteroid fields (rings, belts) round the eye, one of the
+        -- The dust of the planets' rings round the eye, one of the
         -- space fog's media (light/fog_fill), lit past the map's casters: the
         -- rocks carve shafts into it, visible from any side (the haze is far
         -- too thin at this scale). It thins out past the outermost cascade,
         -- so a ring seen from afar keeps its look. 0 turns it off.
+        -- A star's belt has none: its rocks seldom meet, and what dust they shed is far too thin to see.
         shaftDust       = 0.0015 / km(1), -- its extinction (0.0015 a km) where a field is densest
         dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
         dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
     },
-    -- The dust of every ring and belt seen from afar (light/fog_detail): each field's band, laid
+    -- The dust of every planet's ring seen from afar (light/fog_detail): each ring's band, laid
     -- out as its rocks are, past where the shadows' dust round the eye (`shadows.shaftDust`)
     -- thins out. Far thinner than that dust, so a band seen across is a veil and edge-on a
     -- glowing line, never a wall.
     dustBands = {
         enable    = true,
-        maxBands  = 4,    -- the fields drawn, nearest for their size first (the shader's array size)
+        maxBands  = 4,    -- the rings drawn, nearest for their size first (the shader's array size)
         depth     = 0.3,  -- the optical depth straight across a band's plane at its middle, at density 0.5
         maxDepth  = 1.2,  -- the most a band hides of what lies behind it, along any ray (edge-on)
         steps     = 12,   -- samples through each band's slab

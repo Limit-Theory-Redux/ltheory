@@ -5,7 +5,6 @@
 #include color
 #include math
 
-
 uniform float scale;
 uniform float edgeDarkness;
 uniform sampler2D texDiffuse;
@@ -71,8 +70,6 @@ void main() {
   // c *= u;
   c *= K;
   float lod = glossToLOD(gloss);
-
-  FRAGMENT_CORRECT_DEPTH;
 
   setAlbedo(c);
   setAlpha(1.0);

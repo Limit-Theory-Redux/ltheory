@@ -36,7 +36,9 @@ local SUFFIXED = { [Enums.FactionType.Corporation] = true, [Enums.FactionType.Tr
 ---factions' relations: an owner-level override of `teamsHostile`, one table lookup per team pair.
 ---
 ---**Defences** (`setDefences`, by `SelfDefenceSystem`): a ship under fire, and those that stand by it,
----take the attacker as an enemy, ship by ship (`defends`), and no one else of their factions does.
+---take the attacker as an enemy, ship by ship (`defends`), and no one else of their factions does. Whom
+---a ship's guns take for it (`attackersOf`) differs for two: the ship the player flies picks its own
+---targets, and an attacker fired at by the player's ships fires back, with no right to.
 ---@class FactionManager
 ---@overload fun(self: FactionManager): FactionManager class internal
 ---@overload fun(): FactionManager class external
@@ -54,6 +56,8 @@ FactionManager.PLAYER_SHOT_TEAM = "player-shot"
 FactionManager.hunts = {}
 ---@type table<integer, table<integer, boolean>> A ship defending itself -> the ids of its attackers
 FactionManager.defences = {}
+---@type table<integer, table<integer, boolean>> A ship -> the ids its guns take besides its team's enemies
+FactionManager.defenceTargets = {}
 
 ---@return Entity[] factions Every faction there is
 function FactionManager:all()
@@ -117,7 +121,7 @@ function FactionManager:factionOf(entityOrId)
         if not entity then return nil end
         if entity:get(Factions.Faction) then return entity end
         local membership = entity:get(Factions.FactionMembership)
-        if membership then return Registry:alive(membership:getFaction()) end
+        if membership then return (Registry:alive(membership:getFaction())) end
         local ownership = entity:get(Economy.Ownership)
         entity = ownership and Registry:alive(ownership:getOwner()) or nil
     end
@@ -235,11 +239,12 @@ function FactionManager:enlist(entity)
     if battery then battery.team = team end
 end
 
----Enlists every ship and station an owner has.
+---Enlists every ship and station an owner has; a warehouse is no target.
 ---@param owner Entity
 function FactionManager:enlistAll(owner)
+    local Warehouse = require("Modules.Player.Components").Warehouse
     for entity, ownership in Registry:view(Economy.Ownership) do
-        if ownership:getOwner() == owner.id then FactionManager:enlist(entity) end
+        if ownership:getOwner() == owner.id and not entity:get(Warehouse) then FactionManager:enlist(entity) end
     end
 end
 
@@ -330,17 +335,22 @@ function FactionManager:defends(ship, other)
     return foes ~= nil and foes[other.id] == true
 end
 
----The ids of a ship's attackers it defends itself against, or nil.
+---The ids a ship's guns, pilot and drones take as enemies in its fights, or nil. None for the ship the
+---player flies: whom it fires at is the player's choice.
 ---@param shipId integer
 ---@return table<integer, boolean>|nil
 function FactionManager:attackersOf(shipId)
-    return self.defences[shipId]
+    local targets = self.defenceTargets[shipId]
+    if not targets then return nil end
+    local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
+    return not (flown and flown.id == shipId) and targets or nil
 end
 
----Sets who defends themselves against whom (`SelfDefenceSystem`, when a fight begins or ends).
----@param defences table<integer, table<integer, boolean>>
-function FactionManager:setDefences(defences)
-    FactionManager.defences = defences
+---Sets who defends themselves against whom (`SelfDefenceSystem`, when a fight begins, changes or ends).
+---@param defences table<integer, table<integer, boolean>> A ship -> whom it may fire at (`defends`)
+---@param targets table<integer, table<integer, boolean>> A ship -> whom it fires at (`attackersOf`)
+function FactionManager:setDefences(defences, targets)
+    FactionManager.defences, FactionManager.defenceTargets = defences, targets
 end
 
 ---Whether a faction's ships fight an entity (`CombatAgentSystem`, `DormantShipSystem`): its side is the

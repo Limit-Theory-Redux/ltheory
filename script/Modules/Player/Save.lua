@@ -5,10 +5,9 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, the fleet groups and weapon groups of the
--- player's ships, who the player and the player's ship are and the course plotted while docked, the
--- player's finances and project reports, and what the player owns in the systems they are not in
--- (`FarAssets`). Rules:
--- doc/script/savegame.md
+-- player's ships, the player's warehouses, who the player and the player's ship are and the course
+-- plotted while docked, the player's finances and project reports, and what the player owns in the
+-- systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
     version = 1,
@@ -30,6 +29,15 @@ SaveSchema.component(Player.Contract, {
 
 -- The fleet groups a ship of the player's is in (`PlayerFleet:assignGroup`), with the ship.
 SaveSchema.component(Player.FleetGroup, { version = 1, fields = { mask = "number" } })
+
+-- A warehouse of the player's (`PlayerWarehouse`): its goods are its inventory's, saved with it.
+SaveSchema.component(Player.Warehouse, {
+    version = 1,
+    fields = {
+        station = "entityId", system = "number", key = "string", stationName = "string", faction = "string",
+        rate = "number", owed = "number", accruedTo = "number", billAt = "number",
+    },
+})
 
 -- A ship's weapon groups (`PlayerWeaponGroups`), with the ship: each group's kind and its mounts by
 -- name, and the picked group. A group of a kind the game doesn't know, or a mount name that isn't a

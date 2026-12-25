@@ -38,7 +38,7 @@ void groundLattice(PlanetPoint p, float freq, out vec3 cell, out vec3 place) {
 
 #ifdef PLANET_GROUND_VOLUME
 // With PLANET_GROUND_VOLUME defined the noise is read from its volume (gen/ground_noise, baked by
-// `PlanetTerrain`): the same noise, one filtered read in place of its lattice's eight corners. Each salt
+// `GroundNoise`): the same noise, one filtered read in place of its lattice's eight corners. Each salt
 // reads it from its own whole-cell offset; the read's level of detail follows the pixel's footprint. The shader
 // that defines it declares `uniform sampler3D groundVolume` in its #group 3 before including this (the
 // preprocessor records #group declarations whatever the #ifdefs say, so the declaration stays out of the #ifdef).
@@ -70,18 +70,29 @@ vec4 groundNoise(PlanetPoint p, float metres, float radiusM, float foot, uint sa
   return fade * vec4(g.x, g.yzw * freq);
 }
 
-// Gradient noise of wavelength `metres` at `p`, its value alone (about -1..1); faded out by the footprint
-// `foot` as `groundNoise`.
-float groundNoiseValue(PlanetPoint p, float metres, float radiusM, float foot, uint salt) {
+// Gradient noise of wavelength `metres` at `p`, its value alone (about -1..1), faded out by the footprint `foot` as
+// `groundNoise`: from the lattice in every shader. For what more than one of them has to find in the same place, as
+// the volume holds a pattern of its own.
+float placeNoiseValue(PlanetPoint p, float metres, float radiusM, float foot, uint salt) {
   float freq = radiusM / metres;
   float fade = detailFade(foot, freq);
   if (fade <= 0.0) return 0.0;
   vec3 cell, place;
   groundLattice(p, freq, cell, place);
+  return fade * gradNoiseAt(cell, place, salt);
+}
+
+// The same from the volume, where the shader has it: for detail no other shader looks for.
+float groundNoiseValue(PlanetPoint p, float metres, float radiusM, float foot, uint salt) {
 #ifdef PLANET_GROUND_VOLUME
+  float freq = radiusM / metres;
+  float fade = detailFade(foot, freq);
+  if (fade <= 0.0) return 0.0;
+  vec3 cell, place;
+  groundLattice(p, freq, cell, place);
   return fade * groundVolumeAt(cell, place, foot * freq, salt).x;
 #else
-  return fade * gradNoiseAt(cell, place, salt);
+  return placeNoiseValue(p, metres, radiusM, foot, salt);
 #endif
 }
 
@@ -124,6 +135,11 @@ GroundLayers groundLayers(float h, float steep, float patchy, float rough, float
 struct PlanetGround {
   vec3 albedo;
   vec3 slope;
+  float bump;   // how far its detail stands over its mean there (metres)
+  float rough;  // its roughness length (metres), which snow has to bury
+  GroundLayers layers;
+  vec2 broad;   // its broad patches' noise (about -1..1): tens of metres wide, and metres
+  float tone;   // what a dried lake's crust on it is brighter or darker by (1 without)
 };
 
 // The ground at `p` (direction `n0`), of height `h` (include/planet_height: 0.5 the sea's level), whose
@@ -147,11 +163,12 @@ PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float fo
   GroundLayers l = groundLayers(h, steep, patchy, d0.x, plants, groundSnowLine(n0.y, ice));
   float rock = l.rock, shore = l.shore, plants = l.plants, soil = l.soil;
 
-  // Rock: grey-brown, cracked and blocky (ridged detail), rough at every scale.
+  // Rock: grey-brown, cracked and blocky (ridged detail), about as rough at every scale from metres down, some 9
+  // degrees a layer, as natural ground is (slopes hardly falling with scale: Hurst exponents of 0.5 to 0.95).
   float crack = 1.0 - abs(d1.x);
   vec3 rockColor = peak * (0.78 + 0.22 * d0.x + 0.16 * d1.x + 0.1 * d2.x) * mix(0.55, 1.0, crack * crack);
-  vec3 rockSlope = 0.35 * d0.yzw / radiusM * 2.2 + 0.1 * sign(d1.x) * d1.yzw / radiusM * 0.55
-                 + 0.06 * d2.yzw / radiusM * 0.14 + 0.03 * d3.yzw / radiusM * 0.035;
+  vec3 rockSlope = (0.05 + 0.12 * sign(d0.x)) * d0.yzw / radiusM * 2.2 + 0.14 * sign(d1.x) * d1.yzw / radiusM * 0.55
+                 + 0.12 * d2.yzw / radiusM * 0.14 + 0.08 * d3.yzw / radiusM * 0.035;
   // Soil: the highlands' colour, darker in hollows, clods and grains.
   vec3 soilColor = high * (0.86 + 0.14 * m1.x + 0.1 * d1.x + 0.08 * d3.x + 0.06 * d4.x);
   vec3 soilSlope = 0.06 * d0.yzw / radiusM * 2.2 + 0.05 * d1.yzw / radiusM * 0.55
@@ -170,6 +187,13 @@ PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float fo
   g.albedo = rock * rockColor + soil * soilColor + plants * plantColor + shore * sandColor;
   vec3 s = rock * rockSlope + soil * soilSlope + plants * plantSlope + shore * sandSlope;
   g.slope = s - n0 * dot(s, n0);
+  g.bump = rock * (0.11 * d0.x + 0.26 * abs(d0.x) + 0.077 * abs(d1.x) + 0.017 * d2.x)
+         + soil * (0.13 * d0.x + 0.027 * d1.x + 0.007 * d2.x) + plants * (0.016 * d1.x + 0.02 * d3.x)
+         + shore * 0.006 * d2.x;
+  g.rough = 0.04 * rock + 0.01 * soil + 0.03 * plants + 0.005 * shore;
+  g.layers = l;
+  g.broad = vec2(m0.x, m1.x);
+  g.tone = 1.0;
   return g;
 }
 

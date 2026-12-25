@@ -122,6 +122,14 @@ local function dockedAt(view, name)
     return PlayerDockingSystem:isDocked() and isRole(view, name, PlayerDockingSystem:station())
 end
 
+---Whether the player sold something at a role: out of their ship while docked there, or out of their
+---warehouse there (`PlayerWarehouse`).
+local function soldAt(view, name, seller)
+    if isPlayer(view, seller) then return dockedAt(view, name) end
+    local warehouse = require("Modules.Player.Managers.PlayerWarehouse"):at(MissionSteps.thing(view, name))
+    return warehouse ~= nil and seller ~= nil and QueryPredicates.same(seller, warehouse)
+end
+
 local function markRole(step, view)
     local position = MissionSteps.positionOf(view, step.role)
     return position and { entity = MissionSteps.thing(view, step.role), position = position } or nil
@@ -177,11 +185,12 @@ MissionSteps.register("Collect", {
     text = "Collect {units} {item}",
 })
 
--- `units` (1 by default) of `item` sold by the player while docked at a role.
+-- `units` (1 by default) of `item` sold by the player at a role: out of their ship while docked there, or
+-- out of their warehouse there.
 MissionSteps.register("Deliver", {
     events = { "Traded" },
     heard = function(step, view, _, e)
-        if e.item ~= step.item or not isPlayer(view, e.seller) or not dockedAt(view, step.role) then return nil end
+        if e.item ~= step.item or not soldAt(view, step.role, e.seller) then return nil end
         step.delivered = (step.delivered or 0) + e.units
         return step.delivered >= (step.units or 1) and "done" or nil
     end,

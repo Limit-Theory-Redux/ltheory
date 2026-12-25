@@ -16,7 +16,6 @@ local TARGET_CROSS_HALF = 6
 local NEXT_CROSS_HALF = 4
 local NEXT_DIAMOND_HALF = 7
 local LABEL_GAP_PX = 2
-local LABEL_REACH_PX = 400
 -- The steps of the bisection that finds where a leg leaves the view (the edge to within a 1/2^N share of
 -- the leg), and the samples that look for the visible part of a leg whose ends are both hidden.
 local EDGE_STEPS = 30
@@ -159,14 +158,30 @@ function RouteOverlayRenderSystem:drawRoute(overlay, toScreen, ctx)
     drawLegs(overlay, toScreen, ctx)
 end
 
---- The point of a leg `{ x1, y1, x2, y2 }` the distance label sits at: its midpoint, or, on a leg
---- longer than twice `LABEL_REACH_PX` (one that runs far off the screen), the point `LABEL_REACH_PX`
---- from its far end, which is the end towards the route's goal.
-local function labelPoint(leg)
-    local x1, y1, x2, y2 = leg[1], leg[2], leg[3], leg[4]
-    local length = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
-    local t = length > 2 * LABEL_REACH_PX and 1 - LABEL_REACH_PX / length or 0.5
-    return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+--- Narrows the span `t0`..`t1` of a line to where `from + delta * t` lies in `0`..`size`.
+local function clipAxis(from, delta, size, t0, t1)
+    if delta == 0 then
+        if from < 0 or from > size then return 1, 0 end
+        return t0, t1
+    end
+    local a, b = -from / delta, (size - from) / delta
+    return math.max(t0, math.min(a, b)), math.min(t1, math.max(a, b))
+end
+
+--- The point of a leg `{ x1, y1, x2, y2 }` the distance label sits at: the middle of its part inside a
+--- `w` by `h` screen, or of the whole leg when none of it is inside.
+---@param leg number[]
+---@param w number
+---@param h number
+---@return number x
+---@return number y
+function RouteOverlayRenderSystem.labelPoint(leg, w, h)
+    local x1, y1 = leg[1], leg[2]
+    local dx, dy = leg[3] - x1, leg[4] - y1
+    local t0, t1 = clipAxis(x1, dx, w, 0, 1)
+    t0, t1 = clipAxis(y1, dy, h, t0, t1)
+    local t = t0 <= t1 and (t0 + t1) * 0.5 or 0.5
+    return x1 + dx * t, y1 + dy * t
 end
 
 --- Draws the overlay.
@@ -213,7 +228,7 @@ function RouteOverlayRenderSystem:draw(overlay, toScreen, ctx)
     if firstLeg and progress and overlay.targetPos then
         local timeStr = overlay.planning and "PLANNING"
             or ("ETA " .. UniverseScaleConfig:formatDuration(progress.eta))
-        local labelX, labelY = labelPoint(firstLeg)
+        local labelX, labelY = RouteOverlayRenderSystem.labelPoint(firstLeg, Window:width(), Window:height())
         DrawEx.TextAlpha('Unageo-Medium',
             UniverseScaleConfig:formatDistance(overlay.shipPos:distance(overlay.targetPos)) .. " | " .. timeStr, 10,
             labelX - 60, labelY - 14, 200, 12,

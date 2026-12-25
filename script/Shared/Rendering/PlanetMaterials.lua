@@ -19,7 +19,7 @@ end
 
 -- Texels a settlement's record takes (include/city_lights), and the records of a world without any.
 local RECORD_TEXELS = 5
-local noSettlements, noLights, noClimate
+local noSettlements, noLights, noClimate, noClouds
 
 ---A climate cube of one texel a face, all zero: a world's until its map comes (`PlanetClimate`).
 ---@return TexCube
@@ -35,6 +35,18 @@ local function emptyClimate()
     return noClimate
 end
 PlanetMaterials.emptyClimate = emptyClimate
+
+---A target of one texel without clouds (include/cloud_screen: `kOpenSky` and 1), a world's until its clouds are
+---marched.
+---@return Tex2D
+local function emptyClouds()
+    if not noClouds then
+        noClouds = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        noClouds:clear(0, 0, 0, 3)
+    end
+    return noClouds
+end
+PlanetMaterials.emptyClouds = emptyClouds
 
 ---A light atlas with no light (include/city_lights), made once.
 local function emptyLights()
@@ -136,9 +148,10 @@ local sizeOf = setmetatable({}, { __mode = "k" })
 local WEATHER_TURNS = { 3.5e-6, 2.0e-6 }
 
 ---How often a look's world has rain, dust storms and mist, against the usual: a world of the usual without them set.
+---No rain on a lava world: its seas are molten rock.
 ---@return Vec3f
 local function weatherOften(look)
-    return Vec3f(look.rainy or 1, look.dusty or 0, look.misty or 1)
+    return Vec3f((look.lava or 0) > 0 and 0 or look.rainy or 1, look.dusty or 0, look.misty or 1)
 end
 
 ---Gives a planet's material the light its sky casts on its level ground, by its star's height (gen/planet_sky_light):
@@ -210,6 +223,8 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.craters, p.maria, p.dunes = look.craters or 0, look.maria or 0, look.dunes or 0
     p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
     p.plantColor = look.plantColor or Vec3f(0, 0, 0)
+    p.beds, p.pebbles = look.beds or 0, look.pebbles or 0
+    p.cloudDepth = require("Modules.CelestialObjects.PlanetLook").cloudDepth(look)
     p.atmoScale = look.atmoScale
     p.plants, p.dryColor = look.plants or 0, look.dry or look.high
     local often = weatherOften(look)
@@ -217,6 +232,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.weatherTurn = Vec4f(1, 0, 1, 0)
     matPlanet:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
     skyLight(matPlanet, look)
+    p.drained = select(2, require("Modules.CelestialObjects.PlanetChannelMap").of(look))
     if not matPlanet.textures.climate then
         matPlanet:setTexture("climate", emptyClimate())
         p.hasClimate = 0
@@ -232,17 +248,29 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     if matAtmo then
         local a = matAtmo:params()
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
-        a.cloudColor, a.clouds, a.ocean = look.cloudColor, look.clouds, look.ocean
+        a.clouds, a.ocean = look.clouds, require("Modules.CelestialObjects.PlanetLook").water(look)
+        a.cloudDepth = p.cloudDepth
         a.dustColor = (look.plants or 0) > 0 and look.dry or look.high
-        a.weatherOften = often
+        a.weatherOften, a.seed = often, look.seed or 0
         a.weatherTurn = Vec4f(1, 0, 1, 0)
         a.hasClimate, a.season, a.radiusM, a.reliefM = 0, p.season, 0, 0
         -- (Their mips are made already.)
         matAtmo:setTexture("surface", matPlanet.textures.surface, nil, false)
         matAtmo:setTexture("climate", matPlanet.textures.climate, nil, false)
         matAtmo:setTexture("cloudNoise", CloudNoise.volume(), nil, false)
+        matAtmo:setTexture("cloudScreen", emptyClouds(), nil, false)
         matAtmo:commit()
         airOf[matPlanet], sizeOf[matPlanet] = matAtmo, nil
+    end
+end
+
+--- Another size of a planet's surface map (`PlanetSurfaceMaps`), for its ground and its air.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param surface TexCube
+function PlanetMaterials.surface(matPlanet, surface)
+    for _, mat in ipairs({ matPlanet, airOf[matPlanet] }) do
+        mat:setTexture("surface", surface, nil, false)
+        mat:commit()
     end
 end
 
@@ -284,6 +312,17 @@ function PlanetMaterials.weather(matPlanet, radiusM, reliefM, groundM)
     matPlanet:commit()
 end
 
+--- The marched clouds a planet's sky shows this frame (`PlanetClouds.draw`), none with nil. Not while a pass is open.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param screen Tex2D|nil
+function PlanetMaterials.clouds(matPlanet, screen)
+    local matAtmo = airOf[matPlanet]
+    screen = screen or emptyClouds()
+    if not matAtmo or matAtmo.textures.cloudScreen == screen then return end
+    matAtmo:setTexture("cloudScreen", screen, nil, false)
+    matAtmo:commit()
+end
+
 --- Where a world's weather stands at `time`: how far its layers have turned (include/planet_weather). The turns are
 --- made here, in doubles, so a clock that has run for years moves the clouds as smoothly as a new one.
 ---@param matPlanet Material the planet's `PlanetSurface` instance
@@ -321,46 +360,136 @@ end
 ---@param innerRadius number
 ---@param outerRadius number
 ---@param seed integer the ring's seed (as given to `PlanetMaterials.ring`)
----@param depth number|nil the normal optical depth of its densest zones (`RingOptics`; a dense ring's 3 without)
-function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius, seed, depth)
+---@param optics {depth:number, albedo:number}|nil how it takes the light (`RingOptics`): the normal optical depth of
+---its densest zones and its particles' albedo; a dense icy ring's 3 and 0.6 without
+function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius, seed, optics)
     local p = matPlanet:params()
     p.ringNormal.x, p.ringNormal.y, p.ringNormal.z = normal.x, normal.y, normal.z
     p.ringInner = innerRadius
     p.ringOuter = outerRadius
     p.ringSeed = ringSeedFloat(seed)
-    p.ringDepth = depth or 3
+    p.ringDepth = optics and optics.depth or 3
+    p.ringAlbedo = optics and optics.albedo or 0.6
     matPlanet:commit()
 end
+
+-- A brown dwarf's brightness at 1500 K, on that scale, and the least one has.
+local DWARF_GLOW, DWARF_GLOW_MIN = 0.2, 0.1
 
 --- A star's surface brightness by its temperature (T^4, the Sun's 1), on a log scale so a red dwarf glows
 --- dimmer and a blue star brighter without either leaving the picture's range.
 ---@param look StarLookValues
 ---@return number
 function PlanetMaterials.starGlow(look)
+    -- A brown dwarf's clouds glow far more dimly than any star
+    if look.style == 1 then
+        return Math.Clamp(DWARF_GLOW * ((look.temperature or 1500) / 1500) ^ 1.2, DWARF_GLOW_MIN, 1)
+    end
     return Math.Clamp(1 + 0.4 * math.log10((look.temperature or 5772) / 5772), 0.45, 1.25)
 end
 
---- A star's surface and the shell round it (its corona, beams, wind or disc; a black hole's lens).
+-- How a star's convection cells follow its look's `granules` (0..1): from CELLS_FINE of them a radian to
+-- CELLS_HUGE; how far their gas lies off its temperature, most on a swollen star; none on a star hotter than
+-- CONVECTION_ENDS (kelvin, from the first to the second), whose outer layers don't boil.
+local CELLS_FINE, CELLS_HUGE = 700, 2.2
+local CELL_CONTRAST, CELL_CONTRAST_SWOLLEN = 0.035, 0.075
+local CONVECTION_ENDS = { 7500, 10000 }
+-- A star's spot groups at `spots` 1, the largest one's size (radians) and how much cooler its umbra is: small and
+-- dark on a Sun, wide and mild on a red dwarf (from the first temperature to the second).
+local SPOT_GROUPS = 14
+local SPOT_KELVIN, SPOT_SIZE, SPOT_COOL = { 3800, 5800 }, { 0.13, 0.045 }, { 0.14, 0.33 }
+
+local function between(range, x) return Math.Clamp((x - range[1]) / (range[2] - range[1]), 0, 1) end
+local function lerp(range, f) return range[1] + (range[2] - range[1]) * f end
+
+--- A star's surface, what stands over its limb, and a black hole.
 ---@param matStar Material|nil a `Star` instance (none for a black hole)
----@param matShell Material|nil a `StarCorona` or a `BlackHole` instance
+---@param matCorona Material|nil a `StarCorona` instance
+---@param matHole Material|nil a `BlackHole` instance
 ---@param look StarLookValues the star's look (`StarLook.draw`)
-function PlanetMaterials.star(matStar, matShell, look)
+---@param halo number|nil the corona's shell's radius (star radii)
+function PlanetMaterials.star(matStar, matCorona, matHole, look, halo)
+    local kelvin = look.temperature or 5772
+    local glow = PlanetMaterials.starGlow(look)
     if matStar then
         local p = matStar:params()
-        p.color, p.glow = look.color, PlanetMaterials.starGlow(look)
-        p.granules, p.spots, p.activity, p.limb = look.granules, look.spots, look.activity, look.limb
-        p.style, p.bands, p.seed, p.flares = look.style, look.bands, look.seed, look.flares
+        p.color, p.glow, p.kelvin, p.seed, p.flares = look.color, glow, kelvin, look.seed, look.flares
+        p.cells = CELLS_FINE * (CELLS_HUGE / CELLS_FINE) ^ look.granules
+        p.contrast = look.granules > 0
+            and lerp({ CELL_CONTRAST, CELL_CONTRAST_SWOLLEN }, look.envelope) * (1 - between(CONVECTION_ENDS, kelvin)) or 0
+        p.limb, p.activity, p.bands = look.limb, look.activity, look.bands
+        local f = between(SPOT_KELVIN, kelvin)
+        p.spots, p.spotSize, p.spotCool = look.spots * SPOT_GROUPS, lerp(SPOT_SIZE, f), lerp(SPOT_COOL, f)
+        p.style = look.crust > 0 and 3 or look.style
+        p.oblate, p.envelope, p.spin, p.tilt = look.oblate, look.envelope, look.spin, look.tilt
         matStar:commit()
     end
-    if matShell then
-        local c = matShell:params()
-        c.color, c.seed, c.halo = look.color, look.seed, look.halo
-        c.spin, c.tilt, c.disc = look.spin, look.tilt, look.disc
-        if look.style ~= 2 then
-            c.activity, c.beams, c.flares, c.wind = look.activity, look.beams, look.flares, look.wind
-            c.prominences = look.prominences or 0
-        end
-        matShell:commit()
+    if matCorona then
+        local p = matCorona:params()
+        p.color, p.glow, p.kelvin, p.halo, p.seed = look.color, glow, kelvin, halo or look.halo, look.seed
+        p.activity, p.flares, p.prominences = look.activity, look.flares, look.prominences
+        p.oblate, p.envelope = look.oblate, look.envelope
+        matCorona:commit()
+    end
+    if matHole then
+        local p = matHole:params()
+        p.kelvin, p.halo, p.seed = kelvin, look.halo, look.seed
+        p.spin, p.tilt, p.disc, p.jets = look.spin, look.tilt, look.disc, look.beams
+        matHole:commit()
+    end
+end
+
+--- The gas round a special star.
+---@param matGas Material a `StarGas` instance
+---@param look StarLookValues
+---@param volume Tex3D its baked gas (`StarGasVolumes`)
+---@param noise Tex3D the fog's noise volume (`RenderCoreSystem:fogNoise`)
+function PlanetMaterials.starGas(matGas, look, volume, noise)
+    local p = matGas:params()
+    p.color, p.kind, p.halo, p.seed = look.color, look.gas, look.halo, look.seed
+    p.spin, p.tilt, p.beams, p.flares = look.spin, look.tilt, look.beams, look.flares
+    p.amount, p.disc, p.bakedAt = look.gasAmount, look.disc, Engine:getTime()
+    -- Its mips were made as it was baked
+    matGas:setTexture("gasVolume", volume, Samplers.LinearMipClamp, false)
+    matGas:setTexture("fogNoise", noise, Samplers.LinearMipRepeat, false)
+    matGas:commit()
+end
+
+local ffi = require("ffi")
+local bit = require("bit")
+local seedBits = ffi.new("union { float f; int32_t i; }")
+
+-- 32 bit integers multiplied as the shader does, wrapped round
+local function imul(a, b)
+    return tonumber(ffi.cast("int32_t", ffi.cast("int64_t", a) * b))
+end
+
+-- include/planet_ring's ringHash
+local function ringHash(x)
+    x = imul(bit.bxor(x, bit.rshift(x, 16)), 0x7feb352d)
+    x = imul(bit.bxor(x, bit.rshift(x, 15)), 0x846ca68b)
+    return bit.bxor(x, bit.rshift(x, 16))
+end
+
+--- Where a ring's main division and narrow gaps lie, the numbers include/planet_ring draws from the seed
+--- (`ringDivisionAt`, `ringGapAt`): the planet takes its ring's shadow from the same ones.
+---@param p { ringDivision: Vec4f, ringGaps: number[] } the ring's material parameters
+---@param seed number the ring's seed as its shaders have it
+function PlanetMaterials.ringLayout(p, seed)
+    seedBits.f = seed
+    local bits = seedBits.i
+    local function random(index, channel)
+        local h = ringHash(bit.bxor(bits, ringHash(bit.tobit(index * 8 + channel + 0x9e3779b9))))
+        return bit.rshift(h, 8) / 16777216
+    end
+    p.ringDivision = Vec4f(0.52 + 0.22 * random(0, 3), 0.012 + 0.014 * random(0, 4),
+        random(0, 5) - 0.5, 0.92 + 0.02 * random(0, 6))
+    for i = 0, 9 do
+        local at = i * 4
+        p.ringGaps[at] = 0.08 + 0.82 * random(i + 1, 0)
+        p.ringGaps[at + 1] = 0.001 + 0.004 * random(i + 1, 1)
+        p.ringGaps[at + 2] = 0.5 + 0.48 * random(i + 1, 2)
+        p.ringGaps[at + 3] = 0
     end
 end
 
@@ -384,6 +513,7 @@ function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetRad
     -- Up close the band is a volume this thick
     p.thickness = optics and optics.thickness or (outerRadius - innerRadius) * 0.04
     p.seed = ringSeedFloat(seed)
+    PlanetMaterials.ringLayout(p, p.seed)
     matRing:commit()
 end
 

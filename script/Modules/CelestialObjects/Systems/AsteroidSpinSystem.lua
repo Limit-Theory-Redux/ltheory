@@ -11,16 +11,27 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 ---@class AsteroidSpinSystem
 local AsteroidSpinSystem = {}
 
+-- The streams a rock's numbers are drawn from, started over for each: a load draws them for hundreds of thousands
+-- of rocks, and a generator is an object of the engine's to make and free.
+local rotationStream, spinStream = nil, nil
+
 --- The rotation a belt rock starts with, from its seed (the instanced draw's).
 ---@param rotSeed integer
----@return Quat, RNG the rotation, and the stream it was drawn from (spin follows)
+---@return Quat, RNG the rotation, and the stream it was drawn from (`ownOf` follows); the next call starts it over
 function AsteroidSpinSystem.baseRotation(rotSeed)
-    local rng = RNG.Create(rotSeed)
+    rotationStream = rotationStream or RNG.Create(rotSeed)
+    local rng = rotationStream
+    rng:reseed(rotSeed)
     local ax, ay, az = rng:getUniform() - 0.5, rng:getUniform() - 0.5, rng:getUniform() - 0.5
     local len = math.sqrt(ax * ax + ay * ay + az * az)
     if len > 0.001 then ax, ay, az = ax / len, ay / len, az / len else ax, ay, az = 0, 1, 0 end
     return Quat.FromAxisAngle(Vec3f(ax, ay, az), rng:getUniform() * math.pi * 2), rng
 end
+
+--- A belt rock's own number (-1 to 1): what its ground and tint differ by from others of its variant.
+---@param rng RNG the stream `baseRotation` returned
+---@return number
+function AsteroidSpinSystem.ownOf(rng) return rng:getUniform() * 2 - 1 end
 
 --- A rock's spin from its seed and radius: unit axis (x, y, z) and rate (rad/s);
 --- small rocks turn in minutes, large ones over an hour or more.
@@ -29,7 +40,9 @@ end
 ---@return number, number, number, number
 function AsteroidSpinSystem.spinOf(rotSeed, scale)
     local c = Config.gen.asteroids.spin
-    local rng = RNG.Create(rotSeed * 3 + 101)
+    spinStream = spinStream or RNG.Create(rotSeed)
+    local rng = spinStream
+    rng:reseed(rotSeed * 3 + 101)
     local x, y, z = rng:getGaussian(), rng:getGaussian(), rng:getGaussian()
     local l = math.sqrt(x * x + y * y + z * z)
     if l < 1e-6 then x, y, z, l = 0, 1, 0, 1 end

@@ -1,5 +1,9 @@
 #version 330
 
+// One direction of a Gaussian blur: exp(-(i / variance)^2) at i texels off, `radius` texels to each side
+// at most and never further than it weighs anything. The texels are taken two at a time, between them
+// where the linear filter weighs the two as the Gaussian does.
+
 in vec2 uv;
 out vec4 outColor;
 
@@ -20,10 +24,13 @@ void main() {
   float tw = 1.0;
   float v = variance * variance;
 
-  for (int i = 1; i <= radius; ++i) {
+  int reach = min(radius, int(ceil(3.4 * variance)));  // exp(-3.4^2) = 1e-5
+  for (int i = 1; i <= reach; i += 2) {
     float fi = float(i);
-    float w = exp(-(fi * fi) / v);
-    vec2 delta = fi * (dir / size);
+    float wa = exp(-(fi * fi) / v);
+    float wb = i < reach ? exp(-((fi + 1.0) * (fi + 1.0)) / v) : 0.0;
+    float w = wa + wb;
+    vec2 delta = (fi + wb / w) * (dir / size);
     vec4 c0 = texture(src, uv + delta);
     vec4 c1 = texture(src, uv - delta);
     total += w * c0;

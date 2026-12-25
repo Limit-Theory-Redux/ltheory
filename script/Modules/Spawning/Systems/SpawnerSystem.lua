@@ -24,7 +24,7 @@ local SpawningComponents  = require("Modules.Spawning.Components")
 -- Required for their event subscriptions: they run the economy, the dockings and the factions.
 local EconomySystems      = require("Modules.Economy.Systems")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
-local FactionSystems      = require("Modules.Factions.Systems")
+local _                   = require("Modules.Factions.Systems")
 local _                   = require("Modules.Projects") -- projects run where the economy does
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
@@ -33,6 +33,7 @@ local DestructionSystem   = require("Modules.Salvage.Systems.DestructionSystem")
 local Salvage             = require("Modules.Salvage.Components")
 local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
+local ShipRemoval         = require("Modules.Spawning.Managers.ShipRemoval")
 local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
 local ColonyPorts         = require("Modules.Colonies.Systems.ColonyPortSystem")
 local AsteroidBaseGenerator = require("Modules.Constructs.Managers.Generators.AsteroidBaseGenerator")
@@ -65,6 +66,7 @@ local _                   = require("Modules.People.Systems")
 ---@field leader Entity The player that owns its stations and ships, and pays for them
 ---@field stations Entity[]
 ---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
+---@field warships Entity[]|nil The war fleet it came into the system with
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
 
@@ -231,20 +233,53 @@ end
 function SpawnerSystem:prepareDesigns(owner, kind, config)
     local key = owner.id .. ":" .. kind.name
     local seeds = self.designs[key]
-    if not seeds or self.designHulls[key] then return end
+    if seeds then self:makeHulls(key, seeds, kind, config) end
+end
+
+---Makes the hulls of `seeds` as a task over frames, each with its collision shape, and holds them under `key`
+---(`designHulls`) while the scene lasts; asked again, it does nothing. A hull that can't be made is held as false,
+---and its ship's own build says why.
+---@param key string
+---@param seeds integer[]
+---@param kind ShipKindDefinition
+---@param config table The hull config of a ship of the kind
+function SpawnerSystem:makeHulls(key, seeds, kind, config)
+    if self.designHulls[key] then return end
     local held = {}
     self.designHulls[key] = held
     local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
-    FrameScheduler:spawn("ship designs", function()
-        for i, seed in ipairs(seeds) do
-            local mesh = ShipGenerator:hull(seed, SpawnerSystem.designShape(kind, seed, config))
-            held[i] = mesh
-            -- Its collision shape too, on a thread of its own
-            local job = mesh:collisionJob()
-            while not job:poll() do FrameScheduler:nextFrame() end
-            FrameScheduler:checkpoint()
-        end
-    end)
+    for i, seed in ipairs(seeds) do
+        FrameScheduler:spawn("ship designs", function()
+            local ok, made = pcall(function()
+                return ShipGenerator:prepare(seed, SpawnerSystem.designShape(kind, seed, config))
+            end)
+            held[i] = ok and made or false
+        end)
+    end
+end
+
+---Whether a ship of `kind` can be built for `owner` without making its hull in the same frame: true once the hulls
+---of its designs (or of the design `seed`) are made. The first ask starts them, so whoever brings a ship into a
+---running game asks, and tries again later while it is false.
+---@param owner Entity|nil
+---@param kindName string A `ShipKindDefs` key
+---@param seed integer|nil The design it will be built on; any of the owner's by default
+---@return boolean
+function SpawnerSystem:designsReady(owner, kindName, seed)
+    local kind = ShipKinds[kindName]
+    if not owner or not kind then return true end
+    local key, seeds = owner.id .. ":" .. kind.name, self:designsOf(owner, kind)
+    if seed then
+        local known = false
+        for _, s in ipairs(seeds) do known = known or s == seed end
+        if not known then key, seeds = key .. ":" .. seed, { seed } end
+    end
+    self:makeHulls(key, seeds, kind, SpawnerSystem.hullConfigOf(kind, { owner = owner }))
+    local held = self.designHulls[key]
+    for i = 1, #seeds do
+        if held[i] == nil then return false end
+    end
+    return true
 end
 
 function SpawnerSystem:registerEvents()
@@ -336,6 +371,8 @@ function SpawnerSystem:offerShipyard()
             end
             local paid
             local role = data.target.role
+            -- Pricing a design and building its ship take its hull: made over frames, the order waits for it.
+            if not spawner:designsReady(leader, role, data.design) then return false end
             -- Its price, the hull's and its parts' (at `market`, priced when the design is first drawn), the
             -- escrow topped up from the owner when it falls short: false when it still does.
             local function afford(hullPrice, market)
@@ -724,6 +761,14 @@ function SpawnerSystem:constructHull(kind, config, seed, name, team)
     return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil
 end
 
+---Notes a person as one of the scene's: they are saved with it and go with it.
+---@param person Entity
+function SpawnerSystem:keepPerson(person)
+    if self.known[person.id] then return end
+    self.known[person.id] = true
+    self.people[#self.people + 1] = person
+end
+
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
 ---after the next physics step: its commander then chooses its jobs by what it carries. With an
 ---`owner` (a faction's leader) the crew are the owner's employees, people it has on its books but on
@@ -731,8 +776,10 @@ end
 ---owns it, starts with `credits` (its kind's by default) and employs the rest of the crew. With
 ---`economy = false` it stays crewed and enlisted but never becomes an economic agent: whoever spawned
 ---it gives it its work (a fighting job, say). With a `projectId` its captain starts assigned to that
----project (`EconomyAgentComponent.projectId`).
----@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil, credits: number|nil, economy: boolean|nil, projectId: integer|nil }
+---project (`EconomyAgentComponent.projectId`); one that `awaitsOrders` (a war fleet's) starts under the order
+---to hold where it is (`AgentCommands`).
+---@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil,
+---credits: number|nil, economy: boolean|nil, projectId: integer|nil, awaitsOrders: boolean|nil }
 ---@return Entity ship
 function SpawnerSystem:spawnAgent(spec)
     assert(self.world, "SpawnerSystem:spawnAgent: no scene attached")
@@ -749,18 +796,16 @@ function SpawnerSystem:spawnAgent(spec)
     if owner then
         PeopleManager:man(ship, {
             roles = kind.crew, rng = self.rng, employer = owner, faction = FactionManager:factionOf(owner),
-            hire = function() return PeopleManager:unassigned(owner)[1] end,
+            hire = function(role)
+                return PeopleManager:pickFor(owner, role,
+                    require("Modules.Factions.Systems.OfficerSystem"):characterOf(owner))
+            end,
         })
     else
         -- An independent: the captain owns the ship and pays the others.
         owner = PeopleManager:manIndependent(ship, { roles = kind.crew, rng = self.rng, credits = spec.credits or kind.credits })
     end
-    for _, member in ipairs(PeopleManager:membersOf(ship)) do
-        if not self.known[member.person.id] then
-            self.known[member.person.id] = true
-            self.people[#self.people + 1] = member.person
-        end
-    end
+    for _, member in ipairs(PeopleManager:membersOf(ship)) do self:keepPerson(member.person) end
     ship:add(Economy.Ownership(owner.id))
     FactionManager:enlist(ship)
     -- Enlisting makes it a target of its team; its kind says how large a one.
@@ -790,7 +835,8 @@ function SpawnerSystem:spawnAgent(spec)
     -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).
     SaveArchetypes.mark(ship, "spawner.ship")
     if spec.economy ~= false then
-        self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner, projectId = spec.projectId }
+        self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner,
+            projectId = spec.projectId, awaitsOrders = spec.awaitsOrders }
     end
     self:announce(ship, name, "ship")
     return ship
@@ -1015,12 +1061,7 @@ function SpawnerSystem:removeShip(ship)
         name = ship.name, position = Position(p.x, p.y, p.z),
         velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo,
         field = DestructionSystem:takeField(entity), record = record })
-    FactionSystems.CombatAgent:release(entity)
-    local agent = PeopleManager:commandOf(entity, Economy.EconomyAgent)
-    if agent then EconomySystems.EconomyAgent:endJob(agent) end
-    if DockingSystem:phaseOf(entity) then DockingSystem:release(entity) end
-    if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
-    self.constructs:destroy(ship.handle)
+    ShipRemoval.takeOut(self, ship)
 end
 
 ---Makes the ships spawned before this physics step agents, with the equipment of their kind.
@@ -1034,8 +1075,11 @@ function SpawnerSystem:startPending()
                 lasers = kind.lasers, refineLines = kind.refineLines, name = ship.name,
                 owner = ship.owner, credits = not ship.owner and kind.credits or nil,
             })
-            local agent = ship.projectId and PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
-            if agent then agent.projectId = ship.projectId end
+            local agent = PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
+            if agent and ship.projectId then agent.projectId = ship.projectId end
+            if agent and ship.awaitsOrders then
+                require("Modules.Economy.Managers.AgentCommands"):issue(ship.entity, agent, "hold")
+            end
         end
     end
     self.pending = {}
@@ -1160,6 +1204,22 @@ function SpawnerSystem:populate(planets, density)
                         seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
                     FrameScheduler:checkpoint()
                 end
+            end
+        end
+        -- Its war fleet takes no jobs: its admiral leads it (`AdmiralSystem`).
+        local around = gather or (stations[1] and require("Shared.Helpers.EntityPosition").Get(stations[1]))
+        for _, ships in ipairs(around and plan.warships or {}) do
+            for _ = 1, scaled(ships.count, density) do
+                index = index + 1
+                local angle = index * 2.39996
+                local ship = self:spawnAgent({ kind = ships.kind, owner = leader, awaitsOrders = true,
+                    position = Position(around.x + math.cos(angle) * spread, around.y,
+                        around.z + math.sin(angle) * spread),
+                    seed = self:designSeed(leader, ShipKinds[ships.kind], rng) })
+                local entry = self:factionEntryOf(leader)
+                entry.warships = entry.warships or {}
+                entry.warships[#entry.warships + 1] = ship
+                FrameScheduler:checkpoint()
             end
         end
     end
@@ -1300,6 +1360,13 @@ function SpawnerSystem:hasShipyard()
     return false
 end
 
+---The share of what a faction earns that goes to its guards, as its governor here sees it.
+---@param leader Entity
+---@return number
+function SpawnerSystem:defenseShareOf(leader)
+    return self.defenseShare * require("Modules.Factions.Systems.OfficerSystem"):guardFactor(leader)
+end
+
 ---How many fighters a faction keeps: what its defense budget pays for (`defenseShare` of what its
 ---leader's account earns an hour over the upkeep of one), and at least one for every
 ---`unarmedPerFighter` of its unarmed ships; at most `maxFleetPerKind`.
@@ -1307,7 +1374,7 @@ end
 ---@param unarmed integer|nil Its unarmed ships
 ---@return integer
 function SpawnerSystem:defenseFleetOf(leader, unarmed)
-    local budget = AccountManager:earningRate(leader) * 3600 * self.defenseShare
+    local budget = AccountManager:earningRate(leader) * 3600 * self:defenseShareOf(leader)
     local paid = math.floor(budget / self.fighterUpkeepPerHour)
     local escorts = math.ceil((unarmed or 0) / self.unarmedPerFighter)
     return math.min(self.maxFleetPerKind, math.max(paid, escorts))
@@ -1440,7 +1507,7 @@ function SpawnerSystem:upkeepFleets()
             for kind, count in pairs(fleet) do
                 if not (ShipKinds[kind] or {}).armed then unarmed = unarmed + count end
             end
-            local budget = AccountManager:earningRate(entry.leader) * 3600 * self.defenseShare / self.fighterUpkeepPerHour
+            local budget = AccountManager:earningRate(entry.leader) * 3600 * self:defenseShareOf(entry.leader) / self.fighterUpkeepPerHour
             -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
             if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
             local fighters = self:keepBattleGroup(entry.leader, entry.stations, self:defenseFleetOf(entry.leader, unarmed), budget)
@@ -1495,6 +1562,8 @@ function SpawnerSystem:upkeepFleets()
                 end
             end
         end
+        -- The hull of the kind it would buy is made first; it buys in a later round.
+        if kind and origin and not self:designsReady(entry.leader, kind) then goto continue end
         local paid = nil
         local stats = not marauders and kind and origin and self.fleetStats
         local byKind = stats and stats.byKind
@@ -1511,7 +1580,8 @@ function SpawnerSystem:upkeepFleets()
         local light = work and KIND_FOR_WORK[work]
         local tried = false
         for _, choice in ipairs(kind ~= light and { kind, light } or { kind }) do
-            if choice and origin and (fleet[choice] or 0) < self.maxFleetPerKind then
+            if choice and origin and (fleet[choice] or 0) < self.maxFleetPerKind
+                and self:designsReady(entry.leader, choice) then
                 tried = true
                 local hulls = HullClasses:weightOf(choice)
                 if not marauders and yards and self:hullInStock(choice) then

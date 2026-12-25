@@ -76,7 +76,7 @@ function CargoLook:show(ship, fill)
     for _, entry in ipairs(meshes) do
         if not entry.cargoLook then list[#list + 1] = entry end
     end
-    -- Detail: not drawn while the hull draws a coarser level (`RenderCoreSystem:lodOf`).
+    -- Detail: not drawn while the hull draws its coarsest level (`RenderCoreSystem:lodOf`).
     if mesh then list[#list + 1] = { mesh = mesh, material = hull.material, cargoLook = true, detail = true } end
     render:setMeshes(list)
     return mesh or nil

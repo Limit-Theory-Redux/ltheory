@@ -3,6 +3,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructsComponents = require("Modules.Constructs.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RouteOverlayRenderSystem = require("Modules.UI.Systems.RouteOverlayRenderSystem")
+local MapBattles = require("Modules.Map.MapBattles")
 local MapStyle = require("Modules.Map.MapStyle")
 local MapMissions = require("Modules.Map.MapMissions")
 local MapAssets = require("Modules.Map.MapAssets")
@@ -448,7 +449,13 @@ function MapOverlay:drawGalaxyLabels(alpha)
     end
 end
 
-local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, field = 4, ship = 6 }
+---How large an entry is drawn, pixels in radius.
+local function markPx(view, e, depth)
+    local least = e.kind == "asteroid" and view.rockMinPx(e.radius) or view.MIN_PX[e.kind] or 3
+    return math.max(view.camera:pixels(e.radius * view.sysScale, depth), least)
+end
+
+local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, field = 4, ship = 6, battle = 1 }
 
 function MapOverlay:drawBodyLabels(alpha)
     local view = self.view
@@ -475,6 +482,16 @@ function MapOverlay:drawBodyLabels(alpha)
             order[n] = item
         end
     end
+    -- Of the rocks only the selected one and the one under the cursor are named.
+    for i = 1, 2 do
+        local e = i == 1 and sel or hov
+        if e and e.kind == "asteroid" and not (i == 2 and sel and view.same(sel.entity, e.entity)) then
+            n = n + 1
+            local item = order[n] or {}
+            item[1], item[2] = e, 0
+            order[n] = item
+        end
+    end
     for i = n + 1, #order do order[i] = nil end
     self.bodyOrder = order
     table.sort(order, function(a, b)
@@ -486,7 +503,9 @@ function MapOverlay:drawBodyLabels(alpha)
         if (e.shown or 1) > 0.25 and e.mx then
             local x, y, depth = cam:project(e.mx, e.my, e.mz)
             if x then
-                local px = math.max(cam:pixels(e.radius * view.sysScale, depth), view.MIN_PX[e.kind] or 3)
+                local px = markPx(view, e, depth)
+                -- Clear of the ring round a small selected rock.
+                if e.kind == "asteroid" then px = math.max(px, math.min(px * 2.4, 28 * k)) end
                 local size = rank <= 2 and 14 or 12
                 local face = rank <= 1 and F.Semibold or F.Medium
                 local text = e.markLabel or e.label
@@ -536,7 +555,7 @@ function MapOverlay:drawReticles()
         if not e.mx or sysA < 0.3 then return nil end
         local x, y, depth = cam:project(e.mx, e.my, e.mz)
         if not x then return nil end
-        return x, y, math.max(cam:pixels(e.radius * view.sysScale, depth), view.MIN_PX[e.kind] or 3) + 7 * k
+        return x, y, markPx(view, e, depth) + 7 * k
     end
     local hx, hy, hs = at(view.hovered)
     if hx and not view.sameTarget(view.hovered, view.selected) then
@@ -642,6 +661,12 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             local _, closed = GateEntrySystem:describe(e.entity)
             lines[#lines + 1] = closed and { "Crossing", "No: " .. closed, color = C.DownInk }
                 or { "Crossing", "Open: fly through the ring", color = C.UpInk }
+        elseif e.kind == "asteroid" then
+            lines = view:rockLines(e)
+        elseif e.kind == "battle" then
+            lines = MapBattles.lines(e)
+        elseif e.kind == "wreck" or e.kind == "cargo" then
+            lines[#lines + 1] = { "Found", e.kind == "wreck" and "Fly close to salvage it" or "Fly close to take it aboard" }
         elseif e.kind == "field" and (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
             -- An ore field: what it yields, how many rocks, how much of their ore is left.
             lines[#lines + 1] = { "Ore", e.itemName or "Unknown", color = e.color }
@@ -711,6 +736,10 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     local rowH = math.floor(22 * k)
     local pilotAction = s and (s.entry or (s.system and view:pilotTarget())) and view:pilotAction()
     local footer = pilotAction and 40 * k or 0
+    -- A battle: the player's ships can be sent there.
+    local sendTitle, send
+    if s and s.entry and s.entry.kind == "battle" then sendTitle, send = MapBattles.sendAction(s.entry) end
+    if send then footer = footer + (pilotAction and 30 or 40) * k end
     -- No taller than its room: its lines scroll (`MapScroll`), the title and the footer stay.
     local heights = {}
     for i = 1, #lines do heights[i] = rowH end
@@ -725,7 +754,12 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     for i = first, first + count - 1 do
         local l = lines[i]
         local c = l.color
-        if l.color then
+        if l.bar then
+            -- A bar of two parts: the first's, then the rest.
+            local bx, bw, by, bh = x + 14 * k, w - 28 * k, ly + rowH * 0.5 - 3 * k, 6 * k
+            DrawEx.SimpleRect(bx, by, bw * l.bar - k, bh, MapStyle.color(l.from))
+            DrawEx.SimpleRect(bx + bw * l.bar + k, by, bw * (1 - l.bar) - k, bh, MapStyle.color(l.to))
+        elseif l.color then
             DrawEx.SimpleRect(x + 14 * k, ly + rowH * 0.5 - 3 * k, 6 * k, 6 * k, MapStyle.color(c))
             MapStyle.row(x + 26 * k, ly, w - 40 * k, rowH, l[1], l[2], c)
         else
@@ -735,10 +769,20 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     end
     if footer > 0 then
         DrawEx.SimpleRect(x + 1, ly + 4 * k, w - 2, 1, MapStyle.color(C.Line3))
-        self:pilotButton(x + 14 * k, ly + 10 * k, w - 28 * k, 24 * k,
-            pilotAction == "engage" and (view:pilotJumps() and "JUMP THROUGH THE GATE" or "AUTOPILOT TO IT") or "CANCEL AUTOPILOT",
-            GeneralActions.AutoPilotToggle,
-            function() view:runPilotAction() end, pilotAction == "engage")
+        local bx, by, bw, bh = x + 14 * k, ly + 10 * k, w - 28 * k, 24 * k
+        if pilotAction then
+            self:pilotButton(bx, by, bw, bh,
+                pilotAction == "engage" and (view:pilotJumps() and "JUMP THROUGH THE GATE" or "AUTOPILOT TO IT") or "CANCEL AUTOPILOT",
+                GeneralActions.AutoPilotToggle,
+                function() view:runPilotAction() end, pilotAction == "engage")
+            by = by + 30 * k
+        end
+        if send then
+            local mp = Input:mouse():position()
+            local over = mp.x >= bx and mp.x <= bx + bw and mp.y >= by and mp.y <= by + bh
+            MapStyle.button(bx, by, bw, bh, sendTitle:upper(), MapStyle.Button.Plain, over, 12)
+            self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh, action = send }
+        end
     end
     return hgt
 end
@@ -901,7 +945,7 @@ function MapOverlay:drawRegions(alpha)
     end
 end
 
----A button named with its key (`binding`'s, as the Controls screen names it); a click runs `action`.
+---A button named with its key (`binding`'s, as Settings > Keybinding names it); a click runs `action`.
 ---@param primary boolean|nil drawn as the panel's main action
 function MapOverlay:pilotButton(x, y, w, h, title, binding, action, primary)
     local mp = Input:mouse():position()
@@ -931,7 +975,8 @@ function MapOverlay:drawPlane(lx, y)
     -- The patch, while the cursor is over the map and not over a control (`view.planeProbe`: a fixed
     -- point of the screen in its place, for captures).
     local mp = view.planeProbe or Input:mouse():position()
-    if not view.planeProbe and (view.hovered or view:overControls(mp.x, mp.y)) then return end
+    local onMark = view.hovered and not view.hovered.surface
+    if not view.planeProbe and (onMark or view:overControls(mp.x, mp.y)) then return end
     local x, py, z = view:cursorOnPlane(mp.x, mp.y)
     if not x then return end
     local _, _, d = cam:project(x, py, z)

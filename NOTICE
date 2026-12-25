@@ -58,14 +58,15 @@ The repository and its releases include third-party material that is not covered
 | Material | Location | License |
 |---|---|---|
 | Fonts: Abel, Dosis, Exo 2, Fira Mono, Iceland, Nova, Oswald, Play, Rajdhani, Share, Share Tech, Titillium Web, Unageo | `res/font/` | SIL Open Font License 1.1 (`res/font/OFL.txt`, `res/font/Unageo_OFL.txt`) |
-| Font Awesome Free solid font (`fa-solid-900.ttf`) | `res/font/` | SIL Open Font License 1.1 |
+| Font Awesome Free solid font (`fa-solid-900.ttf`), Copyright (c) Fonticons, Inc. (https://fontawesome.com), with Reserved Font Name "Font Awesome" | `res/font/` | SIL Open Font License 1.1 (`res/font/OFL.txt`) |
 | Roboto fonts | `res/font/` | Apache License 2.0 (`res/font/LICENSE.txt`) |
 | Ubuntu fonts | `res/font/` | Ubuntu Font Licence 1.0 (`res/font/UFL.txt`) |
-| DejaVu fonts | `res/font/` | Bitstream Vera Fonts and Arev Fonts licenses; DejaVu changes are in the public domain |
+| DejaVu fonts | `res/font/` | Bitstream Vera Fonts and Arev Fonts licenses; DejaVu changes are in the public domain (`res/font/DejaVu_LICENSE.txt`) |
 | Planet textures `2k_mercury.jpg`, `2k_moon.jpg` by Solar System Scope (https://www.solarsystemscope.com/textures/) | `res/tex2d/surface/` | Creative Commons Attribution 4.0 (`res/tex2d/surface/SOLARSYSTEMSCOPE_LICENSE`) |
 | LuaJIT scripts, Copyright (C) 2005-2023 Mike Pall | `script/jit/` | MIT License (see the file headers) |
 | inspect.lua, Copyright (c) 2022 Enrique García Cota | `script/Core/Util/Inspect.lua` | MIT License (see the file header) |
-| Rust crates and the bundled LuaJIT runtime | fetched by Cargo, compiled into release binaries | Their own licenses, as declared by each crate |
+| lfs_ffi.lua, Copyright (c) 2016 罗泽轩, from https://github.com/sonoro1234/luafilesystem | `engine/lib/phx/script/lfs_ffi.lua` | MIT License (see the file header) |
+| Rust crates and the bundled LuaJIT runtime | fetched by Cargo, compiled into release binaries | Their own licenses; releases carry the texts in `THIRD_PARTY_LICENSES.txt` |
 
 ## Official Releases and Project Identity
 

@@ -45,7 +45,9 @@ and `equipAgent(ship, { role, capacity, credits | owner, name })`.
   trader of another faction, as far as its account holds it.
 - **Harbour fees.** `HarbourSystem` charges a docked ship's owner a `dockingFee` when it docks and
   `berthPerHour` while it stays, paid to the station, `foreignFactor` times as much for a ship of
-  another faction.
+  another faction. The player's goods in a station's warehouse cost a fee too (doc/script/player.md).
+- **One trader.** A holder's own orders don't trade with each other. `Traders:treatAsOne` adds a rule for
+  two holders that are one trader (`areOne`), as the player's ship and warehouse are.
 - **At once.** `buyNow` and `sellNow` post an order and match it in the same call, then take back
   what didn't fill: what a docked ship uses.
 - **Prices.** Each trade enters the market's history; the market price is then recomputed from the
@@ -137,7 +139,9 @@ from the economy: a ship from outside. Without that, a
 shipyard starved of ore could never get the miners that bring it (`Economy/FleetBuyingTest`). A big ship
 comes from the shipyard only, where the system has one.
 
-`MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
+The rules a station prices and buys by are plain functions of its lines, stock and credits
+(`Shared/Economy/MarketRules`), so the fast simulation of a system ([system-sim.md](system-sim.md))
+runs the same ones. `MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
 returns), then bids for each input up to a stock target and asks for all it holds of each output.
 A line that idles on unsold output (`ProductionSystem:isStocked`) gets no inputs bought for it until
 the station sells (more input would only tie its credits up in stock); the station's other lines (a
@@ -237,8 +241,8 @@ price is a whole or a half one, and a whole number is a short one in the save).
 ## The ledger
 
 Credit moves name a category (`AccountManager:deposit`, `withdraw`, `transfer`): `income` (a
-recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes`, `harbour`, `patrol`,
-`freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each
+recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes`, `harbour`, `storage`
+(a warehouse's fee), `patrol`, `freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each
 to its owner and category until it is taken (`takeLedger`, by `EconomySampler`), and sales and
 income feed each owner's earning rate (`earningRate`, averaged over half an hour), which prices what
 a station can afford. A book kept for an owner (`keepBook`, the player's) also keeps its latest
@@ -289,9 +293,10 @@ fires again. The run follows the rock the laser is on, and ends when the hold is
 finished. The laser's stats are the ship's `MiningLaserComponent`'s (`Config.game.mining.laser` by
 default: 1.5 km, 1.2 units a second on a vein, 10 s of firing, 6 s to refill).
 
-`MiningEffectsSystem` shows it: the laser flickers; sparks flash at the spot; chips of ore break off
-it and drift into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined
-out, grows back as it regrows, and tumbles slowly.
+`MiningEffectsSystem` shows it: the laser flickers; glowing drops of melt, chips of stone and a thin
+plume of vapour and dust stream out of the spot (`RockSpray`); chips of ore break off it and drift
+into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined out, grows back
+as it regrows, and tumbles slowly.
 
 `Testbeds/Mining` is a light scene to watch it in: an ore field, a refinery and three miners, no
 player ship, the orbit camera on the miner that starts mining first (Left and Right pick another).

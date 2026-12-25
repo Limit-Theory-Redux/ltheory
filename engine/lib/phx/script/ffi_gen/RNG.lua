@@ -55,15 +55,15 @@ function Loader.defineType()
         RNG = {
             Create          = function(seed)
                 local _instance = libphx.RNG_Create(seed)
-                return Core.ManagedObject(_instance, libphx.RNG_Free)
+                return (Core.ManagedObject(_instance, libphx.RNG_Free))
             end,
             FromStr         = function(s)
                 local _instance = libphx.RNG_FromStr(s)
-                return Core.ManagedObject(_instance, libphx.RNG_Free)
+                return (Core.ManagedObject(_instance, libphx.RNG_Free))
             end,
             FromTime        = function()
                 local _instance = libphx.RNG_FromTime()
-                return Core.ManagedObject(_instance, libphx.RNG_Free)
+                return (Core.ManagedObject(_instance, libphx.RNG_Free))
             end,
         }
 
@@ -87,7 +87,7 @@ function Loader.defineType()
                 getInt          = libphx.RNG_GetInt,
                 getRNG          = function(self)
                     local _instance = libphx.RNG_GetRNG(self)
-                    return Core.ManagedObject(_instance, libphx.RNG_Free)
+                    return (Core.ManagedObject(_instance, libphx.RNG_Free))
                 end,
                 getUniform      = libphx.RNG_GetUniform,
                 getUniformRange = libphx.RNG_GetUniformRange,

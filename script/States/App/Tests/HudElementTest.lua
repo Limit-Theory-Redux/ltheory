@@ -15,6 +15,8 @@ HudElementTest: checks HUD elements without drawing them.
   fields, an edit or another mode sets them again, a mode without an element
   hides it, and the view an element draws with reads them. These use a scratch
   file next to user.ini (`hud_element_test.toml`), removed again.
+- A panel that shows with its news (PanelNews) comes, fades and goes by the
+  popups' times, and stays while it is held.
 
 Logs "HudElementTest: N checks passed, M failed"; a failure ends with an error
 (exit code 1, `Core.Call`).
@@ -25,6 +27,7 @@ local ComponentState = require('UI.HmGui.UICore.ComponentState')
 local HudElement = require('UI.HmGui.Components.Hud.HudElement')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
+local PanelNews = require('Modules.UI.PanelNews')
 require('UI.HmGui.Components.Hud.Elements.FlightElements')
 require('UI.HmGui.Components.Hud.Elements.TextElements')
 require('UI.HmGui.Components.Hud.Elements.SensorElements')
@@ -35,8 +38,8 @@ local HudElementTest = Subclass("HudElementTest", Application)
 
 local BUILT_IN = {
     "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label", "heat-warning",
-    "aim-reticle", "capacitor", "weapon-groups", "missile-warning", "fleet-strip", "radar", "target-panel", "edge-glow",
-    "contacts-in-view", "target-brackets", "edge-markers",
+    "aim-reticle", "capacitor", "weapon-groups", "missile-warning", "fleet-strip", "comms-log", "radar",
+    "target-panel", "edge-glow", "places-in-view", "contacts-in-view", "target-brackets", "edge-markers",
 }
 
 function HudElementTest:onInit()
@@ -232,6 +235,17 @@ function HudElementTest:onInit()
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset
     HudProfile.reload()
     os.remove(scratch)
+
+    -- a panel that shows with its news, by the popups' times
+    local panel, stays = PanelNews(), GameState.ui.hudPopupTime
+    panel:update("a", false, 100)
+    check(panel:update("a", false, 101) == 1, "a panel shows once it says something")
+    check(panel:update("a", false, 100 + stays + 0.5 * HudElement.FADE_OUT) < 1, "it fades once that is old")
+    check(panel:update("a", false, 110 + stays) == 0, "and goes")
+    panel:update("b", false, 120 + stays)
+    check(panel:update("b", false, 121 + stays) == 1, "it comes back with other news")
+    check(panel:update("b", true, 140 + stays) == 1, "and stays while it is held")
+    check(panel:update("b", false, 150 + 2 * stays) == 0, "then goes again")
 
     Log.Info('HudElementTest: %d checks passed, %d failed', passed, #failures)
     if #failures > 0 then

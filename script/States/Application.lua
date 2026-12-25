@@ -3,12 +3,23 @@ local ShaderHotReload = require('Render.ShaderHotReload')
 local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
 local PerfPanel = require('Shared.Tools.PerfPanel')
+-- With Lua hot reloading on: what it did (doc/script/hot-reload.md).
+local ReloadOverlay = package.loaded['Core.Reload.LuaReload'] and require('Shared.Tools.ReloadOverlay') or nil
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
+local CostCapture = require("Shared.Tools.CostCapture")
 local GpuTimingLog = require("Shared.Tools.GpuTimingLog")
 local FrameTimeLog = require("Shared.Tools.FrameTimeLog")
+local StartupWindow = require("Shared.Tools.StartupWindow")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local GcPacer = require("Core.Util.GcPacer")
+local SimPace = require("Core.Util.SimPace")
+
+-- Whether the world slows down at very low frame rates (`Application:paceFactor`): in the game itself, and in a
+-- test app that asks for it with LTHEORY_SIM_PACE=1 (0: nowhere).
+local PACED = os.getenv("LTHEORY_SIM_PACE") == "1"
+    or (os.getenv("LTHEORY_SIM_PACE") ~= "0" and __app__ == "LTheoryRedux")
 
 -- The frame stages a fixed step (`Application.fixedSimStepS`) applies to and runs again (made on first
 -- use: the engine's `FrameStage` is there by then).
@@ -115,12 +126,19 @@ function Application:eventLoop()
     end
 
     HitchRecorder:frameStart()
+    CostCapture:tick()
+    SubscriberProfile:refresh()
+    -- The bus's own work is timed as sections of their own: no subscriber holds it.
+    local timed = SubscriberProfile.enabled
+    local t = timed and Engine:getTime() or 0
     PerfPanel:tick()
     EventBus:startEventIteration()
     SubscriberProfile:frame()
     GpuTimingLog:frame()
     FrameTimeLog:frame()
+    StartupWindow.frame()
     self:jitProfileFrame()
+    SubscriberProfile:mark("event loop: starting", t)
 
     -- With a fixed step (`fixedSimStepS`), the simulation's stages see that step instead of the
     -- frame's time, and run `simStepsPerFrame` times a frame: the frame's stage subscriptions are
@@ -134,7 +152,10 @@ function Application:eventLoop()
     end
     -- A held simulation (`GameState:HoldSim`) skips its stages from the moment it is held; input
     -- and rendering run.
+    local fetching = 0
+    t = timed and Engine:getTime() or 0
     local eventData, payload = EventBus:nextEvent()
+    if timed then fetching = Engine:getTime() - t end
     while eventData ~= nil do
         -- EventBus:unsubscribe drops the Lua handler at once, but the bus only
         -- removes the subscriber at the next startEventIteration: the rest of
@@ -162,8 +183,15 @@ function Application:eventLoop()
                 self:callTunnel(tunnelId, tunnel, eventData, payload)
             end
         end
-        eventData, payload = EventBus:nextEvent()
+        if timed then
+            t = Engine:getTime()
+            eventData, payload = EventBus:nextEvent()
+            fetching = fetching + Engine:getTime() - t
+        else
+            eventData, payload = EventBus:nextEvent()
+        end
     end
+    SubscriberProfile:add("event loop: the bus", fetching)
     if replay and GameState.simHolds == 0 then
         for _ = 2, self.simStepsPerFrame or 1 do
             for _, entry in ipairs(replay) do
@@ -225,20 +253,10 @@ function Application:appInit()
     self.profiling = false
     self.toggleProfiler = false
 
-    -- GC CONTROL: Disable automatic collection
+    -- The collector doesn't run by itself: `GcPacer` steps it once a frame (`onPostRender`).
     GC.Stop()
-    -- Threshold for the manual drain (Application:onPostRender). Fixed
-    -- 64 MB was below the game's real steady-state heap (66-90 MB), so
-    -- GC.Step ran every frame draining overshoot at a constant ~12-15 ms
-    -- tax (measured in the benchmark perf work). Instead of chasing a
-    -- magic constant, track the heap high-water mark and only start
-    -- collecting when memory GROWS beyond the previous peak: a state that
-    -- has settled (menu idle, gameplay cruise) stops paying the tax
-    -- entirely, while genuine growth (world gen, ship spawning) still
-    -- gets collected.
-    self.gcThresholdKB = Config.gc and Config.gc.thresholdKB or 0 -- 0 = adaptive
-    self.gcAdaptive = self.gcThresholdKB == 0
-    self.gcHighWaterMark = nil -- set on first onPostRender
+    self.gcPacer = GcPacer()
+    self.simPace = SimPace()
 
     self:onInit()
     self:onResize(self.resX, self.resY)
@@ -268,6 +286,28 @@ function Application:onPreSim(data) end
 function Application:onSim(data) end
 function Application:onPostSim(data) end
 
+---Whether the world keeps the clock's speed at any frame rate just now (`paceFactor`).
+---@return boolean
+function Application:keepsClock() return false end
+
+---The world's speed at the frame rate of the last frames (`SimPace`): 1 but at very low ones.
+---A test app's world keeps the clock's speed (`PACED`): its run would take longer than its deadline allows for.
+---@return number
+function Application:paceFactor()
+    local now = Engine:getTime()
+    local frameS = now - (self.pacedAt or now)
+    self.pacedAt = now
+    local plain = GameState.ui.lowFpsSlowdown and GameState.timeScale == 1 and not self.fixedSimStepS
+        and not self:keepsClock()
+    if not plain or not PACED or self.captureMode then
+        self.simPace:reset()
+    elseif GameState.simHolds == 0 and frameS > 0 then
+        -- (a held world is loading, jumping or saving: those frames say nothing of the ones after them)
+        self.simPace:frame(frameS)
+    end
+    return self.simPace.speed
+end
+
 function Application:onPreRender(data)
     ShaderHotReload:update()
 
@@ -290,7 +330,7 @@ function Application:onPreRender(data)
     if GameState.paused then
         self.timeScale = 0.0
     else
-        self.timeScale = GameState.timeScale
+        self.timeScale = GameState.timeScale * self:paceFactor()
     end
 
     if Bindings.timeAccelDown() and not self:capturesText() then
@@ -335,100 +375,20 @@ function Application:onRender(data)
     Profiler.End()
 end
 
--- GC headroom above the baseline: half the heap, at least 8 MB. A fixed 8 MB on a heap of 100 MB or more
--- started a new cycle almost at once after each one ended, so the whole heap was marked over and over.
-local GC_MARGIN_KB = 8192
-local function marginFor(heapKB)
-    return math.max(GC_MARGIN_KB, heapKB * 0.5)
-end
-
 function Application:onPostRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPostRender')
 
-    local currentMem = GC.GetMemory()
-
-    -- Initialize previous memory if needed
-    if not self.prevMem then
-        self.prevMem = currentMem
-    end
-
-    -- Adaptive threshold (gcThresholdKB == 0): baseline follows the heap.
-    -- The threshold is set ONCE (first frame) from the initial heap, then
-    -- re-baselined only AFTER a completed collect (see below). It must
-    -- NOT be refreshed every frame: that would keep the threshold glued
-    -- to currentMem + margin, so the heap is always BELOW it, cleaning
-    -- never starts, GC.Step never runs, and the Lua heap grows unbounded
-    -- (measured ~30 MB/s -> 3 GB in minutes).
-    if self.gcAdaptive and self.gcThresholdKB == 0 then
-        self.gcThresholdKB = currentMem + marginFor(currentMem)
-    end
-
-    -- Start cleaning if memory exceeds threshold
-    if not self.cleaning and currentMem > self.gcThresholdKB then
-        self.cleaning = true
-        GC.debug.spreadFrames = 0 -- reset frame counter for new cycle
-    end
-
-    if self.cleaning then
-        Profiler.Begin('GC.Step')
-
-        -- GC work a frame is bounded by time (`GC.StepFor`), not by an amount of memory. Steps sized in KB
-        -- became long pauses on a large heap: LuaJIT does GC work in proportion to the KB asked, in one go.
-        --
-        -- A cycle must still end within a few frames. Its last step (LuaJIT's atomic phase) can't be split, and
-        -- it re-scans every table written while the cycle ran, so a cycle spread over dozens of frames ends in
-        -- one long pause. So the budget grows with each frame the cycle has run
-        -- (`spreadFrames`), and with the overshoot above the threshold for a heap that allocates fast. A small
-        -- heap finishes its cycle inside the base budget and pays no more.
-        --
-        -- Past one margin of overshoot the cap gives way: the budget grows with the overshoot without limit. If
-        -- the game allocates faster than the capped budget collects, the heap would otherwise grow for good (and
-        -- with it the Rust memory that finalizers free). Longer frames are the price; the heap stays bounded.
-        local GC_BUDGET_MS, GC_BUDGET_MAX_MS, GC_BUDGET_GROWTH_MS, GC_CHUNK_KB = 2, 16, 2, 32
-        local overshoot = math.max(0, currentMem - self.gcThresholdKB)
-        local pressure = overshoot / marginFor(self.gcThresholdKB)
-        local budgetMs = math.min(GC_BUDGET_MAX_MS, GC_BUDGET_MS + GC_BUDGET_GROWTH_MS * GC.debug.spreadFrames
-            + (GC_BUDGET_MAX_MS - GC_BUDGET_MS) * math.min(1, pressure))
-        if pressure > 1 then
-            budgetMs = GC_BUDGET_MAX_MS * pressure
-            if not self.gcBehindWarned then
-                self.gcBehindWarned = true
-                Log.Warn("GC is behind the allocation rate: heap %.0f MB, %.1fx its margin over the threshold; "
-                    .. "stepping %.0f ms a frame until it catches up", currentMem / 1024, pressure, budgetMs)
-            end
-        end
-
-        local stepStart = Engine:getTime()
-        local done = GC.StepFor(budgetMs, GC_CHUNK_KB)
-        SubscriberProfile:mark("gc step", stepStart)
-        if done then
-            self.cleaning = false
-            self.gcBehindWarned = false
-            -- Re-baseline the adaptive threshold after a completed
-            -- collect: memory now sits at the post-collect level; the
-            -- next drain should only fire when the heap GROWS beyond
-            -- it again (by the margin), not on the very next frame.
-            if self.gcAdaptive then
-                local heap = GC.GetMemory()
-                self.gcThresholdKB = heap + marginFor(heap)
-            end
-        end
-
-        -- **! seems to be a bug: engine restarts GC on collect, so we stop it again**
-        GC.Stop()
-
-        Profiler.End()
-    end
-
-    -- Update previous memory for next frame
-    self.prevMem = currentMem
+    Profiler.Begin('GC.Step')
+    local stepStart = Engine:getTime()
+    self.gcPacer:frame()
+    SubscriberProfile:mark("gc step", stepStart)
+    Profiler.End()
 
     -- Expose debug values to profiler/UI
-    Profiler.SetValue('gc_debug_stepSize', GC.debug.stepSize)
-    Profiler.SetValue('gc_debug_lastMem', GC.debug.lastMem)
-    Profiler.SetValue('gc_debug_emergencyTriggered', GC.debug.emergencyTriggered and 1 or 0)
-    Profiler.SetValue('gc_debug_spreadFrames', GC.debug.spreadFrames)
+    Profiler.SetValue('gc_slice_ms', self.gcPacer.sliceMs)
+    Profiler.SetValue('gc_goal_kb', self.gcPacer.goalKB)
+    Profiler.SetValue('gc_passes', self.gcPacer.passes)
 
     self:immediateUI(function()
         ShaderErrorOverlay:draw()
@@ -462,6 +422,7 @@ function Application:drawOverlays(dt)
         self:immediateUI(function() RenderInfoOverlay:draw() end)
     end
     if PerfPanel.active then self:immediateUI(function() PerfPanel:draw() end) end
+    if ReloadOverlay and not self.captureMode and ReloadOverlay.isDue() then self:immediateUI(ReloadOverlay.draw) end
 end
 
 function Application:captureTick()
@@ -596,7 +557,8 @@ function Application:handleAppInput()
     if Input:isPressed(Bindings.Exit) then self:quit() end
 
     if Input:isPressed(Bindings.ToggleProfiler) then
-        self.toggleProfiler = true
+        -- With Ctrl: what the view's frames cost, part by part.
+        if Input:isKeyboardCtrlDown() then CostCapture:start() else self.toggleProfiler = true end
     end
 
     if Input:isPressed(Bindings.Screenshot) then

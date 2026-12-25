@@ -27,7 +27,9 @@ Config.jit.tune = {
     callUnroll = 3,      -- [3] Max unroll factor for pseudo-recursive calls
     recUnroll  = 2,      -- [2] Min unroll factor for true recursion
     sizeMCode  = 2 ^ 13, -- [32] Size (KB) of each mcode area
-    maxMCode   = 2 ^ 13, -- [512] Total size (KB) of all mcode areas
+    -- (When it is full LuaJIT drops all its code and compiles everything anew, a stutter each time. A battle needs more
+    -- than 8 MB; 64 is within reach of one jump on every platform.)
+    maxMCode   = 2 ^ 16, -- [512] Total size (KB) of all mcode areas
 }
 
 return Config

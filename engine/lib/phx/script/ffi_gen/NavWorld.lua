@@ -54,7 +54,7 @@ function Loader.defineType()
         NavWorld = {
             Create             = function(physics)
                 local _instance = libphx.NavWorld_Create(physics)
-                return Core.ManagedObject(_instance, libphx.NavWorld_Free)
+                return (Core.ManagedObject(_instance, libphx.NavWorld_Free))
             end,
             AxisCount          = libphx.NavWorld_AxisCount,
         }

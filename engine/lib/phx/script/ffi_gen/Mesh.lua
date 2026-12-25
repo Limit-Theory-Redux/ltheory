@@ -63,8 +63,8 @@ function Loader.defineType()
             void               Mesh_ComputeNormals    (Mesh*);
             void               Mesh_SplitNormals      (Mesh*, float minDot);
             CollisionShapeJob* Mesh_CollisionJob      (Mesh const*);
-            void               Mesh_ComputeAO         (Mesh*, Renderer* r, float radius);
-            MeshBakeJob*       Mesh_AoJob             (Mesh*, Renderer* r, float radius);
+            void               Mesh_ComputeAO         (Mesh*, float radius);
+            MeshBakeJob*       Mesh_AoJob             (Mesh const*, float radius);
             void               Mesh_ComputeOcclusion  (Mesh*, Renderer* r, Tex3D* sdf, float radius);
         ]]
     end
@@ -73,31 +73,31 @@ function Loader.defineType()
         Mesh = {
             Create            = function()
                 local _instance = libphx.Mesh_Create()
-                return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                return (Core.ManagedObject(_instance, libphx.Mesh_Free))
             end,
             Load              = function(name)
                 local _instance = libphx.Mesh_Load(name)
-                return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                return (Core.ManagedObject(_instance, libphx.Mesh_Free))
             end,
             FromBytes         = function(buf)
                 local _instance = libphx.Mesh_FromBytes(buf)
-                return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                return (Core.ManagedObject(_instance, libphx.Mesh_Free))
             end,
             FromObj           = function(bytes)
                 local _instance = libphx.Mesh_FromObj(bytes)
-                return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                return (Core.ManagedObject(_instance, libphx.Mesh_Free))
             end,
             Box               = function(res)
                 local _instance = libphx.Mesh_Box(res)
-                return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                return (Core.ManagedObject(_instance, libphx.Mesh_Free))
             end,
             BoxSphere         = function(res)
                 local _instance = libphx.Mesh_BoxSphere(res)
-                return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                return (Core.ManagedObject(_instance, libphx.Mesh_Free))
             end,
             Plane             = function(origin, du, dv, resU, resV)
                 local _instance = libphx.Mesh_Plane(origin, du, dv, resU, resV)
-                return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                return (Core.ManagedObject(_instance, libphx.Mesh_Free))
             end,
         }
 
@@ -111,12 +111,12 @@ function Loader.defineType()
             __index = {
                 clone             = function(self)
                     local _instance = libphx.Mesh_Clone(self)
-                    return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                    return (Core.ManagedObject(_instance, libphx.Mesh_Free))
                 end,
                 save              = libphx.Mesh_Save,
                 toBytes           = function(self)
                     local _instance = libphx.Mesh_ToBytes(self)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 addIndex          = libphx.Mesh_AddIndex,
                 addMesh           = libphx.Mesh_AddMesh,
@@ -154,12 +154,12 @@ function Loader.defineType()
                 splitNormals      = libphx.Mesh_SplitNormals,
                 collisionJob      = function(self)
                     local _instance = libphx.Mesh_CollisionJob(self)
-                    return Core.ManagedObject(_instance, libphx.CollisionShapeJob_Free)
+                    return (Core.ManagedObject(_instance, libphx.CollisionShapeJob_Free))
                 end,
                 computeAO         = libphx.Mesh_ComputeAO,
-                aoJob             = function(self, r, radius)
-                    local _instance = libphx.Mesh_AoJob(self, r, radius)
-                    return Core.ManagedObject(_instance, libphx.MeshBakeJob_Free)
+                aoJob             = function(self, radius)
+                    local _instance = libphx.Mesh_AoJob(self, radius)
+                    return (Core.ManagedObject(_instance, libphx.MeshBakeJob_Free))
                 end,
                 computeOcclusion  = libphx.Mesh_ComputeOcclusion,
             },

@@ -75,14 +75,18 @@ function MapCamera:flyTo(x, y, z, dist, seconds)
     self.distTarget = dist
 end
 
----Moves the focus to a point over `seconds`, straight, at the distance the camera has (no rise).
-function MapCamera:moveTo(x, y, z, seconds)
+---Moves the focus to a point over `seconds`, straight (no rise), keeping the distance but ending no
+---nearer than `closest`.
+function MapCamera:moveTo(x, y, z, closest, seconds)
     local f = self.focus
+    self.distTarget = math.max(self.distTarget, closest)
     local l = math.log(self.distTarget)
     self.flight = {
         from = { f[1], f[2], f[3] }, to = { x, y, z }, la = math.log(self.dist), lb = l, top = l,
         t = 0, seconds = seconds or 0.6,
     }
+    -- A point the wheel holds would override the flight's focus.
+    self.anchor = nil
 end
 
 ---Whether a flight is under way.
@@ -90,9 +94,8 @@ function MapCamera:flying()
     return self.flight ~= nil
 end
 
----Zooms by `steps` (positive in), towards the target distance.
+---Zooms by `steps` (positive in), towards the target distance; a flight goes on, to end there.
 function MapCamera:zoom(steps, rate)
-    self.flight = nil
     self.distTarget = Math.Clamp(self.distTarget * math.exp(-(rate or 0.22) * steps), self.minDist, self.maxDist)
 end
 
@@ -143,6 +146,8 @@ function MapCamera:update(dt, w, h)
     local fl = self.flight
     if fl then
         fl.t = math.min(1, fl.t + dt / fl.seconds)
+        -- A zoom on the way (`zoom`) moves the flight's end.
+        fl.lb = fl.lb + (math.log(self.distTarget) - fl.lb) * math.min(1, 10 * dt)
         local t = smoothstep(fl.t)
         for i = 1, 3 do self.focus[i] = fl.from[i] + (fl.to[i] - fl.from[i]) * t end
         -- Log distance: from the start, over the top (a parabola through it), to the end.

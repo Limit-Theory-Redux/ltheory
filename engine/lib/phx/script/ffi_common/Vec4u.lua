@@ -8,7 +8,7 @@ do -- Global Symbol Table
     }
 
     local mt = {
-        __call = function(t, ...) return Vec4u_t(...) end,
+        __call = function(t, ...) return (Vec4u_t(...)) end,
     }
 
     if onDef_Vec4u then onDef_Vec4u(Vec4u, mt) end
@@ -19,7 +19,7 @@ do -- Metatype for class instances
     local t  = ffi.typeof('Vec4u')
     local mt = {
         __index = {
-            clone = function(x) return Vec4u_t(x) end,
+            clone = function(x) return (Vec4u_t(x)) end,
         },
     }
 

@@ -133,7 +133,7 @@ From a terminal in the directory of the checked-out repository, run:
 
 - `./build.sh`
 
-This will build the engine code and place it in the `bin` directory. `build.sh` is a helper script that does two things: runs `cargo build` then copies the binaries out of the `target` directory into `bin`. You can also run `./build.sh` with the `--debug` flag to disable optimizations and incorporate debug symbols, and `--run-tests` to run unit tests.
+This will build the engine code and place it in the `bin` directory. `build.sh` is a helper script that does two things: runs `cargo build` then copies the binaries out of the `target` directory into `bin`. You can also run `./build.sh` with the `--debug` flag to disable optimizations and incorporate debug symbols, `--run-tests` to run unit tests, and `--licenses` to write the licenses of the libraries in the binaries to `bin/THIRD_PARTY_LICENSES.txt`, as releases do.
 
 ## Running a Lua App
 
@@ -164,7 +164,7 @@ After changing the UI or anything the menus use (settings, `GameState`, the rend
 - Windows: `./bin/ltr.exe MenuSmokeTest`
 - macOS/Linux: `./bin/ltr MenuSmokeTest`
 
-It starts the game, opens every menu screen (each Settings tab, the HUD, the pause menu, the Controls screen and the game over screen) for a few frames, starts every scenario from the main menu and regenerates it once (B), and exits with code 0 and `MenuSmokeTest: passed`. A screen that throws a script error stops it with exit code 1; the last `MenuSmokeTest: checking` line in the log names the screen. It uses its own settings folder, so your settings are left alone. It needs a GPU and a window, so CI does not run it.
+It starts the game, opens every menu screen (each Settings tab, the HUD, the pause menu, Settings from the pause menu and the game over screen) for a few frames, starts every scenario from the main menu and regenerates it once (B), opens Settings > Keybinding in each scenario with keys of its own, and exits with code 0 and `MenuSmokeTest: passed`. A screen that throws a script error stops it with exit code 1; the last `MenuSmokeTest: checking` line in the log names the screen. It uses its own settings folder, so your settings are left alone. It needs a GPU and a window, so CI does not run it.
 
 ## Quickly iterate on engine changes
 

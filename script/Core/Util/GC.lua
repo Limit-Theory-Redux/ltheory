@@ -4,14 +4,6 @@ local passes    = 0
 local callbacks = {}
 local proxyMT   = {}
 
--- Debug tracking
-GC.debug        = {
-    spreadFrames = 0,
-    lastMem = 0,
-    emergencyTriggered = false,
-    stepSize = 0
-}
-
 local function createProxy()
     if not proxyMT.__gc then
         proxyMT.__gc = function()
@@ -28,8 +20,6 @@ end
 -- Force a full GC pass
 function GC.Collect()
     collectgarbage('collect')
-    GC.debug.lastMem = GC.GetMemory()
-    GC.debug.emergencyTriggered = true
 end
 
 -- Average GC frequency since Engine_Init
@@ -59,35 +49,62 @@ function GC.Stop()
     collectgarbage('stop')
 end
 
--- Incremental GC step with debug tracking
-function GC.Step(size)
-    GC.debug.stepSize = size or 0
-    GC.debug.emergencyTriggered = false
-    local done = collectgarbage('step', size)
-    GC.debug.lastMem = GC.GetMemory()
-    GC.debug.spreadFrames = GC.debug.spreadFrames + 1
-    return done
+-- One step of the collector, which stays stopped. A step sets the collector's own threshold again, and with it the
+-- collector runs by itself. After the last step of a cycle that threshold can be far below the heap: the next
+-- allocation then books the difference as work owed, and the step after it does all of that at once (over
+-- 100 ms on a heap of 200 MB). So it is stopped again before anything can allocate.
+---@param sizeKB integer About half of what the step marks or sweeps
+---@return boolean finished Whether a cycle ended
+function GC.Step(sizeKB)
+    local finished = collectgarbage('step', sizeKB)
+    collectgarbage('stop')
+    return finished
 end
 
--- Incremental GC work bounded by time: steps of `chunkKB` until the cycle finishes or `budgetMs` has passed.
--- `collectgarbage('step', n)` does GC work in proportion to n (about 2 KB of marking or sweeping for each KB
--- asked, at the default step multiplier) in one go, so a large n is one long pause. Small chunks against a
--- clock keep each frame's share of GC work bounded instead. Returns true when a cycle finished.
----@param budgetMs number
----@param chunkKB integer
----@return boolean
-function GC.StepFor(budgetMs, chunkKB)
-    local deadline = Engine:getTime() + budgetMs / 1000
-    local done, chunks = false, 0
-    repeat
-        done = collectgarbage('step', chunkKB)
-        chunks = chunks + 1
-    until done or Engine:getTime() >= deadline
-    GC.debug.stepSize = chunks * chunkKB
-    GC.debug.emergencyTriggered = false
-    GC.debug.lastMem = GC.GetMemory()
-    GC.debug.spreadFrames = GC.debug.spreadFrames + 1
-    return done
+-- With LTHEORY_GC_LOG=1: the time the engine takes to free its objects, by type, since the last report.
+local LOG = os.getenv("LTHEORY_GC_LOG") == "1"
+local freed = {}
+
+---The function that frees an engine object once Lua drops it: `free` itself, timed when the collector is logged.
+---Every engine object is made through it, so the plain one holds no closure: LuaJIT can't compile a function whose
+---arguments one captures.
+---@param instance ffi.cdata* A pointer
+---@param free function
+---@return function
+function GC.Finalizer(instance, free) return free end
+
+---@param instance ffi.cdata*
+---@param free function
+---@return function
+local function timed(instance, free)
+    local kind = tostring(ffi.typeof(instance))
+    return function(object)
+        local from = Engine and Engine:getTime() or 0
+        free(object)
+        local ms = Engine and (Engine:getTime() - from) * 1000 or 0
+        local f = freed[kind]
+        if not f then
+            f = { kind = kind, n = 0, ms = 0, worst = 0 }
+            freed[kind] = f
+        end
+        f.n, f.ms, f.worst = f.n + 1, f.ms + ms, math.max(f.worst, ms)
+    end
+end
+if LOG then GC.Finalizer = timed end
+
+---The types that took longest to free since the last call, with how many, their time and the slowest one.
+---@return string
+function GC.FreedReport()
+    local kinds = {}
+    for _, f in pairs(freed) do kinds[#kinds + 1] = f end
+    table.sort(kinds, function(a, b) return a.ms > b.ms end)
+    freed = {}
+    local out = {}
+    for i = 1, math.min(4, #kinds) do
+        local f = kinds[i]
+        out[i] = string.format("%s %d in %.1f ms (up to %.1f)", f.kind:match("struct ([%w_]+)") or f.kind, f.n, f.ms, f.worst)
+    end
+    return #out > 0 and "; freed: " .. table.concat(out, ", ") or ""
 end
 
 function GC.UnregisterCallback(fn)

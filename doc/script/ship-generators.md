@@ -3,6 +3,9 @@
 How ship hulls are made: a registry of hull generators, picked by id, the old ones kept beside the
 new ones (hard-surface, organic, ancient).
 
+Ship kinds are now built as [one body](ship-bodies.md) in their faction's [language](hull-skin.md)
+(the `ship` generator). The registry, the materials, the turrets, the mounts and the big ships below are shared.
+
 ## What there is
 
 Every hull comes through the registry below: the old generators under their own ids beside the new
@@ -51,17 +54,18 @@ No step of it holds a frame for long:
 
 - **The hull.** `HullBuilder` lets the frame go on every few thousand faces as it lays them into
   meshes.
-- **Occlusion.** `GenUtil.ComputeAO` hands the GPU the bake a band a frame and never waits for it
-  (`Mesh:aoJob`). Each band is sized to take a share of `STEP_SECONDS` on the GPU, at the rate
-  measured by the run's first bake. The result is read back without waiting, a few frames later.
-  A vertex is shaded by clusters of 32 triangles that face alike: far ones each count as one, near
-  ones triangle by triangle. The GPU can't stop inside a texel to let other work in, so one that ran
-  too long would count as a hang, and after a few of those macOS drops all the game draws without an
-  error. A costly vertex is therefore summed over several short texels (`BAKE_STEPS_PER_TEXEL`).
+- **Occlusion.** `GenUtil.ComputeAO` leaves the bake to a few threads of its own (`Mesh:aoJob`,
+  `render/occlusion.rs`) and never waits for them. The triangles count as discs in trees, those that face
+  alike in one: seen from a vertex, a part of the hull that adds little, or is small for its distance, counts
+  as one, and any other gives way to the parts in it, down to single triangles. Vertices that lie together
+  share a walk through the trees.
 - **The collision shape.** A new design's convex decomposition is built on a thread of its own
   (`Mesh:collisionJob`). The ship's body is made once it is done; the designs built before have
   theirs already. Stations do the same.
-- **Outside a task** (`Mesh:computeAO`, a body made at once), these wait as before.
+- **Outside a task** (`Mesh:computeAO`, a body made at once), these wait as before: a new design made there stalls
+  its frame for up to a second. So whoever brings ships into a running game (ship orders, fleets, war waves,
+  hunters) asks `SpawnerSystem:designsReady` first, which starts the owner's hulls of the kind as tasks, and tries
+  again while it is false. `DroneSystem:hullReady` does the same for a carrier's drones.
 
 ## Ship classes and styles
 
@@ -100,9 +104,21 @@ full, its plates, smaller than the hull's, would read as a second plating. Where
 pixels across it fades to its mean, so no mosaic of its plates' tones covers a hull seen from afar.
 The legacy `Metal` material (a hull without a generated style, turrets) tiles it the same way.
 
-A ship's paint has its style's livery over it, a second colour in a pattern (`livery`,
-`liveryColor`): countershading for the Industrial style, splinter for the Ancient, dazzle bands for
-the Crystalline, mottle for the Alien.
+A hull's paint has its style's livery over it, a second colour in a pattern (`livery`, `liveryColor`).
+On a modelled hull (`HullSkin`), a ship's, a station's or a gate's, it is the faction's paint scheme
+(`paintScheme`), laid out over the hull as a whole: on a ship along its length and the same on both
+sides, on a station from its middle to its ends, on a gate round its ring. With the windows (`glowColor` and the language's
+`windows` row) and the outline (the rules' `likes` and `forms`, [ship bodies](ship-bodies.md)) it is
+what tells one faction's works from another's:
+
+| Style | Paint | Scheme | Windows |
+|---|---|---|---|
+| Industrial | Bone grey, oxide orange | Whole sections, a warning band beside each | Warm white, rows of small panes |
+| Crystalline | Pale ceramic, slate blue | Swept slashes | Cold white, long ribbons |
+| Alien | Umber, near black | Its lower side and far ends, in blotches | Pale green pores |
+| Ancient | Gunmetal, oxblood | Its prow and a stripe along its middle; a station's ends and a band round it; a gate's crown | Ember red, tall slits |
+
+On other hulls the pattern is in metres: countershading, splinter, dazzle bands or mottle.
 
 Every hull has an age and an upkeep (`HullMaterials.wearOf`, per draw in `drawUser[2]`), from its
 name (the same hull always looks as old) and its owner's faction kind (the Empire keeps its hulls
@@ -117,6 +133,11 @@ of tone. Rust streaks run aft, the way the thrust runs, not down. A turret share
 and wears as its ship does (`wearOf` follows its `Parent`), but its barrels' ends are sooted and
 heat-tinted by its shots in place of the engine soot and the forward wear.
 
+A modelled hull shows its service whatever its upkeep: paint browned by ultraviolet on the side that faced the star
+longest, soot and dust in its corners (its baked occlusion), in clouds over its plates and in streaks, paint flaked to
+primer and metal, rust. Its colours are those of real materials: oxides, grey and bone paints, ceramic, bare metal.
+Bright colour is left to lights and drives.
+
 `Testbeds/HullCloseups` saves close-ups of a fighter and a frigate (`LTHEORY_HULL_KINDS`, `_SHOTS`),
 in other styles (`_STYLES`), at given ages and upkeeps (`_WEARS`, `age:upkeep` pairs) and distances
 (`_DISTANCES`).
@@ -128,6 +149,12 @@ how many are lit, decks, bridge windows, canopy, markings, weathering, scratches
 Generators tag what they build in the vertices' second texture coordinate (`HullBuilder.Tag`): the
 main body (windows go there and nowhere else), a bridge, a canopy, inlays and engine nozzles.
 
+A nozzle glows as a hot throat in the drive's colour, down a bell whose wall warms to a dull red, inside a
+dark metal rim. The shader finds a pixel's place in the bell from its normal: `HullBuilder:exhaust` (and
+`HullBuilder:nozzle`, for a coarse level) marks the mouth, and `finish` leans the nozzle's faces toward its
+axis by how far off it they are. The throat follows the ship's forward thrust and the bell warms and cools
+over seconds (`HullMaterials.drivesOf`). A wreck's nozzles, and those of a ship asleep, are cold.
+
 ## Turrets
 
 A turret is its weapon type's look built in its hull style's form (`Shared/Generation/Hulls/TurretLooks`),
@@ -137,9 +164,8 @@ from the hull builder's lofts:
   lance, a plasma chamber and nozzle, ion coils, a particle accelerator, railgun rails, an autocannon's
   barrels and drum, a flak bore, arc prongs, a disruptor dish, and rocket, torpedo and swarm launchers.
   A generated weapon looks like the weapon it was generated from (`baseWeaponId`).
-- **Forms.** The form is the style's stations' form: an industrial octagon on a boxy housing, a
-  crystalline hexagon on a faceted spire, an ancient round on a dome, a grown lobe that swells along
-  its tubes.
+- **Forms.** The form is the style's stations' form: an industrial octagon between cheek plates, a
+  crystalline hexagon under fins, an ancient round on terraces, a grown lobe that swells along its tubes.
 - **Accents.** Lenses, coils and emitters are tagged as inlays, so they take the style's accent colour.
 - **Laser tint.** A laser turret's emitters glow in its beam's colour instead: the shared laser look,
   tinted per draw. `TurretLoadoutGenerator:emitterTintOf` takes the colour from its laser profile
@@ -151,7 +177,7 @@ from the hull builder's lofts:
 - **Built ahead.** A look takes a few milliseconds to build, so `TurretLooks:warm` builds them all in a
   `FrameScheduler` task from startup, within the scheduler's budget, before any ship flies.
 - **Occlusion.** Each vertex's occlusion is shaded from the way it faces and its height above the ring,
-  not baked with `Mesh:computeAO`, which waits on the GPU for a frame.
+  not baked with `Mesh:computeAO`, which the frame waits for.
 - **Checks.** `Tests/Constructs/TurretLooksTest` checks every look in every form. To see them all,
   run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`. To see every weapon type fitted on a fighter,
   a frigate and a station of two styles, each turret close up, run `LTHEORY_ARSENAL_SHOW=types`
@@ -292,7 +318,7 @@ places it about the ship's own axes. Each part's `info` says how it moves:
 
 The angle is found in closed form from the sim clock since the work began, so a part far off is placed only
 when its ship moves. A part is drawn as its ship is: hidden with a hidden (virtual) ship, and left out while the
-ship draws its envelope. A dead ship's parts stay where they were. The gallery moves them all the time with
+ship draws its envelope, its coarsest level. A dead ship's parts stay where they were. The gallery moves them all the time with
 `LTHEORY_GALLERY_WORK=1`.
 
 ### Envelope: level of detail and collision
@@ -301,10 +327,10 @@ The generator also builds an **envelope**: the same zones as blocks and tubes of
 hundred triangles. It is finished with the hull's own move and scale (`finish`'s `center.s`), so the two line
 up. The result returns it twice:
 
-- `lods = { envelope }`: `ShipGenerator` hands it to the ship's render component (`setLods`). The scene
-  collection draws it in place of the hull while the hull's radius covers fewer than
-  `Config.render.lods.px[1]` pixels, with hysteresis. Below the far-dot threshold the dot takes over, cross-faded
-  as for every body.
+- `lods = { shape, envelope }`: the hull's shape without its surface's detail ([Hull surfaces](hull-skin.md)),
+  then the envelope. `ShipGenerator` hands them to the ship's render component (`setLods`). The scene
+  collection draws each in place of the hull while the hull's radius covers fewer than `lodPx`'s pixels, with
+  hysteresis. Below the far-dot threshold the dot takes over, cross-faded as for every body.
 - `collision = envelope`: the ship's convex decomposition is built from it, not from the full hull, so a big
   design's collision is cheap to build and step.
 
@@ -349,3 +375,26 @@ long). A station's radius comes from its kind's `radiusM` range (`StationEconomy
 seed (`SpawnerSystem:stationRadiusM`): outposts 400–700 m, factories about 1 km, colonies and power
 plants up to 2.5 km, shipyards, which build capital ships, 2.5–4 km. `Tests/Core/ScaleProbe` logs the
 sizes of a running game.
+
+### Scale chart
+
+`Testbeds/ScaleChart` builds one of each ship kind, drone kind, station kind and asteroid base type as the
+game spawns them, in one style (`LTHEORY_SCALE_STYLE`, the independents' by default): ships at the size
+`SpawnerSystem.scaleOf` gives the design, stations rescaled to the midpoint of their kind's `radiusM` as
+`SpawnerSystem:spawnStation` does, and each base as large as its rock. It draws each design's outline, a side
+view over a top view, at true relative scale, labelled with its largest size. There are three bands, each at its
+own scale with a scale bar and known lengths drawn at that scale (the ISS, a Boeing 747, 1 km, a Star
+Destroyer):
+
+- stations, the bases, the largest ship and a fighter;
+- big ships and capital hulls, with a frigate;
+- small ships and drones, zoomed in.
+
+It logs each design's length, beam, height, spawn radius and how much of its side view is solid.
+`LTHEORY_SCALE_SHOT=<png>` saves the chart and quits.
+
+The outlines come from `Shared/Helpers/HullOutline.lua`:
+
+- `geometryOf` reads a construct's meshes, its station parts included, into one geometry in metres;
+- `rasterize` fills a side or top view into cells, giving the spans to draw it with;
+- `area` gives a view's solid area.

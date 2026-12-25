@@ -46,14 +46,6 @@ jobs:
             fi
           fi
 
-          # Update Apache License - ONLY update the year
-          if [ -f LICENSE-APACHE-2.0 ]; then
-            if grep -q "Copyright " LICENSE-APACHE-2.0; then
-              # Only update the year
-              sed -i -E "s/(Copyright )[0-9]{4}(-[0-9]{4})?( .+)/\1$CURRENT_YEAR\3/" LICENSE-APACHE-2.0
-            fi
-          fi
-
           # Update NOTICE file - ONLY update the year
           if [ -f NOTICE ]; then
             if grep -q "Copyright [0-9]\{4\} Limit Theory Redux Contributors" NOTICE; then
