@@ -1125,6 +1125,61 @@ local function scaled(count, density)
     return math.max(count > 0 and 1 or 0, math.floor(count * density + 0.5))
 end
 
+---Starts making a hull that `populate` will need, as a task beside the others, so that what it goes into waits less
+---for it: the workers cut one hull while the shadows of another are baked. Outside a task a hull is made with the
+---station or ship it is for. One that can't be made is left to it too, whose own build says why.
+---@param make fun(): Mesh
+function SpawnerSystem:makeAhead(make)
+    if not FrameScheduler:inTask() then return end
+    local held = self.layoutHulls
+    FrameScheduler:spawn("system hulls", function()
+        local ok, mesh = pcall(make)
+        if ok then held[#held + 1] = mesh end
+    end)
+end
+
+---Starts making the hulls of a layout's stations.
+---@param layout table `EconomyLayoutComponent`'s
+function SpawnerSystem:makeStationsAhead(layout)
+    local StationGenerator = require("Modules.Constructs.Managers.Generators.StationGenerator")
+    for _, plan in ipairs(layout.factions) do
+        -- (The seeds `populate` gives them.)
+        local rng, style = RNG.Create(plan.seed), HullStyles.forFactionType(plan.type)
+        for _, place in ipairs(plan.stations) do
+            local seed, generation = rng:get31(), HullStyles.stationGenerationOf(style, place.kind)
+            self:makeAhead(function() return StationGenerator:prepare(seed, generation) end)
+        end
+    end
+end
+
+---The ships of `kinds` ({ name, count } each) a planned faction has, one after another, each on one of its designs,
+---whose hulls it starts making.
+---@param leader Entity
+---@param kinds table[]
+---@param density number
+---@param rng RNG The plan's
+---@return { kind: string, seed: integer }[]
+function SpawnerSystem:planShips(leader, kinds, density, rng)
+    local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+    local ships, asked = {}, {}
+    for _, planned in ipairs(kinds) do
+        local kind = ShipKinds[planned[1]]
+        for _ = 1, scaled(planned[2] or 0, density) do
+            local seed = self:designSeed(leader, kind, rng)
+            ships[#ships + 1] = { kind = planned[1], seed = seed }
+            local key = planned[1] .. ":" .. seed
+            if not asked[key] then
+                asked[key] = true
+                local config = SpawnerSystem.hullConfigOf(kind, { owner = leader })
+                self:makeAhead(function()
+                    return ShipGenerator:prepare(seed, SpawnerSystem.designShape(kind, seed, config))
+                end)
+            end
+        end
+    end
+    return ships
+end
+
 ---Builds the star system's planned economy (`EconomyLayoutComponent`, from its generation) into the
 ---scene: the factions, each with a leader that owns its stations and ships, and their relations to
 ---each other where the plan has them (a history's), the stations, the ore fields, and the ships, their
@@ -1142,6 +1197,9 @@ function SpawnerSystem:populate(planets, density)
     local layout = layoutCmp:getLayout()
     planets = byOrbit(planets)
 
+    -- The hulls made ahead, until what they are for stands.
+    self.layoutHulls = {}
+    self:makeStationsAhead(layout)
     local planned = {}
     -- Who governs what (`TerritoryManager`): the system's governor, and per planet each planned
     -- faction's stations there.
@@ -1152,8 +1210,24 @@ function SpawnerSystem:populate(planets, density)
         local faction, leader = self:spawnFaction({ type = plan.type, name = plan.name, seed = plan.seed, credits = plan.credits })
         self.factions[#self.factions].history = plan.history
         planned[i] = faction
+        local seeds = {}
+        for n = 1, #plan.stations do seeds[n] = rng:get31() end
+        local kinds = { { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Fighter", plan.fighters } }
+        -- Its big haulers, by kind in name order
+        local big = {}
+        for name in pairs(plan.bigShips or {}) do
+            if ShipKinds[name] then big[#big + 1] = name end
+        end
+        table.sort(big)
+        for _, name in ipairs(big) do kinds[#kinds + 1] = { name, plan.bigShips[name] } end
+        local war = {}
+        for n, ships in ipairs(plan.warships or {}) do war[n] = { ships.kind, ships.count } end
+        -- (A faction with neither a station nor a place of its own has nowhere to keep ships.)
+        local home = #plan.stations > 0 or plan.place ~= nil
+        local fleet = home and self:planShips(leader, kinds, density, rng) or {}
+        local warships = home and self:planShips(leader, war, density, rng) or {}
         local stations = {}
-        for _, place in ipairs(plan.stations) do
+        for n, place in ipairs(plan.stations) do
             -- A colony's station is its planet's port (`ColonyPortSystem`), named after it; a history's
             -- colony's at the planet its world is.
             local port = place.kind == ColonyPorts.PORT_KIND
@@ -1164,7 +1238,7 @@ function SpawnerSystem:populate(planets, density)
             local planet = planets[math.min(place.planet, #planets)]
             if port then place = ColonyPorts.portPlace(place, planet) end
             local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
-                owner = leader, seed = rng:get31(), recipes = plan.recipes, size = place.size,
+                owner = leader, seed = seeds[n], recipes = plan.recipes, size = place.size,
                 name = port and ColonyPorts:portName(planet) or nil })
             stations[#stations + 1] = station
             if station and port and planet then ColonyPorts:link(station, planet) end
@@ -1181,46 +1255,30 @@ function SpawnerSystem:populate(planets, density)
         local gather = #stations == 0 and plan.place and positionOf(planets, plan.place)
         local spread = ScaleConfig:toGameUnits(8e3, "starSystem")
         local index = 0
-        local kinds = { { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Fighter", plan.fighters } }
-        -- Its big haulers, by kind in name order
-        local big = {}
-        for name in pairs(plan.bigShips or {}) do
-            if ShipKinds[name] then big[#big + 1] = name end
-        end
-        table.sort(big)
-        for _, name in ipairs(big) do kinds[#kinds + 1] = { name, plan.bigShips[name] } end
-        for _, ships in ipairs(kinds) do
-            for _ = 1, scaled(ships[2] or 0, density) do
-                index = index + 1
-                local position
-                if #stations > 0 then
-                    position = self:besideStation(stations[(index - 1) % #stations + 1], index)
-                elseif gather then
-                    local angle = index * 2.39996
-                    position = Position(gather.x + math.cos(angle) * spread, gather.y, gather.z + math.sin(angle) * spread)
-                end
-                if position then
-                    self:spawnAgent({ kind = ships[1], position = position, owner = leader,
-                        seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
-                    FrameScheduler:checkpoint()
-                end
+        for _, ship in ipairs(fleet) do
+            index = index + 1
+            local position
+            if gather then
+                local angle = index * 2.39996
+                position = Position(gather.x + math.cos(angle) * spread, gather.y, gather.z + math.sin(angle) * spread)
+            else
+                position = self:besideStation(stations[(index - 1) % #stations + 1], index)
             end
+            self:spawnAgent({ kind = ship.kind, position = position, owner = leader, seed = ship.seed })
+            FrameScheduler:checkpoint()
         end
         -- Its war fleet takes no jobs: its admiral leads it (`AdmiralSystem`).
         local around = gather or (stations[1] and require("Shared.Helpers.EntityPosition").Get(stations[1]))
-        for _, ships in ipairs(around and plan.warships or {}) do
-            for _ = 1, scaled(ships.count, density) do
-                index = index + 1
-                local angle = index * 2.39996
-                local ship = self:spawnAgent({ kind = ships.kind, owner = leader, awaitsOrders = true,
-                    position = Position(around.x + math.cos(angle) * spread, around.y,
-                        around.z + math.sin(angle) * spread),
-                    seed = self:designSeed(leader, ShipKinds[ships.kind], rng) })
-                local entry = self:factionEntryOf(leader)
-                entry.warships = entry.warships or {}
-                entry.warships[#entry.warships + 1] = ship
-                FrameScheduler:checkpoint()
-            end
+        for _, planned in ipairs(warships) do
+            index = index + 1
+            local angle = index * 2.39996
+            local ship = self:spawnAgent({ kind = planned.kind, owner = leader, awaitsOrders = true,
+                position = Position(around.x + math.cos(angle) * spread, around.y, around.z + math.sin(angle) * spread),
+                seed = planned.seed })
+            local entry = self:factionEntryOf(leader)
+            entry.warships = entry.warships or {}
+            entry.warships[#entry.warships + 1] = ship
+            FrameScheduler:checkpoint()
         end
     end
     -- Allegiances (a history's): a liege here by its live faction, else by name.
@@ -1283,6 +1341,7 @@ function SpawnerSystem:populate(planets, density)
             FrameScheduler:checkpoint()
         end
     end
+    self.layoutHulls = nil
     return true
 end
 
