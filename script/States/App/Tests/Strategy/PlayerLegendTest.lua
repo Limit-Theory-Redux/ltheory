@@ -153,7 +153,7 @@ function PlayerLegendTest:checkSite(id, where, before)
         if self:model().legends[other.signal.legend].kind == Legends.Kind.Battle then battles = battles + 1 end
     end
     self:check(named == 1 or fields < battles, "one ore field here is named for it (%d of %d)", named, fields)
-    if not self.shots then return end
+    if not self.shots or signal.examined then return end
     self:visit(found.entity)
     self:shoot("deed-site")
     Cards.cards, Cards.card = {}, nil
