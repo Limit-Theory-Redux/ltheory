@@ -190,7 +190,7 @@ function VectorLogo:draw(piece, x, y, scale, alpha, cut)
     if x1 <= x0 or y1 <= y0 then return end
 
     local pass = self.pass
-    pass:setScissor(x0, y0, x1 - x0, y1 - y0)
+    pass:setScissor(x0, self.h - y1, x1 - x0, y1 - y0) -- (it counts rows from the bottom)
     local p = pass:alloc(self.Params)
     p.shapeView.x, p.shapeView.y, p.shapeView.z, p.shapeView.w = self.w, self.h, 1 / scale, alpha
     p.shapePlace.x, p.shapePlace.y, p.shapePlace.z = x, y, piece.stroke

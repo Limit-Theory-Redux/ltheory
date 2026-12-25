@@ -100,9 +100,9 @@ float orbitShown(vec2 p) {
   if (behind < 0.0) {
     d = length(vec2(behind * shapeWay.z, off));
   } else {
-    // At its full width it is wider than the shape, whose own edge then shows.
+    // It widens ever slower to a hair over the shape's own width, whose edge then shows, without a kink.
     float t = clamp(behind / shapeCut.w, 0.0, 1.0);
-    d = abs(off) - 1.5 * shapeWay.w * t * (1.6 - 0.6 * t);
+    d = abs(off) - 1.01 * shapeWay.w * t * (2.0 - t);
   }
   d = max(d, max(clearOf(p, shapeBody[0]), clearOf(p, shapeBody[1])));
   return min(d, min(bodyShown(p, shapeBody[0]), bodyShown(p, shapeBody[1])));

@@ -93,6 +93,18 @@ function IntroSequence:look()
     fx.letterbox = letterbox > window * 1.001 and letterbox or 0
 end
 
+---The space haze: thin while the intro has the camera, then back to the player's setting over `seconds`
+---the menu's camera has had it.
+---@private
+---@param seconds number
+function IntroSequence:thinHaze(seconds)
+    local cfg = Config.render.intro
+    local own = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
+    local back = ease(seconds, 0, cfg.blend)
+    RenderCoreSystem.spaceHazeOverride = back < 1 and own + (min(own, cfg.haze) - own) * (1 - back) or nil
+    self.hazeFor = back < 1 and seconds or nil
+end
+
 ---The camera, the ship and the look at this moment.
 ---@private
 function IntroSequence:place()
@@ -105,6 +117,7 @@ function IntroSequence:place()
     CameraManager:setFovOverride(camera.fov)
     self.ship:update(self.clock, camera)
     self:look()
+    self:thinHaze(0)
 end
 
 ---The menu comes in, and its camera goes on from the intro's.
@@ -140,6 +153,7 @@ end
 ---Moves the intro on: call once a frame before the scene is drawn.
 ---@param realDt number wall-clock seconds since the last frame
 function IntroSequence:update(realDt)
+    if self.hazeFor and not self:hasCamera() then self:thinHaze(self.hazeFor + min(realDt, MAX_DT)) end
     if self.phase == "off" then return end
     self.logo:setWindow(Window:width(), Window:height())
     if self.phase == "waiting" then
@@ -165,7 +179,7 @@ function IntroSequence:update(realDt)
         self:look()
         -- Whoever opens another screen of the menu meanwhile has it at once.
         local view = require("UI.HmGui.Pages.MainMenu"):getCurrentView()
-        if u >= 1 or view ~= self.menuView then self:stop() end
+        if u >= 1 or view ~= self.menuView then self:finish() end
     end
 end
 
@@ -188,8 +202,15 @@ function IntroSequence:draw()
     end
 end
 
----Ends the intro where it is: the menu as it is without it.
+---Ends the intro where it is, for its scene to go: everything as it is without it.
 function IntroSequence:stop()
+    if self.hazeFor then self.hazeFor, RenderCoreSystem.spaceHazeOverride = nil, nil end
+    self:finish()
+end
+
+---The intro is over: the menu as it is without it, but for the haze, which still eases back.
+---@private
+function IntroSequence:finish()
     if self.phase == "off" then return end
     local hadCamera = self:hasCamera()
     self.phase = "off"

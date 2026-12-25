@@ -8,7 +8,7 @@ Config.render.intro = {
         rest      = 10.2, -- the camera has drawn back and stands still
         ship      = 9.3,  -- a ship passes the camera
         spool     = 11.1, -- its travel drive charges
-        jump      = 12.4,
+        jump      = 12.2,
         arrive    = 12.95, -- it is at the planet, and the logo's large body lights up there
         orbit     = 13.3, -- the logo's orbit is drawn from there round to its start
         arcs      = 14.3, -- the four arcs inside it
@@ -31,7 +31,10 @@ Config.render.intro = {
     fov = 32, -- the vertical field of view, degrees, until the name comes: the view then opens with the mark
     letterbox = 2.39,
     -- The picture's brightness behind the whole logo, so that it stands out.
-    dim = 0.55,
+    dim = 0.7,
+    -- The strength of the space haze meanwhile, where the player's own setting is not thinner still: in a
+    -- thick one the planet sinks into the star's glow. It eases back over the menu camera's `blend`.
+    haze = 0.15,
     -- The ship: the kind (`ShipKindDefs`) and the styles (`HullStyleDefs`) one is picked from.
     ship = {
         kind = "Frigate",

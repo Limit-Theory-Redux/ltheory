@@ -13,6 +13,8 @@ Any key or button skips it: the menu is there on the next frame, and the picture
 
 It only plays in the game itself: not in test apps, scripted starts, captures or runs with `LTHEORY_MUTE` or `LTHEORY_BACKGROUND` (`LimitTheoryRedux:wantsIntro`). It adds nothing to the start: what the menu needs is made before it either way, and the game's other loading goes on behind it. The clock starts when the window shows. A long frame holds the intro up and doesn't skip any of it.
 
+The space haze is thin while it plays (`Config.render.intro.haze`): in a thick one the planet sinks into the star's glow. It eases back to the player's setting as the menu's camera takes over.
+
 ## Parts
 
 | File | What it does |

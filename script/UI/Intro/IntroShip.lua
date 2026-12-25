@@ -53,6 +53,10 @@ function IntroShip:build(camera)
         return
     end
     self.handle = handle
+    -- What a spawned ship gets from its spawner: without them it has no engine flames and no drive.
+    local root = handle.root
+    if not root:get(Constructs.TravelDrive) then root:add(Constructs.TravelDrive()) end
+    if not root:get(Constructs.ControlInput) then root:add(Constructs.ControlInput()) end
     self.radius = handle.rigidBody:getBoundingRadius()
     self.stage = "waiting"
 end
@@ -126,8 +130,7 @@ function IntroShip:update(t, camera)
     end
     self:place(camera, wx, wy, wz, hx, hy, hz, math.rad(ship.bank) * math.sin(math.pi * u))
 
-    if control then control:setThrustForward(t < at.spool and 0.6 or 1) end
-    if not drive then return end
+    control:setThrustForward(t < at.spool and 0.6 or 1)
     if self.stage == "waiting" and t >= at.spool then
         self.stage = "charging"
         drive:setState("charging")

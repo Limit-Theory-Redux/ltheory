@@ -133,7 +133,8 @@ function IntroTest:checkMenu(what)
         "%s: the menu's camera films (%s)", what, tostring(CameraManager:getActiveCameraName()))
     self:check(fx.exposure == 1 and fx.letterbox == 0,
         "%s: the picture is as bright as the menu's, without bars", what)
-    self:check(MenuStyle.entrance.sidebar == 1 and MenuStyle.entrance.logo, "%s: the sidebar is in, with its logo", what)
+    self:check(MenuStyle.entrance.sidebar == 1 and MenuStyle.entrance.logo,
+        "%s: the sidebar is in, with its logo", what)
     self:check(not CameraManager:hasCamera("IntroCamera"), "%s: the intro's camera is gone", what)
 end
 
@@ -156,7 +157,7 @@ function IntroTest:play(frame)
         local clock = IntroSequence.phase == "leaving" and Config.render.intro.at.menu + IntroSequence.left
             or IntroSequence.clock
         local now = Engine:getTime()
-        times[#times + 1], last = (now - last) * 1000, now
+        times[#times + 1], last = { ms = (now - last) * 1000, at = clock }, now
         if IntroSequence.ship and IntroSequence.ship.handle then builtAt = builtAt or clock end
         -- How far the planet's picture moves from the intro's last frame to the menu's first.
         local planet = IntroSequence.camera and IntroSequence.camera.planet or self.lastPlanet
@@ -177,10 +178,11 @@ function IntroTest:play(frame)
         end
         frame()
     end
-    table.sort(times)
+    table.sort(times, function(a, b) return a.ms < b.ms end)
     local n = #times
-    Log.Info("Intro: %d frames, ms: median %.1f, 99%% %.1f, longest %.1f, %.1f, %.1f", n, times[math.ceil(n / 2)],
-        times[math.ceil(n * 0.99)], times[n], times[n - 1], times[n - 2])
+    Log.Info("Intro: %d frames, ms: median %.1f, 99%% %.1f", n, times[math.ceil(n / 2)].ms,
+        times[math.ceil(n * 0.99)].ms)
+    for i = n, math.max(1, n - 11), -1 do Log.Info("Intro: a frame of %.1f ms at %.2f s", times[i].ms, times[i].at) end
     self:check(builtAt ~= nil and builtAt < Config.render.intro.at.ship, "the ship was ready in time (%s s)",
         builtAt and string.format("%.1f", builtAt) or "never")
     self:check(moved ~= nil and moved < OFF, "the menu's camera goes on without a jump (%.1f px)", moved or -1)
@@ -191,6 +193,7 @@ function IntroTest:play(frame)
         self.after = after
         self:shot(string.format("play-after-%d", after))
     end
+    self:check(RenderCoreSystem.spaceHazeOverride == nil, "the haze is the player's own again")
 end
 
 ---Skips it at a moment, by a button.
@@ -245,7 +248,9 @@ function IntroTest:run(frame)
     for _ = 1, 20 do frame() end
     for seed in (os.getenv('LTHEORY_INTRO_SEEDS') or "4,5,6"):gmatch("[^,]+") do
         self:cleanupMenuBackground()
+        GameState:HoldScene("intro test")
         for _ = 1, 5 do frame() end -- (the renderer lets go of the old scene)
+        GameState:ReleaseScene("intro test")
         self.fixedMenuSeed = tonumber(seed)
         self:createMenuBackground(true)
         self:check(IntroSequence:isActive(), "the intro plays in system %s", seed)
