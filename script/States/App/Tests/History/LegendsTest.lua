@@ -201,7 +201,36 @@ function LegendsTest:history()
     self:check(broken == 0, "every legend is where its event was, and its trail runs on (%d not)", broken)
     self:check(unnamed == 0, "every notable legend has a whole name (%d not)", unnamed)
     self:check(next(voiced) ~= nil, "they are told in the losers' voices")
+    self:telling(model, plain)
     self:save(model)
+end
+
+---What a battle's site and its captains tell (`LegendTeller`).
+function LegendsTest:telling(model, plain)
+    local Teller, Narrator = History.LegendTeller, History.Narrator
+    local broken, silent, changed, alike = 0, 0, 0, 0
+    for id, l in ipairs(model.legends) do
+        if l.notable and l.kind == Kind.Battle then
+            local text = table.concat(Teller.site(model, l), "\n")
+            local whole = text:find(tostring(math.floor(l.year)), 1, true)
+                and text:find(Narrator.factionName(model, l.sides[2]), 1, true)
+                and text:find(Narrator.systemName(model, l.system), 1, true)
+            for _, figure in ipairs({ l.victor or l.defender, l.defender or l.victor }) do
+                whole = whole and text:find(Narrator.figureName(model, figure), 1, true)
+            end
+            if not whole or text:find("[{}]") then broken = broken + 1 end
+            if text ~= table.concat(Teller.site(plain, plain.legends[id]), "\n") then changed = changed + 1 end
+            for side = 1, 2 do
+                local one, two = Teller.captain(model, l, side, 1), Teller.captain(model, l, side, 2)
+                if not (one and two) or one:find("[{}]") then silent = silent + 1 end
+                if one == two then alike = alike + 1 end
+            end
+        end
+    end
+    self:check(broken == 0, "each battle's telling has its year, place, winners and admirals (%d not)", broken)
+    self:check(changed == 0, "and reads the same again (%d not)", changed)
+    self:check(silent == 0, "each side's captains left an entry (%d not)", silent)
+    self:check(alike == 0, "and two of a side say different things (%d not)", alike)
 end
 
 ---Saves and loads the model as the game does, and as a save from before legends.

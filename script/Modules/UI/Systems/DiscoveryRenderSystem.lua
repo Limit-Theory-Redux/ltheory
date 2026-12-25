@@ -24,7 +24,8 @@ local C, F = MapStyle.Color, MapStyle.Font
 ---   explored (`Atlas`);
 --- - a ring round each detected thing where it may be, "Unknown signal", and a mark on each located
 ---   signal with its kind or name;
---- - a card for each first discovery and each examined signal's log.
+--- - a card for each first discovery, each examined signal's log and the last entry of each of its battle's
+---   captains the player flies up to.
 ---@class DiscoveryRenderSystem
 local DiscoveryRenderSystem = Class("DiscoveryRenderSystem", function(self)
     ---@type { title: string, text: string, eyebrow: string }[]
@@ -35,7 +36,9 @@ local DiscoveryRenderSystem = Class("DiscoveryRenderSystem", function(self)
     self.news = PanelNews()
 end)
 
-local CARD_S, FADE_IN, FADE_OUT = 5, 0.25, 0.6
+-- A card shows for this long, and longer for each line of its text past the first.
+local CARD_S, LINE_S, FADE_IN, FADE_OUT = 5, 2.5, 0.25, 0.6
+local CARD_W, CARD_TEXT, LINE_H = 440, 12, 18
 local RING_SEGMENTS = 48
 -- The signal's colour: a pale cyan, apart from the missions' violet.
 local SIGNAL = { 0.55, 0.9, 0.95 }
@@ -91,7 +94,13 @@ end
 function DiscoveryRenderSystem:onExamined(e)
     local Discovery = require("Modules.Discovery.Components")
     local signal = e.entity and e.entity:get(Discovery.Signal)
-    if not signal then return end
+    if not signal then
+        local log = e.entity and e.entity:get(require("Modules.Salvage.Components").WreckLog)
+        if log and log.history then
+            self.cards[#self.cards + 1] = { eyebrow = "LAST ENTRY", title = log.name, text = log.history.line }
+        end
+        return
+    end
     local holds = signal.holds or {}
     local text = holds.log or ""
     if (holds.credits or 0) > 0 then text = string.format("%s  +%d cr", text, holds.credits) end
@@ -312,24 +321,52 @@ end
 
 -- Cards ------------------------------------------------------------------------------------------------
 
+---A text's lines within `width` pixels: its own, broken between words where they are too long.
+---@param text string
+---@param face string
+---@param size number In design pixels
+---@param width number
+---@return string[]
+local function wrap(text, face, size, width)
+    local font = Cache.Font(face, math.floor(size * MapStyle.scale + 0.5))
+    local lines = {}
+    for own in text:gmatch("[^\n]+") do
+        local line = ""
+        for word in own:gmatch("%S+") do
+            local longer = line == "" and word or (line .. " " .. word)
+            if line ~= "" and font:getSize(longer).z > width then
+                lines[#lines + 1] = line
+                line = word
+            else
+                line = longer
+            end
+        end
+        lines[#lines + 1] = line
+    end
+    return lines
+end
+
 ---Draws the card on the screen, taking the next one when it is done.
 ---@param w number
 ---@param h number
 function DiscoveryRenderSystem:drawCards(w, h)
     local now = Engine:getTime()
     local card = self.card
-    if card and now - self.cardAt > CARD_S then card = nil end
+    if card and now - self.cardAt > card.seconds then card = nil end
     if not card and #self.cards > 0 then
         card = table.remove(self.cards, 1)
         self.cardAt = now
+        MapStyle.setWindow(w, h)
+        card.lines = wrap(card.text, F.Regular, CARD_TEXT, (CARD_W - 32) * MapStyle.scale)
+        card.seconds = CARD_S + math.max(0, #card.lines - 1) * LINE_S
     end
     self.card = card
     if not card then return end
     local age = now - self.cardAt
-    local alpha = math.max(0, math.min(1, age / FADE_IN, (CARD_S - age) / FADE_OUT))
+    local alpha = math.max(0, math.min(1, age / FADE_IN, (card.seconds - age) / FADE_OUT))
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
-    local cw, ch = math.floor(440 * k), math.floor((card.text ~= "" and 80 or 58) * k)
+    local cw, ch = math.floor(CARD_W * k), math.floor((#card.lines > 0 and 62 + #card.lines * LINE_H or 58) * k)
     local x, y = math.floor((w - cw) * 0.5), h - ch - math.floor(200 * k)
     local first = card.eyebrow == "FIRST DISCOVERY"
     local accent = first and C.Gold or SIGNAL
@@ -337,8 +374,9 @@ function DiscoveryRenderSystem:drawCards(w, h)
     DrawEx.SimpleRect(x + 1, y + 1, cw - 2, 2 * k, color(accent, alpha))
     MapStyle.text(card.eyebrow, 11, x, y + 10 * k, cw, 14 * k, accent, alpha, F.Semibold, 0.5)
     MapStyle.text(card.title, 17, x, y + 26 * k, cw, 22 * k, first and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
-    if card.text ~= "" then
-        MapStyle.text(card.text, 12, x + 16 * k, y + 52 * k, cw - 32 * k, 18 * k, C.Ink2, alpha, F.Regular, 0.5)
+    for i, line in ipairs(card.lines) do
+        MapStyle.text(line, CARD_TEXT, x + 16 * k, y + (52 + (i - 1) * LINE_H) * k, cw - 32 * k, LINE_H * k, C.Ink2,
+            alpha, F.Regular, 0.5)
     end
 end
 

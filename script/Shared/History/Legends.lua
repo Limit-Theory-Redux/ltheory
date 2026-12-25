@@ -43,8 +43,12 @@ Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizu
 ---@return table
 local function ruleset() return require("Config.Gen.Rulesets.History.StandardLegends") end
 
----A setting of the ruleset, drawn once for the whole history.
-local function setting(name) return RuleEvaluator.evaluate(nil, ruleset()[name], nil, name) end
+---A setting of the ruleset, the same for the whole history.
+---@param name string
+---@return any
+function Legends.setting(name) return RuleEvaluator.evaluate(nil, ruleset()[name], nil, name) end
+
+local setting = Legends.setting
 
 -- Names ---------------------------------------------------------------------------------------------
 
@@ -86,21 +90,31 @@ function Legends.fill(template, words)
     return whole and text or nil
 end
 
----Draws a template of `rule` (by the context's voice), of those whose words are all there, and fills it in.
+---The templates of `rule` (by the context's voice) whose words are all there, filled in.
+---@param rule Rule A `ByType` rule over voices
+---@param voice string
+---@param words table<string, string>
+---@return { value: string, weight: number }[] values, GenerationContext context
+function Legends.filled(rule, voice, words)
+    local context = GenerationContext()
+    context:set("voice", voice)
+    local list = RuleEvaluator.evaluate(nil, rule, context, "voice")
+    local values = {}
+    for _, v in ipairs(list and list.values or {}) do
+        local text = Legends.fill(v.value, words)
+        if text then values[#values + 1] = { value = text, weight = v.weight } end
+    end
+    return values, context
+end
+
+---Draws one of a rule's templates whose words are all there (`filled`).
 ---@param rng RNG
 ---@param rule Rule A `ByType` rule over voices
 ---@param voice string
 ---@param words table<string, string>
 ---@return string|nil
 function Legends.draw(rng, rule, voice, words)
-    local context = GenerationContext()
-    context:set("voice", voice)
-    local list = RuleEvaluator.evaluate(rng, rule, context, "voice")
-    local values = {}
-    for _, v in ipairs(list and list.values or {}) do
-        local text = Legends.fill(v.value, words)
-        if text then values[#values + 1] = { value = text, weight = v.weight } end
-    end
+    local values, context = Legends.filled(rule, voice, words)
     if #values == 0 then return nil end
     return RuleEvaluator.evaluate(rng, { type = Enums.Gen.Rule.Weighted, values = values }, context, "names")
 end
@@ -110,7 +124,15 @@ end
 ---@param legend CivLegend
 ---@return string
 function Legends.voiceOf(model, legend)
-    local teller = model.factions[legend.sides[1]]
+    return Legends.voiceOfFaction(model, legend.sides[1])
+end
+
+---How a faction tells its history (`NameCulture.voice`).
+---@param model CivModel
+---@param id integer|nil
+---@return string
+function Legends.voiceOfFaction(model, id)
+    local teller = id and model.factions[id]
     return teller and teller.culture and teller.culture.voice or "annals"
 end
 

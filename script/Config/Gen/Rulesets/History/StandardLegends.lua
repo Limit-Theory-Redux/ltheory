@@ -85,4 +85,109 @@ return {
             terse = { { "War Cache, {loser}", 3 } },
         },
     },
+
+    -- How far a battle's signal is heard: its strength halves in `fadeYears` years toward `leastStrength`.
+    fadeYears = fixed(300),
+    leastStrength = fixed(0.35),
+
+    -- What a battle's site tells after its events, in its losers' words (`Shared/History/LegendTeller`).
+    -- {lost} and {theirs} are the ships each side lost, {defender} and {victor} the losers' and the winners'
+    -- admiral.
+    losses = byVoice {
+        annals = { { "Of our ships {lost} were lost here, and {theirs} of theirs.", 2 },
+            { "We counted {lost} of our ships lost, and {theirs} of theirs.", 1 } },
+        grand = { { "{lost} of our ships burned here, and {theirs} of theirs burned with them.", 2 },
+            { "Here {lost} of our ships went into the dark, and they paid for them with {theirs}.", 1 } },
+        terse = { { "Lost: {lost} ships. Theirs: {theirs}.", 2 }, { "{lost} ships down, {theirs} of theirs.", 1 } },
+    },
+    -- Who led: the first of these with its words all there.
+    command = {
+        byVoice {
+            annals = { { "{defender} commanded our line, {victor} theirs.", 1 } },
+            grand = { { "{defender} stood for us; {victor} came for them.", 1 } },
+            terse = { { "Ours under {defender}, theirs under {victor}.", 1 } },
+        },
+        byVoice {
+            annals = { { "{defender} commanded our line.", 1 } },
+            grand = { { "{defender} stood for us to the end.", 1 } },
+            terse = { { "Under {defender}.", 1 } },
+        },
+        byVoice {
+            annals = { { "{victor} commanded theirs.", 1 } },
+            grand = { { "It was {victor} who broke us.", 1 } },
+            terse = { { "Theirs under {victor}.", 1 } },
+        },
+    },
+    -- Where the trail goes on, by the kind of the legend it goes on to: {where} is "here" or "at" a system,
+    -- {whose} "our" or "their".
+    onward = {
+        battle = byVoice {
+            annals = { { "The war went on {where}.", 1 } },
+            grand = { { "And the war was not done with us: it found us again {where}.", 1 } },
+            terse = { { "Next fight {where}.", 1 } },
+        },
+        capital = byVoice {
+            annals = { { "What is left of {whose} old capital lies {where}.", 1 } },
+            grand = { { "{whose} throne was broken in that war. Its halls lie {where}.", 1 } },
+            terse = { { "Old capital, {whose} side: {where}.", 1 } },
+        },
+        fleet = byVoice {
+            annals = { { "What was left of {whose} fleet was last seen {where}.", 1 } },
+            grand = { { "{whose} great fleet never came home. It drifts {where}.", 1 } },
+            terse = { { "Rest of {whose} fleet: lost {where}.", 1 } },
+        },
+        cache = byVoice {
+            annals = { { "{whose} last stores were hidden {where}.", 1 } },
+            grand = { { "What {whose} people could save they hid {where}, for those who come after.", 1 } },
+            terse = { { "{whose} stores hidden {where}.", 1 } },
+        },
+    },
+
+    -- A captain's last entry, by their side and its voice: {us} and {them} the factions, {admiral} their own
+    -- side's and {enemy} the other's.
+    captain = {
+        loser = byVoice {
+            annals = {
+                { "Our line is open and {them} are through it. We hold what we can.", 1 },
+                { "{admiral} has ordered the withdrawal. Our drives are gone, so we cover it.", 1 },
+                { "{enemy} has our flank. Let it be written that {us} did not run.", 1 },
+                { "Third wave from {them}. Four of us answer the call out of thirty.", 1 },
+                { "Reactor failing. The crew is off. I stay to keep {them} busy.", 1 },
+            },
+            grand = {
+                { "Tell them at home that {us} stood here, and that the sky burned for it.", 1 },
+                { "{admiral}'s light went out an hour ago. We fight on in that name.", 1 },
+                { "So many of {them}. I had not known there were so many stars that move.", 1 },
+                { "{enemy} calls on us to yield. We have answered with every gun we have left.", 1 },
+                { "If you find this, remember {us}. Remember that we were many.", 1 },
+            },
+            terse = {
+                { "Hull open. {them} closing. Out of rounds.", 1 },
+                { "{admiral} says hold. Holding.", 1 },
+                { "Lost the wing. Lost the drive. {them} all round.", 1 },
+                { "{enemy} won this one. Log ends.", 1 },
+                { "Last ship of {us} on this side. Turning in.", 1 },
+            },
+        },
+        winner = byVoice {
+            annals = {
+                { "The day is ours, but not for this ship. {them} left their mark.", 1 },
+                { "{admiral} has the field. We were hit in the first pass and will not see the end.", 1 },
+                { "{them} fought better than we were told. Note it for {us}.", 1 },
+                { "{enemy}'s guns found us before the line closed. No power, no heat.", 1 },
+            },
+            grand = {
+                { "Victory, they say. We hear {us} sing on the open band as the air runs out.", 1 },
+                { "{admiral} will have a statue. We will have this.", 1 },
+                { "{them} would not break. I have never seen the like, and shall not again.", 1 },
+                { "{enemy} turned on us like a cornered beast. We were the nearest.", 1 },
+            },
+            terse = {
+                { "We won. Not us, this ship. {us}.", 1 },
+                { "{them} rammed us. Didn't expect that.", 1 },
+                { "{admiral} moved on without us. Right call.", 1 },
+                { "{enemy}'s last salvo. Bad luck.", 1 },
+            },
+        },
+    },
 }

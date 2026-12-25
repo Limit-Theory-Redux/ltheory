@@ -8,6 +8,7 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+local LegendSignals = require("Modules.Discovery.Managers.LegendSignals")
 local Discovery = require("Modules.Discovery.Components")
 
 local Level = DiscoveryDefs.Level
@@ -16,7 +17,8 @@ local Level = DiscoveryDefs.Level
 
 ---Places the live system's signals and ends the transient ones:
 --- - once per game, from the seed and the history: the system's remnants (ruins, wreckage,
----   battlefields), a hidden cache or two, a beacon, and a faction's founding site;
+---   battlefields, a remembered battle's by its name: `LegendSignals`), a hidden cache or two, a
+---   beacon, and a faction's founding site;
 --- - while the game runs, a distress call where a ship is lost, which ends after a while.
 ---When the player maps a signal (`Discovered` at mapped) it is examined: what it holds is given (its
 ---credits paid, a place it points at told) and `Examined` is reported. A lasting signal is placed
@@ -118,15 +120,7 @@ local function factionName(model, id)
     return f and (f.name:gsub("^the ", "")) or nil
 end
 
----A side of a signal's site (`SiteSystem`): a history faction's name and the hull style its live
----faction kind builds in (`HullStyleDefs`).
-local function sideOf(model, id)
-    local f = id and model and model.factions[id]
-    if not f then return nil end
-    local Seeder = require("Shared.History.Seeder")
-    local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
-    return { name = (f.name:gsub("^the ", "")), style = HullStyleDefs.forFactionType(Seeder.kindOf(f)).name }
-end
+local sideOf = LegendSignals.sideOf
 
 ---Places the live system's lasting signals: deterministic from the seed, the system and the history.
 ---@param seed integer
@@ -172,15 +166,18 @@ function SignalSystem:place(seed, here, model)
             local credits = math.floor((rem.amount or 1) * 600 / (1 + age / 200))
             local title = rem.kind == "haven" and KIND_NAMES.haven
                 or string.format("%s of %s", KIND_NAMES[rem.kind] or "Remains", who)
-            put(title, {
+            local spec = {
                 kind = rem.kind, x = x, y = y, z = z, radius = reach * 0.002, strength = strength, year = rem.year,
                 faction = who, holds = { credits = credits, log = log },
                 site = { age = age, amount = rem.amount, sides = { sideOf(model, rem.faction), sideOf(model, rem.other) } },
-            })
+            }
+            local battle = LegendSignals.battleOf(model, rem)
+            if battle then title = LegendSignals.tell(model, battle, spec) end
+            put(title, spec)
         end
     end
     -- A faction that rose here left its mark.
-    for _, f in pairs(model and model.factions or {}) do
+    for _, f in ipairs(model and model.factions or {}) do
         if here and f.cradle == here then
             local x, y, z = nearPlanet(rng, planets, reach, origin)
             local who = (f.name:gsub("^the ", ""))

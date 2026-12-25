@@ -332,12 +332,15 @@ with and without it. It is one walk over the events, figures and remnants.
   of the losers', a jump from where the war was lost.
 - **Names** are templates by a legend's kind, a battle's outcome and the losing side's voice, drawn with
   an RNG of the legend's own (`Legends.rngOf`: the history's seed and the legend's id).
+- **The telling** (`Shared/History/LegendTeller`) is made when a legend is found. A battle's site tells the
+  war, the battle, the losses, who led and where the trail goes on, in the losing side's voice; the captains
+  lost there each left a last entry in their own side's. Its words are the ruleset's too.
 
 The settings and names are a ruleset, `Config/Gen/Rulesets/History/StandardLegends.lua`. Legends are kept
 in id order and only ever added to; the save keeps them, and a save from before them gets them as it loads.
 `Legends.at` finds a system's, `Legends.ofRemnant` a battlefield's.
 
-`History/LegendsTest` checks the rules on hand-made wars and over a whole history; `Testbeds/Chronicle`
+`History/LegendsTest` checks the rules on hand-made wars and over a whole history, and the telling; `Testbeds/Chronicle`
 times the pass.
 
 ### Order and piracy

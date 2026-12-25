@@ -4,6 +4,7 @@ local Salvage = require("Modules.Salvage.Components")
 local Sites = require("Modules.Sites.Components")
 local SiteGenerators = require("Modules.Sites.Managers.SiteGenerators")
 local Atlas = require("Modules.Discovery.Managers.Atlas")
+local LegendSignals = require("Modules.Discovery.Managers.LegendSignals")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
@@ -78,7 +79,8 @@ function SiteSystem:specOf(entity, signal)
     end
     local sides = {}
     for i, side in ipairs(given.sides or {}) do
-        sides[i] = { style = side.style or "Industrial", name = side.name, ships = side.ships or SHIPS[signal.kind] or { "Hauler" } }
+        sides[i] = { style = side.style or "Industrial", name = side.name, amount = side.amount,
+            ships = side.ships or SHIPS[signal.kind] or { "Hauler" } }
     end
     if #sides == 0 then
         sides[1] = { style = "Industrial", name = signal.faction, ships = SHIPS[signal.kind] or { "Hauler" } }
@@ -88,7 +90,7 @@ function SiteSystem:specOf(entity, signal)
     end
     return {
         kind = signal.kind, seed = seed, sizeM = given.sizeM or SIZE_M[signal.kind] or 2000,
-        age = given.age or 0, sides = sides, amount = given.amount,
+        age = given.age or 0, sides = sides, amount = given.amount, legend = signal.legend,
     }
 end
 
@@ -297,6 +299,12 @@ function SiteSystem:makePiece(site, i, piece, state, middle)
             scrap = state and state.scrap or math.floor(full * (piece.share or 1) + 0.5),
             lostAt = SimClock:now() - math.max(age, 1) * AGE_S })
         local data = entity:get(Salvage.Wreck)
+        -- A ship lost in a remembered battle: its captain's last entry.
+        local history = LegendSignals.captainOf(site.spec.legend, piece.side, piece.nth)
+        if history then
+            entity:add(Salvage.WreckLog({ name = piece.name, kind = kindName, lostAt = data:getLostAt(),
+                history = history }))
+        end
         if field then require("Modules.Salvage.Systems.DebrisFieldSystem"):setShown(field, data:getShareLeft()) end
         if piece.what == "station" then
             local name = string.format("%s of %s", site.spec.kind == "wreckage" and "Wreckage" or "Ruins", piece.name)

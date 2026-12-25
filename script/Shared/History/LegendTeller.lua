@@ -1,0 +1,109 @@
+local Narrator = require("Shared.History.Narrator")
+local Legends = require("Shared.History.Legends")
+
+-- Design: doc/script/history.md
+
+---Tells a legend (`CivLegend`) when it is found: the lines a battle's site holds, in its losing side's
+---voice, and the last entries of the captains lost there, each in their own side's. The words come from the
+---legends' ruleset, drawn with an RNG of the legend's own: the same legend reads the same on every visit.
+---Plain data in, text out.
+---@class HistoryLegendTeller
+local LegendTeller = {}
+
+---@return table
+local function ruleset() return require("Config.Gen.Rulesets.History.StandardLegends") end
+
+-- Salts of the legend's RNG, apart from its name's and its trail's.
+local SITE, CAPTAINS = 11, 12
+
+local function whole(ships) return tostring(math.floor((ships or 0) + 0.5)) end
+
+---A figure's name with their title, or nil for one the history does not know.
+local function figure(model, id) return id and model.figures[id] and Narrator.figureName(model, id) or nil end
+
+---The text with a capital at the start of each sentence (a name filled in may start with "the").
+local function capitalise(text)
+    return (text:gsub("^%l", string.upper):gsub("([%.!?] )(%l)", function(stop, c) return stop .. c:upper() end))
+end
+
+---The battle's own event, or for one that settled nothing what the history knows of it.
+---@param model CivModel
+---@param legend CivLegend
+---@return CivEvent
+local function eventOf(model, legend)
+    if legend.event then return model.events[legend.event] end
+    return { kind = "battle", year = legend.year, actors = { legend.sides[1], legend.sides[2] }, figures = {},
+        place = legend.system, magnitude = legend.lost[1] + legend.lost[2] }
+end
+
+---The line a legend's trail goes on with, told by faction `teller`; nil at its end.
+---@param model CivModel
+---@param legend CivLegend
+---@param teller integer
+---@return string|nil
+function LegendTeller.onward(model, legend, teller)
+    local onto = legend.next and model.legends[legend.next]
+    if not onto then return nil end
+    local where = onto.system == legend.system and "here"
+        or "at " .. Narrator.systemName(model, onto.system)
+    local line = Legends.draw(Legends.rngOf(model, legend.id, SITE), ruleset().onward[onto.kind],
+        Legends.voiceOfFaction(model, teller), { where = where, whose = onto.sides[1] == teller and "our" or "their" })
+    return line and capitalise(line)
+end
+
+---What a legend's site tells, a line each: how the war came about, what happened, what it cost, who led,
+---and where the trail goes on.
+---@param model CivModel
+---@param legend CivLegend
+---@return string[]
+function LegendTeller.site(model, legend)
+    local teller = legend.sides[1]
+    local rng = Legends.rngOf(model, legend.id, SITE)
+    local voice = Legends.voiceOfFaction(model, teller)
+    local words = { lost = whole(legend.lost[1]), theirs = whole(legend.lost[2]),
+        defender = figure(model, legend.defender), victor = figure(model, legend.victor) }
+    local lines = {}
+    local war = legend.war and model.events[legend.war]
+    if war then lines[#lines + 1] = Narrator.line(model, war, teller) end
+    lines[#lines + 1] = Narrator.line(model, eventOf(model, legend), teller)
+    if legend.lost[1] + legend.lost[2] > 0 then
+        lines[#lines + 1] = Legends.draw(rng, ruleset().losses, voice, words)
+    end
+    for _, rule in ipairs(ruleset().command) do
+        local line = Legends.draw(rng, rule, voice, words)
+        if line then
+            lines[#lines + 1] = line
+            break
+        end
+    end
+    lines[#lines + 1] = LegendTeller.onward(model, legend, teller)
+    return lines
+end
+
+---The last entry of the `nth` captain a side lost at a legend's site. A side's captains each say something
+---else, as far as its words go.
+---@param model CivModel
+---@param legend CivLegend
+---@param side integer 1 the losing side, 2 the winning one
+---@param nth integer
+---@return string|nil
+function LegendTeller.captain(model, legend, side, nth)
+    local own, other = legend.sides[side], legend.sides[3 - side]
+    local admirals = { figure(model, legend.defender), figure(model, legend.victor) }
+    local values = Legends.filled(ruleset().captain[side == 1 and "loser" or "winner"],
+        Legends.voiceOfFaction(model, own), {
+            us = Narrator.factionName(model, own), them = Narrator.factionName(model, other),
+            admiral = admirals[side], enemy = admirals[3 - side],
+        })
+    if #values == 0 then return nil end
+    -- The legend's own order of them.
+    local rng = Legends.rngOf(model, legend.id, CAPTAINS + side)
+    for i = #values, 2, -1 do
+        local j = rng:getInt(1, i)
+        values[i], values[j] = values[j], values[i]
+    end
+    return string.format("%d, %s. %s", math.floor(legend.year), Narrator.systemName(model, legend.system),
+        capitalise(values[(nth - 1) % #values + 1].value))
+end
+
+return LegendTeller

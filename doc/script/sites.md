@@ -14,6 +14,12 @@ places a remnant or a founding site; a signal without one (a cache, an older sav
 defaults of its kind. `SiteSystem:specOf` fills the rest in: a seed from the site's key (the same
 layout on every visit), its spread (`sizeM`) by kind, the ship kinds each side lost.
 
+The site of a battle the history remembers ([Discovery](discovery.md), *Battle sites of the past*) also has
+the signal's `legend` and how many ships each side lost (its sides' `amount`), so its wrecks are shared
+between the sides as the history has it. Each ship lost there keeps a log
+(`WreckLogComponent.history`) with its captain's last entry, read by flying up to it. It is made from the
+legend each time the site is, so nothing more of it is saved.
+
 ## Generators
 
 `SiteGenerators` turns a spec into a list of pieces, from its seed alone, one generator per kind of

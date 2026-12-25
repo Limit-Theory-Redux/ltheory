@@ -18,11 +18,13 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---@field age number Years since it was left
 ---@field sides SiteSide[] Who left it: the first the site's own (its station's builders, a battle's losers)
 ---@field amount number|nil How much was lost (the history's amount)
+---@field legend integer|nil The history's legend it is the place of (`CivLegend.id`)
 
 ---@class SiteSide
 ---@field style string A `HullStyleDefs` style's name
 ---@field name string|nil The faction's name
 ---@field ships string[] The ship kinds it lost (`ShipKindDefs` keys)
+---@field amount number|nil The ships it lost, when the history knows each side's
 
 ---A piece of a site, as the spawner builds it.
 ---@class SitePieceSpec
@@ -41,6 +43,8 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---@field scrap number|nil Units of scrap in it (its kind's when nil)
 ---@field cargo { item: integer, units: integer }[] What it holds, in a set order (its state keeps the units
 ---left in this order)
+---@field side integer|nil A battlefield's ship: the side it flew for
+---@field nth integer|nil And which of that side's ships it is
 
 ---@class SiteGenerators
 local SiteGenerators = { kinds = {} }
@@ -172,6 +176,12 @@ SiteGenerators.register("battlefield", function(spec, rng, rules)
     local pieces = {}
     local losses = math.max(1, math.floor(rules:draw(rng, "losses") * rules:draw(rng, "left") + 0.5))
     local own = math.ceil(losses * rules:draw(rng, "ownShare"))
+    local a, b = spec.sides[1].amount, spec.sides[2] and spec.sides[2].amount
+    if a and b and a + b > 0 then
+        -- As the history has it, with a ship of each side that lost any.
+        own = math.floor(losses * a / (a + b) + 0.5)
+        own = math.max(a > 0 and 1 or 0, math.min(losses - (b > 0 and losses > 1 and 1 or 0), own))
+    end
     for s, side in ipairs(spec.sides) do
         -- Each side's line, a third of the way out from the middle, facing the other's.
         local lx = (s == 1 and -1 or 1) * spec.sizeM * 0.3
@@ -180,7 +190,9 @@ SiteGenerators.register("battlefield", function(spec, rng, rules)
             local ships = side.ships
             local ship = ships[(i - 1) % #ships + 1]
             local at = scatter(rng, spec.sizeM * 0.45, lx, 0, 0, 0.7)
-            pieces[#pieces + 1] = lostShip(rng, rules, side, ship, at, w)
+            local piece = lostShip(rng, rules, side, ship, at, w)
+            piece.side, piece.nth = s, i
+            pieces[#pieces + 1] = piece
         end
     end
     return pieces

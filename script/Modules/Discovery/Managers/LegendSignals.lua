@@ -1,0 +1,78 @@
+local Legends = require("Shared.History.Legends")
+local LegendTeller = require("Shared.History.LegendTeller")
+
+-- Design: doc/script/discovery.md (Battle sites of the past)
+
+---What the history's legends (`Shared/History/Legends`) make of the signals `SignalSystem` places: a
+---remembered battle's battlefield carries its name, its losers' telling of it and each side's losses.
+---@class LegendSignals
+local LegendSignals = {}
+
+---A side of a signal's site (`SiteSystem`): a history faction's name, the hull style its live faction kind
+---builds in (`HullStyleDefs`), and what it lost there.
+---@param model CivModel|nil
+---@param id integer|nil
+---@param amount number|nil The ships it lost, when the history knows
+---@return SiteSide|nil
+function LegendSignals.sideOf(model, id, amount)
+    local f = id and model and model.factions[id]
+    if not f then return nil end
+    local Seeder = require("Shared.History.Seeder")
+    local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
+    return { name = (f.name:gsub("^the ", "")), style = HullStyleDefs.forFactionType(Seeder.kindOf(f)).name,
+        amount = amount }
+end
+
+---The remembered battle a remnant is the field of, or nil.
+---@param model CivModel
+---@param remnant CivRemnant
+---@return CivLegend|nil
+function LegendSignals.battleOf(model, remnant)
+    local legend = Legends.ofRemnant(model, remnant)
+    return legend and legend.notable and legend or nil
+end
+
+---How far a battle's signal is still heard, `age` years after it: `strength` when fresh.
+---@param strength number
+---@param age number
+---@return number
+function LegendSignals.faded(strength, age)
+    local least = Legends.setting("leastStrength")
+    if strength <= least then return strength end
+    return least + (strength - least) * 0.5 ^ (age / Legends.setting("fadeYears"))
+end
+
+---Makes a battlefield's signal spec the remembered battle's. Returns its title.
+---@param model CivModel
+---@param legend CivLegend
+---@param spec table A `SignalComponent` spec
+---@return string title
+function LegendSignals.tell(model, legend, spec)
+    local age = math.max(0, model.year - legend.year)
+    local side = LegendSignals.sideOf(model, legend.sides[1])
+    spec.legend = legend.id
+    spec.year = legend.year
+    spec.faction = side and side.name or spec.faction
+    spec.strength = LegendSignals.faded(spec.strength, age)
+    spec.holds.log = table.concat(LegendTeller.site(model, legend), "\n")
+    spec.site.age = age
+    spec.site.sides = { LegendSignals.sideOf(model, legend.sides[1], legend.lost[1]),
+        LegendSignals.sideOf(model, legend.sides[2], legend.lost[2]) }
+    return Legends.title(legend)
+end
+
+---The last entry in the log of a ship lost at a battle's site, as its wreck keeps it
+---(`WreckLogComponent.history`); nil where no legend is told.
+---@param id integer|nil The signal's `legend`
+---@param side integer|nil The site's side it flew for
+---@param nth integer|nil Which of the side's ships it is
+---@return { legend: integer, line: string }|nil
+function LegendSignals.captainOf(id, side, nth)
+    local last = require("Modules.History").Genesis.last
+    local model = last and last.model
+    local legend = id and side and side <= 2 and model and model.legends and model.legends[id]
+    local line = legend and LegendTeller.captain(model, legend, side, nth or 1)
+    return line and { legend = id, line = line } or nil
+end
+
+return LegendSignals
