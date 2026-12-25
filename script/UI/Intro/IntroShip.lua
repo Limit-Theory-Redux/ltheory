@@ -14,9 +14,9 @@ local ENDS = 1.15
 local MULT = 2000
 
 ---The ship in the intro: it flies past the camera towards the planet, its drive spools up and it jumps
----there. Its hull is made over frames while the intro runs; should that take too long, the intro goes on
----without it. Nothing else in the menu's scene moves ships, so it is put in its place every frame, its
----way given from the camera.
+---there. Its kind, its style, its hull and its way are the seed's. The hull is made over frames while the
+---intro runs; should that take too long, the intro goes on without it. Nothing else in the menu's scene
+---moves ships, so it is put in its place every frame, its way given from the camera.
 ---@class IntroShip
 ---@overload fun(self: IntroShip, world: Physics, rng: RNG): IntroShip class internal
 ---@overload fun(world: Physics, rng: RNG): IntroShip class external
@@ -24,10 +24,12 @@ local IntroShip = Class("IntroShip", function(self, world, rng)
     self.constructs = ConstructManager(Registry, world)
     local cfg = Config.render.intro.ship
     local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
-    local kind = ShipKindDefs[cfg.kind]
+    local kind = ShipKindDefs[cfg.kinds[rng:getInt(1, #cfg.kinds)]]
     local style = HullStyleDefs.styles[cfg.styles[rng:getInt(1, #cfg.styles)]]
+    self.pass = cfg.passes[rng:getInt(1, #cfg.passes)]
+    self.name = style.name .. " " .. kind.name
     local config = SpawnerSystem.hullConfigOf(kind, {})
-    config.generation = HullStyleDefs.generationOf(style, cfg.kind)
+    config.generation = HullStyleDefs.generationOf(style, kind.style or kind.name)
     config.isKinematic = true
     self.seed, self.config = rng:get31(), config
     config.scale = SpawnerSystem.scaleOf(config, self.seed)
@@ -88,7 +90,7 @@ function IntroShip:update(t, camera)
     local at, ship = cfg.at, cfg.ship
     if self.stage == "making" then
         if t >= at.ship then
-            Log.Info("Intro: the ship's hull was not ready in time")
+            Log.Info("Intro: the hull of the %s was not ready in time", self.name)
             self.stage = "gone"
         elseif self.task:isDone() then
             if self.task:getError() then self.stage = "gone" else self:build(camera) end
@@ -111,7 +113,7 @@ function IntroShip:update(t, camera)
     local a, b = (1 + 2 * u) * v * v, (3 - 2 * u) * u * u
     local m, n = u * v * v * ship.speed[1], -u * u * v * ship.speed[2]
     local da, dm, dn = -6 * u * v, v * (1 - 3 * u) * ship.speed[1], u * (3 * u - 2) * ship.speed[2]
-    local from, to, size = ship.from, ship.to, self.radius
+    local from, to, size = self.pass.from, self.pass.to, self.radius
     local x, y, z = a * from[1] + b * to[1], a * from[2] + b * to[2], a * from[3] + b * to[3] + m
     local dx, dy, dz = da * (from[1] - to[1]), da * (from[2] - to[2]), da * (from[3] - to[3]) + dm
     local wx, wy, wz = R.x * x + U.x * y + F.x * z + P.x * n, R.y * x + U.y * y + F.y * z + P.y * n,
@@ -128,7 +130,7 @@ function IntroShip:update(t, camera)
         local s = way * (math.exp(ship.snap * k) - 1) / (math.exp(ship.snap) - 1)
         wx, wy, wz = wx + hx * s, wy + hy * s, wz + hz * s
     end
-    self:place(camera, wx, wy, wz, hx, hy, hz, math.rad(ship.bank) * math.sin(math.pi * u))
+    self:place(camera, wx, wy, wz, hx, hy, hz, math.rad(self.pass.bank) * math.sin(math.pi * u))
 
     control:setThrustForward(t < at.spool and 0.6 or 1)
     if self.stage == "waiting" and t >= at.spool then

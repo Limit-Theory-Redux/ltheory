@@ -72,6 +72,17 @@ function IntroLogo:markAt(t)
     return self.w / 2, self.h / 2 + (self.smallY - self.h / 2) * u, scale
 end
 
+---Where the splash's line goes: half way between the logo and the picture's lower edge.
+---@param letterbox number the picture's shape, its width over its height
+---@return number x its middle
+---@return number y its letters' foot
+function IntroLogo:promptAt(letterbox)
+    local width = min(NAME_WIDTH * self.w, NAME_WIDTH_BY_HEIGHT * self.h)
+    local logoFoot = (self.h + LOGO_HEIGHT * width) / 2
+    local pictureFoot = (self.h + min(self.h, self.w / letterbox)) / 2
+    return self.w / 2, logoFoot + 0.6 * (pictureFoot - logoFoot)
+end
+
 ---The name's place in the menu's sidebar, where its picture shows (the Main view's).
 ---@return number x, number y, number scale
 function IntroLogo:nameInMenu()

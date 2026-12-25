@@ -4,14 +4,19 @@ local FilmCamera = require("Modules.Cameras.Managers.FilmCamera")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local Bindings = require("States.ApplicationBindings")
+local MusicPlayer = require("Shared.Audio.MusicPlayer")
 local StartupWindow = require("Shared.Tools.StartupWindow")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local IntroCamera = require("UI.Intro.IntroCamera")
 local IntroLogo = require("UI.Intro.IntroLogo")
+local IntroPrompt = require("UI.Intro.IntroPrompt")
 local IntroShip = require("UI.Intro.IntroShip")
 
 -- Seconds of the intro one frame moves at most: a long frame holds it up rather than skipping some of it.
 local MAX_DT = 0.1
+-- How much faster or slower the clock runs at most to stay with the music, and by how much for each
+-- second that it is off.
+local CATCH_UP, CATCH_RATE = 0.25, 1.5
 -- When the sidebar slides in and the mark goes, as shares of the way into the menu.
 local SIDEBAR_FROM, SIDEBAR_TO, MARK_GONE = 0.15, 0.85, 0.45
 
@@ -24,51 +29,67 @@ local function ease(at, from, to)
 end
 
 ---The intro before the main menu (doc/script/intro.md), in the menu's own star system: a sunrise over a
----planet, a ship that jumps to it, and the logo drawn round the star, in one shot that ends as the menu's
----first. Its moments and measures are `Config.render.intro`.
+---planet, a ship that jumps to it, and the logo drawn round the star, in one shot. Its last picture is the
+---splash, the whole logo over the scene, which waits for a press; the menu's first shot then goes on from
+---there. Its moments and measures are `Config.render.intro`.
 ---
 ---`start` puts it on, `update` moves it on every frame before the scene is drawn, `draw` draws the logo
----over the scene. It is "waiting" until the window shows, then "playing"; at the end, or once a key or
----button is pressed, it is "leaving": the menu is there and works, and its camera (`CinematicDirector`)
----goes on from where the intro's was. `stop` ends it at once, for the scene to go.
+---over the scene. It is "waiting" until the window shows, then "playing". A key or button during it cuts to
+---the splash ("cutting", through black), and the end of it is the splash too. A press there is the way out,
+---"leaving": the menu is there and works, and its camera (`CinematicDirector`) goes on from where this one
+---was. `stop` ends it at once, for the scene to go.
 ---@class IntroSequence
----@field phase "off"|"waiting"|"playing"|"leaving"
----@field clock number seconds into the intro
+---@field phase "off"|"waiting"|"playing"|"cutting"|"splash"|"leaving"
+---@field clock number seconds into the intro; it stands still from the splash on
+---@field since number seconds in the phase, while cutting, on the splash and leaving
 ---@overload fun(self: IntroSequence): IntroSequence class internal
 ---@overload fun(): IntroSequence class external
 local IntroSequence = Class("IntroSequence", function(self)
     self.film = FilmCamera("IntroCamera")
-    self.phase, self.clock = "off", 0
+    self.prompt = IntroPrompt()
+    self.phase, self.clock, self.since = "off", 0, 0
 end)
 
 ---@return boolean
 function IntroSequence:isActive() return self.phase ~= "off" end
 
----Whether the intro has the camera.
+---Whether the intro or its splash has the camera.
 ---@return boolean
-function IntroSequence:hasCamera() return self.phase == "waiting" or self.phase == "playing" end
+function IntroSequence:hasCamera() return self.phase ~= "off" and self.phase ~= "leaving" end
 
 ---Starts the intro in the menu's star system. It does nothing where the system has nothing to show it with.
 ---@param scene { world: Physics, star: Entity|nil, seed: integer }
 ---@param openMenu fun() shows the main menu
+---@param splashOnly boolean|nil only its splash, out of the black
 ---@return boolean started
-function IntroSequence:start(scene, openMenu)
+function IntroSequence:start(scene, openMenu, splashOnly)
     self:stop()
     local rng = RNG.Create(scene.seed)
     self.logo = self.logo or IntroLogo()
     self.logo:setWindow(Window:width(), Window:height())
     self.camera = IntroCamera.choose(scene.star, self.logo, rng)
     if not self.camera then return false end
-    self.ship = IntroShip(scene.world, rng)
-    self.openMenu = openMenu
-    self.phase, self.clock, self.skipAsked, self.warmed = "waiting", 0, false, false
+    self.ship = not splashOnly and IntroShip(scene.world, rng) or nil
+    self.openMenu, self.splashOnly = openMenu, splashOnly == true
+    self.phase, self.since, self.pressed, self.warmed = "waiting", 0, false, false
+    self.clock, self.fromBlack = splashOnly and Config.render.intro.at.splash or 0, false
     self.film:take()
     local fx, look = RenderCoreSystem:getPhotoFx(), Config.render.cinematic.attractLook
     fx.active, fx.grain, fx.vignette, fx.grade = true, look.grain, look.vignette, look.grade
     Input:setCursorVisible(false)
     self:place()
-    Log.Info("Intro: on")
+    Log.Info("Intro: on%s", splashOnly and " (its splash)" or "")
     return true
+end
+
+---How much of the logo and of the scene shows in the cut to the splash.
+---@private
+---@return number share 0 (black) to 1
+function IntroSequence:shown()
+    local cut = Config.render.intro.cut
+    if self.phase == "cutting" then return 1 - ease(self.since, 0, cut.out) end
+    if self.phase == "splash" and self.fromBlack then return ease(self.since, 0, cut.back) end
+    return 1
 end
 
 ---The picture's bars and brightness as they are now, and what they were at the way into the menu's start.
@@ -78,11 +99,11 @@ function IntroSequence:look()
     local window = Window:width() / max(1, Window:height())
     local exposure, letterbox
     if self.phase == "leaving" then
-        local u = ease(self.left, 0, self.leaveSeconds)
+        local u = ease(self.since, 0, cfg.leave)
         exposure = self.exposureFrom + (1 - self.exposureFrom) * u
         letterbox = self.letterboxFrom + (window - self.letterboxFrom) * u
     else
-        exposure = self.phase == "waiting" and 0 or ease(t, 0, cfg.at.fadeIn)
+        exposure = self.phase == "waiting" and 0 or ease(t, 0, cfg.at.fadeIn) * self:shown()
             * (1 + (cfg.dim - 1) * ease(t, cfg.at.arcs, cfg.at.letters + 0.3))
         letterbox = max(cfg.letterbox, window)
     end
@@ -115,18 +136,33 @@ function IntroSequence:place()
     transform:setPos(Position(e.x, e.y, e.z))
     transform:setRot(Quat.FromLook(Vec3f(f.x, f.y, f.z), Vec3f(0, 1, 0)))
     CameraManager:setFovOverride(camera.fov)
-    self.ship:update(self.clock, camera)
+    if self.ship then self.ship:update(self.clock, camera) end
     self:look()
     self:thinHaze(0)
 end
 
----The menu comes in, and its camera goes on from the intro's.
 ---@private
----@param skipped boolean the logo goes at once instead of moving to its place
-function IntroSequence:leave(skipped)
+function IntroSequence:dropShip()
+    if self.ship then self.ship:destroy() end
+    self.ship = nil
+end
+
+---The splash: the whole logo, waiting for a press.
+---@private
+---@param fromBlack boolean the picture comes out of the black, not on from the intro
+function IntroSequence:toSplash(fromBlack)
+    self:dropShip()
+    self.phase, self.since, self.fromBlack = "splash", 0, fromBlack
+    self.clock = Config.render.intro.at.splash
+    self:place()
+    Log.Info("Intro: at the splash")
+end
+
+---The menu comes in, and its camera goes on from the splash's.
+---@private
+function IntroSequence:leave()
     local cfg, camera = Config.render.intro, self.camera
     local e, f, d = camera.eye, camera.forward, camera.distance
-    self.ship:destroy()
     self.film:release()
     CinematicDirector:start(true, {
         eye = { x = e.x, y = e.y, z = e.z },
@@ -134,72 +170,132 @@ function IntroSequence:leave(skipped)
         fov = camera.fov, entity = camera.planet.entity, blend = cfg.blend,
     })
     self.exposureFrom, self.letterboxFrom = self.exposure, self.letterbox
-    self.phase, self.skipped, self.left = "leaving", skipped, 0
-    self.leaveSeconds = skipped and cfg.skip or cfg.at.done - cfg.at.menu
-    MenuStyle.entrance.sidebar, MenuStyle.entrance.logo = skipped and 1 or 0, skipped
+    self.shownFrom, self.promptFrom = self:shown(), self:promptShown()
+    self.promptAt = self.since
+    self.phase, self.since = "leaving", 0
+    MenuStyle.entrance.sidebar, MenuStyle.entrance.logo = 0, false
     self:look()
     self.openMenu()
+    require("UI.HmGui.Views.MainMenu.Title"):pass()
     self.menuView = require("UI.HmGui.Pages.MainMenu"):getCurrentView()
     Input:setCursorVisible(true)
-    Log.Info("Intro: %s", skipped and "skipped" or "over to the menu")
+    Log.Info("Intro: over to the menu")
+end
+
+---How much of the splash's line shows.
+---@private
+---@return number
+function IntroSequence:promptShown()
+    local prompt = Config.render.intro.prompt
+    if self.phase == "splash" then return ease(self.since, prompt.after, prompt.after + prompt.seconds) end
+    if self.phase == "leaving" then return self.promptFrom * (1 - ease(self.since, 0, prompt.gone)) end
+    return 0
+end
+
+---Starts the menu's music, for its rises to fall on what the intro shows (`Config.render.intro.music`).
+---@private
+function IntroSequence:startMusic()
+    local cfg, theme = Config.render.intro.music, GameState.audio.menuTheme
+    self.musicFrom = theme == Config.audio.general.mainMenu and cfg.from or 0
+    self.music = MusicPlayer:playFrom(theme, self.musicFrom, cfg.fade * 1000)
+end
+
+---How far the clock moves in a frame: as long as the frame took, a little more or less while the intro is
+---behind or ahead of the music (a long frame moves the music on by all of it).
+---@private
+---@param realDt number
+---@return number seconds
+function IntroSequence:step(realDt)
+    local dt = min(realDt, MAX_DT)
+    local at = self.music and self.music:getPlayPos()
+    if not at then return dt end
+    local behind = at - self.musicFrom - (self.clock + dt)
+    return dt * (1 + max(-CATCH_UP, min(CATCH_UP, behind * CATCH_RATE)))
 end
 
 ---Whether a key or a button went down since the last call.
 ---@return boolean
-local function pressed()
+local function anyPressed()
     return Bindings.All:get() == 1 or Input:isPressed(Bindings.Escape)
+end
+
+---The intro's part of a frame: on with the clock, up to the splash.
+---@private
+---@param realDt number
+function IntroSequence:play(realDt)
+    local at = Config.render.intro.at
+    self.clock = self.clock + self:step(realDt)
+    local pressed = anyPressed()
+    if self.clock >= at.splash or pressed and self.clock >= at.nameDone then
+        -- (with all of the logo there it is the splash already, and a press goes on to the menu)
+        self:toSplash(false)
+        self.pressed = pressed
+        return
+    end
+    if pressed then
+        self.phase, self.since = "cutting", 0
+        Log.Info("Intro: skipped")
+    end
+    self:place()
 end
 
 ---Moves the intro on: call once a frame before the scene is drawn.
 ---@param realDt number wall-clock seconds since the last frame
 function IntroSequence:update(realDt)
-    if self.hazeFor and not self:hasCamera() then self:thinHaze(self.hazeFor + min(realDt, MAX_DT)) end
+    local dt = min(realDt, MAX_DT)
+    if self.hazeFor and not self:hasCamera() then self:thinHaze(self.hazeFor + dt) end
     if self.phase == "off" then return end
     self.logo:setWindow(Window:width(), Window:height())
+    self.since = self.since + dt
     if self.phase == "waiting" then
-        pressed() -- a key held since before is not a skip
-        if StartupWindow.isShown() then self.phase = "playing" end
+        anyPressed() -- a key held since before is not a skip
         self:place()
+        if StartupWindow.isShown() then
+            self:startMusic()
+            if self.splashOnly then self:toSplash(true) else self.phase = "playing" end
+        end
     elseif self.phase == "playing" then
-        self.clock = self.clock + min(realDt, MAX_DT)
-        -- A press skips on the next frame: the menu that comes then doesn't see it as its own.
-        if self.skipAsked then
-            self:leave(true)
-        elseif self.clock >= Config.render.intro.at.menu then
-            self:place()
-            self:leave(false)
+        self:play(realDt)
+    elseif self.phase == "cutting" then
+        anyPressed()
+        self.clock = min(self.clock + dt, Config.render.intro.at.splash)
+        if self.since >= Config.render.intro.cut.out then self:toSplash(true) else self:place() end
+    elseif self.phase == "splash" then
+        -- The press goes on the next frame: the menu that comes then doesn't see it as its own.
+        if self.pressed then
+            self:leave()
         else
-            self.skipAsked = pressed()
+            self.pressed = anyPressed()
             self:place()
         end
     else
-        self.left = self.left + min(realDt, MAX_DT)
-        local u = self.left / self.leaveSeconds
-        MenuStyle.entrance.sidebar = self.skipped and 1 or ease(u, SIDEBAR_FROM, SIDEBAR_TO)
+        MenuStyle.entrance.sidebar = ease(self.since / Config.render.intro.leave, SIDEBAR_FROM, SIDEBAR_TO)
         self:look()
         -- Whoever opens another screen of the menu meanwhile has it at once.
         local view = require("UI.HmGui.Pages.MainMenu"):getCurrentView()
-        if u >= 1 or view ~= self.menuView then self:finish() end
+        if self.since >= Config.render.intro.leave or view ~= self.menuView then self:finish() end
     end
 end
 
----Draws the logo over the scene and the menu, into the current pass.
+---Draws the logo, and the splash's line, over the scene and the menu, into the current pass.
 function IntroSequence:draw()
     if self.phase == "off" then return end
     if not self.warmed then
         self.warmed = true
         self.logo:warm()
     end
-    if self.phase == "playing" then
-        self.logo:draw(self.clock, 1, 1, 0)
-    elseif self.phase == "leaving" then
-        local u = self.left / self.leaveSeconds
-        if self.skipped then
-            self.logo:draw(self.clock, 1 - ease(u, 0, 1), 1, 0)
-        else
-            self.logo:draw(self.clock, 1, 1 - ease(u, 0, MARK_GONE), ease(u, 0, 1))
-        end
+    if self.phase == "waiting" then return end
+    local seconds = self.since
+    if self.phase == "leaving" then
+        local u = self.since / Config.render.intro.leave
+        self.logo:draw(self.clock, self.shownFrom + (1 - self.shownFrom) * u, 1 - ease(u, 0, MARK_GONE),
+            ease(u, 0, 1))
+        seconds = self.promptAt + self.since
+    else
+        self.logo:draw(self.clock, self:shown(), 1, 0)
     end
+    local x, y = self.logo:promptAt(self.letterbox)
+    self.prompt:draw(x, y, Window:height(), seconds - Config.render.intro.prompt.after, self:promptShown())
 end
 
 ---Ends the intro where it is, for its scene to go: everything as it is without it.
@@ -214,7 +310,7 @@ function IntroSequence:finish()
     if self.phase == "off" then return end
     local hadCamera = self:hasCamera()
     self.phase = "off"
-    self.ship:destroy()
+    self:dropShip()
     self.film:reset()
     MenuStyle.entrance.sidebar, MenuStyle.entrance.logo = 1, true
     if hadCamera then
@@ -223,7 +319,7 @@ function IntroSequence:finish()
         local fx = RenderCoreSystem:getPhotoFx()
         fx.exposure, fx.letterbox = 1, 0
     end
-    self.camera, self.ship, self.menuView = nil, nil, nil
+    self.camera, self.menuView, self.music = nil, nil, nil
 end
 
 return IntroSequence()

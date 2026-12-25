@@ -155,6 +155,20 @@ function MusicPlayer:startTrack(query, fadeInMS)
     end
 end
 
+---Plays a track from a point in it, in place of what plays and is queued.
+---@param query string|MusicObject
+---@param seconds number where in the track it starts
+---@param fadeInMS integer|nil
+---@return MusicObject|nil track
+function MusicPlayer:playFrom(query, seconds, fadeInMS)
+    local track = self:queueTrack(query, true)
+    if not track then return nil end
+    track:play(self:getEffectiveVolume(), fadeInMS)
+    track:seek(seconds)
+    self.currentlyPlaying, self.currentTrackNum = track, 1
+    return track
+end
+
 function MusicPlayer:stopTrack(query)
     local track = self:findTrack(query)
     if track and self.currentlyPlaying == track then

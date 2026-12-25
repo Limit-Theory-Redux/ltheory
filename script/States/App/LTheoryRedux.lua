@@ -305,26 +305,29 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).
-        self:createMenuBackground(isAppInit and self:wantsIntro())
+        self:createMenuBackground(self:introPart(isAppInit))
         if IntroSequence:isActive() then UIPageMainMenu:setView("Intro") end
         UIRouter:setCurrentPage("Main_Menu")
     end
 end
 
---- Whether the intro plays before the menu: in the game itself (not a test app or a run nobody watches)
---- while its setting is on. A test state sets `introForced` to have it.
----@return boolean
-function LimitTheoryRedux:wantsIntro()
-    if self.introForced then return true end
-    return __app__ == "LTheoryRedux" and GameState.ui.intro and not self.testRun
-        and Config.render.cinematic.attractMode and not os.getenv("LTHEORY_CAPTURE")
+--- What of the intro plays before the menu (`UI/Intro/IntroSequence`): at the start all of it, or only its
+--- splash while its setting is off; nothing once the splash has been passed. Only in the game itself, not in
+--- a test app or a run nobody watches; a test state sets `introForced` to have it.
+---@param isAppInit boolean the game starts
+---@return "intro"|"splash"|nil
+function LimitTheoryRedux:introPart(isAppInit)
+    if self.introForced then return "intro" end
+    if __app__ ~= "LTheoryRedux" or self.testRun or not Config.render.cinematic.attractMode
+        or os.getenv("LTHEORY_CAPTURE") or require("UI.HmGui.Views.MainMenu.Title"):isPassed() then return nil end
+    return isAppInit and GameState.ui.intro and "intro" or "splash"
 end
 
 --- Spawn the menu background star system through the modern scene pipeline
 --- (UniverseManager + Rulesets + SolarSystemVisualizer) with its own camera,
 --- mirroring the camera pattern of the working testbed states.
----@param withIntro boolean|nil the intro plays in it first
-function LimitTheoryRedux:createMenuBackground(withIntro)
+---@param introPart "intro"|"splash"|nil what of the intro plays in it first
+function LimitTheoryRedux:createMenuBackground(introPart)
     if self.menuWorld then return end
 
     self.world = Physics.Create()
@@ -336,7 +339,9 @@ function LimitTheoryRedux:createMenuBackground(withIntro)
     self.menuSeed = self.fixedMenuSeed or os.getenv('LTHEORY_CAPTURE') and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
         or rng:get64()
     self.seed = self.menuSeed
-    self:generateUniverse(Scenarios.default.ruleset)
+    -- (a capture's scene is the plain one, for its pictures to compare)
+    self:generateUniverse(os.getenv('LTHEORY_CAPTURE') and Scenarios.default.ruleset
+        or require("Config.Gen.Rulesets").MenuSystem)
     self:createSkybox()
 
     -- Orbit camera around the first planet (same registration pattern as
@@ -363,8 +368,8 @@ function LimitTheoryRedux:createMenuBackground(withIntro)
     self:updateMenuCamera(0)
 
     -- The intro films it first, and hands over to the cinematic camera.
-    if withIntro and IntroSequence:start({ world = self.world, star = self.starEntity, seed = self.menuSeed },
-        function() UIPageMainMenu:setView("Main") end) then return end
+    if introPart and IntroSequence:start({ world = self.world, star = self.starEntity, seed = self.menuSeed },
+        function() UIPageMainMenu:setView("Main") end, introPart == "splash") then return end
 
     -- Attract mode: the cinematic camera films the menu's star system. Render
     -- validation captures keep the fixed orbit: they must not depend on time.

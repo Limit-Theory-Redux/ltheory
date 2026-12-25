@@ -1,25 +1,31 @@
 -- Intro testbed: plays the intro (doc/script/intro.md) in the game's own main menu, always in the same star
 -- system, and saves a picture at fixed moments of it. It checks that the star and the planet stand where
--- the logo's mark needs them, that the menu's camera goes on from the intro's without a jump, that the menu
--- is as it should be afterwards, and that a click and a key skip it at several moments without reaching the
--- menu. It then looks at further star systems and window shapes at a few moments each. Logs each failed
--- check and the frame times, and ends with a failure exit code.
+-- the logo's mark needs them, that the splash waits for a press, that the menu's camera goes on from there
+-- without a jump, that the menu is as it should be afterwards, and that a click and a key skip to the splash
+-- at several moments without reaching the menu. It then looks at the splash alone, and at further star
+-- systems and window shapes at a few moments each. Logs each failed check and the frame times, and ends with
+-- a failure exit code.
 --
---   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/Intro
+--   ./target/release/ltr Testbeds/Intro
+--
+-- It is heard as well: it checks that the menu's music plays from the first picture and that the picture
+-- stays with it, also in a run that is otherwise mute (LTHEORY_MUTE, LTHEORY_BACKGROUND).
 --
 -- Environment (all optional):
 --   LTHEORY_INTRO_SHOTS  the folder for the pictures (default: the working folder)
 --   LTHEORY_INTRO_SEED   the star system's seed (default 3)
---   LTHEORY_INTRO_SEEDS  the further systems, "4,5,6" ("" for none)
+--   LTHEORY_INTRO_SEEDS  the further systems, "4,5,6,7,8" ("" for none)
 --   LTHEORY_INTRO_SIZES  the further window sizes, "1280x800,1720x720" ("" for none)
 --   LTHEORY_INTRO_FILM   a folder: only plays the intro and saves every frame there, 30 a second of film
---                        however long each takes
+--                        however long each takes (without sound)
 
 local Game              = require('States.App.LTheoryRedux')
 local CameraManager     = require('Modules.Cameras.Managers.CameraManager')
+local CameraEntity      = require('Modules.Cameras.Entities').Camera
 local CinematicDirector = require('Modules.Cameras.Systems.CinematicDirector')
 local RenderCoreSystem  = require('Modules.Rendering.Systems.RenderCoreSystem')
 local IntroSequence     = require('UI.Intro.IntroSequence')
+local MusicPlayer       = require('Shared.Audio.MusicPlayer')
 local MenuStyle         = require('UI.HmGui.Styles.MenuStyle')
 local UIPageMainMenu    = require('UI.HmGui.Pages.MainMenu')
 
@@ -29,14 +35,17 @@ local IntroTest = Subclass("IntroTestbed", Game)
 local SHOTS = os.getenv('LTHEORY_INTRO_SHOTS') or '.'
 local FILM = os.getenv('LTHEORY_INTRO_FILM')
 local FILM_STEP = 1 / 30
--- Seconds of the menu's camera the film shows after the intro.
+-- Seconds the film shows of the splash before its press, and of the menu's camera after it.
+local FILM_SPLASH = 4
 local FILM_AFTER = 8
 local MOMENTS = { 0.9, 3.5, 6.2, 7.4, 8.6, 10.6, 11.0, 11.8, 12.3, 12.5, 12.7, 13.2, 13.8, 14.45, 15.1, 15.8, 16.6,
-    18.5, 19.4, 20.0 }
+    17.4 }
 -- The moments of the further systems and window shapes.
-local LOOKS = { 0.9, 6.2, 8.0, 10.3, 14.0, 18.0 }
+local LOOKS = { 0.9, 6.7, 8.0, 10.3, 14.0, 17.5 }
 -- Frames a look is held before its picture (the textures and the effects settle).
 local SETTLE = 12
+-- How long the first look waits for the ship's hull, seconds.
+local SHIP_WAIT = 30
 -- How far off its place on the screen the star or the planet may be, pixels.
 local OFF = 4
 
@@ -54,6 +63,13 @@ end })
 function FakeInput:getValue(button) return tapped[button] and 1 or 0 end
 function FakeInput:isDown(button) return tapped[button] == true end
 function FakeInput:isPressed(button) return tapped[button] == true end
+
+-- The sound as the player has it, before a mute run turns it off; a film's frames are too slow for it.
+local loadMusic = MusicPlayer.loadMusic
+function MusicPlayer:loadMusic()
+    if not FILM then GameState.audio.soundEnabled, GameState.audio.masterVolume = true, 1 end
+    loadMusic(self)
+end
 
 ---@param data EventData
 function IntroTest:onInput(data)
@@ -138,11 +154,12 @@ function IntroTest:checkMenu(what)
     self:check(not CameraManager:hasCamera("IntroCamera"), "%s: the intro's camera is gone", what)
 end
 
----Plays the intro again in the scene as it is.
-function IntroTest:replay()
+---Plays the intro, or its splash alone, again in the scene as it is.
+---@param splashOnly boolean|nil
+function IntroTest:replay(splashOnly)
     CinematicDirector:stop()
     local started = IntroSequence:start({ world = self.world, star = self.starEntity, seed = self.menuSeed },
-        function() UIPageMainMenu:setView("Main") end)
+        function() UIPageMainMenu:setView("Main") end, splashOnly)
     self:check(started, "the intro plays in system %s", tostring(self.menuSeed))
     if started then UIPageMainMenu:setView("Intro") end
     return started
@@ -152,25 +169,25 @@ end
 function IntroTest:play(frame)
     while IntroSequence.phase == "waiting" do frame() end
     local next, times, last = 1, {}, Engine:getTime()
-    local before, moved, builtAt
-    while IntroSequence:isActive() do
-        local clock = IntroSequence.phase == "leaving" and Config.render.intro.at.menu + IntroSequence.left
-            or IntroSequence.clock
+    local musicAt, apart, atEnd, builtAt = nil, 0, nil, nil
+    while IntroSequence.phase == "playing" do
+        local clock = IntroSequence.clock
         local now = Engine:getTime()
         times[#times + 1], last = { ms = (now - last) * 1000, at = clock }, now
-        if IntroSequence.ship and IntroSequence.ship.handle then builtAt = builtAt or clock end
-        -- How far the planet's picture moves from the intro's last frame to the menu's first.
-        local planet = IntroSequence.camera and IntroSequence.camera.planet or self.lastPlanet
-        self.lastPlanet = planet
-        local x, y = onScreen(planet)
-        if IntroSequence.phase == "leaving" and before then
-            moved, before = math.sqrt((x - before.x) ^ 2 + (y - before.y) ^ 2), nil
-        elseif IntroSequence.phase == "playing" then
-            before = { x = x, y = y }
+        local music = IntroSequence.music
+        if music then
+            local heard = music:getPlayPos()
+            if heard then
+                musicAt = musicAt or clock
+                -- (its place in the track is known some frames after it starts there)
+                if clock > 1 then apart = math.max(apart, math.abs(heard - IntroSequence.musicFrom - clock)) end
+                atEnd = math.abs(heard - IntroSequence.musicFrom - clock)
+            end
         end
+        if IntroSequence.ship and IntroSequence.ship.handle then builtAt = builtAt or clock end
         if MOMENTS[next] and clock >= MOMENTS[next] then
             self:shot(string.format("play-%05.2f", MOMENTS[next]))
-            if clock >= Config.render.intro.at.rest and IntroSequence.phase == "playing" then
+            if clock >= Config.render.intro.at.rest then
                 self:checkPlaces(string.format("%.2f s", clock))
             end
             while MOMENTS[next] and clock >= MOMENTS[next] do next = next + 1 end
@@ -185,8 +202,13 @@ function IntroTest:play(frame)
     for i = n, math.max(1, n - 11), -1 do Log.Info("Intro: a frame of %.1f ms at %.2f s", times[i].ms, times[i].at) end
     self:check(builtAt ~= nil and builtAt < Config.render.intro.at.ship, "the ship was ready in time (%s s)",
         builtAt and string.format("%.1f", builtAt) or "never")
-    self:check(moved ~= nil and moved < OFF, "the menu's camera goes on without a jump (%.1f px)", moved or -1)
-    self:checkMenu("at the end")
+    self:check(musicAt ~= nil and musicAt < 0.5, "the music plays from the start (%s s)",
+        musicAt and string.format("%.2f", musicAt) or "never")
+    self:check(musicAt ~= nil and atEnd < 0.1, "the picture is with the music (%.2f s apart at most, %.2f at the end)",
+        apart, atEnd or -1)
+    self:check(MusicPlayer.currentlyPlaying ~= nil and MusicPlayer.currentlyPlaying:IsPlaying() == true,
+        "the music goes on in the menu")
+    self:splash(frame, "the splash", "splash")
     for _, after in ipairs({ 1, 4, 9 }) do
         local from = Engine:getTime()
         while Engine:getTime() - from < after - (self.after or 0) do frame() end
@@ -194,6 +216,46 @@ function IntroTest:play(frame)
         self:shot(string.format("play-after-%d", after))
     end
     self:check(RenderCoreSystem.spaceHazeOverride == nil, "the haze is the player's own again")
+end
+
+---Waits `seconds`.
+local function wait(frame, seconds)
+    local from = Engine:getTime()
+    while Engine:getTime() - from < seconds do frame() end
+end
+
+---The splash: it waits, and a press goes on to the menu.
+---@param button Button|nil Space by default
+function IntroTest:splash(frame, what, name, button)
+    self:check(IntroSequence.phase == "splash", "%s: it is there (%s)", what, IntroSequence.phase)
+    wait(frame, 2.5)
+    self:check(IntroSequence.phase == "splash" and viewName() == "Intro", "%s: it waits for a press (%s, %s)", what,
+        IntroSequence.phase, tostring(viewName()))
+    if IntroSequence.phase ~= "splash" then return end
+    self:shot(name)
+    self:checkPlaces(what)
+    -- How far the planet's picture moves from the splash's last frame to the menu's first.
+    local planet = IntroSequence.camera.planet
+    local x0, y0 = onScreen(planet)
+    tapped[button or Button.KeyboardSpace] = true
+    local frames = 0
+    while IntroSequence.phase == "splash" and frames < 10 do
+        frame()
+        frames = frames + 1
+    end
+    local x, y = onScreen(planet)
+    local moved = math.sqrt((x - x0) ^ 2 + (y - y0) ^ 2)
+    self:check(IntroSequence.phase == "leaving" and viewName() == "Main", "%s: a press goes on to the menu (%s, %s)",
+        what, IntroSequence.phase, tostring(viewName()))
+    self:check(moved < OFF, "%s: the menu's camera goes on without a jump (%.1f px)", what, moved)
+    for _, share in ipairs({ 0.35, 0.7 }) do
+        local seconds = share * Config.render.intro.leave
+        while IntroSequence.phase == "leaving" and IntroSequence.since < seconds do frame() end
+        self:shot(string.format("%s-out-%d", name, share * 100))
+    end
+    local from = Engine:getTime()
+    while IntroSequence:isActive() and Engine:getTime() - from < 5 do frame() end
+    self:checkMenu(what)
 end
 
 ---Skips it at a moment, by a button.
@@ -205,17 +267,21 @@ function IntroTest:skipAt(frame, at, button, name)
     tapped[button] = true
     for _ = 1, 3 do frame() end
     local what = string.format("skipped at %.1f s by %s", at, name)
-    self:check(IntroSequence.phase ~= "playing", "%s: it stops at once", what)
-    self:check(viewName() == "Main", "%s: the main screen shows (%s)", what, tostring(viewName()))
-    self:shot(string.format("skip-%04.1f", at))
-    local from = Engine:getTime()
-    while Engine:getTime() - from < 1 do frame() end
-    self:checkMenu(what)
+    self:check(IntroSequence.phase == "cutting" or IntroSequence.phase == "splash", "%s: it stops at once (%s)", what,
+        IntroSequence.phase)
+    self:check(viewName() == "Intro", "%s: the press opens nothing (%s)", what, tostring(viewName()))
+    wait(frame, 0.5)
+    self:splash(frame, what, string.format("skip-%04.1f", at), button)
 end
 
 ---Pictures of the intro held at a few moments.
 function IntroTest:looks(frame, name)
     while IntroSequence.phase == "waiting" do frame() end
+    self.holdAt = LOOKS[1]
+    local from = Engine:getTime()
+    while IntroSequence.ship.stage == "making" and Engine:getTime() - from < SHIP_WAIT do frame() end
+    self:check(IntroSequence.ship.handle ~= nil, "%s: its ship is a %s, ready after %.1f s", name,
+        IntroSequence.ship.name, Engine:getTime() - from)
     for _, at in ipairs(LOOKS) do
         self.holdAt = at
         for _ = 1, SETTLE do frame() end
@@ -235,7 +301,10 @@ function IntroTest:run(frame)
     self:skipAt(frame, 2, Button.KeyboardEscape, "Escape")
     self:skipAt(frame, 11.8, Button.MouseLeft, "a click")
     self:skipAt(frame, 14, Button.MouseRight, "a right click")
-    self:skipAt(frame, 17.5, Button.KeyboardSpace, "a key")
+    if self:replay(true) then
+        while IntroSequence.phase == "waiting" do frame() end
+        self:splash(frame, "the splash alone", "splash-alone")
+    end
 
     local w, h = Window:width(), Window:height()
     for size in (os.getenv('LTHEORY_INTRO_SIZES') or "1280x800,1720x720"):gmatch("[^,]+") do
@@ -246,13 +315,17 @@ function IntroTest:run(frame)
     end
     Window:setSize(w, h)
     for _ = 1, 20 do frame() end
-    for seed in (os.getenv('LTHEORY_INTRO_SEEDS') or "4,5,6"):gmatch("[^,]+") do
+    for seed in (os.getenv('LTHEORY_INTRO_SEEDS') or "4,5,6,7,8"):gmatch("[^,]+") do
         self:cleanupMenuBackground()
         GameState:HoldScene("intro test")
+        -- (something looks where the camera is meanwhile)
+        CameraManager:registerCamera("IntroTestCamera", CameraEntity())
+        CameraManager:setActiveCamera("IntroTestCamera")
         for _ = 1, 5 do frame() end -- (the renderer lets go of the old scene)
         GameState:ReleaseScene("intro test")
         self.fixedMenuSeed = tonumber(seed)
-        self:createMenuBackground(true)
+        self:createMenuBackground("intro")
+        CameraManager:destroyCamera("IntroTestCamera")
         self:check(IntroSequence:isActive(), "the intro plays in system %s", seed)
         if IntroSequence:isActive() then
             UIPageMainMenu:setView("Intro")
@@ -267,6 +340,9 @@ function IntroTest:film(frame)
     local n, after = 0, 0
     while IntroSequence:isActive() or after < FILM_AFTER do
         n = n + 1
+        if IntroSequence.phase == "splash" and IntroSequence.since > FILM_SPLASH then
+            tapped[Button.KeyboardSpace] = true
+        end
         if not IntroSequence:isActive() then after = after + FILM_STEP end
         self:captureSave(string.format("%s/%05d.png", FILM, n))
         frame()

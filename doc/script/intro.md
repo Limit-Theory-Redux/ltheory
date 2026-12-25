@@ -1,19 +1,34 @@
 # The intro
 
-When the game starts, one shot of about twenty seconds plays in the main menu's own star system before the menu comes in (`script/UI/Intro`). The system is another one on each start, so the planet, its light and the ship are too.
+When the game starts, one shot of about twenty seconds plays in the main menu's own star system (`script/UI/Intro`). It ends on the splash, which waits for a press, and the menu comes in from there. Every start has another system and another ship.
 
 1. The night side of a planet, out of the black. The camera rises until the star clears the edge.
 2. It draws back. The planet swings round the star on the screen and gets small, and the camera comes to rest.
 3. A ship flies past the camera. Its travel drive spools up and it jumps to the planet.
 4. Where it arrives, the logo's large body lights up. The orbit is drawn from there, the small body lights up as the line reaches it, and the four arcs close in. The star shines in the middle of the mark.
 5. The mark moves up, with the view opening at the same rate, and the name comes in under it.
-6. The name goes to its place in the menu's sidebar, the sidebar slides in, and the menu's camera goes on from where the intro's was. There is no cut from the first picture to the menu.
+6. This is the splash: the whole logo over the scene, and "press any key to continue" under it. It waits.
+7. On a press the name goes to its place in the menu's sidebar, the sidebar slides in, and the menu's camera goes on from where the intro's was. There is no cut from the first picture to the menu.
 
-Any key or button skips it: the menu is there on the next frame, and the picture eases over. That frame between the press and the menu keeps the press from also clicking something there. **Settings > Interface > Intro** (`GameState.ui.intro`) turns it off; the title screen shows then, as after a game.
+Any key or button skips the intro: the picture goes through a short black to the splash. There a press goes on to the menu, on the next frame, so that it doesn't also click something in it. **Settings > Interface > Intro** (`GameState.ui.intro`) turns the intro off; the game then opens on the splash.
 
-It only plays in the game itself: not in test apps, scripted starts, captures or runs with `LTHEORY_MUTE` or `LTHEORY_BACKGROUND` (`LimitTheoryRedux:wantsIntro`). It adds nothing to the start: what the menu needs is made before it either way, and the game's other loading goes on behind it. The clock starts when the window shows. A long frame holds the intro up and doesn't skip any of it.
+It only plays in the game itself: not in test apps, scripted starts, captures or runs with `LTHEORY_MUTE` or `LTHEORY_BACKGROUND` (`LimitTheoryRedux:introPart`); these have the plain title screen (`Views/MainMenu/Title`). It adds nothing to the start: what the menu needs is made before it either way, and the game's other loading goes on behind it. The clock starts when the window shows. A long frame holds the intro up and doesn't skip any of it.
 
 The space haze is thin while it plays (`Config.render.intro.haze`): in a thick one the planet sinks into the star's glow. It eases back to the player's setting as the menu's camera takes over.
+
+## What changes
+
+| | Picked by the system's seed |
+|---|---|
+| The system | `Rulesets.MenuSystem`: a star from orange to blue-white, a planet of a type its light allows, sometimes with a ring, one or two moons |
+| The ship | its kind, from a fighter to a container ship, its faction style and its hull (`IntroConfig.ship.kinds`, `styles`) |
+| Its way | one of the passes past the camera (`IntroConfig.ship.passes`) |
+
+The passes are measured in the ship's own radii, so a ship of any size fills the picture alike.
+
+## The music
+
+The moments fall on the menu's theme. Its first twenty seconds are nearly silent, so the intro starts it further in (`IntroConfig.music`), where the sunrise, the ship and the arrival meet its rises. The clock follows the track and runs up to a quarter faster or slower to stay with it, which makes up for long frames. Another theme picked by the player starts at its beginning.
 
 ## Parts
 
@@ -24,8 +39,10 @@ The space haze is thin while it plays (`Config.render.intro.haze`): in a thick o
 | `UI/Intro/IntroCamera.lua` | picks the planet, and gives the camera's pose for any moment |
 | `UI/Intro/IntroShip.lua` | the ship: made over frames, moved by hand, its drive's effects through `JumpEvents` |
 | `UI/Intro/IntroLogo.lua` | when and where each piece of the logo shows |
+| `UI/Intro/IntroPrompt.lua` | the splash's line |
+| `Config/Gen/Rulesets/MenuSystem.lua` | the menu's star system |
 | `UI/VectorLogo.lua` | draws the logo from its SVG files |
-| `UI/HmGui/Views/MainMenu/Intro.lua` | the menu page's view meanwhile: empty, with the menu's music |
+| `UI/HmGui/Views/MainMenu/Intro.lua` | the menu page's view meanwhile: empty |
 
 ## The camera
 
@@ -43,8 +60,8 @@ At the end the drawing lies on the sidebar's picture of the name (`MenuStyle.SID
 
 ## The ship
 
-Its hull is made as a `FrameScheduler` task while the first part plays, in a style picked by the system's seed. If it isn't ready when its moment comes, the intro goes on without it. No simulation runs in the menu, so the intro sets the ship's place each frame, relative to the camera.
+Its hull is made as a `FrameScheduler` task while the first part plays. If it isn't ready when its moment comes, the intro goes on without it. No simulation runs in the menu, so the intro sets the ship's place each frame, relative to the camera.
 
 ## Testing
 
-`Testbeds/Intro` plays it in a fixed system, saves a picture at each moment, checks where the star and the planet stand against the mark, that the menu's camera takes over without a jump, and what a skip leaves behind, and then looks at other systems and window shapes. `LTHEORY_INTRO_FILM=<folder>` saves every frame of it as a film at 30 frames a second. The app's header lists its options.
+`Testbeds/Intro` plays it in a fixed system, saves a picture at each moment, checks where the star and the planet stand against the mark, that the splash waits, that the menu's camera takes over without a jump, and what a skip leaves behind, and then looks at other systems and window shapes. `LTHEORY_INTRO_FILM=<folder>` saves every frame of it as a film at 30 frames a second. The app's header lists its options.
