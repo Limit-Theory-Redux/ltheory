@@ -7,6 +7,7 @@ local CelestialComponents  = require("Modules.CelestialObjects.Components")
 local AsteroidFieldSystem  = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local ConstructComponents  = require("Modules.Constructs.Components")
 local DockingComponents    = require("Modules.Docking.Components")
+local NavComponents        = require("Modules.Navigation.Components")
 local PhysicsComponents    = require("Modules.Physics.Components")
 local RenderComponents     = require("Modules.Rendering.Components")
 local CameraActions        = require("Input.ActionBindings.CameraActions")
@@ -33,6 +34,10 @@ local SWING_FROM = 1.5
 -- Before that it goes round the station until the ship is within this of the way to it, degrees, where the
 -- straight way there is clear of the station.
 local SAME_SIDE = 50
+-- Where a hull stands in its way it swings out by one of these, station radii, the first that is clear
+-- with this much room, looked at this many points along this much of it: by the rest the ship, still in
+-- its port as the glide starts, is out from the hull.
+local SWELLS, SWELL_ROOM, SWELL_POINTS, SWELL_UNTIL = { 0, 0.06, 0.12, 0.2, 0.3, 0.45, 0.6 }, 0.01, 32, 0.65
 -- The most it turns, degrees a second, where the ship passes close by the camera.
 local MOST_TURN = 110
 -- The rocks and the reach (station radii) looked at round the station, and the room kept to each body.
@@ -73,6 +78,8 @@ function StationViewSystem:clear()
     self.swing = nil
     -- How much of the way round the station to the ship's side it goes (0..1).
     self.aside = nil
+    -- How far the glide back swings out over the station, its radii (`SWELLS`).
+    self.swell = nil
     -- Which way the glide back looked last.
     self.looked = nil
     self.turns = {}
@@ -398,16 +405,15 @@ function StationViewSystem:between(from, azimuth, height, distance, away, round,
     return V.scale(direction(self:turn(key, a, azimuth, round), h + (height - h) * round), r + (distance - r) * away)
 end
 
---- The view on its way back to the flight's camera, `self.back` of the way: in to the ship, looking at it,
---- and round it to behind it, from where the flight looks ahead.
+--- The camera on its way back to the flight's, `p` of the way: in to the ship and round it to behind it.
 ---@private
+---@param p number
 ---@param from table
 ---@param to table
 ---@param ship RigidBody
----@param dt number
----@return table pose
-function StationViewSystem:backPose(from, to, ship, dt)
-    local p, r = self.back, ship:getBoundingRadius()
+---@return table eye, table middle the ship's, fun(forward: number, above: number): table off, number last
+function StationViewSystem:backEye(p, from, to, ship)
+    local r = ship:getBoundingRadius()
     local rot, at, c = ship:getRot(), ship:getPos(), self.centre
     local ahead, up = rot:getForward(), rot:getUp()
     local middle = { x = at.x - c.x, y = at.y - c.y, z = at.z - c.z }
@@ -440,12 +446,61 @@ function StationViewSystem:backPose(from, to, ship, dt)
     local last = ease((p - 0.7) / 0.3)
     local eye = V.add(middle, V.scale(dir, distance))
     eye = V.add(eye, V.scale(V.sub(to.eye, eye), last))
+    local straight = V.add(from.eye, V.scale(V.sub(to.eye, from.eye), ease(p)))
+    eye = V.add(straight, V.scale(V.sub(eye, straight), self.swing))
+    -- Out over what stands in the way (`swellFor`), most of it halfway, and back well before the end: the
+    -- ship is close then, and the turn to it quick.
+    local out = (self.swell or 0) * self.radius * ease(p / 0.45) * (1 - ease((p - 0.45) / 0.35))
+    return V.add(eye, V.scale(V.norm(eye), out)), middle, off, last
+end
+
+--- How far the glide back swings out, so that it goes through no hull: the least that does, with the ship
+--- where it is as the glide starts.
+---@private
+---@param from table
+---@param to table
+---@param ship RigidBody
+---@return number swell
+---@return integer hits how many stretches of the way still go through a hull
+function StationViewSystem:swellFor(from, to, ship)
+    local physics
+    for _, navWorld in Registry:view(NavComponents.NavWorld) do physics = navWorld:getPhysics() end
+    if not physics then return 0, 0 end
+    local c, turns = self.centre, self.turns
+    local best, least = 0, math.huge
+    for _, swell in ipairs(SWELLS) do
+        self.swell, self.turns = swell, {}
+        local hits, last = 0, nil
+        for i = 0, SWELL_POINTS do
+            local eye = self:backEye(SWELL_UNTIL * i / SWELL_POINTS, from, to, ship)
+            local at = Position(c.x + eye.x, c.y + eye.y, c.z + eye.z)
+            if last and physics:sphereSweep(last, at, SWELL_ROOM * self.radius, ship).body ~= nil then hits = hits + 1 end
+            last = at
+        end
+        if hits < least then best, least = swell, hits end
+        if hits == 0 then break end
+    end
+    self.turns = turns
+    return best, least
+end
+
+--- The view on its way back to the flight's camera, `self.back` of the way (`backEye`): it looks at the
+--- ship, and from behind it where the flight looks, ahead.
+---@private
+---@param from table
+---@param to table
+---@param ship RigidBody
+---@param dt number
+---@return table pose
+function StationViewSystem:backPose(from, to, ship, dt)
+    -- (Out of a cave there is one way.)
+    if not self.swell then self.swell = self.cave and 0 or (self:swellFor(from, to, ship)) end
+    local p, r = self.back, ship:getBoundingRadius()
+    local eye, middle, off, last = self:backEye(p, from, to, ship)
     -- It looks at the ship, then past it.
     local shipYaw, shipPitch = anglesOf(V.norm(V.sub(V.add(middle, off(6 * r * last, 0)), eye), off(1, 0)),
         { x = 0, y = 1, z = 0 })
 
-    local straight = V.add(from.eye, V.scale(V.sub(to.eye, from.eye), ease(p)))
-    eye = V.add(straight, V.scale(V.sub(eye, straight), self.swing))
     local seek, look = ease(p / 0.4) * self.swing, ease(p) * (1 - self.swing) + last * self.swing
     local yaw = self:turn("backSeek", from.yaw, shipYaw, seek)
     local pitch = from.pitch + (shipPitch - from.pitch) * seek

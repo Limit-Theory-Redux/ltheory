@@ -7,8 +7,8 @@
 --      and out; the screens open from it and close back to it; the ships in the station's ports are
 --      listed, the player's first, as they come and go, and what is told of the station is there in its
 --      data; with the setting off the screens show at once and the camera is the flight's; ships move
---      meanwhile; undocking brings the camera back behind the ship with no jump, and the ship is the
---      player's again;
+--      meanwhile; from all round the station the way back to the ship goes through no hull; undocking
+--      brings the camera back behind the ship with no jump, and the ship is the player's again;
 --   2. at the smallest station, in first person: the ship is drawn in the view and hidden again after; the
 --      game is saved and loaded while docked: the ship is loaded in flight, with the flight's camera;
 --   3. at an asteroid base built for it: the camera comes out of the cave the way the ship went in, and
@@ -298,6 +298,28 @@ function StationViewTest:checkOrbit()
     self:check(self.playerShip:get(Rendering.Render):isVisible(), "the ship is drawn")
 end
 
+---The way back to the ship, from places all round the station: through no hull from any of them.
+function StationViewTest:checkWaysBack()
+    local view, ship = StationViewSystem, bodyOf(self.playerShip)
+    if view.cave then return end
+    local to = view:flightPose(self.player, 0)
+    local distance = V.len(view:stationPose(CameraManager.aspect).eye)
+    local places, blocked, out, most = 0, {}, 0, 0
+    for _, height in ipairs({ -0.3, 0.1, 0.5 }) do
+        for i = 0, 11 do
+            local from = { eye = V.scale(StationOrbit.direction(i * math.pi / 6, height), distance) }
+            view.swing, view.aside = nil, nil
+            local swell, hits = view:swellFor(from, to, ship)
+            places = places + 1
+            if hits > 0 then blocked[#blocked + 1] = string.format("%d at %d/%.1f", hits, i * 30, height) end
+            if swell > 0 then out, most = out + 1, math.max(most, swell) end
+        end
+    end
+    view.swing, view.aside, view.swell = nil, nil, nil
+    self:check(#blocked == 0, "from %d places round it the way back goes through no hull (from %d it swings out, "
+        .. "%.2f radii at most%s)", places, out, most, #blocked > 0 and "; hits: " .. table.concat(blocked, ", ") or "")
+end
+
 ---The menu's titles, and the entry of one.
 local function menu(title)
     local titles, found = {}, nil
@@ -482,6 +504,7 @@ parts["1"] = function(self)
         self:check(docked == #self.sent, "the ships sent docked (%d)", docked)
         self:shoot("shipyard-3-orbit")
         self:checkOrbit()
+        self:checkWaysBack()
         self:checkInfo()
         local titles, yard = menu("Shipyard")
         self:check(titles[1] == "Open station" and titles[#titles] == "Undock",
@@ -575,6 +598,7 @@ parts["2"] = function(self)
         self:go("save")
     elseif self.step == "settled" then
         self:checkOrbit()
+        self:checkWaysBack()
         self:tellFacts()
         local _, yard = menu("Shipyard")
         self:check(yard == nil, "a station that sells no ships doesn't offer them")
@@ -600,6 +624,7 @@ parts["3"] = function(self)
     if not self:settles("base") then return end
     if self.step == "settled" then
         self:checkOrbit()
+        self:checkWaysBack()
         self:tellFacts()
         self:watch()
         self:check(PlayerDockingSystem:undock(), "the ship undocks")
