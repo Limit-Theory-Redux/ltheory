@@ -5,7 +5,9 @@
 -- sighting, and so is its battle with the faction's ships. Docked at the faction's station, the broker
 -- decrypts the box for its fee and buys it: the price leaves the station's account for the player's, once.
 -- The fleet's sighting loses half its price in its half-life. The hauler's piece is kept and its lead
--- followed; the pieces are the same through a save; sold in the end, it takes the lead along.
+-- followed; the pieces are the same through a save; sold in the end, it takes the lead along. No sale or fee
+-- makes or loses credits: all accounts together hold as much as before. What was sold does not come back
+-- by reaching its wreck again, nor an entry of the history's in another wreck that tells the same one.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_INTEL_SHOTS   a folder: saves the broker's screen there, before and after the sale
@@ -15,9 +17,12 @@ local Game                = require('States.App.LTheoryRedux')
 local ScaleConfig         = require('Config.Gen.UniverseScaleConfig')
 local SaveGame            = require('Core.Save.SaveGame')
 local SaveContext         = require('Core.Save.SaveContext')
+local Registry            = require('Core.ECS.Registry')
 local Query               = require('Shared.Query.Query')
 local QueryKinds          = require('Shared.Query.QueryKinds')
 local IntelDefs           = require('Shared.Definitions.IntelDefs')
+local WorldEvents         = require('Shared.Helpers.WorldEvents')
+local Economy             = require('Modules.Economy.Components')
 local Factions            = require('Modules.Factions.Components')
 local FactionManager      = require('Modules.Factions.Managers.FactionManager')
 local Reputation          = require('Modules.Factions.Managers.Reputation')
@@ -123,6 +128,13 @@ local function cargoItem()
             { "hostileToPlayer", is = false } } }, ctx)[1] then return field.item end
     end
     return nil
+end
+
+---The credits in every account of the game.
+local function allCredits()
+    local total = 0
+    for _, account in Registry:view(Economy.PlayerBankAccount) do total = total + account:getAccountBalance() end
+    return total
 end
 
 local function piecesOf(what)
@@ -296,6 +308,7 @@ function IntelTradeTest:on_offers()
         Log.Info("IntelTradeTest: %s | %s | %d cr, %s, fee %d", Intel.Text.title(piece), Intel.Text.detail(piece),
             offer.price, offer.why, piece.fee)
     end
+    local total = allCredits()
     local credits, till = PlayerManager:credits(), AccountManager:balanceOf(station)
     self:check(Broker.decrypt(self.box, station) and not self.box.locked, "the broker decrypts the box")
     self:check(PlayerManager:credits() == credits - self.box.fee
@@ -311,6 +324,13 @@ function IntelTradeTest:on_offers()
         "the station pays it to the player")
     self:check(Broker.sell(self.box, station) == 0 and AccountManager:balanceOf(station) == till - paid
         and not Broker.canFollow(self.box), "once, and its lead is the buyer's")
+    self:check(math.abs(allCredits() - total) < 0.01, "the game holds the same credits as before (%.2f, %.2f)",
+        allCredits(), total)
+    local held = #Store.pieces
+    WorldEvents:report("Examined", { by = ship(), entity = self.warship })
+    WorldEvents:report("Salvaged", { by = ship(), entity = self.warship, item = self.item, units = 1 })
+    self:check(#Store.pieces == held and Broker.offerFor(self.box, station).price == 0, "found again, it is still sold")
+    self:sellHistory()
 
     local fresh = Broker.offerFor(self.fleet, station).price
     self.fleet.at = self.fleet.at - IntelDefs.HalfLifeS.fleet
@@ -323,6 +343,22 @@ function IntelTradeTest:on_offers()
     self.lead = lead
     self:saveAndLoad()
     self:go("sold")
+end
+
+---Two wrecks that tell the same entry of the history: one piece, sold once.
+function IntelTradeTest:sellHistory()
+    local held = #Store.pieces
+    for i = 1, 2 do
+        local wreck = self:lose("Fighter", "Test Relic " .. i, false, off(self.here, 8e3, 12e3 + 1e3 * i))
+        WreckLogs.of(wreck).history = { legend = 1, key = 41,
+            line = "We hold the gate until the last ship is through." }
+        WorldEvents:report("Examined", { by = ship(), entity = wreck })
+        local piece = Store:find(WreckLogs.keyOf(WreckLogs.of(wreck)))
+        self:check(#Store.pieces == held + 1 and piece ~= nil and piece.story ~= nil and not piece.locked,
+            "wreck %d of an entry of the history: one piece (%d more)", i, #Store.pieces - held)
+        local paid = piece and Broker.sell(piece, self.station) or 0
+        self:check((paid > 0) == (i == 1), "that sells once (wreck %d, %d)", i, paid)
+    end
 end
 
 ---Saves, reads the save back and loads the intel's section from it: the pieces are as they were.

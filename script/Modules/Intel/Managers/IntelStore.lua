@@ -107,13 +107,18 @@ function IntelStore:update()
 end
 
 ---Past the most kept, those sold go first, then those that have lost the most, the oldest of equals first.
+---A sold log of the history's stays: it does not grow old, so found again it would sell again.
 function IntelStore:trim()
     while #self.pieces > IntelDefs.Kept do
         local worst, worstScore
         for _, piece in ipairs(self.pieces) do
-            local score = piece.worth * self:freshness(piece) - (self:isSold(piece) and 1e9 or 0)
-            if not worstScore or score < worstScore then worst, worstScore = piece, score end
+            local sold = self:isSold(piece)
+            local score = piece.worth * self:freshness(piece) - (sold and 1e9 or 0)
+            if not (sold and piece.story) and (not worstScore or score < worstScore) then
+                worst, worstScore = piece, score
+            end
         end
+        if not worst then return end
         self:remove(worst)
     end
 end
