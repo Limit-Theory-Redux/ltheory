@@ -1349,8 +1349,8 @@ end
 ---Moves a faction's defense budget a step toward what its stations' lawlessness calls for now.
 ---@param entry SpawnedFaction
 function SpawnerSystem:weighDefense(entry)
-    local share = self:defenseShareOf(entry.leader)
     local want = Lawlessness.defenseFor(LawlessnessSystem:levelAmong(entry.stations))
+    local share = entry.defenseShare or want
     entry.defenseShare = share + (want - share) * LawlessnessConfig.defenseStep
 end
 
