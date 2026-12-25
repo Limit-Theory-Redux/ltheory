@@ -340,6 +340,15 @@ function PlayerController:forwardThrust(dt, key, boost)
     return self.setSpeed:fly(self.ship, dt, key, boost)
 end
 
+--- Flips the Throttle setting between Hold speed and Hold to thrust. Turned to Hold speed, the ship keeps the
+--- forward speed it has.
+function PlayerController:toggleThrottle()
+    local on = not SetSpeed.isOn()
+    GameState.input.holdSpeed = on
+    self.setSpeed:set(on and SetSpeed.forwardShare(self.ship) or 0)
+    require("UI.HmGui.Views.Gameplay.InGame"):noticef("Throttle: %s", on and "hold speed" or "hold to thrust")
+end
+
 --- A ship nobody is steering from this camera keeps no input but the one that holds its set speed.
 ---@param dt number
 ---@param input ControlInputComponent
@@ -667,6 +676,8 @@ function PlayerController:update(dt)
     if GeneralActions.CycleCamera:isPressed() then
         self:cycleMode()
     end
+
+    if ShipActions.ThrottleMode:isPressed() then self:toggleThrottle() end
 
     -- Manual flight only when piloting AND the player owns the controls (not the autopilot)
     if manual and self:isPiloting() then

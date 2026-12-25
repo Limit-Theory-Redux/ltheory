@@ -67,6 +67,8 @@ A ship gets its profile by passing `flightProfile` in the config of `ShipGenerat
 ## Set speed
 
 With the Throttle setting (Settings > Interface) on **Hold speed**, the default, the player's ship has a set speed and keeps it with no key held. **Hold to thrust** flies from the held key alone: the thrust axis is the key's value and nothing below applies.
+The backquote key (D-pad right) switches between the two in flight; switched to Hold speed, the ship keeps the speed
+it has.
 
 `SetSpeed` (`Modules/Constructs/Managers/`) holds the set speed as a share of the profile's `maxSpeed`, -1 (backwards, at the same top speed) to 1, and `PlayerController` writes the forward thrust it gives:
 

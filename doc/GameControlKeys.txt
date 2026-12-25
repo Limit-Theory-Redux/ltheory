@@ -5,6 +5,7 @@ These are the controls for Limit Theory Redux.
 W, S          -- raise and lower the speed your ship holds (backwards below zero); with the Throttle
                  setting on Hold to thrust, moves your ship forward and backward while held
 Z             -- stop: sets the held speed to zero
+`             -- [backquote] switch the Throttle setting in flight: hold the set speed, or thrust while held
 A, D          -- moves your ship left and right
 Ctrl          -- moves your ship down
 Space         -- moves your ship up

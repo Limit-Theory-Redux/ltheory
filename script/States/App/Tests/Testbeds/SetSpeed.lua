@@ -2,9 +2,9 @@
 -- its controller, with the flight keys stood in for (`ShipActions`): W and S move the set speed, the
 -- ship keeps it with no key held and in another camera, Z stops it, the autopilot's handover and a
 -- ship change leave it at zero, and the Throttle setting on Hold to thrust flies from the held key
--- alone. Saves a screenshot of the HUD holding a speed forwards and backwards to
--- LTHEORY_SET_SPEED_SHOTS (default: the working folder), logs each failed check and ends with a
--- failure exit code.
+-- alone; the throttle key flips that setting in flight. Saves a screenshot of the HUD holding a
+-- speed forwards and backwards to LTHEORY_SET_SPEED_SHOTS (default: the working folder), logs each
+-- failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/SetSpeed
 --
@@ -41,6 +41,13 @@ local function holdThrust(value)
 end
 local function pressStop(on)
     ShipActions.FullStop.isPressed = on and function() return true end or nil
+end
+-- One frame's press of the throttle mode key: it flips the setting, so it must not be read twice.
+local function tapMode()
+    ShipActions.ThrottleMode.isPressed = function()
+        ShipActions.ThrottleMode.isPressed = nil
+        return true
+    end
 end
 
 function SetSpeedTest:check(ok, what, detail)
@@ -162,6 +169,26 @@ local STEPS = {
         local speed = ShipFlightSystem:getSpeed(self.playerShip)
         self:check(speed < 0.5 * self.thrustSpeed, "and the ship slows",
             string.format("%.1f from %.1f", speed, self.thrustSpeed))
+        holdThrust(1)
+    end },
+    { wait = 1.5, run = function(self)
+        holdThrust(nil)
+        self.before = SetSpeed.forwardShare(self.playerShip)
+        tapMode()
+    end },
+    { wait = 0.2, run = function(self)
+        local set, _, text = self:speeds()
+        self:check(GameState.input.holdSpeed, "the throttle key switches to Hold speed in flight")
+        self:check(set ~= nil and math.abs(set - self.before) <= 5 * HELD, "at the speed the ship has",
+            string.format("%s, was %.3f", text, self.before))
+    end },
+    { wait = SETTLE_S, run = function(self)
+        self:checkHolding("and it keeps it")
+        tapMode()
+    end },
+    { wait = 0.2, run = function(self)
+        self:check(not GameState.input.holdSpeed and self.player:getSetSpeed() == nil,
+            "the throttle key switches back to Hold to thrust")
         self:finishTest()
     end },
 }

@@ -24,6 +24,14 @@ local ShipActions = {
         gamepad = { Control.Single(Button.GamepadDPadLeft) },
     }),
 
+    -- Flips the Throttle setting in flight.
+    ---@type ActionBinding
+    ThrottleMode = ActionBinding({
+        label = "Throttle: hold speed / hold to thrust", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardBackquote) },
+        gamepad = { Control.Single(Button.GamepadDPadRight) },
+    }),
+
     ---@type ActionBinding
     ThrustY = ActionBinding({
         label = "Up / down", group = "Flight",
