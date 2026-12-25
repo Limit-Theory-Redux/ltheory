@@ -122,7 +122,7 @@ function DevHost:listen()
 end
 
 ---Why a folder can't be the one for commands: its scripts are deleted as they are read, so it must not be one
----that has scripts of anyone's.
+---that has scripts of anyone's. Commands of `tools/dev/ltr_dev.py` may be there: it can be quicker than the game.
 ---@param dir string Ending in "/"
 ---@return string|nil
 local function whyNot(dir)
@@ -131,7 +131,7 @@ local function whyNot(dir)
     local here = plain(lfs.currentdir())
     if plain(io.abspath(dir)):sub(1, #here) == here then return "it is inside the game's folder" end
     for _, name in ipairs((io.listdirex(dir))) do
-        if name:lower():find("%.lua$") then return "it has .lua files already (" .. name .. ")" end
+        if name:lower():find("%.lua$") and not name:find("^cmd%-%d+%-%d+%-%d+%.lua$") then return "it has .lua files already (" .. name .. ")" end
     end
     return nil
 end

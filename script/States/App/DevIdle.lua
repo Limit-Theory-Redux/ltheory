@@ -13,7 +13,8 @@ local DevIdle = Subclass("DevIdle", Application)
 function DevIdle:onRender()
     self:immediateUI(function()
         DrawEx.SimpleRect(0, 0, self.resX, self.resY, BACKGROUND)
-        DrawEx.TextAlpha("Unageo-Medium", "Waiting for commands", 20, 0, 0, self.resX, self.resY, 0.8, 0.8, 0.8, 1, 0.5, 0.5)
+        local text = Core.RunHost and "Waiting for commands" or "No commands are read: the log says why"
+        DrawEx.TextAlpha("Unageo-Medium", text, 20, 0, 0, self.resX, self.resY, 0.8, 0.8, 0.8, 1, 0.5, 0.5)
     end)
 end
 

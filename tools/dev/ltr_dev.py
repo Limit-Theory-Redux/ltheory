@@ -22,11 +22,14 @@ import argparse
 import itertools
 import os
 import re
+import signal
 import sys
 import time
 from pathlib import Path
 
 NUMBERS = itertools.count()
+# Seconds the whole of `check` may take.
+CHECK_S = 90
 
 
 def lua_string(text: str) -> str:
@@ -44,13 +47,16 @@ def ask(folder: Path, text: str, timeout: float) -> tuple[bool | None, str]:
     part.write_text(text, encoding="utf-8")
     part.rename(script)
     deadline = time.monotonic() + timeout
-    while not answer.exists():
-        if time.monotonic() > deadline:
-            taken = not script.exists()
-            script.unlink(missing_ok=True)
-            why = "still at it" if taken else "no game reads this folder"
-            return None, f"no answer in {timeout:g} s: {why}"
-        time.sleep(0.02)
+    try:
+        while not answer.exists():
+            if time.monotonic() > deadline:
+                taken = not script.exists()
+                why = "still at it, or gone" if taken else "no game reads this folder"
+                return None, f"no answer in {timeout:g} s: {why}"
+            time.sleep(0.02)
+    finally:
+        # A command nobody waits for any more isn't left for the next game.
+        script.unlink(missing_ok=True)
     lines = answer.read_text(encoding="utf-8", errors="replace").rstrip("\n").split("\n")
     answer.unlink()
     return lines[-1].startswith("-- ok"), "\n".join(lines[:-1])
@@ -95,8 +101,13 @@ return App
 """
 
 
-def check(folder: Path, timeout: float) -> bool:
+class NoAnswer(Exception):
+    """The game doesn't answer: the rest of a check has no sense."""
+
+
+def check(folder: Path) -> bool:
     """Runs a scratch app, edits it, runs it again in the same process, and makes it fail."""
+    deadline = time.monotonic() + CHECK_S
     scripts = folder / "scratch"
     apps = scripts / "States" / "App"
     lib = scripts / "DevScratch" / "Lib.lua"
@@ -113,16 +124,22 @@ def check(folder: Path, timeout: float) -> bool:
         if got != wanted:
             failed.append(what)
 
+    def tell(text: str) -> tuple[bool, str]:
+        ok, output = ask(folder, text, max(0, deadline - time.monotonic()))
+        if ok is None:
+            raise NoAnswer(output)
+        return ok, output
+
     def run(app: str) -> int:
         written.unlink(missing_ok=True)
-        ok, output = ask(folder, run_command(app, 30, [f"DEV_SCRATCH_OUT={written.resolve()}"]), timeout)
+        ok, output = tell(run_command(app, 30, [f"DEV_SCRATCH_OUT={written.resolve()}"]))
         return exit_code(output) if ok else -1
 
     add_path = f"local p = {path}\nif not package.path:find(p, 1, true) then package.path = p .. package.path end\n"
-    ok, output = ask(folder, add_path + "print('said')\nreturn 1 + 1", timeout)
+    ok, output = tell(add_path + "print('said')\nreturn 1 + 1")
     expect("a command's output", (ok, output), (True, "said\n2"))
-    expect("a command that fails", ask(folder, "error('no')", timeout)[0], False)
-    expect("a command that isn't Lua", ask(folder, "local = 1", timeout)[0], False)
+    expect("a command that fails", tell("error('no')")[0], False)
+    expect("a command that isn't Lua", tell("local = 1")[0], False)
 
     seconds = []
     for version, code in ((1, 0), (2, 0), (3, 7)):
@@ -133,7 +150,7 @@ def check(folder: Path, timeout: float) -> bool:
         text = written.read_text(encoding="utf-8") if written.exists() else None
         expect(f"run {version}: the new code, from a clean start", text, f"{version} 1")
     expect("an app that doesn't load ends with an error", run("DevScratchBroken") != 0, True)
-    expect("the game goes on after it", ask(folder, "return 'here'", timeout), (True, "here"))
+    expect("the game goes on after it", tell("return 'here'"), (True, "here"))
     print("seconds a run took: " + ", ".join(f"{s:.2f}" for s in seconds))
     return not failed
 
@@ -161,7 +178,11 @@ def main() -> int:
     folder = Path(args.dir)
 
     if args.command == "check":
-        return 0 if check(folder, 60) else 1
+        try:
+            return 0 if check(folder) else 1
+        except NoAnswer as e:
+            print(e, file=sys.stderr)
+            return 124
     timeout = 60.0
     if args.command == "run":
         # Another command's app may have to end first.
@@ -195,4 +216,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     sys.exit(main())
