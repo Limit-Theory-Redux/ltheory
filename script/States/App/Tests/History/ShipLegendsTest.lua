@@ -12,6 +12,8 @@ local Registry       = require('Core.ECS.Registry')
 local History        = require('Shared.History')
 local HistoryModule  = require('Modules.History')
 local Spawner        = require('Modules.Spawning.Systems.SpawnerSystem')
+local ShipKinds      = require('Shared.Definitions.ShipKindDefs')
+local Economy        = require('Modules.Economy.Components')
 local NameComponent  = require('Modules.Core.Components.NameComponent')
 local Health         = require('Modules.Core.Components').Health
 local LegendLore     = require('Modules.Discovery.Managers.LegendLore')
@@ -85,6 +87,18 @@ function ShipLegendsTest:leads()
     return out
 end
 
+---How many warships of an owner are here.
+function ShipLegendsTest:warshipsOf(owner)
+    local count = 0
+    for _, ship in ipairs(Spawner:getAgents()) do
+        local own = Registry:hasEntity(ship.entity) and ship.entity:get(Economy.Ownership)
+        if own and own:getOwner() == owner.id and ShipKinds[ship.kind] and ShipKinds[ship.kind].armed then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 ---The live faction that has a lead warship, the first of the spawner's.
 function ShipLegendsTest:ledFaction()
     local leads = self:leads()
@@ -153,6 +167,18 @@ function ShipLegendsTest:playScript()
     -- Away and back: the system's lead is the same one.
     if not self:jumpTo(model.systems[home].links[1]) or not self:jumpTo(home) then return end
     lead = self:leads()[history]
+    if not lead then
+        -- The history may have sent its warships elsewhere: the next to come is the lead again.
+        local back
+        for _, own in ipairs(Spawner.factions) do
+            if own.history == history then back = own end
+        end
+        if not self:check(back ~= nil and #back.stations > 0, "the faction is still there") then return end
+        self:check(self:warshipsOf(back.leader) == 0, "it has no warship here without one leading")
+        local p = LegendGame.bodyOf(back.stations[1]):getPos()
+        Spawner:spawnAgent({ kind = "Fighter", owner = back.leader, position = Position(p.x + 40, p.y + 40, p.z) })
+        lead = self:leads()[history]
+    end
     self:check(lead ~= nil and lead.legend.id == second.id, "and is there again on another visit (%s)",
         tostring(lead and lead.legend.name))
     local here = 0
