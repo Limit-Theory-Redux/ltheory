@@ -45,6 +45,8 @@ end)
 ---@field name string The sender's name
 ---@field text string
 ---@field at number When (`SimClock`)
+---@field stance Stance The sender's, to the player
+---@field distance number How far away the sender was, game units
 
 ---@class RadioRequest A call that waits to be spoken
 ---@field kind string
@@ -239,7 +241,7 @@ end
 ---@param request RadioRequest
 ---@param now number
 function RadioSystem:speak(request, now)
-    local def, sender = RadioLines[request.kind], request.sender
+    local def, sender, ship = RadioLines[request.kind], request.sender, PlayerManager:getShip()
     self.tokens, self.count = self.tokens - 1, self.count + 1
     local other = request.other and Registry:alive(request.other.id) or nil
     local rng = RNG.Create(sender.id * 7919 + self.count)
@@ -258,6 +260,8 @@ function RadioSystem:speak(request, now)
     calls[#calls + 1] = {
         id = self.count, kind = request.kind, channel = def.channel, priority = def.priority, sender = sender,
         name = RadioVoice.nameOf(sender) or "Unknown", text = text, at = now,
+        stance = PlayerStance.of(sender, ship),
+        distance = EntityPosition.Get(ship):distance(EntityPosition.Get(sender)),
     }
     if #calls > self.config.keep then table.remove(calls, 1) end
     if request.onSpoken then request.onSpoken() end

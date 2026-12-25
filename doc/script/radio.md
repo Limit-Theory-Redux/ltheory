@@ -68,11 +68,24 @@ RadioSystem:ask { kind = "departure", sender = ship, other = station, station = 
 The last `keep` calls are in `RadioSystem.calls`, newest last, each with its sender, its words and when it was
 made. They aren't saved.
 
-## Test
+## On the HUD
+
+`HudFeeds` hands the last few calls to the HUD as its `comms` feed ([HUD feeds](hud-feeds.md)), and the
+`comms-log` element shows them under the zone line, a line each: who speaks, in the colour of how they stand
+to the player, and the words; for a distress call how far off it was too. Settings > Interface > Radio Calls
+(`GameState.ui.hudRadio`) shows all of them, only priorities 2 and 3 ("important"), or none.
+
+## Tests
 
 `Comms/RadioCallsTest` checks, in a bare world without a game, a fight near and one out of range, a docking, the
 limits at a busy station and with 1500 ships hit at once, and that the same events give the same words:
 
 ```sh
 cargo run -p ltr -- Comms/RadioCallsTest
+```
+
+`UI/CommsLogTest` checks the HUD feed: what it holds of the calls, for how long, and what each setting shows.
+
+```sh
+cargo run -p ltr -- UI/CommsLogTest
 ```

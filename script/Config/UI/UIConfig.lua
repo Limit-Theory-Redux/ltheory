@@ -17,6 +17,7 @@ Config.ui.general = {
     hudPopupTime                     = 5,    -- seconds a HUD popup stays after its news (Settings > HUD)
     hudPreset                        = "limited", -- the HUD preset: "off", "limited" or "full" (Settings > HUD)
     hudMissions                      = "on", -- the mission tracker: "on" or "off" (Settings > Interface)
+    hudRadio                         = "all", -- radio calls: "all", "important" or "off" (Settings > Interface)
     tutorials                        = true, -- tutorial missions handed when first relevant (Settings > Interface)
     devTools                         = false, -- developer tools in the map's and the pause menu (Settings > Interface)
     perfPanel                        = false, -- the performance panel in the bottom-right corner (Settings > Interface)

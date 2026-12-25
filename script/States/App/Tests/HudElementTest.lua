@@ -38,8 +38,8 @@ local HudElementTest = Subclass("HudElementTest", Application)
 
 local BUILT_IN = {
     "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label", "heat-warning",
-    "aim-reticle", "capacitor", "weapon-groups", "missile-warning", "fleet-strip", "radar", "target-panel", "edge-glow",
-    "places-in-view", "contacts-in-view", "target-brackets", "edge-markers",
+    "aim-reticle", "capacitor", "weapon-groups", "missile-warning", "fleet-strip", "comms-log", "radar",
+    "target-panel", "edge-glow", "places-in-view", "contacts-in-view", "target-brackets", "edge-markers",
 }
 
 function HudElementTest:onInit()

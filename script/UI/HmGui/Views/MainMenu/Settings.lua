@@ -194,6 +194,10 @@ local function speedRow(y, label, key, toolTip)
         function(v) GameState.render[key] = v end)
 end
 
+-- The Radio Calls choices (GameState.ui.hudRadio), in the dropdown's order, and each one's place there.
+local RADIO_CHOICES = { "all", "important", "off" }
+local RADIO_INDEX = { all = 1, important = 2, off = 3 }
+
 -- TABS
 
 local interfaceTab = flatten {
@@ -276,6 +280,13 @@ local interfaceTab = flatten {
         selections = Enums.CursorStyleNames,
         getIndex = function() return GameState.ui.cursorStyle end,
         setIndex = function(i) GameState.ui.cursorStyle = i end
+    }),
+    dropdownRow(886, 724, 260, "Radio Calls", {
+        toolTip = "What ships and stations near you say, in flight: every call, only those from fights\n"
+            .. "and calls for help, or none.",
+        selections = { "All", "Important only", "Off" },
+        getIndex = function() return RADIO_INDEX[GameState.ui.hudRadio] or 1 end,
+        setIndex = function(i) GameState.ui.hudRadio = RADIO_CHOICES[i] end
     }),
     UIComponent.MenuSlider {
         x = 160, y = 470, label = "Aim Assist",

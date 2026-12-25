@@ -108,11 +108,11 @@ local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible
 local elements = {}
 for i, id in ipairs({ "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label",
     "aim-reticle", "heat-warning", "fleet-strip", "capacitor", "missile-warning", "weapon-groups",
-    "places-in-view" }) do
+    "comms-log", "places-in-view" }) do
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
 local speedTape, shipPanel, travelDrive, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip,
-    capacitor, missileWarning, weaponGroups, placesInView = unpack(elements)
+    capacitor, missileWarning, weaponGroups, commsLog, placesInView = unpack(elements)
 -- The sensor's elements, with the flight HUD while the sensor feed is filled: the radar, the target
 -- panel and what marks contacts in your view (UIComponent.SensorHud)
 local sensorHud = UIComponent.SensorHud { scale = elementScale, visible = flightHudVisible }
@@ -415,6 +415,7 @@ InGame:addContent(cameraLabel)
 InGame:addContent(heatWarning)
 InGame:addContent(missileWarning)
 InGame:addContent(fleetStrip)
+InGame:addContent(commsLog)
 InGame:addContent(modElements)
 InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)
