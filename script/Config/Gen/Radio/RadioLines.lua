@@ -9,6 +9,7 @@
 ---  {other}   whom the call is to or about: the station to dock at, the ship that asked, the attacker
 ---  {cargo}   what the ship's job brings here
 ---  {pickup}  what it comes to fetch
+---  {terms}   what a victor demands: "your cargo", "300 credits", "your ship"
 ---  {port}    where a marauder that calls falsely for help says it is from (`LureNames`)
 
 local Faction = Enums.FactionType
@@ -225,6 +226,41 @@ return {
                 { "There is no {port}, friend.", weight = 2 },
                 { "Look what came to help!", manner = "brash" },
                 { "All ships, close in.", manner = "formal" },
+            },
+        },
+    },
+    -- A victor to a ship as good as beaten, and what its captain says to that (`SurrenderSystem`).
+    demand = {
+        channel = "open", priority = 4,
+        parts = {
+            {
+                "Enough. We want {terms}.", "Hold your fire. Give us {terms}, and you live.",
+                { "It's {terms} or your life.", manner = "brash" },
+                { "Hand over {terms}. Please. Nobody has to die.", manner = "nervous" },
+                { "We demand {terms}. You have a moment to answer.", manner = "formal" },
+                { "You're done. Give up.", weight = 0.2 },
+            },
+        },
+    },
+    yields = {
+        channel = "open", priority = 4,
+        parts = {
+            {
+                "Stop firing! We give up.", "All right. You win.", "Hold fire, we're done.",
+                { "Please, no more! Take it!", manner = "nervous" },
+                { "Fine. Have it.", manner = "brash" },
+                { "We surrender. We are holding our fire.", manner = "formal" },
+            },
+        },
+    },
+    refused = {
+        channel = "open", priority = 3,
+        parts = {
+            {
+                "No.", "Not today.", "We're not done yet.",
+                { "Come and take it!", manner = "brash" },
+                { "I can't. I can't do that.", manner = "nervous" },
+                { "Your demand is refused.", manner = "formal" },
             },
         },
     },

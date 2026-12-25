@@ -107,6 +107,8 @@ local PlayerMining             = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
 -- What the player knows of the battles in the system, and with it the system that finds them.
 require('Modules.Player.Managers.BattleReports')
+-- What the player can say in a fight.
+require('Modules.Player.Managers.SurrenderCalls')
 local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
 local SlowWorldNotice          = require('Modules.UI.Systems.SlowWorldNotice')
@@ -1140,6 +1142,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
     require('Modules.Factions.Systems.RaidSystem'):clear()
     require('Modules.Factions.Systems.LureSystem'):clear()
+    require('Modules.Factions.Systems.SurrenderSystem'):clear()
     require('Modules.Projects.Systems.RescueProjectSystem'):clear()
     require('Modules.Player.Managers.PlayerCalls'):clear()
     require('Modules.Factions.Systems.BattleSystem'):clear()

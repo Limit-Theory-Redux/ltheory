@@ -25,6 +25,8 @@ Only marauders lie: a [lure](factions.md#lures) is a call for help from a ship t
 | `battle` | the first report of a battle (`BattleReports`, [battles.md](battles.md)) | distress | 2 |
 | `lure` | marauders call falsely for help ([lures](factions.md#lures)) | distress | 3 |
 | `trap` | and what they say once the player has come | open | 3 |
+| `demand` | a victor asks a beaten ship for its cargo, credits or the ship ([surrender](surrender.md)) | open | 4 |
+| `yields`, `refused` | and what its captain says to that | open | 4, 3 |
 | `threat` | a hostile captain hits the player's ship | open | 3 |
 
 The player's own ship doesn't speak. A station answers its request all the same.

@@ -5,6 +5,7 @@ local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityName = require("Shared.Helpers.EntityName")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local SimRandom = require("Shared.Helpers.SimRandom")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 local ConstructComponents = require("Modules.Constructs.Components")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Economy = require("Modules.Economy.Components")
@@ -46,6 +47,10 @@ local LureSystem = Class("LureSystem", function(self)
     self:forget()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
+    WorldEvents:subscribe("Surrendered", function(e)
+        local flown = PlayerManager():getShip()
+        if self.lure and flown and e.ship.id == flown.id then self:finish("the player gave up") end
+    end)
 end)
 
 ---@alias LureStage "gather"|"call"|"sprung"

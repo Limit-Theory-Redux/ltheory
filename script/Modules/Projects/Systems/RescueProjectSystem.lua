@@ -74,6 +74,11 @@ function RescueProjectSystem:registerEvents()
     WorldEvents:subscribe("RaidBegun", function(e) self:call(e.ship, e.by) end)
     WorldEvents:subscribe("HelpCalled", function(e) self:call(e.ship, e.by) end)
     WorldEvents:subscribe("RaidEnded", function(e) self:onRaidEnded(e) end)
+    -- It gave up: no one can save it any more.
+    WorldEvents:subscribe("Surrendered", function(e)
+        local project, data = self:of(e.ship)
+        if project and not data.target.safe then ProjectManager:finish(project, "failed") end
+    end)
     WorldEvents:subscribe("ProjectEnded", function(e) self:onProjectEnded(e.project) end)
     DamageEvents:subscribe(function(victim, attacker)
         local hit = attacker and self.attackers[victim.id]

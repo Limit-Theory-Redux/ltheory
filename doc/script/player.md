@@ -468,6 +468,9 @@ What the player can say over the radio now is one line on the HUD and one key (`
 South on a gamepad), whatever it is about. `PlayerCalls` asks its **sources** in their order, and the first that
 has something to say is offered:
 
+- someone demands the player's cargo or credits ([surrender](surrender.md)): the key gives in, silence refuses;
+- a ship gave itself up to the player and is within `boardM`: the key takes it over, and it follows in the fleet;
+- the player's target, hit by their side in the last `hitS`: the key demands what it has to give;
 - a ship calls for help and pays for it: the nearest one the player hears, for `offerS` after it called. The key
   takes the contract as the tracked mission. After that it is on the Contracts screen only.
 

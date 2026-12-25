@@ -20,6 +20,8 @@
 ---| "RaidEnded"      and it is over: `outcome` is a `RaidOutcome`, `by` whoever saved the ship
 ---| "BattleBegun"    a fight grew into a battle (`BattleSystem`)
 ---| "BattleEnded"    nobody fights in it any more; `winner` is the `BattleSide` whose enemies are all gone
+---| "Surrendered"    a ship gave up to `by`: its cargo, credits or itself (`what`, `SurrenderSystem`)
+---| "Captured"       a ship that gave up was taken over by `by`, whose owner's it is now
 ---| "Traded"         a market settled a trade
 ---| "ContractTaken"  a ship took a job board contract
 ---| "ContractEnded"  a taken contract ended: "served", "lapsed" or "given up"
@@ -51,6 +53,8 @@ return {
     RaidEnded = { ship = "entity", raider = "entity?", outcome = "string", by = "entity?" },
     BattleBegun = { battle = "table" },
     BattleEnded = { battle = "table", winner = "table?" },
+    Surrendered = { ship = "entity", by = "entity", what = "string" },
+    Captured = { ship = "entity", by = "entity" },
     Traded = { buyer = "entity", seller = "entity", item = "item", units = "number", price = "number" },
     ContractTaken = { ship = "entity", project = "entity", contractKind = "string" },
     ContractEnded = { ship = "entity", project = "entity?", contractKind = "string", why = "string" },
