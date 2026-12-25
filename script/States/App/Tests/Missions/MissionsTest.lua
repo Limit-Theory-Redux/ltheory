@@ -6,7 +6,9 @@
 -- with the lead half done (its roles, steps, the tracked mission and the offered wreck come back);
 -- docking at the buyer and selling there complete it. The same wreck offers no second lead; notices
 -- wait while the player is in a fight; a lead whose wreck is removed goes cold; a dropped one is
--- dropped. Only the test's source offers missions. Logs each failed check and ends with a failure
+-- dropped; a bounty's Reach step ends on its target's capture (complete by the player's fleet,
+-- cold by another ship) while a plain Reach step does not, and a Destroy step is done by a capture
+-- by another of the player's ships. Only the test's source offers missions. Logs each failed check and ends with a failure
 -- exit code.
 --
 --   LTHEORY_MISSIONS_SEED   the universe seed (default 7)
@@ -34,7 +36,8 @@ local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem'
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
 local SimPacing           = require('States.App.Tests.Support.SimPacing')
 
-local MissionManager, MissionSystem, MissionSources = Missions.Manager, Missions.System, Missions.Sources
+local MissionManager, MissionSystem, MissionSources, MissionSteps =
+    Missions.Manager, Missions.System, Missions.Sources, Missions.Steps
 
 ---@class MissionsTest: LimitTheoryRedux
 local MissionsTest = Subclass("MissionsTest", Game)
@@ -402,7 +405,35 @@ function MissionsTest:checkCold()
     self:check(#MissionManager:all(false) == 3, "the ended missions are kept as the done list")
     -- (Other systems may listen to trades for their own ends: the live history does.)
     self:check(MissionSystem.listening.Traded == nil, "with no mission running, the missions do not listen to trades")
+    self:checkCaptureSteps()
     self:finish()
+end
+
+---A bounty's target taken over on the way ends the mission from its Reach step (`endsOnCapture`):
+---complete when another of the player's ships took it, cold when a stranger did. A plain Reach
+---step (a wreck lead's raider) hears the same capture and stays, and the Destroy step after it is
+---done by the player's fleet's capture, cold by a stranger's.
+function MissionsTest:checkCaptureSteps()
+    local at = playerPosition()
+    local target = SpawnerSystem:spawnAgent({ kind = "Fighter", position = at })
+    local fleet = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = PlayerManager:getPlayer(), position = at })
+    local stranger = SpawnerSystem:spawnAgent({ kind = "Fighter", position = at })
+    local view = { ctx = { player = PlayerManager:getShip(), roles = { target = target } } }
+    local reach = MissionSteps.get("Reach")
+    local bountyReach = { kind = "Reach", role = "target", endsOnCapture = true }
+    local plainReach = { kind = "Reach", role = "target" }
+    self:check(reach.heard(bountyReach, view, "Captured", { ship = target, by = stranger }) == "cold",
+        "a bounty target taken over on the way by another ship goes cold")
+    self:check(reach.heard(bountyReach, view, "Captured", { ship = target, by = fleet }) == "complete",
+        "a bounty target taken over on the way by the player's fleet completes it")
+    self:check(reach.heard(plainReach, view, "Captured", { ship = target, by = stranger }) == nil,
+        "a plain Reach step does not end on a capture")
+    local destroy = MissionSteps.get("Destroy")
+    local step = { kind = "Destroy", role = "target" }
+    self:check(destroy.heard(step, view, "Captured", { ship = target, by = fleet }) == "done",
+        "a target taken over by another of the player's ships is destroyed for the mission")
+    self:check(destroy.heard(step, view, "Captured", { ship = target, by = stranger }) == "cold",
+        "a target taken over by a stranger goes cold")
 end
 
 return MissionsTest
