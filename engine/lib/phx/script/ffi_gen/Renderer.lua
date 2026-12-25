@@ -48,6 +48,10 @@ function Loader.defineType()
             uint32          Renderer_StatsGpuPassUs         (Renderer*, uint32 i);
             uint32          Renderer_StatsGpuPassSmoothUs   (Renderer*, uint32 i);
             cstr            Renderer_StatsGpuSummary        (Renderer*, uint32 n);
+            void            Renderer_GpuCapture             (Renderer*, uint32 mode);
+            uint32          Renderer_GpuCaptureFrames       (Renderer const*);
+            cstr            Renderer_GpuCaptureReport       (Renderer const*);
+            cstr            Renderer_GpuCaptureTextures     (Renderer const*);
             uint64          Renderer_StatsUniformBytes      (Renderer const*);
             uint64          Renderer_StatsVertexBytes       (Renderer const*);
             cstr            Renderer_BackendInfo            (Renderer const*);
@@ -109,24 +113,28 @@ function Loader.defineType()
                 statsGpuPassUs         = libphx.Renderer_StatsGpuPassUs,
                 statsGpuPassSmoothUs   = libphx.Renderer_StatsGpuPassSmoothUs,
                 statsGpuSummary        = libphx.Renderer_StatsGpuSummary,
+                gpuCapture             = libphx.Renderer_GpuCapture,
+                gpuCaptureFrames       = libphx.Renderer_GpuCaptureFrames,
+                gpuCaptureReport       = libphx.Renderer_GpuCaptureReport,
+                gpuCaptureTextures     = libphx.Renderer_GpuCaptureTextures,
                 statsUniformBytes      = libphx.Renderer_StatsUniformBytes,
                 statsVertexBytes       = libphx.Renderer_StatsVertexBytes,
                 backendInfo            = libphx.Renderer_BackendInfo,
                 readSync               = function(self, view, x, y, w, h, fmt)
                     local _instance = libphx.Renderer_ReadSync(self, view, x, y, w, h, fmt)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 readAsync              = function(self, view, x, y, w, h, fmt)
                     local _instance = libphx.Renderer_ReadAsync(self, view, x, y, w, h, fmt)
-                    return Core.ManagedObject(_instance, libphx.ReadbackTicket_Free)
+                    return (Core.ManagedObject(_instance, libphx.ReadbackTicket_Free))
                 end,
                 beginPass              = function(self, desc)
                     local _instance = libphx.Renderer_BeginPass(self, desc)
-                    return Core.ManagedObject(_instance, libphx.RenderPass_Free)
+                    return (Core.ManagedObject(_instance, libphx.RenderPass_Free))
                 end,
                 currentPass            = function(self)
                     local _instance = libphx.Renderer_CurrentPass(self)
-                    return Core.ManagedObject(_instance, libphx.RenderPass_Free)
+                    return (Core.ManagedObject(_instance, libphx.RenderPass_Free))
                 end,
                 resize                 = libphx.Renderer_Resize,
                 swapBuffers            = libphx.Renderer_SwapBuffers,
@@ -139,7 +147,7 @@ function Loader.defineType()
                 setFogGrid             = libphx.Renderer_SetFogGrid,
                 createBindGroup        = function(self, desc)
                     local _instance = libphx.Renderer_CreateBindGroup(self, desc)
-                    return Core.ManagedObject(_instance, libphx.BindGroup_Free)
+                    return (Core.ManagedObject(_instance, libphx.BindGroup_Free))
                 end,
             },
         }

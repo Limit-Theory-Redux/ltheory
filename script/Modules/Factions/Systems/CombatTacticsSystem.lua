@@ -214,7 +214,7 @@ end
 ---@param body RigidBody
 ---@return Vec3f
 local function velocityOf(body)
-    return body:getVelocity()
+    return (body:getVelocity())
 end
 
 ---What a tick reads, for the conditions and the maneuvers: positions, the unit direction to the

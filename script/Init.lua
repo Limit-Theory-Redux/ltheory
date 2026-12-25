@@ -216,5 +216,5 @@ function Core.ManagedObject(instance, free_func)
         return nil
     end
 
-    return ffi.gc(instance, GC.Finalizer(instance, free_func))
+    return (ffi.gc(instance, GC.Finalizer(instance, free_func)))
 end

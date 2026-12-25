@@ -165,7 +165,7 @@ end
 
 function RigidBodyComponent:getScale()
     assert(self.rigidBody)
-    return self.rigidBody:getScale()
+    return (self.rigidBody:getScale())
 end
 
 function RigidBodyComponent:getSpeed()

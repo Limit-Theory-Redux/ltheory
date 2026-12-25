@@ -36,7 +36,7 @@ function Loader.defineType()
         Audio = {
             Create         = function()
                 local _instance = libphx.Audio_Create()
-                return Core.ManagedObject(_instance, libphx.Audio_Free)
+                return (Core.ManagedObject(_instance, libphx.Audio_Free))
             end,
         }
 
@@ -50,11 +50,11 @@ function Loader.defineType()
             __index = {
                 play           = function(self, sound, initVolume, fadeMillis)
                     local _instance = libphx.Audio_Play(self, sound, initVolume, fadeMillis)
-                    return Core.ManagedObject(_instance, libphx.SoundInstance_Free)
+                    return (Core.ManagedObject(_instance, libphx.SoundInstance_Free))
                 end,
                 play3D         = function(self, sound, initVolume, fadeMillis, initPos, minDistance, maxDistance)
                     local _instance = libphx.Audio_Play3D(self, sound, initVolume, fadeMillis, initPos, minDistance, maxDistance)
-                    return Core.ManagedObject(_instance, libphx.SoundInstance_Free)
+                    return (Core.ManagedObject(_instance, libphx.SoundInstance_Free))
                 end,
                 setListenerPos = libphx.Audio_SetListenerPos,
                 listenerPos    = libphx.Audio_ListenerPos,
