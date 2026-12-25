@@ -17,7 +17,7 @@ local SimPace = require("Core.Util.SimPace")
 -- Whether the world slows down at very low frame rates (`Application:paceFactor`): in the game itself, and in a
 -- test app that asks for it with LTHEORY_SIM_PACE=1 (0: nowhere).
 local PACED = os.getenv("LTHEORY_SIM_PACE") == "1"
-    or (os.getenv("LTHEORY_SIM_PACE") ~= "0" and ((__app__ or "") == "" or __app__ == "LTheoryRedux"))
+    or (os.getenv("LTHEORY_SIM_PACE") ~= "0" and __app__ == "LTheoryRedux")
 
 -- The frame stages a fixed step (`Application.fixedSimStepS`) applies to and runs again (made on first
 -- use: the engine's `FrameStage` is there by then).
