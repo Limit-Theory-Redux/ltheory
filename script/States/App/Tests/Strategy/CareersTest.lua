@@ -75,14 +75,16 @@ end
 function CareersTest:news()
     local model = History.runOnGalaxy(nil, 3, YEARS, { systems = SYSTEMS, annals = false })
     local strategy, a, b = model:process("strategy"), nil, nil
-    -- The leaders thought at different times: a short step in, two whose year is not up.
+    -- The leaders thought at different times: a short step in, two whose year is not up. They are at peace and have
+    -- no goal, since a war or a goal that ends makes a leader think again as well.
     model:run(0.01, 0.01)
     for _, faction in ipairs(model.factions) do
-        if faction.alive and faction.plan and faction.plan.thinkAt > model.year + 0.1 then
+        local plan = faction.alive and faction.wars == 0 and faction.plan
+        if plan and #plan.goals == 0 and plan.thinkAt > model.year + 0.1 then
             if not a then a = faction elseif not b then b = faction end
         end
     end
-    if not a or not b then return self:check(false, "two leaders whose year is not up") end
+    if not a or not b then return self:check(false, "two leaders at peace whose year is not up") end
     local before, other = a.plan.thinkAt, b.plan.thinkAt
     strategy:news(model, a.id, 0, nil, 1)
     model:run(0.01, 0.01)
