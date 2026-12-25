@@ -1,4 +1,5 @@
 local Registry = require("Core.ECS.Registry")
+local SaveKeys = require("Core.Save.SaveKeys")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local Economy = require("Modules.Economy.Components")
@@ -23,6 +24,11 @@ local Level = RockKnowledge.Level
 
 local function now()
     return require("Modules.Economy.Systems.MarketplaceSystem"):now()
+end
+
+-- The belts' and rings' rocks, whether they are entities at the time or not.
+local function bands()
+    return require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 end
 
 ---@param entity Entity
@@ -114,18 +120,55 @@ function Prospecting.look(knower, rock)
     if reading then RockKnowledge:learn(knower, RockKnowledge.keyOf(rock), reading) end
 end
 
+---@class RockSite A rock of the live system, by its key: one of an ore field, or of a belt or ring, which is
+---an entity only while the player is near or a ship works it
+---@field id integer Its number to a captain: its entity's, or below 0 for a belt's or ring's (`RockKnowledge:idOf`)
+---@field rock Entity|nil Its entity, for a rock of an ore field
+---@field field Entity|nil Its belt or ring
+---@field index integer|nil Its index in that
+---@field most integer What it holds when full
+---@field regrow number Units it grows back a simulated second
+
+---The rock a key names; nil when it is gone, or holds no ore.
+---@param key string
+---@return RockSite|nil
+function Prospecting.siteOf(key)
+    local field, index = RockKnowledge.fieldRockOf(key)
+    if field then
+        local ore = Config.gen.asteroids.ore
+        local a = ore.mineableBelts and bands().rockOf(field, index)
+        if not a or not a.ore then return nil end
+        local most = bands().fullOf(a)
+        return { id = RockKnowledge:idOf(key), field = field, index = index, most = most, regrow = most / ore.regrowSeconds }
+    end
+    local rock = Registry:alive(SaveKeys.idOf(key) or tonumber(key:match("^id:(%d+)$")))
+    local yield = rock and rock:get(Economy.Yield)
+    if not yield then return nil end
+    return { id = rock.id, rock = rock, most = yield:getMaxQuantity(), regrow = yield:getRegrowRate() }
+end
+
 ---The units a knower reckons with in a rock now: what it held when scanned and what has grown back since,
 ---or the least its signal stands for.
 ---@param record RockRecord
----@param rock Entity
+---@param site RockSite
 ---@return integer units
-function Prospecting.expectedUnits(record, rock)
+function Prospecting.expectedUnits(record, site)
     if record.level < Level.Scanned then
         return record.bars > 1 and Config.game.mining.prospect.bars[record.bars - 1] or 1
     end
-    local yield = rock:get(Economy.Yield)
-    local grown = math.max(0, now() - record.at) * yield:getRegrowRate()
-    return math.floor(math.min(math.max(record.units, yield:getMaxQuantity()), record.units + grown))
+    local grown = math.max(0, now() - record.at) * site.regrow
+    return math.floor(math.min(math.max(record.units, site.most), record.units + grown))
+end
+
+---What a pulse hears of a rock that holds ore.
+---@param key string
+---@param itemId integer Its ore
+---@param units integer
+---@param radius number Game units
+---@return RockRecord
+local function signalOf(key, itemId, units, radius)
+    return { level = Level.Signal, itemId = Prospecting.likelyOre(key, itemId), bars = barsOf(units), at = now(),
+        radiusM = ScaleConfig:toRealMeters(radius, "starSystem") }
 end
 
 ---What a pulse hears of a rock; nil when it holds no ore.
@@ -133,11 +176,9 @@ end
 ---@param key string
 ---@return RockRecord|nil
 function Prospecting.signal(rock, key)
-    local reading = Prospecting.reading(rock)
-    if not reading then return nil end
-    reading.level, reading.units, reading.veins = Level.Signal, nil, nil
-    reading.itemId = Prospecting.likelyOre(key, reading.itemId)
-    return reading
+    local itemId, units = oreOf(rock)
+    local rb = itemId and bodyOf(rock)
+    return rb and signalOf(key, itemId, units, rb:getBoundingRadius()) or nil
 end
 
 ---Who a ship finds ore for: the player for the player's ships, its faction, or the ships of no faction.
@@ -215,15 +256,37 @@ function Prospecting.knownTo(knower)
     return RockKnowledge:all(knower)
 end
 
+---The belts' and rings' rocks the factions and the ships of none have found, each ore a rock is taken for
+---once. The player's finds are the player's.
+---@return { site: RockSite, itemId: integer, units: integer }[]
+function Prospecting.foundInBands()
+    local list, seen = {}, {}
+    for _, records in pairs(RockKnowledge.factions) do
+        for key, record in pairs(records) do
+            local site = not seen[key .. record.itemId] and RockKnowledge.fieldRockOf(key) and Prospecting.siteOf(key)
+            if site then
+                seen[key .. record.itemId] = true
+                list[#list + 1] = { site = site, itemId = record.itemId, units = Prospecting.expectedUnits(record, site) }
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.site.id ~= b.site.id then return a.site.id > b.site.id end
+        return a.itemId < b.itemId
+    end)
+    return list
+end
+
 ---@class SearchPlace A place a captain looks for ore from
 ---@field id integer Below 0: it is no entity
----@field itemId integer The ore of its field
----@field pos Position
+---@field itemId integer The ore its surroundings hold most of
+---@field pos Position|nil Over an ore field
+---@field site RockSite|nil A belt's or ring's rock to look from
 
 ---The places over the system's ore fields to look for ore from: four over each, so that pulses from all of
 ---them reach nearly the whole field. Where the fields are, and of what ore, is on every map.
 ---@return SearchPlace[]
-function Prospecting.searchPlaces()
+local function fieldPlaces()
     local places = {}
     for index, field in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").fields) do
         local c, half = field.centre, field.halfExtent
@@ -236,10 +299,134 @@ function Prospecting.searchPlaces()
     return places
 end
 
+---The rocks of each stretch of a belt or ring that are worth a look, the largest first: how large a rock is
+---can be seen from afar, what it holds can't. By the field's angular index, which is made anew when rocks go.
+---@type table<table, table<integer, integer[]>>
+local largestIn = setmetatable({}, { __mode = "k" })
+
+---@param data AsteroidBeltDataComponent
+---@param arc integer A stretch (`BandOre`)
+---@param arcs integer How many the field has
+---@return integer[] indices
+local function largestOf(data, arc, arcs)
+    local index = data:angularIndex()
+    local byArc = largestIn[index]
+    if not byArc then
+        byArc = {}
+        largestIn[index] = byArc
+    end
+    if byArc[arc] then return byArc[arc] end
+    local rocks, list = data:getAsteroidData(), {}
+    -- The stretches count from +x on, the index's buckets from -x.
+    local per = index.count / arcs
+    for b = math.floor((arc - 1) * per), math.ceil(arc * per) - 1 do
+        for _, i in ipairs(index.buckets[(b + math.floor(index.count / 2)) % index.count + 1]) do list[#list + 1] = i end
+    end
+    table.sort(list, function(a, b)
+        if rocks[a].scale ~= rocks[b].scale then return rocks[a].scale > rocks[b].scale end
+        return a < b
+    end)
+    -- More than a faction keeps in mind it never needs.
+    for i = #list, Config.game.mining.prospect.factionRocks + 1, -1 do list[i] = nil end
+    byArc[arc] = list
+    return list
+end
+
+---@class BandStretch
+---@field field Entity
+---@field arc integer
+---@field arcs integer
+---@field itemId integer
+---@field distance number To the nearest station
+
+---The stretches of the belts and rings nearest a station, `bandStretches` for each ore: which ore a stretch
+---holds most of is on every map (`BandOre`).
+---@return BandStretch[]
+local function bandStretches()
+    if not Config.gen.asteroids.ore.mineableBelts then return {} end
+    local BandOre = require("Modules.Map.Modes.BandOre")
+    local homes = {}
+    for _, station in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
+        local rb = Registry:hasEntity(station.entity) and bodyOf(station.entity)
+        if rb then homes[#homes + 1] = rb:getPos() end
+    end
+    local byOre = {}
+    for field in Registry:view(CelestialComponents.AsteroidBeltData) do
+        local data = field:get(CelestialComponents.AsteroidBeltData)
+        local arcs = BandOre.arcsOf(field)
+        local x, y, z = bands().originOf(field)
+        local r, sinI, cosI = data:getOrbitRadius(), math.sin(data:getInclination()), math.cos(data:getInclination())
+        for arc, held in ipairs(arcs) do
+            if held.itemId ~= 0 then
+                local angle = (arc - 0.5) / #arcs * 2 * math.pi
+                local along = r * math.sin(angle)
+                local at = Position(x + r * math.cos(angle), y - along * sinI, z + along * cosI)
+                local distance = math.huge
+                for _, home in ipairs(homes) do distance = math.min(distance, home:distance(at)) end
+                byOre[held.itemId] = byOre[held.itemId] or {}
+                table.insert(byOre[held.itemId], { field = field, arc = arc, arcs = #arcs, itemId = held.itemId,
+                    distance = distance })
+            end
+        end
+    end
+    local list = {}
+    for _, itemId in ipairs(Prospecting.ores()) do
+        local stretches = byOre[itemId] or {}
+        table.sort(stretches, function(a, b)
+            if a.distance ~= b.distance then return a.distance < b.distance end
+            if a.field.id ~= b.field.id then return a.field.id < b.field.id end
+            return a.arc < b.arc
+        end)
+        for i = 1, math.min(#stretches, Config.game.mining.prospect.bandStretches) do list[#list + 1] = stretches[i] end
+    end
+    return list
+end
+
+---Where each knower's captains could look for more ore now: from over the ore fields, and at the largest
+---rocks they know nothing of, `bandRocks` in each of the belts' and rings' stretches near a station.
+---@generic K
+---@param knowers table<K, RockKnower>
+---@return table<K, SearchPlace[]>
+function Prospecting.searchPlaces(knowers)
+    local fields, stretches, out = fieldPlaces(), bandStretches(), {}
+    for code, knower in pairs(knowers) do
+        local places = {}
+        for _, place in ipairs(fields) do
+            if Prospecting.worthSearching(knower, place.id) then places[#places + 1] = place end
+        end
+        for _, s in ipairs(stretches) do
+            local found = 0
+            for _, index in ipairs(largestOf(s.field:get(CelestialComponents.AsteroidBeltData), s.arc, s.arcs)) do
+                if found >= Config.game.mining.prospect.bandRocks then break end
+                local key = RockKnowledge.fieldRockKey(s.field, index)
+                if RockKnowledge:levelOf(knower, key) == Level.Unknown
+                    and Prospecting.worthSearching(knower, RockKnowledge:idOf(key)) then
+                    local site = Prospecting.siteOf(key)
+                    if site then
+                        found = found + 1
+                        places[#places + 1] = { id = site.id, itemId = s.itemId, site = site }
+                    end
+                end
+            end
+        end
+        out[code] = places
+    end
+    return out
+end
+
+---The rock a captain's number for one names (`RockSite.id`), when it is a belt's or ring's.
+---@param id integer
+---@return RockSite|nil
+function Prospecting.bandSite(id)
+    local key = RockKnowledge:keyOfId(id)
+    return key and Prospecting.siteOf(key) or nil
+end
+
+---The place over an ore field of an id; nil for a belt's or ring's rock (`bandSite`).
 ---@param id integer
 ---@return SearchPlace|nil
-function Prospecting.searchPlace(id)
-    for _, place in ipairs(Prospecting.searchPlaces()) do
+function Prospecting.fieldPlace(id)
+    for _, place in ipairs(fieldPlaces()) do
         if place.id == id then return place end
     end
     return nil
@@ -264,7 +451,7 @@ function Prospecting.worthSearching(knower, id)
 end
 
 ---@class ProspectFind
----@field rock Entity
+---@field rock Entity|nil Nil for a belt's or ring's rock that is no entity
 ---@field key string
 ---@field distance number Game units from where the pulse went out to its surface, at the time
 
@@ -282,6 +469,19 @@ function Prospecting.pulse(from, knower)
             local key = RockKnowledge.keyOf(rock)
             RockKnowledge:learn(knower, key, Prospecting.signal(rock, key))
             finds[#finds + 1] = { rock = rock, key = key, distance = math.max(0, d) }
+        end
+    end
+    -- The belts' and rings' rocks that are no entities now.
+    if Config.gen.asteroids.ore.mineableBelts then
+        for field in Registry:view(CelestialComponents.AsteroidBeltData) do
+            bands().eachWithin(field, from, reach, function(index, a, gap)
+                if not a.ore or a.cleared or bands():rockEntity(field, index) then return end
+                local units = bands().leftOf(a, now())
+                if units <= 0 then return end
+                local key = RockKnowledge.fieldRockKey(field, index)
+                RockKnowledge:learn(knower, key, signalOf(key, a.ore, units, a.scale))
+                finds[#finds + 1] = { key = key, distance = gap }
+            end)
         end
     end
     table.sort(finds, function(a, b)

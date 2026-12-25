@@ -85,7 +85,11 @@ end
 ---Marks the rocks with ore a pulse from `from` hears, the nearest first.
 ---@param from Position
 function PlayerProspecting:survey(from)
-    local found = Prospecting.pulse(from, Player)
+    local found = {}
+    -- Marks stand on what is in the scene.
+    for _, find in ipairs(Prospecting.pulse(from, Player)) do
+        if find.rock then found[#found + 1] = find end
+    end
     for i = #found, Config.game.mining.prospect.most + 1, -1 do found[i] = nil end
     self.found, self.foundAt = found, now()
 end
