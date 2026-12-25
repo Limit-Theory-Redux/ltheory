@@ -234,7 +234,7 @@ end
 ---What a battle's site and its captains tell (`LegendTeller`).
 function LegendsTest:telling(model, plain)
     local Teller, Narrator = History.LegendTeller, History.Narrator
-    local broken, silent, changed, alike, untold = 0, 0, 0, 0, 0
+    local broken, silent, changed, alike, untold, mixed, entries = 0, 0, 0, 0, 0, 0, {}
     for id, l in ipairs(model.legends) do
         if Legends.isTrailEnd(l) then
             local lines = Teller.site(model, l)
@@ -254,11 +254,21 @@ function LegendsTest:telling(model, plain)
                 local one, two = Teller.captain(model, l, side, 1), Teller.captain(model, l, side, 2)
                 if not (one and two) or one:find("[{}]") then silent = silent + 1 end
                 if one == two then alike = alike + 1 end
+                -- An entry's number stands for it: on every visit, and for no other.
+                for nth = 1, 12 do
+                    local line, key = Teller.captain(model, l, side, nth)
+                    local said = string.format("%d %d %s", id, side, line)
+                    local _, again = Teller.captain(plain, plain.legends[id], side, nth)
+                    if key ~= again or (entries[key] or said) ~= said then mixed = mixed + 1 end
+                    if (entries[said] or key) ~= key then mixed = mixed + 1 end
+                    entries[key], entries[said] = said, key
+                end
             end
         end
     end
     self:check(broken == 0, "each battle's telling has its year, place, winners and admirals (%d not)", broken)
     self:check(changed == 0, "and reads the same again (%d not)", changed)
+    self:check(mixed == 0, "each captain's entry has a number of its own (%d not)", mixed)
     self:check(untold == 0, "each trail's end tells its war and what was left (%d not)", untold)
     self:check(silent == 0, "each side's captains left an entry (%d not)", silent)
     self:check(alike == 0, "and two of a side say different things (%d not)", alike)

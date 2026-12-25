@@ -129,13 +129,14 @@ end
 ---@param id integer|nil The signal's `legend`
 ---@param side integer|nil The site's side it flew for
 ---@param nth integer|nil Which of the side's ships it is
----@return { legend: integer, line: string }|nil
+---@return { legend: integer, line: string, key: integer }|nil
 function LegendSignals.captainOf(id, side, nth)
     local last = require("Modules.History").Genesis.last
     local model = last and last.model
     local legend = id and side and side <= 2 and model and model.legends and model.legends[id]
-    local line = legend and LegendTeller.captain(model, legend, side, nth or 1)
-    return line and { legend = id, line = line } or nil
+    if not legend then return nil end
+    local line, key = LegendTeller.captain(model, legend, side, nth or 1)
+    return line and { legend = id, line = line, key = key } or nil
 end
 
 return LegendSignals

@@ -15,6 +15,9 @@ local ruleset = Legends.rules
 -- Salts of the legend's RNG, apart from its name's and its trail's.
 local SITE, CAPTAINS = 11, 12
 
+-- More than the entries a side's captains have to say.
+local ENTRIES = 256
+
 local function whole(ships) return tostring(math.floor((ships or 0) + 0.5)) end
 
 ---A figure's name with their title, or nil for one the history does not know.
@@ -111,7 +114,8 @@ end
 ---@param legend CivLegend
 ---@param side integer 1 the losing side, 2 the winning one
 ---@param nth integer
----@return string|nil
+---@return string|nil line
+---@return integer|nil key The entry's own number: the same on every visit, and another for every other entry
 function LegendTeller.captain(model, legend, side, nth)
     local own, other = legend.sides[side], legend.sides[3 - side]
     local admirals = { figure(model, legend.defender), figure(model, legend.victor) }
@@ -128,8 +132,10 @@ function LegendTeller.captain(model, legend, side, nth)
         local j = rng:getInt(1, i)
         values[i], values[j] = values[j], values[i]
     end
-    return string.format("%d, %s. %s", math.floor(legend.year), Narrator.systemName(model, legend.system),
-        capitalise(values[(nth - 1) % #values + 1].value))
+    local entry = (nth - 1) % #values + 1
+    local line = string.format("%d, %s. %s", math.floor(legend.year), Narrator.systemName(model, legend.system),
+        capitalise(values[entry].value))
+    return line, (legend.id * 2 + side - 1) * ENTRIES + entry
 end
 
 return LegendTeller

@@ -18,7 +18,8 @@ The site of a battle the history remembers ([Discovery](discovery.md), *Battle s
 the signal's `legend` and how many ships each side lost (its sides' `amount`), so its wrecks are shared
 between the sides as the history has it. Each ship lost there keeps a log
 (`WreckLogComponent.history`) with its captain's last entry, read by flying up to it. It is made from the
-legend each time the site is, so nothing more of it is saved.
+legend each time the site is, so nothing more of it is saved. The wreck is another entity each time: the entry's
+own number (`history.key`) tells whether it was read before.
 
 ## Generators
 
