@@ -99,6 +99,22 @@ return {
         terse = { { "{defender}'s Field", 3 }, { "{victor}'s Field", 1 } },
     },
 
+    -- An admiral's flagship: {family} the admiral's, {word} one of their culture's.
+    ships = byVoice {
+        annals = { { "{word}", 3 }, { "{family}", 2 }, { "Star of {word}", 1 } },
+        grand = { { "Vigilant", 1 }, { "Dauntless", 1 }, { "Steadfast", 1 }, { "Unbowed", 1 },
+            { "Resolute", 1 }, { "Undaunted", 1 }, { "Valiant", 1 }, { "Everfaithful", 1 }, { "Defiant", 1 },
+            { "Merciful", 1 }, { "Relentless", 1 }, { "Magnanimous", 1 }, { "Indomitable", 1 },
+            { "Righteous", 1 }, { "Glorious", 1 }, },
+        terse = { { "{word}", 4 }, { "{family}", 1 } },
+    },
+    -- How often a faction gives its most famous ship's name to the next, once the admirals who flew ships of
+    -- that name have at least this fame between them.
+    passOn = { type = Rule.Chance, value = 0.5 },
+    shipFame = fixed(10),
+    -- How many of a faction's most famous names its live lead warships are drawn from.
+    shipNames = fixed(3),
+
     -- How far a battle's signal is heard: its strength halves in `fadeYears` years toward `leastStrength`.
     fadeYears = fixed(300),
     leastStrength = fixed(0.35),

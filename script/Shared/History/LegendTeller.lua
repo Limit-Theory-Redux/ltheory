@@ -41,12 +41,14 @@ end
 ---@return string
 function LegendTeller.line(model, legend) return Narrator.line(model, eventOf(model, legend)) end
 
----Whom or what a place with a legend's name honours: a cradle's founder, else the legend itself.
+---Whom or what a place or ship with a legend's name honours: a cradle's founder, the admiral whose flagship
+---bore the name, else the legend itself.
 ---@param model CivModel
 ---@param legend CivLegend
 ---@return string
 function LegendTeller.honours(model, legend)
-    return legend.kind == Legends.Kind.Cradle and figure(model, legend.figures[1]) or Legends.title(legend)
+    local person = legend.kind == Legends.Kind.Cradle or legend.kind == Legends.Kind.Flagship
+    return person and figure(model, legend.figures[1]) or Legends.title(legend)
 end
 
 ---The line a legend's trail goes on with, told by faction `teller`; nil at its end.

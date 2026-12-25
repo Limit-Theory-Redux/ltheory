@@ -17,8 +17,10 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---@class HistoryLegends
 local Legends = {}
 
----The kinds of legend: a battle, what a war's trail may end at, and where a faction rose.
-Legends.Kind = { Battle = "battle", Capital = "capital", Fleet = "fleet", Cache = "cache", Cradle = "cradle" }
+---The kinds of legend: a battle, what a war's trail may end at, where a faction rose, and an admiral's flagship
+---(`ShipLegends`).
+Legends.Kind = { Battle = "battle", Capital = "capital", Fleet = "fleet", Cache = "cache", Cradle = "cradle",
+    Flagship = "flagship" }
 
 local TRAIL_ENDS = { capital = true, fleet = true, cache = true }
 
@@ -33,20 +35,24 @@ Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizu
 ---@class CivLegend
 ---@field id integer Its index in `legends`
 ---@field kind string A `Legends.Kind`
----@field system integer Where it lies
+---@field system integer|nil Where it lies; nil for a flagship whose admiral's deed has no place
 ---@field year number The year it is told of: a battle's outcome, or when it was last fought over
 ---@field war integer|nil The war's event
 ---@field event integer|nil The event it tells of (a battle's outcome, the capital's fall)
 ---@field remnant integer|nil A battle's battlefield (`CivRemnant.id`)
 ---@field outcome string|nil A battle's `Legends.Outcome`
----@field sides integer[] The factions: the losing side first; a cradle's own alone
+---@field sides integer[] The factions: the losing side first; a cradle's or a flagship's own alone
 ---@field lost number[] The ships each side lost, as `sides`
----@field figures integer[] Who took part: the outcome's admiral, else who declared the war; a cradle's founder
+---@field figures integer[] Who took part: the outcome's admiral, else who declared it; a founder; a flagship's admiral
 ---@field victor integer|nil The winning side's admiral
 ---@field defender integer|nil The losing side's
 ---@field notable boolean Whether it is named, voiced and on its war's trail
 ---@field name string|nil
 ---@field next integer|nil The legend its trail goes on to
+---@field ship string|nil A flagship's name without its numeral
+---@field numeral integer|nil Which flagship of that name of its faction it is
+---@field live boolean|nil A flagship of the running game's, not of the past
+---@field gone boolean|nil It was lost
 
 ---The legends' ruleset.
 ---@return table
@@ -401,6 +407,7 @@ function Legends.compile(model, annals)
                 sides = { f.id }, lost = { 0 }, figures = { event.figures[1] }, notable = true })
         end
     end
+    require("Shared.History.ShipLegends").compile(model)
     return model.legends
 end
 
@@ -429,8 +436,10 @@ local function index(model)
     end
     for id = idx.upTo + 1, #legends do
         local legend = legends[id]
-        idx.at[legend.system] = idx.at[legend.system] or {}
-        table.insert(idx.at[legend.system], legend)
+        if legend.system then
+            idx.at[legend.system] = idx.at[legend.system] or {}
+            table.insert(idx.at[legend.system], legend)
+        end
         if legend.remnant then idx.ofRemnant[legend.remnant] = legend end
     end
     idx.upTo = #legends

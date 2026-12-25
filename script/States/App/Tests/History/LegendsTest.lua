@@ -90,6 +90,22 @@ local function legendsOf(model, share)
     return Legends.compile(model, annals)
 end
 
+---The last thing a history's wars left to find.
+local function lastEnd(legends)
+    local last
+    for _, l in ipairs(legends) do if Legends.isTrailEnd(l) then last = l end end
+    return last
+end
+
+---How many of these legends are battles and the ends of their trails.
+local function ofWars(legends)
+    local n = 0
+    for _, l in ipairs(legends) do
+        if l.kind == Kind.Battle or Legends.isTrailEnd(l) then n = n + 1 end
+    end
+    return n
+end
+
 function LegendsTest:capitalWar()
     local model, a, b, war = atWar(3, 5)
     fight(model, a, b, 3, 101, 4000, 2600, true)
@@ -106,7 +122,8 @@ function LegendsTest:capitalWar()
     local events = #model.events
     local legends = legendsOf(model)
     self:check(#model.events == events, "the legends record no event")
-    self:check(#legends == 4, "three battles and the trail's end are told of, not the skirmish (%d)", #legends)
+    self:check(ofWars(legends) == 4, "three battles and the trail's end are told of, not the skirmish (%d)",
+        ofWars(legends))
     local places, years = {}, {}
     local legend = legends[1]
     while legend do
@@ -130,7 +147,7 @@ function LegendsTest:capitalWar()
     self:check(Legends.title(legends[1]):find(", 101$") ~= nil, "its title has the year (%s)",
         Legends.title(legends[1]))
     self:check(Legends.ofRemnant(model, field) == legends[1], "its battlefield finds it")
-    self:check(#Legends.at(model, 5) == 2 and #Legends.at(model, 1) == 0, "a system finds its own")
+    self:check(ofWars(Legends.at(model, 5)) == 2 and ofWars(Legends.at(model, 1)) == 0, "a system finds its own")
     for _, l in ipairs(legends) do Log.Info("LegendsTest: %s: %s", l.kind, Legends.title(l)) end
 end
 
@@ -139,7 +156,7 @@ function LegendsTest:otherEnds()
     local model, a, b = atWar(4, 5)
     fight(model, a, b, 3, 101, big * 30, big * 20, false)
     local legends = legendsOf(model)
-    local last = legends[#legends]
+    local last = lastEnd(legends)
     self:check(last.kind == Kind.Fleet and last.system == 3 and last.sides[1] == b.id,
         "a side that lost enough ends the trail at its lost fleet (%s)", last.kind)
     self:check(legends[1].outcome == Outcome.Battle, "a battle that settled nothing is one")
@@ -147,7 +164,7 @@ function LegendsTest:otherEnds()
     model, a, b = atWar(5, 5)
     fight(model, a, b, 3, 101, 650, 650, false)
     legends = legendsOf(model)
-    last = legends[#legends]
+    last = lastEnd(legends)
     self:check(last.kind == Kind.Cache and (last.system == 2 or last.system == 4),
         "else at a cache a jump away (%s in %d)", last.kind, last.system)
 
@@ -190,15 +207,17 @@ function LegendsTest:history()
 
     local broken, unnamed, voiced = 0, 0, {}
     for id, l in ipairs(model.legends) do
-        local cradle = l.kind == Kind.Cradle
-        if l.id ~= id or not model.systems[l.system] or #l.sides ~= (cradle and 1 or 2) then broken = broken + 1 end
+        local alone, placeless = l.kind == Kind.Cradle or l.kind == Kind.Flagship, l.kind == Kind.Flagship
+        if l.id ~= id or #l.sides ~= (alone and 1 or 2) then broken = broken + 1 end
+        if not (model.systems[l.system] or (placeless and not l.system)) then broken = broken + 1 end
         if l.notable and (not l.name or l.name:find("[{}]")) then unnamed = unnamed + 1 end
         if l.notable then voiced[Legends.voiceOf(model, l)] = true end
         local after = l.next and model.legends[l.next]
         if l.next and not (after and after.id > id and after.war == l.war) then broken = broken + 1 end
         if l.notable and l.kind == Kind.Battle and not l.next then broken = broken + 1 end
         -- A founding names no place: the faction's cradle is where it rose.
-        local place = l.event and (model.events[l.event].place or model.factions[l.sides[1]].cradle)
+        local place = l.event and (model.events[l.event].place
+            or l.kind == Kind.Cradle and model.factions[l.sides[1]].cradle) or nil
         if l.event and place ~= l.system then broken = broken + 1 end
     end
     self:check(broken == 0, "every legend is where its event was, and its trail runs on (%d not)", broken)

@@ -775,7 +775,10 @@ end
 function SpawnerSystem:spawnAgent(spec)
     assert(self.world, "SpawnerSystem:spawnAgent: no scene attached")
     local kind = assert(ShipKinds[spec.kind], "SpawnerSystem: no ship kind " .. tostring(spec.kind))
-    local name = spec.name or self:nextName(kind.name)
+    -- A faction's first warship here bears a famous name of its history.
+    local entry = kind.armed and not spec.name and spec.owner and self:factionEntryOf(spec.owner)
+    local famous = entry and entry.history and require("Modules.History").Flagships:nameFor(entry.history)
+    local name = spec.name or (famous and famous.name) or self:nextName(kind.name)
     local handle, battery, seed, hullConfig = self:buildHull(kind, spec, name)
     FrameScheduler:checkpoint()
     local ship = handle.root
@@ -783,6 +786,7 @@ function SpawnerSystem:spawnAgent(spec)
     if not ship:get(ConstructComponents.ControlInput) then ship:add(ConstructComponents.ControlInput()) end
     ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
     ship:get(NameComponent):setName(name)
+    if famous then ship:add(require("Modules.History.Components").NamedFor(famous.id)) end
     local owner = spec.owner
     if owner then
         PeopleManager:man(ship, {

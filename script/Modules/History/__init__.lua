@@ -2,4 +2,5 @@
 return {
     Components = require("Modules.History.Components"),
     Genesis = require("Modules.History.Managers.Genesis"),
+    Flagships = require("Modules.History.Managers.Flagships"),
 }
