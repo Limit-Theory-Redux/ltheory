@@ -337,6 +337,13 @@ return function(MapView)
                 local button = self:overControls(mp.x, mp.y)
                 if button then button.action() end
             end
+            -- The wheel scrolls a screen's rows that do not all fit.
+            local wheel = MapActions.Zoom:get()
+            if math.abs(wheel) > 0.001 then
+                local mp = Input:mouse():position()
+                local steps = math.max(1, math.floor(math.abs(wheel) + 0.5))
+                MapScroll.wheel(mp.x, mp.y, wheel > 0 and -steps or steps)
+            end
             return
         end
         -- While the search has the keys, they type; the mouse still works.

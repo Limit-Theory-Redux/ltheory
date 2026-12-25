@@ -204,6 +204,7 @@ function MapOverlay:draw(w, h)
         for i = #self.labelList, 1, -1 do self.labelList[i] = nil end
     end
     self.ui.buttons = {}
+    MapScroll.frame()
     -- On a tab of the game menu other than the map: its screen over the dimmed map, and the bar.
     if not GameMenu.onMap() then
         self.layingOut = false
@@ -219,7 +220,6 @@ function MapOverlay:draw(w, h)
     GameMenu.drawBar(self, w)
     local railW = self:drawModeBar(w, h)
     self:drawTitle(w, h)
-    MapScroll.frame()
     local fw, fh = math.floor(300 * k), self:drawFlight(0, 0, 0, true)
     local fx, fy = w - fw - math.floor(24 * k) + slide, h - fh - math.floor(80 * k)
     local panelW = math.floor(320 * k)
@@ -233,17 +233,20 @@ function MapOverlay:draw(w, h)
         self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, math.max(panelH, overviewH) + 12 * k)
     end
     local mx, my, mw = math.floor(20 * k) + railW - slide, math.floor(96 * k), math.floor(380 * k)
-    local missionsH = MapMissions.draw(self, mx, my, mw, true)
+    local lx, lb = math.floor(20 * k) - slide, h - math.floor(44 * k)
+    local legendH = self:drawLegend(lx, lb, true)
+    -- The system's layers, over the legend, while the system shows.
+    local layersY = lb - legendH - math.floor((legendH > 0 and 40 or 30) * k)
+    -- The Missions panel stops above them, with room for the Assets button under it.
+    local missionsBottom = sysA > 0.3 and layersY or lb - legendH
+    local missionsRoom = missionsBottom - my - math.floor(50 * k)
+    local missionsH = MapMissions.draw(self, mx, my, mw, true, false, missionsRoom)
     self:place(mx - 6 * k, my - 6 * k, mw + 12 * k, missionsH + 12 * k)
     local ay = my + missionsH + math.floor(10 * k)
     local assetsH = MapAssets.draw(self, mx, ay, mw, true)
     self:place(mx - 6 * k, ay - 6 * k, mw + 12 * k, assetsH + 12 * k)
     if fh > 0 then self:place(fx - 6 * k, fy - 6 * k, fw + 12 * k, fh + 12 * k) end
-    local lx, lb = math.floor(20 * k) - slide, h - math.floor(44 * k)
-    local legendH = self:drawLegend(lx, lb, true)
     if legendH > 0 then self:place(lx - 6 * k, lb - legendH - 6 * k, 290 * k, legendH + 12 * k) end
-    -- The system's layers, over the legend, while the system shows.
-    local layersY = lb - legendH - math.floor((legendH > 0 and 40 or 30) * k)
     if sysA > 0.3 then self:place(lx - 6 * k, layersY - 6 * k, 420 * k, 36 * k) end
     if view:planeShown() then self:place(lx - 6 * k, layersY - 40 * k, 272 * k, 36 * k) end
 
@@ -274,7 +277,7 @@ function MapOverlay:draw(w, h)
     if legendH > 0 then self:drawLegend(lx, lb) end
     if sysA > 0.3 then self:drawLayers(lx, layersY) end
     self:drawPlane(lx, layersY - math.floor(34 * k))
-    MapMissions.draw(self, mx, my, mw)
+    MapMissions.draw(self, mx, my, mw, false, false, missionsRoom)
     MapAssets.draw(self, mx, ay, mw)
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)

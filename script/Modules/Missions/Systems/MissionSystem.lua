@@ -289,11 +289,22 @@ function MissionSystem:inFight()
     return MarketplaceSystem:now() - self.lastFightAt < self.fightHoldS
 end
 
----The oldest notice not shown yet, taken off the queue; nil while there is none or in a fight.
+---The oldest notice not shown yet, taken off the queue; nil while there is none or in a fight. The
+---new missions that wait with it are told in one notice.
 ---@return MissionNotice|nil
 function MissionSystem:nextNotice()
     if #self.notices == 0 or self:inFight() then return nil end
-    return table.remove(self.notices, 1)
+    local notice = table.remove(self.notices, 1)
+    if notice.kind ~= "new" then return notice end
+    local count = 1
+    for i = #self.notices, 1, -1 do
+        if self.notices[i].kind == "new" then
+            table.remove(self.notices, i)
+            count = count + 1
+        end
+    end
+    if count == 1 then return notice end
+    return { kind = "new", mission = notice.mission, title = string.format("%d new missions", count), text = "" }
 end
 
 ---Forgets the missions, the keys offered, the tracked mission and the notices (the game ended).

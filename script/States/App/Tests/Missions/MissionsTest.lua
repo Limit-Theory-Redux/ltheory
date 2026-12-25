@@ -6,7 +6,8 @@
 -- with the lead half done (its roles, steps, the tracked mission and the offered wreck come back);
 -- docking at the buyer and selling there complete it. The same wreck offers no second lead; notices
 -- wait while the player is in a fight; a lead whose wreck is removed goes cold; a dropped one is
--- dropped. Only the test's source offers missions. Logs each failed check and ends with a failure
+-- dropped. With more missions than the Missions panel has room for, it lists the tracked one first and
+-- keeps to its room, and their waiting "new" notices are one. Only the test's source offers missions. Logs each failed check and ends with a failure
 -- exit code.
 --
 --   LTHEORY_MISSIONS_SEED   the universe seed (default 7)
@@ -402,7 +403,36 @@ function MissionsTest:checkCold()
     self:check(#MissionManager:all(false) == 3, "the ended missions are kept as the done list")
     -- (Other systems may listen to trades for their own ends: the live history does.)
     self:check(MissionSystem.listening.Traded == nil, "with no mission running, the missions do not listen to trades")
+    self:checkPanel()
     self:finish()
+end
+
+---Ten missions at once: the panel's order and height, and their notices.
+function MissionsTest:checkPanel()
+    local MapMissions = require('Modules.Map.MapMissions')
+    local MapStyle = require('Modules.Map.MapStyle')
+    drainNotices()
+    local wreck, offered = makeWreck("Mission List"), {}
+    for i = 1, 10 do
+        offered[i] = MissionSources:offer("Test", { kind = "TestWatch", key = "test:list:" .. i, given = { wreck = wreck } })
+    end
+    self:check(#offered == 10, "ten missions are offered (%d)", #offered)
+    if #offered ~= 10 then return end
+    local notice = MissionSystem:nextNotice()
+    self:check(notice ~= nil and notice.title == "10 new missions" and MissionSystem:nextNotice() == nil,
+        "their notices are one (%s)", notice and notice.title or "none")
+
+    MissionSystem:track(offered[10])
+    local listed = MapMissions.listed()
+    self:check(#listed == 10 and listed[1] == offered[10] and listed[2] == offered[1] and listed[10] == offered[9],
+        "the panel lists the tracked mission first, the rest oldest first")
+    self:check(MissionManager:active()[1] == offered[1], "the running missions stay oldest first")
+
+    MapStyle.setWindow(1920, 1080)
+    local panel = { missionsOpen = true }
+    local all = MapMissions.draw(panel, 0, 0, 380, true)
+    local held = MapMissions.draw(panel, 0, 0, 380, true, false, 500)
+    self:check(all > 500 and held <= 500, "the panel keeps to its room (%d of %d)", held, all)
 end
 
 return MissionsTest
