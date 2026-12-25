@@ -1,5 +1,6 @@
 local Registry = require("Core.ECS.Registry")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local Rulesets = require("Config.Gen.Rulesets")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityName = require("Shared.Helpers.EntityName")
