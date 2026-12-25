@@ -34,7 +34,11 @@ local page = 1
 local modeShown = nil -- the mode the elements' table shows; nil: the mode in use
 
 local COLUMNS = { element = 101, news = 470, shows = 760, showsW = 420, right = 1254 }
-local ROWS = { top = 454, pitch = 40, h = 34 } -- the elements' rows
+-- The elements' rows: as many as there are, closer together where they would run into the buttons under them.
+local ROWS = { top = 454 }
+ROWS.pitch = math.min(40, (940 - ROWS.top) / #HudProfile.ELEMENTS)
+ROWS.h = math.min(34, ROWS.pitch - 3)
+ROWS.size, ROWS.small = math.min(23, 0.72 * ROWS.pitch), math.min(19, 0.66 * ROWS.pitch)
 
 --- Back to the first page, showing the mode in use (as when Settings opens).
 function SettingsHud.reset()
@@ -175,14 +179,15 @@ local function elementRow(i, id)
     local y = ROWS.top + (i - 1) * ROWS.pitch
     return {
         UIComponent.MenuLabel {
-            x = COLUMNS.element, y = y, w = COLUMNS.news - COLUMNS.element - 20, h = ROWS.h, size = 23, text = def.name
+            x = COLUMNS.element, y = y, w = COLUMNS.news - COLUMNS.element - 20, h = ROWS.h, size = ROWS.size,
+            text = def.name
         },
         UIComponent.MenuLabel {
-            x = COLUMNS.news, y = y, w = COLUMNS.shows - COLUMNS.news - 20, h = ROWS.h, size = 19, font = "regular",
-            color = C.dim, text = newsText(def)
+            x = COLUMNS.news, y = y, w = COLUMNS.shows - COLUMNS.news - 20, h = ROWS.h, size = ROWS.small,
+            font = "regular", color = C.dim, text = newsText(def)
         },
         UIComponent.MenuSegmented {
-            x = COLUMNS.shows, y = y, w = COLUMNS.showsW, h = ROWS.h, size = 19,
+            x = COLUMNS.shows, y = y, w = COLUMNS.showsW, h = ROWS.h, size = ROWS.small,
             choices = names,
             toolTip = def.about .. "\n\n" .. SHOW_TIP,
             getIndex = function() return showIndex(id, choices) end,

@@ -39,7 +39,7 @@ Config.render.intro = {
     fov = 32, -- the vertical field of view, degrees, until the name comes: the view then opens with the mark
     letterbox = 2.39,
     -- The picture's brightness behind the whole logo, so that it stands out.
-    dim = 0.7,
+    dim = 0.85,
     -- The strength of the space haze meanwhile, where the player's own setting is not thinner still. The haze
     -- shines round the star, and as the glow adds up over all the way it reaches, a tenth of the usual strength
     -- still fills the sky with it and the planet sinks into it. It eases back over the menu camera's `blend`.

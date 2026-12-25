@@ -44,6 +44,8 @@ local MOMENTS = { 0.9, 3.5, 6.2, 7.4, 8.6, 10.6, 11.0, 11.8, 12.3, 12.5, 12.7, 1
 local LOOKS = { 0.9, 6.7, 8.0, 10.3, 14.0, 17.5 }
 -- Frames a look is held before its picture (the textures and the effects settle).
 local SETTLE = 12
+-- ..and before the first, in which the haze of the menu before it goes.
+local FIRST_SETTLE = 90
 -- How long the first look waits for the ship's hull, seconds.
 local SHIP_WAIT = 30
 -- How far off its place on the screen the star or the planet may be, pixels.
@@ -299,9 +301,9 @@ function IntroTest:looks(frame, name)
     while IntroSequence.ship.stage == "making" and Engine:getTime() - from < SHIP_WAIT do frame() end
     self:check(IntroSequence.ship.handle ~= nil, "%s: its ship is a %s, ready after %.1f s", name,
         IntroSequence.ship.name, Engine:getTime() - from)
-    for _, at in ipairs(LOOKS) do
+    for i, at in ipairs(LOOKS) do
         self.holdAt = at
-        for _ = 1, SETTLE do frame() end
+        for _ = 1, i == 1 and FIRST_SETTLE or SETTLE do frame() end
         self:shot(string.format("%s-%05.2f", name, at))
         if at >= Config.render.intro.at.rest then self:checkPlaces(name .. string.format(" at %.1f s", at)) end
     end
@@ -334,7 +336,6 @@ function IntroTest:run(frame)
     Window:setSize(w, h)
     for _ = 1, 20 do frame() end
     for seed in (os.getenv('LTHEORY_INTRO_SEEDS') or "4,5,6,7,8"):gmatch("[^,]+") do
-        -- (outside the script: in it, frames go by before the scene has a camera again)
         frame(function()
             GameState:HoldScene("intro test")
             self:cleanupMenuBackground()
@@ -342,10 +343,12 @@ function IntroTest:run(frame)
             CameraManager:setActiveCamera("IntroTestCamera")
         end)
         for _ = 1, 5 do frame() end -- (the renderer lets go of the old scene)
-        GameState:ReleaseScene("intro test")
-        self.fixedMenuSeed = tonumber(seed)
-        self:createMenuBackground("intro")
-        CameraManager:destroyCamera("IntroTestCamera")
+        frame(function()
+            GameState:ReleaseScene("intro test")
+            self.fixedMenuSeed = tonumber(seed)
+            self:createMenuBackground("intro")
+            CameraManager:destroyCamera("IntroTestCamera")
+        end)
         self:check(IntroSequence:isActive(), "the intro plays in system %s", seed)
         if IntroSequence:isActive() then
             UIPageMainMenu:setView("Intro")
@@ -380,6 +383,7 @@ function IntroTest:onPostRender(data)
     end)
     local ok, back = coroutine.resume(self.script)
     if not ok then self:check(false, "raised: %s", tostring(back)) end
+    -- (what the script hands over runs outside it: there a scene goes and comes in one go, in it over frames)
     if ok and type(back) == "function" then back() end
     if coroutine.status(self.script) == "dead" then
         self.testDone = true

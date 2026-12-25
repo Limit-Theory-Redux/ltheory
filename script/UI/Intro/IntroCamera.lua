@@ -10,6 +10,8 @@ local sqrt, sin, cos, tan, atan, atan2, asin, exp, log = math.sqrt, math.sin, ma
 -- The star's angular size (the tangent of its radius) that still leaves the mark round it clear, and
 -- below which it is a mere point.
 local STAR_LARGE, STAR_SMALL = 0.045, 0.004
+-- The planet's size against the mark's large body: a little less, for the body to cover it.
+local BEHIND = 0.94
 -- The steps in which the planet is kept behind the mark while the mark moves up.
 local MOVE_STEPS = 6
 -- When the camera's way is looked over for bodies in it, seconds.
@@ -157,7 +159,7 @@ function IntroCamera:openness(scale)
     return tan(math.rad(Config.render.intro.fov) / 2) * self.logo.markScale / scale
 end
 
----How the planet has to stand for the mark as it is `t` seconds into the intro: as large as the mark's large
+---How the planet has to stand for the mark as it is `t` seconds into the intro: hidden by the mark's large
 ---body, and as far from the star as that is from the mark's middle.
 ---@private
 ---@param t number
@@ -173,7 +175,7 @@ function IntroCamera:behindMark(t)
     local bx, by = self:onView(2 * px / w - 1, 1 - 2 * py / h, th)
     local _, sy = self:onView(0, 1 - 2 * my / h, th)
     local off = sqrt(bx * bx + by * by + 1)
-    local rho = atan(2 * mark.large[3] * scale / h * th / off)
+    local rho = atan(2 * BEHIND * mark.large[3] * scale / h * th / off)
     local sl = sqrt(1 + sy * sy)
     local c = (by * sy + 1) / (off * sl)
     local theta = math.acos(math.min(1, c))

@@ -23,7 +23,7 @@ PageKit.entrance = { list = 1, logo = true }
 local SHADE = Color(4 / 255, 7 / 255, 11 / 255, 0.62)
 -- Over the scene's left side, behind the scenic list.
 local SIDE_SHADE = Color(0, 0, 0, 0.55)
-local LIST_INK = Color(210 / 255, 222 / 255, 236 / 255, 0.62)
+local LIST_INK = Color(210 / 255, 222 / 255, 236 / 255, 0.8)
 -- Seconds an arrow key is held before it repeats, and between two repeats.
 local REPEAT_AFTER, REPEAT_EVERY = 0.4, 0.07
 

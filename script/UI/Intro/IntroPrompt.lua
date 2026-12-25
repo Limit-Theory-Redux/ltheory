@@ -4,7 +4,7 @@ local TEXT = "PRESS ANY KEY TO CONTINUE"
 -- Its size and the room between two letters, as shares of the window's height.
 local SIZE, SPACING = 0.0165, 0.0052
 -- It breathes between these strengths, a breath in so many seconds.
-local FAINT, CLEAR, BREATH = 0.45, 0.9, 4
+local FAINT, CLEAR, BREATH = 0.6, 1, 4
 
 local ink = Color(1, 1, 1, 1)
 

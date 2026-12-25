@@ -266,7 +266,7 @@ function MenuPagesTest:keys(frame)
 end
 
 function MenuPagesTest:game(frame)
-    self:startGame(GAME_SEED, nil, { newGame = true })
+    frame(function() self:startGame(GAME_SEED, nil, { newGame = true }) end)
     wait(frame, GAME_SETTLE)
     self:picture(frame, "pause", function() self:openPauseMenu() end)
     self:picture(frame, "pause-settings", function() self:openSettings() end)
@@ -318,8 +318,10 @@ function MenuPagesTest:onPostRender(data)
     Game.onPostRender(self, data)
     if self.testDone then return end
     self.script = self.script or coroutine.create(function() self:run(coroutine.yield) end)
-    local ok, err = coroutine.resume(self.script)
-    if not ok then self:check(false, "raised: %s", tostring(err)) end
+    local ok, back = coroutine.resume(self.script)
+    if not ok then self:check(false, "raised: %s", tostring(back)) end
+    -- (what the script hands over runs outside it: there a game starts in one go, in it over frames)
+    if ok and type(back) == "function" then back() end
     if coroutine.status(self.script) == "dead" then
         self.testDone = true
         Input = RealInput
