@@ -128,6 +128,12 @@ local ShipActions = {
     }),
 
     ---@type ActionBinding
+    ScanView = ActionBinding({
+        label = "Scan the target ship or wreck (hold)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardZ) },
+    }),
+
+    ---@type ActionBinding
     SystemScan = ActionBinding({
         label = "System scan", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardH) },

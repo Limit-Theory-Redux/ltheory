@@ -1,4 +1,5 @@
 local Registry            = require("Core.ECS.Registry")
+local NavComponents       = require("Modules.Navigation.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local SensorComponents    = require("Modules.Sensors.Components")
 local SensorModel         = require("Modules.Sensors.SensorModel")
@@ -6,13 +7,14 @@ local SensorSignatures    = require("Modules.Sensors.SensorSignatures")
 local NearbySignatures    = require("Modules.Sensors.NearbySignatures")
 local SubscriberProfile   = require("Shared.Tools.SubscriberProfile")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local RaycastHelper       = require("Shared.Helpers.RaycastHelper")
 
 --- SensorSystem: runs every `Sensor` against every `SensorSignature`.
 ---
 --- While a game runs (`enable`), it updates after every simulation step
 --- (PostSim), once physics has moved everything. First the player's ship gets
 --- a sensor if it has none (a new game, a load, a new ship: sensors aren't
---- saved), that sensor targets what the player targets (`PlayerAim`) unless
+--- saved), that sensor targets what the player targets (`PlayerScan:target`) unless
 --- the scenario picks its targets (`Scenario.picksSensorTarget`), and
 --- whatever the signature table lists gets its signature (SensorSignatures:
 --- the game's table, or the scenario's). With the game's table, so do the
@@ -24,7 +26,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 --- works the model out: fires the pulse, evaluates the model and moves the
 --- sensor's state on by the time since it last did (echoes fade, scans read,
 --- heat). So the readings change at the sensor's pace while where its contacts
---- are follows every update. Ships' heat follows their activity at every
+--- are and how far its scan has come follow every update. Ships' heat follows their activity at every
 --- update, for all sensors alike.
 ---
 --- A sensor sees each signature through a view of its own (its `pos` and the
@@ -47,6 +49,9 @@ SensorSystem.game = nil
 SensorSystem.signatures = nil
 local subscribed = false
 
+-- What is this near a scan's target, in its radii, counts as part of it: a hull's parts, a wreck's pieces.
+local CLEAR_RADII = 1.5
+
 --- Runs the sensors of `game` after every simulation step from now on, with
 --- its scenario's signature table (`Scenario.signatures`) or else the game's.
 --- The handler is subscribed once and never unsubscribed, because an event the
@@ -68,11 +73,14 @@ function SensorSystem:disable()
     self.game, self.signatures = nil, nil
 end
 
---- The dials a ship's sensor gets: the frigate's preset, whatever the hull.
----@param ship Entity
+--- The dials a ship's sensor gets: the frigate's preset, whatever the hull,
+--- with the game's scan (`Config.game.sensors`).
+---@param _ship Entity
 ---@return SensorDials
-function SensorSystem:dialsFor(ship)
-    return SensorModel.hulls.frigate
+function SensorSystem:dialsFor(_ship)
+    local dials = SensorModel.copyDials(SensorModel.hulls.frigate)
+    dials.scanGain, dials.scanConeDeg = Config.game.sensors.scanGain, Config.game.sensors.scanConeDeg
+    return dials
 end
 
 ---@param e EventData
@@ -88,7 +96,7 @@ function SensorSystem:onPostSim(e)
             ship:add(sensor)
         end
         if not (game.scenario and game.scenario.picksSensorTarget) then
-            sensor:setTargetEntity(require("Modules.Player.Managers.PlayerAim"):getPicked())
+            sensor:setTargetEntity(require("Modules.Player.Managers.PlayerScan"):target())
         end
     end
     SensorSignatures.sign(self.signatures, game)
@@ -99,7 +107,7 @@ function SensorSystem:onPostSim(e)
     SubscriberProfile:mark("sensors", t)
 end
 
---- The position of an entity: its rigid body's, or its transform's.
+--- The position of an entity: its rigid body's, its transform's, or a wreck's.
 ---@param entity Entity
 ---@return Position|nil
 function SensorSystem:positionOf(entity)
@@ -107,7 +115,9 @@ function SensorSystem:positionOf(entity)
     local rb = rbCmp and rbCmp:getRigidBody()
     if rb then return rb:getPos() end
     local transform = entity:get(PhysicsComponents.Transform)
-    return transform and transform:getPos() or nil
+    if transform then return transform:getPos() end
+    local virtual = entity:get(require("Modules.Presence.Components").VirtualBody)
+    return virtual and require("Shared.Query.QueryKinds").positionOf(entity) or nil
 end
 
 --- The radius of an entity in real metres: its rigid body's bounding radius
@@ -147,6 +157,7 @@ function SensorSystem:update(dt)
             self:aim(sensor)
             local due, elapsed = sensor:tick(dt)
             if due then self:workOut(sensor, elapsed) end
+            self:scan(entity, sensor, dt)
             self:follow(sensor, origin)
         end
     end
@@ -171,6 +182,7 @@ function SensorSystem:place(entity, sensor, signatures, origin)
                 view = setmetatable({ pos = { x = 0, y = 0, z = 0 }, entity = s.entity },
                     { __index = s.signature:getObject() })
                 sensor:setView(s.signature, view)
+                self:recall(entity, state, view)
             end
             view.pos.x = (s.pos.x - origin.x) * toMetres
             view.pos.y = (s.pos.y - origin.y) * toMetres
@@ -187,6 +199,60 @@ function SensorSystem:place(entity, sensor, signatures, origin)
         end
     end
     state.objects = objects
+end
+
+--- What the player has read of a thing with a scan, whichever ship and however
+--- long ago (`ScanRecord`), the sensor of the ship they fly knows.
+---@param entity Entity the sensor's
+---@param state SensorState
+---@param view SensorObject a new one
+function SensorSystem:recall(entity, state, view)
+    local ship = self.game and self.game.playerShip
+    if not ship or ship.id ~= entity.id then return end
+    local record = view.entity:get(SensorComponents.ScanRecord)
+    if record then SensorModel.remember(state, view, record:getLevel()) end
+end
+
+--- Moves the sensor's aimed scan on.
+---@param entity Entity the sensor's
+---@param sensor SensorComponent
+---@param dt number
+function SensorSystem:scan(entity, sensor, dt)
+    local state = sensor:getState()
+    if not state.scanning and next(state.progress) == nil then return end
+    state.inView = not state.scanning or self:sees(entity, state)
+    SensorModel.stepScan(state, sensor:getReadings(), dt)
+end
+
+--- The physics world the ships are in.
+---@return Physics|nil
+local function physicsWorld()
+    for _, navWorld in Registry:view(NavComponents.NavWorld) do return navWorld:getPhysics() end
+    return nil
+end
+
+--- Whether the aimed scan can reach its target: within its cone round the
+--- ship's nose, with nothing solid in between. A sensor without a cone reaches
+--- all round.
+---@param entity Entity the sensor's
+---@param state SensorState
+---@return boolean
+function SensorSystem:sees(entity, state)
+    local cone, o = state.dials.scanConeDeg, state.target
+    if not cone or not o then return true end
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return false end
+    local forward, d = rb:getRot():getForward(), math.max(1, SensorModel.distance(o))
+    local x, y, z = o.pos.x / d, o.pos.y / d, o.pos.z / d
+    if x * forward.x + y * forward.y + z * forward.z < math.cos(math.rad(cone)) then return false end
+    -- Up to the target's own parts
+    local gap = (d - CLEAR_RADII * o.radius) * UniverseScaleConfig.globalScale
+    local world = gap > 0 and physicsWorld()
+    if not world then return true end
+    local from = rb:getPos()
+    local to = Position(from.x + x * gap, from.y + y * gap, from.z + z * gap)
+    return RaycastHelper:castSegment(world, from, to, { ignoreBody = rb }) == nil
 end
 
 --- Points the sensor's target at its target entity's object: the view of

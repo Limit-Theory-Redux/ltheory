@@ -15,6 +15,7 @@ local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements        = require("UI.HmGui.Components.Hud.Elements.TextElements")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
+local PlayerScan = require("Modules.Player.Managers.PlayerScan")
 local PlayerMining = require("Modules.Player.Managers.PlayerMining")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Economy = require("Modules.Economy.Components")
@@ -48,18 +49,19 @@ local overlayLines = NO_LINES
 
 --- The docking line this frame (the dock prompt, or the docking's phase; else
 --- the salvage prompt near a wreck, or what the salvage laser cuts; else the
---- mining prompt), and whether the ship is docked: the docked station screens
---- replace the flight HUD.
+--- mining prompt, else the scan's, which goes first while it runs), and
+--- whether the ship is docked: the docked station screens replace the flight
+--- HUD.
 local dockText, docked = "", false
 
 --- A passing notice (`InGame:notice`) and how much it shows, 0 to 1.
 local noticeText, noticeAlpha = "", 0
 
--- The keys the docking line names (the Dock, Undock, Salvage and Mine bindings' keyboard keys).
-local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY = "F", "J", "V", "R"
+-- The keys the docking line names (the Dock, Undock, Salvage, Mine and ScanView bindings' keyboard keys).
+local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY, SCAN_KEY = "F", "J", "V", "R", "Z"
 
 local function updateDocking()
-    -- The dock prompt or the docking, the salvage, and the mining prompt, in that order; while the
+    -- The dock prompt or the docking, the salvage, the mining and the scan prompt, in that order; while the
     -- mining laser is on, the mining panel says what it does (MiningRenderSystem).
     local ship = PlayerManager:getShip()
     local mining = PlayerMining:status(ship, MINE_KEY)
@@ -67,6 +69,8 @@ local function updateDocking()
     dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
     if dockText == "" then dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
     if dockText == "" and not laserOn then dockText = mining end
+    local scan = PlayerScan:status(ship, SCAN_KEY)
+    if scan ~= "" and (dockText == "" or PlayerScan.holding) then dockText = scan end
     docked = PlayerDockingSystem:isDocked()
     DockedScreen.update(docked and PlayerDockingSystem:station() or nil)
 end

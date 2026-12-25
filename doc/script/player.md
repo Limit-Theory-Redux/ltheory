@@ -65,6 +65,9 @@ key and the station's name.
   - A belt's rocks are looked for in the field's data (`AsteroidFieldSystem.rockAlong`), entity or
     not, and only among those large enough to be seen from where the eye is.
   - `Tests/Player/FlightPointerTest` checks it on each kind.
+- **Scanning** (hold Z): reads who the target ship or the selected wreck is, and from close by its
+  cargo and log; with the free cursor on one, that one. See
+  [Sensors](sensors.md#scanning-ships-and-wrecks).
 - **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
   that drifts back to centre, so a steady movement holds a steady turn. The reticle's cursor marks
   where the target points.

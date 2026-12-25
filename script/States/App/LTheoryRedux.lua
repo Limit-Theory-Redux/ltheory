@@ -104,6 +104,7 @@ local PlayerAim                = require('Modules.Player.Managers.PlayerAim')   
 local FlightPointer            = require('Modules.Player.Managers.FlightPointer')  -- the cursor freed in flight
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
+local PlayerScan               = require('Modules.Player.Managers.PlayerScan')
 local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
 local SlowWorldNotice          = require('Modules.UI.Systems.SlowWorldNotice')
@@ -566,6 +567,7 @@ function LimitTheoryRedux:endGame()
     PlayerArmament:clear()
     PlayerAim:clear()
     FlightPointer:clear()
+    PlayerScan:clear()
     Discovery.Signals:clear()
     Discovery.System:clear()
     GateEntrySystem:clear()
@@ -1862,6 +1864,8 @@ function LimitTheoryRedux:onInput(data)
         end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update()
+        PlayerScan:update(self.playerShip, ShipActions.ScanView:isDown() and self:hasLetterKeys()
+            and not PhotoModeSystem:isActive() and not PlayerDockingSystem:isDocked(), dt)
     end
 
     if self.mapClosedFrame and self.mapMode == 0 then
