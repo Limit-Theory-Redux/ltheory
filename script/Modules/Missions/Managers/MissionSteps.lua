@@ -138,9 +138,10 @@ end
 -- The built-in step kinds ---------------------------------------------------------------------------
 
 -- The player within `within` metres (10 km by default) of a role, or `withinUnits` game units (a
--- contract's region).
+-- contract's region); with `undocked`, in flight there.
 MissionSteps.register("Reach", {
     check = function(step, view)
+        if step.undocked and require("Modules.Player.Systems.PlayerDockingSystem"):isDocked() then return nil end
         local at, here = MissionSteps.positionOf(view, step.role), playerPosition(view)
         if step.withinUnits then return at and here and here:distance(at) <= step.withinUnits and "done" or nil end
         return near(view, at, step.within or 10e3) and "done" or nil

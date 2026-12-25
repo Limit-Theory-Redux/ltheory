@@ -42,7 +42,7 @@ MissionDefs.register({
     text = "Paid once served: stay on post until it is.",
     roles = { contractRole({ "patrol", "sweep", "escort" }) },
     steps = {
-        { kind = "Reach", role = "contract", within = 40e3, text = "Go to the post" },
+        { kind = "Reach", role = "contract", within = 40e3, undocked = true, text = "Go to the post" },
         { kind = "Contract", role = "contract", text = "Serve the contract" },
     },
 })
