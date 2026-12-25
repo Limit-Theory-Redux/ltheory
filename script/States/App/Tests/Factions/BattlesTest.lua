@@ -232,7 +232,8 @@ end
 ---The name of the station, planet or moon nearest the battle.
 function BattlesTest:nearestPlace()
     local best, near = nil, math.huge
-    for _, kind in ipairs({ require('Modules.Constructs.Components').SpaceStation, Celestial.Planet, Celestial.Moon }) do
+    local Station = require('Modules.Constructs.Components').SpaceStation
+    for _, kind in ipairs({ Station, Celestial.Planet, Celestial.Moon }) do
         for entity in Registry:view(kind) do
             local name = entity:get(NameComponent)
             local d = name and name:getOwnName() and EntityPosition.Get(entity):distance(self.at)
