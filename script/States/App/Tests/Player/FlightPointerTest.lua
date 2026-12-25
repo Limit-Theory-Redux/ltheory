@@ -283,6 +283,16 @@ function FlightPointerTest:tour(f)
             Log.Info("FlightPointerTest: %s: %s, %s away, %.0f px", stop.name, hover.name,
                 ScaleConfig:formatDistance(hover.distance), hover.half)
         end
+        if hover and (stop.kind == "planet" or stop.kind == "moon") and not stop.fills then
+            -- Its top edge as the camera shows it.
+            local p, up = hover.where(), CameraManager:getUp()
+            local r = hover.radius
+            local _, ey = ScreenProjection.toScreen(ScreenProjection.active({}),
+                Position(p.x + up.x * r, p.y + up.y * r, p.z + up.z * r))
+            local edge = ey and math.abs(ey - hover.y) or 0
+            self:check(math.abs(hover.half / edge - 1) < 0.05, "%s: the bracket is as large as it (%.0f px, %.0f)",
+                stop.name, hover.half, edge)
+        end
         if SHOTS then self.shot = SHOTS .. "/tour-" .. stop.name .. ".png" end
         if stop.times then
             local from, n = Engine:getTime(), 200

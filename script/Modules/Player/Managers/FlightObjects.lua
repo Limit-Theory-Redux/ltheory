@@ -1,5 +1,6 @@
 local Registry = require("Core.ECS.Registry")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local PaniniProjection = require("Shared.Helpers.PaniniProjection")
 local ScreenProjection = require("Shared.Helpers.ScreenProjection")
 local QueryKinds = require("Shared.Query.QueryKinds")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -55,9 +56,19 @@ local BODIES = { star = CelestialComponents.Star, planet = CelestialComponents.P
 
 local projector = {}
 
----Window pixels a slope off the view's axis spans, near the middle of the screen.
+-- A step off the middle of the screen (of its half height) small enough to read the projection's scale there.
+local STEP = 1e-3
+
+---Window pixels a slope off the view's axis spans, near the middle of the screen (which the Panini projection
+---draws larger).
 local function pixelsOf(slope)
-    return slope / math.tan(math.rad(CameraManager:getFov()) * 0.5) * Window:height() * 0.5
+    local panini = CameraManager:getPanini()
+    local scale = 1
+    if panini then
+        local _, y = PaniniProjection.toScreen(0, STEP, panini)
+        scale = y / STEP
+    end
+    return slope / math.tan(math.rad(CameraManager:getFov()) * 0.5) * Window:height() * 0.5 * scale
 end
 
 ---The screen's radius of a ball of `radius` at `distance`: its edge's tangent from the eye.
