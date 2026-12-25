@@ -102,7 +102,7 @@ function ShipLegends.compile(model)
     local least = Legends.setting("shipFame")
     local byFaction = {}
     for _, admiral in ipairs(model.figures) do
-        local deed = admiral.role == "admiral" and deedOf(model, admiral)
+        local deed = Legends.isAdmiral(admiral) and deedOf(model, admiral)
         if deed then
             local ships = byFaction[admiral.faction] or {}
             byFaction[admiral.faction] = ships

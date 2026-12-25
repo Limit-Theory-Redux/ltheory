@@ -221,13 +221,20 @@ local function outcomesOf(model)
     return outcomes, capitals
 end
 
+---Whether a figure is one of a faction's admirals: at any time, or in `year`. A role is for life, so the two
+---are the same.
+---@param figure CivFigure
+---@param year number|nil
+---@return boolean
+function Legends.isAdmiral(figure, year) return figure.role == "admiral" end
+
 ---The admirals the history knows, by faction, in id order.
 ---@param model CivModel
 ---@return table<integer, CivFigure[]>
 local function admiralsOf(model)
     local by = {}
     for _, f in ipairs(model.figures) do
-        if f.role == "admiral" then
+        if Legends.isAdmiral(f) then
             by[f.faction] = by[f.faction] or {}
             table.insert(by[f.faction], f)
         end
@@ -242,7 +249,8 @@ local SERVING_AGE = 45
 ---@return integer|nil
 local function admiralIn(admirals, faction, year)
     for _, f in ipairs(admirals[faction] or {}) do
-        if f.born + SERVING_AGE <= year and (f.died or f.diesAt or math.huge) >= year then return f.id end
+        if Legends.isAdmiral(f, year) and f.born + SERVING_AGE <= year
+            and (f.died or f.diesAt or math.huge) >= year then return f.id end
     end
     return nil
 end
