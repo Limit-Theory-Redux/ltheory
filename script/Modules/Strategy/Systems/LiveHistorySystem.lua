@@ -4,6 +4,8 @@ local StrategyConfig = require("Config.Economy.StrategyConfig")
 local Economy = require("Modules.Economy.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -12,6 +14,9 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local Seeder = require("Shared.History.Seeder")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
+local LiveMarket = require("Shared.Strategy.LiveMarket")
+local StartPrices = require("Shared.Economy.StartPrices")
+local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 
 -- What a ship of a kind counts for in the history's fleet: its hull's worth in solo hulls (`HullClasses`).
 local function hullsOf(kind)
@@ -24,11 +29,12 @@ end
 ---played, as the one record of every system, and the system the player is in is linked to it both
 ---ways.
 --- - **Into the history.** The live system's facts are emitted as they happen (ships and stations
----   destroyed, by whom; trade; the player's kills, from `WorldEvents`) into counters (`Signals`), and
+---   destroyed, by whom; trade; crimes and raids; marauders cleared; the player's kills, from
+---   `WorldEvents`) into counters (`Signals`), and
 ---   each tick (`StrategyConfig.tickS` of simulated time) they, with the live factions' stations and
 ---   ships, go into the model (`Mind`): the live game is the authority on what exists in its system.
---- - **The history runs.** Its market steps every tick, the rest a year at a time
----   (`StrategyConfig.yearS`), spread over frames; every system the player is not in is the model's
+--- - **The history runs.** Every process steps by the tick's part of a year (`StrategyConfig.yearS`),
+---   spread over frames; every system the player is not in is the model's
 ---   alone, so thousands of them cost what its processes cost.
 --- - **Back into the live game.** What a year decided for the live system becomes directives, applied
 ---   here (`apply`): a station built, ships ordered, a war front's strike, a war or a peace between
@@ -51,6 +57,7 @@ local LiveHistorySystem = Class("LiveHistorySystem", function(self)
     WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
     WorldEvents:subscribe("StationLost", function(e) self:onStationLost(e) end)
     WorldEvents:subscribe("Traded", function(e) self:onTraded(e) end)
+    WorldEvents:subscribe("Offence", function(e) self:onOffence(e) end)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
 end)
 
@@ -63,6 +70,8 @@ function LiveHistorySystem:clear()
     -- simulated seconds since the last.
     self.state = { grown = {}, ticks = 0 }
     self.elapsed = 0
+    -- Ships lost since the last tick, a station counting as enough for an early one (`onPreSim`).
+    self.losses = 0
     self.task = nil
     ---@type table<integer, integer> Live faction entity id -> history faction id
     self.factionOf = {}
@@ -104,9 +113,11 @@ function LiveHistorySystem:enter(game)
     end
     -- What each faction was seeded with, to tell live counts in the history's terms.
     self.seeded = {}
+    self.shipWorth = 1 / math.max(last.taken and last.taken.shipsPerShip or 1, 1e-6)
     for _, t in ipairs(last.taken and last.taken.factions or {}) do
         local ships = (t.haulers or 0) + (t.miners or 0) + (t.fighters or 0)
         for kind, count in pairs(t.bigShips or {}) do ships = ships + count * hullsOf(kind) end
+        for _, w in ipairs(t.warships or {}) do ships = ships + w.count * hullsOf(w.kind) end
         self.seeded[t.faction.id] = {
             heldStations = t.heldStations or t.stations, heldFleet = t.heldFleet or 0,
             seededStations = t.stations, seededShips = ships,
@@ -114,6 +125,8 @@ function LiveHistorySystem:enter(game)
     end
     Log.Info("LiveHistory: linked %s (history system %d, year %d) with %d factions",
         model.systems[id].name or "?", id, math.floor(model.year), self:linkedCount())
+    model:process("strategy").live = id
+    require("Modules.Factions.Systems.OfficerSystem"):onLinked()
 end
 
 ---@return integer
@@ -126,8 +139,14 @@ end
 ---Writes the live system's last facts into the history and lets it go (a jump out): it is the model's
 ---alone from then on.
 function LiveHistorySystem:leave()
-    if self.system and self:model() and not self:yearUnderWay() then self:tick(0) end
+    local model = self:model()
+    if self.system and model then
+        require("Modules.Factions.Systems.OfficerSystem"):onLeaving()
+        if not self:yearUnderWay() then self:tick(0) end
+        model:process("strategy").live = nil
+    end
     self.system = nil
+    self.state.market = nil
     self.factionOf, self.liveOf, self.lastHit, self.lossAt = {}, {}, {}, {}
 end
 
@@ -149,15 +168,28 @@ function LiveHistorySystem:onShipLost(e)
     local victim = r.faction and self.factionOf[r.faction.id] or 0
     local killer = r.killerFaction and self.factionOf[r.killerFaction.id] or 0
     self.signals:emit("combat.shipLost", victim, killer, self.system)
-    if victim > 0 and Registry:hasEntity(e.ship) then
-        local p = EntityPosition.Get(e.ship)
-        local at = self.lossAt[victim] or {}
-        at[1], at[2], at[3] = p.x, p.y, p.z
-        self.lossAt[victim] = at
+    if r.killer then self:cleared(r.faction, r.killerFaction, killer, 1) end
+    if victim > 0 then
+        self.losses = self.losses + 1
+        if Registry:hasEntity(e.ship) then
+            local p = EntityPosition.Get(e.ship)
+            local at = self.lossAt[victim] or {}
+            at[1], at[2], at[3] = p.x, p.y, p.z
+            self.lossAt[victim] = at
+        end
     end
     local player = self.game and self.game.playerShip
+    local byPlayer = player ~= nil and r.killer ~= nil and r.killer.id == player.id
+    if victim > 0 and (byPlayer or (killer > 0 and self:model():atWar(victim, killer))) then
+        self.signals:emit("war.shipLost", victim, self.system, nil, hullsOf(r.kind))
+    end
     if player and r.killer and r.killer.id == player.id and victim > 0 then
         self.signals:emit("player.shipKill", victim, self.system)
+    end
+    if victim > 0 and r.killerFaction and FactionManager:isMarauders(r.killerFaction) then
+        local worth = 0
+        for itemId, count in pairs(r.cargo or {}) do worth = worth + count * StartPrices:of(itemId) end
+        self.signals:emit("economy.raided", self.system, nil, nil, worth)
     end
 end
 
@@ -175,8 +207,37 @@ function LiveHistorySystem:onStationLost(e)
     local attacker = attackerId and Registry:getEntityById(attackerId)
     local killer = attacker and Registry:hasEntity(attacker) and self:historyFaction(attacker) or 0
     self.signals:emit("combat.stationLost", victim, killer, self.system)
+    if attacker then
+        self:cleared(e.faction, Registry:hasEntity(attacker) and FactionManager:factionOf(attacker) or nil, killer,
+            self.config.denWorth)
+    end
+    if victim > 0 then self.losses = self.losses + self.config.urgentLosses end
     local player = self.game and self.game.playerShip
     if player and attackerId == player.id and victim > 0 then self.signals:emit("player.stationKill", victim, self.system) end
+end
+
+---Marauders destroyed by anyone but marauders clear the system of raiders.
+---@param victims Entity|nil The faction that lost a ship or a station
+---@param killers Entity|nil The faction of who destroyed it (the player may have none)
+---@param killer integer Its history id
+---@param worth number In raiders
+function LiveHistorySystem:cleared(victims, killers, killer, worth)
+    if FactionManager:isMarauders(victims) and not FactionManager:isMarauders(killers) then
+        self.signals:emit("law.cleared", killer, self.system, nil, worth)
+    end
+end
+
+---A witnessed crime went into the books. A theft is a raid's, which counts as one (`onRaid`).
+---@param e table
+function LiveHistorySystem:onOffence(e)
+    if not self.system or e.crime == "theft" then return end
+    self.signals:emit("law.offence", e.realm and self.factionOf[e.realm.id] or 0, self.system)
+end
+
+---A raider took cargo from a ship (`LawSystem:onRaid`), seen or not.
+---@param victim Entity
+function LiveHistorySystem:onRaid(victim)
+    if self.system then self.signals:emit("law.raid", self:historyFaction(victim), self.system) end
 end
 
 ---@param e table
@@ -188,6 +249,9 @@ function LiveHistorySystem:onTraded(e)
     if seller > 0 then self.signals:emit("economy.traded", seller, self.system, nil, value) end
     local buyer = self:historyFaction(e.buyer)
     if buyer > 0 then self.signals:emit("economy.traded", buyer, self.system, nil, value) end
+    if seller > 0 and buyer > 0 and seller ~= buyer then
+        self.signals:emit("economy.between", seller, buyer, nil, value)
+    end
 end
 
 -- The tick -----------------------------------------------------------------------------------------
@@ -196,7 +260,9 @@ end
 function LiveHistorySystem:onPreSim(e)
     if not self.game or not self:model() then return end
     self.elapsed = self.elapsed + e:deltaTime()
-    if self.elapsed >= self.config.tickS and not self:yearUnderWay() then
+    local config = self.config
+    local due = self.losses >= config.urgentLosses and math.min(config.urgentTickS, config.tickS) or config.tickS
+    if self.elapsed >= due and not self:yearUnderWay() then
         local seconds = self.elapsed
         self.elapsed = 0
         self:tick(seconds)
@@ -232,9 +298,40 @@ function LiveHistorySystem:sample()
         local seeded = self.seeded and self.seeded[id] or {}
         live[#live + 1] = { faction = id, stations = stations, ships = ships[id] or 0,
             heldStations = seeded.heldStations, heldFleet = seeded.heldFleet,
-            seededStations = seeded.seededStations, seededShips = seeded.seededShips }
+            seededStations = seeded.seededStations, seededShips = seeded.seededShips, shipWorth = self.shipWorth }
     end
     return live
+end
+
+---How well stocked the system's stations are with each good, or nil in a system with none that makes anything.
+---@return table<integer, number>|nil
+function LiveHistorySystem:sampleMarket()
+    if not self.system then return nil end
+    local stations, cycles, resupplyS = {}, nil, nil
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local entity = station.entity
+        local production = Registry:hasEntity(entity) and entity:get(Economy.Production)
+        local maker = production and entity:get(Economy.MarketMaker)
+        local inventory = production and entity:get(Economy.Inventory)
+        if maker and inventory then
+            cycles, resupplyS = cycles or maker:getStockCycles(), resupplyS or maker:getResupplyS()
+            stations[#stations + 1] = { lines = production:getLines(),
+                stock = function(itemId)
+                    return InventoryManager:count(inventory, itemId)
+                        + MarketplaceSystem:goodsHeldBy(entity, entity, itemId)
+                end }
+        end
+    end
+    return #stations > 0 and LiveMarket.fills(stations, cycles, resupplyS) or nil
+end
+
+---History ships a live hull of a faction here stands for.
+---@param id integer The history's faction id
+---@return number
+function LiveHistorySystem:shipRatio(id)
+    local seeded = self.seeded and self.seeded[id] or {}
+    return Mind.shipRatio({ heldFleet = seeded.heldFleet, seededShips = seeded.seededShips,
+        shipWorth = self.shipWorth })
 end
 
 ---Whether a year of the history runs as a task now (one that is done is gone).
@@ -258,10 +355,10 @@ function LiveHistorySystem:tick(seconds)
     local model = self:model()
     if not model then return end
     local snapshot = {
-        system = self.system, live = self:sample(), signals = self.signals:fold(),
+        system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
         years = seconds / self.config.yearS, who = playerName(), lossAt = self.lossAt,
     }
-    self.lastHit, self.lossAt = {}, {}
+    self.lastHit, self.lossAt, self.losses = {}, {}, 0
     self.lastTickYears = snapshot.years
     local run = function(pause)
         local clock = os.clock()
@@ -317,7 +414,8 @@ function LiveHistorySystem:apply(decisions)
     end
 end
 
----A station of a kind its faction already runs, beside one of its stations, paid from its account.
+---A station beside one of its faction's, paid from its account: of a kind the faction already runs, one that makes
+---what it is short of when it has such a kind.
 ---@param d StrategyDecision
 function LiveHistorySystem:effect_expand(d)
     local entry = self.liveOf[d.faction]
@@ -331,6 +429,11 @@ function LiveHistorySystem:effect_expand(d)
         end
     end
     if not home then return "skipped", "no station to build beside" end
+    local fit = {}
+    for _, kind in ipairs(d.good and kinds or {}) do
+        if LiveMarket.makes(StationEconomies[kind].modules, d.good) then fit[#fit + 1] = kind end
+    end
+    if #fit > 0 then kinds = fit end
     local kind = kinds[(math.floor(d.year) % #kinds) + 1]
     local account = AccountManager:accountOf(entry.leader)
     if not AccountManager:withdraw(account, self.config.stationCost, "projects") then return "failed", "funds" end
@@ -343,15 +446,20 @@ function LiveHistorySystem:effect_expand(d)
     return "applied", kind
 end
 
----Ships ordered at a shipyard for the faction (`BuildShip` projects): fighters at war, else haulers.
+---Ships for the faction: one at war that holds no station here gets them through its front's gate (its
+---fleet sent more); any other orders them at a shipyard (`BuildShip` projects), fighters at war, else haulers.
 ---@param d StrategyDecision
 function LiveHistorySystem:effect_fleet(d)
     local entry = self.liveOf[d.faction]
     if not entry then return "skipped", "not here" end
     local model = self:model()
+    if #entry.stations == 0 and (model.factions[d.faction].wars or 0) > 0 then
+        local WarFrontSystem = require("Modules.Factions.Systems.WarFrontSystem")
+        if not WarFrontSystem:reinforce(entry, d.count or 1) then return "skipped", "no way in" end
+        return "applied", "through the gate"
+    end
     local role = (model.factions[d.faction].wars or 0) > 0 and "Fighter" or "Hauler"
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
-    local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
     local made = 0
     for _ = 1, math.min(d.count or 1, 3) do
         local project = ProjectManager:create({ kind = "BuildShip", ownerId = entry.leader.id, fundFromOwner = true,
@@ -369,8 +477,9 @@ function LiveHistorySystem:effect_raid(d)
     local WarFrontSystem = require("Modules.Factions.Systems.WarFrontSystem")
     for _, front in ipairs(WarFrontSystem:getFronts()) do
         if front.enemy == d.faction then
-            WarFrontSystem:sendWave(front)
-            return "applied", "a strike through the gate"
+            local came = WarFrontSystem:sendWave(front) or WarFrontSystem:callHelp(front.enemyEntry)
+            if came then return "applied", "a strike through the gate" end
+            return "skipped", "no ships next door"
         end
     end
     return "skipped", "no front"

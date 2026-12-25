@@ -27,8 +27,9 @@ key and the station's name.
   work is sent out for the player, and the ask is made again four times a second until a port is
   free; then the ship docks without another press. The HUD shows the wait; the undock key, or flying
   out of reach, calls it off.
-- **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
-  [docked station screens](docked-screens.md) replace the flight HUD.
+- **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest. The view
+  glides out to a camera that circles the station, with a menu that opens the
+  [docked station screens](docked-screens.md); with the Station view setting off they show at once.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
   A course plotted while docked (`setCourse`, the Global market's course buttons) is flown instead: the
   autopilot takes the ship there once it is clear of the port.
@@ -62,6 +63,8 @@ key and the station's name.
     wrecks and cargo count within the picking range (`pickRangeM`), the rest at any distance at which
     they can be seen. As on the map, small things win over the disc of a world behind them, a belt's
     rocks give way to the other small things, and what a world hides can't be picked.
+  - A ship or station goes by what the player knows (`ContactNames`, the aim's target too): a surveyed
+    or identified one by its name, one the sensor has only classed by its class, else "Contact".
   - A belt's rocks are looked for in the field's data (`AsteroidFieldSystem.rockAlong`), entity or
     not, and only among those large enough to be seen from where the eye is.
   - `Tests/Player/FlightPointerTest` checks it on each kind.
@@ -145,7 +148,8 @@ without mounts goes (the mining laser's stays).
   laser on and lets it go with the trigger; the mine key still turns it on and off.
 - **The HUD**: the Weapon groups element, left of the radar, numbers the groups in circles, rings the
   picked one (lit and pulsing while it fires) with its weapons' icons under it, and lights the wheel
-  beside them for a moment after a pick (`Hud/Aim/WeaponGroupsRow.lua`; the `weapons` feed, see
+  beside them for a moment after a pick. While the mining laser is on an arc round its group is its charge,
+  amber while it refills (`Hud/Aim/WeaponGroupsRow.lua`; the `weapons` feed, see
   [HUD feeds](hud-feeds.md)).
 
 ## Trading
@@ -214,27 +218,56 @@ is made when the first goods go in and is gone once it is empty and paid for. It
   goes on: the player gets at them once it lets them dock again.
 - **Saving.** The warehouse is saved with the player's entity: its goods, its station and what is owed.
 
+## The action line
+
+What the player can do now, or is doing, is one short line beside the reticle, the same for every system
+(`PlayerActions`, the HUD's Action line element): a thing and one value of it ("Iron Ore 400"), and under it one
+key in a cap with one verb ("R mine"). A key to hold has a round cap. A thin line shows how far something under
+way has come, and amber text says why it can't go on.
+
+- **Sources**: docking, the radio, a gate's toll, salvage and mining (`PlayerDockingSystem`, `PlayerCalls`,
+  `GateEntrySystem`, `PlayerSalvageSystem`, `MiningGuide`), each with `action(ship)`, which gives its
+  `PlayerAction` or nil. One under way goes before one
+  offered; else the sources' order decides, so there is never more than one. A new system joins with
+  `PlayerActions:addSource` rather than drawing a prompt of its own.
+- **Learned keys**: once the player has done an action `learnedAfter` times (`PlayerUsed`), its key's hint goes
+  and the thing stays. The counts are saved. A way out ("call off") always shows.
+
 ## Mining
 
 The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
-(R) turns it on and off, and with its weapon group picked the trigger holds it on
+(R, the gamepad's D-pad right) turns it on and off, and with its weapon group picked the trigger holds it on
 ([Weapon groups](#weapon-groups)). While it is on it fires along the ship's nose, and the player flies
 and aims the ship. It takes ore from the mineable rock it meets within its reach (an ore field's, or a belt's
 or ring's: [Mining belts and rings](asteroids.md#mining-belts-and-rings)), the most where it hits one
 of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
 it fires again. A full hold turns it off.
 
-**Prospecting** (`PlayerProspecting`): the prospect key (G) sends a pulse out from the ship, a ring
-that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are
-then marked on the HUD, the nearest two dozen, each with its ore, what is left of it and how far it
-is, for a minute and a half; and what they hold together, each ore's share, is the field's make-up.
-It pulses again after a few seconds.
+**Prospecting** (`PlayerProspecting`): the prospect key (G, D-pad left) sends a pulse out from the ship, a ring
+that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are then marked
+on the HUD, the nearest two dozen, for a minute and a half: a diamond in the likely ore's colour (now and then a
+wrong one), bigger the stronger its signal, an outline until the rock is scanned and filled after. The marks carry
+no text: the action line tells of the one the ship points at. It pulses again after a few seconds.
 
-**The mining panel** (`MiningRenderSystem`, at the bottom left over discovery's strip) shows while
-there is something to show: what the laser does (its ore, what is left in the rock, on a vein or
-off), or the rock ahead it would mine ("R  Mine <ore>", which the HUD's line under the dock prompt
-offers too); the laser's charge and the hold's fill as bars; and the prospect key and the make-up
-the last pulse found.
+**The close scan** needs no key: a rock the ship points at from within 1.2 km of its surface is read in
+three seconds. What was found stays known and is saved; it is what the rock held then, and is read again when the
+ship points at it. A rock that wasn't scanned can be mined. Captains find ore by the same rules
+([Finding rocks](economy.md#finding-rocks)). With discovery off a pulse reads the rocks as a scan does.
+
+**The scan view** (`PlayerScanView`, Z turns it on and off) shows where a scanned rock's ore is: while it is on,
+the rock ahead within the laser's reach turns into a scanner's blue projection of itself with its veins as lines, on
+its surface and where they lead down from there, bright where the laser takes its whole rate and faint where it takes
+little. It tells by brightness alone, so it reads without telling colours apart. A rock that isn't scanned looks as always. How it is drawn:
+[The scan look](asteroids.md#the-scan-look).
+
+**What the HUD shows of it**: each fact has one place, and shows only while the player decides something by it.
+
+| What | Where |
+|---|---|
+| the next thing to do, the rock's ore and units, the hold while cutting | the [action line](#the-action-line) (`MiningGuide`) |
+| the laser's charge | an arc round its [weapon group](#weapon-groups) |
+| whether the laser is on a vein | a big dot in its ring on the reticle |
+| the finds, and with a full hold the station that pays the most for the ore | marks in the view (`MiningRenderSystem`) |
 
 **Lasers** (`Config.game.mining.lasers`): every ship has the Mk I; the Mk II and Mk III reach further,
 take more ore a second and hold a longer burn. Docked, the Loadout screen refits the ship with one
@@ -266,6 +299,7 @@ refineries, ore works and power plants.
   on its own. The ship is crewed by the player's employees,
   owned by the player, and joins the economy as an AI captain's: what it earns goes to the player's
   account.
+- **Flying another ship** (`PlayerShipSwap`: `blocker`, `fly`): see "Flying another of your ships".
 - **Selling** (`PlayerShipSales`: `saleOf`, `blocker`, `sell`): a shipyard buys any ship of the fleet
   that is docked there, but not the one the player flies. It pays what the ship would cost new at
   that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), though no
@@ -316,10 +350,12 @@ refineries, ore works and power plants.
   player's ship, unpaced, the Follow slots of `FormationSystem`; a follower more than 20 km behind,
   after the player's travel drive, leaves its slot and flies to the player on its own plan, drive and
   all, aimed again every 10 s, and takes its slot again within 4 km), to **hold** where they are (an armed
-  ship patrols a 150 m circle round its spot, so it still fights; another flies back to its spot and
-  holds there), to **attack** the player's target (armed ships only, a hostile target: the
+  ship patrols a 150 m circle round its spot, so it still fights, unless told to hold its fire;
+  another flies back to its spot and holds there), to **attack** the player's target (armed ships only, a hostile target: the
   `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
-  their standing orders), to **guard** a ship (an escort of it) or a station (a patrol round it): the
+  their standing orders), to **assault** a hostile station or ship (armed ships only: a patrol 6 km round it, in
+  wings of eight, that fights what defends it as well as the target, until that is gone; on the map's menu), to
+  **guard** a ship (an escort of it), a station or a gate (a patrol round it): the
   player's target when it isn't hostile, else the player's ship (armed ships only), to **dock** at the
   player's target station, or the nearest one that isn't hostile and has a port free (a station that
   turns them away sends them to the next; docked, they stay until resumed), or to **resume** their
@@ -330,7 +366,8 @@ refineries, ore works and power plants.
   state), so the job planner never sees it, and an assignment to a project waits until it is lifted.
   A docked ship undocks first. The order stands through a save; when the player leaves the system
   every order but Follow is lifted and the ships fly their standing orders (see fleet jumps). The map's
-  right-click menu gives the orders to the picked ships or the one selected.
+  right-click menu gives the orders to the picked ships or the one selected. `FleetOrders` gives them to any
+  owner's ships: a faction's admiral commands with the same ones ([factions.md](factions.md#admirals)).
 - **Fleet jumps** (`FarAssets:carry`, `landCarried`, `gateToward`, `depart`): ships following the
   player within `FarAssets.carryM` (30 km) go through the player's jump with them: they are written
   as records as the old system goes, and come out of the far gate behind the player in a wedge, at
@@ -360,6 +397,40 @@ refineries, ore works and power plants.
   none; the picked ships have a ring. The right-click menu on one of several picked ships gives
   standing orders to every one of them that can carry them out.
 
+## Flying another of your ships
+
+While the player is docked, the Fleets screen offers **Fly this ship** for one of their ships docked at
+the same station (`PlayerShipSwap:blocker` says why not: "undocked", "none", "away", "wreck"). A ship
+elsewhere has to come to the station first. A [captured ship](surrender.md#a-ship-taken-over) is flown as any
+other and keeps the look it was built with. `PlayerShipSwap:fly` swaps the two, and calls off a departure
+either of them had asked for:
+
+- **The ship boarded** leaves the fleet: its captain's order, job, standing orders and project end with
+  the crew, who stay on the player's books with no ship. A contract its captain worked is given up, and the
+  notice says so. The player gets its controls (autopilot, flight
+  control, sensors) and its weapons, fired by hand, and it stays in its port until they undock. Its hold
+  is its own: the size and the cargo stay with the ship.
+- **The ship left** stays docked there as a fleet ship, with its hold and cargo, its weapons on their own
+  AI. It is crewed again (the people just taken off the other ship first) and its captain holds a dock
+  order marked `moored`: the ship keeps its port where an ordered ship would give it up to traders, stays
+  through the player's jumps, and earns nothing until ordered again (Resume, or any direct order). Left in
+  another system it runs no risk of loss while it sits there; an order that sends it off ends that.
+  A ship that never had a name gets one. The one New Game built flies in the fleet as a fighter.
+- **What was about the ship flown follows the player**: the security contract they had taken, their
+  ships' escort and Follow and Guard orders, their escort projects, and ships that gave up and wait to be
+  taken over. Ownership, teams, the HUD, the
+  map and the docked screens read the player's ship, so they follow by themselves. The picked target
+  stays picked unless it is the ship boarded.
+
+**How each ship is built** does not change with who flies it. The fleet keeps a ship in the spawner's
+`agents`; the flown one's entry is held by `PlayerShipSwap` (`flown`), so it saves as what it was built
+as (`spawner.ship`, or `player.ship` for the player's own build). A load builds it as a fleet ship and
+`resume` boards it again; a `player.ship` record marked `parked` builds the player's own ship as a fleet
+ship.
+
+Ships load undocked, so after a load a moored ship flies into a port again, at the same station unless
+every port there is taken.
+
 ## What the player leaves in other systems
 
 A jump tears down the system the player leaves (`LimitTheoryRedux:leaveSystem`), but not what they
@@ -381,7 +452,8 @@ own.
 - **Losses away.** A far ship is lost at the rate the live economy loses its ships (`lossPerS`: ships
   lost a day over the fleet, from `CivRates.measured`), times the system's `danger` from the history:
   3 where the system is contested, 2 where no faction holds it. Each ship draws its hazard threshold
-  when the player leaves and sums its hazard at every payment. Past the threshold, the ship earns no
+  when the player leaves and sums its hazard at every payment (none for a ship
+  [moored](#flying-another-of-your-ships) in its port). Past the threshold, the ship earns no
   more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), and the ship and
   its crew are gone when the player comes back.
 
@@ -441,7 +513,8 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 
 - `open()`: the open contracts the player's ship may take (each project's `takers`), best paying
   first. A haul pays when the player sells the item to the station's bid; a bounty when the player's
-  ship hit the target last before it was destroyed (`DamageEvents`). A patrol, sweep or escort is
+  ship hit the target last before it was destroyed (`DamageEvents`); a rescue when the player saved the
+  ship ([factions](factions.md#rescues)). A patrol, sweep or escort is
   taken with `accept` (one at a time; `current`, `abandon`): it holds the contract's slot, and
   `PlayerContractSystem` counts the time the player's ship is on post (a patrol within ten station
   radii, a sweep within its hotspot's reach, an escort by its ward) and pays it when served (a
@@ -454,6 +527,22 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 - `own()` and `cancel(project)`: the player's projects, and calling one off (its escrow comes back).
 - `escortMe(seconds, budget, takers)`: an Escort project for the ship the player flies; it fails when
   the ship is lost. `escortSpec` builds its spec, which an operation's Escort task uses too.
+
+## Calls
+
+What the player can say over the radio now is on the [action line](#the-action-line), with one key
+(`ShipActions.Answer`, J, or South on a gamepad), whatever it is about. `PlayerCalls` asks its **sources** in their order, and the first that
+has something to say is offered:
+
+- someone demands the player's cargo or credits ([surrender](surrender.md)): the key gives in, silence refuses;
+- a ship gave itself up to the player and is within `boardM`: the key takes it over, and it follows in the fleet;
+- the player's target, hit by their side in the last `hitS`: the key demands what it has to give;
+- a pirate realm hailed the player: for `offerS` after it, the key pays for its [protection](law.md#pirate-realms-l10);
+- a ship calls for help and pays for it: the nearest one the player hears, for `offerS` after it called. The key
+  takes the contract as the tracked mission. After that it is on the Contracts screen only.
+
+A feature that lets the player say something adds a source (`addSource(order, find)`), not a panel. In a port, or
+on the way in or out, the line and the key are the port's.
 
 ## The player's faction
 
@@ -528,14 +617,15 @@ damaged data is dropped or reported.
 ## The ship and the system
 
 `PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens: hull, flight numbers, defense, engines, the afterburner's fuel against its tank, hold, its
-mounts (the hull's sockets, with the weapon its battery puts on each and the weapon group that fires
-it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read without changing the ship, so a ship
-never flown shows the default groups), its capacitor's banks (each marked used when a weapon draws on
-it) and the power its fitted modules supply and draw. `PlayerIntel` is what the player knows of the system, which so far
-is every market: `market()` (each item's prices at every market, best bid and ask), `stations()` (by
-distance from the player's ship, with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous
-first).
+screens (its class is the fleet kind for a ship [taken from the
+fleet](#flying-another-of-your-ships)): hull, flight numbers, defense, engines, the afterburner's
+fuel against its tank, hold, its mounts (the hull's sockets, with the weapon its battery puts on
+each and the weapon group that fires it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read
+without changing the ship, so a ship never flown shows the default groups), its capacitor's banks
+(each marked used when a weapon draws on it) and the power its fitted modules supply and draw.
+`PlayerIntel` is what the player knows of the system, which so far is every market: `market()` (each
+item's prices at every market, best bid and ask), `stations()` (by distance from the player's ship,
+with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
 
 ## Operations
 
@@ -631,7 +721,11 @@ checks that the contract given up is reported, that they form on the player's sh
 them working again within 10 s. `Tests/Player/FleetAttackTest`
 has three fighters attack a marauder the player targets and checks that they engage it and no other,
 that they resume when it dies, that an unarmed hauler says it can't, that a guarded station is
-patrolled, and that Dock docks the group. `Tests/Player/ShipRenameTest`
+patrolled, and that Dock docks the group. `Tests/Player/FlyOwnShipTest` docks the player and a hauler
+at the shipyard, takes the hauler and later the first ship back, flying in between, and checks that the
+hold, the cargo, the weapons, the taken contract, the escorts and the fleet follow, with no captain or
+order left on the ship boarded and no ship twice or gone, also after a save and a load
+(`LTHEORY_OWNSHIPS_SHOTS=<dir>`: Fleets and Loadout). `Tests/Player/ShipRenameTest`
 names a ship of the fleet and the one flown, and finds the names again after a save and a load.
 `Tests/Player/FleetGroupsTest`
 buys three ships, makes two groups that share one with Ctrl+1 and Ctrl+2, picks them again with the

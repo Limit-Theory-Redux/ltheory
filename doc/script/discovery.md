@@ -1,7 +1,7 @@
 # Discovery and exploration
 
 The player starts knowing little, and what they know grows as they fly, scan, survey, examine and
-buy data. The map, the flight HUD, the world labels, the docked screens and the missions show only
+buy data. The map, the flight HUD, the docked screens and the missions show only
 what is known. Exploration is a loop the player can work at and be paid for: arrive, scan the
 system, pinpoint what was heard, fly close to survey it, sell the data at a cartographic agency.
 
@@ -133,8 +133,8 @@ per game, from the seed and the history:
 - **a beacon**, most of the time.
 
 A ship lost in the system calls for help: a **distress** signal that ends after a while
-(`DISTRESS_S`). Mapping a signal examines it: its credits are paid, its log is read and the place it
-points at is told. Reports `Examined`. The lasting signals are placed again on every visit, in the
+(`DISTRESS_S`). Marauders send false ones (`lure`, [factions](factions.md#lures)). Mapping a signal
+examines it: its credits are paid, its log is read and the place it points at is told. Reports `Examined`. The lasting signals are placed again on every visit, in the
 same order; the atlas keeps which were examined.
 
 A remnant, a founding site or a cache is also a place: what it describes is there to fly to and

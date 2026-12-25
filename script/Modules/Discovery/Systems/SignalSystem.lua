@@ -271,11 +271,17 @@ function SignalSystem:onPreSim(e)
     for entity, signal in Registry:view(Discovery.Signal) do
         if signal:ended(now) then ended[#ended + 1] = entity end
     end
-    for _, entity in ipairs(ended) do
+    if #ended > 0 then self:remove(ended) end
+end
+
+---Ends signals: they are gone from the system and from what the player knows.
+---@param signals Entity[]
+function SignalSystem:remove(signals)
+    for _, entity in ipairs(signals) do
         Knowledge:forget("entity", entity.id)
         Registry:destroyEntity(entity)
     end
-    if #ended > 0 then require("Modules.Discovery.Systems.DiscoverySystem"):refresh() end
+    require("Modules.Discovery.Systems.DiscoverySystem"):refresh()
 end
 
 -- Examining -------------------------------------------------------------------------------------------

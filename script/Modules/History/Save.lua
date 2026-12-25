@@ -38,9 +38,10 @@ SaveGame.section {
             for i, entry in ipairs(t.factions) do
                 factions[i] = { faction = entry.faction.id, stations = entry.stations, haulers = entry.haulers,
                     miners = entry.miners, fighters = entry.fighters, bigShips = entry.bigShips,
-                    heldStations = entry.heldStations, heldFleet = entry.heldFleet }
+                    warships = entry.warships, heldStations = entry.heldStations, heldFleet = entry.heldFleet }
             end
-            taken = { system = t.system.id, faction = t.faction and t.faction.id, factions = factions, settled = t.settled,
+            taken = { shipsPerShip = t.shipsPerShip,
+                system = t.system.id, faction = t.faction and t.faction.id, factions = factions, settled = t.settled,
                 scale = t.scale, relations = t.relations, factionSystems = t.factionSystems }
         end
         return { years = last.years, seconds = last.seconds, model = data, taken = taken }
@@ -76,9 +77,10 @@ SaveGame.section {
             for i, entry in ipairs(t.factions or {}) do
                 factions[i] = { faction = model.factions[entry.faction], stations = entry.stations, haulers = entry.haulers,
                     miners = entry.miners, fighters = entry.fighters, bigShips = entry.bigShips,
-                    heldStations = entry.heldStations, heldFleet = entry.heldFleet }
+                    warships = entry.warships, heldStations = entry.heldStations, heldFleet = entry.heldFleet }
             end
-            taken = { system = model.systems[t.system], faction = t.faction and model.factions[t.faction],
+            taken = { shipsPerShip = t.shipsPerShip,
+                system = model.systems[t.system], faction = t.faction and model.factions[t.faction],
                 factions = factions, settled = t.settled, scale = t.scale, relations = t.relations,
                 factionSystems = t.factionSystems }
         end

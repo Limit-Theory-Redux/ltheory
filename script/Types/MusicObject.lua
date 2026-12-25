@@ -64,6 +64,19 @@ function MusicObject:Rewind()
     end
 end
 
+---Goes on from a point in the track.
+---@param seconds number
+function MusicObject:seek(seconds)
+    if self.instance then self.instance:setPlayPos(seconds) end
+end
+
+---How far into the track it is; nil while it doesn't play.
+---@return number|nil seconds
+function MusicObject:getPlayPos()
+    if self.instance and self.instance:isPlaying() then return self.instance:getPlayPos() end
+    return nil
+end
+
 function MusicObject:setVolume(volume, fadeMS)
     self.volume = volume
     if self.instance then

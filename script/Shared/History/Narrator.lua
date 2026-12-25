@@ -32,6 +32,13 @@ local function figureName(model, id)
     return (TITLES[f.role] or "") .. f.given .. " " .. f.family
 end
 
+---What a war is fought over, as it ends its line; nothing for one without such a reason.
+---@param e CivEvent
+---@return string
+local function overWhat(e)
+    return e.outcome and " over " .. e.outcome or ""
+end
+
 -- A template per kind: a function of the model and the event, to a line.
 local TEMPLATES = {
     founding = function(m, e)
@@ -48,8 +55,8 @@ local TEMPLATES = {
         return string.format("%s and %s meet for the first time", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
     end,
     warDeclared = function(m, e)
-        return string.format("%s, under %s, goes to war with %s", factionName(m, e.actors[1]), figureName(m, e.figures[1]),
-            factionName(m, e.actors[2]))
+        return string.format("%s, under %s, goes to war with %s%s", factionName(m, e.actors[1]), figureName(m, e.figures[1]),
+            factionName(m, e.actors[2]), overWhat(e))
     end,
     warEnded = function(m, e)
         return string.format("the war between %s and %s ends with %s gone", factionName(m, e.actors[1]),
@@ -142,6 +149,14 @@ local TEMPLATES = {
         return string.format("%s of %s is murdered; %s's hand is suspected", figureName(m, e.figures[1]),
             factionName(m, e.actors[1]), figureName(m, e.figures[2]))
     end,
+    fallen = function(m, e)
+        if e.outcome == "leader" then
+            return string.format("%s of %s is killed at the fall of %s", figureName(m, e.figures[1]),
+                factionName(m, e.actors[1]), systemName(m, e.place))
+        end
+        return string.format("%s of %s falls at %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),
+            systemName(m, e.place))
+    end,
     plague = function(m, e) return string.format("plague strikes %s", systemName(m, e.place)) end,
     -- Written by the live game (`Modules/Strategy`).
     battle = function(m, e)
@@ -204,8 +219,8 @@ local TOLD = {
         them = function(m, e) return string.format("%s falls to %s", systemName(m, e.place), factionName(m, e.actors[1])) end,
     },
     warDeclared = {
-        us = function(m, e) return string.format("%s leads us to war against %s", figureName(m, e.figures[1]), factionName(m, e.actors[2])) end,
-        them = function(m, e) return string.format("%s attacks us", factionName(m, e.actors[1])) end,
+        us = function(m, e) return string.format("%s leads us to war against %s%s", figureName(m, e.figures[1]), factionName(m, e.actors[2]), overWhat(e)) end,
+        them = function(m, e) return string.format("%s attacks us%s", factionName(m, e.actors[1]), overWhat(e)) end,
     },
     schism = {
         us = function(m, e)
@@ -311,6 +326,18 @@ function Narrator.line(model, event, teller)
     local voice = faction and faction.culture and VOICES[faction.culture.voice]
     if voice then return voice(event.year, text) end
     return string.format("Year %d: %s", math.floor(event.year), capitalise(text))
+end
+
+---A time a system was lawless (`Chronicle.lawlessEras`): "Fell to raiders in 1840, cleared by the Vuweis
+---in 1910".
+---@param model CivModel
+---@param era { from: number, to: number|nil, by: integer|nil }
+---@return string
+function Narrator.era(model, era)
+    local text = string.format("Fell to raiders in %d", math.floor(era.from))
+    if not era.to then return text .. ", lawless since" end
+    if not era.by then return string.format("%s, quiet again in %d", text, math.floor(era.to)) end
+    return string.format("%s, cleared by %s in %d", text, factionName(model, era.by), math.floor(era.to))
 end
 
 return Narrator

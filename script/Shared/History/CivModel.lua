@@ -255,6 +255,8 @@ CivModel.Kind = {
     Battle = "battle", StationLost = "stationLost", Deed = "deed",
     -- Order and piracy (`CivOrderProcess`): a system falling into lawlessness and cleared again, and a
     -- pirate haven rising in one, becoming a pirate realm, or falling (`outcome` rose, realm or fell).
+    -- A leader or a known officer killed in war (`CivStrategyProcess`; outcome "leader" for a leader).
+    Fallen = "fallen",
     Lawless = "lawless", Cleared = "cleared", Haven = "haven",
 }
 
@@ -274,6 +276,10 @@ CivModel.Kind = {
 ---@field deeds integer[] Their events' ids
 ---@field fame number The magnitudes of their deeds, summed
 ---@field fate string|nil How they ended
+---@field experience table<string, number>|nil What they did, by field (`Careers`)
+---@field trust number|nil How the goals they were given ended (`Careers.settle`)
+---@field relieved number|nil The year they lost their post
+---@field rose number|nil The year an admiral became their faction's ruler
 
 ---@class CivEvent
 ---@field id integer Its index in `events`
@@ -365,6 +371,21 @@ function CivModel:figureFor(faction, role)
     local figure = self:newFigure(faction, role)
     faction.byRole[role] = figure.id
     return figure
+end
+
+---Who led the faction's ships in a system: the officer whose goal it is, else its admiral.
+---@param faction CivFaction
+---@param systemId integer
+---@return CivFigure
+function CivModel:admiralAt(faction, systemId)
+    for _, goal in ipairs(faction.plan and faction.plan.goals or {}) do
+        local officer = goal.system == systemId and goal.officer and self.figures[goal.officer]
+        if officer and self:living(officer) then return officer end
+    end
+    for _, id in ipairs(faction.officers or {}) do
+        if self:living(self.figures[id]) then return self.figures[id] end
+    end
+    return self:figureFor(faction, "admiral")
 end
 
 ---@param figure CivFigure|nil

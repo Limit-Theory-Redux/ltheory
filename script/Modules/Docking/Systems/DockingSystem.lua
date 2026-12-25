@@ -212,6 +212,21 @@ function DockingSystem:countPorts(station, radiusM)
     return free, total
 end
 
+---The ships that hold a port of the station, in its ports' order: docked, or on their way in or out.
+---@param station Entity
+---@return { ship: Entity, phase: DockingPhase }[]
+function DockingSystem:shipsAt(station)
+    local ships = {}
+    local ports = station:get(Docking.DockingPorts)
+    for index, port in ipairs(ports and ports:getPorts() or {}) do
+        if isHeld(port, station.id, index) then
+            local ship = Registry:alive(port.occupant)
+            ships[#ships + 1] = { ship = ship, phase = ship:get(Docking.Docking):getPhase() }
+        end
+    end
+    return ships
+end
+
 ---Whether the station has a port the ship fits, free or not.
 ---@param ship Entity
 ---@param station Entity
@@ -326,6 +341,7 @@ function DockingSystem:requestDock(ship, station, evict, preempt)
     if index then ports:getPort(index).occupant = ship.id end
     local docking = ship:add(Docking.Docking(station.id, index))
     docking.radiusM = radiusM
+    WorldEvents:report("DockRequested", { ship = ship, station = station, waits = index == nil })
     if traffic then
         docking.waitSince = SimClock:now()
         self:sendToHold(ship, docking, station, ports)
@@ -337,6 +353,31 @@ function DockingSystem:requestDock(ship, station, evict, preempt)
         approach = ApproachSpec.Of { kind = Enums.ApproachKind.StandOff, gapM = self.approachGapM },
     })
     return true
+end
+
+---Where a ship in a port starts a flight from: past the station's hull, out over the point it leaves the
+---port by. Its port lies inside the hull, from where a flight's estimate reaches nothing (`NavEstimate`).
+---@param ship Entity
+---@return Position|nil outside Nil for a ship that is in no port
+function DockingSystem:startOf(ship)
+    local docking = ship:get(Docking.Docking)
+    local phase = docking and docking:getPhase()
+    if phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
+        and phase ~= Enums.DockingPhase.Leaving then return nil end
+    local station = Registry:alive(docking:getStation())
+    local body, stationBody = bodyOf(ship), station and bodyOf(station)
+    local ports = station and station:get(Docking.DockingPorts)
+    local port = ports and docking:getPort() and ports:getPort(docking:getPort())
+    if not (body and stationBody and port) then return nil end
+    local pos, rot, radius = stationBody:getPos(), stationBody:getRot(), stationBody:getBoundingRadius()
+    local exit = port.exitRadii or port.approachRadii
+    local out = math.sqrt(exit.right * exit.right + exit.up * exit.up + exit.forward * exit.forward)
+    if out < 1e-6 then return nil end
+    local k = math.max(out * radius, radius + body:getBoundingRadius()) / out
+    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
+    local x, y, z = exit.right * k, exit.up * k, exit.forward * k
+    return Position(pos.x + right.x * x + up.x * y + forward.x * z, pos.y + right.y * x + up.y * y + forward.y * z,
+        pos.z + right.z * x + up.z * y + forward.z * z)
 end
 
 ---Asks for a docked ship to leave its port. A ship still on its way to the port gives it up at once.
@@ -382,7 +423,8 @@ function DockingSystem:isDocked(ship)
 end
 
 ---Ends a docking at once: the order is cancelled or released, the port freed, and the ship's body
----and controls given back. A ship in a failed docking needs this before it docks again.
+---and controls given back. A virtual ship that was in its port, which glides nowhere, is outside the
+---station from then on (`startOf`). A ship in a failed docking needs this before it docks again.
 ---@param ship Entity
 ---@param docking DockingComponent|nil
 function DockingSystem:release(ship, docking)
@@ -394,6 +436,8 @@ function DockingSystem:release(ship, docking)
         WorldEvents:report("Undocked", { ship = ship, station = Registry:alive(docking:getStation()) })
     end
     if phase == Enums.DockingPhase.Entering or phase == Enums.DockingPhase.Docked or phase == Enums.DockingPhase.Leaving then
+        local outside = virtual(ship) and self:startOf(ship)
+        if outside then bodyOf(ship):setPos(outside) end
         self:freeBody(ship)
     end
     local station = Registry:alive(docking:getStation())

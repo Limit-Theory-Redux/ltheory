@@ -20,6 +20,7 @@ SaveSchema.component(Discovery.Signal, {
         endsAt = "number", year = "number", faction = "string", holds = SaveTypes.plainWith({ "pointsAt" }, { "item" }),
         examined = "boolean", sourceId = "entityId", place = "number", legend = "number",
         site = SaveTypes.plainWith({}),
+        lure = "boolean",
     },
 })
 

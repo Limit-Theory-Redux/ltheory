@@ -284,6 +284,34 @@ MissionSteps.register("Contract", {
     text = "Complete the contract",
 })
 
+-- A rescue (a role of the `contract` kind, `RescueProjectSystem`): done when the player (or a ship of
+-- theirs) saved it, closed when someone else did or it got away, failed when it was robbed or lost. With
+-- `within` metres, the step is also done once the player is that near the ship. The next step sees how it
+-- ended.
+local function rescueResult(step, view)
+    local project = MissionSteps.thing(view, step.role)
+    local data = project and project:get(require("Modules.Projects.Components").Project)
+    if not data then return "closed" end
+    if data:isOpen() then
+        return step.within and near(view, MissionSteps.positionOf(view, step.role), step.within) and "done" or nil
+    end
+    if data.status == "failed" then return "failed" end
+    local saver = require("Core.ECS.Registry"):alive(data.target.savedBy)
+    local players = saver and require("Modules.Factions.Managers.Reputation"):isPlayers(saver)
+    return data.status == "done" and players and "done" or "closed"
+end
+MissionSteps.register("Rescue", {
+    events = { "ProjectEnded" },
+    heard = function(step, view, _, e)
+        return isRole(view, step.role, e.project) and rescueResult(step, view) or nil
+    end,
+    check = function(step, view) return rescueResult(step, view) end,
+    -- Its project says how it ended, not the role's re-check.
+    roles = function() return {} end,
+    mark = markRole,
+    text = "Save the ship under attack",
+})
+
 -- Discovery (doc/script/discovery.md) ------------------------------------------------------------------
 
 local function knowledge() return require("Modules.Discovery.Managers.Knowledge") end

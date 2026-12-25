@@ -62,7 +62,7 @@ function CivConflictProcess:step(model, years)
 end
 
 function CivConflictProcess:strength(h)
-    return h.fleet + h.stations * self.stationDefence
+    return h.fleet * (h.edge or 1) + h.stations * self.stationDefence
 end
 
 ---A battle over `years` (a part of a step) in the system between two holdings of factions at war.
@@ -104,7 +104,7 @@ function CivConflictProcess:battle(model, s, a, b, years)
         model:remnant(model.Remnant.Wreckage, s, weak.faction, moved * (1 - self.kept), r.warEvent, strong.faction)
         if take >= 1 and before >= 1 and s.owner ~= weak.faction then
             local winner = model.factions[strong.faction]
-            local admiral = model:figureFor(winner, "admiral")
+            local admiral = model:admiralAt(winner, s.id)
             model:record(model.Kind.Seizure, { actors = { strong.faction, weak.faction }, figures = { admiral.id },
                 place = s.id, magnitude = 0.5 + before / 5, cause = r.warEvent })
         end
