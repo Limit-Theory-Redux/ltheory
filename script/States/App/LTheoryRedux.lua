@@ -105,8 +105,12 @@ local PlayerAim                = require('Modules.Player.Managers.PlayerAim')   
 local FlightPointer            = require('Modules.Player.Managers.FlightPointer')  -- the cursor freed in flight
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
+local PlayerScanView           = require('Modules.Player.Managers.PlayerScanView')
 -- What the player knows of the battles in the system, and with it the system that finds them.
 require('Modules.Player.Managers.BattleReports')
+-- What the player can say in a fight.
+require('Modules.Player.Managers.SurrenderCalls')
+local RockKnowledge            = require('Modules.Economy.Managers.RockKnowledge')
 local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
 local SlowWorldNotice          = require('Modules.UI.Systems.SlowWorldNotice')
@@ -589,6 +593,7 @@ function LimitTheoryRedux:endGame()
     require('Modules.Player.Managers.PlayerFleet'):clearSelection()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
+    require('Modules.Factions.Systems.LureSystem'):forget()
     PlayerArmament:clear()
     PlayerAim:clear()
     FlightPointer:clear()
@@ -598,6 +603,9 @@ function LimitTheoryRedux:endGame()
     DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()
     PlayerProspecting:clear()
+    PlayerScanView:clear()
+    require('Modules.Player.Managers.PlayerActions'):clear()
+    RockKnowledge:clear()
     FormationSystem:clear()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()
@@ -752,6 +760,7 @@ function LimitTheoryRedux:finishStartGame()
     GateEntrySystem:start(self)
     require('Modules.Player.Managers.FarAssets'):setGame(self)
     require('Modules.Factions.Systems.HunterSystem'):setGame(self)
+    require('Modules.Factions.Systems.LureSystem'):setGame(self)
     self:setupScenario()
     self:collectSceneSystems()
 
@@ -1137,6 +1146,10 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.LawSystem'):clear()
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
     require('Modules.Factions.Systems.RaidSystem'):clear()
+    require('Modules.Factions.Systems.LureSystem'):clear()
+    require('Modules.Factions.Systems.SurrenderSystem'):clear()
+    require('Modules.Projects.Systems.RescueProjectSystem'):clear()
+    require('Modules.Player.Managers.PlayerCalls'):clear()
     require('Modules.Factions.Systems.BattleSystem'):clear()
     require('Modules.Player.Managers.BattleReports'):clear()
     RadioSystem:clear()
@@ -1598,9 +1611,8 @@ function LimitTheoryRedux:onRender(data)
                 DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
                 local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height(), holdPanels)
                 if x then FlightPointer:spot(x, y, w, h, "scan") end
-                -- Mining: the prospected rocks' marks, the pulse's ring and the mining panel.
-                MiningRenderSystem:drawMarks(ScreenProjection.toScreen, projector)
-                MiningRenderSystem:drawPanel(Window:width(), Window:height())
+                -- Mining: the prospected rocks' marks, the pulse's ring and, with a full hold, the ore's buyer.
+                MiningRenderSystem:drawMarks(projector)
             end
             -- The world slowed down by a very low frame rate.
             if showHud then
@@ -1855,6 +1867,7 @@ function LimitTheoryRedux:onInput(data)
             FlightPointer:select(nil)
         end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
+        if ShipActions.ScanView:isPressed() and not typing and self.mapMode == 0 then PlayerScanView:toggle() end
         -- The fleet's groups (digits; Ctrl+digit makes one; a held digit opens the order wheel while
         -- flying), unless the HUD modes' wheel or photo mode has the digits.
         if self.mapMode == 0 then
@@ -1862,7 +1875,8 @@ function LimitTheoryRedux:onInput(data)
                 not PlayerDockingSystem:isDocked())
         end
         PlayerMining:update(self.playerShip)
-        PlayerProspecting:update()
+        PlayerProspecting:update(self.playerShip)
+        PlayerScanView:update(self.playerShip, dt)
     end
 
     if self.mapClosedFrame and self.mapMode == 0 then

@@ -8,6 +8,7 @@ local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudPainter = require("UI.HmGui.Components.Hud.Sensor.HudPainter")
 local AimReticle = require("UI.HmGui.Components.Hud.Aim.AimReticle")
 local WeaponGroupsRow = require("UI.HmGui.Components.Hud.Aim.WeaponGroupsRow")
+local ActionLine = require("UI.HmGui.Components.Hud.Aim.ActionLine")
 
 HudElement.define {
     id = "aim-reticle", name = "Aiming reticle", kind = "reticle",
@@ -176,6 +177,13 @@ HudElement.define {
             weapons, time = feeds.weapons, feeds.time or 0
             pickedAgo = feeds.since and feeds:since("group") or math.huge
         end
+        -- News while the mining laser is on: its charge is read here.
+        function element:hasNews()
+            for _, group in ipairs(weapons and weapons.groups or {}) do
+                if group.charge then return true end
+            end
+            return false
+        end
         function element:draw(view)
             if not weapons then return end
             painter.beginFrame(view.s * view.size, view.alpha)
@@ -183,6 +191,34 @@ HudElement.define {
             Gui:beginStackContainer()
             Gui:setClipping(false)
             WeaponGroupsRow.render(painter, weapons, time, pickedAgo)
+            Gui:endContainer()
+            Gui:setPosition(0, 0)
+            Gui:setPercentSize(100, 100)
+        end
+        return element
+    end,
+}
+
+HudElement.define {
+    id = "action-line", name = "Action line", kind = "action",
+    about = "What you can do now or are doing, beside the reticle: a station, wreck or rock and its key.",
+    reads = { "action" },
+    anchor = "ret", home = { 1044, 546 },
+    box = { 0, -20, 260, 34 },
+    text = true,
+    new = function()
+        local painter = HudPainter.new()
+        local action
+        local element = {}
+        function element:update(feeds) action = feeds.action end
+        function element:hasNews() return action ~= nil end
+        function element:draw(view)
+            if not action then return end
+            painter.begin(view.s * view.size, view.alpha)
+            painter.anchor(view.x, view.y)
+            Gui:beginStackContainer()
+            Gui:setClipping(false)
+            ActionLine.render(painter, action)
             Gui:endContainer()
             Gui:setPosition(0, 0)
             Gui:setPercentSize(100, 100)

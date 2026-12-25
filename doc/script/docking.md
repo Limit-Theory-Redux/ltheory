@@ -113,6 +113,9 @@ code path is unchanged.
   first (in the order they asked); else the first ship at its slot with a port glides in. `undock`
   of a ship at such a station only asks: it leaves when the lane is its. A virtual ship needs no lane:
   it docks as soon as it has a port and has reached its slot, and leaves at once.
+- **Where a flight starts.** A port lies inside its station's hull, and a flight from inside a hull reaches
+  nothing by its estimate. So `startOf` gives a ship in a port the place past the hull it flies from: captains
+  plan from it while docked, and a virtual ship is there when it leaves.
 - **Paths.** A port's `pathRadii` are its way in: from its gate (outside the cave's mouth, or beside an
   outer berth) through the mouth and the tunnel to the chamber's middle. Its `approachRadii` is where
   the glide leaves the holding level, on a straight line in to the gate; `exitRadii` is past it, where

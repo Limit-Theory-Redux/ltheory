@@ -521,6 +521,9 @@ return function(LimitTheoryRedux)
         PlanetTerrainSystem:clear()
         PlayerAssets:clear()
         Discovery.System:leaveSystem()
+        -- The rocks marked and scanned stay behind; what the player knows of them is kept by system.
+        require('Modules.Player.Managers.PlayerProspecting'):clear()
+        require('Modules.Economy.Managers.RockKnowledge'):leaveSystem()
         self:sweepSystem()
     end
 

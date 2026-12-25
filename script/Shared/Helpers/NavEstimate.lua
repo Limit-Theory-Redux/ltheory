@@ -1,12 +1,12 @@
 --- Navigation estimates: what a flight from one point to another would take, without planning it.
 --- The straight line, lengthened by a detour factor, is timed with the travel-drive law, slowed
---- where the line crosses a body's drive zone, with the jump out (charging and the climb) for a drive
---- not yet running; the risk is the cost of the cost zones the line
---- crosses. Positions are those of the moment the scene was taken: bodies and zones don't move
+--- where the line crosses a body's drive zone (a body in the way is flown round), with the jump out
+--- (charging and the climb) for a drive not yet running; the risk is the cost of the cost zones the
+--- line crosses. Positions are those of the moment the scene was taken: bodies and zones don't move
 --- during an estimate. Pure numbers in and out (no entities, no globals), so it runs inline and on a
 --- worker.
 --- Design: doc/script/nav/navigation.md.
-local sqrt, min, max = math.sqrt, math.min, math.max
+local sqrt, min, max, abs, atan2 = math.sqrt, math.min, math.max, math.abs, math.atan2
 local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 
 ---@class NavEstimateScene
@@ -33,20 +33,33 @@ local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 ---@field distance gameunit|nil The path's length
 ---@field risk number|nil Cost zone cost times the length crossed, summed (0 with no zones)
 
-local BODY_X, BODY_Y, BODY_Z, BODY_HULL, BODY_ZONE_RADIUS, BODY_ZONE_CAP, BODY_STRIDE = 0, 1, 2, 3, 4, 5, 6
+local BODY_X, BODY_Y, BODY_Z, BODY_HULL, BODY_ZONE_RADIUS, BODY_ZONE_CAP, BODY_SAFE = 0, 1, 2, 3, 4, 5, 6
+local BODY_STRIDE = 7
 local ZONE_X, ZONE_Y, ZONE_Z, ZONE_RADIUS, ZONE_COST, ZONE_STRIDE = 0, 1, 2, 3, 4, 5
 local GOAL_X, GOAL_Y, GOAL_Z, GOAL_ARRIVAL, GOAL_DRIVE_MIN, GOAL_STRIDE = 0, 1, 2, 3, 4, 5
 local RESULT_REACHABLE, RESULT_TIME, RESULT_DISTANCE, RESULT_RISK, RESULT_STRIDE = 0, 1, 2, 3, 4
 
 -- A stretch of the line inside one or more drive zones' influence is integrated at this many steps.
 local ZONE_SAMPLES = 32
+-- So is each side of a body the line is flown round, or passes within `CLOSE_PASS` of the radii a plan keeps clear of
+-- it: the drive is held as low beside it as on the way round. Each side of one passed within `WIDE_PASS` of them gets
+-- fewer, and farther out the stretch's even steps tell it well enough.
+local WIDE_SAMPLES = 10
+local CLOSE_PASS, WIDE_PASS = 8, 100
+-- A flight passes a body in its way this much farther out than the radius a plan keeps clear, and an end of the
+-- flight inside that radius shrinks it to this much under the end: the planner's `DETOUR_MARGIN` and
+-- `ENDPOINT_SHRINK` (`SystemPlannerScene`).
+local ENDPOINT_SHRINK = 0.01
+local DETOUR_MARGIN = 0.1
 
 local NavEstimate = {
     -- The arrival radius of a goal that doesn't exist (its target is gone): it is not reachable.
     NO_GOAL = -1,
     BODY_STRIDE = BODY_STRIDE,
-    -- A body: its centre, hull radius, drive zone radius (0 for none) and the drive multiplier at its centre.
-    Body = { X = BODY_X, Y = BODY_Y, Z = BODY_Z, Hull = BODY_HULL, ZoneRadius = BODY_ZONE_RADIUS, ZoneCap = BODY_ZONE_CAP },
+    -- A body: its centre, hull radius, drive zone radius (0 for none), the drive multiplier at its centre and the
+    -- radius a plan keeps clear of it.
+    Body = { X = BODY_X, Y = BODY_Y, Z = BODY_Z, Hull = BODY_HULL, ZoneRadius = BODY_ZONE_RADIUS,
+        ZoneCap = BODY_ZONE_CAP, Safe = BODY_SAFE },
     ZONE_STRIDE = ZONE_STRIDE,
     -- A cost zone: its centre, radius and cost per unit of length crossed.
     Zone = { X = ZONE_X, Y = ZONE_Y, Z = ZONE_Z, Radius = ZONE_RADIUS, Cost = ZONE_COST },
@@ -123,37 +136,161 @@ local function zoneIntervals(scene, ax, ay, az, ux, uy, uz, length, openCap, ram
     return merged
 end
 
----The lowest drive multiplier the bodies with zones allow at a point (`TravelDriveMath.bodyCap`).
-local function zoneMultiplier(scene, x, y, z, openCap, rampLength)
-    local bodies, lowest = scene.bodies, openCap
+---The way round a body in the way of the line: the tangents from the line's two ends to the sphere it is
+---passed at, and the arc between them.
+---@class NavEstimateDetour
+---@field at number Where the line is nearest the body's centre
+---@field round2 number The square of the sphere's radius
+---@field halfArc number Half the arc's length
+---@field before number The way's length over the line's, up to `at`
+---@field after number The same, past `at`
+
+---The bodies the line runs into, or passes closer than a plan's detour does (`DETOUR_MARGIN`), and the way
+---round each. The radii are the planner's (`Scene.detourPoint`).
+---@return table<integer, NavEstimateDetour>|nil detours By body index, 0-based; nil when nothing is in the way
+local function detoursOf(scene, ax, ay, az, ux, uy, uz, length)
+    local bodies, detours = scene.bodies, nil
+    for i = 0, scene.bodyCount - 1 do
+        local base = i * BODY_STRIDE + 1
+        local hull = bodies[base + BODY_HULL]
+        local wx, wy, wz = bodies[base + BODY_X] - ax, bodies[base + BODY_Y] - ay, bodies[base + BODY_Z] - az
+        local along, start2 = wx * ux + wy * uy + wz * uz, wx * wx + wy * wy + wz * wz
+        local clear, nearest2 = bodies[base + BODY_SAFE], max(start2 - along * along, 0)
+        local round = clear * (1 + DETOUR_MARGIN)
+        if along > 0 and along < length and nearest2 < round * round then
+            local goal2 = nearest2 + (length - along) * (length - along)
+            local near = sqrt(min(start2, goal2))
+            if near <= clear then clear = max(hull, near * (1 - ENDPOINT_SHRINK)) end
+            round = min(clear * (1 + DETOUR_MARGIN), (clear + near) * 0.5)
+            if nearest2 < round * round then
+                local first, last = sqrt(max(0, start2 - round * round)), sqrt(max(0, goal2 - round * round))
+                -- The arc turns by the angle between the ends, seen from the centre, less the tangents'.
+                local nearest = sqrt(nearest2)
+                local halfArc = 0.5 * round * max(0, atan2(along, nearest) + atan2(length - along, nearest)
+                    - atan2(first, round) - atan2(last, round))
+                detours = detours or {}
+                detours[i] = { at = along, round2 = round * round, halfArc = halfArc,
+                    before = (first + halfArc) / along, after = (last + halfArc) / (length - along) }
+            end
+        end
+    end
+    return detours
+end
+
+---The lowest drive multiplier the bodies with zones allow (`TravelDriveMath.bodyCap`) at `s` along the line, on the
+---way round the bodies in the way.
+---@param detours table<integer, NavEstimateDetour>|nil
+---@return number multiplier
+---@return number stretch The way's length there over the line's, 1 where nothing is in the way
+local function zoneMultiplier(scene, detours, x, y, z, s, openCap, rampLength)
+    local bodies, lowest, stretch = scene.bodies, openCap, 1
     for i = 0, scene.bodyCount - 1 do
         local base = i * BODY_STRIDE + 1
         if bodies[base + BODY_ZONE_RADIUS] > 0 then
             local dx, dy, dz = x - bodies[base + BODY_X], y - bodies[base + BODY_Y], z - bodies[base + BODY_Z]
-            lowest = min(lowest, TravelDriveMath.bodyCap(openCap, bodies[base + BODY_ZONE_CAP], bodies[base + BODY_HULL],
-                sqrt(dx * dx + dy * dy + dz * dz), rampLength))
+            local d2 = dx * dx + dy * dy + dz * dz
+            local detour = detours and detours[i]
+            if detour then
+                -- What is left of the tangent the ship is on; none on the arc.
+                local ratio = s > detour.at and detour.after or detour.before
+                local left = max(0, abs(s - detour.at) * ratio - detour.halfArc)
+                d2, stretch = detour.round2 + left * left, max(stretch, ratio)
+            end
+            lowest = min(lowest, TravelDriveMath.bodyCap(openCap, bodies[base + BODY_ZONE_CAP],
+                bodies[base + BODY_HULL], sqrt(d2), rampLength))
         end
     end
-    return lowest
+    return lowest, stretch
 end
 
----The seconds a flight under the drive loses in the drive zones the line crosses: at each step the
----ship goes at the zone's multiplier instead of the one the braking law gives in open space, where
----the drive is on (the law wants the hand-over multiplier or more).
+---@class NavEstimateMark
+---@field at number Along the line
+---@field samples integer The steps each side of it is integrated at
+
+---Where the line is nearest the bodies that hold the drive low: those in the way, and those it passes by
+---(`CLOSE_PASS`, `WIDE_PASS`).
+---@return NavEstimateMark[] marks In the line's order
+local function marksOf(scene, detours, ax, ay, az, ux, uy, uz, length)
+    local bodies, marks = scene.bodies, {}
+    for i = 0, scene.bodyCount - 1 do
+        local base = i * BODY_STRIDE + 1
+        local wx, wy, wz = bodies[base + BODY_X] - ax, bodies[base + BODY_Y] - ay, bodies[base + BODY_Z] - az
+        local along = wx * ux + wy * uy + wz * uz
+        if along > 0 and along < length then
+            local off2, clear = wx * wx + wy * wy + wz * wz - along * along, bodies[base + BODY_SAFE]
+            local zoned = bodies[base + BODY_ZONE_RADIUS] > 0
+            if (detours and detours[i]) or (zoned and off2 < (CLOSE_PASS * clear) ^ 2) then
+                marks[#marks + 1] = { at = along, samples = ZONE_SAMPLES }
+            elseif zoned and off2 < (WIDE_PASS * clear) ^ 2 then
+                marks[#marks + 1] = { at = along, samples = WIDE_SAMPLES }
+            end
+        end
+    end
+    table.sort(marks, function(a, b) return a.at < b.at end)
+    return marks
+end
+
+---@class NavEstimatePart A piece of the line, sampled the denser the nearer to a mark
+---@field near number The mark's end
+---@field far number The other, either way along the line
+---@field samples integer
+
+---The interval's parts, two for each mark in it (`marksOf`); none without one.
+---@param interval number[]
+---@param marks NavEstimateMark[]
+---@return NavEstimatePart[]
+local function partsAt(interval, marks)
+    local parts, from, last = {}, interval[1], nil
+    for _, mark in ipairs(marks) do
+        if mark.at > interval[1] and mark.at < interval[2] then
+            if last then
+                from = (last.at + mark.at) * 0.5
+                parts[#parts].far = from
+            end
+            parts[#parts + 1] = { near = mark.at, far = from, samples = mark.samples }
+            parts[#parts + 1] = { near = mark.at, far = interval[2], samples = mark.samples }
+            last = mark
+        end
+    end
+    return parts
+end
+
+---The time lost on `step` of the line about `s`: at the zones' multiplier instead of the one the braking law gives in
+---open space, where the drive is on (the law wants the hand-over multiplier or more).
+local function lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking, s, step)
+    local free = TravelDriveMath.cappedMultiplier(
+        TravelDriveMath.brakingMultiplier((length - s) * ship.detourFactor, ship.maxSpeed, braking), ship.openCap)
+    if free < TravelDriveMath.HANDOVER_MULT then return 0 end
+    local zone, stretch = zoneMultiplier(scene, detours, ax + ux * s, ay + uy * s, az + uz * s, s, ship.openCap,
+        braking * ship.maxSpeed) -- `TravelDriveMath.rampLength`
+    local held = TravelDriveMath.cappedMultiplier(free, zone)
+    return step * ship.detourFactor * (stretch / held - 1 / free) / ship.maxSpeed
+end
+
+---The seconds a flight under the drive loses in the drive zones the line crosses, and on the way round the bodies in
+---its way.
 local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
     local braking = TravelDriveMath.brakingTime(ship.rampDownSpeed, ship.linearDrag)
     local rampLength = braking * ship.maxSpeed -- `TravelDriveMath.rampLength`
+    local detours = detoursOf(scene, ax, ay, az, ux, uy, uz, length)
+    local marks = marksOf(scene, detours, ax, ay, az, ux, uy, uz, length)
     local delay = 0
     for _, interval in ipairs(zoneIntervals(scene, ax, ay, az, ux, uy, uz, length, ship.openCap, rampLength)) do
-        local step = (interval[2] - interval[1]) / ZONE_SAMPLES
-        for k = 0, ZONE_SAMPLES - 1 do
-            local s = interval[1] + (k + 0.5) * step
-            local free = TravelDriveMath.cappedMultiplier(
-                TravelDriveMath.brakingMultiplier((length - s) * ship.detourFactor, ship.maxSpeed, braking), ship.openCap)
-            if free >= TravelDriveMath.HANDOVER_MULT then
-                local held = TravelDriveMath.cappedMultiplier(free,
-                    zoneMultiplier(scene, ax + ux * s, ay + uy * s, az + uz * s, ship.openCap, rampLength))
-                delay = delay + step * ship.detourFactor * (1 / held - 1 / free) / ship.maxSpeed
+        local parts = partsAt(interval, marks)
+        for _, part in ipairs(parts) do
+            local before, reach = 0, part.far - part.near
+            for k = 1, part.samples do
+                local share = (k / part.samples) ^ 3
+                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking,
+                    part.near + reach * (before + share) * 0.5, abs(reach) * (share - before))
+                before = share
+            end
+        end
+        if #parts == 0 then
+            local step = (interval[2] - interval[1]) / ZONE_SAMPLES
+            for k = 0, ZONE_SAMPLES - 1 do
+                delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking,
+                    interval[1] + (k + 0.5) * step, step)
             end
         end
     end
@@ -196,6 +333,29 @@ local function estimateOne(scene, ship, start, goals, index)
         end
     end
     return { reachable = true, time = time, distance = distance, risk = riskAlong(scene, ax, ay, az, ux, uy, uz, length) }
+end
+
+---The point a flight is estimated from or to for a ship that flies straight through bodies (a virtual one,
+---`DormantShipSystem`): the point itself, or for one inside a hull the place over it where the way round the body
+---passes.
+---@param scene NavEstimateScene
+---@return number x
+---@return number y
+---@return number z
+function NavEstimate.outside(scene, x, y, z)
+    local bodies = scene.bodies
+    for i = 0, scene.bodyCount - 1 do
+        local base = i * BODY_STRIDE + 1
+        local cx, cy, cz = bodies[base + BODY_X], bodies[base + BODY_Y], bodies[base + BODY_Z]
+        local dx, dy, dz = x - cx, y - cy, z - cz
+        local d = sqrt(dx * dx + dy * dy + dz * dz)
+        if d < bodies[base + BODY_HULL] then
+            local round = bodies[base + BODY_SAFE] * (1 + DETOUR_MARGIN)
+            if d == 0 then return cx + round, cy, cz end
+            return cx + dx / d * round, cy + dy / d * round, cz + dz / d * round
+        end
+    end
+    return x, y, z
 end
 
 ---Estimates a flight from `start` to each goal.

@@ -333,6 +333,7 @@ function CombatAgentSystem:decide(ship, agent, now)
             local function prey(other, laden)
                 local economic = PeopleManager:commandOf(other, Economy.EconomyAgent)
                 if not economic or other:get(ConstructComponents.WeaponControl) then return false end
+                if FactionManager:inTruce(other.id) then return false end
                 if not FactionManager:isHostile(own, FactionManager:factionOf(other)) then return false end
                 local phase = DockingSystem:phaseOf(other)
                 if phase ~= nil and phase ~= Enums.DockingPhase.Approaching then return false end
