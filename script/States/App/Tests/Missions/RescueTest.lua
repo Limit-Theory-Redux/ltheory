@@ -136,6 +136,16 @@ function RescueTest:move(ship, at)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
+---Puts the player's ship some metres from a place, looking at it.
+---@param at Position
+---@param metres number
+function RescueTest:stand(at, metres)
+    local from = off(at, -metres, metres * 0.1)
+    self:move(self.playerShip, from)
+    local ahead = Vec3f(at.x - from.x, at.y - from.y, at.z - from.z):normalize()
+    self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():setRot(Quat.FromLook(ahead, Vec3f(0, 1, 0)))
+end
+
 function RescueTest:spawn(kind, owner, at, task)
     local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = owner, economy = task == nil, position = at })
     local health = ship:get(CoreComponents.Health)
@@ -384,7 +394,7 @@ function steps.loaded(self)
         local ship = DamageEvents:rootOf(victim)
         if attacker and ship and ship.id == self.playerShip.id then self.hits = (self.hits or 0) + 1 end
     end)
-    self:move(self.playerShip, off(EntityPosition.Get(self.wing[1]), 0, -4e3))
+    self:stand(EntityPosition.Get(self.wing[1]), 4e3)
     self:go("sprung")
 end
 
