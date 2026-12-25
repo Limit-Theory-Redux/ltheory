@@ -92,10 +92,11 @@ MainView:addContent({
         local keys = PageKit.keys()
         if keys.mouseMoved or keys.up or keys.down or entrance.list < 1 then lastUsed = TimeStamp.Now() end
         PageKit.leftShade(ctx, entrance.list)
+        PageKit.footShade(ctx, entrance.list)
         if entrance.logo then PageKit.masthead(ctx) end
         PageKit.build()
         PageKit.scenicList(ctx, list, items, keys, PageKit.LOGO.x, LIST_Y, entrance.list)
-        if entrance.list >= 1 then PageKit.footLine(ctx, HINTS) end
+        if entrance.list >= 1 then PageKit.footLine(ctx, HINTS, true) end
         Gui:endContainer()
     end,
 })

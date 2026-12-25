@@ -54,6 +54,7 @@ Paused:addContent({
         local ctx = PageKit.begin()
         local keys = PageKit.keys()
         PageKit.leftShade(ctx)
+        PageKit.footShade(ctx)
         PageKit.masthead(ctx)
         PageKit.beginRow({ ox = 0, oy = ctx.oy }, PageKit.LOGO.x, LIST_Y - 64, nil, 30, 14)
         Style.chip("PAUSED", Style.Color.Warn, Style.Color.WarnDim, nil, 13)
@@ -61,7 +62,7 @@ Paused:addContent({
             Style.Font.Regular)
         Gui:endContainer()
         PageKit.scenicList(ctx, list, items, keys, PageKit.LOGO.x, LIST_Y)
-        PageKit.footLine(ctx, HINTS)
+        PageKit.footLine(ctx, HINTS, true)
         Gui:endContainer()
         if keys.back then LimitTheoryRedux:closePauseMenu() end
     end,

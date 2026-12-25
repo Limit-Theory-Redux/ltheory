@@ -15,7 +15,7 @@ The menu's screens are full pages over the scene, in the look of the docked stat
 
 ## Two kinds of screen
 
-**Scenic:** the main menu and the pause menu. A list of words on the window's left over the scene, with a line about the picked one under it. There is no panel, only a shade behind the list. The list stays at the left edge in a wide window.
+**Scenic:** the main menu and the pause menu. A list of words on the window's left over the scene, with a line about the picked one under it. There is no panel, only a shade behind the list and one behind the keys at the lower edge (`PageKit.leftShade`, `footShade`). The list stays at the left edge in a wide window.
 
 **Page:** everything else. A header with the title and the page's own tabs, one panel, a column beside it that says what the picked thing is, a footer with the page's buttons, and the keys at the lower edge.
 

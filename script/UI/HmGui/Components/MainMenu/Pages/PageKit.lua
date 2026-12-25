@@ -23,6 +23,8 @@ PageKit.entrance = { list = 1, logo = true }
 local SHADE = Color(4 / 255, 7 / 255, 11 / 255, 0.62)
 -- Over the scene's left side, behind the scenic list.
 local SIDE_SHADE = Color(0, 0, 0, 0.55)
+-- ..and over its lower edge, behind the keys and the music, so many pixels high.
+local FOOT_SHADE, FOOT_H = Color(0, 0, 0, 0.8), 130
 local LIST_INK = Color(210 / 255, 222 / 255, 236 / 255, 0.8)
 -- Seconds an arrow key is held before it repeats, and between two repeats.
 local REPEAT_AFTER, REPEAT_EVERY = 0.4, 0.07
@@ -260,7 +262,8 @@ end
 
 ---Adds what keys do, in a row: `{ { "Enter", "choose" }, … }`; several keys of one meaning are a list.
 ---@param hints { [1]: string|string[], [2]: string }[]
-function PageKit.hints(hints)
+---@param ink Color|nil of the words
+function PageKit.hints(hints, ink)
     for i, hint in ipairs(hints) do
         if i > 1 then Style.gap(10) end
         if type(hint[1]) == "table" then
@@ -268,38 +271,42 @@ function PageKit.hints(hints)
         else
             PageKit.keyCap(hint[1])
         end
-        Style.text(hint[2], 12, C.Ink3, F.Regular)
+        Style.text(hint[2], 12, ink or C.Ink3, F.Regular)
     end
 end
 
 ---Adds an icon that can be clicked, without a frame.
 ---@param icon string
 ---@param size number
+---@param ink Color
 ---@return boolean clicked
-local function plainIcon(icon, size)
+local function plainIcon(icon, size, ink)
     Gui:beginStackContainer()
     Gui:setFixedSize(24, 24)
     local hover = Style.hover()
-    Style.icon(icon, size, hover and C.Ink or C.Ink3)
+    Style.icon(icon, size, hover and C.Ink or ink)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     return hover and Style.pressed()
 end
 
 ---Adds the track that plays, with buttons for the one before and the next.
-function PageKit.music()
+---@param onScene boolean|nil brighter, for a screen without a panel
+function PageKit.music(onScene)
     local title = MusicPlayer:currentTitle()
     if not title then return end
-    Style.icon("\u{f001}", 11, C.Ink3)
-    Style.text(title, 12, C.Ink2, F.Regular)
-    if plainIcon("\u{f048}", 10) then MusicPlayer:step(-1) end
-    if plainIcon("\u{f051}", 10) then MusicPlayer:step(1) end
+    local ink = onScene and C.Ink2 or C.Ink3
+    Style.icon("\u{f001}", 11, ink)
+    Style.text(title, 12, onScene and C.Ink or C.Ink2, F.Regular)
+    if plainIcon("\u{f048}", 10, ink) then MusicPlayer:step(-1) end
+    if plainIcon("\u{f051}", 10, ink) then MusicPlayer:step(1) end
 end
 
 ---The line at a screen's lower right: what the keys do, and the music.
 ---@param ctx PageContext
 ---@param hints { [1]: string|string[], [2]: string }[]|nil
-function PageKit.footLine(ctx, hints)
+---@param onScene boolean|nil brighter, for a screen without a panel (over `footShade`)
+function PageKit.footLine(ctx, hints, onScene)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Bottom)
     Gui:setMarginEx(0, 0, 48, 12)
@@ -307,12 +314,12 @@ function PageKit.footLine(ctx, hints)
     Gui:setSpacing(8)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     if hints then
-        PageKit.hints(hints)
+        PageKit.hints(hints, onScene and C.Ink)
         Style.gap(4)
         Style.rect(1, 14, C.Line)
         Style.gap(4)
     end
-    PageKit.music()
+    PageKit.music(onScene)
     Gui:endContainer()
 end
 
@@ -394,6 +401,17 @@ function PageKit.leftShade(ctx, alpha)
     Gui:strokeBetween(faded(SIDE_SHADE, alpha), 0, 0.5, 1, 0.5, 0, ctx.h)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setStrokeFade(0, 100, 960)
+    Gui:endContainer()
+end
+
+---Darkens the scene's lower edge, for the keys and the music to read over a bright sky.
+---@param ctx PageContext
+---@param alpha number|nil
+function PageKit.footShade(ctx, alpha)
+    MenuStyle.beginAt({ ox = 0, oy = 0 }, 0, ctx.h - FOOT_H, ctx.w, FOOT_H)
+    Gui:strokeBetween(faded(FOOT_SHADE, alpha), 0.5, 1, 0.5, 0, 0, ctx.w)
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setStrokeFade(0, 30, FOOT_H)
     Gui:endContainer()
 end
 
