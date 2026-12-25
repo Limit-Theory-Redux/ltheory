@@ -60,6 +60,7 @@ reach it, each with what it needs and what it costs. The first set:
 | **Escort** | a ship and its route | the ship arrives (a ship with no captain's job, the player's: a set time) | own fighter, hire (escort contract) |
 | **Destroy** | a ship or a station | it is gone | own fighters, hire (a destroy contract with an escrowed bounty) |
 | **Explore** | a region | it has been seen | own scout, hire |
+| **Photo** | station, subject (`PhotoSubjectDefs`), the thing when it is one | a picture is handed in | post a photo contract |
 
 Steal (raid for cargo) is a method of Acquire open only to owners whose character allows it (the
 marauders, and captains with low lawfulness, once traits have it).
@@ -112,6 +113,12 @@ Watches conditions and runs consequences, so nothing polls by hand:
   planner does now; a captain with savings may set a Build ship project to grow into a small company.
 - **The player** (later, with BFett's Projects screen): the same kinds, chosen from drop-down lists
   (kind, target, condition, method, next), the player's ships assigned or work posted as contracts.
+
+**Photo** projects come from `PhotoProjectSystem`: 30 s after the player's ship appears and every 10
+minutes then, one station the player knows that is not hostile commissions a picture, at most two open a
+station and no subject twice. The fee is 400 times the subject's rarity, at most a fifth of the station's
+money (none under 100). It lapses after an hour, or when its client or subject is gone. See
+[photo commissions](missions.md#photo-commissions).
 
 ## Steps
 

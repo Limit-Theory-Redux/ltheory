@@ -1,0 +1,292 @@
+local Registry            = require("Core.ECS.Registry")
+local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
+local PhotoJudge          = require("Modules.Cameras.Managers.PhotoJudge")
+local BattleWatch         = require("Modules.Cameras.Managers.BattleWatch")
+local ContactIndex        = require("Modules.Constructs.Systems.ContactIndex")
+local ConstructComponents = require("Modules.Constructs.Components")
+local CelestialComponents = require("Modules.CelestialObjects.Components")
+local PhysicsComponents   = require("Modules.Physics.Components")
+local Nav                 = require("Modules.Navigation")
+local RaycastHelper       = require("Shared.Helpers.RaycastHelper")
+local ScreenProjection    = require("Shared.Helpers.ScreenProjection")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+
+-- Design: doc/script/missions.md
+
+---The world as a picture sees it: the shot the photo camera takes now (its projector, what blocks a
+---line of sight, how lit a thing is) and, for a commission's subject, what there is to judge
+---(`PhotoJudge`). Read only when a picture is taken.
+---@class PhotoScene
+local PhotoScene = {}
+
+-- Ships this near a ship that fights are in its battle (metres).
+local BATTLE_JOIN = 5000
+-- A storm is one to picture from this share of its severity up.
+local MIN_STORM_STRENGTH = 0.3
+-- A black hole's disc reaches this share of its halo's radius (the disc's outer edge, blackhole.glsl).
+local DISC_SHARE = 0.55
+-- This share of a special star's halo counts to its size.
+local GLOW_SHARE = 0.1
+-- A sight line may graze a body's sphere by this share of its radius.
+local GRAZE = 0.995
+
+local sqrt, floor, max, min = math.sqrt, math.floor, math.max, math.min
+
+---The player's ship's body while photo mode hides the ship: it is not in the picture.
+local function hiddenShipBody()
+    local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
+    if PhotoModeSystem:get("showShip") then return nil end
+    local ship = require("Modules.Player.Managers.PlayerManager"):getShip()
+    local rb = ship and ship:isValid() and ship:get(PhysicsComponents.RigidBody)
+    return rb and rb:getRigidBody() or nil
+end
+
+---The stars, planets and moons, as spheres.
+local function celestials()
+    local out = {}
+    for _, marker in ipairs({ CelestialComponents.Star, CelestialComponents.Planet, CelestialComponents.Moon }) do
+        for entity in Registry:view(marker) do
+            local t = entity:get(PhysicsComponents.Transform)
+            if t then
+                local p = t:getPos()
+                out[#out + 1] = {
+                    x = p.x, y = p.y, z = p.z, radius = t:getScale(), entity = entity,
+                    star = marker == CelestialComponents.Star,
+                }
+            end
+        end
+    end
+    return out
+end
+
+---Whether the segment from (`ax`, `ay`, `az`) to (`bx`, `by`, `bz`) goes through the sphere `c`.
+local function crosses(c, ax, ay, az, bx, by, bz)
+    local dx, dy, dz = bx - ax, by - ay, bz - az
+    local len2 = dx * dx + dy * dy + dz * dz
+    if len2 <= 0 then return false end
+    local t = max(0, min(1, ((c.x - ax) * dx + (c.y - ay) * dy + (c.z - az) * dz) / len2))
+    local px, py, pz = ax + dx * t - c.x, ay + dy * t - c.y, az + dz * t - c.z
+    local r = c.radius * GRAZE
+    return px * px + py * py + pz * pz < r * r
+end
+
+---The share of a sphere seen lit from `eye`: half its phase towards the brightest-placed star, 0 in a
+---planet's or moon's shadow.
+local function litShare(eye, s, spheres)
+    local best = -1
+    local ex, ey, ez = eye.x - s.x, eye.y - s.y, eye.z - s.z
+    local el = sqrt(ex * ex + ey * ey + ez * ez)
+    if el <= 0 then return 1 end
+    local function fromDirection(lx, ly, lz)
+        return (1 + (lx * ex + ly * ey + lz * ez) / el) * 0.5
+    end
+    local stars = 0
+    for _, star in ipairs(spheres) do
+        if star.star then
+            local lx, ly, lz = star.x - s.x, star.y - s.y, star.z - s.z
+            local ll = sqrt(lx * lx + ly * ly + lz * lz)
+            if ll > s.radius then
+                stars = stars + 1
+                local shaded = false
+                for _, c in ipairs(spheres) do
+                    local ox, oy, oz = c.x - s.x, c.y - s.y, c.z - s.z
+                    -- Not the subject itself
+                    if not c.star and ox * ox + oy * oy + oz * oz > s.radius * s.radius
+                        and crosses(c, s.x, s.y, s.z, star.x, star.y, star.z) then
+                        shaded = true
+                        break
+                    end
+                end
+                best = max(best, shaded and 0 or fromDirection(lx / ll, ly / ll, lz / ll))
+            end
+        end
+    end
+    if stars == 0 then
+        local d = CameraManager:getStarDir()
+        return fromDirection(d.x, d.y, d.z)
+    end
+    return best
+end
+
+---The shot the camera takes now.
+---@return PhotoShot
+function PhotoScene.shot()
+    local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
+    local eye = CameraManager:getEye()
+    local crop = PhotoJudge.cropOf(Window:width(), Window:height(),
+        Config.render.photo.letterboxes[PhotoModeSystem:get("frame")])
+    local spheres = celestials()
+    local world
+    for _, navWorld in Registry:view(Nav.Components.NavWorld) do
+        world = navWorld:getPhysics()
+        break
+    end
+    local options = { ignoreBody = hiddenShipBody() }
+
+    return {
+        proj = ScreenProjection.active(),
+        eye = eye,
+        forward = CameraManager:getViewRot():getForward(),
+        crop = crop,
+        blocked = function(x, y, z, body)
+            for _, c in ipairs(spheres) do
+                if crosses(c, eye.x, eye.y, eye.z, x, y, z) then return true end
+            end
+            if not world then return false end
+            local hit = RaycastHelper:castSegment(world, eye, Position(x, y, z), options)
+            return hit ~= nil and hit.body ~= body
+        end,
+        lit = function(subject) return litShare(eye, subject.sphere, spheres) end,
+    }
+end
+
+local function failed(reason)
+    return { ok = false, reason = reason, fill = 0, clear = 0, light = 0, score = 0 }
+end
+
+---Whether `a` says more than `b`: a pass over a failure, then the better score, the more ships shown,
+---the larger share of the picture.
+local function better(a, b)
+    if not b then return true end
+    if a.ok ~= b.ok then return a.ok end
+    if a.score ~= b.score then return a.score > b.score end
+    if (a.shown or 0) ~= (b.shown or 0) then return (a.shown or 0) > (b.shown or 0) end
+    return a.fill > b.fill
+end
+
+---A subject's fields with the shape to judge.
+local function subjectOf(def, shape, sphere, ships)
+    return {
+        shape = shape, sphere = sphere, ships = ships,
+        minFill = def.minFill, goodFill = def.goodFill, selfLit = def.selfLit, outside = def.outside,
+        minShips = def.minShips, minShipSize = def.minShipSize,
+    }
+end
+
+---The sphere a body or station takes up in a picture.
+---@param def PhotoSubjectDef
+---@param entity Entity
+---@return PhotoSphere|nil
+function PhotoScene.sphereOf(def, entity)
+    local rb = entity:get(PhysicsComponents.RigidBody)
+    local body = rb and rb:getRigidBody() or nil
+    if def.form == "station" and body then
+        local p = body:getPos()
+        return { x = p.x, y = p.y, z = p.z, radius = body:getBoundingRadius(), body = body }
+    end
+    local t = entity:get(PhysicsComponents.Transform)
+    if not t then return nil end
+    local p, radius = t:getPos(), t:getScale()
+    local star = (def.disc or def.glow) and entity:get(CelestialComponents.Gen.Star)
+    if star then
+        local halo = star:getLook().halo
+        radius = radius * (def.disc and halo * DISC_SHARE or max(1, halo * GLOW_SHARE))
+    end
+    return { x = p.x, y = p.y, z = p.z, radius = radius, body = body }
+end
+
+local function judgeStorm(shot, def)
+    local best
+    for _, s in ipairs(require("Modules.Weather.Systems.WeatherSystem"):getStorms()) do
+        if Registry:hasEntity(s.entity) and s.storm.strength >= MIN_STORM_STRENGTH then
+            local sphere = { x = s.x, y = s.y, z = s.z, radius = s.storm.radius }
+            local verdict = PhotoJudge.judge(shot, subjectOf(def, "sphere", sphere))
+            if better(verdict, best) then best = verdict end
+        end
+    end
+    return best or failed("there is no storm to picture now")
+end
+
+---The battles under way: each a list of ships (`PhotoSphere`) near ships that fired or were hit just
+---now, fights within reach of each other one battle.
+---@return PhotoSphere[][]
+function PhotoScene.battles()
+    local rows, count = ContactIndex:all()
+    local hidden = hiddenShipBody()
+    local join = ScaleConfig:toGameUnits(BATTLE_JOIN, "starSystem")
+
+    local ships, fighters = {}, {}
+    for i = 1, count do
+        local row = rows[i]
+        if row.source == "body" and row.body ~= hidden and Registry:hasEntity(row.entity)
+            and row.entity:get(ConstructComponents.ShipData) then
+            ships[#ships + 1] = row
+            if BattleWatch:fought(row.id) then fighters[#fighters + 1] = row end
+        end
+    end
+    if #fighters == 0 then return {} end
+
+    -- A grid of cells as wide as the join distance: a ship's battle is in the 27 cells round it.
+    local cells = {}
+    local function cellKey(x, y, z) return x .. ":" .. y .. ":" .. z end
+    local function near(row, visit)
+        local cx, cy, cz = floor(row.x / join), floor(row.y / join), floor(row.z / join)
+        for x = cx - 1, cx + 1 do
+            for y = cy - 1, cy + 1 do
+                for z = cz - 1, cz + 1 do
+                    for _, j in ipairs(cells[cellKey(x, y, z)] or {}) do
+                        local f = fighters[j]
+                        local dx, dy, dz = f.x - row.x, f.y - row.y, f.z - row.z
+                        if dx * dx + dy * dy + dz * dz <= join * join then visit(j) end
+                    end
+                end
+            end
+        end
+    end
+
+    local parent = {}
+    local function root(i)
+        while parent[i] ~= i do
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        end
+        return i
+    end
+    for i, f in ipairs(fighters) do
+        parent[i] = i
+        near(f, function(j) parent[root(j)] = root(i) end)
+        local key = cellKey(floor(f.x / join), floor(f.y / join), floor(f.z / join))
+        cells[key] = cells[key] or {}
+        cells[key][#cells[key] + 1] = i
+    end
+
+    local battles, byRoot = {}, {}
+    for _, row in ipairs(ships) do
+        local first
+        near(row, function(j) first = first or root(j) end)
+        if first then
+            local battle = byRoot[first]
+            if not battle then
+                battle = {}
+                byRoot[first] = battle
+                battles[#battles + 1] = battle
+            end
+            battle[#battle + 1] = { x = row.x, y = row.y, z = row.z, radius = row.radius, body = row.body }
+        end
+    end
+    return battles
+end
+
+local function judgeBattle(shot, def)
+    local best
+    for _, ships in ipairs(PhotoScene.battles()) do
+        local verdict = PhotoJudge.judge(shot, subjectOf(def, "ships", nil, ships))
+        if better(verdict, best) then best = verdict end
+    end
+    return best or failed("there is no battle: nobody has fired in the last few seconds")
+end
+
+---Judges the shot for a subject. `entity` is the thing a body's or station's commission names.
+---@param shot PhotoShot
+---@param def PhotoSubjectDef
+---@param entity Entity|nil
+---@return PhotoVerdict
+function PhotoScene.judge(shot, def, entity)
+    if def.form == "storm" then return judgeStorm(shot, def) end
+    if def.form == "battle" then return judgeBattle(shot, def) end
+    local sphere = entity and Registry:hasEntity(entity) and PhotoScene.sphereOf(def, entity)
+    if not sphere then return failed("it is not here any more") end
+    return PhotoJudge.judge(shot, subjectOf(def, "sphere", sphere))
+end
+
+return PhotoScene

@@ -440,6 +440,9 @@ QueryKinds.register("contract", {
         name = { type = "string", get = function(p)
             local c = contractOf(p)
             if not c then return nil end
+            if c.kind == "photo" then
+                return "Photo of " .. M("Modules.Missions.Sources.PhotoMissions").describe(c)
+            end
             local target = contractTarget(p)
             local words = { haul = "Delivery to", bounty = "Bounty on", patrol = "Patrol at", escort = "Escort of",
                 recover = "Recovery for" }
@@ -519,6 +522,11 @@ QueryKinds.register("signal", {
     },
 })
 
+local function subtypeOf(entity)
+    local kind = entity:get(M("Modules.Core.Components").Type)
+    return kind and kind:getSubtype() or nil
+end
+
 QueryKinds.register("body", {
     list = function()
         local Celestial = M("Modules.CelestialObjects.Components")
@@ -536,6 +544,23 @@ QueryKinds.register("body", {
             if e:get(Celestial.Star) then return "star" end
             if e:get(Celestial.Planet) then return "planet" end
             return "moon"
+        end },
+        -- A planet's type (`Enums.Gen.PlanetTypes`), a star's (`Enums.Gen.StarTypes`); nil for another body.
+        planetType = { type = "string", get = function(e)
+            return e:get(M("Modules.CelestialObjects.Components").Planet) and subtypeOf(e) or nil
+        end },
+        starType = { type = "string", get = function(e)
+            return e:get(M("Modules.CelestialObjects.Components").Star) and subtypeOf(e) or nil
+        end },
+        ringed = { type = "boolean", cost = 2, get = function(e)
+            local Celestial = M("Modules.CelestialObjects.Components")
+            local Parent = M("Modules.Core.Components").Parent
+            for ring in Registry:view(Celestial.AsteroidRing) do
+                local parent = ring:get(Parent)
+                local planet = parent and parent:getParent()
+                if planet and planet.id == e.id then return true end
+            end
+            return false
         end },
     },
 })

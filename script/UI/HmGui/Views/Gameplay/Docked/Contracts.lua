@@ -35,6 +35,7 @@ local KINDS = {
     scout = { "SCOUT", C.Cyan, "Be the first to reach the region." },
     recover = { "RECOVER", C.Holo,
         "Find the wreck in the region and sell its cargo there: the fee comes on top, a unit." },
+    photo = { "PHOTO", C.Cyan, "Take the picture in photo mode, then dock at the client. A better shot pays more." },
 }
 local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right },
     { "", 110 } }

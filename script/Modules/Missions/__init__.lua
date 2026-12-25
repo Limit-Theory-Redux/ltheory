@@ -11,4 +11,5 @@ return {
     Wrecks = require("Modules.Missions.Sources.WreckMissions"),
     Tutorials = require("Modules.Missions.Sources.TutorialMissions"),
     Discoveries = require("Modules.Missions.Sources.DiscoveryMissions"),
+    Photos = require("Modules.Missions.Sources.PhotoMissions"),
 }

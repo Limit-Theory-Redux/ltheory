@@ -16,6 +16,7 @@
 ---| "ContractTaken"  a ship took a job board contract
 ---| "ContractEnded"  a taken contract ended: "served", "lapsed" or "given up"
 ---| "ProjectEnded"   a project ended: "done", "failed" or "cancelled"
+---| "PhotoTaken"     a photo passed a commission: `mission` is its mission, `score` 0 to 1, `path` the file
 ---| "ZoneEntered"    a ship flying a navigation order came into a zone
 ---| "ZoneLeft"       it left one
 ---| "PlayerUsed"     the player used an action or opened a screen (`action` names it)
@@ -39,6 +40,7 @@ return {
     ContractTaken = { ship = "entity", project = "entity", contractKind = "string" },
     ContractEnded = { ship = "entity", project = "entity?", contractKind = "string", why = "string" },
     ProjectEnded = { project = "entity", status = "string" },
+    PhotoTaken = { mission = "entity", score = "number", path = "string" },
     ZoneEntered = { ship = "entity", zone = "entity" },
     ZoneLeft = { ship = "entity", zone = "entity" },
     PlayerUsed = { action = "string" },

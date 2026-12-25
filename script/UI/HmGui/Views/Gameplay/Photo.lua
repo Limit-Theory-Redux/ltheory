@@ -7,7 +7,8 @@ local Photo = UICore.View {
 -- Photo mode's panel (PhotoModeSystem): a narrow, see-through column at the right edge of the window,
 -- out of the picture's way. Its settings are in sections (camera, lens, look, scene, keys) that fold
 -- away under their headings: only the camera's is open at first. While the mouse turns the camera
--- the panel steps aside, and the photo mode key that hides it (Z) leaves only a saved shot's note.
+-- the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's notes: the file it
+-- was saved to, and what it was to the photo commissions being run.
 -- The game shows this view while photo mode is on, in place of the HUD's In_Game view.
 
 local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
@@ -448,6 +449,30 @@ local hiddenNote = UIComponent.MenuLabel {
     text = function() return PhotoModeSystem:currentNote() or "" end,
 }
 
+-- The last shot's verdict for the photo commissions, wrapped to the panel's width: a line of it holds
+-- about VERDICT_CHARS characters.
+local VERDICT_LINE, VERDICT_CHARS = 18, 58
+
+---@return number design pixels the verdict takes, 0 while there is none
+local function verdictHeight()
+    local text = PhotoModeSystem:currentVerdict()
+    if not text then return 0 end
+    local lines = 0
+    for line in text:gmatch("[^\n]+") do lines = lines + math.ceil(#line / VERDICT_CHARS) end
+    return lines * VERDICT_LINE + 6
+end
+
+local verdictText = Common.widget(function(self, ctx)
+    local text = PhotoModeSystem:currentVerdict()
+    if not text then return end
+    MenuStyle.beginAt(ctx, PAD, 0, W - 2 * PAD, verdictHeight())
+    Gui:text(text, MenuStyle.fontOf("light", 13), NOTE_COLOR)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    Gui:setMaxWidth(W - 2 * PAD)
+    Gui:setTextWrap(true)
+    Gui:endContainer()
+end)
+
 ---Whether the mouse turns the camera: the panel steps aside meanwhile.
 local function looking()
     local cam = PhotoModeSystem.controller
@@ -458,7 +483,8 @@ Photo:addContent({
     state = {},
     render = function()
         local winW, winH = Window:width(), Window:height()
-        local H = panelHeight()
+        local verdictH = verdictHeight()
+        local H = panelHeight() + verdictH
         -- The design scale of the menus, smaller still when the panel would not fit the window's height
         local s = math.min(winW / MenuStyle.DESIGN_WIDTH, winH / MenuStyle.DESIGN_HEIGHT)
         s = math.min(s, (winH - 2 * MARGIN) / H)
@@ -488,6 +514,7 @@ Photo:addContent({
             end
             lastTops.footer = top
             Common.renderChildren(footer, { s = s, ox = 0, oy = top })
+            verdictText:render({ s = s, ox = 0, oy = top + FOOTER_H - 8 })
             Gui:endContainer()
             PhotoModeSystem.panelRect = { x = ctx.ox * s, y = ctx.oy * s, w = W * s, h = H * s }
         else
@@ -499,6 +526,7 @@ Photo:addContent({
                 if PhotoModeSystem:currentNote() then
                     hiddenNote:render({ s = s, ox = margin, oy = winH / s - margin - 50 })
                 end
+                verdictText:render({ s = s, ox = margin - PAD, oy = winH / s - margin - 56 - verdictH })
             end
         end
         Gui:endContainer()

@@ -7,9 +7,10 @@ local MissionSources = require("Modules.Missions.Managers.MissionSources")
 -- Design: doc/script/missions.md
 
 ---The job board's contracts as missions (the `Contracts` source). A patrol, sweep or escort the
----player takes becomes a mission at once: go to the post and serve it. A haul, bounty, scouting or
----recovery contract becomes one when the player tracks it from the Contracts screen (`track`): bring
----the item, hunt the ship, reach the region, find the wreck and bring its cargo in. The contract is
+---player takes becomes a mission at once: go to the post and serve it. A haul, bounty, scouting,
+---recovery or photo contract becomes one when the player tracks it from the Contracts screen (`track`):
+---bring the item, hunt the ship, reach the region, find the wreck and bring its cargo in, or take the
+---picture and hand it in (`PhotoMissions`). The contract is
 ---the mission's role `contract`; its end is the contract's.
 ---@class ContractMissions
 local ContractMissions = {}
@@ -102,10 +103,11 @@ MissionDefs.register({
 local KINDS = {
     patrol = "ContractPost", sweep = "ContractPost", escort = "ContractPost",
     haul = "ContractHaul", bounty = "ContractBounty", scout = "ContractScout", recover = "ContractRecover",
+    photo = "PhotoCommission",
 }
 
 ---Kinds the player tracks from the board, rather than taking.
-ContractMissions.trackable = { haul = true, bounty = true, scout = true, recover = true }
+ContractMissions.trackable = { haul = true, bounty = true, scout = true, recover = true, photo = true }
 
 ---The running mission for a contract's project, if any.
 ---@param project Entity

@@ -17,6 +17,7 @@ local APERTURE_STEP = 1.25  -- per press of the aperture keys
 local EXPOSURE_STEP = 1 / 3 -- stops per press of the exposure keys
 local INFINITY      = 1e12  -- a focus this far is at infinity (world units)
 local NOTE_SECONDS  = 4     -- how long a note (a saved shot) shows
+local VERDICT_SECONDS = 8   -- how long a shot's verdict for the photo commissions shows
 
 --- Photo mode: a free-fly camera with roll, a lens of its own and a flying speed
 --- of its own (Ctrl + wheel), the sim frozen or in slow motion, the HUD hidden, and
@@ -62,6 +63,9 @@ function PhotoModeSystem:registerVars()
     self.focusLabel = nil
     self.note = nil
     self.noteUntil = 0
+    ---@type string|nil what the last shot was to the running photo commissions (`PhotoMissions.judgeShot`)
+    self.verdict = nil
+    self.verdictUntil = 0
 end
 
 ---@return boolean
@@ -584,9 +588,19 @@ function PhotoModeSystem:takeHiResShot()
         n = n + 1
         path = string.format("%sphoto %s (%d).png", dir, stamp, n)
     end
+    -- Judged as the camera stands now, for the commissions being run.
+    local verdict = require("Modules.Missions.Sources.PhotoMissions").judgeShot(path)
+    self.verdict, self.verdictUntil = verdict, Engine:getTime() + VERDICT_SECONDS
+    if verdict then Log.Info("PhotoModeSystem: %s", verdict) end
     RenderCoreSystem:requestHiResShot(path, Config.render.photo.shotScale, function(saved, w, h)
         self:showNote(string.format("Saved %dx%d: %s", w, h, saved))
     end)
+end
+
+---@return string|nil the last shot's verdict for the photo commissions, while it shows
+function PhotoModeSystem:currentVerdict()
+    if self.verdict and Engine:getTime() < self.verdictUntil then return self.verdict end
+    return nil
 end
 
 ---@param text string

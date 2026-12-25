@@ -49,6 +49,7 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `Traded` | `buyer`, `seller`, `item`, `units`, `price` | `MarketplaceSystem:onSettle` |
 | `ContractTaken`, `ContractEnded` | `ship`, `project`, `kind`, `why` | `PlayerContracts` |
 | `ProjectEnded` | `project`, `status` | `ProjectManager:finish` |
+| `PhotoTaken` | `mission`, `score` (0 to 1), `path` | `PhotoMissions.judgeShot`, when a picture passes a commission |
 | `ZoneEntered`, `ZoneLeft` | `ship`, `zone` | `NavZoneSystem` |
 | `PlayerUsed` | `action` (a tutorial's key or screen) | the input and screen code |
 
@@ -90,7 +91,7 @@ has, each a typed getter with a cost (cheap tests run first):
 | `hotspot` | `position`, `danger`, `faction`, `incidents` |
 | `faction` | `name`, `isMarauders`, `hostileToPlayer` |
 | `contract` | `contractKind`, `name`, `open`, `owner`, `pay`, `item`, `target`, `wreck`, `units`, `radius`, `position` |
-| `body` | `position`, `name`, `type` |
+| `body` | `position`, `name`, `type`, `planetType`, `starType`, `ringed` |
 | `signal` | `position`, `name`, `type`, `radius`, `strength`, `transient`, `examined`, `timeLeft` |
 
 With discovery on, a station's, body's or signal's `name` is what the player knows of it ("an unknown
@@ -195,6 +196,8 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Scan` | the player scanned the system since the step began | none |
 | `Resolve` | the player located a count of signals since the step began | none |
 | `SellData` | the player sold exploration data (at a role, or anywhere) | the role |
+| `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or a storm |
+| `HandIn` | docked at a role with the picture, which pays it | the role |
 
 A step is checked on the mission system's slow clock and at once on the events it listens to. A
 step whose role went cold ends its mission cold (a lead) or failed (a contract); a mission the player
@@ -256,6 +259,42 @@ their outcome.
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.
 
+## Photo commissions
+
+A station pays for a picture. `PhotoProjectSystem` opens a `Photo` project for it ([projects](projects.md)),
+whose contract is on the job board; tracked from the Contracts screen it is a `PhotoCommission` mission:
+`Photograph`, `Dock` at the client, `HandIn`. Only the player takes one; NPC planners know no `photo`
+contract. A picture changes nothing in the world but the commission.
+
+**Subjects** are data (`Shared/Definitions/PhotoSubjectDefs.lua`): a planet of each type (rarer types pay
+more, by the rulesets' weights), a ringed giant, a black hole, a rare star, a station, an ion storm and a
+battle of 20 ships or more. A body or station is one thing the player has located; a storm or a battle is any
+that comes while the commission is open.
+
+**Judging** happens only when a picture is taken: photo mode's shutter asks `PhotoMissions.judgeShot`, which
+has `PhotoScene` read the camera and the world and `PhotoJudge` judge each running commission's subject.
+Sizes and places are measured on the screen the picture is taken from (`ScreenProjection`, so through the
+Panini projection when it is on), cut to the letterbox crop. A picture fails with its reason:
+
+| Check | Fails when | It says |
+|---|---|---|
+| Frame | none of the subject's outline is inside the crop | not in the frame |
+| Frame | less than half of it is, and it covers under 30% of the picture | cut off by the frame's edge |
+| Size | it takes up less than the subject's `minFill` of the picture | too small |
+| Hidden | under 60% of five lines of sight to it are open (worlds and stars, then every hull and rock) | hidden |
+| Light | a world or station shows under a quarter of its lit side, or stands in a world's shadow | in shadow |
+| Storm | the camera is inside it, or no storm has 30% of its severity | you are inside it, there is no storm |
+| Battle | no ship fired or was hit in the last 5 simulated seconds (`BattleWatch`) | there is no battle |
+| Battle | under 20 of its ships are in the frame, wider than 0.4% of its height, or in sight | too few ships, more than dots, hidden |
+
+Ships within 5 km of one that fights are in its battle, and fights in reach of each other are one. Frozen
+photo mode stops simulated time, so a battle frozen mid-fight stays one.
+
+The score is fill x clear x light, each 0 to 1, the fill counted whole from the subject's `goodFill` up. The
+best passing picture is kept in the mission (and saved with it) until it is handed in: taking another
+replaces it only when it scores higher. A picture pays half the commission's fee and up to all of it by its
+score. Once a picture is taken the commission no longer lapses with time, only with its client.
+
 ## HUD and map
 
 As Gemberkoekje's mock, drawn immediately in the docked screens' style (`MissionRenderSystem`):
@@ -289,6 +328,8 @@ through `MissionHud`, which knows nothing of how it is drawn.
 - `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
   mission (its search, its pay a unit); examining the wreck hands a lead and the wreck tutorial;
   the tutorials setting; skipping.
+- `Cameras/PhotoCommissionTest`: each way a picture passes or fails; commissions posted, tracked and
+  photographed (a planet, a station, a staged battle, a storm); a save and load; the hand-in and a lapse.
 - `Testbeds/Missions`: the default scenario with keys that make what missions come from (F4 a laden
   ship lost nearby, F7 the nearest wreck examined, Page Up the best contract tracked or taken, R
   the ship moved to the tracked mark), for watching the HUD, the map and the panel. Not in New Game.
