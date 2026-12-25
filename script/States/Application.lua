@@ -6,6 +6,7 @@ local PerfPanel = require('Shared.Tools.PerfPanel')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
+local CostCapture = require("Shared.Tools.CostCapture")
 local GpuTimingLog = require("Shared.Tools.GpuTimingLog")
 local FrameTimeLog = require("Shared.Tools.FrameTimeLog")
 local StartupWindow = require("Shared.Tools.StartupWindow")
@@ -123,6 +124,11 @@ function Application:eventLoop()
     end
 
     HitchRecorder:frameStart()
+    CostCapture:tick()
+    SubscriberProfile:refresh()
+    -- The bus's own work is timed as sections of their own: no subscriber holds it.
+    local timed = SubscriberProfile.enabled
+    local t = timed and Engine:getTime() or 0
     PerfPanel:tick()
     EventBus:startEventIteration()
     SubscriberProfile:frame()
@@ -130,6 +136,7 @@ function Application:eventLoop()
     FrameTimeLog:frame()
     StartupWindow.frame()
     self:jitProfileFrame()
+    SubscriberProfile:mark("event loop: starting", t)
 
     -- With a fixed step (`fixedSimStepS`), the simulation's stages see that step instead of the
     -- frame's time, and run `simStepsPerFrame` times a frame: the frame's stage subscriptions are
@@ -143,7 +150,10 @@ function Application:eventLoop()
     end
     -- A held simulation (`GameState:HoldSim`) skips its stages from the moment it is held; input
     -- and rendering run.
+    local fetching = 0
+    t = timed and Engine:getTime() or 0
     local eventData, payload = EventBus:nextEvent()
+    if timed then fetching = Engine:getTime() - t end
     while eventData ~= nil do
         -- EventBus:unsubscribe drops the Lua handler at once, but the bus only
         -- removes the subscriber at the next startEventIteration: the rest of
@@ -171,8 +181,15 @@ function Application:eventLoop()
                 self:callTunnel(tunnelId, tunnel, eventData, payload)
             end
         end
-        eventData, payload = EventBus:nextEvent()
+        if timed then
+            t = Engine:getTime()
+            eventData, payload = EventBus:nextEvent()
+            fetching = fetching + Engine:getTime() - t
+        else
+            eventData, payload = EventBus:nextEvent()
+        end
     end
+    SubscriberProfile:add("event loop: the bus", fetching)
     if replay and GameState.simHolds == 0 then
         for _ = 2, self.simStepsPerFrame or 1 do
             for _, entry in ipairs(replay) do
@@ -537,7 +554,8 @@ function Application:handleAppInput()
     if Input:isPressed(Bindings.Exit) then self:quit() end
 
     if Input:isPressed(Bindings.ToggleProfiler) then
-        self.toggleProfiler = true
+        -- With Ctrl: what the view's frames cost, part by part.
+        if Input:isKeyboardCtrlDown() then CostCapture:start() else self.toggleProfiler = true end
     end
 
     if Input:isPressed(Bindings.Screenshot) then
