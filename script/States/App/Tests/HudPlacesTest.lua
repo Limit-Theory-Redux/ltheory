@@ -2,8 +2,8 @@
 HudPlacesTest: checks the places the HUD marks in the view (HudPlaces, PlacesInView): the planets, moons, stations
 and gates the player knows. Bare entities, without a game.
 
-- The feed: each place with its kind, name, distance and size; one that is gone leaves it; what the sensor marks
-  itself is `sensed`, a planet it hears isn't.
+- The feed: each place with its kind, name, distance and size, where its body is; one that is gone
+  leaves it; what the sensor marks itself is `sensed`, a planet it hears isn't.
 - The marks: only what is in view and not sensed; of two on top of each other the planet before its moon, of two
   stations the nearer; one that fills the view has none.
 - The words: the place looked at, and the three nearest others whose name is known; none at one the free cursor
@@ -75,6 +75,23 @@ function HudPlacesTest:feed()
     self:check(planet and planet.kind == "planet" and planet.named and math.abs(planet.distance - 1000) < 1e-3
         and planet.radius == 5, "a planet has its kind, name, distance and size")
     self:check(byName["Refinery 1"] and byName["Refinery 1"].kind == "station", "and a station")
+
+    -- A station is where its body is, whatever its transform says
+    local rb = RigidBody.CreateSphere()
+    rb:setPos(Position(0, 0, 3000))
+    local docks = thing("Docks", Constructs.SpaceStation(), 0, 0, 0, 1)
+    docks:add(PhysicsComponents.RigidBody(rb))
+    local at
+    for _, place in ipairs(HudPlaces:refresh(Position(0, 0, 0), nil, HudPlaces.PERIOD)) do
+        if place.name == "Docks" then at = place end
+    end
+    self:check(at and math.abs(at.distance - 3000) < 1e-3 and math.abs(at.position.z - 3000) < 1e-3,
+        "a station is marked where its body is")
+    Registry:destroyEntity(docks)
+    for _, place in ipairs(HudPlaces:refresh(Position(0, 0, 0), nil, HudPlaces.PERIOD)) do
+        byName[place.name] = place
+    end
+    planet = byName["Brosi I"]
 
     -- The sensor hears the station and a planet
     local function contact(entity, kind)
