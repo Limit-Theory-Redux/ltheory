@@ -55,6 +55,7 @@ end)
 ---@field seen table<integer, SeenEnemy> Enemy ships they know of, by id
 ---@field thinkAt number
 ---@field relieved table<integer, boolean>|nil Who had the command and lost it, by person id
+---@field awaits boolean|nil A wing of theirs is on its way through a gate
 
 ---@class SeenEnemy: Combatant
 ---@field at number When it was seen last
@@ -105,7 +106,8 @@ end
 ---Ships join their faction's war fleet, under its admiral; the first ones found it.
 ---@param entry SpawnedFaction
 ---@param ships Entity[]
-function AdmiralSystem:join(entry, ships)
+---@param more boolean|nil Others of their wing are still to come: the admiral decides when all are here (`complete`)
+function AdmiralSystem:join(entry, ships, more)
     if #ships == 0 then return end
     local command = self:commandOf(entry.leader.id) or self:begin(entry.leader, Factions.Admiral(entry.leader.id))
     local kinds = {}
@@ -117,7 +119,14 @@ function AdmiralSystem:join(entry, ships)
         end
     end
     -- With more ships they think again at once.
-    command.thinkAt = 0
+    command.awaits, command.thinkAt = more, 0
+end
+
+---The last ship of a wing is here: the admiral of its fleet decides again.
+---@param entry SpawnedFaction
+function AdmiralSystem:complete(entry)
+    local command = self:commandOf(entry.leader.id)
+    if command then command.awaits, command.thinkAt = nil, 0 end
 end
 
 ---The live faction whose leader this is, or nil.
@@ -578,7 +587,7 @@ function AdmiralSystem:onPostSim(e)
     if n > 0 then
         self.next = self.next % n + 1
         local command, now = self.commands[self.next], SimClock:now()
-        if not self.task and command.person and now >= command.thinkAt then
+        if not self.task and command.person and not command.awaits and now >= command.thinkAt then
             command.thinkAt = now + self.config.thinkS
             self.task = FrameScheduler:spawn("admiral", function() self:think(command) end)
         end
