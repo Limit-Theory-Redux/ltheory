@@ -1,7 +1,7 @@
 -- Pirate realms in the live game (#884 step L10; `PirateRealmSystem`, `GalaxyGates`, doc/script/law.md):
 -- starts the Galaxy scenario with a history, makes the holder of a system behind a gate a pirate realm, and
 -- goes there and back. Checks that:
--- - the gate into its space asks a toll, which the player pays on crossing, and other gates are free;
+-- - the gate into its space asks a toll, which goes from the player to the realm, and other gates are free;
 -- - its live faction are marauders with a den, whose law covers its space, and it hails the player;
 -- - with LTHEORY_REALM_SHOTS=<dir>, the player docks at the den, and its Factions screen is shot;
 -- - its raider robs a hauler of the player's that has no pass;
@@ -153,8 +153,12 @@ function PirateRealmTest:prepare()
     self:check(free, "the gates of other realms are free")
     PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1000000)
     self.purse = credits()
+    local faction = model.factions[self.realm]
+    local treasury = faction.treasury
     self:cross(self.wild, "arrive")
     self:check(self.purse - credits() == toll, "crossing costs it (%d cr)", self.purse - credits())
+    self:check(math.abs(faction.treasury - treasury - toll) < 0.01,
+        "and the realm, which is not here, has it in its treasury (%.2f cr more)", faction.treasury - treasury)
 end
 
 function PirateRealmTest:arrive()

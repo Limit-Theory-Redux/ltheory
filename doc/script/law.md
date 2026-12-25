@@ -208,8 +208,9 @@ marauders that govern. `PirateRealmSystem` runs it while the player is in a syst
 
 - **Tolls.** Its gates have a `toll` in their records (`GalaxyGates`), by their size; all others are free. A
   crossing costs the dearer of the link's two gates (`GalaxyGates:tollOf`), so coming and leaving cost the
-  same. The gate's line on the HUD says it, and crossing pays it to the realm. Who has less pays what they
-  have: a gate strands no one.
+  same. The gate's line on the HUD says it, and crossing pays it to the realm: to its leader when it is in
+  the system, else into its treasury in the history. Who has less pays what they have: a gate strands no
+  one. Only the ship the player flies pays; ships that follow it through and all other traffic cross free.
 - **Protection.** On coming to its space without a pass, the player is hailed. At any of its stations the
   Factions screen sells a pass: `passFee` for `passS`, and paying again adds to it.
   - The pass is `flags.protectedUntil` in the holder's row of the realm's books, so it is saved, and runs on

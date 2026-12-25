@@ -185,8 +185,8 @@ end
 
 -- Tolls ------------------------------------------------------------------------------------------------
 
----The player pays a gate's toll, to its owner's leader when the owner is here: all of it, or what they
----have. A gate strands no one.
+---The player pays a gate's toll: all of it, or what they have (a gate strands no one). It goes to the
+---owner's leader when the owner is in the live system, else into its treasury in the history.
 ---@param toll number
 ---@param owner integer|nil The gate's owner, a history id
 ---@return number paid
@@ -199,7 +199,11 @@ function PirateRealmSystem:payToll(toll, owner)
         return AccountManager:payUpTo(person, entry.leader, toll, "toll")
     end
     local paid = math.floor(math.min(toll, AccountManager:balanceOf(person)))
-    return paid > 0 and AccountManager:withdraw(account, paid, "toll") and paid or 0
+    if paid <= 0 or not AccountManager:withdraw(account, paid, "toll") then return 0 end
+    local model = liveHistory():model()
+    local faction = model and owner and model.factions[owner]
+    if faction then faction.treasury = faction.treasury + paid end
+    return paid
 end
 
 ---@param e EventData
