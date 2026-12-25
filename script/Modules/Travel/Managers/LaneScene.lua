@@ -9,176 +9,252 @@ local CameraComponents = require("Modules.Cameras.Components")
 local CoreComponents = require("Modules.Core.Components")
 local RenderComponents = require("Modules.Rendering.Components")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
+local GateGuideSystem = require("Modules.Travel.Systems.GateGuideSystem")
 
--- The lane: the 3D scene the player's ship crosses to another star system in (ai/inter-system-travel.md,
--- 3.6). The ship stays a real object, seen from its chase camera, its travel drive on (so its sheath, its
--- gas and the speed effects run), flying at a wormhole's throat drawn as the scene's sky
--- (fragment/effect/wormhole_lane.glsl) in the direction its nose points. The scene renderer draws only the
--- lane's entities (`RenderCoreSystem:setOnly`) while the next system is built behind it, unseen; the
--- systems that draw the ship's travel (`runsInLane`) run while the rest of the scene waits.
+-- The lane: the flight through a wormhole that takes the player's ship to another star system
+-- (ai/inter-system-travel.md, 3.6). The ship stays a real object, seen from its own cameras. Round it
+-- the tunnel's walls are drawn on a shell round the eye (effect/wormhole_lane, include/wormhole_tunnel),
+-- which hides the world behind it: the old system while it is torn down, the next one while it is built.
 --
--- `begin` starts it (the throat tears open), `depart` engages the drive once the old system is gone,
--- `update` moves it on each frame: a cruise at a steady distance from the throat for as long as the
--- next system takes to build; `arrive` sets the ship at the arrival gate and draws the built system
--- once behind the lane, `open` then opens the throat onto it (the gate's ring becomes its rim, the
--- system shows through it); then (`startApproach`) a fixed approach, then the
--- plunge (`update`'s `leave`) through the gate's mouth; `finish` ends it as the ship comes out in the
--- new system. How it looks never waits on the build: it only decides when the approach starts.
+--   (near     the wormhole opens in the ring of the gate a ship draws near, `openIn`, before all this;)
+--   in        the way in is a ring: the gate's own, or a mouth that opens ahead of the ship and comes at
+--             it. The tunnel shows only through it, the old system round it, until the eye has passed
+--             (`inside`): from there on the old system can go;
+--   cruise    as long as the next system takes to build. How far the ship has flown (`way`) only grows,
+--             and the opening ahead only comes nearer, ever more slowly;
+--   arrive    the built system is drawn once behind the shell, the ship set before its arrival gate;
+--   open      the mist in the opening clears onto that system;
+--   approach  the opening comes up and passes the eye (`APPROACH_SECONDS`), the lane's light giving way to
+--             the system's own; `finish` ends the lane, the ship where the approach brought it.
+--
+-- The gates' rings, the walls and the opening are one tunnel: its radius is the ring's, so nothing jumps
+-- where one takes over from another. How it looks never waits on the build: that only says when the
+-- approach starts.
 
 ---@class LaneScene
+---@field ship Entity|nil Who flies it; nil while it only shows in a gate's mouth (`openIn`)
 ---@overload fun(self: LaneScene): LaneScene class internal
 ---@overload fun(): LaneScene class external
 local LaneScene = Class("LaneScene", function(self) end)
 
--- The drive's multiplier while the ship is in the lane, and at the plunge.
-local LANE_MULT, PLUNGE_MULT = 2000, 20000
--- How bright the lane's sky is drawn against the scene's exposure.
-local LANE_GAIN = 1
--- How near the throat looks while the ship cruises, how much that breathes, and how long the
--- approach takes once the next system is ready.
-local CRUISE_NEAR, CRUISE_BREATH = 0.3, 0.05
-LaneScene.APPROACH_SECONDS = 2.5
+-- The wormhole in a gate's mouth starts to open when a ship is so near it (mouth radii), and is as wide as the
+-- ring so near; and the seconds it takes to follow the ship's way.
+local OPEN_FROM, OPEN_AT, OPEN_S = 4, 1.4, 0.25
+-- How long the opening takes to come up and pass once the next system is ready (seconds).
+LaneScene.APPROACH_SECONDS = 3.6
+-- The drive's multiplier while the ship is in the lane.
+local LANE_MULT = 2000
 -- The ship's speed the drive's effects see in the lane, game units a second.
 local LANE_SPEED = 2000
+-- How fast the walls stream past (tunnel radii a second).
+local FLOW = 4.5
+-- The opening ahead (tunnel radii): how far off it is at first, where it comes to at most while the ship
+-- cruises, and in how many seconds it covers about two thirds of that way.
+local FAR, NEAR, NEARING_S = 34, 13, 40
+-- The tunnel's radius without a gate (ship radii).
+local RADIUS = 14
+-- The way in: the seconds the eye takes through a gate's ring, and a mouth without a gate takes to open and
+-- reach the eye, from how far (its radii).
+local IN_GATE_S, IN_OPEN_S, IN_OPEN_FROM = 0.9, 1.3, 70
+-- The seconds the old system's light takes to give way to the lane's once the eye is inside.
+local LIGHT_S = 1.2
+-- The seconds the mist in the opening takes to clear.
+local CLEAR_S = 1.5
+-- When in the approach (0..1) the lane's light starts to give way to the next system's.
+local LIGHT_BACK = 0.2
+-- How much wider the view opens in the middle of the approach (degrees).
+local APPROACH_FOV = 9
+-- The furthest the eye is held to be off the tunnel's middle (its radii): the walls stay round it.
+local MAX_OFF = 0.55
+-- The shell the tunnel is drawn on is at least so many ship radii beyond the ship.
+local SHELL_BEYOND = 4
 -- The renderer's settings the lane turns off while it runs.
 local LANE_OFF = { "godRays", "starShadows" }
--- The lane's violet fill (`light`), from behind the eye: the light the space fog and the gas scatter.
-local FILL = { 1.6, 1.3, 2.6 }
--- The lane's key light (`light`), near white, from above, one side and a little ahead: one side of
--- the hull lit and the other in shade, so its form reads and its paint shows its own colours.
-local KEY = { 2.0, 1.95, 1.85 }
--- The gas the ship flies through in the lane (the space fog's blobs, `RenderCoreSystem:setNebulaBlobs`):
--- how many blobs, how far ahead and behind they run and how far out from the lane (ship radii), their
--- size, and how dense.
-local GAS = { count = 12, ahead = 160, behind = 30, out = { 4, 20 }, size = { 6, 14 }, density = { 0.25, 0.7 } }
--- The space haze in the lane (`RenderCoreSystem.spaceHazeOverride`): thin, there is no system's dust
--- round it; the gas's glow scales with it.
-local LANE_HAZE = 0.4
--- The scene's share of the sky's light in the lane (`RenderCoreSystem:setAmbientScale`): its sky
--- glows all round, and at a system's share it lit every face of the hull alike; the hull is lit by
--- the lane's lights instead. Eased in over the entry, out over the plunge.
+-- The lane's violet fill, from behind the eye, and its key, near white, from above, one side and a little
+-- ahead: one side of the hull lit and the other in shade, so its form reads and its paint shows its own colours.
+local FILL = { 1.0, 0.85, 1.7 }
+local KEY = { 1.5, 1.5, 1.6 }
+-- The scene's share of the sky's light in the lane (`RenderCoreSystem:setAmbientScale`): the hull is lit by the
+-- lane's lights instead.
 local LANE_AMBIENT = { diffuse = 0.25, reflection = 0.5 }
 -- No dust clouds: the lane runs through none of the system's.
 local NO_CLOUDS = {}
--- The light the gas glows in (the scene's star light): the throat's, kept moderate.
-local GAS_LIGHT = { 0.9, 1.0, 1.3 }
--- The gas's colours: the travel drive's (include/travel_palette), deep and hot.
-local GAS_COLORS = {
-    { Vec3f(0.06, 0.12, 0.55), Vec3f(0.25, 0.55, 1.6) },
-    { Vec3f(0.30, 0.06, 0.50), Vec3f(1.1, 0.35, 1.6) },
-    { Vec3f(0.04, 0.30, 0.40), Vec3f(0.2, 1.2, 1.4) },
-}
--- How much wider the view opens in the plunge (degrees, over the setting). The lane holds the field of
--- view itself: the speed effects' widening would shrink the ship and the throat as the scene runs again.
-local PLUNGE_FOV = 14
--- Through the portal (`portal`): the widest the gate's ring is held at (radians, seen from the eye) as
--- the throat swallows the view, and the shell the lane's sky is drawn on (a share of the way to the
--- mouth, at least so many ship radii past the camera).
-local PORTAL = { widest = 1.1, shell = 0.6, shellMin = 4 }
 -- How many of the new system's entities join the drawn scene a frame while it is warmed (`arrive`):
 -- their meshes go up and their pipelines are made a few at a time, behind the shell, not all in the
--- frame the throat opens.
+-- frame the opening clears.
 local WARM_BATCH = 6
--- Frames the warmed system is drawn whole, behind the shell, before the throat opens: the first frames
+-- Frames the warmed system is drawn whole, behind the shell, before the opening clears: the first frames
 -- of its light shafts and star shadows (back on as the warming starts) go there too.
 local WARM_SETTLE = 4
--- The lane's sky: at the far plane, or as a shell round the eye that hides the scene behind it (`arrive`)
--- with the throat cut out of it (`open`). One pipeline for all three, made as the lane begins.
-local PortalBackdrop = {
+
+local WallState = {
     blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true,
-    depthFunc = Pipelines.SceneDepthFunc, vertex = VertexLayout.Imm3D,
+    depthFunc = Pipelines.SceneDepthFunc,
+}
+local MistState = {
+    blend = BlendMode.PreMultAlpha, cull = CullFace.None, depthTest = true, depthWrite = false,
+    depthFunc = Pipelines.SceneDepthFunc,
 }
 
----Has the lane's sky made ahead (`RenderCoreSystem:warm`): its shader is the largest the game has, and
----compiling it as a jump begins was a long frame. Called as the game starts up.
+---Has the lane's pipelines made ahead (`RenderCoreSystem:warm`): compiling them as a jump begins was a long
+---frame. Called as the game starts up.
 function LaneScene.prewarm()
-    RenderCoreSystem:warm("opaque", Cache.Shader("farplane", "effect/wormhole_lane"), PortalBackdrop)
+    RenderCoreSystem:warm("opaque", Cache.Shader("farplane", "effect/wormhole_lane"), WallState)
+    RenderCoreSystem:warm("alpha", Cache.Shader("farplane", "effect/wormhole_mist"), MistState)
 end
 
--- What every frame of the sky draws with, made with the first: its shader, pipeline, draw block type
--- and box.
-local sky = nil
+-- What draws the walls and the mist, by blend mode, made with the first frame.
+local drawn = nil
 
 -- Reused for the values set every frame (the engine copies them).
 local ZERO = Vec3f(0, 0, 0)
 local velocity = Vec3f(0, 0, 0)
 local starLight = Vec3f(0, 0, 0)
+local starDir = Vec3f(0, 0, 0)
 
-local function nearestFirst(x, y) return x.dist < y.dist end
+local function smooth(t) return Math.SmoothStep3(Math.Clamp01(t)) end
 
----The throat's angular radius (radians) at `progress`, the entry and the plunge: as
----fragment/effect/wormhole_lane.glsl draws it.
----@return number
-local function throatOf(progress, entry, leave)
-    local open = entry * entry * (3 - 2 * entry)
-    return (0.045 + 0.30 * progress ^ 1.7) * open + leave * leave * 3.2
-end
-
-local function renderSky(lane)
+local function renderLane(lane)
     return function(_, blendMode)
-        if blendMode ~= BlendMode.Disabled then return end
-        if not sky then
-            local shader = Cache.Shader("farplane", "effect/wormhole_lane")
-            sky = { pipeline = Pipelines.get(shader, PortalBackdrop), block = shader:blockType("DrawBlock"),
-                box = Box3f(-1, -1, -1, 1, 1, 1) }
-            Log.Info("Lane: the sky draws")
+        if not drawn then
+            local function made(name, state)
+                local shader = Cache.Shader("farplane", name)
+                return { pipeline = Pipelines.get(shader, state), block = shader:blockType("DrawBlock") }
+            end
+            drawn = { [BlendMode.Disabled] = made("effect/wormhole_lane", WallState),
+                [BlendMode.Alpha] = made("effect/wormhole_mist", MistState), box = Mesh.Box(2) }
         end
+        local d, noise = drawn[blendMode], RenderCoreSystem:fogNoise()
+        if not d or not noise then return end
+        if blendMode == BlendMode.Disabled and not lane.ship then lane:lookIn() end
+        if not lane.view or (not lane.ship and lane.view.mouth <= 0) then return end
         local pass = Renderer:currentPass()
-        pass:setPipeline(sky.pipeline)
-        local portal = lane.portalAt
-        local eye = portal and CameraManager:getEye()
-        local axis = lane:skyAxis(eye)
-        local throat = portal and lane:portalThroat(eye) or 0
-        -- The lane's values in the draw block's free slots (fragment/effect/wormhole_lane.glsl):
+        pass:setPipeline(d.pipeline)
+        pass:setInputs(noise:view(), Samplers.LinearMipRepeat)
+        -- The lane's values in the draw block's free slots (include/wormhole_tunnel, `laneNow`):
         -- `vec4 drawUser[7]` is 28 floats in the block's FFI struct, slot i, lane k at i * 4 + k.
-        local u = pass:alloc(sky.block).drawUser
-        local ea, eu, up, star = lane.envAxis, lane.envUp, lane.up, lane.star
-        u[0], u[1], u[2], u[3] = lane.time, lane.progress, lane.entry, lane.leave
-        u[4], u[5], u[6], u[7] = axis.x, axis.y, axis.z, eu.x
-        u[8], u[9], u[10], u[11] = up.x, up.y, up.z, eu.y
-        u[12], u[13], u[14], u[15] = lane.skyFrom, lane.skyTo, LANE_GAIN, eu.z
-        u[16], u[17], u[18], u[19] = star[1], star[2], star[3], star[4]
-        u[20] = portal and 1 or (lane.arrivedAt and 0.5 or 0)
-        u[21], u[22], u[23] = lane.arrivedAt and lane.shell or 0, portal and lane.time - portal or 0, throat
-        u[24], u[25], u[26], u[27] = ea.x, ea.y, ea.z, 0
-        Imm.Box3(sky.box)
+        local u, v = pass:alloc(d.block).drawUser, lane.view
+        local a, up, ea, eu, star = lane.axis, lane.up, lane.envAxis, lane.envUp, lane.star
+        u[0], u[1], u[2], u[3] = lane.way, v.ahead, v.asideX, v.asideY
+        u[4], u[5], u[6], u[7] = a.x, a.y, a.z, v.offX
+        u[8], u[9], u[10], u[11] = up.x, up.y, up.z, v.offY
+        u[12], u[13], u[14], u[15] = ea.x, ea.y, ea.z, lane.portalAt and -v.shell or v.shell
+        u[16], u[17], u[18], u[19] = eu.x, eu.y, eu.z, v.mouth > 0 and lane.width or lane:mistLeft()
+        u[20], u[21], u[22], u[23] = star.x, star.y, star.z, star.angle
+        u[24], u[27] = v.mouth, lane.share
+        if v.mouth > 0 then u[25], u[26] = v.mouthX, v.mouthY else u[25], u[26] = v.starX, v.starY end
+        -- (The immediate batcher binds a texture of its own over the noise.)
+        pass:drawMesh(drawn.box)
     end
 end
 
----Starts the lane round `ship`: the throat ahead of its nose, its drive on, everything else unseen.
+---Opens a wormhole in the mouth of a gate a ship is drawing near, before it is through: the tunnel shows in the ring,
+---behind what stands before it, while the system goes on as ever (`near` says how wide). `begin` flies on from what it
+---shows; `close` takes it away.
+---@param gate { mouth: Position, ring: number, inward: Vec3f } As `begin`'s
+---@param star number[] The light of the next system's star { r, g, b }
+---@param seed number Which stretch of tunnel it is
+function LaneScene:openIn(gate, star, seed)
+    self.gateIn = gate
+    self.axis = Vec3f(-gate.inward.x, -gate.inward.y, -gate.inward.z)
+    self.mouthIn, self.radius = gate.mouth, gate.ring
+    self.up = Quat.FromLookUp(self.axis, Vec3f(0, 1, 0)):getUp()
+    self:start(star, seed)
+end
+
+---What every lane starts with, however it is entered: its star, its stretch of tunnel, and what draws it.
+---@param star number[]
+---@param seed number
+function LaneScene:start(star, seed)
+    self.time, self.share, self.width, self.wide = 0, 0, 0, 1
+    self.way = seed % 900
+    local a, u = self.axis, self.up
+    -- The frame the sky the ship left is seen in, kept when the lane turns (`arrive`).
+    self.envAxis, self.envUp = Vec3f(a.x, a.y, a.z), Vec3f(u.x, u.y, u.z)
+    self.star = { x = star[1], y = star[2], z = star[3], angle = 0.006 }
+    self.sky = SkyboxEntity(0, renderLane(self))
+end
+
+---How near the ship is to the gate's mouth (its radii): from `OPEN_FROM` on the wormhole opens, whole at `OPEN_AT`.
+---@param ahead number
+function LaneScene:near(ahead)
+    self.wide = smooth((OPEN_FROM - ahead) / (OPEN_FROM - OPEN_AT))
+end
+
+---The wormhole in the gate's mouth (`openIn`) as the eye sees it this frame.
+function LaneScene:lookIn()
+    local now = Engine:getTime()
+    local dt = math.min(now - (self.lookedAt or now), 0.1)
+    self.lookedAt = now
+    self:widen(dt)
+    self.way = self.way + FLOW * dt
+    local v = self.view or { starX = 0, starY = 0 }
+    self.view = v
+    local eye = CameraManager:getEye()
+    local a, u, m, r = self.axis, self.up, self.mouthIn, self.radius
+    local dx, dy, dz = m.x - eye.x, m.y - eye.y, m.z - eye.z
+    local rx, ry, rz = u.y * a.z - u.z * a.y, u.z * a.x - u.x * a.z, u.x * a.y - u.y * a.x
+    local ux, uy, uz = a.y * rz - a.z * ry, a.z * rx - a.x * rz, a.x * ry - a.y * rx
+    v.mouth = self.width > 0.002 and (dx * a.x + dy * a.y + dz * a.z) / r or 0
+    v.mouthX, v.mouthY = (dx * rx + dy * ry + dz * rz) / r, (dx * ux + dy * uy + dz * uz) / r
+    v.ahead = v.mouth + FAR
+    v.asideX, v.asideY, v.offX, v.offY = v.mouthX, v.mouthY, -v.mouthX, -v.mouthY
+    v.shell = v.mouth * r
+end
+
+---The wormhole's mouth widens or closes toward `wide`.
+---@param dt number
+function LaneScene:widen(dt)
+    self.width = self.width + (self.wide - self.width) * (1 - math.exp(-dt / OPEN_S))
+end
+
+---Takes the wormhole in the gate's mouth away (`openIn`): the ship turned from it.
+function LaneScene:close()
+    if self.sky and Registry:hasEntity(self.sky) then
+        Registry:destroyEntity(self.sky, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    end
+    self.sky, self.view = nil, nil
+end
+
+---Starts the lane round `ship`; one that is open in a gate's mouth already (`openIn`) is flown into as it is.
 ---@param ship Entity
----@param job table The jump (`skyFrom`, `skyTo`, `star`)
----@param keep table<integer, boolean> The entities the renderer still draws besides the lane's own
-function LaneScene:begin(ship, job, keep)
-    self.ship = ship
-    self.time, self.progress, self.entry, self.leave = 0, 0, 0, 0
-    self.skyFrom, self.skyTo, self.star = job.skyFrom, job.skyTo, job.star
+---@param job table The jump (`star`: the destination star's light's colour { r, g, b }; `from`, `to`: the systems)
+---@param keep table<integer, boolean> The entities the renderer still draws besides the lane's own, once inside
+---@param gate { mouth: Position, ring: number, inward: Vec3f }|nil The gate it flies into: its mouth, the
+---  radius of the ring round it, and its way into the system the ship leaves; nil: a mouth opens ahead
+function LaneScene:begin(ship, job, keep, gate)
+    self.keep = keep
+    gate = self.gateIn or gate
     local rb = ship:get(Physics.RigidBody):getRigidBody()
     local rot = rb:getRot()
     local forward, up = rot:getForward(), rot:getUp()
-    self.axis, self.up = forward, up
-    -- The frame the sky the ship came from is seen in, kept when the lane turns (`arrive`).
-    self.envAxis, self.envUp = Vec3f(forward.x, forward.y, forward.z), Vec3f(up.x, up.y, up.z)
-    self.radius = rb:getBoundingRadius()
-    self:makeGas(job.skyFrom or 0)
-    self.sky = SkyboxEntity(self.skyTo, renderSky(self))
-    self:setDrawn(keep)
-    RenderCoreSystem.spaceHazeOverride = LANE_HAZE
-    RenderCoreSystem:setDustFields({})
-    -- The lane's lights (`light` sets them every frame): the fill from behind, the throat's, the key.
-    self.starDir = Vec3f(0, 0, 0)
-    local function lane(r, g, b)
-        return { dir = Vec3f(0, 0, 0), color = Vec3f(r, g, b), occluders = {}, distance = 1e12, radius = 1e9 }
+    self.shipRadius = rb:getBoundingRadius()
+    if gate then
+        -- Out through the gate: the ship's nose is brought round to that way as it flies in.
+        self.axis = Vec3f(-gate.inward.x, -gate.inward.y, -gate.inward.z)
+        self.mouthIn, self.radius = gate.mouth, gate.ring
+        self.turnFrom = Quat(rot.x, rot.y, rot.z, rot.w)
+        self.turnTo = Quat.FromLookUp(self.axis, self.up or up)
+        up = self.up or self.turnTo:getUp()
+        rb:getVelocity(velocity)
+        self.speedIn = Vec3f(velocity.x, velocity.y, velocity.z)
+    else
+        self.axis, self.radius = forward, RADIUS * self.shipRadius
+        self.mouthIn, self.turnTo = nil, nil
     end
-    self.lights = { lane(FILL[1], FILL[2], FILL[3]), lane(0, 0, 0), lane(KEY[1], KEY[2], KEY[3]) }
-    -- No light shafts or star shadows in the lane: there is no system round it (and the
-    -- frames it saves go to building the next one).
-    self.settings = {}
-    for _, name in ipairs(LANE_OFF) do
-        self.settings[name] = RenderCoreSystem.settings[name]
-        RenderCoreSystem.settings[name] = false
+    self.up, self.isIn = up, false
+    if not self.sky then self:start(job.star, LaneScene.seedOf(job.from, job.to)) end
+    if not gate then self.width = 1 end
+    self.ship, self.time, self.wide = ship, 0, 1
+    -- Everything the scene has drawn so far still shows round the way in, in its own light.
+    RenderCoreSystem:setOnly(nil)
+    self.sceneLights = RenderCoreSystem.directionalLights
+    -- The lane's lights (`light` sets them every frame): the fill from behind, the opening's, the key.
+    local function lane()
+        return { dir = Vec3f(0, 0, 0), color = Vec3f(0, 0, 0), occluders = {}, distance = 1e12, radius = 1e9 }
     end
-    -- The drive on: the ship's sheath, gas and the speed effects run on it.
+    self.fill, self.front, self.key = lane(), lane(), lane()
+    -- The drive on: the ship's gas and the speed effects run on it.
     local drive = ship:get(Constructs.TravelDrive)
     if drive then
         drive:setState("active")
@@ -187,10 +263,35 @@ function LaneScene:begin(ship, job, keep)
     self.approachAt = nil
     -- A lens set already (photo mode's) is left alone.
     self.ownFov = CameraManager.fovOverride == nil
-    self:ambient(0)
-    self:light()
     GameState.lane = self
-    Log.Info("Lane: the ship enters the lane")
+    Log.Info("Lane: the ship enters the lane%s", gate and " through a gate" or "")
+end
+
+---Which stretch of tunnel leads from the system `from` to `to`.
+---@param from integer|nil
+---@param to integer|nil
+---@return number
+function LaneScene.seedOf(from, to)
+    return ((from or 0) * 137.3 + (to or 0) * 59.7) % 900
+end
+
+---Whether the eye is inside the tunnel: nothing of the system the ship left shows any more.
+---@return boolean
+function LaneScene:inside()
+    return self.isIn
+end
+
+---The eye is through the way in: from here the renderer draws the ship and the lane alone. No light shafts or
+---star shadows: there is no system round it (and the frames it saves go to building the next one).
+function LaneScene:enter()
+    self.isIn, self.insideAt = true, self.time
+    self:setDrawn(self.keep)
+    RenderCoreSystem:setDustFields({})
+    self.settings = {}
+    for _, name in ipairs(LANE_OFF) do
+        self.settings[name] = RenderCoreSystem.settings[name]
+        RenderCoreSystem.settings[name] = false
+    end
 end
 
 ---Sets what the renderer draws besides the lane's own sky (after the old system went).
@@ -209,7 +310,7 @@ function LaneScene:restoreSettings()
     self.settings = nil
 end
 
----The ship jumps into the lane: the drive engages (its sheath, its gas and the jump's moments start).
+---The ship is under way in the lane: the drive engages (its gas and the jump's moments start).
 ---Called once the old system is gone, whose teardown clears the effects.
 function LaneScene:depart()
     local ship = self.ship
@@ -218,27 +319,28 @@ function LaneScene:depart()
     JumpEvents:report("depart", ship, rb:getPos(), self.axis, false)
 end
 
----The next system is built: the ship is set behind the arrival gate, its nose through the gate's mouth
----(the lane turns with it: the throat stays ahead, and nothing seen changes), and the lane's sky becomes
----a shell round the eye that hides the system behind it. The system is then warmed (`warmed`): its
----entities join the drawn scene a few a frame, behind the shell, so that what it takes to draw them the
----first time is spread over frames; `open` then cuts the throat out of the shell. From here on the ship
----moves with the throat (`update`): the closer the throat, the closer the mouth, and the plunge carries
----it through, to `exit` past the mouth.
+---The next system is built: the ship is set before the arrival gate, its nose through the gate's mouth
+---(the lane turns with it: nothing seen changes), as far from it as the opening looks. The system is then
+---warmed (`warmed`): its entities join the drawn scene a few a frame, behind the shell, so that what it takes to
+---draw them the first time is spread over frames; `open` then clears the opening. From here on the ship moves
+---with the opening (`update`).
 ---@param mouth Position The arrival gate's mouth
----@param radius number The radius of the ring round it (`GateManager:mouthOf`): the throat's rim lies on it
+---@param radius number The radius of the ring round it (`GateManager:mouthOf`): the opening's rim lies on it
 ---@param inward Vec3f Unit length: through the mouth, into the system
----@param exit number How far past the mouth the plunge ends
-function LaneScene:arrive(mouth, radius, inward, exit)
+---@param exit number How far past the mouth the approach ends
+---@param speed number How fast the ship leaves the mouth (game units a second)
+---@param star { position: Position, radius: number, color: Vec3f }|nil The system's star
+function LaneScene:arrive(mouth, radius, inward, exit, speed, star)
     local ship = self.ship
     if not ship or not Registry:hasEntity(ship) then return end
     local rb = ship:get(Physics.RigidBody):getRigidBody()
     local rot = Quat.FromLookUp(inward, Vec3f(0, 1, 0))
     rb:setRot(rot)
     self.axis, self.up = rot:getForward(), rot:getUp()
-    self.mouth, self.mouthRadius, self.exit = mouth, radius, exit
+    self.mouth, self.mouthRadius, self.exit, self.exitSpeed = mouth, radius, exit, speed
+    self.realStar = star
     self.arrivedAt = self.time
-    self:moveThroughPortal()
+    self:moveWithOpening()
     -- The camera takes the ship's new heading at once: no swing round to it.
     local camera = CameraManager:getActiveCameraEntity()
     local data = camera and camera:get(CameraComponents.CameraData)
@@ -262,10 +364,11 @@ function LaneScene:arrive(mouth, radius, inward, exit)
     -- The renderer's settings the lane turned off are back on: their first frames are drawn behind the
     -- shell too.
     self:restoreSettings()
+    GateGuideSystem:showHorizons(0)
     Log.Info("Lane: at the arrival gate; warming %d entities of the new system", #queue)
 end
 
----Whether the new system has been drawn once, all of it (`arrive`), and the throat can open.
+---Whether the new system has been drawn once, all of it (`arrive`), and the opening can clear.
 ---@return boolean
 function LaneScene:warmed()
     return self.warmQueue ~= nil and self.warmNext > #self.warmQueue and self.warmSettle <= 0
@@ -284,10 +387,9 @@ function LaneScene:warm()
     self.warmNext = self.warmNext + WARM_BATCH
 end
 
----Keeps the sky the ship came from as the scene's environment (what lights the ship and what the lane's
----sky lenses) while the new system is built, though the new system made its own (`newSky`): the old
----one is kept to the end of the lane, when the throat has swallowed the view and the new one takes its
----place unseen (`releaseEnvironment`). The throat shows the new system's own sky meanwhile.
+---Keeps the sky the ship came from as the scene's environment (what lights the ship and what shines on the
+---lane's walls) while the new system is built, though the new system made its own (`newSky`): the new one takes
+---its place once the opening is clear (`releaseEnvironment`).
 ---@param oldSky Entity The sky the ship came from (`Shared.Generation.Skybox`)
 ---@param newSky Entity The new system's
 function LaneScene:holdEnvironment(oldSky, newSky)
@@ -307,124 +409,223 @@ function LaneScene:releaseEnvironment()
     self.heldSky, self.newSky = nil, nil
 end
 
----The throat opens onto the new system (after `arrive`): it is cut out of the shell, so what lies inside
----it is the system itself, the gate's ring its rim; the scene is drawn whole. The lane's light, gas and
----haze stay on to the plunge, and thin out through it (`gasLeft`); the scene's own take over as the
----lane ends.
+---The opening clears onto the new system (after `arrive`): it is cut out of the shell, the mist in it goes, and
+---what lies inside it is the system itself, the gate's ring its rim; the scene is drawn whole.
 function LaneScene:open()
     if self.portalAt or not self.arrivedAt then return end
     self.portalAt = self.time
     RenderCoreSystem:setOnly(nil)
-    Log.Info("Lane: the throat opens onto the new system")
+    Log.Info("Lane: the opening clears onto the new system")
 end
 
----The renderer as the scene has it: everything drawn, its own fog and settings (the lane's lights and
----gas are no longer set: the scene's systems light it).
+---How much of the mist is left in the opening (1..0).
+---@return number
+function LaneScene:mistLeft()
+    return self.portalAt and 1 - smooth((self.time - self.portalAt) / CLEAR_S) or 1
+end
+
+---The renderer as the scene has it: everything drawn, its own fog and settings (the lane's lights are no longer
+---set: the scene's systems light it).
 function LaneScene:restoreScene()
     RenderCoreSystem:setOnly(nil)
-    RenderCoreSystem:setNebulaBlobs({})
     RenderCoreSystem.spaceHazeOverride = nil
     RenderCoreSystem:setAmbientScale(nil, nil)
     self:restoreSettings()
 end
 
----The scene's share of the sky's light, `share` of the way from a system's to the lane's
----(`LANE_AMBIENT`): 0 at its start and end, 1 through the crossing.
----@param share number 0..1
-function LaneScene:ambient(share)
-    local scale = Config.render.spaceLight.ambientScale
-    RenderCoreSystem:setAmbientScale(scale.diffuse + (LANE_AMBIENT.diffuse - scale.diffuse) * share,
-        scale.reflection + (LANE_AMBIENT.reflection - scale.reflection) * share)
+---The next system is ready (and the crossing has lasted long enough): the opening comes up and passes the eye.
+function LaneScene:startApproach()
+    if self.approachAt then return end
+    self.approachAt, self.approachFrom = self.time, self:cruiseAhead()
 end
 
----The way the throat lies from the eye: along the lane, or through the portal round the arrival gate's
----mouth as the eye sees it, whichever camera (an eye off the lane's line would see the mouth off the
----throat's centre), back along the lane as the eye nears the mouth (past it, the way to it turns round).
----@param eye Position|nil Through the portal
----@return Vec3f
-function LaneScene:skyAxis(eye)
-    local a = self.axis
-    if not eye then return a end
-    local m, r = self.mouth, self.mouthRadius
-    local x, y, z = m.x - eye.x, m.y - eye.y, m.z - eye.z
-    local l = math.sqrt(x * x + y * y + z * z)
-    local w = Math.SmoothStep3(Math.Clamp01((x * a.x + y * a.y + z * a.z - r) / (2 * r)))
-    if l <= 0 or w <= 0 then return a end
-    local bx, by, bz = a.x + (x / l - a.x) * w, a.y + (y / l - a.y) * w, a.z + (z / l - a.z) * w
-    local bl = math.sqrt(bx * bx + by * by + bz * bz)
-    if bl <= 1e-6 then return a end
-    self.bentAxis = self.bentAxis or Vec3f(0, 0, 0)
-    self.bentAxis.x, self.bentAxis.y, self.bentAxis.z = bx / bl, by / bl, bz / bl
-    return self.bentAxis
-end
-
----Through the portal, the throat is the arrival gate's ring as the eye sees it: its angular radius
----(radians), whatever the gate's size, the camera or how far along the ship is; past the ring's plane
----it opens beyond a half turn, and the new system is all round.
----@param eye Position|nil
+---How far the approach is (0..1).
 ---@return number
-function LaneScene:portalThroat(eye)
-    if not eye then return throatOf(self.progress, 1, self.leave) end
-    local a, m = self.axis, self.mouth
-    local along = (m.x - eye.x) * a.x + (m.y - eye.y) * a.y + (m.z - eye.z) * a.z
-    return math.atan2(self.mouthRadius, along)
+function LaneScene:approach()
+    return self.approachAt and Math.Clamp01((self.time - self.approachAt) / LaneScene.APPROACH_SECONDS) or 0
 end
 
----Through the portal, the ship where the lane's throat would be: the gate's ring as wide, seen from
----the eye, as the throat the lane draws (so the throat does not jump as the portal opens), then on
----through it as the throat swallows the view, to `exit` past it. The throat itself is then the ring's
----(`portalThroat`).
-function LaneScene:moveThroughPortal()
-    local rb = self.ship:get(Physics.RigidBody):getRigidBody()
-    local a, m, r = self.axis, self.mouth, self.mouthRadius
+---Whether the approach is over, the ship out in the new system.
+---@return boolean
+function LaneScene:approached()
+    return self:approach() >= 1
+end
+
+---How far ahead the opening is while the ship cruises (tunnel radii): ever nearer, ever more slowly, however long
+---the next system takes to build.
+---@return number
+function LaneScene:cruiseAhead()
+    return NEAR + (FAR - NEAR) * math.exp(-self.time / NEARING_S)
+end
+
+---How far the ship trails its eye along the lane, and the eye's way off the ship across it (game units).
+---@return Position|nil eye
+---@return number back
+---@return number x
+---@return number y
+---@return number apart
+function LaneScene:eyeOff()
     local eye = CameraManager:getEye()
+    local p, a, u = self.ship:get(Physics.RigidBody):getRigidBody():getPos(), self.axis, self.up
+    if not eye then return nil, 0, 0, 0, 0 end
+    local ex, ey, ez = eye.x - p.x, eye.y - p.y, eye.z - p.z
+    local rx, ry, rz = u.y * a.z - u.z * a.y, u.z * a.x - u.x * a.z, u.x * a.y - u.y * a.x
+    local vx, vy, vz = a.y * rz - a.z * ry, a.z * rx - a.x * rz, a.x * ry - a.y * rx
+    return eye, -(ex * a.x + ey * a.y + ez * a.z), ex * rx + ey * ry + ez * rz, ex * vx + ey * vy + ez * vz,
+        math.sqrt(ex * ex + ey * ey + ez * ez)
+end
+
+---The way from the ship to its eye in the lane's frame (across, up, along), of any length; nil without an eye.
+---@return number|nil x
+---@return number|nil y
+---@return number|nil z
+function LaneScene:eyeWay()
+    local eye, back, x, y, apart = self:eyeOff()
+    if not eye or apart <= 0 then return nil end
+    return x, y, -back
+end
+
+---How far ahead the opening is now (tunnel radii). In the approach it leaves off where the cruise had it and ends as
+---far behind the eye as the ship ends past the mouth, at the ship's speed there.
+---@param back number How far the eye is behind the ship (game units)
+---@return number
+function LaneScene:aheadNow(back)
+    if not self.approachAt then return self:cruiseAhead() end
+    local t, T = self:approach(), LaneScene.APPROACH_SECONDS
+    local r = self.mouthRadius or self.radius
+    local from, to = self.approachFrom, (back - self:exitPast(back)) / r
+    local out = -(self.exitSpeed or 0) / r * T
+    local t2, t3 = t * t, t * t * t
+    return (2 * t3 - 3 * t2 + 1) * from + (3 * t2 - 2 * t3) * to + (t3 - t2) * out
+end
+
+---How far past the mouth the ship ends (game units): the eye behind it is through too.
+---@param back number
+---@return number
+function LaneScene:exitPast(back)
+    local r = self.mouthRadius or self.radius
+    return math.max(self.exit or 2 * r, back + 0.35 * r)
+end
+
+---Puts the ship at `to`; the camera, which placed itself on the ship this frame already, moves with it.
+---@param to Position
+function LaneScene:moveShip(to)
+    local rb = self.ship:get(Physics.RigidBody):getRigidBody()
     local p = rb:getPos()
-    -- How far the eye is behind the ship along the lane (ahead of it: less than 0), and from it.
-    local back, apart = 0, 0
-    if eye then
-        local ex, ey, ez = p.x - eye.x, p.y - eye.y, p.z - eye.z
-        back = ex * a.x + ey * a.y + ez * a.z
-        apart = math.sqrt(ex * ex + ey * ey + ez * ez)
-    end
-    local angle = math.min(throatOf(self.progress, 1, self.leave), PORTAL.widest)
-    local held = r / math.tan(angle) - back
-    local l = self.leave * self.leave
-    local d = held + (-self.exit - held) * l
-    local to = Position(m.x - a.x * d, m.y - a.y * d, m.z - a.z * d)
+    local dx, dy, dz = to.x - p.x, to.y - p.y, to.z - p.z
     rb:setPos(to)
-    -- The camera placed itself on the ship this frame already: it moves with it, or it trails it by a
-    -- frame's way (hundreds of metres in the approach).
     local view = CameraManager.activeCameraTransform
     if view then
         local c = view:getPos()
-        view:setPos(Position(c.x + to.x - p.x, c.y + to.y - p.y, c.z + to.z - p.z))
+        view:setPos(Position(c.x + dx, c.y + dy, c.z + dz))
     end
-    -- The shell the sky is drawn on: short of the mouth, past the ship (whichever camera sees it).
-    self.shell = math.max((d + back) * PORTAL.shell, apart + PORTAL.shellMin * self.radius)
 end
 
----The next system is ready (and the crossing has lasted long enough): the cruise ends, the ship
----closes in on the throat over `APPROACH_SECONDS`; the plunge follows (`update`'s `leave`).
-function LaneScene:startApproach()
-    if not self.approachAt then self.approachAt = self.time end
+---The ship on its way in through a gate's ring: carried on along its own way, which bends into the gate's, its nose
+---coming round, fast enough for the eye behind it to pass the ring in `IN_GATE_S`.
+---@param dt number
+function LaneScene:flyIn(dt)
+    local rb = self.ship:get(Physics.RigidBody):getRigidBody()
+    local k = smooth(self.time / IN_GATE_S)
+    rb:setRot(self.turnFrom:slerp(self.turnTo, k))
+    local _, back, _, _, apart = self:eyeOff()
+    local a, v = self.axis, self.speedIn
+    local own = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    local speed = math.max(own, (math.max(back, apart * 0.5) + 2 * self.shipRadius) / IN_GATE_S * 1.4)
+    local p = rb:getPos()
+    self:moveShip(Position(p.x + (v.x + (a.x * speed - v.x) * k) * dt, p.y + (v.y + (a.y * speed - v.y) * k) * dt,
+        p.z + (v.z + (a.z * speed - v.z) * k) * dt))
 end
 
----Whether the approach is over, and the plunge can begin.
----@return boolean
-function LaneScene:approached()
-    return self.approachAt ~= nil and self.time - self.approachAt >= LaneScene.APPROACH_SECONDS
+---Once the ship is at the arrival gate, it is where the opening looks to be: the gate's ring as far ahead of the eye.
+function LaneScene:moveWithOpening()
+    local _, back = self:eyeOff()
+    local a, m = self.axis, self.mouth
+    local d = self:aheadNow(back) * self.mouthRadius - back
+    self:moveShip(Position(m.x - a.x * d, m.y - a.y * d, m.z - a.z * d))
 end
 
----How near the throat looks (0..1): while the next system is built, a cruise at a steady distance
----that breathes a little, as long as the build takes; then the approach, the same whatever the build
----took.
----@return number
-function LaneScene:nearness()
-    local cruise = CRUISE_NEAR + CRUISE_BREATH * math.sin(self.time * 0.45)
-    if not self.approachAt then return cruise end
-    local a = math.min(1, (self.time - self.approachAt) / LaneScene.APPROACH_SECONDS)
-    a = a * a * (3 - 2 * a)
-    return cruise + (1 - cruise) * a
+---Where the lane's rings and the star are from the eye, for its shaders (`view`).
+---@param dt number
+function LaneScene:look(dt)
+    local v = self.view or { mouth = 0, mouthX = 0, mouthY = 0, starX = 0, starY = 0 }
+    -- The tunnel is as wide as the ring it leads to.
+    if self.mouthRadius then
+        self.radius = self.radius + (self.mouthRadius - self.radius) * (1 - math.exp(-dt / 0.5))
+    end
+    local eye, back, x, y, apart = self:eyeOff()
+    if not eye then return end
+    local r = self.radius
+    local function limited(ox, oy)
+        local l = math.sqrt(ox * ox + oy * oy)
+        local f = l > MAX_OFF and MAX_OFF / l or 1
+        return ox * f, oy * f
+    end
+    local offX, offY = limited(x / r, y / r)
+    v.ahead = self:aheadNow(back)
+    v.asideX, v.asideY = -offX, -offY
+    if self.portalAt then
+        -- The opening is the gate's ring itself, seen from the eye.
+        v.asideX, v.asideY = -x / self.mouthRadius, -y / self.mouthRadius
+    end
+    v.shell = apart + SHELL_BEYOND * self.shipRadius
+    if not self.isIn then self:widen(dt) end
+    if self.mouth then v.shell = math.max(v.shell, v.ahead * self.mouthRadius * 0.6) end
+    -- The way in.
+    v.mouth = 0
+    if not self.isIn then
+        if self.mouthIn then
+            local p = self.ship:get(Physics.RigidBody):getRigidBody():getPos()
+            local a, u, m = self.axis, self.up, self.mouthIn
+            local sx, sy, sz = p.x - m.x, p.y - m.y, p.z - m.z
+            local rx, ry, rz = u.y * a.z - u.z * a.y, u.z * a.x - u.x * a.z, u.x * a.y - u.y * a.x
+            local ux, uy, uz = a.y * rz - a.z * ry, a.z * rx - a.x * rz, a.x * ry - a.y * rx
+            v.mouth = (back - (sx * a.x + sy * a.y + sz * a.z)) / r
+            v.mouthX, v.mouthY = -(sx * rx + sy * ry + sz * rz + x) / r, -(sx * ux + sy * uy + sz * uz + y) / r
+            -- The tunnel's middle is the gate's at first, then the ship's.
+            self.shiftX, self.shiftY = -v.mouthX - x / r, -v.mouthY - y / r
+        else
+            v.mouth = IN_OPEN_FROM * (1 - Math.Clamp01(self.time / IN_OPEN_S)) ^ 3
+            v.mouthX, v.mouthY = -offX, -offY
+        end
+        if v.mouth <= 0.01 then
+            v.mouth = 0
+            self:enter()
+        else
+            -- In the ring's plane, behind the ship once it is through.
+            v.ahead = v.ahead + v.mouth
+            v.shell = math.max(v.shell, v.mouth * r)
+        end
+    end
+    local fade = 1 - math.exp(-dt / 0.8)
+    if self.isIn and self.shiftX then self.shiftX, self.shiftY = self.shiftX * (1 - fade), self.shiftY * (1 - fade) end
+    v.offX, v.offY = limited(offX + (self.shiftX or 0), offY + (self.shiftY or 0))
+    self:lookAtStar(dt, eye, v)
+    self.view = v
+end
+
+---The star in the opening: in its middle, till the real one is known, whose place, size and colour it then takes.
+---@param dt number
+---@param eye Position
+---@param v table
+function LaneScene:lookAtStar(dt, eye, v)
+    local tx, ty = v.asideX / math.max(v.ahead, 1), v.asideY / math.max(v.ahead, 1)
+    local real, s = self.realStar, self.star
+    if real then
+        local a, u, q = self.axis, self.up, real.position
+        local dx, dy, dz = q.x - eye.x, q.y - eye.y, q.z - eye.z
+        local rx, ry, rz = u.y * a.z - u.z * a.y, u.z * a.x - u.x * a.z, u.x * a.y - u.y * a.x
+        local ux, uy, uz = a.y * rz - a.z * ry, a.z * rx - a.x * rz, a.x * ry - a.y * rx
+        local along = math.max(dx * a.x + dy * a.y + dz * a.z, 1e-6)
+        tx, ty = (dx * rx + dy * ry + dz * rz) / along, (dx * ux + dy * uy + dz * uz) / along
+        -- Eased onto it; exactly there by the time the mist clears.
+        local k = self.portalAt and 1 or 1 - math.exp(-dt / 0.3)
+        s.x, s.y, s.z = s.x + (real.color.x - s.x) * k, s.y + (real.color.y - s.y) * k, s.z + (real.color.z - s.z) * k
+        s.angle = s.angle + (math.atan(real.radius / along) - s.angle) * k
+        v.starX, v.starY = v.starX + (tx - v.starX) * k, v.starY + (ty - v.starY) * k
+    else
+        v.starX, v.starY = tx, ty
+    end
 end
 
 ---The entities of the lane itself (its sky), which a jump's sweep keeps.
@@ -436,144 +637,112 @@ function LaneScene:entities()
     return ids
 end
 
----Moves the lane on: its clock, how near the throat is (`nearness`), the entry's and the plunge's
----progress, and the drive's speed the effects read.
+---Moves the lane on: its clock, the ship's way, where its rings are, its light, and the drive's speed the effects
+---read.
 ---@param dt number Real seconds
----@param entry number 0..1
----@param leave number 0..1
-function LaneScene:update(dt, entry, leave)
+function LaneScene:update(dt)
     self.time = self.time + dt
-    self.progress, self.entry, self.leave = self:nearness(), entry, leave
-    if self.ownFov then
-        CameraManager:setFovOverride(CameraManager:verticalFov(Config.render.camera.fov + PLUNGE_FOV * leave * leave))
+    if not self.ship or not Registry:hasEntity(self.ship) then return end
+    local t = self:approach()
+    if self.mouth then self:moveWithOpening() elseif self.mouthIn and self.time < IN_GATE_S * 3 then self:flyIn(dt) end
+    -- The walls stream past, and in the approach as fast as the opening comes.
+    local before = self.view and self.view.ahead
+    self:look(dt)
+    local flow = FLOW * dt
+    if self.approachAt and before then
+        flow = flow + (math.max(before - self.view.ahead, 0) - flow) * smooth(t * 4)
     end
-    -- The haze eases over to the system's own as the lane's gas thins out in the plunge.
-    local own = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
-    RenderCoreSystem.spaceHazeOverride = own + (LANE_HAZE - own) * self:gasLeft()
-    self:ambient(math.min(1, entry) * self:gasLeft())
-    self:light()
-    -- The gas streams past faster as the ship closes in and plunges.
-    self:moveGas(dt, (6 + 10 * self.progress) * (0.2 + 0.8 * math.min(1, entry)) * (1 + 3 * leave))
-    local drive = self.ship and Registry:hasEntity(self.ship) and self.ship:get(Constructs.TravelDrive)
+    self.way = self.way + flow
+    if self.ownFov then
+        local wide = APPROACH_FOV * math.sin(math.pi * t) ^ 2
+        CameraManager:setFovOverride(CameraManager:verticalFov(Config.render.camera.fov + wide))
+    end
+    self:light(t)
+    if not self.isIn and self.mouthIn then GateGuideSystem:showHorizons(1 - self.width) end
+    -- The walls show no more of the old sky, and the hull takes little light from it: the new one's turn.
+    if self.heldSky and self.portalAt and self:mistLeft() <= 0 then self:releaseEnvironment() end
+    local drive = self.ship:get(Constructs.TravelDrive)
     if drive then
         drive:setState("active")
-        drive:setCurrentMult(LANE_MULT + (PLUNGE_MULT - LANE_MULT) * leave)
+        drive:setCurrentMult(LANE_MULT)
         -- The effects read the ship's way and speed from its body; it is held where it is meanwhile.
-        local rb = self.ship:get(Physics.RigidBody):getRigidBody()
-        local speed = LANE_SPEED * (1 + 4 * leave)
-        velocity.x, velocity.y, velocity.z = self.axis.x * speed, self.axis.y * speed, self.axis.z * speed
-        rb:setVelocity(velocity, ZERO)
+        local a = self.axis
+        velocity.x, velocity.y, velocity.z = a.x * LANE_SPEED, a.y * LANE_SPEED, a.z * LANE_SPEED
+        self.ship:get(Physics.RigidBody):getRigidBody():setVelocity(velocity, ZERO)
     end
-    if self.arrivedAt and self.ship and Registry:hasEntity(self.ship) then self:moveThroughPortal() end
     self:warm()
 end
 
----The lane's gas: blobs at random along the lane round the ship, each with its own side offset, size,
----density and colour; they stream back past the ship (`moveGas`) and come round again far ahead.
----@param seed integer
-function LaneScene:makeGas(seed)
-    local rng = RNG.Create(seed + 811)
-    local R = self.radius
-    self.gas = {}
-    for i = 1, GAS.count do
-        local angle = rng:getUniform() * math.pi * 2
-        local out = (GAS.out[1] + (GAS.out[2] - GAS.out[1]) * rng:getUniform()) * R
-        local size = (GAS.size[1] + (GAS.size[2] - GAS.size[1]) * rng:getUniform()) * R
-        local colors = GAS_COLORS[rng:getInt(1, #GAS_COLORS)]
-        self.gas[i] = {
-            along = (-GAS.behind + (GAS.ahead + GAS.behind) * (i - rng:getUniform()) / GAS.count) * R,
-            cx = math.cos(angle) * out, cy = math.sin(angle) * out,
-            radii = Vec3f(size, size * (0.6 + 0.5 * rng:getUniform()), size * (1.4 + rng:getUniform())),
-            density = GAS.density[1] + (GAS.density[2] - GAS.density[1]) * rng:getUniform(),
-            color = colors[1], glow = colors[2],
-        }
-        self.gas[i].reach = math.max(self.gas[i].radii.x, self.gas[i].radii.y, self.gas[i].radii.z)
+---The light: a system's own as the ship leaves it and as it comes out (`share` 0), the lane's between (1): a violet
+---fill from behind, the next star's along the lane, brighter as the opening nears, and the key. The first light is the
+---one the space fog scatters: the system's goes out before the lane's comes in, so its glow never swings round.
+---@param t number How far the approach is (0..1)
+function LaneScene:light(t)
+    local inIt = self.insideAt and smooth((self.time - self.insideAt) / LIGHT_S) or 0
+    local k = math.min(inIt, 1 - smooth((t - LIGHT_BACK) / (0.95 - LIGHT_BACK)))
+    self.share = k
+    -- What the scene's own systems set this frame (when they run): theirs, not the lane's list.
+    if RenderCoreSystem.directionalLights ~= self.lights then self.sceneLights = RenderCoreSystem.directionalLights end
+    if self.arrivedAt == nil and k >= 1 then self.sceneLights = nil end
+    local own = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
+    RenderCoreSystem.spaceHazeOverride = own * (1 - k)
+    local scale = Config.render.spaceLight.ambientScale
+    RenderCoreSystem:setAmbientScale(scale.diffuse + (LANE_AMBIENT.diffuse - scale.diffuse) * k,
+        scale.reflection + (LANE_AMBIENT.reflection - scale.reflection) * k)
+    if k <= 0 then
+        if self.sceneLights then RenderCoreSystem:setDirectionalLights(self.sceneLights) end
+        return
     end
-    self.gasBlobs = {}
-end
-
----How much of the lane's gas and haze is left (1..0): all of it to the plunge, thinning out through it,
----gone as the lane ends (the system's own fog takes over there).
----@return number
-function LaneScene:gasLeft()
-    local l = self.leave or 0
-    return 1 - l * l * (3 - 2 * l)
-end
-
----Moves the lane's gas back past the ship by `dt` at `speed` (ship radii a second) and hands it to
----the space fog, camera-relative, the nearest first.
----@param dt number
----@param speed number
-function LaneScene:moveGas(dt, speed)
-    if not self.gas then return end
-    local R = self.radius
-    local eye = CameraManager:getEye()
-    if not eye then return end
-    local left = self:gasLeft()
-    local rb = self.ship:get(Physics.RigidBody):getRigidBody()
-    local p = rb:getPos()
-    local rel = p:relativeTo(eye)
-    local a, u = self.axis, self.up
-    -- Across the lane: right = up x axis.
-    local rx, ry, rz = u.y * a.z - u.z * a.y, u.z * a.x - u.x * a.z, u.x * a.y - u.y * a.x
-    local blobs = self.gasBlobs
-    for i, g in ipairs(self.gas) do
-        g.along = g.along - speed * R * dt
-        if g.along < -GAS.behind * R then g.along = g.along + (GAS.ahead + GAS.behind) * R end
-        local o = blobs[i] or {}
-        blobs[i] = o
-        o.x = rel.x + a.x * g.along + rx * g.cx + u.x * g.cy
-        o.y = rel.y + a.y * g.along + ry * g.cx + u.y * g.cy
-        o.z = rel.z + a.z * g.along + rz * g.cx + u.z * g.cy
-        o.radii, o.color, o.glow = g.radii, g.color, g.glow
-        -- Thin as it comes out of the distance, and as the plunge clears the way.
-        local fade = math.min(1, (GAS.ahead * R - g.along) / (GAS.ahead * R * 0.3))
-        o.density = g.density * fade * left
-        o.dist = math.sqrt(o.x * o.x + o.y * o.y + o.z * o.z) - g.reach
+    if not self.portalAt then
+        RenderCoreSystem:setNebulaBlobs({})
+        RenderCoreSystem:setDustClouds(NO_CLOUDS)
     end
-    table.sort(blobs, nearestFirst)
-    RenderCoreSystem:setNebulaBlobs(blobs)
-    RenderCoreSystem:setDustClouds(NO_CLOUDS)
-end
-
----The lane's light: a violet fill from behind (the one the fog and the gas scatter) and the throat's,
----blue-white along the lane, brighter as the ship closes in; no star, no dust.
-function LaneScene:light()
-    local a, u = self.axis, self.up
-    -- The fill comes from behind the ship and above it, where the camera looks from: the side of the
-    -- ship that is seen is lit. It is the first light, the one the space fog and the lane's gas scatter
-    -- (`RenderCoreSystem` takes the first directional light for the fog): their forward glow then lies
-    -- behind the eye. With the throat's light first, that glow sat over the throat as a huge, near star.
-    local fx, fy, fz = a.x * 0.6 - u.x * 0.8, a.y * 0.6 - u.y * 0.8, a.z * 0.6 - u.z * 0.8
-    local fl = math.max(math.sqrt(fx * fx + fy * fy + fz * fz), 1e-6)
-    fx, fy, fz = fx / fl, fy / fl, fz / fl
-    local star = self.starDir
-    star.x, star.y, star.z = -fx, -fy, -fz
-    CameraManager:setStarDir(star)
-    local g = 1 + 0.6 * self.progress + self.leave
-    starLight.x, starLight.y, starLight.z = GAS_LIGHT[1] * g, GAS_LIGHT[2] * g, GAS_LIGHT[3] * g
-    Renderer:setStarLight(starLight)
-    -- Then the throat's light along the lane, which rims the ship's edges, brighter as the ship closes in.
-    local fill, front = self.lights[1], self.lights[2]
-    fill.dir.x, fill.dir.y, fill.dir.z = fx, fy, fz
-    local strength = 3 + 4 * self.progress + 6 * self.leave
+    local a, u, star = self.axis, self.up, self.star
+    local lights = {}
+    local scene, lane = smooth(1 - 2 * k), smooth(2 * k - 1)
+    if scene > 0 and self.sceneLights then
+        for i, l in ipairs(self.sceneLights) do
+            lights[i] = { dir = l.dir, color = l.color * scene, occluders = l.occluders,
+                distance = l.distance, radius = l.radius }
+        end
+        if lights[1] then Renderer:setStarLight(lights[1].color) end
+    else
+        -- The fill comes from behind the ship and above it, where the camera looks from: the side of the ship
+        -- that is seen is lit, and the glow the fog makes of it lies behind the eye.
+        local fx, fy, fz = a.x * 0.6 - u.x * 0.8, a.y * 0.6 - u.y * 0.8, a.z * 0.6 - u.z * 0.8
+        local fl = math.max(math.sqrt(fx * fx + fy * fy + fz * fz), 1e-6)
+        local fill = self.fill
+        fill.dir.x, fill.dir.y, fill.dir.z = fx / fl, fy / fl, fz / fl
+        fill.color.x, fill.color.y, fill.color.z = FILL[1] * lane, FILL[2] * lane, FILL[3] * lane
+        lights[1] = fill
+        starDir.x, starDir.y, starDir.z = -fill.dir.x, -fill.dir.y, -fill.dir.z
+        CameraManager:setStarDir(starDir)
+        starLight.x, starLight.y, starLight.z = 0.6 * lane, 0.6 * lane, 0.9 * lane
+        Renderer:setStarLight(starLight)
+    end
+    local front, key = self.front, self.key
+    -- The next star's light down the lane, which rims the ship's edges.
+    local strength = k * (1.2 + 40 / (1 + self.view.ahead * self.view.ahead * 0.15) * 0.1)
     front.dir.x, front.dir.y, front.dir.z = -a.x, -a.y, -a.z
-    front.color.x, front.color.y, front.color.z = 0.85 * strength, 0.95 * strength, 1.25 * strength
-    -- The key, travelling down, to the ship's left and back along the lane (from above, the right and
-    -- a little ahead). Right is the lane's axis across its up.
+    front.color.x, front.color.y, front.color.z = star.x * strength, star.y * strength, star.z * strength
+    -- The key, travelling down, to the ship's left and back along the lane.
     local rx, ry, rz = a.y * u.z - a.z * u.y, a.z * u.x - a.x * u.z, a.x * u.y - a.y * u.x
     local kx, ky, kz = -0.7 * u.x - 0.55 * rx - 0.3 * a.x, -0.7 * u.y - 0.55 * ry - 0.3 * a.y,
         -0.7 * u.z - 0.55 * rz - 0.3 * a.z
     local kl = math.max(math.sqrt(kx * kx + ky * ky + kz * kz), 1e-6)
-    local key = self.lights[3]
     key.dir.x, key.dir.y, key.dir.z = kx / kl, ky / kl, kz / kl
-    RenderCoreSystem:setDirectionalLights(self.lights)
+    key.color.x, key.color.y, key.color.z = KEY[1] * k, KEY[2] * k, KEY[3] * k
+    lights[#lights + 1] = front
+    lights[#lights + 1] = key
+    self.lights = lights
+    RenderCoreSystem:setDirectionalLights(lights)
 end
 
----Ends the lane: the renderer draws everything again, the sky goes, the drive drops out where the ship
----is now (the arrival's streak and shockwave there).
+---Ends the lane: the renderer draws everything again, the lane's own sky goes, the drive drops out where the ship is
+---now (the arrival's streak and shockwave there).
 function LaneScene:finish()
     self:restoreScene()
+    GateGuideSystem:showHorizons(nil)
     if self.ownFov then
         -- The speed effects take the view over from where the lane left it, and ease it back.
         local SpeedFeelSystem = require("Modules.Rendering.Systems.SpeedFeelSystem")

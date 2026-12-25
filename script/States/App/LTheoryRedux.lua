@@ -1426,14 +1426,21 @@ end
 ---@param data EventData
 function LimitTheoryRedux:onRender(data)
     -- A load builds the world over frames: only the loading screen draws meanwhile.
-    -- A jump's lane: the ship under its drive at the wormhole's throat, the next system built unseen.
+    -- A jump's lane: the ship under its drive in the wormhole, the next system built unseen.
     if self.loadJob and self.loadJob.started and self.lane then
         local now = Engine:getTime()
         local realDt = self.lastLaneRender and math.min(now - self.lastLaneRender, 0.1) or 0
         self.lastLaneRender = now
         self:updateLane(realDt)
         RenderCoreSystem:render(data)
+        local lane = self.lane
         self:immediateUI(function()
+            -- The new system's star shines in the lens as the lane's light gives way to its own.
+            if lane.portalAt and lane.share < 1 then
+                for _, star in ipairs(self.starEntities or {}) do
+                    LensFlareSystem:drawStar(star, self.labeledEntities, false, 1 - lane.share)
+                end
+            end
             UIPageJumpTransit.drawOverlay(Window:width(), Window:height())
             Gui:draw()
         end)
@@ -1613,7 +1620,7 @@ function LimitTheoryRedux:onRender(data)
             -- The cursor freed in flight: its pointer, the thing under it and the edge's frame.
             FlightPointer:draw(self.player, Window:width(), Window:height(),
                 self.mapMode == 0 and not self.pauseMenuOpen and not filming)
-            -- Just out of a jump's gate, the throat's light fading into the new system.
+            -- Just out of a jump's gate, the light of the mist it came through fading into the new system.
             local fade = self:arrivalFade()
             if fade > 0 then
                 UIPageJumpTransit.drawArrival(Window:width(), Window:height(), fade)

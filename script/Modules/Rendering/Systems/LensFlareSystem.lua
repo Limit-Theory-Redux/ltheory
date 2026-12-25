@@ -206,7 +206,8 @@ local starOptions = { color = { 1, 1, 1 }, streakTint = { 1, 1, 1 } }
 ---@param star Entity the star (its `Gen.Star` look, `Luminosity`, `Transform`)
 ---@param occluders table|nil array of { entity = Entity } that can hide it
 ---@param exposureOnly boolean|nil only the exposure adapts to it: no flare and no glare
-function LensFlareSystem:drawStar(star, occluders, exposureOnly)
+---@param share number|nil how much of its flare and glare shows (0..1, default all)
+function LensFlareSystem:drawStar(star, occluders, exposureOnly, share)
     if not star then return end
     local Celestial = require("Modules.CelestialObjects.Components")
     local transform = star:get(PhysicsComponents.Transform)
@@ -266,6 +267,7 @@ function LensFlareSystem:drawStar(star, occluders, exposureOnly)
     o.ghosts = Math.Clamp(strength - 0.3, 0, 1.2)
     o.halo = Math.Clamp(strength - 0.7, 0, 1)
     o.veil = veil
+    o.intensity = share or 1
     o.radius = radius
     o.occluders = occluders
     self:drawAt(pos, o)

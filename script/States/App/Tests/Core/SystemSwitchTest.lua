@@ -67,16 +67,16 @@ scenario.knowledge = "home"
 SystemSwitchTest.autostartScenario = scenario
 SystemSwitchTest.autostartSeed = 7
 
---- The shots through the lane's portal (`LaneScene:portal`): as it opens, in the approach and in the
---- plunge: sets `shot` when one is due.
+--- The shots through the lane's portal (`LaneScene:open`): as it opens, and as the approach brings the
+--- far end up and past: sets `shot` when one is due.
 function SystemSwitchTest:portalShot()
     local lane, job = self.lane, self.jumpJob
     if not lane or not lane.portalAt then return end
     self.portalShots = self.portalShots or {}
     local due
-    if not self.portalShots[1] and lane.time - lane.portalAt >= 0.3 then due = 1
-    elseif not self.portalShots[2] and lane.approachAt and lane.time - lane.approachAt >= 1.5 then due = 2
-    elseif not self.portalShots[3] and job.exitAt and Engine:getTime() - job.exitAt >= 0.35 then due = 3
+    if not self.portalShots[1] and lane.time - lane.portalAt >= 0.6 then due = 1
+    elseif not self.portalShots[2] and lane.approachAt and lane:approach() >= 0.45 then due = 2
+    elseif not self.portalShots[3] and lane:approach() >= 0.7 then due = 3
     end
     if not due then return end
     self.portalShots[due] = true
