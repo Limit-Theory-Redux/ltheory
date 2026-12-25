@@ -98,7 +98,8 @@ the budget allows it.
 - **Workers** (`workers.md`, `doc/engine/lua-workers.md`): the captains' job planning
   (`JobPlannerWorker`), navigation estimates (`NavEstimateWorker`), system planning and hull
   generation run off the main thread.
-- **`FrameScheduler`**: coroutine work under one per-frame budget (`checkpoint`).
+- **`FrameScheduler`**: coroutine work under one per-frame budget (`checkpoint`); what must never be found half done
+  runs in one frame (`whole`).
 - **Asteroid belts** (`asteroids.md`, `render/instance_field.rs`): tens of thousands of rocks,
   culled by chunk in Rust (in parallel), a level of detail picked per rock by its size on screen,
   and one instanced draw per level. This is the shape ships' far rendering should take.

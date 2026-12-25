@@ -54,6 +54,8 @@ local FrameScheduler = Class("FrameScheduler", function(self)
     self.tasks = {}
     self.deadline = 0
     self.cursor = 1
+    -- A task is in work that must not stop halfway (`whole`).
+    self.unbroken = false
 end)
 
 ---Starts a task: `fn(...)` runs in a coroutine from the next `run` on.
@@ -69,23 +71,34 @@ end
 ---Yields when the frame's budget is spent; called by a task between pieces of its work. Outside a
 ---task, or with budget left, it does nothing.
 function FrameScheduler:checkpoint()
-    -- `coroutine.running` gives the main coroutine too (with `true`), where yielding is an error.
-    local co, main = coroutine.running()
-    if co and not main and Engine:getTime() >= self.deadline then coroutine.yield() end
+    if self:inTask() and Engine:getTime() >= self.deadline then coroutine.yield() end
 end
 
 ---Yields until the next frame's turn; called by a task that waits for something (a file a
 ---background thread reads). Outside a task it does nothing.
 function FrameScheduler:nextFrame()
-    local co, main = coroutine.running()
-    if co and not main then coroutine.yield() end
+    if self:inTask() then coroutine.yield() end
 end
 
 ---Whether the caller runs as a task (and its checkpoints may yield).
 ---@return boolean
 function FrameScheduler:inTask()
+    if self.unbroken then return false end
+    -- `coroutine.running` gives the main coroutine too (with `true`), where yielding is an error.
     local co, main = coroutine.running()
     return co ~= nil and not main
+end
+
+---Runs `fn(...)` within one frame, as outside a task: no checkpoint in it yields. For changes the rest of the
+---game must never find half made.
+---@param fn function
+---@return any result The first `fn` returns
+function FrameScheduler:whole(fn, ...)
+    if not self:inTask() then return (fn(...)) end
+    self.unbroken = true
+    local result = fn(...)
+    self.unbroken = false
+    return result
 end
 
 ---Resumes the tasks in turn until the budget is spent or every task has had a turn; called once a
@@ -100,6 +113,8 @@ function FrameScheduler:run()
         local task = tasks[self.cursor]
         local t = Engine:getTime()
         local ok, value = coroutine.resume(task.co)
+        -- Left set only by an error in `whole`.
+        self.unbroken = false
         -- The section's name is built only while sections are timed.
         if SubscriberProfile.enabled then SubscriberProfile:mark("scheduler: " .. task.name, t) end
         if not ok then
