@@ -3,6 +3,7 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local Economy = require("Modules.Economy.Components")
 local Salvage = require("Modules.Salvage.Components")
 local MissionSources = require("Modules.Missions.Managers.MissionSources")
+local WreckLogs = require("Modules.Salvage.Managers.WreckLogs")
 
 -- Design: doc/script/missions.md
 
@@ -11,9 +12,12 @@ local MissionSources = require("Modules.Missions.Managers.MissionSources")
 ---holds can be taken to the nearest friendly station that buys it; whoever killed it (the nearest
 ---ship of the killer's faction, when that faction is hostile to the player) can be hunted. Each part
 ---is left out when the world has nothing for it, and a wreck with neither offers no lead. Its later
----steps stay hidden until the one before is done.
+---steps stay hidden until the one before is done. A log locked in the ship's black box (`WreckLogs`) leads
+---nowhere until the box is decrypted: the player follows it from there (`IntelBroker.follow`).
 ---@class WreckMissions
 local WreckMissions = {}
+
+WreckMissions.KIND = "WreckLead"
 
 local SOURCE = "Wrecks"
 
@@ -31,7 +35,7 @@ local function unitsToTake(ctx)
 end
 
 MissionDefs.register({
-    id = "WreckLead", source = "lead", title = "The loss of {wreck.shipName}",
+    id = WreckMissions.KIND, source = "lead", title = "The loss of {wreck.shipName}",
     text = "Its log tells what it carried and who killed it.",
     roles = {
         { name = "wreck", keep = true, select = { kind = "wreck", where = { { "hasLog" } } } },
@@ -54,13 +58,21 @@ MissionDefs.register({
     },
 })
 
+---Offers a wreck's lead.
+---@param wreck Entity
+---@param again boolean|nil Even when it was offered before
+---@return Entity|nil mission
+function WreckMissions.lead(wreck, again)
+    return MissionSources:offer(SOURCE, { kind = WreckMissions.KIND, key = wreck, given = { wreck = wreck },
+        causes = { { kind = "loss", id = wreck.id } }, again = again })
+end
+
 MissionSources:register(SOURCE, {
     events = { "Examined" },
-    heard = function(sources, _, e)
+    heard = function(_, _, e)
         local ship = require("Modules.Player.Managers.PlayerManager"):getShip()
-        if e.by ~= ship or not e.entity:get(Salvage.WreckLog) then return end
-        sources:offer(SOURCE, { kind = "WreckLead", key = e.entity, given = { wreck = e.entity },
-            causes = { { kind = "loss", id = e.entity.id } } })
+        if e.by ~= ship or not e.entity:get(Salvage.WreckLog) or WreckLogs.isLocked(e.entity) then return end
+        WreckMissions.lead(e.entity)
     end,
 })
 

@@ -192,8 +192,9 @@ function PlayerSalvageSystem:status(key)
     end
     local parts = 0
     for _, quantity in pairs(data:getCargo()) do parts = parts + quantity end
-    return string.format("%s (hold)  Salvage %s  ·  %d scrap, %d cargo", key, nameOf(wreck),
-        math.floor(data:getScrap()), parts)
+    local box = require("Modules.Intel.Managers.IntelSources").holdsBox(wreck) and ", a black box" or ""
+    return string.format("%s (hold)  Salvage %s  ·  %d scrap, %d cargo%s", key, nameOf(wreck),
+        math.floor(data:getScrap()), parts, box)
 end
 
 return PlayerSalvageSystem()

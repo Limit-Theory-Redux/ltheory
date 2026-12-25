@@ -1,0 +1,369 @@
+-- Intel the player sells or follows (doc/script/intel.md), in a generated world with an economy. A warship
+-- of a faction and a hauler of it are lost near the player's ship. Reaching the warship's wreck tells
+-- nothing, its log is locked in its black box; the first cut into it takes the box out. The hauler's log
+-- is read on reaching it and gives its lead. A fleet of the faction's enemy next to the player is a
+-- sighting, and so is its battle with the faction's ships. Docked at the faction's station, the broker
+-- decrypts the box for its fee and buys it: the price leaves the station's account for the player's, once.
+-- The fleet's sighting loses half its price in its half-life. The hauler's piece is kept and its lead
+-- followed; the pieces are the same through a save; sold in the end, it takes the lead along.
+-- Logs each failed check and ends with a failure exit code.
+--
+--   LTHEORY_INTEL_SHOTS   a folder: saves the broker's screen there, before and after the sale
+
+local Scenarios           = require('Config.Scenarios')
+local Game                = require('States.App.LTheoryRedux')
+local ScaleConfig         = require('Config.Gen.UniverseScaleConfig')
+local SaveGame            = require('Core.Save.SaveGame')
+local SaveContext         = require('Core.Save.SaveContext')
+local Query               = require('Shared.Query.Query')
+local QueryKinds          = require('Shared.Query.QueryKinds')
+local IntelDefs           = require('Shared.Definitions.IntelDefs')
+local Factions            = require('Modules.Factions.Components')
+local FactionManager      = require('Modules.Factions.Managers.FactionManager')
+local Reputation          = require('Modules.Factions.Managers.Reputation')
+local ThreatSystem        = require('Modules.Factions.Systems.ThreatSystem')
+local MarketplaceSystem   = require('Modules.Economy.Systems.MarketplaceSystem')
+local AccountManager      = require('Modules.Economy.Managers.AccountManager')
+local PhysicsComponents   = require('Modules.Physics.Components')
+local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
+local WreckSystem         = require('Modules.Salvage.Systems.WreckSystem')
+local WreckLogs           = require('Modules.Salvage.Managers.WreckLogs')
+local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local PlayerSalvageSystem = require('Modules.Player.Systems.PlayerSalvageSystem')
+local MissionSystem       = require('Modules.Missions').System
+local MissionManager      = require('Modules.Missions').Manager
+local Intel               = require('Modules.Intel')
+local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local SimPacing           = require('States.App.Tests.Support.SimPacing')
+
+local Store, Broker = Intel.Store, Intel.Broker
+
+---@class IntelTradeTest: LimitTheoryRedux
+local IntelTradeTest = Subclass("IntelTradeTest", Game)
+
+local scenario = {}
+for key, value in pairs(Scenarios.default) do scenario[key] = value end
+scenario.economyDensity = 1
+IntelTradeTest.autostartScenario = scenario
+IntelTradeTest.autostartSeed = 7
+
+local SHOTS = os.getenv('LTHEORY_INTEL_SHOTS')
+local TIME_SCALE = 4
+-- Frames before the losses: the spawner's ships become agents once physics has stepped.
+local SETTLE_FRAMES = 30
+-- Simulated seconds a phase may take.
+local PHASE_S = 120
+-- Frames the broker's screen is drawn before it is saved.
+local SHOT_FRAMES = 40
+
+function IntelTradeTest:check(ok, what, ...)
+    if ok then
+        self.passed = self.passed + 1
+    else
+        self.failed = self.failed + 1
+        Log.Warn("IntelTradeTest: FAILED: " .. what, ...)
+    end
+    return ok
+end
+
+function IntelTradeTest:finish()
+    self.phase = "done"
+    Log.Info("IntelTradeTest: %d checks passed, %d failed", self.passed, self.failed)
+    self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+-- Helpers ------------------------------------------------------------------------------------------------
+
+local function ship() return PlayerManager:getShip() end
+local function nameOf(faction) return faction:get(Factions.Faction):getName() end
+local function units(metres) return ScaleConfig:toGameUnits(metres, "starSystem") end
+
+---A place `x` and `y` metres off another.
+local function off(at, x, y)
+    return Position(at.x + units(x), at.y + units(y), at.z)
+end
+
+---Puts the player's ship at rest at a place.
+local function moveTo(at)
+    local body = ship():get(PhysicsComponents.RigidBody):getRigidBody()
+    body:setPos(at)
+    body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+end
+
+---The first seed whose ship leaves a black box, or none.
+local function seedFor(box)
+    local seed = 1
+    while WreckLogs.leavesBox(seed) ~= box do seed = seed + 1 end
+    return seed
+end
+
+---The station to deal with, whose broker takes the player in, its faction, and another faction.
+local function sides()
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local entity = station.entity
+        local buyer = entity and entity:isValid() and Broker.at(entity)
+        if buyer and not FactionManager:isMarauders(buyer) and not Reputation:refusal(entity) then
+            for _, other in ipairs(SpawnerSystem:getFactions()) do
+                if other.entity ~= buyer and not FactionManager:isMarauders(other.entity)
+                    and other.entity ~= FactionManager:factionOf(ship()) then
+                    return entity, buyer, other
+                end
+            end
+        end
+    end
+    return nil
+end
+
+---What an ore field holds that some station not hostile to the player buys.
+local function cargoItem()
+    local ctx = Query.context({ player = ship() })
+    for _, field in ipairs(SpawnerSystem.fields or {}) do
+        if Query.select({ kind = "station", where = { { "buys", item = field.item, atLeast = 1 },
+            { "hostileToPlayer", is = false } } }, ctx)[1] then return field.item end
+    end
+    return nil
+end
+
+local function piecesOf(what)
+    local out = {}
+    for _, piece in ipairs(Store.pieces) do
+        if piece.what == what then out[#out + 1] = piece end
+    end
+    return out
+end
+
+-- Phases -------------------------------------------------------------------------------------------------
+
+function IntelTradeTest:onInit()
+    self.passed, self.failed, self.frames = 0, 0, 0
+    self.pacing = SimPacing(TIME_SCALE)
+    self.pacing:start()
+    Game.onInit(self)
+    self:go("settle")
+end
+
+function IntelTradeTest:onSim(data)
+    self.pacing:fit(data:deltaTime())
+    Game.onSim(self, data)
+end
+
+function IntelTradeTest:go(phase)
+    self.phase, self.since, self.phaseFrames = phase, nil, 0
+end
+
+function IntelTradeTest:onInput(data)
+    Game.onInput(self, data)
+    self.pacing:apply()
+    self.frames = self.frames + 1
+    if self.phase == "done" or self.frames < SETTLE_FRAMES or not ship() then return end
+    self.phaseFrames = self.phaseFrames + 1
+    self.since = self.since or MarketplaceSystem:now()
+    if MarketplaceSystem:now() - self.since > PHASE_S then
+        self:check(false, "phase %s ends in time", self.phase)
+        return self:finish()
+    end
+    local ok, err = xpcall(function() self["on_" .. self.phase](self) end, debug.traceback)
+    if not ok then
+        self:check(false, "phase %s ran: %s", tostring(self.phase), tostring(err))
+        self:finish()
+    end
+end
+
+---A wreck of a ship of the buyer's faction, lost to the other's.
+function IntelTradeTest:lose(kind, name, box, at)
+    local cargo = { [self.item] = 20 }
+    return WreckSystem:wreck({ kind = kind, seed = seedFor(box), name = name, position = at, velocity = Vec3d(0, 0, 0),
+        rotation = Quat.Identity(), cargo = cargo, record = {
+            name = name, kind = kind, owner = self.buyerLeader, faction = self.buyer, cargo = cargo, jobKind = "haul",
+            jobItem = self.item, killerName = "Test Raider", killerFaction = self.enemy.entity,
+            lostAt = MarketplaceSystem:now(),
+        } })
+end
+
+---Once a station buys an ore: the losses, 8 km off.
+function IntelTradeTest:on_settle()
+    self.item = cargoItem()
+    if not self.item then return end
+    local station, buyer, enemy = sides()
+    if not self:check(station ~= nil, "a broker takes the player in, and there is another faction") then
+        return self:finish()
+    end
+    self.station, self.buyer, self.enemy = station, buyer, enemy
+    for _, entry in ipairs(SpawnerSystem:getFactions()) do
+        if entry.entity == buyer then self.buyerLeader = entry.leader end
+    end
+    FactionManager:setRelation(buyer, enemy.entity, -1)
+    AccountManager:deposit(AccountManager:accountOf(PlayerManager:getPlayer()), 20000, "test")
+    AccountManager:deposit(AccountManager:accountOf(station), 50000, "test")
+    self.here = QueryKinds.positionOf(ship())
+    self.warship = self:lose("Fighter", "Test Lancer", true, off(self.here, 8e3, 0))
+    self.hauler = self:lose("Hauler", "Test Hauler", false, off(self.here, 8e3, 6e3))
+    moveTo(off(self.here, 8e3, -450))
+    self:go("locked")
+end
+
+---By the warship: its log is locked; the first cut takes its black box out.
+function IntelTradeTest:on_locked()
+    if PlayerSalvageSystem.inReach ~= self.warship then return end
+    if not self.cutting then
+        self.cutting = true
+        self:check(#piecesOf("loss") == 0 and MissionManager:find(self.warship) == nil,
+            "a log locked in its black box tells nothing and leads nowhere")
+        self:check(PlayerSalvageSystem:status("G"):find("black box", 1, true) ~= nil,
+            "the salvage line names the box (%s)", PlayerSalvageSystem:status("G"))
+        PlayerSalvageSystem:cut(true)
+    end
+    self.box = piecesOf("loss")[1]
+    if not self.box then return end
+    PlayerSalvageSystem:cut(false)
+    self:check(self.box.how == "box" and self.box.locked and self.box.faction == nameOf(self.buyer),
+        "the first cut takes out the encrypted black box of %s", tostring(self.box.faction))
+    self:check(not PlayerSalvageSystem:status("G"):find("black box", 1, true), "and the wreck holds it no more")
+    self:check(not Broker.canFollow(self.box), "encrypted, it cannot be followed")
+    moveTo(off(self.here, 8e3, 6e3 - 450))
+    self:go("log")
+end
+
+---By the hauler: its log is read, and gives its lead.
+function IntelTradeTest:on_log()
+    if PlayerSalvageSystem.inReach ~= self.hauler then return end
+    self.log = Store:find(WreckLogs.keyOf(WreckLogs.of(self.hauler)))
+    if not self:check(self.log ~= nil and self.log.how == "log" and not self.log.locked,
+        "reaching the hauler reads its log") then
+        return self:finish()
+    end
+    self:check(Broker.leadOf(self.log) ~= nil, "and gives its lead")
+    self:check(self.log.other == nameOf(self.enemy.entity) and self.log.job ~= nil, "the piece copies the log (%s, %s)",
+        tostring(self.log.other), tostring(self.log.job))
+    self.seenAt = QueryKinds.positionOf(ship())
+    self:spawn(self.enemy.leader, IntelDefs.Sighting.fleetMin, 4e3)
+    self:go("fleet")
+end
+
+---Warships of a leader's in a row, `y` metres off the player.
+function IntelTradeTest:spawn(leader, count, y)
+    for i = 1, count do
+        SpawnerSystem:spawnAgent({ kind = "Fighter", owner = leader, economy = false,
+            position = off(self.seenAt, 400 * i, y) })
+    end
+end
+
+function IntelTradeTest:on_fleet()
+    for _, piece in ipairs(piecesOf("fleet")) do
+        if piece.name == nameOf(self.enemy.entity) then self.fleet = piece end
+    end
+    if not self.fleet then return end
+    self:check(self.fleet.ships >= IntelDefs.Sighting.fleetMin and self.fleet.how == "sighting",
+        "the enemy's fleet is sighted (%d)", self.fleet.ships)
+    self:spawn(self.buyerLeader, IntelDefs.Sighting.battleMin, 4.6e3)
+    ThreatSystem:addDanger(off(self.seenAt, 800, 4.3e3), 2 * IntelDefs.Sighting.danger, self.buyer)
+    self:go("battle")
+end
+
+function IntelTradeTest:on_battle()
+    self.battle = piecesOf("battle")[1]
+    if not self.battle then return end
+    self:check(#piecesOf("fleet") <= 2, "seen again, a fleet is the same piece (%d)", #piecesOf("fleet"))
+    self:check(Broker.careOf(self.battle, self.buyer) == 0, "a side of a battle does not buy it")
+    local body = self.station:get(PhysicsComponents.RigidBody):getRigidBody()
+    local p, r = body:getPos(), body:getBoundingRadius()
+    moveTo(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+    self:go("dock")
+end
+
+function IntelTradeTest:on_dock()
+    if PlayerDockingSystem:isDocked() then
+        DockedScreen.show("Data & intel")
+        return self:go("offers")
+    end
+    if PlayerDockingSystem.inReach == self.station and not self.asked then self.asked = PlayerDockingSystem:dock() end
+end
+
+---Saves the broker's screen, once it has been drawn; true when it is done.
+function IntelTradeTest:shot(name)
+    if not SHOTS then return true end
+    if self.phaseFrames == SHOT_FRAMES then self.pendingShot = string.format("%s/%s.png", SHOTS, name) end
+    return self.phaseFrames > SHOT_FRAMES and not self.pendingShot
+end
+
+---Decrypts and sells the box; the fleet's sighting grows old; the hauler's piece is followed.
+function IntelTradeTest:on_offers()
+    if not self:shot("broker_before") then return end
+    local station = self.station
+    for _, piece in ipairs(Store.pieces) do
+        local offer = Broker.offerFor(piece, station)
+        Log.Info("IntelTradeTest: %s | %s | %d cr, %s, fee %d", Intel.Text.title(piece), Intel.Text.detail(piece),
+            offer.price, offer.why, piece.fee)
+    end
+    local credits, till = PlayerManager:credits(), AccountManager:balanceOf(station)
+    self:check(Broker.decrypt(self.box, station) and not self.box.locked, "the broker decrypts the box")
+    self:check(PlayerManager:credits() == credits - self.box.fee
+        and AccountManager:balanceOf(station) == till + self.box.fee, "for its fee, paid to the station")
+    self:check(Broker.canFollow(self.box), "open, it can be followed")
+
+    credits, till = PlayerManager:credits(), AccountManager:balanceOf(station)
+    local price = Broker.offerFor(self.box, station).price
+    local paid = Broker.sell(self.box, station)
+    self:check(price > 0 and paid == price, "it buys the box of its faction's own ship at its price (%d, %d)",
+        paid, price)
+    self:check(PlayerManager:credits() == credits + paid and AccountManager:balanceOf(station) == till - paid,
+        "the station pays it to the player")
+    self:check(Broker.sell(self.box, station) == 0 and AccountManager:balanceOf(station) == till - paid
+        and not Broker.canFollow(self.box), "once, and its lead is the buyer's")
+
+    local fresh = Broker.offerFor(self.fleet, station).price
+    self.fleet.at = self.fleet.at - IntelDefs.HalfLifeS.fleet
+    local old = Broker.offerFor(self.fleet, station).price
+    self:check(fresh > 0 and math.abs(old - fresh / 2) <= 1, "a sighting halves in its half-life (%d, %d)", fresh, old)
+
+    local lead = Broker.follow(self.log)
+    self:check(lead ~= nil and MissionSystem:tracked() == lead and #MissionManager:all(true) > 0,
+        "the kept piece's lead is the tracked mission")
+    self.lead = lead
+    self:saveAndLoad()
+    self:go("sold")
+end
+
+---Saves, reads the save back and loads the intel's section from it: the pieces are as they were.
+function IntelTradeTest:saveAndLoad()
+    SaveGame.loadSchemas()
+    local path = string.format("%s/intel-trade-test.save", os.getenv("TMPDIR") or "/tmp")
+    local before = {}
+    for i, piece in ipairs(Store.pieces) do before[i] = piece end
+    SaveGame.save(path)
+    local save, err = SaveGame.read(path)
+    os.remove(path)
+    if not self:check(save ~= nil, "the save reads back (%s)", tostring(err)) then return end
+    Store:clear()
+    SaveGame.sections["player.intel"].load(SaveGame.sectionData(save, "player.intel"), SaveContext("load"))
+    local same = #Store.pieces == #before
+    for i, piece in ipairs(Store.pieces) do
+        local old = before[i]
+        same = same and old ~= nil and piece ~= old and piece.key == old.key and piece.locked == old.locked
+            and piece.at == old.at and piece.worth == old.worth and Store:isSold(piece) == Store:isSold(old)
+    end
+    self:check(same, "the pieces load as they were (%d of %d)", #Store.pieces, #before)
+    self.log = Store:find(self.log.key)
+    self:check(self.log ~= nil and Broker.leadOf(self.log) == self.lead, "and still know their wreck and its lead")
+end
+
+---The hauler's piece sold after all: its lead ends.
+function IntelTradeTest:on_sold()
+    if not self:shot("broker_after") then return end
+    self:check(Broker.sell(self.log, self.station) > 0, "the followed piece can be sold after all")
+    self:check(MissionManager:dataOf(self.lead).status == "closed", "and takes its lead along (%s)",
+        tostring(MissionManager:dataOf(self.lead).status))
+    self:finish()
+end
+
+---@param data EventData
+function IntelTradeTest:onPostRender(data)
+    Game.onPostRender(self, data)
+    if self.pendingShot then
+        self:captureSave(self.pendingShot)
+        self.pendingShot = nil
+    end
+end
+
+return IntelTradeTest
