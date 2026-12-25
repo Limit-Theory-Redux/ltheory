@@ -6,6 +6,8 @@ local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerMining = require("Modules.Player.Managers.PlayerMining")
 local PlayerProspecting = require("Modules.Player.Managers.PlayerProspecting")
+local PlayerActions = require("Modules.Player.Managers.PlayerActions")
+local PlayerScanView = require("Modules.Player.Managers.PlayerScanView")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
@@ -111,6 +113,14 @@ local function byField(from)
     return false
 end
 
+---Whether to name the scan view's key: once the player knows the laser's (one key at a time), until they know
+---this one, while the view is off, and not to one who flies with a gamepad, which has no button for it.
+---@return boolean
+local function namesScanView()
+    return PlayerActions:knows("mine") and not PlayerActions:knows("scanView") and not PlayerScanView.on
+        and Input:activeDeviceType() ~= InputDeviceType.Gamepad
+end
+
 ---A rock the player looks at: what they know of it, and the key to mine it once it is scanned and in reach.
 ---@param name string
 ---@param known RockRecord|nil
@@ -126,8 +136,11 @@ local function rockAction(name, known, distance, near)
     end
     ---@cast known RockRecord
     if far then return { id = "mine", text = name, value = string.format("%d, %s", known.units or 0, far) } end
-    return { id = "mine", text = name, value = known.units and tostring(known.units), binding = ShipActions.Mine,
-        verb = "mine" }
+    local units = known.units and tostring(known.units)
+    if namesScanView() then
+        return { id = "scanView", text = name, value = units, binding = ShipActions.ScanView, verb = "see its ore" }
+    end
+    return { id = "mine", text = name, value = units, binding = ShipActions.Mine, verb = "mine" }
 end
 
 ---The one thing of mining to know or do now; nil for nothing.

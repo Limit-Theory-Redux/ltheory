@@ -105,6 +105,7 @@ local PlayerAim                = require('Modules.Player.Managers.PlayerAim')   
 local FlightPointer            = require('Modules.Player.Managers.FlightPointer')  -- the cursor freed in flight
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
+local PlayerScanView           = require('Modules.Player.Managers.PlayerScanView')
 -- What the player knows of the battles in the system, and with it the system that finds them.
 require('Modules.Player.Managers.BattleReports')
 -- What the player can say in a fight.
@@ -602,6 +603,7 @@ function LimitTheoryRedux:endGame()
     DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()
     PlayerProspecting:clear()
+    PlayerScanView:clear()
     require('Modules.Player.Managers.PlayerActions'):clear()
     RockKnowledge:clear()
     FormationSystem:clear()
@@ -1865,6 +1867,7 @@ function LimitTheoryRedux:onInput(data)
             FlightPointer:select(nil)
         end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
+        if ShipActions.ScanView:isPressed() and not typing and self.mapMode == 0 then PlayerScanView:toggle() end
         -- The fleet's groups (digits; Ctrl+digit makes one; a held digit opens the order wheel while
         -- flying), unless the HUD modes' wheel or photo mode has the digits.
         if self.mapMode == 0 then
@@ -1873,6 +1876,7 @@ function LimitTheoryRedux:onInput(data)
         end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update(self.playerShip)
+        PlayerScanView:update(self.playerShip, dt)
     end
 
     if self.mapClosedFrame and self.mapMode == 0 then

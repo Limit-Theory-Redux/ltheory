@@ -308,6 +308,27 @@ tables as constants, indexed by `index`.
 The points where veins break the surface are the rock's mining spots (`veinsFor(...).spots`, handed
 to `EconomySetup.equipAsteroid`).
 
+### The scan look
+
+The rock the player looks at in the mining scan view (`PlayerScanView`) wears a scanner's projection of itself, a layer
+over its lit surface (`RockScanLayer`): its own mesh drawn once more in the alpha pass, with `material/asteroid_scan`.
+The rock goes dark under it and shows as light, all in the scanner's one colour whatever its ore:
+
+- **Its form**: bright where it is seen edge on, with thin slices through it, every fifth a little heavier. The slices
+  are lines a pixel or so wide at any distance.
+- **Its veins** as lines (`asVeinLines` in `include/asteroid_scan`): a bright one where a vein breaks the surface, and
+  fainter ones where it passes through four shells further in, which together show which way it leads down.
+
+A vein's lines are as bright as what a laser takes for hitting the rock there, by the same rule as
+`MiningSystem:veinShare` (`asScanShare`), and the ground where it takes much is tinted a little.
+
+Switching it on, a scan plane sweeps up the rock as the player sees it and leaves the projection behind; then the veins
+light up from the surface inward. Switching it off is the same backward, and quicker. `Config.render.rockScan` holds the
+colour, the times and the light of each part.
+
+`RockScanLook` says which rock shows it and how far it has come over it. Only that rock is drawn twice; the shader of
+every other rock knows nothing of it.
+
 ### Mining belts and rings
 
 The rocks of a belt or ring that become entities near the player (`AsteroidFieldSystem`) are
