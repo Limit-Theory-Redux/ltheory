@@ -226,7 +226,6 @@ function RenderCoreSystem:registerVars()
         ringX       = 0.5, -- the overlay's ring on screen (0..1, y down)
         ringY       = 0.5,
         ringRadius  = 0.15, -- its radius, share of the screen height
-        travelFlash = 0,   -- a blink over the overlay (leaving travel mode)
         travelCharge = 0,  -- the drive spooling up: the picture shimmers round the ring (0..1)
         firstPerson = false, -- the view is from the cockpit (the drive's overlay has its own look there)
         ringDistance = 1e30, -- game units from the camera to the ring: what's closer hides it
@@ -258,14 +257,12 @@ function RenderCoreSystem:registerVars()
     -- radius (mesh units),
     -- lo, hi (its field's corners, mesh space), nx, ny, nz (the field's cells), slotX, slotY (where
     -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
-    -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
-    -- spear) }.
+    -- drift (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
+    -- spear), size (0..1), density, kind (what it is made of, 0..1), shield (how much of its shield is up,
+    -- 0..1), air (the air it burns through, `AirBurn`, or nil) }.
     self.travelVolumes   = {}
-    -- The drive trails near the eye drawn as gas (TravelSheathSystem): { x, y, z (world, the
-    -- trail's point nearest the eye), fx, fy, fz (along it), ux, uy, uz, seed, radius (its ship's),
-    -- lo { back, on, from where the drive engaged }, hi { its length }, steps, strength, stretch (the
-    -- age of its first end), dissolve (of its newest), size (width, radii), density, tubeRadius }.
-    self.travelTrails    = {}
+    self.travelOwn       = nil
+    self.travelOwnAir    = nil
 
     local win            = Window:size()
     self.resX, self.resY = self:renderSize(win.x, win.y)
@@ -529,6 +526,13 @@ function RenderCoreSystem:setOverLit(fn)
     self.overLit = fn
 end
 
+---Has `fn(self)` called once this frame before the opaque pass, outside any pass, with the frame's view set (a terrain's
+---first pass). One a frame.
+---@param fn fun(core: RenderCoreSystem)
+function RenderCoreSystem:setBeforeScene(fn)
+    self.beforeScene = fn
+end
+
 --- Begin a scene pass on the current buffers.
 ---@param name RenderingPassName
 ---@return RenderPass
@@ -548,6 +552,7 @@ function RenderCoreSystem:render(data)
         table.remove(self.frameTimes, 1)
     end
 
+    local t = Engine:getTime()
     self:handleResize()
 
     -- Only the final present draws to the window, in its own backbuffer pass.
@@ -564,7 +569,7 @@ function RenderCoreSystem:render(data)
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
-    local t = Engine:getTime()
+    SubscriberProfile:mark("render: set up", t) t = Engine:getTime()
     PointLightSystem:update(dt)
     SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
@@ -579,6 +584,13 @@ function RenderCoreSystem:render(data)
     -- The noise volume (the fog's, the explosions' and the fires') is baked over the first frames (the
     -- menu, a loading screen)
     self:fogNoise()
+
+    local beforeScene = self.beforeScene
+    if beforeScene then
+        self.beforeScene = nil
+        beforeScene(self)
+        SubscriberProfile:mark("render: before the scene", t) t = Engine:getTime()
+    end
 
     -- Opaque Pass
     Profiler.Begin('Render.Opaque')
@@ -633,7 +645,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: additive and alpha", t) t = Engine:getTime()
 
     -- The travel drive's glow round the ships under way, over everything drawn so far
-    if self.settings.deferredLighting and (#self.travelVolumes > 0 or #self.travelTrails > 0) then
+    if self.settings.deferredLighting and (#self.travelVolumes > 0 or self.travelOwn or self.travelOwnAir) then
         Profiler.Begin('Render.TravelVolumes')
         self:travelVolumesPass()
         Profiler.End() -- Render.TravelVolumes
@@ -669,6 +681,7 @@ function RenderCoreSystem:render(data)
     local exposure, localExposure = ExposureManager:update(self.buffers[Enums.BufferName.buffer0]:mipView(0),
         self.buffers[Enums.BufferName.zBufferL]:mipView(0), self.ssResX, self.ssResY, dt)
     Profiler.End() -- Render.Exposure
+    SubscriberProfile:mark("render: exposure", t) t = Engine:getTime()
 
     -- Manual UI Composite: buffer0 (scene, exposed here) + buffer1 (UI) → buffer2
     Profiler.Begin('Render.UI.Composite')
@@ -758,8 +771,11 @@ function RenderCoreSystem:render(data)
     self:film()
     Profiler.End()
 
+    SubscriberProfile:mark("render: post effects", t) t = Engine:getTime()
+
     self:warmPost()
     PipelineManifest.saveIfDue(Engine:getTime())
+    SubscriberProfile:mark("render: pipelines ahead", t) t = Engine:getTime()
 
     Profiler.Begin('Render.Present')
     local win = Window:size()
@@ -774,6 +790,8 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End()
+
+    SubscriberProfile:mark("render: present", t)
 
     if self.shotFrame then self:saveHiResShot() end
 
@@ -1407,7 +1425,7 @@ function RenderCoreSystem:setStorms(storms, eye)
     StormVolumes:update(storms, eye, Engine:getTime())
 end
 
---- The asteroid fields round the eye (AsteroidFieldSystem:dustFieldsNear, at
+--- The planets' rings round the eye (AsteroidFieldSystem:dustFieldsNear, at
 --- most 2): their dust is one of the space fog's media, lit past the star's
 --- shadow map, so the rocks, ships and stations carve light shafts into it.
 ---@param fields AsteroidDustField[]|nil
@@ -1415,17 +1433,17 @@ function RenderCoreSystem:setDustFields(fields)
     self.dustFields = fields
 end
 
--- LTHEORY_NO_DUST_BANDS=1 leaves the rings' and belts' dust from afar out (for before/after captures)
+-- LTHEORY_NO_DUST_BANDS=1 leaves the rings' dust from afar out (for before/after captures)
 local NO_DUST_BANDS = os.getenv('LTHEORY_NO_DUST_BANDS') == '1'
 
---- Every ring's and belt's band (AsteroidFieldSystem:dustBands): the space fog draws their dust
+--- Every ring's band (AsteroidFieldSystem:dustBands): the space fog draws their dust
 --- from afar (light/fog_detail), past the reach of the dust round the eye (`setDustFields`).
 ---@param bands AsteroidDustBand[]|nil
 function RenderCoreSystem:setDustBands(bands)
     self.dustBands = bands
 end
 
---- The rings' and belts' bands into light/fog_detail's Params: where each lies (camera-relative),
+--- The rings' bands into light/fog_detail's Params: where each lies (camera-relative),
 --- its dust's extinction where densest, whether the froxel grid holds its dust round the eye, and the
 --- share of the star's light its dust scatters.
 ---@param p ffi.cdata*
@@ -1924,11 +1942,14 @@ end
 --- explosions and the fires read it too.
 ---@return Tex3D|nil
 function RenderCoreSystem:fogNoise()
-    if self.fogNoiseTex then return self.fogNoiseTex end
-    if not self.fogNoiseTask then
-        self.fogNoiseTask = FrameScheduler:spawn("Fog noise bake", function() self:bakeFogNoise() end)
-    end
-    return nil
+    if not self.fogNoiseTex and not self.fogNoiseTask then self:startFogNoise() end
+    return self.fogNoiseTex
+end
+
+---(On its own: LuaJIT can't compile a function that makes a closure, and `fogNoise` is asked many times a frame.)
+---@private
+function RenderCoreSystem:startFogNoise()
+    self.fogNoiseTask = FrameScheduler:spawn("Fog noise bake", function() self:bakeFogNoise() end)
 end
 
 --- Renders the fog's noise volume a slice per pass, yielding to the next frame every
@@ -2216,7 +2237,7 @@ function RenderCoreSystem:fogGrid(eye)
     packShadow(p, self.shadowFrame)
     self:packNebulae(p, eye)
 
-    -- The dust of the rings and belts round the eye (camera-relative)
+    -- The dust of the rings round the eye (camera-relative)
     local shadows = Config.render.spaceLight.shadows
     local fields = self.dustFields
     local nf = (shadows.shaftDust > 0 and fields) and math.min(#fields, 2) or 0
@@ -2314,60 +2335,35 @@ end
 --- sharp against the hulls. With `temporal` the march alternates halves of a checkerboard between
 --- two targets, each keeping the other half from the frame before.
 function RenderCoreSystem:travelVolumesPass()
-    local q = self:travelVolumeQuality()
-    -- The drive trails near the eye (`travelTrails`) are soft gas without fine detail: they are
-    -- marched on their own at a quarter of the ships' share of the resolution (`trailResolution`
-    -- times coarser), first, as they lie behind the ships that left them; then the ships' gas.
-    local trails, ships = self.travelTrails, self.travelVolumes
-    -- Each marched into its own target (or nothing: a texel of clear space), then both put over the
-    -- picture in one pass (light/drive_gas_apply).
-    local none = self.travelNoGas
-    if not none then
-        none = Tex2D.Create(1, 1, TexFormat.RGBA16F)
-        none:clear(0, 0, 0, 1)
-        self.travelNoGas = none
-    end
-    local trailTarget = #trails > 0
-        and self:travelVolumesMarch(trails, q, q.resolution * (q.trailResolution or 2), 'trail', 'TravelTrails', true)
-        or none
-    local shipTarget = #ships > 0 and self:travelVolumesMarch(ships, q, q.resolution, 'ship', 'TravelVolumes') or none
-
-    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+    local gas = self:travelVolumesMarch()
     local scene = self.buffers[Enums.BufferName.buffer0]
     local out = self.buffers[Enums.BufferName.buffer1]
     local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.apply', out, 0, false))
     pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/drive_gas_apply'), FullscreenState))
     pass:setInputs(
-        scene:mipView(0), Samplers.LinearClamp,       -- texScene
-        depth, Samplers.LinearClamp,                  -- texDepth
-        shipTarget:mipView(0), Samplers.LinearClamp,  -- texGas
-        trailTarget:mipView(0), Samplers.LinearClamp) -- texTrails
+        scene:mipView(0), Samplers.LinearClamp,                                       -- texScene
+        self.buffers[Enums.BufferName.zBufferL]:mipView(0), Samplers.LinearClamp,     -- texDepth
+        gas:mipView(0), Samplers.LinearClamp)                                         -- texGas
     pass:drawFullscreen()
     pass:finish()
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
 end
 
---- Marches `volumes` into their own target, `divisor` times coarser than the screen (its pair of
---- targets kept under `key`); the target.
----@param volumes table[]
----@param q table The gas's quality
----@param divisor number
----@param key string
----@param label string The passes' name
----@param trails boolean|nil `volumes` are drive trails (`travelTrails`), not ships' gas
-function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label, trails)
+--- Marches the ships' gas (`travelVolumes`) into its own target, the quality's `resolution` times
+--- coarser than the screen; the target.
+function RenderCoreSystem:travelVolumesMarch()
+    local volumes, q = self.travelVolumes, self:travelVolumeQuality()
     local eye = CameraManager:getEye()
     local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
-    local w = math.max(1, math.floor(self.ssResX / divisor))
-    local h = math.max(1, math.floor(self.ssResY / divisor))
-    self.travelVolumeTargets = self.travelVolumeTargets or {}
-    local targets = self.travelVolumeTargets[key]
+    local w = math.max(1, math.floor(self.ssResX / q.resolution))
+    local h = math.max(1, math.floor(self.ssResY / q.resolution))
+    local targets = self.travelVolumeTargets
     if not targets or targets.w ~= w or targets.h ~= h then
         targets = { w = w, h = h, Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F),
             current = 1, frame = 0 }
         targets[1]:clear(0, 0, 0, 1)
         targets[2]:clear(0, 0, 0, 1)
-        self.travelVolumeTargets[key] = targets
+        self.travelVolumeTargets = targets
     end
     targets.frame = targets.frame + 1
     -- With `temporal` the march writes the other target each frame and reads the last one; without,
@@ -2375,7 +2371,7 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label, tr
     if q.temporal then targets.current = 3 - targets.current end
     local target, prev = targets[targets.current], targets[3 - targets.current]
 
-    local pass = Renderer:beginPass(self:colorPassDesc(label .. '.march', target, 0, false))
+    local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.march', target, 0, false))
     local shader = Cache.Shader('fullscreen_ray', 'light/travel_volume')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
@@ -2384,7 +2380,7 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label, tr
         travelNoise(self):view(), Samplers.LinearRepeat,      -- noiseTex
         prev:mipView(0), Samplers.Point)                      -- prevVolume
     local p = allocParams(pass, shader, 'travelVolumes')
-    local n = math.min(#volumes, 12)
+    local n = math.min(#volumes, 8)
     for i = 1, n do
         local v, b = volumes[i], (i - 1) * 4
         p.hullPos[b], p.hullPos[b + 1], p.hullPos[b + 2], p.hullPos[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.scale
@@ -2394,20 +2390,38 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label, tr
         p.fieldLo[b], p.fieldLo[b + 1], p.fieldLo[b + 2], p.fieldLo[b + 3] = v.lo[1], v.lo[2], v.lo[3], v.centerX
         p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
         p.fieldSlot[b], p.fieldSlot[b + 1], p.fieldSlot[b + 2], p.fieldSlot[b + 3] = v.slotX, v.slotY, v.nx, v.ny
-        p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
-        p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2] = v.size or 0.5, v.density or 1, v.tubeRadius or 0
+        p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.drift, v.dissolve, v.ball
+        p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2], p.volumeShape[b + 3] = v.size, v.density, v.kind,
+            v.shield
+        -- The air it burns through (AirBurnSystem)
+        local air = v.air
+        p.airWay[b + 3], p.airLook[b + 2] = 0, 0
+        if air then
+            local standoff, reach = require("Modules.Constructs.Systems.AirBurnSystem").shape(air)
+            p.airWay[b], p.airWay[b + 1], p.airWay[b + 2], p.airWay[b + 3] = air.x, air.y, air.z, air.kelvin
+            p.airLook[b], p.airLook[b + 1], p.airLook[b + 2] = standoff, reach, air.hull
+        end
     end
     p.volumeCount = n
-    p.trails = trails and 1 or 0
+    local ownAir = self.travelOwnAir
+    p.ownAir.w = 0
+    if ownAir then p.ownAir.x, p.ownAir.y, p.ownAir.z, p.ownAir.w = ownAir.x, ownAir.y, ownAir.z, ownAir.kelvin end
+    -- The ship the eye is in (a radius of 0: none)
+    local own = self.travelOwn
+    p.ownUp.w = 0
+    if own then
+        p.ownFwd.x, p.ownFwd.y, p.ownFwd.z, p.ownFwd.w = own.fx, own.fy, own.fz, own.seed
+        p.ownUp.x, p.ownUp.y, p.ownUp.z, p.ownUp.w = own.ux, own.uy, own.uz, own.radius
+        p.ownLook.x, p.ownLook.y, p.ownLook.z, p.ownLook.w = own.strength, own.shield, own.dissolve, own.ball
+        p.ownShape.x, p.ownShape.y, p.ownShape.z = own.size, own.density, own.kind
+    end
     p.time = Engine:getTime() % 1000
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
     p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
     local HullField = require("Shared.Helpers.HullField")
-    p.fieldRange.x, p.fieldRange.y = HullField.LOW, HullField.SPAN
-    local residual = Config.render.travelFx.sheath.volume.residual
-    p.march.w, p.fieldRange.z = residual.length, residual.density
-    local paths = Config.render.travelFx.sheath.paths
-    p.filaments.x, p.filaments.y = paths.filament, paths.drawnOut
+    local sheath = Config.render.travelFx.sheath
+    p.fieldRange.x, p.fieldRange.y, p.fieldRange.z, p.fieldRange.w = HullField.LOW, HullField.SPAN, sheath.outS, sheath.leftS
+    p.march.w = sheath.volume.wake
     pass:drawFullscreen()
     pass:finish()
 
@@ -2666,16 +2680,15 @@ end
 --- The travel drive overlay (filter/traveldrive.glsl): a pulsing ring in
 --- front of the ship and star streaks, added after tone mapping (its colours are
 --- display colours; before bloom it blew out to white). Runs only while
---- `motionFx.travelDrive` or its blink is above 0.
+--- `motionFx.travelDrive` or `travelCharge` is above 0.
 function RenderCoreSystem:travelDrive()
     local fx = self.motionFx
-    if fx.travelDrive <= 0 and fx.travelFlash <= 0 and fx.travelCharge <= 0 then return end
+    if fx.travelDrive <= 0 and fx.travelCharge <= 0 then return end
     self:applyFilter('traveldrive', function(p)
         p.driveSpeed = fx.driveSpeed
         p.time = Engine:getTime() % 1000 -- keeps the float's precision
         p.aspect = self.resX / self.resY
         p.ringCenter.x, p.ringCenter.y = fx.ringX, 1 - fx.ringY
-        p.flash = fx.travelFlash
         p.ringDistance = fx.ringDistance
         p.charge = fx.travelCharge
         local tc = Config.render.speedFeel.travelDrive
