@@ -8,7 +8,7 @@ do -- Global Symbol Table
     }
 
     local mt = {
-        __call = function(t, ...) return SphereSweepResult_t(...) end,
+        __call = function(t, ...) return (SphereSweepResult_t(...)) end,
     }
 
     if onDef_SphereSweepResult then onDef_SphereSweepResult(SphereSweepResult, mt) end
@@ -19,7 +19,7 @@ do -- Metatype for class instances
     local t  = ffi.typeof('SphereSweepResult')
     local mt = {
         __index = {
-            clone = function(x) return SphereSweepResult_t(x) end,
+            clone = function(x) return (SphereSweepResult_t(x)) end,
         },
     }
 

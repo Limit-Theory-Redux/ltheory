@@ -151,6 +151,13 @@ impl TexDesc {
         let s = self.level_size(level);
         s[0] as usize * s[1] as usize * s[2] as usize * TexFormat::get_size(self.format) as usize
     }
+
+    /// Bytes of the whole texture: every level of every face.
+    pub fn total_bytes(&self) -> u64 {
+        let faces = if self.dim == TexDim::Cube { 6 } else { 1 };
+        let levels = 0..self.mips.max(1);
+        faces * levels.map(|l| self.level_bytes(l) as u64).sum::<u64>()
+    }
 }
 
 /// The part of a texture an update writes: one mip level, a box of texels.

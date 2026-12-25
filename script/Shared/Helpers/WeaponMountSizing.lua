@@ -31,7 +31,7 @@ local function normalize(value)
 end
 
 function WeaponMountSizing:normalize(value)
-    return normalize(value)
+    return (normalize(value))
 end
 
 function WeaponMountSizing:isValid(value)

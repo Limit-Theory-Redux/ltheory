@@ -26,7 +26,7 @@ end)
 ---Whether the item is still in its field.
 ---@return boolean
 function FieldBodyComponent:isCurrent()
-    return self.field:isCurrent(self.slot, self.generation)
+    return (self.field:isCurrent(self.slot, self.generation))
 end
 
 ---Where the item is, or nil once its handle is stale. Written into `out` if given, else into a new

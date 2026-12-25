@@ -33,7 +33,7 @@ function Loader.defineType()
         Material = {
             Create               = function(r, shader, blend, cull, depthTest, depthWrite)
                 local _instance = libphx.Material_Create(r, shader, blend, cull, depthTest, depthWrite)
-                return Core.ManagedObject(_instance, libphx.Material_Free)
+                return (Core.ManagedObject(_instance, libphx.Material_Free))
             end,
         }
 
