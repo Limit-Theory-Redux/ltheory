@@ -11,6 +11,7 @@ local History = {
     Annals = require("Shared.History.Annals"),
     Legends = require("Shared.History.Legends"),
     ShipLegends = require("Shared.History.ShipLegends"),
+    LiveLegends = require("Shared.History.LiveLegends"),
     LegendTeller = require("Shared.History.LegendTeller"),
     Recorder = require("Shared.History.Recorder"),
     Chronicle = require("Shared.History.Chronicle"),

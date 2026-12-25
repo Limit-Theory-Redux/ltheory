@@ -220,13 +220,13 @@ function SignalSystem:place(seed, here, model)
             holds = { pointsAt = placed[rng:getInt(1, #placed)].id, log = "An old beacon, still calling a place out." },
         })
     end
-    -- What the history's wars left at the end of their trails: after all others, each with its legend's own
-    -- RNG, so nothing above changes with them.
+    -- What the history's wars left at the end of their trails, and the running game's battles: after all
+    -- others, each with its legend's own RNG, so nothing above changes with them.
     for _, legend in ipairs(model and here and LegendSignals.endsAt(model, here) or {}) do
         local own = LegendSignals.rngOf(model, legend)
         local title, spec = LegendSignals.endOf(model, legend, own)
         if spec.kind == "capital" then spec.x, spec.y, spec.z = nearPlanet(own, planets, reach, origin)
-        else spec.x, spec.y, spec.z = openPlace(own, reach, origin, 0.2, 0.9) end
+        elseif not spec.x then spec.x, spec.y, spec.z = openPlace(own, reach, origin, 0.2, 0.9) end
         spec.radius = reach * (spec.kind == "cache" and 0.001 or 0.002)
         put(title, spec)
     end

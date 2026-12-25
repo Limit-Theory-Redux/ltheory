@@ -1,4 +1,5 @@
 local CivModel = require("Shared.History.CivModel")
+local LiveLegends = require("Shared.History.LiveLegends")
 
 -- Design: doc/script/strategy.md
 
@@ -32,6 +33,7 @@ local Mind = {}
 ---@field signals table The folded signals (`StrategySignals:fold`)
 ---@field years number The model years the tick covers
 ---@field who string|nil How the chronicle names the player
+---@field lossAt table<integer, number[]>|nil Where each faction last lost a ship there: { x, y, z }
 
 ---@class StrategyDecision
 ---@field kind string "expand", "fleet", "raid", "war" or "peace"
@@ -90,6 +92,7 @@ end
 local function restrictFacts(model, s, cfg)
     local signals = s.signals or {}
     local known = function(id) return id > 0 and model.factions[id] ~= nil end
+    local lossAt = s.lossAt or {}
     -- Losses between pairs, summed by pair and system for the chronicle's battles.
     local battles, order = {}, {}
     each(signals, "combat.shipLost", function(victim, killer, system, count)
@@ -100,17 +103,23 @@ local function restrictFacts(model, s, cfg)
             local a, b = math.min(victim, killer), math.max(victim, killer)
             local key = (a * 65536 + b) * 65536 + system
             if not battles[key] then
-                battles[key] = { a = a, b = b, system = system, lost = 0 }
+                battles[key] = { a = a, b = b, system = system, lost = 0, of = { [a] = 0, [b] = 0 } }
                 order[#order + 1] = key
             end
             battles[key].lost = battles[key].lost + count
+            battles[key].of[victim] = battles[key].of[victim] + count
         end
     end)
     table.sort(order)
     for _, key in ipairs(order) do
         local b = battles[key]
         if b.lost >= cfg.battleLosses and model.systems[b.system] then
-            model:record(CivModel.Kind.Battle, { actors = { b.a, b.b }, place = b.system, magnitude = b.lost })
+            local event = model:record(CivModel.Kind.Battle,
+                { actors = { b.a, b.b }, place = b.system, magnitude = b.lost })
+            local loser, winner = b.a, b.b
+            if b.of[winner] > b.of[loser] then loser, winner = winner, loser end
+            LiveLegends.fought(model, { system = b.system, event = event, sides = { loser, winner },
+                lost = { b.of[loser], b.of[winner] }, at = lossAt[loser] })
         end
     end
     each(signals, "combat.stationLost", function(victim, killer, system, count)
@@ -129,7 +138,10 @@ local function restrictFacts(model, s, cfg)
     each(signals, "player.shipKill", function(victim, system, _, count)
         if not known(victim) or not model.systems[system] then return end
         player.standing[victim] = math.max(-1, (player.standing[victim] or 0) - 0.05 * count)
-        model:record(CivModel.Kind.Deed, { actors = { victim }, place = system, magnitude = count, who = s.who })
+        local event = model:record(CivModel.Kind.Deed,
+            { actors = { victim }, place = system, magnitude = count, who = s.who })
+        LiveLegends.fought(model, { system = system, event = event, sides = { victim }, lost = { count },
+            player = true, who = s.who, at = lossAt[victim] })
     end)
     each(signals, "player.stationKill", function(victim, system, _, count)
         if not known(victim) or not model.systems[system] then return end

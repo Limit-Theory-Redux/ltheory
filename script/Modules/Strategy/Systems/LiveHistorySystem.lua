@@ -70,6 +70,8 @@ function LiveHistorySystem:clear()
     self.liveOf = {}
     ---@type table<integer, integer> A station's last attacker, by station id, since the last tick
     self.lastHit = {}
+    ---@type table<integer, number[]> Where each history faction last lost a ship since the last tick: { x, y, z }
+    self.lossAt = {}
     ---@type { kind: string, faction: integer, target: integer|nil, count: integer|nil, year: integer, status: string, why: string|nil, reason: string }[]
     self.directives = {}
     self.lastTickYears = 0
@@ -88,7 +90,7 @@ end
 function LiveHistorySystem:enter(game)
     self.game = game
     self.system = nil
-    self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
+    self.factionOf, self.liveOf, self.lastHit, self.lossAt = {}, {}, {}, {}
     local model = self:model()
     local last = require("Modules.History.Managers.Genesis").last
     local id = game.galaxySystem or (last and last.taken and last.taken.system and last.taken.system.id)
@@ -126,7 +128,7 @@ end
 function LiveHistorySystem:leave()
     if self.system and self:model() and not self:yearUnderWay() then self:tick(0) end
     self.system = nil
-    self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
+    self.factionOf, self.liveOf, self.lastHit, self.lossAt = {}, {}, {}, {}
 end
 
 -- Facts ------------------------------------------------------------------------------------------
@@ -147,6 +149,12 @@ function LiveHistorySystem:onShipLost(e)
     local victim = r.faction and self.factionOf[r.faction.id] or 0
     local killer = r.killerFaction and self.factionOf[r.killerFaction.id] or 0
     self.signals:emit("combat.shipLost", victim, killer, self.system)
+    if victim > 0 and Registry:hasEntity(e.ship) then
+        local p = EntityPosition.Get(e.ship)
+        local at = self.lossAt[victim] or {}
+        at[1], at[2], at[3] = p.x, p.y, p.z
+        self.lossAt[victim] = at
+    end
     local player = self.game and self.game.playerShip
     if player and r.killer and r.killer.id == player.id and victim > 0 then
         self.signals:emit("player.shipKill", victim, self.system)
@@ -236,6 +244,13 @@ function LiveHistorySystem:yearUnderWay()
     return self.task ~= nil
 end
 
+---What the history calls the player: the faction they founded; nil without one.
+local function playerName()
+    local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
+    local faction = PlayerFaction:get()
+    return faction and faction:get(require("Modules.Factions.Components").Faction):getName() or nil
+end
+
 ---A tick over `seconds` of simulated time: the snapshot is taken now; the history's part runs as a
 ---task (a year spread over frames), and its decisions are applied when it ends.
 ---@param seconds number
@@ -244,9 +259,9 @@ function LiveHistorySystem:tick(seconds)
     if not model then return end
     local snapshot = {
         system = self.system, live = self:sample(), signals = self.signals:fold(),
-        years = seconds / self.config.yearS,
+        years = seconds / self.config.yearS, who = playerName(), lossAt = self.lossAt,
     }
-    self.lastHit = {}
+    self.lastHit, self.lossAt = {}, {}
     self.lastTickYears = snapshot.years
     local run = function(pause)
         local clock = os.clock()

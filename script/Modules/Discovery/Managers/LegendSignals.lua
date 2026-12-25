@@ -81,35 +81,46 @@ end
 ---@return RNG
 function LegendSignals.rngOf(model, legend) return Legends.rngOf(model, legend.id, 21) end
 
----The ends of trails that lie in system `here`, in id order.
+---The legends in system `here` that no other signal stands for, in id order: the ends of trails, then the
+---battles of the running game (`LiveLegends`).
 ---@param model CivModel
 ---@param here integer
 ---@return CivLegend[]
 function LegendSignals.endsAt(model, here)
     local out = {}
     for _, legend in ipairs(Legends.at(model, here)) do
-        if Legends.isTrailEnd(legend) and legend.notable then out[#out + 1] = legend end
+        local fought = legend.live and legend.kind == Legends.Kind.Battle
+        if legend.notable and (fought or Legends.isTrailEnd(legend)) then out[#out + 1] = legend end
     end
     return out
 end
 
----The signal of a trail's end: an old capital, a lost fleet or a war's cache.
+---The signal of a trail's end (an old capital, a lost fleet or a war's cache) or of a live battle's field.
 ---@param model CivModel
 ---@param legend CivLegend
 ---@param rng RNG
----@return string title, table spec Without its place
+---@return string title, table spec Without its place, but for a battle that knows where it was fought
 function LegendSignals.endOf(model, legend, rng)
     local age = math.max(0, model.year - legend.year)
     local rules = Legends.rules().ends[legend.kind]
-    local side = LegendSignals.sideOf(model, legend.sides[1], legend.lost[1])
+    local battle = legend.kind == Legends.Kind.Battle
+    local sides = { LegendSignals.sideOf(model, legend.sides[1], legend.lost[1]) }
+    if legend.who then
+        sides[2] = { name = legend.who, style = require("Shared.Definitions.HullStyleDefs").forFactionType(nil).name,
+            amount = 0 }
+    elseif battle then
+        sides[2] = LegendSignals.sideOf(model, legend.sides[2], legend.lost[2])
+    end
+    local side, at = sides[1], legend.at or {}
     return Legends.title(legend), {
-        kind = legend.kind, legend = legend.id, year = legend.year, faction = side and side.name,
+        kind = battle and "battlefield" or legend.kind, x = at[1], y = at[2], z = at[3],
+        legend = legend.id, year = legend.year, faction = side and side.name,
         strength = LegendSignals.faded(RuleEvaluator.evaluate(rng, rules.strength, nil, "strength"), age),
         holds = {
             credits = math.floor(RuleEvaluator.evaluate(rng, rules.credits, nil, "credits")),
             log = table.concat(LegendTeller.site(model, legend), "\n"),
         },
-        site = { age = age, sides = { side } },
+        site = { age = age, sides = sides, amount = battle and legend.lost[1] + (legend.lost[2] or 0) or nil },
     }
 end
 

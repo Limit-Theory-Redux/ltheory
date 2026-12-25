@@ -378,6 +378,21 @@ lost the next warship takes another numeral. Its legends are saved with the hist
 `History/ShipLegendsTest` checks the numerals and deeds, and a live lead warship through a loss, a save and a
 visit elsewhere.
 
+#### The player's deeds
+
+The running game adds to the legends (`Shared/History/LiveLegends`, from `Mind`: [strategy.md](strategy.md)). A
+fight in the live system that costs `minLiveShips` live ships within a tick of the live history is remembered as
+a battle: one between two factions by the names of the past's battles, the player's own after the player
+("Free Company's Victory", or "The Lone Captain's Victory" while they have no faction). It counts live ships,
+of which a system has fewer than the history counts there, so its threshold is its own. More fighting between the
+same sides that year adds to its losses.
+
+It is a legend like the others: when the system is entered again its battlefield is a signal where the fight was,
+with the losers' telling and their captains' logs, the nearest ore field takes its name, and stations tell of it.
+Its signals are placed after all others, so those keep their placement indices.
+
+`Strategy/PlayerLegendTest` plays a win past the threshold through a visit elsewhere and a save.
+
 `History/LegendsTest` checks the rules on hand-made wars and over a whole history, and the telling; `Testbeds/Chronicle`
 times the pass.
 

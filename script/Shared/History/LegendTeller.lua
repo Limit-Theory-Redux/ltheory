@@ -75,7 +75,7 @@ function LegendTeller.site(model, legend)
     local teller = legend.sides[1]
     local rng = Legends.rngOf(model, legend.id, SITE)
     local voice = Legends.voiceOfFaction(model, teller)
-    local words = { lost = whole(legend.lost[1]), theirs = whole(legend.lost[2]),
+    local words = { lost = whole(legend.lost[1]), theirs = legend.sides[2] and whole(legend.lost[2]),
         defender = figure(model, legend.defender), victor = figure(model, legend.victor) }
     local lines = {}
     local war = legend.war and model.events[legend.war]
@@ -90,8 +90,9 @@ function LegendTeller.site(model, legend)
         return lines
     end
     lines[#lines + 1] = Narrator.line(model, eventOf(model, legend), teller)
-    if legend.lost[1] + legend.lost[2] > 0 then
-        lines[#lines + 1] = Legends.draw(rng, ruleset().losses, voice, words)
+    if legend.lost[1] + (legend.lost[2] or 0) > 0 then
+        local losses = legend.sides[2] and ruleset().losses or ruleset().deedLosses
+        lines[#lines + 1] = Legends.draw(rng, losses, voice, words)
     end
     for _, rule in ipairs(ruleset().command) do
         local line = Legends.draw(rng, rule, voice, words)
@@ -114,9 +115,10 @@ end
 function LegendTeller.captain(model, legend, side, nth)
     local own, other = legend.sides[side], legend.sides[3 - side]
     local admirals = { figure(model, legend.defender), figure(model, legend.victor) }
-    local values = Legends.filled(ruleset().captain[side == 1 and "loser" or "winner"],
+    local told = legend.who and "deed" or side == 1 and "loser" or "winner"
+    local values = Legends.filled(ruleset().captain[told],
         Legends.voiceOfFaction(model, own), {
-            us = Narrator.factionName(model, own), them = Narrator.factionName(model, other),
+            us = Narrator.factionName(model, own), them = Narrator.factionName(model, other), who = legend.who,
             admiral = admirals[side], enemy = admirals[3 - side],
         })
     if #values == 0 then return nil end

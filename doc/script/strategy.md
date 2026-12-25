@@ -51,7 +51,9 @@ faction's stations and ships in the system, the folded signals, and the model ye
    units (a live station stands for what the faction held there when the system was seeded, over
    the stations it was seeded with). Ships lost raise their factions' tension and weariness; a
    battle (`battleLosses` or more in a tick) and every lost station go into the chronicle, and so
-   do the player's kills, which cost their standing with the victim (`model.player`). Trade pays its
+   do the player's kills, which cost their standing with the victim (`model.player`). A fight that cost
+   ships enough becomes a legend, the player's after them ([history.md](history.md), "The player's
+   deeds"). Trade pays its
    tax into the treasuries.
 2. **Steps** every process by the tick's years: the history comes out alike at any step
    ([history.md](history.md), "At any step"), so a war breaks out and a battle moves in the tick it
@@ -84,6 +86,7 @@ it grows. The live history logs each one (`directives`), applied or not, and why
 
 ## Tests
 
+- `Strategy/PlayerLegendTest`: a win of the player's in a Galaxy game becomes a named site there.
 - `Strategy/StrategyModelTest` (no game): signals, a tick's rules, a year's decisions, the market's
   prices and trade, determinism, and the cost of a tick and a year at 500, 2,000 and 5,000 systems.
 - `Strategy/LiveHistoryTest`: in a Galaxy game, with the clock fast (`LTHEORY_STRATEGY_TICK_S`,

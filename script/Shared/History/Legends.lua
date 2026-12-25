@@ -29,8 +29,9 @@ local TRAIL_ENDS = { capital = true, fleet = true, cache = true }
 ---@return boolean
 function Legends.isTrailEnd(legend) return TRAIL_ENDS[legend.kind] == true end
 
----What came of a battle for the system it was fought in.
-Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizure", Raid = "raid", Battle = "battle" }
+---What came of a battle for the system it was fought in; a deed is the player's.
+Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizure", Raid = "raid", Battle = "battle",
+    Deed = "deed" }
 
 ---@class CivLegend
 ---@field id integer Its index in `legends`
@@ -51,7 +52,9 @@ Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizu
 ---@field next integer|nil The legend its trail goes on to
 ---@field ship string|nil A flagship's name without its numeral
 ---@field numeral integer|nil Which flagship of that name of its faction it is
----@field live boolean|nil A flagship of the running game's, not of the past
+---@field live boolean|nil The running game's (`ShipLegends.lead`, `LiveLegends`), not of the past
+---@field who string|nil The player, as a battle of theirs calls them
+---@field at number[]|nil Where in its system a live battle was fought: { x, y, z }
 ---@field gone boolean|nil It was lost
 
 ---The legends' ruleset.
@@ -85,6 +88,7 @@ local function wordsOf(model, legend)
         system = system and (system.name or "system " .. system.id),
         victor = victor and victor.family, defender = defender and defender.family,
         loser = loser and loser.name, winner = winner and winner.name, founder = founder and founder.family,
+        who = legend.who,
     }
 end
 
@@ -162,18 +166,21 @@ end
 local function nameIt(model, legend)
     local names = ruleset().names[legend.kind]
     if legend.kind == Legends.Kind.Battle then names = names[legend.outcome] end
-    legend.name = Legends.draw(Legends.rngOf(model, legend.id), names, Legends.voiceOf(model, legend), wordsOf(model,
-        legend))
+    local name = Legends.draw(Legends.rngOf(model, legend.id), names, Legends.voiceOf(model, legend),
+        wordsOf(model, legend))
+    legend.name = name and name:gsub("^%l", string.upper)
 end
 
----The name a battle gives an ore field near it, for the admiral who lost or won it; nil when the history
----knows neither.
+---The name a battle gives an ore field near it, for the admiral who lost or won it, or for the player who
+---did; nil when the history knows none of them.
 ---@param model CivModel
 ---@param legend CivLegend
 ---@return string|nil
 function Legends.fieldName(model, legend)
-    return Legends.draw(Legends.rngOf(model, legend.id, FIELD), ruleset().fields, Legends.voiceOf(model, legend),
+    local rules = legend.who and ruleset().deedFields or ruleset().fields
+    local name = Legends.draw(Legends.rngOf(model, legend.id, FIELD), rules, Legends.voiceOf(model, legend),
         wordsOf(model, legend))
+    return name and (name:gsub("^%l", string.upper))
 end
 
 ---A named legend with its year: "The Fall of Vuweis Prime, 2311".
@@ -239,6 +246,13 @@ local function admiralIn(admirals, faction, year)
     end
     return nil
 end
+
+---The admiral a faction has in a year, as far as the history knows one.
+---@param model CivModel
+---@param faction integer
+---@param year number
+---@return integer|nil
+function Legends.admiralAt(model, faction, year) return admiralIn(admiralsOf(model), faction, year) end
 
 ---The ships each side of a battlefield lost: its `faction`'s and its `other`'s. One without each side's
 ---losses is split evenly.

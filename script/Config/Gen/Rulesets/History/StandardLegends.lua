@@ -2,8 +2,8 @@
 -- drawn by `RuleEvaluator`, with an RNG of the legend's own; the context is the legend: `voice`, how the
 -- losing side's culture tells its history (`NameCulture.Voices`).
 -- A name's words: {system} the place, {victor} and {defender} the winning and the losing admiral's family,
--- {winner} and {loser} the factions, {founder} a faction's founder's family. A name with a word its
--- legend lacks is not drawn.
+-- {winner} and {loser} the factions, {founder} a faction's founder's family, {who} the player for a deed of
+-- theirs. A name with a word its legend lacks is not drawn.
 -- Design: doc/script/history.md
 
 local Rule = Enums.Gen.Rule
@@ -25,6 +25,11 @@ end
 return {
     -- The ships a battle must have cost, both sides together, to be told of at all.
     minShips = fixed(80),
+    -- The live ships a fight of the running game must cost within a tick of the live history (`StrategyConfig`)
+    -- to be told of: a live system has fewer ships than the history counts there.
+    minLiveShips = fixed(12),
+    -- What the player is called while they have no faction of their own.
+    nameless = fixed("the Lone Captain"),
     -- A battle is named when the annals tell of its outcome, or when it cost at least this share of its
     -- war's costliest: at 1 the costliest alone; less makes longer trails.
     trailShare = fixed(1),
@@ -69,6 +74,12 @@ return {
                     { "The Thousand Fires of {system}", 1 } },
                 terse = { { "Battle of {system}", 3 }, { "{system} Field", 2 } },
             },
+            -- The player's own, told by those they fought.
+            deed = byVoice {
+                annals = { { "{who}'s Victory", 3 }, { "{who}'s Victory at {system}", 2 } },
+                grand = { { "The Wrath of {who}", 2 }, { "{who}'s Triumph", 2 }, { "{who}'s Night of Fire", 1 } },
+                terse = { { "{who}'s Victory", 3 }, { "{who}'s Field", 1 } },
+            },
         },
         capital = byVoice {
             annals = { { "The Old Capital of {loser}", 3 }, { "The Empty Seat of {loser}", 1 } },
@@ -97,6 +108,13 @@ return {
         annals = { { "{defender}'s Field", 4 }, { "{victor}'s Field", 1 } },
         grand = { { "{defender}'s Rest", 2 }, { "{defender}'s Field", 2 }, { "{victor}'s Curse", 1 } },
         terse = { { "{defender}'s Field", 3 }, { "{victor}'s Field", 1 } },
+    },
+
+    -- Near a battle of the player's.
+    deedFields = byVoice {
+        annals = { { "{who}'s Field", 1 } },
+        grand = { { "{who}'s Field", 2 }, { "{who}'s Harvest", 1 } },
+        terse = { { "{who}'s Field", 1 } },
     },
 
     -- An admiral's flagship: {family} the admiral's, {word} one of their culture's.
@@ -128,6 +146,12 @@ return {
         grand = { { "{lost} of our ships burned here, and {theirs} of theirs burned with them.", 2 },
             { "Here {lost} of our ships went into the dark, and they paid for them with {theirs}.", 1 } },
         terse = { { "Lost: {lost} ships. Theirs: {theirs}.", 2 }, { "{lost} ships down, {theirs} of theirs.", 1 } },
+    },
+    -- The same where one side alone had ships to lose.
+    deedLosses = byVoice {
+        annals = { { "Of our ships {lost} were lost here.", 1 } },
+        grand = { { "{lost} of our ships burned here, and hardly a mark on the one who burned them.", 1 } },
+        terse = { { "Lost: {lost} ships.", 1 } },
     },
     -- Who led: the first of these with its words all there.
     command = {
@@ -196,8 +220,9 @@ return {
             terse = { { "Stores of {loser}. Not for {winner}.", 1 } },
         },
     },
-    -- A trail's end as a signal: how far it is heard, and the credits it holds.
+    -- A trail's end as a signal, or a battle of the running game: how far it is heard, and the credits it holds.
     ends = {
+        battle = { strength = fixed(0.8), credits = { type = Rule.Range, min = 2000, max = 6000 } },
         capital = { strength = fixed(0.6), credits = { type = Rule.Range, min = 8000, max = 14000 } },
         fleet = { strength = fixed(0.5), credits = { type = Rule.Range, min = 12000, max = 20000 } },
         cache = { strength = fixed(0.25), credits = { type = Rule.Range, min = 18000, max = 30000 } },
@@ -206,6 +231,24 @@ return {
     -- A captain's last entry, by their side and its voice: {us} and {them} the factions, {admiral} their own
     -- side's and {enemy} the other's.
     captain = {
+        -- Lost to the player, {who}.
+        deed = byVoice {
+            annals = {
+                { "One ship did this. Let it be written that it was {who}.", 1 },
+                { "We counted a single contact. We are out of ships to send at it.", 1 },
+                { "Our wing is gone and {who} is turning back for us.", 1 },
+            },
+            grand = {
+                { "One against all of us, and it was enough. Remember the name: {who}.", 1 },
+                { "If you find this, remember {us}. Remember that we were many.", 1 },
+                { "It comes out of the sun, and one of us goes dark. It comes again.", 1 },
+            },
+            terse = {
+                { "Single hostile. {who}. Wing lost.", 1 },
+                { "Can't shake it. Drive hit. Log ends.", 1 },
+                { "Last ship of {us} on this side. Turning in.", 1 },
+            },
+        },
         loser = byVoice {
             annals = {
                 { "Our line is open and {them} are through it. We hold what we can.", 1 },
