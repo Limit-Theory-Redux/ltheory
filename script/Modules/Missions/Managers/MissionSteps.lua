@@ -199,13 +199,15 @@ MissionSteps.register("Deliver", {
     text = "Deliver {units} {item} to {role}",
 })
 
--- A role lost: done when the player's ship hit it last (a station: when it is lost), cold when someone
--- else got it.
+-- A role lost or taken over: done when the player's ship hit it last or took it over (a station:
+-- when it is lost), cold when someone else got it.
 MissionSteps.register("Destroy", {
-    events = { "ShipLost", "StationLost" },
+    events = { "ShipLost", "StationLost", "Captured" },
     heard = function(step, view, kind, e)
         if kind == "ShipLost" and isRole(view, step.role, e.ship) then
             return e.record and isPlayer(view, e.record.killer) and "done" or "cold"
+        elseif kind == "Captured" and isRole(view, step.role, e.ship) then
+            return isPlayer(view, e.by) and "done" or "cold"
         elseif kind == "StationLost" and isRole(view, step.role, e.station) then
             return "done"
         end
