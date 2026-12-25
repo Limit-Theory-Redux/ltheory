@@ -40,8 +40,9 @@ local function describe(game)
     game.scenarioData.lines = {
         string.format("Ship Sizes: %s (%d of %d), hull radius %.0f m", KINDS[index], index, #KINDS,
             ScaleConfig:toRealMeters(Helpers.radius(ship), "starSystem")),
-        string.format("Top speed %.0f m/s    response time %.0f s    full steering %g degrees a second",
-            ScaleConfig:toRealMeters(profile.maxSpeed, "starSystem"), 1 / profile.linearDrag, profile.pilotTurnRate),
+        string.format("Top speed %.0f m/s    response time %.0f s    full steering %g, roll %g degrees a second",
+            ScaleConfig:toRealMeters(profile.maxSpeed, "starSystem"), 1 / profile.linearDrag, profile.pilotTurnRate,
+            profile.pilotRollRate),
         "B: next ship    T: travel drive    C: camera",
     }
 end

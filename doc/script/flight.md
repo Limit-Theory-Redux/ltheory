@@ -49,19 +49,20 @@ A ship's flight limits are data, not configuration: a `FlightProfile` (`Shared/T
 | `torquePitch`, `torqueYaw`, `torqueRoll` | torque, game units | Largest torque about each ship axis |
 | `maxSpeed` | game units/s | Speed that full forward thrust settles at |
 | `pilotTurnRate` | deg/s | Pitch and yaw rate of full steering: a player's (see [player](player.md#flying)) and an order's ([actuation](#actuation)) |
+| `pilotRollRate` | deg/s | Roll rate of a player's full roll input (see [player](player.md#flying)) |
 | `approachGapRadii` | ship radii, above zero | The [least gap](nav/navigation.md#stop-distance) between the hulls at a stop given in target radii |
 | `approachRadii` | target radii, each above 1; optional | The ship's own radii for any of `planet`, `moon`, `asteroid` and `station`, in place of `NavConfig.approachRadii` |
 
 Definitions are authored in real metres and compressed to game units once. The forward thrust is derived as `maxSpeed · mass · linearDrag`, so full thrust against the drag settles at `maxSpeed`. The response time, `1 / linearDrag`, is how long the ship takes to cover most (63%) of a change of speed: a ship cut loose from full speed coasts `maxSpeed / linearDrag`, and one that changes course drifts on for about as long. A heavier ship has a longer one at the same top speed, so its acceleration is lower. Under the travel drive every ship has the drive's response time instead ([below](#actuation)), so a ponderous ship makes a trip in about the time a light one does, plus the turn onto its course. Boost and the steering torque during a travel drive are flight-model gains in `ShipFlightSystem`, not profile data.
 
-| Profile | Ships | Top speed | Response time | Full steering |
-|---|---|---|---|---|
-| `Solo` | the player's fighter, fighters, bombers | 300 m/s | 1 s | 90°/s |
-| `Drone` | drones | 360 m/s | 1 s | 140°/s |
-| `Freighter` | haulers, miners | 220 m/s | 2 s | 40°/s |
-| `Warship` | frigates | 205 m/s | 4 s | 25°/s |
-| `Capital` | battleships | 205 m/s | 10 s | 3.5°/s |
-| `Bulk` | big working ships | 120 m/s | 8 s | 8°/s |
+| Profile | Ships | Top speed | Response time | Full steering | Full roll |
+|---|---|---|---|---|---|
+| `Solo` | the player's fighter, fighters, bombers | 300 m/s | 1 s | 90°/s | 150°/s |
+| `Drone` | drones | 360 m/s | 1 s | 140°/s | 72°/s |
+| `Freighter` | haulers, miners | 220 m/s | 2 s | 40°/s | 65°/s |
+| `Warship` | frigates | 205 m/s | 4 s | 25°/s | 40°/s |
+| `Capital` | battleships | 205 m/s | 10 s | 3.5°/s | 6°/s |
+| `Bulk` | big working ships | 120 m/s | 8 s | 8°/s | 13°/s |
 
 The Ship Sizes scenario (`script/Config/Scenarios/ShipSizes.lua`) flies them by hand: the player starts in front of a station in a fighter, and B swaps the ship for the next, a hauler, a frigate, a freighter, a battleship and the fighter again, each with its kind's hull, profile and weapons (`LimitTheoryRedux:replacePlayerShipByKind`). The new ship lies still where the last one was, or at the nearest spot with room for its hull. `Constructs/ShipSizesTest` presses through them.
 

@@ -456,8 +456,8 @@ end
 
 --- The yaw, pitch and roll axes that turn the ship at shares of the rates full steering asks for:
 --- the ship's flight profile's pilot turn rate (at most `driveTurnRate` under the travel drive) for yaw
---- and pitch, and `rollRate` for roll. The torque could turn the ship far faster; the axes ask for only
---- the share of it that gives those rates.
+--- and pitch, and its pilot roll rate for roll. The torque could turn the ship far faster; the axes ask
+--- for only the share of it that gives those rates.
 ---@param yawShare number
 ---@param pitchShare number
 ---@param rollShare number
@@ -465,7 +465,8 @@ end
 function PlayerController:turnAxes(yawShare, pitchShare, rollShare)
     local cfg = Config.game.playerFlight
     local drive = self.ship:get(ConstructComponents.TravelDrive)
-    local turnRate = ConstructComponents.FlightProfile.ProfileOf(self.ship).pilotTurnRate
+    local profile = ConstructComponents.FlightProfile.ProfileOf(self.ship)
+    local turnRate = profile.pilotTurnRate
     if drive and drive:isActive() then turnRate = math.min(turnRate, cfg.driveTurnRate) end
     local maxPitchRate, maxYawRate, maxRollRate = ShipFlightSystem:maxTurnRates(self.ship)
     local function axis(share, rate, maxRate)
@@ -473,7 +474,7 @@ function PlayerController:turnAxes(yawShare, pitchShare, rollShare)
         return Math.Clamp(share * rate / maxRate, -1, 1)
     end
     return axis(yawShare, turnRate, maxYawRate), axis(pitchShare, turnRate, maxPitchRate),
-        axis(rollShare, cfg.rollRate, maxRollRate)
+        axis(rollShare, profile.pilotRollRate, maxRollRate)
 end
 
 --- Centre the player's steering state on the ship, so steering by hand starts from rest.

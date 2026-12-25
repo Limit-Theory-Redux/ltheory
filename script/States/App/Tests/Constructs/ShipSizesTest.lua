@@ -1,5 +1,6 @@
 -- The Ship Sizes scenario, pressed through (`regenerate`, the B key) from ship to ship:
 -- - Each ship is its kind's: its flight profile, its mass, its hull at its size, its weapons if it has any.
+-- - Its hull can turn and roll at its profile's rates.
 -- - It takes the last one's place, faces the same way, and lies still there: nothing pushes it off.
 -- - The player flies it, and in first person its hull isn't drawn.
 -- - After the last ship the first comes again.
@@ -15,6 +16,7 @@ local Scenarios = require('Config.Scenarios')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local ConstructComponents = require('Modules.Constructs.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
+local ShipFlightSystem = require('Modules.Constructs.Systems.ShipFlightSystem')
 local RenderComp = require('Modules.Rendering.Components').Render
 local HullClasses = require('Shared.Economy.HullClasses')
 local ShipKinds = require('Shared.Definitions.ShipKindDefs')
@@ -99,6 +101,10 @@ function ShipSizesTest:nextShip(kindName)
         "%s flies by its kind's profile (%s)", kindName, profile.name)
     self:check(math.abs(body:getMass() / profile.mass - 1) < 1e-3, "%s has its profile's mass (%.0f of %.0f kg)",
         kindName, body:getMass(), profile.mass)
+    local pitchRate, yawRate, rollRate = ShipFlightSystem:maxTurnRates(ship)
+    self:check(math.min(pitchRate, yawRate) >= profile.pilotTurnRate and rollRate >= profile.pilotRollRate,
+        "%s can turn at %g and roll at %g deg/s (its torque holds %.0f and %.0f)", kindName, profile.pilotTurnRate,
+        profile.pilotRollRate, math.min(pitchRate, yawRate), rollRate)
     local radius, size = body:getBoundingRadius(), Config.game.shipHulls.scale[HullClasses:sizeOf(kindName)]
     self:check(kind.big or (radius > size * MIN_RADIUS and radius < size * MAX_RADIUS),
         "%s has its size's hull (%.0f m, its size %.0f m)", kindName, metres(radius), metres(size))
