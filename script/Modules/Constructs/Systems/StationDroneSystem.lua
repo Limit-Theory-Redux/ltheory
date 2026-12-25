@@ -4,6 +4,7 @@ local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local Constructs = require("Modules.Constructs.Components")
 local Docking = require("Modules.Docking.Components")
+local Construction = require("Modules.Construction.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SimClock = require("Shared.Helpers.SimClock")
@@ -19,6 +20,8 @@ local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 --- at most `MAX_DRONES` bodies; none is placed when no station is near. While the station moves cargo to
 --- or from a ship at a large berth (`DockingSystem:startTransfer`), `BERTH_DRONES` of its drones fly
 --- between its nearest bay and the ship's side instead, carrying a crate each way the cargo goes.
+--- At a station being built (`ConstructionSite`) its builders carry crates from the bays to points on its
+--- hull and come back empty; none fly while no drone builds there.
 ---@class StationDroneSystem
 ---@overload fun(): StationDroneSystem
 local StationDroneSystem = Class("StationDroneSystem", function(self)
@@ -34,6 +37,8 @@ end)
 local NEAR_M, MAX_DRONES, PER_STATION = 6000, 32, 16
 -- A drone's half-length (metres), speed (m/s), and its wait in a bay (seconds).
 local HALF_M, SPEED_M, WAIT_S = 3, 45, 6
+-- The builders' routes at a site, and how much larger than a bay drone a builder is.
+local BUILD_ROUTES, BUILDER_SCALE = 8, 3
 -- Seconds between choices of the stations served.
 local PICK_S = 0.5
 -- Drones a ship at a berth gets while cargo moves, how far off its axis they meet its side (a share of
@@ -153,6 +158,20 @@ local function cargoRoutesOf(station, ports, radius, now)
     return list
 end
 
+---The builders' routes at a site: from each bay to a point on the hull's bulk, a different one each.
+---@param ports DockingPort[]
+---@return table[]
+local function buildRoutesOf(ports)
+    local bays, reach = baysOf(ports)
+    local routes = {}
+    for i = 1, #bays > 0 and BUILD_ROUTES or 0 do
+        local u = (i * 0.618034) % 1
+        local point = { theta = i * 2.39996, rho = 0.25 + 0.25 * u, h = 1.2 * ((i * 0.754878) % 1) - 0.6 }
+        routes[i] = routeOf(bays[(i - 1) % #bays + 1], point, reach * 1.05)
+    end
+    return routes
+end
+
 ---A point on a route at `s` (0 its first bay, 1 its second), in the station's radii (right, up, forward).
 ---@return number, number, number
 function StationDroneSystem.along(route, s)
@@ -213,15 +232,21 @@ function StationDroneSystem:pick(eye)
     table.sort(found, function(a, b) return a.d < b.d end)
     local kept, used = {}, 0
     for _, f in ipairs(found) do
-        local count = math.min(PER_STATION, MAX_DRONES - used)
-        if count <= 0 then break end
-        local old
-        for _, s in ipairs(self.stations) do if s.entity == f.entity then old = s end end
-        local body = bodyOf(f.entity)
-        kept[#kept + 1] = { entity = f.entity, first = used + 1, count = count,
-            routes = old and old.routes or routesOf(f.ports:getPorts()),
-            cargo = cargoRoutesOf(f.entity, f.ports, body:getBoundingRadius(), SimClock:now()) }
-        used = used + count
+        local site = f.entity:get(Construction.ConstructionSite)
+        local count = math.min(PER_STATION, MAX_DRONES - used, site and site.drones * 2 or PER_STATION)
+        if used >= MAX_DRONES then break end
+        if count > 0 then
+            local old
+            for _, s in ipairs(self.stations) do
+                if s.entity == f.entity and s.building == (site ~= nil) then old = s end
+            end
+            local body = bodyOf(f.entity)
+            kept[#kept + 1] = { entity = f.entity, first = used + 1, count = count,
+                routes = old and old.routes or (site and buildRoutesOf or routesOf)(f.ports:getPorts()),
+                building = site ~= nil,
+                cargo = cargoRoutesOf(f.entity, f.ports, body:getBoundingRadius(), SimClock:now()) }
+            used = used + count
+        end
     end
     self.stations = kept
     return used
@@ -283,7 +308,8 @@ function StationDroneSystem:onPreRender(e)
                     -- A crate out to the ship while it loads, back from it while it unloads.
                     crate = c.loading ~= (back == true)
                 elseif #s.routes > 0 then
-                    x, y, z, ax, ay, az = placeOn(s.routes[(k - 1) % #s.routes + 1], k, t, radius)
+                    x, y, z, ax, ay, az, back = placeOn(s.routes[(k - 1) % #s.routes + 1], k, t, radius)
+                    if s.building then size, crate = scale * BUILDER_SCALE, not back end
                 end
                 local drone = self:drone(s.first + k - 1, meshes[1].material, crate == true)
                 local render = drone:get(Rendering.Render)

@@ -1,14 +1,12 @@
 local Registry = require("Core.ECS.Registry")
-local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local StrategyConfig = require("Config.Economy.StrategyConfig")
 local Economy = require("Modules.Economy.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
-local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
-local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
 local Seeder = require("Shared.History.Seeder")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
@@ -31,7 +29,7 @@ end
 ---   (`StrategyConfig.yearS`), spread over frames; every system the player is not in is the model's
 ---   alone, so thousands of them cost what its processes cost.
 --- - **Back into the live game.** What a year decided for the live system becomes directives, applied
----   here (`apply`): a station built, ships ordered, a war front's strike, a war or a peace between
+---   here (`apply`): a station founded, ships ordered, a war front's strike, a war or a peace between
 ---   the factions present.
 --- - **Leaving and coming back.** Leaving writes the system's last facts in; coming back seeds it from
 ---   the history as it is now (`Genesis:seedSystem`).
@@ -302,30 +300,35 @@ function LiveHistorySystem:apply(decisions)
     end
 end
 
----A station of a kind its faction already runs, beside one of its stations, paid from its account.
+---A station of a kind its faction already runs founded beside one of its stations, or, for a faction that can't pay
+---for a whole one, one of its stations' modules a size larger: built out of goods it buys
+---(doc/script/construction.md).
 ---@param d StrategyDecision
 function LiveHistorySystem:effect_expand(d)
     local entry = self.liveOf[d.faction]
     if not entry then return "skipped", "not here" end
-    local home, kinds = nil, {}
+    local own = {}
     for _, s in ipairs(SpawnerSystem:getStations()) do
-        local own = Registry:hasEntity(s.entity) and s.entity:get(Economy.Ownership)
-        if own and own:getOwner() == entry.leader.id then
-            home = home or s.entity
-            kinds[#kinds + 1] = s.kind
+        local ownership = Registry:hasEntity(s.entity) and s.entity:get(Economy.Ownership)
+        if ownership and ownership:getOwner() == entry.leader.id then own[#own + 1] = s end
+    end
+    if #own == 0 then return "skipped", "no station to build beside" end
+    local model = own[(math.floor(d.year) % #own) + 1]
+    local position = ConstructionSites.placeBeside(own[1].entity, model.kind)
+    local why = "no room"
+    if position then
+        local site
+        site, why = ConstructionSites.found({ kind = model.kind, position = position, owner = entry.leader })
+        if site then return "applied", model.kind .. " founded" end
+    end
+    if why == "building already" then return "skipped", why end
+    for _, s in ipairs(own) do
+        for _, line in ipairs(s.entity:get(Economy.Production):getLines()) do
+            local site = ConstructionSites.expand({ station = s.entity, recipe = line.recipe, owner = entry.leader })
+            if site then return "applied", s.name .. " grows" end
         end
     end
-    if not home then return "skipped", "no station to build beside" end
-    local kind = kinds[(math.floor(d.year) % #kinds) + 1]
-    local account = AccountManager:accountOf(entry.leader)
-    if not AccountManager:withdraw(account, self.config.stationCost, "projects") then return "failed", "funds" end
-    local at = EntityPosition.Get(home)
-    local count = #entry.stations
-    local angle = count * 2.39996
-    local radius = ScaleConfig:toGameUnits(30e3, "starSystem")
-    local position = Position(at.x + math.cos(angle) * radius, at.y, at.z + math.sin(angle) * radius)
-    SpawnerSystem:spawnStation({ kind = kind, position = position, owner = entry.leader })
-    return "applied", kind
+    return "failed", why
 end
 
 ---Ships ordered at a shipyard for the faction (`BuildShip` projects): fighters at war, else haulers.

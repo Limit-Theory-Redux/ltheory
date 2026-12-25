@@ -41,6 +41,7 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 |---|---|---|
 | `ShipLost` | `ship`, `record` (its loss record, below) | `SpawnerSystem:removeShip` |
 | `StationLost` | `station`, `faction` | `SpawnerSystem:loseStation` |
+| `StationBuilt` | `station`, `extension` | `ConstructionSites.finish` |
 | `WreckMade` | `wreck`, `record` | `WreckSystem:wreck` |
 | `WreckGone` | `wreck`, `why` ("emptied", "broken", "aged") | `WreckSystem:update` |
 | `Examined` | `by`, `entity` (a wreck reached and looked at) | `PlayerSalvageSystem` |

@@ -60,6 +60,8 @@ reach it, each with what it needs and what it costs. The first set:
 | **Escort** | a ship and its route | the ship arrives (a ship with no captain's job, the player's: a set time) | own fighter, hire (escort contract) |
 | **Destroy** | a ship or a station | it is gone | own fighters, hire (a destroy contract with an escrowed bounty) |
 | **Explore** | a region | it has been seen | own scout, hire |
+| **Build station** | the station's site | it is a working station | build with drones: Supply its goods, the owner's drones build ([construction](construction.md)) |
+| **Expand station** | a station and a recipe | the module is a size larger, or added | as Build station, the goods gathered beside the station |
 
 Steal (raid for cargo) is a method of Acquire open only to owners whose character allows it (the
 marauders, and captains with low lawfulness, once traits have it).
@@ -206,6 +208,9 @@ and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
    [docked station screens](docked-screens.md#projects)), each step a project of the player's.
    Independent captains set their own Build ship projects (`CaptainProjectSystem`, see "Who makes
    projects").
+
+A module that brings project kinds of its own adds their methods from its own files
+(`ProjectMethods.register`), under the names the kinds list.
 
 ## Not now
 

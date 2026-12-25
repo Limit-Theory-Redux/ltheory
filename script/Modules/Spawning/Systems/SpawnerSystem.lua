@@ -26,6 +26,7 @@ local EconomySystems      = require("Modules.Economy.Systems")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
 local _                   = require("Modules.Factions.Systems")
 local _                   = require("Modules.Projects") -- projects run where the economy does
+local Construction        = require("Modules.Construction") -- and what is being built is built
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
@@ -143,6 +144,9 @@ function SpawnerSystem:reset()
     self.world, self.constructs, self.hooks = nil, nil, {}
     ---@type SpawnedStation[]
     self.stations = {}
+    -- The new stations being built (`spawnSite`): hulls that are no stations yet.
+    ---@type SpawnedStation[]
+    self.sites = {}
     ---@type SpawnedShip[]
     self.agents = {}
     ---@type Entity[]
@@ -436,6 +440,8 @@ function SpawnerSystem:clear()
         if station.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(station.battery) end
         self.constructs:destroy(station.handle)
     end
+    for _, site in ipairs(self.sites) do self.constructs:destroy(site.handle) end
+    Construction.Managers.ConstructionSites.clear()
     for _, rock in ipairs(self.rocks) do
         if Registry:hasEntity(rock) then
             local rbCmp = rock:get(PhysicsComponents.RigidBody)
@@ -510,62 +516,142 @@ function SpawnerSystem:spawnStation(spec)
     assert(self.world, "SpawnerSystem:spawnStation: no scene attached")
     local definition = assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
     local seed = spec.seed or self.rng:get31()
-    local radius = ScaleConfig:toGameUnits(spec.radiusM or self:stationRadiusM(spec.kind, seed), "starSystem")
-    -- Built in its owner's style, as its ships are (`HullStyleDefs`).
-    local faction = spec.owner and FactionManager:factionOf(spec.owner)
-    local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
+    local handle = self:buildStationHull(spec, seed)
+    local name = spec.name or self:nextName(definition.name)
+    EconomySetup.equipStation(handle.root, definition, name, spec.recipes, spec.size)
+    if spec.owner then handle.root:add(Economy.Ownership(spec.owner.id)) end
+    self:commissionStation({ entity = handle.root, handle = handle, name = name, kind = spec.kind }, spec)
+    self:announce(handle.root, name, "station")
+    return handle.root
+end
+
+---The style an owner's stations are built in, as its ships are (`HullStyleDefs`).
+---@param owner Entity|nil
+---@return HullStyle
+local function styleOf(owner)
+    local faction = owner and FactionManager:factionOf(owner)
+    return HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
+end
+
+---Builds a station's hull in its owner's style: no more than a body with ports.
+---@param spec table `spawnStation`'s
+---@param seed integer
+---@param style HullStyle|nil Its owner's without one
+---@return table handle The `ConstructManager` handle
+function SpawnerSystem:buildStationHull(spec, seed, style)
+    style = style or styleOf(spec.owner)
     -- `spec.base` ({ type, hostSeed, archetype, rotation }, all but its type optional) builds it into a
     -- carved rock (`buildBase`), as large as its rock.
-    local handle
-    if spec.base then
-        handle = self:buildBase(spec, seed, style)
-        radius = handle.rigidBody:getBoundingRadius()
-    else
-        handle = self.constructs:createStation({
-            seed = seed,
-            config = { position = spec.position, scale = radius, isKinematic = true,
-                generation = HullStyles.stationGenerationOf(style, spec.kind) },
-        })
-        -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
-        FrameScheduler:checkpoint()
-        local body = handle.rigidBody
-        body:setScale(body:getScale() * radius / body:getBoundingRadius())
-        FrameScheduler:checkpoint()
-    end
-    local health = handle.root:get(CoreComponents.Health)
+    if spec.base then return self:buildBase(spec, seed, style) end
+    local radius = ScaleConfig:toGameUnits(spec.radiusM or self:stationRadiusM(spec.kind, seed), "starSystem")
+    local handle = self.constructs:createStation({
+        seed = seed,
+        config = { position = spec.position, scale = radius, isKinematic = true,
+            generation = HullStyles.stationGenerationOf(style, spec.kind) },
+    })
+    -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
+    FrameScheduler:checkpoint()
+    local body = handle.rigidBody
+    body:setScale(body:getScale() * radius / body:getBoundingRadius())
+    FrameScheduler:checkpoint()
+    return handle
+end
+
+---Makes a hull whose economy is in place (`EconomySetup.equipStation`) and whose owner is known a working
+---station of the scene: its strength, its shield, its owner's drones and turrets, and its place in the books.
+---@param station SpawnedStation
+---@param spec table `spawnStation`'s (`owner`, `hullHealth`)
+function SpawnerSystem:commissionStation(station, spec)
+    local root, handle = station.entity, station.handle
+    local radius = handle.rigidBody:getBoundingRadius()
+    local health = root:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(spec.hullHealth or self.stationHullHealth)
         health:setCurrentHealth(spec.hullHealth or self.stationHullHealth)
     end
-    local name = spec.name or self:nextName(definition.name)
-    EconomySetup.equipStation(handle.root, definition, name, spec.recipes, spec.size)
-    self:shieldStation(handle.root, radius)
-    local battery
+    self:shieldStation(root, radius)
     if spec.owner then
-        handle.root:add(Economy.Ownership(spec.owner.id))
-        FactionManager:enlist(handle.root)
+        FactionManager:enlist(root)
         -- A faction's station defends itself with drones (`DroneSystem`; near the camera only) and
         -- the turrets on its hardpoints.
-        if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
+        if self.stationDrones then root:add(Drones.Components.DroneBay(self.stationDrones)) end
         -- A base's turrets are a station's of its kind, however large its rock. Their mounts are found
         -- in a frame of their own.
         FrameScheduler:checkpoint()
-        local turretRadius = handle.base and ScaleConfig:toGameUnits(self:stationRadiusM(spec.kind, seed), "starSystem")
-        local hull = { scale = radius, generation = HullStyles.stationGenerationOf(style, spec.kind),
-            turretRadius = turretRadius }
-        battery = self:armStation(handle, seed, hull, name, FactionManager:teamOf(spec.owner))
+        local turretRadius = handle.base
+            and ScaleConfig:toGameUnits(self:stationRadiusM(station.kind, handle.seed), "starSystem")
+        local hull = { scale = radius, turretRadius = turretRadius,
+            generation = HullStyles.stationGenerationOf(styleOf(spec.owner), station.kind) }
+        local battery = self:armStation(handle, handle.seed, hull, station.name, FactionManager:teamOf(spec.owner))
         FrameScheduler:checkpoint()
         -- A base's guns fire past its rock as well as its kit.
         if battery and handle.base then battery.hullMesh = handle.generatedMesh end
+        station.battery = battery
         local entry = self:factionEntryOf(spec.owner)
-        if entry then entry.stations[#entry.stations + 1] = handle.root end
+        if entry then entry.stations[#entry.stations + 1] = root end
     end
-    self.stations[#self.stations + 1] = { entity = handle.root, handle = handle, name = name, kind = spec.kind,
-        battery = battery }
+    self.stations[#self.stations + 1] = station
     -- A save rebuilds it from its seed, kind and owner's style (`Modules/Spawning/Save.lua`).
-    SaveArchetypes.mark(handle.root, "spawner.station")
-    self:announce(handle.root, name, "station")
-    return handle.root
+    SaveArchetypes.mark(root, "spawner.station")
+end
+
+---Puts the hull of a station to be built into the scene (doc/script/construction.md): it has the ports ships
+---dock at and an empty hold and account, but no production, guns or shield, and only `hullShare` of a station's
+---strength. `commissionSite` makes it a station, `removeSite` takes it away.
+---@param spec { kind: string, position: Position, owner: Entity, seed: integer|nil, hullShare: number }
+---@return Entity
+function SpawnerSystem:spawnSite(spec)
+    assert(self.world, "SpawnerSystem:spawnSite: no scene attached")
+    local definition = assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
+    local handle = self:buildStationHull(spec, spec.seed or self.rng:get31())
+    local root, name = handle.root, self:nextName(definition.name)
+    root:get(NameComponent):setName(name .. " (under construction)")
+    local health = root:get(CoreComponents.Health)
+    if health then
+        health:setMaxHealth(self.stationHullHealth * spec.hullShare)
+        health:setCurrentHealth(self.stationHullHealth * spec.hullShare)
+    end
+    root:add(Economy.PlayerBankAccount(0))
+    root:add(Economy.Production())
+    root:add(Economy.Ownership(spec.owner.id))
+    FactionManager:enlist(root)
+    self.sites[#self.sites + 1] = { entity = root, handle = handle, name = name, kind = spec.kind }
+    SaveArchetypes.mark(root, "spawner.site")
+    self:announce(root, name, "site")
+    return root
+end
+
+---Takes a site out of the list of sites and returns its entry, or nil for an entity that is none.
+---@param entity Entity
+---@return SpawnedStation|nil
+function SpawnerSystem:takeSite(entity)
+    for i, site in ipairs(self.sites) do
+        if site.entity.id == entity.id then return table.remove(self.sites, i) end
+    end
+    return nil
+end
+
+---A site is finished: it becomes a working station of its kind, running its template's modules. It keeps its
+---account and what its hold has; a template's credits and stock are for stations that were always there.
+---@param entity Entity
+---@param size integer|nil How many times its template's size
+---@param recipes table<string, string>|nil Its owner's alternate recipes
+---@return boolean
+function SpawnerSystem:commissionSite(entity, size, recipes)
+    local site = self:takeSite(entity)
+    if not site then return false end
+    EconomySetup.equipBuilt(entity, StationEconomies[site.kind], site.name, recipes, size)
+    self:commissionStation(site, { owner = Registry:alive(entity:get(Economy.Ownership):getOwner()) })
+    return true
+end
+
+---Takes an unfinished site out of the scene: ships in its ports are let go first.
+---@param entity Entity
+function SpawnerSystem:removeSite(entity)
+    local site = self:takeSite(entity)
+    if not site then return end
+    self:vacateStation(entity)
+    self.constructs:destroy(site.handle)
 end
 
 ---A station's construct built into a carved rock (`AsteroidBaseGenerator`, `ConstructManager:createAsteroidBase`):
@@ -948,8 +1034,16 @@ end
 ---Takes the stations whose hull was destroyed (its health at none, or burnt out) out of the economy
 ---(`loseStation`); their hulks stay in the scene.
 function SpawnerSystem:loseStations()
+    self.stations = self:loseDestroyed(self.stations)
+    self.sites = self:loseDestroyed(self.sites)
+end
+
+---Loses the destroyed stations (or sites) of a list; returns those that are left, the list itself when all are.
+---@param stations SpawnedStation[]
+---@return SpawnedStation[]
+function SpawnerSystem:loseDestroyed(stations)
     local kept, lost = {}, false
-    for _, station in ipairs(self.stations) do
+    for _, station in ipairs(stations) do
         local entity = station.entity
         local alive = Registry:hasEntity(entity)
         local health = alive and entity:get(CoreComponents.Health)
@@ -960,7 +1054,7 @@ function SpawnerSystem:loseStations()
             kept[#kept + 1] = station
         end
     end
-    if lost then self.stations = kept end
+    return lost and kept or stations
 end
 
 ---Takes a destroyed station out of the economy: the ships docked or docking there are let go and its
@@ -976,7 +1070,33 @@ function SpawnerSystem:loseStation(station)
     DestructionSystem:begin(entity)
     if station.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(station.battery) end
     station.battery = nil
-    WorldEvents:report("StationLost", { station = entity, faction = FactionManager:factionOf(entity) })
+    local DockingComponents = require("Modules.Docking.Components")
+    local Site = Construction.Components.ConstructionSite
+    if entity:get(Site) then
+        -- Its goods burn with it; the credits set aside for them go back to its owner. No station is lost yet.
+        Construction.Managers.ConstructionSites.refund(entity)
+        entity:remove(Site)
+    else
+        WorldEvents:report("StationLost", { station = entity, faction = FactionManager:factionOf(entity) })
+    end
+    self:vacateStation(entity)
+    for _, component in ipairs({ Economy.Marketplace, Economy.MarketMaker, Economy.Production, Economy.Fence,
+        DockingComponents.DockingPorts }) do
+        if entity:get(component) then entity:remove(component) end
+    end
+    for _, faction in ipairs(self.factions) do
+        local kept = {}
+        for _, own in ipairs(faction.stations) do
+            if own.id ~= entity.id then kept[#kept + 1] = own end
+        end
+        faction.stations = kept
+    end
+end
+
+---Ends everything that is under way at a station that goes: its dockings, the jobs that trade there, the orders
+---on its market and the projects it owns or is the target of.
+---@param entity Entity
+function SpawnerSystem:vacateStation(entity)
     local DockingComponents = require("Modules.Docking.Components")
     -- Collected first: releasing a docking removes the component the view walks.
     local docked = {}
@@ -1011,17 +1131,6 @@ function SpawnerSystem:loseStation(station)
         if data and data:isOpen() and (data.ownerId == entity.id or (target and target.station == entity.id)) then
             ProjectManager:finish(project, "failed")
         end
-    end
-    for _, component in ipairs({ Economy.Marketplace, Economy.MarketMaker, Economy.Production, Economy.Fence,
-        DockingComponents.DockingPorts }) do
-        if entity:get(component) then entity:remove(component) end
-    end
-    for _, faction in ipairs(self.factions) do
-        local kept = {}
-        for _, own in ipairs(faction.stations) do
-            if own.id ~= entity.id then kept[#kept + 1] = own end
-        end
-        faction.stations = kept
     end
 end
 

@@ -63,7 +63,7 @@ faction's stations and ships in the system, the folded signals, and the model ye
 
 | Decision | When | Applied as |
 |---|---|---|
-| `expand` | a faction's stations there grew | a station of a kind it runs, beside one of its own, paid from its account (`stationCost`) |
+| `expand` | a faction's stations there grew | a station of a kind it runs founded beside one of its own, or, for want of credits, a module of one a size larger: built out of goods ([construction](construction.md)); one building a faction at a time |
 | `fleet` | its fleet there grew | `BuildShip` projects at a shipyard (at most three a tick): fighters at war, haulers at peace |
 | `raid` | a raid, seizure or conquest there | a war front's strike through the gate (`WarFrontSystem:sendWave`) |
 | `war`, `peace` | a pair there went to war or made peace | their relations, as the history has them now (`Seeder.disposition`) |

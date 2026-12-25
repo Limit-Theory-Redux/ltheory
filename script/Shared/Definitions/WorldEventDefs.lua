@@ -6,6 +6,7 @@
 ---@alias WorldEventKind
 ---| "ShipLost"       a ship was destroyed; `record` is its loss record (`LossRecords`)
 ---| "StationLost"    a station was destroyed
+---| "StationBuilt"   a building was finished: a new station, or an `extension` of one
 ---| "WreckMade"      a lost ship left its wreck; `record` is the wreck's log
 ---| "WreckGone"      a wreck left the world: "emptied" (salvaged), "broken", "aged" (too many) or "cleared" (the scene ended)
 ---| "Examined"       a ship reached a wreck and looked at it
@@ -29,6 +30,7 @@
 return {
     ShipLost = { ship = "entity", record = "table" },
     StationLost = { station = "entity", faction = "entity?" },
+    StationBuilt = { station = "entity", extension = "boolean" },
     WreckMade = { wreck = "entity", record = "table" },
     WreckGone = { wreck = "entity", why = "string" },
     Examined = { by = "entity", entity = "entity" },

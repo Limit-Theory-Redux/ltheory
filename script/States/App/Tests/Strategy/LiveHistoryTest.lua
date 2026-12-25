@@ -29,6 +29,7 @@ local SaveContext = require('Core.Save.SaveContext')
 local DevTools = require('Shared.Tools.DevTools')
 local Chronicle = require('Shared.History.Chronicle')
 local Mind = require('Shared.Strategy.Mind')
+local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
 local Genesis = require('Modules.History.Managers.Genesis')
 local Game = require('States.App.LTheoryRedux')
@@ -223,8 +224,10 @@ function LiveHistoryTest:onInput(data)
         end
         self:check(status.fleet == "applied" and #ProjectManager:openOf(entry.leader.id, "BuildShip") > projectsBefore,
             "a fleet directive orders ships (%s)", tostring(status.fleet))
-        self:check(status.expand == "applied" and #entry.stations == stationsBefore + 1, "an expand directive builds a station (%s, %d -> %d)",
-            tostring(status.expand), stationsBefore, #entry.stations)
+        self:check(status.expand == "applied" and #ConstructionSites.openOf(entry.leader) == 1
+            and #entry.stations == stationsBefore, "an expand directive founds a station, none before it is built (%s, "
+            .. "%d sites, %d -> %d stations)", tostring(status.expand), #ConstructionSites.openOf(entry.leader),
+            stationsBefore, #entry.stations)
         self:check(status.war == "applied" and FactionManager:isHostile(entry.entity, LiveHistory.liveOf[g].entity),
             "a war directive makes the factions hostile (%s)", tostring(status.war))
         self:to("years")

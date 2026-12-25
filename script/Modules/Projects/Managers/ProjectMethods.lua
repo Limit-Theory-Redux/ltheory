@@ -103,15 +103,22 @@ function ProjectMethods.mayTake(data, ship, sold)
     return not Reputation:isPlayers(ship) or Reputation:mayServe(data, sold)
 end
 
+---What there is of a Supply or Acquire project's item where it gathers: at its station, or in its `store`.
+---@param target table
+---@return integer
+local function stockOf(target)
+    local holder = Registry:alive(target.store or target.station)
+    local inventory = holder and holder:get(Economy.Inventory)
+    return inventory and InventoryManager:count(inventory, target.item) or 0
+end
+
 ---The units a Supply or Acquire project still wants at its station, or wanted before `sold` came in.
 ---@param data ProjectComponent
 ---@param sold integer|nil Units in the station's stock to leave out
 ---@return integer
 function ProjectMethods.stillWanted(data, sold)
     local t = data.target
-    local station = Registry:alive(t.station)
-    local inventory = station and station:get(Economy.Inventory)
-    local have = inventory and InventoryManager:count(inventory, t.item) or 0
+    local have = stockOf(t)
     return math.max(0, (t.quantity or 0) - (have - (sold or 0)))
 end
 local stillWanted = ProjectMethods.stillWanted
@@ -217,10 +224,7 @@ local function stalled(data)
     local now = MarketplaceSystem:now()
     if now - (data.methodSince or now) < ProjectMethods.ownGiveUpS then return false end
     if data.kind == "Supply" or data.kind == "Acquire" then
-        local station = Registry:alive(data.target.station)
-        local inventory = station and station:get(Economy.Inventory)
-        local have = inventory and InventoryManager:count(inventory, data.target.item) or 0
-        return have <= (data.methodStock or 0)
+        return stockOf(data.target) <= (data.methodStock or 0)
     end
     return true
 end
@@ -232,10 +236,8 @@ local function startHaul(data, extra)
     data.contract = { kind = "haul", station = data.target.station, item = data.target.item,
         fee = ProjectMethods.haulFee(data) }
     for k, v in pairs(extra or {}) do data.contract[k] = v end
-    local station = Registry:alive(data.target.station)
-    local inventory = station and station:get(Economy.Inventory)
     data.methodSince = MarketplaceSystem:now()
-    data.methodStock = inventory and InventoryManager:count(inventory, data.target.item) or 0
+    data.methodStock = stockOf(data.target)
 end
 
 local Methods = {
@@ -572,6 +574,22 @@ local Methods = {
     },
 }
 
+---A way to reach projects' targets, under the name kinds list it by (`ProjectDefs`).
+---@class ProjectMethod
+---@field usable fun(data: ProjectComponent): boolean
+---@field start fun(project: Entity, data: ProjectComponent)
+---@field step fun(project: Entity, data: ProjectComponent)|nil At every check while the project is open
+---@field done fun(project: Entity, data: ProjectComponent)|nil Settles what it owes when the condition holds
+---@field keepsOnFailedChild boolean|nil A failed sub-project doesn't end the method
+
+---Adds a method: a module gives the projects it brings their ways.
+---@param name string
+---@param method ProjectMethod
+function ProjectMethods.register(name, method)
+    assert(not Methods[name], "ProjectMethods: a method " .. name .. " exists")
+    Methods[name] = method
+end
+
 ---The owner's caution (0..1; 0.5 when it has none): its person's trait, or the person who owns it.
 ---@param ownerId integer
 ---@return number
@@ -660,6 +678,8 @@ function ProjectMethods.childEnded(parent, data, child, status)
     if def and def.standing then return end
     -- A part not supplied in time: the shipyard may still build the hull from what it has.
     if data.method == "SupplyParts" then return end
+    local method = data.method and Methods[data.method]
+    if method and method.keepsOnFailedChild then return end
     if status == "failed" then ProjectMethods.giveUpMethod(data) end
 end
 

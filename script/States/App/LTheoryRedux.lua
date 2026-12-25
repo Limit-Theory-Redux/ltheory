@@ -576,6 +576,7 @@ function LimitTheoryRedux:endGame()
     JumpEffectSystem:clear()
     require('Modules.Travel.Systems.GateGuideSystem'):clear()
     require('Modules.Docking.Systems.BerthGuideSystem'):clear()
+    require('Modules.Construction.Systems.ConstructionRenderSystem'):clear()
     TravelSheathSystem:clear()
     ProjectileRenderSystem:clear()
     WeatherSystem:clear()
@@ -835,9 +836,9 @@ function LimitTheoryRedux:attachSpawner()
                 local phase = DockingSystem:phaseOf(entity)
                 return phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
             end or nil
-            -- A ship may be renamed: its label follows its own name.
+            -- A ship may be renamed, a site becomes a station: their labels follow their own names.
             table.insert(self.labeledEntities,
-                { entity = entity, label = label, visible = visible, ownName = kind == "ship" })
+                { entity = entity, label = label, visible = visible, ownName = kind ~= "station" })
         end,
     })
 end

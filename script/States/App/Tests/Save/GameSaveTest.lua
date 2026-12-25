@@ -7,8 +7,9 @@
 -- load's timings and sizes.
 --
 -- It starts the Galaxy scenario with its history and the economy at the Normal density, with a big
--- freighter and a tanker added (a hull sized by its seed, a hold that takes only some goods), runs it
--- a few hundred frames (the economy trades, ships fly, some go virtual), then saves and loads.
+-- freighter and a tanker added (a hull sized by its seed, a hold that takes only some goods), and a
+-- station being built and one being extended, runs it a few hundred frames (the economy trades, ships fly,
+-- some go virtual), then saves and loads. What is being built then goes on.
 --
 -- Environment (all optional):
 --   LTHEORY_SAVE_SEED     the universe seed (default 7)
@@ -26,6 +27,10 @@ local SaveGame       = require('Core.Save.SaveGame')
 local Scenarios      = require('Config.Scenarios')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
 local Factions       = require('Modules.Factions.Components')
+local Economy        = require('Modules.Economy.Components')
+local AccountManager = require('Modules.Economy.Managers.AccountManager')
+local Construction   = require('Modules.Construction.Components')
+local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
 local GameSave       = require('States.GameSave')
 local Game           = require('States.App.LTheoryRedux')
 
@@ -123,6 +128,41 @@ function GameSaveTest:spawnBigShips()
     end
 end
 
+---A new station founded by the first faction that is no marauder, and an extension of the next one's.
+function GameSaveTest:foundBuildings()
+    local what = 0
+    for _, faction in ipairs(SpawnerSystem:getFactions()) do
+        local station = faction.stations[1]
+        if what < 2 and faction.entity:get(Factions.Faction):getType() ~= Enums.FactionType.Marauders and station
+            and Registry:hasEntity(station) and #ConstructionSites.openOf(faction.leader) == 0 then
+            AccountManager:deposit(AccountManager:accountOf(faction.leader), 1e6, "test")
+            local position = ConstructionSites.placeBeside(station, "Refinery")
+            local site, why
+            if what == 0 and position then
+                site, why = ConstructionSites.found({ kind = "Refinery", position = position, owner = faction.leader })
+            else
+                for _, line in ipairs(station:get(Economy.Production):getLines()) do
+                    site, why = ConstructionSites.expand({ station = station, recipe = line.recipe,
+                        owner = faction.leader })
+                    if site then break end
+                end
+            end
+            self:check(site ~= nil, "a building is founded (%s)", tostring(why))
+            if site then what = what + 1 end
+        end
+    end
+end
+
+---What is being built: how many buildings, and the mass of goods built into them all.
+---@return integer count, number built
+local function buildings()
+    local count, built = 0, 0
+    for site in Registry:view(Construction.ConstructionSite) do
+        count, built = count + 1, built + ConstructionSites.stateOf(site).built
+    end
+    return count, built
+end
+
 ---Right after the save's world is restored, before anything runs: what it saves now must be what
 ---was saved.
 function GameSaveTest:restoreSave(save)
@@ -187,7 +227,10 @@ function GameSaveTest:onPostSim(data)
     if JUMP and not self.loaded and self:jumpStep() then return end
     self.frames = (self.frames or 0) + 1
     if self.frames == 2 and EXTRA_SHIPS > 0 and not self.loaded then self:spawnExtraShips() end
-    if self.frames == 2 and not self.loaded then self:spawnBigShips() end
+    if self.frames == 2 and not self.loaded then
+        self:spawnBigShips()
+        self:foundBuildings()
+    end
     if not self.saveAsked and self.frames >= FRAMES then self.saveAsked = true end
     if self.loaded then
         self.framesAfter = self.framesAfter + 1
@@ -198,6 +241,9 @@ function GameSaveTest:onPostSim(data)
                 c.stations, #SpawnerSystem:getStations())
             self:check(#SpawnerSystem:getAgents() == c.ships, "and the saved %d ships (%d)", c.ships, #SpawnerSystem:getAgents())
             self:check(#SpawnerSystem:getFactions() == c.factions, "and the saved %d factions (%d)", c.factions, #SpawnerSystem:getFactions())
+            local count, built = buildings()
+            self:check(count == c.buildings and built >= c.built and #SpawnerSystem.sites == c.sites,
+                "and the saved %d buildings, as far as they were (%d; %.1f, %.1f)", c.buildings, count, c.built, built)
             local same = true
             for i, f in ipairs(SpawnerSystem:getFactions()) do same = same and (f.history or false) == self.savedHistoryIds[i] end
             self:check(same, "each faction keeps its history's faction")
@@ -246,7 +292,9 @@ function GameSaveTest:onInput(data)
         for _ in pairs(Registry.entities) do entities = entities + 1 end
         Log.Info("GameSaveTest: saving at frame %d: %d entities, %d ships (%d virtual), %d stations", self.frames, entities,
             agents, dormant, #SpawnerSystem:getStations())
-        self.savedCounts = { stations = #SpawnerSystem:getStations(), ships = agents, factions = #SpawnerSystem:getFactions() }
+        self.savedCounts = { stations = #SpawnerSystem:getStations(), ships = agents,
+            factions = #SpawnerSystem:getFactions(), sites = #SpawnerSystem.sites }
+        self.savedCounts.buildings, self.savedCounts.built = buildings()
         self.savedHistoryIds = {}
         for i, f in ipairs(SpawnerSystem:getFactions()) do self.savedHistoryIds[i] = f.history or false end
         self.saved = encodeAll()

@@ -136,6 +136,33 @@ SaveArchetypes.define("spawner.station", {
 -- v1 -> v2: `base` added; a station saved before bases is none.
 SaveMigrations.register("archetype.spawner.station", 1, function(recipe) return recipe end)
 
+-- A new station being built: its hull, from its seed, kind and owner's style; what it is built into and how far it
+-- is are its saved components (`Modules/Construction/Save.lua`).
+SaveArchetypes.define("spawner.site", {
+    version = 1,
+    save = function(entity, ctx)
+        local entry = entryOf(spawner().sites, entity, ctx)
+        return {
+            kind = entry and entry.kind, seed = entry and entry.handle.seed, factionType = factionTypeOf(entity),
+            name = entry and entry.name or nameOf(entity), body = SavedBody.capture(entity),
+        }
+    end,
+    build = function(recipe, ctx)
+        local s = spawner()
+        local kind = SaveContent.resolve("stationKind", recipe.kind)
+        if not StationEconomies[kind] then
+            ctx:missingContent("stationKind", tostring(recipe.kind))
+            return nil
+        end
+        local handle = s:buildStationHull({ kind = kind, position = SavedBody.position(recipe.body) }, recipe.seed,
+            HullStyles.forFactionType(recipe.factionType))
+        SavedBody.apply(handle.root, recipe.body, true)
+        s.sites[#s.sites + 1] = { entity = handle.root, handle = handle, name = recipe.name, kind = kind }
+        s:announce(handle.root, recipe.name, "site")
+        return handle.root
+    end,
+})
+
 -- An AI ship: its hull from its kind, seed, owner's style and name (its loadout); its crew, hold,
 -- agent and books from its saved components and the people it is crewed by. A ship that was
 -- virtual (`DormantShipSystem`) goes back to sleep where it was.

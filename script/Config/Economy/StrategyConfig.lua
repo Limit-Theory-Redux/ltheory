@@ -24,7 +24,6 @@ return {
     -- The live system's share of the history's decisions: at most this many directives a tick, and
     -- a station or ship ordered only once the history wants a whole live one more.
     directivesPerTick = 4,
-    -- What a station the history builds in the live system costs its faction (live credits), and a ship.
-    stationCost = 250000,
+    -- What a ship the history builds in the live system costs its faction at most (live credits).
     shipBudget = 6000,
 }
