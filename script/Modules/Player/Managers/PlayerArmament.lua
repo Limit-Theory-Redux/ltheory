@@ -2,8 +2,8 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
 local PlayerWeaponGroups = require("Modules.Player.Managers.PlayerWeaponGroups")
 
----The player's ship's weapons: a fighter's armament for its hull and style (`ArmamentRecipeDefs`),
----built onto the hull (`ArmedShipBuilder`), and a battery in the game's weapon system with its AI
+---The player's ship's weapons: an armament for its hull and style (`ArmamentRecipeDefs`), built onto
+---the hull (`ArmedShipBuilder`), and a battery in the game's weapon system with its AI
 ---off, aimed by hand (`PlayerAim`, `WeaponBattery:setManualAim`), whose trigger the player holds
 ---(`setTrigger`): the picked weapon group fires where the aim points, at a target or at nothing
 ---(`PlayerWeaponGroups`; the mining laser's group holds the laser on instead). A star system's
@@ -15,9 +15,6 @@ local PlayerWeaponGroups = require("Modules.Player.Managers.PlayerWeaponGroups")
 local PlayerArmament = Class("PlayerArmament", function(self)
     self:clear()
 end)
-
--- The recipe the player's ship is armed with.
-local RECIPE = "Fighter"
 
 ---Forgets the armament (the game ended, or the ship was replaced).
 function PlayerArmament:clear()
@@ -37,12 +34,13 @@ end
 ---@param handle table The ship's `ConstructManager` handle
 ---@param config table The config the hull was built with
 ---@param seed integer
-function PlayerArmament:arm(weaponCombat, constructManager, handle, config, seed)
+---@param recipe string The armament's entry in `ArmamentRecipeDefs`
+function PlayerArmament:arm(weaponCombat, constructManager, handle, config, seed, recipe)
     self:clear()
     if not weaponCombat then return end
     local ok, construction = pcall(function()
         local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
-        return ArmedShipBuilder:build(ArmamentRecipes[RECIPE](seed, config),
+        return ArmedShipBuilder:build(ArmamentRecipes[recipe](seed, config),
             { constructManager = constructManager, shipConfig = config, shipHandle = handle })
     end)
     if not ok then

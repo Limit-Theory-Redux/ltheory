@@ -2,18 +2,28 @@
 -- LimitTheoryRedux class.
 local ConstructComponents = require('Modules.Constructs.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
+local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local PlayerArmament = require('Modules.Player.Managers.PlayerArmament')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
+local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local HullStyles = require('Shared.Definitions.HullStyleDefs')
+local ShipKinds = require('Shared.Definitions.ShipKindDefs')
 local SaveArchetypes = require('Core.Save.SaveArchetypes')
 
+-- How far from the old ship a hull looks for room, in halves of its radius: for the largest hulls, well
+-- clear of a station.
+local ROOM_STEPS = 24
+-- The room a hull needs against its size (its scale): its nose, wings and turrets reach past it.
+local HULL_REACH = 1.4
+
 ---Builds a ship and makes it the player's: with what a ship needs to be flown by hand and by the
----autopilot, and a fighter's weapons for its hull.
+---autopilot, and its weapons.
 ---@param game table
 ---@param shipType integer Enums.ShipType
 ---@param config ShipGenConfig Placed (`position`) and with a flight profile
 ---@param seed integer
-local function build(game, shipType, config, seed)
+---@param armament string|nil Its weapons, an `ArmamentRecipeDefs` entry; nil: it has none
+local function build(game, shipType, config, seed, armament)
     local handle = game.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
     local ship = handle.root
     game.playerShipHandle, game.playerShip = handle, ship
@@ -23,7 +33,11 @@ local function build(game, shipType, config, seed)
     ship:add(ConstructComponents.ShipFlightControl())
     ship:add(ConstructComponents.ControlInput())
     ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
-    PlayerArmament:arm(game.weaponCombat, game.constructManager, handle, config, seed)
+    if armament then
+        PlayerArmament:arm(game.weaponCombat, game.constructManager, handle, config, seed, armament)
+    else
+        PlayerArmament:clear()
+    end
 
     local at = config.position
     Log.Info("Player ship spawned at (%.1f, %.1f, %.1f)", at.x, at.y, at.z)
@@ -40,6 +54,28 @@ local function swap(game, create)
     create()
     player:setShip(game.playerShip)
     PlayerManager:setShip(game.playerShip)
+    -- The first person view hides the hull it looks out of when it is switched to.
+    if player:getMode() == Enums.CameraMode.FirstPerson then player:setMode(Enums.CameraMode.FirstPerson) end
+end
+
+---The nearest spot with room for a hull of `radius` in place of the player's ship: where the ship is,
+---else behind, above, below, beside or ahead of it. Nil when there is none within `ROOM_STEPS`.
+---@param game table
+---@param body RigidBody The ship's
+---@param radius number
+---@return Position|nil
+local function roomFor(game, body, radius)
+    local at, rot = body:getPos(), body:getRot()
+    local ahead, up, right = rot:getForward(), rot:getUp(), rot:getRight()
+    local ways = { { ahead, -1 }, { up, 1 }, { up, -1 }, { right, 1 }, { right, -1 }, { ahead, 1 } }
+    for step = 0, ROOM_STEPS do
+        for _, way in ipairs(ways) do
+            local axis, off = way[1], way[2] * step * radius / 2
+            local spot = Position(at.x + axis.x * off, at.y + axis.y * off, at.z + axis.z * off)
+            if game.world:queryRadius(spot, radius, body).len == 0 then return spot end
+        end
+    end
+    return nil
 end
 
 ---@param LimitTheoryRedux table
@@ -73,7 +109,7 @@ return function(LimitTheoryRedux)
             hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
             flightProfile = Enums.FlightProfile.Solo,
             generation = generation, loadout = "Player", -- its modules (`Loadouts`)
-        }, seed)
+        }, seed, "Fighter")
         -- A save rebuilds it from its seed and hull (`States/GameSave`).
         self.playerShipHull, self.playerShipStyled = hullIdx, generation ~= nil
         SaveArchetypes.mark(self.playerShip, "player.ship")
@@ -86,6 +122,28 @@ return function(LimitTheoryRedux)
     function LimitTheoryRedux:replacePlayerShip(shipType, hullIdx, seed)
         local position = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
         swap(self, function() self:createPlayerShip(position, shipType, hullIdx, seed) end)
+    end
+
+    --- Swap the player's ship for one of a ship kind (`ShipKindDefs`), at rest and facing the same way:
+    --- the kind's hull in the independents' style, at its size, with its flight profile and weapons. It
+    --- takes the old ship's place, or the nearest spot its hull has room. A save doesn't keep the kind,
+    --- so this is for scenarios that can't be saved (`canSave`).
+    ---@param kindName string
+    ---@param seed integer
+    ---@return boolean ok False when the ship stays: it is docking or docked, or there is no room
+    ---@return string|nil why
+    function LimitTheoryRedux:replacePlayerShipByKind(kindName, seed)
+        local kind = assert(ShipKinds[kindName], "no ship kind " .. tostring(kindName))
+        if DockingSystem:phaseOf(self.playerShip) then return false, "Undock first" end
+        local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+        local config = SpawnerSystem.hullConfigOf(kind, {})
+        config.scale = SpawnerSystem.scaleOf(config, seed)
+        config.position = roomFor(self, body, config.scale * HULL_REACH)
+        if not config.position then return false, "No room here for a " .. kindName end
+        config.rotation = body:getRot()
+        local armament = kind.armed and (kind.armament or "Fighter") or nil
+        swap(self, function() build(self, Enums.ShipType.Fighter, config, seed, armament) end)
+        return true
     end
 
 end
