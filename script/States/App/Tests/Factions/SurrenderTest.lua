@@ -202,7 +202,12 @@ end
 
 ---The player hits a ship, picks it as their target and demands what it has. True once they have.
 function SurrenderTest:demand(ship, share, manner)
-    if self.demanded == ship then return true end
+    if self.demanded == ship then
+        -- One that broke off patches its hull (`CombatTacticsSystem`), as nothing really hits it here.
+        local surrender = SurrenderSystem.byShip[ship.id]
+        if surrender and surrender.stage == "asked" then setHull(ship, share) end
+        return true
+    end
     if self.beatenShip ~= ship then
         if not self:beat(ship, share, self.playerShip, manner) then return false end
         self.beatenShip = ship
@@ -211,9 +216,6 @@ function SurrenderTest:demand(ship, share, manner)
     self:move(ship, self.at)
     if not PlayerAim:pick(ship) then return false end
     if not self:picture("demand-" .. self.step) then return false end
-    -- A ship that broke off and isn't hit any more patches its hull (`CombatTacticsSystem`).
-    setHull(ship, share)
-    DamageEvents:report(ship.id, self.playerShip, 10)
     self.offences = {}
     local call = offer()
     local line = PlayerCalls:status("J")
