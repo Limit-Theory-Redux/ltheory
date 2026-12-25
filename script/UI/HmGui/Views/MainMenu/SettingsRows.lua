@@ -190,6 +190,9 @@ SettingsRows.interface = {
     section("Game"),
     toggle("ui", "intro", "Intro",
         "The intro when the game starts, before its splash. Any key or click skips it."),
+    toggle("ui", "stationView", "Station view",
+        "Docking shows the station from outside, with a menu beside it. Off: docking opens the station's screens "
+            .. "straight away."),
     toggle("ui", "lowFpsSlowdown", "Slow down at low FPS",
         "Below 15 frames a second the world runs a little slower, down to half speed, so ships stay smooth to "
             .. "steer. It is back at full speed as soon as the frame rate allows."),
