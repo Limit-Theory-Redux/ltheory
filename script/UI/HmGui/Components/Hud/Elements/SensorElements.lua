@@ -100,7 +100,7 @@ defineSensorElement {
     id = "target-panel", name = "Target panel", kind = "target",
     about = "What your sensor knows of your target, bottom right.",
     anchor = "br", home = { 1720, 858 },
-    box = { -140, -184, 140, 187 }, -- down to the shield and hull numbers under the panel
+    box = { -140, -212, 140, 187 }, -- from its name over the panel to the shield and hull numbers under it
     text = true,
     news = { "target", "tier", "scan" },
     exists = function(picture) return picture.targeted end, -- nothing to show without a target

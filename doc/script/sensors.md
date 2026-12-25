@@ -169,7 +169,10 @@ say it: a target's name and distance, and what a full scan read.
   the distance from T1; from T2 its icon in its standing colour and its class
   (a ship's hull, "MEDIUM HULL", else its kind), with its standing and the
   distance under them; from T3 its name, with its class moving down beside
-  the standing. Under the panel from T3, a ship's or a station's shield and
+  the standing, and under that who flies a ship and what it is doing ("Capt.
+  Mira Voss · Steel to Aurora Colony"). Those are looked up twice a second
+  while the sensor identifies the ship and stay as last seen after that. Under
+  the panel from T3, a ship's or a station's shield and
   hull as numbers, as on your ship's panel: the hull in its hologram's
   colour, blinking below 25 %. A ship shows side on, nose up, until a
   full scan (T4) reads how it lies; then it turns to show that relative to
@@ -355,6 +358,14 @@ scenario its own target, and that the target panel draws only while there is a t
 
 ```sh
 cargo run -p ltr -- SensorTargetTest
+```
+
+`ShipBriefTest` checks, in a bare world without a game, what the target panel tells of who flies a ship and
+what it does (`ShipBrief`): a hauler, a miner, a salvager, a patrol, an escort and a pirate, and that it stays
+as last seen once the ship is no longer identified:
+
+```sh
+cargo run -p ltr -- ShipBriefTest
 ```
 
 `SensorNearbyTest` checks, in a game, that ships and stations near the player's ship are heard, classed
