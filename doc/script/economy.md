@@ -273,8 +273,8 @@ its captain thinks again; one for a ship that is parking takes it out of the doc
 `finish`):
 
 - The ship's controls are claimed and its body made kinematic. It glides onto a circle just off the
-  rock's surface (`clearance`), at the latitude of the deposit's main ore spot, and flies round it at
-  `circleSpeed` with its nose on the rock.
+  rock's surface (`clearance`, `shipRadii`: near enough that the largest ship's laser reaches), at the
+  latitude of the deposit's main ore spot, and flies round it at `circleSpeed` with its nose on the rock.
 - A deposit (`YieldComponent`) has ore spots: directions in the rock's own axes. The laser (a beam that
   does no damage, `MiningLaserDefs`) plays on the spot that faces the ship most, moving to another point
   near it every few seconds; the captain holds the trigger while the spot faces the ship.
@@ -307,7 +307,8 @@ out, grows back as it regrows, and tumbles slowly.
 player ship, the orbit camera on the miner that starts mining first (Left and Right pick another).
 The laser fires round its spot until its capacitor is empty, then recharges while the ship
 circles and moves on to the spot that faces it. `Economy/MiningLaserRuleTest` runs it in the same field:
-a laser held on a vein by hand, captains with two lasers, and one far from the camera.
+a laser held on a vein by hand, captains with two lasers, large industry ships, and captains far from the
+camera.
 
 ### Industry ships
 

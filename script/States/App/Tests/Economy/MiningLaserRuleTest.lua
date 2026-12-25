@@ -5,6 +5,7 @@
 --   - captains take less, about the share a planner starts from (`expectedShare`): they fly round the rock and
 --     meet its veins from the side, where the ship by hand hangs still over one;
 --   - with a better laser they take more by about as much as the laser is better;
+--   - an industry ship, far larger, still reaches the rock from its circle and takes about the same share;
 --   - far from the camera (virtual ships) they take about as much as near it.
 -- One captain's circle may meet its veins half as well as another's, so the captains' runs are averaged.
 -- Logs each failed check, and what each run took, and ends with a failure exit code.
@@ -22,6 +23,8 @@ local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
 local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
+local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
+local ShipKinds = require('Shared.Definitions.ShipKindDefs')
 local MiningTestbed = require('States.App.Tests.Testbeds.Mining')
 
 ---@class MiningLaserRuleTest: MiningTestbed
@@ -33,11 +36,31 @@ local RUN_S = 320
 local PLENTY = 1000000
 -- Captains with each laser, and how far apart two averages of their runs may be.
 local CAPTAINS, WITHIN = 5, 0.2
+-- Industry ships, the largest of so many designs, and the least share of their lasers they take.
+local INDUSTRY, DESIGNS, INDUSTRY_LEAST = 3, 40, 0.3
+
+---The seeds of a kind's designs, the largest ship first.
+---@param kind string
+---@return integer[]
+local function largestDesigns(kind)
+    local config, seeds, size = SpawnerSystem.hullConfigOf(ShipKinds[kind], {}), {}, {}
+    for seed = 1, DESIGNS do
+        seeds[seed], size[seed] = seed, SpawnerSystem.scaleOf(config, seed)
+    end
+    table.sort(seeds, function(a, b) return size[a] > size[b] end)
+    return seeds
+end
 
 function MiningLaserRuleTest:onInit()
     MiningTestbed.onInit(self)
     for _, ship in ipairs(SpawnerSystem:spawnAgentsAround(self.refinery, { Miner = 1 + 2 * CAPTAINS - #self.miners })) do
         self.miners[#self.miners + 1] = ship
+    end
+    self.industry = {}
+    for i, seed in ipairs(largestDesigns("IndustryShip")) do
+        if i > INDUSTRY then break end
+        self.industry[i] = SpawnerSystem:spawnAgent({ kind = "IndustryShip", seed = seed,
+            position = SpawnerSystem:besideStation(self.refinery, #self.miners + i) })
     end
     self.fixedSimStepS = 0.05
     self.simStepsPerFrame = 20
@@ -169,6 +192,10 @@ function MiningLaserRuleTest:onPreSim(data)
             return self:finish()
         end
         for i, ship in ipairs(self.miners) do ready(ship, i > 1 + CAPTAINS and "MkII" or "MkI") end
+        for i, ship in ipairs(self.industry) do
+            ready(ship, "MkI")
+            self:start("industry", ship, self.rocks[2 + i % (#self.rocks - 1)], false)
+        end
         self:start("by hand", self.miners[1], self.rocks[1], true)
         for i = 1, 2 * CAPTAINS do
             -- The captains share the other rocks.
@@ -197,6 +224,9 @@ function MiningLaserRuleTest:onPreSim(data)
         self:check(math.abs(shares["Mk II"] / shares["Mk I"] - 1) <= WITHIN,
             "with a better laser they take more by about as much as it is better: %.2f and %.2f of its best",
             shares["Mk II"], shares["Mk I"])
+        self:check(shares.industry >= INDUSTRY_LEAST,
+            "industry ships of %.0f m reach their rocks: %.2f of their lasers' best",
+            ScaleConfig:toRealMeters(bodyOf(self.industry[1]):getBoundingRadius(), "starSystem"), shares.industry)
         -- The same captains and rocks again, far from the camera.
         self.isDormant = DormantShipSystem.isDormant
         DormantShipSystem.isDormant = function() return true end

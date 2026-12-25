@@ -52,10 +52,11 @@ function MiningSystem:registerVars()
     -- as well as another's. Runs shorter than this don't count.
     self.observedWeight = 0.1
     self.minObservedS = 10
-    -- The circle: this far off the rock's surface plus a few ship radii, with up to `radiusSpread`
-    -- of the rock's radius more, flown at `circleSpeed` (each run within `speedSpread` of it).
+    -- The circle: this far off the rock's surface plus `shipRadii` of the ship's radius, with up to
+    -- `radiusSpread` of the rock's radius more: near enough that the largest ship's laser reaches. Flown at
+    -- `circleSpeed` (each run within `speedSpread` of it).
     self.clearance = ScaleConfig:toGameUnits(150, "starSystem")
-    self.shipRadii = 3
+    self.shipRadii = 1.5
     self.radiusSpread = 0.35
     self.circleSpeed = ScaleConfig:toGameUnits(40, "starSystem")
     self.speedSpread = 0.3
@@ -386,6 +387,44 @@ function MiningSystem:cut(ship, mining, laser, rock, rockBody, nose, hit, dt)
     self:extract(ship, mining, rock:get(Economy.Quantity), laser:getRate() * laser:getCount() * mining.share * dt)
 end
 
+---Works the trigger, held on the circle while the spot faces the ship, and moves the laser on: to the spot
+---that faces the ship then when the capacitor has refilled or the run's spot has turned away, and every few
+---seconds of firing to another point near the spot.
+---@param ship Entity
+---@param mining MiningComponent
+---@param laser MiningLaserComponent
+---@param rock Entity
+---@param rockBody RigidBody
+---@param at Position The ship's
+---@param ready boolean It is on its circle
+---@param dt number
+---@return Position|nil spotPoint Where it fires at; nil while it doesn't
+function MiningSystem:aimLaser(ship, mining, laser, rock, rockBody, at, ready, dt)
+    local spotPoint = ready and self:visibleSpot(rock, rockBody, mining, at) or nil
+    if ready and not spotPoint and not mining.recharging then
+        self:changeSpot(ship, rock, rockBody, mining, at)
+        mining.pointTimer = 0
+        spotPoint = self:visibleSpot(rock, rockBody, mining, at)
+    end
+    local wasRecharging = mining.recharging
+    local firing = self:power(mining, laser, spotPoint ~= nil, dt)
+    if wasRecharging and not mining.recharging then
+        self:changeSpot(ship, rock, rockBody, mining, at)
+        mining.pointTimer = 0
+    end
+    if not firing then return nil end
+    mining.pointTimer = (mining.pointTimer or 0) - dt
+    if mining.pointTimer <= 0 then
+        mining.pointTimer = self.pointS * self.rng:getUniformRange(0.7, 1.3)
+        local spread = self.pointSpread
+        mining.pointOffset = Vec3f(self.rng:getUniformRange(-spread, spread),
+            self.rng:getUniformRange(-spread, spread), self.rng:getUniformRange(-spread, spread))
+        -- A new point is found on the surface again.
+        mining.hitLocal = nil
+    end
+    return self:visibleSpot(rock, rockBody, mining, at)
+end
+
 ---A captain's run: it flies the circle and works the laser as a player would, the trigger held while a
 ---spot faces the ship.
 ---@param ship Entity
@@ -420,34 +459,9 @@ function MiningSystem:updateRun(ship, mining, dt)
     local at = Position(from.x + (onCircle.x - from.x) * s, from.y + (onCircle.y - from.y) * s,
         from.z + (onCircle.z - from.z) * s)
 
-    -- The trigger: held on the circle while the spot faces the ship. A refilled capacitor starts on the
-    -- spot that faces it then, and so does a run whose spot has turned away.
-    local spotPoint = s >= 1 and self:visibleSpot(rock, rockBody, mining, at) or nil
-    if s >= 1 and not spotPoint and not mining.recharging then
-        self:changeSpot(ship, rock, rockBody, mining, at)
-        mining.pointTimer = 0
-        spotPoint = self:visibleSpot(rock, rockBody, mining, at)
-    end
-    local wasRecharging = mining.recharging
-    local firing = self:power(mining, laser, spotPoint ~= nil, dt)
-    if wasRecharging and not mining.recharging then
-        self:changeSpot(ship, rock, rockBody, mining, at)
-        mining.pointTimer = 0
-    end
-    if firing then
-        mining.pointTimer = (mining.pointTimer or 0) - dt
-        if mining.pointTimer <= 0 then
-            mining.pointTimer = self.pointS * self.rng:getUniformRange(0.7, 1.3)
-            local spread = self.pointSpread
-            mining.pointOffset = Vec3f(self.rng:getUniformRange(-spread, spread),
-                self.rng:getUniformRange(-spread, spread), self.rng:getUniformRange(-spread, spread))
-            -- A new point is found on the surface again.
-            mining.hitLocal = nil
-        end
-    end
+    local spotPoint = self:aimLaser(ship, mining, laser, rock, rockBody, at, s >= 1, dt)
 
     -- Aim at the spot when it faces the ship, else at the rock's centre; the nose follows the aim.
-    spotPoint = firing and self:visibleSpot(rock, rockBody, mining, at) or nil
     local aim = spotPoint or mining.lastAim or centre
     if spotPoint then mining.lastAim = spotPoint end
     local toAim = Vec3f(aim.x - at.x, aim.y - at.y, aim.z - at.z):normalize()
