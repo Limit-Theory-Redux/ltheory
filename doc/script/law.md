@@ -4,7 +4,8 @@ Law is left to the factions: a realm wants its space safe, for its own sake and 
 keeps books of who broke its law, with fines and bounties, apart from its standing with each and from
 the relations between factions. Plan: issue #884 (steps L1–L10); this page grows with each step.
 
-**Done: L1, the offence feed and the books; L7, lawlessness in the history; L2, reputation that matters.**
+**Done: L1, the offence feed and the books; L2, reputation that matters; L3, police and fines; L4,
+bounties and hunters; L7, lawlessness in the history; L8, live lawlessness.**
 
 ## Two axes
 
@@ -149,7 +150,35 @@ pirate realms ([history](history.md#order-and-piracy)):
 - havens rise in lawless space no one holds, become pirate realms that keep order inside and raid
   outside, and leave dens to find when they fall.
 
-L8 hands this to the live game and back.
+## Live lawlessness (L8)
+
+The live system starts from the history's order and piracy, and writes back what happens in it.
+
+- **From the history** (`Seeder`, `LawlessnessSystem:enter`), each time the player comes to a system:
+  - Marauders by its piracy (`LawlessnessConfig.piratesAt`, `piratesLeast`, `piratesMost`), with a den to
+    sell at: none in a quiet system. In a pirate realm's own system they are the realm's fighters.
+  - Danger hotspots (`ThreatSystem`) at its busiest gates and on the lanes between its stations, as many
+    and as dangerous as its piracy calls for. They halve like any danger. A load seeds none.
+  - Each faction's defense budget: the share of its tax there that its history spends on the system's
+    security, between `defenseFloor` and `defenseCap`.
+  - The history's pirate realms are written into the books of the realms next to them, once each: they
+    start wanted there. The player starts with a clean record.
+- **A station's level** (`LawlessnessSystem:levelOf`, 0 to 1; the sum is `Lawlessness.level`):
+  - It starts from the system's `piracy × (1 − order)`.
+  - Threat at the station and danger round it raise it, up to `threatShare` of the way to lawless.
+  - Patrols near it lower it, by up to `patrolShare`.
+  - One pass over the stations every `passS`, a few a frame, one spatial query each. Reading a level is one
+    table lookup.
+- **Back to the history** ([strategy](strategy.md#signals)): raids, crimes and marauders destroyed
+  (`law.raid`, `law.offence`, `law.cleared`) move the system's order and piracy on the live history's tick
+  and as the player leaves. A player who clears a system leaves it more orderly. In a pirate realm's own
+  space, destroying its ships lowers piracy but brings no order.
+- **The map.** Its Security mode and the overview's Security section show the order and lawlessness of now,
+  derived again each time the map opens (the player's system: the live level). The section tells the
+  system's last lawless eras: "Fell to raiders in 1840, cleared by the Vuweis in 1910".
+- **Saved**: order and piracy with the history, threat with the factions. Levels are reckoned again.
+
+`Strategy/LawlessnessHandoffTest` checks it over three jumps, a save and a load.
 
 ## Police and fines (L3)
 
@@ -240,5 +269,5 @@ A bounty is money on an offender's head, paid to those who destroy the ship it f
 
 ## Next steps
 
-- L8–L10: hand-off to the live game, risk prices, pirate realms.
+- L9–L10: risk prices, pirate realms.
 - L5–L6: contraband and scans.

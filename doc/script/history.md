@@ -252,8 +252,7 @@ comes off the loyalty target.
 - otherwise it stays out.
 
 A war between a liege and its own sub-faction is theirs alone. Joins and defections are `allegiance`
-events in the chronicle. The history has no criminal polities, so none holds allegiance; the live
-game's pirates stay outside it.
+events in the chronicle. A pirate realm swears to no one, and the live game's marauders stay outside it.
 
 Governed space is computed, not stored. A system's governor is its owner (`ControlProcess`). A
 faction's realm (`CivModel:realm`) is the systems it governs plus those its sub-factions govern, and
@@ -376,7 +375,10 @@ developed system stands in.
 - **Factions:** each faction present in the system becomes one of its factions, with the history's
   name and the live kind its polity reads as (a Throne a kingdom, a Syndicate a trading guild).
   A system no faction holds is settled by the factions of its nearest held systems, each with a
-  foothold. The marauders and independents stay as planned.
+  foothold. The independents stay as planned.
+- **Raiders:** as many marauders as the system's piracy calls for (`Lawlessness.pirates`), none in a quiet
+  one. In a pirate realm's own system they are the realm's own. Each faction's defense budget starts at
+  the share of its tax there that it spends on the system's security ([law](law.md)).
 - **Stations:** the layout's station kinds are scaled by the system's held stations against the
   measured nine. A young system has fewer stations; a developed one has more, placed round the same
   planets at further angles. They are dealt to the factions by their holdings, so the largest holds
@@ -386,7 +388,8 @@ developed system stands in.
   gathers them at a place of its own.
 - **Relations:** from the history's: at war, hostile (disposition -0.8, baseline -0.6); at peace,
   from friendly (0.4) without tension to cool (-0.3) at the tension of a war, and at most wary (0.1)
-  within thirty years of a treaty. The spawner sets them between the factions it makes.
+  within thirty years of a treaty. A pirate realm is everyone's enemy.
+  The spawner sets them between the factions it makes.
 - **Credits:** each faction starts with up to two days of its tax here, by how full the history left
   its treasury. A history's treasury holds years of tax; a live one spends as it earns.
 - **Colonies:** each colony there of a faction present is a port of that faction's, over the planet

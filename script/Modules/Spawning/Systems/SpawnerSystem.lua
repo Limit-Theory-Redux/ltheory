@@ -66,6 +66,7 @@ local _                   = require("Modules.People.Systems")
 ---@field leader Entity The player that owns its stations and ships, and pays for them
 ---@field stations Entity[]
 ---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
+---@field defenseShare number|nil The share of its earnings its defense budget is
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
 
@@ -119,9 +120,10 @@ function SpawnerSystem:registerVars()
     self.bigAfterLight = 3
     self.bigFill = 0.3
     self.maxBigPerKind = 2
-    -- Faction defense: a faction (not marauders) sets `defenseShare` of what it earns aside for its
-    -- fighters, each costing `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays
-    -- for (at most `maxFleetPerKind`); it buys them before ships for other work.
+    -- Faction defense: a faction (not marauders) sets a share of what it earns aside for its fighters (its
+    -- entry's `defenseShare`, seeded by its history; this one without a history), each costing
+    -- `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays for (at most
+    -- `maxFleetPerKind`); it buys them before ships for other work.
     self.defenseShare = 0.03
     self.fighterUpkeepPerHour = 1500
     -- Whatever the budget pays for, a faction keeps a fighter for every this many of its unarmed ships
@@ -1138,6 +1140,7 @@ function SpawnerSystem:populate(planets, density)
         local rng = RNG.Create(plan.seed)
         local faction, leader = self:spawnFaction({ type = plan.type, name = plan.name, seed = plan.seed, credits = plan.credits })
         self.factions[#self.factions].history = plan.history
+        self.factions[#self.factions].defenseShare = plan.defenseShare
         planned[i] = faction
         local stations = {}
         for _, place in ipairs(plan.stations) do
@@ -1331,14 +1334,22 @@ function SpawnerSystem:hasShipyard()
     return false
 end
 
----How many fighters a faction keeps: what its defense budget pays for (`defenseShare` of what its
+---The share of its earnings a faction's defense budget is.
+---@param leader Entity
+---@return number
+function SpawnerSystem:defenseShareOf(leader)
+    local entry = self:factionEntryOf(leader)
+    return entry and entry.defenseShare or self.defenseShare
+end
+
+---How many fighters a faction keeps: what its defense budget pays for (`defenseShareOf` what its
 ---leader's account earns an hour over the upkeep of one), and at least one for every
 ---`unarmedPerFighter` of its unarmed ships; at most `maxFleetPerKind`.
 ---@param leader Entity
 ---@param unarmed integer|nil Its unarmed ships
 ---@return integer
 function SpawnerSystem:defenseFleetOf(leader, unarmed)
-    local budget = AccountManager:earningRate(leader) * 3600 * self.defenseShare
+    local budget = AccountManager:earningRate(leader) * 3600 * self:defenseShareOf(leader)
     local paid = math.floor(budget / self.fighterUpkeepPerHour)
     local escorts = math.ceil((unarmed or 0) / self.unarmedPerFighter)
     return math.min(self.maxFleetPerKind, math.max(paid, escorts))
@@ -1471,7 +1482,8 @@ function SpawnerSystem:upkeepFleets()
             for kind, count in pairs(fleet) do
                 if not (ShipKinds[kind] or {}).armed then unarmed = unarmed + count end
             end
-            local budget = AccountManager:earningRate(entry.leader) * 3600 * self.defenseShare / self.fighterUpkeepPerHour
+            local budget = AccountManager:earningRate(entry.leader) * 3600 * self:defenseShareOf(entry.leader)
+                / self.fighterUpkeepPerHour
             -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
             if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
             local fighters = self:keepBattleGroup(entry.leader, entry.stations, self:defenseFleetOf(entry.leader, unarmed), budget)

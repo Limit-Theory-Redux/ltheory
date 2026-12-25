@@ -24,6 +24,11 @@ Signals.Defs = {
     { id = "combat.stationLost", keys = { "faction", "killer", "system" }, doc = "A station of `faction` destroyed." },
     { id = "economy.traded", keys = { "faction", "system" }, doc = "Credits a faction's stations and ships traded (value)." },
     { id = "player.shipKill", keys = { "faction", "system" }, doc = "A ship of `faction` the player destroyed." },
+    { id = "law.raid", keys = { "faction", "system" }, doc = "Cargo taken from a ship of `faction` by raiders." },
+    { id = "law.offence", keys = { "faction", "system" },
+        doc = "A witnessed crime against `faction`'s law, raids apart." },
+    { id = "law.cleared", keys = { "faction", "system" },
+        doc = "Marauders `faction` destroyed: their ships' worth (value; a den is several)." },
     { id = "player.stationKill", keys = { "faction", "system" }, doc = "A station of `faction` the player destroyed." },
 }
 

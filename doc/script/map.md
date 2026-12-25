@@ -176,7 +176,7 @@ The modes:
 | Physical | by region, brightness by density, binary and trinary stars | by kind (tree, extra, wild) | planets by kind (rocky, desert, icy, gas giant) |
 | Factions | light over their owner's territory, capitals marked, contested ringed in the rival's colour | faint, war fronts red | stations and ships in their faction's colour |
 | Economy | wealth (stations, people, credits) as size and heat | trade lanes by a gravity model of the two ends' wealth over the link's length, flowing | stations by market, haulers and miners |
-| Security | safe green to lawless red, from danger, contest, war and the holder's fleet | war fronts pulsing | hostile ships red, friendly green |
+| Security | safe green to lawless red, from order, lawlessness and war | war fronts pulsing | hostile ships red, friendly green |
 | Resources | the richest resource's colour, richness as size | dim | ore fields by ore |
 | History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | dim |
 | Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |

@@ -310,4 +310,16 @@ function Narrator.line(model, event, teller)
     return string.format("Year %d: %s", math.floor(event.year), capitalise(text))
 end
 
+---A time a system was lawless (`Chronicle.lawlessEras`): "Fell to raiders in 1840, cleared by the Vuweis
+---in 1910".
+---@param model CivModel
+---@param era { from: number, to: number|nil, by: integer|nil }
+---@return string
+function Narrator.era(model, era)
+    local text = string.format("Fell to raiders in %d", math.floor(era.from))
+    if not era.to then return text .. ", lawless since" end
+    if not era.by then return string.format("%s, quiet again in %d", text, math.floor(era.to)) end
+    return string.format("%s, cleared by %s in %d", text, factionName(model, era.by), math.floor(era.to))
+end
+
 return Narrator

@@ -35,6 +35,9 @@ history and the counters start again.
 | `combat.shipLost` | faction, killer's faction, system | `WorldEvents` `ShipLost` |
 | `combat.stationLost` | faction, attacker's faction, system | `WorldEvents` `StationLost`, the last hit (`DamageEvents`) |
 | `economy.traded` | faction, system (value: credits) | `WorldEvents` `Traded`, both sides |
+| `law.raid` | victim's faction, system | cargo taken by a raider (`LawSystem:onRaid`), seen or not |
+| `law.offence` | realm, system | `WorldEvents` `Offence`, thefts apart |
+| `law.cleared` | killer's faction, system (value: raiders' worth) | marauders' ships and dens destroyed by others |
 | `player.shipKill` | faction, system | a `ShipLost` the player's ship killed |
 | `player.stationKill` | faction, system | a `StationLost` the player's ship last hit |
 
@@ -52,7 +55,9 @@ faction's stations and ships in the system, the folded signals, and the model ye
    the stations it was seeded with). Ships lost raise their factions' tension and weariness; a
    battle (`battleLosses` or more in a tick) and every lost station go into the chronicle, and so
    do the player's kills, which cost their standing with the victim (`model.player`). Trade pays its
-   tax into the treasuries.
+   tax into the treasuries. Raids, crimes and cleared raiders move the system's `order` and `piracy`
+   (`raidOrder`, `clearedPiracy` and so on): each closes a share of the gap, whatever the tick's length, so
+   leaving at once counts them too.
 2. **Steps** every process by the tick's years: the history comes out alike at any step
    ([history.md](history.md), "At any step"), so a war breaks out and a battle moves in the tick it
    happens. The step runs as a `FrameScheduler` task, pausing between processes and every few

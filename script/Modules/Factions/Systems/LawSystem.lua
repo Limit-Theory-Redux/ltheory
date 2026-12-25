@@ -292,10 +292,11 @@ function LawSystem:onStationLost(e)
     end
 end
 
----A raider took cargo from a ship (`CombatAgentSystem:raid`): theft.
+---A raider took cargo from a ship (`CombatAgentSystem:raid`): theft, and a raid for the history.
 ---@param victim Entity
 ---@param raider Entity
 function LawSystem:onRaid(victim, raider)
+    liveHistory():onRaid(victim)
     if self:isCrime(raider, victim) then self:offence("theft", raider, victim) end
 end
 
