@@ -1,7 +1,9 @@
--- Where a ship in a port starts its next flight from (`DockingSystem:startOf`): starts the default scenario
--- with its economy, spawns a hauler, makes it virtual and puts it in each port of each station in turn.
+-- Where a virtual ship's flights start from, and that they end in time: starts the default scenario with its
+-- economy, spawns a hauler, makes it virtual and puts it in each port of each station in turn (`DockingSystem:startOf`),
+-- and then inside the planets, which its straight legs run through (`DormantShipSystem:legSpeed`).
 --   1. In the port, the place it starts from is past the station's hull.
 --   2. Let go, its body is there, and the flights to the other stations have an estimate.
+--   3. From a port and from inside a planet, a leg to any station takes less than a captain gives it.
 -- Logs each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Docking/VirtualUndockTest
@@ -13,6 +15,8 @@ local Docking           = require('Modules.Docking.Components')
 local DockingSystem     = require('Modules.Docking.Systems.DockingSystem')
 local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
+local EconomyAgentSystem = require('Modules.Economy.Systems.EconomyAgentSystem')
+local CelestialComponents = require('Modules.CelestialObjects.Components')
 local Nav               = require('Modules.Navigation')
 local Scenarios         = require('Config.Scenarios')
 local Game              = require('States.App.LTheoryRedux')
@@ -43,6 +47,33 @@ function VirtualUndockTest:check(ok, what, ...)
     return ok
 end
 
+---The legs from where the ship is to the stations end before its captain gives them up.
+---@param ship Entity
+---@param from string
+---@param others Entity[]
+---@param but Entity|nil The station the ship is at
+function VirtualUndockTest:checkLegs(ship, from, others, but)
+    for _, other in ipairs(others) do
+        if other ~= but then
+            local length = body(ship):getPos():distance(body(other):getPos())
+            local seconds = length / DormantShipSystem:legSpeed(ship, other, length)
+            self.longest = math.max(self.longest or 0, seconds)
+            self:check(seconds < EconomyAgentSystem.maxLegS, "from %s, the leg to %s takes %.0f s", from, tostring(other),
+                seconds)
+        end
+    end
+end
+
+---Puts the ship inside a planet, off its centre.
+---@param ship Entity
+---@param planet Entity
+---@param others Entity[]
+function VirtualUndockTest:checkInside(ship, planet, others)
+    local at, radius = body(planet):getPos(), body(planet):getBoundingRadius()
+    body(ship):setPos(Position(at.x + radius * 0.5, at.y, at.z))
+    self:checkLegs(ship, "inside " .. tostring(planet), others)
+end
+
 ---Puts the ship in a port, as a docking does, and lets it go.
 ---@param ship Entity
 ---@param station Entity
@@ -67,6 +98,7 @@ function VirtualUndockTest:checkPort(ship, station, index, others)
                 tostring(other))
         end
     end
+    self:checkLegs(ship, string.format("port %d of %s", index, tostring(station)), others, station)
 end
 
 ---@param data EventData
@@ -94,8 +126,17 @@ function VirtualUndockTest:onPreSim(data)
             self:checkPort(ship, station, index, stations)
         end
     end
-    Log.Info("VirtualUndockTest: %d ports of %d stations; %d checks passed, %d failed", ports, #stations,
-        self.passed or 0, self.failed or 0)
+    local planets = 0
+    for planet in Registry:view(CelestialComponents.Planet) do
+        if body(planet) then
+            planets = planets + 1
+            self:checkInside(ship, planet, stations)
+        end
+    end
+    self:check(planets > 0, "the system has planets")
+    Log.Info("VirtualUndockTest: %d ports of %d stations, %d planets; the longest leg takes %.0f s", ports, #stations,
+        planets, self.longest or 0)
+    Log.Info("VirtualUndockTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
     self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 
