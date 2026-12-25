@@ -299,6 +299,7 @@ refineries, ore works and power plants.
   on its own. The ship is crewed by the player's employees,
   owned by the player, and joins the economy as an AI captain's: what it earns goes to the player's
   account.
+- **Flying another ship** (`PlayerShipSwap`: `blocker`, `fly`): see "Flying another of your ships".
 - **Selling** (`PlayerShipSales`: `saleOf`, `blocker`, `sell`): a shipyard buys any ship of the fleet
   that is docked there, but not the one the player flies. It pays what the ship would cost new at
   that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), though no
@@ -396,6 +397,40 @@ refineries, ore works and power plants.
   none; the picked ships have a ring. The right-click menu on one of several picked ships gives
   standing orders to every one of them that can carry them out.
 
+## Flying another of your ships
+
+While the player is docked, the Fleets screen offers **Fly this ship** for one of their ships docked at
+the same station (`PlayerShipSwap:blocker` says why not: "undocked", "none", "away", "wreck"). A ship
+elsewhere has to come to the station first. A [captured ship](surrender.md#a-ship-taken-over) is flown as any
+other and keeps the look it was built with. `PlayerShipSwap:fly` swaps the two, and calls off a departure
+either of them had asked for:
+
+- **The ship boarded** leaves the fleet: its captain's order, job, standing orders and project end with
+  the crew, who stay on the player's books with no ship. A contract its captain worked is given up, and the
+  notice says so. The player gets its controls (autopilot, flight
+  control, sensors) and its weapons, fired by hand, and it stays in its port until they undock. Its hold
+  is its own: the size and the cargo stay with the ship.
+- **The ship left** stays docked there as a fleet ship, with its hold and cargo, its weapons on their own
+  AI. It is crewed again (the people just taken off the other ship first) and its captain holds a dock
+  order marked `moored`: the ship keeps its port where an ordered ship would give it up to traders, stays
+  through the player's jumps, and earns nothing until ordered again (Resume, or any direct order). Left in
+  another system it runs no risk of loss while it sits there; an order that sends it off ends that.
+  A ship that never had a name gets one. The one New Game built flies in the fleet as a fighter.
+- **What was about the ship flown follows the player**: the security contract they had taken, their
+  ships' escort and Follow and Guard orders, their escort projects, and ships that gave up and wait to be
+  taken over. Ownership, teams, the HUD, the
+  map and the docked screens read the player's ship, so they follow by themselves. The picked target
+  stays picked unless it is the ship boarded.
+
+**How each ship is built** does not change with who flies it. The fleet keeps a ship in the spawner's
+`agents`; the flown one's entry is held by `PlayerShipSwap` (`flown`), so it saves as what it was built
+as (`spawner.ship`, or `player.ship` for the player's own build). A load builds it as a fleet ship and
+`resume` boards it again; a `player.ship` record marked `parked` builds the player's own ship as a fleet
+ship.
+
+Ships load undocked, so after a load a moored ship flies into a port again, at the same station unless
+every port there is taken.
+
 ## What the player leaves in other systems
 
 A jump tears down the system the player leaves (`LimitTheoryRedux:leaveSystem`), but not what they
@@ -417,7 +452,8 @@ own.
 - **Losses away.** A far ship is lost at the rate the live economy loses its ships (`lossPerS`: ships
   lost a day over the fleet, from `CivRates.measured`), times the system's `danger` from the history:
   3 where the system is contested, 2 where no faction holds it. Each ship draws its hazard threshold
-  when the player leaves and sums its hazard at every payment. Past the threshold, the ship earns no
+  when the player leaves and sums its hazard at every payment (none for a ship
+  [moored](#flying-another-of-your-ships) in its port). Past the threshold, the ship earns no
   more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), and the ship and
   its crew are gone when the player comes back.
 
@@ -581,14 +617,15 @@ damaged data is dropped or reported.
 ## The ship and the system
 
 `PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens: hull, flight numbers, defense, engines, the afterburner's fuel against its tank, hold, its
-mounts (the hull's sockets, with the weapon its battery puts on each and the weapon group that fires
-it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read without changing the ship, so a ship
-never flown shows the default groups), its capacitor's banks (each marked used when a weapon draws on
-it) and the power its fitted modules supply and draw. `PlayerIntel` is what the player knows of the system, which so far
-is every market: `market()` (each item's prices at every market, best bid and ask), `stations()` (by
-distance from the player's ship, with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous
-first).
+screens (its class is the fleet kind for a ship [taken from the
+fleet](#flying-another-of-your-ships)): hull, flight numbers, defense, engines, the afterburner's
+fuel against its tank, hold, its mounts (the hull's sockets, with the weapon its battery puts on
+each and the weapon group that fires it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read
+without changing the ship, so a ship never flown shows the default groups), its capacitor's banks
+(each marked used when a weapon draws on it) and the power its fitted modules supply and draw.
+`PlayerIntel` is what the player knows of the system, which so far is every market: `market()` (each
+item's prices at every market, best bid and ask), `stations()` (by distance from the player's ship,
+with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
 
 ## Operations
 
@@ -684,7 +721,11 @@ checks that the contract given up is reported, that they form on the player's sh
 them working again within 10 s. `Tests/Player/FleetAttackTest`
 has three fighters attack a marauder the player targets and checks that they engage it and no other,
 that they resume when it dies, that an unarmed hauler says it can't, that a guarded station is
-patrolled, and that Dock docks the group. `Tests/Player/ShipRenameTest`
+patrolled, and that Dock docks the group. `Tests/Player/FlyOwnShipTest` docks the player and a hauler
+at the shipyard, takes the hauler and later the first ship back, flying in between, and checks that the
+hold, the cargo, the weapons, the taken contract, the escorts and the fleet follow, with no captain or
+order left on the ship boarded and no ship twice or gone, also after a save and a load
+(`LTHEORY_OWNSHIPS_SHOTS=<dir>`: Fleets and Loadout). `Tests/Player/ShipRenameTest`
 names a ship of the fleet and the one flown, and finds the names again after a save and a load.
 `Tests/Player/FleetGroupsTest`
 buys three ships, makes two groups that share one with Ctrl+1 and Ctrl+2, picks them again with the
