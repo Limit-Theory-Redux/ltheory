@@ -1,32 +1,31 @@
 ---@type UIView
 local CreditsView = UICore.View {
     name = "Credits",
-    noDarken = true -- the modal carries its own background
+    noDarken = true -- the page darkens the scene itself
 }
 
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local PageKit = require("UI.HmGui.Components.MainMenu.Pages.PageKit")
 
-local logo = Tex2D.Load("./res/images/LTR-logo-full-hori.png")
+local C, F = Style.Color, Style.Font
 
 function CreditsView:onInput() end
 function CreditsView:onUpdate(dt) end
-function CreditsView:onViewOpen(isPageOpen) end
+function CreditsView:onViewOpen(isPageOpen) PageKit.opened() end
 function CreditsView:onViewClose(isPageClose) end
 
-local function switchToMainScreen()
-    UIRouter:getCurrentPage():setView("Main")
-end
+-- The groups' order; those not named here follow, by name.
+local HEADER_ORDER = { "BASED ON THE IDEAS & WORKS OF", "CURRENT MAINTAINERS", "CONTRIBUTORS" }
 
--- The credits (Config/Credits.lua) as lines: a heading per group, then each
--- run of people with the same role under that role as a subheading.
-local headerOrder = { "BASED ON THE IDEAS & WORKS OF", "CURRENT MAINTAINERS", "CONTRIBUTORS" }
-
+---The credits (Config/Credits.lua) as lines: a heading for each group, then each run of people with the
+---same role under that role.
+---@return { kind: string, text: string }[]
 local function creditLines()
-    local headers = {}
-    local listed = {}
-    for _, header in ipairs(headerOrder) do
+    local headers, listed = {}, {}
+    for _, header in ipairs(HEADER_ORDER) do
         if type(Config.credits[header]) == "table" then
             headers[#headers + 1] = header
             listed[header] = true
@@ -56,46 +55,28 @@ end
 
 local lines = creditLines()
 
-local MODAL_W = 590
-
-local creditsList = UIComponent.MenuRaw {
-    x = 0, y = 180, w = MODAL_W, h = 730,
-    fn = function(ctx)
-        local C = MenuStyle.color
-        Gui:beginVerticalContainer()
-        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
-        Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Top)
-        for _, line in ipairs(lines) do
-            if line.kind == "heading" then
-                Gui:text(line.text, MenuStyle.fontOf("light", 37), C.heading)
-                Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Top)
-                Gui:setMarginEx(0, 16, 0, 4)
-            elseif line.kind == "role" then
-                Gui:text(line.text, MenuStyle.fontOf("light", 27), C.subheading)
-                Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Top)
-                Gui:setMarginEx(0, 8, 0, 2)
-            else
-                Gui:text(line.text, MenuStyle.fontOf("light", 25), C.text)
-                Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Top)
-                Gui:setMarginEx(0, 3, 0, 3)
-            end
-        end
-        Gui:endContainer()
-    end
+local WIDTH, LINE_H = 1000, 36
+-- How each kind of line is set: size, colour, face.
+local LOOK = {
+    heading = { 24, C.Holo, F.Medium },
+    role = { 13, C.Ink3, F.Regular },
+    name = { 18, C.Ink, F.Medium },
 }
 
-CreditsView:addContent(UIComponent.MenuScreen {
-    contents = {
-        UIComponent.MenuPanel {
-            x = 705, y = 55, w = MODAL_W, h = 1010, band = 172,
-            contents = {
-                UIComponent.MenuImage { x = 64, y = 42, w = 462, image = logo },
-                UIComponent.MenuClose { x = MODAL_W - 48, y = 6, callback = switchToMainScreen },
-                creditsList,
-                UIComponent.MenuButton { x = 226, y = 930, w = 138, h = 44, size = 26, title = "Close", callback = switchToMainScreen },
-            }
-        },
-    }
+CreditsView:addContent(PageKit.page {
+    title = "CREDITS",
+    back = function() UIRouter:getCurrentPage():setView("Main") end,
+    width = WIDTH,
+    hints = { { "Esc", "back" } },
+    body = function(width)
+        Style.gap(nil, 20)
+        local first, last = Style.beginList("menu-credits", #lines, LINE_H)
+        for i = first, last do
+            local look = LOOK[lines[i].kind]
+            Style.cell(lines[i].text, width, look[1], look[2], look[3], AlignHorizontal.Center, LINE_H)
+        end
+        Style.endList("menu-credits")
+    end,
 })
 
 return CreditsView

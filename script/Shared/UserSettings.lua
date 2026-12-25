@@ -8,7 +8,7 @@ engine or into Config when they change: by the Settings screen, and once at
 startup after user.ini is read (`UserSettings.applyAll`).
 
 `UserSettings.reset(group)` puts one Settings tab's values back to their
-defaults (the Settings screen's "Reset to Default").
+defaults (the Settings screen's Reset).
 ]]
 
 local Looks = require("Shared.Rendering.Looks")
@@ -87,7 +87,7 @@ local standardResolutions = {
     { 3840, 2160 },
 }
 
--- Defaults for "Reset to Default", taken before anything changes the Config
+-- Defaults for the Settings screen's Reset, taken before anything changes the Config
 -- values they come from. The display defaults are the game's presentation
 -- (borderless fullscreen, VSync off), not Config's windowed test-app defaults.
 local defaults = {
@@ -147,6 +147,7 @@ local defaults = {
         devTools           = Config.ui.general.devTools,
         perfPanel          = Config.ui.general.perfPanel,
         lowFpsSlowdown     = Config.ui.general.lowFpsSlowdown,
+        intro              = Config.ui.general.intro,
     },
 }
 
@@ -315,6 +316,7 @@ local groups = {
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" }, { "ui", "devTools" },
         { "ui", "hudMissions" }, { "ui", "tutorials" }, { "ui", "perfPanel" }, { "ui", "lowFpsSlowdown" },
+        { "ui", "intro" },
     },
     hud = {
         { "ui", "hudPopupTime" }, { "ui", "hudPreset" },
@@ -371,6 +373,27 @@ function UserSettings.differsFrom(snapshot)
         end
     end
     return windowSizeDiffers(snapshot)
+end
+
+---How many of the values the Settings screen changes differ from a snapshot.
+---@param snapshot table<string, any> from `UserSettings.snapshot`
+---@return integer
+function UserSettings.changeCount(snapshot)
+    local count = windowSizeDiffers(snapshot) and 1 or 0
+    for _, entries in pairs(groups) do
+        for _, entry in ipairs(entries) do
+            if snapshot[entry[1] .. "." .. entry[2]] ~= GameState[entry[1]][entry[2]] then count = count + 1 end
+        end
+    end
+    return count
+end
+
+---What a value is before the player changes it.
+---@param category string of GameState: "render", "audio", "input" or "ui"
+---@param key string
+---@return any
+function UserSettings.defaultOf(category, key)
+    return defaults[category][key]
 end
 
 ---Put every value the Settings screen changes back as it was in a snapshot,
