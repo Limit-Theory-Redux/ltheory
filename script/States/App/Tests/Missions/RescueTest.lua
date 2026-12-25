@@ -146,7 +146,7 @@ function RescueTest:spawn(kind, owner, at, task)
 end
 
 ---A trader with cargo and money, `y` metres off to the side of the others, and a raider after it. The
----raider is sent (`sendRaider`) once the trader's captain works for themselves.
+---raider is sent (`sendRaider`) once the trader has a captain at work, who holds there under an order.
 function RescueTest:trader(owner, y)
     self.at = off(self.home, 0, y)
     self.ward = self:spawn("Hauler", owner, self.at)
@@ -157,7 +157,11 @@ end
 ---@return boolean sent
 function RescueTest:sendRaider()
     if self.raider then return true end
-    if not PeopleManager:commandOf(self.ward, Economy.EconomyAgent) then return false end
+    local agent = PeopleManager:commandOf(self.ward, Economy.EconomyAgent)
+    if not agent then return false end
+    -- Or it is off to sell its cargo before the raider is there.
+    AgentCommands:issue(self.ward, agent, "hold")
+    self:move(self.ward, self.at)
     if AccountManager:balanceOf(self.ward) < 20000 then
         AccountManager:deposit(AccountManager:accountOf(self.ward), 20000)
     end
