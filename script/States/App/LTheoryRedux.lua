@@ -1455,7 +1455,7 @@ function LimitTheoryRedux:onRender(data)
             -- The new system's star shines in the lens as the lane's light gives way to its own.
             if lane.portalAt and lane.share < 1 then
                 for _, star in ipairs(self.starEntities or {}) do
-                    LensFlareSystem:drawStar(star, self.labeledEntities, false, 1 - lane.share)
+                    LensFlareSystem:drawStar(star, self.occluders, false, 1 - lane.share)
                 end
             end
             UIPageJumpTransit.drawOverlay(Window:width(), Window:height())

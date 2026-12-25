@@ -230,7 +230,7 @@ below `minS`: the lane is the loading screen, and the next system must be ready 
 | Approach | The gate ahead, its slot lit; the autopilot lines the ship up | The destination's data is prepared on a worker as soon as the crossing is asked for (3.3) |
 | Spool | The gate's mouth opens, the ship's drive charges | The crossing is committed; the player can still abort until the mouth opens |
 | Enter | The tunnel through the gate's ring, which passes the ship and the eye | The lane is drawn inside the ring; once the eye is through, the old system starts tearing down in slices |
-| Lane | Inside the lane: its walls running past, the destination's star growing ahead, the drive's sheath and gas | The old system's snapshot taken and freed, the next system built over frames (3.3) |
+| Lane | Inside the lane: its walls running past, the destination's star growing ahead, the drive's flames and dust streaks | The old system's snapshot taken and freed, the next system built over frames (3.3) |
 | Exit | The next system through the destination gate's ring, which comes up and passes, the arrival streak and shockwave | The next system's scene released; distant work goes on after (3.4) |
 
 During the lane the flight controls are off but the camera can be turned; the HUD shows the
@@ -285,7 +285,7 @@ the nebula's detail, distant stations' interiors. These are the steps a load alr
 
 ### 3.5 Effects
 
-The drive's effects carry over (`doc/script/travel-and-weather.md`): the spool, the sheath and gas,
+The drive's effects carry over (`doc/script/travel-and-weather.md`): the spool with its gas,
 the speed feel, the arrival streak and shockwave. New ones:
 
 - the gate's mouth opening: a ring of light whose inside bends the stars behind it;
@@ -295,8 +295,8 @@ the speed feel, the arrival streak and shockwave. New ones:
 ### 3.6 The lane scene
 
 The crossing is a 3D scene of its own, not a picture (`LaneScene`): the player's ship, a real object seen
-from its own cameras, under its travel drive (the sheath, the gas, the dust streaks of the drive's effects),
-flying through a wormhole. The bent light at its two ends is what a wormhole does to the sky seen through it
+from its own cameras, under its travel drive (its flames and dust streaks; the gas round it is the tunnel's, as
+the drive's own would hide the way ahead), flying through a wormhole. The bent light at its two ends is what a wormhole does to the sky seen through it
 ([James et al. 2015](https://arxiv.org/abs/1502.03809)); that paper also finds that the trip through a short
 one looks like a mere zoom, so the tunnel between them is made up, for the sense of flying:
 
@@ -311,7 +311,8 @@ one looks like a mere zoom, so the tunnel between them is made up, for the sense
   the time, ever more slowly, so it neither arrives early nor turns back.
 - **The next system** shows once it is built and has been drawn once behind the walls: the star takes the real
   one's place, size and colour, the mist clears from it outward, and the far end is the arrival gate's ring with
-  the system itself inside.
+  the system itself inside. From then on the star shines through it, and comes to its full light over the whole
+  way out.
 - **The way out**: the ring comes up and passes the eye at the speed the ship leaves the gate with. The lane's
   light gives way to the system's meanwhile (its first light goes out before the other's comes in, so no
   shadow or glow swings round), and the overlay is gone before.

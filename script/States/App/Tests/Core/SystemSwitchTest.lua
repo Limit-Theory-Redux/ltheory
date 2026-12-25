@@ -5,7 +5,8 @@
 -- system left nothing behind (`sweepSystem`: not its signals nor a fire, and the player's missions are kept); no
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
--- first visit. A ship the player bought there before the first jump waits there while they are away
+-- first visit. The cameras run in the lane, where the scene is held.
+-- A ship the player bought there before the first jump waits there while they are away
 -- (`FarAssets`) and is back on their return, where it was, with its cargo and crew;
 -- given books that earn, it pays the player while away, as time passes there and not only at the
 -- jump home (`FarAssetsSystem`, which the game runs), and its books show it when they are back. A
@@ -43,6 +44,7 @@ local NameComponent = require('Modules.Core.Components.NameComponent')
 local PlayerFinances = require('Modules.Player.Systems.PlayerFinancesSystem')
 local SimClock = require('Shared.Helpers.SimClock')
 local FireSystem = require('Modules.Salvage.Systems.FireSystem')
+local CameraSystem = require('Modules.Cameras.Systems.CameraSystem')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
@@ -420,8 +422,17 @@ function SystemSwitchTest:jump(to)
     self.phase, self.target, self.from = "jumping", to, self.galaxySystem
 end
 
+---The cameras' system owns its events: a lane, which holds the scene, runs only what it knows by its owner.
+function SystemSwitchTest:camerasRunInLane()
+    for _, owner in pairs(EventTunnelOwners) do
+        if rawequal(owner, CameraSystem) then return owner.runsInLane == true end
+    end
+    return false
+end
+
 function SystemSwitchTest:checkArrival()
     local job = self.jumpJob
+    self:check(self:camerasRunInLane(), "the cameras follow the ship in the lane")
     self:check(job.ok == true, "the jump ended well (%s)", tostring(job.error))
     self:check(self.galaxySystem == self.target, "the player is in system %d (%s)", self.target, tostring(self.galaxySystem))
     self:check(self.playerShip ~= nil and self.playerShip.id == self.shipId and Registry:hasEntity(self.playerShip),

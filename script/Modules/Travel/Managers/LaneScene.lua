@@ -10,6 +10,7 @@ local CoreComponents = require("Modules.Core.Components")
 local RenderComponents = require("Modules.Rendering.Components")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local GateGuideSystem = require("Modules.Travel.Systems.GateGuideSystem")
+local TravelSheathSystem = require("Modules.Constructs.Systems.TravelSheathSystem")
 
 -- The lane: the flight through a wormhole that takes the player's ship to another star system
 -- (ai/inter-system-travel.md, 3.6). The ship stays a real object, seen from its own cameras. Round it
@@ -60,8 +61,9 @@ local IN_GATE_S, IN_OPEN_S, IN_OPEN_FROM = 0.9, 1.3, 70
 local LIGHT_S = 1.2
 -- The seconds the mist in the opening takes to clear.
 local CLEAR_S = 1.5
--- When in the approach (0..1) the lane's light starts to give way to the next system's.
-local LIGHT_BACK = 0.2
+-- The share of the lane's light that is left once the mist in the opening has cleared: its star shines through it
+-- from then on, and comes to its full light over the whole approach, not at its end.
+local LIGHT_OPEN = 0.6
 -- How much wider the view opens in the middle of the approach (degrees).
 local APPROACH_FOV = 9
 -- The furthest the eye is held to be off the tunnel's middle (its radii): the walls stay round it.
@@ -86,6 +88,12 @@ local WARM_BATCH = 6
 -- Frames the warmed system is drawn whole, behind the shell, before the opening clears: the first frames
 -- of its light shafts and star shadows (back on as the warming starts) go there too.
 local WARM_SETTLE = 4
+
+-- The systems whose render entities (`drawer`) show the ship under way (`drawTravel`).
+local TRAVEL_DRAWN = {
+    "Modules.Constructs.Systems.EngineExhaustSystem",
+    "Modules.Constructs.Systems.JumpEffectSystem",
+}
 
 local WallState = {
     blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true,
@@ -254,7 +262,7 @@ function LaneScene:begin(ship, job, keep, gate)
         return { dir = Vec3f(0, 0, 0), color = Vec3f(0, 0, 0), occluders = {}, distance = 1e12, radius = 1e9 }
     end
     self.fill, self.front, self.key = lane(), lane(), lane()
-    -- The drive on: the ship's gas and the speed effects run on it.
+    -- The drive on: the speed effects run on it.
     local drive = ship:get(Constructs.TravelDrive)
     if drive then
         drive:setState("active")
@@ -304,19 +312,31 @@ function LaneScene:setDrawn(keep)
     RenderCoreSystem:setOnly(only)
 end
 
+---Has the renderer draw the ship's plumes and the jump's moments too: each is a render entity its system makes anew
+---once the old system's went.
+function LaneScene:drawTravel()
+    if not self.only then return end
+    for _, name in ipairs(TRAVEL_DRAWN) do
+        local drawer = require(name).drawer
+        if drawer then self.only[drawer.id] = true end
+    end
+end
+
 ---The renderer's settings the lane turned off (`LANE_OFF`), as they were again.
 function LaneScene:restoreSettings()
     for name, value in pairs(self.settings or {}) do RenderCoreSystem.settings[name] = value end
     self.settings = nil
 end
 
----The ship is under way in the lane: the drive engages (its gas and the jump's moments start).
+---The ship is under way in the lane: the drive engages (the jump's moments start). The gas round it is the tunnel's:
+---the drive's own would hide the way ahead.
 ---Called once the old system is gone, whose teardown clears the effects.
 function LaneScene:depart()
     local ship = self.ship
     if not ship or not Registry:hasEntity(ship) then return end
     local rb = ship:get(Physics.RigidBody):getRigidBody()
     JumpEvents:report("depart", ship, rb:getPos(), self.axis, false)
+    TravelSheathSystem:forget(ship.id)
 end
 
 ---The next system is built: the ship is set before the arrival gate, its nose through the gate's mouth
@@ -670,6 +690,7 @@ function LaneScene:update(dt)
         velocity.x, velocity.y, velocity.z = a.x * LANE_SPEED, a.y * LANE_SPEED, a.z * LANE_SPEED
         self.ship:get(Physics.RigidBody):getRigidBody():setVelocity(velocity, ZERO)
     end
+    self:drawTravel()
     self:warm()
 end
 
@@ -679,7 +700,7 @@ end
 ---@param t number How far the approach is (0..1)
 function LaneScene:light(t)
     local inIt = self.insideAt and smooth((self.time - self.insideAt) / LIGHT_S) or 0
-    local k = math.min(inIt, 1 - smooth((t - LIGHT_BACK) / (0.95 - LIGHT_BACK)))
+    local k = math.min(inIt, (LIGHT_OPEN + (1 - LIGHT_OPEN) * self:mistLeft()) * (1 - smooth(t / 0.95)))
     self.share = k
     -- What the scene's own systems set this frame (when they run): theirs, not the lane's list.
     if RenderCoreSystem.directionalLights ~= self.lights then self.sceneLights = RenderCoreSystem.directionalLights end
@@ -766,6 +787,8 @@ function LaneScene:finish()
         local rb = ship:get(Physics.RigidBody):getRigidBody()
         rb:setVelocity(ZERO, ZERO)
         JumpEvents:report("arrive", ship, rb:getPos(), rb:getRot():getForward(), false)
+        -- Its drive's gas gave way to the tunnel's: none is left round it to break up.
+        TravelSheathSystem:forget(ship.id)
     end
     if GameState.lane == self then GameState.lane = nil end
     Log.Info("Lane: the ship leaves the lane")
