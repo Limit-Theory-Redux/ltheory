@@ -104,9 +104,10 @@ box can start on it.
 Everything is drawn into the UI pass, additively (light over a dark field), so draw order does not
 matter and no depth buffer is needed. The rocks of belts and rings seen up close are the exception:
 their meshes are drawn into a layer of their own that has depth (`MapRenderer:drawRocks`, before the UI
-pass), which is then added like the rest. For all else there is one mesh, a unit quad, drawn instanced
-(`pass:drawInstancedIndices`): an instance's index picks its data from a data texture
-(`RGBA32F`, read with `texelFetch`).
+pass), which is then added like the rest. A mode's areas are instances of a grid bent onto closed bodies
+("Areas" below), and the orbits a strip of segments. For all else there is one mesh, a unit quad. All of
+them are drawn instanced (`pass:drawInstancedIndices`): an instance's index picks its data from a data
+texture (`RGBA32F`, read with `texelFetch`).
 
 | Layer | Instances | Shader | Data |
 |---|---|---|---|
@@ -226,7 +227,7 @@ player knows it:
 | Stage | When | Zones |
 |---|---|---|
 | Rocks | the belt, ring or field is located | a faint grey outline: rocks, their ore unknown |
-| Likely | the system scan ran, or a pulse read rocks there | soft, a little wider than the rocks, in the likely ore's colour, a belt or ring in twenty parts; fuller in three steps for richer ones |
+| Likely | the system scan ran, or a pulse read rocks there | soft, a little wider than the rocks, in the likely ore's colour, a belt or ring in twenty parts; fuller for richer ones, in steps of a third |
 | Known | the ring's planet, the belt's star or the field is surveyed | a hard outline round the rocks, a belt or ring in sixty stretches (`BandOre`) each in the colour of the ore it holds most of, fuller the richer, with a line where another ore begins; a field dims as it is mined out |
 
 A likely ore comes from the player's own records of rocks in that part (`RockKnowledge`), else from
@@ -236,8 +237,9 @@ only once known. A field that is only detected shows no area: that it is a field
 Picking an ore in the legend dims the rest and lists its places in the panel (`systemKeyInfo`), at most
 five: the known ones first, by what they hold for how far they are, then the likely ones, the nearest first;
 above them the known station that pays the most for it. A click on a place selects it and has the autopilot
-fly there; a belt's or ring's is the largest rock of the stretch that holds the most for
-how far it is.
+fly there; a belt's or ring's is in the stretch that holds the most for how far it is: its largest rock of
+that ore once surveyed, before that its largest rock, whatever that turns out to hold. When a picked ore
+leaves the legend (its last likely place holds another), the filter goes with it.
 
 ## What the player knows
 

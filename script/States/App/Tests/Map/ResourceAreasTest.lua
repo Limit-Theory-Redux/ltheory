@@ -4,8 +4,10 @@
 --   1. a located body's ring and a located ore field are grey: nothing tells their ore;
 --   2. a pulse's record of one ring rock colours that part of the ring alone;
 --   3. the system scan makes the rest likely, the same each time it is read, and says so;
---   4. a survey shows the ore each holds, in zones at its rocks;
---   5. picking an ore lists its known places and its buyer, and a click on one flies there.
+--   4. a survey shows the ore each holds, in zones at its rocks, each ore in a colour of its own; the marks of
+--      the fields have theirs in every frame, the one after a body scan too, and the areas go with their mode;
+--   5. picking an ore lists its known places and its buyer, and a click on one flies there, to a rock of that
+--      ore; a picked ore that leaves the legend is no longer picked.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_AREA_SHOTS   a folder: a screenshot of each step, and close views of a ring and a field
@@ -18,6 +20,7 @@ local DiscoveryDefs = require('Shared.Definitions.DiscoveryDefs')
 local RockKnowledge = require('Modules.Economy.Managers.RockKnowledge')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local ResourceAreas = require('Modules.Map.Modes.ResourceAreas')
+local Prospecting = require('Modules.Economy.Managers.Prospecting')
 
 ---@class ResourceAreasTest: LimitTheoryRedux
 local ResourceAreasTest = Subclass("ResourceAreasTest", Game)
@@ -126,6 +129,63 @@ local function lookAtRing(self, map)
     look(map, map:entityPos(map.bodyAbove(area.field)), area.reach * 2.6)
 end
 
+---Every ore a rock may hold, or a scan may take it for, has a colour of its own.
+local function checkColors(self)
+    local _, unknown = ResourceAreas.look(nil)
+    for _, itemId in ipairs(Prospecting.ores()) do
+        local name, color = ResourceAreas.look(itemId)
+        self:check(color ~= unknown, "surveyed: %s has a colour", name)
+    end
+end
+
+---The rock a surveyed stretch is flown to at holds the ore it was picked for.
+local function checkRocks(self, areas)
+    local stretches, wrong = 0, 0
+    for _, area in ipairs(areas) do
+        local rocks = area.field and area.field:get(CelestialComponents.AsteroidBeltData):getAsteroidData()
+        for _, part in pairs(rocks and area.ores or {}) do
+            for _, stretch in ipairs(part.stretches) do
+                stretches = stretches + 1
+                if rocks[stretch.rock].ore ~= part.itemId then wrong = wrong + 1 end
+            end
+        end
+    end
+    self:check(stretches > 0 and wrong == 0, "surveyed: each stretch is flown to at a rock of its ore (%d of %d aren't)",
+        wrong, stretches)
+end
+
+---The marks of the ore fields in the frame of a body scan, which makes their entries anew.
+local function checkMarks(self, map)
+    local mode, marks, grey = map.modes[map.mode], 0, 0
+    local body = mode.body
+    mode.body = function(data, entry, out)
+        if entry.kind == "field" then
+            marks = marks + 1
+            if not entry.oreColor then grey = grey + 1 end
+        end
+        return body(data, entry, out)
+    end
+    map.rescanIn = 0
+    map:prepare(0)
+    mode.body = body
+    self:check(marks > 0 and grey == 0, "surveyed: right after a scan the fields' marks have their colours (%d of %d don't)",
+        grey, marks)
+end
+
+---The areas and marks of a mode go when another set's mode of the same number shows.
+local function checkSwitch(self, map)
+    local number = map.mode
+    map:modeAreas()
+    map:useModeSet("command")
+    local was = map.mode
+    map.mode = number
+    local other = map.modes[number]
+    self:check(other ~= nil and not other.areas and #map:modeAreas() == 0,
+        "surveyed: the Command tab's mode %d (%s) shows no areas", number, tostring(other and other.name))
+    map.mode = was
+    map:useModeSet("map")
+end
+
 local Steps = {
     {
         name = "1-rocks", start = function(_, map)
@@ -212,6 +272,20 @@ local Steps = {
                 if area.entry and not area.ores[ResourceAreas.look(area.entry.item)] then wrong = wrong + 1 end
             end
             self:check(wrong == 0, "surveyed: every field shows its own ore")
+            checkColors(self)
+            checkRocks(self, areas)
+            checkMarks(self, map)
+            checkSwitch(self, map)
+        end,
+    },
+    {
+        name = "4b-gone", start = function(_, map)
+            -- Nothing is unsurveyed any more.
+            map:setFilter(ResourceAreas.Unsurveyed)
+        end,
+        check = function(self, map)
+            self:check(map.filter.key == nil, "picked: a filter without an entry in the legend goes (%s)", tostring(map.filter.key))
+            if map.filter.key ~= nil then map:setFilter(nil) end
         end,
     },
     {
