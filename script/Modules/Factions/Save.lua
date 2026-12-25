@@ -123,6 +123,20 @@ SaveGame.section {
     end,
 }
 
+-- The ships that gave up and whom no one trusts (`SurrenderSystem`); a demand not answered yet lapses.
+local surrenderData = SaveTypes.plainWith({ "ship", "victor", "owner" })
+SaveGame.section {
+    id = "factions.surrender",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        return surrenderData.save(require("Modules.Factions.Systems.SurrenderSystem"):toData(), ctx)
+    end,
+    load = function(data, ctx)
+        require("Modules.Factions.Systems.SurrenderSystem"):fromData(surrenderData.load(data, ctx) or {})
+    end,
+}
+
 SaveGame.rng("factions.lure", function() return require("Modules.Factions.Systems.LureSystem").rng end)
 SaveGame.rng("factions.tactics", function() return require("Modules.Factions.Systems.CombatTacticsSystem").rng end)
 

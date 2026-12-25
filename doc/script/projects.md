@@ -59,7 +59,7 @@ reach it, each with what it needs and what it costs. The first set:
 | **Secure** | an area (a station or a hotspot) | its danger below a level for a while | own fighters (assign), hire (post a sweep / defense contract) |
 | **Escort** | a ship and its route | the ship arrives (a ship with no captain's job, the player's: a set time) | own fighter, hire (escort contract) |
 | **Rescue** | a ship under attack | nobody attacks it any more | hire (a rescue contract, paid to whoever saved it) |
-| **Destroy** | a ship or a station | it is gone | own fighters, hire (a destroy contract with an escrowed bounty) |
+| **Destroy** | a ship or a station | it is gone, or taken over ([surrender](surrender.md)) | own fighters, hire (a destroy contract with an escrowed bounty) |
 | **Explore** | a region | it has been seen | own scout, hire |
 
 Steal (raid for cargo) is a method of Acquire open only to owners whose character allows it (the

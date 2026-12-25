@@ -50,6 +50,8 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `Retreating` | `ship`, `from` (whom it fought) | `CombatTacticsSystem` |
 | `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`) | `RaidSystem` |
 | `HelpCalled` | `ship` (unarmed, now under attack), `by` | `SelfDefenceSystem` |
+| `Surrendered` | `ship`, `by` (to whom), `what` ("cargo", "credits", "ship") | `SurrenderSystem:giveUp` |
+| `Captured` | `ship`, `by` (the ship that took it over) | `SurrenderSystem:capture` |
 | `Traded` | `buyer`, `seller`, `item`, `units`, `price` | `MarketplaceSystem:onSettle` |
 | `ContractTaken`, `ContractEnded` | `ship`, `project`, `kind`, `why` | `PlayerContracts` |
 | `ProjectEnded` | `project`, `status` | `ProjectManager:finish` |

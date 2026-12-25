@@ -434,6 +434,11 @@ local Methods = {
                     total = total + share.damage
                 end
             end
+            -- Taken over, not destroyed: it goes to who took it.
+            local taker = Registry:alive(data.target.takenBy)
+            if taker and ProjectMethods.mayTake(data, taker) then
+                hunters, total = { { ship = taker, damage = 1, took = true } }, 1
+            end
             if data.target.offender then
                 require("Modules.Factions.Systems.LawSystem"):claim(data.target.offender, data.target.realm)
             end
@@ -452,9 +457,12 @@ local Methods = {
                     end
                     local Reputation = require("Modules.Factions.Managers.Reputation")
                     if Reputation:isPlayers(hunter.ship) then
+                        local name = tostring(data.target.name or "the target")
                         require("Modules.Player.Managers.PlayerFaction"):notify("bounty", "BOUNTY",
-                            string.format("%d credits", paid), string.format("Your share of the bounty on %s: %d %% of the damage.",
-                                tostring(data.target.name or "the target"), math.floor(100 * hunter.damage / total + 0.5)))
+                            string.format("%d credits", paid), hunter.took
+                            and string.format("The bounty on %s, for taking the ship over.", name)
+                            or string.format("Your share of the bounty on %s: %d %% of the damage.", name,
+                                math.floor(100 * hunter.damage / total + 0.5)))
                     end
                     names[#names + 1] = string.format("%s %d", tostring(hunter.ship), paid)
                 end

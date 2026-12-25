@@ -129,6 +129,8 @@ function SelfDefenceSystem:onHit(victim, source)
     local attacker = launcherOf(source)
     local ship = DamageEvents:rootOf(victim)
     if not attacker or not ship or ship.id == attacker.id then return end
+    -- A ship that gave up fights no one, whoever's last shots still land.
+    if FactionManager:inTruce(ship.id) or FactionManager:inTruce(attacker.id) then return end
     local now = MarketplaceSystem:now()
     local fight = self.fights[attacker.id] and self.fights[attacker.id][ship.id]
     if fight then
@@ -268,6 +270,22 @@ function SelfDefenceSystem:join(ward, ship)
         end
     end
     if changed then self:publish() end
+end
+
+---A ship gave up: the fights it was attacked in or attacked in are over, and it stands by no one.
+---@param ship Entity
+function SelfDefenceSystem:standDown(ship)
+    for i = #self.list, 1, -1 do
+        local fight = self.list[i]
+        if fight.victim == ship.id or fight.attacker == ship.id then
+            Nav.cancelAndRelease(fight.flight)
+            table.remove(self.list, i)
+        else
+            fight.defenders[ship.id] = nil
+            if fight.answered then fight.answered[ship.id] = nil end
+        end
+    end
+    self:publish()
 end
 
 ---When a ship was last hit or threatened by whoever it defends itself against, in economy seconds; nil
@@ -426,6 +444,17 @@ function SelfDefenceSystem:publish()
             for id in pairs(fight.answered) do set[id] = true end
             targets[fight.attacker] = set
         end
+    end
+    -- No one fires at a ship under truce.
+    if next(FactionManager.truces) ~= nil then
+        local open = {}
+        for id, set in pairs(targets) do
+            open[id] = {}
+            for other in pairs(set) do
+                if not FactionManager:inTruce(other) then open[id][other] = true end
+            end
+        end
+        targets = open
     end
     FactionManager:setDefences(foes, targets)
 end

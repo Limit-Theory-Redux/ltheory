@@ -26,6 +26,7 @@
 1. [Discovery and exploration](discovery.md)
 1. [Signal sites: what is there at a signal](sites.md)
 1. [Factions](factions.md)
+1. [Surrender and capture](surrender.md)
 1. [Law and crime](law.md)
 1. [People](people.md)
 1. [Formations](formations.md)

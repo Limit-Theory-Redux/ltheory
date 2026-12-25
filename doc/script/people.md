@@ -63,6 +63,7 @@ opinion of the event's subject, and the ones that count are remembered.
 
 - a ship destroyed: its crew survive, lose it (`ShipLost`, toward their employer) and are free for a
   new post with the same employer;
+- a ship taken over ([surrender](surrender.md)): its crew stay aboard and work for the new owner (`Captured`);
 - a hit on a ship: everyone aboard is `Attacked`, toward the attacker's faction (or the attacker);
 - a vacant command: the highest rank aboard takes it.
 
