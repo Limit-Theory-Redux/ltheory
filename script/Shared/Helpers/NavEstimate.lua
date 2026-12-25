@@ -41,6 +41,11 @@ local RESULT_REACHABLE, RESULT_TIME, RESULT_DISTANCE, RESULT_RISK, RESULT_STRIDE
 
 -- A stretch of the line inside one or more drive zones' influence is integrated at this many steps.
 local ZONE_SAMPLES = 32
+-- So is each side of a body the line is flown round, or passes within `CLOSE_PASS` of the radii a plan keeps clear of
+-- it: the drive is held as low beside it as on the way round. Each side of one passed within `WIDE_PASS` of them gets
+-- fewer, and farther out the stretch's even steps tell it well enough.
+local WIDE_SAMPLES = 10
+local CLOSE_PASS, WIDE_PASS = 8, 100
 -- A flight passes a body in its way this much farther out than the radius a plan keeps clear, and an end of the
 -- flight inside that radius shrinks it to this much under the end: the planner's `DETOUR_MARGIN` and
 -- `ENDPOINT_SHRINK` (`SystemPlannerScene`).
@@ -158,7 +163,7 @@ local function detoursOf(scene, ax, ay, az, ux, uy, uz, length)
             if near <= clear then clear = max(hull, near * (1 - ENDPOINT_SHRINK)) end
             round = min(clear * (1 + DETOUR_MARGIN), (clear + near) * 0.5)
             if nearest2 < round * round then
-                local first, last = sqrt(start2 - round * round), sqrt(goal2 - round * round)
+                local first, last = sqrt(max(0, start2 - round * round)), sqrt(max(0, goal2 - round * round))
                 -- The arc turns by the angle between the ends, seen from the centre, less the tangents'.
                 local nearest = sqrt(nearest2)
                 local halfArc = 0.5 * round * max(0, atan2(along, nearest) + atan2(length - along, nearest)
@@ -198,18 +203,54 @@ local function zoneMultiplier(scene, detours, x, y, z, s, openCap, rampLength)
     return lowest, stretch
 end
 
----The interval's parts between the bodies in the way, which are sampled the denser the nearer to them.
----@return number[][] parts `{ near, far }`: from a body in the way to the end away from it, either way along the line
-local function partsAt(interval, detours)
-    local marks, parts, from = {}, {}, interval[1]
-    for _, detour in pairs(detours) do
-        if detour.at > interval[1] and detour.at < interval[2] then marks[#marks + 1] = detour.at end
+---@class NavEstimateMark
+---@field at number Along the line
+---@field samples integer The steps each side of it is integrated at
+
+---Where the line is nearest the bodies that hold the drive low: those in the way, and those it passes by
+---(`CLOSE_PASS`, `WIDE_PASS`).
+---@return NavEstimateMark[] marks In the line's order
+local function marksOf(scene, detours, ax, ay, az, ux, uy, uz, length)
+    local bodies, marks = scene.bodies, {}
+    for i = 0, scene.bodyCount - 1 do
+        local base = i * BODY_STRIDE + 1
+        local wx, wy, wz = bodies[base + BODY_X] - ax, bodies[base + BODY_Y] - ay, bodies[base + BODY_Z] - az
+        local along = wx * ux + wy * uy + wz * uz
+        if along > 0 and along < length then
+            local off2, clear = wx * wx + wy * wy + wz * wz - along * along, bodies[base + BODY_SAFE]
+            local zoned = bodies[base + BODY_ZONE_RADIUS] > 0
+            if (detours and detours[i]) or (zoned and off2 < (CLOSE_PASS * clear) ^ 2) then
+                marks[#marks + 1] = { at = along, samples = ZONE_SAMPLES }
+            elseif zoned and off2 < (WIDE_PASS * clear) ^ 2 then
+                marks[#marks + 1] = { at = along, samples = WIDE_SAMPLES }
+            end
+        end
     end
-    table.sort(marks)
-    for i, at in ipairs(marks) do
-        parts[#parts + 1] = { at, from }
-        from = marks[i + 1] and (at + marks[i + 1]) * 0.5 or interval[2]
-        parts[#parts + 1] = { at, from }
+    table.sort(marks, function(a, b) return a.at < b.at end)
+    return marks
+end
+
+---@class NavEstimatePart A piece of the line, sampled the denser the nearer to a mark
+---@field near number The mark's end
+---@field far number The other, either way along the line
+---@field samples integer
+
+---The interval's parts, two for each mark in it (`marksOf`); none without one.
+---@param interval number[]
+---@param marks NavEstimateMark[]
+---@return NavEstimatePart[]
+local function partsAt(interval, marks)
+    local parts, from, last = {}, interval[1], nil
+    for _, mark in ipairs(marks) do
+        if mark.at > interval[1] and mark.at < interval[2] then
+            if last then
+                from = (last.at + mark.at) * 0.5
+                parts[#parts].far = from
+            end
+            parts[#parts + 1] = { near = mark.at, far = from, samples = mark.samples }
+            parts[#parts + 1] = { near = mark.at, far = interval[2], samples = mark.samples }
+            last = mark
+        end
     end
     return parts
 end
@@ -232,15 +273,16 @@ local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
     local braking = TravelDriveMath.brakingTime(ship.rampDownSpeed, ship.linearDrag)
     local rampLength = braking * ship.maxSpeed -- `TravelDriveMath.rampLength`
     local detours = detoursOf(scene, ax, ay, az, ux, uy, uz, length)
+    local marks = marksOf(scene, detours, ax, ay, az, ux, uy, uz, length)
     local delay = 0
     for _, interval in ipairs(zoneIntervals(scene, ax, ay, az, ux, uy, uz, length, ship.openCap, rampLength)) do
-        local parts = detours and partsAt(interval, detours) or {}
+        local parts = partsAt(interval, marks)
         for _, part in ipairs(parts) do
-            local before = 0
-            for k = 1, ZONE_SAMPLES do
-                local share = (k / ZONE_SAMPLES) ^ 3
+            local before, reach = 0, part.far - part.near
+            for k = 1, part.samples do
+                local share = (k / part.samples) ^ 3
                 delay = delay + lostOn(scene, ship, detours, ax, ay, az, ux, uy, uz, length, braking,
-                    part[1] + (part[2] - part[1]) * (before + share) * 0.5, abs(part[2] - part[1]) * (share - before))
+                    part.near + reach * (before + share) * 0.5, abs(reach) * (share - before))
                 before = share
             end
         end
