@@ -279,6 +279,7 @@ end
 function LegendsTest:save(model)
     local Genesis = require("Modules.History").Genesis
     local SaveFile = require("SaveFile")
+    require("Modules.History.Save")
     local section = require("Core.Save.SaveGame").sections.history
     local ctx = require("Core.Save.SaveContext")("load")
     local before = Genesis.last
