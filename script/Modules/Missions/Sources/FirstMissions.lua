@@ -1,0 +1,171 @@
+local Economy = require("Modules.Economy.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local GuideMissions = require("Modules.Missions.Sources.GuideMissions")
+
+-- Design: doc/script/missions.md
+
+-- The guided start's missions, in order: fly to an ore field, scan the system, mine, bring the ore in
+-- and sell it, hunt a lone pirate for its bounty. Each finds its things near the player's ship in the
+-- system as it is, and a step whose work is done already as the mission is made is left out.
+
+-- How near counts as there, in metres.
+local AT_FIELD = 10e3
+local AT_STATION = 20e3
+local AT_PIRATE = 20e3
+-- The ore asked for: some half a minute under a new ship's laser.
+local ORE_UNITS = 20
+-- A pirate with another pirate or a den this near (metres) is no fair first fight.
+local ALONE_M = 30e3
+-- What a bounty's payer must have for the bounty to be worth posting (`SecurityProjectSystem:postBounty`).
+local BOUNTY_FUNDS = 5000
+
+---Whether the player's ship is within `metres` of the role `name` (for a step's `unless`).
+---@param name string
+---@param metres number
+---@return fun(ctx: QueryContext): boolean
+local function isAt(name, metres)
+    return function(ctx)
+        local at = ctx.kinds[name].props.position.get(ctx.roles[name], ctx)
+        local here = ctx.kinds.player.props.position.get(ctx.player, ctx)
+        return here:distance(at) <= require("Config.Gen.UniverseScaleConfig"):toGameUnits(metres, "starSystem")
+    end
+end
+
+---The units of an ore field's item to mine: `ORE_UNITS`, or what the hold has room for with what it holds.
+---@param ctx QueryContext
+---@return integer
+local function oreUnits(ctx)
+    local item = ctx.kinds.field.props.item.get(ctx.roles.field, ctx)
+    local inventory = ctx.player:get(Economy.Inventory)
+    if not inventory then return ORE_UNITS end
+    local fits = InventoryManager:count(inventory, item) + InventoryManager:getRoomFor(inventory, item)
+    return math.max(1, math.min(ORE_UNITS, fits))
+end
+
+local function isDocked()
+    return require("Modules.Player.Systems.PlayerDockingSystem"):isDocked()
+end
+
+-- The ore field nearest the player's ship.
+local FIELD = { name = "field", keep = true, select = { kind = "field", near = "player", order = "nearest" } }
+
+-- The nearest station the player knows that is not hostile, with `where` holding too.
+local function stationRole(where)
+    local clauses = { { "hostileToPlayer", is = false } }
+    for _, clause in ipairs(where or {}) do clauses[#clauses + 1] = clause end
+    return { name = "station", keep = true,
+        select = { kind = "station", known = "surveyed", near = "player", order = "nearest", where = clauses } }
+end
+
+---Whether the player used one of `actions` (a `PlayerUsed` event).
+local function used(...)
+    local actions = {}
+    for _, action in ipairs({ ... }) do actions[action] = true end
+    return function(e) return actions[e.action] == true end
+end
+
+GuideMissions.add({
+    id = "GuideFly", source = "tutorial", title = "First flight",
+    text = "{station.realm} mines the ore field ahead. Fly out to it.",
+    roles = { FIELD, stationRole() },
+    steps = {
+        { kind = "Approach", role = "field", unless = isAt("field", AT_FIELD),
+            text = "Fly at the violet mark: thrust {key.ThrustZ}, steer with the mouse" },
+        { kind = "Drive", role = "field", unless = isAt("field", AT_FIELD),
+            text = "Engage the travel drive ({key.TravelDrive})" },
+        { kind = "Reach", role = "field", within = AT_FIELD, unless = isAt("field", AT_FIELD), text = "Reach the ore field" },
+    },
+}, {
+    did = {
+        Docked = function(e, ship) return ship ~= nil and e.ship.id == ship.id end,
+        PlayerUsed = used("drive", "mined"),
+    },
+})
+
+GuideMissions.add({
+    id = "GuideScan", source = "tutorial", title = "What is out there",
+    text = "Ruins, wrecks and lost ships give off signals. A scan hears them.",
+    roles = {},
+    steps = { { kind = "Scan", text = "Scan the system ({key.SystemScan})" } },
+    stepDone = function(view, index)
+        if view.data.steps[index].kind ~= "Scan" then return nil end
+        if not require("Modules.Discovery.Systems.DiscoverySystem"):canResolve("signal") then return nil end
+        return { { kind = "Resolve", count = 1, text = "Point the nose at a signal and hold" } }
+    end,
+}, {
+    -- With discovery off everything is known, and there is nothing to scan for.
+    when = function() return require("Modules.Discovery.Managers.Knowledge"):enabled() end,
+    did = { SystemScanned = function() return true end },
+})
+
+GuideMissions.add({
+    id = "GuideMine", source = "tutorial", title = "Ore for {station}",
+    text = "{station} buys what the field holds.",
+    roles = { FIELD, stationRole({ { "buys", item = { role = "field", prop = "item" }, atLeast = 1 } }) },
+    steps = {
+        { kind = "Reach", role = "field", within = AT_FIELD, unless = isAt("field", AT_FIELD), text = "Go to the ore field" },
+        { kind = "Use", action = "prospect", text = "Send a pulse to find ore ({key.Prospect})" },
+        { kind = "Collect", role = "field", item = { role = "field", prop = "item" }, units = oreUnits,
+            text = "Aim at a marked rock, mine it ({key.Mine}): {units} {item}" },
+    },
+}, {
+    did = { PlayerUsed = used("mined") },
+})
+
+GuideMissions.add({
+    id = "GuideDock", source = "tutorial", title = "Bring it in",
+    text = "{station} pays its market price.",
+    -- One that buys something the player carries, when they carry anything.
+    roles = { stationRole({ { "buysHeld", exists = { role = "player", prop = "laden" } } }) },
+    steps = {
+        { kind = "Reach", role = "station", within = AT_STATION, unless = isAt("station", AT_STATION),
+            text = "Fly to {station}" },
+        { kind = "Dock", role = "station", text = "Dock at {station} ({key.Dock})" },
+        { kind = "Deliver", role = "station", item = { role = "station", prop = "buysHeld" }, units = 1,
+            unless = function(ctx) return not ctx.kinds.player.props.laden.get(ctx.player, ctx) end,
+            text = "Sell the {item}: open Commodities" },
+    },
+}, {
+    did = { PlayerUsed = used("screen:Commodities") },
+})
+
+GuideMissions.add({
+    id = "GuideFight", source = "tutorial", title = "A pirate nearby",
+    text = "{station} has put a bounty on {pirate}.",
+    roles = {
+        stationRole({ { "funds", atLeast = BOUNTY_FUNDS } }),
+        { name = "pirate", keep = true, select = { kind = "ship", near = "player", order = "nearest", where = {
+            { "hostileToPlayer", is = true }, { "kind", is = "Fighter" }, { "intact" },
+            { "hostilesNear", range = ALONE_M, atMost = 0 },
+        } } },
+    },
+    steps = {
+        { kind = "Use", action = "undock", unless = function() return not isDocked() end, text = "Undock ({key.Undock})" },
+        { kind = "Reach", role = "pirate", within = AT_PIRATE, text = "Find {pirate}" },
+        { kind = "Destroy", role = "pirate", text = "Target it ({key.LockTarget}), fire ({key.Fire})" },
+    },
+}, {
+    -- The bounty is a contract like any other: whoever helps shoot the pirate down is paid their share.
+    given = function(view)
+        local Security = require("Modules.Projects.Systems.SecurityProjectSystem")
+        local payer = require("Modules.Economy.Managers.AccountManager"):payerOf(view.ctx.roles.station)
+        local pirate = view.ctx.roles.pirate
+        if payer and not Security:hasBounty(pirate.id) then Security:postBounty(payer, pirate.id) end
+    end,
+    did = {
+        ShipLost = function(e, ship)
+            local killer = e.record and e.record.killer
+            return killer ~= nil and ship ~= nil and killer.id == ship.id
+                and FactionManager:isHostile(e.record.faction, FactionManager:factionOf(ship))
+        end,
+    },
+})
+
+-- How it ends: the best paid contract on the board the player can work on, else a signal to look into.
+GuideMissions.after = function()
+    return require("Modules.Missions.Sources.ContractMissions").trackBest()
+        or require("Modules.Missions.Sources.DiscoveryMissions").offerNearest()
+end
+
+return GuideMissions

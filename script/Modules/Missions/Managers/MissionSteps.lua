@@ -149,6 +149,33 @@ MissionSteps.register("Reach", {
     text = "Go to {role}",
 })
 
+-- The player flew `by` metres (1 km by default) nearer to a role than where the step began, or is within
+-- `within` metres (10 km by default) of it.
+MissionSteps.register("Approach", {
+    check = function(step, view)
+        local at, here = MissionSteps.positionOf(view, step.role), playerPosition(view)
+        if not at or not here then return nil end
+        local distance = here:distance(at)
+        step.from = step.from or distance
+        return (step.from - distance >= metres(step.by or 1e3) or distance <= metres(step.within or 10e3)) and "done" or nil
+    end,
+    mark = markRole,
+    text = "Fly toward {role}",
+})
+
+-- The player's travel drive runs (or charges), or the player is within `within` metres (10 km by default)
+-- of a role already.
+MissionSteps.register("Drive", {
+    check = function(step, view)
+        local ship = player(view)
+        local drive = ship and ship:get(require("Modules.Constructs.Components").TravelDrive)
+        if drive and (drive:getState() == "charging" or drive:getState() == "active") then return "done" end
+        return near(view, MissionSteps.positionOf(view, step.role), step.within or 10e3) and "done" or nil
+    end,
+    mark = markRole,
+    text = "Engage the travel drive",
+})
+
 -- The player examined a role (a wreck reached and looked at).
 MissionSteps.register("Examine", {
     events = { "Examined" },

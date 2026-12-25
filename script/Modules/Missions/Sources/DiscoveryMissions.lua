@@ -12,7 +12,8 @@ local MissionSources = require("Modules.Missions.Managers.MissionSources")
 --- - A place told (a ruin's records, a beacon) offers to find it in the area named.
 --- - A distress call offers to reach it before it fades; it goes cold when the call ends.
 ---Every role binds only what the player knows (`known`), and an offer the player does not take
----lapses once its thing has stayed out of range a while (`range`).
+---lapses once its thing has stayed out of range a while (`range`). While the guided start leads the
+---player (`GuideMissions`) nothing is offered.
 ---@class DiscoveryMissions
 local DiscoveryMissions = {}
 
@@ -99,10 +100,22 @@ local function room()
     return n < MAX_ACTIVE
 end
 
+---Offers to investigate the nearest signal the player has heard and not examined.
+---@return Entity|nil mission
+function DiscoveryMissions.offerNearest()
+    local Query = require("Shared.Query.Query")
+    local ctx = Query.context({ player = require("Modules.Player.Managers.PlayerManager"):getShip() })
+    local role = MissionDefs.get("InvestigateSignal").roles[1].select
+    local signal = Query.select({ kind = role.kind, known = role.known, where = role.where,
+        near = "player", order = "nearest" }, ctx)[1]
+    return signal and MissionSources:offer(SOURCE,
+        { kind = "InvestigateSignal", key = signal, given = { signal = signal } }) or nil
+end
+
 MissionSources:register(SOURCE, {
     events = { "Discovered" },
     heard = function(sources, _, e)
-        if e.how == "start" then return end
+        if e.how == "start" or require("Modules.Missions.Sources.GuideMissions").isLeading() then return end
         if not room() then return end
         sources:offer(SOURCE, { kind = "ChartSystem", key = "chart" })
         local entity = e.entity

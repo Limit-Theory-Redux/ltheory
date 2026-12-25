@@ -27,16 +27,23 @@ local SOURCE = "Guide"
 ---@class GuideEntry
 ---@field kind string A `MissionDefs` id
 ---@field did table<WorldEventKind, fun(e: table, ship: Entity): boolean> The events that show it was done already
+---@field when (fun(): boolean)|nil Whether it can be given in this game
+---@field given fun(view: MissionView)|nil Called as it is given
+
+---What follows the guide once its missions are through (not when the player ends it): offers the player
+---something to go on with, a mission or nil. Unset, nothing follows.
+---@type (fun(): Entity|nil)|nil
+GuideMissions.after = nil
 
 ---@type GuideEntry[]
 local entries = {}
 
 ---Adds a mission to the guide, after those added before it.
 ---@param def MissionKindDefinition Its source is `tutorial`
----@param did table<WorldEventKind, fun(e: table, ship: Entity): boolean>
-function GuideMissions.add(def, did)
+---@param entry { did: table, when: function|nil, given: function|nil } The `GuideEntry` without its kind
+function GuideMissions.add(def, entry)
     MissionDefs.register(def)
-    entries[#entries + 1] = { kind = def.id, did = did }
+    entries[#entries + 1] = { kind = def.id, did = entry.did, when = entry.when, given = entry.given }
 end
 
 ---The guide's mission kinds, in order.
@@ -84,20 +91,28 @@ end
 
 local function enabled() return GameState.ui.tutorials ~= false end
 
+---Whether the guide leads the player now: it runs and the Tutorials setting is on. The sources that offer
+---on their own what it teaches keep quiet meanwhile.
+---@return boolean
+function GuideMissions.isLeading() return GuideMissions.isRunning() and enabled() end
+
 ---Gives the first mission not done that this system has the things for, when the player has none of
 ---the guide's; the guide ends when there is none. In a place without stations (between systems) it
 ---waits.
 function GuideMissions.advance()
-    if not GuideMissions.isRunning() or not enabled() or GuideMissions.current() then return end
+    if not GuideMissions.isLeading() or GuideMissions.current() then return end
     if not PlayerManager:getShip() then return end
     if #require("Modules.Spawning.Systems.SpawnerSystem"):getStations() == 0 then return end
+    local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
     for _, entry in ipairs(entries) do
-        if not GuideMissions.isDone(entry.kind) then
+        if not GuideMissions.isDone(entry.kind) and not (entry.when and not entry.when()) then
             local mission = MissionSources:offer(SOURCE, { kind = entry.kind, key = entry.kind, again = true })
-            if mission then
+            local view = mission and MissionManager:viewOf(mission)
+            if view and view.data:isActive() then
+                if entry.given then entry.given(view) end
                 -- It is what the player follows, whatever else was offered meanwhile. An offer whose steps
                 -- were all done already has completed by now, and its end gave the next.
-                require("Modules.Missions.Systems.MissionSystem"):track(mission)
+                MissionSystem:track(mission)
                 return
             end
             -- An offer that completed at once may have gone through the rest of the guide.
@@ -106,6 +121,8 @@ function GuideMissions.advance()
     end
     remember("ended")
     Log.Debug("[Missions] the guide has ended")
+    local next = GuideMissions.after and GuideMissions.after()
+    if next then MissionSystem:track(next) end
 end
 
 ---Begins the guide (a new game). Does nothing in a game where it has begun before.

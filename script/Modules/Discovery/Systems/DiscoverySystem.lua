@@ -343,6 +343,22 @@ function DiscoverySystem:scan(ship)
     WorldEvents:report("SystemScanned", { found = found })
 end
 
+---Whether a detected thing of a kind (`what`) is near enough to the player's ship to be resolved.
+---@param what string
+---@return boolean
+function DiscoverySystem:canResolve(what)
+    local ship = PlayerManager:getShip()
+    local here = ship and QueryKinds.positionOf(ship)
+    if not here then return false end
+    for _, thing in ipairs(self.things) do
+        if thing.what == what and Knowledge:levelOf(thing.space, thing.key) == Level.Detected then
+            local pos = DiscoveryThings.positionOf(thing)
+            if pos and pos:distance(here) <= Resolve.range * self.reach then return true end
+        end
+    end
+    return false
+end
+
 ---The survey under way, for the HUD: the thing, how far (0..1) and the level it will reach.
 ---@return DiscoveryThing|nil, number, integer|nil
 function DiscoverySystem:surveyState()

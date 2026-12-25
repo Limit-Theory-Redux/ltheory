@@ -174,6 +174,24 @@ local function marketOf(station)
     return station:get(M("Modules.Economy.Components").Marketplace)
 end
 
+---How many ships and stations hostile to the player are within `range` metres of `entity`, itself not counted.
+local function hostilesNear(entity, range, ctx)
+    local SpawnerSystem = M("Modules.Spawning.Systems.SpawnerSystem")
+    local at = QueryKinds.positionOf(entity)
+    local reach = M("Config.Gen.UniverseScaleConfig"):toGameUnits(range, "starSystem")
+    local n = 0
+    for _, list in ipairs({ SpawnerSystem:getAgents(), SpawnerSystem:getStations() }) do
+        for _, other in ipairs(list) do
+            local e = alive(other.entity)
+            if e and e.id ~= entity.id and hostileToPlayer(factionOf(e), ctx)
+                and QueryKinds.positionOf(e):distance(at) <= reach then
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
 ---The best price `station`'s market bids (`side` "bids") or asks ("asks") for `item`, nil for none.
 local function bestPrice(station, item, side)
     local market = marketOf(station)
@@ -225,6 +243,13 @@ QueryKinds.register("ship", {
         cargoTop = { type = "item", cost = 2, get = function(e) return topOf(cargoOfInventory(e)) end },
         laden = { type = "boolean", cost = 2, get = function(e) return next(cargoOfInventory(e)) ~= nil end },
         hostileToPlayer = { type = "boolean", get = function(e, ctx) return hostileToPlayer(factionOf(e), ctx) end },
+        -- Not shot down: a destroyed ship is still listed while it dies.
+        intact = { type = "boolean", get = function(e)
+            local health = e:get(M("Modules.Core.Components").Health)
+            return not (health and health:isDestroyed())
+        end },
+        hostilesNear = { type = "number", cost = 3, params = { "range" },
+            get = function(e, ctx, args) return hostilesNear(e, args.range, ctx) end },
     },
 })
 
@@ -254,6 +279,20 @@ QueryKinds.register("station", {
         kind = { type = "string", get = stationKindOf },
         threat = { type = "number", get = function(e) return M("Modules.Factions.Systems.ThreatSystem"):threatOf(e) end },
         hostileToPlayer = { type = "boolean", get = function(e, ctx) return hostileToPlayer(factionOf(e), ctx) end },
+        -- The name of the faction it belongs to, nil for an independent's.
+        realm = { type = "string", get = function(e) return nameOf(factionOf(e)) end },
+        -- The credits of whoever pays its bills.
+        funds = { type = "number", get = function(e)
+            return M("Modules.Economy.Managers.AccountManager"):balanceOf(e)
+        end },
+        -- Of what the player's ship carries, the most valuable item it bids for, nil for none.
+        buysHeld = { type = "item", cost = 3, get = function(e, ctx)
+            local wanted = {}
+            for itemId, units in pairs(ctx.player and cargoOfInventory(ctx.player) or {}) do
+                if (bestPrice(e, itemId, "bids") or 0) >= 1 then wanted[itemId] = units end
+            end
+            return topOf(wanted)
+        end },
         -- The best price it bids for an item (what it pays), nil when it bids none.
         buys = { type = "number", cost = 3, params = { "item" },
             get = function(e, _, args) return bestPrice(e, args.item, "bids") end },

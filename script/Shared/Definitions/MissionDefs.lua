@@ -13,6 +13,7 @@
 ---@field kind string A `MissionSteps` kind
 ---@field role string|nil The role it is about
 ---@field needs string[]|nil Other roles it is left out without
+---@field unless (fun(ctx: QueryContext): boolean)|nil Left out when this holds as the mission is made (nothing to do there)
 ---@field hidden boolean|nil Not shown until it is the step being done
 ---@field text string|nil Its line, with `{role}` names, `{item}` and `{units}` filled in (the kind's own by default)
 ---@field [string] any The step kind's arguments (`item`, `units`, `within`, `seconds`, `action`...)
