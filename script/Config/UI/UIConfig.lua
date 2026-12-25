@@ -21,6 +21,7 @@ Config.ui.general = {
     devTools                         = false, -- developer tools in the map's and the pause menu (Settings > Interface)
     perfPanel                        = false, -- the performance panel in the bottom-right corner (Settings > Interface)
     lowFpsSlowdown                   = true, -- the world slows down at very low frame rates (Settings > Interface; Core/Util/SimPace)
+    intro                            = true, -- the intro before the main menu (Settings > Interface; UI/Intro)
 
     rangeDistances = {3000.0, 6000.0, 10000.0}, -- maximum distances within which objects appear on tactical map
 

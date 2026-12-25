@@ -7,7 +7,9 @@ local MainView = UICore.View {
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 
-local logo = require("UI.HmGui.Styles.MenuStyle").logo()
+local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local place = MenuStyle.SIDEBAR_LOGO
+local logo = UIComponent.MenuImage { x = place.x, y = place.y, w = place.w, image = MenuStyle.logo() }
 
 local function distance(x1, y1, x2, y2)
     return math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
@@ -49,7 +51,7 @@ MainView:addContent(UIComponent.MenuScreen {
     contents = {
         UIComponent.MenuSidebar {
             contents = {
-                UIComponent.MenuImage { x = 32, y = 92, w = 268, image = logo },
+                function() return MenuStyle.entrance.logo and logo end,
                 UIComponent.MenuMainNav {},
                 UIComponent.MenuNav {
                     y = 980, size = 26, itemHeight = 60,

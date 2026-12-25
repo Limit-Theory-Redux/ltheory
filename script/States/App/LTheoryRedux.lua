@@ -130,6 +130,7 @@ local SaveArchetypes = require('Core.Save.SaveArchetypes')
 local GameSave = require('States.GameSave')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local StartupWindow  = require('Shared.Tools.StartupWindow')
+local IntroSequence  = require('UI.Intro.IntroSequence')
 local UIPageLoadingGame = require('UI.HmGui.Pages.LoadingGame')
 local UIPageJumpTransit = require('UI.HmGui.Pages.JumpTransit')
 
@@ -304,15 +305,26 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).
-        self:createMenuBackground()
+        self:createMenuBackground(isAppInit and self:wantsIntro())
+        if IntroSequence:isActive() then UIPageMainMenu:setView("Intro") end
         UIRouter:setCurrentPage("Main_Menu")
     end
+end
+
+--- Whether the intro plays before the menu: in the game itself (not a test app or a run nobody watches)
+--- while its setting is on. A test state sets `introForced` to have it.
+---@return boolean
+function LimitTheoryRedux:wantsIntro()
+    if self.introForced then return true end
+    return __app__ == "LTheoryRedux" and GameState.ui.intro and not self.testRun
+        and Config.render.cinematic.attractMode and not os.getenv("LTHEORY_CAPTURE")
 end
 
 --- Spawn the menu background star system through the modern scene pipeline
 --- (UniverseManager + Rulesets + SolarSystemVisualizer) with its own camera,
 --- mirroring the camera pattern of the working testbed states.
-function LimitTheoryRedux:createMenuBackground()
+---@param withIntro boolean|nil the intro plays in it first
+function LimitTheoryRedux:createMenuBackground(withIntro)
     if self.menuWorld then return end
 
     self.world = Physics.Create()
@@ -321,7 +333,8 @@ function LimitTheoryRedux:createMenuBackground()
     -- Skybox + universe at menu scale (Config.gen scaleSystemBack etc.)
     setMenuScale()
     -- Capture variant (render validation): LTHEORY_CAPTURE_SEED fixes the menu scene, only under LTHEORY_CAPTURE.
-    self.menuSeed = os.getenv('LTHEORY_CAPTURE') and tonumber(os.getenv('LTHEORY_CAPTURE_SEED')) or rng:get64()
+    self.menuSeed = self.fixedMenuSeed or os.getenv('LTHEORY_CAPTURE') and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
+        or rng:get64()
     self.seed = self.menuSeed
     self:generateUniverse(Scenarios.default.ruleset)
     self:createSkybox()
@@ -348,6 +361,10 @@ function LimitTheoryRedux:createMenuBackground()
     self.menuOrbitPitch = 0.25
     self.menuOrbitRadius = planetRadius * 4.0
     self:updateMenuCamera(0)
+
+    -- The intro films it first, and hands over to the cinematic camera.
+    if withIntro and IntroSequence:start({ world = self.world, star = self.starEntity, seed = self.menuSeed },
+        function() UIPageMainMenu:setView("Main") end) then return end
 
     -- Attract mode: the cinematic camera films the menu's star system. Render
     -- validation captures keep the fixed orbit: they must not depend on time.
@@ -383,6 +400,7 @@ end
 --- Tear down the menu background before the game builds its own scene.
 function LimitTheoryRedux:cleanupMenuBackground()
     if not self.menuWorld then return end
+    IntroSequence:stop()
     CinematicDirector:reset()
 
     if self.universe then
@@ -1464,7 +1482,7 @@ function LimitTheoryRedux:onRender(data)
         if self.menuWorld then
             if CinematicDirector:isActive() then
                 CinematicDirector:update(self.realDt or 0)
-            else
+            elseif not IntroSequence:hasCamera() then
                 self:updateMenuCamera(data:deltaTime())
             end
             CelestialLightingSystem:update(self.starEntity)
@@ -1480,6 +1498,7 @@ function LimitTheoryRedux:onRender(data)
             else
                 Gui:draw()
             end
+            IntroSequence:draw()
         end)
         return
     end
@@ -1765,6 +1784,7 @@ function LimitTheoryRedux:onInput(data)
     self.lastInputTime = now
     -- The render of the frame keeps it (the cinematic camera)
     self.realDt = realDt
+    IntroSequence:update(realDt)
 
     if self:handleAppInput() then return end
     self:updateSaveJobs()

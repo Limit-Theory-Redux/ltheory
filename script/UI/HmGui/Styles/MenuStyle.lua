@@ -13,6 +13,12 @@ MenuStyle.DESIGN_HEIGHT = 1125
 -- Sidebar: left edge and width in design pixels; it is always as tall as the window.
 MenuStyle.SIDEBAR_X = 45
 MenuStyle.SIDEBAR_WIDTH = 333
+-- The game's logo in the main screen's sidebar: its place and width there.
+MenuStyle.SIDEBAR_LOGO = { x = 32, y = 92, w = 268 }
+
+-- How the main screen comes in after the intro (`UI/Intro`): how far its sidebar has slid in from the
+-- left (0..1), and whether the sidebar shows its logo (the intro's name is on its way there until then).
+MenuStyle.entrance = { sidebar = 1, logo = true }
 
 MenuStyle.font = {
     light = "Unageo-Light",

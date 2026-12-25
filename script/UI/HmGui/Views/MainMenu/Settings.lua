@@ -304,6 +304,10 @@ local interfaceTab = flatten {
             .. "stay smooth to steer. It is back at full speed as soon as the frame rate allows.",
         function() return GameState.ui.lowFpsSlowdown end,
         function(v) GameState.ui.lowFpsSlowdown = v end),
+    checkRow(378, 804, "Intro",
+        "The intro when the game starts. Any key or click skips it.",
+        function() return GameState.ui.intro end,
+        function(v) GameState.ui.intro = v end),
     resetButton("interface"),
 }
 

@@ -67,6 +67,9 @@ function CinematicDirector:registerVars()
     -- The camera as last placed
     self.eye, self.look, self.up, self.fov = nil, nil, nil, 50
     self.attract = false
+    -- What its first shot takes over from (`start`), while that lasts
+    ---@type CinematicOpening|nil
+    self.opening = nil
 end
 
 ---@return boolean
@@ -74,17 +77,27 @@ function CinematicDirector:isActive()
     return self.active
 end
 
+---@class CinematicOpening A camera the first shot goes on from
+---@field eye { x: number, y: number, z: number }
+---@field look { x: number, y: number, z: number } what it looks at
+---@field fov number vertical, degrees
+---@field entity Entity the planet it films, and the first shot with it
+---@field blend number seconds the first shot takes to ease in
+
 --- Starts filming, from where the active camera is.
 ---@param attract boolean|nil behind the main menu: the menu's lighter look, without letterbox bars
-function CinematicDirector:start(attract)
+---@param opening CinematicOpening|nil a camera to go on from without a cut, however far off
+function CinematicDirector:start(attract, opening)
     if self.active then return end
     self.attract = attract == true
+    self.opening = opening
     local eye = CameraManager:getEye()
     local fwd = CameraManager:getForward()
     self.eye = { x = eye.x, y = eye.y, z = eye.z }
     self.look = V.add(self.eye, { x = fwd.x, y = fwd.y, z = fwd.z })
     self.up = { x = 0, y = 1, z = 0 }
     self.fov = CameraManager:getFov()
+    if opening then self.eye, self.look, self.fov = opening.eye, opening.look, opening.fov end
 
     self.film:take()
     self.active = true
@@ -123,7 +136,7 @@ end
 function CinematicDirector:stop()
     if not self.active then return end
     self.active = false
-    self.shot = nil
+    self.shot, self.opening = nil, nil
     self.film:release()
     Log.Info("CinematicDirector: off")
 end
@@ -349,9 +362,37 @@ end
 -------------------------------------------------------------------------------
 -- Shots
 
+--- The first shot after another camera (`start`'s opening): circling the planet that one films from the
+--- side it is on, eased in from where it is. Nothing when the planet is not among the subjects.
+---@private
+---@return boolean
+function CinematicDirector:openShot()
+    local opening = self.opening
+    for _, subject in ipairs(self.candidates) do
+        local state = subject.kind == "planet" and subject.entity == opening.entity and self:subjectState(subject)
+        if state then
+            local cfg = Config.render.cinematic
+            local shot = CinematicShot("orbit", state, opening.blend + cfg.shotMin, self.rng)
+            local from = V.sub(opening.eye, state.center)
+            shot.angle0 = math.atan2(from.z, from.x)
+            shot.height0 = from.y / math.max(math.sqrt(from.x * from.x + from.z * from.z), 1e-9)
+            self.blendFrom = { eye = self.eye, look = self.look, up = self.up, fov = self.fov }
+            self.blendTime = opening.blend
+            self.shot, self.shotSubject, self.shotTime = shot, subject, 0
+            self:remember(subject.entity)
+            return true
+        end
+    end
+    return false
+end
+
 --- Frames the best subject with a new shot, cut or eased in from the camera as it is.
 ---@private
 function CinematicDirector:pickShot()
+    if self.opening then
+        if not self.shot and self:openShot() then return end
+        self.opening = nil
+    end
     local subject, state = self:bestSubject()
     if not subject then
         self.shot = nil
@@ -406,7 +447,7 @@ function CinematicDirector:update(realDt)
         self.scanTimer = cfg.scanInterval
         self:scan()
         -- Something better than the current shot cuts it short (past its least length)
-        if self.shot and self.shotTime >= cfg.shotMin then
+        if self.shot and not self.opening and self.shotTime >= cfg.shotMin then
             local best = self:bestSubject()
             if best and best.interest > self.shotSubject.interest * 1.5 then self.shot = nil end
         end
@@ -424,22 +465,25 @@ function CinematicDirector:update(realDt)
     self.shotTime = self.shotTime + dt
 
     local eye, look, fov, up = self.shot:pose(self.shotTime, dt)
+    local framed = 1
     if self.blendFrom and self.shotTime < self.blendTime then
         local k = CinematicShot.ease(self.shotTime / self.blendTime)
         local from = self.blendFrom
         local function mix(a, b) return V.add(a, V.scale(V.sub(b, a), k)) end
         eye, look, up = mix(from.eye, eye), mix(from.look, look), V.norm(mix(from.up, up))
         fov = from.fov + (fov - from.fov) * k
+        -- (another camera's picture has its subject where that put it)
+        if self.opening then framed = k end
     end
     self.eye, self.look, self.up, self.fov = eye, look, up, fov
-    self:place(eye, look, up, fov, state)
+    self:place(eye, look, up, fov, state, framed)
 end
 
 --- The camera at `eye` looking at `look`, and the focus on the subject. The
 --- look's `frameOffset` ({ x, y }, shares of the half-frame, + right and up)
---- puts the subject off the centre: the camera turns the other way.
+--- puts the subject off the centre: the camera turns the other way; `framed` is how much of it (0..1).
 ---@private
-function CinematicDirector:place(eye, look, up, fov, state)
+function CinematicDirector:place(eye, look, up, fov, state, framed)
     local transform = self.film.entity:get(PhysicsComponents.Transform)
     transform:setPos(Position(eye.x, eye.y, eye.z))
     local cfg = Config.render.cinematic
@@ -452,7 +496,8 @@ function CinematicDirector:place(eye, look, up, fov, state)
         local camUp = V.cross(right, fwd)
         local halfH = d * math.tan(math.rad(fov) * 0.5)
         local halfW = halfH * Window:width() / math.max(Window:height(), 1)
-        look = V.add(look, V.add(V.scale(right, -offset[1] * halfW), V.scale(camUp, -offset[2] * halfH)))
+        look = V.add(look, V.add(V.scale(right, -offset[1] * halfW * framed),
+            V.scale(camUp, -offset[2] * halfH * framed)))
     end
     local dir = V.norm(V.sub(look, eye))
     transform:setRot(Quat.FromLook(Vec3f(dir.x, dir.y, dir.z), Vec3f(up.x, up.y, up.z)))

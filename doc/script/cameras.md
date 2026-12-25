@@ -52,7 +52,7 @@ A `CinematicShot` is one of four kinds:
 
 Shot maths runs in doubles, not `Vec3f`, so the camera doesn't jitter about a ship far from the origin. A new shot eases in from the last one over `blendTime` when its framing is near, and cuts otherwise. The look (`cinematic.look`) adds letterbox bars, grain, a vignette and depth of field focused on the subject.
 
-The director also runs behind the main menu (`cinematic.attractMode`) with `attractLook`, which has no bars over the menu. Render validation captures keep the menu's fixed orbit. `Cameras/PhotoCaptureTest` films the attract mode under a capture too with `LTHEORY_CINEMATIC=1`, and starts the cinematic camera in a game with `LTHEORY_CINEMATIC_GAME=<frame>`. The Battle testbed films its battle on `I`, or from the start with `LTHEORY_CINEMATIC=1`.
+The director also runs behind the main menu (`cinematic.attractMode`) with `attractLook`, which has no bars over the menu. Render validation captures keep the menu's fixed orbit. When the game starts, the [intro](intro.md) films the menu's star system first; it hands its last pose to `start` as an `opening`, and the director's first shot, of the same planet, eases in from there whatever the distance. `Cameras/PhotoCaptureTest` films the attract mode under a capture too with `LTHEORY_CINEMATIC=1`, and starts the cinematic camera in a game with `LTHEORY_CINEMATIC_GAME=<frame>`. The Battle testbed films its battle on `I`, or from the start with `LTHEORY_CINEMATIC=1`.
 
 ## Field of view
 
