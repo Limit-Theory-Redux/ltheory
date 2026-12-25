@@ -257,6 +257,8 @@ The map scans its bodies again when the player's knowledge changes (`Knowledge.v
   named where there is room and shown wherever they are. Their panel adds what they do, their
   orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
   (`MapAssets`) under Missions lists them all (`doc/script/player.md`).
+- **Battles** the player knows of are entries of kind "battle" (`MapBattles`): crossed swords in every mode,
+  fainter as the report gets old; see [battles.md](battles.md).
 - **Layers**: three toggles over the legend (bottom left) show or hide the asteroids (fields and
   belts), the player's assets and everyone else's ships (`MapView:toggleLayer`).
 

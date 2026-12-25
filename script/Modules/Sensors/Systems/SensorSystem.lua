@@ -3,6 +3,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local SensorComponents    = require("Modules.Sensors.Components")
 local SensorModel         = require("Modules.Sensors.SensorModel")
 local SensorSignatures    = require("Modules.Sensors.SensorSignatures")
+local NearbySignatures    = require("Modules.Sensors.NearbySignatures")
 local SubscriberProfile   = require("Shared.Tools.SubscriberProfile")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
@@ -14,7 +15,8 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 --- saved), that sensor targets what the player targets (`PlayerAim`) unless
 --- the scenario picks its targets (`Scenario.picksSensorTarget`), and
 --- whatever the signature table lists gets its signature (SensorSignatures:
---- the game's table, or the scenario's).
+--- the game's table, or the scenario's). With the game's table, so do the
+--- ships and stations near the player's ship (NearbySignatures).
 ---
 --- Each update, for each sensor: places every signature relative to the
 --- sensor's entity (in real metres) and keeps where its contacts were last
@@ -54,6 +56,7 @@ local subscribed = false
 function SensorSystem:enable(game)
     self.game = game
     self.signatures = game.scenario and game.scenario.signatures or SensorSignatures.game
+    NearbySignatures:clear()
     if not subscribed then
         subscribed = true
         EventBus:subscribe(Event.PostSim, self, self.onPostSim)
@@ -89,6 +92,9 @@ function SensorSystem:onPostSim(e)
         end
     end
     SensorSignatures.sign(self.signatures, game)
+    if self.signatures == SensorSignatures.game and ship and ship:isValid() then
+        NearbySignatures:update(ship, e:deltaTime())
+    end
     self:update(e:deltaTime())
     SubscriberProfile:mark("sensors", t)
 end

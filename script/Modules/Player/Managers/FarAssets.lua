@@ -637,8 +637,9 @@ function FarAssets:gateToward(to)
     local game = self.game
     local here = game and game.galaxySystem
     if not to or not here or to == here then return nil, 0 end
-    local path = self:route(here, to)
-    local next = path and path[2]
+    -- Next door there is a gate to: no route the player knows is needed.
+    local path = not (game.gates and game.gates[to]) and self:route(here, to)
+    local next = path and path[2] or game.gates and game.gates[to] and to
     if not next then return nil, 0 end
     local gate = game.gates and game.gates[next]
     if gate and Registry:hasEntity(gate) then
@@ -653,7 +654,7 @@ function FarAssets:gateToward(to)
     return edge, require("Config.Gen.UniverseScaleConfig"):toGameUnits(5000, "starSystem")
 end
 
----A ship of the player's on a jump order reached the gate: it goes on as a record at the next step of
+---A ship on a jump order reached the gate: it goes on at the next step of
 ---`FarAssetsSystem` (`departQueued`), not inside the economy's step that saw it there.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
@@ -664,13 +665,20 @@ function FarAssets:queueDeparture(ship, agent, to)
     agent.activity = "at the gate"
 end
 
----The ships that reached their gate (`queueDeparture`) go on as records in transit (`depart`).
+---The ships that reached their gate (`queueDeparture`) go on: the player's as records in transit (`depart`), a
+---faction's into the history (`WarFrontSystem:departed`; one that has to wait is queued again by its order).
 function FarAssets:departQueued()
     local list = self.departing
     self.departing = {}
     for _, d in ipairs(list) do
         if Registry:hasEntity(d.ship) and d.agent.command == "jump" and d.agent.commandSystem == d.to then
-            self:depart(d.ship, d.agent, d.to)
+            local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+            local ownership = d.ship:get(require("Modules.Economy.Components").Ownership)
+            if player and ownership and ownership:getOwner() == player.id then
+                self:depart(d.ship, d.agent, d.to)
+            else
+                require("Modules.Factions.Systems.WarFrontSystem"):departed(d.ship, d.to)
+            end
         end
     end
 end

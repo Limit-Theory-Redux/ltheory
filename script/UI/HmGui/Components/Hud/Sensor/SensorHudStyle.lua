@@ -103,6 +103,24 @@ local function hullIcon(o)
     return HULL_ICONS[o.hull] or CLASS_ICONS[SensorModel.shipClass(o)] or CLASS_ICONS[1]
 end
 
+--- A hull size icon's class, as words: "Medium hull", "Very large hull".
+local CLASS_NAMES = {}
+for name, hull in pairs(Enums.ShipHulls) do
+    local words = name:gsub("(%l)(%u)", "%1 %2"):lower()
+    CLASS_NAMES[HullIconDefs.byHull[hull]] = words:sub(1, 1):upper() .. words:sub(2) .. " hull"
+end
+
+--- What it is, in words: a ship's hull class ("Medium hull"), else its kind
+--- ("Station", "Wreck").
+---@param o SensorObject
+---@param icon HullIcon|nil its hull icon (`hullIcon`)
+---@return string
+local function classOf(o, icon)
+    if o.kind == "ship" and icon and CLASS_NAMES[icon] then return CLASS_NAMES[icon] end
+    local kind = SensorModel.kinds[o.kind]
+    return kind and kind.name or o.kind
+end
+
 --- How strongly a lost contact's ghost still shows: a ship's fades as
 --- it could have moved on; anything else stays where it was.
 local function ghostAlpha(c)
@@ -115,5 +133,5 @@ return {
     ICON_FILL = ICON_FILL, GLOW_FILL = GLOW_FILL, iconTexture = iconTexture,
     clamp = clamp, wrapDegrees = wrapDegrees, color = color, lerp = lerp,
     contactColor = contactColor, iconName = iconName, ghostAlpha = ghostAlpha,
-    hullIcon = hullIcon,
+    hullIcon = hullIcon, classOf = classOf,
 }
