@@ -9,10 +9,12 @@
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/FlyOwnShipTest
 --
---   LTHEORY_OWNSHIPS_SHOTS   a folder: screenshots of Fleets before the switch and Loadout after it
+--   LTHEORY_OWNSHIPS_SHOTS   a folder: screenshots of Fleets before the switch, Loadout after it, and
+--                            the HUD and the first-person view of the ship taken, in flight
 
 local Scenarios          = require('Config.Scenarios')
 local Economy            = require('Modules.Economy.Components')
+local Rendering          = require('Modules.Rendering.Components')
 local Registry           = require('Core.ECS.Registry')
 local PhysicsComponents  = require('Modules.Physics.Components')
 local PlayerComponents   = require('Modules.Player.Components')
@@ -196,6 +198,13 @@ function FlyOwnShipTest:checkFollows(when, ship, left)
     self:check(agentOf(escort).escortWardId == ship.id, "%s: the escorting fighter escorts it", when)
 end
 
+---In first person the flown hull isn't drawn; the ship left is.
+---@param when string
+function FlyOwnShipTest:checkFirstPerson(when, flown, left)
+    self:check(not flown:get(Rendering.Render):isVisible(), "%s: in first person the hull flown is not drawn", when)
+    self:check(left:get(Rendering.Render):isVisible(), "%s: the ship left is drawn", when)
+end
+
 ---The batteries that fire for the player's ships.
 function FlyOwnShipTest:batteries()
     local n = 0
@@ -297,6 +306,13 @@ steps[#steps + 1] = function(self)
     self.wait = self.wait - 1
     if self.wait > 0 then return end
     if SHOTS then self.shot = SHOTS .. "/own-ships-loadout.png" end
+    self.wait = 3
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
     self:check(PlayerDockingSystem:undock(), "the hauler leaves its port")
     return true
 end
@@ -320,6 +336,40 @@ steps[#steps + 1] = function(self)
     self:check(true, "the hauler flies")
     self:check(DockingSystem:isDocked(self.own) and agentOf(self.own).command == "dock",
         "the ship left stays docked meanwhile")
+    self.wait = SHOT_FRAMES
+    return true
+end
+
+-- The HUD of the ship taken, then its first-person view.
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
+    if SHOTS then self.shot = SHOTS .. "/own-ships-hud.png" end
+    self.wait = 3
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
+    self.player:setMode(Enums.CameraMode.FirstPerson)
+    self.wait = SHOT_FRAMES
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
+    self:checkFirstPerson("flying", self.hauler, self.own)
+    if SHOTS then self.shot = SHOTS .. "/own-ships-first-person.png" end
+    self.wait = 3
+    return true
+end
+
+steps[#steps + 1] = function(self)
+    self.wait = self.wait - 1
+    if self.wait > 0 then return end
+    self.player:setMode(Enums.CameraMode.Chase)
     self:check(self:saveGame(SLOT, { name = "FlyOwnShipTest" }), "the game starts saving")
     return true
 end
@@ -361,9 +411,13 @@ steps[#steps + 1] = function(self)
     end
     if not DockingSystem:isDocked(self.own) then return end
     EventBus:setTimeScale(1)
+    -- Taken in first person, the camera and what is drawn change with the ship.
+    self.player:setMode(Enums.CameraMode.FirstPerson)
     if not self:check(PlayerShipSwap:fly(self.own), "the player takes their first ship back") then
         return self:finish()
     end
+    self:checkFirstPerson("switched back", self.own, self.hauler)
+    self.player:setMode(Enums.CameraMode.Chase)
     self:checkFlown("switched back", self.own, 120, OWN_ORE)
     self:checkLeft("switched back", self.hauler, yard, 600, HAULER_ORE)
     self:checkFollows("switched back", self.own, self.hauler)
