@@ -342,7 +342,8 @@ function JobSnapshot.build(ships, board, claims, params)
         local ship, agent = entry.ship, entry.agent
         if not (Registry:hasEntity(ship) and ship:get(Economy.Inventory)) then goto nextShip end
         index = index + 1
-        local pos = EntityPosition.Get(ship)
+        -- A ship in a port plans from outside its station, where its flights start.
+        local pos = require("Modules.Docking.Systems.DockingSystem"):startOf(ship) or EntityPosition.Get(ship)
         local profile = FlightProfile.ProfileOf(ship)
         local inventory = ship:get(Economy.Inventory)
         local free = InventoryManager:getFreeMass(inventory)
