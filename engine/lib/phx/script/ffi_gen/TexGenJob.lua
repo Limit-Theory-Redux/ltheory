@@ -17,10 +17,12 @@ function Loader.defineType()
 
     do -- C Definitions
         ffi.cdef [[
-            void     TexGenJob_Free     (TexGenJob*);
-            bool     TexGenJob_Step     (TexGenJob*, Renderer* r, double seconds);
-            double   TexGenJob_Progress (TexGenJob const*);
-            TexCube* TexGenJob_Cube     (TexGenJob const*);
+            void     TexGenJob_Free       (TexGenJob*);
+            bool     TexGenJob_Step       (TexGenJob*, Renderer* r, double seconds);
+            bool     TexGenJob_DrawRows   (TexGenJob*, Renderer* r, int rows);
+            double   TexGenJob_RowSeconds (TexGenJob const*);
+            double   TexGenJob_Progress   (TexGenJob const*);
+            TexCube* TexGenJob_Cube       (TexGenJob const*);
         ]]
     end
 
@@ -35,11 +37,13 @@ function Loader.defineType()
         local t  = ffi.typeof('TexGenJob')
         local mt = {
             __index = {
-                step     = libphx.TexGenJob_Step,
-                progress = libphx.TexGenJob_Progress,
-                cube     = function(self)
+                step       = libphx.TexGenJob_Step,
+                drawRows   = libphx.TexGenJob_DrawRows,
+                rowSeconds = libphx.TexGenJob_RowSeconds,
+                progress   = libphx.TexGenJob_Progress,
+                cube       = function(self)
                     local _instance = libphx.TexGenJob_Cube(self)
-                    return Core.ManagedObject(_instance, libphx.TexCube_Free)
+                    return (Core.ManagedObject(_instance, libphx.TexCube_Free))
                 end,
             },
         }

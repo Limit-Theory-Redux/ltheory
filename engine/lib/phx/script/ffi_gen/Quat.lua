@@ -106,7 +106,7 @@ function Loader.defineType()
         }
 
         local mt = {
-            __call = function(t, ...) return Quat_t(...) end,
+            __call = function(t, ...) return (Quat_t(...)) end,
         }
 
         if onDef_Quat then onDef_Quat(Quat, mt) end
@@ -175,7 +175,7 @@ function Loader.defineType()
                 toString           = libphx.Quat_ToString,
                 validate           = function(self)
                     local _instance = libphx.Quat_Validate(self)
-                    return Core.ManagedObject(_instance, libphx.Error_Free)
+                    return (Core.ManagedObject(_instance, libphx.Error_Free))
                 end,
             },
         }

@@ -14,6 +14,8 @@
 --   LTHEORY_ALTITUDE_SUN_TURN=<degrees> how far the star stands turned about the vertical (0; 180 behind the camera),
 --   LTHEORY_ALTITUDE_STAR=<star type> its type (G; `Enums.Gen.StarTypes`): its temperature, colour and radius by its
 --   body's rules, as far off as warms the world like an Earth,
+--   LTHEORY_ALTITUDE_FLARE=1 draws the star's lens flare,
+--   LTHEORY_ALTITUDE_AIR=1 gives a world its type's air even where its seed has it stripped,
 --   LTHEORY_ALTITUDE_DAYS=<days> how long the world's weather has run (0),
 --   LTHEORY_ALTITUDE_NEBULA=<scale> the sky's nebulae's brightness (1),
 --   LTHEORY_ALTITUDE_SITE=<x,y,z> the direction (in the planet's frame) the camera stands over, rather
@@ -60,6 +62,7 @@ local PlanetLook              = require("Modules.CelestialObjects.PlanetLook")
 local MarketplaceSystem       = require("Modules.Economy.Systems.MarketplaceSystem")
 local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
 local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
+local LensFlareSystem         = require("Modules.Rendering.Systems.LensFlareSystem")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
@@ -75,6 +78,7 @@ local PlanetDrainage          = require("Modules.CelestialObjects.PlanetDrainage
 local TreeImages              = require("Modules.CelestialObjects.TreeImages")
 local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local Climate                 = require("Modules.CelestialObjects.Climate")
+local PlanetSurfaceMaps       = require("Modules.CelestialObjects.PlanetSurfaceMaps")
 local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
 local ClimateMap              = require("Modules.CelestialObjects.ClimateMap")
 
@@ -182,6 +186,7 @@ function PlanetAltitudeTestbed:onInit()
     -- The ground under the camera (game units over the sphere), as the terrain has it.
     self.ground = 0
     if os.getenv("LTHEORY_TERRAIN") ~= "0" then
+        PlanetDrainage.prepare(self.look) -- its rivers' valleys, so the camera stands over the ground as carved
         local h = PlanetHeight.heightNow(self.look, SITE.x, SITE.y, SITE.z, 1e-8) or 0.5
         if (self.look.ocean or 0) > 0 then h = math.max(h, 0.5) end
         self.ground = (h - 0.5) * PlanetTerrain.reliefOf(self.look) * self.radius
@@ -446,7 +451,9 @@ function PlanetAltitudeTestbed:findLake(which, celsius)
     for i, l in ipairs(map.lakes) do
         if which ~= "dry" or l.closed then lakes[#lakes + 1] = { index = i, lake = l } end
     end
-    table.sort(lakes, function(a, b) return a.lake.cells > b.lake.cells end)
+    -- (By its water: a closed lake's basin is far wider.)
+    local function size(l) return l.lake.closed and l.lake.water or l.lake.cells end
+    table.sort(lakes, function(a, b) return size(a) > size(b) end)
     if which == "cold" then
         local climate, airAt = self:climateMap()
         local off = {}
@@ -455,7 +462,7 @@ function PlanetAltitudeTestbed:findLake(which, celsius)
             if lake and not off[lake] then
                 local cell = ClimateMap.cellOf(ClimateMap.N, grid.x[k], grid.y[k], grid.z[k])
                 off[lake] = math.abs(airAt(cell, climate.elevation[cell]) - (celsius or -10))
-                    + (lake.cells < 4 and 1000 or 0)
+                    + (size({ lake = lake }) < 4 and 1000 or 0)
             end
         end
         table.sort(lakes, function(a, b) return (off[a.lake] or 1e9) < (off[b.lake] or 1e9) end)
@@ -483,7 +490,7 @@ function PlanetAltitudeTestbed:findLake(which, celsius)
     SITE = (a * 0.55 + b * 0.45):normalize()
     ALONG = (middle - SITE):normalize()
     Log.Info("PlanetAltitude: by a %s lake of %d cells, one of %d (LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)",
-        chosen.lake.closed and "closed" or "open", chosen.lake.cells, #map.lakes, SITE.x, SITE.y, SITE.z)
+        chosen.lake.closed and "closed" or "open", size(chosen), #map.lakes, SITE.x, SITE.y, SITE.z)
 end
 
 ---Moves `SITE` to the shore of the world's broadest lava (its map's `w`: the distance to it, below 0 within it) and
@@ -720,7 +727,8 @@ function PlanetAltitudeTestbed:placePlanet()
     look.earthRadii = self.radii
     local air = body.atmosphere
         and RuleEvaluator.evaluate(rng, body.atmosphere, context, self.planetType .. ".atmosphere")
-    if not air then PlanetLook.withoutAir(look) end
+    if not air and os.getenv("LTHEORY_ALTITUDE_AIR") ~= "1" then PlanetLook.withoutAir(look) end
+    Log.Info("PlanetAltitude: air %.2f, haze %.2f, clouds %.2f", look.air, look.haze, look.clouds)
     -- As dense as an Earth, so its gravity goes by its size.
     local radii = self.radius / ScaleConfig:earthRadiiToGameUnits(1)
     PlanetLook.setAir(look, radii, radii, 260)
@@ -831,6 +839,9 @@ function PlanetAltitudeTestbed:onRender(data)
         end
     end
     self:immediateUI(function()
+        if os.getenv("LTHEORY_ALTITUDE_FLARE") == "1" then
+            LensFlareSystem:drawStar(self.star, { { entity = self.planet } })
+        end
         DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y, 40, 20, 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
         DrawEx.TextAdditive(HUD_FONT, stats, HUD_FONT_SIZE, HUD_X, HUD_Y + 22, 40, 20, 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
     end)
@@ -841,10 +852,10 @@ function PlanetAltitudeTestbed:onPostRender(data)
     Application.onPostRender(self, data)
     if not self.tourDir then return end
     self.tourFrame = self.tourFrame + 1
-    -- Once the terrain has every tile it wants (and its morphs have settled), its grass made and its climate map
-    -- and the trees' pictures come, or after a while regardless.
+    -- Once the terrain has every tile it wants (and its morphs have settled), its grass made, its climate map
+    -- and the trees' pictures come and its full surface map drawn, or after a while regardless.
     local terrain = PlanetTerrainSystem:terrainOf(self.planet)
-    local settled = not PlanetClimate.busy()
+    local settled = not PlanetClimate.busy() and not select(2, PlanetSurfaceMaps.state())
         and (not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0 and terrain.stats.grass == 0))
         and (not terrain or not terrain.trees.wanted or TreeImages.ready())
     if self.tourFrame < TOUR_FRAMES or (not settled and self.tourFrame < TOUR_MAX_FRAMES) then return end

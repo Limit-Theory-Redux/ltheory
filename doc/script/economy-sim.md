@@ -42,12 +42,15 @@ stations', and every account's).
 credits (its bids included), stock and market price of each item; the agents by state, their trips and
 what they earned and spent; each faction's treasury; and the credits of every account. With a CSV file
 each sample is rows of `time,kind,name,key,value` (`kind` is `station`, `stock`, `price`, `agents`,
-`faction` or `total`), easy to load into a spreadsheet or a script. At the end the summary (prices,
+`faction`, `mined` or `total`), easy to load into a spreadsheet or a script. At the end the summary (prices,
 stock and credits from the first sample to the last) goes to the log and, as `#` lines, to the CSV.
 It also gives:
 - **the fleet:** ships by kind, first to last, and the least and most haulers;
 - **the work no ship took:** unfilled trade, as a mean over the samples, and unfilled mining at the end
   (`JobBoardSystem:unfilledValue`), which is what makes factions buy ships;
+- **mining:** the units of each ore taken from rocks an hour (`MiningSystem.mined`), what the ships that
+  mined it got for it, all told and each (the ore sales: a Mine contract's fees are not in them), and how
+  many ships mine at a time;
 - **the factions' ship buying:** the ships wanted and bought (from outside, in a system with a shipyard),
   and why the rest weren't bought (every wanted kind at its cap, or without the credits), by kind;
 - **production time:** the producers' time running, starved of inputs, stocked with unsold output or

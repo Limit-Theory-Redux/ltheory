@@ -57,7 +57,7 @@ function onDef_SceneList_t(t, mt)
     --- `t.scale` (the body's scale; negative = no bounds, never cull). The
     --- pointer is valid until the next `addTransform` or `reset`.
     index.addTransform = function(self)
-        return libphx.SceneList_AddTransform(self)
+        return (libphx.SceneList_AddTransform(self))
     end
 
     --- A body's transform in one call (its cull centre, scale and to-world

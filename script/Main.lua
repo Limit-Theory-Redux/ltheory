@@ -22,9 +22,10 @@ local appState = nil
 
 function InitSystem()
     Core.Call(function()
-        -- Default state: LTheoryRedux. The engine passes "" (not nil) when no
-        -- --app-name is given, so an empty string must fall through too.
+        -- Default state: LTheoryRedux. The engine sets __app__ only when it is started with an app name; from here on
+        -- it always has the app's name, since reading an undefined global is an error below.
         local app = (__app__ or "") ~= "" and __app__ or 'LTheoryRedux'
+        __app__ = app
         Log.Debug("Application name: %s", app)
 
         GlobalRestrict.On()

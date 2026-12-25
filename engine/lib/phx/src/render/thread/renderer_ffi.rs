@@ -2,8 +2,8 @@ use glam::Vec3;
 
 use crate::math::Matrix;
 use crate::render::{
-    BindGroup, BindGroupDesc, ReadSource, ReadbackTicket, RenderPass, RenderPassDesc, Renderer,
-    Tex2D, TexCube, TexFormat, TexView, view_region,
+    BindGroup, BindGroupDesc, GpuCapture, ReadSource, ReadbackTicket, RenderPass, RenderPassDesc,
+    Renderer, Tex2D, TexCube, TexFormat, TexView, view_region,
 };
 use crate::system::{Bytes, Metric};
 
@@ -198,6 +198,36 @@ impl Renderer {
             ));
         }
         out
+    }
+
+    /// Times each GPU pass on its own from the next frame on: 1 whole passes, 2 the materials within them
+    /// as well, 0 stops it. The frames take longer meanwhile, and the ordinary GPU times stand still. The
+    /// figures add up from the start of a capture (`gpuCaptureReport`).
+    pub fn gpu_capture(&mut self, mode: u32) {
+        self.set_gpu_capture(match mode {
+            0 => GpuCapture::Off,
+            1 => GpuCapture::Passes,
+            _ => GpuCapture::Materials,
+        });
+    }
+
+    /// Frames measured so far by the running or the last `gpuCapture`.
+    pub fn gpu_capture_frames(&self) -> u32 {
+        crate::render::gpu_capture_frames()
+    }
+
+    /// What the running or the last `gpuCapture` measured, a line a pass (or material), the costliest
+    /// first: its microseconds a frame, how many wgpu passes a frame it was and its label, separated by
+    /// tabs. A last line labelled `(untimed)` counts the passes a frame that found no timer left.
+    pub fn gpu_capture_report(&self) -> String {
+        crate::render::gpu_capture_report()
+    }
+
+    /// The textures alive in the running or the last `gpuCapture`, a line a kind (dimension, size,
+    /// format and mip levels), the largest first: its bytes in all, how many there are and the kind,
+    /// separated by tabs.
+    pub fn gpu_capture_textures(&self) -> String {
+        crate::render::gpu_capture_textures()
     }
 
     /// Uniform ring bytes allocated in the last completed frame.

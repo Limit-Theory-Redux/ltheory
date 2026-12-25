@@ -35,16 +35,16 @@ function Loader.defineType()
         Plane = {
             FromPolygon     = function(polygon)
                 local _instance = libphx.Plane_FromPolygon(polygon)
-                return Core.ManagedObject(_instance, libphx.Plane_Free)
+                return (Core.ManagedObject(_instance, libphx.Plane_Free))
             end,
             FromPolygonFast = function(polygon)
                 local _instance = libphx.Plane_FromPolygonFast(polygon)
-                return Core.ManagedObject(_instance, libphx.Plane_Free)
+                return (Core.ManagedObject(_instance, libphx.Plane_Free))
             end,
         }
 
         local mt = {
-            __call = function(t, ...) return Plane_t(...) end,
+            __call = function(t, ...) return (Plane_t(...)) end,
         }
 
         if onDef_Plane then onDef_Plane(Plane, mt) end
@@ -58,15 +58,15 @@ function Loader.defineType()
                 clone           = function(x) return Plane_t(x) end,
                 classifyPoint   = function(self, p)
                     local _instance = libphx.Plane_ClassifyPoint(self, p)
-                    return Core.ManagedObject(_instance, libphx.PointClassification_Free)
+                    return (Core.ManagedObject(_instance, libphx.PointClassification_Free))
                 end,
                 classifyPolygon = function(self, polygon)
                     local _instance = libphx.Plane_ClassifyPolygon(self, polygon)
-                    return Core.ManagedObject(_instance, libphx.PolygonClassification_Free)
+                    return (Core.ManagedObject(_instance, libphx.PolygonClassification_Free))
                 end,
                 validate        = function(self)
                     local _instance = libphx.Plane_Validate(self)
-                    return Core.ManagedObject(_instance, libphx.Error_Free)
+                    return (Core.ManagedObject(_instance, libphx.Error_Free))
                 end,
             },
         }

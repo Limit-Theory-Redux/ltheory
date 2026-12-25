@@ -2,8 +2,10 @@ local ffi = require("ffi")
 
 --- A terrain planet's drainage: where its rain runs, solved once over a cube of coarse cells from its surface's
 --- heights (`PlanetHeight`, read back at each cell's centre).
---- - Its depressions are filled to their spill points, with a slope of `EPS` a cell over the filled ground so
----   that every cell drains (Priority-Flood, Barnes et al. 2014). The flood starts from the sea (`h` below 0.5
+--- - Its hollows that hold no lake are breached: the way out of each, back along the flood, is cut down to its
+---   lowest cell (Lindsay 2016), where that cuts no deeper than a valley gets. What is left of them is filled to its
+---   spill point, with a slope of `EPS` a cell over the filled ground so that every cell drains (Priority-Flood,
+---   Barnes et al. 2014). The flood starts from the sea (`h` below 0.5
 ---   on a world with seas), else from the lowest cell.
 --- - Each cell flows to its steepest neighbour over the filled ground (of its eight), each way's slope lessened by
 ---   chance (`WANDER`): by slope alone, rivers on a plain run side by side in straight lines and never meet
@@ -15,6 +17,8 @@ local ffi = require("ffi")
 ---   cannot fill to its spill point is closed (endorheic): its water stands over its lowest cells where the two
 ---   balance, its floor (`PLAYA_DEPTH` above that) is a playa where it dries, and it passes nothing on. A world
 ---   without seas ends in a closed lake round its lowest cell.
+--- - A hollow too deep to breach that holds no lake keeps its own drainage, as Earth's closed basins do: its rivers
+---   run down its ground into a small lake or a salt flat at its lowest cells (`LOW_WATER_SHARE` of it at most).
 --- - Closed lakes' water is a sink in a next pass of the flood, so their basins drain over the ground into them,
 ---   not across a fill to a spill point they never reach; a lake that then fills opens again, for good (a lake
 ---   whose inflow about meets its loss is either). The passes go on until no lake closes or opens (`MAX_PASSES`
@@ -34,17 +38,19 @@ PlanetDrainage.N = 256
 -- The filled ground's slope (`h` a cell) that lets flats and lakes drain toward their outlets.
 local EPS = 1e-9
 -- How deep (planet radii) and how many cells wide a filled depression must be to hold a lake (~130 m on an
--- Earth); smaller ones are flats the rivers cross, as sediment fills them.
+-- Earth); the rivers cut their way out of smaller ones.
 local MIN_LAKE_DEPTH = 2e-5
 local MIN_LAKE_CELLS = 3
--- The most of its land (by cells) a world with seas has under lakes, its steepest basins: the shallower ones have long
--- since filled with sediment (Earth's lakes cover 1.8% of its land, Messager et al. 2016).
+-- The most of its land (by cells) a world with seas has under lakes, its steepest basins: rivers have long since cut
+-- their way out of the others (Earth's lakes cover 1.8% of its land, Messager et al. 2016).
 local MAX_LAKE_SHARE = 0.025
+-- The most of its cells the water of a basin too deep to breach takes, if it is not among those lakes.
+local LOW_WATER_SHARE = 0.1
 -- How far (planet radii) a closed lake's floor reaches above its water: the flat it leaves where it dries
 -- (~30 m on an Earth).
 local PLAYA_DEPTH = 5e-6
--- The most passes of the flood, each routing the water into the lakes the last one found closed.
-local MAX_PASSES = 8
+-- The most passes of the flood, each over the ground the last one breached, into the lakes it found closed.
+local MAX_PASSES = 24
 -- Stream-power incision (n = 1, m = 0.5): how far a step cuts a channel toward its receiver, a share growing with
 -- the square root of its drainage area (in cells) over its length (in cells), at the look's `erodibility` 1.
 local STREAM_POWER = 0.02
@@ -275,10 +281,12 @@ end
 ---@field level number `h` of its water (below `spill` if closed)
 ---@field spill number `h` of the point it overflows at (math.huge: a world's terminal lake, no outlet)
 ---@field closed boolean whether its inflow fails to fill it to its spill point
+---@field low boolean? whether it lies in a basin too deep to breach, its water kept to a share of its cells
 ---@field held boolean? whether it stays open though its inflow falls short, as it filled in an earlier pass
 ---@field floor number `h` its floor reaches (a closed lake's: a playa above its water; an open one's, its level)
 ---@field exit integer its cell its water leaves from (or collects at, closed)
 ---@field cells integer its cells filled to its spill point (a world's terminal lake: its water's)
+---@field water integer? how many of them a closed lake's water covers
 ---@field area number sr: those cells'
 ---@field inflow number its catchment's runoff reaching it (m a year sr)
 ---@field loss number what its surface at its spill point would evaporate (m a year sr)
@@ -287,15 +295,15 @@ end
 ---@field n integer
 ---@field count integer
 ---@field h ffi.cdata* each cell's height
----@field filled ffi.cdata* its height with depressions filled to their spill points
+---@field filled ffi.cdata* its height with its hollows breached, and what is left of them filled
 ---@field receiver ffi.cdata* the cell it flows to (-1: one of the sea's, of a closed lake's water, the lowest)
 ---@field order ffi.cdata* the cells in the flood's order, receivers first (`ordered` of them; no sea or lake water)
 ---@field ordered integer
 ---@field area ffi.cdata* sr: the area draining through it, its own included
 ---@field flow ffi.cdata* m a year sr: the runoff passing through it, after its lakes' evaporation
 ---@field lake ffi.cdata* its lake's index (from 1), 0 none
----@field depth ffi.cdata* `h` its valley is carved below its ground (below 0: a hollow too small for a lake, raised)
----@field bed ffi.cdata* `h` of its channel's bed at its centre (its ground where it has no channel)
+---@field depth ffi.cdata* `h` its valley is carved below its ground (below 0: raised, by what a breach leaves)
+---@field bed ffi.cdata* `h` of its channel's bed at its centre (no channel: its ground, in a lake as breached)
 ---@field halfWidth ffi.cdata* its channel's valley's half-width (radians; 0: no channel)
 ---@field channelTo ffi.cdata* the cell its channel runs to (-1: none)
 ---@field flat ffi.cdata* how flat the land round its channel lies (0..15/16 in sixteenths)
@@ -342,7 +350,7 @@ end
 ---Each cell is filled to at least `EPS` over the cell the flood reached it from. Returns the cells it ordered
 ---and the lowest cell it started from (-1: it started from seeds).
 local function flood(s)
-    local count, near, h, yield = s.count, s.g.near, s.h, s.yield
+    local count, near, h, yield = s.count, s.g.near, s.ground, s.yield
     local filled, receiver, order, closed, sink, terminal = s.filled, s.receiver, s.order, s.closed, s.sink,
         s.terminal
     local hp, hc = s.hp, s.hc
@@ -401,6 +409,7 @@ local function flood(s)
             yield()
         end
     end
+    ffi.copy(s.parent, receiver, ffi.sizeof("int32_t") * count)
     -- Each cell flows to its steepest neighbour over the filled ground (its flood parent at the least), as chance
     -- lessens each way's slope.
     local dist = s.g.dist
@@ -421,18 +430,70 @@ local function flood(s)
     return ordered, root
 end
 
+---Cuts the ways out of the hollows that hold no lake (`s.depression`): from each one's lowest cell back along the
+---flood, down to `LEAST_FALL` a cell below it, until the ground lies lower. A way that would cut deeper than a valley
+---gets, or that a higher lake lies on, stays as it is. Hollows nearer the outlets come first, so the ways of those
+---behind them run into theirs. Returns how many it cut, and those it could not by their lowest
+---cell: whether as too deep (else a lake lies in the way, which a later pass may find gone).
+local function breach(s, ordered)
+    local near, h, ground, filled, order, parent = s.g.near, s.h, s.ground, s.filled, s.order, s.parent
+    local mark, sink, terminal = s.depression, s.sink, s.terminal
+    local least = s.anySea and 0.5 + 1e-5 or -math.huge
+    local cut, stuck = 0, {}
+    for o = 0, ordered - 1 do
+        local c = order[o]
+        local lowest = mark[c] == 0 and filled[c] - ground[c] > FILLED
+        for t = 0, 7 do
+            if not lowest then break end
+            local m = near[c * 8 + t]
+            -- (A lake next to it by its water's level, not its floor's.)
+            lowest = m < 0 or ((mark[m] > 0 or sink[m] > 0) and filled[m] or ground[m]) >= ground[c]
+        end
+        if lowest then
+            local z, k, last, deep = ground[c], parent[c], nil, false
+            while k >= 0 and not last do
+                if mark[k] > 0 or sink[k] > 0 or terminal[k] == 1 then
+                    last = (terminal[k] == 1 or filled[k] <= z) and k or -1
+                else
+                    z = math.max(z - LEAST_FALL, math.min(z, least))
+                    if ground[k] < z then
+                        last = k
+                    elseif h[k] - z > s.deepestCut then
+                        last, deep = -1, true
+                    else
+                        k = parent[k]
+                    end
+                end
+            end
+            if last ~= -1 then
+                z, k = ground[c], parent[c]
+                while k >= 0 and k ~= last do
+                    z = math.max(z - LEAST_FALL, math.min(z, least))
+                    ground[k] = math.min(ground[k], z)
+                    k = parent[k]
+                end
+                cut = cut + 1
+            else
+                stuck[c] = deep
+            end
+        end
+    end
+    return cut, stuck
+end
+
 ---The depressions deep and wide enough to hold a lake: each a set of joined cells the flood filled, its exit the
 ---first of them it reached, its cells by height. Every cell of one gets its index in `s.depression`. On a world with
 ---seas they are its steepest (the deepest for their width), up to `MAX_LAKE_SHARE` of its land with the closed lakes'
----water.
+---water. Then the others deeper than a playa, those within a closed lake's basin among them.
 local function depressions(s, ordered)
-    local near, h, filled, order, basin, area = s.g.near, s.h, s.filled, s.order, s.basin, s.g.area
+    local near, h, filled, order, basin, area = s.g.near, s.ground, s.filled, s.order, s.basin, s.g.area
+    local sink = s.sink
     local mark, stack = s.depression, s.stack
     ffi.fill(mark, ffi.sizeof("int32_t") * s.count)
     local found = {}
     for o = 0, ordered - 1 do
         local c = order[o]
-        if mark[c] == 0 and basin[c] == 0 and filled[c] - h[c] > FILLED then
+        if mark[c] == 0 and filled[c] - h[c] > FILLED then
             local id = #found + 1
             local top, members, sum, deepest, level = 1, {}, 0, 0, 0
             stack[0], mark[c] = c, id
@@ -445,7 +506,7 @@ local function depressions(s, ordered)
                 if filled[k] > level then level = filled[k] end
                 for t = 0, 7 do
                     local m = near[k * 8 + t]
-                    if m >= 0 and mark[m] == 0 and basin[m] == 0 and s.terminal[m] == 0
+                    if m >= 0 and mark[m] == 0 and basin[m] == basin[c] and sink[m] == 0 and s.terminal[m] == 0
                         and filled[m] - h[m] > FILLED then
                         mark[m] = id
                         stack[top] = m
@@ -453,7 +514,8 @@ local function depressions(s, ordered)
                     end
                 end
             end
-            found[id] = { exit = c, members = members, area = sum, level = level, spill = level, deepest = deepest }
+            found[id] = { exit = c, members = members, area = sum, level = level, spill = level, deepest = deepest,
+                inner = basin[c] > 0 }
         end
     end
     local room = math.huge
@@ -463,7 +525,7 @@ local function depressions(s, ordered)
     end
     local steepest = {}
     for id, d in ipairs(found) do
-        if d.deepest >= s.lakeDepth and #d.members >= MIN_LAKE_CELLS then
+        if not d.inner and d.deepest >= s.lakeDepth and #d.members >= MIN_LAKE_CELLS then
             d.steep = d.deepest / math.sqrt(#d.members)
             steepest[#steepest + 1] = id
         end
@@ -476,16 +538,19 @@ local function depressions(s, ordered)
         local d = found[id]
         if #d.members <= room then d.holds, room = true, room - #d.members end
     end
-    local kept = {}
+    local kept, others = {}, {}
     for id, d in ipairs(found) do
-        if d.holds then
+        if d.holds or d.deepest > s.playa then
             table.sort(d.members, function(a, b) return h[a] < h[b] end)
             d.loss = 0
             for _, k in ipairs(d.members) do d.loss = d.loss + s.evap[k] end
             d.cells = #d.members
+        end
+        if d.holds then
             kept[#kept + 1] = d
             d.index = #kept
         else
+            if d.deepest > s.playa then others[#others + 1] = d end
             found[id] = false
         end
     end
@@ -493,7 +558,7 @@ local function depressions(s, ordered)
         local id = mark[k]
         mark[k] = id > 0 and found[id] and found[id].index or 0
     end
-    return kept
+    return kept, others
 end
 
 ---Sums each cell's drainage area and runoff down the receivers, from the last cell the flood ordered back to the
@@ -537,12 +602,14 @@ end
 
 ---A closed lake's water: its first cells (`members`, in the order it fills them), filled until their surface
 ---evaporates its inflow, the first one at least. Its level is the highest of them; its floor (a playa or salt
----flat where it dries) reaches `playa` above it.
+---flat where it dries) reaches `playa` above it. In a basin too deep to breach it takes `LOW_WATER_SHARE` of them at
+---most (the rest sinks into the ground).
 local function lower(s, l)
-    local h, evap, spent = s.h, s.evap, 0
+    local h, evap, spent = s.ground, s.evap, 0
+    local most = l.low and math.max(1, LOW_WATER_SHARE * #l.members) or math.huge
     l.water, l.level = 0, -math.huge
     for i, k in ipairs(l.members) do
-        if i > 1 and spent + evap[k] > l.inflow then break end
+        if i > 1 and (spent + evap[k] > l.inflow or i > most) then break end
         spent = spent + evap[k]
         l.level, l.water = math.max(l.level, h[k]), i
     end
@@ -561,8 +628,9 @@ end
 ---- Nothing balances the cutting (no uplift), so a big river's cut reaches the whole height above its sea; a valley
 ---  takes at most `RELIEF_SHARE` of the relief round it and eases toward `MAX_VALLEY_DEPTH`, and its walls stand no
 ---  steeper than `MAX_WALL`.
----- Its beds fall down every channel: a bed below its receiver's (in a hollow too small for a lake) is raised to
----  it, its valley's floor filling the hollow as sediment would.
+---- A breach is part of its valley's depth: the river cuts on below it only as far as a valley gets.
+---- Its beds fall down every channel: a bed below its receiver's (in what a breach leaves) is raised to it, its
+---  valley's floor filling the hollow as sediment would.
 local function carve(s, ordered, lake, look)
     local count, order, receiver, filled, drained = s.count, s.order, s.receiver, s.filled, s.drained
     local near, dist = s.g.near, s.g.dist
@@ -572,7 +640,7 @@ local function carve(s, ordered, lake, look)
     local halfWidth = ffi.new("float[?]", count)
     local flat = ffi.new("float[?]", count)
     local channelTo = ffi.new("int32_t[?]", count)
-    for c = 0, count - 1 do bed[c], channelTo[c] = h[c], -1 end
+    for c = 0, count - 1 do bed[c], channelTo[c] = lake[c] > 0 and s.ground[c] or h[c], -1 end
     local k = STREAM_POWER * (look.erodibility or 0)
     if k <= 0 then return depth, bed, halfWidth, channelTo, flat end
     local radii = 0.012 * (look.relief or 1) -- planet radii a unit of `h`
@@ -633,18 +701,20 @@ local function carve(s, ordered, lake, look)
                 if m >= 0 then a, b = math.min(a, lo[m]), math.max(b, hi[m]) end
             end
             local cut = lake[c] > 0 and 0 or filled[c] - z[c]
-            local want = math.min(cut > 0 and cap * (1 - math.exp(-cut / cap)) or 0, RELIEF_SHARE * (b - a))
+            local breached = math.max(0, h[c] - filled[c])
+            local want = math.min(cut > 0 and cap * (1 - math.exp(-cut / cap)) or 0, RELIEF_SHARE * (b - a),
+                math.max(0, cap - breached))
             local even = Math.Saturate((STEEP_RELIEF - (b - a) * radii) / (STEEP_RELIEF - FLAT_RELIEF))
             even = even * even * (3 - 2 * even)
             flat[c] = math.floor(15 * even + 0.5) / 16
             local wall = MAX_WALL + (MAX_FLAT_WALL - MAX_WALL) * even
             local half = VALLEY_WIDTH * math.sqrt(drained[c]) * (1 + FLAT_WIDER * even)
-            half = math.min(widest, math.max(half, want * radii / wall))
-            want = math.min(want, half * wall / radii)
+            half = math.min(widest, math.max(half, (breached + want) * radii / wall))
+            want = math.max(0, math.min(want, half * wall / radii - breached))
             -- Its bed: below the filled ground (a lake's level at its outlet), and above its receiver's by at least
             -- the channel's gentlest fall, so a big river's bed climbs inland from its mouth; but no higher than the
             -- filled ground, over which it barely falls: summed along a plain, that fall would stand it on a dike.
-            local b0 = (lake[c] > 0 and h[c] or filled[c] - want)
+            local b0 = lake[c] > 0 and s.ground[c] or filled[c] - want
             bed[c] = math.max(b0, bed[r] + LEAST_FALL, math.min(bed[r] + rise[c], filled[c]))
             -- On a world with seas no valley cuts its land below them (a river ends at its sea's level).
             if s.anySea and h[c] >= 0.5 then bed[c] = math.max(bed[c], 0.5 + 1e-5) end
@@ -652,7 +722,7 @@ local function carve(s, ordered, lake, look)
             halfWidth[c], channelTo[c] = half, r
         end
     end
-    for c = 0, count - 1 do depth[c] = h[c] - bed[c] end
+    for c = 0, count - 1 do depth[c] = channelTo[c] >= 0 and h[c] - bed[c] or 0 end
     return depth, bed, halfWidth, channelTo, flat
 end
 
@@ -667,6 +737,8 @@ local function solve(job)
     local relief = 0.012 * (look.relief or 1)
     local s = {
         g = g, count = count, h = h, yield = yield, sinks = {},
+        ground = ffi.new("double[?]", count), parent = ffi.new("int32_t[?]", count), -- `h` as breached
+        deepestCut = MAX_VALLEY_DEPTH / relief,
         lakeDepth = MIN_LAKE_DEPTH / relief, playa = PLAYA_DEPTH / relief,
         filled = ffi.new("double[?]", count), receiver = ffi.new("int32_t[?]", count),
         order = ffi.new("int32_t[?]", count), closed = ffi.new("uint8_t[?]", count),
@@ -677,6 +749,8 @@ local function solve(job)
         flow = ffi.new("double[?]", count), drained = ffi.new("double[?]", count),
         runoff = ffi.new("double[?]", count), evap = ffi.new("double[?]", count),
     }
+    local ground = s.ground
+    ffi.copy(ground, h, ffi.sizeof("double") * count)
     local anySea, sea = false, 0
     if (look.ocean or 0) > 0 then
         for k = 0, count - 1 do
@@ -691,8 +765,9 @@ local function solve(job)
         s.runoff[k], s.evap[k] = r * area[k], e * area[k]
     end
     -- Closed lakes are the sinks of the next pass, their basins draining into their water over the ground; a
-    -- lake whose inflow then fills it opens again, for good. Passes until no lake closes or opens.
-    local ordered, lakes, passes, settled = 0, {}, 0, false
+    -- lake whose inflow then fills it opens again, for good. Passes until no lake closes or opens and no hollow is
+    -- left to breach.
+    local ordered, lakes, others, passes, settled = 0, {}, {}, 0, false
     for pass = 1, MAX_PASSES do
         passes = pass
         ffi.fill(s.sink, ffi.sizeof("int32_t") * count)
@@ -704,15 +779,17 @@ local function solve(job)
         local root
         ordered, root = flood(s)
         if yield then yield() end
-        lakes = depressions(s, ordered)
+        lakes, others = depressions(s, ordered)
         accumulate(s, ordered, lakes)
         if yield then yield() end
-        local changed, kept = false, {}
+        local cut, stuck = 0, {}
+        if pass < MAX_PASSES then cut, stuck = breach(s, ordered) end
+        local changed, kept = cut > 0, {}
         for _, l in ipairs(s.sinks) do
-            if l.spill < math.huge and l.inflow >= l.loss then
+            if not l.low and l.spill < math.huge and l.inflow >= l.loss then
                 for _, k in ipairs(l.members) do s.opened[k] = 1 end
                 changed = true
-            else
+            elseif not (l.low and s.opened[l.members[1]] == 1) then -- else a lake that opened covers its basin
                 lower(s, l)
                 kept[#kept + 1] = l
             end
@@ -724,21 +801,32 @@ local function solve(job)
                 changed = true
             end
         end
+        -- What no breach drains: basins with a drainage of their own.
+        for _, l in ipairs(others) do
+            local deep = stuck[l.members[1]]
+            if deep or deep == false and cut == 0 then
+                l.low, l.closed, l.inflow = true, true, 0
+                for _, k in ipairs(l.members) do s.opened[k] = 0 end
+                lower(s, l)
+                kept[#kept + 1] = l
+                changed = true
+            end
+        end
         if root >= 0 then
             -- No sea: the world ends in its lowest basin, filled in the flood's order from its lowest cell until
             -- its surface evaporates its inflow; its floor is the cells the flood reaches next below it.
-            local members, spent, top, inflow = {}, 0, h[root], s.flow[root]
+            local members, spent, top, inflow = {}, 0, ground[root], s.flow[root]
             for o = 0, ordered - 1 do
                 local k = s.order[o]
                 if o > 0 and spent + s.evap[k] > inflow then break end
-                spent, top, members[o + 1] = spent + s.evap[k], math.max(top, h[k]), k
+                spent, top, members[o + 1] = spent + s.evap[k], math.max(top, ground[k]), k
             end
             for o = #members, ordered - 1 do
                 local k = s.order[o]
                 if s.filled[k] > top + s.playa then break end
                 members[o + 1] = k
             end
-            local terminal = { level = h[root], spill = math.huge, closed = true, exit = root, members = members,
+            local terminal = { level = ground[root], spill = math.huge, closed = true, exit = root, members = members,
                 inflow = inflow, loss = 0, area = 0 }
             lower(s, terminal)
             for w = 1, terminal.water do
@@ -766,10 +854,10 @@ local function solve(job)
     for _, l in ipairs(s.sinks) do
         all[#all + 1] = l
         for _, k in ipairs(l.members) do
-            if h[k] <= l.floor then lake[k] = #all end
+            if ground[k] <= l.floor then lake[k] = #all end
         end
     end
-    for _, l in ipairs(all) do l.members, l.deepest, l.index = nil, nil, nil end
+    for _, l in ipairs(all) do l.members, l.deepest, l.index, l.inner, l.holds = nil, nil, nil, nil, nil end
     local depth, bed, halfWidth, channelTo, flat = carve(s, ordered, lake, look)
     job.map = {
         n = n, count = count, h = h, filled = s.filled, receiver = s.receiver, order = s.order, ordered = ordered,
