@@ -30,6 +30,8 @@ signal (registered with `SiteGenerators.register`; a kind without one has no sit
 | `battlefield` | Both sides' losses, each side's line a third of the way out: fighters, bombers and a frigate, whole hulks and hulls broken up. The more was lost the more there are; the older, the fewer left and the more of them broken and drifted. |
 | `wreckage` | A station of the first side broken up and scattered, most of it gone, with one to three of its ships and one or two of its enemy's. |
 | `ruins`, `cradle` | A station left behind: its pieces barely drifted apart, its lights out and its hull weathered, some pieces gone; a hauler or two. |
+| `capital` | A capital lost in a war: its colony, left as ruins are, with haulers. |
+| `fleet` | What was left of a fleet: one side's ships in a long column, most of them whole. |
 | `cache` | Sealed canisters round a gutted hauler. |
 
 A piece is a ship's whole hull (`hulk`), a ship's hull broken up (`broken`), a station's hull broken

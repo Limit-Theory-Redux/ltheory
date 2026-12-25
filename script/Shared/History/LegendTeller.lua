@@ -10,8 +10,7 @@ local Legends = require("Shared.History.Legends")
 ---@class HistoryLegendTeller
 local LegendTeller = {}
 
----@return table
-local function ruleset() return require("Config.Gen.Rulesets.History.StandardLegends") end
+local ruleset = Legends.rules
 
 -- Salts of the legend's RNG, apart from its name's and its trail's.
 local SITE, CAPTAINS = 11, 12
@@ -51,8 +50,8 @@ function LegendTeller.onward(model, legend, teller)
     return line and capitalise(line)
 end
 
----What a legend's site tells, a line each: how the war came about, what happened, what it cost, who led,
----and where the trail goes on.
+---What a legend's site tells, a line each. A battle's: how the war came about, what happened, what it cost,
+---who led, and where the trail goes on. A trail's end: the war, a capital's fall, and what was left.
 ---@param model CivModel
 ---@param legend CivLegend
 ---@return string[]
@@ -65,6 +64,15 @@ function LegendTeller.site(model, legend)
     local lines = {}
     local war = legend.war and model.events[legend.war]
     if war then lines[#lines + 1] = Narrator.line(model, war, teller) end
+    if legend.kind ~= Legends.Kind.Battle then
+        if legend.kind == Legends.Kind.Capital then
+            lines[#lines + 1] = Narrator.line(model, eventOf(model, legend), teller)
+        end
+        words.loser, words.winner = Narrator.factionName(model, teller), Narrator.factionName(model, legend.sides[2])
+        local line = Legends.draw(rng, ruleset().found[legend.kind], voice, words)
+        lines[#lines + 1] = line and capitalise(line)
+        return lines
+    end
     lines[#lines + 1] = Narrator.line(model, eventOf(model, legend), teller)
     if legend.lost[1] + legend.lost[2] > 0 then
         lines[#lines + 1] = Legends.draw(rng, ruleset().losses, voice, words)

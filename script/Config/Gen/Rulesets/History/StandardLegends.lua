@@ -72,17 +72,17 @@ return {
         capital = byVoice {
             annals = { { "The Old Capital of {loser}", 3 }, { "The Empty Seat of {loser}", 1 } },
             grand = { { "The Broken Throne of {loser}", 3 }, { "The Silent Halls of {loser}", 2 } },
-            terse = { { "Old Capital, {loser}", 3 } },
+            terse = { { "Old Capital of {loser}", 3 } },
         },
         fleet = byVoice {
             annals = { { "The Lost Fleet of {loser}", 3 }, { "{defender}'s Fleet", 2 } },
             grand = { { "The Drowned Fleet of {loser}", 2 }, { "{defender}'s Ghosts", 3 } },
-            terse = { { "Lost Fleet, {loser}", 2 }, { "{defender}'s Fleet", 2 } },
+            terse = { { "Lost Fleet of {loser}", 2 }, { "{defender}'s Fleet", 2 } },
         },
         cache = byVoice {
             annals = { { "The War Stores of {loser}", 3 }, { "The Hidden Stores of {loser}", 1 } },
             grand = { { "The Last Hope of {loser}", 3 }, { "The Buried Hoard of {loser}", 2 } },
-            terse = { { "War Cache, {loser}", 3 } },
+            terse = { { "War Cache of {loser}", 3 } },
         },
     },
 
@@ -141,6 +141,37 @@ return {
             grand = { { "What {whose} people could save they hid {where}, for those who come after.", 1 } },
             terse = { { "{whose} stores hidden {where}.", 1 } },
         },
+    },
+
+    -- What a trail's end tells after its war's events, by its kind; its words are a name's, {defender} the
+    -- losers' admiral with their title and {lost} the ships of a lost fleet.
+    found = {
+        capital = byVoice {
+            annals = { { "From here {loser} was governed, until {winner} came.", 1 } },
+            grand = { { "Here stood the throne of {loser}. {winner} put out its lights.", 1 } },
+            terse = { { "Seat of {loser}. {winner} took it.", 1 } },
+        },
+        fleet = byVoice {
+            annals = { { "The hulls of {loser}, {lost} ships on the day. {defender} was aboard one of them.", 3 },
+                { "The hulls of {loser}, {lost} ships on the day.", 1 } },
+            grand = {
+                { "This was the great fleet of {loser}: {lost} ships under {defender}. Nobody came for them.", 3 },
+                { "This was the great fleet of {loser}: {lost} ships. Nobody came for them.", 1 },
+            },
+            terse = { { "Fleet of {loser}, {lost} ships, {defender} commanding. All lost.", 3 },
+                { "Fleet of {loser}, {lost} ships. All lost.", 1 } },
+        },
+        cache = byVoice {
+            annals = { { "The last stores of {loser}, set down here so that {winner} should not have them.", 1 } },
+            grand = { { "Whoever finds this, take it in the name of {loser}. {winner} must never have it.", 1 } },
+            terse = { { "Stores of {loser}. Not for {winner}.", 1 } },
+        },
+    },
+    -- A trail's end as a signal: how far it is heard, and the credits it holds.
+    ends = {
+        capital = { strength = fixed(0.6), credits = { type = Rule.Range, min = 8000, max = 14000 } },
+        fleet = { strength = fixed(0.5), credits = { type = Rule.Range, min = 12000, max = 20000 } },
+        cache = { strength = fixed(0.25), credits = { type = Rule.Range, min = 18000, max = 30000 } },
     },
 
     -- A captain's last entry, by their side and its voice: {us} and {them} the factions, {admiral} their own

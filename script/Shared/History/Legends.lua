@@ -1,6 +1,5 @@
 local CivModel = require("Shared.History.CivModel")
 local Annals = require("Shared.History.Annals")
-local NameCulture = require("Shared.History.NameCulture")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 
@@ -40,8 +39,11 @@ Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizu
 ---@field name string|nil
 ---@field next integer|nil The legend its trail goes on to
 
+---The legends' ruleset.
 ---@return table
-local function ruleset() return require("Config.Gen.Rulesets.History.StandardLegends") end
+function Legends.rules() return require("Config.Gen.Rulesets.History.StandardLegends") end
+
+local ruleset = Legends.rules
 
 ---A setting of the ruleset, the same for the whole history.
 ---@param name string
@@ -63,7 +65,7 @@ local function wordsOf(model, legend)
     return {
         system = system and (system.name or "system " .. system.id),
         victor = victor and victor.family, defender = defender and defender.family,
-        loser = loser and NameCulture.shortName(loser.name), winner = winner and NameCulture.shortName(winner.name),
+        loser = loser and loser.name, winner = winner and winner.name,
     }
 end
 

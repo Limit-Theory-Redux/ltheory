@@ -12,7 +12,8 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 
 ---A site's spec (`SignalComponent.site`): what the spawner reads.
 ---@class SiteSpec
----@field kind string The signal's kind ("battlefield", "wreckage", "ruins", "cache", "cradle")
+---@field kind string The signal's kind ("battlefield", "wreckage", "ruins", "cache", "cradle",
+---"capital", "fleet")
 ---@field seed integer
 ---@field sizeM number How far its pieces spread from its middle (metres)
 ---@field age number Years since it was left
@@ -43,7 +44,7 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---@field scrap number|nil Units of scrap in it (its kind's when nil)
 ---@field cargo { item: integer, units: integer }[] What it holds, in a set order (its state keeps the units
 ---left in this order)
----@field side integer|nil A battlefield's ship: the side it flew for
+---@field side integer|nil A battlefield's or a fleet's ship: the side it flew for
 ---@field nth integer|nil And which of that side's ships it is
 
 ---@class SiteGenerators
@@ -228,6 +229,24 @@ end
 SiteGenerators.register("ruins", ruins)
 -- Where a faction first rose: a small station left, as ruins are.
 SiteGenerators.register("cradle", ruins)
+-- A capital lost in a war: its colony, left as ruins are.
+SiteGenerators.register("capital", ruins)
+
+-- What was left of a fleet: its ships in a long column, as they flew, drifted out of it with the years.
+SiteGenerators.register("fleet", function(spec, rng, rules)
+    local w = weathering(spec.age)
+    local own = spec.sides[1]
+    local ships = math.max(1, math.floor(rules:draw(rng, "ships") * rules:draw(rng, "left") + 0.5))
+    local pieces = {}
+    for i = 1, ships do
+        local along = ((i - 0.5) / ships - 0.5) * 2 * spec.sizeM * 0.8
+        local at = scatter(rng, spec.sizeM * (0.08 + 0.12 * w), along, 0, 0, 0.4)
+        local piece = lostShip(rng, rules, own, own.ships[(i - 1) % #own.ships + 1], at, w)
+        piece.side, piece.nth = 1, i
+        pieces[i] = piece
+    end
+    return pieces
+end)
 
 -- Sealed canisters hidden in the debris of a broken hauler.
 SiteGenerators.register("cache", function(spec, rng, rules)

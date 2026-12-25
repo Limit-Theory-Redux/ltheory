@@ -154,8 +154,21 @@ A battlefield is a plain signal, except where the history remembers the battle (
 - its [site](sites.md) has the wrecks of both sides in the share each lost. Flying up to one reads its
   captain's last entry.
 
-It takes the place its battlefield had among the system's signals, so the placement indices of the other
-signals, and of older saves, stay as they are.
+**The trail.** A war's remembered battles point on to each other, and the last to what the war left to
+find: an **old capital** (`capital`: a dead colony), a **lost fleet** (`fleet`: one side's hulls in their
+column) or a **cache** of the losers', each with its own log, credits and site. `LegendTrail` follows it:
+
+- in the same system, the place points at the next one (`holds.pointsAt`), which is told at once;
+- in another, examining the place leaves a **lead** in the atlas (`Atlas:lead`: by system and legend, and the
+  system it was told in; saved, optional) and teaches where that system lies (Located, `told`). On arrival
+  the place it leads to is told (Detected), and *Find it* is offered as for any place told of. The lead
+  goes once the place is examined;
+- the map's History mode shows what the past left only in systems the player knows, or has a lead to
+  ([Map](map.md)).
+
+A battle takes the place its battlefield had among the system's signals, so the placement indices of the other
+signals, and of older saves, stay as they are. The trails' ends are placed after all others, in the order of
+their legends, each with its legend's own RNG. A save's own signals stay until the system is entered again.
 
 ## Selling data: the Cartographic Agency
 
@@ -188,8 +201,8 @@ away from stops offering itself.
 The module's `Save.lua` saves the signals as entities (with their placement index) and the
 knowledge as the `discovery` section: the mode, the records (an entity by save reference, a field by
 index, a system by id), the last scan, whether the signals were placed, and the atlas (each system's
-visits, scan, chart, counted keys, records by key, examined signals and what is left of the signals'
-sites, an optional field). A save without the section
+visits, scan, chart, counted keys, records by key, examined signals, and, as optional fields, what is
+left of the signals' sites and the leads to places there). A save without the section
 loads with discovery off. A record of something the load does not bring back (a storm) is dropped.
 A save from before the atlas takes the live system's records into it as the game starts, and counts
 the systems it arrived in as visited.
@@ -207,6 +220,10 @@ the systems it arrived in as visited.
   have its named signal and the others none; its log, strength, site and captains' entries tell the
   battle; flying up to a wreck and mapping the signal show their cards; and all of it through a save and
   load. `LTHEORY_BATTLESITE_SHOTS=<dir>` saves the site and both cards.
+- `Discovery/BattleTrailTest`: a battlefield is examined, its lead noted and shown on the map, saved and
+  loaded; in the system it leads to the place is told and offered; the trail is followed to its end, whose
+  log, credits and site are there; and a trail that stays in one system is told at once.
+  `LTHEORY_TRAIL_SHOTS=<dir>` saves the map and the ends.
 - `Discovery/DiscoveryMissionsTest`: the query's gate and signal kind, the offers a find makes, an
   untaken offer lapsing out of range, a distress call going cold.
 - `Testbeds/Discovery`: the default scenario knowing only home, with F4 (a ship lost nearby: a

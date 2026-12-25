@@ -37,6 +37,8 @@ end)
 ---@field keys string[] The keys of its lasting things, as last seen there (sorted)
 ---@field things table<string, KnowledgeRecord> What is known of them, by key
 ---@field examined table<integer, boolean> The signals examined there, by placement index
+---@field leads table<integer, integer> The legends whose places there a trail told of and the player has yet
+---to examine: by legend id, the system it was told in
 
 ---@alias AtlasState "unvisited"|"visited"|"scanned"|"surveyed"
 
@@ -75,7 +77,8 @@ function Atlas:systemOf(id, create)
     if id == nil then return nil end
     local s = self.systems[id]
     if not s and create then
-        s = { visits = 0, scanned = false, charted = false, keys = {}, things = {}, examined = {}, sites = {} }
+        s = { visits = 0, scanned = false, charted = false, keys = {}, things = {}, examined = {}, sites = {},
+            leads = {} }
         self.systems[id] = s
     end
     return s
@@ -266,6 +269,34 @@ function Atlas:wasExamined(id, place)
     return s ~= nil and s.examined[place] == true
 end
 
+---Notes that a trail told in system `from` leads to the place of legend `legend` in system `id`.
+---@param id integer
+---@param legend integer
+---@param from integer
+function Atlas:lead(id, legend, from)
+    self:systemOf(id, true).leads[legend] = from
+    self:touch()
+end
+
+---The leads to places in system `id`, or nil without any.
+---@param id integer|nil
+---@return table<integer, integer>|nil
+function Atlas:leadsOf(id)
+    local s = self:systemOf(id)
+    return s and next(s.leads) and s.leads or nil
+end
+
+---Forgets a lead: its place was examined.
+---@param id integer|nil
+---@param legend integer
+function Atlas:endLead(id, legend)
+    local s = self:systemOf(id)
+    if s and s.leads[legend] then
+        s.leads[legend] = nil
+        self:touch()
+    end
+end
+
 ---Gives the player a star chart of system `id`: where it lies, and on arriving its bodies and stations
 ---located. Returns whether it was new.
 ---@param id integer
@@ -395,6 +426,15 @@ local function sitesData(sites)
     return #out > 0 and out or nil
 end
 
+---Its leads as saved, by legend.
+---@param leads table<integer, integer>
+---@return { legend: integer, from: integer }[]|nil
+local function leadsData(leads)
+    local out = {}
+    for _, legend in ipairs(sortedKeys(leads)) do out[#out + 1] = { legend = legend, from = leads[legend] } end
+    return #out > 0 and out or nil
+end
+
 ---The atlas as plain data, sorted so the same atlas saves the same bytes. `recordData` turns a record
 ---into what is saved of it.
 ---@param recordData fun(record: KnowledgeRecord): table
@@ -413,6 +453,7 @@ function Atlas:data(recordData)
             id = id, visits = s.visits, firstAt = s.firstAt, lastAt = s.lastAt, scanned = s.scanned,
             charted = s.charted, chartHow = s.chartHow, keys = s.keys, things = things,
             examined = sortedKeys(s.examined), sites = sitesData(s.sites),
+            leads = leadsData(s.leads),
         }
     end
     return out
@@ -434,6 +475,10 @@ function Atlas:load(data, record)
                 if r then s.things[t.key] = r end
             end
             for _, place in ipairs(d.examined or {}) do s.examined[place] = true end
+            -- Leads (`lead`): none in a save from before them.
+            for _, lead in ipairs(type(d.leads) == "table" and d.leads or {}) do
+                if type(lead.legend) == "number" then s.leads[lead.legend] = lead.from or d.id end
+            end
             -- Sites (`siteOf`): none in a save from before them.
             for _, site in ipairs(type(d.sites) == "table" and d.sites or {}) do
                 if type(site.place) == "number" then

@@ -178,7 +178,7 @@ The modes:
 | Economy | wealth (stations, people, credits) as size and heat | trade lanes by a gravity model of the two ends' wealth over the link's length, flowing | stations by market, haulers and miners |
 | Security | safe green to lawless red, from danger, contest, war and the holder's fleet | war fronts pulsing | hostile ships red, friendly green |
 | Resources | the richest resource's colour, richness as size | dim | ore fields by ore |
-| History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | dim |
+| History | ruins, battlefields and fallen capitals the history left (`model.remnants`), where the player knows of them; systems a trail leads to ringed (`MapLeads`) | the way a trail leads | dim |
 | Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
 | Stars | its first star's colour and class, sized by type; protostars, Wolf-Rayet stars, pulsars, magnetars and black holes ringed, pulsars and magnetars pulsing | dim | its stars in their colours, the rest dim; the legend its stars by type |
 | Realms | each realm (a liege with the factions sworn to it, theirs in turn) a territory in its head's colour; a sub-faction's systems dimmer, ringed in its own colour by its loyalty, pulsing when it wavers; the legend the realms, with how many sub-factions | inside a realm in its colour, between realms faint | stations and ships in their faction's colour |

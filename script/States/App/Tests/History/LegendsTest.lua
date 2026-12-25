@@ -208,9 +208,13 @@ end
 ---What a battle's site and its captains tell (`LegendTeller`).
 function LegendsTest:telling(model, plain)
     local Teller, Narrator = History.LegendTeller, History.Narrator
-    local broken, silent, changed, alike = 0, 0, 0, 0
+    local broken, silent, changed, alike, untold = 0, 0, 0, 0, 0
     for id, l in ipairs(model.legends) do
-        if l.notable and l.kind == Kind.Battle then
+        if l.notable and l.kind ~= Kind.Battle then
+            local lines = Teller.site(model, l)
+            local last = lines[#lines]
+            if #lines < 2 or last:find("[{}]") or not last:find("^%u") then untold = untold + 1 end
+        elseif l.notable then
             local text = table.concat(Teller.site(model, l), "\n")
             local whole = text:find(tostring(math.floor(l.year)), 1, true)
                 and text:find(Narrator.factionName(model, l.sides[2]), 1, true)
@@ -229,6 +233,7 @@ function LegendsTest:telling(model, plain)
     end
     self:check(broken == 0, "each battle's telling has its year, place, winners and admirals (%d not)", broken)
     self:check(changed == 0, "and reads the same again (%d not)", changed)
+    self:check(untold == 0, "each trail's end tells its war and what was left (%d not)", untold)
     self:check(silent == 0, "each side's captains left an entry (%d not)", silent)
     self:check(alike == 0, "and two of a side say different things (%d not)", alike)
 end

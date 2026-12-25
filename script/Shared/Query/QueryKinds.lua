@@ -505,7 +505,7 @@ QueryKinds.register("signal", {
         name = { type = "string", get = function(e)
             return knownNameOf("an unknown signal")(e)
         end },
-        -- "ruins", "wreckage", "battlefield", "cache", "beacon", "cradle" or "distress".
+        -- "ruins", "wreckage", "battlefield", "cache", "beacon", "cradle", "capital", "fleet" or "distress".
         type = { type = "string", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).kind end },
         radius = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).radius end },
         strength = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).strength end },

@@ -1,10 +1,12 @@
 local Legends = require("Shared.History.Legends")
 local LegendTeller = require("Shared.History.LegendTeller")
+local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 
 -- Design: doc/script/discovery.md (Battle sites of the past)
 
 ---What the history's legends (`Shared/History/Legends`) make of the signals `SignalSystem` places: a
----remembered battle's battlefield carries its name, its losers' telling of it and each side's losses.
+---remembered battle's battlefield carries its name, its losers' telling of it and each side's losses; and
+---what a war left to find at its trail's end is a signal of its own.
 ---@class LegendSignals
 local LegendSignals = {}
 
@@ -59,6 +61,44 @@ function LegendSignals.tell(model, legend, spec)
     spec.site.sides = { LegendSignals.sideOf(model, legend.sides[1], legend.lost[1]),
         LegendSignals.sideOf(model, legend.sides[2], legend.lost[2]) }
     return Legends.title(legend)
+end
+
+---The RNG a trail's end is placed and filled with: the legend's own.
+---@param model CivModel
+---@param legend CivLegend
+---@return RNG
+function LegendSignals.rngOf(model, legend) return Legends.rngOf(model, legend.id, 21) end
+
+---The ends of trails that lie in system `here`, in id order.
+---@param model CivModel
+---@param here integer
+---@return CivLegend[]
+function LegendSignals.endsAt(model, here)
+    local out = {}
+    for _, legend in ipairs(Legends.at(model, here)) do
+        if legend.kind ~= Legends.Kind.Battle and legend.notable then out[#out + 1] = legend end
+    end
+    return out
+end
+
+---The signal of a trail's end: an old capital, a lost fleet or a war's cache.
+---@param model CivModel
+---@param legend CivLegend
+---@param rng RNG
+---@return string title, table spec Without its place
+function LegendSignals.endOf(model, legend, rng)
+    local age = math.max(0, model.year - legend.year)
+    local rules = Legends.rules().ends[legend.kind]
+    local side = LegendSignals.sideOf(model, legend.sides[1], legend.lost[1])
+    return Legends.title(legend), {
+        kind = legend.kind, legend = legend.id, year = legend.year, faction = side and side.name,
+        strength = LegendSignals.faded(RuleEvaluator.evaluate(rng, rules.strength, nil, "strength"), age),
+        holds = {
+            credits = math.floor(RuleEvaluator.evaluate(rng, rules.credits, nil, "credits")),
+            log = table.concat(LegendTeller.site(model, legend), "\n"),
+        },
+        site = { age = age, sides = { side } },
+    }
 end
 
 ---The last entry in the log of a ship lost at a battle's site, as its wreck keeps it

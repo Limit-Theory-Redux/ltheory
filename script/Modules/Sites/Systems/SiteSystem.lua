@@ -21,10 +21,12 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 -- Design: doc/script/sites.md
 
 -- How far its sites spread, in metres, by kind, for a signal whose spec does not say.
-local SIZE_M = { battlefield = 6000, wreckage = 3000, ruins = 2500, cradle = 2000, cache = 800 }
+local SIZE_M = { battlefield = 6000, wreckage = 3000, ruins = 2500, cradle = 2000, cache = 800,
+    capital = 3000, fleet = 6000 }
 -- The ships a side lost, by kind of site, for a side whose spec does not say.
 local SHIPS = { battlefield = { "Fighter", "Fighter", "Bomber", "Frigate" }, wreckage = { "Fighter", "Frigate" },
-    ruins = { "Hauler" }, cradle = { "Hauler" }, cache = { "Hauler" } }
+    ruins = { "Hauler" }, cradle = { "Hauler" }, cache = { "Hauler" }, capital = { "Hauler" },
+    fleet = { "Frigate", "Fighter", "Bomber", "Fighter" } }
 -- Seconds in a year of a site's age, for how long ago its pieces broke and burnt (they are cold long
 -- before a year is out: a day will do).
 local AGE_S = 86400

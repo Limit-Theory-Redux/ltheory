@@ -9,6 +9,7 @@ local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local LegendSignals = require("Modules.Discovery.Managers.LegendSignals")
+local LegendTrail = require("Modules.Discovery.Managers.LegendTrail")
 local Discovery = require("Modules.Discovery.Components")
 
 local Level = DiscoveryDefs.Level
@@ -18,7 +19,7 @@ local Level = DiscoveryDefs.Level
 ---Places the live system's signals and ends the transient ones:
 --- - once per game, from the seed and the history: the system's remnants (ruins, wreckage,
 ---   battlefields, a remembered battle's by its name: `LegendSignals`), a hidden cache or two, a
----   beacon, and a faction's founding site;
+---   beacon, a faction's founding site, and what a war left at the end of its trail;
 --- - while the game runs, a distress call where a ship is lost, which ends after a while.
 ---When the player maps a signal (`Discovered` at mapped) it is examined: what it holds is given (its
 ---credits paid, a place it points at told) and `Examined` is reported. A lasting signal is placed
@@ -37,11 +38,14 @@ local DISTRESS_S, MAX_DISTRESS = 600, 3
 local KIND_NAMES = {
     ruins = "Ruins", wreckage = "Wreck field", battlefield = "Battlefield", cache = "Hidden cache",
     beacon = "Beacon", cradle = "Founding site", distress = "Distress call", haven = "Pirate den",
+    capital = "Old capital", fleet = "Lost fleet",
 }
 
 function SignalSystem:registerVars()
     self.untilCheck = 0
     self.unsubscribe = {}
+    -- Whether the places a trail told of in the live system are still to be marked (`LegendTrail.arrive`).
+    self.toldDue = false
 end
 
 function SignalSystem:registerEvents()
@@ -66,6 +70,8 @@ function SignalSystem:start(game, model)
         self:place(game.seed or 1, game.galaxySystem, model)
         Knowledge.signalsPlaced = true
     end
+    -- What a trail told of here is known once the game runs on.
+    self.toldDue = true
     self.unsubscribe[#self.unsubscribe + 1] = WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
     self.unsubscribe[#self.unsubscribe + 1] = WorldEvents:subscribe("Discovered", function(e) self:onDiscovered(e) end)
     -- What is physically at the signals is made as the player comes near (`SiteSystem`).
@@ -211,6 +217,17 @@ function SignalSystem:place(seed, here, model)
             holds = { pointsAt = placed[rng:getInt(1, #placed)].id, log = "An old beacon, still calling a place out." },
         })
     end
+    -- What the history's wars left at the end of their trails: after all others, each with its legend's own
+    -- RNG, so nothing above changes with them.
+    for _, legend in ipairs(model and here and LegendSignals.endsAt(model, here) or {}) do
+        local own = LegendSignals.rngOf(model, legend)
+        local title, spec = LegendSignals.endOf(model, legend, own)
+        if spec.kind == "capital" then spec.x, spec.y, spec.z = nearPlanet(own, planets, reach, origin)
+        else spec.x, spec.y, spec.z = openPlace(own, reach, origin, 0.2, 0.9) end
+        spec.radius = reach * (spec.kind == "cache" and 0.001 or 0.002)
+        put(title, spec)
+    end
+    LegendTrail.link(model, placed)
     Log.Info("[Discovery] %d signals placed in the live system", #placed)
 end
 
@@ -242,6 +259,10 @@ function SignalSystem:onPreSim(e)
     self.untilCheck = self.untilCheck - e:deltaTime()
     if self.untilCheck > 0 then return end
     self.untilCheck = 2
+    if self.toldDue then
+        self.toldDue = false
+        LegendTrail.arrive()
+    end
     local now, ended = MarketplaceSystem:now(), {}
     for entity, signal in Registry:view(Discovery.Signal) do
         if signal:ended(now) then ended[#ended + 1] = entity end
@@ -263,7 +284,8 @@ function SignalSystem:onDiscovered(e)
 end
 
 ---Gives what a signal holds: its credits to the player, the place it points at told (detected round
----it), and `Examined` reported for whoever follows it.
+---it), where its legend's trail goes on noted (`LegendTrail`), and `Examined` reported for whoever follows
+---it.
 ---@param entity Entity
 function SignalSystem:examine(entity)
     local signal = Registry:hasEntity(entity) and entity:get(Discovery.Signal)
@@ -277,14 +299,19 @@ function SignalSystem:examine(entity)
     end
     local target = holds.pointsAt and Entity(holds.pointsAt)
     local pointed = target and Registry:hasEntity(target) and target:get(Discovery.Signal)
-    if pointed then
-        Knowledge:learn("entity", target.id, Level.Detected, "told", "signal", {
-            fuzz = require("Modules.Discovery.Systems.DiscoverySystem"):fuzzWithin(DiscoveryThings.reach() * 0.03),
-            entity = target,
-        })
-    end
+    if pointed then self:tell(target) end
+    LegendTrail.examined(signal)
     local ship = PlayerManager:getShip()
     if ship then WorldEvents:report("Examined", { by = ship, entity = entity }) end
+end
+
+---Tells the player where a signal is: detected, somewhere in an area round it.
+---@param entity Entity
+function SignalSystem:tell(entity)
+    Knowledge:learn("entity", entity.id, Level.Detected, "told", "signal", {
+        fuzz = require("Modules.Discovery.Systems.DiscoverySystem"):fuzzWithin(DiscoveryThings.reach() * 0.03),
+        entity = entity,
+    })
 end
 
 return SignalSystem()
