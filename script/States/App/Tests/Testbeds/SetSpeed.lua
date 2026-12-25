@@ -1,6 +1,6 @@
 -- Set-speed testbed: starts the game into the default scenario and flies the player's ship through
 -- its controller, with the flight keys stood in for (`ShipActions`): W and S move the set speed, the
--- ship keeps it with no key held and in another camera, Z stops it, the autopilot's handover and a
+-- ship keeps it with no key held and in another camera, the stop key stops it, the autopilot's handover and a
 -- ship change leave it at zero, and the Throttle setting on Hold to thrust flies from the held key
 -- alone; the throttle key flips that setting in flight. Saves a screenshot of the HUD holding a
 -- speed forwards and backwards to LTHEORY_SET_SPEED_SHOTS (default: the working folder), logs each
@@ -111,7 +111,7 @@ local STEPS = {
     { wait = 0.2, run = function() pressStop(false) end },
     { wait = SETTLE_S, run = function(self)
         local set, share, text = self:speeds()
-        self:check(set == 0 and math.abs(share) <= HELD, "Z stops the ship", text)
+        self:check(set == 0 and math.abs(share) <= HELD, "the stop key stops the ship", text)
         holdThrust(-1)
     end },
     { wait = 0.5, run = function(self)

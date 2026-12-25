@@ -20,16 +20,14 @@ local ShipActions = {
     ---@type ActionBinding
     FullStop = ActionBinding({
         label = "Stop (set speed to 0)", group = "Flight",
-        keyboard = { Control.Single(Button.KeyboardZ) },
-        gamepad = { Control.Single(Button.GamepadDPadLeft) },
+        keyboard = { Control.Single(Button.KeyboardBackquote) },
     }),
 
     -- Flips the Throttle setting in flight.
     ---@type ActionBinding
     ThrottleMode = ActionBinding({
         label = "Throttle: hold speed / hold to thrust", group = "Flight",
-        keyboard = { Control.Single(Button.KeyboardBackquote) },
-        gamepad = { Control.Single(Button.GamepadDPadRight) },
+        keyboard = { Control.Single(Button.KeyboardComma) },
     }),
 
     ---@type ActionBinding

@@ -67,14 +67,14 @@ A ship gets its profile by passing `flightProfile` in the config of `ShipGenerat
 ## Set speed
 
 With the Throttle setting (Settings > Interface) on **Hold speed**, the default, the player's ship has a set speed and keeps it with no key held. **Hold to thrust** flies from the held key alone: the thrust axis is the key's value and nothing below applies.
-The backquote key (D-pad right) switches between the two in flight; switched to Hold speed, the ship keeps the speed
+The comma key switches between the two in flight; switched to Hold speed, the ship keeps the speed
 it has.
 
 `SetSpeed` (`Modules/Constructs/Managers/`) holds the set speed as a share of the profile's `maxSpeed`, -1 (backwards, at the same top speed) to 1, and `PlayerController` writes the forward thrust it gives:
 
 - **Holding it.** With linear drag, thrust `share` settles the ship at `share` of its top speed. The thrust is that of the ship's forward speed (relative to its gravity well's body) plus the gap to the set speed over `setSpeedResponseS`, within what the engines give; this brakes with reverse thrust when the ship is faster. Only the player's input changes: `ShipFlightSystem` and AI ships are as they are.
 - **Changing it.** W and S (the left stick) move the set speed while held, by the ship's own acceleration away from zero and twice that towards it, so a ship at full thrust does not run past it. While a key is held the thrust is never weaker than the key asks, so the ship answers as fast as in Hold to thrust. The set speed stops at zero on the way through, the ship braking to rest, until the key is let go. A stick within `setSpeedDeadZone` of rest moves nothing.
-- **Stop.** Z (D-pad left) sets it to zero.
+- **Stop.** The backquote key sets it to zero; a gamepad's stick stops at zero by itself.
 - **Boost** adds full thrust in the set speed's direction (forward at zero) and leaves the set speed, so the ship eases back to it once boost is let go. Strafing stays on held keys.
 - **The travel drive** ignores thrust while it is active; the keys still move the set speed, which the ship takes up again when the drive is off.
 - **Kept and lost.** It stays across camera modes and while the map is open. It is zero in a new or loaded game, after a jump or a change of ship, and once anything else has had the controls (the autopilot, a docking). Taking the controls from the autopilot by key starts it at the ship's speed.
