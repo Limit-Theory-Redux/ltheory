@@ -66,11 +66,17 @@ local LOG = os.getenv("LTHEORY_GC_LOG") == "1"
 local freed = {}
 
 ---The function that frees an engine object once Lua drops it: `free` itself, timed when the collector is logged.
+---Every engine object is made through it, so the plain one holds no closure: LuaJIT can't compile a function whose
+---arguments one captures.
 ---@param instance ffi.cdata* A pointer
 ---@param free function
 ---@return function
-function GC.Finalizer(instance, free)
-    if not LOG then return free end
+function GC.Finalizer(instance, free) return free end
+
+---@param instance ffi.cdata*
+---@param free function
+---@return function
+local function timed(instance, free)
     local kind = tostring(ffi.typeof(instance))
     return function(object)
         local from = Engine and Engine:getTime() or 0
@@ -84,6 +90,7 @@ function GC.Finalizer(instance, free)
         f.n, f.ms, f.worst = f.n + 1, f.ms + ms, math.max(f.worst, ms)
     end
 end
+if LOG then GC.Finalizer = timed end
 
 ---The types that took longest to free since the last call, with how many, their time and the slowest one.
 ---@return string

@@ -33,7 +33,7 @@ function Loader.defineType()
         PayloadTable = {
             Create           = function()
                 local _instance = libphx.PayloadTable_Create()
-                return Core.ManagedObject(_instance, libphx.PayloadTable_Free)
+                return (Core.ManagedObject(_instance, libphx.PayloadTable_Free))
             end,
         }
 

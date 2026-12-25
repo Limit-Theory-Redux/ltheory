@@ -299,6 +299,11 @@ local interfaceTab = flatten {
             .. "Starting the game with --perf-panel shows it for that run.",
         function() return GameState.ui.perfPanel end,
         function(v) GameState.ui.perfPanel = v end),
+    checkRow(378, 742, "Slow Down at Low FPS",
+        "Below 15 frames a second the world runs a little slower, down to half speed, so ships\n"
+            .. "stay smooth to steer. It is back at full speed as soon as the frame rate allows.",
+        function() return GameState.ui.lowFpsSlowdown end,
+        function(v) GameState.ui.lowFpsSlowdown = v end),
     resetButton("interface"),
 }
 
@@ -449,7 +454,7 @@ local graphicsTab = flatten {
     speedRow(728, "Speed Vignette", "speedVignette",
         "Darker, round screen edges when boosting and in travel mode."),
     speedRow(782, "Travel Drive Effect", "speedTravelDrive",
-        "The travel drive's ring in front of the ship, its streaks,\nand the blink when you leave travel mode."),
+        "Space bending round your ship while the travel drive spools up and flies."),
     speedRow(836, "Space Dust", "speedDust",
         "Specks of dust streaking past, so you can see how fast you fly.\nIn travel mode the drive pushes them aside."),
     dropdownRow(972, 272, 260, "Volumetric Quality", {

@@ -1,11 +1,13 @@
 -- Times every event subscriber (each system's PreSim, Sim, PostSim, render... handlers) and the sections
--- systems mark inside them while it is enabled: when LTHEORY_PROFILE_SUBSCRIBERS is set, or the hitch
--- recorder (`HitchRecorder`, LTHEORY_HITCH_LOG) is on, which gets each timing as it is taken. With
+-- systems mark inside them while it is enabled: when LTHEORY_PROFILE_SUBSCRIBERS is set, or while the
+-- hitch recorder (`HitchRecorder`, LTHEORY_HITCH_LOG) or a cost capture (`CostCapture`) is on, which
+-- get each timing as it is taken. With
 -- LTHEORY_PROFILE_SUBSCRIBERS it logs, every `REPORT_S` seconds, the costliest subscribers in
 -- milliseconds per frame, with the total. A subscriber is named by its context's class and the event
 -- (`SubscriberName`). For measuring what the simulation costs at a scale (`Testbeds/EconomyGame` with
 -- LTHEORY_ECONOMY_SHIPS), apart from the renderer's GPU time.
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
+local CostCapture = require("Shared.Tools.CostCapture")
 local SubscriberName = require("Shared.Tools.SubscriberName")
 
 ---@class SubscriberProfile
@@ -18,10 +20,10 @@ local SubscriberProfile = Class("SubscriberProfile", function(self)
     self.enabled = self.reporting or HitchRecorder.enabled
 end)
 
----Follows the hitch recorder turned on after the start (`HitchRecorder:enable`): times the subscribers
----from now on.
+---Follows the hitch recorder and the cost capture as they are turned on and off (the application calls it
+---each frame): times the subscribers from now on, or no longer.
 function SubscriberProfile:refresh()
-    self.enabled = self.reporting or HitchRecorder.enabled
+    self.enabled = self.reporting or HitchRecorder.enabled or CostCapture.timing
 end
 
 local REPORT_S = 5
@@ -52,6 +54,7 @@ function SubscriberProfile:call(tunnelId, tunnel, ...)
     local took = Engine:getTime() - start
     local grew = count("count") - kb
     if HitchRecorder.enabled then HitchRecorder:call(tunnelId, took, grew) end
+    if CostCapture.timing then CostCapture:call(tunnelId, took, grew) end
     if not self.reporting then return end
     allocated[tunnelId] = (allocated[tunnelId] or 0) + grew
     spent[tunnelId] = (spent[tunnelId] or 0) + took
@@ -68,8 +71,17 @@ end
 function SubscriberProfile:mark(name, t0)
     -- A start of 0 is a clock that was off (profiling began between the read and the mark).
     if not self.enabled or t0 == 0 then return end
-    local took = Engine:getTime() - t0
+    self:add(name, Engine:getTime() - t0)
+end
+
+---Adds seconds the caller timed itself to the named section (many short stretches of a frame in one go);
+---nothing while disabled.
+---@param name string
+---@param took number
+function SubscriberProfile:add(name, took)
+    if not self.enabled then return end
     if HitchRecorder.enabled then HitchRecorder:mark(name, took) end
+    if CostCapture.timing then CostCapture:mark(name, took) end
     if not self.reporting then return end
     sections[name] = (sections[name] or 0) + took
     if not worst[name] or took > worst[name] then worst[name] = took end

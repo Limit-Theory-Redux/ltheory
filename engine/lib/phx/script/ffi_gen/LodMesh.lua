@@ -29,7 +29,7 @@ function Loader.defineType()
         LodMesh = {
             Create = function()
                 local _instance = libphx.LodMesh_Create()
-                return Core.ManagedObject(_instance, libphx.LodMesh_Free)
+                return (Core.ManagedObject(_instance, libphx.LodMesh_Free))
             end,
         }
 
@@ -43,7 +43,7 @@ function Loader.defineType()
             __index = {
                 clone = function(self)
                     local _instance = libphx.LodMesh_Clone(self)
-                    return Core.ManagedObject(_instance, libphx.LodMesh_Free)
+                    return (Core.ManagedObject(_instance, libphx.LodMesh_Free))
                 end,
                 add   = function(self, mesh, distanceMin, distanceMax)
                     ffi.gc(mesh, nil)
@@ -51,7 +51,7 @@ function Loader.defineType()
                 end,
                 get   = function(self, distanceSquared)
                     local _instance = libphx.LodMesh_Get(self, distanceSquared)
-                    return Core.ManagedObject(_instance, libphx.Mesh_Free)
+                    return (Core.ManagedObject(_instance, libphx.Mesh_Free))
                 end,
             },
         }

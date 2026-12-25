@@ -31,8 +31,19 @@ types.
 
 - **`getmetatable(x)` on cdata** (FFI values such as `Vec3f`) doesn't compile ("bad argument type"). Check
   `rawtype(x) == "table"` first.
+- **A tail call in a small helper** (`return f(x)`). LuaJIT counts every tail call of a trace, also those to C functions
+  and constructors, toward its loop limit (`loopUnroll`, 15) and never starts over within the trace. A dozen vector
+  and component helpers in one trace reach it: "loop unroll limit reached". Write `return (f(x))`: with the
+  parentheses it is an ordinary call, cut to one value. The generated bindings do so. It matters in helpers that
+  everything calls, not everywhere.
 - **A closure made per call** (`function ... end` inside a hot function, an inline `table.sort` comparator) is
   bytecode `FNEW`, which doesn't compile. Define the function once, at file level.
+- **A closure anywhere in a function**, when it uses the function's arguments or locals: every return after them is
+  bytecode `UCLO`, which doesn't compile either, even if the closure is never made. Put the rare branch that makes it
+  in a function of its own.
+- **An iterator made of a closure.** Return a file-level function and a state table for the `for` loop, as
+  `Registry:view` does.
+- **A table with keys below 1 beside its list** ("mixed sparse/dense table"). Use two tables.
 - **A loop that always breaks on its first pass** (`for _ in pairs(t) do found = true break end`) never compiles on
   its own, so the caller's trace keeps aborting ("leaving loop in root trace"). Use `next(t) ~= nil`.
 - **`debug.getinfo`, `ffi.string` and string building** don't compile or are slow. Keep them on rare branches
@@ -60,6 +71,10 @@ grep "blacklisted at" jv.txt | sed -E 's/.*blacklisted at //' | sort | uniq -c |
 
 The second list names blacklisted functions. Fix those first: they take every trace that calls them down with
 them.
+
+A line `[TRACE flush]` means LuaJIT dropped all its code: its memory (`maxMCode` in `Config/JIT.lua`) or its number of
+traces (`maxTrace`) was used up, and everything hot compiles again within the next frames. More than one after loading
+is a stutter each.
 
 A healthy run compiles traces in the thousands, and no hot helper shows up as blacklisted. Compare the
 `LTHEORY_PROFILE_SUBSCRIBERS=1` Lua cost per frame with the JIT on and off; with the JIT on it should be lower.

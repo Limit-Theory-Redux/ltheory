@@ -32,7 +32,7 @@ function Loader.defineType()
         PipelineDesc = {
             Create   = function(shader)
                 local _instance = libphx.PipelineDesc_Create(shader)
-                return Core.ManagedObject(_instance, libphx.PipelineDesc_Free)
+                return (Core.ManagedObject(_instance, libphx.PipelineDesc_Free))
             end,
         }
 

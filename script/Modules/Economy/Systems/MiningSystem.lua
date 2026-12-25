@@ -71,6 +71,8 @@ function MiningSystem:registerVars()
     self.minSpotCosine = 0.15
     ---@type table<integer, table<integer, integer>> Rock id -> spot index -> ship id working it
     self.spotUsers = {}
+    ---@type table<integer, integer> Item id -> units taken from rocks so far, by every ship
+    self.mined = {}
 end
 
 function MiningSystem:registerEvents()
@@ -548,6 +550,7 @@ function MiningSystem:extract(ship, mining, deposit, amount)
         deposit:setQuantity(deposit:getQuantity() - whole)
         InventoryManager:add(inventory, mining.itemId, whole)
         mining.taken = mining.taken + whole
+        self.mined[mining.itemId] = (self.mined[mining.itemId] or 0) + whole
         mining.extracted = mining.extracted - whole
     end
 end

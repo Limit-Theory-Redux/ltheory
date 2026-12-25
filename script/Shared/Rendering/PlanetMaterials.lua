@@ -46,6 +46,7 @@ local function emptyClouds()
     end
     return noClouds
 end
+PlanetMaterials.emptyClouds = emptyClouds
 
 ---A light atlas with no light (include/city_lights), made once.
 local function emptyLights()
@@ -223,6 +224,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.lowlands, p.earthRadii = look.lowlands or 0, look.earthRadii or 1
     p.plantColor = look.plantColor or Vec3f(0, 0, 0)
     p.beds, p.pebbles = look.beds or 0, look.pebbles or 0
+    p.cloudDepth = require("Modules.CelestialObjects.PlanetLook").cloudDepth(look)
     p.atmoScale = look.atmoScale
     p.plants, p.dryColor = look.plants or 0, look.dry or look.high
     local often = weatherOften(look)
@@ -247,6 +249,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
         local a = matAtmo:params()
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
         a.clouds, a.ocean = look.clouds, require("Modules.CelestialObjects.PlanetLook").water(look)
+        a.cloudDepth = p.cloudDepth
         a.dustColor = (look.plants or 0) > 0 and look.dry or look.high
         a.weatherOften, a.seed = often, look.seed or 0
         a.weatherTurn = Vec4f(1, 0, 1, 0)
@@ -258,6 +261,16 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
         matAtmo:setTexture("cloudScreen", emptyClouds(), nil, false)
         matAtmo:commit()
         airOf[matPlanet], sizeOf[matPlanet] = matAtmo, nil
+    end
+end
+
+--- Another size of a planet's surface map (`PlanetSurfaceMaps`), for its ground and its air.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param surface TexCube
+function PlanetMaterials.surface(matPlanet, surface)
+    for _, mat in ipairs({ matPlanet, airOf[matPlanet] }) do
+        mat:setTexture("surface", surface, nil, false)
+        mat:commit()
     end
 end
 

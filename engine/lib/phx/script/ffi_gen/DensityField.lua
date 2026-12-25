@@ -31,7 +31,7 @@ function Loader.defineType()
         DensityField = {
             Create    = function(dims)
                 local _instance = libphx.DensityField_Create(dims)
-                return Core.ManagedObject(_instance, libphx.DensityField_Free)
+                return (Core.ManagedObject(_instance, libphx.DensityField_Free))
             end,
         }
 

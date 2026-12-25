@@ -108,6 +108,26 @@ GenUtil.STEP_SECONDS = 0.025
 ---@type fun(progress: number)|nil
 GenUtil.onStep = nil
 
+---What `TexGen` generates a mipped cube with, from a fullscreen generating shader.
+---@param res integer
+---@param fmt TexFormat
+---@param fragShader string
+---@param args table|nil
+---@param inputs table|nil
+---@return table
+function GenUtil.cubeOptions(res, fmt, fragShader, args, inputs)
+    local shader = Cache.Shader('fullscreen_ndc', fragShader)
+    return {
+        label  = 'GenUtil.ShaderToTexCube',
+        shader = shader,
+        size   = res,
+        format = fmt,
+        params = buildParams(shader, args),
+        mips   = true,
+        inputs = inputs or GenUtil.defaultInputs(fragShader),
+    }
+end
+
 ---Creates a TexCube from a fullscreen generating shader (`TexGen.Cube`),
 ---with its mip chain. Run in a task (`FrameScheduler`), it is generated over frames,
 ---`STEP_SECONDS` of each, and the task waits for it.
@@ -117,18 +137,10 @@ GenUtil.onStep = nil
 ---@param args table<string, number|boolean|Vec2f|Vec3f|Vec4f>|nil `Params` fields
 ---@param inputs table|nil its sampler inputs (`{ { view, sampler }, ... }`), else its default ones
 ---@return TexCube
+---@return number|nil rowSeconds in a task: the GPU's seconds for a row of a face
 function GenUtil.ShaderToTexCube(res, fmt, fragShader, args, inputs)
     Profiler.Begin('Gen.ShaderToTexCube')
-    local shader = Cache.Shader('fullscreen_ndc', fragShader)
-    local opts = {
-        label  = 'GenUtil.ShaderToTexCube',
-        shader = shader,
-        size   = res,
-        format = fmt,
-        params = buildParams(shader, args),
-        mips   = true,
-        inputs = inputs or GenUtil.defaultInputs(fragShader),
-    }
+    local opts = GenUtil.cubeOptions(res, fmt, fragShader, args, inputs)
     local FrameScheduler = require("Shared.Tools.FrameScheduler")
     if FrameScheduler:inTask() then
         -- Run as a task (a load, a new game), the cube is generated a slice of each frame at a time,
@@ -139,7 +151,7 @@ function GenUtil.ShaderToTexCube(res, fmt, fragShader, args, inputs)
             if GenUtil.onStep then GenUtil.onStep(job:progress()) end
             FrameScheduler:nextFrame()
         end
-        return TexGen.FinishCubeJob(job, opts)
+        return TexGen.FinishCubeJob(job, opts), job:rowSeconds()
     end
     local cube = TexGen.Cube(opts)
     Profiler.End()

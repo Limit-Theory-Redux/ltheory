@@ -60,19 +60,19 @@ function Loader.defineType()
         Bytes = {
             Create             = function(size)
                 local _instance = libphx.Bytes_Create(size)
-                return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                return (Core.ManagedObject(_instance, libphx.Bytes_Free))
             end,
             CreateWithCapacity = function(capacity)
                 local _instance = libphx.Bytes_CreateWithCapacity(capacity)
-                return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                return (Core.ManagedObject(_instance, libphx.Bytes_Free))
             end,
             FromData           = function(data, data_size)
                 local _instance = libphx.Bytes_FromData(data, data_size)
-                return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                return (Core.ManagedObject(_instance, libphx.Bytes_Free))
             end,
             Load               = function(path)
                 local _instance = libphx.Bytes_Load(path)
-                return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                return (Core.ManagedObject(_instance, libphx.Bytes_Free))
             end,
         }
 
@@ -88,11 +88,11 @@ function Loader.defineType()
                 isEmpty    = libphx.Bytes_IsEmpty,
                 compress   = function(self)
                     local _instance = libphx.Bytes_Compress(self)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 decompress = function(self)
                     local _instance = libphx.Bytes_Decompress(self)
-                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                    return (Core.ManagedObject(_instance, libphx.Bytes_Free))
                 end,
                 save       = libphx.Bytes_Save,
                 getCursor  = libphx.Bytes_GetCursor,
