@@ -17,6 +17,7 @@ local Spawner        = require('Modules.Spawning.Systems.SpawnerSystem')
 local NamedPlaces    = require('Modules.Discovery.Managers.NamedPlaces')
 local LegendLore     = require('Modules.Discovery.Managers.LegendLore')
 local Signal         = require('Modules.Discovery.Components').Signal
+local Cards          = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local LegendGame     = require('States.App.Tests.Support.LegendGame')
 
 local Legends = History.Legends
@@ -155,8 +156,12 @@ function PlayerLegendTest:checkSite(id, where, before)
     if not self.shots then return end
     self:visit(found.entity)
     self:shoot("deed-site")
+    Cards.cards, Cards.card = {}, nil
     self:examine(found.entity)
-    self:wait(60)
+    self:waitUntil("its log's card", 600, function()
+        return Cards.card and Cards.card.eyebrow == "SIGNAL EXAMINED"
+    end)
+    self:wait(40)
     self:shoot("deed-log")
 end
 

@@ -103,7 +103,10 @@ end
 ---The first station of a faction that rose in the live system.
 ---@return Entity|nil station, CivLegend|nil legend
 function PlaceLegendsTest:cradleStation()
-    for entity, named in Registry:view(NamedFor) do return entity, self:model().legends[named.legend] end
+    for entity, named in Registry:view(NamedFor) do
+        local legend = self:model().legends[named.legend]
+        if legend.kind == Legends.Kind.Cradle then return entity, legend end
+    end
     return nil, nil
 end
 
