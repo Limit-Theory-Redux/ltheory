@@ -797,6 +797,22 @@ function ConvoySystem:sellFar(convoy)
     end
 end
 
+---A record ends: its credits are its home system's, and what it still carries is lost with it, which the log
+---names.
+---@param convoy Convoy
+---@param why string
+function ConvoySystem:endFar(convoy, why)
+    local home = liveHistory():model().systems[convoy.home]
+    if home then home.credits = (home.credits or 0) + convoy.purse end
+    local units = 0
+    for _, ship in ipairs(convoy.ships) do
+        for _, c in ipairs(ship.cargo) do units = units + c.count end
+    end
+    self.convoys[convoy.key] = nil
+    Log.Info("[Convoys] %s ends, %s: %d credits to system %d, %d units unsold", convoy.key, why,
+        math.floor(convoy.purse), convoy.home, units)
+end
+
 ---A record that has traded for its time at a system the history runs: at home it ends, its purse the
 ---system's; elsewhere it loads for the way home and leaves.
 ---@param convoy Convoy
@@ -812,11 +828,7 @@ function ConvoySystem:tradeFar(convoy, now)
             convoy.to = convoy.away
             return self:depart(convoy, now + Config.jumpS, now)
         end
-        local home = model.systems[convoy.home]
-        home.credits = (home.credits or 0) + convoy.purse
-        self.convoys[convoy.key] = nil
-        Log.Info("[Convoys] %s is home in system %d with %d credits", convoy.key, convoy.home, math.floor(convoy.purse))
-        return
+        return self:endFar(convoy, "home")
     end
     self:buyFar(convoy, (ConvoyMarkets.plan(ConvoyMarkets.offersOf(model, convoy.system),
         ConvoyMarkets.wantsOf(model, convoy.home), self:roomOf(convoy), convoy.purse)))
@@ -902,10 +914,7 @@ function ConvoySystem:stepRecord(convoy, now)
         local entry = self:entryOf(convoy)
         if not entry or #ConvoyMarkets.stationsFor(entry.entity) == 0 then
             -- No one here trades with it any more: it turns back.
-            if convoy.back then
-                self.convoys[convoy.key] = nil
-                return
-            end
+            if convoy.back then return self:endFar(convoy, "no station here takes it in") end
             convoy.back, convoy.system, convoy.to = true, place, convoy.home
             return self:depart(convoy, now + Config.jumpS, now)
         end
@@ -938,7 +947,10 @@ function ConvoySystem:leave(from, to)
                 for _, m in ipairs(list) do convoy.ships[#convoy.ships + 1] = ConvoyShips.take(m.ship, true) end
             end
             if not entry or not carries(convoy) then
+                -- Its purse is in its faction's account here, if that is still there.
                 self.convoys[convoy.key] = nil
+                Log.Info("[Convoys] %s ends as the player leaves: %s", convoy.key,
+                    entry and "it has no cargo ships" or "its faction is gone")
             else
                 self:leadCrosses(convoy, nil, entry)
                 if stage == "outbound" or stage == "crossing" then

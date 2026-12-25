@@ -379,6 +379,7 @@ function STEPS.left(self)
         convoy and convoy.stage or "gone")
     self:check(convoy ~= nil and #convoy.ships == self.leaving, "with its ships (%d of %d)",
         convoy and #convoy.ships or 0, self.leaving)
+    self:check(self.lastSystemSweep == 0, "and leaves nothing behind (%s)", tostring(self.lastSystemSweep))
     self:finish()
 end
 

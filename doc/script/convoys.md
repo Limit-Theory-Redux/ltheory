@@ -90,6 +90,9 @@ with the history's market from then on, one on its way to a gate is in transit. 
 goes through, or just gone through it, comes out behind the player after `followS`. A convoy that is
 trading in a system when the player comes in is by its stations there.
 
+A record that can't go on ends (`ConvoySystem:endFar`): its credits go to its home system, and the log
+names what it had left to sell.
+
 ## Tests
 
 - `Economy/ConvoyTest`: goods, trades with the history's market, the plan and its shares, a convoy's record
