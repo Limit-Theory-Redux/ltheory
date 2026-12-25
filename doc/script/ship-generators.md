@@ -52,6 +52,8 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
 A new hull design is built in a `FrameScheduler` task, so the game keeps drawing while it is built.
 No step of it holds a frame for long:
 
+- **Side by side.** A system that loads asks for the hulls of all its stations and ships as its build starts
+  (`SpawnerSystem:makeAhead`), a task each: workers cut some while the shadows of others are baked.
 - **The hull.** `HullBuilder` lets the frame go on every few thousand faces as it lays them into
   meshes.
 - **Occlusion.** `GenUtil.ComputeAO` leaves the bake to a few threads of its own (`Mesh:aoJob`,
