@@ -12,6 +12,8 @@
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Factions/BattlesTest
 local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
+local NameComponent = require('Modules.Core.Components.NameComponent')
+local Celestial = require('Modules.CelestialObjects.Components')
 local CoreComponents = require('Modules.Core.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local Factions = require('Modules.Factions.Components')
@@ -227,6 +229,19 @@ function BattlesTest:tooLong(what, limit)
     return true
 end
 
+---The name of the station, planet or moon nearest the battle.
+function BattlesTest:nearestPlace()
+    local best, near = nil, math.huge
+    for _, kind in ipairs({ require('Modules.Constructs.Components').SpaceStation, Celestial.Planet, Celestial.Moon }) do
+        for entity in Registry:view(kind) do
+            local name = entity:get(NameComponent)
+            local d = name and name:getOwnName() and EntityPosition.Get(entity):distance(self.at)
+            if d and d < near then best, near = name:getOwnName(), d end
+        end
+    end
+    return best
+end
+
 local steps = {}
 
 function steps.start(self)
@@ -297,7 +312,8 @@ function steps.reported(self)
         return
     end
     local a, b = report.sides[1], report.sides[2]
-    self:check(report.source == "reported", "told by %s, near %s", tostring(report.by), tostring(report.place))
+    self:check(report.source == "reported", "told by %s", tostring(report.by))
+    self:check(report.place == self:nearestPlace(), "near the place it is nearest to (%s)", tostring(report.place))
     self:check(a.low < a.high and b.low < b.high and a.ships == nil, "a guess: %d to %d against %d to %d",
         a.low, a.high, b.low, b.high)
     local battle = self:battle()
