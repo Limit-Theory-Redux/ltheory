@@ -45,7 +45,7 @@ return function(MapView)
     ---@return number
     local function markSize(self, e, depth)
         local least = MIN_PX[e.kind] or 3
-        if e.kind == "field" then return least end
+        if e.kind == "field" or e.kind == "battle" then return least end
         local px = self.camera:pixels(e.radius * self.sysScale, depth)
         return math.max(least, self:worldAlpha() > 0.5 and px or math.min(px, GLYPH_PX))
     end

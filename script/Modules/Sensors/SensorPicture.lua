@@ -34,6 +34,7 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field progress number the running scan's progress, 0 to 1
 ---@field reading boolean a scan is reading a tier now
 ---@field ranges SensorRanges where it would reach each tier, in open space
+---@field brief ShipBriefWords|nil who flies it and what it does, as last identified (`HudFeeds`)
 
 ---@class SensorPictureData
 ---@field dials SensorDials

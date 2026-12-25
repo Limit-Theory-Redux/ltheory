@@ -46,6 +46,9 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `Examined` | `by`, `entity` (a wreck reached and looked at) | `PlayerSalvageSystem` |
 | `Salvaged` | `by`, `entity`, `item`, `units` | `PlayerSalvageSystem` |
 | `Docked`, `Undocked` | `ship`, `station` | `DockingSystem` phase changes |
+| `DockRequested` | `ship`, `station`, `waits` (no port is free yet) | `DockingSystem:requestDock` |
+| `Retreating` | `ship`, `from` (whom it fought) | `CombatTacticsSystem` |
+| `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`) | `RaidSystem` |
 | `Traded` | `buyer`, `seller`, `item`, `units`, `price` | `MarketplaceSystem:onSettle` |
 | `ContractTaken`, `ContractEnded` | `ship`, `project`, `kind`, `why` | `PlayerContracts` |
 | `ProjectEnded` | `project`, `status` | `ProjectManager:finish` |
