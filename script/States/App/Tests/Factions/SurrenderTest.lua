@@ -10,7 +10,8 @@
 -- - a marauder demands from the player: ignored, it is a refusal; given in, the player pays and is let go;
 -- - the game is saved and loaded with a ship waiting to be taken over: it still waits, and the captured ship
 --   is still the player's, with the look it was built with;
--- - the player fires on the ship that gave up: the truce is over, and no one trusts them.
+-- - the player fires on the ship that gave up: the truce is over, and that ship trusts them no
+--   more, though others do.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Factions/SurrenderTest
@@ -352,6 +353,8 @@ function steps.loaded(self)
     end
     self:check(found ~= nil and found.builtBy == Enums.FactionType.Marauders,
         "the captured ship is still the player's, as the marauders built it")
+    if not found then return self:finish() end
+    self.prize = found.entity
     self:go("broken")
 end
 
@@ -362,7 +365,8 @@ function steps.broken(self)
     DamageEvents:report(self.ship.id, self.playerShip, 10)
     self:check(not FactionManager:inTruce(self.ship.id) and SurrenderSystem.byShip[self.ship.id] == nil,
         "one more does")
-    self:check(not SurrenderSystem:trusted(self.playerShip), "and no one gives up to the player for a while")
+    self:check(not SurrenderSystem:trusted(self.playerShip, self.ship), "and that ship gives up to the player no more")
+    self:check(SurrenderSystem:trusted(self.playerShip, self.prize), "but another still would")
     self:finish()
 end
 

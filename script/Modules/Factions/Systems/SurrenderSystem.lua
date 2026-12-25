@@ -39,7 +39,7 @@ local function Canisters() return require("Modules.Salvage.Systems.CanisterSyste
 ---
 ---From giving up until it is over the ship is under truce (`FactionManager:setTruce`): it holds its fire, and
 ---no one's weapons or captains pick it. The victor that keeps firing on it breaks the truce: that is an assault
----between enemies too, and no one gives up to its owner for `faithlessS`. So does the ship by firing.
+---between enemies too, and that ship gives up to its owner no more for `faithlessS`. So does the ship by firing.
 ---
 ---Only captains who choose their work give up (`EconomyAgentComponent`); hunters and the soldiers of a war
 ---front fight on. The ship the player flies is never asked for.
@@ -114,7 +114,8 @@ function SurrenderSystem:clear()
     self.lookAt = {}
     ---@type table<integer, number> Ship id -> when the player's side hit it last
     self.playerHitAt = {}
-    ---@type table<integer, number> Owner id -> until when no one gives up to them
+    ---@type table<integer, { owner: integer, at: number }> Ship id -> who broke its truce, and until when it gives
+    ---up to them no more
     self.faithless = {}
     -- The victors' orders to fly to what was given up, by ship id.
     ---@type table<integer, Entity>
@@ -266,11 +267,14 @@ function SurrenderSystem:mayDemand(victor, ship)
     return not (own and theirs and own.id == theirs.id)
 end
 
----Whether anyone still gives up to a victor's owner.
+---Whether a ship still gives up to a victor: not to an owner who broke its truce lately. Other ships don't
+---know of it.
 ---@param victor Entity
+---@param ship Entity
 ---@return boolean
-function SurrenderSystem:trusted(victor)
-    return MarketplaceSystem:now() >= (self.faithless[ownerIdOf(victor)] or 0)
+function SurrenderSystem:trusted(victor, ship)
+    local broken = self.faithless[ship.id]
+    return not broken or broken.owner ~= ownerIdOf(victor) or MarketplaceSystem:now() >= broken.at
 end
 
 -- The actions ---------------------------------------------------------------------------------------
@@ -551,7 +555,7 @@ function SurrenderSystem:breakTruce(surrender, byVictor)
     local now = MarketplaceSystem:now()
     self.askAt[surrender.ship] = now + self.spareS
     if byVictor then
-        self.faithless[surrender.owner] = now + self.faithlessS
+        self.faithless[surrender.ship] = { owner = surrender.owner, at = now + self.faithlessS }
         if ship and victor then LawSystem():offence("assault", victor, ship) end
     end
     if ship then self:resume(ship) end
@@ -593,7 +597,7 @@ function SurrenderSystem:onHit(victim, source)
     local rules, hull = Rulesets.Combat.Surrender, hullOf(ship)
     if hull > rules.demandHull or not self:canGiveUp(ship) or not self:mayDemand(attacker, ship) then return end
     if hull <= rules.yields.lastHull and not isFlown(ship) and self:termsFor(ship) == "ship"
-        and self:trusted(attacker) and self:fearOf(ship, attacker) >= rules.yields.unasked then
+        and self:trusted(attacker, ship) and self:fearOf(ship, attacker) >= rules.yields.unasked then
         self:giveUp(ship, attacker)
     elseif not players and FactionManager:isMarauders(FactionManager:factionOf(attacker))
         and PeopleManager:commanderOf(attacker) then
@@ -608,7 +612,7 @@ end
 function SurrenderSystem:answer(surrender, ship, victor)
     local yields = Rulesets.Combat.Surrender.yields
     local needs = surrender.what == "ship" and yields.ship or yields.goods
-    if isFlown(ship) or not self:trusted(victor) or self:fearOf(ship, victor) < needs
+    if isFlown(ship) or not self:trusted(victor, ship) or self:fearOf(ship, victor) < needs
         or not self:giveUp(ship, victor) then
         self:refuse(surrender)
     end
@@ -679,10 +683,13 @@ end
 ---Drops what is past, so nothing is kept of ships long gone.
 ---@param now number
 function SurrenderSystem:prune(now)
-    for _, times in ipairs({ self.askAt, self.lookAt, self.faithless }) do
+    for _, times in ipairs({ self.askAt, self.lookAt }) do
         for id, at in pairs(times) do
             if now >= at then times[id] = nil end
         end
+    end
+    for id, broken in pairs(self.faithless) do
+        if now >= broken.at then self.faithless[id] = nil end
     end
     for id, at in pairs(self.playerHitAt) do
         if now - at > self.hitS then self.playerHitAt[id] = nil end
@@ -718,7 +725,7 @@ function SurrenderSystem:onPreSim(e)
     end
 end
 
----The surrenders as they are saved: those with a truce, and whom no one trusts.
+---The surrenders as they are saved: those with a truce, and whose was broken by whom.
 ---@return table
 function SurrenderSystem:toData()
     local data = { list = {}, faithless = {} }
@@ -729,8 +736,10 @@ function SurrenderSystem:toData()
                 hits = s.hits }
         end
     end
-    for id, at in pairs(self.faithless) do data.faithless[#data.faithless + 1] = { owner = id, at = at } end
-    table.sort(data.faithless, function(a, b) return a.owner < b.owner end)
+    for id, broken in pairs(self.faithless) do
+        data.faithless[#data.faithless + 1] = { ship = id, owner = broken.owner, at = broken.at }
+    end
+    table.sort(data.faithless, function(a, b) return a.ship < b.ship end)
     return data
 end
 
@@ -744,7 +753,9 @@ function SurrenderSystem:fromData(data)
         end
     end
     for _, entry in ipairs(data.faithless or {}) do
-        if entry.owner then self.faithless[entry.owner] = entry.at end
+        if entry.ship and entry.owner then
+            self.faithless[entry.ship] = { owner = entry.owner, at = entry.at }
+        end
     end
     self.loaded = #self.list > 0
 end

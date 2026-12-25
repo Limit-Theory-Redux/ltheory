@@ -123,7 +123,7 @@ SaveGame.section {
     end,
 }
 
--- The ships that gave up and whom no one trusts (`SurrenderSystem`); a demand not answered yet lapses.
+-- The ships that gave up, and whose truce was broken by whom (`SurrenderSystem`); a demand not answered yet lapses.
 local surrenderData = SaveTypes.plainWith({ "ship", "victor", "owner" })
 SaveGame.section {
     id = "factions.surrender",

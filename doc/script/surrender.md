@@ -55,8 +55,8 @@ and raiders look for other prey.
 - **The ship**: it waits `waitS` for the victor to come. Left alone, it is free.
 
 The victor who keeps firing, past a few stray hits (`strayHits`, after `settleS`), breaks the truce: it is an
-assault between enemies too, and no one gives up to its owner for `faithlessS`. The player who fires under truce
-breaks it as well.
+assault between enemies too, and that ship gives up to its owner no more for `faithlessS`. The player who fires
+under truce breaks it as well.
 
 ## A ship taken over
 
@@ -65,6 +65,12 @@ breaks it as well.
 - The player's prize follows them in the [fleet](player.md#the-fleet).
 - A bounty on the ship goes to whoever took it.
 - It keeps the look its builders gave it, also in a save (`SpawnerSystem:keepStyle`).
+
+## What it does not do
+
+A surrender or a capture changes the ship, its captain and crew, who owns it, the law's books and the relations of
+the two sides. No other captain grows stronger, gains a rank or remembers it. Others only leave the ship alone
+while its truce lasts.
 
 ## The law
 
