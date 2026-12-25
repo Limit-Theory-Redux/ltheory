@@ -353,6 +353,8 @@ function steps.hear(self)
     local signal = Registry:alive(lure.signal)
     self:check(signal ~= nil, "its distress signal is out")
     if not signal then return self:finish() end
+    -- Only so many missions of the kind run at once.
+    for _, mission in ipairs(MissionManager:active()) do MissionManager:finish(mission, "dropped") end
     Knowledge:learn("entity", signal.id, DiscoveryDefs.Level.Detected, "scan", "signal",
         { fuzz = { x = 0, y = 0, z = 0, r = 1 } })
     self:check(MissionManager:find(signal) ~= nil, "answering it is offered like any other call")
