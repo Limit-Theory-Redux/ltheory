@@ -4,7 +4,7 @@ local PaniniProjection = require("Shared.Helpers.PaniniProjection")
 local ScreenProjection = require("Shared.Helpers.ScreenProjection")
 local QueryKinds = require("Shared.Query.QueryKinds")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
-local CoreComponents = require("Modules.Core.Components")
+local ContactNames = require("Modules.Sensors.ContactNames")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -134,20 +134,16 @@ end
 
 ---What the player calls an entity of `kind`.
 local function nameOf(entity, kind)
-    local name
     if kind == "gate" then
         local gates = require("Modules.Travel.Managers.GateManager").gates
         local record = gates and gates.list[entity:get(TravelComponents.Gate).gateId]
         return record and record.name or "Gate"
     end
-    local own = entity:get(CoreComponents.Name)
-    if kind == "wreck" or kind == "cargo" then return own and own:getName() or "Wreckage" end
-    if kind == "asteroid" then return own and own:getOwnName() or "Asteroid" end
-    if kind == "target" then
-        name = own and own:getName() or "Contact"
-        return DiscoveryThings.shownName(entity, name) or name
-    end
-    local full = DiscoveryThings.ownName(entity) or kind == "planet" and planetNumber(entity)
+    if kind == "target" then return ContactNames.of(entity) or "Contact" end
+    local own = DiscoveryThings.ownName(entity)
+    if kind == "wreck" or kind == "cargo" then return own or "Wreckage" end
+    if kind == "asteroid" then return own or "Asteroid" end
+    local full = own or kind == "planet" and planetNumber(entity)
         or DiscoveryThings.kindName(kind, entity)
     return DiscoveryThings.shownName(entity, full) or DiscoveryThings.kindName(kind, entity)
 end
