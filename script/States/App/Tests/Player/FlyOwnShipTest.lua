@@ -26,6 +26,7 @@ local NameComponent      = require('Modules.Core.Components.NameComponent')
 local Factions           = require('Modules.Factions.Components')
 local DockingComponents  = require('Modules.Docking.Components')
 local SurrenderSystem    = require('Modules.Factions.Systems.SurrenderSystem')
+local StationViewSystem  = require('Modules.Cameras.Systems.StationViewSystem')
 local InventoryManager   = require('Modules.Economy.Managers.InventoryManager')
 local MarketplaceSystem  = require('Modules.Economy.Systems.MarketplaceSystem')
 local AutoPilotSystem    = require('Modules.Constructs.Systems.AutoPilotSystem')
@@ -354,10 +355,10 @@ steps[#steps + 1] = function(self)
     return true
 end
 
--- The HUD of the ship taken, then its first-person view.
+-- The HUD of the ship taken, then its first-person view, once the station view has handed the camera back.
 steps[#steps + 1] = function(self)
     self.wait = self.wait - 1
-    if self.wait > 0 then return end
+    if self.wait > 0 or StationViewSystem:isActive() then return end
     if SHOTS then self.shot = SHOTS .. "/own-ships-hud.png" end
     self.wait = 3
     return true
