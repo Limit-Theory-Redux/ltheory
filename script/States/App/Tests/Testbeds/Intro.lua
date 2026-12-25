@@ -215,7 +215,8 @@ function IntroTest:play(frame)
         self.after = after
         self:shot(string.format("play-after-%d", after))
     end
-    self:check(RenderCoreSystem.spaceHazeOverride == nil, "the haze is the player's own again")
+    self:check(RenderCoreSystem.spaceHazeOverride == nil and RenderCoreSystem.godRayScale == nil,
+        "the haze and the god rays are the player's own again")
 end
 
 ---Waits `seconds`.

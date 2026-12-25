@@ -2430,8 +2430,10 @@ end
 
 --- Screen-space god rays: the light round the star that nothing blocks,
 --- marched toward the star on screen (dsBuffer1, free until bloom), added to
---- the scene in buffer0.
+--- the scene in buffer0. `godRayScale` scales their strength while a scene sets it.
 function RenderCoreSystem:godRays()
+    local scale = self.godRayScale or 1
+    if scale <= 0 then return end
     local light = self.directionalLights and self.directionalLights[1]
     if not (light and light.distance) then return end
 
@@ -2465,7 +2467,8 @@ function RenderCoreSystem:godRays()
     pass:setPipeline(Pipelines.get(shader, FullscreenAdditive))
     pass:setInputs(raysBuf:mipView(0), Samplers.LinearClamp)
     p = allocParams(pass, shader, 'godray_apply')
-    p.tint.x, p.tint.y, p.tint.z = rays.strength, rays.strength, rays.strength
+    local strength = rays.strength * scale
+    p.tint.x, p.tint.y, p.tint.z = strength, strength, strength
     pass:drawFullscreen()
     pass:finish()
 end

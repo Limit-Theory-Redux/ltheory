@@ -12,7 +12,7 @@ local sqrt, sin, cos, tan, atan, atan2, asin, exp, log = math.sqrt, math.sin, ma
 local STAR_LARGE, STAR_SMALL = 0.045, 0.004
 -- The planet's size against the mark's large body: a little less, for the body to cover it.
 local BEHIND = 0.94
--- The steps in which the planet is kept behind the mark while the mark moves up.
+-- The steps in which the view is laid out while the mark moves up.
 local MOVE_STEPS = 6
 -- When the camera's way is looked over for bodies in it, seconds.
 local LOOKS = { 0, 2, 4, 6, 7, 8, 9, 11 }
@@ -34,8 +34,7 @@ end
 ---The intro's camera: it rises over the night side of a planet until its star clears the edge, then draws
 ---back while the planet swings round the star on the screen, and rests where the two stand as the logo's
 ---mark needs them: the star in its middle, the planet behind the large body on its orbit. From then on
----it turns and opens its view with the mark (`IntroLogo:markAt`), and moves only as much as keeps the two
----there: what is off the middle shows a little further out in a wider view.
+---it keeps its place, and turns and opens its view with the mark (`IntroLogo:markAt`).
 ---
 ---The pose at a moment comes from the time alone: how far the planet is, and at which angle and how far
 ---from the star it stands on the screen.
@@ -150,27 +149,18 @@ function IntroCamera:onView(ndcX, ndcY, th)
     return ndcX * th * aspect, ndcY * th
 end
 
----The tangent of half the vertical field of view with the mark at `scale`: the view opens as the mark
----shrinks, so that what is in it shrinks with it.
----@private
----@param scale number
----@return number
-function IntroCamera:openness(scale)
-    return tan(math.rad(Config.render.intro.fov) / 2) * self.logo.markScale / scale
-end
-
 ---How the planet has to stand for the mark as it is `t` seconds into the intro: hidden by the mark's large
 ---body, and as far from the star as that is from the mark's middle.
 ---@private
 ---@param t number
+---@param th number the tangent of half the vertical field of view
 ---@return number rho its radius as seen from the camera, radians
 ---@return number theta the angle between it and the star
 ---@return number phi which way from the star, from the right and up
-function IntroCamera:behindMark(t)
+function IntroCamera:behindMark(t, th)
     local logo, w, h = self.logo, self.w, self.h
     local mark = logo.logo.mark
     local mx, my, scale = logo:markAt(t)
-    local th = self:openness(scale)
     local px, py = mx + (mark.large[1] - mark.x) * scale, my + (mark.large[2] - mark.y) * scale
     local bx, by = self:onView(2 * px / w - 1, 1 - 2 * py / h, th)
     local _, sy = self:onView(0, 1 - 2 * my / h, th)
@@ -185,6 +175,25 @@ function IntroCamera:behindMark(t)
     return rho, theta, phi
 end
 
+---How far the view is open for the mark as it is `t` seconds into the intro: as the mark shrinks, what is
+---in the view shrinks with it, and the planet, `theta` from the star, stays behind the large body.
+---@private
+---@param t number
+---@param theta number
+---@return number the tangent of half the vertical field of view
+function IntroCamera:openFor(t, theta)
+    local _, _, scale = self.logo:markAt(t)
+    local th = tan(math.rad(Config.render.intro.fov) / 2) * self.logo.markScale / scale
+    -- (a wide view draws what is off its middle further out than in proportion: `onView`)
+    local low, high = 0.5 * th, 2 * th
+    for _ = 1, 30 do
+        th = (low + high) / 2
+        local _, off = self:behindMark(t, th)
+        if off < theta then low = th else high = th end
+    end
+    return th
+end
+
 ---Lays out the camera's way for the logo's window.
 ---@private
 function IntroCamera:plan()
@@ -197,18 +206,17 @@ function IntroCamera:plan()
     local least = ringed and from.ring * planet.outer / planet.radius or 0
     local d0 = math.max(from.start, least)
     local d1 = d0 * from.sunrise / from.start
-    local away = { 0, log(d0), at.sunrise, log(d1) }
-    local clear = { 0, log(cfg.clear.start), at.sunrise, log(cfg.clear.sunrise) }
-    local angle = { 0, -math.pi / 2, at.sunrise - 0.4, -math.pi / 2 }
-    local function key(t)
-        local rho, theta, phi = self:behindMark(t)
-        away[#away + 1], away[#away + 2] = t, log(math.max(1 / sin(rho), d1 * 1.5))
-        clear[#clear + 1], clear[#clear + 2] = t, log(tan(theta) / tan(rho))
-        angle[#angle + 1], angle[#angle + 2] = t, phi
+    local rho, theta, phi = self:behindMark(at.rest, tan(math.rad(cfg.fov) / 2))
+    self.away = SmoothTrack { 0, log(d0), at.sunrise, log(d1), at.rest, log(math.max(1 / sin(rho), d1 * 1.5)) }
+    self.clear = SmoothTrack { 0, log(cfg.clear.start), at.sunrise, log(cfg.clear.sunrise),
+        at.rest, log(tan(theta) / tan(rho)) }
+    self.angle = SmoothTrack { 0, -math.pi / 2, at.sunrise - 0.4, -math.pi / 2, at.rest, phi }
+    local open = {}
+    for i = 0, MOVE_STEPS do
+        local t = at.name + at.moveUp * i / MOVE_STEPS
+        open[2 * i + 1], open[2 * i + 2] = t, log(self:openFor(t, theta))
     end
-    key(at.rest)
-    for i = 0, MOVE_STEPS do key(at.name + at.moveUp * i / MOVE_STEPS) end
-    self.away, self.clear, self.angle = SmoothTrack(away), SmoothTrack(clear), SmoothTrack(angle)
+    self.open = SmoothTrack(open)
     self.starUp = SmoothTrack { 0, cfg.starLow, at.rest, 0 }
 end
 
@@ -217,8 +225,8 @@ end
 function IntroCamera:pose(t)
     self:plan()
     local planet, star = self.planet, self.star
-    local _, my, scale = self.logo:markAt(t)
-    local th = self:openness(scale)
+    local _, my = self.logo:markAt(t)
+    local th = exp(self.open:at(t))
     self.fov = 2 * math.deg(atan(th))
     local _, sy = self:onView(0, 1 - 2 * my / self.h + self.starUp:at(t), th)
 

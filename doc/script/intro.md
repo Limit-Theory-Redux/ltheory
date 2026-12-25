@@ -14,7 +14,7 @@ Any key or button skips the intro (Shift, Ctrl, Alt, Cmd and the F keys don't, a
 
 It only plays in the game itself: not in test apps, scripted starts, captures or runs with `LTHEORY_MUTE` or `LTHEORY_BACKGROUND` (`LimitTheoryRedux:introPart`); these have the plain title screen (`Views/MainMenu/Title`). It adds nothing to the start: what the menu needs is made before it either way, and the game's other loading goes on behind it. The clock starts when the window shows. A long frame holds the intro up and doesn't skip any of it.
 
-The space haze is next to nothing while it plays (`Config.render.intro.haze`): its glow round the star adds up over all the way it reaches, so even a thin one fills the sky, and the planet sinks into it. It eases back to the player's setting as the menu's camera takes over.
+The space haze is next to nothing while it plays (`Config.render.intro.haze`): its glow round the star adds up over all the way it reaches, so even a thin one fills the sky, and the planet sinks into it. The star's god rays are off meanwhile (`RenderCoreSystem.godRayScale`): with no haze over them their grain shows on the dark planet. Both ease back as the menu's camera takes over.
 
 ## What changes
 
