@@ -27,8 +27,10 @@ return {
         stationAttack = { fine = 0, bounty = 2000, standing = 0.05 },
         -- One of its stations destroyed.
         stationDestroyed = { fine = 0, bounty = 20000, standing = 0.3 },
-        -- Cargo taken from one of its ships (a raid).
+        -- Cargo or credits taken from one of its ships (a raid, a demand).
         theft = { fine = 0, bounty = 1500, standing = 0.05 },
+        -- One of its ships taken over (`SurrenderSystem`).
+        piracy = { fine = 0, bounty = 4000, standing = 0.1 },
         -- Goods it bans found aboard (plan step L6).
         contraband = { fine = 1000, bounty = 0, standing = 0.02 },
         -- A distress call with no distress (later, with a player distress beacon).

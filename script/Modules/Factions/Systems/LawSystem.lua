@@ -86,6 +86,7 @@ function LawSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     DamageEvents:subscribe(function(victim, attacker, amount) self:onHit(victim, attacker, amount) end)
     WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
+    WorldEvents:subscribe("Captured", function(e) self:onCaptured(e.ship) end)
     WorldEvents:subscribe("StationLost", function(e) self:onStationLost(e) end)
 end
 
@@ -208,7 +209,8 @@ end
 ---@param crime string
 ---@param attacker Entity The attacking ship
 ---@param victim Entity
-function LawSystem:offence(crime, attacker, victim)
+---@param silent boolean|nil Whether the victim itself can't report it
+function LawSystem:offence(crime, attacker, victim, silent)
     local owner, lasting = self:offenderOf(attacker)
     if not owner then return end
     local realm, law, realmKey = self:realmOf(victim)
@@ -218,7 +220,7 @@ function LawSystem:offence(crime, attacker, victim)
     local offence = { owner = owner, lasting = lasting and type(realmKey) == "number", realm = realmKey,
         realmId = realm.id, crime = crime, at = now, system = liveHistory().system or 0,
         hull = name and name:getName() or nil, ship = attacker.id }
-    local witnesses = self:witnessesOf(victim, realm, law, attacker)
+    local witnesses = self:witnessesOf(victim, realm, law, attacker, silent)
     if #witnesses == 0 then
         Log.Debug("[Law] %s by %s went unseen", crime, owner)
         return
@@ -232,10 +234,12 @@ end
 ---@param realm Entity
 ---@param law Law
 ---@param attacker Entity
+---@param silent boolean|nil Leaves the victim out
 ---@return integer[] ids
-function LawSystem:witnessesOf(victim, realm, law, attacker)
+function LawSystem:witnessesOf(victim, realm, law, attacker, silent)
     local ids = {}
-    if Registry:alive(victim.id) and FactionManager:sameRealm(FactionManager:factionOf(victim) or realm, realm) then
+    if not silent and Registry:alive(victim.id)
+        and FactionManager:sameRealm(FactionManager:factionOf(victim) or realm, realm) then
         ids[1] = victim.id
     end
     local at = EntityPosition.Get(victim)
@@ -279,6 +283,14 @@ function LawSystem:onShipLost(e)
     if not killer or not Registry:hasEntity(killer) or killer.id == e.ship.id then return end
     if LawLedger.watching(self.watch, killer.id, e.ship.id, self:now()) or self:isCrime(killer, e.ship) then
         self:offence("murder", killer, e.ship)
+    end
+end
+
+---A ship was taken over: it is no longer the one an offender flies.
+---@param ship Entity
+function LawSystem:onCaptured(ship)
+    for key, id in pairs(self.lastShipOf) do
+        if id == ship.id then self.lastShipOf[key] = nil end
     end
 end
 
@@ -399,6 +411,19 @@ function LawSystem:rowsOf(owner)
         end
     end
     return rows
+end
+
+---Whether a realm wants whoever owns a ship.
+---@param ship Entity
+---@return boolean
+function LawSystem:isWanted(ship)
+    local owner = self:offenderOf(ship)
+    if not owner then return false end
+    for _, row in ipairs(self:rowsOf(owner)) do
+        local status = LawLedger.status(row, self:lawOfRealm(row.realm))
+        if status == "wanted" or status == "hunted" then return true end
+    end
+    return false
 end
 
 ---The live faction entry (`SpawnerSystem`) of a realm's key here: its faction and its leader, who holds

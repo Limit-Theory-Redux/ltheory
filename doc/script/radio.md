@@ -3,6 +3,7 @@
 Ships and stations near the player's ship speak over the radio about what happens to them: a freighter asks
 for a berth and the station answers, a trader under fire calls for help, a warship breaks off. Every call
 comes from a real event and from the ship or station it happened to; nothing is made up to fill the silence.
+Only marauders lie: a [lure](factions.md#lures) is a call for help from a ship that isn't there.
 
 - `Modules/Comms/Systems/RadioSystem.lua`: which calls are spoken, and when.
 - `Modules/Comms/Managers/RadioVoice.lua`: how a call is worded.
@@ -20,8 +21,12 @@ comes from a real event and from the ship or station it happened to; nothing is 
 | `retreating` | a captain breaks off a fight for the state of the hull (`Retreating`) | open | 2 |
 | `attacked` | the first hit on any other ship, or on a station | distress | 3 |
 | `raided` | a raider closes in on the ship (`RaidBegun`) | distress | 3 |
-| `robbed`, `saved` | the raid's end (`RaidEnded`): the cargo is gone, or thanks to whoever drove the raider off | distress | 4 |
+| `robbed`, `saved` | the raid's end (`RaidEnded`): the cargo is gone, or thanks to whoever saved the ship | distress | 4 |
 | `battle` | the first report of a battle (`BattleReports`, [battles.md](battles.md)) | distress | 2 |
+| `lure` | marauders call falsely for help ([lures](factions.md#lures)) | distress | 3 |
+| `trap` | and what they say once the player has come | open | 3 |
+| `demand` | a victor asks a beaten ship for its cargo, credits or the ship ([surrender](surrender.md)) | open | 4 |
+| `yields`, `refused` | and what its captain says to that | open | 4, 3 |
 | `threat` | a hostile captain hits the player's ship | open | 3 |
 
 The player's own ship doesn't speak. A station answers its request all the same.
@@ -55,7 +60,9 @@ A line is put together from the parts of its kind, one entry drawn from each. An
 **manner** of speaking, or for some faction types. A captain's manner comes from the trait that stands out
 most over other people's: aggression makes them brash, caution nervous, discipline formal; without one they
 speak plainly. `{other}`, `{cargo}` and `{pickup}` in an entry are filled in with whom the call is to or about
-and what the ship's job brings or fetches there. An entry that names what the call hasn't got isn't drawn.
+and what the ship's job brings or fetches there; whoever asks for a call can name more (`names`), and give the
+sender another name and standing than its own (`name`, `stance`), as a lure does. An entry that names what the call
+hasn't got isn't drawn.
 
 What was said in the last `noRepeat` calls isn't said again while there is something else to say. The draw goes
 by the sender and the call's number, so the same events give the same words.
