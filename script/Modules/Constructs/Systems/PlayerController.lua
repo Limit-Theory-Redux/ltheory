@@ -1,4 +1,5 @@
 local CameraEntity                = require("Modules.Cameras.Entities").Camera
+local CoreComponents              = require("Modules.Core.Components")
 local CameraManager               = require("Modules.Cameras.Managers.CameraManager")
 local _                           = require("Modules.Cameras.Systems.CameraSystem") -- subscribes to Input + PreRender
 local CameraDataComponent         = require("Modules.Cameras.Components.CameraDataComponent")
@@ -337,7 +338,19 @@ function PlayerController:forwardThrust(dt, key, boost)
         self.setSpeed:set(0)
         return key
     end
+    -- A destroyed ship holds no speed: its wreck drifts.
+    local health = self.ship:get(CoreComponents.Health)
+    if health and health:isDestroyed() then
+        self.setSpeed:set(0)
+        return 0
+    end
     return self.setSpeed:fly(self.ship, dt, key, boost)
+end
+
+--- Takes the ship's forward speed, up to its top speed, as the set speed: a ship that arrives or is taken
+--- over moving goes on as it is.
+function PlayerController:keepSpeed()
+    self.setSpeed:set(SetSpeed.forwardShare(self.ship))
 end
 
 --- Flips the Throttle setting between Hold speed and Hold to thrust. Turned to Hold speed, the ship keeps the
@@ -345,7 +358,7 @@ end
 function PlayerController:toggleThrottle()
     local on = not SetSpeed.isOn()
     GameState.input.holdSpeed = on
-    self.setSpeed:set(on and SetSpeed.forwardShare(self.ship) or 0)
+    if on then self:keepSpeed() else self.setSpeed:set(0) end
     require("UI.HmGui.Views.Gameplay.InGame"):noticef("Throttle: %s", on and "hold speed" or "hold to thrust")
 end
 
@@ -648,7 +661,7 @@ function PlayerController:update(dt)
         and takesTheControls(self.cursorFree) then
         AutoPilotSystem:disengage(self.ship)
         -- Taken over mid-flight, the ship keeps the speed it has.
-        self.setSpeed:set(SetSpeed.forwardShare(self.ship))
+        self:keepSpeed()
     end
     local input = self.ship:get(ConstructComponents.ControlInput)
     local manual = input ~= nil and ControlOwnerSystem:ownerOf(self.ship) == Enums.ControlOwner.Manual

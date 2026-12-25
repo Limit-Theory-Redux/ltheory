@@ -77,7 +77,7 @@ it has.
 - **Stop.** The backquote key sets it to zero; a gamepad's stick stops at zero by itself.
 - **Boost** adds full thrust in the set speed's direction (forward at zero) and leaves the set speed, so the ship eases back to it once boost is let go. Strafing stays on held keys.
 - **The travel drive** ignores thrust while it is active; the keys still move the set speed, which the ship takes up again when the drive is off.
-- **Kept and lost.** It stays across camera modes and while the map is open. It is zero in a new or loaded game, after a jump or a change of ship, and once anything else has had the controls (the autopilot, a docking). Taking the controls from the autopilot by key starts it at the ship's speed.
+- **Kept and lost.** It stays across camera modes and while the map is open. It is zero in a new or loaded game, after a change of ship, and once anything else has had the controls (the autopilot, a docking). Taking the controls from the autopilot by key starts it at the ship's speed, and so does coming out of a gate, up to the ship's top speed. A destroyed ship holds no speed.
 - **On the HUD** the speed tape has a mark at it, amber with "REV" when it is backwards.
 
 The rates and the response are in `Config.game.playerFlight`. `Constructs/FlightControlTest` checks the throttle against the flight model, and `Testbeds/SetSpeed` (`LTHEORY_SET_SPEED_SHOTS`) flies it through the player's controller in the game.

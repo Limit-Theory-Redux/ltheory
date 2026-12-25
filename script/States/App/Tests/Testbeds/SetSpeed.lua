@@ -2,15 +2,17 @@
 -- its controller, with the flight keys stood in for (`ShipActions`): W and S move the set speed, the
 -- ship keeps it with no key held and in another camera, the stop key stops it, the autopilot's handover and a
 -- ship change leave it at zero, and the Throttle setting on Hold to thrust flies from the held key
--- alone; the throttle key flips that setting in flight. Saves a screenshot of the HUD holding a
--- speed forwards and backwards to LTHEORY_SET_SPEED_SHOTS (default: the working folder), logs each
--- failed check and ends with a failure exit code.
+-- alone; the throttle key flips that setting in flight. Out of a gate the ship holds the speed it
+-- comes out with, and destroyed it gets no thrust. Saves a screenshot of the HUD holding a speed
+-- forwards and backwards to LTHEORY_SET_SPEED_SHOTS (default: the working folder), logs each failed
+-- check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/SetSpeed
 --
 -- Design: doc/script/flight.md (Set speed)
 
 local Scenarios           = require('Config.Scenarios')
+local CoreComponents      = require('Modules.Core.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
 local AutoPilotSystem     = require('Modules.Constructs.Systems.AutoPilotSystem')
 local ShipFlightSystem    = require('Modules.Constructs.Systems.ShipFlightSystem')
@@ -152,7 +154,7 @@ local STEPS = {
         self:check(set == 0, "handed back by the autopilot, the set speed is zero", text)
         self.player.setSpeed:set(0.7)
         self.player:setShip(self.playerShip)
-        self:check(self.player:getSetSpeed() == 0, "a jump or a ship change leaves it at zero")
+        self:check(self.player:getSetSpeed() == 0, "a ship change leaves it at zero")
         GameState.input.holdSpeed = false
         holdThrust(1)
     end },
@@ -189,6 +191,31 @@ local STEPS = {
     { wait = 0.2, run = function(self)
         self:check(not GameState.input.holdSpeed and self.player:getSetSpeed() == nil,
             "the throttle key switches back to Hold to thrust")
+        GameState.input.holdSpeed = true
+        self.toward = next(self.gates or {})
+        local ok, why = false, "no gate in this system"
+        if self.toward then ok, why = self:switchSystem(self.toward, true) end
+        self:check(ok, "a jump starts", tostring(why))
+        if not ok then self:finishTest() end
+    end },
+    { wait = 1, ready = function(self) return self.loadJob == nil or self.loadJob.done end, run = function(self)
+        local set, share, text = self:speeds()
+        self:check(self.galaxySystem == self.toward, "the jump arrives")
+        self:check(set ~= nil and set > 0 and math.abs(set - math.min(1, share)) <= 5 * HELD,
+            "out of a gate the ship holds the speed it came out with", text)
+        self.wanted = set
+    end },
+    { wait = SETTLE_S, run = function(self)
+        self:check(self.player:getSetSpeed() == self.wanted, "and keeps that set speed", tostring(self.wanted))
+        self:checkHolding("flying at it")
+        self.playerShip:get(CoreComponents.Health):setCurrentHealth(0)
+    end },
+    { wait = 0.5, run = function(self)
+        local input = self.playerShip:get(ConstructComponents.ControlInput)
+        self:check(self.player:getSetSpeed() == 0, "a destroyed ship holds no speed",
+            tostring(self.player:getSetSpeed()))
+        self:check(input:getThrustForward() == 0, "and its wreck gets no thrust",
+            tostring(input:getThrustForward()))
         self:finishTest()
     end },
 }
@@ -206,7 +233,7 @@ function SetSpeedTest:onPostRender(data)
     self.stepAt = self.stepAt or t
     self.stepIndex = self.stepIndex or 1
     local step = STEPS[self.stepIndex]
-    if step and t - self.stepAt >= step.wait then
+    if step and t - self.stepAt >= step.wait and (not step.ready or step.ready(self)) then
         self.stepIndex, self.stepAt = self.stepIndex + 1, t
         step.run(self)
         if self.shot then
