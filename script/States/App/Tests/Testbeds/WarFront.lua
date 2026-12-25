@@ -248,7 +248,7 @@ end
 function WarFrontTest:warState()
     local model, kept = LiveHistory:model(), {}
     for id, entry in pairs(LiveHistory.liveOf) do
-        local command = entry.warFooting and AdmiralSystem:commandOf(entry.leader.id)
+        local command = AdmiralSystem:commandOf(entry.leader.id)
         if entry.warFooting or id == self.front.enemy then
             kept[id] = { worth = worthHere(entry), fleet = model.factions[id].fleet,
                 admiral = command and command.person and command.person.id }
@@ -274,6 +274,8 @@ end
 function WarFrontTest:checkReload()
     self:check(self.reload.ok == true, "the save loaded")
     if not self.reload.ok then return end
+    -- The admirals take up their fleets at their system's next tick.
+    AdmiralSystem:tick()
     local model, factions = LiveHistory:model(), 0
     for id, was in pairs(self.kept) do
         factions = factions + 1
@@ -285,8 +287,9 @@ function WarFrontTest:checkReload()
         self:check(math.abs(model.factions[id].fleet - was.fleet) < 1e-6, string.format(
             "and the fleet it had in all (%.2f of %.2f)", model.factions[id].fleet, was.fleet))
         local command = was.admiral and entry and AdmiralSystem:commandOf(entry.leader.id)
-        self:check(not was.admiral or (command and command.person and command.person.id == was.admiral),
-            "led by the same admiral")
+        if was.admiral then
+            self:check(command and command.person and command.person.id == was.admiral, "led by the same admiral")
+        end
     end
     self:check(factions > 0, "a war fleet was here to save")
     for _, front in ipairs(WarFrontSystem:getFronts()) do
@@ -302,29 +305,35 @@ local function busy(self)
     return self.historyTimelapse or (self.loadJob and not self.loadJob.done) or not self.playerShip
 end
 
----Logs the longest frame as the first wing comes, and the usual one before it.
+---Logs the longest frame while the first wing comes, and the usual one before it; and sees to it that at each
+---frame the history has the ships that are here, and the rest behind the gate.
 function WarFrontTest:watchFrames()
     local now = Engine:getTime()
     local ms = self.frameAt and (now - self.frameAt) * 1000
     self.frameAt = now
     if not ms or not self.front or self.framesTold then return end
-    self.frames = self.frames or {}
-    self.frames[#self.frames + 1] = ms
-    if not self.wave then
+    self.frames, self.arriving = self.frames or {}, self.arriving or {}
+    if WarFrontSystem:arriving(self.front.enemyEntry) then
+        self.arriving[#self.arriving + 1] = ms
+        local there, here = self:holdings()
+        local ships = worthHere(self.front.enemyEntry) * LiveHistory:shipRatio(self.front.enemy)
+        self.astray = math.max(self.astray or 0, math.abs(there + here - self.sentFrom), math.abs(here - ships))
+    elseif not self.wave then
+        self.frames[#self.frames + 1] = ms
         if #self.frames > 120 then table.remove(self.frames, 1) end
-        self.before = #self.frames
-        return
+    else
+        self.framesTold = true
+        -- The last ship came in the frame before.
+        self.arriving[#self.arriving + 1] = ms
+        table.sort(self.frames)
+        table.sort(self.arriving)
+        local n, m = #self.frames, #self.arriving
+        Log.Info("WarFront: %d ships came in %d frames: usually %.1f ms, longest %.1f ms; before that %.1f ms and %.1f ms",
+            #self.wave, m, self.arriving[math.ceil(m / 2)], self.arriving[m], self.frames[math.ceil(n / 2)] or 0,
+            self.frames[n] or 0)
+        self:check((self.astray or math.huge) < math.max(1, self.sentFrom * 0.02), string.format(
+            "each ship was in one place as they came (%.2f astray)", self.astray or -1))
     end
-    if #self.frames < self.before + 10 then return end
-    self.framesTold = true
-    -- The one the wing came in is among the last two before it was seen.
-    local longest, usual = 0, {}
-    for i, frame in ipairs(self.frames) do
-        if i >= self.before - 1 then longest = math.max(longest, frame) else usual[#usual + 1] = frame end
-    end
-    table.sort(usual)
-    Log.Info("WarFront: %d ships came: longest frame %.1f ms, usually %.1f ms, longest before %.1f ms", #self.wave,
-        longest, usual[math.ceil(#usual / 2)] or 0, usual[#usual] or 0)
 end
 
 function WarFrontTest:onInput(data)
@@ -385,7 +394,7 @@ function WarFrontTest:onInput(data)
             WarFrontSystem:callHelp(self.front.enemyEntry)
         end
         if self.front.waves > 0 then
-            self.wave = self.front.came or {}
+            self.wave = self.front.came
             self:check(#self.wave >= 3, "the first strike wing came through the gate (" .. #self.wave .. " ships)")
             local there, here = self:holdings()
             local kept = math.abs(there + here - self.sentFrom) < 1e-6 * math.max(1, self.sentFrom)
