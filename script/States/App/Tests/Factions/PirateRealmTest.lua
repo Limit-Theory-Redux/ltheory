@@ -1,6 +1,6 @@
 -- Pirate realms in the live game (#884 step L10; `PirateRealmSystem`, `GalaxyGates`, doc/script/law.md):
--- starts the Galaxy scenario with a history, makes the holder of a system behind a gate a pirate realm, and
--- goes there and back. Checks that:
+-- starts the Galaxy scenario with a history, has a pirate realm rise in a system behind a gate, and goes
+-- there and back. Checks that:
 -- - the gate into its space asks a toll on the action line, which goes from the player to the realm, and other
 --   gates are free;
 -- - its live faction are marauders with a den, whose law covers its space, and it hails the player, who is
@@ -155,20 +155,21 @@ function PirateRealmTest:beside(m, up)
         p.y + ScaleConfig:toGameUnits(up or 0, "starSystem"), p.z)
 end
 
----The step at the start: the holder of a system behind a gate turned pirate, and its toll.
+---The step at the start: a pirate realm in a system behind a gate, and its toll.
 function PirateRealmTest:prepare()
     local model = LiveHistory:model()
     self.home = self.galaxySystem
-    local homeOwner = model.systems[self.home].owner
     for toward in pairs(self.gates or {}) do
-        local owner = model.systems[toward].owner
-        if owner and owner ~= homeOwner and self:canSwitchSystem(toward) and (not self.wild or toward < self.wild) then
-            self.wild = toward
-        end
+        if self:canSwitchSystem(toward) and (not self.wild or toward < self.wild) then self.wild = toward end
     end
-    if not self:check(self.wild ~= nil, "a system of another realm lies behind a gate") then return self:finish() end
-    self.realm = model.systems[self.wild].owner
-    model.factions[self.realm].culture.polity = Order.FREEHOLD
+    if not self:check(self.wild ~= nil, "a system lies behind a gate") then return self:finish() end
+    -- Its holder leaves it, and a haven there grows into a pirate realm that takes the stations.
+    local wild = model.systems[self.wild]
+    if wild.owner then model:release(wild, wild.owner) end
+    model:process("order"):freehold(model, wild)
+    self.realm = wild.owner
+    self:check(Order.isFreehold(model.factions[self.realm]), "%s's is a pirate realm now (%d stations)",
+        tostring(wild.name), math.floor(model:holding(wild, self.realm).stations))
     -- The gates are the history's: drawn again now that it has changed.
     GateManager.gates = nil
     local gates = GateManager:gatesOf(self.galaxy, model)
