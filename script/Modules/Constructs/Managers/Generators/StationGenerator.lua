@@ -123,6 +123,15 @@ local function hullOf(seed, generation)
     return made, result
 end
 
+---Waits for the convex decomposition of a hull's collision shape: a new design's is built on a thread of its own
+---while the frames go on. Only in a task.
+---@param shape Mesh
+local function awaitShape(shape)
+    if not FrameScheduler:inTask() then return end
+    local job = shape:collisionJob()
+    while not job:poll() do FrameScheduler:nextFrame() end
+end
+
 ---The station's docking ports from its hull's bays: each a mouth and the way out, in station radii
 ---along its axes (right, up, forward; the mesh's forward is -z). None when the hull marked none.
 ---A ship comes straight in at the mouth from the ring round the station (`StationBodies.RING`). In a station laid
@@ -243,11 +252,7 @@ function StationGenerator:createStation(seed, config, stats)
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
             local collision = result and result.collision or mesh
-            -- A new design's decomposition is built on a thread of its own while the frames go on.
-            if FrameScheduler:inTask() then
-                local job = collision:collisionJob()
-                while not job:poll() do FrameScheduler:nextFrame() end
-            end
+            awaitShape(collision)
             FrameScheduler:checkpoint()
             local rb = RigidBody.CreateConvexDecompositionFromMesh(collision)
 
@@ -293,6 +298,17 @@ end
 ---@return Mesh mesh, table|nil result {sockets, ports, generator}
 function StationGenerator:hull(seed, generation)
     return hullOf(seed, generation)
+end
+
+---Makes all that a design's first station would wait for, its hull and its collision shape. For a task, ahead of
+---the stations; the design stays made while something holds the mesh.
+---@param seed integer
+---@param generation table|nil {id, params, material, features}
+---@return Mesh mesh
+function StationGenerator:prepare(seed, generation)
+    local mesh, result = hullOf(seed, generationOf(generation))
+    awaitShape(result and result.collision or mesh)
+    return mesh
 end
 
 ---Create multiple stations in a cluster
