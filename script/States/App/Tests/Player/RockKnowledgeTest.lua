@@ -177,7 +177,10 @@ function RockKnowledgeTest:checkStart()
     self.key = RockKnowledge.keyOf(self.rock)
     self:checkFields()
     self:checkPointing()
-    self:check(count(RockKnowledge:all(Player)) == 0, "a new game's player knows no rock")
+    self:check(self.knewAtStart == 0, "a new game's player knows no rock")
+    -- The ship may have had its nose on a rock beside its start since: the steps begin with none known.
+    local records = RockKnowledge:all(Player)
+    for key in pairs(records) do records[key] = nil end
     self:check(PlayerProspecting:known(self.rock) == nil, "not the nearest either")
     -- The factions have lived here for years.
     local knowing, scanned, stations = 0, true, SpawnerSystem:getStations()
@@ -338,6 +341,7 @@ function RockKnowledgeTest:onInput(data)
     end
     if not self.playerShip or self.historyTimelapse or (self.loadJob and not self.loadJob.done) then return end
     self.frames = (self.frames or 0) + 1
+    self.knewAtStart = self.knewAtStart or count(RockKnowledge:all(Player))
     if self.frames < SETTLE_FRAMES then return end
     if not step then return self:checkStart() end
     if self.shot then return end
