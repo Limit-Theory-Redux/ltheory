@@ -35,6 +35,20 @@ local function eventOf(model, legend)
         place = legend.system, magnitude = legend.lost[1] + legend.lost[2] }
 end
 
+---What a legend tells of, as a line of the history.
+---@param model CivModel
+---@param legend CivLegend
+---@return string
+function LegendTeller.line(model, legend) return Narrator.line(model, eventOf(model, legend)) end
+
+---Whom or what a place with a legend's name honours: a cradle's founder, else the legend itself.
+---@param model CivModel
+---@param legend CivLegend
+---@return string
+function LegendTeller.honours(model, legend)
+    return legend.kind == Legends.Kind.Cradle and figure(model, legend.figures[1]) or Legends.title(legend)
+end
+
 ---The line a legend's trail goes on with, told by faction `teller`; nil at its end.
 ---@param model CivModel
 ---@param legend CivLegend

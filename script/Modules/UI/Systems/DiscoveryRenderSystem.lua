@@ -7,6 +7,7 @@ local MapStyle = require("Modules.Map.MapStyle")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+local NamedPlaces = require("Modules.Discovery.Managers.NamedPlaces")
 local DiscoverySystem = require("Modules.Discovery.Systems.DiscoverySystem")
 local Atlas = require("Modules.Discovery.Managers.Atlas")
 local ShipActions = require("Input.ActionBindings.ShipActions")
@@ -75,7 +76,7 @@ end
 
 ---An entity's own name, or nil.
 local function nameOfEvent(e)
-    return DiscoveryThings.fullName(e.what, e.entity)
+    return e.space == "field" and NamedPlaces.fieldName(e.key) or DiscoveryThings.fullName(e.what, e.entity)
 end
 
 function DiscoveryRenderSystem:onDiscovered(e)

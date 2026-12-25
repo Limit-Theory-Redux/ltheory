@@ -2,7 +2,8 @@
 -- drawn by `RuleEvaluator`, with an RNG of the legend's own; the context is the legend: `voice`, how the
 -- losing side's culture tells its history (`NameCulture.Voices`).
 -- A name's words: {system} the place, {victor} and {defender} the winning and the losing admiral's family,
--- {winner} and {loser} the factions. A name with a word its legend lacks is not drawn.
+-- {winner} and {loser} the factions, {founder} a faction's founder's family. A name with a word its
+-- legend lacks is not drawn.
 -- Design: doc/script/history.md
 
 local Rule = Enums.Gen.Rule
@@ -84,6 +85,18 @@ return {
             grand = { { "The Last Hope of {loser}", 3 }, { "The Buried Hoard of {loser}", 2 } },
             terse = { { "War Cache of {loser}", 3 } },
         },
+        -- The first station of a faction where it rose.
+        cradle = byVoice {
+            annals = { { "{founder}'s Landing", 3 }, { "{founder} Station", 2 } },
+            grand = { { "{founder}'s Hope", 2 }, { "{founder}'s Rest", 2 }, { "Hall of {founder}", 1 } },
+            terse = { { "{founder} Station", 3 }, { "Fort {founder}", 1 } },
+        },
+    },
+    -- The ore field nearest to a named battle, for its losing admiral, or its winning one.
+    fields = byVoice {
+        annals = { { "{defender}'s Field", 4 }, { "{victor}'s Field", 1 } },
+        grand = { { "{defender}'s Rest", 2 }, { "{defender}'s Field", 2 }, { "{victor}'s Curse", 1 } },
+        terse = { { "{defender}'s Field", 3 }, { "{victor}'s Field", 1 } },
     },
 
     -- How far a battle's signal is heard: its strength halves in `fadeYears` years toward `leastStrength`.

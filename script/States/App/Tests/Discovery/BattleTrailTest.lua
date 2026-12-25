@@ -59,7 +59,7 @@ function BattleTrailTest:checkPlacement()
     for _, signal in Registry:view(Discovery.Components.Signal) do
         if signal.place then
             local legend = signal.legend and self:model().legends[signal.legend]
-            if legend and legend.kind ~= Legends.Kind.Battle then
+            if legend and Legends.isTrailEnd(legend) then
                 ends = math.min(ends or math.huge, signal.place)
             else
                 others = math.max(others, signal.place)

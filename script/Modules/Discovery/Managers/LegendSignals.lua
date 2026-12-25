@@ -63,6 +63,18 @@ function LegendSignals.tell(model, legend, spec)
     return Legends.title(legend)
 end
 
+---The legend of faction `id` rising in system `here`, or nil.
+---@param model CivModel
+---@param here integer
+---@param id integer
+---@return integer|nil
+function LegendSignals.cradleOf(model, here, id)
+    for _, legend in ipairs(Legends.at(model, here)) do
+        if legend.kind == Legends.Kind.Cradle and legend.sides[1] == id then return legend.id end
+    end
+    return nil
+end
+
 ---The RNG a trail's end is placed and filled with: the legend's own.
 ---@param model CivModel
 ---@param legend CivLegend
@@ -76,7 +88,7 @@ function LegendSignals.rngOf(model, legend) return Legends.rngOf(model, legend.i
 function LegendSignals.endsAt(model, here)
     local out = {}
     for _, legend in ipairs(Legends.at(model, here)) do
-        if legend.kind ~= Legends.Kind.Battle and legend.notable then out[#out + 1] = legend end
+        if Legends.isTrailEnd(legend) and legend.notable then out[#out + 1] = legend end
     end
     return out
 end

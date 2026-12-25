@@ -19,6 +19,7 @@ keys it:
 | `entity` | the entity's id | the live system's stars, planets, moons, stations, zones without a carrier, signals |
 | `field` | the ore field's index | ore fields |
 | `system` | the galaxy system's id | star systems of the galaxy |
+| `legend` | the legend's id | the stories of the history's legends the player has heard ([History](history.md)) |
 
 Ships are not discovered for good: they are contacts, shown within contact range of the player's
 ship (`ContactRange`, a fraction of the system's reach).

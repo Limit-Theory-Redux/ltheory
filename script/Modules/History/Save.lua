@@ -1,11 +1,20 @@
 local SaveGame = require("Core.Save.SaveGame")
+local SaveSchema = require("Core.Save.SaveSchema")
+local Components = require("Modules.History.Components")
 
 -- What the History module saves: the universe's history as it stood when the game began (the
 -- civilization model, `Shared/History/CivModel`) and what the game's star system took from it, so
 -- a loaded game tells the same past without running thousands of years again. The model is plain
 -- data but for its generator (saved by state), its factions' naming cultures (classes, restored)
--- and its indexes (rebuilt). The processes are made again; a timelapse's frames are not kept.
+-- and its indexes (rebuilt); and what is named for a legend of it.
+-- The processes are made again; a timelapse's frames are not kept.
 -- Rules: doc/script/savegame.md
+
+SaveSchema.component(Components.NamedFor, {
+    version = 1,
+    create = function() return Components.NamedFor() end,
+    fields = { legend = "number" },
+})
 
 local MODEL_FIELDS = {
     "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "legends",

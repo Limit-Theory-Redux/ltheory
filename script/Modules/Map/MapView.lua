@@ -431,7 +431,7 @@ function MapView:scanBodies()
             local name = def and def.name and def.name:gsub("(%l)(%u)", "%1 %2") or "Ore"
             local e = add({
                 kind = "field", fieldIndex = index, pos = Position(c[1], c[2], c[3]), radius = spec.halfExtent or 1,
-                label = name .. " field", itemName = name, color = NATURAL.field,
+                label = spec.name or (name .. " field"), itemName = name, color = NATURAL.field,
                 entity = { id = -index }, rocks = 0, ore = 0, oreMax = 0,
             })
             e.reach2 = (e.radius * 1.6) ^ 2

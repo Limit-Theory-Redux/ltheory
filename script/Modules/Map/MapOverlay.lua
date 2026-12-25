@@ -20,6 +20,7 @@ local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 local GameMenu = require("Modules.Map.GameMenu")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
+local LegendLore = require("Modules.Discovery.Managers.LegendLore")
 local MapScroll = require("Modules.Map.MapScroll")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 
@@ -709,6 +710,8 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
             lines[#lines + 1] = { "Ships here", table.concat(names, ", ") .. more, color = e.shipsHere[1].color }
         end
         if e.factionName then lines[#lines + 1] = { "Faction", (e.factionName:gsub("^the ", "")), color = e.factionColor } end
+        -- The legend of the past it is named for, once the player knows the story.
+        for _, row in ipairs(LegendLore.rowsFor(e.entity, e.fieldIndex)) do lines[#lines + 1] = row end
         -- Its colonies: a colony port's, or a surveyed planet's.
         if e.kind == "station" or (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
             for _, row in ipairs(ColonyInfo.rowsFor(e.entity)) do

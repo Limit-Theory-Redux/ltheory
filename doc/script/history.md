@@ -340,6 +340,27 @@ The settings and names are a ruleset, `Config/Gen/Rulesets/History/StandardLegen
 in id order and only ever added to; the save keeps them, and a save from before them gets them as it loads.
 `Legends.at` finds a system's, `Legends.ofRemnant` a battlefield's.
 
+#### Places named after legends
+
+Systems and planets keep the galaxy's names. What lies in a system may bear a name of its past:
+
+- a remembered battle's **site** is the legend's own (`doc/script/discovery.md`);
+- the **ore field** nearest to it bears an admiral's name, the losing side's or the winner's, as the losers
+  tell it (`Legends.fieldName`, the ruleset's `fields`). `NamedPlaces` names the fields as the system's
+  signals are placed, battle by battle in the order of the legends; the name stays in the field's spec;
+- the first **station** of a faction where it rose bears its founder's name, while the faction still has
+  stations there. Each founding, schism or charter leaves a `cradle` legend for it (after the wars', so theirs
+  keep their ids), and `Seeder.nameStations` puts its name on the plan; the station keeps what it is named for
+  (`NamedFor`). A colony's port keeps its planet's name.
+
+The player learns the story behind a name (`LegendLore`; `Knowledge`'s `legend` space, by legend id): by
+examining a legend's site, by surveying the place, or at the dock of a faction it is about, which tells one
+story not heard yet at each docking (a line in the docked top strip). The map's panel then says whom the place
+is named for and what happened. Field names and what the player learnt are saved, both optional.
+
+`History/PlaceLegendsTest` checks the galaxy's names against the history, and names, learning and saving in a
+running game (`LTHEORY_PLACES_SHOTS=<dir>` for a screenshot).
+
 `History/LegendsTest` checks the rules on hand-made wars and over a whole history, and the telling; `Testbeds/Chronicle`
 times the pass.
 

@@ -190,13 +190,16 @@ function LegendsTest:history()
 
     local broken, unnamed, voiced = 0, 0, {}
     for id, l in ipairs(model.legends) do
-        if l.id ~= id or not model.systems[l.system] or #l.sides ~= 2 then broken = broken + 1 end
+        local cradle = l.kind == Kind.Cradle
+        if l.id ~= id or not model.systems[l.system] or #l.sides ~= (cradle and 1 or 2) then broken = broken + 1 end
         if l.notable and (not l.name or l.name:find("[{}]")) then unnamed = unnamed + 1 end
         if l.notable then voiced[Legends.voiceOf(model, l)] = true end
         local after = l.next and model.legends[l.next]
         if l.next and not (after and after.id > id and after.war == l.war) then broken = broken + 1 end
         if l.notable and l.kind == Kind.Battle and not l.next then broken = broken + 1 end
-        if l.event and model.events[l.event].place ~= l.system then broken = broken + 1 end
+        -- A founding names no place: the faction's cradle is where it rose.
+        local place = l.event and (model.events[l.event].place or model.factions[l.sides[1]].cradle)
+        if l.event and place ~= l.system then broken = broken + 1 end
     end
     self:check(broken == 0, "every legend is where its event was, and its trail runs on (%d not)", broken)
     self:check(unnamed == 0, "every notable legend has a whole name (%d not)", unnamed)
@@ -210,11 +213,11 @@ function LegendsTest:telling(model, plain)
     local Teller, Narrator = History.LegendTeller, History.Narrator
     local broken, silent, changed, alike, untold = 0, 0, 0, 0, 0
     for id, l in ipairs(model.legends) do
-        if l.notable and l.kind ~= Kind.Battle then
+        if Legends.isTrailEnd(l) then
             local lines = Teller.site(model, l)
             local last = lines[#lines]
             if #lines < 2 or last:find("[{}]") or not last:find("^%u") then untold = untold + 1 end
-        elseif l.notable then
+        elseif l.kind == Kind.Battle and l.notable then
             local text = table.concat(Teller.site(model, l), "\n")
             local whole = text:find(tostring(math.floor(l.year)), 1, true)
                 and text:find(Narrator.factionName(model, l.sides[2]), 1, true)

@@ -539,6 +539,7 @@ function SpawnerSystem:spawnStation(spec)
     end
     local name = spec.name or self:nextName(definition.name)
     EconomySetup.equipStation(handle.root, definition, name, spec.recipes, spec.size)
+    if spec.legend then handle.root:add(require("Modules.History.Components").NamedFor(spec.legend)) end
     self:shieldStation(handle.root, radius)
     local battery
     if spec.owner then
@@ -642,6 +643,7 @@ end
 
 ---A field of rocks that yield an item (iron ore when none is named). Sizes are in game units.
 ---@param spec { centre: Position, halfExtent: number, count: integer, minRadius: number, maxRadius: number, gap: number, quantity: integer, regrowPerSecond: number|nil, item: ItemDefinition|nil, seed: integer|nil }
+---The spec's `name` and `legend`, those of a field named for the history's (`NamedPlaces`), are kept.
 ---@return Entity[] rocks
 function SpawnerSystem:spawnOreField(spec)
     assert(self.world, "SpawnerSystem:spawnOreField: no scene attached")
@@ -657,7 +659,7 @@ function SpawnerSystem:spawnOreField(spec)
     local c = spec.centre
     self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
         minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
-        regrowPerSecond = spec.regrowPerSecond, seed = seed }
+        regrowPerSecond = spec.regrowPerSecond, seed = seed, name = spec.name, legend = spec.legend }
     for i, rock in ipairs(rocks) do
         SaveKeys.assign(rock, string.format("ore:%d:%d", field, i))
         self.rocks[#self.rocks + 1] = rock
@@ -1152,7 +1154,7 @@ function SpawnerSystem:populate(planets, density)
             if port then place = ColonyPorts.portPlace(place, planet) end
             local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
                 owner = leader, seed = rng:get31(), recipes = plan.recipes, size = place.size,
-                name = port and ColonyPorts:portName(planet) or nil })
+                name = place.name or (port and ColonyPorts:portName(planet)) or nil, legend = place.legend })
             stations[#stations + 1] = station
             if station and port and planet then ColonyPorts:link(station, planet) end
             if station and port and place.colony then ColonyPorts:settle(station, place.colony) end

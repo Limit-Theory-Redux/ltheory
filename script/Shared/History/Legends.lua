@@ -12,11 +12,20 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---Each war with a battle worth telling leaves a trail: its notable battles in the order they were fought,
 ---each pointing to the next (`next`), and at their end what the war left to find: the old capital if one
 ---was taken, else the fleet one side lost, else a cache of the losers'.
+---
+---Where a faction rose is remembered too: its founder gives the first station there its name.
 ---@class HistoryLegends
 local Legends = {}
 
----The kinds of legend: a battle, and what a war's trail may end at.
-Legends.Kind = { Battle = "battle", Capital = "capital", Fleet = "fleet", Cache = "cache" }
+---The kinds of legend: a battle, what a war's trail may end at, and where a faction rose.
+Legends.Kind = { Battle = "battle", Capital = "capital", Fleet = "fleet", Cache = "cache", Cradle = "cradle" }
+
+local TRAIL_ENDS = { capital = true, fleet = true, cache = true }
+
+---Whether a legend is what a war left to find at its trail's end.
+---@param legend CivLegend
+---@return boolean
+function Legends.isTrailEnd(legend) return TRAIL_ENDS[legend.kind] == true end
 
 ---What came of a battle for the system it was fought in.
 Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizure", Raid = "raid", Battle = "battle" }
@@ -30,9 +39,9 @@ Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizu
 ---@field event integer|nil The event it tells of (a battle's outcome, the capital's fall)
 ---@field remnant integer|nil A battle's battlefield (`CivRemnant.id`)
 ---@field outcome string|nil A battle's `Legends.Outcome`
----@field sides integer[] The factions: the losing side first
+---@field sides integer[] The factions: the losing side first; a cradle's own alone
 ---@field lost number[] The ships each side lost, as `sides`
----@field figures integer[] Who took part: the outcome's admiral, else the ruler and admiral who declared the war
+---@field figures integer[] Who took part: the outcome's admiral, else who declared the war; a cradle's founder
 ---@field victor integer|nil The winning side's admiral
 ---@field defender integer|nil The losing side's
 ---@field notable boolean Whether it is named, voiced and on its war's trail
@@ -54,6 +63,9 @@ local setting = Legends.setting
 
 -- Names ---------------------------------------------------------------------------------------------
 
+-- The salt of a legend's RNG for the ore field near it.
+local FIELD = 31
+
 ---The words a legend's name may hold.
 ---@param model CivModel
 ---@param legend CivLegend
@@ -61,11 +73,12 @@ local setting = Legends.setting
 local function wordsOf(model, legend)
     local system, victor, defender = model.systems[legend.system], model.figures[legend.victor],
         model.figures[legend.defender]
+    local founder = legend.kind == Legends.Kind.Cradle and model.figures[legend.figures[1]]
     local loser, winner = model.factions[legend.sides[1]], model.factions[legend.sides[2]]
     return {
         system = system and (system.name or "system " .. system.id),
         victor = victor and victor.family, defender = defender and defender.family,
-        loser = loser and loser.name, winner = winner and winner.name,
+        loser = loser and loser.name, winner = winner and winner.name, founder = founder and founder.family,
     }
 end
 
@@ -145,6 +158,16 @@ local function nameIt(model, legend)
     if legend.kind == Legends.Kind.Battle then names = names[legend.outcome] end
     legend.name = Legends.draw(Legends.rngOf(model, legend.id), names, Legends.voiceOf(model, legend), wordsOf(model,
         legend))
+end
+
+---The name a battle gives an ore field near it, for the admiral who lost or won it; nil when the history
+---knows neither.
+---@param model CivModel
+---@param legend CivLegend
+---@return string|nil
+function Legends.fieldName(model, legend)
+    return Legends.draw(Legends.rngOf(model, legend.id, FIELD), ruleset().fields, Legends.voiceOf(model, legend),
+        wordsOf(model, legend))
 end
 
 ---A named legend with its year: "The Fall of Vuweis Prime, 2311".
@@ -370,6 +393,13 @@ function Legends.compile(model, annals)
         local id = #model.legends + 1
         Legends.add(model, trailEnd(model, trail, capitals[war], id, fleetShips, admirals))
         for i, b in ipairs(trail) do b.next = trail[i + 1] and trail[i + 1].id or id end
+    end
+    for _, f in ipairs(model.factions) do
+        local event = f.cradle and f.foundingEvent and model.events[f.foundingEvent]
+        if event and #event.figures > 0 then
+            Legends.add(model, { kind = Legends.Kind.Cradle, system = f.cradle, year = event.year, event = event.id,
+                sides = { f.id }, lost = { 0 }, figures = { event.figures[1] }, notable = true })
+        end
     end
     return model.legends
 end

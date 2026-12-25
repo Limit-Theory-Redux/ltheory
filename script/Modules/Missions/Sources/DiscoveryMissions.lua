@@ -103,7 +103,8 @@ end
 MissionSources:register(SOURCE, {
     events = { "Discovered" },
     heard = function(sources, _, e)
-        if e.how == "start" then return end
+        -- A story heard is nothing to go to.
+        if e.how == "start" or e.space == "legend" then return end
         if not room() then return end
         sources:offer(SOURCE, { kind = "ChartSystem", key = "chart" })
         local entity = e.entity

@@ -10,6 +10,8 @@ local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local LegendSignals = require("Modules.Discovery.Managers.LegendSignals")
 local LegendTrail = require("Modules.Discovery.Managers.LegendTrail")
+local LegendLore = require("Modules.Discovery.Managers.LegendLore")
+local NamedPlaces = require("Modules.Discovery.Managers.NamedPlaces")
 local Discovery = require("Modules.Discovery.Components")
 
 local Level = DiscoveryDefs.Level
@@ -189,6 +191,7 @@ function SignalSystem:place(seed, here, model)
             local who = (f.name:gsub("^the ", ""))
             put("Cradle of " .. who, {
                 kind = "cradle", x = x, y = y, z = z, radius = reach * 0.002, strength = 0.8, faction = who,
+                legend = LegendSignals.cradleOf(model, here, f.id),
                 holds = { credits = 400, log = string.format("Where %s first rose.", who) },
                 site = { age = math.max(0, year - (f.founded or year)), sides = { sideOf(model, f.id) } },
             })
@@ -228,6 +231,7 @@ function SignalSystem:place(seed, here, model)
         put(title, spec)
     end
     LegendTrail.link(model, placed)
+    if model and model.legends then NamedPlaces.nameFields(model, placed) end
     Log.Info("[Discovery] %d signals placed in the live system", #placed)
 end
 
@@ -279,6 +283,7 @@ end
 ---A signal the player mapped is examined.
 ---@param e table
 function SignalSystem:onDiscovered(e)
+    LegendLore.onDiscovered(e)
     if e.what ~= "signal" or e.level < Level.Mapped or not e.entity then return end
     self:examine(e.entity)
 end
@@ -301,6 +306,7 @@ function SignalSystem:examine(entity)
     local pointed = target and Registry:hasEntity(target) and target:get(Discovery.Signal)
     if pointed then self:tell(target) end
     LegendTrail.examined(signal)
+    LegendLore.learn(signal.legend, "examined")
     local ship = PlayerManager:getShip()
     if ship then WorldEvents:report("Examined", { by = ship, entity = entity }) end
 end

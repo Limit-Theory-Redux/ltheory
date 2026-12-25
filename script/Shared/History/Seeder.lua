@@ -1,5 +1,6 @@
 local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
+local Legends = require("Shared.History.Legends")
 
 -- Design: doc/script/history.md
 
@@ -217,6 +218,24 @@ function Seeder.colonies(model, system, plans, indexOf)
     end
 end
 
+---Names the first station of each faction that rose in the system, and is still here, as its founder did
+---(`Legends`). A colony's port keeps its planet's name.
+---@param model CivModel
+---@param system CivSystem
+---@param plans LayoutFaction[]
+---@param indexOf table<integer, integer>
+function Seeder.nameStations(model, system, plans, indexOf)
+    for _, legend in ipairs(Legends.at(model, system.id)) do
+        local index = legend.kind == Legends.Kind.Cradle and indexOf[legend.sides[1]]
+        for _, place in ipairs(index and plans[index].stations or {}) do
+            if place.kind ~= "Colony" then
+                place.name, place.legend = legend.name, legend.id
+                break
+            end
+        end
+    end
+end
+
 ---The system a game's star system takes: the galaxy's start, `systemId`, when there is one; else the
 ---history's most developed system.
 ---@param model CivModel
@@ -345,6 +364,7 @@ function Seeder.seed(model, layout, systemId)
         Seeder.colonies(model, system, seeded.factions, indexOf)
         for i, plan in ipairs(seeded.factions) do taken.factions[i].stations = #plan.stations end
     end
+    Seeder.nameStations(model, system, seeded.factions, indexOf)
     -- Lieges here by plan index; the system's governor.
     for _, plan in ipairs(seeded.factions) do
         if plan.liegeHistory then plan.liege = indexOf[plan.liegeHistory] end
