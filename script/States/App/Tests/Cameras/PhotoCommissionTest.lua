@@ -8,7 +8,10 @@
 -- client and is paid for each, and a commission that lapses fails its mission. Logs each failed check
 -- and ends with a failure exit code.
 --
---   LTHEORY_PHOTO_SEED   the universe seed (default 7)
+-- Photo mode's live check is held against the judge in each of those: a pass, each failure, a battle.
+--
+--   LTHEORY_PHOTO_SEED    the universe seed (default 7)
+--   LTHEORY_PHOTO_SHOTS   a folder: saves a picture of the screen, panel and ring, for each case
 
 local Scenarios           = require('Config.Scenarios')
 local Game                = require('States.App.LTheoryRedux')
@@ -21,6 +24,7 @@ local DamageEvents        = require('Shared.Helpers.DamageEvents')
 local PhotoSubjectDefs    = require('Shared.Definitions.PhotoSubjectDefs')
 local Missions            = require('Modules.Missions')
 local MissionHud          = require('Modules.Missions.Managers.MissionHud')
+local MissionSystem       = require('Modules.Missions.Systems.MissionSystem')
 local ContractMissions    = require('Modules.Missions.Sources.ContractMissions')
 local PhotoMissions       = require('Modules.Missions.Sources.PhotoMissions')
 local CameraManager       = require('Modules.Cameras.Managers.CameraManager')
@@ -63,6 +67,9 @@ local SETTLE_FRAMES = 30
 local AIM_FRAMES = 3
 local BATTLE_SHIPS = 24
 local SLOT = "test-photo"
+local SHOTS = os.getenv('LTHEORY_PHOTO_SHOTS')
+-- Wall-clock seconds in which photo mode's live check (4 times a second) reads the camera again.
+local AIM_SECONDS = 0.6
 
 function PhotoCommissionTest:check(ok, what, ...)
     if ok then
@@ -133,6 +140,16 @@ function PhotoCommissionTest:run()
     self:handIn()
     self:lapse()
     self:finish()
+end
+
+---Saves the picture asked for once the frame is drawn.
+function PhotoCommissionTest:onPostRender(data)
+    Game.onPostRender(self, data)
+    if self.pendingShot then
+        self:captureSave(self.pendingShot)
+        Log.Info("PhotoCommissionTest: saved %s", self.pendingShot)
+        self.pendingShot = nil
+    end
 end
 
 -- Helpers ------------------------------------------------------------------------------------------------
@@ -217,6 +234,31 @@ function PhotoCommissionTest:expect(verdict, reason, what)
     end
 end
 
+---Saves a picture of the screen, when the run takes them.
+function PhotoCommissionTest:picture(name)
+    if not SHOTS then return end
+    wait(2)
+    self.pendingShot = string.format("%s/%s.png", SHOTS, name)
+    while self.pendingShot do coroutine.yield() end
+end
+
+---Holds photo mode's live check of the tracked commission against the judge, and saves a picture of it.
+function PhotoCommissionTest:live(name, mission, verdict)
+    MissionSystem:track(mission)
+    -- The last shot's verdict would hide which text is the live check's.
+    PhotoModeSystem.verdict = nil
+    local stop = Engine:getTime() + AIM_SECONDS
+    while Engine:getTime() < stop do coroutine.yield() end
+    local aim = PhotoModeSystem.aim
+    self:check(aim ~= nil and aim.verdict.ok == verdict.ok and aim.verdict.reason == verdict.reason,
+        "%s: the live check says what the judge does (%s, %s)", name,
+        aim and tostring(aim.verdict.reason) or "none", tostring(verdict.reason))
+    if verdict.fill > 0 then
+        self:check(aim ~= nil and aim.verdict.ring ~= nil, "%s: the live check rings the subject", name)
+    end
+    self:picture(name)
+end
+
 local function stepKind(mission)
     local step = MissionManager:dataOf(mission):currentStep()
     return step and step.kind
@@ -226,6 +268,9 @@ end
 
 function PhotoCommissionTest:judgeChecks()
     self:enterPhoto()
+    local stop = Engine:getTime() + AIM_SECONDS
+    while Engine:getTime() < stop do coroutine.yield() end
+    self:check(PhotoModeSystem.aim == nil, "without a commission photo mode checks nothing")
     local shot = PhotoScene.shot()
     local rot = CameraManager:getViewRot()
     local e, f, r, u = shot.eye, shot.forward, rot:getRight(), rot:getUp()
@@ -375,42 +420,93 @@ function PhotoCommissionTest:openCommissions()
         tostring(line.title), tostring(line.step))
 end
 
+---Puts a station close before the camera at `eye`, looking at `p`, until the planet is hidden, pictures
+---it and puts the station back.
+function PhotoCommissionTest:hiddenPlanet(eye, p)
+    local body = bodyOf(self.other)
+    local home = body:getPos()
+    home = Position(home.x, home.y, home.z)
+    local size = body:getBoundingRadius()
+    local found
+    for _, k in ipairs({ 1.6, 1.25, 1.0, 0.8 }) do
+        -- Out of photo mode: physics has to step for a line of sight to meet what was moved.
+        self:leavePhoto()
+        body:setPos(along(eye, direction(eye, p), k * size))
+        wait(AIM_FRAMES * 2)
+        self:enterPhoto()
+        self:aim(eye, p)
+        local verdict = verdictOf(self.planetSubject, self.planet)
+        if not verdict.ok and verdict.reason:find("hidden", 1, true) then
+            found = verdict
+            break
+        end
+    end
+    self:check(found ~= nil, "a station close before the camera hides the planet")
+    if found then self:live("06-hidden", self.missions.planet, found) end
+    self:leavePhoto()
+    body:setPos(home)
+    wait(AIM_FRAMES * 2)
+    self:enterPhoto()
+end
+
 function PhotoCommissionTest:planetPictures()
     self:enterPhoto()
     local t = self.planet:get(PhysicsComponents.Transform)
     local p, radius = t:getPos(), t:getScale()
     local sun = starward(p)
     local lit, dark, far = along(p, sun, 3 * radius), along(p, sun, -3 * radius), along(p, sun, 60 * radius)
+    local mission = self.missions.planet
+    local function case(name, reason, what)
+        local verdict = verdictOf(self.planetSubject, self.planet)
+        self:expect(verdict, reason, what)
+        self:live(name, mission, verdict)
+    end
 
     self:aim(lit, along(lit, sun, radius))
-    self:expect(verdictOf(self.planetSubject, self.planet), "not in the frame", "the planet behind the camera")
+    case("01-not-in-frame", "not in the frame", "the planet behind the camera")
     self:aim(dark, p)
-    self:expect(verdictOf(self.planetSubject, self.planet), "in shadow", "its night side")
+    case("02-shadow", "in shadow", "its night side")
     self:aim(far, p)
-    self:expect(verdictOf(self.planetSubject, self.planet), "too small", "the planet from far off")
+    case("03-too-small", "too small", "the planet from far off")
     self:check(self:shutter():find("too small", 1, true) ~= nil, "the shutter tells why")
-    self:check(stepKind(self.missions.planet) == "Photograph" and not PhotoMissions.recordOf(self.missions.planet),
+    self:picture("04-shutter-too-small")
+    self:check(stepKind(mission) == "Photograph" and not PhotoMissions.recordOf(mission),
         "a failed picture leaves the mission waiting")
+
+    -- Turned away from the planet until the frame's edge cuts it.
+    local flat = math.sqrt(sun.x * sun.x + sun.z * sun.z)
+    local side = flat > 0.1 and { x = sun.z / flat, y = 0, z = -sun.x / flat } or { x = 1, y = 0, z = 0 }
+    local verdict
+    for k = 1, 32 do
+        self:aim(lit, along(p, side, k * radius * 0.25))
+        verdict = verdictOf(self.planetSubject, self.planet)
+        if not verdict.ok then break end
+    end
+    self:expect(verdict, "cut off", "the planet over the frame's edge")
+    self:live("05-cut-off", mission, verdict)
+
+    self:hiddenPlanet(lit, p)
 
     self:aim(lit, p)
     local shot = PhotoScene.shot()
     local behind, before = along(p, sun, -2 * radius), along(p, sun, 1.5 * radius)
     self:check(shot.blocked(behind.x, behind.y, behind.z) and not shot.blocked(before.x, before.y, before.z),
         "the planet hides what is behind it, and nothing in front")
+    case("07-pass", nil, "its day side")
     local text = self:shutter()
-    local record = PhotoMissions.recordOf(self.missions.planet)
+    self:picture("08-shutter-pass")
+    local record = PhotoMissions.recordOf(mission)
     self:check(text:find("pays", 1, true) ~= nil and record ~= nil and record.score > 0,
         "a day side picture passes (%s)", text)
-    self:check(stepKind(self.missions.planet) == "Dock", "the mission moves on to the hand-in (%s)",
-        tostring(stepKind(self.missions.planet)))
-    local data = ProjectManager:dataOf(MissionManager:viewOf(self.missions.planet).ctx.roles.contract)
+    self:check(stepKind(mission) == "Dock", "the mission moves on to the hand-in (%s)", tostring(stepKind(mission)))
+    local data = ProjectManager:dataOf(MissionManager:viewOf(mission).ctx.roles.contract)
     self:check(data.failIf[1] == "Gone" and data.failIf.entity == self.client.id,
         "with the picture taken only the client's end lapses it")
 
     local score = record and record.score or 0
     self:aim(along(p, sun, 6 * radius), p)
     self:shutter()
-    record = PhotoMissions.recordOf(self.missions.planet)
+    record = PhotoMissions.recordOf(mission)
     self:check(record ~= nil and record.score >= score, "a worse picture does not replace it (%s, %s)",
         tostring(record and record.score), tostring(score))
 end
@@ -419,7 +515,9 @@ function PhotoCommissionTest:stationPicture()
     local body = bodyOf(self.other)
     local p, radius = body:getPos(), body:getBoundingRadius()
     self:aim(along(p, starward(p), 3 * radius), p)
-    self:expect(verdictOf("station", self.other), nil, "the station from close by")
+    local verdict = verdictOf("station", self.other)
+    self:expect(verdict, nil, "the station from close by")
+    self:live("09-station", self.missions.station, verdict)
     self:shutter()
     self:check(PhotoMissions.recordOf(self.missions.station) ~= nil, "its commission has its picture")
 end
@@ -454,29 +552,70 @@ function PhotoCommissionTest:battlePictures()
         body:setVelocity(Vec3f(0, 0, 0))
     end
     ContactIndex:invalidate()
+    local mission = self.missions.battle
+    local function case(name, reason, what)
+        local verdict = verdictOf("battle")
+        self:expect(verdict, reason, what)
+        self:live(name, mission, verdict)
+        return verdict
+    end
     self:aim(eye, centre)
-    self:expect(verdictOf("battle"), "there is no battle", "ships that do not fight")
-    for i, entity in ipairs(ships) do DamageEvents:report(entity.id, ships[i % #ships + 1], 1) end
-    local verdict = verdictOf("battle")
-    self:expect(verdict, nil, "the same ships firing")
+    case("10-no-battle", "there is no battle", "ships that do not fight")
+    local function fire()
+        for i, entity in ipairs(ships) do DamageEvents:report(entity.id, ships[i % #ships + 1], 1) end
+    end
+
+    fire()
+    -- Turned away until too few of them are in the frame.
+    for k = 1, 60 do
+        self:aim(eye, Position(centre.x, centre.y, centre.z + k * 2 * size))
+        local verdict = verdictOf("battle")
+        if not verdict.ok and verdict.reason:find("too few", 1, true) then break end
+    end
+    case("11-too-few", "too few ships", "half the battle out of the frame")
+    -- Drawn back until they are dots.
+    for k = 1, 8 do
+        local from = Position(centre.x - 30 * size * 2 ^ k, centre.y, centre.z)
+        self:aim(from, centre)
+        local verdict = verdictOf("battle")
+        if not verdict.ok and verdict.reason:find("dots", 1, true) then break end
+    end
+    case("12-dots", "more than dots", "the battle from far off")
+
+    self:aim(eye, centre)
+    local verdict = case("13-battle", nil, "the same ships firing")
     self:check((verdict.shown or 0) >= 20, "it shows 20 ships or more (%s)", tostring(verdict.shown))
     self:shutter()
-    self:check(PhotoMissions.recordOf(self.missions.battle) ~= nil and stepKind(self.missions.battle) == "Dock",
+    self:check(PhotoMissions.recordOf(mission) ~= nil and stepKind(mission) == "Dock",
         "the battle commission has its picture")
 end
 
+-- A storm of the test's own, far below the player: the only one there is.
 function PhotoCommissionTest:stormPicture()
-    local storm = WeatherSystem:getStorms()[1]
-    if storm then
-        local centre = Position(storm.x, storm.y, storm.z)
-        self:aim(centre, along(centre, { x = 1, y = 0, z = 0 }, storm.storm.radius))
+    local mission = self.missions.storm
+    local here = QueryKinds.positionOf(ship())
+    local radius = metres(20e3)
+    local centre = Position(here.x, here.y - metres(200e3), here.z)
+    WeatherSystem:clear()
+    WeatherSystem:formStorm(centre.x, centre.y, centre.z, radius, 1, 1e6)
+    local storm = WeatherSystem:getStorms()[1].storm
+    storm.age, storm.strength = Config.game.weather.rampS, 1
+    local function case(name, reason, what)
         local verdict = verdictOf("storm")
-        self:check(not verdict.ok, "no picture of a storm from inside it (%s)", tostring(verdict.reason))
-    else
-        self:expect(verdictOf("storm"), "there is no storm", "a world without storms")
+        self:expect(verdict, reason, what)
+        self:live(name, mission, verdict)
     end
-    self:check(stepKind(self.missions.storm) == "Photograph", "the storm commission still waits")
+
+    self:aim(centre, Position(centre.x + radius, centre.y, centre.z))
+    case("14-inside-storm", "inside it", "a storm round the camera")
+    self:shutter()
+    self:aim(Position(centre.x - 3 * radius, centre.y, centre.z), centre)
+    case("15-storm", nil, "the storm from outside")
+    WeatherSystem:clear()
+    self:expect(verdictOf("storm"), "there is no storm", "a world without storms")
+    self:check(stepKind(mission) == "Photograph", "the storm commission still waits")
     self:leavePhoto()
+    self:check(PhotoModeSystem.aim == nil, "out of photo mode there is no live check")
 end
 
 -- Save, hand-in, lapse ------------------------------------------------------------------------------------

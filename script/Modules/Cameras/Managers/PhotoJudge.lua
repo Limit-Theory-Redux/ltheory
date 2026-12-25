@@ -47,6 +47,8 @@ local PhotoJudge = {}
 ---@field light number The share of it seen lit (1 for what gives its own light)
 ---@field score number 0 to 1, 0 for a failed shot
 ---@field shown integer|nil Ships the picture shows ("ships")
+---@field ring { x: number, y: number, r: number }|nil Where the subject is on the screen (pixels), while
+--- any of it is in the frame
 
 -- Points round a subject's outline.
 local RIM = 24
@@ -141,14 +143,14 @@ local function clipEdge(xs, ys, n, outX, outY, vertical, edge, sign)
     return m
 end
 
----A sphere on the screen: the area of its outline inside the frame and in all, pixels squared, and its
----width (the outline's larger extent).
+---A sphere on the screen: the area of its outline inside the frame and in all, pixels squared, its
+---width (the outline's larger extent) and the outline's middle.
 ---@param shot PhotoShot
 ---@param s PhotoSphere
----@return number inside, number full, number width
+---@return number inside, number full, number width, number x, number y
 function PhotoJudge.outline(shot, s)
     local nx, ny, nz, ux, uy, uz, vx, vy, vz, _, half = axes(shot, s)
-    if not nx then return 0, 0, 0 end
+    if not nx then return 0, 0, 0, 0, 0 end
     local c, sn = cos(half), sin(half)
     local f = shot.forward
     for i = 1, RIM do
@@ -159,7 +161,7 @@ function PhotoJudge.outline(shot, s)
         ahead[i] = dx * f.x + dy * f.y + dz * f.z
     end
     local n = project(shot)
-    if n < 3 then return 0, 0, 0 end
+    if n < 3 then return 0, 0, 0, 0, 0 end
     local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
     for i = 1, n do
         minX, maxX = math.min(minX, polyX[i]), math.max(maxX, polyX[i])
@@ -171,7 +173,8 @@ function PhotoJudge.outline(shot, s)
     m = clipEdge(clipX, clipY, m, polyX, polyY, true, r.x + r.w, 1)
     m = clipEdge(polyX, polyY, m, clipX, clipY, false, r.y, -1)
     m = clipEdge(clipX, clipY, m, polyX, polyY, false, r.y + r.h, 1)
-    return m >= 3 and area(polyX, polyY, m) or 0, full, math.max(maxX - minX, maxY - minY)
+    return m >= 3 and area(polyX, polyY, m) or 0, full, math.max(maxX - minX, maxY - minY),
+        (minX + maxX) * 0.5, (minY + maxY) * 0.5
 end
 
 ---The share of the lines of sight to a sphere that nothing blocks: to its middle and four points round it.
@@ -231,9 +234,10 @@ local function judgeSphere(shot, subject)
             return fail(verdict, "you are inside it: stand off to take it in")
         end
     end
-    local inside, full = PhotoJudge.outline(shot, s)
+    local inside, full, width, x, y = PhotoJudge.outline(shot, s)
     local picture = shot.crop.w * shot.crop.h
     if inside <= 0 then return fail(verdict, "not in the frame") end
+    verdict.ring = { x = x, y = y, r = width * 0.5 }
     if inside < MIN_INSIDE * full and inside < COVERS * picture then
         return fail(verdict, "cut off by the frame's edge")
     end
@@ -263,6 +267,7 @@ local function judgeShips(shot, subject)
     local crop, e = shot.crop, shot.eye
     local least = subject.minShipSize * crop.h
     local inFrame, wide, total = 0, 0, 0
+    local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
     for _, s in ipairs(subject.ships) do
         local dx, dy, dz = s.x - e.x, s.y - e.y, s.z - e.z
         local px, py = ScreenProjection.relativeToScreen(shot.proj, s.x - shot.proj.origin.x, s.y - shot.proj.origin.y,
@@ -271,6 +276,8 @@ local function judgeShips(shot, subject)
         if px and dx * f.x + dy * f.y + dz * f.z > 0 and px >= crop.x and px <= crop.x + crop.w
             and py >= crop.y and py <= crop.y + crop.h then
             inFrame = inFrame + 1
+            minX, maxX = math.min(minX, px), math.max(maxX, px)
+            minY, maxY = math.min(minY, py), math.max(maxY, py)
             local inside, _, width = PhotoJudge.outline(shot, s)
             if width >= least then
                 wide = wide + 1
@@ -284,6 +291,11 @@ local function judgeShips(shot, subject)
             end
         end
     end
+    if inFrame > 0 then
+        local r = math.max(maxX - minX, maxY - minY) * 0.5
+        verdict.ring = { x = (minX + maxX) * 0.5, y = (minY + maxY) * 0.5, r = r }
+    end
+    verdict.fill = math.min(1, total / (crop.w * crop.h))
     local need = subject.minShips
     if inFrame < need then
         return fail(verdict, string.format("too few ships of the battle in the frame: %d of %d", inFrame, need))
@@ -295,7 +307,6 @@ local function judgeShips(shot, subject)
     if verdict.shown < need then
         return fail(verdict, string.format("hidden: only %d of %d ships in sight", verdict.shown, need))
     end
-    verdict.fill = math.min(1, total / (crop.w * crop.h))
     if verdict.fill < subject.minFill then
         return fail(verdict, string.format(TOO_SMALL, percent(verdict.fill), percent(subject.minFill)))
     end

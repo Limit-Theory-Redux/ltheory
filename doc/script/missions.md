@@ -271,8 +271,11 @@ more, by the rulesets' weights), a ringed giant, a black hole, a rare star, a st
 battle of 20 ships or more. A body or station is one thing the player has located; a storm or a battle is any
 that comes while the commission is open.
 
-**Judging** happens only when a picture is taken: photo mode's shutter asks `PhotoMissions.judgeShot`, which
-has `PhotoScene` read the camera and the world and `PhotoJudge` judge each running commission's subject.
+**Judging** has one code path, so the panel and the shutter cannot disagree: `PhotoScene` reads the camera
+and the world and `PhotoJudge` judges a commission's subject. The shutter asks `PhotoMissions.judgeShot`, which
+judges every running commission. While photo mode is open with one, `PhotoMissions.aim` judges the tracked
+commission (else the oldest) 4 times a second, and the photo view rings its subject, green once a picture
+would pass, with the share of the picture it takes up or why it would fail. The ring hides with the panel.
 Sizes and places are measured on the screen the picture is taken from (`ScreenProjection`, so through the
 Panini projection when it is on), cut to the letterbox crop. A picture fails with its reason:
 

@@ -89,37 +89,78 @@ local function capitalised(text)
     return (text:gsub("^%l", string.upper))
 end
 
+---A running commission: its mission's view, its project's data and contract, and what it asks for.
+---@class PhotoCommission
+---@field mission Entity
+---@field view MissionView
+---@field project ProjectComponent
+---@field contract table
+---@field def PhotoSubjectDef
+
+---The running commissions, oldest first.
+---@return PhotoCommission[]
+local function commissions()
+    local out = {}
+    for _, mission in ipairs(MissionManager:active()) do
+        local data = MissionManager:dataOf(mission)
+        if data and data.kind == KIND then
+            local view = MissionManager:viewOf(mission)
+            local project, contract = openContract(view and view.ctx.roles.contract)
+            local def = contract and PhotoSubjectDefs.get(contract.subject)
+            if def then
+                out[#out + 1] = { mission = mission, view = view, project = project, contract = contract, def = def }
+            end
+        end
+    end
+    return out
+end
+
+---The one judging of a commission's subject, for the live check and the picture alike.
+---@param shot PhotoShot
+---@param c PhotoCommission
+---@return PhotoVerdict
+local function judge(shot, c)
+    local entity = c.contract.entity and Registry:alive(c.contract.entity)
+    return require("Modules.Cameras.Managers.PhotoScene").judge(shot, c.def, entity)
+end
+
+---What the camera sees now of one running commission (the tracked one, else the oldest), for photo
+---mode's live check; nil without a commission.
+---@return { subject: string, verdict: PhotoVerdict }|nil
+function PhotoMissions.aim()
+    local running = commissions()
+    local chosen = running[1]
+    if not chosen then return nil end
+    local tracked = require("Modules.Missions.Systems.MissionSystem"):tracked()
+    for _, c in ipairs(running) do
+        if tracked and c.mission.id == tracked.id then chosen = c end
+    end
+    local shot = require("Modules.Cameras.Managers.PhotoScene").shot()
+    return { subject = capitalised(PhotoMissions.describe(chosen.contract)), verdict = judge(shot, chosen) }
+end
+
 ---Judges the picture being taken for every running commission and keeps what passes.
 ---@param path string The file it is saved to
 ---@return string|nil text A line a commission, to show; nil without one
 function PhotoMissions.judgeShot(path)
-    local PhotoScene = require("Modules.Cameras.Managers.PhotoScene")
     local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
     local shot
     local passed, failed, kept = {}, {}, {}
-    for _, mission in ipairs(MissionManager:active()) do
-        local view = MissionManager:viewOf(mission)
-        if view and view.data.kind == KIND then
-            local projectData, contract = openContract(view.ctx.roles.contract)
-            local def = contract and PhotoSubjectDefs.get(contract.subject)
-            if def then
-                shot = shot or PhotoScene.shot()
-                local entity = contract.entity and Registry:alive(contract.entity)
-                local verdict = PhotoScene.judge(shot, def, entity)
-                local subject = capitalised(PhotoMissions.describe(contract))
-                if not verdict.ok then
-                    failed[#failed + 1] = subject .. ": " .. verdict.reason
-                else
-                    local percent = verdict.score * 100
-                    if keep(view, projectData, contract, verdict, path) then
-                        passed[#passed + 1] = string.format("%s: %.0f%%, pays %d", subject, percent,
-                            ProjectMethods.photoPay(projectData, verdict.score))
-                        kept[#kept + 1] = { mission = mission, score = verdict.score, path = path }
-                    else
-                        passed[#passed + 1] = string.format("%s: %.0f%%, your %.0f%% picture stays", subject, percent,
-                            photoStep(view.data).photo.score * 100)
-                    end
-                end
+    for _, c in ipairs(commissions()) do
+        shot = shot or require("Modules.Cameras.Managers.PhotoScene").shot()
+        local verdict = judge(shot, c)
+        local subject = capitalised(PhotoMissions.describe(c.contract))
+        if not verdict.ok then
+            failed[#failed + 1] = subject .. ": " .. verdict.reason
+        else
+            local percent = verdict.score * 100
+            if keep(c.view, c.project, c.contract, verdict, path) then
+                passed[#passed + 1] = string.format("%s: %.0f%%, pays %d", subject, percent,
+                    ProjectMethods.photoPay(c.project, verdict.score))
+                kept[#kept + 1] = { mission = c.mission, score = verdict.score, path = path }
+            else
+                passed[#passed + 1] = string.format("%s: %.0f%%, your %.0f%% picture stays", subject, percent,
+                    photoStep(c.view.data).photo.score * 100)
             end
         end
     end

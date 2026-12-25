@@ -18,6 +18,7 @@ local EXPOSURE_STEP = 1 / 3 -- stops per press of the exposure keys
 local INFINITY      = 1e12  -- a focus this far is at infinity (world units)
 local NOTE_SECONDS  = 4     -- how long a note (a saved shot) shows
 local VERDICT_SECONDS = 8   -- how long a shot's verdict for the photo commissions shows
+local AIM_SECONDS = 0.25    -- how often the live check looks for a photo commission's subject
 
 --- Photo mode: a free-fly camera with roll, a lens of its own and a flying speed
 --- of its own (Ctrl + wheel), the sim frozen or in slow motion, the HUD hidden, and
@@ -66,6 +67,9 @@ function PhotoModeSystem:registerVars()
     ---@type string|nil what the last shot was to the running photo commissions (`PhotoMissions.judgeShot`)
     self.verdict = nil
     self.verdictUntil = 0
+    ---@type { subject: string, verdict: PhotoVerdict }|nil the live check of a photo commission's subject
+    self.aim = nil
+    self.aimIn = 0
 end
 
 ---@return boolean
@@ -156,6 +160,7 @@ function PhotoModeSystem:enter(subject)
 
     self.active = true
     self.panelShown = true
+    self.aim, self.aimIn = nil, 0
     self:applyTime()
     self:applyLook()
     Log.Info("PhotoModeSystem: on")
@@ -165,6 +170,7 @@ end
 function PhotoModeSystem:exit()
     if not self.active then return end
     self.active = false
+    self.aim = nil
     if Looks.current() ~= self.gameLook then Looks.apply(self.gameLook) end
     self.controller:disable()
     self.film:release()
@@ -315,6 +321,12 @@ function PhotoModeSystem:handleInput(realDt)
     -- The game's Look key switches photo mode's look
     GeneralActions.CycleLook:update(realDt)
     if GeneralActions.CycleLook:isPressed() then self:act("Look") end
+
+    self.aimIn = self.aimIn - realDt
+    if self.aimIn <= 0 then
+        self.aimIn = AIM_SECONDS
+        self.aim = require("Modules.Missions.Sources.PhotoMissions").aim()
+    end
 end
 
 --- Narrows (positive notches) or widens the lens.

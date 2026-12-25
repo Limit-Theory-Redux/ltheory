@@ -216,25 +216,10 @@ function PhotoScene.battles()
     end
     if #fighters == 0 then return {} end
 
-    -- A grid of cells as wide as the join distance: a ship's battle is in the 27 cells round it.
-    local cells = {}
-    local function cellKey(x, y, z) return x .. ":" .. y .. ":" .. z end
-    local function near(row, visit)
-        local cx, cy, cz = floor(row.x / join), floor(row.y / join), floor(row.z / join)
-        for x = cx - 1, cx + 1 do
-            for y = cy - 1, cy + 1 do
-                for z = cz - 1, cz + 1 do
-                    for _, j in ipairs(cells[cellKey(x, y, z)] or {}) do
-                        local f = fighters[j]
-                        local dx, dy, dz = f.x - row.x, f.y - row.y, f.z - row.z
-                        if dx * dx + dy * dy + dz * dz <= join * join then visit(j) end
-                    end
-                end
-            end
-        end
-    end
-
-    local parent = {}
+    -- A grid of cells as wide as the join distance: a ship's battle is in the 27 cells round it. Cells
+    -- share a number now and then; the distance test sorts those out.
+    local cells, parent = {}, {}
+    local function cellKey(x, y, z) return x * 73856093 + y * 19349663 + z * 83492791 end
     local function root(i)
         while parent[i] ~= i do
             parent[i] = parent[parent[i]]
@@ -242,18 +227,42 @@ function PhotoScene.battles()
         end
         return i
     end
+    ---Joins fighter `i` with the fighters near `row`, or (without `i`) returns the root of one.
+    local function near(row, i)
+        local cx, cy, cz = floor(row.x / join), floor(row.y / join), floor(row.z / join)
+        for x = cx - 1, cx + 1 do
+            for y = cy - 1, cy + 1 do
+                for z = cz - 1, cz + 1 do
+                    local cell = cells[cellKey(x, y, z)]
+                    for k = 1, cell and #cell or 0 do
+                        local j = cell[k]
+                        local f = fighters[j]
+                        local dx, dy, dz = f.x - row.x, f.y - row.y, f.z - row.z
+                        if dx * dx + dy * dy + dz * dz <= join * join then
+                            if not i then return root(j) end
+                            parent[root(j)] = root(i)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
     for i, f in ipairs(fighters) do
         parent[i] = i
-        near(f, function(j) parent[root(j)] = root(i) end)
+        near(f, i)
         local key = cellKey(floor(f.x / join), floor(f.y / join), floor(f.z / join))
-        cells[key] = cells[key] or {}
-        cells[key][#cells[key] + 1] = i
+        local cell = cells[key]
+        if not cell then
+            cell = {}
+            cells[key] = cell
+        end
+        cell[#cell + 1] = i
     end
 
     local battles, byRoot = {}, {}
     for _, row in ipairs(ships) do
-        local first
-        near(row, function(j) first = first or root(j) end)
+        local first = near(row)
         if first then
             local battle = byRoot[first]
             if not battle then

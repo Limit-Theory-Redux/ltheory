@@ -9,6 +9,8 @@ local Photo = UICore.View {
 -- away under their headings: only the camera's is open at first. While the mouse turns the camera
 -- the panel steps aside, and the photo mode key that hides it (Z) leaves only a shot's notes: the file it
 -- was saved to, and what it was to the photo commissions being run.
+-- While a photo commission runs, a ring marks its subject, green once a picture would pass, with how much
+-- of the picture it takes up or why it would fail (`PhotoModeSystem.aim`, read 4 times a second).
 -- The game shows this view while photo mode is on, in place of the HUD's In_Game view.
 
 local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
@@ -473,6 +475,46 @@ local verdictText = Common.widget(function(self, ctx)
     Gui:endContainer()
 end)
 
+-- The live check of a photo commission's subject: a ring on it and a line under the ring (at the top of
+-- the window while the subject is not in the frame).
+local READY_COLOR = Color(0.55, 0.95, 0.6, 1.0)
+local AIM_W, AIM_H, AIM_GAP, AIM_MIN_R = 620, 22, 6, 14
+
+---@param aim { subject: string, verdict: PhotoVerdict }
+---@return string
+local function aimLine(aim)
+    local v = aim.verdict
+    local fill = v.fill >= 0.1 and string.format("%.0f%%", v.fill * 100) or string.format("%.1f%%", v.fill * 100)
+    if v.ok then
+        local ready = "%s: in frame, in sight, lit, %s of the picture (%.0f%%)"
+        return string.format(ready, aim.subject, fill, v.score * 100)
+    end
+    return aim.subject .. ": " .. v.reason
+end
+
+local aimMark = Common.widget(function(self, ctx)
+    local aim = PhotoModeSystem.aim
+    if not aim then return end
+    local s = ctx.s
+    local winW, winH = Window:width() / s, Window:height() / s
+    local color = aim.verdict.ok and READY_COLOR or NOTE_COLOR
+    local ring = aim.verdict.ring
+    local x, y = winW * 0.5, 2 * MARGIN
+    if ring then
+        local r = math.max(ring.r / s, AIM_MIN_R)
+        MenuStyle.beginAt(ctx, ring.x / s - r, ring.y / s - r, 2 * r, 2 * r)
+        Gui:ring(color, false)
+        Gui:endContainer()
+        x, y = ring.x / s, math.min(ring.y / s + r + AIM_GAP, winH - AIM_H - MARGIN)
+    end
+    x = Math.Clamp(x, AIM_W * 0.5, math.max(AIM_W * 0.5, winW - AIM_W * 0.5))
+    MenuStyle.beginAt(ctx, x - AIM_W * 0.5, y, AIM_W, AIM_H)
+    Gui:text(aimLine(aim), MenuStyle.fontOf("medium", 15), color)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:setMaxWidth(AIM_W)
+    Gui:endContainer()
+end)
+
 ---Whether the mouse turns the camera: the panel steps aside meanwhile.
 local function looking()
     local cam = PhotoModeSystem.controller
@@ -493,6 +535,8 @@ Photo:addContent({
         Gui:setScale(s)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
         Gui:setPercentSize(100, 100) -- the window: percentages aren't scaled
+        -- Under the panel; hidden with it, shown while the mouse turns the camera to frame the subject
+        if PhotoModeSystem.panelShown then aimMark:render({ s = s, ox = 0, oy = 0 }) end
         if PhotoModeSystem.panelShown and not looking() then
             local ctx = { s = s, ox = winW / s - W - margin, oy = margin }
             lastCtx = ctx
