@@ -92,6 +92,16 @@ function AdmiralSystem:admiralOf(entry)
     return command and command.person
 end
 
+---Whether a ship is in a war fleet here.
+---@param ship Entity
+---@return boolean
+function AdmiralSystem:leads(ship)
+    for _, command in ipairs(self.commands) do
+        if command.admiral.ships[ship.id] then return true end
+    end
+    return false
+end
+
 ---@param leader Entity
 ---@param admiral AdmiralComponent
 ---@return FleetCommand

@@ -149,9 +149,13 @@ SaveArchetypes.define("spawner.ship", {
             local p = dormant.position
             body.pos = { p.x, p.y, p.z }
         end
+        -- A captured ship keeps the look it was built with (`SpawnerSystem:keepStyle`).
+        local builtBy = entry and entry.builtBy
+        if builtBy == nil then builtBy = factionTypeOf(entity) end
         return {
             kind = entry and entry.kind, name = entry and entry.name or nameOf(entity), seed = entry and entry.seed,
-            factionType = factionTypeOf(entity), legacy = entry ~= nil and entry.generation == nil,
+            factionType = builtBy or nil, captured = entry ~= nil and entry.builtBy ~= nil or nil,
+            legacy = entry ~= nil and entry.generation == nil,
             body = body, dormant = dormant ~= nil,
         }
     end,
@@ -184,6 +188,7 @@ SaveArchetypes.define("spawner.ship", {
         SavedBody.apply(ship, recipe.body)
         s.agents[#s.agents + 1] = { entity = ship, handle = handle, name = recipe.name, kind = kindName,
             battery = battery, seed = recipe.seed, generation = config.generation, hull = config.hull }
+        if recipe.captured then s.agents[#s.agents].builtBy = recipe.factionType or false end
         s:announce(ship, recipe.name, "ship")
         return ship
     end,
