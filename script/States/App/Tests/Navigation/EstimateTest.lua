@@ -1,8 +1,8 @@
 -- Checks the navigation estimates: a flight in open space (with and without the travel drive), a stand-off
 -- to an entity, a destination or a start inside a hull and a target that is gone, the risk of a
 -- cost zone on the line and how a cost profile weighs it, the slowdown in a planet's drive zone, a planet in the
--- way, and the batch form on a worker (the same numbers as the single form, in the targets' order, and a discarded
--- request). Logs each failed check and ends with a failure exit code.
+-- way and one beside it at a star system's scale, a goal just past a body, and the batch form on a worker (the
+-- same numbers as the single form, in the targets' order, and a discarded request). Logs each failed check and ends with a failure exit code.
 
 local Application          = require("States.Application")
 local Registry             = require("Core.ECS.Registry")
@@ -18,6 +18,7 @@ local CostProfileRegistry  = require("Shared.Registries.CostProfileRegistry")
 local PlanFlight           = require("Shared.Helpers.PlanFlight")
 local ApproachSpecs        = require("Shared.Helpers.ApproachSpecs")
 local TravelDriveMath      = require("Shared.Helpers.TravelDriveMath")
+local NavEstimate          = require("Shared.Helpers.NavEstimate")
 local FlightScene          = require("States.App.Tests.Support.FlightScene")
 
 ---@class NavigationEstimateTest: Application
@@ -47,6 +48,12 @@ local PLANET_SPEEDUP = 0.01
 local BLOCKER_RADIUS = 600
 local BLOCKED = { { at = 8000, off = 0 }, { at = 8000, off = 500 }, { at = 630, off = 0 } }
 local BLOCKED_WITHIN = 0.3
+-- Beside the line, at a star system's scale (game units of 10 km): a flight of 2 AU by a planet of the Earth's size
+-- half way, this many of its radii off the line, the first just in its way; and how far an estimate may be from a
+-- fine integration of the drive's law along the line.
+local AU, EARTH_RADIUS, OPEN_CAP = 1.496e7, 637.1, 5e8
+local BESIDE = { 1.64, 1.66, 3, 10, 60 }
+local BESIDE_WITHIN = 0.1
 
 function EstimateTest:check(ok, what, detail)
     if ok then
@@ -318,6 +325,85 @@ function EstimateTest:caseBodyInTheWay()
     end
 end
 
+---A ship at a star system's scale, and a body as the estimate's scene has it.
+local FAST = { maxSpeed = 0.03, linearDrag = 1, detourFactor = 1, openCap = OPEN_CAP, rampDownSpeed = 2 }
+---@param x number
+---@param y number
+---@param radius number
+---@return NavEstimateScene
+local function sceneWith(x, y, radius)
+    local Body, body = NavEstimate.Body, {}
+    body[Body.X + 1], body[Body.Y + 1], body[Body.Z + 1] = x, y, 0
+    body[Body.Hull + 1], body[Body.ZoneRadius + 1] = radius, 3 * radius
+    body[Body.ZoneCap + 1], body[Body.Safe + 1] = 2, 1.5 * radius
+    return { bodies = body, bodyCount = 1, zones = {}, zoneCount = 0 }
+end
+
+---The estimated seconds from the origin to a point of the line's plane.
+---@return number
+local function secondsTo(scene, x, y)
+    return NavEstimate.many(scene, FAST, { 0, 0, 0 }, { x, y, 0, 0.1, 1 }, 1)[1].time
+end
+
+---The seconds the drive's law loses beside a body, integrated finely along the line.
+---@param off number Of the body from the line, half way
+---@param length number
+---@return number
+local function lostBeside(off, length)
+    local braking = TravelDriveMath.brakingTime(FAST.rampDownSpeed, FAST.linearDrag)
+    local ramp, lost, steps = braking * FAST.maxSpeed, 0, 20000
+    for side = -1, 1, 2 do
+        local before = 0
+        for k = 1, steps do
+            local to = (k / steps) ^ 4 * length * 0.5
+            local along = (before + to) * 0.5
+            local free = TravelDriveMath.cappedMultiplier(
+                TravelDriveMath.brakingMultiplier(length * 0.5 + side * along, FAST.maxSpeed, braking), OPEN_CAP)
+            if free >= TravelDriveMath.HANDOVER_MULT then
+                local held = TravelDriveMath.cappedMultiplier(free, TravelDriveMath.bodyCap(OPEN_CAP, 2, EARTH_RADIUS,
+                    math.sqrt(off * off + along * along), ramp))
+                lost = lost + (to - before) * (1 / held - 1 / free) / FAST.maxSpeed
+            end
+            before = to
+        end
+    end
+    return lost
+end
+
+---A planet beside the line holds the drive as low as one just in its way: the time doesn't jump as the line clears
+---it, and is about what the law gives.
+function EstimateTest:caseBodyBesideTheLine()
+    local name, length = "a planet beside the line: ", 2 * AU
+    local open = secondsTo(sceneWith(length * 0.5, 100 * AU, 1), length, 0)
+    local before
+    for _, radii in ipairs(BESIDE) do
+        local off = radii * EARTH_RADIUS
+        local time = secondsTo(sceneWith(length * 0.5, off, EARTH_RADIUS), length, 0)
+        if radii > 1.65 then
+            local law = open + lostBeside(off, length)
+            self:check(math.abs(time / law - 1) <= BESIDE_WITHIN, name .. "the drive's law's time",
+                string.format("%g radii off: %.1f against %.1f", radii, time, law))
+        end
+        if radii == 1.66 then
+            self:check(math.abs(time / before - 1) <= 0.05, name .. "no jump as the line clears it",
+                string.format("%.1f against %.1f", time, before))
+        end
+        before = time
+    end
+end
+
+---A goal just off a body's surface, on its far side, tens of AU out, has a time, though what is left of the way there
+---past the body is less than the numbers tell apart.
+function EstimateTest:caseGoalJustPastABody()
+    local without, far = 0, 30 * AU
+    for k = 0, 2000 do
+        local radius = 170 + k * 0.01
+        local time = secondsTo(sceneWith(far, 0, radius), far + radius * (1 + 1e-6 * (k % 7)), 1e-4 * k)
+        if time ~= time then without = without + 1 end
+    end
+    self:check(without == 0, "a goal just past a moon: every flight has a time", string.format("%d without", without))
+end
+
 ---Waits for the estimates of a request, for at most `WORKER_WAIT_S` of real time.
 ---@param request integer
 ---@return NavEstimateResult[]|nil
@@ -384,6 +470,8 @@ function EstimateTest:onInit()
     self:caseRisk()
     self:caseDriveZone()
     self:caseBodyInTheWay()
+    self:caseBodyBesideTheLine()
+    self:caseGoalJustPastABody()
     self:caseBatch()
 
     Log.Info("NavigationEstimateTest: %d checks passed, %d failed", self.passed, self.failed)
