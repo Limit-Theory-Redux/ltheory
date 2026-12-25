@@ -201,10 +201,10 @@ function SurrenderTest:demand(ship, share, manner)
     if self.beatenShip ~= ship then
         if not self:beat(ship, share, self.playerShip, manner) then return false end
         self.beatenShip = ship
-        PlayerAim:pick(ship)
     end
-    -- Its captain flies on meanwhile.
+    -- Its captain flies on meanwhile, and a ship asleep is no target.
     self:move(ship, self.at)
+    if not PlayerAim:pick(ship) then return false end
     if not self:picture("demand-" .. self.step) then return false end
     self.offences = {}
     local call = offer()
