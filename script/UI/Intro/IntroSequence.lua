@@ -114,17 +114,16 @@ function IntroSequence:look()
     fx.letterbox = letterbox > window * 1.001 and letterbox or 0
 end
 
----The space haze, thin while the intro has the camera, and the star's god rays, off meanwhile: with no haze
----over them their grain shows on the planet. Both come back over the `seconds` the menu's camera has had it.
+---The space haze: thin while the intro has the camera, then back to the player's setting over `seconds`
+---the menu's camera has had it.
 ---@private
 ---@param seconds number
 function IntroSequence:thinHaze(seconds)
     local cfg = Config.render.intro
     local own = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
-    local back = ease(seconds, 0, cfg.blend)
+    local back = own > cfg.haze and ease(seconds, 0, cfg.blend) or 1
     -- (by equal factors: that is how the glow comes up evenly)
-    RenderCoreSystem.spaceHazeOverride = back < 1 and own > cfg.haze and cfg.haze * (own / cfg.haze) ^ back or nil
-    RenderCoreSystem.godRayScale = back < 1 and back * back or nil
+    RenderCoreSystem.spaceHazeOverride = back < 1 and cfg.haze * (own / cfg.haze) ^ back or nil
     self.hazeFor = back < 1 and seconds or nil
 end
 
@@ -320,9 +319,7 @@ end
 
 ---Ends the intro where it is, for its scene to go: everything as it is without it.
 function IntroSequence:stop()
-    if self.hazeFor then
-        self.hazeFor, RenderCoreSystem.spaceHazeOverride, RenderCoreSystem.godRayScale = nil, nil, nil
-    end
+    if self.hazeFor then self.hazeFor, RenderCoreSystem.spaceHazeOverride = nil, nil end
     self:finish()
 end
 

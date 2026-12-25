@@ -8,47 +8,74 @@ local ShipKindDefs = require("Shared.Definitions.ShipKindDefs")
 
 -- How far behind the camera the ship waits for its moment, in its radii.
 local WAITS = 60
+-- How long before its moment it is settled which ship flies, seconds.
+local SETTLED = 0.6
 -- How near the planet the jump ends, in the planet's radii from its middle.
 local ENDS = 1.15
 -- The drive's multiplier while it jumps (what its effects see).
 local MULT = 2000
 
+---@class IntroShipDesign
+---@field name string
+---@field seed integer
+---@field config table its hull's, for the generator
+---@field hull any its finished hull; nil until it is made
+
+---@param kindName string of `ShipKindDefs`
+---@param style table of `HullStyleDefs.styles`
+---@param seed integer
+---@return IntroShipDesign
+local function design(kindName, style, seed)
+    local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
+    local kind = ShipKindDefs[kindName]
+    local config = SpawnerSystem.hullConfigOf(kind, {})
+    config.generation = HullStyleDefs.generationOf(style, kind.style or kind.name)
+    config.isKinematic = true
+    config.scale = SpawnerSystem.scaleOf(config, seed)
+    return { name = style.name .. " " .. kind.name, seed = seed, config = config }
+end
+
+---Makes a design's hull, over frames in a task.
+---@param made IntroShipDesign
+local function prepare(made)
+    local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+    made.hull = ShipGenerator:prepare(made.seed, Enums.ShipType.Fighter, made.config)
+end
+
 ---The ship in the intro: it flies past the camera towards the planet, its drive spools up and it jumps
 ---there. Its kind, its style, its hull and its way are the seed's. The hull is made over frames while the
----intro runs; should that take too long, the intro goes on without it. Nothing else in the menu's scene
----moves ships, so it is put in its place every frame, its way given from the camera.
+---intro runs, after a small one that is soon done and flies instead should the large one take too long.
+---Nothing else in the menu's scene moves ships, so it is put in its place every frame, its way given from
+---the camera.
 ---@class IntroShip
 ---@overload fun(self: IntroShip, world: Physics, rng: RNG): IntroShip class internal
 ---@overload fun(world: Physics, rng: RNG): IntroShip class external
 local IntroShip = Class("IntroShip", function(self, world, rng)
     self.constructs = ConstructManager(Registry, world)
     local cfg = Config.render.intro.ship
-    local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
-    local kind = ShipKindDefs[cfg.kinds[rng:getInt(1, #cfg.kinds)]]
+    local kind = cfg.kinds[rng:getInt(1, #cfg.kinds)]
     local style = HullStyleDefs.styles[cfg.styles[rng:getInt(1, #cfg.styles)]]
     self.pass = cfg.passes[rng:getInt(1, #cfg.passes)]
-    self.name = style.name .. " " .. kind.name
-    local config = SpawnerSystem.hullConfigOf(kind, {})
-    config.generation = HullStyleDefs.generationOf(style, kind.style or kind.name)
-    config.isKinematic = true
-    self.seed, self.config = rng:get31(), config
-    config.scale = SpawnerSystem.scaleOf(config, self.seed)
+    self.design = design(kind, style, rng:get31())
+    self.understudy = kind ~= cfg.understudy and design(cfg.understudy, style, self.design.seed) or nil
     self.stage = "making"
+    local picked, small = self.design, self.understudy
     self.task = FrameScheduler:spawn("intro ship", function()
-        local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
-        return ShipGenerator:prepare(self.seed, Enums.ShipType.Fighter, config)
+        if small then prepare(small) end
+        prepare(picked)
     end)
 end)
 
----Builds the ship from its finished hull.
+---Builds the ship of a design from its finished hull.
 ---@private
 ---@param camera IntroCamera
-function IntroShip:build(camera)
-    self.hull = self.task:getResult() -- (held: the design's hull lasts while something holds it)
+---@param made IntroShipDesign
+function IntroShip:build(camera, made)
+    self.flown = made -- (held: the design's hull lasts while something holds it)
     local e, f = camera.eye, camera.forward
-    self.config.position = Position(e.x - f.x, e.y - f.y, e.z - f.z)
+    made.config.position = Position(e.x - f.x, e.y - f.y, e.z - f.z)
     local ok, handle = pcall(self.constructs.createShip, self.constructs,
-        { seed = self.seed, shipType = Enums.ShipType.Fighter, config = self.config })
+        { seed = made.seed, shipType = Enums.ShipType.Fighter, config = made.config })
     if not ok then
         Log.Warn("Intro: no ship: %s", tostring(handle))
         self.stage = "gone"
@@ -89,11 +116,12 @@ function IntroShip:update(t, camera)
     local cfg = Config.render.intro
     local at, ship = cfg.at, cfg.ship
     if self.stage == "making" then
-        if t >= at.ship then
-            Log.Info("Intro: the hull of the %s was not ready in time", self.name)
-            self.stage = "gone"
-        elseif self.task:isDone() then
-            if self.task:getError() then self.stage = "gone" else self:build(camera) end
+        local small = self.understudy
+        if self.design.hull and t < at.ship then
+            self:build(camera, self.design)
+        elseif t >= at.ship - SETTLED or self.task:isDone() then
+            Log.Info("Intro: the hull of the %s was not ready in time", self.design.name)
+            if small and small.hull and t < at.ship then self:build(camera, small) else self.stage = "gone" end
         end
     end
     if not self.handle then return end
@@ -159,7 +187,7 @@ end
 function IntroShip:destroy()
     self.stage = "gone"
     if self.handle then self.constructs:destroy(self.handle) end
-    self.handle, self.hull = nil, nil
+    self.handle, self.flown = nil, nil
 end
 
 return IntroShip

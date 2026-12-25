@@ -215,8 +215,7 @@ function IntroTest:play(frame)
         self.after = after
         self:shot(string.format("play-after-%d", after))
     end
-    self:check(RenderCoreSystem.spaceHazeOverride == nil and RenderCoreSystem.godRayScale == nil,
-        "the haze and the god rays are the player's own again")
+    self:check(RenderCoreSystem.spaceHazeOverride == nil, "the haze is the player's own again")
 end
 
 ---Waits `seconds`.
@@ -294,6 +293,17 @@ function IntroTest:skipAt(frame, at, button, name)
     self:splash(frame, what, string.format("skip-%04.1f", at), button)
 end
 
+---The small ship flies when the picked one's hull is not made in time.
+function IntroTest:understudy(frame)
+    if not self:replay() then return end
+    local ship = IntroSequence.ship
+    ship.design = { name = "ship that is never ready" }
+    local from = Engine:getTime()
+    while ship.stage == "making" and Engine:getTime() - from < SHIP_WAIT do frame() end
+    self:check(ship.handle ~= nil and ship.flown == ship.understudy, "a %s flies for a %s",
+        ship.understudy and ship.understudy.name or "?", ship.design.name)
+end
+
 ---Pictures of the intro held at a few moments.
 function IntroTest:looks(frame, name)
     while IntroSequence.phase == "waiting" do frame() end
@@ -301,7 +311,7 @@ function IntroTest:looks(frame, name)
     local from = Engine:getTime()
     while IntroSequence.ship.stage == "making" and Engine:getTime() - from < SHIP_WAIT do frame() end
     self:check(IntroSequence.ship.handle ~= nil, "%s: its ship is a %s, ready after %.1f s", name,
-        IntroSequence.ship.name, Engine:getTime() - from)
+        IntroSequence.ship.design.name, Engine:getTime() - from)
     for i, at in ipairs(LOOKS) do
         self.holdAt = at
         for _ = 1, i == 1 and FIRST_SETTLE or SETTLE do frame() end
@@ -321,6 +331,7 @@ function IntroTest:run(frame)
     self:skipAt(frame, 2, Button.KeyboardEscape, "Escape")
     self:skipAt(frame, 11.8, Button.MouseLeft, "a click")
     self:skipAt(frame, 14, Button.GamepadSouth, "the gamepad's A")
+    self:understudy(frame)
     if self:replay(true) then
         while IntroSequence.phase == "waiting" do frame() end
         self:splash(frame, "the splash alone", "splash-alone")

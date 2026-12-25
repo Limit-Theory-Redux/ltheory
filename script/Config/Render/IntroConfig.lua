@@ -49,6 +49,7 @@ Config.render.intro = {
     ship = {
         kinds = { "Fighter", "Bomber", "Hauler", "Miner", "Frigate", "Battleship", "Freighter", "Tanker",
             "ContainerShip", "BulkFreighter", "MiningBarge", "IndustryShip" },
+        understudy = "Fighter", -- the kind that flies instead when the picked one's hull isn't made in time
         styles = { "Industrial", "Ancient", "Alien", "Crystalline" },
         -- Where it goes past the camera, in its radii (right, up and ahead of the camera), and the degrees it
         -- leans to the left in its turn.
