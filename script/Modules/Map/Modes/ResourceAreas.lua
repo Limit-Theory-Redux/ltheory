@@ -37,6 +37,7 @@ local COLORS = {
     ["Thorium Ore"] = { 1.0, 0.42, 0.95 },
     ["Water Ice"] = { 0.45, 0.85, 1.0 },
     ["Helium"] = { 0.68, 0.56, 1.0 },
+    ["Hydrogen"] = { 1.0, 0.88, 0.2 },
 }
 local UNKNOWN = { 0.5, 0.55, 0.62 }
 ResourceAreas.Unsurveyed = "Unsurveyed"
@@ -209,8 +210,9 @@ end
 
 ---@class ResourcePart
 ---@field itemId integer|nil
----@field stretches { rock: integer, units: integer|nil }[]|nil A band's stretches of it: the rock to fly to, and
----what a stretch holds once known
+---@field stretches { rock: integer, units: integer|nil }[]|nil A band's stretches of it: the rock to fly to (its
+---largest of the ore once known; before that the largest of all, which tells nothing), and what a stretch
+---holds once known
 ---@field units integer|nil What an ore field holds, once known
 
 -- Zones by what they were made from (a band's data, an ore field's index), with a stamp of what was known.
@@ -275,7 +277,7 @@ local function bandArea(field, known)
             if name then
                 local part = area.ores[name] or { itemId = arc.itemId, stretches = {} }
                 area.ores[name] = part
-                part.stretches[#part.stretches + 1] = { rock = arc.largest, units = arc.units }
+                part.stretches[#part.stretches + 1] = { rock = arc.best, units = arc.units }
             end
         end
         area.zones = kept(bandZones, data, "known", function() return knownBand(data, arcs) end)

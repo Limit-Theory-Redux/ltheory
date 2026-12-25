@@ -13,6 +13,7 @@ local ARCS = 60
 ---@field rich number 0..1: the ore it holds over the field's richest stretch
 ---@field units integer What its rocks of that ore hold when full
 ---@field largest integer Its largest rock, whatever it holds
+---@field best integer Its largest rock of that ore
 
 ---@type table<AsteroidBeltDataComponent, BandArc[]> By a field's data, let go with it
 local arcsOf = setmetatable({}, { __mode = "k" })
@@ -29,13 +30,15 @@ end
 local function measure(data)
     local sinI, cosI = math.sin(data:getInclination()), math.cos(data:getInclination())
     local byOre, totals, most = {}, {}, 0
-    local rocks, largest = data:getAsteroidData(), {}
-    for i = 1, ARCS do byOre[i], totals[i] = {}, 0 end
+    local rocks, largest, largestOf = data:getAsteroidData(), {}, {}
+    for i = 1, ARCS do byOre[i], totals[i], largestOf[i] = {}, 0, {} end
     for index, a in ipairs(rocks) do
         if a.ore and not a.cleared then
             local i = arcAt(a, sinI, cosI)
             local units = AsteroidFieldSystem.fullOf(a)
             if not largest[i] or a.scale > rocks[largest[i]].scale then largest[i] = index end
+            local before = largestOf[i][a.ore]
+            if not before or a.scale > rocks[before].scale then largestOf[i][a.ore] = index end
             byOre[i][a.ore] = (byOre[i][a.ore] or 0) + units
             totals[i] = totals[i] + units
             most = math.max(most, totals[i])
@@ -48,7 +51,8 @@ local function measure(data)
         for itemId, sum in pairs(byOre[i]) do
             if sum > units or (sum == units and itemId < best) then best, units = itemId, sum end
         end
-        arcs[i] = { itemId = best, rich = totals[i] / most, units = units, largest = largest[i] }
+        arcs[i] = { itemId = best, rich = totals[i] / most, units = units, largest = largest[i],
+            best = largestOf[i][best] }
     end
     return arcs
 end
