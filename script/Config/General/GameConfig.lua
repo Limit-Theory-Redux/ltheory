@@ -149,8 +149,9 @@ Config.game = {
         scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
     },
 
-    -- The aimed scan of every ship's sensor (`SensorDials`), whoever flies it. It reaches 3 times (the root of its gain) as far as
-    -- the sensor model's: who a 15 m ship is from 4.5 km and its cargo from 450 m, further for a bigger one
+    -- The aimed scan of every ship's sensor (`SensorDials`), whoever flies it. It reaches 3 times (the root
+    -- of its gain) as far as the sensor model's: who a 15 m ship is from 4.5 km and its cargo from 450 m,
+    -- further for a bigger one
     sensors = {
         scanGain    = 9,
         scanConeDeg = 40, -- round the nose
