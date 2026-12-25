@@ -1822,7 +1822,7 @@ function LimitTheoryRedux:onInput(data)
         if self.debugOpen then
             self:closeDebug()
         elseif self.settingsOpen then
-            SettingsView:back() -- asks about unsaved changes first, like Back
+            SettingsView:escape() -- asks about unsaved changes first, like Back
         elseif self.savesOpen then
             self:closeSaves()
         elseif self.pauseMenuOpen then

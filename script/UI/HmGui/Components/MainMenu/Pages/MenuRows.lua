@@ -114,7 +114,7 @@ function MenuRows:follow(keys)
     if turn ~= 0 then change(row, turn) end
     if keys.space and usable(row) then
         if row.kind == "toggle" then row.set(not row.get()) elseif row.kind == "choice" then
-            self.open, self.openedAt = row, Engine:getTime()
+            self.open, self.justOpened = row, true
         end
     end
 end
@@ -183,12 +183,16 @@ function MenuRows:list(row, options)
         MenuStyle.playClick()
         row.set(picked)
     end
+    -- (the press of the key that opened it is still there in its first frame)
+    if self.justOpened then
+        self.justOpened = false
+        return
+    end
     -- (the page's keys are the list's while it is open)
     if Input:isPressed(Button.KeyboardUp) then change(row, -1) end
     if Input:isPressed(Button.KeyboardDown) then change(row, 1) end
-    -- (the press that opened it is over by now: a press anywhere closes it)
     if Style.pressed() or Input:isPressed(Button.KeyboardEscape) or Input:isPressed(Button.KeyboardEnter)
-        or Input:isPressed(Button.KeyboardSpace) and self.openedAt ~= Engine:getTime() then
+        or Input:isPressed(Button.KeyboardSpace) or Input:isPressed(Button.GamepadEast) then
         self.open = nil
     end
 end

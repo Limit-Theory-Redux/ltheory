@@ -150,6 +150,11 @@ function PageKit.coverPage()
     listOpen = true
 end
 
+---@return boolean whether a list is open over the page: it closes itself on Escape
+function PageKit.hasList()
+    return listOpen
+end
+
 ---@return boolean covered whether something is in front of the page, or was in the last frame
 function PageKit.isCovered()
     return blocked or listOpen or listWas
@@ -171,7 +176,8 @@ end
 ---@field right boolean
 ---@field enter boolean
 ---@field space boolean
----@field escape boolean
+---@field escape boolean the Escape key
+---@field back boolean the gamepad's B
 ---@field nextTab boolean
 ---@field previousTab boolean
 ---@field mouseMoved boolean
@@ -224,9 +230,10 @@ function PageKit.keys(covered)
     keys.enter = on and (Input:isPressed(Button.KeyboardEnter) or Input:isPressed(Button.KeyboardNumpadEnter)
         or Input:isPressed(Button.GamepadSouth))
     keys.space = on and Input:isPressed(Button.KeyboardSpace)
-    keys.escape = on and (Input:isPressed(Button.KeyboardEscape) or Input:isPressed(Button.GamepadEast))
-    keys.nextTab = on and Input:isPressed(Button.KeyboardE)
-    keys.previousTab = on and Input:isPressed(Button.KeyboardQ)
+    keys.escape = on and Input:isPressed(Button.KeyboardEscape)
+    keys.back = on and Input:isPressed(Button.GamepadEast)
+    keys.nextTab = on and (Input:isPressed(Button.KeyboardE) or Input:isPressed(Button.GamepadRightTrigger))
+    keys.previousTab = on and (Input:isPressed(Button.KeyboardQ) or Input:isPressed(Button.GamepadLeftTrigger))
     return keys
 end
 
@@ -419,9 +426,10 @@ end
 ---@field title string in capitals
 ---@field subtitle string|fun(): string|nil after the title
 ---@field back fun()|nil what Back does
----@field escape boolean|nil Escape goes back (not where the game's own Escape does)
+---@field escape boolean|(fun(): boolean)|nil Escape goes back (not where the game's own Escape does)
 ---@field blocked fun(): boolean|nil whether something is in front of the page
----@field cancel fun()|nil closes what is in front of the page: Escape there
+---@field cancel fun()|nil closes what is in front of the page: Escape and the gamepad's B there
+---@field confirm fun()|nil says yes to it: Enter and the gamepad's A there
 ---@field header fun(keys: PageKeys)|nil adds the header's right side
 ---@field body fun(width: number, height: number, keys: PageKeys) adds the panel's left side
 ---@field side fun(width: number, height: number, keys: PageKeys)|nil adds the panel's right side
@@ -433,6 +441,27 @@ end
 local MARGIN, HEADER_Y, HEADER_H = 48, 34, 56
 PageKit.PANEL = { x = MARGIN, y = 112, w = PageKit.WIDTH - 2 * MARGIN, h = PageKit.HEIGHT - 112 - MARGIN }
 PageKit.FOOTER_H = 64
+
+---@param args MenuPageArgs
+---@return boolean whether the Escape key is the page's
+local function escapes(args)
+    local escape = args.escape
+    if type(escape) == "function" then return escape() end
+    return escape ~= false
+end
+
+---The keys for what is in front of the page.
+---@param args MenuPageArgs
+local function answer(args)
+    if Gui:hasActiveInput() then return end -- (a field's own)
+    if args.cancel and (Input:isPressed(Button.GamepadEast)
+            or Input:isPressed(Button.KeyboardEscape) and escapes(args)) then
+        args.cancel()
+    elseif args.confirm and (Input:isPressed(Button.KeyboardEnter) or Input:isPressed(Button.KeyboardNumpadEnter)
+            or Input:isPressed(Button.GamepadSouth)) then
+        args.confirm()
+    end
+end
 
 ---@return boolean clicked
 local function backButton()
@@ -467,7 +496,7 @@ local function header(args, ctx, pageKeys)
     Style.fill()
     if args.header then args.header(pageKeys) end
     Gui:endContainer()
-    return back or args.back ~= nil and args.escape ~= false and pageKeys.escape
+    return back or args.back ~= nil and (pageKeys.back or pageKeys.escape and escapes(args))
 end
 
 ---Adds a column of the panel, `width` by `height`, and fills it.
@@ -493,7 +522,7 @@ function PageKit.page(args)
         state = {},
         render = function()
             local covered = args.blocked ~= nil and args.blocked()
-            if covered and args.cancel and Input:isPressed(Button.KeyboardEscape) then args.cancel() end
+            if covered then answer(args) end
             local pageKeys = PageKit.keys(covered)
             local ctx = PageKit.begin(true)
             local back = header(args, ctx, pageKeys)

@@ -219,6 +219,24 @@ local function anyPressed()
     return Bindings.All:get() == 1 or Input:isPressed(Bindings.Escape)
 end
 
+-- Keys that belong to other programs' shortcuts (another window, a screenshot): they skip nothing, but on
+-- the splash, which asks for any key, they count.
+local OTHER_KEYS = {
+    Button.KeyboardShiftLeft, Button.KeyboardShiftRight, Button.KeyboardControlLeft, Button.KeyboardControlRight,
+    Button.KeyboardAltLeft, Button.KeyboardAltRight, Button.KeyboardSuperLeft, Button.KeyboardSuperRight,
+    Button.KeyboardCapsLock, Button.KeyboardF1, Button.KeyboardF2, Button.KeyboardF3, Button.KeyboardF4,
+    Button.KeyboardF5, Button.KeyboardF6, Button.KeyboardF7, Button.KeyboardF8, Button.KeyboardF9,
+    Button.KeyboardF10, Button.KeyboardF11, Button.KeyboardF12,
+}
+
+---@return boolean
+local function otherPressed()
+    for i = 1, #OTHER_KEYS do
+        if Input:isPressed(OTHER_KEYS[i]) then return true end
+    end
+    return false
+end
+
 ---The intro's part of a frame: on with the clock, up to the splash.
 ---@private
 ---@param realDt number
@@ -265,7 +283,7 @@ function IntroSequence:update(realDt)
         if self.pressed then
             self:leave()
         else
-            self.pressed = anyPressed()
+            self.pressed = anyPressed() or otherPressed()
             self:place()
         end
     else

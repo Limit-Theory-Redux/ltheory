@@ -32,7 +32,7 @@ Questions and dialogs over a page are the older widgets (`UIComponent.Menu*`, `S
 
 ## Keys
 
-Enter is always the page's main action (Start, Load, Save) and never a row's. Escape goes back, or closes what is open. Up and down pick, left and right change, Space switches a toggle or opens a choice's list, Q and E go through a page's tabs.
+Enter is always the page's main action (Start, Load, Save) and never a row's. Escape goes back, or closes what is open. Up and down pick, left and right change, Space switches a toggle or opens a choice's list, Q and E go through a page's tabs. On a gamepad the D-pad picks and changes, A is Enter, B goes back and the shoulder buttons go through the tabs. An open list, a dialog and a text field each take Escape for themselves first.
 
 ## A new setting
 

@@ -286,6 +286,25 @@ function SettingsView:back()
     end
 end
 
+---Whether a question, a dialog or the HUD's editor is in front of the page.
+---@return boolean
+local function covered()
+    return confirmBack or HudLayoutEditor.isOpen() or HudRuleDialog.isOpen() or HudModeDialog.isOpen()
+        or HudExportDialog.isOpen() or HudImportDialog.isOpen() or SettingsHudElements.isAsking()
+end
+
+--- What Escape does: closes the question or the dialog in front of the page, or goes back. An open list, a
+--- text field and the HUD layout editor take their own Escape as they draw, later in the frame.
+function SettingsView:escape()
+    if HudLayoutEditor.isOpen() or PageKit.hasList() or Gui:hasActiveInput() then return end
+    if not confirmBack and covered() then
+        closeHudDialogs()
+        SettingsHudElements.answer(false)
+    else
+        self:back()
+    end
+end
+
 --- Opens the screen on `page` with Back leading to `toWhere()` rather than the main menu: the pause menu
 --- opens it this way (LimitTheoryRedux).
 ---@param page UIPage the page the screen shows on (it holds this view too)
@@ -298,13 +317,6 @@ end
 --- Back on the main menu, Back leads to its Main screen again.
 function SettingsView:clearOpenedFrom()
     leaveTo = nil
-end
-
----Whether a question, a dialog or the HUD's editor is in front of the page.
----@return boolean
-local function covered()
-    return confirmBack or HudLayoutEditor.isOpen() or HudRuleDialog.isOpen() or HudModeDialog.isOpen()
-        or HudExportDialog.isOpen() or HudImportDialog.isOpen() or SettingsHudElements.isAsking()
 end
 
 ---The categories' names, the one shown underlined, and the search.
@@ -425,19 +437,17 @@ SettingsView:addContent(PageKit.page {
     title = "SETTINGS",
     subtitle = function() return leaveTo and "the game stays paused" or nil end,
     back = function() SettingsView:back() end,
-    escape = false, -- (see below)
+    -- In a game Escape is the game's own (`LimitTheoryRedux:onInput`), which asks this screen.
+    escape = function() return leaveTo == nil end,
     blocked = covered,
+    cancel = function() SettingsView:escape() end,
+    confirm = function()
+        if not confirmBack then return end
+        save()
+        leave()
+    end,
     header = header, body = body, side = side, sideWidth = sideWidth, footer = footer,
     hints = { { "Esc", "back" }, { { "↑", "↓" }, "pick" }, { { "←", "→" }, "change" }, { "Enter", "save" } },
-})
-
--- In a game Escape is the game's own (`LimitTheoryRedux:onInput`), which asks this screen to go back.
-SettingsView:addContent({
-    state = {},
-    render = function()
-        if leaveTo or not Input:isPressed(Button.KeyboardEscape) then return end
-        if confirmBack or not (covered() or Gui:hasActiveInput() or PageKit.isCovered()) then SettingsView:back() end
-    end,
 })
 
 ------------------------------------------------------------------------------

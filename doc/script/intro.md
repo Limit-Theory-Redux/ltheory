@@ -10,7 +10,7 @@ When the game starts, one shot of about twenty seconds plays in the main menu's 
 6. This is the splash: the whole logo over the scene, and "press any key to continue" under it. It waits.
 7. On a press the name goes to its place in the main menu, the menu's list comes in, and the menu's camera goes on from where the intro's was, round the same planet to its lit edge ([the menus](menus.md)). There is no cut from the first picture to the menu.
 
-Any key or button skips the intro: the picture goes through a short black to the splash. There a press goes on to the menu, on the next frame, so that it doesn't also click something in it. **Settings > Interface > Intro** (`GameState.ui.intro`) turns the intro off; the game then opens on the splash.
+Any key or button skips the intro (Shift, Ctrl, Alt, Cmd and the F keys don't, as other programs' shortcuts use them; on the splash they count too): the picture goes through a short black to the splash. There a press goes on to the menu, on the next frame, so that it doesn't also click something in it. **Settings > Interface > Intro** (`GameState.ui.intro`) turns the intro off; the game then opens on the splash.
 
 It only plays in the game itself: not in test apps, scripted starts, captures or runs with `LTHEORY_MUTE` or `LTHEORY_BACKGROUND` (`LimitTheoryRedux:introPart`); these have the plain title screen (`Views/MainMenu/Title`). It adds nothing to the start: what the menu needs is made before it either way, and the game's other loading goes on behind it. The clock starts when the window shows. A long frame holds the intro up and doesn't skip any of it.
 

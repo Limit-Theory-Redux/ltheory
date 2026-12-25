@@ -19,6 +19,7 @@ local UIPageMainMenu  = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay  = require('UI.HmGui.Pages.Gameplay')
 local NewgameView     = require('UI.HmGui.Views.MainMenu.Newgame')
 local SettingsView    = require('UI.HmGui.Views.MainMenu.Settings')
+local PageKit         = require('UI.HmGui.Components.MainMenu.Pages.PageKit')
 local SettingsRows    = require('UI.HmGui.Views.MainMenu.SettingsRows')
 
 ---@class MenuPagesTest: LimitTheoryRedux
@@ -219,6 +220,40 @@ function MenuPagesTest:keys(frame)
     self:check(viewOf(UIPageMainMenu) == "Main", "Escape goes back to the main menu (%s)",
         tostring(viewOf(UIPageMainMenu)))
 
+    -- The gamepad: out by B, through the question by A.
+    show("Settings")()
+    wait(frame, 5)
+    tap(frame, before and Button.GamepadDPadLeft or Button.GamepadDPadRight)
+    self:check(GameState.input.invertPitch ~= before, "the D-pad changes the first setting")
+    tap(frame, Button.GamepadEast)
+    self:check(viewOf(UIPageMainMenu) == "Settings", "B asks about what is not saved")
+    tap(frame, Button.GamepadSouth)
+    self:check(viewOf(UIPageMainMenu) == "Main" and GameState.input.invertPitch ~= before,
+        "A saves it and goes back (%s)", tostring(viewOf(UIPageMainMenu)))
+    GameState.input.invertPitch = before
+    show("Settings")()
+    wait(frame, 5)
+    tap(frame, Button.GamepadEast)
+    self:check(viewOf(UIPageMainMenu) == "Main", "B goes back from Settings (%s)", tostring(viewOf(UIPageMainMenu)))
+
+    -- A choice's list, by Space: the arrow keys are the list's until Escape closes it, and only it.
+    show("Settings")()
+    SettingsView:setCategory(3)
+    wait(frame, 5)
+    for _ = 1, 2 do tap(frame, Button.KeyboardDown) end -- (the render resolution)
+    local rate = GameState.render.superSampleRate
+    tap(frame, Button.KeyboardSpace)
+    self:check(PageKit.hasList(), "Space opens a choice's list")
+    tap(frame, rate > 0.6 and Button.KeyboardUp or Button.KeyboardDown)
+    self:check(GameState.render.superSampleRate ~= rate, "the arrow keys change what the list picks")
+    tap(frame, Button.KeyboardSpace)
+    self:check(not PageKit.hasList(), "Space closes it")
+    tap(frame, Button.KeyboardSpace)
+    tap(frame, Button.KeyboardEscape)
+    self:check(not PageKit.hasList() and viewOf(UIPageMainMenu) == "Settings", "Escape closes the list alone")
+    GameState.render.superSampleRate = rate
+    SettingsView:setCategory(1)
+
     for _, view in ipairs({ "Newgame", "Loadgame", "Credits" }) do
         show(view)()
         wait(frame, 5)
@@ -235,6 +270,11 @@ function MenuPagesTest:game(frame)
     self:picture(frame, "pause-settings", function() self:openSettings() end)
     tap(frame, Button.KeyboardEscape)
     self:check(viewOf(UIPageGameplay) == "Paused", "Escape goes from Settings to the pause menu (%s)",
+        tostring(viewOf(UIPageGameplay)))
+    self:openSettings()
+    wait(frame, 5)
+    tap(frame, Button.GamepadEast)
+    self:check(viewOf(UIPageGameplay) == "Paused", "B goes from Settings to the pause menu (%s)",
         tostring(viewOf(UIPageGameplay)))
     self:picture(frame, "pause-saves", function() self:openSaves() end)
     tap(frame, Button.KeyboardEscape)

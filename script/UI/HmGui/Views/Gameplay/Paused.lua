@@ -63,6 +63,7 @@ Paused:addContent({
         PageKit.scenicList(ctx, list, items, keys, PageKit.LOGO.x, LIST_Y)
         PageKit.footLine(ctx, HINTS)
         Gui:endContainer()
+        if keys.back then LimitTheoryRedux:closePauseMenu() end
     end,
 })
 
