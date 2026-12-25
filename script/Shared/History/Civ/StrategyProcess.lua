@@ -517,6 +517,7 @@ function CivStrategyProcess.successor(model, faction, ruler)
     end
     planOf(model, faction).thinkAt = model.year
     local figure = model.figures[id]
+    if figure.role == "admiral" then figure.rose = model.year end
     figure.role, figure.diesAt = "ruler", nil
     return figure
 end
