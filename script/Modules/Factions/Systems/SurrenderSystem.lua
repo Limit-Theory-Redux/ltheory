@@ -251,7 +251,10 @@ end
 function SurrenderSystem:canGiveUp(ship)
     local surrender = self.byShip[ship.id]
     if surrender and surrender.stage ~= "asked" then return false end
-    if ship:get(Economy.Marketplace) or hullOf(ship) <= 0 or DockingSystem:phaseOf(ship) then return false end
+    if ship:get(Economy.Marketplace) or hullOf(ship) <= 0 then return false end
+    -- One that only flies to its port is still out in space.
+    local phase = DockingSystem:phaseOf(ship)
+    if phase and phase ~= Enums.DockingPhase.Approaching and phase ~= Enums.DockingPhase.Failed then return false end
     if require("Modules.Presence").DormantShips:isDormant(ship) then return false end
     if isFlown(ship) then return true end
     return PeopleManager:commandOf(ship, Economy.EconomyAgent) ~= nil

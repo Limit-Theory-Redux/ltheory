@@ -38,6 +38,7 @@ local PlayerCalls = require('Modules.Player.Managers.PlayerCalls')
 local PlayerFleet = require('Modules.Player.Managers.PlayerFleet')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local DormantShips = require('Modules.Presence').DormantShips
+local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
 local TraitDefs = require('Shared.Definitions.TraitDefs')
@@ -135,6 +136,16 @@ function SurrenderTest:move(ship, at)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
+---Puts the player's ship some metres from a place, looking at it.
+---@param at Position
+---@param metres number
+function SurrenderTest:stand(at, metres)
+    local from = off(at, -metres, metres * 0.1)
+    self:move(self.playerShip, from)
+    local ahead = Vec3f(at.x - from.x, at.y - from.y, at.z - from.z):normalize()
+    self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():setRot(Quat.FromLook(ahead, Vec3f(0, 1, 0)))
+end
+
 ---@param ship Entity
 ---@param share number
 local function setHull(ship, share)
@@ -148,7 +159,7 @@ function SurrenderTest:spawn(kind, owner, y)
     self.at = off(self.home, 0, y)
     local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = owner, position = self.at })
     setHull(ship, 1)
-    self:move(self.playerShip, off(self.at, 0, 2000))
+    self:stand(self.at, 2000)
     InventoryManager:add(ship:get(Economy.Inventory), Items.RawMaterials.IronOre.id, CARGO)
     return ship
 end
@@ -192,11 +203,14 @@ function SurrenderTest:demand(ship, share, manner)
         self.beatenShip = ship
         PlayerAim:pick(ship)
     end
+    -- Its captain flies on meanwhile.
+    self:move(ship, self.at)
     if not self:picture("demand-" .. self.step) then return false end
     self.offences = {}
     local call = offer()
-    self:check(call ~= nil and call.id == "demand" and PlayerCalls:press(), "the player can demand: %s",
-        PlayerCalls:status("J"))
+    local line = PlayerCalls:status("J")
+    self:check(call ~= nil and call.id == "demand" and PlayerCalls:press(), "the player can demand: %s (docking %s)",
+        line, tostring(DockingSystem:phaseOf(ship)))
     self.demanded = ship
     return true
 end
@@ -267,16 +281,18 @@ function steps.prize(self)
     if not self:demand(self.ship, 0.14) then return self:late("the marauder has a captain") end
     local surrender = SurrenderSystem.byShip[self.ship.id]
     if surrender and surrender.stage == "asked" then return self:late("the marauder answers") end
-    if not self:check(surrender ~= nil and surrender.what == "ship" and surrender.stage == "waiting",
-        "a marauder gives up its ship") then
-        return self:finish()
-    end
     local battery = DormantShips:batteryOf(self.ship)
     if not self.near then
+        if not self:check(surrender ~= nil and surrender.what == "ship" and surrender.stage == "waiting",
+            "a marauder gives up its ship") then
+            return self:finish()
+        end
+        -- It comes to a stop first.
+        if now() - surrender.since < SurrenderSystem.stopS then return end
         self.near = true
         self:check(battery ~= nil and battery.team == FactionManager.TRUCE_TEAM, "its guns are silent")
         self:check(offer() == nil or offer().id ~= "takeOver", "from 2 km away it can't be taken over")
-        self:move(self.playerShip, off(EntityPosition.Get(self.ship), 0, 300))
+        self:stand(EntityPosition.Get(self.ship), 300)
     end
     if not self:picture("take-over") then return end
     local call = offer()
