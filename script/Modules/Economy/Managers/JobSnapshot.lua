@@ -10,6 +10,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local FlightProfile = require("Modules.Constructs.Components.FlightProfileComponent")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local NavEstimate = require("Shared.Helpers.NavEstimate")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -434,7 +435,12 @@ function JobSnapshot.build(ships, board, claims, params)
         local ship, agent = entry.ship, entry.agent
         if not (Registry:hasEntity(ship) and ship:get(Economy.Inventory)) then goto nextShip end
         index = index + 1
-        local pos = EntityPosition.Get(ship)
+        -- A ship in a port plans from outside its station, where its flights start, and a virtual one inside a body
+        -- on its way from over that body.
+        local pos = require("Modules.Docking.Systems.DockingSystem"):startOf(ship) or EntityPosition.Get(ship)
+        if require("Modules.Presence").DormantShips:isDormant(ship) then
+            pos = Position(NavEstimate.outside(s, pos.x, pos.y, pos.z))
+        end
         local profile = FlightProfile.ProfileOf(ship)
         local inventory = ship:get(Economy.Inventory)
         local free = InventoryManager:getFreeMass(inventory)
