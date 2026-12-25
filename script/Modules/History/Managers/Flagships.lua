@@ -6,9 +6,10 @@ local Components = require("Modules.History.Components")
 
 -- Design: doc/script/history.md (Famous ships)
 
----The live game's lead warships: the first warship a faction of the history has in the live system bears a
----famous name of its past (`ShipLegends.lead`), the rest their kind's. What it is named for is kept on it
----(`NamedForComponent`). When it is lost, the next warship the faction gets there takes its place.
+---The live game's lead warships: the first warship a faction of the history has in the live system (the
+---largest of its war fleet, when it has one there) bears a famous name of its past (`ShipLegends.lead`), the
+---rest their kind's. What it is named for is kept on it (`NamedForComponent`). When it is lost, the next
+---warship the faction gets there takes its place.
 ---@class Flagships
 local Flagships = Class("Flagships", function(self)
     WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)

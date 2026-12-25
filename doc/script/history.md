@@ -393,8 +393,8 @@ culture or the admiral's family for the others. Once the admirals of a name have
 faction gives it to a next ship now and then (`passOn`). Ships of one name of a faction are counted: "Vigilant
 IV" is the fourth.
 
-In the running game the first warship a faction of the history has in the live system is its lead
-(`Flagships`, as `SpawnerSystem:spawnAgent` names it): one of the faction's most famous names (`shipNames`) with
+In the running game the first warship a faction of the history has in the live system, the largest of its war
+fleet when it has one there, is its lead (`Flagships`, as `SpawnerSystem:spawnAgent` names it): one of the faction's most famous names (`shipNames`) with
 the next numeral, named for the admiral who bore it last (`NamedFor`). All other ships bear their kind's name.
 The lead is a legend too, so the numerals go on from it: the same ship is there on another visit, and once it is
 lost the next warship takes another numeral. Its legends are saved with the history.

@@ -815,13 +815,15 @@ end
 ---project (`EconomyAgentComponent.projectId`); one that `awaitsOrders` (a war fleet's) starts under the order
 ---to hold where it is (`AgentCommands`).
 ---@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil,
----credits: number|nil, economy: boolean|nil, projectId: integer|nil, awaitsOrders: boolean|nil }
+---credits: number|nil, economy: boolean|nil, projectId: integer|nil, awaitsOrders: boolean|nil,
+---lead: boolean|nil }
 ---@return Entity ship
 function SpawnerSystem:spawnAgent(spec)
     assert(self.world, "SpawnerSystem:spawnAgent: no scene attached")
     local kind = assert(ShipKinds[spec.kind], "SpawnerSystem: no ship kind " .. tostring(spec.kind))
-    -- A faction's first warship here bears a famous name of its history.
-    local entry = kind.armed and not spec.name and spec.owner and self:factionEntryOf(spec.owner)
+    -- A faction's first warship here bears a famous name of its history (unless `lead` is false).
+    local entry = kind.armed and spec.lead ~= false and not spec.name and spec.owner
+        and self:factionEntryOf(spec.owner)
     local famous = entry and entry.history and require("Modules.History").Flagships:nameFor(entry.history)
     local name = spec.name or (famous and famous.name) or self:nextName(kind.name)
     local handle, battery, seed, hullConfig = self:buildHull(kind, spec, name)
@@ -1314,7 +1316,9 @@ function SpawnerSystem:populate(planets, density)
             else
                 position = self:besideStation(stations[(index - 1) % #stations + 1], index)
             end
-            self:spawnAgent({ kind = ship.kind, position = position, owner = leader, seed = ship.seed })
+            -- With a war fleet the lead warship is that one's largest.
+            self:spawnAgent({ kind = ship.kind, position = position, owner = leader, seed = ship.seed,
+                lead = #warships == 0 })
             FrameScheduler:checkpoint()
         end
         -- Its war fleet takes no jobs: its admiral leads it (`AdmiralSystem`).
