@@ -47,6 +47,7 @@ local WeatherSystem       = require('Modules.Weather.Systems.WeatherSystem')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
 local PlayerContracts     = require('Modules.Player.Managers.PlayerContracts')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local SimPacing           = require('States.App.Tests.Support.SimPacing')
 
 local MissionManager = Missions.Manager
@@ -694,6 +695,14 @@ function PhotoCommissionTest:handIn()
     end
     self:check(due > 0 and PlayerManager:credits() - before == due, "the player is paid for each (%s of %d)",
         tostring(PlayerManager:credits() - before), due)
+
+    -- The job board at the client: the commissions still open.
+    local shown = false
+    for _, row in ipairs(PlayerContracts:open()) do shown = shown or row.kind == "photo" end
+    self:check(shown, "the board lists the photo commissions still open")
+    self:check(DockedScreen.show("Contracts"), "the Contracts screen opens")
+    wait(SETTLE_FRAMES)
+    self:picture("16-board")
 end
 
 function PhotoCommissionTest:lapse()
