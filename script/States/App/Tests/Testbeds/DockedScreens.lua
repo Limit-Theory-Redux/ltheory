@@ -208,9 +208,30 @@ function DockedScreensTest:fleetsPopup(frame)
     end
 end
 
+---The market's rows and estimates with a contract's fee and a standing in them, or as they are again.
+---@param on boolean
+function DockedScreensTest:tallestOrder(on)
+    PlayerTrade.rows, PlayerTrade.estimate = nil, nil -- the class's
+    if not on then return end
+    local rows, estimate = PlayerTrade.rows, PlayerTrade.estimate
+    PlayerTrade.rows = function(...)
+        local list = rows(...)
+        for _, row in ipairs(list) do row.fee = math.max(row.fee, 2) end
+        return list
+    end
+    PlayerTrade.estimate = function(...)
+        local e = estimate(...)
+        e.fee, e.standingPercent, e.standing = math.max(e.fee, 8), 2, "Neutral"
+        return e
+    end
+end
+
 ---The Commodities screen: the buy form shot, then a sale out of the warehouse here, as the Cargo hold's
----Order on Commodities opens it.
+---Order on Commodities opens it, with the order form at its tallest: a delivery contract for the item and a
+---standing that changes the tax (`tallestOrder`).
 function DockedScreensTest:warehouseOrder(frame)
+    if frame == 2 then self:tallestOrder(true) end
+    if frame == SCREEN_FRAMES - 2 then self:tallestOrder(false) end
     if frame == 22 and SHOTS then self.shotPending = "Commodities buy" end
     if frame == 24 and self.sellItem then Commodities.choose(self.sellItem, "warehouse") end
 end

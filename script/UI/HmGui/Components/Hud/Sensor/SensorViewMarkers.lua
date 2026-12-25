@@ -71,6 +71,7 @@ local function markOf(ctx, view, c, isTarget)
     local o = c.object
     local m = HudViewSpace.project(view, c.world, (o.radius or 0) * UniverseScaleConfig.globalScale)
     m.c, m.o, m.isTarget = c, o, isTarget
+    m.pointed = o.entity ~= nil and ctx.pointed[o.entity.id] == true
     m.alpha = (c.ghost and ghostAlpha(c) or 1) * appearOf(ctx, o)
     m.shown = math.max(c.reading.tier, c.known)
     m.col = contactColor(o, m.shown)
@@ -118,7 +119,7 @@ end
 
 --- The target on the screen: brackets, its icon inside while it's small on
 --- the screen, its distance under them and its name over them once it's
---- identified.
+--- identified (neither while the free cursor names it itself).
 local function drawBrackets(ctx, m)
     local P, style, o, alpha, shown = ctx.painter, ctx.style, m.o, m.alpha, m.shown
     local px, py = m.px, m.py
@@ -137,6 +138,7 @@ local function drawBrackets(ctx, m)
         P.contactIcon(o, px, py, MARKER_ICON, m.col, (shown >= 3 and 1 or 0.8) * alpha, shown >= 3 and 1 or 0.5,
             m.icon)
     end
+    if m.pointed then return end
     if shown >= 3 and o.name then
         P.contactIcon(o, px - half + 5, py - half - 15, 11, m.col, 0.95 * alpha, 0.5, m.icon)
         P.text(o.name, px - half + 15, py - half - 10, 12, style.pale, 0.95 * alpha, "left")
@@ -242,7 +244,7 @@ local function markContact(ctx, view, m, offScreen, classed)
     elseif m.onScreen then
         if layers.markers then
             if m.small then drawMarker(ctx, m) end
-            if m.shown >= 2 and m.size < LABEL.gone then classed[#classed + 1] = m end
+            if m.shown >= 2 and m.size < LABEL.gone and not m.pointed then classed[#classed + 1] = m end
         end
     else
         if layers.edges then offScreen[#offScreen + 1] = m end
@@ -255,7 +257,8 @@ local SensorViewMarkers = {}
 --- Draws the layers `ctx.layers` names (`markers`: contacts in the view and their words, `brackets`:
 --- the target's brackets, `glow`: the edge glow, `edges`: the edge markers and the
 --- arrow to the target) for `ctx`: the frame's picture, painter, scale, window size
---- and clock, and whether contacts have words (`names`). Placed in window
+--- and clock, whether contacts have words (`names`), and the entities the free cursor
+--- names itself (`pointed`), which get none. Placed in window
 --- pixels: they follow what they mark. Planets and stars get none (they are the
 --- places', PlacesInView), unless one is the target.
 function SensorViewMarkers.render(ctx)

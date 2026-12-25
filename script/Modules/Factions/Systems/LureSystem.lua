@@ -252,7 +252,8 @@ function LureSystem:begin(at, ships, now)
             local angle = turn + (i - 2) * 0.01
             place = Position(at.x + math.cos(angle) * off, at.y, at.z + math.sin(angle) * off)
         end
-        AgentCommands():issue(ship, PeopleManager:commandOf(ship, Economy.EconomyAgent), "hold", nil, place, true)
+        AgentCommands():issue(ship, PeopleManager:commandOf(ship, Economy.EconomyAgent), "hold", nil, nil,
+            { at = place, holdFire = true })
     end
     Log.Info("[Lure] %s goes out as bait with %d others", tostring(ships[1]), #lure.wing)
     return lure

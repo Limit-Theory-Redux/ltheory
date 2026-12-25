@@ -72,11 +72,15 @@ function PlacesInView.marksOf(view, list)
 end
 
 ---The marks of `marks` that have words, the ones looked at first: those, and the nearest few whose name is known.
+---None for those the free cursor names itself.
 ---@param marks table[]
+---@param pointed table<integer, boolean>|nil by entity id
 ---@return table[]
-function PlacesInView.wordsOf(marks)
+function PlacesInView.wordsOf(marks, pointed)
     local list = {}
-    for i, m in ipairs(marks) do list[i] = m end
+    for _, m in ipairs(marks) do
+        if not (pointed and pointed[m.place.entity.id]) then list[#list + 1] = m end
+    end
     table.sort(list, function(a, b)
         if a.looked ~= b.looked then return a.looked > b.looked end
         if a.place.distance ~= b.place.distance then return a.place.distance < b.place.distance end
@@ -110,7 +114,7 @@ function PlacesInView.render(ctx)
     end
     if not ctx.names then return end
     local drawn = {}
-    for _, m in ipairs(PlacesInView.wordsOf(marks)) do
+    for _, m in ipairs(PlacesInView.wordsOf(marks, ctx.pointed)) do
         local name = m.place.name
         local distance = UniverseScaleConfig:formatDistance(m.place.distance)
         local half = math.max(P.textWidth(name, WORDS.size), P.textWidth(distance, WORDS.size)) / 2

@@ -65,7 +65,7 @@ local function sensorPicture()
     }
     local picture = SensorPicture.build(sensor, { x = 0, y = 0, z = 1 }, { x = 1, y = 0, z = 0 },
         { x = 0, y = 1, z = 0 })
-    picture.target.brief = { captain = "Mira Voss", work = "Steel to Aurora Colony" }
+    picture.target.brief = { captain = "Mira Voss", rank = "Capt.", work = "Steel to Aurora Colony" }
     return picture
 end
 
@@ -107,7 +107,7 @@ function HudSample.feeds()
             autopilot = true, autopilotTarget = "SpaceStationEntity(7)", autopilotPlanning = false,
             autopilotEta = 125, autopilotDistance = 1.8e6 * metres, autopilotNext = nil, autopilotToGo = 0,
         },
-        view = { cameraMode = 2, cameraName = "Chase", piloting = false, names = true },
+        view = { cameraMode = 2, cameraName = "Chase", piloting = false, names = true, pointed = {} },
         sensor = sensorPicture(),
         comms = {
             { id = 1, name = "Halvorsen Mule", text = "Aurora control, requesting a berth.", age = 6,
