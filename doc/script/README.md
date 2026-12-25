@@ -1,6 +1,7 @@
 # LTR Scripting documentation
 
 1. [Lua Workers](workers.md)
+1. [Lua hot reloading](hot-reload.md)
 1. [Writing Lua the JIT can compile](luajit.md)
 1. [Entity Component System](ecs.md)
 1. [The world's speed at very low frame rates](sim-pace.md)
