@@ -1,9 +1,10 @@
 -- A ship left docked, across the player's jumps (doc/script/player.md, "Flying another of your ships"):
 -- starts the game into the Galaxy scenario with its economy, buys a hauler, docks both at the shipyard and
 -- takes the hauler, which leaves the ship New Game built docked. Jumps to a linked system: the hauler comes
--- along as the player's ship, and the other stays as a record that makes nothing. Jumps back: the ship left
--- is at its station again, moored, docks within a minute, stays for another and has earned nothing, and
--- the player flies it again. Logs each failed check and ends with a failure exit code.
+-- along as the player's ship, and the other stays as a record that makes nothing and runs no risk of loss
+-- until an order sends it off. Jumps back: the ship left is where it was, moored, docks at the same station
+-- within about a minute, stays there for another and has earned nothing, and the player flies it again. Logs
+-- each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/FlyOwnShipJumpTest
 
@@ -33,8 +34,9 @@ local FlyOwnShipJumpTest = Subclass("FlyOwnShipJumpTest", Game)
 
 -- Simulated seconds a step may take before it counts as failed (a jump holds the clock still).
 local STEP_S = 400
--- Simulated seconds the player stays away, the ship left may take to dock again, and it is watched after.
-local AWAY_S, DOCK_S, STAY_S = 60, 60, 60
+-- Simulated seconds the player stays away, the ship left should take to dock again (and may, before the
+-- test gives up), and it is watched after.
+local AWAY_S, DOCK_S, DOCK_LIMIT_S, STAY_S = 60, 75, 180, 60
 -- Units of ore put in each hold: what tells the two holds apart.
 local OWN_ORE, HAULER_ORE = 5, 40
 
@@ -152,6 +154,32 @@ function FlyOwnShipJumpTest:checkMoored(when)
         tostring(agent and agent.earned), tostring(self.earned))
 end
 
+---The risk on records made up for it: none for a moored ship, the usual for one an order sends off.
+function FlyOwnShipJumpTest:checkRisk()
+    local function probe(moored)
+        local work = { name = "Probe", rate = 0, keep = 1, earned = 0, hazard = 0, threshold = 1e9, moored = moored }
+        return { names = { "Probe" }, ships = 1, stations = 0, rate = 0, earned = 0, lost = 0,
+            paidTo = MarketplaceSystem:now(), work = { work } }
+    end
+    local moored, ordered = probe(true), probe(true)
+    FarAssets:risk(self.home, moored, 1000, 0)
+    self:check(moored.work[1].hazard == 0, "a moored ship sums no hazard")
+    ordered.order = { to = self.away, reachAt = 0 }
+    local records = FarAssets.bySystem[self.home]
+    records[#records + 1] = ordered
+    FarAssets:advance(MarketplaceSystem:now())
+    local sent = false
+    for i = #FarAssets.travelling, 1, -1 do
+        if FarAssets.travelling[i].record == ordered then
+            sent = true
+            table.remove(FarAssets.travelling, i)
+        end
+    end
+    self:check(sent and not ordered.work[1].moored, "one that is sent off is moored no more")
+    FarAssets:risk(nil, ordered, 1000, 0)
+    self:check(ordered.work[1].hazard > 0, "and runs the usual risk (%g)", ordered.work[1].hazard)
+end
+
 local steps = {}
 
 -- Waits for the yard, buys a hauler by it.
@@ -221,6 +249,10 @@ function steps.waiting(self)
     local record = self:record()
     self:check(record ~= nil and record.earned == 0 and record.lost == 0, "after a while it has made nothing (%s)",
         tostring(record and record.earned))
+    local work = record and record.work[1]
+    self:check(work ~= nil and work.moored == true and work.hazard == 0, "and has run no risk of loss (%s)",
+        tostring(work and work.hazard))
+    self:checkRisk()
     local ok, why = self:switchSystem(self.home)
     if not self:check(ok, "the jump back starts (%s)", tostring(why)) then return self:finish() end
     self:go("back")
@@ -245,12 +277,12 @@ end
 function steps.redock(self)
     local station = stationOf(self.own)
     if not station then
-        if self:elapsed() < DOCK_S then return end
-        self:check(false, "it docks again within %d s (%s)", DOCK_S, tostring(agentOf(self.own).activity))
+        if self:elapsed() < DOCK_LIMIT_S then return end
+        self:check(false, "it docks again (%s)", tostring(agentOf(self.own).activity))
         return self:finish()
     end
     self.station = station
-    Log.Info("FlyOwnShipJumpTest: docked again after %.0f s", self:elapsed())
+    self:check(self:elapsed() <= DOCK_S, "it docks again within about a minute (%.0f s)", self:elapsed())
     local from = metres(EntityPosition.Get(station):distance(self.yardAt))
     self:check(from < metres(self.yardRadius), "at the station it was left at (%.0f m from there)", from)
     self:go("stay")

@@ -383,7 +383,8 @@ either of them had asked for:
 - **The ship left** stays docked there as a fleet ship, with its hold and cargo, its weapons on their own
   AI. It is crewed again (the people just taken off the other ship first) and its captain holds a dock
   order marked `moored`: the ship keeps its port where an ordered ship would give it up to traders, stays
-  through the player's jumps, and earns nothing until ordered again (Resume, or any direct order).
+  through the player's jumps, and earns nothing until ordered again (Resume, or any direct order). Left in
+  another system it runs no risk of loss while it sits there; an order that sends it off ends that.
   A ship that never had a name gets one. The one New Game built flies in the fleet as a fighter.
 - **What was about the ship flown follows the player**: the security contract they had taken, their
   ships' escort and Follow and Guard orders, their escort projects, and ships that gave up and wait to be
@@ -421,7 +422,8 @@ own.
 - **Losses away.** A far ship is lost at the rate the live economy loses its ships (`lossPerS`: ships
   lost a day over the fleet, from `CivRates.measured`), times the system's `danger` from the history:
   3 where the system is contested, 2 where no faction holds it. Each ship draws its hazard threshold
-  when the player leaves and sums its hazard at every payment. Past the threshold, the ship earns no
+  when the player leaves and sums its hazard at every payment (none for a ship
+  [moored](#flying-another-of-your-ships) in its port). Past the threshold, the ship earns no
   more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), and the ship and
   its crew are gone when the player comes back.
 
