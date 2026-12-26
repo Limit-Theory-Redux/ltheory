@@ -42,6 +42,7 @@ ones, and no brighter for it.
 3. `gen/sky_nebula` puts that gas before the band of far stars, whose dust lanes are finer than the gas. That is the
    sky.
    Under all of it lies the sky's `floor`: a little light in its own deep colour, which drifts slowly over the sky.
+   A `dark` sky has the least of it, so it stays darker than the others.
    So hulls and rocks show as dark shapes before it, and the haze and the shadows take that colour too.
 4. A second, small map holds how much light comes through the gas from behind it. The stars read it, so they are
    dimmed and reddened behind dust.
