@@ -2,6 +2,7 @@ local Registry         = require("Core.ECS.Registry")
 local ShipActions      = require("Input.ActionBindings.ShipActions")
 local PlayerAim        = require("Modules.Player.Managers.PlayerAim")
 local FlightPointer    = require("Modules.Player.Managers.FlightPointer")
+local PlayerMining     = require("Modules.Player.Managers.PlayerMining")
 local NameComponent    = require("Modules.Core.Components.NameComponent")
 local Salvage          = require("Modules.Salvage.Components")
 local SensorComponents = require("Modules.Sensors.Components")
@@ -13,7 +14,8 @@ local WorldEvents      = require("Shared.Helpers.WorldEvents")
 ---The player's scan of a ship or a wreck: while its key is held, the ship's sensor aims its scan at the
 ---target (`SensorComponent:setScanning`), which reads who it is from afar and its cargo and log from close
 ---by (`ScanReads`). The target is the one the player picked, else the wreck they selected; pressing the key
----with the free cursor on a ship or a wreck picks that one first.
+---with the free cursor on a ship or a wreck picks that one first. A press with nothing to scan is the ore's
+---(`PlayerScanView`).
 ---
 ---What a scan reads is kept with the thing. One read in full is read again while it is within reach of a
 ---full scan, so its cargo is as it was when the player last came by.
@@ -32,8 +34,8 @@ local REREAD_S = 1
 
 ---Forgets the scan under way (the game ended).
 function PlayerScan:clear()
-    -- Whether the key is down, and whether the hold is a scan's: one that began where a scan could read.
-    self.down, self.holding = false, false
+    -- Whether the key is down, whether that press is the scan's, and whether the scan runs by it.
+    self.pressed, self.down, self.holding = false, false, false
     ---@type Entity|nil The wreck that has a signature
     self.wreck = nil
     self.rereadIn = 0
@@ -118,16 +120,41 @@ function PlayerScan:learn(ship, dt)
     end
 end
 
+---Whether a press of the key is the scan's: with something to read of the target, or with the free cursor on a
+---thing it can read, which is picked; out of reach of the target too, unless a rock ahead has ore to show.
+---@param ship Entity|nil
+---@return boolean
+function PlayerScan:takesPress(ship)
+    if not ship then return false end
+    local hover = FlightPointer.hover
+    if hover and ScanReads.reads(hover.entity) then
+        FlightPointer:pick(hover)
+        return true
+    end
+    if self:hasTarget(ship) then return true end
+    local target = self:target()
+    if not ScanReads.reads(target) then return false end
+    local record = target:get(SensorComponents.ScanRecord)
+    return (record and record:getLevel() or 0) < ScanReads.Full and not PlayerMining:rockAhead(ship)
+end
+
 ---Follows the scan key and the scan. Call each frame.
 ---@param ship Entity|nil
----@param down boolean The key is held, and the ship's
+---@param pressed boolean The key is held, and the ship's
 ---@param dt number Simulated seconds
-function PlayerScan:update(ship, down, dt)
-    if down and not self.down then
-        local hover = FlightPointer.hover
-        if hover and ScanReads.reads(hover.entity) then FlightPointer:pick(hover) end
-    end
-    self.down = down
+---@return boolean ore Whether the key was pressed just now with nothing to scan
+function PlayerScan:update(ship, pressed, dt)
+    local began = pressed and not self.pressed
+    if began then self.down = self:takesPress(ship) end
+    self.pressed, self.down = pressed, pressed and self.down
+    self:follow(ship, self.down, dt)
+    return began and not self.down
+end
+
+---@param ship Entity|nil
+---@param down boolean The key is held for the scan
+---@param dt number Simulated seconds
+function PlayerScan:follow(ship, down, dt)
     self:signWreck(self:target())
     local sensor = ship and ship:get(SensorComponents.Sensor)
     if not sensor then
@@ -144,7 +171,7 @@ end
 ---What the action line shows of the scan: that the target can be scanned, how far the scan has come, or why
 ---it reads nothing.
 ---@param ship Entity
----@return table|nil action { id, text, value, binding, verb, hold, progress, warn, busy }
+---@return PlayerAction|nil
 function PlayerScan:action(ship)
     local state, read = self:scanned(ship)
     if not state or read >= ScanReads.Full then return nil end
@@ -163,17 +190,6 @@ function PlayerScan:action(ship)
     local progress = state.progress[state.target] or 0
     return { id = "scanShip", text = "Scanning", value = string.format("%d%%", math.floor(progress * 100)),
         progress = progress, busy = true }
-end
-
----The scan's action as one line of text.
----@param ship Entity|nil
----@param key string The scan key's name
----@return string
-function PlayerScan:status(ship, key)
-    local action = ship and self:action(ship)
-    if not action then return "" end
-    if action.verb then return string.format("%s (hold)  Scan", key) end
-    return action.value and action.text .. "  ·  " .. action.value or action.text
 end
 
 return PlayerScan()

@@ -10,8 +10,8 @@
 ---raid), or when a faction is
 ---driven out of a system it didn't control with a station or more there (a seizure); a system changing hands is the control
 ---process's conquest. Losses wear on the war: they add to its weariness. What a war leaves in a system
----is kept as remnants (`CivModel:remnant`): the ships lost as its battlefield, the stations destroyed as
----wreckage.
+---is kept as remnants (`CivModel:remnant`): the ships lost as its battlefield, with each side's share, the
+---stations destroyed as wreckage.
 ---@class CivConflictProcess
 local CivConflictProcess = Class("CivConflictProcess", function(self)
     self.name = "conflict"
@@ -62,7 +62,7 @@ function CivConflictProcess:step(model, years)
 end
 
 function CivConflictProcess:strength(h)
-    return h.fleet + h.stations * self.stationDefence
+    return h.fleet * (h.edge or 1) + h.stations * self.stationDefence
 end
 
 ---A battle over `years` (a part of a step) in the system between two holdings of factions at war.
@@ -85,7 +85,10 @@ function CivConflictProcess:battle(model, s, a, b, years)
     if la + lb > 0 then
         local first, second = a.faction, b.faction
         if first > second then first, second = second, first end
-        model:remnant(model.Remnant.Battlefield, s, first, la + lb, r.warEvent, second)
+        local field = model:remnant(model.Remnant.Battlefield, s, first, la + lb, r.warEvent, second)
+        local lostA, lostB = la, lb
+        if first ~= a.faction then lostA, lostB = lb, la end
+        field.lostA, field.lostB = (field.lostA or 0) + lostA, (field.lostB or 0) + lostB
     end
     -- The stronger side presses its edge on the weaker's stations.
     local strong, weak, ratio = a, b, sa / sb
@@ -101,7 +104,7 @@ function CivConflictProcess:battle(model, s, a, b, years)
         model:remnant(model.Remnant.Wreckage, s, weak.faction, moved * (1 - self.kept), r.warEvent, strong.faction)
         if take >= 1 and before >= 1 and s.owner ~= weak.faction then
             local winner = model.factions[strong.faction]
-            local admiral = model:figureFor(winner, "admiral")
+            local admiral = model:admiralAt(winner, s.id)
             model:record(model.Kind.Seizure, { actors = { strong.faction, weak.faction }, figures = { admiral.id },
                 place = s.id, magnitude = 0.5 + before / 5, cause = r.warEvent })
         end

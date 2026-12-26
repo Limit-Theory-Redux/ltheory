@@ -5,6 +5,7 @@
 -- - from close by: the scan falls back when the ship turns away half way, and when something comes in
 --   between, and reads the hauler's real cargo once it holds;
 -- - its cargo stays known as it was at the last read once it is far off again;
+-- - with nothing to scan, the key is the ore view's;
 -- - a wreck the player selected: its cargo and its log;
 -- - a wreck that broke up, one of its pieces drifting in the way: it is read all the same;
 -- - after a save and a load, all of it is still known, and the target panel shows it without a scan.
@@ -24,8 +25,10 @@ local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local PhysicsComponents = require('Modules.Physics.Components')
 local FlightObjects = require('Modules.Player.Managers.FlightObjects')
 local FlightPointer = require('Modules.Player.Managers.FlightPointer')
+local PlayerActions = require('Modules.Player.Managers.PlayerActions')
 local PlayerAim = require('Modules.Player.Managers.PlayerAim')
 local PlayerScan = require('Modules.Player.Managers.PlayerScan')
+local PlayerScanView = require('Modules.Player.Managers.PlayerScanView')
 local RenderComponents = require('Modules.Rendering.Components')
 local Salvage = require('Modules.Salvage.Components')
 local DebrisFieldSystem = require('Modules.Salvage.Systems.DebrisFieldSystem')
@@ -174,12 +177,17 @@ function steps.far(self)
         -- Its signature, then a reading of it, each within a second or so
         local action = self:elapsed() > 3 and PlayerScan:action(self.playerShip)
         if not action then return end
-        self:check(action.verb == "scan" and PlayerScan:hasTarget(self.playerShip),
-            "a ship in reach: the scan is offered")
+        local line = PlayerActions:current(self.playerShip)
+        self:check(line ~= nil and line.id == "scanShip" and line.verb == "scan" and line.hold
+            and PlayerScan:hasTarget(self.playerShip), "a ship in reach: the action line offers the scan")
         self:check(ScanReads.known(self.hauler) == nil, "nothing is known of it before")
         self.keyDown = true
     elseif self:progress() > 0.5 and not self.shotFar then
         self.shotFar = true
+        local line = PlayerActions:current(self.playerShip)
+        self:check(line ~= nil and line.text == "Scanning" and (line.progress or 0) > 0.5,
+            "and says how far it has come")
+        self:check(not PlayerScanView.on, "the key is the scan's, not the ore's")
         self:shot("1-scanning")
     end
     local known = ScanReads.known(self.hauler)
@@ -266,6 +274,19 @@ function steps.left(self)
     self:check(sameCargo(ScanReads.known(self.hauler), self.haulerCargo), "far off, its cargo is known as it was")
     PlayerAim:clearTarget()
     self:put(self.hauler, self:off(FAR_M, 1500), self.heading)
+    self:go("ore")
+end
+
+function steps.ore(self)
+    -- Pressed at 0.5 s and again at 1.5 s, half a second each
+    local t = self:elapsed()
+    self.keyDown = t > 0.5 and t < 1 or t > 1.5 and t < 2
+    if t > 1 and t < 1.5 and not self.oreShown then
+        self.oreShown = true
+        self:check(PlayerScanView.on, "with nothing to scan, the key turns the ore view on")
+    end
+    if t < 2.5 then return end
+    self:check(not PlayerScanView.on, "and off again")
     local at, cargo = self:off(CLOSE_M), { [Items.RawMaterials.IronOre.id] = 7 }
     self.wreck = WreckSystem:wreck({ kind = "Hauler", seed = 11, name = "Scan Test Prospector", position = at,
         velocity = Vec3d(0, 0, 0), rotation = Quat.Identity(), cargo = cargo, record = {
@@ -391,8 +412,8 @@ function ShipScanTest:onInput(data)
     if not self.step then self:go("start") end
     local late = loads and Engine:getTime() - self.stepFrom > LOAD_S or not loads and self:elapsed() > STEP_S
     if late then
-        self:check(false, "the step '%s' ends in time (%s)", self.step,
-            self.playerShip and PlayerScan:status(self.playerShip, "Z") or "no ship")
+        local action = self.playerShip and PlayerActions:current(self.playerShip)
+        self:check(false, "the step '%s' ends in time (%s)", self.step, action and action.text or "no action")
         return self:finish()
     end
     steps[self.step](self)

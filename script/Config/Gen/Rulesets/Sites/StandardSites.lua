@@ -126,6 +126,26 @@ return {
         -- Where a faction first rose: a small station left, as ruins are.
         cradle = ruins,
 
+        -- A capital lost in a war and never held again: the seat's colony, a hauler or more left at it.
+        capital = {
+            station = { type = Rule.Fixed, value = "Colony" },
+            left = ruins.left,
+            haulers = { type = Rule.Count, min = 1, max = 3 },
+            broken = ruins.broken,
+        },
+
+        -- What was left of a fleet, adrift where it was lost: most of its hulls whole.
+        fleet = {
+            ships = { type = Rule.Count, min = 8, max = 12 },
+            left = {
+                type = Rule.Range, min = 0.6, max = 0.75,
+                condition = byAge {
+                    { max = 200, from = 0.8, to = 1 },
+                },
+            },
+            broken = { type = Rule.Chance, value = 0.35 },
+        },
+
         -- Sealed canisters hidden in the debris of a broken hauler.
         cache = {
             canisters = { type = Rule.Count, min = 2, max = 4 },

@@ -268,7 +268,7 @@ end
 ---@param brief ShipBriefWords|nil
 ---@return string[] lines
 local function crewLines(P, brief)
-    local captain, work = brief and brief.captain and "Capt. " .. brief.captain, brief and brief.work
+    local captain, work = brief and brief.captain and brief.rank .. " " .. brief.captain, brief and brief.work
     if not (captain and work) then return { captain or work } end
     local line = captain .. "  ·  " .. work
     if P.textWidth(line, TITLE.crew) <= TITLE.width then return { line } end

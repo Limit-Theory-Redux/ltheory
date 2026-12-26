@@ -1,5 +1,6 @@
--- HUD elements for the sensor picture (the `sensor` feed): the radar, the target
--- panel, and what marks contacts in your view: their icons, the target's
+-- HUD elements for the sensor picture (the `sensor` feed) and the known places
+-- (the `places` feed): the radar, the target panel, the places in your view, and
+-- what marks contacts there: their icons, the target's
 -- brackets, the screen's edge glowing toward unknown and hostile ones, and
 -- chevrons toward the classed ones off screen (see HudElement for what an
 -- element is; Hud/Sensor/ has what each draws).
@@ -10,17 +11,22 @@ local SensorHudStyle = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 local SensorRadar = require("UI.HmGui.Components.Hud.Sensor.SensorRadar")
 local SensorTargetPanel = require("UI.HmGui.Components.Hud.Sensor.SensorTargetPanel")
 local SensorViewMarkers = require("UI.HmGui.Components.Hud.Sensor.SensorViewMarkers")
+local PlacesInView = require("UI.HmGui.Components.Hud.Sensor.PlacesInView")
+
+local NONE = {}
 
 --- Defines a sensor element. `def` is its declaration with `draw(ctx, element)`,
 --- and optionally `setup(element, options)`, `tick(element, dt)` and
 --- `exists(picture)`, whether the picture has what it shows (default: it
---- does). Every element has a painter of its own and a clock, and draws the
---- picture the `sensor` feed held at its last update, in a full-window layer:
+--- does), and `feed`, the feed it draws (default `sensor`).
+---
+--- Every element has a painter of its own and a clock, and draws the
+--- picture its feed held at its last update, in a full-window layer:
 --- its parts place themselves in window pixels.
 local function defineSensorElement(def)
-    def.reads = { "sensor" }
-    local draw, setup, tick, exists = def.draw, def.setup, def.tick, def.exists
-    def.draw, def.setup, def.tick, def.exists = nil, nil, nil, nil
+    local draw, setup, tick, exists, feed = def.draw, def.setup, def.tick, def.exists, def.feed or "sensor"
+    def.reads = { feed, "view" }
+    def.draw, def.setup, def.tick, def.exists, def.feed = nil, nil, nil, nil, nil
     def.new = function(options)
         local element = { clock = 0 }
         local painter = HudPainter.new()
@@ -29,7 +35,9 @@ local function defineSensorElement(def)
         local ctx = { hud = element, painter = painter, ax = 0, ay = 0 }
 
         function element:update(feeds, dt)
-            picture = feeds.sensor
+            picture = feeds[feed]
+            ctx.names = not feeds.view or feeds.view.names
+            ctx.pointed = feeds.view and feeds.view.pointed or NONE
             self.clock = self.clock + (dt or 0)
             if tick then tick(self, dt or 0) end
         end
@@ -105,6 +113,15 @@ defineSensorElement {
     news = { "target", "tier", "scan" },
     exists = function(picture) return picture.targeted end, -- nothing to show without a target
     draw = function(ctx) SensorTargetPanel.render(ctx) end,
+}
+
+defineSensorElement {
+    id = "places-in-view", name = "Places in view", kind = "places", feed = "places",
+    about = "The planets, moons, stations and gates you know, where they are in your view, however far.",
+    anchor = "world",
+    text = true,
+    news = { "zone", "drive" },
+    draw = function(ctx) PlacesInView.render(ctx) end,
 }
 
 --- A layer of the markers in your view: they follow what they mark.

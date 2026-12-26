@@ -7,13 +7,16 @@
 --   flight      speed and the ranges of the speed tape
 --   ship        hull, shield, the meshes for the hologram, the turn rate
 --   navigation  travel drive, gravity zone, autopilot and its route, docking
---   view        camera mode, whether the player flies the ship, whether the camera is on it
+--   view        camera mode, whether the player flies the ship, whether the camera is on it, whether marks have names
 --   sensor      the sensor picture
+--   places      the known planets, moons, stations and gates, with where they are (HudPlaces)
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
 --   fleet       the player's groups, how many ships each, what they do, and the fleet's latest line
 --               (PlayerFleet:feed), refreshed every `FLEET_PERIOD` seconds; nil without ships here
 --   weapons     the weapons' capacitor charge and the weapon groups with the picked one
 --               (PlayerWeaponGroups:feed); whether they fire is the aim feed's
+--   comms       the radio's latest calls (RadioSystem), as many as the Radio setting shows
+--   action      what the player can do now or is doing, one thing at a time (PlayerActions)
 --   missiles    the guided missiles homing on the ship: how many, and how soon the nearest hits
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
@@ -63,11 +66,15 @@ local SensorComponents    = require("Modules.Sensors.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local SensorPicture       = require("Modules.Sensors.SensorPicture")
 local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
+local FlightPointer       = require("Modules.Player.Managers.FlightPointer")
 local PlayerWeaponGroups  = require("Modules.Player.Managers.PlayerWeaponGroups")
+local RadioSystem         = require("Modules.Comms.Systems.RadioSystem")
 local ShipBrief           = require("Modules.Player.Managers.ShipBrief")
+local HudPlaces           = require("Modules.UI.HudPlaces")
 local ScanReads           = require("Modules.Sensors.Managers.ScanReads")
 local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem")
+local SimClock            = require("Shared.Helpers.SimClock")
 
 ---@class HudFlightFeed
 ---@field speed number game units per second
@@ -75,6 +82,7 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field boostSpeed number top speed at full boost
 ---@field travelSpeed number the speed the travel drive heads for here (its throttle, within its cap here)
 ---@field travel boolean the travel drive is active or slowing down
+---@field setSpeed number|nil the speed the ship holds, below zero backwards (nil: it holds none)
 
 ---@class HudShipFeed
 ---@field meshes Mesh[] the ship's meshes, for its hologram
@@ -103,6 +111,8 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field cameraName string its name: "FirstPerson", "Chase", "Orbit", "Free" or "RTS"
 ---@field piloting boolean the player flies the ship (not a camera flying free)
 ---@field onShip boolean the camera is on the ship: flying it, or the orbit camera following it
+---@field names boolean the marks in the view have names (Settings > Interface)
+---@field pointed table<integer, boolean> the entities the free cursor names itself (`FlightPointer:named`)
 
 ---@class HudAimLead
 ---@field kind string "projectile", "beam" or "missile"
@@ -124,12 +134,20 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field target table|nil { id, name, position, radius, distance, hull, shield, picked, assisted, sizeClass }
 ---@field leads HudAimLead[] one per kind of weapon on the ship, the most mounts first
 ---@field lock table|nil a missile launcher's lock: { progress 0..1, locked }
----@field mining table|nil the hand-fired mining laser while it is on: { direction, reach, lasing }
+---@field mining table|nil the hand-fired mining laser while it is on: { direction, reach, lasing, onVein }
 
 ---@class HudWeaponsFeed
 ---@field charge number|nil the capacitor's charge over all its banks, 0 to 1; nil without a capacitor
 ---@field groups HudWeaponGroup[] the weapon groups, in their order (none before they are known)
 ---@field picked integer the picked group's number
+
+---@class HudCommsCall
+---@field id integer counts up
+---@field name string who speaks
+---@field text string
+---@field age number seconds since it was said
+---@field stance Stance the speaker's, to the player
+---@field distance number|nil how far off a distress call came from, game units; nil for other calls
 
 ---@class HudMissilesFeed
 ---@field count integer the guided missiles closing in on the ship that still steer
@@ -142,9 +160,12 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field navigation HudNavigationFeed|nil
 ---@field view HudViewFeed|nil
 ---@field sensor SensorPictureData|nil
+---@field places HudKnownPlace[]|nil
 ---@field aim HudAimFeed|nil
 ---@field fleet table|nil { groups = { { n, count, doing } }, ack = string|nil, ackAge = number }
 ---@field weapons HudWeaponsFeed|nil nil without a capacitor and weapon groups
+---@field comms HudCommsCall[]|nil oldest first; nil while nobody has spoken lately
+---@field action HudActionFeed|nil nil while there is nothing to do or to tell
 ---@field missiles HudMissilesFeed|nil nil while no missile homes on the ship
 ---@field time number the feeds' clock: simulated seconds of refreshes
 ---@field events table<string, number> each event's last time on the clock
@@ -160,6 +181,8 @@ local HudFeeds = { time = 0, events = {} }
 HudFeeds.SPEED_STEP = 0.02
 -- The fleet feed walks the player's ships: twice a second is enough for a strip of text.
 HudFeeds.FLEET_PERIOD = 0.5
+--- How long the radio's feed keeps a call, seconds, and how many at most.
+HudFeeds.COMMS_S, HudFeeds.COMMS_MAX = 10, 3
 local fleetLeft, fleetSeen = 0, nil
 
 -- ShipFlightSystem multiplies the thrust by 1 + BOOST_GAIN x boost; with linear drag the
@@ -169,14 +192,16 @@ local BOOST_SPEED_FACTOR = 1 + ShipFlightSystem.BOOST_GAIN
 ---@param ship Entity
 ---@param maxSpeed number its flight profile's top speed
 ---@param driveState string
+---@param setSpeed number|nil the share of the top speed the ship holds
 ---@return HudFlightFeed
-local function flightOf(ship, maxSpeed, driveState)
+local function flightOf(ship, maxSpeed, driveState, setSpeed)
     return {
         speed = ShipFlightSystem:getSpeed(ship),
         maxSpeed = maxSpeed,
         boostSpeed = maxSpeed * BOOST_SPEED_FACTOR,
         travelSpeed = maxSpeed * TravelDriveSystem:targetMultOf(ship),
         travel = driveState == "active" or driveState == "decelerating",
+        setSpeed = setSpeed and setSpeed * maxSpeed,
     }
 end
 
@@ -302,6 +327,8 @@ local function viewOf(player)
         cameraName = player:getModeName(),
         piloting = player:isPiloting(),
         onShip = player:isPiloting() or player:getOrbitTarget() == player:getShip(),
+        names = GameState.ui.showIndicatorNames,
+        pointed = FlightPointer:named(player),
     }
 end
 
@@ -399,11 +426,13 @@ end
 --- Empties every feed, the sensor too, and forgets every event.
 function HudFeeds:clear()
     self.flight, self.ship, self.navigation, self.view, self.sensor = nil, nil, nil, nil, nil
-    self.aim, self.fleet, self.weapons, self.missiles = nil, nil, nil, nil
+    self.aim, self.fleet, self.weapons, self.missiles, self.places, self.comms = nil, nil, nil, nil, nil, nil
+    self.action = nil
+    HudPlaces:clear()
     fleetLeft, fleetSeen = 0, nil
     self.events = {}
     lastRot.ship = nil
-    seen.ship, seen.speed, seen.picked = nil, nil, nil
+    seen.ship, seen.speed, seen.picked, seen.call = nil, nil, nil, nil
     forgetSensor()
 end
 
@@ -533,13 +562,15 @@ function HudFeeds:update(player, dt)
     local travelCap = GravityWellSystem:getMaxDriveSpeedAt(pos, profile)
     local drive = ship:get(ConstructComponents.TravelDrive)
     local driveState = drive and drive:getState() or "idle"
-    self.flight = flightOf(ship, profile.maxSpeed, driveState)
+    self.flight = flightOf(ship, profile.maxSpeed, driveState, player:getSetSpeed())
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)
     self.weapons = weaponsOf(ship)
+    self.action = require("Modules.Player.Managers.PlayerActions"):current(ship)
     self.missiles = missilesOf(ship, rb)
+    self:updateComms()
     if self.aim.firing and self.aim.armed then happened(self, "fire") end
     if self.missiles then happened(self, "missile") end
     local picked = self.weapons and #self.weapons.groups > 0 and self.weapons.picked or nil
@@ -548,6 +579,30 @@ function HudFeeds:update(player, dt)
     self:noteEvents(before)
     self:updateFleet(dt)
     self:updateSensor(ship)
+    self.places = HudPlaces:refresh(pos, self.sensor, dt)
+end
+
+--- Refreshes the radio's feed, the calls of the last `COMMS_S` seconds that the Radio setting
+--- (`GameState.ui.hudRadio`) shows, `COMMS_MAX` at most, and notes `radio` with a new one.
+function HudFeeds:updateComms()
+    self.comms = nil
+    local setting, now, calls = GameState.ui.hudRadio, SimClock:now(), RadioSystem.calls
+    if setting == "off" then return end
+    local shown = {}
+    for i = #calls, 1, -1 do
+        local call = calls[i]
+        local age = now - call.at
+        if age >= HudFeeds.COMMS_S or #shown >= HudFeeds.COMMS_MAX then break end
+        if setting ~= "important" or call.priority >= 2 then
+            table.insert(shown, 1, { id = call.id, name = call.name, text = call.text, age = age, stance = call.stance,
+                distance = call.channel == "distress" and call.distance or nil })
+        end
+    end
+    local newest = shown[#shown]
+    if not newest then return end
+    if newest.id ~= seen.call then happened(self, "radio") end
+    seen.call = newest.id
+    self.comms = shown
 end
 
 --- Refreshes the fleet feed every `FLEET_PERIOD` seconds (`PlayerFleet:feed`), and notes `fleet` when

@@ -574,7 +574,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
-    self:buildPassLists(dt)
+    self:buildPassLists(self:fadeTime(dt))
     SubscriberProfile:mark("render: pass lists", t) t = Engine:getTime()
     -- What this frame sends to be made ahead (`warm`).
     self.warmLeft = WARM_PER_FRAME
@@ -778,17 +778,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: pipelines ahead", t) t = Engine:getTime()
 
     Profiler.Begin('Render.Present')
-    local win = Window:size()
-    self.presentDesc:backbuffer(win.x, win.y, LoadOp.Load, 0, 0, 0, 1)
-    do
-        local pass = Renderer:beginPass(self.presentDesc)
-        if self.settings.showBuffers then
-            self:presentAll(pass, win.x, win.y)
-        else
-            self:present(pass)
-        end
-        pass:finish()
-    end
+    self:presentFrame()
     Profiler.End()
 
     SubscriberProfile:mark("render: present", t)
@@ -812,6 +802,32 @@ function RenderCoreSystem:render(data)
     self.smoothFPS        = self.smoothFPS + (self.currentFPS - self.smoothFPS) * self.smoothFactor
 
     Profiler.End() -- RenderCore.render
+end
+
+--- Shows the picture drawn last again, in place of `render`: for a scene that is as good as covered.
+---@return boolean shown false without one of the size the scene is drawn at now, or with a hi-res shot due
+function RenderCoreSystem:renderStill()
+    local win = Window:size()
+    local rx, ry = self:renderSize(win.x, win.y)
+    if self.hiResShot or self.lastShotFrame ~= false or self.resX ~= rx or self.resY ~= ry then return false end
+    ClipRect.PushDisabled()
+    self:presentFrame()
+    ClipRect.Pop()
+    return true
+end
+
+--- The finished picture to the window, in its own backbuffer pass.
+---@private
+function RenderCoreSystem:presentFrame()
+    local win = Window:size()
+    self.presentDesc:backbuffer(win.x, win.y, LoadOp.Load, 0, 0, 0, 1)
+    local pass = Renderer:beginPass(self.presentDesc)
+    if self.settings.showBuffers then
+        self:presentAll(pass, win.x, win.y)
+    else
+        self:present(pass)
+    end
+    pass:finish()
 end
 
 function RenderCoreSystem:handleResize()
@@ -953,12 +969,23 @@ local function boundOf(meshes)
     return bound
 end
 
+--- How long a frame counts for the fades: its simulated time, or the clock's while the game is paused or
+--- in slow motion (photo mode), where a body come near would stay a flat dot of its own size.
+---@param dt number The frame's simulated time
+---@return number
+function RenderCoreSystem:fadeTime(dt)
+    local now = Engine:getTime()
+    local real = math.min(now - (self.fadedAt or now), 0.1)
+    self.fadedAt = now
+    return (GameState.paused or GameState.timeScale < 1) and real or dt
+end
+
 --- Collect what the scene passes draw, once per frame (the passes run 3x and
 --- each submits its own bucket). One transform per mesh entity, written in
 --- place by the rigid body, and one item per mesh. An entity wholly behind the
 --- eye is left out before its transform is made; the frustum culling, sorting
 --- and per-draw values happen in `SceneList:submit`.
----@param dt number|nil The frame's time, for fades (`Config.render.fade`)
+---@param dt number|nil The frame's time for the fades (`fadeTime`, `Config.render.fade`)
 function RenderCoreSystem:buildPassLists(dt)
     local scene = self.scene
     local passRenderFns = self.passRenderFns

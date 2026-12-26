@@ -112,8 +112,11 @@ local known = ScanReads.known(ship)                -- what the player's scans ha
 ```
 
 A read reports the world event `Scanned { by, entity, level }`.
-`PlayerScan:action(ship)` is what the action line shows of it, and
-`PlayerScan:hasTarget(ship)` says whether the key is the scan's now.
+`PlayerScan:action(ship)` is what the [action line](player.md#the-action-line)
+shows of it. The key is the scan's while a scan can read something new of the
+target. With a target out of reach it says so, unless a rock ahead has ore to
+show; else a press turns the
+[ore view](player.md#mining) on or off (`PlayerScanView`).
 
 ## Trying it: the Sensor Testbed
 

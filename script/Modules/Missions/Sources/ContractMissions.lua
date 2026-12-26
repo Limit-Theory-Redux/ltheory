@@ -7,10 +7,11 @@ local MissionSources = require("Modules.Missions.Managers.MissionSources")
 -- Design: doc/script/missions.md
 
 ---The job board's contracts as missions (the `Contracts` source). A patrol, sweep or escort the
----player takes becomes a mission at once: go to the post and serve it. A haul, bounty, scouting or
----recovery contract becomes one when the player tracks it from the Contracts screen (`track`): bring
----the item, hunt the ship, reach the region, find the wreck and bring its cargo in. The contract is
----the mission's role `contract`; its end is the contract's.
+---player takes becomes a mission at once: go to the post and serve it. A haul, bounty, scouting,
+---recovery, rescue or photo contract becomes one when the player tracks it from the Contracts screen
+---(`track`) or answers its call (`PlayerCalls`): bring the item, hunt the ship, reach the region, find
+---the wreck and bring its cargo in, save the ship, or take the picture and hand it in (`PhotoMissions`).
+---The contract is the mission's role `contract`; its end is the contract's.
 ---@class ContractMissions
 local ContractMissions = {}
 
@@ -98,14 +99,25 @@ MissionDefs.register({
     },
 })
 
+MissionDefs.register({
+    id = "ContractRescue", source = "contract", title = "{contract}", lost = "failed",
+    text = "Paid to whoever drives the attacker off or destroys it.",
+    roles = { contractRole({ "rescue" }) },
+    steps = {
+        { kind = "Rescue", role = "contract", within = 5e3, text = "Reach the ship under attack" },
+        { kind = "Rescue", role = "contract", text = "Drive its attacker off" },
+    },
+})
+
 -- The mission kind for each contract kind.
 local KINDS = {
     patrol = "ContractPost", sweep = "ContractPost", escort = "ContractPost",
     haul = "ContractHaul", bounty = "ContractBounty", scout = "ContractScout", recover = "ContractRecover",
+    rescue = "ContractRescue", photo = "PhotoCommission",
 }
 
 ---Kinds the player tracks from the board, rather than taking.
-ContractMissions.trackable = { haul = true, bounty = true, scout = true, recover = true }
+ContractMissions.trackable = { haul = true, bounty = true, scout = true, recover = true, rescue = true, photo = true }
 
 ---The running mission for a contract's project, if any.
 ---@param project Entity

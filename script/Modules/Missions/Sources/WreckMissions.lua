@@ -3,6 +3,7 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local Economy = require("Modules.Economy.Components")
 local Salvage = require("Modules.Salvage.Components")
 local MissionSources = require("Modules.Missions.Managers.MissionSources")
+local MissionManager = require("Modules.Missions.Managers.MissionManager")
 
 -- Design: doc/script/missions.md
 
@@ -58,9 +59,20 @@ MissionSources:register(SOURCE, {
     events = { "Examined" },
     heard = function(sources, _, e)
         local ship = require("Modules.Player.Managers.PlayerManager"):getShip()
-        if e.by ~= ship or not e.entity:get(Salvage.WreckLog) then return end
-        sources:offer(SOURCE, { kind = "WreckLead", key = e.entity, given = { wreck = e.entity },
-            causes = { { kind = "loss", id = e.entity.id } } })
+        local log = e.entity:get(Salvage.WreckLog)
+        -- A lead of a save from before leads went by their log went by its wreck.
+        if e.by ~= ship or not log or sources:hasOffered(SOURCE, e.entity) then return end
+        -- The log's own key: a wreck is another entity once the player has left its system and come back.
+        -- A site's wreck is made anew at each visit, its loss as long ago each time: the history numbers its log.
+        local told = log.history
+        local key = told and string.format("log:%d:%d", told.legend, told.key)
+            or string.format("log:%s:%.0f", log.name, log.lostAt)
+        -- Leaving ended a lead that was running: its wreck, back, offers it again.
+        local earlier = MissionManager:find(key)
+        local data = earlier and MissionManager:dataOf(earlier)
+        local was = data and data.status == "cold" and data.bound.wreck
+        sources:offer(SOURCE, { kind = "WreckLead", key = key, given = { wreck = e.entity },
+            again = was and was.id ~= e.entity.id, causes = { { kind = "loss", id = e.entity.id } } })
     end,
 })
 

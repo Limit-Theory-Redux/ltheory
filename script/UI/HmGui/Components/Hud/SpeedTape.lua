@@ -11,7 +11,9 @@
 -- beside their parts. The tag is the speed just outside the arc, ended with
 -- a pointer glyph towards it (`167 m/s >`), all one text. Its colour follows
 -- the speed state: stopped, normal flight (deep blue at low speed to light
--- blue at max), boosting, travel mode; it blends between states.
+-- blue at max), boosting, travel mode; it blends between states. While the
+-- ship holds a set speed, a mark inside the arc sits at it ("REV" beside it
+-- when the speed is backwards).
 --
 --   local tape = UIComponent.SpeedTape { visible = function() return shown end }
 --   -- every frame, before rendering:
@@ -38,6 +40,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@field boostSpeed number top speed while boosting
 ---@field travelSpeed number top speed in travel mode in the current zone
 ---@field travel boolean the travel drive is active (or slowing down from it)
+---@field setSpeed number|nil the speed the ship holds, below zero backwards (nil: it holds none)
 
 ---@class UIComponentSpeedTape: UIComponent
 ---@field state UIComponentState
@@ -65,6 +68,8 @@ local DASH = { 7, 4 }        -- boost part: dash, gap
 local DOT_GAP = 5            -- travel part: dots this far apart
 local MINOR_TICK = { length = 8, width = 1.6 }
 local CAP_TICK = { length = 18, width = 2 }
+-- The set speed's mark: a short bar inside the arc, clear of the line, and its "REV" further in.
+local SET_MARK = { length = 14, width = 4, inset = 11, labelGap = 22 }
 local TICKS_PER_MAX = 4      -- minor ticks at quarters of max speed
 -- Ticks give way to the tag: within `hidden` of it, along the arc, only
 -- their inner half shows, from `shown` on all of them.
@@ -99,6 +104,8 @@ local STYLE = {
     -- boost to the travel-mode top (dotted), its cap tick, "TRAVEL MODE"
     travel = Color(190 / 255, 225 / 255, 1.0, 1.0),
     cap = Color(1.0, 1.0, 1.0, 1.0),                -- the cap ticks at 0, max and boost
+    setSpeed = Color(0.96, 0.98, 1.0, 1.0),         -- the set speed's mark
+    setSpeedReverse = Color(1.0, 0.68, 0.22, 1.0),  -- the mark and "REV" while it is backwards
     -- The core line of the travel part and its cap tick, instead of
     -- `looks.tapeCore.boost`: 1 keeps their pale colour, which brightened
     -- would be white and vanish over white.
@@ -245,6 +252,7 @@ local function new(_, args)
             boostSpeed = boostSpeed,
             travelSpeed = travelSpeed,
             travel = newInput.travel == true,
+            setSpeed = newInput.setSpeed,
         }
     end
 
@@ -409,6 +417,21 @@ local function new(_, args)
         label("BOOST", 0.5 * (maxAt + boostAt), style.boost, style.boostLabelAlpha)
         label("TRAVEL MODE", 0.5 * (boostAt + topAt), style.travel, style.travelLabelAlpha)
 
+        -- The set speed's mark, drawn however far it is from the tag (it doesn't fade with the scale).
+        local mark
+        if input.setSpeed then
+            local at = along(math.abs(input.setSpeed))
+            local reverse = input.setSpeed < 0
+            mark = { at = at, color = reverse and style.setSpeedReverse or style.setSpeed }
+            if reverse then
+                local a = math.rad(angleAt(at))
+                local radius = r - (SET_MARK.inset + SET_MARK.labelGap) * scale
+                textAt("REV", { font = labelFont, size = labelSize, color = faded(mark.color, 1) },
+                    { right = cx + radius * math.sin(a) + 0.5 * LABEL_HEIGHT * scale,
+                        y = cy - radius * math.cos(a), w = LABEL_HEIGHT * 2 * scale, h = LABEL_HEIGHT * scale })
+            end
+        end
+
         -- The tag `167 m/s >`: one text just outside the line, its pointer a
         -- glyph of it, so it has the text's size, weight, halo and glow.
         local tagSize = math.max(LABEL_FONT_MIN, math.floor(TAG_FONT_SIZE * scale + 0.5))
@@ -426,6 +449,19 @@ local function new(_, args)
         end
         for _, piece in ipairs(pieces) do
             draw(piece, "tapeCore")
+        end
+        if mark then
+            local radius = r - SET_MARK.inset * scale
+            local from = angleAt(mark.at - 0.5 * SET_MARK.width)
+            for _, look in ipairs({ "tape", "tapeCore" }) do
+                Gui:arc(faded(mark.color, 1), SET_MARK.length * scale, from, degrees(SET_MARK.width))
+                Gui:setFixedSize(2 * radius, 2 * radius)
+                Gui:setPosition(cx - radius, cy - radius)
+                Gui:setStrokeCornerRadius(0.5 * SET_MARK.width * scale)
+                Gui:setStrokeLook(lookNames[look])
+                -- Its own colour: brightened, the reverse mark's would turn towards white.
+                if look == "tapeCore" then Gui:setStrokeLookParam('boost', 1) end
+            end
         end
 
         Gui:endContainer()

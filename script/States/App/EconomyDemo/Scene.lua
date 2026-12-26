@@ -10,6 +10,7 @@ local Items             = require("Shared.Registries.Items")
 local StationEconomies  = require("Shared.Definitions.StationEconomyDefs")
 local EconomySetup      = require("Modules.Economy.Managers.EconomySetup")
 local OreField          = require("Shared.Helpers.OreField")
+local SpawnerSystem     = require("Modules.Spawning.Systems.SpawnerSystem")
 local NavScene          = require("States.App.NavigationDemo.Scene")
 
 ---@class EconomyDemoStation
@@ -77,11 +78,15 @@ end
 local function buildOreField(world, scene, rng)
     local toGame = NavScene.toGame
     scene.oreCentre = NavScene.around(EntityPosition.Get(bodyNamed(scene, ORE.body)), ORE.angleDeg, ORE.distanceM)
-    scene.oreRocks = OreField.build(world, rng, {
+    local item, seed = Items.RawMaterials.IronOre, rng:get31()
+    local spec = {
         centre = scene.oreCentre, halfExtent = toGame(ORE.halfExtentM), count = ORE.count,
         minRadius = toGame(ORE.minRadiusM), maxRadius = toGame(ORE.maxRadiusM), gap = toGame(ORE.gapM),
-        item = Items.RawMaterials.IronOre, quantity = ORE.quantity, regrowPerSecond = ORE.regrowPerSecond,
-    })
+        item = item, quantity = ORE.quantity, regrowPerSecond = ORE.regrowPerSecond,
+    }
+    scene.oreRocks = OreField.build(world, RNG.Create(seed), spec)
+    -- The miners' captains look for ore over the fields the spawner lists.
+    SpawnerSystem:addOreField(spec, item, seed, scene.oreRocks)
 end
 
 ---Builds the navigation demo's system, then the stations and the ore field, and equips them.

@@ -155,6 +155,57 @@ function MusicPlayer:startTrack(query, fadeInMS)
     end
 end
 
+---Plays a track from a point in it, in place of what plays and is queued.
+---@param query string|MusicObject
+---@param seconds number where in the track it starts
+---@param fadeInMS integer|nil
+---@return MusicObject|nil track
+function MusicPlayer:playFrom(query, seconds, fadeInMS)
+    local track = self:queueTrack(query, true)
+    if not track then return nil end
+    track:play(self:getEffectiveVolume(), fadeInMS)
+    track:seek(seconds)
+    self.currentlyPlaying, self.currentTrackNum = track, 1
+    return track
+end
+
+---A track's name as the player reads it: its file's name without its ending and the soundtrack's prefix.
+---@param track MusicObject
+---@return string
+local function titleOf(track)
+    if not track.title then
+        track.title = track.name:gsub("%.%w+$", ""):gsub("^LTR_", ""):gsub("_", " ")
+    end
+    return track.title
+end
+
+---The name of the track that plays.
+---@return string|nil
+function MusicPlayer:currentTitle()
+    return self.currentlyPlaying and titleOf(self.currentlyPlaying)
+end
+
+---Plays the track before or after the one that plays, by name, round the whole soundtrack. What is queued
+---stays, and goes on after it.
+---@param by integer 1: the next, -1: the one before
+function MusicPlayer:step(by)
+    local tracks = self.byTitle
+    if not tracks or #tracks ~= #self.trackList then
+        tracks = {}
+        for i, track in ipairs(self.trackList) do tracks[i] = track end
+        table.sort(tracks, function(a, b) return titleOf(a) < titleOf(b) end)
+        self.byTitle = tracks
+    end
+    if #tracks == 0 then return end
+    local at = 0
+    for i, track in ipairs(tracks) do
+        if track == self.currentlyPlaying then at = i end
+    end
+    if self.currentlyPlaying then self.currentlyPlaying:stop() end
+    self.currentlyPlaying = nil
+    self:startTrack(tracks[(at + by - 1) % #tracks + 1], 500)
+end
+
 function MusicPlayer:stopTrack(query)
     local track = self:findTrack(query)
     if track and self.currentlyPlaying == track then
