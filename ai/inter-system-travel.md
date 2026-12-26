@@ -391,8 +391,11 @@ access apply to the player too).
 
 What exists (`Modules/Travel/Managers/GalaxyRoute.lua`): a system selected on the map that is more
 than one jump away is reached by the fewest jumps through systems the player knows (located or
-better: they know where its gates are); the map draws that route and its menu offers "Jump there:
-N jumps". The autopilot flies through the first gate; each time the player comes out in the route's
+better: they know where its gates are) and over no link they know to be closed (one of its gates
+doesn't work, in a system they are in or have been to; `GalaxyRoute.journey`); the map draws that
+route and its menu offers "Jump there: N jumps", or says that the gates on the way don't work. A
+link they can't know about stays in the route; where its gate turns out closed, the journey takes
+another way, if there is one. The autopilot flies through the first gate; each time the player comes out in the route's
 next system it flies on to the gate of the one after, until the last. Cancelling the autopilot (N,
 or the map's button) ends the journey; so does coming out anywhere off the route. A journey may lead on
 to a station or another thing in its last system, as the player last saw it there (`GalaxyCourse`,
