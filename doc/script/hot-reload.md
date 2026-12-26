@@ -54,7 +54,7 @@ These get a note in the log:
 - **A function that made something the game still has** (a component's constructor, one that returns callbacks): what
   it made keeps the values it was made with. Making it again (opening the screen again, `Dev.runApp`) helps.
 - **A closure** made while running keeps the old code when the new one needs a variable of its maker that it doesn't
-  have. Making the object again (opening the screen again) helps.
+  have. Making the object again (opening the screen again) helps. A HUD element that was made again gets no note.
 - **A coroutine** that is under way finishes on the old code.
 - **C types** (`ffi.cdef`, `CType.Struct`) can't be declared again.
 - **Files that need a restart**: `Main.lua`, `Init.lua`, `Globals.lua`, `Config/Aliases.lua`, `Core/CFFI`,
