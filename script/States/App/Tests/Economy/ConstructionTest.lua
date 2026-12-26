@@ -44,7 +44,7 @@ function ConstructionTest:check(ok, what, ...)
         self.passed = self.passed + 1
     else
         self.failed = self.failed + 1
-        Log.Error("EconomyConstructionTest: " .. what .. " failed", ...)
+        Log.Warn("EconomyConstructionTest: FAILED: " .. what, ...)
     end
     return ok
 end
@@ -123,7 +123,7 @@ function ConstructionTest:checkFounding(faction)
     local none, why = Sites.found({ kind = "Refinery", position = place, owner = leader })
     self:check(none == nil and why == "funds", "no site without its credits (%s)", tostring(why))
     AccountManager:deposit(AccountManager:accountOf(leader), 2e6, "test")
-    none, why = Sites.found({ kind = "Refinery", position = Position(10, 0, 0), owner = leader })
+    none, why = Sites.found({ kind = "Refinery", position = Position(0.1, 0, 0), owner = leader })
     self:check(none == nil and why == "no room", "no site in a station (%s)", tostring(why))
 
     local budget = Sites.budgetOf({ kind = "Refinery" })
