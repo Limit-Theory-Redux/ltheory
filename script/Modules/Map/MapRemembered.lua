@@ -77,11 +77,15 @@ return function(MapView)
 
     ---Which system the view closes in on (call each frame): while the galaxy gives way to the system, the
     ---one nearest what the wheel closes on, or the middle of the view, when the player left it, else their
-    ---own. A flight says itself where it goes.
+    ---own. A flight says itself where it goes; one that a click or a pan ends on its way shows the system it
+    ---ended at.
     function MapView:trackSystem()
         local cam, d = self.camera, self.data
         local alpha = self:systemAlpha()
-        if d.count == 0 or cam:flying() or alpha <= 0 or alpha >= INSIDE then return end
+        if d.count == 0 or cam:flying() then return end
+        local flown = self.flownToSystem
+        self.flownToSystem = nil
+        if alpha <= 0 or (alpha >= INSIDE and not flown) then return end
         local a, f = cam.anchor, cam.focus
         local x, z = a and a.x or f[1], a and a.z or f[3]
         local best, bestD = nil, math.huge

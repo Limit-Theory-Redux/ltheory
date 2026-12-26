@@ -902,6 +902,7 @@ function MapView:flyTo(target)
         local id = target.system
         if id == self.here or self:canOpen(id) then
             self:showSystem(id)
+            self.flownToSystem = true
             local x, y, z = self:systemCenter()
             cam:flyTo(x, y, z, self.sysRadius * 3.2, 1.6)
         else

@@ -3,7 +3,8 @@
 -- Galaxy scenario knowing only home and leaves wrecks near the ship there, more than are kept, one with
 -- a log and cargo. Two jumps on it
 --   - opens home on the map: its bodies, a station, the gates and the wreck are where they were, none of
---     them a live entity, and a wreck the player never had in contact is not shown;
+--     them a live entity, and a wreck the player never had in contact is not shown; a pan at the start of the
+--     map's flight there leaves the map in the player's own system;
 --   - reads the atlas as a save from before this has it, without the new field: home does not open;
 --   - saves and loads, and finds both as they were (the size of each in the save is logged);
 --   - sets a course to the station from the map: the autopilot flies through both gates and, at home, on
@@ -25,6 +26,7 @@ local Registry = require('Core.ECS.Registry')
 local SaveGame = require('Core.Save.SaveGame')
 local GameSave = require('States.GameSave')
 local Items = require('Shared.Registries.Items')
+local Query = require('Shared.Query.Query')
 local QueryKinds = require('Shared.Query.QueryKinds')
 local Level = require('Shared.Definitions.DiscoveryDefs').Level
 local AutoPilotSystem = require('Modules.Constructs.Systems.AutoPilotSystem')
@@ -49,6 +51,8 @@ local SETTLE_FRAMES = 90
 local GATE_S, SEEN_S = 120, 20
 -- And the wreck's debris field to be made again, once the ship is beside it.
 local FIELD_S = 60
+-- And a station at home to bid for something the wreck can carry: what its log's lead asks for.
+local BUYER_S = 60
 local SLOT = "test-remembered"
 local SHOTS = os.getenv('LTHEORY_REMEMBERED_SHOTS')
 local WRECK, FAR_WRECK = "Lost Wren", "Unseen Heron"
@@ -159,6 +163,26 @@ local function leads()
     return out
 end
 
+---Whether a station here that the player may dock at buys an item.
+---@param item integer
+---@return boolean
+function RememberedSystemTest:isBought(item)
+    return #Query.select({ kind = "station", where = { { "buys", item = item, atLeast = 1 },
+        { "hostileToPlayer", is = false } } }, Query.context({ player = self.playerShip })) > 0
+end
+
+---The first raw material a station here buys, or nil.
+---@return integer|nil
+function RememberedSystemTest:boughtItem()
+    local ids = {}
+    for _, def in pairs(Items.RawMaterials) do ids[#ids + 1] = def.id end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        if self:isBought(id) then return id end
+    end
+    return nil
+end
+
 ---The player looks at a wreck.
 function RememberedSystemTest:examine(wreck)
     WorldEvents:report("Examined", { by = self.playerShip, entity = wreck })
@@ -174,7 +198,6 @@ function RememberedSystemTest:prepareHome()
     self.station = surveyStation()
     if not self:check(self.station ~= nil, "home has a station with a key") then return self:finish() end
     LeftWrecks.perSystem = KEPT
-    self.item = Items.RawMaterials.IronOre.id
     local faction
     for entity in Registry:view(Factions.Faction) do faction = faction or entity end
     self.factionName = faction and faction:get(Factions.Faction):getName()
@@ -223,9 +246,7 @@ function RememberedSystemTest:checkHomeOnMap(when)
     local left = LeftWrecks:of(self.home)
     self:check(#left == KEPT, "%s, %d wrecks are kept there, the most allowed (%d)", when, #left, KEPT)
 
-    if self.mapMode ~= 2 then self:setMapMode(2) end
     local map = self:map()
-    map:flyTo({ system = self.home })
     self:check(map.away == self.home and map:localSystem() == self.home, "%s, the map opens home", when)
     self:check(map:worldAlpha() == 0, "%s, with no rendered scene under it", when)
     self:check(map:lastSeenText() ~= nil, "%s, it says when it was seen (%s)", when, tostring(map:lastSeenText()))
@@ -251,6 +272,17 @@ function RememberedSystemTest:checkHomeOnMap(when)
     self:check(map:pilotAction() == "engage" and map:courseTo() and #map:courseTo().path == 3,
         "%s, but a course of 2 jumps leads there", when)
     return true
+end
+
+---Opens the map and flies it to home; the first flight is broken off as it starts.
+function RememberedSystemTest:flyMapHome()
+    self:setMapMode(2)
+    local map = self:map()
+    map:flyTo({ system = self.home })
+    map:panView(0, 0)
+    map:trackSystem()
+    self:check(map.away == nil, "a flight broken off as it starts leaves the map in the player's system")
+    map:flyTo({ system = self.home })
 end
 
 ---The atlas as a save from before the memory has it.
@@ -398,6 +430,13 @@ function RememberedSystemTest:onInput(data)
 
     if not self.phase then
         if self.frames < SETTLE_FRAMES then return end
+        self.settledAt = self.settledAt or now
+        self.item = self:boughtItem()
+        if not self.item then
+            if now - self.settledAt < BUYER_S then return end
+            self:check(false, "a station at home buys a raw material within %d s", BUYER_S)
+            return self:finish()
+        end
         self:prepareHome()
         if self.wreck then self:enter("seeing") end
     elseif self.phase == "seeing" then
@@ -414,6 +453,8 @@ function RememberedSystemTest:onInput(data)
     elseif self.phase == "away" then
         if self.frames < SETTLE_FRAMES then return end
         self.here = self.galaxySystem
+        if self.frames == SETTLE_FRAMES then return self:flyMapHome() end
+        if self:map().camera:flying() then return end
         if not self:checkHomeOnMap("away") then return self:finish() end
         self:checkOldSave()
         self:setMapMode(0)
@@ -424,11 +465,14 @@ function RememberedSystemTest:onInput(data)
         self:enter("saving")
     elseif self.phase == "loaded" then
         if self.frames < SETTLE_FRAMES then return end
-        if self.frames == SETTLE_FRAMES then
+        if self.frames == SETTLE_FRAMES then return self:flyMapHome() end
+        if self:map().camera:flying() then return end
+        if not self.shownAt then
             if not self:checkHomeOnMap("after the load") then return self:finish() end
+            self.shownAt = self.frames
         end
-        if SHOTS and self.frames < SETTLE_FRAMES + 150 then
-            if self.frames == SETTLE_FRAMES + 130 then self.shot = SHOTS .. "/remembered-home.png" end
+        if SHOTS and self.frames < self.shownAt + 60 then
+            if self.frames == self.shownAt + 40 then self.shot = SHOTS .. "/remembered-home.png" end
             return
         end
         self:approach(self.first)
@@ -453,7 +497,6 @@ function RememberedSystemTest:onInput(data)
         self:checkHome()
         self:checkGone()
         if not Registry:hasEntity(self.wreck) then return self:finish() end
-        self:checkLead()
         local p = QueryKinds.positionOf(self.wreck)
         self:placeShip(self.playerShip, Position(p.x, p.y, p.z + 0.5), Vec3f(0, 0, -1))
         self:enter("field")
@@ -462,6 +505,14 @@ function RememberedSystemTest:onInput(data)
         local built = field and Registry:hasEntity(field) and field:get(Salvage.Components.DebrisField):isBuilt()
         if built or now - self.phaseAt > FIELD_S then
             self:check(built, "beside the wreck its debris field is made again (%.1f s)", now - self.phaseAt)
+            self:enter("lead")
+        end
+    elseif self.phase == "lead" then
+        -- What the lead asks for is bought here again, once the stations have bid.
+        local bought = self:isBought(self.item)
+        if bought or now - self.phaseAt > BUYER_S then
+            self:check(bought, "a station still buys what the wreck carries (%.1f s)", now - self.phaseAt)
+            self:checkLead()
             self:finish()
         end
     end
