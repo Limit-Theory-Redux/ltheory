@@ -8,6 +8,10 @@ local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectConditions = require("Modules.Projects.Managers.ProjectConditions")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+local ConstructionSites = require("Modules.Construction.Managers.ConstructionSites")
+local ConstructionConfig = require("Config.Economy.ConstructionConfig")
+local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerContracts = require("Modules.Player.Managers.PlayerContracts")
@@ -57,6 +61,9 @@ end)
 ---minutes of escort (Escort)
 ---@field role string|nil A ship kind (Build ship, Fleet)
 ---@field entity integer|nil The ship (Destroy)
+---@field stationKind string|nil A `StationEconomyDefs` kind (Build station)
+---@field place integer|string|nil What it is built by (Build station): a station's or planet's id, or "field:" and
+---a field's number (`places`)
 ---@field takers string Who may take its contracts (`ProjectDefs.Takers`)
 ---@field budget integer Money in: what a run of it holds in escrow, out of the player's account
 ---@field giveUpS number|nil It fails this long after it starts; nil never
@@ -109,15 +116,18 @@ end)
 ---@field backs table<integer, integer> How many times each step has gone back, for its cycles
 ---@field pool PlayerPool Its money, set aside out of the player's account (an earmark: the credits stay there)
 ---@field project Entity|nil The step's project
+---@field founding boolean|nil Its step's station is being founded: the project is on its way
+---@field away { system: integer, drawn: number|nil, stopped: boolean|nil }|nil Its step's project is kept with a system the player left (`leave`)
 ---@field projects table<integer, integer> Each of its projects' step, by project id
 ---@field status string "running", "done", "failed" or "stopped"
 ---@field startedAt number Economy seconds
 ---@field log { time: number, text: string }[] What happened, the oldest first
 
 -- The kinds a task can be, in the order they are offered (`unavailable`: why a kind can't run for the
--- player in the code yet).
+-- player in the code yet; `built`: `ConstructionSites` founds it and says what it costs).
 PlayerOperations.Kinds = {
     { id = "Supply", name = "Supply", group = "industry" },
+    { id = "BuildStation", name = "Build station", group = "industry", built = true },
     { id = "BuildShip", name = "Build ship", group = "industry" },
     { id = "Fleet", name = "Fleet", group = "industry" },
     { id = "Secure", name = "Secure", group = "security" },
@@ -132,6 +142,7 @@ PlayerOperations.MethodText = {
     OrderAtShipyard = "Buy a hull at a shipyard out of the money in.",
     SupplyParts = "When no hull is to be had soon: supply the shipyard's parts for one.",
     BuildEach = "One Build ship at a time while short of the count.",
+    BuildWithDrones = "Haul contracts bring the goods made here, the rest comes from outside; your drones nearby build, or a hired crew does.",
     HireSecurity = "A patrol contract while the station is threatened, paid by threat out of the money in.",
     HireGuards = "Guards at the station, 50 a job, topped up from your account while no Secure project covers it.",
     HireEscort = "An escort contract: escorts fly with your ship for the time asked, paid out of the money in.",
@@ -253,6 +264,88 @@ function PlayerOperations:roles()
     return list
 end
 
+-- A task's `place` for a field: this and its number in `SpawnerSystem.fields`.
+local FIELD = "field:"
+
+---What a place reads as, as far as the player knows it; nil for one they don't, or that is gone.
+---@param place integer|string|nil A task's `place`
+---@return string|nil
+local function placeName(place)
+    if rawtype(place) == "string" then
+        local number = tonumber(place:sub(#FIELD + 1))
+        local field = require("Modules.Spawning.Systems.SpawnerSystem").fields[number]
+        if not field or not require("Modules.Discovery.Managers.Knowledge"):knows("field", number, "Located") then
+            return nil
+        end
+        return string.format("%s field", field.item and itemName(field.item) or "Ore")
+    end
+    local entity = place and Registry:alive(place)
+    return entity and require("Modules.Discovery.Managers.DiscoveryThings").shownName(entity, nameOf(place)) or nil
+end
+
+---What a station can be built by, as far as the player knows it: the stations, the planets and the ore and
+---gas fields, each by name.
+---@return { [1]: integer|string, [2]: string }[] places A task's `place` and its name
+function PlayerOperations:places()
+    local list = {}
+    local function add(place)
+        local name = placeName(place)
+        if name then list[#list + 1] = { place, name } end
+    end
+    local spawner = require("Modules.Spawning.Systems.SpawnerSystem")
+    for _, station in ipairs(spawner:getStations()) do add(station.entity.id) end
+    for planet in Registry:view(require("Modules.CelestialObjects.Components").Planet) do add(planet.id) end
+    for i in ipairs(spawner.fields) do add(FIELD .. i) end
+    table.sort(list, function(a, b)
+        if a[2] ~= b[2] then return a[2] < b[2] end
+        return tostring(a[1]) < tostring(b[1])
+    end)
+    return list
+end
+
+---What a task's station is built by, for `ConstructionSites`; nil when it is gone or not chosen.
+---@param task PlayerTask
+---@return ConstructionPlace|nil
+function PlayerOperations:placeOf(task)
+    local place = task.place
+    if rawtype(place) == "string" then
+        return require("Modules.Spawning.Systems.SpawnerSystem").fields[tonumber(place:sub(#FIELD + 1))]
+    end
+    return place and Registry:alive(place) or nil
+end
+
+---What a building task would cost now, and what keeps it from starting; nil while its target is incomplete.
+---@param task PlayerTask
+---@return ConstructionQuote|nil
+function PlayerOperations:quoteOf(task)
+    local player, place = PlayerManager:getPlayer(), self:placeOf(task)
+    if not player or not place or not task.stationKind then return nil end
+    return ConstructionSites.quote({ owner = player, kind = task.stationKind, beside = place })
+end
+
+-- What keeps a building from starting (a quote's `why`), in words.
+local HINDRANCE = {
+    ["building already"] = "You are building already: one building at a time in a system.",
+    ["no room"] = "There is no clear place there.",
+    gone = "The place is gone.",
+    failed = "The site could not be set up.",
+}
+
+---@param why string|nil
+---@param quote ConstructionQuote|nil
+---@return string|nil
+local function hindranceText(why, quote)
+    if not why then return nil end
+    if why == "permission" then
+        return string.format("%s lets you build in its space once your standing with it is %s.",
+            quote and quote.holder and nameOf(quote.holder.id) or "The realm there", ConstructionConfig.permit.level)
+    elseif why == "funds" then
+        return quote and string.format("It takes %d credits in all: you don't have that much.", quote.total)
+            or "You don't have the credits it takes."
+    end
+    return HINDRANCE[why] or why
+end
+
 ------------------------------------------------------------------------------
 -- Tasks
 
@@ -293,6 +386,12 @@ function PlayerOperations:fillTarget(task)
             local ships = self:hostileShips()
             task.entity = ships[1] and ships[1].id or nil
         end
+    elseif task.kind == "BuildStation" then
+        task.stationKind = task.stationKind or "Outpost"
+        if not self:placeOf(task) then
+            local first = self:places()[1]
+            task.place = first and first[1] or nil
+        end
     elseif task.kind == "BuildShip" or task.kind == "Fleet" then
         task.role = task.role or "Fighter"
         if task.kind == "Fleet" and task.amount < 1 then task.amount = 1 end
@@ -314,6 +413,9 @@ function PlayerOperations:taskName(task)
         return "Guard " .. nameOf(task.station)
     elseif kind == "Destroy" then
         return "Bounty on " .. (task.entity and nameOf(task.entity) or "?")
+    elseif kind == "BuildStation" then
+        return string.format("Build %s at %s", task.stationKind and StationEconomies[task.stationKind].name or "?",
+            placeName(task.place) or "?")
     elseif kind == "BuildShip" then
         return "Buy a " .. (task.role or "ship")
     elseif kind == "Fleet" then
@@ -338,6 +440,8 @@ function PlayerOperations:doneText(task)
         return "The target is destroyed"
     elseif kind == "Guard" or kind == "Fleet" then
         return "Never by itself: it keeps going until stopped"
+    elseif kind == "BuildStation" then
+        return "The station works"
     elseif kind == "BuildShip" then
         return "The ship is built"
     elseif kind == "Escort" then
@@ -351,7 +455,7 @@ end
 ---@param task PlayerTask
 ---@return table
 function PlayerOperations:specOf(task)
-    local target
+    local target = {}
     if task.kind == "Supply" then
         local station = Registry:alive(task.station)
         target = { station = task.station, item = task.item,
@@ -381,7 +485,7 @@ end
 
 -- A condition's fields that name an entity, and those kept for its own bookkeeping (not shown).
 local ENTITY_FIELDS = { station = true, entity = true, ward = true, owner = true }
-local HIDDEN_FIELDS = { calmSince = true }
+local HIDDEN_FIELDS = { calmSince = true, target = true }
 
 ---A project condition in the project manager's terms, readable: its predicate and fields, entities
 ---and items by name, numbers rounded (`ProjectConditions`).
@@ -439,6 +543,11 @@ function PlayerOperations:problem(task)
         for _, itemId in ipairs(self:itemsWanted(task.station)) do wanted = wanted or itemId == task.item end
         if not wanted then return "The station doesn't buy it now: no one can deliver." end
         if task.amount < 1 then return "Ask for at least one." end
+    end
+    if kind and kind.built then
+        local quote = self:quoteOf(task)
+        if not quote then return "Choose what to build and where." end
+        return hindranceText(quote.why, quote)
     end
     if task.kind == "Destroy" and not Registry:alive(task.entity) then return "Choose a target that is still there." end
     if task.budget <= 0 and task.kind ~= "Guard" then return "Put money in: its contract pays out of it." end
@@ -862,12 +971,52 @@ function PlayerOperations:startStep(run)
     end
     local task = run.steps[run.step]
     local problem = self:problem(task)
+    local info = self:kindInfo(task.kind)
+    if not problem and info and info.built then
+        self:foundStep(run, task)
+        return true
+    end
     local project = not problem and PlayerContracts:create(self:specOf(task))
     if not project then
         note(run, string.format("Step %d can't start: %s", run.step, problem or "the project wasn't made"))
         self:endRun(run, "failed")
         return false
     end
+    self:follow(run, project)
+    return true
+end
+
+---Founds what the run's step builds (`ConstructionSites`), which takes some frames, then follows its project. A run
+---stopped meanwhile gives the site up.
+---@param run PlayerRun
+---@param task PlayerTask
+function PlayerOperations:foundStep(run, task)
+    run.founding, run.project = true, nil
+    note(run, string.format("Step %d: setting up the site", run.step))
+    FrameScheduler:spawn("player's building", function()
+        local followed = false
+        local site, why = ConstructionSites.found({ owner = PlayerManager:getPlayer(), kind = task.stationKind,
+            beside = self:placeOf(task), founded = function(_, project)
+                run.founding = nil
+                followed = run.status == "running"
+                if followed then self:follow(run, project) end
+            end })
+        run.founding = nil
+        if followed then return end
+        if site then
+            ConstructionSites.abandon(site)
+        elseif run.status == "running" then
+            note(run, string.format("Step %d can't start: %s", run.step, hindranceText(why)))
+            self:endRun(run, "failed")
+        end
+    end)
+end
+
+---Follows a project as the run's step: its escrow out of the pool, the step's ships assigned to it.
+---@param run PlayerRun
+---@param project Entity
+function PlayerOperations:follow(run, project)
+    local task = run.steps[run.step]
     run.project = project
     run.projects[project.id] = run.step
     local data = ProjectManager:dataOf(project)
@@ -875,7 +1024,50 @@ function PlayerOperations:startStep(run)
     note(run, string.format("Step %d: %s, %d in escrow", run.step, self:taskName(task), data and data.escrow or 0))
     local assigned = self:assignShips(run)
     if assigned > 0 then note(run, string.format("%d of your ships assigned", assigned)) end
-    return true
+end
+
+---The player leaves a system: a run whose step builds there waits until they are back. The building is kept with the
+---system (`FarAssets`) and goes on without them.
+---@param systemId integer
+function PlayerOperations:leave(systemId)
+    for _, run in ipairs(self.runList) do
+        local data = run.status == "running" and run.project and ProjectManager:dataOf(run.project)
+        local info = data and data:isOpen() and self:kindInfo(data.kind)
+        if info and info.built then
+            local drawn = run.pool and run.pool.drawn
+            run.away = { system = systemId, drawn = drawn and drawn[run.project.id] }
+            if drawn then drawn[run.project.id] = nil end
+            run.project = nil
+            note(run, "You left the system: the building goes on without you")
+        end
+    end
+end
+
+---The player is back in a system: the run that builds there follows its project again (they have one building under
+---way there at most).
+---@param systemId integer
+function PlayerOperations:enter(systemId)
+    local player = self:player()
+    if not player then return end
+    for _, run in ipairs(self.runList) do
+        local away = run.away
+        if away and away.system == systemId then
+            run.away = nil
+            for _, info in ipairs(self.Kinds) do
+                run.project = run.project or (info.built and ProjectManager:openOf(player.id, info.id)[1]) or nil
+            end
+            local project = run.project
+            if project then
+                run.projects[project.id] = run.step
+                if run.pool then run.pool.drawn[project.id] = away.drawn end
+                note(run, "You are back at the building")
+                if away.stopped then
+                    PlayerContracts:cancel(project)
+                    self:settleEscrow(run, project, ProjectManager:dataOf(project))
+                end
+            end
+        end
+    end
 end
 
 ---Assigns the ships the run's step names to its project (`PlayerFleet:assign`), those not yet: a ship
@@ -955,6 +1147,8 @@ function PlayerOperations:stop(run)
     if run.status ~= "running" then return end
     self:freeShips(run)
     if run.project then PlayerContracts:cancel(run.project) end
+    -- A building in a system the player left is given up when they are back.
+    if run.away then run.away.stopped = true end
     note(run, "Stopped")
     self:endRun(run, "stopped")
 end
@@ -986,12 +1180,13 @@ function PlayerOperations:update()
         for projectId in pairs(run.projects) do
             if not Registry:alive(projectId) then run.projects[projectId] = nil end
         end
+        local waits = run.founding or run.away
         local data = run.status == "running" and run.project and ProjectManager:dataOf(run.project)
         if data and data:isOpen() then
             self:assignShips(run)
             self:collectIncome(run)
         end
-        if run.status == "running" and (not data or not data:isOpen()) then
+        if run.status == "running" and not waits and (not data or not data:isOpen()) then
             local status = data and data.status or "cancelled"
             local task = run.steps[run.step]
             self:collectIncome(run)
@@ -1042,6 +1237,10 @@ function PlayerOperations:projectName(data)
         return "Guard " .. nameOf(t.station)
     elseif kind == "Destroy" then
         return "Bounty on " .. nameOf(t.entity)
+    elseif kind == "BuildStation" then
+        return "Build " .. nameOf(t.station):gsub(" %(under construction%)$", "")
+    elseif kind == "ExpandStation" then
+        return "Extend " .. nameOf(t.station)
     elseif kind == "BuildShip" then
         return "Buy a " .. tostring(t.role)
     elseif kind == "Fleet" then
@@ -1108,6 +1307,9 @@ function PlayerOperations:progress(data, project)
         return string.format("danger %.1f, calm below %s", danger, tostring(t.level or 1)), nil
     elseif data.kind == "Destroy" then
         return Registry:alive(t.entity) and "target still out there" or "target gone", nil
+    elseif data.kind == "BuildStation" or data.kind == "ExpandStation" then
+        local share = t.built and 1 or ConstructionSites.shareOf(data)
+        return data.note or "", share
     end
     return data.note or "", nil
 end

@@ -6,14 +6,20 @@ local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ConstructionConfig = require("Config.Economy.ConstructionConfig")
+local StandingDefs = require("Shared.Definitions.StandingDefs")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local SaveGame = require("Core.Save.SaveGame")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local Construction = require("Modules.Construction.Components")
 local Economy = require("Modules.Economy.Components")
 local Celestial = require("Modules.CelestialObjects.Components")
+local Drones = require("Modules.Drones.Components")
 local Physics = require("Modules.Physics.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
@@ -22,7 +28,7 @@ local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
 
 ---Founds what is built and ends it: a new station's site, or the extension of a station, each with the
 ---project that pays for it, and what each becomes when it is finished or given up. `ConstructionSystem`
----runs them in between.
+---runs them in between. Every owner, the player included, builds by these rules.
 ---@class ConstructionSites
 local ConstructionSites = {}
 
@@ -37,6 +43,19 @@ end
 ---@field module ProductionModuleDefinition|nil A module: an extension
 
 -- What is built, and what it costs --------------------------------------------------------------------
+
+---The kinds of station an owner can found, in name order: not a marauders' den, nor a colony's port, which its world
+---founds.
+---@return string[]
+function ConstructionSites.kinds()
+    local port = require("Modules.Colonies.Systems.ColonyPortSystem").PORT_KIND
+    local list = {}
+    for kind, definition in pairs(StationEconomies) do
+        if not definition.fence and kind ~= port then list[#list + 1] = kind end
+    end
+    table.sort(list, function(a, b) return StationEconomies[a].name < StationEconomies[b].name end)
+    return list
+end
 
 ---The goods a building takes, in item name order: each module's kit times its size, and, for a new station, the
 ---frame they are mounted in.
@@ -104,6 +123,45 @@ function ConstructionSites.budgetOf(spec)
     return purchases + fees + capital, purchases, fees, capital
 end
 
+---What a hired building crew is paid for a building's goods.
+---@param goods ConstructionGoods[]
+---@return number
+function ConstructionSites.crewPayOf(goods)
+    local value = 0
+    for _, g in ipairs(goods) do value = value + g.count * MarketplaceSystem:getStartPrice(g.item) end
+    return math.ceil(value * ConstructionConfig.crew.share)
+end
+
+-- Who builds -----------------------------------------------------------------------------------------
+
+---The drones of an owner's bays that would build at a place now, and how many of its bays are in reach of it. A bay
+---in a fight keeps its drones.
+---@param ownerId integer
+---@param position Position
+---@return integer drones, integer bays
+function ConstructionSites.dronesNear(ownerId, position)
+    local reach = ScaleConfig:toGameUnits(ConstructionConfig.drone.reachM, "starSystem")
+    local drones, bays = 0, 0
+    for carrier, bay in Registry:view(Drones.DroneBay) do
+        if ProjectMethods.ownerIdOf(carrier) == ownerId and EntityPosition.Get(carrier):distance(position) <= reach then
+            bays = bays + 1
+            if #bay.targets == 0 and #bay.out == 0 then drones = drones + bay.aboard end
+        end
+    end
+    return drones, bays
+end
+
+---Hires a building crew for a site, paid out of its project: its drones build there from now on.
+---@param site Entity
+---@param project Entity
+---@param pay number
+---@return boolean hired
+function ConstructionSites.hireCrew(site, project, pay)
+    if ProjectManager:spend(project, pay, "contractors") < pay then return false end
+    site:get(Construction.ConstructionSite).crew = ConstructionConfig.crew.drones
+    return true
+end
+
 -- Where ----------------------------------------------------------------------------------------------
 
 ---Whether a body `radius` large at `at` keeps its distance to the stations, sites, planets and ore fields.
@@ -135,16 +193,46 @@ function ConstructionSites.isClear(at, radius)
     return true
 end
 
----A clear place for a station of a kind beside another entity: on rings round it, the nearest first, or nil.
----@param beside Entity
+---What a station is placed by: a station or a planet, or an ore or gas field (one of `SpawnerSystem.fields`).
+---@alias ConstructionPlace Entity|{ centre: number[], halfExtent: number }
+
+---@param place ConstructionPlace
+---@return boolean
+local function isField(place)
+    return rawget(place, "halfExtent") ~= nil
+end
+
+---Where the rings round a place are: its centre, how far out the first is, and the turn of its first spot.
+---@param place ConstructionPlace
+---@param radius number The new station's, game units
+---@return Position centre, number first, number turn
+local function ringsOf(place, radius)
+    if isField(place) then
+        local c = place.centre
+        -- Outside the field's box at its corners too.
+        return Position(c[1], c[2], c[3]), place.halfExtent * math.sqrt(2) + 2 * radius
+            + ScaleConfig:toGameUnits(ConstructionConfig.clearM, "starSystem"), 0
+    end
+    local first = ScaleConfig:toGameUnits(ConstructionConfig.placeM, "starSystem")
+    if place:get(Celestial.Planet) then
+        local rigid = place:get(Physics.RigidBody)
+        local body = rigid and rigid:getRigidBody()
+        first = math.max(first, (body and body:getBoundingRadius() or 0) * ConstructionConfig.placeRadii)
+    end
+    return EntityPosition.Get(place), first, place.id * 0.618034 * 2 * math.pi
+end
+
+---A clear place for a station of a kind beside a station, a planet or a field: on rings round it, the nearest
+---first, or nil.
+---@param beside ConstructionPlace
 ---@param kind string
 ---@return Position|nil
 function ConstructionSites.placeBeside(beside, kind)
-    local centre = EntityPosition.Get(beside)
     local radius = ScaleConfig:toGameUnits(StationEconomies[kind].radiusM[2], "starSystem")
-    local turn = beside.id * 0.618034 * 2 * math.pi
+    local centre, first, turn = ringsOf(beside, radius)
+    local apart = ScaleConfig:toGameUnits(ConstructionConfig.placeM, "starSystem")
     for ring = 1, ConstructionConfig.placeRings do
-        local distance = ScaleConfig:toGameUnits(ConstructionConfig.placeM * ring, "starSystem")
+        local distance = first + apart * (ring - 1)
         for i = 0, 7 do
             local a = turn + i * math.pi / 4
             local at = Position(centre.x + math.cos(a) * distance, centre.y, centre.z + math.sin(a) * distance)
@@ -154,7 +242,60 @@ function ConstructionSites.placeBeside(beside, kind)
     return nil
 end
 
+---The realm whose space a place is in: its planet's holder, or the system's; nil for unclaimed space.
+---@param place ConstructionPlace|nil
+---@return Entity|nil faction
+function ConstructionSites.holderOf(place)
+    if not place or isField(place) then return TerritoryManager:systemGovernor() end
+    if place:get(Celestial.Planet) then return TerritoryManager:governorAt(place) end
+    return TerritoryManager:governorOf(place)
+end
+
+---Whether an owner may build in a realm's space, and what the permit costs it: nothing in unclaimed space or its own
+---realm's, nor for marauders, who ask nobody; any other has to stand well enough with the realm
+---(`ConstructionConfig.permit`). A realm the history doesn't know asks the player for no standing.
+---@param owner Entity
+---@param holder Entity|nil
+---@return boolean allowed, number fee
+function ConstructionSites.permitOf(owner, holder)
+    local faction = FactionManager:factionOf(owner)
+    if not holder or FactionManager:sameRealm(faction, holder) or FactionManager:isMarauders(faction) then
+        return true, 0
+    end
+    local permit, allowed = ConstructionConfig.permit, nil
+    local Reputation = require("Modules.Factions.Managers.Reputation")
+    if Reputation:isPlayers(owner) then
+        local _, standing, history = Reputation:levelAt(holder)
+        allowed = history == nil or StandingDefs.reaches(standing, permit.level)
+    else
+        allowed = faction ~= nil and StandingDefs.reaches(FactionManager:relation(holder, faction), permit.level)
+    end
+    return allowed, permit.fee
+end
+
 -- Founding -------------------------------------------------------------------------------------------
+
+---@class FoundingJob A new station's hull being made over frames: nothing is paid yet
+---@field owner integer
+---@field task FrameTask
+---@field done boolean
+---@field site Entity|nil
+---@field why string|nil
+
+---@type FoundingJob[]
+local foundings = {}
+
+---Waits until no new station's hull is being made and whoever founds it has it, over frames in a task; outside one
+---the rest is made now. A jump and a save call it first, so neither meets half a station.
+function ConstructionSites.settle()
+    while #foundings > 0 do
+        if FrameScheduler:inTask() then
+            FrameScheduler:nextFrame()
+        else
+            FrameScheduler:finish(table.remove(foundings, 1).task)
+        end
+    end
+end
 
 ---The buildings an owner has under way in the system.
 ---@param owner Entity
@@ -168,15 +309,61 @@ function ConstructionSites.openOf(owner)
     return list
 end
 
----What keeps an owner from starting a building now, or nil: it builds one thing at a time in a system, and has
----to have all it costs.
+---Whether an owner has a building under way: it builds one thing at a time in a system.
 ---@param owner Entity
----@param total number
----@return string|nil why
-local function hindrance(owner, total)
-    if #ConstructionSites.openOf(owner) > 0 then return "building already" end
-    if AccountManager:balanceOf(owner) < total then return "funds" end
-    return nil
+---@param job FoundingJob|nil Not this one
+---@return boolean
+local function isBuilding(owner, job)
+    for _, other in ipairs(foundings) do
+        if other ~= job and other.owner == owner.id then return true end
+    end
+    return #ConstructionSites.openOf(owner) > 0
+end
+
+---@class ConstructionQuote What a building costs an owner, and what keeps it from starting it now
+---@field goods ConstructionGoods[]
+---@field purchases number What its goods cost, with the reserve
+---@field fees number Their haulage
+---@field capital number What a new station opens with
+---@field crew number The hired crew's pay, 0 with a drone bay of the owner's in reach
+---@field permit number Paid to the realm whose space it is in
+---@field holder Entity|nil That realm
+---@field total number
+---@field why string|nil "building already", "permission", "no room" or "funds"
+
+---What a building would cost an owner now: a new station (`kind`, at `position` or a clear place beside `beside`),
+---or a station's extension (`module`, `station`).
+---@param spec { owner: Entity, kind: string|nil, size: integer|nil, recipes: table|nil, beside: ConstructionPlace|nil, position: Position|nil, module: ProductionModuleDefinition|nil, station: Entity|nil }
+---@param job FoundingJob|nil The founding it is asked for, which doesn't keep itself from starting
+---@return ConstructionQuote
+function ConstructionSites.quote(spec, job)
+    local _, purchases, fees, capital = ConstructionSites.budgetOf(spec)
+    local quote = { goods = ConstructionSites.billOf(spec), purchases = purchases, fees = fees, capital = capital,
+        crew = 0, permit = 0 }
+    local position, clear, allowed = spec.position, true, true
+    if spec.kind then
+        position = position or (spec.beside and ConstructionSites.placeBeside(spec.beside, spec.kind))
+        clear = position ~= nil and ConstructionSites.isClear(position,
+            ScaleConfig:toGameUnits(StationEconomies[spec.kind].radiusM[2], "starSystem"))
+        quote.holder = ConstructionSites.holderOf(spec.beside)
+        allowed, quote.permit = ConstructionSites.permitOf(spec.owner, quote.holder)
+    else
+        position = EntityPosition.Get(spec.station)
+    end
+    local _, bays = 0, 1
+    if position then _, bays = ConstructionSites.dronesNear(spec.owner.id, position) end
+    if bays == 0 then quote.crew = ConstructionSites.crewPayOf(quote.goods) end
+    quote.total = purchases + fees + capital + quote.crew + quote.permit
+    if isBuilding(spec.owner, job) then
+        quote.why = "building already"
+    elseif not allowed then
+        quote.why = "permission"
+    elseif not clear then
+        quote.why = "no room"
+    elseif AccountManager:balanceOf(spec.owner) < quote.total then
+        quote.why = "funds"
+    end
+    return quote
 end
 
 ---@param site Entity
@@ -186,23 +373,74 @@ local function link(site, project)
     data.projectId, data.progressAt = project.id, MarketplaceSystem:now()
 end
 
----Founds a new station: its site stands at `position`, and a `BuildStation` project of its owner's holds what it
----costs.
----@param spec table `kind`, `position`, `owner`, and optionally `size`, `recipes` (`ConstructionSpec`) and `seed`
----@return Entity|nil site, string|nil why Why there is none: "building already", "funds" or "no room"
-function ConstructionSites.found(spec)
-    local total, purchases, _, capital = ConstructionSites.budgetOf(spec)
-    local why = hindrance(spec.owner, total)
-    if why then return nil, why end
-    local radius = ScaleConfig:toGameUnits(StationEconomies[spec.kind].radiusM[2], "starSystem")
-    if not ConstructionSites.isClear(spec.position, radius) then return nil, "no room" end
-    local site = spawner():spawnSite({ kind = spec.kind, position = spec.position, owner = spec.owner,
-        seed = spec.seed, hullShare = ConstructionConfig.siteHullShare })
+---Makes a new station's hull, and once it stands, all within that frame, its site and the project that pays for it.
+---Nothing is paid, and nothing is there, until then.
+---@param spec table `found`'s, with its `position`
+---@param job FoundingJob|nil
+---@return Entity|nil site, string|nil why
+local function raise(spec, job)
+    local handle = spawner():buildSiteHull(spec)
+    -- The frames it took may have changed what its owner can do, or taken the owner.
+    local quote = Registry:hasEntity(spec.owner) and ConstructionSites.quote(spec, job) or { why = "gone" }
+    if quote.why then
+        spawner():dropHull(handle)
+        return nil, quote.why
+    end
+    local site = spawner():spawnSite({ kind = spec.kind, owner = spec.owner,
+        hullShare = ConstructionConfig.siteHullShare }, handle)
     site:add(Construction.ConstructionSite({ kind = spec.kind, size = spec.size, recipes = spec.recipes,
-        goods = ConstructionSites.billOf(spec) }))
-    link(site, ProjectManager:create({ kind = "BuildStation", ownerId = spec.owner.id, budget = total,
-        target = { station = site.id, purchases = purchases, capital = capital } }))
+        goods = quote.goods }))
+    local place = spec.beside
+    local planet = place and not isField(place)
+        and (place:get(Celestial.Planet) and place or TerritoryManager:planetOf(place)) or nil
+    if planet then TerritoryManager:place(site, planet) end
+    local project = ProjectManager:create({ kind = "BuildStation", ownerId = spec.owner.id,
+        budget = quote.total - quote.permit,
+        target = { station = site.id, purchases = quote.purchases, capital = quote.capital } })
+    link(site, project)
+    if quote.crew > 0 then ConstructionSites.hireCrew(site, project, quote.crew) end
+    if quote.permit > 0 then
+        AccountManager:payUpTo(spec.owner, quote.holder, quote.permit, "permits", { project = project.id })
+    end
+    if spec.founded then spec.founded(site, project) end
     return site
+end
+
+---@param job FoundingJob
+---@param spec table
+local function run(job, spec)
+    local ok, site, why = xpcall(raise, debug.traceback, spec, job)
+    job.done = true
+    if ok then job.site, job.why = site, why else job.why = "failed" end
+    if not ok then Log.Error("[Construction] a site could not be founded: %s", tostring(site)) end
+end
+
+---Founds a new station: its site stands at `position`, or at a clear place beside `beside`, and a `BuildStation`
+---project of its owner's holds what it costs. In a task its hull is made over frames; the credits are taken, and
+---the site is there, only once it stands (`settle`).
+---@param spec table `kind`, `owner`, `position` or `beside` (`ConstructionPlace`; with both, `beside` says whose space it is in), and optionally `size`, `recipes` (`ConstructionSpec`), `seed` and `founded(site, project)`, called as soon as it is there
+---@return Entity|nil site, string|nil why Why there is none: a quote's `why`, or "gone" when the scene or the owner went meanwhile
+function ConstructionSites.found(spec)
+    -- A save meets either no station or a whole one.
+    while FrameScheduler:inTask() and SaveGame.saving and SaveGame.saving.holding do FrameScheduler:nextFrame() end
+    if not spawner():isAttached() or not Registry:hasEntity(spec.owner) then return nil, "gone" end
+    local position = spec.position or ConstructionSites.placeBeside(spec.beside, spec.kind)
+    if not position then return nil, "no room" end
+    local whole = {}
+    for key, value in pairs(spec) do whole[key] = value end
+    whole.position = position
+    local why = ConstructionSites.quote(whole).why
+    if why then return nil, why end
+    if not FrameScheduler:inTask() then return raise(whole) end
+    local job = { owner = spec.owner.id, done = false }
+    foundings[#foundings + 1] = job
+    job.task = FrameScheduler:spawn("station site", run, job, whole)
+    while not job.done do FrameScheduler:nextFrame() end
+    for i, other in ipairs(foundings) do
+        if other == job then table.remove(foundings, i) break end
+    end
+    if job.site and not Registry:hasEntity(job.site) then return nil, "gone" end
+    return job.site, job.why
 end
 
 ---The module an extension with a recipe would build at a station: the line it grows by a size, or none for a new
@@ -240,17 +478,17 @@ function ConstructionSites.expand(spec)
     if not spec.station:get(Economy.Marketplace) then return nil, "no market" end
     local _, full = ConstructionSites.lineFor(spec.station, recipe)
     if full then return nil, full end
-    local total, purchases = ConstructionSites.budgetOf({ module = module, station = spec.station })
-    local why = hindrance(spec.owner, total)
-    if why then return nil, why end
+    local quote = ConstructionSites.quote({ module = module, station = spec.station, owner = spec.owner })
+    if quote.why then return nil, quote.why end
     local name = spec.station:get(NameComponent)
     local site = Entity.Create("Extension",
         NameComponent(string.format("%s (%s under construction)", name and name:getName() or "Station", module.name)),
         Economy.Inventory(), Economy.PlayerBankAccount(0), Economy.Ownership(spec.owner.id),
-        Construction.ConstructionSite({ extends = spec.station.id, recipe = keyOf(recipe),
-            goods = ConstructionSites.billOf({ module = module }) }))
-    link(site, ProjectManager:create({ kind = "ExpandStation", ownerId = spec.owner.id, budget = total,
-        target = { station = spec.station.id, store = site.id, recipe = keyOf(recipe), purchases = purchases } }))
+        Construction.ConstructionSite({ extends = spec.station.id, recipe = keyOf(recipe), goods = quote.goods }))
+    local project = ProjectManager:create({ kind = "ExpandStation", ownerId = spec.owner.id, budget = quote.total,
+        target = { station = spec.station.id, store = site.id, recipe = keyOf(recipe), purchases = quote.purchases } })
+    link(site, project)
+    if quote.crew > 0 then ConstructionSites.hireCrew(site, project, quote.crew) end
     return site
 end
 
@@ -292,6 +530,14 @@ end
 function ConstructionSites.share(site)
     local state = ConstructionSites.stateOf(site)
     return state.total > 0 and math.min(1, state.built / state.total) or 1
+end
+
+---The share of a building project's site that is built, 0 to 1; nil without one.
+---@param project ProjectComponent
+---@return number|nil
+function ConstructionSites.shareOf(project)
+    local site = Registry:alive(project.target.store or project.target.station)
+    return site and site:get(Construction.ConstructionSite) and ConstructionSites.share(site) or nil
 end
 
 -- Ends -----------------------------------------------------------------------------------------------
@@ -342,12 +588,109 @@ function ConstructionSites.finish(site)
     require("Shared.Helpers.WorldEvents"):report("StationBuilt", { station = station, extension = data.extends ~= nil })
 end
 
----The scene ends, and what is being built in it: each site's credits go back to its owner, its project is
----cancelled, and the goods lost with it are named in the log. The extensions are destroyed here; a new station's
----hull is the spawner's to take down.
-function ConstructionSites.clear()
+---Stops what is on its way to a site for now, as it is written down with a system its owner leaves: its bids and
+---haul contracts end, their credits back in its account and its project's escrow. Both are ordered again once it
+---is back (`ConstructionSystem`, `BuildWithDrones`).
+---@param site Entity
+---@return Entity|nil project The open one it is built for
+function ConstructionSites.pause(site)
+    cancelBids(site)
+    local project = Registry:alive(site:get(Construction.ConstructionSite).projectId)
+    local data = ProjectManager:dataOf(project)
+    if not data or not data:isOpen() then return nil end
+    for _, childId in ipairs(data.children) do
+        local child = Registry:alive(childId)
+        if child then ProjectManager:finish(child, "cancelled") end
+    end
+    data.children = {}
+    return project
+end
+
+---Makes a station or a site ready to be written down with its system (`FarAssets`): what is on its way to it stops
+---(`pause`), the station's own orders and projects end and their credits come back to it, and what is being built
+---there is not given up when the scene ends (`clear`).
+---@param station Entity
+---@return Entity[] parts What goes with it: the entities of its extensions and the projects they are built for
+function ConstructionSites.packUp(station)
+    local parts, sites = {}, {}
+    if station:get(Construction.ConstructionSite) then
+        sites[1] = station
+    else
+        if station:get(Economy.Marketplace) then MarketplaceSystem:cancelOrdersOf(station, station) end
+        for _, project in ipairs(ProjectManager:openOf(station.id)) do ProjectManager:finish(project, "cancelled") end
+        for site, data in Registry:view(Construction.ConstructionSite) do
+            if data.extends == station.id then sites[#sites + 1], parts[#parts + 1] = site, site end
+        end
+    end
+    for _, site in ipairs(sites) do
+        parts[#parts + 1] = ConstructionSites.pause(site)
+        site:get(Construction.ConstructionSite).kept = true
+    end
+    return parts
+end
+
+---Takes up what was being built at a station or site that is back (`packUp`), `seconds` after it was written down.
+---@param station Entity
+---@param seconds number
+function ConstructionSites.unpack(station, seconds)
     local sites = {}
-    for site in Registry:view(Construction.ConstructionSite) do sites[#sites + 1] = site end
+    for site, data in Registry:view(Construction.ConstructionSite) do
+        if site == station or data.extends == station.id then sites[#sites + 1] = site end
+    end
+    for _, site in ipairs(sites) do ConstructionSites.advance(site, seconds) end
+end
+
+---Moves a site on by the time its owner was away from it, `seconds`: its drones, those that built at it when the
+---owner left, built in what lay there; the goods the system makes came at a steady rate that brings a whole site's
+---in `ConstructionConfig.awaySupplyS`, at the price it bids, their haulers paid; the rest came from outside at once.
+---`ConstructionSystem` finishes it at its next step when that was all.
+---@param site Entity
+---@param seconds number
+function ConstructionSites.advance(site, seconds)
+    local data, inventory = site:get(Construction.ConstructionSite), site:get(Economy.Inventory)
+    local project = Registry:alive(data.projectId)
+    local projectData = ProjectManager:dataOf(project)
+    local account = AccountManager:accountOf(site)
+    data.progressAt, data.idleSince = MarketplaceSystem:now(), nil
+    if seconds <= 0 or not projectData or not projectData:isOpen() then return end
+    -- Its project had not paid for its goods yet: it still does, and all waits for that.
+    if not projectData.method then return end
+    local made = ConstructionSites.madeHere()
+    local share = math.min(1, seconds / ConstructionConfig.awaySupplyS)
+    for _, g in ipairs(ConstructionSites.stateOf(site).missing) do
+        local whole = 0
+        for _, all in ipairs(data.goods) do if all.item == g.item then whole = all.count end end
+        local start = MarketplaceSystem:getStartPrice(g.item)
+        local price = math.ceil(start * (made[g.item] and ConstructionConfig.bidFactor or ConstructionConfig.importFactor))
+        local count = made[g.item] and math.min(g.count, math.floor(whole * share)) or g.count
+        count = math.min(count, math.floor(AccountManager:balanceOf(site) / price))
+        if count > 0 and AccountManager:withdraw(account, count * price, "purchases", { item = g.item, quantity = count }) then
+            InventoryManager:add(inventory, g.item, count)
+            if made[g.item] then
+                -- Out of what its project has over the station's working capital.
+                local over = math.max(0, projectData.escrow - (projectData.target.capital or 0))
+                local fee = math.ceil(count * ProjectMethods.feeCap(g.item, ConstructionSites.marketOf(site)))
+                ProjectManager:spend(project, math.min(fee, over), "contractors")
+            end
+        end
+    end
+    local state = ConstructionSites.stateOf(site)
+    data.delivered = state.delivered
+    data.built = math.max(data.built, math.min(state.delivered,
+        data.built + data.drones * ConstructionConfig.drone.massPerS * seconds))
+end
+
+---The scene ends, and what is being built in it but the sites written down with it (`kept`): each one's credits go
+---back to its owner, its project is cancelled, and the goods lost with it are named in the log. The extensions are
+---destroyed here; a new station's hull is the spawner's to take down.
+function ConstructionSites.clear()
+    -- One whose hull is being made stands first, so it is taken down like any other.
+    FrameScheduler:atOnce(ConstructionSites.settle)
+    local sites, kept = {}, {}
+    for site, data in Registry:view(Construction.ConstructionSite) do
+        if not data.kept then sites[#sites + 1] = site elseif data.extends then kept[#kept + 1] = site end
+    end
+    for _, site in ipairs(kept) do Registry:destroyEntity(site) end
     table.sort(sites, function(a, b) return a.id < b.id end)
     for _, site in ipairs(sites) do
         local data, inventory = site:get(Construction.ConstructionSite), site:get(Economy.Inventory)

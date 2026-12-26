@@ -104,13 +104,15 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   a running project where its run is.
 - **Task details**: its kind, its target (station, item and how many more for Supply; station for
   Secure and Guard; a hostile ship for a bounty; a role, and for Fleet how many, for Build ship and
-  Fleet; for Escort, the minutes escorts fly with the ship the player flies), when it is
+  Fleet; for Build station its kind and what it is built beside; for Escort, the minutes escorts fly with
+  the ship the player flies), when it is
   done in words and in the project manager's terms, how (its kind's methods, tried in order), who may
   take its contracts (own ships, allied, anyone), whether it runs always or only if not done yet (its
   turn is skipped when its done condition already holds), and, shown as a step of the chosen project,
   its Then (the next task, another task, or stop) and for a task going back its Loop (for ever, or until
   it has run 3 or 5 times), which of the player's ships it takes, the money it
-  puts in each run, and when it gives up.
+  puts in each run, and when it gives up. A Build station task shows what it costs, item by item, in
+  place of the last four: goods, haulage, a hired crew, a permit, and the money the station opens with.
 - **Ships / Fleets**: the player's ships (all, assigned, unassigned). A ship working for a project
   shows the project as a header, its steps under it on Show tasks (the one running now lit), and
   Edit (the project in Combine), See it running and Remove (a second click confirms: the ship leaves

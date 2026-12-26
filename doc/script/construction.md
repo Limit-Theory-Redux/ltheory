@@ -12,10 +12,27 @@ runs it; its numbers are in `Config/Economy/ConstructionConfig.lua`.
 | An extension | `ConstructionSites.expand` | an entity of its own without a body, beside the station it extends | a module a size larger, or a new module, up to the type's `maxSize` and `maxModules` a station |
 
 Both carry a `ConstructionSite`: what it becomes, the goods it takes, and how much is built. An owner
-builds one thing at a time in a system, and only with the credits for all of it.
+builds one thing at a time in a system, and only with the credits for all of it. The factions and the
+player build by the same rules and through the same functions; `ConstructionSites.quote` says what a
+building would cost an owner now and what keeps it from starting.
 
 A site keeps its distance to stations, sites, planets and ore fields (`isClear`); `placeBeside` finds
-the nearest clear place round a station.
+the nearest clear place round a station, a planet (`placeRadii` of its radii out) or an ore or gas field
+(outside it).
+
+A new station's hull takes several frames to make. Until it stands nothing is paid and there is no site:
+then the credits are taken and the site is there within one frame, or, if its owner can't build it any
+more, the hull goes and nothing was paid. A jump and a save wait for a hull that is being made
+(`ConstructionSites.settle`), so neither meets half a station.
+
+## Whose space
+
+A new station stands in the space of the faction that governs its planet, or the system
+(`TerritoryManager`). Its own realm's stations need no leave, nor does anything in unclaimed space, and
+marauders ask nobody. Any other owner needs a **permit**: the realm's standing of them has to be
+`permit.level` (the player's by [reputation](law.md), a faction's by its relation), and it pays the
+realm `permit.fee` once the site stands. The fee isn't given back when the site is given up. Extending
+a station needs no permit.
 
 ## Goods
 
@@ -37,14 +54,22 @@ The goods wait in the building's inventory until it is finished.
 
 The drones aboard the bays of the owner's stations and carriers within `drone.reachM` build: each puts
 `drone.massPerS` of the goods on hand in place, never more than has come. A bay that fights, or has
-drones out, builds nothing meanwhile. Work is counted, not flown, so it goes on far from the camera
+drones out, builds nothing meanwhile.
+
+An owner with no bay in reach hires a **building crew** with the site: `crew.drones` drones, for
+`crew.share` of the goods' start prices, spent out of the project. A site whose goods have lain there
+for `crew.afterS` with no drone to build them, its owner's stations lost, hires one too, if its owner
+can pay it.
+
+Work is counted, not flown, so it goes on far from the camera
 too; near it, `StationDroneSystem` shows the drones carrying crates from the bays to the hull.
 
 ## Money
 
 The owner's project (`BuildStation`, `ExpandStation`) holds the building's budget
 (`ConstructionSites.budgetOf`): the goods with a reserve for rising prices, the haulers' fees, and for a
-new station the working capital its kind starts with. The project's method, `BuildWithDrones`, pays the
+new station the working capital its kind starts with. A hired crew's pay is held by it too; a permit is
+paid from the owner's account. The project's method, `BuildWithDrones`, pays the
 goods' share to the site's account, which bids with it. If prices rise past the reserve, the owner tops
 it up as far as it can. What is left when it is finished goes back.
 
@@ -58,19 +83,42 @@ it up as far as it can. What is left when it is finished goes back.
   with its station.
 - **Destroyed**: a site has `siteHullShare` of a station's hull and no guns or shield. Its goods burn, its
   credits go back, and its project fails.
-- **Left behind**: when the scene ends, as when the player leaves the system, a site goes with it: its
-  credits go back to its owner, its project is cancelled, and the log names the goods lost.
+- **The game ends**, or a faction's extension is left behind with its system: its credits go back to its
+  owner, its project is cancelled, and the log names the goods lost.
+
+## While the player is away
+
+A jump tears the system down, but what is being built there is kept in its records (`FarAssets`, see
+[player](player.md)): the player's sites and extensions, with their goods, credits and project, and the
+new stations of the factions the history knows. A faction's extension is not kept: its station is made
+anew from the history. Its bids and haul contracts end first and their credits come back to it
+(`packUp`).
+
+When the player is back, the site stands where it was and has moved on by the time passed (`advance`):
+
+- its drones built as fast as when the player left, in what was there;
+- the goods made in the system came at a rate that brings a whole site's in `awaySupplyS`, paid at what
+  the site bids, and their haulers with them;
+- the rest came from outside at once.
+
+One that had time to be finished is finished at the next step, by the same path as any other: a
+faction's then is one of its stations, and the history counts it as such. A site whose faction holds
+nothing in the system any more is gone.
 
 ## Who builds
 
-The live history ([strategy](strategy.md)): a faction whose holding in the system has grown founds a
-station, or extends one when it can't pay for a whole one.
+- **The live history** ([strategy](strategy.md)): a faction whose holding in the system has grown founds a
+  station, or extends one when it can't pay for a whole one or may not build there.
+- **The player**, with a *Build station* task on the Projects screen
+  ([docked screens](docked-screens.md#projects)): they choose a kind (`ConstructionSites.kinds`: any but a
+  den or a colony's port) and what it is built beside. The task shows what it costs, and what is in the way.
 
 ## Saves
 
 A site's hull is the archetype `spawner.site`, built again from its kind, seed and owner's style; the
 `ConstructionSite`, inventory, account, orders and projects are saved components
-([savegame](savegame.md)). An extension is saved as it is.
+([savegame](savegame.md)). An extension is saved as it is. What is being built in other systems is in
+the section `player.farAssets`.
 
 ## Not there yet
 
@@ -79,11 +127,12 @@ A site's hull is the archetype `spawner.site`, built again from its kind, seed a
 - A constructor ship, and a hull that grows piece by piece: the hologram lights up from one end to the
   other as it is built.
 - Module slots and a reactor budget: `maxModules` is the limit.
-- The player founding stations, with permits inside claims: the player supplies sites and is paid for it.
 - An industry planner that chooses what the system lacks: a new station is of a kind its owner runs.
 
 ## Tests
 
 - `Economy/ConstructionTest`: founding, goods, drones, credits, extensions, giving up and loss, stepped by hand.
 - `Economy/ConstructionSceneTest`: a living system's haulers supply a site until it is a working station.
+- `Player/PlayerStationTest`: the player's outpost from the task to the working station: the permit, the
+  hired crew, a jump away and back, a save and a load; and a faction's site kept over the jump.
 - `Save/GameSaveTest`: a site and an extension under way are saved, loaded and go on.

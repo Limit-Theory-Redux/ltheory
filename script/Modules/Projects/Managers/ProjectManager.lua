@@ -77,7 +77,7 @@ function ProjectManager:dataOf(project)
 end
 
 ---Calls `listener(project, payee, amount, category)` each time a project pays out of its escrow: to a
----payee (`pay`), or for something no one is paid for (`spend`, no payee, "ships").
+---payee (`pay`), or for something no one here is paid for (`spend`, no payee).
 ---@param listener fun(project: Entity, payee: Entity|nil, amount: number, category: string)
 function ProjectManager:onPaid(listener)
     self.paidListeners[#self.paidListeners + 1] = listener
@@ -156,15 +156,16 @@ function ProjectManager:fund(project, amount)
 end
 
 ---Spends `amount` of a project's escrow on something no one is paid for here (a ship bought from no
----shipyard). Returns what was spent (nothing when the escrow holds less).
+---shipyard, a crew from outside). Returns what was spent (nothing when the escrow holds less).
 ---@param project Entity
 ---@param amount number
+---@param category string|nil What it is spent on, for the listeners (`onPaid`); "ships" without
 ---@return number
-function ProjectManager:spend(project, amount)
+function ProjectManager:spend(project, amount, category)
     local data = self:dataOf(project)
     if not data or data.escrow < amount then return 0 end
     data.escrow, data.spent = data.escrow - amount, data.spent + amount
-    paid(self, project, nil, amount, "ships")
+    paid(self, project, nil, amount, category or "ships")
     return amount
 end
 
