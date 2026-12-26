@@ -274,6 +274,8 @@ return function(LimitTheoryRedux)
             self.player:resetSteering()
             local input = ship:get(require('Modules.Constructs.Components').ControlInput)
             if input then input:clearAxes() end
+            -- The speed the gate carries the ship out at is the one it holds.
+            self.player:keepSpeed()
         end
     end
 

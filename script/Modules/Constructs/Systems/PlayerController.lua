@@ -1,4 +1,5 @@
 local CameraEntity                = require("Modules.Cameras.Entities").Camera
+local CoreComponents              = require("Modules.Core.Components")
 local CameraManager               = require("Modules.Cameras.Managers.CameraManager")
 local _                           = require("Modules.Cameras.Systems.CameraSystem") -- subscribes to Input + PreRender
 local CameraDataComponent         = require("Modules.Cameras.Components.CameraDataComponent")
@@ -13,6 +14,7 @@ local RenderComp                  = require("Modules.Rendering.Components").Rend
 local AutoPilotSystem             = require("Modules.Constructs.Systems.AutoPilotSystem")
 local ShipFlightSystem            = require("Modules.Constructs.Systems.ShipFlightSystem")
 local ControlOwnerSystem          = require("Modules.Constructs.Systems.ControlOwnerSystem")
+local SetSpeed                    = require("Modules.Constructs.Managers.SetSpeed")
 local CursorManager               = require("Input.CursorManager")
 local GeneralActions              = require("Input.ActionBindings.GeneralActions")
 local ShipActions                 = require("Input.ActionBindings.ShipActions")
@@ -48,6 +50,9 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
     -- engagements, and when the player last changed it (wall-clock seconds), for the HUD.
     self.driveThrottle = 1
     self.throttleChangedAt = -math.huge
+    -- The speed the ship holds with the Throttle setting on Hold speed; kept across camera modes, zero
+    -- again once anything else has had the controls (`update`) or the ship changes (`setShip`).
+    self.setSpeed = SetSpeed()
     self.controllers = {}
     self.cameraEntities = {}
 
@@ -312,6 +317,59 @@ function PlayerController:setDriveThrottle(throttle)
     self.throttleChangedAt = Engine:getTime()
 end
 
+--- The speed the ship holds, as a share of its top speed (below zero: backwards); nil when it holds
+--- none: the Throttle setting is Hold to thrust, or the player doesn't have the controls.
+---@return number|nil
+function PlayerController:getSetSpeed()
+    if not SetSpeed.isOn() or ControlOwnerSystem:ownerOf(self.ship) ~= Enums.ControlOwner.Manual then
+        return nil
+    end
+    return self.setSpeed:get()
+end
+
+--- The forward thrust the ship is asked for: the held input's (Hold to thrust), or what holds the set
+--- speed, which the input moves (`SetSpeed`).
+---@param dt number
+---@param key number the thrust input, -1 to 1 (0: none, or the ship isn't flown from this camera)
+---@param boost number the boost input, 0 to 1
+---@return ControlAxis
+function PlayerController:forwardThrust(dt, key, boost)
+    if not SetSpeed.isOn() then
+        self.setSpeed:set(0)
+        return key
+    end
+    -- A destroyed ship holds no speed: its wreck drifts.
+    local health = self.ship:get(CoreComponents.Health)
+    if health and health:isDestroyed() then
+        self.setSpeed:set(0)
+        return 0
+    end
+    return self.setSpeed:fly(self.ship, dt, key, boost)
+end
+
+--- Takes the ship's forward speed, up to its top speed, as the set speed: a ship that arrives or is taken
+--- over moving goes on as it is.
+function PlayerController:keepSpeed()
+    self.setSpeed:set(SetSpeed.forwardShare(self.ship))
+end
+
+--- Flips the Throttle setting between Hold speed and Hold to thrust. Turned to Hold speed, the ship keeps the
+--- forward speed it has.
+function PlayerController:toggleThrottle()
+    local on = not SetSpeed.isOn()
+    GameState.input.holdSpeed = on
+    if on then self:keepSpeed() else self.setSpeed:set(0) end
+    require("UI.HmGui.Views.Gameplay.InGame"):noticef("Throttle: %s", on and "hold speed" or "hold to thrust")
+end
+
+--- A ship nobody is steering from this camera keeps no input but the one that holds its set speed.
+---@param dt number
+---@param input ControlInputComponent
+function PlayerController:holdSpeed(dt, input)
+    input:clearAxes()
+    input:setThrustForward(self:forwardThrust(dt, 0, 0))
+end
+
 --- Who has the wheel: the travel drive's throttle while the drive runs (`driving`); else, while the
 --- player steers, the weapon groups (`PlayerWeaponGroups:turn`) when the ship has more than one; else
 --- (the cursor freed) the chase camera's zoom.
@@ -445,7 +503,8 @@ function PlayerController:writeAxes(dt, input)
         yaw, pitch, roll = self:turnAxes(yawShare, pitchShare, rollShare)
     end
 
-    input:setThrustForward(ShipActions.ThrustZ:get())
+    if ShipActions.FullStop:isPressed() and SetSpeed.isOn() then self.setSpeed:set(0) end
+    input:setThrustForward(self:forwardThrust(dt, ShipActions.ThrustZ:get(), ShipActions.Boost:get()))
     input:setThrustRight(ShipActions.ThrustX:get())
     input:setThrustUp(ShipActions.ThrustY:get())
     input:setRoll(roll)
@@ -482,8 +541,8 @@ function PlayerController:resetSteering()
     if flightCtrl then flightCtrl:reset() end
 end
 
---- Whether the player asks for the controls this frame: a thrust, roll, boost, fire or travel-drive
---- key. The cursor doesn't count, since its position steers; nor does a click while it is free.
+--- Whether the player asks for the controls this frame: a thrust, roll, boost, stop (Hold speed),
+--- fire or travel-drive key. The cursor doesn't count, since its position steers; nor does a click while it is free.
 ---@param cursorFree boolean
 ---@return boolean
 local function takesTheControls(cursorFree)
@@ -491,6 +550,7 @@ local function takesTheControls(cursorFree)
                               ShipActions.Roll, ShipActions.Boost }) do
         if math.abs(action:get()) > TAKEOVER_THRESHOLD then return true end
     end
+    if ShipActions.FullStop:isPressed() and SetSpeed.isOn() then return true end
     return (not cursorFree and ShipActions.Fire:get() > FIRE_THRESHOLD) or ShipActions.TravelDrive:isPressed()
 end
 
@@ -600,9 +660,13 @@ function PlayerController:update(dt)
     if AutoPilotSystem:isActive(self.ship) and self:isPiloting() and not self.inputBlocked
         and takesTheControls(self.cursorFree) then
         AutoPilotSystem:disengage(self.ship)
+        -- Taken over mid-flight, the ship keeps the speed it has.
+        self:keepSpeed()
     end
     local input = self.ship:get(ConstructComponents.ControlInput)
     local manual = input ~= nil and ControlOwnerSystem:ownerOf(self.ship) == Enums.ControlOwner.Manual
+    -- The autopilot, a docking or anything else that had the controls leaves the set speed at zero.
+    if not manual then self.setSpeed:set(0) end
 
     -- The drive is requested even with the map open (the ship keeps moving), but only from a camera
     -- that flies the ship: an orbit camera's ship is not controlled.
@@ -615,7 +679,7 @@ function PlayerController:update(dt)
 
     -- Don't process other input when blocked (map open, menu, etc.)
     if self.inputBlocked then
-        if manual then input:clearAxes() end
+        if manual then self:holdSpeed(dt, input) end
         self:resetSteering()
         return
     end
@@ -626,11 +690,13 @@ function PlayerController:update(dt)
         self:cycleMode()
     end
 
+    if ShipActions.ThrottleMode:isPressed() then self:toggleThrottle() end
+
     -- Manual flight only when piloting AND the player owns the controls (not the autopilot)
     if manual and self:isPiloting() then
         self:writeAxes(dt, input)
     else
-        if manual then input:clearAxes() end
+        if manual then self:holdSpeed(dt, input) end
         self:resetSteering()
     end
 end
@@ -667,6 +733,9 @@ function PlayerController:setShip(shipEntity)
     -- The orbit camera follows the ship unless it was given something else
     local orbit = self.controllers[Enums.CameraMode.Orbit]
     if orbit and not self.orbitTarget then orbit:setTarget(shipEntity) end
+
+    -- A new ship, or the same one after a jump, holds no speed.
+    self.setSpeed:set(0)
 end
 
 --- Point the orbit camera at something other than the ship (a scenario's

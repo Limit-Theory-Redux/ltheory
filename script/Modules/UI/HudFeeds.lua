@@ -80,6 +80,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field boostSpeed number top speed at full boost
 ---@field travelSpeed number the speed the travel drive heads for here (its throttle, within its cap here)
 ---@field travel boolean the travel drive is active or slowing down
+---@field setSpeed number|nil the speed the ship holds, below zero backwards (nil: it holds none)
 
 ---@class HudShipFeed
 ---@field meshes Mesh[] the ship's meshes, for its hologram
@@ -189,14 +190,16 @@ local BOOST_SPEED_FACTOR = 1 + ShipFlightSystem.BOOST_GAIN
 ---@param ship Entity
 ---@param maxSpeed number its flight profile's top speed
 ---@param driveState string
+---@param setSpeed number|nil the share of the top speed the ship holds
 ---@return HudFlightFeed
-local function flightOf(ship, maxSpeed, driveState)
+local function flightOf(ship, maxSpeed, driveState, setSpeed)
     return {
         speed = ShipFlightSystem:getSpeed(ship),
         maxSpeed = maxSpeed,
         boostSpeed = maxSpeed * BOOST_SPEED_FACTOR,
         travelSpeed = maxSpeed * TravelDriveSystem:targetMultOf(ship),
         travel = driveState == "active" or driveState == "decelerating",
+        setSpeed = setSpeed and setSpeed * maxSpeed,
     }
 end
 
@@ -554,7 +557,7 @@ function HudFeeds:update(player, dt)
     local travelCap = GravityWellSystem:getMaxDriveSpeedAt(pos, profile)
     local drive = ship:get(ConstructComponents.TravelDrive)
     local driveState = drive and drive:getState() or "idle"
-    self.flight = flightOf(ship, profile.maxSpeed, driveState)
+    self.flight = flightOf(ship, profile.maxSpeed, driveState, player:getSetSpeed())
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.view = viewOf(player)
