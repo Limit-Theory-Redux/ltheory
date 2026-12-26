@@ -1,5 +1,6 @@
 -- The player's ship in the main game state, built and swapped for another: installs its methods on the
 -- LimitTheoryRedux class.
+local CoreComponents = require('Modules.Core.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
@@ -137,7 +138,19 @@ return function(LimitTheoryRedux)
         }
         local handle = buildHull(self, shipType, config, seed)
         SaveArchetypes.mark(handle.root, "player.ship")
+        self:strengthenPlayerHull(handle.root)
         return handle, config
+    end
+
+    --- Gives a ship of the player's own build a fighter's hull strength, damaged as much as it was. One saved
+    --- with a weaker hull has it once loaded (`States/GameSave`).
+    ---@param ship Entity
+    function LimitTheoryRedux:strengthenPlayerHull(ship)
+        local health, strength = ship:get(CoreComponents.Health), ShipKinds.Fighter.hullHealth
+        if not health or health:getMaxHealth() >= strength then return end
+        local share = health:getCurrentHealth() / health:getMaxHealth()
+        health:setMaxHealth(strength)
+        health:setCurrentHealth(strength * share)
     end
 
     --- Swap the player's ship for a new one in the same place that flies as a fighter, whatever its hull.

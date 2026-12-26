@@ -29,6 +29,8 @@ mis = "mis"
 varn = "varn"
 # An author, as cited: Messager et al. 2016.
 messager = "messager"
+# An author, whose filter PNG has.
+paeth = "paeth"
 # Short variable names.
 ba = "ba"
 cpy = "cpy"

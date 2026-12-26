@@ -62,7 +62,7 @@ if it wants a short name).
 ### Photo mode
 
 Photo mode's look (RenderCoreSystem's `photoFx`, see [cameras](cameras.md#photo-mode)) goes on top of the game's. It
-starts from the game's look: its colour grade, saturation, contrast, temperature, vignette, aberration, split tone and
+starts from the game's look: its colour grade and LUT, saturation, contrast, temperature, vignette, aberration, split tone and
 glow are the look's, and its shadows, midtones and highlights move the look's lift, gamma and gain. Its Look row (and
 the Look key while it is open) switches the game's look under it; the grade and those sliders then start from the new
 look. When photo mode closes, the game's own look is back.
@@ -74,24 +74,46 @@ the curve, the split tone and gamma). `file` names `res/lut/<file>.png`; `""` is
 blends it in, 0 to 1.
 
 A LUT is 32³ entries, stored as a PNG strip 32 wide and 1024 tall: slice blue from the top, red across, green down.
-`res/lut/identity.png` changes nothing. `RenderCoreSystem:colorLut` loads a file once into a 3D texture; a file
-that is missing or the wrong shape logs a warning and grades nothing.
+`res/lut/identity.png` changes nothing. `ColorTables` (`Modules/Rendering/Managers`) loads a file once into a 3D
+texture; a file that is missing, damaged or the wrong shape logs a warning and grades nothing.
+
+In photo mode the LUT is a pass of its own (`filter/lut`) instead, after the darkened corners and the lens flares and
+before the film grain, and may be any of the choice (`Config.render.photo.tables`, then the player's own files).
+The choice starts with the scene's colour grades (`Config.render.photo.grades`, `Enums.ColorGrades`): these are no
+LUTs but the grade pass's own (`filter/colorgrade`), on the scene's light before the curve, and leave the game look's
+LUT over them. Photo mode opens with the game look's own grade.
 
 The grades are a few numbers each in `tools/lut/make_lut.py` (tints, saturation per band, contrast, a power on
-lightness, a lifted black point, all in Oklab), baked by running it:
+lightness, a lifted black point, all in Oklab), baked by running it. As in a cinema's chain, where the grade lies over
+a film stock, all but `violetdust` and `deepspace` start from a real film: a preset of
+[t3mujinpack](https://github.com/t3mujin/t3mujinpack) (MIT, `res/lut/LICENSE.txt`), whose curves in CIE Lab are in
+`tools/lut/films.json` and applied by `tools/lut/film.py`. The black and white film's preset mixes X, Y and Z first.
 
-| LUT | What it does |
-|---|---|
-| `violetdust` | Muted colour, the blacks lifted into a violet-grey mist, soft contrast: the Limit Theory look's |
-| `limittheory` | Violet-blue shadows, warm light, colour kept in the highlights |
-| `tealhaze` | Green-teal shadows and mid-tones, warm white light |
-| `ember` | The cinematic split: teal shadows, orange light, more contrast |
-| `bleach` | Bleach bypass: most colour gone, hard contrast, cold steel |
-| `fadedfilm` | An old print, warm and soft, the blacks never quite black |
-| `deepspace` | Sunk mid-tones, a blue-black void, clean white light: the Deep Space look's |
-| `voidviolet` | `violetdust` gone dark: violet blacks crushed, mid-tones sunk |
-| `abyss` | Near black and near monochrome, steel blue, only the brightest light survives |
-| `grim` | A dirty war: olive-brown greys, hard contrast, sunk mid-tones |
+| LUT | What it does | Film |
+|---|---|---|
+| `violetdust` | Muted colour, the blacks lifted into a violet-grey mist, soft contrast: the Limit Theory look's | – |
+| `limittheory` | Violet shadows against golden light | Kodak Portra 400 VC |
+| `tealhaze` | Green-teal shadows and mid-tones, pale light, a little mist | Fuji Pro 400H |
+| `ember` | The cinematic split: teal shadows, orange light, more contrast | CineStill 50D |
+| `bleach` | Steel, a bleach bypass: most colour gone, hard contrast, cold | Kodak Ektachrome 100 GX |
+| `fadedfilm` | An old print gone yellow: bleached colour, the blacks a dull green-grey | Agfa Vista 200 |
+| `deepspace` | Sunk mid-tones, a blue-black void, clean white light: the Deep Space look's | – |
+| `voidviolet` | `violetdust` gone dark: violet blacks crushed, violet-red mid-tones sunk | Fuji Velvia 100 |
+| `abyss` | Near black and near monochrome, steel blue, only the brightest light survives | Kodak Elite Chrome 400 |
+| `grim` | A dirty war: brown greys, hard contrast, sunk mid-tones | Kodak Kodachrome 64 |
+| `softportrait` | A film for faces: low contrast, open shadows, a rosy warmth, gently muted | Kodak Portra 400 |
+| `vividslide` | A landscape reversal film: deep blacks, hard contrast, the strongest colour, violet in the dark | Fuji Velvia 50 |
+| `blueslide` | A cold reversal film: blue shade far into the mid-tones, clean cool whites | Kodak Ektachrome 100 G |
+| `silver` | The reporters' black and white film, a trace of a warm print | Kodak Tri-X 400 |
+| `twocolour` | The early process of two dyes: everything between orange-red and blue-green | Kodak Kodachrome 25 |
+| `sungold` | A ship close to its star: blinding gold light, cold and nearly colourless shade | Kodak Gold 200 |
+| `whitestation` | Clean and clinical: bright, even, cool white, what colour there is faint | Fuji Astia 100F |
+| `oldfreighter` | A worn working ship: green dark that stays readable, dull yellow-green lamps | CineStill 800T |
+| `cinemanight` | Cinema film for lamp light, as it is | CineStill 800T |
+| `oldslide` | The magazines' slide film, as it is | Kodak Kodachrome 200 |
+
+What a look adds to its film, its tints above all, is set by eye. A film's preset is a photographer's match of it, not
+its maker's own data.
 
 A grade made in another tool on a capture can replace one: run its LUT over `identity.png` and save the result under
 the LUT's name.

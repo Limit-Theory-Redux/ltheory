@@ -106,10 +106,10 @@ local function moveTo(at)
     body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
 end
 
----The first seed whose ship leaves a black box, or none.
-local function seedFor(box)
-    local seed = 1
-    while WreckLogs.leavesBox(seed) ~= box do seed = seed + 1 end
+---The first seed whose ship, lost as `record` says, leaves a black box, or none.
+local function seedFor(box, record)
+    local seed, loss = 1, WreckLogs.keyOf(record)
+    while WreckLogs.leavesBox(seed, loss) ~= box do seed = seed + 1 end
     return seed
 end
 
@@ -194,12 +194,32 @@ end
 ---A wreck of a ship of the buyer's faction, lost to the other's.
 function IntelTradeTest:lose(kind, name, box, at)
     local cargo = { [self.item] = 20 }
-    return WreckSystem:wreck({ kind = kind, seed = seedFor(box), name = name, position = at, velocity = Vec3d(0, 0, 0),
-        rotation = Quat.Identity(), cargo = cargo, record = {
-            name = name, kind = kind, owner = self.buyerLeader, faction = self.buyer, cargo = cargo, jobKind = "haul",
-            jobItem = self.item, killerName = "Test Raider", killerFaction = self.enemy.entity,
-            lostAt = MarketplaceSystem:now(),
-        } })
+    local record = {
+        name = name, kind = kind, owner = self.buyerLeader, faction = self.buyer, cargo = cargo, jobKind = "haul",
+        jobItem = self.item, killerName = "Test Raider", killerFaction = self.enemy.entity,
+        lostAt = MarketplaceSystem:now(),
+    }
+    return WreckSystem:wreck({ kind = kind, seed = seedFor(box, record), name = name, position = at,
+        velocity = Vec3d(0, 0, 0), rotation = Quat.Identity(), cargo = cargo, record = record })
+end
+
+---Boxes go by the loss, not the design alone; a locked log stays locked when its faction can't be found,
+---and a ship of the player's own faction locks none.
+function IntelTradeTest:checkBoxes()
+    local with = 0
+    for i = 1, 40 do
+        if WreckLogs.leavesBox(5, "log:Test Twin " .. i .. ":100") then with = with + 1 end
+    end
+    self:check(with > 0 and with < 40, "of 40 ships of one design some leave a box (%d)", with)
+    local log = WreckLogs.of(self.warship)
+    local faction = log.faction
+    log.faction = nil
+    self:check(WreckLogs.isLocked(self.warship), "a locked log stays locked with its faction gone")
+    log.faction = FactionManager:factionOf(PlayerManager:getPlayer())
+    if log.faction then
+        self:check(not WreckLogs.isLocked(self.warship), "a log of the player's own faction is open")
+    end
+    log.faction = faction
 end
 
 ---Once a station buys an ore: the losses, 8 km off.
@@ -220,6 +240,7 @@ function IntelTradeTest:on_settle()
     self.here = QueryKinds.positionOf(ship())
     self.warship = self:lose("Fighter", "Test Lancer", true, off(self.here, 8e3, 0))
     self.hauler = self:lose("Hauler", "Test Hauler", false, off(self.here, 8e3, 6e3))
+    self:checkBoxes()
     moveTo(off(self.here, 8e3, -450))
     self:go("locked")
 end
@@ -303,6 +324,8 @@ function IntelTradeTest:on_fleet()
     FactionManager:setRelation(self.buyer, self.enemy.entity, -1)
     self:spawn(self.buyerLeader, IntelDefs.Sighting.battleMin, 4.6e3)
     ThreatSystem:addDanger(off(self.seenAt, 800, 4.3e3), 2 * IntelDefs.Sighting.danger, self.buyer)
+    -- The player's ship looks at once: the fight costs the smaller side ships within seconds.
+    require('Modules.Intel.Systems.IntelSystem').untilLook = 0
     self:go("battle")
 end
 
@@ -351,6 +374,10 @@ function IntelTradeTest:on_offers()
     local total = allCredits()
     local credits, till = PlayerManager:credits(), AccountManager:balanceOf(station)
     self:check(Broker.decrypt(self.box, station) and not self.box.locked, "the broker decrypts the box")
+    if Registry:hasEntity(self.warship) then
+        local read = ScanReads.read(self.warship, ScanReads.Full)
+        self:check(read.locked == nil and read.log ~= nil, "and a scan of its wreck reads the log then")
+    end
     self:check(PlayerManager:credits() == credits - self.box.fee
         and AccountManager:balanceOf(station) == till + self.box.fee, "for its fee, paid to the station")
     self:check(Broker.canFollow(self.box), "open, it can be followed")
@@ -438,9 +465,38 @@ function IntelTradeTest:on_sold()
     self:check(Broker.sell(self.log, self.station) > 0, "the followed piece can be sold after all")
     self:check(MissionManager:dataOf(self.lead).status == "closed", "and takes its lead along (%s)",
         tostring(MissionManager:dataOf(self.lead).status))
+    self:checkStations()
     if not SHOTS then return self:finish() end
     Store:clear()
     self:go("empty")
+end
+
+---An enemy's station found in two systems under one name is two pieces, each sold to a faction once.
+function IntelTradeTest:checkStations()
+    local Atlas = require('Modules.Discovery.Managers.Atlas')
+    local IntelSources = require('Modules.Intel.Managers.IntelSources')
+    local station = self.enemy.stations[1]
+    if not self:check(station ~= nil and Registry:hasEntity(station), "the enemy has a station") then return end
+    -- A station that turns the player away is an enemy's to them.
+    local refusal = Reputation.refusal
+    Reputation.refusal = function() return "turned away" end
+    local here, found = Atlas.here, {}
+    local ok, err = pcall(function()
+        for i = 1, 2 do
+            Atlas.here = (here or 0) + i
+            found[i] = IntelSources.fromStation(station, ship())
+        end
+    end)
+    -- Put back before anything is raised: the phases that follow ask them too.
+    Atlas.here, Reputation.refusal = here, refusal
+    assert(ok, err)
+    if not self:check(found[1] ~= nil and found[2] ~= nil, "one of a name in each of two systems is learned") then
+        return
+    end
+    for i = 1, 2 do
+        self:check(Broker.sell(found[i], self.station) > 0 and Broker.sell(found[i], self.station) == 0,
+            "the one of system %d sells to the faction once", i)
+    end
 end
 
 ---The broker's screen for a player who knows nothing.
