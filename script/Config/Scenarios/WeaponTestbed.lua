@@ -8,7 +8,9 @@
 -- system like any armed ship (WeaponBattery): the weapon AI picks targets and
 -- fire modes, the tracking aims, the weapon system fires beams and
 -- projectiles, with impact and muzzle lights. Four drones of different sizes
--- orbit the capital; a destroyed drone comes back after a few seconds.
+-- orbit above the capital, and the gunship's twin with armor, which takes longer to
+-- kill (the log says how long each lasted under fire); a destroyed drone comes
+-- back after a few seconds.
 --
 -- The camera starts orbiting the capital; C switches to flying your own ship.
 -- Keys: F6 capital AI on/off; with the AI off, F7 cycles the fire mode (volley
@@ -24,442 +26,10 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
 local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
 local WeaponActions = require("Input.ActionBindings.WeaponTestbedActions")
+local CAPITAL = require("Config.Scenarios.WeaponTestbedCapital")
 
 local Weapon = Enums.Weapon
 local ShipType = Enums.ShipType
-local MountSurfaceBand = Weapon.MountSurfaceBand
-local MountZone = Weapon.MountZone
-local MountRole = Weapon.MountRole
-local MountSizeClass = Weapon.MountSizeClass
-local ProceduralKey = Weapon.ProceduralKey
-
--- The capital: hull, mount sockets, procedural weapons, capacitor banks and
--- loadout policy (an ArmedShipBuilder recipe).
-local CAPITAL = {
-    seed = 500,
-    defaultWeapon = {
-        generatedKey = ProceduralKey.BurstLaser,
-    },
-    ship = {
-        shipType = ShipType.Capital,
-        config = {
-            generation = {
-                id = Enums.ShipGeneration.LayeredCapital,
-                mountDecks = {
-                    sockets = {
-                        {
-                            pairId = Weapon.MountPairId.ForeOuter,
-                            zone = MountZone.Fore,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.M,
-                            mountRole = MountRole.Line,
-                            z = 0.95,
-                            xFactor = 0.78,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.ForeHeavy,
-                            zone = MountZone.Fore,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.L,
-                            mountRole = MountRole.Heavy,
-                            z = 0.80,
-                            xFactor = 0.40,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.ForeInner,
-                            zone = MountZone.Fore,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.SM,
-                            mountRole = MountRole.PointDefense,
-                            z = 0.68,
-                            xFactor = 0.52,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.ForePdBottom,
-                            zone = MountZone.Fore,
-                            surfaceBand = MountSurfaceBand.Bottom,
-                            mountSizeClass = MountSizeClass.SM,
-                            mountRole = MountRole.PointDefense,
-                            z = 0.68,
-                            xFactor = 0.52,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.ForePdOuter,
-                            zone = MountZone.Fore,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.SM,
-                            mountRole = MountRole.PointDefense,
-                            z = 0.52,
-                            xFactor = 0.28,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.MidPd,
-                            zone = MountZone.Mid,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.SM,
-                            mountRole = MountRole.PointDefense,
-                            z = 0.00,
-                            xFactor = 0.78,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.MidPdBottom,
-                            zone = MountZone.Mid,
-                            surfaceBand = MountSurfaceBand.Bottom,
-                            mountSizeClass = MountSizeClass.SM,
-                            mountRole = MountRole.PointDefense,
-                            z = 0.00,
-                            xFactor = 0.78,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.Mid,
-                            zone = MountZone.Mid,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.L,
-                            mountRole = MountRole.Heavy,
-                            z = -0.05,
-                            xFactor = 0.52,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.MidOuter,
-                            zone = MountZone.Mid,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.M,
-                            mountRole = MountRole.Line,
-                            z = 0.10,
-                            xFactor = 0.88,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.FlakBattery,
-                            zone = MountZone.Mid,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.SM,
-                            mountRole = MountRole.PointDefense,
-                            z = 0.35,
-                            xFactor = 0.60,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.RailgunBattery,
-                            zone = MountZone.Fore,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.M,
-                            mountRole = MountRole.Line,
-                            z = 0.60,
-                            xFactor = 0.62,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.AftInner,
-                            zone = MountZone.Aft,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.L,
-                            mountRole = MountRole.Missile,
-                            z = -0.58,
-                            xFactor = 0.52,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.MidHeavy,
-                            zone = MountZone.Mid,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.M,
-                            mountRole = MountRole.Missile,
-                            z = -0.05,
-                            xFactor = 0.88,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.AftPd,
-                            zone = MountZone.Aft,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.SM,
-                            mountRole = MountRole.PointDefense,
-                            z = -0.82,
-                            xFactor = 0.78,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.AftPdBottom,
-                            zone = MountZone.Aft,
-                            surfaceBand = MountSurfaceBand.Bottom,
-                            mountSizeClass = MountSizeClass.SM,
-                            mountRole = MountRole.PointDefense,
-                            z = -0.82,
-                            xFactor = 0.78,
-                        },
-                        {
-                            pairId = Weapon.MountPairId.AftOuter,
-                            zone = MountZone.Aft,
-                            surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.XL,
-                            mountRole = MountRole.CapitalHeavy,
-                            z = -1.05,
-                            xFactor = 0.62,
-                        },
-                    },
-                },
-            },
-            isKinematic = true,
-        },
-    },
-    mountDiscovery = {
-        options = {
-            minNormalDot = 0.35,
-            mirrorTolerance = 0.0001,
-            requireStructuralSockets = true,
-        },
-    },
-    proceduralWeapons = {
-        {
-            key = ProceduralKey.BurstLaser,
-            args = {
-                family = Weapon.Family.Laser,
-                variant = Weapon.Variant.ShortBurst,
-                baseWeaponId = Weapon.Type.Laser,
-                burstCount = 3,
-                -- Hold the beam visibly instead of a 0.06-0.11s flash.
-                duration = 0.30,
-            },
-        },
-        {
-            key = ProceduralKey.BurstLaserGreen,
-            args = {
-                family = Weapon.Family.Laser,
-                variant = Weapon.Variant.ShortBurst,
-                baseWeaponId = Weapon.Type.LaserGreen,
-                burstCount = 3,
-                duration = 0.30,
-            },
-        },
-        {
-            key = ProceduralKey.BurstLaserBlue,
-            args = {
-                family = Weapon.Family.Laser,
-                variant = Weapon.Variant.ShortBurst,
-                baseWeaponId = Weapon.Type.LaserBlue,
-                burstCount = 3,
-                duration = 0.30,
-            },
-        },
-        {
-            key = ProceduralKey.BurstLaserViolet,
-            args = {
-                family = Weapon.Family.Laser,
-                variant = Weapon.Variant.ShortBurst,
-                baseWeaponId = Weapon.Type.LaserViolet,
-                burstCount = 3,
-                duration = 0.30,
-            },
-        },
-        {
-            key = ProceduralKey.FastPlasma,
-            args = {
-                family = Weapon.Family.Plasma,
-                variant = Weapon.Variant.FastSmall,
-                baseWeaponId = Weapon.Type.Plasma,
-                mountSizeClass = MountSizeClass.L,
-            },
-        },
-        {
-            key = ProceduralKey.Missile,
-            args = {
-                family = Weapon.Family.Missile,
-                variant = Weapon.Variant.Guided,
-                baseWeaponId = Weapon.Type.Plasma,
-            },
-        },
-        {
-            key = ProceduralKey.RocketM,
-            args = {
-                family = Weapon.Family.Missile,
-                variant = Weapon.Variant.Rocket,
-                baseWeaponId = Weapon.Type.MissileRocket,
-                mountSizeClass = MountSizeClass.M,
-                launcherFamilyId = Weapon.LauncherFamily.Missile,
-            },
-        },
-        {
-            key = ProceduralKey.TorpedoL,
-            args = {
-                family = Weapon.Family.Missile,
-                variant = Weapon.Variant.Torpedo,
-                baseWeaponId = Weapon.Type.MissileTorpedo,
-                mountSizeClass = MountSizeClass.L,
-                launcherFamilyId = Weapon.LauncherFamily.Missile,
-            },
-        },
-        {
-            key = ProceduralKey.LongChargeXL,
-            args = {
-                family = Weapon.Family.Laser,
-                variant = Weapon.Variant.LongCharge,
-                baseWeaponId = Weapon.Type.XLLongChargeLaser,
-                mountSizeClass = MountSizeClass.XL,
-                fireMode = Weapon.FireMode.Volley,
-                -- Violet profile: the XL pair carries the fourth laser color.
-                laserProfileId = Weapon.LaserProfile.Violet,
-                duration = 1.10,
-            },
-        },
-        {
-            key = ProceduralKey.FastBolt,
-            args = {
-                family = Weapon.Family.Laser,
-                variant = Weapon.Variant.FastBolt,
-                baseWeaponId = Weapon.Type.LaserBolt,
-                burstCount = 3,
-            },
-        },
-        {
-            key = ProceduralKey.Flak,
-            args = {
-                family = Weapon.Family.Plasma,
-                variant = Weapon.Variant.FastSmall,
-                baseWeaponId = Weapon.Type.FlakCannon,
-            },
-        },
-        {
-            key = ProceduralKey.Railgun,
-            args = {
-                family = Weapon.Family.Plasma,
-                variant = Weapon.Variant.FastSmall,
-                baseWeaponId = Weapon.Type.Railgun,
-                mountSizeClass = MountSizeClass.M,
-            },
-        },
-    },
-    tracking = {
-        tier = 4,
-    },
-    trackingComponent = {},
-    control = {
-        active = true,
-    },
-    capacitors = {
-        banks = {
-            {
-                id = "laser_small_medium",
-                groupId = Weapon.CapacitorGroup.Laser,
-                supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M },
-                maxCharge = 30.0,
-                chargeRate = 20.0,
-            },
-            {
-                id = "laser_xl",
-                groupId = Weapon.CapacitorGroup.Laser,
-                supportedSizeClasses = { MountSizeClass.XL },
-                maxCharge = 10.0,
-                chargeRate = 2.5,
-            },
-            {
-                id = "plasma_small_medium_large",
-                groupId = Weapon.CapacitorGroup.Plasma,
-                supportedSizeClasses = {
-                    MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
-                maxCharge = 24.0,
-                chargeRate = 6.0,
-            },
-        },
-        policies = {
-            [Weapon.FireMode.Volley] = { id = Weapon.CapacityPolicy.Burst },
-            [Weapon.FireMode.Sequence] = { id = Weapon.CapacityPolicy.Sustain },
-        },
-    },
-    targeting = {},
-    loadoutPolicy = {
-        mirrorPairs = true,
-        allowAsymmetricOverrides = true,
-        quotas = {
-            [MountRole.PointDefense] = {
-                minimumPairs = 4,
-                generatedKey = ProceduralKey.FastBolt,
-            },
-        },
-        rules = {
-            -- Flak battery: dedicated anti-fighter screen (before generic PD).
-            {
-                when = {
-                    mountRole = MountRole.PointDefense,
-                    mountId = Weapon.MountId.FlakBatteryPort,
-                },
-                entry = { generatedKey = ProceduralKey.Flak },
-            },
-            {
-                when = {
-                    mountRole = MountRole.PointDefense,
-                    mountId = Weapon.MountId.FlakBatteryStarboard,
-                },
-                entry = { generatedKey = ProceduralKey.Flak },
-            },
-            -- Railgun battery: Line-role medium-hull hunters.
-            {
-                when = {
-                    mountRole = MountRole.Line,
-                    mountId = Weapon.MountId.RailgunBatteryPort,
-                },
-                entry = { generatedKey = ProceduralKey.Railgun },
-            },
-            {
-                when = {
-                    mountRole = MountRole.Line,
-                    mountId = Weapon.MountId.RailgunBatteryStarboard,
-                },
-                entry = { generatedKey = ProceduralKey.Railgun },
-            },
-            {
-                when = { mountRole = MountRole.PointDefense },
-                entry = { generatedKey = ProceduralKey.FastBolt },
-            },
-            {
-                when = {
-                    mountRole = MountRole.Missile,
-                    mountSizeClass = MountSizeClass.M,
-                },
-                entry = { generatedKey = ProceduralKey.RocketM },
-            },
-            {
-                when = {
-                    mountRole = MountRole.Missile,
-                    mountSizeClass = MountSizeClass.L,
-                },
-                entry = { generatedKey = ProceduralKey.TorpedoL },
-            },
-            {
-                when = { mountRole = MountRole.CapitalHeavy },
-                entry = { generatedKey = ProceduralKey.LongChargeXL },
-            },
-            {
-                when = { mountRole = MountRole.Heavy },
-                entry = { generatedKey = ProceduralKey.FastPlasma },
-            },
-            -- Line mounts: red burst lasers on the fore pair, one color
-            -- variant per side on the outboard mid pair.
-            {
-                when = {
-                    mountRole = MountRole.Line,
-                    mountId = Weapon.MountId.ForeOuterPort,
-                },
-                entry = { generatedKey = ProceduralKey.BurstLaser },
-            },
-            {
-                when = {
-                    mountRole = MountRole.Line,
-                    mountId = Weapon.MountId.ForeOuterStarboard,
-                },
-                entry = { generatedKey = ProceduralKey.BurstLaser },
-            },
-            {
-                when = {
-                    mountRole = MountRole.Line,
-                    mountId = Weapon.MountId.MidOuterPort,
-                },
-                entry = { generatedKey = ProceduralKey.BurstLaserGreen },
-            },
-            {
-                when = {
-                    mountRole = MountRole.Line,
-                    mountId = Weapon.MountId.MidOuterStarboard,
-                },
-                entry = { generatedKey = ProceduralKey.BurstLaserBlue },
-            },
-        },
-    },
-}
 
 -- The capital's size: the largest hull scale, doubled (about 1 km).
 local CAPITAL_SCALE_MULTIPLIER = 2.0
@@ -472,7 +42,8 @@ local TARGET_POINT = {
 }
 
 -- The drones: hull sizes and defences for every weapon role, each on its own
--- orbit around the capital (radius in game units, speed in radians/s).
+-- orbit above the capital (radius in game units, speed in radians/s). `twinOf`
+-- names the drone whose hull it shares.
 local DRONES = {
     {
         label = "Capital drone",
@@ -522,8 +93,26 @@ local DRONES = {
         orbitSpeed = -0.34,
         phase = math.pi * 0.33,
     },
+    {
+        label = "Armored gunship drone",
+        twinOf = 3,
+        shipType = ShipType.Basic,
+        hull = 3,
+        sizeClass = Enums.Target.SizeClass.Medium,
+        maxHealth = 600,
+        maxShield = 120,
+        shieldRegen = 10.0,
+        armor = 1200,
+        scaleMultiplier = 0.25,
+        orbitRadius = km(22),
+        orbitSpeed = 0.24,
+        phase = math.pi * 0.33,
+    },
 }
 local DRONE_RESPAWN_DELAY = 4.0 -- seconds
+-- How far above the capital the drones orbit, as a share of their orbit's radius:
+-- its deck guns hold their fire across its own hull, so level with it few can shoot
+local ORBIT_RISE = 0.4
 
 -- Where the capital goes: this far from the player's ship, with this much free space around it
 -- (the drone orbits and their hulls); ahead of the ship when there is room there.
@@ -534,21 +123,17 @@ local ROCK_RADIUS_FACTOR = 1.5 -- a belt rock's radius, in units of its scale
 local PLANET_RADIUS_FACTOR = 1.2 -- with its atmosphere
 
 -- The orbit camera's start around the capital (distance, radians): inside
--- the drone orbits, so the beams and shots fly out past the camera
+-- the drone orbits, so the beams and shots fly out past the camera, and level
+-- with the capital, so the drones above it are in view
 local CAMERA_DISTANCE = km(13)
 local CAMERA_YAW = 2.45 -- off the capital's bow quarter
-local CAMERA_PITCH = 0.35
+local CAMERA_PITCH = 0
 
 -- Fire mode names for the overlay
 local FIRE_MODE_NAMES = {
     [Weapon.FireMode.Volley] = "volley",
     [Weapon.FireMode.Sequence] = "sequence",
 }
-
-local function rigidBodyOf(entity)
-    local bodyComponent = entity and entity:get(PhysicsComponents.RigidBody)
-    return bodyComponent and bodyComponent:getRigidBody()
-end
 
 --- Spheres to keep the capital and its drones away from: belt rocks,
 --- planets and moons, stations, the player's ship. Only those that could be
@@ -659,7 +244,7 @@ local function dronePosition(data, drone, time)
     local anchor = data.anchor
     return Position(
         anchor.x + math.cos(angle) * drone.config.orbitRadius,
-        anchor.y,
+        anchor.y + ORBIT_RISE * drone.config.orbitRadius,
         anchor.z + math.sin(angle) * drone.config.orbitRadius)
 end
 
@@ -676,7 +261,7 @@ local function spawnDrone(game, slot)
     }
     data.spawnCount[slot] = (data.spawnCount[slot] or 0) + 1
     drone.handle = game.constructManager:createTarget({
-        seed = data.droneSeeds[slot],
+        seed = data.droneSeeds[config.twinOf or slot],
         shipType = config.shipType,
         hull = config.hull,
         position = dronePosition(data, drone, 0),
@@ -686,6 +271,7 @@ local function spawnDrone(game, slot)
         maxHealth = config.maxHealth,
         maxShield = config.maxShield or 0,
         shieldRegen = config.shieldRegen or 0,
+        armor = config.armor or 0,
         sizeClass = config.sizeClass,
     })
     drone.entity = drone.handle.root
@@ -702,7 +288,14 @@ local function removeDrone(game, index)
     game:removeSceneConstruct(drone.handle)
 end
 
---- All drones back at full health on their starting orbits.
+--- Whether anything has got through to a drone's shield, armor or hull.
+local function isHurt(drone)
+    local health, defense = drone.health, drone.defense
+    return health:getCurrentHealth() < health:getMaxHealth() or defense ~= nil
+        and (defense:getCurrentShield() < defense:getMaxShield() or defense:getArmor() < defense:getMaxArmor())
+end
+
+--- All drones in play (`data.slots`) back at full health on their starting orbits.
 local function resetDrones(game)
     local data = game.scenarioData
     for index = #data.drones, 1, -1 do
@@ -710,7 +303,7 @@ local function resetDrones(game)
     end
     data.respawns = {}
     data.spawnCount = {}
-    for slot = 1, #DRONES do
+    for _, slot in ipairs(data.slots) do
         spawnDrone(game, slot)
     end
     if data.battery then
@@ -718,14 +311,16 @@ local function resetDrones(game)
     end
 end
 
---- "Fighter drone 150/150 +0" style status of a drone slot.
+--- "Armored 600 +120 armor 1200" style status of a drone slot.
 local function droneStatus(data, slot)
     for _, drone in ipairs(data.drones) do
         if drone.slot == slot and drone.entity:isValid() then
             local shield = drone.defense and drone.defense:getCurrentShield() or 0
-            return string.format("%s %.0f%s", drone.config.label:match("^(%S+)"),
+            local armor = drone.defense and drone.defense:getArmor() or 0
+            return string.format("%s %.0f%s%s", drone.config.label:match("^(%S+)"),
                 drone.health:getCurrentHealth(),
-                shield >= 1 and string.format(" +%.0f", shield) or "")
+                shield >= 1 and string.format(" +%.0f", shield) or "",
+                armor >= 1 and string.format(" armor %.0f", armor) or "")
         end
     end
     for _, respawn in ipairs(data.respawns) do
@@ -794,18 +389,20 @@ return {
 
         -- One seed per drone slot, from the capital's seed: the same drones
         -- every time
-        data.droneSeeds = {}
+        data.droneSeeds, data.slots = {}, {}
         for slot = 1, #DRONES do
-            data.droneSeeds[slot] = construction.streams.target:get64()
+            data.droneSeeds[slot], data.slots[slot] = construction.streams.target:get64(), slot
         end
         data.drones = {}
         data.respawns = {}
         data.spawnCount = {}
         data.destroyed = 0
+        -- Seconds the last drone destroyed of each slot lasted from its first hit
+        data.lasted = {}
         resetDrones(game)
 
-        -- The camera starts close enough to see the turrets, looking down
-        -- across the drone orbits; scrolling zooms out over the whole fight
+        -- The camera starts close enough to see the turrets, with the drones
+        -- beyond them; scrolling zooms out over the whole fight
         local radius = construction.shipRadius
         local distances = game:orbitDistances(radius)
         distances.distance = CAMERA_DISTANCE
@@ -823,8 +420,11 @@ return {
 
         for index = #data.drones, 1, -1 do
             local drone = data.drones[index]
+            if not drone.hurtAt and drone.entity:isValid() and isHurt(drone) then drone.hurtAt = drone.time end
             if not drone.entity:isValid() or drone.health:isDestroyed() then
-                Log.Info("Weapon Testbed: %s destroyed", drone.config.label)
+                local lasted = drone.time - (drone.hurtAt or drone.time)
+                Log.Info("Weapon Testbed: %s destroyed, %.1f s after its first hit", drone.config.label, lasted)
+                data.lasted[drone.slot] = lasted
                 data.destroyed = data.destroyed + 1
                 table.insert(data.respawns, { slot = drone.slot, time = DRONE_RESPAWN_DELAY })
                 removeDrone(game, index)

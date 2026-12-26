@@ -188,7 +188,7 @@ its own and a share per luminosity. A bright star's thresholds rise with it, so 
   damage's threshold, then what burns;
 - past the damage's threshold, every ship with a body takes damage a second in proportion to how far
   past the threshold the flux is, up to a cap: its shield first, its recharge held while it burns, then
-  its hull.
+  its armor and its hull ([what a hit does](weapons.md#what-a-hit-does)).
 
 Ships are checked a few times a second, each check dealing the damage of the time since the last. Each
 star carries a cost zone of the warning's radius, so navigation plans round its heat. The autopilot,

@@ -13,7 +13,7 @@ local CombatPower = {}
 ---What a ship brings to a fight.
 ---@class Combatant
 ---@field rate number Damage a second its weapons deal when every shot hits
----@field staying number Damage it can still take: hull, shield, and what the shield recharges in a fight
+---@field staying number Damage it can still take: hull, armor, shield, and what the shield recharges in a fight
 ---@field size string Its size as a target (`Enums.Target.SizeClass`)
 
 -- A shield's recharge counts for this many seconds: about as long as a ship is under fire at a time.
@@ -39,9 +39,11 @@ end
 ---@param hull number
 ---@param shield number|nil
 ---@param recharge number|nil Shield a second
+---@param armor number|nil
 ---@return number
-function CombatPower.staying(hull, shield, recharge)
-    return math.max(0, hull) + math.max(0, shield or 0) + math.max(0, recharge or 0) * RECHARGE_S
+function CombatPower.staying(hull, shield, recharge, armor)
+    return math.max(0, hull) + math.max(0, armor or 0) + math.max(0, shield or 0)
+        + math.max(0, recharge or 0) * RECHARGE_S
 end
 
 ---The share of its shots a side lands, by the sizes of those it shoots at, each weighted by how much of

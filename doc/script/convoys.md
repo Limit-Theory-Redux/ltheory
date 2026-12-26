@@ -12,8 +12,8 @@ can take an escort contract, fly along and trade at either end, or hold it up li
 
 `ConvoySystem` keeps a `Convoy` a convoy: plain data, saved as it is. In the player's system its ships are
 in the scene, each with a `ConvoyMember` (which convoy, `cargo`, `guard` or `raider`, and its place in the
-line). Elsewhere they are records in the convoy (`ConvoyShips.take` and `put`): kind, name, design, hull
-and cargo.
+line). Elsewhere they are records in the convoy (`ConvoyShips.take` and `put`): kind, name, design, hull,
+armor and cargo.
 
 | Stage | Where | What happens |
 |---|---|---|

@@ -1,3 +1,4 @@
+local SaveMigrations = require("Core.Save.SaveMigrations")
 local SaveSchema = require("Core.Save.SaveSchema")
 local Constructs = require("Modules.Constructs.Components")
 
@@ -7,12 +8,20 @@ local Constructs = require("Modules.Constructs.Components")
 -- Rules: doc/script/savegame.md
 
 SaveSchema.component(Constructs.Defense, {
-    version = 1,
+    version = 2,
     fields = {
         _maxHealth = "number", _currentHealth = "number", _maxShield = "number", _currentShield = "number",
-        _armor = "number", _shieldRegen = "number",
+        _maxArmor = "number", _currentArmor = "number", _shieldRegen = "number",
     },
 })
+-- v1 -> v2: `_armor`, one number no hit wore down, became a pool, whole. A ship saved without armor
+-- keeps what its rebuilt hull has.
+SaveMigrations.register("DefenseComponent", 1, function(rec)
+    local armor = rec._armor
+    rec._armor = nil
+    if armor and armor > 0 then rec._maxArmor, rec._currentArmor = armor, armor end
+    return rec
+end)
 
 SaveSchema.component(Constructs.Engines, {
     version = 1,
@@ -46,8 +55,10 @@ SaveSchema.transient(Constructs.AsteroidBase, { reason = "rebuilt from its stati
 
 -- What is in flight or burning: gone by the time a save loads.
 SaveSchema.transient(Constructs.Beam, { entity = true, reason = "a beam firing" })
-SaveSchema.transient(require("Modules.Constructs.Components.DebrisComponent"), { entity = true, reason = "debris drifting off" })
-SaveSchema.transient(require("Modules.Constructs.Components.ExplosionEffectComponent"), { entity = true, reason = "an explosion" })
+SaveSchema.transient(require("Modules.Constructs.Components.DebrisComponent"),
+    { entity = true, reason = "debris drifting off" })
+SaveSchema.transient(require("Modules.Constructs.Components.ExplosionEffectComponent"),
+    { entity = true, reason = "an explosion" })
 
 -- Built with the hull by its archetype, or set each frame by the controls.
 SaveSchema.transientAll(Constructs, { reason = "rebuilt with the hull, or set each frame" })
