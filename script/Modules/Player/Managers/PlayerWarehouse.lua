@@ -407,11 +407,22 @@ function PlayerWarehouse:lose(warehouse)
     self:close(warehouse)
 end
 
----Loses the warehouse at a station that was destroyed, or at a building site that is no more.
+---Loses the warehouse at a station that was destroyed.
 ---@param station Entity
 function PlayerWarehouse:onStationLost(station)
     local warehouse = self:at(station)
     if warehouse then self:lose(warehouse) end
+end
+
+---Moves the warehouse at a building site that is no more to another station (`rehouse`): the goods stay the
+---player's to get at.
+---@param site Entity
+function PlayerWarehouse:onSiteLost(site)
+    local warehouse = self:at(site)
+    if not warehouse then return end
+    self:accrue(warehouse, MarketplaceSystem:now())
+    MarketplaceSystem:cancelOrdersOf(site, warehouse)
+    self:rehouse(warehouse)
 end
 
 return PlayerWarehouse()

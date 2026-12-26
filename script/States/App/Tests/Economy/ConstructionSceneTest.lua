@@ -78,7 +78,8 @@ function ConstructionSceneTest:shot()
     if SHOTS then self.doScreenshot = true end
 end
 
----The player's goods in a warehouse at a building site go with it, given up or destroyed.
+---The player's goods in a warehouse at a building site move to another station when it is given up or
+---destroyed.
 ---@param faction SpawnedFaction
 function ConstructionSceneTest:warehouseAtSite(faction)
     local hold, iron = self.playerShip:get(Economy.Inventory), Items.RefinedMaterials.Iron.id
@@ -88,13 +89,17 @@ function ConstructionSceneTest:warehouseAtSite(faction)
         if not self:check(site ~= nil, "a site to be %s is founded", how) then return end
         InventoryManager:add(hold, iron, 1)
         self:check(PlayerWarehouse:store(site, iron, 1) == 1, "the player stores goods at it")
+        local warehouse = PlayerWarehouse:at(site)
         if how == "given up" then
             ConstructionSites.abandon(site)
         else
             site:get(CoreComponents.Health):setCurrentHealth(0)
             SpawnerSystem:loseStations()
         end
-        self:check(PlayerWarehouse:at(site) == nil, "%s, its warehouse is gone and charges no more", how)
+        self:check(PlayerWarehouse:at(site) == nil and Registry:hasEntity(warehouse)
+            and PlayerWarehouse:unitsOf(warehouse) == 1, "%s, the goods are at another station", how)
+        -- Put away again, for the next site's check.
+        PlayerWarehouse:close(warehouse)
     end
 end
 

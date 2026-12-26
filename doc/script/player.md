@@ -228,6 +228,8 @@ is made when the first goods go in and is gone once it is empty and paid for. It
   one that lets the player dock. A warehouse whose station a load doesn't bring back goes the same way.
   The player is told. A station destroyed while the player is in its system takes the goods with it, as
   does one that is gone with no other to take them.
+- **A building site that goes.** One given up by its builders, or destroyed before it is finished, is no
+  station yet: the goods stored there move to another station the same way (`onSiteLost`), at once.
 - **When the station turns the player away** (doc/script/law.md, "Docking"), the goods stay and the fee
   goes on: the player gets at them once it lets them dock again.
 - **Saving.** The warehouse is saved with the player's entity: its goods, its station and what is owed.
