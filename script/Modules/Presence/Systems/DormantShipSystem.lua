@@ -847,6 +847,9 @@ function DormantShipSystem:wake(ship)
         if render then render:setVisible(true) end
     end
     for _, component in ipairs(dormant.stashed) do ship:add(component) end
+    -- Its drag may have changed meanwhile: with its cargo, or its modules.
+    local well, profile = ship:get(PhysicsComponents.GravityWell), ConstructComponents.FlightProfile.ProfileOf(ship)
+    if well and profile then well:setLinearDrag(profile.linearDrag) end
     -- Its controls come back at rest, and its travel drive idle: the axes and the drive's state are
     -- the last a navigation step left before it went virtual, and a ship that wakes with no order would
     -- fly off on them. The next order's step sets them again.
