@@ -59,7 +59,7 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `ProjectEnded` | `project`, `status` | `ProjectManager:finish` |
 | `PhotoTaken` | `mission`, `score` (0 to 1), `path` | `PhotoMissions.judgeShot`, when a picture passes a commission |
 | `ZoneEntered`, `ZoneLeft` | `ship`, `zone` | `NavZoneSystem` |
-| `MissionEnded` | `mission`, `missionKind`, `outcome` | `MissionSystem:finish` |
+| `MissionEnded` | `mission`, `missionKind`, `outcome`, `tracked` | `MissionSystem:finish` |
 | `PlayerUsed` | `action` (a tutorial's key or screen; `mined` once the laser took ore) | the input and screen code |
 
 Each kind is a row in `WorldEventKinds` with the fields its payload has, so a listener and a test
@@ -93,7 +93,7 @@ has, each a typed getter with a cost (cheap tests run first):
 
 | Kind | Properties |
 |---|---|
-| `ship` | `position`, `name`, `faction`, `kind`, `armed`, `miner`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `cargo`, `cargoValue`, `cargoTop`, `laden`, `hostileToPlayer`, `intact`, `hostilesNear(range)` |
+| `ship` | `position`, `name`, `faction`, `kind`, `armed`, `miner`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `cargo`, `cargoValue`, `cargoTop`, `laden`, `hostileToPlayer`, `pirate`, `intact`, `inWait`, `hostilesNear(range)` |
 | `station` | `position`, `name`, `faction`, `realm`, `kind`, `threat`, `funds`, `hostileToPlayer`, `buys(item)`, `buysHeld`, `sells(item)` |
 | `wreck` | `position`, `name`, `cargo`, `cargoValue`, `cargoTop`, `hasLog`, and from its log `shipName`, `victimFaction`, `killer`, `killerName`, `killerFaction`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `lostCargo`, `carried`, `carriedTop`, `age` |
 | `field` | `position`, `item`, `rocks`, `wanted` |
@@ -208,7 +208,7 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Dock` | docked at a role | the role |
 | `Collect` | the player's hold has an item (from a role, or any) | the source |
 | `Deliver` | sold an item at a role, out of the ship docked there or the player's warehouse there | the role |
-| `Destroy` | a role is gone, the player's hit last | the role |
+| `Destroy` | a role is gone, the player's hit last; with `within`, a role farther off than that takes the mission back to the step before | the role |
 | `Escort` | a role arrives, or a time on post passes, the player near it | the role |
 | `Search` | a role inside an area is found (reached) | a dashed area, not the role |
 | `Contract` | a taken contract ends (paid, lapsed, given up) | its own target |
@@ -315,14 +315,15 @@ The ore field to mine is the nearest whose ore a station of the system bids for,
 the first one flown to. The player is told of that station if they did not know it.
 
 The bounty is a contract like any other (`SecurityProjectSystem:postBounty`), paid from the account of the
-station's owner. The pirate is one the world made: a fighter, whole, with no other enemy within 30 km as it
-is picked. If somebody else shoots it down, the player is sent after another.
+station's owner. The pirate is one the world made: a fighter, whole, that lies in wait
+(`CombatAgentSystem:liesInWait`), with no other enemy within 30 km as it is picked. One on the hunt crosses the
+whole system, faster than a new ship can follow, so it is never picked. If somebody else shoots the pirate
+down, the player is sent after another. One that gets away is to be found again.
 
-**Nothing is forced.** The player may fly off, and the missions wait. One is done when its steps are, when
-the player skips it, or when they did what it teaches on their own (they docked, they mined); a done one is
-not given. One whose things the system lacks is passed over: without a pirate that flies alone there is no
-fight. SKIP on the Missions panel drops one, END GUIDE all of them. Settings > Interface > Tutorials off
-takes the guide back, on again gives it back.
+**Nothing is forced.** The player may fly off, and the missions wait. One is done when its steps are, when the
+player skips it, or when they did what it teaches on their own (they docked, they mined); a done one is not
+given. One whose things the system lacks is passed over. SKIP on the Missions panel drops one, END GUIDE all
+of them. Settings > Interface > Tutorials off takes the guide back, on again gives it back.
 
 **While it leads, it leads alone** (`GuideMissions.isLeading`). `Discoveries` offers nothing, and the first
 docking hands no tutorial. What answers something the player did still comes: a wreck's lead, a trail, a
@@ -331,8 +332,12 @@ contract taken or tracked, a call answered.
 **It ends in the game.** The best paid contract on the board that asks for no fight is tracked
 (`ContractMissions.trackBest`). Without one, it is the nearest signal the player has heard.
 
-What it remembers (`begun`, `ended`, `done:<kind>`) are keys its source has offered, so it is saved with
-them. A save without them has no guide.
+**The fight can come later** (`waits`). Without a pirate that lies in wait alone, the guide hands the player
+on all the same and leads no more. It looks again whenever the player docks, uses one of the ship's systems or
+ends a mission, and offers the fight beside their other missions once there is a pirate for it.
+
+What it remembers (`begun`, `handedOn`, `ended`, `done:<kind>`) are keys its source has offered, so it is
+saved with them. A save without them has no guide.
 
 ## Photo commissions
 

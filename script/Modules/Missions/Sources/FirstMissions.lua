@@ -9,12 +9,16 @@ local GuideMissions = require("Modules.Missions.Sources.GuideMissions")
 -- and sell it, hunt a lone pirate for its bounty. Each finds its things near the player's ship in the
 -- system as it is, and a step whose work is done already as the mission is made is left out.
 
--- How near counts as there, in metres.
-local AT_FIELD = 10e3
+-- How near counts as there, in metres. In a field, that is where a pulse reaches its rocks.
+local AT_FIELD = 5e3
 local AT_STATION = 20e3
 local AT_PIRATE = 20e3
+-- How far off a pirate the player had found has got away, in metres.
+local LOST_PIRATE = 60e3
 -- The ore asked for: some half a minute under a new ship's laser.
 local ORE_UNITS = 20
+-- A raider on the hunt crosses the whole system, faster than a new ship can follow: only one that lies in
+-- wait can be flown to.
 -- A pirate with another pirate or a den this near (metres) is no fair first fight.
 local ALONE_M = 30e3
 -- What a bounty's payer must have for the bounty to be worth posting (`SecurityProjectSystem:postBounty`).
@@ -145,7 +149,7 @@ GuideMissions.add({
     roles = {
         stationRole({ { "funds", atLeast = BOUNTY_FUNDS } }),
         { name = "pirate", keep = true, select = { kind = "ship", near = "player", order = "nearest", where = {
-            { "hostileToPlayer", is = true }, { "kind", is = "Fighter" }, { "intact" },
+            { "hostileToPlayer", is = true }, { "pirate" }, { "kind", is = "Fighter" }, { "intact" }, { "inWait" },
             { "hostilesNear", range = ALONE_M, atMost = 0 },
         } } },
     },
@@ -153,9 +157,13 @@ GuideMissions.add({
         { kind = "Use", action = "undock", unless = function() return not isDocked() end,
             text = "Undock ({key.Undock})" },
         { kind = "Reach", role = "pirate", within = AT_PIRATE, text = "Find {pirate}" },
-        { kind = "Destroy", role = "pirate", text = "Target it ({key.LockTarget}), fire ({key.Fire})" },
+        -- One that gets away is to be found again.
+        { kind = "Destroy", role = "pirate", within = LOST_PIRATE,
+            text = "Target it ({key.LockTarget}), fire ({key.Fire})" },
     },
 }, {
+    -- Not every system has a pirate that lies in wait alone as the guide gets here.
+    waits = true,
     -- The bounty is a contract like any other: whoever helps shoot the pirate down is paid their share.
     given = function(view)
         local Security = require("Modules.Projects.Systems.SecurityProjectSystem")

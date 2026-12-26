@@ -243,6 +243,15 @@ QueryKinds.register("ship", {
         cargoTop = { type = "item", cost = 2, get = function(e) return topOf(cargoOfInventory(e)) end },
         laden = { type = "boolean", cost = 2, get = function(e) return next(cargoOfInventory(e)) ~= nil end },
         hostileToPlayer = { type = "boolean", get = function(e, ctx) return hostileToPlayer(factionOf(e), ctx) end },
+        -- A marauder's, not a hostile realm's.
+        pirate = { type = "boolean", get = function(e)
+            local faction = factionOf(e)
+            return faction ~= nil and M("Modules.Factions.Managers.FactionManager"):isMarauders(faction)
+        end },
+        -- A raider that stays where it is, for want of prey (`CombatAgentSystem:liesInWait`).
+        inWait = { type = "boolean", get = function(e)
+            return M("Modules.Factions.Systems.CombatAgentSystem"):liesInWait(e)
+        end },
         -- Not shot down: a destroyed ship is still listed while it dies.
         intact = { type = "boolean", get = function(e)
             local health = e:get(M("Modules.Core.Components").Health)

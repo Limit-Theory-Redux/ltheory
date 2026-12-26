@@ -7,8 +7,8 @@ local QueryPredicates = require("Shared.Query.QueryPredicates")
 ---The step kinds of missions: the verbs a mission's steps are made of. Each says how it is checked
 ---(on the mission system's clock, `check`, and at once on the world events it listens to, `heard`),
 ---which roles it needs, what it marks on the HUD and the map, and its line. A check gives nil while
----the step is not done, "done" when it is, or the outcome its mission ends with ("cold", "failed",
----"dropped", "closed").
+---the step is not done, "done" when it is, "back" when the step before it is to be done again, or the
+---outcome its mission ends with ("cold", "failed", "dropped", "closed").
 ---
 ---Distances are metres (`within`, `area`), measured in the star system's scale.
 ---@class MissionSteps
@@ -229,9 +229,13 @@ MissionSteps.register("Deliver", {
 })
 
 -- A role lost: done when the player's ship hit it last (a station: when it is lost), cold when someone
--- else got it.
+-- else got it. With `within` (metres), back to the step before once it is farther than that.
 MissionSteps.register("Destroy", {
     events = { "ShipLost", "StationLost" },
+    check = function(step, view)
+        local at = step.within and MissionSteps.positionOf(view, step.role)
+        return at and not near(view, at, step.within) and "back" or nil
+    end,
     heard = function(step, view, kind, e)
         if kind == "ShipLost" and isRole(view, step.role, e.ship) then
             return e.record and isPlayer(view, e.record.killer) and "done" or "cold"

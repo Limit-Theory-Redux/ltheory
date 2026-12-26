@@ -128,12 +128,19 @@ end
 
 -- Steps ----------------------------------------------------------------------------------------------
 
----Acts on a step's check: moves the mission on when it is done, ends it with any other outcome.
+---Acts on a step's check: moves the mission on when it is done, or a step back, or ends it with any other
+---outcome.
 ---@param view MissionView
 ---@param result string|nil
 function MissionSystem:result(view, result)
     if result == "done" then
         self:advance(view)
+    elseif result == "back" then
+        local data = view.data
+        if data.current == 1 then return end
+        data.current = data.current - 1
+        data.steps[data.current].done = false
+        self:listen()
     elseif result then
         self:finish(view, result)
     end
@@ -241,11 +248,13 @@ function MissionSystem:finish(view, outcome)
     self:listen()
     -- A lapsed offer goes without a card.
     if outcome ~= "lapsed" then self:notify("end", view, outcome, outcome) end
-    if self.trackedId == view.entity.id then
+    local tracked = self.trackedId == view.entity.id
+    if tracked then
         local next = MissionManager:active()[1]
         self.trackedId = next and next.id or nil
     end
-    WorldEvents:report("MissionEnded", { mission = view.entity, missionKind = view.data.kind, outcome = outcome })
+    WorldEvents:report("MissionEnded", { mission = view.entity, missionKind = view.data.kind, outcome = outcome,
+        tracked = tracked })
 end
 
 ---Gives up a mission (the player dropped it, or skipped a tutorial).

@@ -58,6 +58,8 @@ function CombatAgentSystem:registerVars()
     self.raidPenalty = 0.2
     -- After a raid, or when security drives it off, a pirate leaves victims alone this long.
     self.pirateCooldownS = 60
+    -- A raider this near its route lies in wait there; one farther off is still on its way back to it.
+    self.waitRange = ScaleConfig:toGameUnits(100e3, "starSystem")
     -- Followers keep this far behind their target, in metres.
     self.followGapM = 1500
     -- A ship with a doctrine flies its maneuvers within this of its target, and follows it from farther.
@@ -440,6 +442,19 @@ function CombatAgentSystem:decide(ship, agent, now)
         end
         if agent.activity ~= "fleeing security" or now >= (agent.cooldownUntil or 0) then agent.activity = "patrolling" end
     end
+end
+
+---Whether a raider lies in wait: it flies its raid's route, and found no prey as it last looked. It stays
+---there until some turns up. One that waits out its cooldown is about to look again.
+---@param ship Entity
+---@return boolean
+function CombatAgentSystem:liesInWait(ship)
+    local agent = ship:get(Factions.CombatAgent)
+    if not agent or agent.task ~= Enums.CombatTask.Raid then return false end
+    if agent.target or agent.orderKind ~= "patrol" then return false end
+    if agent.cooldownUntil and MarketplaceSystem:now() < agent.cooldownUntil + self.scanS * 2 then return false end
+    local pos, post = positionOf(ship), agent.patrol[1]
+    return pos ~= nil and post ~= nil and distance(pos, post) <= self.waitRange
 end
 
 ---A pirate that has stayed close to its victim long enough takes part of its cargo.

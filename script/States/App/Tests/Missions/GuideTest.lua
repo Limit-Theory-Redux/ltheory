@@ -4,14 +4,16 @@
 --   2. each mission is done the way the player does it (the drive engaged, the system scanned, a pulse
 --      sent, ore mined with the ship's laser, a docking, a sale), and gives the next;
 --   3. the game is saved and loaded with the fourth under way: it goes on where it was;
---   4. the fight's bounty is a contract paid from its owner's account; a pirate another ship shoots down
---      sends the player after the next one, and the player's own kill is paid;
---   5. its end hands on to a mission of the world's, when there is one;
+--   4. without a pirate to fight it hands on to a mission of the world's, when there is one, and gives the
+--      fight later, once there is one, beside it;
+--   5. the fight's bounty is a contract paid from its owner's account; a pirate another ship shoots down
+--      sends the player after the next one; one that gets away is to be found again; the player's own kill
+--      is paid, and the guide ends;
 --   6. begun again: a mission is skipped, what the player did on their own is not asked for, the
 --      Tutorials setting takes the guide back and gives it again, END GUIDE ends it for good;
 --   7. a save without a guide in it loads without one.
--- The ship is put near each goal rather than flown there. Lone pirates are added where the system has
--- fewer than the test shoots down.
+-- The ship is put near each goal rather than flown there. Raiders hunt only what is near them here, so that
+-- they lie in wait, and lone ones are added where the system has fewer than the test shoots down.
 --
 --   LTHEORY_GUIDE_SEED   the universe seed (default 7)
 --   LTHEORY_GUIDE_SHOTS  a folder: each mission's first line as the player sees it
@@ -41,6 +43,7 @@ local DiscoverySystem     = require('Modules.Discovery.Systems.DiscoverySystem')
 local DiscoveryThings     = require('Modules.Discovery.Managers.DiscoveryThings')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
+local MiningGuide         = require('Modules.Player.Managers.MiningGuide')
 local PlayerMining        = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting   = require('Modules.Player.Managers.PlayerProspecting')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
@@ -62,8 +65,12 @@ GuideTest.autostartNewGame = true
 
 local SHOTS = os.getenv('LTHEORY_GUIDE_SHOTS')
 local TIME_SCALE = 3
+-- How far raiders look for prey, in metres.
+local HUNT_M = 20e3
 -- Frames before the guide is looked at: the spawner's ships become agents once physics has stepped.
 local SETTLE_FRAMES = 60
+-- How long added pirates get to take up a raid.
+local WAIT_FRAMES = 1800
 -- Frames a line has been up when its picture is taken: the card is in, the tracker shows.
 local SHOT_FRAMES = 45
 -- Simulated seconds a phase may take.
@@ -144,7 +151,7 @@ local function countOf(kind)
     return n
 end
 
----Pirates the fight's own rule takes: alone, whole, a fighter.
+---Pirates the fight's own rule takes: a fighter, whole, that lies in wait alone.
 local function lonePirates()
     local ctx = Query.context({ player = PlayerManager:getShip() })
     local role = require('Shared.Definitions.MissionDefs').get("GuideFight").roles[2].select
@@ -194,6 +201,7 @@ function GuideTest:onInit()
     self.passed, self.failed, self.frames = 0, 0, 0
     WorldEvents.checking = true
     GameState.ui.tutorials = true
+    require('Modules.Factions.Systems.CombatAgentSystem').huntRange = units(HUNT_M)
     self.pacing = SimPacing(TIME_SCALE)
     self.pacing:start()
     Game.onInit(self)
@@ -304,7 +312,7 @@ function GuideTest:on_fly()
     elseif step == "Reach" then
         self.player:toggleDrive()
         self:check(Guide.isDone("GuideFly"), "the drive engaged counts as the first flight")
-        placeAt(at, units(8e3))
+        placeAt(at, units(4e3))
         self.flight = view.entity
         self:go("reach")
     end
@@ -360,7 +368,7 @@ function GuideTest:on_resolve()
         "the player is told of its station")
     self:check(MissionManager:title(view):find("unknown", 1, true) == nil, "its title names it (%s)",
         MissionManager:title(view))
-    placeAt(QueryKinds.get("field").props.position.get(self.field), units(8e3))
+    placeAt(QueryKinds.get("field").props.position.get(self.field), units(4e3))
     self:go("atField")
 end
 
@@ -416,6 +424,9 @@ function GuideTest:on_mine()
         view = self:at("GuideDock", "Reach")
         if not view then return self:finish() end
         self.station = view.ctx.roles.station
+        local buys = MiningGuide.buyerText({ station = self.station, price = 1, demand = 1 })
+        self:check(buys:find(QueryKinds.get("station").props.name.get(self.station), 1, true) ~= nil,
+            "a buyer is named (%s)", buys)
         placeAt(QueryKinds.positionOf(self.station), playerPosition():distance(QueryKinds.positionOf(self.station)))
         self:picture("4-dock", "save")
     end
@@ -466,22 +477,46 @@ end
 function GuideTest:on_sell()
     if not self.tried then
         self.tried = true
-        -- The first fight needs a pirate, and the next one another.
-        self.shortOf = math.max(0, 2 - #lonePirates())
-        Log.Info("GuideTest: %d lone pirates in the system", 2 - self.shortOf)
-        addPirates(self.shortOf)
-        self.addedAt = self.frames
-    elseif self.frames - self.addedAt > SETTLE_FRAMES then
-        local lone = #lonePirates()
-        if not self:check(lone >= 2, "there are lone pirates to hunt (%d of %s)", lone, hostiles()) then
-            return self:finish()
-        end
+        self.lone = #lonePirates()
+        Log.Info("GuideTest: %d lone pirates in the system", self.lone)
         self.before = balance()
         local sold, earned = PlayerTrade:sell(self.station, self.item, held(self.item))
         self:check(sold > 0 and balance() == self.before + earned, "the ore sells for its price (%d for %d)", sold,
             earned)
+        return
+    end
+    if self.lone == 0 and not self.addedAt then self:handedOn() end
+    if not self.addedAt then
+        -- The first fight needs a pirate, and the next one another.
+        addPirates(math.max(0, 2 - self.lone))
+        self.addedAt = self.frames
+    elseif #lonePirates() >= 2 or self.frames - self.addedAt > WAIT_FRAMES then
+        local lone = #lonePirates()
+        if not self:check(lone >= 2, "there are lone pirates to hunt (%d of %s)", lone, hostiles()) then
+            return self:finish()
+        end
+        if self.lone == 0 then
+            -- The next thing the player does has the guide look again.
+            WorldEvents:report("PlayerUsed", { action = "missions" })
+            local fight = Guide.current()
+            self:check(fight ~= nil and current() == "GuideFight", "the fight is given once there is a pirate (%s)",
+                tostring((current())))
+            if not fight then return self:finish() end
+            self:check(self.next == nil or MissionSystem:tracked() == self.next, "the player's mission stays tracked")
+            MissionSystem:track(fight)
+        end
         self:go("fight")
     end
+end
+
+---Without a pirate the guide hands the player on, and waits with the fight.
+function GuideTest:handedOn()
+    self:check(Guide.isRunning() and not Guide.isLeading() and Guide.current() == nil,
+        "without a pirate the guide leads no more, and waits")
+    self.next = MissionSystem:tracked()
+    local data = self.next and MissionManager:dataOf(self.next)
+    self:check(data == nil or data.source == "contract" or data.source == "discovery",
+        "a mission of the world's is tracked next (%s)", tostring(data and data.kind))
 end
 
 -- 5. Fight
@@ -495,7 +530,6 @@ function GuideTest:on_fight()
     self:check(bounty ~= nil and bounty.escrow >= 50 and bounty.payerId ~= nil
         and bounty.payerId ~= PlayerManager:getPlayer().id, "a bounty is on it, out of its owner's account (%s)",
         tostring(bounty and bounty.escrow))
-    self:check(othersRunning() == "", "nothing else is offered yet (%s)", othersRunning())
     self:picture("5-fight", "undock")
 end
 
@@ -529,7 +563,19 @@ function GuideTest:on_hunt()
         placeAt(QueryKinds.positionOf(self.pirate), units(12e3))
     elseif step == "Destroy" then
         self:at("GuideFight", "Destroy")
+        placeAt(QueryKinds.positionOf(self.pirate), units(200e3))
+        self:go("away")
+    end
+end
+
+---The pirate got away: it is to be found again.
+function GuideTest:on_away()
+    local _, _, step = current()
+    if not self.found and step == "Reach" then
+        self.found = true
+        self:at("GuideFight", "Reach")
         placeAt(QueryKinds.positionOf(self.pirate), units(2e3))
+    elseif self.found and step == "Destroy" then
         self:picture("5-fire", "kill")
     end
 end
@@ -553,6 +599,7 @@ end
 
 function GuideTest:ended()
     self:check(not Guide.isRunning() and Guide.current() == nil, "after the last mission the guide has ended")
+    if self.lone == 0 then return self:picture("6-next", "again") end
     local tracked = MissionSystem:tracked()
     local data = tracked and MissionManager:dataOf(tracked)
     self:check(data == nil or data.source == "contract" or data.source == "discovery",

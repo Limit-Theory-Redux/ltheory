@@ -64,7 +64,7 @@ return {
     Traded = { buyer = "entity", seller = "entity", item = "item", units = "number", price = "number" },
     ContractTaken = { ship = "entity", project = "entity", contractKind = "string" },
     ContractEnded = { ship = "entity", project = "entity?", contractKind = "string", why = "string" },
-    MissionEnded = { mission = "entity", missionKind = "string", outcome = "string" },
+    MissionEnded = { mission = "entity", missionKind = "string", outcome = "string", tracked = "boolean" },
     ProjectEnded = { project = "entity", status = "string" },
     PhotoTaken = { mission = "entity", score = "number", path = "string" },
     ZoneEntered = { ship = "entity", zone = "entity" },
