@@ -17,7 +17,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 ---@overload fun(self: ConstructionRenderSystem): ConstructionRenderSystem class internal
 ---@overload fun(): ConstructionRenderSystem class external
 local ConstructionRenderSystem = Class("ConstructionRenderSystem", function(self)
-    ---@type table<integer, { entity: Entity, share: number }> The sites shown, by id
+    ---@type table<integer, SiteShown> The sites shown, by id
     self.shown = {}
     self.untilLook = 0
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
@@ -29,6 +29,32 @@ local FADE_FROM_M, FADE_TO_M = 400000, 600000
 
 local system -- the instance, for the render callback
 local shader, DrawBlock
+
+---@class SiteShown
+---@field entity Entity
+---@field share number Of it built, 0..1
+---@field axis integer The axis its hull is longest on (0 x, 1 y, 2 z), and where it starts and ends (mesh units)
+---@field from number
+---@field to number
+
+---The axis a hull is longest on, and where it starts and ends there.
+---@param meshes { mesh: Mesh }[]
+---@return integer axis 0 x, 1 y, 2 z
+---@return number from
+---@return number to
+local function longestAxis(meshes)
+    local low, high = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+    for _, part in ipairs(meshes) do
+        local b = part.mesh:getBound()
+        low = { math.min(low[1], b.lowerx), math.min(low[2], b.lowery), math.min(low[3], b.lowerz) }
+        high = { math.max(high[1], b.upperx), math.max(high[2], b.uppery), math.max(high[3], b.upperz) }
+    end
+    local axis = 1
+    for i = 2, 3 do
+        if high[i] - low[i] > high[axis] - low[axis] then axis = i end
+    end
+    return axis - 1, low[axis], high[axis]
+end
 
 ---@param entity Entity
 ---@return RigidBody|nil
@@ -74,6 +100,9 @@ local function render(_, blendMode)
                     local user = d.drawUser
                     user[0], user[1] = shown.share, body:getBoundingRadius() / scale
                     user[2], user[3] = now, strength
+                    user[4], user[5], user[6] = shown.axis == 0 and 1 or 0, shown.axis == 1 and 1 or 0,
+                        shown.axis == 2 and 1 or 0
+                    user[7], user[8] = shown.from, shown.to
                     pass:drawMesh(part.mesh)
                 end
             end
@@ -88,7 +117,16 @@ function ConstructionRenderSystem:look()
         local hull = data.kind and site:get(Rendering.Render)
         if hull then
             hull:setVisible(false)
-            shown[site.id] = { entity = site, share = ConstructionSites.share(site) }
+            local entry = self.shown[site.id]
+            local meshes = hull:getMeshes()
+            if not entry and meshes and meshes[1] then
+                local axis, from, to = longestAxis(meshes)
+                entry = { entity = site, axis = axis, from = from, to = to }
+            end
+            if entry then
+                entry.share = ConstructionSites.share(site)
+                shown[site.id] = entry
+            end
         end
     end
     for id, was in pairs(self.shown) do

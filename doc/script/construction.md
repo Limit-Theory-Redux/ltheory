@@ -76,7 +76,8 @@ A site's hull is the archetype `spawner.site`, built again from its kind, seed a
 
 - Station module kits as items of their own, made at a kit yard: a module's `kit` lists the goods a
   kit would be made of.
-- A constructor ship, and a hull that grows piece by piece: the hologram brightens as it is built.
+- A constructor ship, and a hull that grows piece by piece: the hologram lights up from one end to the
+  other as it is built.
 - Module slots and a reactor budget: `maxModules` is the limit.
 - The player founding stations, with permits inside claims: the player supplies sites and is paid for it.
 - An industry planner that chooses what the system lacks: a new station is of a kind its owner runs.
