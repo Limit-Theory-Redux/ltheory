@@ -81,7 +81,7 @@ local Kinds = {
     },
     -- A battle group (`group`, a `BattleGroupDefs` id) kept at a station (standing): the owner's own
     -- ships of its kinds, recruited from those not working another project or built, assigned to it;
-    -- they guard the station as one wing, led by the capital ship.
+    -- the owner's admiral leads them as one wing, from that base.
     BattleGroup = {
         id = "BattleGroup",
         target = { "station", "group" },

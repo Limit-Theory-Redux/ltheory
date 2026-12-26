@@ -469,9 +469,13 @@ function MapView:scanBodies()
             end
         end
     end
+    local bases = require("Modules.Factions.Systems.HomeFleetSystem"):bases()
     for _, st in ipairs(stations) do
         local count = st.shipsHere and #st.shipsHere or 0
-        st.markLabel = count > 0 and string.format("%s · %d ship%s", st.label, count, count == 1 and "" or "s") or nil
+        st.navalBase = bases[st.entity.id]
+        local name = st.navalBase and st.label .. " · Naval base" or st.label
+        st.markLabel = count > 0 and string.format("%s · %d ship%s", name, count, count == 1 and "" or "s")
+            or st.navalBase and name or nil
     end
 
     -- What each ore field's rocks hold now: the rocks near its middle.

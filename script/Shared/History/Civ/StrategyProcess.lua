@@ -514,7 +514,8 @@ function CivStrategyProcess:leaderKilled(model, faction, systemId, by, cause)
     if people then people:succeed(model, faction, ruler, event) end
 end
 
----Puts one who leads the faction's ships in a system in charge of its goal there, as one of its officers.
+---Puts one who leads the faction's ships in a system in charge of its goal there, as one of its officers. One
+---who leads a home fleet there keeps that post (`CivHolding.admiral`).
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param figure CivFigure
@@ -528,6 +529,8 @@ function CivStrategyProcess:enlist(model, faction, figure, systemId)
         if other.officer then busy[other.officer] = true end
     end
     if goal then goal.officer = figure.id end
+    local holding = model:holding(model.systems[systemId], faction.id)
+    if holding and holding.home then holding.admiral = figure.id end
     figure.relieved = nil
     for _, id in ipairs(officers) do if id == figure.id then return end end
     if #officers >= self.officers then

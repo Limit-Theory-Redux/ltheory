@@ -262,17 +262,25 @@ local function drawScanLines(ctx)
     end
 end
 
---- Who flies a ship and what it does (`brief`), on one line where it fits,
---- else on two.
+--- The battle group a ship leads, and who flies it and what it does
+--- (`brief`), these on one line where they fit, else on two.
 ---@param P table the painter
 ---@param brief ShipBriefWords|nil
 ---@return string[] lines
 local function crewLines(P, brief)
     local captain, work = brief and brief.captain and brief.rank .. " " .. brief.captain, brief and brief.work
-    if not (captain and work) then return { captain or work } end
+    local lines = { brief and brief.group }
+    if not (captain and work) then
+        lines[#lines + 1] = captain or work
+        return lines
+    end
     local line = captain .. "  ·  " .. work
-    if P.textWidth(line, TITLE.crew) <= TITLE.width then return { line } end
-    return { captain, work }
+    if P.textWidth(line, TITLE.crew) <= TITLE.width then
+        lines[#lines + 1] = line
+    else
+        lines[#lines + 1], lines[#lines + 2] = captain, work
+    end
+    return lines
 end
 
 --- Over the panel, where the HUD vision's panel has its title. At T1 the

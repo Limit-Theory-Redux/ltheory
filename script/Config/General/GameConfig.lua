@@ -178,6 +178,11 @@ Config.game = {
         farM          = 400e3, -- m at which a place is worth half
         regroupS      = 1800, -- s until a fleet that withdrew can come again
         stationShare  = 0.1,  -- of a station's hull counted in a fight: its guns fall silent long before it does
+        anchorS       = 600,  -- s that a home fleet lies at its base before its group goes on patrol
+        anchorShift   = 0.5,  -- by which a bold one makes that shorter, a careful one longer
+        lookS         = 150,  -- s that a patrol stays at each place it calls at
+        patrolStops   = 4,    -- stations it calls at, at most, `stopsApartM` from each other
+        stopsApartM   = 200e3,
         fleetValue    = 0.6,  -- an enemy fleet's in the open, against a plain station's
         stationValue  = { Shipyard = 1.6 },
     },

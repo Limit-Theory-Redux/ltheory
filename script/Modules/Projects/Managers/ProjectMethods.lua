@@ -325,15 +325,15 @@ local Methods = {
     },
     -- BattleGroup: each step counts the ships assigned to the group by kind, assigns the owner's free
     -- ships of a kind it is short of (`muster`), and orders one ship at a time of the first kind still
-    -- short, as Fleet does, funded from the owner. Its ships take no contracts: their captains guard
-    -- the station for it (`EconomyAgentSystem:groupPost`).
+    -- short, as Fleet does, funded from the owner. Its ships take no contracts: the owner's admiral
+    -- leads them (`AdmiralSystem`).
     MusterGroup = {
         usable = function(data) return shipyard ~= nil and BattleGroups[data.target.group or ""] ~= nil end,
         start = function(project, data) data.nextOrderAt = 0 end,
         step = function(project, data)
             if not Registry:alive(data.target.station) then
                 data.note = "its station is gone"
-                return ProjectManager:finish(project, "failed")
+                return ProjectMethods.disband(project, "failed")
             end
             local def = BattleGroups[data.target.group]
             local have = ProjectMethods.muster(project, data, def)
@@ -748,8 +748,9 @@ local function shipOf(commander)
 end
 
 ---Counts a battle group's ships by kind (the owner's ships whose captains are assigned to it) and
----assigns the owner's free ships (assigned to no open project) of the kinds it is short of. One pass
----over the captains, at the project's own pace.
+---assigns the owner's free ships (assigned to no open project, in no admiral's fleet) of the kinds it is
+---short of. Its ships are in the fleet of the owner's admiral. One pass over the captains, at the project's
+---own pace.
 ---@param project Entity
 ---@param data ProjectComponent
 ---@param def BattleGroupDefinition
@@ -757,19 +758,21 @@ end
 function ProjectMethods.muster(project, data, def)
     local wanted = {}
     for _, ships in ipairs(def.ships) do wanted[ships.kind] = ships.count end
-    local have, free = {}, {}
+    local AdmiralSystem = require("Modules.Factions.Systems.AdmiralSystem")
+    local have, free, new = {}, {}, {}
     for commander, agent in Registry:view(Economy.EconomyAgent) do
         local ship = shipOf(commander)
         local kind = ship and agent.kind
         if kind and wanted[kind] and ProjectMethods.ownerIdOf(ship) == data.ownerId then
             if agent.projectId == project.id then
                 have[kind] = (have[kind] or 0) + 1
-            else
+                if not AdmiralSystem:leads(ship) then new[#new + 1] = ship end
+            elseif not AdmiralSystem:leads(ship) then
                 local other = Registry:alive(agent.projectId)
                 local otherData = other and other:get(ProjectComponent)
                 if not (otherData and otherData:isOpen()) then
                     free[kind] = free[kind] or {}
-                    free[kind][#free[kind] + 1] = { agent = agent, shipId = ship.id }
+                    free[kind][#free[kind] + 1] = { agent = agent, ship = ship }
                 end
             end
         end
@@ -777,13 +780,30 @@ function ProjectMethods.muster(project, data, def)
     for kind, count in pairs(wanted) do
         local list = free[kind] or {}
         -- The same captains first each time (the order of the registry's view is not).
-        table.sort(list, function(a, b) return a.shipId < b.shipId end)
+        table.sort(list, function(a, b) return a.ship.id < b.ship.id end)
         for i = 1, math.min(#list, count - (have[kind] or 0)) do
             list[i].agent.projectId = project.id
-            have[kind] = (have[kind] or 0) + 1
+            have[kind], new[#new + 1] = (have[kind] or 0) + 1, list[i].ship
         end
     end
+    local entry = require("Modules.Spawning.Systems.SpawnerSystem"):factionEntryOf(Registry:alive(data.ownerId))
+    table.sort(new, function(a, b) return a.id < b.id end)
+    if entry then AdmiralSystem:join(entry, new) end
     return have
+end
+
+---Ends a battle group: its ships leave the admiral's fleet and are free for other work.
+---@param project Entity
+---@param status string
+function ProjectMethods.disband(project, status)
+    local AdmiralSystem = require("Modules.Factions.Systems.AdmiralSystem")
+    local ships = {}
+    for commander, agent in Registry:view(Economy.EconomyAgent) do
+        local ship = agent.projectId == project.id and shipOf(commander)
+        if ship then ships[#ships + 1] = ship end
+    end
+    ProjectManager:finish(project, status)
+    for _, ship in ipairs(ships) do AdmiralSystem:leave(ship) end
 end
 
 ---The open security contracts (patrols, sweeps, escorts, rescues), keyed by what their jobs claim

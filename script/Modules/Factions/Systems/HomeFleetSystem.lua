@@ -45,6 +45,18 @@ function HomeFleetSystem:has(ship)
     return ship:get(Factions.HomeFleet) ~= nil
 end
 
+---The battle group a ship is of, or nil: of a home fleet, by its number, or the one a faction keeps out of its
+---defense budget (a `BattleGroup` project), the first.
+---@param ship Entity
+---@return integer|nil
+function HomeFleetSystem:groupOf(ship)
+    local member = ship:get(Factions.HomeFleet)
+    if member then return member.group end
+    local agent = require("Modules.People.Managers.PeopleManager"):commandOf(ship, Economy.EconomyAgent)
+    local data = agent and agent.projectId and projects():dataOf(Registry:alive(agent.projectId))
+    return data and data.kind == "BattleGroup" and data:isOpen() and 1 or nil
+end
+
 ---What the history has a faction keep here, or nil.
 ---@param entry SpawnedFaction
 ---@return CivHomeFleet|nil
@@ -54,6 +66,69 @@ function HomeFleetSystem:homeOf(entry)
     if not model or not live.system or not entry.history then return nil end
     local holding = model:holding(model.systems[live.system], entry.history)
     return holding and holding.home
+end
+
+---What a battle group of a faction here is called, or nil.
+---@param entry SpawnedFaction
+---@param group integer
+---@return string|nil
+function HomeFleetSystem:nameOf(entry, group)
+    local home = self:homeOf(entry)
+    local id = home and home.groups[group]
+    if not id then
+        local open = projects():openOf(entry.leader.id, "BattleGroup")[1]
+        id = open and projects():dataOf(open).target.group
+    end
+    return BattleGroups[id or ""] and BattleGroups[id].name
+end
+
+---What a ship leads: its battle group's name and ships, "Line group: 1 Battleship, 2 Frigates, 4 Fighters". Nil for
+---one that leads no group.
+---@param ship Entity
+---@return string|nil words, SpawnedFaction|nil entry, "anchor"|"patrol"|"battle"|nil work
+function HomeFleetSystem:briefOf(ship)
+    local group = self:groupOf(ship)
+    local ownership = group and ship:get(Economy.Ownership)
+    local entry = ownership and spawner():factionEntryOf(Registry:alive(ownership:getOwner()))
+    if not entry then return nil end
+    for _, kept in ipairs(require("Modules.Factions.Systems.AdmiralSystem"):groupsOf(entry)) do
+        local name = kept.group == group and self:nameOf(entry, group)
+        if name then
+            if kept.ids[1] ~= ship.id then return nil, entry, kept.work end
+            local order, count = {}, {}
+            for _, id in ipairs(kept.ids) do
+                local agent = require("Modules.People.Managers.PeopleManager"):commandOf(Registry:alive(id),
+                    Economy.EconomyAgent)
+                local kind = agent and agent.kind
+                if kind and not count[kind] then order[#order + 1] = kind end
+                if kind then count[kind] = (count[kind] or 0) + 1 end
+            end
+            for i, kind in ipairs(order) do
+                order[i] = string.format("%d %s%s", count[kind], kind, count[kind] == 1 and "" or "s")
+            end
+            return name .. ": " .. table.concat(order, ", "), entry, kept.work
+        end
+    end
+    return nil
+end
+
+-- What the map says of a group.
+local WORK = { anchor = "at anchor", patrol = "on patrol", battle = "against the enemy" }
+
+---The naval bases here: what lies there, by the station's id.
+---@return table<integer, string>
+function HomeFleetSystem:bases()
+    local bases = {}
+    for _, entry in ipairs(spawner():getFactions()) do
+        local groups, words = require("Modules.Factions.Systems.AdmiralSystem"):groupsOf(entry), {}
+        for _, kept in ipairs(groups) do
+            local name = self:nameOf(entry, kept.group)
+            if name then words[#words + 1] = name .. ", " .. WORK[kept.work] end
+        end
+        local base = #words > 0 and self:baseOf(entry)
+        if base then bases[base.id] = table.concat(words, "; ") end
+    end
+    return bases
 end
 
 ---The ships of the home fleets here.
@@ -132,6 +207,37 @@ function HomeFleetSystem:berth(base, slot)
     return Position(at.x + best.x * off, at.y + radius + lift, at.z + best.z * off), { x = -best.z, z = best.x }
 end
 
+---Where each ship of a group lies: in a line beside its base, each a hull's own width from the next.
+---@param base Entity
+---@param slot integer
+---@param ships Entity[] In their order in the line
+---@return Position[]
+function HomeFleetSystem:line(base, slot, ships)
+    local at, along = self:berth(base, slot)
+    local places, edge = {}, 0
+    for i, ship in ipairs(ships) do
+        local room = ship:get(Physics.RigidBody):getRigidBody():getBoundingRadius() * (1 + self.config.gapRadii)
+        local middle = i == 1 and 0 or edge + room
+        edge = middle + room
+        places[i] = Position(at.x + along.x * middle, at.y, at.z + along.z * middle)
+    end
+    return places
+end
+
+---The berths of a group's ships, as orders to hold there; at anchor they pick no fight.
+---@param base Entity
+---@param slot integer
+---@param ids integer[] The ships, in the order they came
+---@return table<integer, { at: Position, by: Entity, holdFire: boolean }> By ship id
+function HomeFleetSystem:berths(base, slot, ids)
+    local ships, holds = {}, {}
+    for _, id in ipairs(ids) do ships[#ships + 1] = Registry:alive(id) end
+    for i, at in ipairs(self:line(base, slot, ships)) do
+        holds[ships[i].id] = { at = at, by = base, holdFire = true }
+    end
+    return holds
+end
+
 ---Builds the ships of a planned faction's groups in lines beside its base, each a hull's own width from the next.
 ---@param entry SpawnedFaction
 ---@param groups { id: string, slot: integer, ships: { kind: string, seed: integer }[] }[]
@@ -141,17 +247,13 @@ function HomeFleetSystem:settle(entry, groups, pause)
     if not base then return end
     entry.homeShips = entry.homeShips or {}
     for _, group in ipairs(groups) do
-        local at, along = self:berth(base, group.slot)
-        local edge = 0
-        for i, planned in ipairs(group.ships) do
+        local at, ships = self:berth(base, group.slot), {}
+        for _, planned in ipairs(group.ships) do
             local ship = spawner():spawnAgent({ kind = planned.kind, owner = entry.leader, seed = planned.seed,
                 position = at, awaitsOrders = true })
-            local body = ship:get(Physics.RigidBody):getRigidBody()
-            -- From one hull's edge to the next.
-            local radius = body:getBoundingRadius()
-            local middle = i == 1 and 0 or edge + radius * (1 + self.config.gapRadii)
-            edge = middle + radius * (1 + self.config.gapRadii)
-            body:setPos(Position(at.x + along.x * middle, at.y, at.z + along.z * middle))
+            ships[#ships + 1] = ship
+            local places = self:line(base, group.slot, ships)
+            ship:get(Physics.RigidBody):getRigidBody():setPos(places[#places])
             ship:add(Factions.HomeFleet(group.slot, planned.kind))
             entry.homeShips[#entry.homeShips + 1] = ship
             pause()

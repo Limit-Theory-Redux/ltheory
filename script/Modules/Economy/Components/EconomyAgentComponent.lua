@@ -64,11 +64,13 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     ---@type string|nil Its owner's direct order (`AgentCommands`), over the standing orders: "hold",
     ---"follow", "attack", "assault", "guard", "dock" or "jump"; nil when it has none
     self.command = nil
-    ---@type integer|nil What the order is about: the ship it follows or attacks, what it guards, where it docks
+    ---@type integer|nil What the order is about: the ship it follows or attacks, what it guards, where it docks,
+    ---what the place of its "hold" moves with
     self.commandTargetId = nil
     ---@type integer|nil The galaxy's system a "jump" goes to
     self.commandSystem = nil
-    ---@type { x: number, y: number, z: number }|nil Where the ship was when ordered: a "hold" keeps to it
+    ---@type { x: number, y: number, z: number }|nil Where the ship was when ordered, or its place in a "hold" (from
+    ---what that moves with, if anything)
     self.commandAt = nil
     ---@type boolean|nil Whether a hold picks no fight
     self.commandHoldsFire = nil

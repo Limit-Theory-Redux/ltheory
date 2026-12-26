@@ -744,7 +744,10 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
     end
     local speed = dormant.speed
     local leaderVirtual = leader and leader:get(PresenceComponents.Dormant)
-    if leaderVirtual and leaderVirtual.speed then speed = math.max(speed, leaderVirtual.speed * self.chaseFactor) end
+    -- (One in the scene, watched by the camera, has the speed of its body.)
+    local ahead = leader and not leaderVirtual and bodyOf(leader)
+    local pace = leaderVirtual and leaderVirtual.speed or ahead and ahead:getVelocity():length()
+    if pace then speed = math.max(speed, pace * self.chaseFactor) end
     if d - stop <= speed * ARRIVE_S then
         -- The rest of the way is a moment's flight: at a jump's speed that is thousands of kilometres.
         if d > stop then
