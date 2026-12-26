@@ -118,6 +118,8 @@ function ConstructionTest:checkFounding(faction)
     local leader, home = self.leader, self.home
     local place = Sites.placeBeside(home, "Refinery")
     if not self:check(place ~= nil, "a clear place beside a station") then return end
+    self:check(ConstructionConfig.placeM * ConstructionConfig.placeRings < ConstructionConfig.drone.reachM,
+        "the drones of the station it is built beside reach it on every ring")
     local none, why = Sites.found({ kind = "Refinery", position = place, owner = leader })
     self:check(none == nil and why == "funds", "no site without its credits (%s)", tostring(why))
     AccountManager:deposit(AccountManager:accountOf(leader), 2e6, "test")

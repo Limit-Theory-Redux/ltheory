@@ -12,8 +12,8 @@ return {
     reserveShare = 0.15,
 
     -- The mass of goods one construction drone builds in a second, and how near the site (metres) the drone bay it
-    -- flies from must be.
-    drone = { massPerS = 0.4, reachM = 60000 },
+    -- flies from must be: farther than the outermost ring a station is built on (`placeM`, `placeRings`).
+    drone = { massPerS = 0.4, reachM = 65000 },
 
     -- The frame a new station's modules are mounted in, for each kilometre of its kind's middle radius
     -- (item group, item, count).
@@ -26,7 +26,7 @@ return {
     -- A station built beside another: on rings this far apart round it (metres), at most so many, and this far clear
     -- of the hulls of stations and planets.
     placeM = 30000,
-    placeRings = 4,
+    placeRings = 2,
     clearM = 8000,
 
     -- A site that got no goods and no work for this long (simulated seconds) is given up.
