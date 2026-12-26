@@ -106,7 +106,8 @@ group (see [Weapon groups](#weapon-groups)) whenever the trigger is held, at a t
   what the ray meets (a rock, a hull), else `freeConvergenceM` ahead. Each turret turns toward that
   point at its own traverse rate within its arcs, and fires along where it points once it is
   within `fireToleranceDeg` of it (`WeaponTrackingSystem:updateManual`): the reticle's gun pip
-  shows where that is.
+  shows where that is. A turret whose arcs keep it further off than that holds its fire; a launcher
+  with a locked missile still launches.
 - **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
   one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
   whose lead lies nearest the aim ray within its cone.
