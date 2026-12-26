@@ -20,6 +20,8 @@
 --   LTHEORY_NEWGAME_TIMELAPSE=alone  as early, in a run nobody watches: the game must begin without a press
 --   LTHEORY_NEWGAME_SHOTS    a folder: with the timelapse, a screenshot while the system is generated,
 --                            and the last screen's at its first line, complete and as the game comes up
+--   LTHEORY_NEWGAME_WINDOWS  with the shots, window sizes ("1920x1080,960x540") to show the complete last
+--                            screen in as well
 local Scenarios = require('Config.Scenarios')
 local SaveGame  = require('Core.Save.SaveGame')
 local Game      = require('States.App.LTheoryRedux')
@@ -47,6 +49,9 @@ local WAIT_FRAMES = 60
 -- of the black must cover a longer one.
 local SEEN_FRAME_MS, COVERED = 150, 0.98
 local SHOTS = os.getenv('LTHEORY_NEWGAME_SHOTS')
+-- The last screen's other window sizes, and the frames each is given before its picture.
+local WINDOWS, SETTLE_FRAMES = {}, 20
+for size in (SHOTS and os.getenv('LTHEORY_NEWGAME_WINDOWS') or ''):gmatch("[^,]+") do WINDOWS[#WINDOWS + 1] = size end
 -- Frames of the menu before New Game is pressed.
 local MENU_FRAMES = 10
 -- The longest a frame of the generation may take, in milliseconds. A load's frames stay under a
@@ -185,7 +190,21 @@ function NewGameTest:watchEnter(job, timelapse, enter)
     if self.promptFrames == WAIT_FRAMES then
         self:check(not enter.leaving and not enter:isDone(), "the screen waits for the key")
         if SHOTS then self.shot = string.format("%s/enter-complete.png", SHOTS) end
-    elseif self.promptFrames == WAIT_FRAMES + 10 then
+        self.windowWas = { Window:width(), Window:height() }
+        return
+    end
+    -- Then in each other window size, and back in its own the press.
+    local after = self.promptFrames - WAIT_FRAMES
+    local index = math.floor(after / SETTLE_FRAMES)
+    if after <= 0 then return end
+    if after % SETTLE_FRAMES == 0 and index <= #WINDOWS then
+        local x, y = WINDOWS[index]:match("(%d+)x(%d+)")
+        Window:setSize(tonumber(x), tonumber(y))
+    elseif after % SETTLE_FRAMES == SETTLE_FRAMES - 1 and index >= 1 and index <= #WINDOWS then
+        self.shot = string.format("%s/enter-complete-%s.png", SHOTS, WINDOWS[index])
+    elseif after == SETTLE_FRAMES * (#WINDOWS + 1) then
+        if #WINDOWS > 0 then Window:setSize(self.windowWas[1], self.windowWas[2]) end
+    elseif after == SETTLE_FRAMES * (#WINDOWS + 2) then
         enter:press()
         self.pressed = true
         self:check(enter.leaving ~= nil, "one press enters the game")
