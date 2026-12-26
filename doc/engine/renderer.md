@@ -399,6 +399,8 @@ Nothing is read back to the CPU.
 How the EV is chosen (`Config.render.postFx.autoExposure`):
 - The meter takes the mean log2 luminance of the surfaces (the backdrop at `skyWeight`) without the darkest `lowCut`
   and brightest `highCut`, and asks for `key - mean`.
+- A meter takes black ground (a lava world's crust) for grey ground in a dim light: it is brightened up to `blackDrop` EV
+  less, by its share of the surfaces, so it stays black and its lava keeps its colour.
 - A meter takes snow for grey ground under more light. White ground (snow, ice, salt) in view adds up to `whiteLift` EV,
   by its share of the surfaces, as a photographer overexposes snow, until the highlights are `whiteHeadroom` EV over the
   key: past that sunlit slopes lose their shapes. The ground says how white it is in the G-buffer (`setGroundWhite`,

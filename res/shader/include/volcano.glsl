@@ -32,6 +32,12 @@ mat2x3 volcanoFrame(vec3 c) {
   return mat2x3(east, cross(c, east));
 }
 
+// The way the wind blows over `c` (radians from east, toward north): the prevailing wind, east or west, a little
+// turned.
+float volcanoWind(vec3 c, float seed) {
+  return (noise(vec4(c, seed + 5.0)) > 0.5 ? 0.0 : PI) + 0.6 * (noise(vec4(c, seed + 6.0)) - 0.5);
+}
+
 // `p` (a unit direction) in the volcano's frame: the distance east and north of its summit (radians).
 vec2 volcanoLocal(vec3 p, vec3 c) {
   mat2x3 f = volcanoFrame(c);

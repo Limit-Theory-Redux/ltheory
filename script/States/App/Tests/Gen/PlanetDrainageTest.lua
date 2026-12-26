@@ -50,7 +50,7 @@ local TYPES = {
     { type = "Rocky", temperature = 220, name = "ColdRocky" },
     { type = "Desert", temperature = 288, name = "Desert" },
 }
-local DRY_TYPES = { "Barren", "Lava" }
+local DRY_TYPES = { "Barren" }
 local SEEDS = { 1, 2, 3 }
 local N = PlanetDrainage.N
 -- A channel drains at least this many cells' area.
@@ -92,7 +92,7 @@ local function lookOf(planetType, seed, temperature)
     return PlanetLook.draw(rng, body.look or {}, context, planetType)
 end
 
----A world's heights by cell, read now.
+---A world's heights by cell, read now, and the reads they are from.
 local function heightsOf(look)
     local patches = {}
     for face = 1, 6 do
@@ -100,7 +100,7 @@ local function heightsOf(look)
         if not read then return nil end
         patches[face] = read
     end
-    return PlanetDrainage.heightsFrom(patches, N)
+    return PlanetDrainage.heightsFrom(patches, N), patches
 end
 
 ---The slope of the least-squares line through `xs`, `ys`.
@@ -455,6 +455,42 @@ function PlanetDrainageTest:run()
         local look = lookOf(planetType, 1, 288)
         self:check(not PlanetDrainage.wanted(look), "%s: no drainage (rain %.2f)", planetType, look.rain)
     end
+    for _, seed in ipairs(SEEDS) do self:checkLava(seed) end
+end
+
+---A lava world's rivers hold what its active ground pours out: they run, gather in lakes, and none runs where no
+---ground above it is active.
+function PlanetDrainageTest:checkLava(seed)
+    local look = lookOf("Lava", seed, 1100)
+    local label = string.format("Lava seed %d", seed)
+    if not self:check(PlanetDrainage.wanted(look), "%s: has drainage to solve", label) then return end
+    local heights, patches = heightsOf(look)
+    if not self:check(heights ~= nil, "%s: its heights read back", label) then return end
+    local activity = PlanetDrainage.activityFrom(look, patches, N)
+    local map = PlanetDrainage.solve(look, heights, N, PlanetDrainage.springs(look, activity))
+    self:check(map.molten, "%s: its rivers are lava", label)
+
+    -- What pours out at and above each cell, summed down the channels.
+    local fed = ffi.new("double[?]", map.count)
+    for c = 0, map.count - 1 do fed[c] = activity[c] end
+    for o = map.ordered - 1, 0, -1 do
+        local c = map.order[o]
+        if map.receiver[c] >= 0 then fed[map.receiver[c]] = fed[map.receiver[c]] + fed[c] end
+    end
+    local wide = PlanetChannelMap.widths(map)
+    local running, dry, land = 0, 0, 0
+    for o = 0, map.ordered - 1 do
+        local c = map.order[o]
+        land = land + 1
+        if wide[c] > 0 then
+            running = running + 1
+            if fed[c] <= 0 then dry = dry + 1 end
+        end
+    end
+    self:check(running > 0.002 * land and running < 0.3 * land, "%s: lava runs over %.1f %% of its land's cells", label,
+        100 * running / land)
+    self:check(dry == 0, "%s: none runs without a spring above it (%d do)", label, dry)
+    self:check(#map.lakes > 0, "%s: it gathers in %d lakes", label, #map.lakes)
 end
 
 ---Compares the sliced solve with the one in one go.
