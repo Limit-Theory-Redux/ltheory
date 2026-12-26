@@ -8,7 +8,9 @@
 -- system like any armed ship (WeaponBattery): the weapon AI picks targets and
 -- fire modes, the tracking aims, the weapon system fires beams and
 -- projectiles, with impact and muzzle lights. Four drones of different sizes
--- orbit the capital; a destroyed drone comes back after a few seconds.
+-- orbit the capital, and the gunship's twin with armor, which takes longer to
+-- kill (the log says how long each lasted under fire); a destroyed drone comes
+-- back after a few seconds.
 --
 -- The camera starts orbiting the capital; C switches to flying your own ship.
 -- Keys: F6 capital AI on/off; with the AI off, F7 cycles the fire mode (volley
@@ -40,7 +42,8 @@ local TARGET_POINT = {
 }
 
 -- The drones: hull sizes and defences for every weapon role, each on its own
--- orbit around the capital (radius in game units, speed in radians/s).
+-- orbit around the capital (radius in game units, speed in radians/s). `twinOf`
+-- names the drone whose hull it shares.
 local DRONES = {
     {
         label = "Capital drone",
@@ -90,6 +93,21 @@ local DRONES = {
         orbitSpeed = -0.34,
         phase = math.pi * 0.33,
     },
+    {
+        label = "Armored gunship drone",
+        twinOf = 3,
+        shipType = ShipType.Basic,
+        hull = 3,
+        sizeClass = Enums.Target.SizeClass.Medium,
+        maxHealth = 600,
+        maxShield = 120,
+        shieldRegen = 10.0,
+        armor = 1200,
+        scaleMultiplier = 0.25,
+        orbitRadius = km(22),
+        orbitSpeed = 0.24,
+        phase = math.pi * 0.33,
+    },
 }
 local DRONE_RESPAWN_DELAY = 4.0 -- seconds
 
@@ -112,11 +130,6 @@ local FIRE_MODE_NAMES = {
     [Weapon.FireMode.Volley] = "volley",
     [Weapon.FireMode.Sequence] = "sequence",
 }
-
-local function rigidBodyOf(entity)
-    local bodyComponent = entity and entity:get(PhysicsComponents.RigidBody)
-    return bodyComponent and bodyComponent:getRigidBody()
-end
 
 --- Spheres to keep the capital and its drones away from: belt rocks,
 --- planets and moons, stations, the player's ship. Only those that could be
@@ -244,7 +257,7 @@ local function spawnDrone(game, slot)
     }
     data.spawnCount[slot] = (data.spawnCount[slot] or 0) + 1
     drone.handle = game.constructManager:createTarget({
-        seed = data.droneSeeds[slot],
+        seed = data.droneSeeds[config.twinOf or slot],
         shipType = config.shipType,
         hull = config.hull,
         position = dronePosition(data, drone, 0),
@@ -254,6 +267,7 @@ local function spawnDrone(game, slot)
         maxHealth = config.maxHealth,
         maxShield = config.maxShield or 0,
         shieldRegen = config.shieldRegen or 0,
+        armor = config.armor or 0,
         sizeClass = config.sizeClass,
     })
     drone.entity = drone.handle.root
@@ -270,7 +284,14 @@ local function removeDrone(game, index)
     game:removeSceneConstruct(drone.handle)
 end
 
---- All drones back at full health on their starting orbits.
+--- Whether anything has got through to a drone's shield, armor or hull.
+local function isHurt(drone)
+    local health, defense = drone.health, drone.defense
+    return health:getCurrentHealth() < health:getMaxHealth() or defense ~= nil
+        and (defense:getCurrentShield() < defense:getMaxShield() or defense:getArmor() < defense:getMaxArmor())
+end
+
+--- All drones in play (`data.slots`) back at full health on their starting orbits.
 local function resetDrones(game)
     local data = game.scenarioData
     for index = #data.drones, 1, -1 do
@@ -278,7 +299,7 @@ local function resetDrones(game)
     end
     data.respawns = {}
     data.spawnCount = {}
-    for slot = 1, #DRONES do
+    for _, slot in ipairs(data.slots) do
         spawnDrone(game, slot)
     end
     if data.battery then
@@ -286,14 +307,16 @@ local function resetDrones(game)
     end
 end
 
---- "Fighter drone 150/150 +0" style status of a drone slot.
+--- "Armored 600 +120 armor 1200" style status of a drone slot.
 local function droneStatus(data, slot)
     for _, drone in ipairs(data.drones) do
         if drone.slot == slot and drone.entity:isValid() then
             local shield = drone.defense and drone.defense:getCurrentShield() or 0
-            return string.format("%s %.0f%s", drone.config.label:match("^(%S+)"),
+            local armor = drone.defense and drone.defense:getArmor() or 0
+            return string.format("%s %.0f%s%s", drone.config.label:match("^(%S+)"),
                 drone.health:getCurrentHealth(),
-                shield >= 1 and string.format(" +%.0f", shield) or "")
+                shield >= 1 and string.format(" +%.0f", shield) or "",
+                armor >= 1 and string.format(" armor %.0f", armor) or "")
         end
     end
     for _, respawn in ipairs(data.respawns) do
@@ -362,14 +385,16 @@ return {
 
         -- One seed per drone slot, from the capital's seed: the same drones
         -- every time
-        data.droneSeeds = {}
+        data.droneSeeds, data.slots = {}, {}
         for slot = 1, #DRONES do
-            data.droneSeeds[slot] = construction.streams.target:get64()
+            data.droneSeeds[slot], data.slots[slot] = construction.streams.target:get64(), slot
         end
         data.drones = {}
         data.respawns = {}
         data.spawnCount = {}
         data.destroyed = 0
+        -- Seconds the last drone destroyed of each slot lasted from its first hit
+        data.lasted = {}
         resetDrones(game)
 
         -- The camera starts close enough to see the turrets, looking down
@@ -391,8 +416,11 @@ return {
 
         for index = #data.drones, 1, -1 do
             local drone = data.drones[index]
+            if not drone.hurtAt and drone.entity:isValid() and isHurt(drone) then drone.hurtAt = drone.time end
             if not drone.entity:isValid() or drone.health:isDestroyed() then
-                Log.Info("Weapon Testbed: %s destroyed", drone.config.label)
+                local lasted = drone.time - (drone.hurtAt or drone.time)
+                Log.Info("Weapon Testbed: %s destroyed, %.1f s after its first hit", drone.config.label, lasted)
+                data.lasted[drone.slot] = lasted
                 data.destroyed = data.destroyed + 1
                 table.insert(data.respawns, { slot = drone.slot, time = DRONE_RESPAWN_DELAY })
                 removeDrone(game, index)

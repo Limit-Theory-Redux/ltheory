@@ -33,8 +33,8 @@ side whose enemies it fights or is hostile to. One that is against both sides st
 
 ## Strength
 
-A ship brings two things: the damage a second its weapons deal, and how much it can still take (hull, shield,
-and what the shield recharges while it is under fire). Both are read from the ship as it is, so a hurt or
+A ship brings two things: the damage a second its weapons deal, and how much it can still take (hull, armor,
+shield, and what the shield recharges while it is under fire). Both are read from the ship as it is, so a hurt or
 badly armed ship counts for less.
 
 A side's strength is

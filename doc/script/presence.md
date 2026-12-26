@@ -228,9 +228,9 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   hostile armed target within `fightRange` by rates: its kind's `virtualDps` (`ShipKindDefs`) times
   `hitBySize` for the target's size class (small targets are harder to hit), times its luck (drawn once)
   and a draw each decision, so a fleet's losses spread over the fight as they do in the scene. The
-  damage takes the target's shield down first, holding off its recharge, and then its hull, reported as
-  hits are (`DamageEvents`), so the target dies and leaves its wreck as a shot-down ship does, and
-  bounties pay as for hits. A fighting ship and its target or ward are decided together, so neither
+  damage takes the target's shield down first, holding off its recharge, then its armor and its hull
+  ([what a hit does](weapons.md#what-a-hit-does)), reported as hits are (`DamageEvents`), so the target
+  dies and leaves its wreck as a shot-down ship does, and bounties pay as for hits. A fighting ship and its target or ward are decided together, so neither
   flips in and out of the scene: both are in the scene while either is within `sleepRange` of the
   camera, else both may be virtual; one that fights a ship that can't be virtual (a station, the
   player's) stays in the scene. A ship in the scene that follows or circles a virtual one brings it
@@ -241,7 +241,7 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   or a speck at that distance moving along its leg, so a fleet the camera approaches doesn't pop in;
   farther off it is hidden. The ships a check wakes come back `wakesPerFrame` a frame, the nearest
   first, so a battle the camera reaches doesn't come back in one frame; each takes up its fight from
-  the hull and shield the rates left it, where its leg had it.
+  the hull, armor and shield the rates left it, where its leg had it.
 - **Back in the scene** where it is, when the camera comes within `wakeRange`, when a raider picks it
   as prey or an escort takes it as its ward; its order then flies on from there, a docked one is
   held in its port, a mining one glides onto its circle. It comes back moving as the mover moved it
@@ -257,7 +257,7 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 2. Virtual flight: done (as above). Legs fly at the estimate's time, where flown legs take longer,
    so virtual trips are somewhat shorter than flown ones.
 3. Virtual docking and mining: done (as above).
-4. Virtual combat by rates: done (as above). Shields are not counted in virtual fights yet.
+4. Virtual combat by rates: done (as above).
 5. Tuning: ranges, spreading, the frame budget at 1-2k ships.
 
 ### Checks

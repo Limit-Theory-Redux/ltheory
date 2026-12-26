@@ -1,19 +1,21 @@
 local Component = require("Core.ECS.Component")
 
+---What stands between a hit and the hull of a ship or station: its shield, which recharges, then its armor,
+---which only repair restores (`repairArmor`).
 ---@class DefenseComponent: Component
 ---@field private _maxHealth number
 ---@field private _currentHealth number
 ---@field private _maxShield number
 ---@field private _currentShield number
----@field private _armor number
+---@field private _maxArmor number
+---@field private _currentArmor number
 ---@field private _shieldRegen number
----@overload fun(self: DefenseComponent, maxHealth: number|nil, maxShield: number|nil, armor: number|nil, shieldRegen: number|nil): DefenseComponent subclass internal
----@overload fun(maxHealth: number|nil, maxShield: number|nil, armor: number|nil, shieldRegen: number|nil): DefenseComponent subclass external
+---@overload fun(maxHealth?: number, maxShield?: number, maxArmor?: number, shieldRegen?: number): DefenseComponent
 local DefenseComponent = Subclass("DefenseComponent", Component, function(
     self,
     maxHealth,
     maxShield,
-    armor,
+    maxArmor,
     shieldRegen
 )
     self:setComponentName("DefenseComponent")
@@ -24,7 +26,9 @@ local DefenseComponent = Subclass("DefenseComponent", Component, function(
     self._maxShield = maxShield or 0
     self._currentShield = self._maxShield
 
-    self._armor = armor or 0
+    self._maxArmor = maxArmor or 0
+    self._currentArmor = self._maxArmor
+
     self._shieldRegen = shieldRegen or 0
 end)
 
@@ -33,7 +37,10 @@ function DefenseComponent:getMaxHealth() return self._maxHealth end
 function DefenseComponent:getCurrentHealth() return self._currentHealth end
 function DefenseComponent:getMaxShield() return self._maxShield end
 function DefenseComponent:getCurrentShield() return self._currentShield end
-function DefenseComponent:getArmor() return self._armor end
+function DefenseComponent:getMaxArmor() return self._maxArmor end
+---The armor left.
+---@return number
+function DefenseComponent:getArmor() return self._currentArmor end
 function DefenseComponent:getShieldRegen() return self._shieldRegen end
 
 -- SETTERS
@@ -52,12 +59,31 @@ function DefenseComponent:setMaxShield(value)
     self._currentShield = self._maxShield
 end
 
-function DefenseComponent:setArmor(value)
-    self._armor = value
+---Sets the armor left, within what it can have.
+---@param value number
+function DefenseComponent:setCurrentArmor(value)
+    self._currentArmor = math.max(0, math.min(value, self._maxArmor))
+end
+
+---Sets the armor it can have, and fills it: new armor is whole.
+---@param value number
+function DefenseComponent:setMaxArmor(value)
+    self._maxArmor = math.max(0, value)
+    self._currentArmor = self._maxArmor
 end
 
 function DefenseComponent:setShieldRegen(value)
     self._shieldRegen = value
+end
+
+-- REPAIR
+---Restores armor, up to what it can have. Armor never recovers by itself: this is how repair gives it back.
+---@param amount number
+---@return number restored What it took of `amount`
+function DefenseComponent:repairArmor(amount)
+    local restored = math.max(0, math.min(amount, self._maxArmor - self._currentArmor))
+    self:setCurrentArmor(self._currentArmor + restored)
+    return restored
 end
 
 -- REGEN
@@ -72,6 +98,5 @@ function DefenseComponent:update(dt)
         self:setCurrentShield(self._currentShield + self._shieldRegen * dt)
     end
 end
-
 
 return DefenseComponent

@@ -2,10 +2,11 @@ local Registry             = require("Core.ECS.Registry")
 local Physics              = require("Modules.Physics.Components")
 local Celestial            = require("Modules.CelestialObjects.Components")
 local Constructs           = require("Modules.Constructs.Components")
-local CoreComponents       = require("Modules.Core.Components")
 local SpatialComponents    = require("Modules.Spatial.Components")
 local SpatialEntities      = require("Modules.Spatial.Entities")
 local NavigationComponents = require("Modules.Navigation.Components")
+local DamageChain          = require("Shared.Helpers.DamageChain")
+local DamageEvents         = require("Shared.Helpers.DamageEvents")
 local ZoneSphere           = require("Shared.Helpers.ZoneSphere")
 local StarHeat             = require("Modules.CelestialObjects.StarHeat")
 
@@ -139,24 +140,14 @@ function StarHeatSystem:statusOf(ship)
     return self:heatAt(rb:getPos())
 end
 
----Deals `damage` to `ship`: its shield first, its recharge held, then its hull.
+---Deals `damage` to `ship` down the `DamageChain`, its shield's recharge held.
 ---@param ship Entity
 ---@param damage number
 function StarHeatSystem:burn(ship, damage)
-    local defense = ship:get(Constructs.Defense)
-    local absorbed = 0
-    if defense then
-        absorbed = math.min(defense:getCurrentShield(), damage)
-        if absorbed > 0 then defense:setCurrentShield(defense:getCurrentShield() - absorbed) end
-        -- Its shield doesn't recharge in the heat, even once it is down.
-        require("Modules.Constructs.Systems.ShieldSystem"):absorbed(ship.id)
-    end
-    local rest = damage - absorbed
-    local health = ship:get(CoreComponents.Health)
-    if health and rest > 0 and not health:isDestroyed() then
-        health:setCurrentHealth(health:getCurrentHealth() - rest)
-        require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), nil, rest)
-    end
+    -- Its shield doesn't recharge in the heat, even once it is down.
+    if ship:get(Constructs.Defense) then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(ship.id) end
+    local _, armor, hull = DamageChain.deal(ship, damage)
+    DamageEvents:report(ship.id, nil, armor + hull)
 end
 
 ---@param data EventData

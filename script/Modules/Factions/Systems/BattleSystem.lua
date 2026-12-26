@@ -165,7 +165,7 @@ function BattleSystem.stayingOf(entity)
     local health, defense = entity:get(CoreComponents.Health), entity:get(ConstructComponents.Defense)
     if not health or health:isDestroyed() then return nil end
     return CombatPower.staying(health:getCurrentHealth(), defense and defense:getCurrentShield(),
-        defense and defense:getShieldRegen())
+        defense and defense:getShieldRegen(), defense and defense:getArmor())
 end
 
 ---What is known of an armed ship in a fight, its state as of now; nil for one that can't fight.

@@ -29,6 +29,15 @@ local TargetGenerator = Class("TargetGenerator", function() end)
 ---@field armor number|nil
 ---@field shieldRegen number|nil
 
+---What a target gets of `name` (a field of its defense): its config's own, else its ship stats', else none.
+---@param config TargetGenConfig
+---@param name string
+---@return number
+local function defenseOf(config, name)
+    local stats = config.stats and config.stats.defense
+    return config[name] or stats and stats[name] or 0
+end
+
 ---Create a targetable generated ship and return its owned runtime handles.
 ---@param seed integer
 ---@param config TargetGenConfig|nil
@@ -59,23 +68,18 @@ function TargetGenerator:create(seed, config)
         config.team or "debug",
         config.sizeClass or Enums.Target.SizeClass.Small))
 
-    local maxShield = config.maxShield
-        or (config.stats and config.stats.defense and config.stats.defense.maxShield)
-        or 0
-    local shieldRegen = config.shieldRegen
-        or (config.stats and config.stats.defense and config.stats.defense.shieldRegen)
-        or 0
+    local maxShield = defenseOf(config, "maxShield")
     if maxShield > 0 then
         entity:add(ConstructComponents.Defense(
             config.maxHealth or 500,
             maxShield,
-            0,
-            shieldRegen))
+            defenseOf(config, "armor"),
+            defenseOf(config, "shieldRegen")))
     end
 
     local bodyComponent = entity:get(PhysicsComponents.RigidBody)
     local body = bodyComponent and bodyComponent:getRigidBody()
-    local health = entity:get(require("Modules.Core.Components").Health)
+    local health = entity:get(CoreComponents.Health)
     local shipData = entity:get(ConstructComponents.ShipData)
     assert(body and health and shipData and shipData:getGeneratedMesh(),
         "target generation produced incomplete target data")
