@@ -343,6 +343,18 @@ function STEPS.outbound(self)
         -- With no guard left they are let go at once.
         self:check(fighting > 0 or #self:members("guard") == 0, "the raiders set on its guards (%d)", fighting)
     end
+    -- How far its cargo ships are from each other half way there.
+    local cargo = self:members("cargo")
+    local place = convoy.to and ConvoySystem:gatePoint(convoy.to)
+    if not self.spread and convoy.stage == "outbound" and #cargo > 1 and place then
+        local off = ConvoyShips.metres(ConvoyShips.at(cargo[1].ship), place)
+        self.wayM = self.wayM or off
+        if off < self.wayM / 2 then
+            self.spread = ConvoyShips.metres(ConvoyShips.at(cargo[1].ship), ConvoyShips.at(cargo[#cargo].ship))
+            self:check(self.spread < self.wayM * 0.02, "they fly together (%.0f of %.0f km apart half way)",
+                self.spread / 1000, self.wayM / 1000)
+        end
+    end
     if convoy.stage == "outbound" then
         ContractSystem.lastResult = nil
         return
@@ -469,7 +481,9 @@ function STEPS.left(self)
         convoy and convoy.stage or "gone")
     self:check(convoy ~= nil and #convoy.ships == self.leaving, "with its ships (%d of %d)",
         convoy and #convoy.ships or 0, self.leaving)
-    self:check(self.lastSystemSweep == 0, "and leaves nothing behind (%s)", tostring(self.lastSystemSweep))
+    local left = 0
+    for _ in Registry:view(ConvoyMember) do left = left + 1 end
+    self:check(left == 0, "and leaves no ship behind (%d)", left)
     self:finish()
 end
 

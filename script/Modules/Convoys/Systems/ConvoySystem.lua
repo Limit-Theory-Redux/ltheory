@@ -14,7 +14,6 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
-local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local GateManager = require("Modules.Travel.Managers.GateManager")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -33,7 +32,7 @@ local function spawner() return require("Modules.Spawning.Systems.SpawnerSystem"
 ---
 --- - **load**: each cargo ship calls at a station and buys what the plan gives it;
 --- - **gather**: they meet off the leading ship's station;
---- - **outbound**: they fly to the gate in a column, their guards with them, and close up there;
+--- - **outbound**: they fly to the gate side by side, their guards with them, and close up there;
 --- - **crossing**: the escorts are paid, and the ships go through one by one;
 --- - **transit**: a record on its way;
 --- - **trading**: a record at a system the history runs, until `at`;
@@ -567,16 +566,12 @@ local function guard(cargo, guards)
     end
 end
 
----Flies the convoy to a place as one column behind its leading ship.
+---Flies the convoy to a place, each ship to its own there, side by side: they set off together and keep together
+---under the travel drive, which a ship that follows another's speed falls behind in.
 ---@param cargo { ship: Entity }[]
----@param place Position
-local function flyTo(cargo, place)
-    local lead = cargo[1].ship
-    ConvoyShips.send(lead, place)
-    -- After its order, which takes a ship out of the wing it is in.
-    local leader = FormationSystem:leaderOf(lead)
-    if not leader or leader.id ~= lead.id then FormationSystem:create("Column", { lead }, { paceShare = 0 }) end
-    for i = 2, #cargo do ConvoyShips.order(cargo[i].ship, "follow", lead) end
+---@param placeOf fun(slot: integer): Position
+local function flyTo(cargo, placeOf)
+    for i, m in ipairs(cargo) do ConvoyShips.send(m.ship, placeOf(i)) end
 end
 
 ---Whether every ship is within `metres` of a place.
@@ -609,7 +604,7 @@ end
 
 function STAGES.gather(self, convoy, cargo, guards, entry, now)
     guard(cargo, guards)
-    for i, m in ipairs(cargo) do ConvoyShips.send(m.ship, placeAt(convoy, i)) end
+    flyTo(cargo, function(slot) return placeAt(convoy, slot) end)
     local reach = Config.gatheredM + Config.placeM * #cargo
     if not allNear(cargo, placeAt(convoy, 1), reach) and now - convoy.since < Config.gatherMostS then return end
     -- What it carries now, at the start prices: what raiders see. With nothing aboard there is no convoy.
@@ -645,11 +640,11 @@ function STAGES.outbound(self, convoy, cargo, guards, entry, now)
     local place, reach = self:gatePoint(convoy.to)
     if not place then return self:finish(convoy, "its gate is gone") end
     guard(cargo, guards)
-    flyTo(cargo, place)
+    flyTo(cargo, function(slot) return Position(place.x, place.y + units(Config.placeM) * (slot - 1), place.z) end)
     self:raiders(convoy, cargo, guards, entry, convoy.to)
     if not convoy.atGate and ConvoyShips.at(cargo[1].ship):distance(place) <= reach then convoy.atGate = now end
     if convoy.atGate then
-        -- The others are some way behind it, and its guards may be in a fight.
+        -- The others may be some way behind it, and its guards may be in a fight.
         local near = allNear(cargo, place, Config.atGateM) and allNear(guards, place, Config.atGateM)
         if not near and now - convoy.atGate < Config.closeUpMostS then return end
         self:endEscorts(convoy, true)
@@ -685,7 +680,7 @@ end
 
 function STAGES.inbound(self, convoy, cargo, guards, entry, now)
     guard(cargo, guards)
-    flyTo(cargo, placeAt(convoy, 1))
+    flyTo(cargo, function(slot) return placeAt(convoy, slot) end)
     self:raiders(convoy, cargo, guards, entry, convoy.system)
     local there = ConvoyShips.metres(ConvoyShips.at(cargo[1].ship), placeAt(convoy, 1)) <= Config.gatheredM
     if not there and now - convoy.since < Config.flyMostS then return end
