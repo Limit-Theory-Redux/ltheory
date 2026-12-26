@@ -51,9 +51,10 @@ function Intercept.Solve(ox, oy, oz, ovx, ovy, ovz, px, py, pz, vx, vy, vz, ax, 
 -- Steps a contact's motion track over `dt` (seconds since its last step): the track was at
 -- `p`, with velocity `v`, acceleration `a` and `confidence`; the contact is now at `c` and
 -- measured moving at `m` (used when `dt` is too short to difference). The velocity is the
--- finite difference filtered by `velocity_response`, the acceleration likewise by
--- `acceleration_response` (both a sample at `sample_rate`); the confidence rises when the
--- contact is where the track's motion model (see `solve`) put it and falls when not.
+-- finite difference filtered by `velocity_response`, the acceleration the change of that
+-- velocity over the step, filtered by `acceleration_response` (both a sample at
+-- `sample_rate`); the confidence rises when the contact is where the track's motion model
+-- (see `solve`) put it and falls when not.
 --
 -- Writes the position, velocity and acceleration (x, y, z each) and the confidence into `out`
 -- (10).
