@@ -628,6 +628,7 @@ function LimitTheoryRedux:endGame()
     PlanetTerrainSystem:clear()
     StationMotionSystem:clear()
     require('Modules.Constructs.Systems.StationDroneSystem'):clear()
+    require('Modules.Constructs.Systems.ShieldSystem'):clearDrawer()
     self:sweepGame()
 end
 
