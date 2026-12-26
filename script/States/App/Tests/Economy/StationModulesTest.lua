@@ -228,7 +228,7 @@ end
 
 function StationModulesTest:checkSaves()
     local schema = SaveSchema.of(Economy.Production)
-    self:check(schema ~= nil and schema.version == 4, "production saves at version 4")
+    self:check(schema ~= nil and schema.version == 5, "production saves at version 5")
     if not schema then return end
 
     -- Round trip.

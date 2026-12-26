@@ -35,7 +35,7 @@ so none is another one scaled:
 - a **cruiser** is broad, with a high command deck; a Bastion one always has a hangar.
 
 Their turrets follow the hull (`ArmamentRecipes.Capital`): a place whose view the hull takes stays empty.
-The banks they fire from grow with the ship and with how many pairs of guns it has.
+The banks they fire from grow with the ship and with its guns, a heavy pair's share the largest.
 
 ## The rules
 

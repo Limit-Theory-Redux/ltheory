@@ -322,8 +322,10 @@ end
 
 -- A capital ship's turrets, as many times larger than a frigate's of their class as it is larger than one (of
 -- `CAPITAL_TURRET_M` metres radius); and how much more it fires from its banks, for each metre of its radius, or
--- for each pair of its guns where that is more (a frigate has three).
-local CAPITAL_TURRET_M, CAPITAL_BANKS_PER_M, CAPITAL_BANKS_PER_PAIR = 90, 1 / 300, 1 / 3
+-- for its guns where that is more: a pair's share of a frigate's banks by its role, the heavier the more (a frigate has
+-- a pair of each).
+local CAPITAL_TURRET_M, CAPITAL_BANKS_PER_M = 90, 1 / 300
+local BANKS_OF_PAIR = { [MountRole.Heavy] = 1 / 2, [MountRole.Line] = 1 / 3, [MountRole.PointDefense] = 1 / 6 }
 
 ---A corvette, or a warship larger than a frigate: a frigate's weapons, each on several mount pairs, in turrets its own
 ---size on the places its hull has for them (`ShipShape.guns`), with banks to fire them all from. A place its hull's
@@ -338,8 +340,11 @@ function ArmamentRecipes.Capital(seed, config)
         -- Its pads are far smaller against its hull than a frigate's.
         options.minimumFootprintRadius, options.minimumForwardClearance = 0.006, 0.012
     end
-    local pairCount = #(config.generation and config.generation.params and config.generation.params.hardpoints or {})
-    local deeper = math.max(1, radiusM * CAPITAL_BANKS_PER_M, pairCount * CAPITAL_BANKS_PER_PAIR)
+    local forGuns, params = 0, config.generation and config.generation.params
+    for _, pair in ipairs(params and params.hardpoints or {}) do
+        forGuns = forGuns + (BANKS_OF_PAIR[pair.mountRole] or 0)
+    end
+    local deeper = math.max(1, radiusM * CAPITAL_BANKS_PER_M, forGuns)
     for _, bank in ipairs(recipe.capacitors.banks) do
         bank.maxCharge, bank.chargeRate = bank.maxCharge * deeper, bank.chargeRate * deeper
     end

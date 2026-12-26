@@ -1,6 +1,6 @@
--- Warships in duels, each against the next larger class, all at once and far apart in the Battle testbed's scene; and
--- two fights of a class at its own job: a corvette against a pair of fighters, whose price and upkeep it has, and a
--- destroyer against five. Every ship is ordered on its foe and its captain fights as in the game. Checks that both
+-- Warships of one style in duels, each against the next larger class, all at once and far apart in the Battle testbed's
+-- scene; and two fights of a class at its own job: a corvette against a pair of fighters, whose price and upkeep it
+-- has, and a destroyer against five. Every ship is ordered on its foe and its captain fights as in the game. Checks that both
 -- sides of each fight hit, and that the larger ship of a duel has the larger share of its hull and shield left when one
 -- is lost or the time is up. Logs what each side has left, each failed check, and ends with a failure exit code.
 --
@@ -65,8 +65,10 @@ function WarshipDuels:onInit()
     self.passed, self.failed = 0, 0
     self:createScene()
     local leaders, teams = {}, {}
-    for i, type in ipairs({ Enums.FactionType.TradingGuild, Enums.FactionType.Empire }) do
-        teams[i], leaders[i] = SpawnerSystem:spawnFaction({ type = type, seed = SEED + i, credits = 0 })
+    -- Both of one style: each style has weapons of its own, and here only the classes differ.
+    for i = 1, 2 do
+        teams[i], leaders[i] = SpawnerSystem:spawnFaction({ type = Enums.FactionType.TradingGuild, seed = SEED + i,
+            credits = 0 })
     end
     FactionManager:setBaseline(teams[1], teams[2], -1)
     FactionManager:setRelation(teams[1], teams[2], -1)

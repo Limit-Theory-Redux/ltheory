@@ -310,7 +310,10 @@ function PatrolTest:checkDefence(entry, base, other)
     take(enemies, 1)
 end
 
----A line of frigates that waits in the open with orders to hold their fire, out from the side of the base the
+-- Metres between two of the fleet's ships, by their middles: a battleship is 2 km long.
+local LINE_GAP_M = 3000
+
+---A line of battleships that waits in the open with orders to hold their fire, out from the side of the base the
 ---group lies on: well past what counts as an attack on the base, within sight of the group.
 ---@param base Entity
 ---@param other SpawnedFaction Whose they are
@@ -322,8 +325,8 @@ local function fleetInTheOpen(base, other, count)
     local off = at:distance(berth) + ScaleConfig:toGameUnits(Config.game.admirals.sightM * 0.85, "starSystem")
     local ships = {}
     for i = 1, count do
-        local side = ScaleConfig:toGameUnits(400, "starSystem") * (i - count / 2)
-        local ship = SpawnerSystem:spawnAgent({ kind = "Frigate", owner = other.leader, awaitsOrders = true,
+        local side = ScaleConfig:toGameUnits(LINE_GAP_M, "starSystem") * (i - count / 2)
+        local ship = SpawnerSystem:spawnAgent({ kind = "Battleship", owner = other.leader, awaitsOrders = true,
             position = Position(at.x + out.x * off - out.z * side, at.y, at.z + out.z * off + out.x * side) })
         FleetOrders.give(other.leader, { ship }, "hold", nil, nil, nil, { [ship.id] = { holdFire = true } })
         ships[i] = ship
@@ -346,7 +349,7 @@ function PatrolTest:checkCall(entry, base, other)
     local more = 120 * LiveHistory:shipRatio(entry.history)
     there.fleet, model.factions[entry.history].fleet = there.fleet + more, model.factions[entry.history].fleet + more
     local ships = #command.order
-    local enemies = fleetInTheOpen(base, other, 8)
+    local enemies = fleetInTheOpen(base, other, 3)
     self:check(self:wait(300, function() return command.decision ~= nil and command.decision.call end),
         "against more than they can beat they call for help (%s)", tostring(command.admiral.plan))
     self:check(self:wait(300, function() return #command.order > ships and not command.awaits end),

@@ -77,7 +77,8 @@ return {
                 Talon = { width = weighted({ { 0.08, 2 }, { 0.12, 2 } }), reach = range(0.1, 0.17),
                     fins = weighted({ { 0, 2 }, { 0.3, 2 }, { 0.5, 1 } }), gape = range(0.6, 0.95) },
                 Carapace = { width = weighted({ { 0.13, 2 }, { 0.18, 2 } }), height = range(0.1, 0.15),
-                    shells = count(5, 7), fin = weighted({ { 0.24, 2 }, { 0.44, 1 } }), jaw = range(0.2, 0.45) },
+                    shells = count(5, 6), ribs = count(0, 4), fin = weighted({ { 0.24, 2 }, { 0.44, 1 } }),
+                    jaw = range(0.2, 0.45) },
             } },
         -- A cruiser is a small capital: broad, a hangar in its keel, a high command deck.
         Cruiser = { long = 3000, crewed = true, engines = count(3, 6), guns = 1.15,
