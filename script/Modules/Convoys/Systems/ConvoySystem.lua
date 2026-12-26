@@ -370,6 +370,20 @@ function ConvoySystem:all()
     return list
 end
 
+---The ships out of the scene that belong to convoys of system `home`: through a gate, or trading at the
+---other end. They are still their faction's there, as they come back.
+---@param home integer|nil
+---@return { faction: integer, kind: string }[]
+function ConvoySystem:shipsAway(home)
+    local out = {}
+    for _, convoy in ipairs(self:all()) do
+        if convoy.home == home then
+            for _, ship in ipairs(convoy.ships) do out[#out + 1] = { faction = convoy.faction, kind = ship.kind } end
+        end
+    end
+    return out
+end
+
 ---A faction's order to send a trade convoy between the player's system and one next to it: how every convoy starts,
 ---whoever gives it. It takes a working gate, no war between the two ends, ships and a cargo worth it, and a while
 ---since the last one set off: sooner after one on a dangerous way.

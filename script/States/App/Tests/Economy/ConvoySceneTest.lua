@@ -434,7 +434,27 @@ function STEPS.crossing(self)
     self:check(through == self.toCross, "every cargo ship crossed (%d of %d)", through, self.toCross)
     self:check(#convoy.ships > 0 and far > 0, "%d ships are on their way with %d units", #convoy.ships, far)
     self.crossed = #convoy.ships
+    self:countsAway(convoy)
     self:go("away")
+end
+
+---With the convoy away, the history's next tick counts its ships as the faction's still.
+---@param convoy Convoy
+function ConvoySceneTest:countsAway(convoy)
+    local function sampled()
+        for _, entry in ipairs(LiveHistory:sample()) do
+            if entry.faction == convoy.faction then return entry.ships end
+        end
+        return 0
+    end
+    local away, HullClasses = 0, require('Shared.Economy.HullClasses')
+    for _, ship in ipairs(convoy.ships) do away = away + HullClasses:weightOf(ship.kind) end
+    local with, records = sampled(), convoy.ships
+    convoy.ships = {}
+    local without = sampled()
+    convoy.ships = records
+    self:check(away > 0 and with - without == away, "the history still counts the hulls away (%d of %d)",
+        with - without, away)
 end
 
 function STEPS.away(self)

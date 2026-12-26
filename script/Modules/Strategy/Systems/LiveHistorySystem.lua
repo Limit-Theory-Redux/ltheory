@@ -286,6 +286,10 @@ function LiveHistorySystem:sample()
             if id then ships[id] = (ships[id] or 0) + hullsOf(ship.kind) end
         end
     end
+    -- The ones away with a convoy from here are not lost: they come back.
+    for _, away in ipairs(require("Modules.Convoys.Systems.ConvoySystem"):shipsAway(self.system)) do
+        ships[away.faction] = (ships[away.faction] or 0) + hullsOf(away.kind)
+    end
     local ids = {}
     for id in pairs(self.liveOf) do ids[#ids + 1] = id end
     table.sort(ids)

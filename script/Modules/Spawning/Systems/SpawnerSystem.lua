@@ -367,6 +367,15 @@ function SpawnerSystem:offerShipyard()
                 local ownership = Registry:hasEntity(ship.entity) and ship.entity:get(Economy.Ownership)
                 if ship.kind == role and ownership and ownership:getOwner() == ownerId then n = n + 1 end
             end
+            -- And those away with a convoy from here.
+            local leader = Registry:getEntityById(ownerId)
+            local entry = leader and spawner:factionEntryOf(leader)
+            if entry and entry.history then
+                local ConvoySystem = require("Modules.Convoys.Systems.ConvoySystem")
+                for _, away in ipairs(ConvoySystem:shipsAway(ConvoySystem:here())) do
+                    if away.faction == entry.history and away.kind == role then n = n + 1 end
+                end
+            end
             return n
         end,
         order = function(project, data)
