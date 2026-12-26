@@ -62,10 +62,12 @@ function TrailMissionsTest:checkClosedWay(onto)
     if not self:check(open ~= nil, "there is a way there") then return end
     local here = self.galaxySystem
     local first = GalaxyRoute.journey(self.galaxy, here, onto.system)[2]
-    local knownClosed = GalaxyRoute.knownClosed
-    GalaxyRoute.knownClosed = function(a, b) return (a == here and b == first) or (a == first and b == here) end
+    -- The player knows the state of the gates of the system they are in.
+    local gate = require('Modules.Travel.Managers.GateManager').gates:between(here, first)
+    local state = gate.state
+    gate.state = "ruined"
     local round, cut = FarAssets:journeyToward(onto.system)
-    GalaxyRoute.knownClosed = knownClosed
+    gate.state = state
     self:check(cut and round == nil or round ~= nil and round:distance(open) > 1,
         "a closed link is not taken (%s)", cut and "no other way" or "another gate")
 end
