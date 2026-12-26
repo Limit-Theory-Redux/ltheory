@@ -14,7 +14,8 @@
 --   the turrets turn, and stays inside their arcs.
 -- - The target: corner brackets round it with its name, its distance and its shield and hull, bright
 --   when picked, dimmer and shorter when the assist found it. Off screen, an arrow at the edge.
--- - The leads: where each kind of weapon's shot meets the target, on a dotted line from it: a
+-- - The leads: where to put the cursor for each kind of weapon's shot to meet the target, on a dotted
+--   line from it: a
 --   diamond (a circle for missiles), dotted out of range, with a dot in it while the assist pulls
 --   the guns to it.
 -- - A missile launcher's lock: an arc closing round the target, a full ring and LOCK once locked.

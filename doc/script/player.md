@@ -103,16 +103,21 @@ group (see [Weapon groups](#weapon-groups)) whenever the trigger is held, at a t
 
 - **The aim ray** runs from the camera's eye through the flight's cursor (chase and first person),
   else along the nose. The guns converge on its point at the target's depth; with no target, on
-  what the ray meets (a rock, a hull), else `freeConvergenceM` ahead. Each turret turns toward that
+  what the ray meets within their range (a rock, a hull); over empty space they fire parallel to the
+  ray, so their shots run toward the cursor and never cross its line. Each turret turns toward that
   point at its own traverse rate within its arcs, and fires along where it points once it is
   within `fireToleranceDeg` of it (`WeaponTrackingSystem:updateManual`): the reticle's gun pip
   shows where that is. A turret whose arcs keep it further off than that holds its fire; a launcher
   with a locked missile still launches.
+- **The ship's motion**: over empty space a hand-fired shot carries the ship's velocity (its turning
+  apart), so the stream runs to the cursor however the ship flies or slides. With something solid
+  under the cursor it carries none, and hits that point. The change takes `carryBlendS`. Beams and
+  homing missiles are not affected. The AI's shots carry none of their ship's velocity.
 - **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
   one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
   whose lead lies nearest the aim ray within its cone.
-- **The lead**: for each kind of weapon in the picked group, where its shot meets the target, on the target's
-  motion track (`WeaponTrackingSystem:solveIntercept`, the AI's intercept solver). A projectile's
+- **The lead**: for each kind of weapon in the picked group, where the cursor is put for its shot to meet the
+  target, on the target's motion track (`WeaponTrackingSystem:solveIntercept`, the AI's intercept solver). A projectile's
   lead depends on its speed; a beam's is the target itself; a missile's is its launch intercept.
 - **Aim Assist** (Settings > Interface): its strength (0 off .. 1 full) and its cone. Within the
   cone a gun's aim is pulled from the ray's point to its lead (`PlayerAim.weightOf`): at full
