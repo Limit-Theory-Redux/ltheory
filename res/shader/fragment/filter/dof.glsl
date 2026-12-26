@@ -61,8 +61,10 @@ vec3 seen(vec2 at, float radius, bool sky) {
     vec3 c = textureLod(src, at, mip).rgb;
     if (mip <= 0.0 || !sky) return c;
     float about = dot(textureLod(src, at, mip + 2.0).rgb, LUMA);
-    float above = clamp((dot(c, LUMA) / max(about, 1e-5) - 1.4) * 0.5, 0.0, 1.0);
-    return c * (1.0 + LIGHTS * above * min(20.0 * radius / size.y, 1.0));
+    float light = dot(c, LUMA);
+    float above = clamp((light / max(about, 1e-5) - 1.4) * 0.5, 0.0, 1.0);
+    // (less for what is bright as it is: a ship's own light before the sky)
+    return c * (1.0 + LIGHTS * above * min(20.0 * radius / size.y, 1.0) / (1.0 + 10.0 * light));
 }
 
 // Where in the opening the tap at angle `a` and `r` from its middle lies.

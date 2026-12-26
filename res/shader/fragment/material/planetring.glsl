@@ -41,6 +41,8 @@
        Its single scattering integrates to the flat model's, so the switch
        between the two is not visible (the hybrid of Kitten Space Agency's
        rings, which match a cheap far model to a raymarched near one).
+     * From inside its thickness the disc fades out: the rocks and the space
+       fog's dust are the ring there.
      * The space fog (include/fog.glsl) at the ring's own depth, as the
        composite puts it on opaque things: the ring sits in the same fog as
        its planet.
@@ -289,7 +291,12 @@ void main() {
         color = mix(color, volColor, volW);
         outAlpha = mix(outAlpha, volAlpha, volW);
     }
-    float alpha = outAlpha * perspectiveFade;
+    // From inside the layer it is on every side of the eye, but only the rays to one side of its plane meet this
+    // disc: half the view would have it, up to a hard line along the plane. It fades out there, and leaves the ring
+    // to its rocks and its dust (light/fog_fill, light/fog_detail).
+    float inside = thickness > 0.0
+        ? 1.0 - smoothstep(0.0, 1.0, abs(objPos.y + V.y * distObj) / (0.5 * thickness)) : 0.0;
+    float alpha = outAlpha * perspectiveFade * (1.0 - inside);
 
     // The same fog as the planet behind (the composite fogs opaque things)
     color = applyFog(color, pos);
