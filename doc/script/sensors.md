@@ -82,7 +82,9 @@ and aims the sensor's scan:
 
 - From afar it reads who it is: name, faction, hull, who flies it and what it
   does. From close by it goes on to the cargo, item by item, and a wreck's log:
-  when it was lost, who it flew for, its job and who hit it.
+  when it was lost, who it flew for, its job and who hit it. A log read is the
+  player's to sell ([intel](intel.md)); one locked in the wreck's black box
+  (`WreckLogs.isLocked`) shows as "black box, encrypted" and no more.
 - The scan fills while the target is within `scanConeDeg` of the ship's nose
   with nothing in between (a broken-up wreck's own pieces don't count), and
   falls back while it is not. How far it reaches
@@ -108,7 +110,8 @@ local ScanReads = require("Modules.Sensors.Managers.ScanReads")
 local read = ScanReads.read(ship, ScanReads.Full)  -- what a scan would read now
 local known = ScanReads.known(ship)                -- what the player's scans have read, or nil
 -- known.level, known.who { name, kind, hull, faction, captain, work },
--- known.cargo { { item, units }, ... } the dearest first, known.log (a wreck's WreckLog), known.at
+-- known.cargo { { item, units }, ... } the dearest first, known.log (a wreck's WreckLog, nil when
+-- known.locked: it is encrypted in its black box), known.at
 ```
 
 A read reports the world event `Scanned { by, entity, level }`.

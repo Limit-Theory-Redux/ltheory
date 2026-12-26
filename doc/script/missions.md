@@ -254,6 +254,8 @@ their outcome.
    that faction is hostile to the player). Each part is left out when the world has nothing for it;
    the steps after the first stay hidden until the one before is done. The lead names the loss as
    its cause.
+   A log locked in the ship's black box gives no lead by itself: the player follows it once the box is
+   decrypted, and selling the intel closes its lead ([intel](intel.md)).
 3. **Escort a miner.** A miner of a friendly faction flying to its field or mining there is
    escortable; the danger of its run is the worse of its legs (to the rock, and on to its buyer).
    Its Escort project posts a contract as laden haulers' do.
@@ -370,5 +372,5 @@ through `MissionHud`, which knows nothing of how it is drawn.
 ## Not now
 
 Mods adding kinds, properties or mission kinds; written story missions; smuggling (needs contraband
-rules), espionage and information as goods, building stations; missions that watch other star systems (only
+rules), espionage, building stations; missions that watch other star systems (only
 one is live; `Arrive` leads to another).

@@ -97,6 +97,7 @@ require('Modules.Player.Systems')
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local RadioSystem              = require('Modules.Comms').Radio -- what ships and stations near say
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
+local Intel                    = require('Modules.Intel') -- what the player learned that brokers buy
 local DevTools                 = require('Shared.Tools.DevTools')
 local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
 local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
@@ -607,6 +608,7 @@ function LimitTheoryRedux:endGame()
     PlayerScan:clear()
     Discovery.Signals:clear()
     Discovery.System:clear()
+    Intel.Store:clear()
     GateEntrySystem:clear()
     DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()

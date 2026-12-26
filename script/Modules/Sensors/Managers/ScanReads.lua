@@ -6,13 +6,15 @@ local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local FactionManager      = require("Modules.Factions.Managers.FactionManager")
 local ShipBrief           = require("Modules.Player.Managers.ShipBrief")
 local Salvage             = require("Modules.Salvage.Components")
+local WreckLogs           = require("Modules.Salvage.Managers.WreckLogs")
 local SensorComponents    = require("Modules.Sensors.Components")
 local StartPrices         = require("Shared.Economy.StartPrices")
 local Items               = require("Shared.Registries.Items")
 
 ---What an aimed scan reads of a ship or a wreck, from what is true of it now: who it is from afar (`Who`),
----and from close by what it carries and a wreck's log (`Full`). What the player's scans have read stays
----known while the thing is there (`ScanRecord`): who it is as it is now, its cargo as it was at the last read.
+---and from close by what it carries and a wreck's log (`Full`), unless its black box locks the log. What the
+---player's scans have read stays known while the thing is there (`ScanRecord`): who it is as it is now, its
+---cargo as it was at the last read.
 ---@class ScanReads
 local ScanReads = {}
 
@@ -35,7 +37,8 @@ ScanReads.Who, ScanReads.Full = 3, 4
 ---@field level integer `Who` or `Full`
 ---@field who ScanWho
 ---@field cargo ScanCargo[]|nil What it carries, the dearest first; a full scan's
----@field log WreckLogComponent|nil How a wreck's ship was lost, for one that has a log; a full scan's
+---@field log WreckLogComponent|nil How a wreck's ship was lost, for one whose log is open; a full scan's
+---@field locked boolean|nil The wreck's log is locked in its black box (`WreckLogs.isLocked`); a full scan's
 ---@field at number|nil When it was read, for what is known of it (`known`)
 
 ---Whether a scan can read a thing: a ship, or a wreck (not its hulk).
@@ -98,8 +101,9 @@ end
 ---@return ScanRead
 local function readOf(entity, level, cargo)
     local full = level >= ScanReads.Full
+    local locked = full and WreckLogs.isLocked(entity) or nil
     return { level = level, who = whoOf(entity), cargo = full and dearestFirst(cargo or {}) or nil,
-        log = full and entity:get(Salvage.WreckLog) or nil }
+        log = full and not locked and entity:get(Salvage.WreckLog) or nil, locked = locked }
 end
 
 ---What a scan of a ship or a wreck reads now.
@@ -204,6 +208,7 @@ function ScanReads.lines(read, now)
     if not read.cargo then return nil end
     local lines = {}
     addCargo(lines, read.cargo)
+    if read.locked then lines[#lines + 1] = "LOG: black box, encrypted" end
     if read.log then addLog(lines, read.log, now) end
     return lines
 end
