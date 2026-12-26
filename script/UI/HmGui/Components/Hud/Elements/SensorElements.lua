@@ -118,7 +118,7 @@ defineSensorElement {
 
 defineSensorElement {
     id = "places-in-view", name = "Places in view", kind = "places", feed = "places",
-    about = "The planets, moons, stations and gates you know, where they are in your view, however far.",
+    about = "The stars, planets, moons, stations and gates you know, where they are in your view, however far.",
     anchor = "world",
     text = true,
     news = { "zone", "drive" },

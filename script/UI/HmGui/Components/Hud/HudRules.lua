@@ -25,6 +25,7 @@
 -- state; `pick` runs a list of rules.
 
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local SensorKinds = require("Modules.Sensors.SensorKinds")
 
 local HudRules = {}
 
@@ -64,7 +65,7 @@ HudRules.VARS = {
     { path = "target.distance", type = "num", unit = "m", group = "Sensor",
         text = "Distance to the target (no value without one)." },
     { path = "contacts.heard", type = "num", unit = "", group = "Sensor",
-        text = "How many contacts your sensor hears." },
+        text = "How many contacts your sensor hears (not stars, planets and rocks)." },
     { path = "contacts.hostile", type = "num", unit = "", group = "Sensor",
         text = "Contacts your sensor hears that are classed as hostile." },
     { path = "contacts.nearest_hostile", type = "num", unit = "m", group = "Sensor",
@@ -735,12 +736,14 @@ local function targetValues(v, sensor)
     v["target.distance"] = c and c.distance or nil
 end
 
---- The contacts the sensor hears, the hostile ones among them and the
---- nearest of those; whether it scans, and how far others hear your ship.
+--- The contacts the sensor hears (natural bodies don't count), the hostile
+--- ones among them and the nearest of those; whether it scans, and how far
+--- others hear your ship.
 local function contactValues(v, sensor)
     local heard, hostile, nearest = 0, 0, nil
     for _, contact in ipairs(sensor and sensor.objects or NO_CONDITIONS) do
-        if not contact.ghost and contact.reading.tier >= 1 then
+        local natural = SensorKinds[contact.object.kind].natural
+        if not natural and not contact.ghost and contact.reading.tier >= 1 then
             heard = heard + 1
             if contact.known >= 2 and contact.object.standing == "hostile" then
                 hostile = hostile + 1

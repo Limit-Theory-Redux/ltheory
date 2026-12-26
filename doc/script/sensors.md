@@ -277,13 +277,16 @@ say it: a target's name and distance, and what a full scan read.
   your view. A contact's foot sits on the disc at its bearing, with a stick up
   to it when it's above your plane and a dashed one down when it's below. On
   the radar a contact is a dot: a ship's as big as its class, a station a ring
-  round a dot, a planet a ring, a yellow blob while it's only heard.
+  round a dot, a planet a ring, a yellow blob while it's only heard. A rock
+  isn't on it unless it is the target.
   Focused (`hud:toggleFocus()`, or `hud:setFocused(on)`), the radar grows
   and tilts toward top-down, with the middle ring's distance beside it, and
   its contacts show as their icons. A small button right of the rim shows the
   key that does it (`focusKey` when the HUD is made), lit while it's focused.
-- **Your view**: each contact's icon where it is on the screen (except
-  planets, stars and rocks, and anything already big on screen). The four nearest
+- **Your view**: each contact's icon where it is on the screen, unless it is
+  already big there. Stars, planets and moons are marked as the places you know,
+  heard or not (Places in view, [HUD profile](hud-profile.md)), and rocks not at
+  all, unless one is the target. The four nearest
   classed ones have a word or two under them, small and faint: their class
   ("Medium hull"), or their name once they're identified. Near the middle of the
   view, where you look, the words are clear and the class stands under the name.
@@ -375,7 +378,7 @@ shields, power and activity, and holds the shield and hull numbers as last
 seen. Once the object is not heard at all, a ghost (a
 dashed ring) stays where it was last seen, fading for a ship, and the target
 panel shows the memory grey with scan lines. Objects it has classed don't
-merge into anonymous blobs. A star, a planet or a rock out of earshot leaves no
+merge into anonymous blobs. A star, a planet or a moon out of earshot leaves no
 ghost unless it is the target: it is still where it was.
 
 The game's HUD (the In_Game view) hosts one and feeds it the sensor feed (a
@@ -539,9 +542,9 @@ cargo run -p ltr -- SensorNearbyTest
 ```
 
 `SensorBodiesTest` checks, in a game, that every star, planet, moon and belt rock near the ship has a
-signature and goes by the name discovery allows, that the star is heard wherever the ship is, and that a
-planet and a moon are classed from close by, identified in good starlight, and not heard from afar. With `LTHEORY_BODIES_SHOT` set to a
-path, it saves pictures of the tuning panel for each there:
+signature and goes by the name discovery allows, that the star is heard and marked wherever the ship is, and that a
+planet and a moon are marked, classed from close by, identified in good starlight, and not heard from afar.
+With `LTHEORY_BODIES_SHOT` set to a path, it saves pictures of the tuning panel for each there:
 
 ```sh
 cargo run -p ltr -- SensorBodiesTest

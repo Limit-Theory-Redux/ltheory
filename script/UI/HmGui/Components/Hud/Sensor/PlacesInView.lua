@@ -1,5 +1,5 @@
--- In the view: the places of the star system the player knows, however far (the `places` feed): planets, moons,
--- stations and gates, each with its map icon where it is on the screen. What the sensor marks itself is left to
+-- In the view: the places of the star system the player knows, however far (the `places` feed): stars, planets,
+-- moons, stations and gates, each with its map icon where it is on the screen. What the sensor marks itself is left to
 -- its marks. Quiet: the nearest few have their name in faint words, and a place near the middle of the view,
 -- where the pilot looks, its name and distance in clear ones.
 
@@ -10,12 +10,13 @@ local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 local clamp = Style.clamp
 
 -- Each kind's map icon, its size (1080p pixels), and which wins where two would overlap: the lowest first, of
--- equals the nearest. A moon shows once it stands clear of its planet.
+-- equals the nearest. A planet shows once it stands clear of its star, a moon clear of its planet.
 local KINDS = {
-    planet = { icon = "planet-rocky", size = 16, order = 1 },
-    station = { icon = "station", size = 15, order = 2 },
-    gate = { icon = "warp-gate", size = 16, order = 2 },
-    moon = { icon = "planet-rocky", size = 10, order = 3 },
+    star = { icon = "star", size = 16, order = 1 },
+    planet = { icon = "planet-rocky", size = 16, order = 2 },
+    station = { icon = "station", size = 15, order = 3 },
+    gate = { icon = "warp-gate", size = 16, order = 3 },
+    moon = { icon = "planet-rocky", size = 10, order = 4 },
 }
 -- A place's icon fades out as the place itself grows on the screen between these radii, its words between `fade`
 -- and `gone`

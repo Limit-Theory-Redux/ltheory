@@ -138,14 +138,15 @@ all on the quick switcher; the first mode is in use.
 | Target brackets | always | hidden | always | always | always |
 | Edge markers | hidden | hidden | always | always | hidden |
 
-**Places in view** marks the planets, moons, stations and gates the player knows, at any distance, with their map
-icons; ships and what the sensor hears are the contacts' (see [sensors.md](sensors.md)). It is quiet: the nearest
-three have their name in faint words, and what is near the middle of the view its name and distance in clear ones.
+**Places in view** marks the stars, planets, moons, stations and gates the player knows, at any distance, with their
+map icons; ships and what else the sensor hears are the contacts' (see [sensors.md](sensors.md)), and rocks get no mark.
+It is quiet: the nearest three have their name in faint words, and what is near the middle of the view its name and
+distance in clear ones.
 What the free cursor names itself, under it or selected ([player.md](player.md)), gets no second name here nor at a
 contact's mark.
-A place shows under the name discovery gives it ([discovery.md](discovery.md)), a moon only clear of its planet, and
-a station the sensor marks only once. Settings > Interface > Show HUD Indicator Names turns the names at places and
-contacts off. `HudPlacesTest` checks what is marked and named.
+A place shows under the name discovery gives it ([discovery.md](discovery.md)), a planet only clear of its star, a moon
+only clear of its planet, and a station the sensor marks only once. Settings > Interface > Show HUD Indicator Names
+turns the names at places and contacts off. `HudPlacesTest` checks what is marked and named.
 
 ## Settings > HUD
 

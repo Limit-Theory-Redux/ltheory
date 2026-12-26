@@ -5,7 +5,8 @@
 -- - a planet and a moon are classed from close by, one in good starlight identified, and none is heard
 --   from afar;
 -- - a planet with a magnetic field gives something off at the low end of the axis, one without nothing;
--- - a body goes by the name discovery allows, and none of them is news to the HUD.
+-- - a body goes by the name discovery allows, and none of them is news to the HUD;
+-- - the HUD marks the star, the planet and the moon the ship is at, and the star past the outermost orbit too.
 -- Logs each failed check and ends with a failure exit code. With LTHEORY_BODIES_SHOT set to a path
 -- without an ending, saves screenshots there of the tuning panel with the star, a planet and a moon as the
 -- sensor's target, and of the ship among a belt's rocks.
@@ -121,6 +122,15 @@ function SensorBodiesTest:checkHeard(where, what, entity, tier)
         tostring(r and r.tier), tostring(r and r.why), tier)
 end
 
+--- Checks that the HUD marks a body as one of the places the player knows.
+function SensorBodiesTest:checkMarked(where, what, entity)
+    local mark
+    for _, place in ipairs(HudFeeds.places or {}) do
+        if place.entity == entity then mark = place end
+    end
+    self:check(mark ~= nil, "%s: the HUD marks %s (%s)", where, what, tostring(mark and mark.name))
+end
+
 function SensorBodiesTest:checkUnheard(where, what, entity)
     local r = self:readingOf(entity)
     self:check(r ~= nil and r.tier == 0, "%s: %s isn't heard (T%s, SNR %s)", where, what, tostring(r and r.tier),
@@ -212,6 +222,8 @@ function steps.atPlanet(self)
     local where = "at planet " .. self.at
     self:checkVisited(where, self.planetList[self.at])
     self:checkHeard(where, "the star", self.star, 1)
+    self:checkMarked(where, "the star", self.star)
+    self:checkMarked(where, "the planet", self.planetList[self.at])
     self:checkUnheard(where, "the next planet", self.planetList[self.at % #self.planetList + 1])
     if self.at == 1 then self:shoot("planet") end
     self:go("visitPlanet")
@@ -227,6 +239,7 @@ function steps.atMoon(self)
     if self:elapsed() < SETTLE_S then return end
     self:checkVisited("at a moon", self.moons[1])
     self:checkHeard("at a moon", "the star", self.star, 1)
+    self:checkMarked("at a moon", "the moon", self.moons[1])
     self:shoot("moon")
     self:go("leave")
 end
@@ -243,6 +256,7 @@ end
 function steps.edge(self)
     if self:elapsed() < SETTLE_S then return end
     self:checkHeard("past the outermost orbit", "the star", self.star, 1)
+    self:checkMarked("past the outermost orbit", "the star", self.star)
     for i, planet in ipairs(self.planetList) do
         self:checkUnheard("past the outermost orbit", "planet " .. i, planet)
     end

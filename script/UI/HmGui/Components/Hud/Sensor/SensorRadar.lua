@@ -10,13 +10,15 @@
 -- scans or pulses); its heat an arc round it; ripples over a contact mean it
 -- heard the last pulse. What the sensor knew of a contact stays: while it
 -- senses less, the dot fades and an arc round it closes as the knowledge
--- ages; lost, a dashed ring stays where it was last seen.
+-- ages; lost, a dashed ring stays where it was last seen. A rock is on the
+-- radar only as the target.
 --
 -- Focused (`hud:setFocused`, `hud:toggleFocus`), the radar grows and tilts
 -- toward top-down, and its contacts show as their map icons; given a
 -- `focusKey`, a small button beside the rim shows that key, lit while it's
 -- focused. It moves between the two over a fraction of a second.
 
+local SensorKinds = require("Modules.Sensors.SensorKinds")
 local SensorText = require("Modules.Sensors.SensorText")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
@@ -388,6 +390,18 @@ local SensorRadar = {
     focus = focusRadar,
 }
 
+--- Whether a contact is on the radar: one that is heard, or a ghost where it
+--- was last seen. A star, a planet or a moon leaves no ghost (it is still where
+--- it was), and a rock isn't on it at all, unless it is the target.
+---@param c SensorContact
+---@param isTarget boolean
+---@return boolean
+function SensorRadar.shows(c, isTarget)
+    if isTarget then return c.reading.tier >= 1 or c.ghost end
+    if c.object.kind == "asteroid" then return false end
+    return c.reading.tier >= 1 or (c.ghost and not SensorKinds[c.object.kind].natural)
+end
+
 --- Draws the radar, its rings and the focus button for `ctx`: the frame's picture,
 --- painter, scale, window size, clock and focus, and `ax`, `ay`, the window pixel
 --- that 1080p 0, 0 lands on (at its default place: the bottom centre's).
@@ -404,7 +418,7 @@ function SensorRadar.render(ctx)
     end
     drawSignalRing(ctx)
     for _, c in ipairs(picture.objects) do
-        if c.reading.tier >= 1 or c.ghost then drawContact(ctx, c) end
+        if SensorRadar.shows(c, c.object == ctx.targetObject) then drawContact(ctx, c) end
     end
     drawDistances(ctx)
     if ctx.focus.key then drawFocusButton(ctx) end
