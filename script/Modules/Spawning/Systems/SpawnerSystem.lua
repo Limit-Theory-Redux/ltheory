@@ -544,6 +544,7 @@ function SpawnerSystem:spawnStation(spec)
     end
     local name = spec.name or self:nextName(definition.name)
     EconomySetup.equipStation(handle.root, definition, name, spec.recipes, spec.size)
+    if spec.legend then handle.root:add(require("Modules.History.Components").NamedFor(spec.legend)) end
     self:shieldStation(handle.root, radius)
     local battery
     if spec.owner then
@@ -655,12 +656,13 @@ function SpawnerSystem:addOreField(spec, item, seed, rocks)
     local field, c = #self.fields + 1, spec.centre
     self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
         minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
-        regrowPerSecond = spec.regrowPerSecond, seed = seed }
+        regrowPerSecond = spec.regrowPerSecond, seed = seed, name = spec.name, legend = spec.legend }
     for i, rock in ipairs(rocks) do SaveKeys.assign(rock, string.format("ore:%d:%d", field, i)) end
 end
 
 ---A field of rocks that yield an item (iron ore when none is named). Sizes are in game units.
 ---@param spec { centre: Position, halfExtent: number, count: integer, minRadius: number, maxRadius: number, gap: number, quantity: integer, regrowPerSecond: number|nil, item: ItemDefinition|nil, seed: integer|nil }
+---The spec's `name` and `legend`, those of a field named for the history's (`NamedPlaces`), are kept.
 ---@return Entity[] rocks
 function SpawnerSystem:spawnOreField(spec)
     assert(self.world, "SpawnerSystem:spawnOreField: no scene attached")
@@ -813,12 +815,17 @@ end
 ---project (`EconomyAgentComponent.projectId`); one that `awaitsOrders` (a war fleet's) starts under the order
 ---to hold where it is (`AgentCommands`).
 ---@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil,
----credits: number|nil, economy: boolean|nil, projectId: integer|nil, awaitsOrders: boolean|nil }
+---credits: number|nil, economy: boolean|nil, projectId: integer|nil, awaitsOrders: boolean|nil,
+---lead: boolean|nil }
 ---@return Entity ship
 function SpawnerSystem:spawnAgent(spec)
     assert(self.world, "SpawnerSystem:spawnAgent: no scene attached")
     local kind = assert(ShipKinds[spec.kind], "SpawnerSystem: no ship kind " .. tostring(spec.kind))
-    local name = spec.name or self:nextName(kind.name)
+    -- A faction's first warship here bears a famous name of its history (unless `lead` is false).
+    local entry = kind.armed and spec.lead ~= false and not spec.name and spec.owner
+        and self:factionEntryOf(spec.owner)
+    local famous = entry and entry.history and require("Modules.History").Flagships:nameFor(entry.history)
+    local name = spec.name or (famous and famous.name) or self:nextName(kind.name)
     local handle, battery, seed, hullConfig = self:buildHull(kind, spec, name)
     FrameScheduler:checkpoint()
     local ship = handle.root
@@ -826,6 +833,7 @@ function SpawnerSystem:spawnAgent(spec)
     if not ship:get(ConstructComponents.ControlInput) then ship:add(ConstructComponents.ControlInput()) end
     ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
     ship:get(NameComponent):setName(name)
+    if famous then ship:add(require("Modules.History.Components").NamedFor(famous.id)) end
     local owner = spec.owner
     if owner then
         self:man(ship, kind, owner)
@@ -1283,7 +1291,7 @@ function SpawnerSystem:populate(planets, density)
             if port then place = ColonyPorts.portPlace(place, planet) end
             local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
                 owner = leader, seed = seeds[n], recipes = plan.recipes, size = place.size,
-                name = port and ColonyPorts:portName(planet) or nil })
+                name = place.name or (port and ColonyPorts:portName(planet)) or nil, legend = place.legend })
             stations[#stations + 1] = station
             if station and port and planet then ColonyPorts:link(station, planet) end
             if station and port and place.colony then ColonyPorts:settle(station, place.colony) end
@@ -1308,7 +1316,9 @@ function SpawnerSystem:populate(planets, density)
             else
                 position = self:besideStation(stations[(index - 1) % #stations + 1], index)
             end
-            self:spawnAgent({ kind = ship.kind, position = position, owner = leader, seed = ship.seed })
+            -- With a war fleet the lead warship is that one's largest.
+            self:spawnAgent({ kind = ship.kind, position = position, owner = leader, seed = ship.seed,
+                lead = #warships == 0 })
             FrameScheduler:checkpoint()
         end
         -- Its war fleet takes no jobs: its admiral leads it (`AdmiralSystem`).

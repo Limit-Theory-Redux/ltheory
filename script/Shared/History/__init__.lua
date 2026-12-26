@@ -9,6 +9,10 @@ local History = {
     Seeder = require("Shared.History.Seeder"),
     Narrator = require("Shared.History.Narrator"),
     Annals = require("Shared.History.Annals"),
+    Legends = require("Shared.History.Legends"),
+    ShipLegends = require("Shared.History.ShipLegends"),
+    LiveLegends = require("Shared.History.LiveLegends"),
+    LegendTeller = require("Shared.History.LegendTeller"),
     Recorder = require("Shared.History.Recorder"),
     Chronicle = require("Shared.History.Chronicle"),
     Processes = {
@@ -64,6 +68,7 @@ end
 --- - `record`: keep a frame every so many years (`Recorder.run`, with `snapshot` instead of its own),
 ---   and compile the annals (unless `annals` is false);
 --- - `annals`: compile the annals even without frames;
+--- - `legends`: false leaves the model without its legends (`Legends.compile`);
 --- - `model`: more of `CivModel`'s options;
 --- - `onStep`: called with the model after each step (to spread the history over frames);
 --- - `onModel`: called with the model once it is made, before it runs;
@@ -71,7 +76,7 @@ end
 ---@param graph GalaxyGraph|nil
 ---@param seed integer
 ---@param years number
----@param opts { systems: integer|nil, record: number|nil, snapshot: (fun(model: CivModel): table)|nil, annals: boolean|nil, model: table|nil, onStep: (fun(model: CivModel))|nil, onModel: (fun(model: CivModel))|nil, frames: table[]|nil }|nil
+---@param opts { systems: integer|nil, record: number|nil, snapshot: (fun(model: CivModel): table)|nil, annals: boolean|nil, legends: boolean|nil, model: table|nil, onStep: (fun(model: CivModel))|nil, onModel: (fun(model: CivModel))|nil, frames: table[]|nil }|nil
 ---@return CivModel model, table[]|nil frames, Annals|nil annals
 function History.runOnGalaxy(graph, seed, years, opts)
     opts = opts or {}
@@ -93,6 +98,7 @@ function History.runOnGalaxy(graph, seed, years, opts)
         model:run(years, 1)
     end
     if opts.annals or (opts.annals == nil and opts.record) then annals = History.Annals(model):compile() end
+    if opts.legends ~= false then History.Legends.compile(model, annals) end
     return model, frames, annals
 end
 

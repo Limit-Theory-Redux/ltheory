@@ -1,15 +1,24 @@
 local SaveGame = require("Core.Save.SaveGame")
+local SaveSchema = require("Core.Save.SaveSchema")
+local Components = require("Modules.History.Components")
 
 -- What the History module saves: the universe's history as it stood when the game began (the
 -- civilization model, `Shared/History/CivModel`) and what the game's star system took from it, so
 -- a loaded game tells the same past without running thousands of years again. The model is plain
 -- data but for its generator (saved by state), its factions' naming cultures (classes, restored)
--- and its indexes (rebuilt). The processes are made again; a timelapse's frames are not kept.
+-- and its indexes (rebuilt); and what is named for a legend of it.
+-- The processes are made again; a timelapse's frames are not kept.
 -- Rules: doc/script/savegame.md
 
+SaveSchema.component(Components.NamedFor, {
+    version = 1,
+    create = function() return Components.NamedFor() end,
+    fields = { legend = "number" },
+})
+
 local MODEL_FIELDS = {
-    "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "nextFactionId",
-    "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
+    "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "legends", "fights",
+    "nextFactionId", "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
 }
 
 SaveGame.section {
@@ -58,6 +67,8 @@ SaveGame.section {
         model.cache = {}
         -- A model saved before colonies gets them as settling would have given them.
         model:ensureColonies()
+        -- And one saved before legends the ones its history left.
+        History.Legends.ensure(model)
 
         local taken = nil
         local t = data.taken

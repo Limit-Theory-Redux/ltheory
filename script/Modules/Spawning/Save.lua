@@ -248,7 +248,7 @@ SaveGame.section {
             s:spawnOreField({
                 centre = Position(f.centre[1], f.centre[2], f.centre[3]), halfExtent = f.halfExtent, count = f.count,
                 minRadius = f.minRadius, maxRadius = f.maxRadius, gap = f.gap, quantity = f.quantity,
-                regrowPerSecond = f.regrowPerSecond, seed = f.seed,
+                regrowPerSecond = f.regrowPerSecond, seed = f.seed, name = f.name, legend = f.legend,
                 item = itemId and Items:getDefinition(itemId) or nil,
             })
         end

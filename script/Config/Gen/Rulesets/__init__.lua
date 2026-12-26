@@ -37,6 +37,10 @@ return {
     Combat = {
         Surrender = require("Config.Gen.Rulesets.Combat.Surrender"),
     },
+    -- What of a history becomes a legend, and what legends are called (`Shared/History/Legends`).
+    History = {
+        Legends = require("Config.Gen.Rulesets.History.StandardLegends"),
+    },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")
     }

@@ -12,6 +12,7 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local Seeder = require("Shared.History.Seeder")
+local LiveLegends = require("Shared.History.LiveLegends")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
 local LiveMarket = require("Shared.Strategy.LiveMarket")
@@ -79,6 +80,9 @@ function LiveHistorySystem:clear()
     self.liveOf = {}
     ---@type table<integer, integer> A station's last attacker, by station id, since the last tick
     self.lastHit = {}
+    ---@type table<integer, number[]> Where each history faction lost most of its ships since the last
+    ---tick (`LiveLegends.mark`)
+    self.lossAt = {}
     ---@type { kind: string, faction: integer, target: integer|nil, count: integer|nil, year: integer, status: string, why: string|nil, reason: string }[]
     self.directives = {}
     self.lastTickYears = 0
@@ -97,7 +101,7 @@ end
 function LiveHistorySystem:enter(game)
     self.game = game
     self.system = nil
-    self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
+    self.factionOf, self.liveOf, self.lastHit, self.lossAt = {}, {}, {}, {}
     local model = self:model()
     local last = require("Modules.History.Managers.Genesis").last
     local id = game.galaxySystem or (last and last.taken and last.taken.system and last.taken.system.id)
@@ -145,7 +149,7 @@ function LiveHistorySystem:leave()
     end
     self.system = nil
     self.state.market = nil
-    self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
+    self.factionOf, self.liveOf, self.lastHit, self.lossAt = {}, {}, {}, {}
 end
 
 -- Facts ------------------------------------------------------------------------------------------
@@ -167,7 +171,13 @@ function LiveHistorySystem:onShipLost(e)
     local killer = r.killerFaction and self.factionOf[r.killerFaction.id] or 0
     self.signals:emit("combat.shipLost", victim, killer, self.system)
     if r.killer then self:cleared(r.faction, r.killerFaction, killer, 1) end
-    if victim > 0 then self.losses = self.losses + 1 end
+    if victim > 0 then
+        self.losses = self.losses + 1
+        if Registry:hasEntity(e.ship) then
+            local p = EntityPosition.Get(e.ship)
+            self.lossAt[victim] = LiveLegends.mark(self.lossAt[victim], p.x, p.y, p.z, 1, self:lossReach())
+        end
+    end
     local player = self.game and self.game.playerShip
     local byPlayer = player ~= nil and r.killer ~= nil and r.killer.id == player.id
     if victim > 0 and (byPlayer or (killer > 0 and self:model():atWar(victim, killer))) then
@@ -331,6 +341,19 @@ function LiveHistorySystem:yearUnderWay()
     return self.task ~= nil
 end
 
+---How far apart ships are lost in one place, in game units.
+---@return number
+function LiveHistorySystem:lossReach()
+    return ScaleConfig:toGameUnits(self.config.battleReachM, "starSystem")
+end
+
+---What the history calls the player: the faction they founded; nil without one.
+local function playerName()
+    local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
+    local faction = PlayerFaction:get()
+    return faction and faction:get(require("Modules.Factions.Components").Faction):getName() or nil
+end
+
 ---A tick over `seconds` of simulated time: the snapshot is taken now; the history's part runs as a
 ---task (a year spread over frames), and its decisions are applied when it ends.
 ---@param seconds number
@@ -339,9 +362,10 @@ function LiveHistorySystem:tick(seconds)
     if not model then return end
     local snapshot = {
         system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
-        years = seconds / self.config.yearS,
+        years = seconds / self.config.yearS, who = playerName(), lossAt = self.lossAt,
+        lossReach = self:lossReach(),
     }
-    self.lastHit, self.losses = {}, 0
+    self.lastHit, self.lossAt, self.losses = {}, {}, 0
     self.lastTickYears = snapshot.years
     local run = function(pause)
         local clock = os.clock()

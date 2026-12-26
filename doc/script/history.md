@@ -332,10 +332,95 @@ system, `SignalSystem` places them as signals to find, all but resettled ruins
 - **haven:** a pirate haven's den, left when the haven fell; its faction is the one that broke it (or
   the pirate realm that held it). Found as a "Pirate den" signal.
 
-A remnant grows while its cause goes on: one war's raids on one system make one wreck field.
+A remnant grows while its cause goes on: one war's raids on one system make one wreck field. A
+battlefield also keeps each side's losses (`lostA`, its `faction`'s, and `lostB`, its `other`'s).
 
 What comes next, the model as the factions' strategic layer in the live game and what the history
 leaves to discover, is designed in [`ai/history.md`](../../ai/history.md).
+
+### Legends
+
+What of a history is remembered by name is its legends (`CivModel.legends`, `Shared/History/Legends`).
+They are made once, after the history has run and its annals are scored, from its events and remnants.
+The pass changes neither and never draws from the model's own streams, so a seed's history is the same
+with and without it. It is one walk over the events, figures and remnants.
+
+- **Battles:** each battlefield that cost at least `minShips` is a legend, with its war, its sides (the
+  losers first), what each lost, the winning and the losing admiral where the history knows them, and what
+  came of it: the capital taken, a conquest, a seizure, a raid, or nothing (`Legends.Outcome`).
+- **Notable** battles are named: those whose outcome the annals tell of, and those that cost at least
+  `trailShare` (half) of what the war's costliest did, at most `maxPerWar` of one war.
+- **The trail:** a war's notable battles point on to each other (`next`) in the order they were fought. The
+  last points to what the war left to find, a legend of its own: the **old capital** where one was taken,
+  else the **lost fleet** of the side that lost most in one battle (`fleetShips` or more), else a **cache**
+  of the losers', a jump from where the war was lost.
+- **Names** are templates by a legend's kind, a battle's outcome and the losing side's voice, drawn with
+  an RNG of the legend's own (`Legends.rngOf`: the history's seed and the legend's id).
+- **The telling** (`Shared/History/LegendTeller`) is made when a legend is found. A battle's site tells the
+  war, the battle, the losses, who led and where the trail goes on, in the losing side's voice; the captains
+  lost there each left a last entry in their own side's. Its words are the ruleset's too.
+
+The settings and names are a ruleset, `Config/Gen/Rulesets/History/StandardLegends.lua`. Legends are kept
+in id order and only ever added to; the save keeps them, and a save from before them gets them as it loads.
+`Legends.at` finds a system's, `Legends.ofRemnant` a battlefield's.
+
+#### Places named after legends
+
+Systems and planets keep the galaxy's names. What lies in a system may bear a name of its past:
+
+- a remembered battle's **site** is the legend's own (`doc/script/discovery.md`);
+- the **ore field** nearest to it bears an admiral's name, the losing side's or the winner's, as the losers
+  tell it (`Legends.fieldName`, the ruleset's `fields`). `NamedPlaces` names the fields as the system's
+  signals are placed, battle by battle in the order of the legends; the name stays in the field's spec;
+- the first **station** of a faction where it rose bears its founder's name, while the faction still has
+  stations there. Each founding, schism or charter leaves a `cradle` legend for it (after the wars', so theirs
+  keep their ids), and `Seeder.nameStations` puts its name on the plan; the station keeps what it is named for
+  (`NamedFor`). A colony's port keeps its planet's name.
+
+The player learns the story behind a name (`LegendLore`; `Knowledge`'s `legend` space, by legend id): by
+examining a legend's site, by surveying the place, or at the dock of a faction it is about, which tells one
+story not heard yet at each docking (a line in the docked top strip). The map's panel then says whom the place
+is named for and what happened. Field names and what the player learnt are saved, both optional.
+
+`History/PlaceLegendsTest` checks the galaxy's names against the history, and names, learning and saving in a
+running game (`LTHEORY_PLACES_SHOTS=<dir>` for a screenshot).
+
+#### Famous ships
+
+Each admiral with a deed to their name had a **flagship**, a legend after all others
+(`Shared/History/ShipLegends`). Its name is the ruleset's (`ships`): a virtue for a grand voice, a word of the
+culture or the admiral's family for the others. Once the admirals of a name have fame enough (`shipFame`), their
+faction gives it to a next ship now and then (`passOn`). Ships of one name of a faction are counted: "Vigilant
+IV" is the fourth.
+
+In the running game the first warship a faction of the history has in the live system, the largest of its war
+fleet when it has one there, is its lead (`Flagships`, as `SpawnerSystem:spawnAgent` names it): one of the
+faction's most famous names (`shipNames`) with the next numeral, named for the admiral who bore it last
+(`NamedFor`). All other ships bear their kind's name. The lead is a legend too, so the numerals go on from it:
+the same ship is there on another visit, and once it is lost the next warship takes another numeral. Its legends
+are saved with the history.
+
+`History/ShipLegendsTest` checks the numerals and deeds, and a live lead warship through a loss, a save and a
+visit elsewhere.
+
+#### The player's deeds
+
+The running game adds to the legends (`Shared/History/LiveLegends`, from `Mind`: [strategy.md](strategy.md)). A
+fight in the live system that costs `minShips` ships is remembered as a battle: one between two factions by the
+names of the past's battles, the player's own after the player ("Free Company's Victory", or "The Lone Captain's
+Victory" while they have no faction). A fight goes on from tick to tick of the live history while ships are lost
+in it, and what it costs after it became a legend adds to the legend's losses. The first tick without a loss
+ends it. Fights under way are kept in the model (`fights`) and saved with it.
+
+It is a legend like the others: when the system is entered again its battlefield is a signal where the fight was
+(where most of the losers' ships were lost, `mark`), with the losers' telling and their captains' logs, the
+nearest ore field takes its name, and stations tell of it. Its signals are placed after all others, so those
+keep their placement indices.
+
+`Strategy/PlayerLegendTest` plays a win past the threshold through a visit elsewhere and a save.
+
+`History/LegendsTest` checks the rules on hand-made wars and over a whole history, and the telling; `Testbeds/Chronicle`
+times the pass.
 
 ### Order and piracy
 
