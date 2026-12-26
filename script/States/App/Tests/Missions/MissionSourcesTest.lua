@@ -206,6 +206,9 @@ function MissionSourcesTest:checkDockedSweep()
             spot = s
         end
     end
+    local operations = require('Modules.Player.Managers.PlayerOperations')
+    local name = operations:projectName({ kind = "Secure", target = { spot = spot.id } })
+    self:check(name == "Secure hotspot " .. -spot.id, "a hotspot goes by a positive number: '%s'", name)
     local contract = require('Modules.Player.Components').Contract({ kind = "sweep", spotId = spot.id,
         duration = 150, expiresAt = MarketplaceSystem:now() + 600 })
     bodyOf(ship()):setPos(Position(spot.x, spot.y, spot.z))
