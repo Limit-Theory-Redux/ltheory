@@ -35,8 +35,10 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
 
 - The player's ship gets a sensor whenever it has none: a new game, a load
   (sensors aren't saved, see `Save.lua`), a regenerate, a new ship.
-  `SensorSystem:dialsFor(ship)` picks its dials: the frigate's preset, whatever
-  the hull, with the game's own values from `Config.game.sensors` (below).
+  `SensorSystem:dialsFor(ship)` picks its dials: its sensor array's and its
+  computer's ([Ship modules](fitting.md)), or the frigate's preset for a ship
+  built without modules, with the game's scan from `Config.game.sensors`
+  (below).
 - That sensor targets what you target (Tab, or a click: `PlayerAim`), else the
   wreck you selected (`PlayerScan:target`), and lets go when you drop the
   target or it is gone. A sensor's target is an entity

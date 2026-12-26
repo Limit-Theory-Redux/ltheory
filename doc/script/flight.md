@@ -46,6 +46,8 @@ A ship's flight limits are data, not configuration: a `FlightProfile` (`Shared/T
 | `mass` | kg | Body mass |
 | `linearDrag`, `angularDrag` | 1/s | Damping of velocity and spin; `1 / linearDrag` is the ship's response time (below) |
 | `thrustForward`, `thrustRight`, `thrustUp` | force, game units | Largest force along each ship axis; these are the effective limits, with no further gain applied |
+| `thrustReverse` | force, game units; `thrustForward` when absent | Largest force astern: the maneuvering thrusters', where forward thrust is the engines' |
+| `boost` | share of the thrust, 2 when absent | The forward thrust full boost adds |
 | `torquePitch`, `torqueYaw`, `torqueRoll` | torque, game units | Largest torque about each ship axis |
 | `maxSpeed` | game units/s | Speed that full forward thrust settles at |
 | `pilotTurnRate` | deg/s | Pitch and yaw rate of full steering: a player's (see [player](player.md#flying)) and an order's ([actuation](#actuation)) |
@@ -53,7 +55,7 @@ A ship's flight limits are data, not configuration: a `FlightProfile` (`Shared/T
 | `approachGapRadii` | ship radii, above zero | The [least gap](nav/navigation.md#stop-distance) between the hulls at a stop given in target radii |
 | `approachRadii` | target radii, each above 1; optional | The ship's own radii for any of `planet`, `moon`, `asteroid` and `station`, in place of `NavConfig.approachRadii` |
 
-Definitions are authored in real metres and compressed to game units once. The forward thrust is derived as `maxSpeed · mass · linearDrag`, so full thrust against the drag settles at `maxSpeed`. The response time, `1 / linearDrag`, is how long the ship takes to cover most (63%) of a change of speed: a ship cut loose from full speed coasts `maxSpeed / linearDrag`, and one that changes course drifts on for about as long. A heavier ship has a longer one at the same top speed, so its acceleration is lower. Under the travel drive every ship has the drive's response time instead ([below](#actuation)), so a ponderous ship makes a trip in about the time a light one does, plus the turn onto its course. Boost and the steering torque during a travel drive are flight-model gains in `ShipFlightSystem`, not profile data.
+Definitions are authored in real metres and compressed to game units once. The forward thrust is derived as `maxSpeed · mass · linearDrag`, so full thrust against the drag settles at `maxSpeed`. The response time, `1 / linearDrag`, is how long the ship takes to cover most (63%) of a change of speed: a ship cut loose from full speed coasts `maxSpeed / linearDrag`, and one that changes course drifts on for about as long. A heavier ship has a longer one at the same top speed, so its acceleration is lower. Under the travel drive every ship has the drive's response time instead ([below](#actuation)), so a ponderous ship makes a trip in about the time a light one does, plus the turn onto its course. The steering torque during a travel drive is a flight-model gain in `ShipFlightSystem`, not profile data.
 
 | Profile | Ships | Top speed | Response time | Full steering | Full roll |
 |---|---|---|---|---|---|
@@ -67,6 +69,8 @@ Definitions are authored in real metres and compressed to game units once. The f
 The Ship Sizes scenario (`script/Config/Scenarios/ShipSizes.lua`) flies them by hand: the player starts in front of a station in a fighter, and B swaps the ship for the next, a hauler, a frigate, a freighter, a battleship and the fighter again, each with its kind's hull, profile and weapons (`LimitTheoryRedux:replacePlayerShipByKind`). The new ship lies still where the last one was, or at the nearest spot with room for its hull. `Constructs/ShipSizesTest` presses through them.
 
 A ship gets its profile by passing `flightProfile` in the config of `ShipGenerator` (and so of `ConstructManager:createShip`): the generator adds the component and applies the profile to the rigid body through `FlightProfileHelper.applyToRigidBody`. That sets the mass, the drag, no friction, no sleeping and the soft-CCD distance (one frame of travel at `maxSpeed`). Hull size stays in `Config.game.shipHulls`.
+
+A profile in `FlightProfileDefs` is a ship as it is built, with sound modules and an empty hold. What it is fitted and loaded with now moves its limits from there ([Ship modules](fitting.md#what-a-ship-gets-from-its-modules)): `FlightProfileComponent:getProfile` then gives a profile of the ship's own, in place of its class's (`getClass`). An autopilot plans with the weaker of forward and reverse thrust (`FlightProfileHelper.steeredThrust`), since it brakes with what it speeds up with.
 
 ## Writers
 

@@ -115,7 +115,7 @@ end
 ---@field row PlayerFleetRow
 ---@field hull ShipOfferPart Its hull, at the yard's asking price for a new one (`MOST_FACTOR` at most)
 ---@field damage integer What the damage to its hull takes off
----@field parts ShipOfferPart[] The guns, laser and modules it carries, at the station's market (likewise)
+---@field parts ShipOfferPart[] The guns and modules it carries, at the station's market (likewise)
 ---@field modules integer What its parts cost together
 ---@field wear integer What its wear takes off (`WEAR`)
 ---@field price integer What the yard pays
@@ -140,7 +140,7 @@ function PlayerShipSales.saleOf(station, row)
     local slots = row.ship:get(Fitting.Slots)
     if slots then
         local carried = row.armed and gunsOf(entry, player) or {}
-        sale.parts = ShipPrices.partsOf(ShipKinds[entry.kind], slots, carried, station, most)
+        sale.parts = ShipPrices.partsOf(slots, carried, station, most)
     end
     sale.modules = ShipPrices.total(sale.parts)
     local worth = hullPrice - sale.damage + sale.modules

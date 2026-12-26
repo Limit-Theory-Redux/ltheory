@@ -1,6 +1,7 @@
 ---The kinds of AI ship there are, by what they carry: the size of their hold, a mining laser,
 ---weapons. A ship's equipment decides which jobs its AI can choose from (a hold: trade; a mining
----laser: mining; weapons: security and raids); the AI chooses among them as it goes.
+---laser: mining; weapons: security and raids); the AI chooses among them as it goes. The modules a kind
+---is built with are its loadout's (`LoadoutDefs`): its shield and its drones come from them.
 ---`SpawnerSystem:spawnAgent` builds one; `credits` is what an unowned one starts with. `crew` is the
 ---roles aboard (`CrewRoleDefs`), the commanding one first: every ship is manned, and its commander
 ---decides what it does. A lost ship leaves a wreck (`WreckSystem`) with its `scrap` and cargo.
@@ -15,15 +16,12 @@
 ---@field scrap number What its wreck yields to salvage, in units of scrap
 ---@field wreckIntegrity number The damage its wreck takes before it breaks up
 ---@field armament string|nil Its `ArmamentRecipeDefs` entry, for an armed kind ("Fighter" by default)
----@field shield number|nil Its shield's capacity (none when nil): hits take it down before the hull
----@field shieldRegen number|nil Shield it recharges a second, after a few seconds without a hit
 ---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
 ---@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera (`DormantShipSystem`), for an armed kind
 ---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil). Tuned for combat
 ---at the doctrines' combat speeds: a fighter lasts about forty seconds in a dogfight.
 ---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
----@field droneBay table|nil The drone bay it carries (`DroneBayComponent` spec: kind, capacity, ...), if any
 ---@field style string|nil The kind whose hull style it is built in (`HullStyleDefs`), when not its own
 ---@field hullClass string|nil Its hull ("Solo" by default), an `Enums.ShipHulls` name: the shipyard hull it
 ---is built from (the item `ShipHull,<class>`, made by that class's drydock), the size its hull is built at
@@ -46,19 +44,17 @@ local ShipKinds = {
     Fighter = { name = "Fighter", capacity = 120, miningLaser = false, armed = true, credits = 2000, crew = { "Captain" }, scrap = 25, wreckIntegrity = 150, hullHealth = 600, virtualDps = 30 },
     Bomber = { name = "Bomber", capacity = 150, miningLaser = false, armed = true, credits = 3500,
         crew = { "Captain", "Hand" }, scrap = 40, wreckIntegrity = 300,
-        armament = "Bomber", sizeClass = "small", hullHealth = 1800, doctrine = "Bomber", virtualDps = 50,
-        shield = 500, shieldRegen = 25 },
+        armament = "Bomber", sizeClass = "small", hullHealth = 1800, doctrine = "Bomber", virtualDps = 50 },
     Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
         armament = "Frigate", sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship", virtualDps = 120,
-        shield = 3000, shieldRegen = 75, droneBay = { kind = "Strike", capacity = 4 }, hullClass = "Medium", upkeep = 4 },
+        hullClass = "Medium", upkeep = 4 },
     -- A capital ship: a very large hull in its builder's frigate style, slow and heavily armed, that leads a
     -- battle group (`BattleGroupDefs`) rather than working on its own.
     Battleship = { name = "Battleship", capacity = 400, miningLaser = false, armed = true, credits = 60000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 4000,
         armament = "Frigate", style = "Frigate", sizeClass = "large", hullHealth = 60000,
-        flightProfile = "Capital", virtualDps = 400, shield = 15000, shieldRegen = 250,
-        droneBay = { kind = "Strike", capacity = 8 }, hullClass = "VeryLarge", upkeep = 10 },
+        flightProfile = "Capital", virtualDps = 400, hullClass = "VeryLarge", upkeep = 10 },
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its
     -- kind's size, from a large hull, or a very large one for the biggest holds.
     Freighter = { name = "Freighter", capacity = 8000, miningLaser = false, armed = false, credits = 40000,

@@ -47,6 +47,8 @@ SaveSchema.component(Economy.Ownership, { version = 1, fields = { owner = "entit
 SaveSchema.component(Economy.MiningLaser, {
     version = 1,
     fields = { model = { type = "string", default = "MkI" }, count = { type = "number", default = 1 } },
+    -- The ship is built with its loadout's laser: the one it was saved with goes into its slot.
+    afterLoad = function(cmp, entity) require("Modules.Fitting.ShipFit").swapLasers(entity, cmp:getModel()) end,
 })
 
 -- An on-board refinery's batch keeps its end time on the economy's clock, so it resumes with the same time

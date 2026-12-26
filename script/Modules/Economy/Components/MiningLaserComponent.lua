@@ -22,6 +22,11 @@ function MiningLaserComponent:getCount()
     return self.count or 1
 end
 
+---@param count integer At least one
+function MiningLaserComponent:setCount(count)
+    self.count = math.max(1, count)
+end
+
 ---The config's entry of a model: `{ model, name, price, rangeM, rate, burnS, rechargeS }`; nil for
 ---one it doesn't have.
 ---@param model string

@@ -1,7 +1,7 @@
 -- The Ship overview's ship column: the ship's name, which the player can type over (`ShipName`); the
 -- ship from above as the Loadout screen's hologram, with a pin on each weapon mount and engine and the
 -- HUD's side view in the corner (`LoadoutStage.plan`); its condition as segmented bars (hull, shield,
--- each capacitor bank, afterburner fuel); and its flight and power as four tiles (top speed, mass,
+-- capacitor, afterburner fuel); and its flight and power as four tiles (top speed, mass,
 -- travel drive, and the reactor's output against what the modules draw at full work, a block a module).
 -- Data: `PlayerShipInfo:summary`.
 
@@ -27,7 +27,7 @@ local TILE_H = 112
 local shipName = ShipName.new({ size = 16, width = 270, height = 30 })
 
 -- Font Awesome (solid) code points for the condition's rows.
-local ICON = { hull = "\u{f21a}", shield = "\u{f3ed}", bank = "\u{f0e7}", fuel = "\u{f06d}" }
+local ICON = { hull = "\u{f21a}", shield = "\u{f3ed}", capacitor = "\u{f0e7}", fuel = "\u{f06d}" }
 
 ---A share of its most, 0 to 1; nil when there is no most.
 ---@param value number|nil
@@ -92,13 +92,12 @@ end
 ---@class ShipOverviewMeter
 ---@field icon string
 ---@field label string
----@field note string|nil A dim note after the label
 ---@field filled number|nil How much of the bar is filled, 0 to 1; nil for none
 ---@field color Color
 ---@field value string
 ---@field dim boolean|nil
 
----A row of the condition: its icon and label (with a dim note), its bar and its value.
+---A row of the condition: its icon and label, its bar and its value.
 ---@param m ShipOverviewMeter
 ---@param width number The column's width
 local function meter(m, width)
@@ -108,20 +107,14 @@ local function meter(m, width)
     Gui:setSpacing(10)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.cell(m.icon, 18, 12, C.Ink2, F.Icon, AlignHorizontal.Center)
-    Gui:beginHorizontalContainer()
-    Gui:setFixedWidth(LABEL_W - 28)
-    Gui:setSpacing(6)
-    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    Style.text(m.label, 13, C.Ink, F.Regular)
-    if m.note then Style.text(m.note, 10, C.Ink3, F.Regular) end
-    Gui:endContainer()
+    Style.cell(m.label, LABEL_W - 28, 13, C.Ink, F.Regular)
     segments(m.filled, m.color, width - 2 * PAD - LABEL_W - VALUE_W - 20, m.dim)
     Style.cell(m.value, VALUE_W, 13, m.dim and C.Ink3 or C.Ink, F.Number, AlignHorizontal.Right)
     Gui:endContainer()
     Style.rule()
 end
 
----Adds the condition's rows: hull, shield, each capacitor bank and the afterburner's fuel.
+---Adds the condition's rows: hull, shield, the capacitor and the afterburner's fuel.
 ---@param s PlayerShipSummary
 ---@param width number
 local function condition(s, width)
@@ -132,11 +125,11 @@ local function condition(s, width)
     meter({ icon = ICON.shield, label = "Shield", filled = shielded and share(s.shield, s.maxShield) or nil,
         color = C.Holo, value = shielded and outOf(s.shield, s.maxShield) or "none fitted", dim = not shielded },
         width)
-    for _, bank in ipairs(s.banks) do
-        meter({ icon = ICON.bank, label = bank.id:sub(1, 1):upper() .. bank.id:sub(2) .. " bank",
-            note = not bank.used and "unused" or nil, filled = share(bank.charge, bank.maxCharge) or 0,
-            color = Group.weapon, value = string.format("%d +%d/s", math.floor(bank.charge), math.floor(bank.rate)),
-            dim = not bank.used }, width)
+    local pool = s.capacitor
+    if pool then
+        meter({ icon = ICON.capacitor, label = "Capacitor", filled = share(pool.charge, pool.maxCharge) or 0,
+            color = Group.weapon, value = string.format("%d +%d/s", math.floor(pool.charge), math.floor(pool.rate)) },
+            width)
     end
     local fuel = share(s.afterburnerFuel, s.afterburnerMax)
     if fuel then
@@ -209,7 +202,7 @@ local function tiles(s, width)
     Gui:endContainer()
     beginTile("Mass", w)
     tileValue(Style.thousands(math.floor(s.mass)), "kg")
-    Style.wrapped("its flight profile's mass", 11, C.Ink3, F.Regular, w - 24)
+    Style.wrapped("with its modules and cargo", 11, C.Ink3, F.Regular, w - 24)
     Gui:endContainer()
     beginTile("Travel drive", w, s.travelDrive)
     Style.text(s.travelDrive and "Ready" or "None", 18, s.travelDrive and C.UpInk or C.Ink3, F.Semibold)

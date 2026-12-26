@@ -77,7 +77,8 @@ local function slotRow(slot, module, weapons, data)
     return row
 end
 
----The rows of the ship's slots, and the mining laser's among the hardpoints.
+---The rows of the ship's slots, and the mining laser's among the hardpoints, in place of the row of the
+---slot it is in.
 ---@param ship Entity
 ---@param summary PlayerShipSummary|nil
 ---@param data FittingTables
@@ -85,12 +86,14 @@ end
 local function rowsOf(ship, summary, data)
     local weapons = {}
     for _, mount in ipairs(summary and summary.mounts or {}) do weapons[tostring(mount.id)] = mount.weapon end
-    local slots = ship:get(FittingComponents.Slots)
+    local slots, laser = ship:get(FittingComponents.Slots), PlayerMining:laserOf(ship)
     local rows = {}
     for _, slot in ipairs(slots and slots:getSlots() or {}) do
-        rows[#rows + 1] = slotRow(slot, slots:getModule(slot.id), weapons, data)
+        local module = slots:getModule(slot.id)
+        if not (laser and module and module.type == "mining-laser") then
+            rows[#rows + 1] = slotRow(slot, module, weapons, data)
+        end
     end
-    local laser = PlayerMining:laserOf(ship)
     if laser then
         rows[#rows + 1] = { id = "mining-laser", kind = "laser", section = "hardpoints", group = "utility",
             icon = LoadoutLook.Icon.miningLaser, name = laser:getStats().name, label = "Mining laser", pin = false }

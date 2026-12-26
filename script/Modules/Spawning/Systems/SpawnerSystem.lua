@@ -948,18 +948,10 @@ function SpawnerSystem:spawnAgent(spec)
         ship:add(Factions.Doctrine(kind.doctrine))
         ship:add(Factions.CombatTactics(kind.doctrine))
     end
-    -- A carrier's drones, launched at hostiles near it (`DroneSystem`).
-    if kind.droneBay then ship:add(Drones.Components.DroneBay(kind.droneBay)) end
     local health = kind.hullHealth and ship:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(kind.hullHealth)
         health:setCurrentHealth(kind.hullHealth)
-    end
-    -- A kind with a shield: hits take it down first, and it recharges (`ShieldSystem`).
-    local defense = kind.shield and ship:get(ConstructComponents.Defense)
-    if defense then
-        defense:setMaxShield(kind.shield)
-        defense:setShieldRegen(kind.shieldRegen or 0)
     end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }

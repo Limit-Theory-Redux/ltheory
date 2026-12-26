@@ -270,7 +270,7 @@ local function registerStrongProfile(id, factor)
     for field, value in pairs(solo) do
         if field ~= "id" and field ~= "name" then args[field] = value end
     end
-    for _, field in ipairs({ "thrustForward", "thrustRight", "thrustUp",
+    for _, field in ipairs({ "thrustForward", "thrustReverse", "thrustRight", "thrustUp",
         "torquePitch", "torqueYaw", "torqueRoll" }) do
         args[field] = args[field] * factor
     end

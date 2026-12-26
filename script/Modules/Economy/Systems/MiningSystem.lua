@@ -172,7 +172,11 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     if ship:get(Economy.Mining) then return false end
     local shipBody, rockBody = bodyOf(ship), bodyOf(rock)
     if not shipBody or not rockBody then return false end
-    if not ship:get(Economy.MiningLaser) then ship:add(Economy.MiningLaser()) end
+    if not ship:get(Economy.MiningLaser) then
+        -- The lasers in its slots are broken: there is nothing to mine with.
+        if require("Modules.Fitting.ShipFit").hasLaserModule(ship) then return false end
+        ship:add(Economy.MiningLaser())
+    end
 
     local mining = ship:add(Economy.Mining(rock.id, rock:get(Economy.Item):getItem(), quantity, now + maxSeconds))
     mining.startedAt = now

@@ -3,17 +3,13 @@ local PhysicsComponents      = require("Modules.Physics.Components")
 local ConstructComponents    = require("Modules.Constructs.Components")
 local FlightProfileComponent = ConstructComponents.FlightProfile
 
--- Flight-model gains, from the legacy thrust controller.
-local BOOST_GAIN        = 2.0 -- boost 1 triples forward thrust
+-- A flight-model gain, from the legacy thrust controller.
 local DRIVE_STEER_GAIN  = 0.1 -- torque while the travel drive is active (no thrust)
 
 --- Ship flight system — direct port of Legacy ThrustController into ECS.
 --- Turns each ship's ControlInput into forces and torques; physics does the rest.
 ---@class ShipFlightSystem
-local ShipFlightSystem = {
-    -- Boost 1 adds this share of the forward thrust.
-    BOOST_GAIN = BOOST_GAIN,
-}
+local ShipFlightSystem = {}
 
 ---@param v number
 ---@param limit number
@@ -55,8 +51,10 @@ local function actuate(shipEntity, input, rb)
         local up      = clampAxis(input:getThrustUp(), 1)
         local boost   = Math.Clamp(input:getBoost(), 0, 1)
 
+        -- The engines push ahead, the thrusters astern.
         if math.abs(forward) > 1e-6 then
-            rb:applyForce(rot:getForward():scale(forward * profile.thrustForward * (1.0 + BOOST_GAIN * boost)))
+            local thrust = forward > 0 and profile.thrustForward or profile.thrustReverse
+            rb:applyForce(rot:getForward():scale(forward * thrust * (1.0 + profile.boost * boost)))
         end
         if math.abs(right) > 1e-6 then
             rb:applyForce(rot:getRight():scale(right * profile.thrustRight))

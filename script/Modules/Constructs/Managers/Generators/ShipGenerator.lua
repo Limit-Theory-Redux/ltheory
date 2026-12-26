@@ -30,6 +30,10 @@ local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
 local FittingComponents     = require("Modules.Fitting.Components")
 local SlotLayout            = require("Modules.Fitting.SlotLayout")
 local Loadouts              = require("Modules.Fitting.Loadouts")
+local ShipFit               = require("Modules.Fitting.ShipFit")
+local StatFold              = require("Modules.Fitting.StatFold")
+-- Keeps the ships' mass by their cargo; it runs from its first `require` on.
+require("Modules.Fitting.Systems.ShipLoadSystem")
 
 -- The hulls made so far, by design, while a ship still uses one (weak: a mesh goes with its last
 -- ship), and what each mesh came with (its sockets and generator record).
@@ -179,11 +183,13 @@ function ShipGenerator:prepare(seed, shipType, config)
     return mesh
 end
 
----A hull's slots, from its sockets and nozzles at its size, with its loadout's modules in them.
+---A hull's slots, from its sockets and nozzles at its size and its blueprint (its loadout's name), with
+---its loadout's modules in them.
 ---@return SlotsComponent
 local function slotsOf(mesh, generated, config)
-    local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship"))
+    local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship", config.loadout))
     Loadouts.fit(slots, config.loadout)
+    if config.loadout then slots:setBuilt(StatFold.of(slots)) end
     return slots
 end
 
@@ -240,7 +246,8 @@ end
 ---@field rotation Quat|nil
 ---@field isKinematic boolean|nil
 ---@field flightProfile FlightProfileId|nil
----@field loadout string|nil Its default loadout (`Loadouts`): a ship kind's name, or `Player`
+---@field loadout string|nil Its blueprint, which gives its slots (`SlotLayout`) and its default loadout
+---(`Loadouts`): a ship kind's name, or `Player`
 
 ---A ship of `shipType`: its hull, its entity, and its rigid body when the config places it.
 ---@param seed integer
@@ -293,6 +300,7 @@ local function build(seed, shipType, config, stats)
     -- Its slots, from its hull's sockets and nozzles, at its size, and the modules in them.
     entity:add(slotsOf(mesh, generated, config))
     applyFlightProfile(entity, config.flightProfile)
+    ShipFit.refresh(entity)
     return entity
 end
 

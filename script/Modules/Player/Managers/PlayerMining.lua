@@ -1,9 +1,8 @@
-local Registry = require("Core.ECS.Registry")
 local Items = require("Shared.Registries.Items")
-local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local Prospecting = require("Modules.Economy.Managers.Prospecting")
 local RockKnowledge = require("Modules.Economy.Managers.RockKnowledge")
+local ShipFit = require("Modules.Fitting.ShipFit")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---The player's mining laser, fired by hand: the mine key turns it on and off
@@ -20,12 +19,12 @@ local PlayerMining = Class("PlayerMining", function(self) end)
 -- Within what angle of the nose a rock counts as ahead, for the prompt.
 local CONE_COS = math.cos(math.rad(20))
 
----The ship's mining laser, fitting the first model if it has none.
+---The ship's mining laser, giving one of the first model to a ship with no slot-fitted laser to mine with.
 ---@param ship Entity
----@return MiningLaserComponent
+---@return MiningLaserComponent|nil Nil when the lasers in its slots are all broken
 local function laserOf(ship)
     local laser = ship:get(Economy.MiningLaser)
-    if not laser then laser = ship:add(Economy.MiningLaser()) end
+    if not laser and not ShipFit.hasLaserModule(ship) then laser = ship:add(Economy.MiningLaser()) end
     return laser
 end
 
@@ -50,7 +49,8 @@ end
 ---@param ship Entity
 ---@return Entity|nil
 function PlayerMining:findRockAhead(ship)
-    return Prospecting.rockAhead(ship, laserOf(ship):getRange(), CONE_COS)
+    local laser = laserOf(ship)
+    return laser and Prospecting.rockAhead(ship, laser:getRange(), CONE_COS)
 end
 
 ---What the player calls a rock: its ore as far as they know it, else that it isn't scanned.
@@ -83,15 +83,16 @@ function PlayerMining:finish(ship)
     require("Modules.Economy.Systems.MiningSystem"):finish(ship)
 end
 
----The ship's mining laser (the first model fitted if it has none).
+---The ship's mining laser (`laserOf`); nil when it has only broken ones.
 ---@param ship Entity
----@return MiningLaserComponent
+---@return MiningLaserComponent|nil
 function PlayerMining:laserOf(ship)
     return laserOf(ship)
 end
 
----Fits the ship with the mining laser `model` (`Config.game.mining.lasers`), paying its price to the
----station the ship is docked at: true once fitted; else false and why not, as the player reads it.
+---Fits the ship with the mining laser `model` (`Config.game.mining.lasers`), in place of the ones in its
+---slots, paying its price to the station the ship is docked at: true once fitted; else false and why not,
+---as the player reads it.
 ---@param ship Entity
 ---@param model string
 ---@return boolean fitted
@@ -100,7 +101,7 @@ function PlayerMining:fit(ship, model)
     local entry = Economy.MiningLaser.modelOf(model)
     if not entry then return false, "No such laser" end
     local laser = laserOf(ship)
-    if laser:getModel() == model then return false, "Already fitted" end
+    if laser and laser:getModel() == model then return false, "Already fitted" end
     if ship:get(Economy.Mining) then return false, "Turn the laser off first" end
     local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
     local station = PlayerDockingSystem:isDocked() and PlayerDockingSystem:station()
@@ -108,7 +109,8 @@ function PlayerMining:fit(ship, model)
     local AccountManager = require("Modules.Economy.Managers.AccountManager")
     local from, to = AccountManager:accountOf(PlayerManager:getPlayer()), AccountManager:accountOf(station)
     if not AccountManager:transfer(from, to, entry.price, "equipment") then return false, "Not enough credits" end
-    laser:setModel(model)
+    if laser then laser:setModel(model) end
+    ShipFit.swapLasers(ship, model)
     return true
 end
 

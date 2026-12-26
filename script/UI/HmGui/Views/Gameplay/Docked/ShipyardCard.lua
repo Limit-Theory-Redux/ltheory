@@ -149,7 +149,6 @@ local function partIcon(part, kind)
     if part.type == "hull" then return FleetsLook.hullIcon(HullClasses:sizeOf(kind.name), 14, C.Ink2) end
     local group, icon = LoadoutLook.ofType(part.type)
     if part.type == "weapon" then group, icon = "weapon", LoadoutLook.Icon.weapon end
-    if part.type == "mining-laser" then group, icon = "utility", LoadoutLook.Icon.miningLaser end
     Style.icon(icon, 13, LoadoutLook.GroupColor[group])
 end
 

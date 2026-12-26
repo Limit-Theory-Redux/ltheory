@@ -87,15 +87,16 @@ end
 ---@param key number the thrust input, -1 to 1
 ---@param boost number the boost input, 0 to 1
 ---@param forward number
----@param drag number the ship's linear drag, 1/s
+---@param profile FlightProfile the ship's
 ---@param dt number
 ---@return ControlAxis
-function SetSpeed:thrust(key, boost, forward, drag, dt)
+function SetSpeed:thrust(key, boost, forward, profile, dt)
     local cfg = Config.game.playerFlight
+    local drag = profile.linearDrag
     dt = math.max(dt, MIN_DT)
     -- Held on at the stop: braked to rest in one step, or as hard as the engines can.
     if self.stopped ~= 0 then
-        local gain = drag * dt * (1 + ShipFlightSystem.BOOST_GAIN * boost)
+        local gain = drag * dt * (1 + profile.boost * boost)
         return (Math.Clamp(-forward / gain, -1, 1))
     end
     local share = self.share
@@ -125,11 +126,11 @@ end
 ---@param boost number the boost input, 0 to 1
 ---@return ControlAxis
 function SetSpeed:fly(ship, dt, key, boost)
-    local drag = ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag
-    self:move(key, drag, dt)
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    self:move(key, profile.linearDrag, dt)
     local drive = ship:get(ConstructComponents.TravelDrive)
     if drive and drive:isActive() then return key end
-    return self:thrust(key, boost, SetSpeed.forwardShare(ship), drag, dt)
+    return self:thrust(key, boost, SetSpeed.forwardShare(ship), profile, dt)
 end
 
 return SetSpeed

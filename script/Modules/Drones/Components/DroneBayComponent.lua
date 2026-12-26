@@ -39,6 +39,17 @@ local DroneBayComponent = Subclass("DroneBayComponent", Component, function(self
     self.launched = 0
 end)
 
+---Makes it the bay of `spec` (as it is made with; nil for no bay left), with the drones it has: the ones
+---in flight, and those aboard that still have room. Room for more is filled as lost drones are, one by one.
+---@param spec table|nil
+function DroneBayComponent:resize(spec)
+    self.capacity = spec and spec.capacity or 0
+    self.aboard = math.max(0, math.min(self.aboard, self.capacity - #self.out))
+    if not spec then return end
+    self.kind, self.rangeM, self.launchS = spec.kind, spec.rangeM, spec.launchS
+    self.quietS, self.rebuildS = spec.quietS, spec.rebuildS
+end
+
 ---@return integer aboard, integer out
 function DroneBayComponent:count()
     return self.aboard, #self.out

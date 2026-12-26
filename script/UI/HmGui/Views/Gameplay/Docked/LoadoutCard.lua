@@ -48,7 +48,7 @@ local function takesText(data, slotType)
 end
 
 ---A module's numbers as label and value pairs: its power (a reactor: what it supplies), heat, mass and
----space, then its type's stats (a capacitor: a pair a bank).
+---space, then its type's stats.
 ---@param module ShipModule
 ---@param data FittingTables
 ---@return { [1]: string, [2]: string }[]
@@ -65,12 +65,7 @@ local function moduleStats(module, data)
     local moduleType = data.types[module.type]
     for _, name in ipairs(moduleType and moduleType.statOrder or {}) do
         local value = module.stats[name]
-        if name == "banks" and type(value) == "table" then
-            for _, bank in ipairs(value) do
-                list[#list + 1] = { bank.group:sub(1, 1):upper() .. bank.group:sub(2) .. " bank",
-                    string.format("%s +%s/s", number(bank.charge), number(bank.rate)) }
-            end
-        elseif value ~= nil and not (module.type == "reactor" and name == "output") then
+        if value ~= nil and not (module.type == "reactor" and name == "output") then
             list[#list + 1] = { LoadoutLook.stat(name, value) }
         end
     end
@@ -132,35 +127,39 @@ local function side(row)
     Gui:endContainer()
 end
 
----Adds the mining laser's card: the models, each with its stats, price and a button to fit it, and
----the note under them.
+---Adds the row of a mining laser model: its stats, its price and a button to fit it.
+local function laserRow(ship, laser, isFitted, credits)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(32)
+    Gui:setPadding(16, 0)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Style.cell(laser.name, 280, 14, isFitted and C.Cyan or C.Ink, F.Medium)
+    Style.cell(string.format("%.1f km", laser.rangeM / 1000), 120, 13, C.Ink, F.Number)
+    Style.cell(string.format("%.1f on a vein", laser.rate), 150, 13, C.Ink, F.Number)
+    Style.cell(string.format("%d s, refills in %d s", laser.burnS, laser.rechargeS), 200, 13, C.Ink, F.Number)
+    Style.cell(laser.price > 0 and (Style.thousands(laser.price) .. " cr") or "-", 150, 13, C.Ink, F.Number)
+    Style.fill()
+    local affordable = credits >= laser.price
+    if isFitted then
+        Style.button("FITTED", 96, 24, Style.Button.Off, 12)
+    elseif Style.button("FIT", 96, 24, affordable and Style.Button.Primary or Style.Button.Off, 12)
+        and affordable then
+        local ok, why = PlayerMining:fit(ship, laser.model)
+        refitNote = ok and string.format("Fitted the %s.", laser.name) or why
+    end
+    Gui:endContainer()
+end
+
+---Adds the mining laser's card: a row for each model, and the note under them.
 local function laserCard(ship, height)
-    local fitted = PlayerMining:laserOf(ship):getStats()
+    local own = PlayerMining:laserOf(ship)
+    local fitted = own and own:getStats() or { name = "broken" }
     local credits = PlayerManager:credits()
     Style.beginPanel(nil, height)
     Style.panelHead("Mining laser", fitted.name)
     Style.columnHeads(LASER_COLUMNS)
     for _, laser in ipairs(Config.game.mining.lasers) do
-        Gui:beginHorizontalContainer()
-        Gui:setFixedHeight(32)
-        Gui:setPadding(16, 0)
-        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-        local isFitted = laser.model == fitted.model
-        Style.cell(laser.name, 280, 14, isFitted and C.Cyan or C.Ink, F.Medium)
-        Style.cell(string.format("%.1f km", laser.rangeM / 1000), 120, 13, C.Ink, F.Number)
-        Style.cell(string.format("%.1f on a vein", laser.rate), 150, 13, C.Ink, F.Number)
-        Style.cell(string.format("%d s, refills in %d s", laser.burnS, laser.rechargeS), 200, 13, C.Ink, F.Number)
-        Style.cell(laser.price > 0 and (Style.thousands(laser.price) .. " cr") or "-", 150, 13, C.Ink, F.Number)
-        Style.fill()
-        local affordable = credits >= laser.price
-        if isFitted then
-            Style.button("FITTED", 96, 24, Style.Button.Off, 12)
-        elseif Style.button("FIT", 96, 24, affordable and Style.Button.Primary or Style.Button.Off, 12)
-            and affordable then
-            local ok, why = PlayerMining:fit(ship, laser.model)
-            refitNote = ok and string.format("Fitted the %s.", laser.name) or why
-        end
-        Gui:endContainer()
+        laserRow(ship, laser, laser.model == fitted.model, credits)
     end
     Style.fill()
     Gui:beginVerticalContainer()
