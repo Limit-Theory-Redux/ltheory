@@ -234,7 +234,7 @@ void main() {
     // band seen from its unlit side is dark but not black.
     vec3 Nw = normalize(normal);
     if (dot(Nw, eye - pos) < 0.0) Nw = -Nw;
-    vec3 ambient = vec3(planetshine) + 2.5 * linear(textureLod(irMap, Nw, 8.0).xyz);
+    vec3 ambient = vec3(planetshine) + 2.5 * skyBrightness * linear(textureLod(irMap, Nw, 8.0).xyz);
     vec3 color = albedo * (sun * S + glow + ambient * coverage) / max(coverage, 1e-3);
     float outAlpha = coverage;
 

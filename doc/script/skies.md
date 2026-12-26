@@ -11,6 +11,13 @@ Settings > Graphics > Sky chooses between two generators; it shows from the next
 - **Classic**: abstract gas ([Nebula1](../../script/Shared/Generation/Nebula1.lua), `gen/nebula`) with soft stars
   ([Starfield](../../script/Shared/Generation/Starfield.lua)).
 
+Settings > Graphics > Nebula brightness (`GameState.render.nebulaBrightness`) changes how bright the sky is while the
+game runs, in both looks, and New Game's Nebula slider (`GameState.gen.nebulaBrightnessScale`) sets it for one game.
+The maps are made without either: `RenderCoreSystem` hands their product to the shaders each frame
+(`Renderer:setSkyBrightness`), and every shader that reads the sky's light multiplies it by that (`skyBrightness`,
+`include/view_block`). So the haze, the ambient light and the reflections follow the sky. The stars that can be told
+apart keep their brightness: a dimmer nebula shows more of them.
+
 ## What a sky is made of
 
 [SkyShape](../../script/Shared/Generation/SkyShape.lua) draws a sky from the rules in

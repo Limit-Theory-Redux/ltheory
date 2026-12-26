@@ -22,6 +22,7 @@ Config.render.general = {
     effectQuality       = 3,     -- index into UserSettings.effectQualities (3 = High)
     volumeQuality       = 3,     -- index into UserSettings.volumeQualities (3 = High)
     asteroidDetail      = 3,     -- index into UserSettings.asteroidDetails (3 = Medium)
+    nebulaBrightness    = 1,     -- of the sky behind a star system, and of its light on everything
     sky                 = 2,     -- index into UserSettings.skies (2 = Detailed)
 }
 

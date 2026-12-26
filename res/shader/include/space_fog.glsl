@@ -49,6 +49,7 @@ const float spaceHazeSaturation = 2.2; // the haze is the nebula's colour, deepe
 
 vec3 spaceHazeOf(vec3 V, float lod, float irLod) {
   vec3 h = 0.5 * linear(textureLod(envMap, V, skyLod(lod)).xyz) + 0.5 * linear(textureLod(irMap, V, irLod).xyz);
+  h *= skyBrightness;
   float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
 }
@@ -76,6 +77,7 @@ vec3 spaceFogColor(vec3 V) {
   vec3 zn = linear(textureLod(irMap, vec3(0.0, 0.0, -1.0), lod).xyz);
   vec3 mean = (xp + xn + yp + yn + zp + zn) / 6.0;
   vec3 h = mean + 0.25 * 0.5 * ((xp - xn) * V.x + (yp - yn) * V.y + (zp - zn) * V.z);
+  h *= skyBrightness;
   float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
 }

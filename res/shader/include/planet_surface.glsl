@@ -1093,7 +1093,7 @@ void main() {
 
     // The nebula's light from the sky round this point: what lights the night side, faintly, in
     // the nebula's colour (broad: a blurred mip, so none of the nebula's structure maps onto it).
-    vec3 skyLight = linear(textureLod(irMap, N, 10.0).xyz);
+    vec3 skyLight = skyBrightness * linear(textureLod(irMap, N, 10.0).xyz);
     color += mix(albedo, cloudColor, cover) * skyLight * 0.4;
     // Its settlements' lights on the night side, through its clouds.
     color += kCityGlow * cityLight * (1.0 - smoothstep(-0.12, 0.06, NL)) * (1.0 - 0.75 * cover) * (1.0 - 0.8 * ash.x);

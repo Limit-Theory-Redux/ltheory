@@ -63,9 +63,9 @@ void main() {
   vec3 c = diff;
   c = mix(c, paint.xyz, paint.w);
   #ifdef HIGHQ
-    c *= textureLod(irMap, R, glossToLOD(gloss)).xyz;
+    c *= pow(skyBrightness, 1.0 / 2.2) * textureLod(irMap, R, glossToLOD(gloss)).xyz;
   #else
-    c *= texture(envMap, R).xyz;
+    c *= pow(skyBrightness, 1.0 / 2.2) * texture(envMap, R).xyz;
   #endif
   // c *= u;
   c *= K;

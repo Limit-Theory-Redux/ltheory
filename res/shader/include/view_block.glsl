@@ -10,6 +10,8 @@
    Provides:
      - mView, mProj, mViewInv, mProjInv matrices
      - eye position (camera world position; rendering is camera-relative)
+     - skyBrightness (everything that reads the light of envMap or irMap multiplies it by this: linear light, so
+       a value still in the maps' display gamma by its 1 / 2.2th power)
      - starDir (primary light direction)
      - mProjUI (orthographic projection of the pass) and mWorldViewUI
        (`pass:setUiTransform`), used by the UI/fullscreen vertex shaders
@@ -25,7 +27,8 @@ layout(std140) uniform ViewBlock {
     mat4 ubo_mProj;
     mat4 ubo_mViewInv;
     mat4 ubo_mProjInv;
-    vec4 ubo_eye;          // xyz = eye position, w = 1
+    vec4 ubo_eye;          // xyz = eye position, w = what the light of envMap and irMap is times
+                           // (Renderer:setSkyBrightness)
     vec4 ubo_starDir;      // xyz = star direction, w = space haze strength (Renderer:setSpaceHaze)
     mat4 ubo_mProjUI;
     mat4 ubo_mWorldViewUI;
@@ -40,6 +43,7 @@ layout(std140) uniform ViewBlock {
 #define mViewInv ubo_mViewInv
 #define mProjInv ubo_mProjInv
 #define eye ubo_eye.xyz
+#define skyBrightness ubo_eye.w
 #define starDir ubo_starDir.xyz
 #define shaderTime ubo_starLight.w
 #define mProjUI ubo_mProjUI

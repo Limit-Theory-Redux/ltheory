@@ -232,6 +232,14 @@ function Renderer:setCamera(view, proj, starDir) end
 ---@param strength number
 function Renderer:setSpaceHaze(strength) end
 
+-- Set what the light of the environment maps (`setEnvironment`) is times,
+-- linear, wherever the shaders read it: the sky itself, the haze, the
+-- ambient light and the reflections (`skyBrightness`,
+-- `res/shader/include/view_block.glsl`). For the passes that begin from now
+-- on (and the open pass); 1 is the maps as they are.
+---@param brightness number
+function Renderer:setSkyBrightness(brightness) end
+
 -- Keep the driver's compiled pipelines in `dir` (the user's files), read back at the next start:
 -- where the backend has such a cache (Vulkan's); nothing on the others (Metal keeps its own).
 ---@param dir string

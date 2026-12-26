@@ -118,6 +118,7 @@ local defaults = {
         effectQuality       = Config.render.general.effectQuality,
         volumeQuality       = Config.render.general.volumeQuality,
         asteroidDetail      = Config.render.general.asteroidDetail,
+        nebulaBrightness    = Config.render.general.nebulaBrightness,
         sky                 = Config.render.general.sky,
         speedFov            = Config.render.speedFeel.settings.fov,
         speedShake          = Config.render.speedFeel.settings.shake,
@@ -337,7 +338,7 @@ local groups = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "panini" }, { "render", "brightness" },
-        { "render", "spaceHaze" }, { "render", "look" },
+        { "render", "spaceHaze" }, { "render", "nebulaBrightness" }, { "render", "look" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "filmGrain" }, { "render", "localExposure" },
         { "render", "textureQuality" },
         { "render", "effectQuality" }, { "render", "volumeQuality" }, { "render", "asteroidDetail" },

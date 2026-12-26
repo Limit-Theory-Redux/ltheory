@@ -333,6 +333,9 @@ SettingsRows.graphics = {
     slider("render", "spaceHaze", "Space haze", { 0, 2, 0.05 },
         "How thick the haze between you and distant things is: how far planets, stations and ships sink into the "
             .. "nebula's colour."),
+    slider("render", "nebulaBrightness", "Nebula brightness", { 0.2, 2, 0.05 },
+        "How bright the nebulae far behind a star system are, and the light they cast on everything. Changes at "
+            .. "once; the stars keep their brightness."),
     setting("render", "localExposure", {
         kind = "toggle", label = "Local exposure",
         help = "Exposes bright and dark parts of the view apart, as the eye adapts: dark ground under a bright "

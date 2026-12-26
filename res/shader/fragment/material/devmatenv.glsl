@@ -23,7 +23,7 @@ void main() {
   float gloss = 0.5 + 0.5 * alpha;
   c = mix(c, sqrt(c) * vec3(1.0, 1.5, 2.0), alpha);
 
-  c *= 3.0 * textureLod(irMap, R, glossToLOD(gloss)).xyz;
+  c *= 3.0 * pow(skyBrightness, 1.0 / 2.2) * textureLod(irMap, R, glossToLOD(gloss)).xyz;
   c *= uv.x;
 
   float f = 0.2;

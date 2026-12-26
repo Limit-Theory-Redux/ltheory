@@ -14,6 +14,9 @@ pub struct CameraState {
     /// Strength of the space haze (`Renderer:setSpaceHaze`): 1 the
     /// shaders' own, 0 none. Goes to the w of `ubo_starDir`.
     pub space_haze: f32,
+    /// What the light of the sky's maps (`Renderer:setEnvironment`) is times
+    /// (`Renderer:setSkyBrightness`). Goes to the w of `ubo_eye`.
+    pub sky_brightness: f32,
     /// The star's light colour (`Renderer:setStarLight`), for the shaders
     /// that light themselves with it (the haze's glow on rings and
     /// atmospheres). Goes to the xyz of `ubo_starLight`.
@@ -31,6 +34,7 @@ impl Default for CameraState {
             proj: Mat4::IDENTITY,
             star_dir: Vec3::Y,
             space_haze: 1.0,
+            sky_brightness: 1.0,
             star_light: vec3(1.5, 1.425, 1.2),
             shader_time: 0.0,
         }
@@ -51,7 +55,7 @@ pub struct ViewBlock {
     pub m_view_inv: [f32; 16],
     pub m_proj_inv: [f32; 16],
     /// xyz = eye position (camera-relative rendering keeps it at the
-    /// origin), w = 1.
+    /// origin), w = `CameraState::sky_brightness`.
     pub eye: [f32; 4],
     /// xyz = direction towards the primary light, w = the space haze's
     /// strength (`CameraState::space_haze`).
@@ -117,7 +121,7 @@ impl ViewBlock {
             // the rotation of mViewInv, which is all `fullscreen_ray.glsl` needs.
             m_view_inv: camera.view.inverse().to_cols_array(),
             m_proj_inv: camera.proj.inverse().to_cols_array(),
-            eye: [0.0, 0.0, 0.0, 1.0],
+            eye: [0.0, 0.0, 0.0, camera.sky_brightness],
             star_dir: [
                 camera.star_dir.x,
                 camera.star_dir.y,

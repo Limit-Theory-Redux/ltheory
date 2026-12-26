@@ -43,8 +43,7 @@ end
 local function generateDetailed(maps, seed, sun)
     local shape, rng = Skybox.shapeOf(seed)
     Log.Info("Sky: %s, %s", shape.kind, shape.colours)
-    local strength = Config.gen.skyBrightness * GameState.gen.nebulaBrightnessScale / Config.gen.nebulaBrightnessScale
-    maps.envMap, maps.through = SkyNebula.Create(shape, Config.gen.skyRes, strength, sun)
+    maps.envMap, maps.through = SkyNebula.Create(shape, Config.gen.skyRes, Config.gen.skyBrightness, sun)
     maps.stars = SkyStars.Create(rng, Config.gen.nSkyStars, shape)
     maps.shape = shape
 end

@@ -9,7 +9,8 @@
 vec3 laneOldSky(vec3 d) {
   vec3 z = normalize(drawUser[3].xyz);
   vec3 x = normalize(cross(drawUser[4].xyz, z));
-  return linear(textureLod(envMap, x * d.x + cross(z, x) * d.y + z * d.z, skyLod(4.0)).rgb);
+  vec3 c = textureLod(envMap, x * d.x + cross(z, x) * d.y + z * d.z, skyLod(4.0)).rgb;
+  return skyBrightness * linear(c);
 }
 
 #endif

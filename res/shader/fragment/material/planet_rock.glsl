@@ -118,7 +118,7 @@ void main() {
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
   vec3 color = albedo * (beam * max(dot(N, L), 0.0) + skyLit * skyView
                          + ground * levelLit * (0.5 - 0.5 * facing) * open);
-  color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * 0.4 * open;
+  color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * (0.4 * skyBrightness * open);
 
   vec3 trans;
   vec4 atmo = atmospherePlanetSpan(V, eye - mWorld[3].xyz, length(pos - eye), 0.0, drawScale.x,
