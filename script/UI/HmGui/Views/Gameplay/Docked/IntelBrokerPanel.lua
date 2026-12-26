@@ -16,7 +16,9 @@ local F = Style.Font
 
 local IntelBrokerPanel = {}
 
-local ROW_H = 60
+-- Room for a title and up to three lines of detail.
+local ROW_H = 80
+local PAD, SPACING = 16, 10
 local BUTTON_H = 32
 local ACTION_W, SELL_W, WHY_W = 116, 108, 136
 
@@ -24,6 +26,7 @@ local ACTION_W, SELL_W, WHY_W = 116, 108, 136
 ---@field piece IntelPiece
 ---@field title string
 ---@field detail string
+---@field age string|nil
 ---@field offer IntelOffer|nil
 ---@field follow boolean The piece can be followed
 ---@field followed boolean Its lead is the tracked mission
@@ -36,6 +39,7 @@ local function rowsAt(station)
         local piece = IntelStore.pieces[i]
         local lead = IntelBroker.leadOf(piece)
         rows[#rows + 1] = { piece = piece, title = IntelText.title(piece), detail = IntelText.detail(piece),
+            age = not piece.story and IntelText.age(piece.at) or nil,
             offer = IntelBroker.offerFor(piece, station), follow = IntelBroker.canFollow(piece),
             followed = lead ~= nil and lead == MissionSystem:tracked() }
     end
@@ -69,8 +73,7 @@ end
 ---@param row IntelRow
 local function drawSell(ctx, row)
     local offer = row.offer
-    if not offer then return end
-    if offer.price <= 0 then return Style.gap(SELL_W, 1) end
+    if not offer or offer.price <= 0 then return Style.gap(SELL_W, 1) end
     local look = offer.canPay and Style.Button.Sell or Style.Button.Off
     if Style.button("Sell " .. Style.thousands(offer.price), SELL_W, BUTTON_H, look) then
         local paid = IntelBroker.sell(row.piece, ctx.station)
@@ -78,25 +81,37 @@ local function drawSell(ctx, row)
     end
 end
 
+---How the faction sees the piece, over how long ago it happened.
+---@param row IntelRow
+local function drawWhy(row)
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(WHY_W)
+    Gui:setSpacing(4)
+    if row.offer then
+        local why = row.offer.canPay and row.offer.why or "They cannot pay"
+        Style.cell(why, WHY_W, 12, C.Ink2, F.Regular, AlignHorizontal.Right)
+    end
+    if row.age then Style.cell(row.age, WHY_W, 12, C.Ink3, F.Regular, AlignHorizontal.Right) end
+    Gui:endContainer()
+end
+
 ---@param ctx DockedContext
 ---@param row IntelRow
-local function drawRow(ctx, row)
+---@param width number The panel's
+local function drawRow(ctx, row, width)
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(ROW_H)
-    Gui:setPadding(16, 0)
-    Gui:setSpacing(10)
+    Gui:setPadding(PAD, 0)
+    Gui:setSpacing(SPACING)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Gui:beginVerticalContainer()
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setSpacing(4)
     Style.cutText(row.title, 14, C.Ink, F.Medium)
-    Style.cutText(row.detail, 12, C.Ink2, F.Regular)
+    Style.wrapped(row.detail, 12, C.Ink2, F.Regular, width - 2 * PAD - 3 * SPACING - WHY_W - ACTION_W - SELL_W)
     Gui:endContainer()
-    if row.offer then
-        local why = row.offer.canPay and row.offer.why or "They cannot pay"
-        Style.cell(why, WHY_W, 12, C.Ink3, F.Regular, AlignHorizontal.Right)
-    end
+    drawWhy(row)
     drawAction(ctx, row)
     drawSell(ctx, row)
     Gui:endContainer()
@@ -120,7 +135,7 @@ function IntelBrokerPanel.draw(ctx, width)
         Style.fill()
     else
         local first, last = Style.beginList("intel", #rows, ROW_H + 1)
-        for i = first, last do drawRow(ctx, rows[i]) end
+        for i = first, last do drawRow(ctx, rows[i], width) end
         Style.endList("intel")
     end
     Style.endPanel()

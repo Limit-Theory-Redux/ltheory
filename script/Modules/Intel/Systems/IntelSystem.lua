@@ -3,6 +3,7 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 local IntelDefs = require("Shared.Definitions.IntelDefs")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local Salvage = require("Modules.Salvage.Components")
 local WreckLogs = require("Modules.Salvage.Managers.WreckLogs")
 local IntelStore = require("Modules.Intel.Managers.IntelStore")
@@ -12,7 +13,7 @@ local IntelSources = require("Modules.Intel.Managers.IntelSources")
 
 ---Gathers the player's intel as it happens: the log of a wreck they examine, the black box their first cut
 ---into one takes out, an enemy's station they survey; and every `IntelDefs.Sighting.tickS` the battles and
----fleets their ship sees. Runs at PreSim while the player has a ship.
+---fleets their ship sees, unless it is docked. Runs at PreSim while the player has a ship.
 ---@class IntelSystem
 local IntelSystem = Class("IntelSystem", function(self)
     self.profiler = QuickProfiler("IntelSystem", false, false)
@@ -55,7 +56,7 @@ function IntelSystem:onPreSim(e)
     if not ship then return end
     self.profiler:start()
     IntelStore:update()
-    IntelSources.look(ship)
+    if not PlayerDockingSystem:isDocked() then IntelSources.look(ship) end
     self.profiler:stop()
 end
 

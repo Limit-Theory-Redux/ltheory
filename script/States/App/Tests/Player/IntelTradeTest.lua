@@ -39,6 +39,7 @@ local PlayerSalvageSystem = require('Modules.Player.Systems.PlayerSalvageSystem'
 local MissionSystem       = require('Modules.Missions').System
 local MissionManager      = require('Modules.Missions').Manager
 local Intel               = require('Modules.Intel')
+local ShipActions         = require('Input.ActionBindings.ShipActions')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local SimPacing           = require('States.App.Tests.Support.SimPacing')
 
@@ -59,8 +60,8 @@ local TIME_SCALE = 4
 local SETTLE_FRAMES = 30
 -- Simulated seconds a phase may take.
 local PHASE_S = 120
--- Frames the broker's screen is drawn before it is saved.
-local SHOT_FRAMES = 40
+-- Real seconds the broker's screen is shown before it is saved: the cards over it have gone by then.
+local SHOT_S = 12
 
 function IntelTradeTest:check(ok, what, ...)
     if ok then
@@ -168,7 +169,7 @@ function IntelTradeTest:onSim(data)
 end
 
 function IntelTradeTest:go(phase)
-    self.phase, self.since, self.phaseFrames = phase, nil, 0
+    self.phase, self.since, self.phaseAt = phase, nil, Engine:getTime()
 end
 
 function IntelTradeTest:onInput(data)
@@ -176,7 +177,6 @@ function IntelTradeTest:onInput(data)
     self.pacing:apply()
     self.frames = self.frames + 1
     if self.phase == "done" or self.frames < SETTLE_FRAMES or not ship() then return end
-    self.phaseFrames = self.phaseFrames + 1
     self.since = self.since or MarketplaceSystem:now()
     if MarketplaceSystem:now() - self.since > PHASE_S then
         self:check(false, "phase %s ends in time", self.phase)
@@ -222,23 +222,23 @@ function IntelTradeTest:on_settle()
     self:go("locked")
 end
 
----By the warship: its log is locked; the first cut takes its black box out.
+---By the warship: its log is locked; the first cut, the salvage key held, takes its black box out.
 function IntelTradeTest:on_locked()
     if PlayerSalvageSystem.inReach ~= self.warship then return end
     if not self.cutting then
         self.cutting = true
-        self:check(#piecesOf("loss") == 0 and MissionManager:find(self.warship) == nil,
+        self:check(#piecesOf("loss") == 0 and MissionManager:find(WreckLogs.keyOf(WreckLogs.of(self.warship))) == nil,
             "a log locked in its black box tells nothing and leads nowhere")
         self:check(salvageLine():find("black box", 1, true) ~= nil, "the salvage line names the box (%s)",
             salvageLine())
-        PlayerSalvageSystem:cut(true)
+        ShipActions.Salvage.isDown = function() return true end
     end
     self.box = piecesOf("loss")[1]
     if not self.box then return end
-    PlayerSalvageSystem:cut(false)
+    ShipActions.Salvage.isDown = nil
     self:check(self.box.how == "box" and self.box.locked and self.box.faction == nameOf(self.buyer),
         "the first cut takes out the encrypted black box of %s", tostring(self.box.faction))
-    self:check(not salvageLine():find("black box", 1, true), "and the wreck holds it no more")
+    self:check(not PlayerSalvageSystem.boxInReach, "and the wreck holds it no more")
     self:check(not Broker.canFollow(self.box), "encrypted, it cannot be followed")
     moveTo(off(self.here, 8e3, 6e3 - 450))
     self:go("log")
@@ -302,11 +302,14 @@ end
 ---Saves the broker's screen, once it has been drawn; true when it is done.
 function IntelTradeTest:shot(name)
     if not SHOTS then return true end
-    if self.phaseFrames == SHOT_FRAMES then self.pendingShot = string.format("%s/%s.png", SHOTS, name) end
-    return self.phaseFrames > SHOT_FRAMES and not self.pendingShot
+    if Engine:getTime() - self.phaseAt < SHOT_S then return false end
+    if self.shotOf ~= self.phase then
+        self.shotOf, self.pendingShot = self.phase, string.format("%s/%s.png", SHOTS, name)
+    end
+    return not self.pendingShot
 end
 
----Decrypts and sells the box; the fleet's sighting grows old; the hauler's piece is followed.
+---Decrypts and sells the box, and follows the hauler's piece.
 function IntelTradeTest:on_offers()
     if not self:shot("broker_before") then return end
     local station = self.station
@@ -333,7 +336,16 @@ function IntelTradeTest:on_offers()
         and not Broker.canFollow(self.box), "once, and its lead is the buyer's")
     self:check(math.abs(allCredits() - total) < 0.01, "the game holds the same credits as before (%.2f, %.2f)",
         allCredits(), total)
-    local held = #Store.pieces
+    self.lead = Broker.follow(self.log)
+    self:check(self.lead ~= nil and MissionSystem:tracked() == self.lead and #MissionManager:all(true) > 0,
+        "the kept piece's lead is the tracked mission")
+    self:go("bought")
+end
+
+---What was sold does not come back; the fleet's sighting grows old; all of it through a save.
+function IntelTradeTest:on_bought()
+    if not self:shot("broker_after") then return end
+    local station, held = self.station, #Store.pieces
     WorldEvents:report("Examined", { by = ship(), entity = self.warship })
     WorldEvents:report("Salvaged", { by = ship(), entity = self.warship, item = self.item, units = 1 })
     self:check(#Store.pieces == held and Broker.offerFor(self.box, station).price == 0, "found again, it is still sold")
@@ -348,10 +360,6 @@ function IntelTradeTest:on_offers()
     local old = Broker.offerFor(self.fleet, station).price
     self:check(fresh > 0 and math.abs(old - fresh / 2) <= 1, "a sighting halves in its half-life (%d, %d)", fresh, old)
 
-    local lead = Broker.follow(self.log)
-    self:check(lead ~= nil and MissionSystem:tracked() == lead and #MissionManager:all(true) > 0,
-        "the kept piece's lead is the tracked mission")
-    self.lead = lead
     self:saveAndLoad()
     self:go("sold")
 end
@@ -397,7 +405,6 @@ end
 
 ---The hauler's piece sold after all: its lead ends.
 function IntelTradeTest:on_sold()
-    if not self:shot("broker_after") then return end
     self:check(Broker.sell(self.log, self.station) > 0, "the followed piece can be sold after all")
     self:check(MissionManager:dataOf(self.lead).status == "closed", "and takes its lead along (%s)",
         tostring(MissionManager:dataOf(self.lead).status))

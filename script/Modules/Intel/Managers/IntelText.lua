@@ -23,12 +23,13 @@ end
 ---@return string
 function IntelText.title(piece)
     if piece.what == "loss" then return "The loss of " .. piece.name end
-    if piece.what == "fleet" then return string.format("%s fleet, %d warships", piece.name, piece.ships) end
-    if piece.what == "battle" then return "Battle of " .. piece.name end
-    return string.format("%s, a station of %s", piece.name, piece.faction)
+    if piece.what == "fleet" then return string.format("Fleet of %d warships", piece.ships) end
+    if piece.what == "battle" then return string.format("Battle of %d warships", piece.ships) end
+    return piece.name
 end
 
----How it was learned and what it tells: whose ship and nothing more while it is encrypted.
+---How it was learned, whom it concerns, what it tells and where: whose ship and nothing more while it is
+---encrypted.
 ---@param piece IntelPiece
 ---@return string
 function IntelText.detail(piece)
@@ -37,12 +38,14 @@ function IntelText.detail(piece)
         if value then parts[#parts + 1] = string.format(format, value) end
     end
     if piece.how == "box" then add("%s", piece.locked and "Encrypted black box" or "Black box") end
-    if piece.what == "loss" then add("%s", piece.faction) end
-    if piece.what == "battle" then add("%d warships", piece.ships) end
-    if piece.locked then
-        add("%s", IntelText.age(piece.at))
-        return table.concat(parts, "  ·  ")
+    if piece.what == "station" then
+        add("Station of %s", piece.faction)
+    elseif piece.what == "battle" then
+        add("%s", string.format("%s against %s", piece.faction, piece.other))
+    else
+        add("%s", piece.faction)
     end
+    if piece.locked then return table.concat(parts, "  ·  ") end
     if piece.story then
         add("%s", piece.story)
     else
@@ -51,8 +54,6 @@ function IntelText.detail(piece)
         add("killed by %s", killer or piece.otherName or piece.what == "loss" and piece.other or nil)
     end
     if piece.system ~= Atlas.here then add("%s", "in another system") else add("near %s", piece.place) end
-    -- An entry of the history's gives its year itself.
-    if not piece.story then add("%s", IntelText.age(piece.at)) end
     return table.concat(parts, "  ·  ")
 end
 

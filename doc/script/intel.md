@@ -40,7 +40,8 @@ it reads like any other. The box is no item: goods of a kind are alike, and each
 
 **Sightings.** `IntelSystem` looks every `tickS` at the warships within contact range of the player's
 ship, the ones the map shows (`DiscoveryDefs.ContactRange`). The same fleet seen again within `renewS`
-is the same piece, brought up to date. The player's own ships are no news.
+is the same piece, brought up to date. The player's own ships are no news, and a docked
+ship sees none: news is not to be had by waiting in port.
 
 A log from the history (`log.history`) is never locked, does not grow old and is rarer than any other. It
 goes by its entry's number, so the same entry found in another wreck, or on another visit, is the same
