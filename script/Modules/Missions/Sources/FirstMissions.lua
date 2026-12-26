@@ -50,12 +50,19 @@ end
 -- The ore field nearest the player's ship.
 local FIELD = { name = "field", keep = true, select = { kind = "field", near = "player", order = "nearest" } }
 
--- The nearest station the player knows that is not hostile, with `where` holding too.
-local function stationRole(where)
+-- The nearest one whose ore sells in this system.
+local WANTED_FIELD = { name = "field", keep = true, select = { kind = "field", near = "player", order = "nearest",
+    where = { { "wanted" } } } }
+
+---The nearest station that is not hostile, with `where` holding too: one the player knows, or any (`tells`),
+---which the mission then tells the player of.
+---@param where table[]|nil
+---@param tells boolean|nil
+local function stationRole(where, tells)
     local clauses = { { "hostileToPlayer", is = false } }
     for _, clause in ipairs(where or {}) do clauses[#clauses + 1] = clause end
-    return { name = "station", keep = true,
-        select = { kind = "station", known = "surveyed", near = "player", order = "nearest", where = clauses } }
+    return { name = "station", keep = true, tells = tells, select = { kind = "station",
+        known = not tells and "surveyed" or nil, near = "player", order = "nearest", where = clauses } }
 end
 
 ---Whether the player used one of `actions` (a `PlayerUsed` event).
@@ -67,7 +74,7 @@ end
 
 GuideMissions.add({
     id = "GuideFly", source = "tutorial", title = "First flight",
-    text = "{station.realm} mines the ore field ahead. Fly out to it.",
+    text = "{station.realm} has an ore field near here. Fly out to it.",
     roles = { FIELD, stationRole() },
     steps = {
         { kind = "Approach", role = "field", unless = isAt("field", AT_FIELD),
@@ -103,7 +110,7 @@ GuideMissions.add({
 GuideMissions.add({
     id = "GuideMine", source = "tutorial", title = "Ore for {station}",
     text = "{station} buys what the field holds.",
-    roles = { FIELD, stationRole({ { "buys", item = { role = "field", prop = "item" }, atLeast = 1 } }) },
+    roles = { WANTED_FIELD, stationRole({ { "buys", item = { role = "field", prop = "item" }, atLeast = 1 } }, true) },
     steps = {
         { kind = "Reach", role = "field", within = AT_FIELD, unless = isAt("field", AT_FIELD),
             text = "Go to the ore field" },
@@ -119,14 +126,14 @@ GuideMissions.add({
     id = "GuideDock", source = "tutorial", title = "Bring it in",
     text = "{station} pays its market price.",
     -- One that buys something the player carries, when they carry anything.
-    roles = { stationRole({ { "buysHeld", exists = { role = "player", prop = "laden" } } }) },
+    roles = { stationRole({ { "buysHeld", exists = { role = "player", prop = "laden" } } }, true) },
     steps = {
         { kind = "Reach", role = "station", within = AT_STATION, unless = isAt("station", AT_STATION),
             text = "Fly to {station}" },
         { kind = "Dock", role = "station", text = "Dock at {station} ({key.Dock})" },
         { kind = "Deliver", role = "station", item = { role = "station", prop = "buysHeld" }, units = 1,
             unless = function(ctx) return not ctx.kinds.player.props.laden.get(ctx.player, ctx) end,
-            text = "Sell the {item}: open Commodities" },
+            text = "Sell the {item} in Commodities" },
     },
 }, {
     did = { PlayerUsed = used("screen:Commodities") },

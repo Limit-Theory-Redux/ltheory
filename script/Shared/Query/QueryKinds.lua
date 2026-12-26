@@ -384,6 +384,16 @@ QueryKinds.register("field", {
         end },
         item = { type = "item", get = function(f) return f.spec.item end },
         rocks = { type = "number", get = function(f) return f.spec.count end },
+        -- Whether a station that is not hostile to the player bids for its ore.
+        wanted = { type = "boolean", cost = 4, get = function(f, ctx)
+            for _, station in ipairs(M("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
+                local e = alive(station.entity)
+                if e and (bestPrice(e, f.spec.item, "bids") or 0) >= 1 and not hostileToPlayer(factionOf(e), ctx) then
+                    return true
+                end
+            end
+            return false
+        end },
     },
 })
 
@@ -538,6 +548,17 @@ function QueryKinds.knownLevel(kindName, candidate)
     local space = KNOWN_SPACE[kindName]
     if not space or not Knowledge:enabled() then return M("Shared.Definitions.DiscoveryDefs").Level.Mapped end
     return Knowledge:levelOf(space, kinds[kindName].key(candidate))
+end
+
+---Tells the player of `candidate` of `kindName`: known as if surveyed from now on, if it is a kind of
+---thing there is something to know of.
+---@param kindName string
+---@param candidate any
+function QueryKinds.tell(kindName, candidate)
+    local space = KNOWN_SPACE[kindName]
+    if not space or candidate == nil then return end
+    M("Modules.Discovery.Managers.Knowledge"):learn(space, kinds[kindName].key(candidate),
+        M("Shared.Definitions.DiscoveryDefs").Level.Surveyed, "told", kindName)
 end
 
 QueryKinds.register("signal", {

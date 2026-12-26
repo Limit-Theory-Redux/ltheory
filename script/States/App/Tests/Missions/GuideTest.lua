@@ -39,7 +39,6 @@ local MarketplaceSystem   = require('Modules.Economy.Systems.MarketplaceSystem')
 local Knowledge           = require('Modules.Discovery.Managers.Knowledge')
 local DiscoverySystem     = require('Modules.Discovery.Systems.DiscoverySystem')
 local DiscoveryThings     = require('Modules.Discovery.Managers.DiscoveryThings')
-local FactionManager      = require('Modules.Factions.Managers.FactionManager')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
 local PlayerMining        = require('Modules.Player.Managers.PlayerMining')
@@ -68,7 +67,7 @@ local SETTLE_FRAMES = 60
 -- Frames a line has been up when its picture is taken: the card is in, the tracker shows.
 local SHOT_FRAMES = 45
 -- Simulated seconds a phase may take.
-local PHASE_S = 150
+local PHASE_S = 90
 -- How far off a rock's surface the ship mines it from, in metres.
 local MINE_GAP_M = 300
 local SLOT = "test-guide"
@@ -136,6 +135,15 @@ local function othersRunning()
     return table.concat(kinds, ", ")
 end
 
+---How many running missions are of `kind`.
+local function countOf(kind)
+    local n = 0
+    for _, mission in ipairs(MissionManager:active()) do
+        if MissionManager:dataOf(mission).kind == kind then n = n + 1 end
+    end
+    return n
+end
+
 ---Pirates the fight's own rule takes: alone, whole, a fighter.
 local function lonePirates()
     local ctx = Query.context({ player = PlayerManager:getShip() })
@@ -143,25 +151,26 @@ local function lonePirates()
     return Query.select({ kind = role.kind, where = role.where, near = "player", order = "nearest", pick = 100 }, ctx)
 end
 
----Marauders' fighters far from everything and each other, until there are `count` lone ones once they are agents.
-function GuideTest:addPirates(count)
-    local boss
-    for _, station in ipairs(SpawnerSystem:getStations()) do
-        local faction = FactionManager:factionOf(station.entity)
-        if faction and FactionManager:isMarauders(faction) then
-            local ownership = station.entity:get(Economy.Ownership)
-            boss = ownership and Registry:alive(ownership:getOwner())
-        end
-    end
-    if not boss then
-        local _, leader = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, credits = 20000 })
-        boss = leader
-    end
+---Adds `count` marauders' fighters far from everything and each other. Each is a band of its own, without
+---the credits to buy more ships: one band's fighters would join up.
+local function addPirates(count)
     local here = playerPosition()
     for i = 1, count do
-        SpawnerSystem:spawnAgent({ kind = "Fighter", owner = boss, economy = false,
-            position = Position(here.x + units(200e3) * i, here.y + units(150e3), here.z) })
+        local _, boss = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, credits = 0 })
+        SpawnerSystem:spawnAgent({ kind = "Fighter", owner = boss,
+            position = Position(here.x + units(400e3) * i, here.y + units(300e3), here.z) })
     end
+end
+
+---Every ship hostile to the player, for a failure's line.
+local function hostiles()
+    local ctx = Query.context({ player = PlayerManager:getShip() })
+    local props, out = QueryKinds.get("ship").props, {}
+    for _, ship in ipairs(Query.select({ kind = "ship", pick = 50, where = { { "hostileToPlayer" } } }, ctx)) do
+        out[#out + 1] = string.format("%s (%s, %s near)", props.name.get(ship), props.kind.get(ship),
+            props.hostilesNear.get(ship, ctx, { range = 30e3 }))
+    end
+    return #out > 0 and table.concat(out, ", ") or "none"
 end
 
 ---Shoots a ship down: its last hit is `attacker`'s.
@@ -256,6 +265,7 @@ function GuideTest:at(kind, step)
     self:check(is == kind and isStep == step, "the guide is at %s, %s (%s, %s: %s)", kind, step, tostring(is),
         tostring(isStep), tostring(line))
     self:check(view ~= nil and MissionSystem:tracked() == view.entity, "%s is tracked", kind)
+    self:check(countOf(kind) == 1, "%s is given once (%d)", kind, countOf(kind))
     if line then Log.Info("GuideTest: %s: %s", kind, line) end
     return view, line
 end
@@ -330,10 +340,26 @@ function GuideTest:on_resolve()
     end
     -- 3. Mine
     self:check(othersRunning() == "", "a signal located offers no mission of its own (%s)", othersRunning())
-    -- The nose turned back to the field.
+    local view = Guide.current() and MissionManager:viewOf(Guide.current())
+    local mining = view ~= nil and view.data.kind == "GuideMine"
+    if not self:check(mining, "mining comes next (%s)", tostring((current()))) then return self:finish() end
+    -- The field whose ore sells may be another than the first flight's.
+    self.field = view.ctx.roles.field
+    local buyer = view.ctx.roles.station
+    local buys = QueryKinds.get("station").props.buys.get(buyer, view.ctx, { item = self.field.spec.item })
+    self:check((buys or 0) >= 1, "its station bids for the field's ore (%s)", tostring(buys))
+    self:check(QueryKinds.knownLevel("station", buyer) >= require('Shared.Definitions.DiscoveryDefs').Level.Surveyed,
+        "the player is told of its station")
+    self:check(MissionManager:title(view):find("unknown", 1, true) == nil, "its title names it (%s)",
+        MissionManager:title(view))
     placeAt(QueryKinds.get("field").props.position.get(self.field), units(8e3))
-    local view = self:at("GuideMine", "Use")
-    if not view then return self:finish() end
+    self:go("atField")
+end
+
+function GuideTest:on_atField()
+    local _, _, step = current()
+    if step ~= "Use" then return end
+    self:at("GuideMine", "Use")
     self:picture("3-mine", "mine")
 end
 
@@ -364,7 +390,7 @@ function GuideTest:on_mine()
             self.rock, self.vein = self:fieldRock()
             if not self:check(self.rock ~= nil, "the field has rocks with its ore") then return self:finish() end
             self.item, self.oreWanted = spec.item, spec.units
-            Log.Info("GuideTest: GuideMine: %s", MissionManager:stepText(view, spec))
+            self:at("GuideMine", "Collect")
         end
         -- Held on the vein: the ship would drift off it.
         local c, d = bodyOf(self.rock):getPos(), bodyOf(self.rock):getBoundingRadius() + units(MINE_GAP_M)
@@ -435,10 +461,13 @@ function GuideTest:on_sell()
         -- The first fight needs a pirate, and the next one another.
         self.shortOf = math.max(0, 2 - #lonePirates())
         Log.Info("GuideTest: %d lone pirates in the system", 2 - self.shortOf)
-        if self.shortOf > 0 then self:addPirates(self.shortOf) end
+        addPirates(self.shortOf)
         self.addedAt = self.frames
     elseif self.frames - self.addedAt > SETTLE_FRAMES then
-        self:check(#lonePirates() >= 2, "there are lone pirates to hunt (%d)", #lonePirates())
+        local lone = #lonePirates()
+        if not self:check(lone >= 2, "there are lone pirates to hunt (%d of %s)", lone, hostiles()) then
+            return self:finish()
+        end
         self.before = balance()
         local sold, earned = PlayerTrade:sell(self.station, self.item, held(self.item))
         self:check(sold > 0 and balance() == self.before + earned, "the ore sells for its price (%d for %d)", sold,

@@ -37,6 +37,8 @@ GuideMissions.after = nil
 
 ---@type GuideEntry[]
 local entries = {}
+-- An offer is being made: what it tells the player may be an event the guide hears.
+local offering = false
 
 ---Adds a mission to the guide, after those added before it.
 ---@param def MissionKindDefinition Its source is `tutorial`
@@ -100,13 +102,15 @@ function GuideMissions.isLeading() return GuideMissions.isRunning() and enabled(
 ---the guide's; the guide ends when there is none. In a place without stations (between systems) it
 ---waits.
 function GuideMissions.advance()
-    if not GuideMissions.isLeading() or GuideMissions.current() then return end
+    if offering or not GuideMissions.isLeading() or GuideMissions.current() then return end
     if not PlayerManager:getShip() then return end
     if #require("Modules.Spawning.Systems.SpawnerSystem"):getStations() == 0 then return end
     local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
     for _, entry in ipairs(entries) do
         if not GuideMissions.isDone(entry.kind) and not (entry.when and not entry.when()) then
+            offering = true
             local mission = MissionSources:offer(SOURCE, { kind = entry.kind, key = entry.kind, again = true })
+            offering = false
             local view = mission and MissionManager:viewOf(mission)
             if view and view.data:isActive() then
                 if entry.given then entry.given(view) end
@@ -152,7 +156,7 @@ function GuideMissions.refresh()
 end
 
 MissionSources:register(SOURCE, {
-    events = { "Discovered", "Docked", "MissionEnded", "PlayerUsed", "ShipLost", "SystemScanned" },
+    events = { "Docked", "MissionEnded", "PlayerUsed", "ShipLost", "SystemScanned" },
     heard = function(_, kind, e)
         if not GuideMissions.isRunning() then return end
         local ship = PlayerManager:getShip()

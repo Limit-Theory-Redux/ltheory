@@ -96,7 +96,7 @@ has, each a typed getter with a cost (cheap tests run first):
 | `ship` | `position`, `name`, `faction`, `kind`, `armed`, `miner`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `cargo`, `cargoValue`, `cargoTop`, `laden`, `hostileToPlayer`, `intact`, `hostilesNear(range)` |
 | `station` | `position`, `name`, `faction`, `realm`, `kind`, `threat`, `funds`, `hostileToPlayer`, `buys(item)`, `buysHeld`, `sells(item)` |
 | `wreck` | `position`, `name`, `cargo`, `cargoValue`, `cargoTop`, `hasLog`, and from its log `shipName`, `victimFaction`, `killer`, `killerName`, `killerFaction`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `lostCargo`, `carried`, `carriedTop`, `age` |
-| `field` | `position`, `item`, `rocks` |
+| `field` | `position`, `item`, `rocks`, `wanted` |
 | `zone` | `position`, `radius`, `name`, `carrier`, `pathCost`, `storm`, `severity`, `holdsPlayer` |
 | `hotspot` | `position`, `danger`, `faction`, `incidents` |
 | `faction` | `name`, `isMarauders`, `hostileToPlayer` |
@@ -144,7 +144,8 @@ their steps out. A bound role keeps its selector, so the mission can **re-check*
 is gone or no longer matches (the wreck was emptied, the station changed hands), the step that needs
 it goes cold, or the role is bound again when the kind says it may (another station that buys the
 cargo). A role marked `keep` is only checked for being gone: a wreck stays the lead's wreck after the
-player empties it. Only the roles the steps still to do need are re-checked.
+player empties it. One marked `tells` has the mission tell the player of its thing as it is offered: a
+station then has a name for them and shows on the map. Only the roles the steps still to do need are re-checked.
 
 **Cost**: candidates come from views and the systems' own lists, filtered by the cheapest predicates
 first and by distance when there is a `within`; nothing scans the world per frame, and binding runs
@@ -291,6 +292,7 @@ their outcome.
    survey it; each survey adds the next leg, and the trail's end completes it. The legend it leads to and
    its place are roles, bound again leg by leg. Leaving a system before its place is surveyed puts the
    arrival back; it never lapses. Places on its way are not offered as *Find it* as well.
+9. **The guided start** (`GuideMissions`). The first missions of a new game, [below](#the-guided-start).
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.
@@ -308,6 +310,9 @@ system the game starts in.
 | **Ore for a station** | send a pulse, mine 20 units of the field's ore | none |
 | **Bring it in** | fly to a station that buys the ore, dock, sell | its market price |
 | **A pirate nearby** | undock, find a pirate that flies alone, destroy it | a bounty |
+
+The ore field to mine is the nearest whose ore a station of the system bids for, which may be another than
+the first one flown to. The player is told of that station if they did not know it.
 
 The bounty is a contract like any other (`SecurityProjectSystem:postBounty`), paid from the account of the
 station's owner. The pirate is one the world made: a fighter, whole, with no other enemy within 30 km as it
@@ -377,19 +382,22 @@ As Gemberkoekje's mock, drawn immediately in the docked screens' style (`Mission
   done bit by bit, how many steps are still hidden, and the key to the Missions panel. Settings >
   Interface > Mission Tracker turns it and the flight marker off. It shows while it has news (another
   mission or step, a bar that moved on) and the HUD's popup time after, then fades (`PanelNews`); a tutorial's
-  stays, and freeing the cursor brings it back.
+  stays, and freeing the cursor brings it back. It is not drawn while docked: the station view's menu has
+  the tracked mission's step as a line of its own.
 - **The mark** (violet), in space and on the map: a diamond with the thing's name and distance, a
   flag on the screen's edge pointing at a mark off the screen, a dashed ring round an area to
   search. The map shows every active mission's mark, the tracked one brightest.
 - **Cards**, top centre: a new mission, a step done and an end in the holo blue, like the ship's
   hologram and the HUD's other boxes; the end in gold when complete (another outcome names
   itself). One at a time, held while the player is in a fight; shown over the map too. Over the
-  docked screens a card would cover their heads, so its heading is told in their top strip instead.
+  docked screens a card would cover their heads, so its heading is told in their top strip instead, with the step to do
+  next.
   New missions waiting their turn share one card ("3 new missions").
 - **The Missions panel** (`MapMissions`), on the map at its left: Y opens the map with it (and
   closes it), or its button. Each active mission with its step, TRACK and DROP (SKIP for a
   tutorial), the tracked one first, the rest oldest first, then the missions that ended, newest
-  first, with their outcome. A mission of the guided start has END GUIDE too. It stops above the legend; active missions past that scroll.
+  first, with their outcome. A mission of the guided start has END GUIDE too. It stops above
+  the legend; active missions past that scroll.
 
 The tracker becomes a HUD element once the HUD rework's elements are in: it reads the mission
 through `MissionHud`, which knows nothing of how it is drawn.
