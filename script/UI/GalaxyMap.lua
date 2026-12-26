@@ -566,7 +566,7 @@ function GalaxyMap:drawHazeMesh(xs, ys, zs, at, params)
         self.hazeMeshes = m
     end
     local pass = Renderer:currentPass()
-    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_glow')
+    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_haze')
     pass:setPipeline(Pipelines.get(shader, MESH_STATES.glow))
     -- A cell's light reaches about three links (more for a full cell).
     local reach = 3.2 * (graph.medianLink > 0 and graph.medianLink or 1) * params.scale
