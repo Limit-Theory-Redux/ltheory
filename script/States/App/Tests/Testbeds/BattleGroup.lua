@@ -2,10 +2,10 @@
 -- not the marauders keep a battle group (`SpawnerSystem:keepBattleGroup`, as a budget that pays for one
 -- does). The test funds the faction's leader and keeps the shipyard's hulls stocked, so the group's
 -- ships are bought as soon as the project orders them, and runs the clock fast until the group is
--- mustered and flying. Checks that the project musters a battleship, its frigates and fighters, that
--- they guard its station as one wing the battleship leads, and saves screenshots of the group to
--- LTHEORY_GROUP_SHOTS (default: the working folder). Logs each failed check and ends with a failure
--- exit code.
+-- mustered and flying. Checks that the project musters a battleship, its frigates and fighters, that an
+-- admiral leads them, that they lie at anchor by its station and go on patrol as one wing the battleship
+-- leads, and saves screenshots of the group to LTHEORY_GROUP_SHOTS (default: the working folder). Logs
+-- each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/BattleGroup
 --
@@ -17,6 +17,7 @@ local Economy           = require('Modules.Economy.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
 local Factions          = require('Modules.Factions.Components')
 local FactionManager    = require('Modules.Factions.Managers.FactionManager')
+local AdmiralSystem     = require('Modules.Factions.Systems.AdmiralSystem')
 local AccountManager    = require('Modules.Economy.Managers.AccountManager')
 local InventoryManager  = require('Modules.Economy.Managers.InventoryManager')
 local PeopleManager     = require('Modules.People.Managers.PeopleManager')
@@ -100,16 +101,16 @@ end
 function BattleGroupTest:startGroup()
     local keep = SpawnerSystem.keepBattleGroup
     local test = self
-    SpawnerSystem.keepBattleGroup = function(spawner, leader, stations, fighters, budget)
+    SpawnerSystem.keepBattleGroup = function(spawner, leader, fighters, budget)
         test.budgets = test.budgets or {}
         test.budgets[tostring(leader)] = budget
         if test.entry and leader == test.entry.leader then budget = math.huge end
-        return keep(spawner, leader, stations, fighters, budget)
+        return keep(spawner, leader, fighters, budget)
     end
     for _, entry in ipairs(SpawnerSystem.factions) do
         if not FactionManager:isMarauders(entry.entity) and #entry.stations > 0 then
             AccountManager:deposit(AccountManager:accountOf(entry.leader), 2000000, "test")
-            SpawnerSystem:keepBattleGroup(entry.leader, entry.stations, 0, math.huge)
+            SpawnerSystem:keepBattleGroup(entry.leader, 0, math.huge)
             self.project = ProjectManager:openOf(entry.leader.id, "BattleGroup")[1]
             self.entry = entry
             Log.Info("BattleGroup: %s keeps project %s", tostring(entry.entity), tostring(self.project))
@@ -118,13 +119,26 @@ function BattleGroupTest:startGroup()
     end
 end
 
----Whether the whole group is mustered, guarding, and in one wing the battleship leads; the wing.
+---Whether the whole group is mustered and in one wing the battleship leads; the wing.
 ---@return boolean whole, Entity|nil battleship, table<string, Entity[]> members
 function BattleGroupTest:groupState()
     local members = membersOf(self.project)
     local battleship = members.Battleship and members.Battleship[1]
     local whole = battleship ~= nil and #(members.Frigate or {}) >= 2 and #(members.Fighter or {}) >= 4
     if not whole then return false, battleship, members end
+    if not self.atAnchor then
+        for _, ships in pairs(members) do
+            for _, ship in ipairs(ships) do
+                local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+                if not agent or agent.command ~= "hold" then return false, battleship, members end
+            end
+        end
+        -- They lie at anchor: the admiral has had enough of it, and sends them out.
+        local command = AdmiralSystem:commandOf(self.entry.leader.id)
+        self.atAnchor = command ~= nil and command.admiral.plan == "anchor"
+        if not self.atAnchor or not command then return false, battleship, members end
+        command.admiral.since, command.thinkAt = command.admiral.since - Config.game.admirals.anchorS * 2, 0
+    end
     local wing = FormationSystem:formationOf(battleship)
     local formation = wing and wing:get(Formations.Formation)
     local list = formation and formation:getMembers() or {}
@@ -211,16 +225,21 @@ function BattleGroupTest:checkGroup()
     self:check(targetable ~= nil and targetable:getSizeClass() == "large", "the battleship is a large hull")
     self:check(#(members.Frigate or {}) == 2 and #(members.Fighter or {}) == 4, "two frigates and four fighters mustered")
     self:check(whole, "the group flies as one wing the battleship leads")
-    local guarding, keyed = true, true
+    self:check(self.atAnchor == true, "at first the group lay at anchor")
+    local command = AdmiralSystem:commandOf(self.entry.leader.id)
+    self:check(command ~= nil and command.person ~= nil and command.admiral.plan == "patrol",
+        "an admiral has it patrol")
+    local patrols, key, keyed = true, nil, true
     for _, ships in pairs(members) do
         for _, ship in ipairs(ships) do
             local combat = ship:get(Factions.CombatAgent)
-            if not combat or combat.postId ~= data.target.station then guarding = false end
-            if not combat or combat.wingKey ~= "group:" .. self.project.id then keyed = false end
+            if not combat or not command or combat.postId ~= command.admiral.targetId then patrols = false end
+            key = key or combat and combat.wingKey
+            if not combat or combat.wingKey ~= key then keyed = false end
         end
     end
-    self:check(guarding, "every ship of the group guards its station")
-    self:check(keyed, "the group's wing is its own")
+    self:check(patrols, "every ship of the group is on it")
+    self:check(keyed and key ~= nil, "the group's wing is its own")
 end
 
 return BattleGroupTest

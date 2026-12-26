@@ -236,7 +236,7 @@ function LawSystem:offence(crime, attacker, victim, silent)
     local name = attacker:get(NameComponent)
     local offence = { owner = owner, lasting = lasting and type(realmKey) == "number", realm = realmKey,
         realmId = realm.id, crime = crime, at = now, system = liveHistory().system or 0,
-        hull = name and name:getName() or nil, ship = attacker.id }
+        hull = name and name:getTrueName() or nil, ship = attacker.id }
     local witnesses = self:witnessesOf(victim, realm, law, attacker, silent)
     if #witnesses == 0 then
         Log.Debug("[Law] %s by %s went unseen", crime, owner)
@@ -485,7 +485,7 @@ function LawSystem:wantedHere()
             if entry and entry.leader and Registry:hasEntity(entry.leader) and ship then
                 local name = ship:get(NameComponent)
                 list[#list + 1] = { owner = row.owner, realm = row.realm, bounty = row.bounty, payer = entry.leader,
-                    ship = ship, name = name and name:getName() or nil }
+                    ship = ship, name = name and name:getTrueName() or nil }
             end
         end
     end

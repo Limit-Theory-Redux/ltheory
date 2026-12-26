@@ -38,6 +38,7 @@ function PirateRealmSystem:clear()
     self.hailedAt = nil
     ---@type number|nil
     self.lastTick = nil
+    FactionManager:setPeace({})
 end
 
 local function law() return require("Modules.Factions.Systems.LawSystem") end
@@ -72,6 +73,7 @@ function PirateRealmSystem:refresh()
     local key = governor and FactionManager:isMarauders(governor) and liveHistory().factionOf[governor.id] or 0
     if key == 0 then
         self.realm, self.key, self.passes = nil, nil, {}
+        FactionManager:setPeace({})
         return
     end
     self.realm, self.key = governor.id, key
@@ -84,6 +86,29 @@ function PirateRealmSystem:refresh()
         end
     end
     self.passes = passes
+    self:keepPeace()
+end
+
+---The realm and the sides that hold its pass hold their fire at each other, guns and all
+---(`FactionManager:setPeace`): a faction's ships, or the player's own, flown and fleet.
+function PirateRealmSystem:keepPeace()
+    local peace, realm, now = {}, Registry:alive(self.realm), clock()
+    local own = realm and realm:get(Factions.Faction):getTeam()
+    local function between(team)
+        peace[own], peace[team] = peace[own] or {}, peace[team] or {}
+        peace[own][team], peace[team][own] = true, true
+    end
+    for id, till in pairs(own and self.passes or {}) do
+        local holder = now < till and Registry:alive(id)
+        local faction = holder and holder:get(Factions.Faction)
+        if faction then
+            between(faction:getTeam())
+        elseif holder and holder == player() then
+            between(FactionManager.PLAYER_TEAM)
+            between(FactionManager.PLAYER_FLEET_TEAM)
+        end
+    end
+    FactionManager:setPeace(peace)
 end
 
 ---The ids a pass of an offender's key covers here: a faction's, and the player's own.
@@ -99,17 +124,25 @@ function PirateRealmSystem:holdersOf(owner)
     return { live and live.entity and live.entity.id }
 end
 
+---Whether a side holds a pass from faction `own`: it is the realm's, in its own space.
+---@param own Entity|nil
+---@param holder integer|nil A faction's id, or an owner's without one
+---@return boolean
+function PirateRealmSystem:passHeld(own, holder)
+    if not self.realm or not own or own.id ~= self.realm then return false end
+    local till = holder and self.passes[holder]
+    return till ~= nil and clock() < till
+end
+
 ---Whether a raider of faction `own` leaves a ship alone: it is the realm's, in its own space, and the
 ---ship's side holds a pass.
 ---@param own Entity|nil
 ---@param ship Entity
 ---@return boolean
 function PirateRealmSystem:spares(own, ship)
-    if not self.realm or not own or own.id ~= self.realm then return false end
+    if not self.realm then return false end
     local faction, ownership = FactionManager:factionOf(ship), ship:get(Economy.Ownership)
-    local holder = faction and faction.id or ownership and ownership:getOwner()
-    local till = holder and self.passes[holder]
-    return till ~= nil and clock() < till
+    return self:passHeld(own, faction and faction.id or ownership and ownership:getOwner())
 end
 
 ---Whether attacking a ship or a station of `victims` breaks the realm's peace: they are the realm's, in
@@ -124,6 +157,35 @@ function PirateRealmSystem:keepsPeaceWith(attackers, victims)
 end
 
 -- Protection -------------------------------------------------------------------------------------------
+
+---The realm's name when an attack on `target` would end a pass of the player's side: the target is the
+---realm's, and the player or their faction holds its pass. Nil otherwise.
+---@param target Entity|nil
+---@return string|nil
+function PirateRealmSystem:passAgainst(target)
+    local person = self.realm and player()
+    local realm = person and target and FactionManager:factionOf(target)
+    if not realm or realm.id ~= self.realm then return nil end
+    local own = FactionManager:factionOf(person)
+    if not self:passHeld(realm, person.id) and not (own and self:passHeld(realm, own.id)) then return nil end
+    return law():realmName(self.key)
+end
+
+---Ends the pass of the player and of their faction here, without a refund, and the truce with it
+---(`keepPeace`): the realm's guns and theirs take each other again.
+function PirateRealmSystem:endPlayerPass()
+    local person, ledger = player(), law():historyLedger()
+    if not person or not ledger then return end
+    local own = FactionManager:factionOf(person)
+    for _, row in pairs(ledger.rows) do
+        if row.realm == self.key then
+            for _, id in ipairs(self:holdersOf(row.owner)) do
+                if id == person.id or own and id == own.id then row.flags.protectedUntil = nil end
+            end
+        end
+    end
+    self:refresh()
+end
 
 ---Buys a pass, or adds one's time to what is left of the last. When it ends, or nil and why not.
 ---@param owner string The holder's `LawLedger` key

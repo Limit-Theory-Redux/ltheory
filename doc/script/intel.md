@@ -32,10 +32,12 @@ is saved whole (`player.intel`, `Modules/Intel/Save.lua`).
 | A battle | warships of two hostile factions together where ships were just attacked, seen | a battle, `sighting` |
 | A station of an enemy's, or that turns the player away | the player surveys it (`Discovered`) | a station, `sighting` |
 
-**Black boxes.** A share of the wrecks that have a log (`BoxChance`, by the wreck's seed) still hold
-their ship's black box; the salvage line names it. The box of a faction's warship is encrypted and its
-log is locked in it (`WreckLogs.isLocked`): reaching the wreck tells nothing and gives no lead, a full
-scan says only that there is an encrypted black box, and the box shows only whose ship it was. A broker decrypts it for a fee, a share of the hull's price; then
+**Black boxes.** A share of the wrecks that have a log (`BoxChance`, drawn from the hull's design and the
+loss: the ship's name and when it died) still hold their ship's black box; the salvage line names it. The
+box of a faction's warship is encrypted and its log is locked in it (`WreckLogs.isLocked`, kept with the
+log, so it stays locked when that faction can't be found any more); a ship of the player's own faction
+locks none. Reaching the wreck tells nothing and gives no lead, a full scan says only that there is an
+encrypted black box, and the box shows only whose ship it was. A broker decrypts it for a fee, a share of the hull's price; then
 it reads like any other. The box is no item: goods of a kind are alike, and each box holds one log.
 
 **Sightings.** `IntelSystem` looks every `tickS` at the warships within contact range of the player's

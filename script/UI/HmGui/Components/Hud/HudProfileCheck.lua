@@ -13,7 +13,7 @@ local HudProfileCheck = {}
 
 local LIMITS = HudElement.LIMITS
 
-local FORMAT, VERSION = "ltr-hud-profile", 1
+local FORMAT, VERSION = "ltr-hud-profile", 2
 HudProfileCheck.FORMAT, HudProfileCheck.VERSION = FORMAT, VERSION
 HudProfileCheck.MAX_MODES = 16    -- the modes a profile holds at most
 HudProfileCheck.MAX_SWITCHER = 8  -- the modes on the quick switcher at most: with Auto, number keys 1 to 9
@@ -112,9 +112,10 @@ end
 
 --- Mode `id`'s items checked: unknown elements, repeats and malformed items
 --- left out with a warning, numbers kept in range, and a missing show or
---- element as preset `preset` has it in that mode. A mod's element that isn't
---- on keeps its item, not drawn (`keptItem`).
-local function checkItems(preset, id, list)
+--- element as preset `preset` has it in that mode; so is, with `old` (a file of
+--- version 1), a show that is the preset's former default. A mod's element that
+--- isn't on keeps its item, not drawn (`keptItem`).
+local function checkItems(preset, id, list, old)
     local items, listed = {}, {}
     for _, item in ipairs(list) do
         local element = type(item) == "table" and item.element
@@ -123,7 +124,10 @@ local function checkItems(preset, id, list)
             warn("mode %s: HUD element %s listed again; left out", id, element)
         elseif def then
             listed[element] = true
-            local show = SHOWS[item.show] and item.show or HudPresets.show(preset, id, element)
+            local show = SHOWS[item.show] and item.show
+            if not show or old and HudPresets.formerShow(preset, id, element, show) then
+                show = HudPresets.show(preset, id, element)
+            end
             items[#items + 1] = cleanItem(def, item, show, id)
         elseif HudMods.isModId(element) then
             listed[element] = true
@@ -259,7 +263,7 @@ end
 --- as none, with a warning; its missing name and icon (or an icon the game
 --- doesn't have) are as the preset has them, else its id and the default
 --- icon; it's on the quick switcher unless it says `switcher = false`.
-local function checkMode(preset, id, mode)
+local function checkMode(preset, id, mode, old)
     if mode.items[1] == nil and next(mode.items) ~= nil then
         warn("mode %s: items isn't a list; its elements are as the preset has them", id)
     end
@@ -269,7 +273,7 @@ local function checkMode(preset, id, mode)
             or base and base.name or id,
         icon = HudModeIcons.has(mode.icon) and mode.icon or base and base.icon or HudModeIcons.DEFAULT,
         switcher = mode.switcher ~= false,
-        items = checkItems(preset, id, mode.items),
+        items = checkItems(preset, id, mode.items, old),
     }
 end
 
@@ -289,7 +293,7 @@ local function validate(data)
         if why then
             warn("mode %s: %s; left out", tostring(id), why)
         else
-            profile.modes[id] = checkMode(preset, id, mode)
+            profile.modes[id] = checkMode(preset, id, mode, data.version < 2)
         end
     end
     local listed = {} -- the modes `order` lists: in its order, once each; the rest after, by id
