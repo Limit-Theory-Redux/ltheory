@@ -1,11 +1,11 @@
 -- What the Command tab's modes (`Modules.Map.Command`) share: the player's assets in the system, and
 -- what the sensor model (`SensorModel`) makes of them and of the ships round them. In play only the
 -- ship the player flies carries a live sensor, so a sensor here is its hull's preset (`SensorModel.hulls`, by its size)
--- listening in open space, a ship's power draw its hull's, and its heat what it does now (its travel
--- drive or weapons on: hot; speeding up or slowing down: warm), stepped the way the model heats and
--- cools a ship (`SensorModel.stepObjectHeat`). The figures are the model's, the inputs a stand-in until
--- every ship carries its own.
+-- listening in open space, a ship's power draw what its modules draw now (`HullSignatures`), and its heat
+-- what it does (its travel drive or weapons on: hot; speeding up or slowing down: warm), stepped the way
+-- the model heats and cools a ship (`SensorModel.stepObjectHeat`).
 
+local HullSignatures = require("Modules.Sensors.HullSignatures")
 local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local SensorModel = require("Modules.Sensors.SensorModel")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -44,7 +44,7 @@ local CLASS_HULL = {
     Battleship = "capital", Carrier = "capital", Cruiser = "capital", Dreadnought = "capital", Capital = "capital",
 }
 
----The hull preset a body's sensor and power draw are taken from: a station's array is a capital's;
+---The hull preset a body's sensor is taken from: a station's array is a capital's;
 ---a ship's by its class, else its type (`Enums.ShipType`), else its size.
 ---@return string
 function CommandMarks.hullOf(entry)
@@ -76,14 +76,16 @@ local function stateOf(hull)
     return s
 end
 
+---The power an entry's modules draw now, MW.
+local function drawOf(entry) return entry.entity and HullSignatures.drawOf(entry.entity) or 0 end
+
 ---The sensor model's object of an entry at `rel` (metres from the listener; nil: at the origin).
 local function objectOf(entry, rel, hot)
-    local hull = CommandMarks.hullOf(entry)
     return {
         kind = entry.kind == "station" and "station" or "ship",
         label = entry.label or "",
         radius = math.max(1, radiusOf(entry)),
-        mw = SensorModel.hulls[hull].ownMw,
+        mw = drawOf(entry),
         activity = "idle",
         hot = hot or 0,
         pos = rel or { x = 0, y = 0, z = 0 },
@@ -92,7 +94,8 @@ end
 
 -- The ship the ranges are told against: a frigate of 20 m drawing 50 MW, idle and cold (the sensor
 -- model's reference).
-local REFERENCE = { kind = "ship", label = "", radius = 20, mw = 50, activity = "idle", hot = 0, pos = { x = 0, y = 0, z = 0 } }
+local REFERENCE = { kind = "ship", label = "", radius = 20, mw = 50, activity = "idle", hot = 0,
+    pos = { x = 0, y = 0, z = 0 } }
 
 -- Each hull's ranges against the reference ship, made once.
 local rangesOf = {}
@@ -119,7 +122,8 @@ function CommandMarks.tierOf(entry, sensors, hot)
         local q = SystemMarks.where(s.entity)
         if q then
             local rel = {
-                x = CommandMarks.toMetres(p.x - q.x), y = CommandMarks.toMetres(p.y - q.y), z = CommandMarks.toMetres(p.z - q.z),
+                x = CommandMarks.toMetres(p.x - q.x), y = CommandMarks.toMetres(p.y - q.y),
+                z = CommandMarks.toMetres(p.z - q.z),
             }
             local state = stateOf(CommandMarks.hullOf(s))
             local o = objectOf(entry, rel, hot)
@@ -188,7 +192,7 @@ end
 
 ---How far any sensor hears an entry's power draw, in metres.
 function CommandMarks.powerHeardWithin(entry)
-    return SensorModel.heardWithin(SensorModel.hulls[CommandMarks.hullOf(entry)].ownMw)
+    return SensorModel.hullHeardWithin(drawOf(entry))
 end
 
 ---The player's assets among the entries (its ship first).

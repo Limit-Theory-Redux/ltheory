@@ -35,7 +35,6 @@ SensorTuning.dials = {
     { key = "power", name = "POWER", min = 50, max = 2e4, log = true, format = SensorText.power },
     { key = "scanTime", name = "SCAN", min = 0.5, max = 10, step = 0.5,
         format = function(v) return string.format("%.1f s", v) end },
-    { key = "ownMw", name = "OWN", min = 1, max = 2000, log = true, format = SensorText.power },
 }
 
 local function clamp(x, lo, hi) return math.min(hi, math.max(lo, x)) end

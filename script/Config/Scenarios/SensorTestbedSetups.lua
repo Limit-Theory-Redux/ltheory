@@ -8,9 +8,10 @@
 --   target              the label of the object the scan starts on
 --   objects             what it places around the ship (below)
 --
--- An object has its sensor values (kind, label, radius in metres, mw,
--- activity, hot, and what a T3 and a T4 read show: name, details, shield,
--- standing, contents),
+-- An object has its sensor values (kind, label, radius in metres, a ship's or
+-- a station's loadout (`SensorTestbedFits`), a ship's activity (default:
+-- thrust, it flies) and hot, and what a T3 and a T4 read show: name, details,
+-- shield (one that isn't full recharges), standing, contents),
 -- what builds its mesh (`mesh`: "ship" with `shipType` and `hull`, an index
 -- into Config.game.shipHulls; "station"; "asteroid"), and where it goes:
 --   dist, bearing       metres from the ship, degrees clockwise from its nose,
@@ -23,22 +24,22 @@
 
 -- What scans read of the kinds of ship the setups use, and their sizes
 local FIGHTER = {
-    kind = "ship", radius = 8, mw = 8, mesh = "ship", shipType = "Fighter", hull = 1,
+    kind = "ship", radius = 8, loadout = "Fighter", mesh = "ship", shipType = "Fighter", hull = 1,
     name = "VEGA DART (Y151)", details = "SHIELDS 100%", shield = 1, standing = "hostile",
     contents = { "LOADOUT: 2 PULSE CANNONS", "LOGS: PATROL ROUTE, 4 WAYPOINTS" },
 }
 local FREIGHTER = {
-    kind = "ship", radius = 20, mw = 50, mesh = "ship", shipType = "Basic", hull = 3,
+    kind = "ship", radius = 20, loadout = "Frigate", mesh = "ship", shipType = "Basic", hull = 3,
     name = "LIMTECH FREIGHTER (Y142)", details = "SHIELDS 78%", shield = 0.78,
     contents = { "CARGO: 40 T IRON ORE", "LOGS: 3 CONTRACTS, LAST DOCK 2 H AGO" },
 }
 local CAPITAL = {
-    kind = "ship", radius = 150, mw = 500, mesh = "ship", shipType = "Basic", hull = 6,
+    kind = "ship", radius = 150, loadout = "Battleship", mesh = "ship", shipType = "Basic", hull = 6,
     name = "ORION BULWARK (Y133)", details = "SHIELDS 92%", shield = 0.92,
     contents = { "HANGAR: 12 FIGHTERS", "LOGS: FLEET ORDERS, SEALED" },
 }
 local STATION = {
-    kind = "station", radius = 316, mw = 500, mesh = "station",
+    kind = "station", radius = 316, loadout = "Station", mesh = "station",
     name = "COMMERCIAL NEXUS", details = "FACTION: LIMTECH",
     contents = { "TRADE DATA: 14 MARKETS", "DOCKING LOG: 31 SHIPS TODAY" },
 }
@@ -95,8 +96,8 @@ end
 local function listeners()
     local objects = {}
     local bearings = { -60, -30, 0, 30, 60 }
-    -- A frigate is heard within 50 km while it listens, 229 km while it scans
-    -- (and further as its heat builds); a capital ship within 158 and 524 km.
+    -- A frigate is heard within 47 km while it listens, 228 km while it scans
+    -- (and further as its heat builds); a capital ship within 157 and 524 km.
     -- They sit on the planet's side of the ship: seen from the other side, the
     -- planet behind the ship would hide it.
     for i, km in ipairs({ 20, 40, 80, 160, 400 }) do
@@ -113,17 +114,18 @@ end
 local function classes()
     local objects = {}
     local sizes = {
-        { hull = "Solo", radius = 8, mw = 8, km = 2, standing = "hostile" },
-        { hull = "Small", radius = 12, mw = 20, km = 2.5, standing = "friendly" },
-        { hull = "Compact", radius = 20, mw = 50, km = 3 },
-        { hull = "Medium", radius = 40, mw = 120, km = 4.5, standing = "hostile" },
-        { hull = "Large", radius = 90, mw = 300, km = 7, standing = "owned" },
-        { hull = "VeryLarge", radius = 150, mw = 500, km = 10 },
+        { hull = "Solo", radius = 8, loadout = "Fighter", km = 2, standing = "hostile" },
+        { hull = "Small", radius = 12, loadout = "Frigate", km = 2.5, standing = "friendly" },
+        { hull = "Compact", radius = 20, loadout = "Frigate", km = 3 },
+        { hull = "Medium", radius = 40, loadout = "Freighter", km = 4.5, standing = "hostile" },
+        { hull = "Large", radius = 90, loadout = "MiningBarge", km = 7, standing = "owned" },
+        { hull = "VeryLarge", radius = 150, loadout = "Battleship", km = 10 },
     }
     for i, size in ipairs(sizes) do
         objects[i] = like(i == 1 and FIGHTER or FREIGHTER, {
-            label = size.hull .. " hull", hull = Enums.ShipHulls[size.hull], radius = size.radius, mw = size.mw,
-            dist = size.km * 1000, bearing = -45 + (i - 1) * 18, standing = size.standing or "neutral",
+            label = size.hull .. " hull", hull = Enums.ShipHulls[size.hull], radius = size.radius,
+            loadout = size.loadout, standing = size.standing or "neutral",
+            dist = size.km * 1000, bearing = -45 + (i - 1) * 18,
         })
     end
     return objects
@@ -180,7 +182,7 @@ return {
             like(ASTEROID, { label = "Rock", dist = 5000, bearing = 0 }),
             like(FIGHTER, { label = "Behind a rock", dist = 11000, bearing = 0 }),
             like(FIGHTER, { label = "Cloaked", dist = 11000, bearing = 40, activity = "cloak", hot = 1 }),
-            like(FIGHTER, { label = "Running cold", dist = 11000, bearing = 70, mw = 1 }),
+            like(FIGHTER, { label = "Running cold", dist = 11000, bearing = 70, activity = "idle" }),
             -- square to the planet, so its disc is never behind it, however big the planet
             like(FIGHTER, { label = "Firing", toward = "planet", offset = 90, dist = 25000, activity = "firing",
                 hot = 1 }),

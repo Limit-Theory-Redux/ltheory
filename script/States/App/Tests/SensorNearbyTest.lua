@@ -2,11 +2,11 @@
 -- (`NearbySignatures`, doc/script/sensors.md): starts the Galaxy scenario with a history and, out in
 -- space, spawns ships ahead of the player's:
 -- - close by, a fighter is identified, one farther off classed, one far off only heard, and a freighter
---   classed from much farther away; each has its name, hull size and stance; one past the range has no
---   signature;
+--   classed from much farther away; each has its name, hull size and stance, and gives off what its
+--   modules draw; one past the range has no signature;
 -- - a marauder reads hostile, and the player's own ship owned;
 -- - of a crowd, the nearest `maxShips` have a signature, and the rest none;
--- - far from them all, none of them keeps it, and a station the player comes to has one.
+-- - far from them all, none of them keeps it, and a station the player comes to has one, by its modules.
 -- Logs each failed check and ends with a failure exit code. With LTHEORY_NEARBY_SHOT set, saves a
 -- screenshot of the first ships there.
 --
@@ -16,6 +16,7 @@ local Registry = require('Core.ECS.Registry')
 local NameComponent = require('Modules.Core.Components.NameComponent')
 local PhysicsComponents = require('Modules.Physics.Components')
 local SensorComponents = require('Modules.Sensors.Components')
+local HullSignatures = require('Modules.Sensors.HullSignatures')
 local Nearby = require('Modules.Sensors.NearbySignatures')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
@@ -94,6 +95,14 @@ function SensorNearbyTest:checkReads(what, entity, tier, hull, standing)
     self:check(r.tier == tier, "%s: tier %d (%s; expected %d)", what, r.tier, r.why, tier)
     self:check(o.hull == hull and o.standing == standing and o.name == entity:get(NameComponent):getName(),
         "%s: its hull size %s, standing %s and name", what, tostring(o.hull), tostring(o.standing))
+    self:checkDraws(what, o)
+end
+
+---Checks that an object gives off what its modules draw, as they did at its signature's last look.
+function SensorNearbyTest:checkDraws(what, o)
+    local mw = HullSignatures.drawOf(o.entity)
+    self:check(o.mw > 0 and o.spectrum ~= nil and math.abs(o.mw - mw) < 0.5 * mw, "%s: gives off %.1f MW (draws %.1f)",
+        what, o.mw, mw)
 end
 
 local steps = {}
@@ -124,8 +133,8 @@ function steps.ships(self)
     local owner = self.neutral.leader
     self.close = self:spawn("Fighter", owner, 900, 250)
     self.mid = self:spawn("Hauler", owner, 4000, -900)
-    self.far = self:spawn("Hauler", owner, 25000, 9000)
-    self.freighter = self:spawn("Freighter", owner, 48000, -14000)
+    self.far = self:spawn("Hauler", owner, 7000, 2700)
+    self.freighter = self:spawn("Freighter", owner, 17300, -5000)
     self.beyond = self:spawn("Hauler", owner, 130000, 0)
     self.own = self:spawn("Hauler", PlayerManager:getPlayer(), 4000, 2200)
     local boss
@@ -141,8 +150,8 @@ function steps.reads(self)
     local Hulls = Enums.ShipHulls
     self:checkReads("a fighter close by", self.close, 3, Hulls.Solo, "neutral")
     self:checkReads("a hauler at 4 km", self.mid, 2, Hulls.Solo, "neutral")
-    self:checkReads("a hauler at 27 km", self.far, 1, Hulls.Solo, "neutral")
-    self:checkReads("a freighter at 50 km", self.freighter, 2, Hulls.Large, "neutral")
+    self:checkReads("a hauler at 7.5 km", self.far, 1, Hulls.Solo, "neutral")
+    self:checkReads("a freighter at 18 km", self.freighter, 2, Hulls.Large, "neutral")
     self:checkReads("a marauder", self.pirate, 2, Hulls.Solo, "hostile")
     self:checkReads("the player's own", self.own, 2, Hulls.Solo, "owned")
     self:check(not isSigned(self.beyond), "a ship past the range has no signature")
@@ -185,6 +194,7 @@ function steps.station(self)
     local o, r = self:readingOf(self.station)
     self:check(o ~= nil and o.kind == "station" and r ~= nil and r.tier >= 2,
         "a station 20 km off is classed (tier %s)", tostring(r and r.tier))
+    if o then self:checkDraws("the station", o) end
     self:finish()
 end
 

@@ -3,7 +3,7 @@
 --
 -- - each module, and each production line of a station, by the power it draws
 --   now, in its own shape (`ModuleSpectra`);
--- - its heat;
+-- - its heat, and what its sensor shouts while it scans;
 -- - the light its hull reflects, of each star by how far off it is.
 --
 -- `update` looks at what the modules do now, and only adds up again when a part
@@ -87,13 +87,29 @@ function FittedSignature:addModules()
     return mw, levels
 end
 
+---What a production line draws now.
+---@param line ProductionLine
+---@return number mw
+local function lineDraw(line)
+    return (line.running and line.module.power.full or line.module.power.idle) * line.size
+end
+
+---What a station's production draws now.
+---@param production ProductionComponent|nil
+---@return number mw
+function FittedSignature.productionDraw(production)
+    local mw = 0
+    for _, line in ipairs(production and production:getLines() or {}) do mw = mw + lineDraw(line) end
+    return mw
+end
+
 ---Counts in what the station's production draws now.
 ---@return number mw
 function FittedSignature:addProduction()
     local mw = 0
     for i, line in ipairs(self.production and self.production:getLines() or {}) do
         local kept = self.shapes[line]
-        local draw = (line.running and line.module.power.full or line.module.power.idle) * line.size
+        local draw = lineDraw(line)
         mw = mw + draw
         self:part(self:shapeOf(line, kept and kept.of or lineModule(line, i)), ModuleSpectra.strength(draw))
     end
@@ -130,6 +146,9 @@ function FittedSignature:update(object, lights)
     object.mw = mw + self:addProduction()
     if object.kind == "ship" then object.activity = activityOf(levels) end
     self:part(PlaceholderSpectra.HEAT, PlaceholderSpectra.heatStrength(object.mw, object.hot or 0))
+    if (object.shout or 0) > 0 then
+        self:part(PlaceholderSpectra.POWER, PlaceholderSpectra.powerStrength(object.shout))
+    end
     self:addLight(object, lights)
     if not self.changed and self.count == before then return false end
     self:addUp(object)

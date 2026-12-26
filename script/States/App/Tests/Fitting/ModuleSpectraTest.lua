@@ -12,12 +12,14 @@ signature adds up from them, without drawing.
   louder as its modules work harder, and says what it does; one with its systems off is quieter, and with all of
   them off only its light is left.
 - Its light goes with the stars' where it is; a cloak that works hides it.
-- It is only added up again when something changes.
+- It is only added up again when something changes, and has what its sensor shouts while it scans in it.
 - A station is louder while its shield recharges and while it produces, and the same one sounds the same each
   time it is built.
 
-It logs what each ship kind and a station draw and how far a frigate's sensor hears them, and what a signature
-costs to make and to keep up.
+- Each ship kind is heard about as far as the power it draws says (`SensorModel.hullHeardWithin`).
+
+It logs what each ship kind draws and how far a frigate's sensor hears it, and what a signature costs to make and
+to keep up.
 
 Launch: ltr Fitting/ModuleSpectraTest
 Logs "ModuleSpectraTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
@@ -196,6 +198,11 @@ function ModuleSpectraTest:checkShip()
         "it is its modules' power and its heat, and nothing else: %.3f", sum(object.spectrum))
     local idle = hum(object.spectrum)
     self:check(object.activity == "idle", "a ship at rest idles: %s", object.activity)
+    object.shout = 1000
+    signature:update(object, DARK)
+    self:check(hum(object.spectrum) > idle + 99, "its scan shouts: %.2f from %.2f", hum(object.spectrum), idle)
+    object.shout = 0
+    self:check(signature:update(object, DARK) and near(hum(object.spectrum), idle), "and is silent after")
 
     ask(slots, { engine = 1 })
     self:check(signature:update(object, DARK) and hum(object.spectrum) > idle * 1.5 and object.activity == "thrust",
@@ -284,7 +291,7 @@ function ModuleSpectraTest:checkStation()
         again, another)
 end
 
--- What is measured and logged -------------------------------------------------------------------------------
+-- Every ship kind ------------------------------------------------------------------------------------------
 
 local STATES = {
     { "idle", {} },
@@ -292,20 +299,23 @@ local STATES = {
     { "fighting", { engine = 1, ["maneuvering-thrusters"] = 1, capacitor = 1, ["shield-generator"] = 1 } },
 }
 
----What a hull draws and how far off a frigate's sensor hears it, in each state.
-local function logHull(name, slots, object)
+---Logs what a hull draws and how far off a frigate's sensor hears it, in each state, and checks that against
+---what its power alone says.
+function ModuleSpectraTest:checkHull(name, slots, object)
     local signature, frigate = FittedSignature(slots), SensorModel.newState(SensorModel.hulls.frigate)
     local parts = {}
     for i, state in ipairs(STATES) do
         ask(slots, state[2])
         signature:update(object, StarLight.SUN)
-        parts[i] = string.format("%s %.1f MW, heard at %.0f km", state[1], object.mw,
-            SensorModel.ranges(frigate, object).detect / 1000)
+        local heard, said = SensorModel.ranges(frigate, object).detect, SensorModel.hullHeardWithin(object.mw)
+        self:check(near(said, heard, 0.05), "%s, %s: heard at %.1f km, by its power at %.1f", name, state[1],
+            heard / 1000, said / 1000)
+        parts[i] = string.format("%s %.1f MW, heard at %.0f km", state[1], object.mw, heard / 1000)
     end
     Log.Info("ModuleSpectraTest: HULL %-13s %s", name, table.concat(parts, "; "))
 end
 
-local function logHulls()
+function ModuleSpectraTest:checkHulls()
     local names = {}
     for kindName, kind in pairs(ShipKinds) do
         if HullStyles.generationOf(HullStyles.forFactionType(nil), kind.style or kindName) then
@@ -313,7 +323,7 @@ local function logHulls()
         end
     end
     table.sort(names)
-    for _, name in ipairs(names) do logHull(name, slotsOf(name), objectOf("ship", 20)) end
+    for _, name in ipairs(names) do self:checkHull(name, slotsOf(name), objectOf("ship", 20)) end
 end
 
 local function microseconds(what)
@@ -342,7 +352,7 @@ function ModuleSpectraTest:onInit()
     self:checkShip()
     self:checkLight()
     self:checkStation()
-    logHulls()
+    self:checkHulls()
     logCost()
 
     Log.Info("ModuleSpectraTest: %d checks passed, %d failed", self.passed, #self.failures)

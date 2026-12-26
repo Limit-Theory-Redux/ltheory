@@ -5,7 +5,7 @@ is tuned to and against reference readings of a fixed scene.
 - The hull table: for a 20 m ship drawing 50 MW in open space, the distances
   at which each hull hears it (T1), classes it (T2), sees who it is (T3), reads
   it with a scan (T3, T4) and finds it with a pulse, and how far the hull's
-  pulse and its own power draw are heard. The frigate gives the 1.0 spec's
+  pulse is heard. The frigate gives the 1.0 spec's
   sensor table (T1 50 km, T2 10 km, T3 2 km, T4 200 m).
 - Scans by size: each hull's scan reads a 150 m ship at 7.5 times the 20 m
   ship's distances and an 8 m one at 0.4 times.
@@ -49,11 +49,11 @@ local SensorModelTest = Subclass("SensorModelTest", Application)
 local DEG = math.pi / 180
 
 -- Reference distances: hears it, class, sees who, scan T3, scan T4, pulse
--- finds it, pulse heard, you're heard.
+-- finds it, pulse heard.
 local HULL_TABLE = {
-    fighter = { "35 km", "2.3 km", "458 m", "632 m", "63 m", "28 km", "100 km", "22 km" },
-    frigate = { "50 km", "10 km", "2.0 km", "2.0 km", "200 m", "50 km", "224 km", "50 km" },
-    capital = { "100 km", "57 km", "6.3 km", "8.9 km", "894 m", "106 km", "500 km", "158 km" },
+    fighter = { "35 km", "2.3 km", "458 m", "632 m", "63 m", "28 km", "100 km" },
+    frigate = { "50 km", "10 km", "2.0 km", "2.0 km", "200 m", "50 km", "224 km" },
+    capital = { "100 km", "57 km", "6.3 km", "8.9 km", "894 m", "106 km", "500 km" },
 }
 
 -- The reference scene, top down: distance (m) and bearing (degrees) from the
@@ -209,7 +209,7 @@ local function checkHullTable()
         local state = SensorModel.newState(dials)
         local g = SensorModel.ranges(state, referenceShip(20))
         local row = { g.detect, g.classify, g.identify, g.scan3, g.scan4, g.pulse,
-            SensorModel.heardWithin(dials.power), SensorModel.heardWithin(dials.ownMw) }
+            SensorModel.heardWithin(dials.power) }
         for i, d in ipairs(row) do
             local got, want = SensorText.distance(d), HULL_TABLE[hull][i]
             check(got == want, "hull table, %s column %d: %s, expected %s", hull, i, got, want)
