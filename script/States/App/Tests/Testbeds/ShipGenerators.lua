@@ -12,6 +12,7 @@
 -- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
 -- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
 -- ships, constructors), each at its size, under the style's frigates and battleships for scale;
+-- LTHEORY_GALLERY_CAPITAL=1 shows the styles' battleships and dreadnoughts, a row of each per style;
 -- LTHEORY_GALLERY_FILL=<0..1|ramp> shows their cargo at that fill (ramp: empty to full along a row).
 -- LTHEORY_GALLERY_WORK=1 moves their cranes, boom and drill as if they worked (docked, mining).
 -- LTHEORY_GALLERY_SLOTS=1 marks each hull's slots (`SlotLayout`): weapon mounts as squares (energy cyan,
@@ -210,6 +211,21 @@ function ShipGeneratorsTestbed:onInit()
                         scale = metres(generation.params.radiusM[2]),
                         scaleOf = function(seed) return metres(freighter.radiusOf(seed, generation.params)) end }
                 end
+            end
+        end
+    end
+    -- The capital ships instead: a row per style and kind, each design at its own size.
+    if os.getenv("LTHEORY_GALLERY_CAPITAL") == "1" then
+        local styleNames = {}
+        for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
+        table.sort(styleNames)
+        for _, styleName in ipairs(styleNames) do
+            for _, kind in ipairs({ "Battleship", "Dreadnought" }) do
+                local generation = HullStyles.generationOf(HullStyles.styles[styleName], kind)
+                self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
+                    generation = function() return generation end,
+                    scale = ScaleConfig:toGameUnits(generation.params.radiusM[2], "starSystem"),
+                    scaleOf = function(seed) return SpawnerSystem.scaleOf({ generation = generation }, seed) end }
             end
         end
     end
