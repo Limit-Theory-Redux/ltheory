@@ -25,14 +25,18 @@ local FIRST_LINE, NEXT_LINE, LINE_SECONDS = 1.6, 0.6, 1.1
 local HURRY = 8
 -- The prompt's way in, and the seconds it stands in a run nobody watches before the game begins by itself.
 local PROMPT_SECONDS, UNATTENDED = 0.8, 3
+-- The build's progress, which makes way for the prompt: its way in and out.
+local WAITING_SECONDS = 0.5
 -- Into the game: the screen goes black, stays so while the game's first frames are slower than `SMOOTH_FRAME`
 -- seconds (at least `DARK_FRAMES`, at most `DARK_MOST` seconds), and the game comes up out of it.
 local OUT, IN, SMOOTH_FRAME, DARK_FRAMES, DARK_MOST = 0.8, 1.4, 0.05, 4, 1.5
 
 -- The story's column in design pixels: its left edge and width, the lines' sizes and heights.
 local LEFT, WIDTH, INDENT = 96, 640, 60
-local SHADE_STRIPS, SHADE_TO, SHADE_DARK = 48, 0.6, 0.8
+local SHADE_STRIPS, SHADE_TO, SHADE_DARK = 48, 0.6, 0.94
 local ROW_GAP = 26
+-- The galaxy darkens under the prompt too, from here down, as a share of the window's height.
+local FOOT_FROM, FOOT_DARK = 0.76, 0.85
 
 local shade = Color(0, 0, 0, 1)
 
@@ -90,6 +94,9 @@ function EnterScreen:write()
         add({ kind = "faction", name = LocalHistory.factionName(model, id), systems = story.holder.systems,
             color = self:colorOf(id), text = LocalHistory.holderText(model, story.holder) })
     end
+    if #story.neighbours > 0 then
+        add({ kind = "heading", text = LocalHistory.neighboursText(model, story):upper() })
+    end
     for _, n in ipairs(story.neighbours) do
         add({ kind = "faction", name = LocalHistory.factionName(model, n.faction), systems = n.systems,
             color = self:colorOf(n.faction), text = LocalHistory.neighbourText(model, story, n), war = n.war ~= nil })
@@ -131,13 +138,13 @@ function EnterScreen:update(dt, ready)
     local telling = self.age < self.toldAt
     self.age = self.age + dt * (self.hurried and telling and HURRY or 1)
     self.moved = ease(self.age / MOVE)
-    self.waiting = max(0, min(1, self.waiting + (ready and -dt or dt)))
+    self.waiting = max(0, min(1, self.waiting + (ready and -dt or dt) / WAITING_SECONDS))
     if self.leaving then
         self.leaving = self.leaving + dt
     elseif self.prompted then
         self.prompted = self.prompted + dt
         if self.unattended and self.prompted >= UNATTENDED then self:enter() end
-    elseif ready and self.age >= self.toldAt then
+    elseif ready and self.waiting == 0 and self.age >= self.toldAt then
         self.prompted = 0
     end
 end
@@ -165,7 +172,8 @@ function EnterScreen:before() return 1 - ease(self.age / CLEAR_AWAY) end
 ---@param h number
 function EnterScreen:drawGalaxy(w, h)
     self.timelapse:draw(0, 0, w, h, { chrome = self:before(), hint = false, focus = self.system,
-        focusAmount = self.moved, zoom = self.zoom ^ self.moved, aside = ASIDE * self.moved, fade = self.brightness })
+        focusAmount = self.moved, zoom = self.zoom ^ self.moved, aside = ASIDE * self.moved, fade = self.brightness,
+        rings = 1 - self.moved })
 end
 
 ---The story laid out for the window: each line's place, its text broken into rows.
@@ -189,11 +197,13 @@ function EnterScreen:layout(w, h)
     local y, last = 0, nil
     for _, line in ipairs(self.lines) do
         -- Room between the parts of the story.
-        if last and line.kind ~= last then y = y + (last == "name" and 0 or 20 * k) end
+        if last and line.kind ~= last and last ~= "name" and last ~= "heading" then y = y + 20 * k end
         last = line.kind
         line.y = y
         if line.kind == "name" then
             y = y + 104 * k
+        elseif line.kind == "heading" then
+            y = y + 27 * k
         elseif line.kind == "home" then
             line.rows = MapStyle.wrap(line.text, F.Regular, 19, WIDTH * k)
             y = y + #line.rows * ROW_GAP * k
@@ -219,6 +229,8 @@ function EnterScreen:drawLine(line, x, alpha)
     if line.kind == "name" then
         put(line.caption, F.Semibold, 14, 0, 14, C.Holo)
         put(line.text, F.Semibold, 56, 0, 72, C.Ink)
+    elseif line.kind == "heading" then
+        put(line.text, F.Semibold, 13, 0, 14, C.Ink3)
     elseif line.kind == "home" then
         for i, row in ipairs(line.rows) do put(row, F.Regular, 19, 0, 18 + (i - 1) * ROW_GAP, C.Ink2) end
     elseif line.kind == "faction" then
@@ -279,6 +291,12 @@ function EnterScreen:drawStory(w, h, label, fraction)
     for i = 0, SHADE_STRIPS - 1 do
         shade.a = SHADE_DARK * self.moved * (1 - ease((i + 0.5) / SHADE_STRIPS))
         DrawEx.SimpleRect(floor(i * strip), 0, floor((i + 1) * strip) - floor(i * strip), h, shade)
+    end
+    strip = h * (1 - FOOT_FROM) / SHADE_STRIPS
+    for i = 0, SHADE_STRIPS - 1 do
+        shade.a = FOOT_DARK * self.moved * ease((i + 0.5) / SHADE_STRIPS * 2)
+        local top = floor(h * FOOT_FROM + i * strip)
+        DrawEx.SimpleRect(0, top, w, floor(h * FOOT_FROM + (i + 1) * strip) - top, shade)
     end
     local named = { [self.system] = true }
     for _, line in ipairs(self.lines) do

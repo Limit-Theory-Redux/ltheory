@@ -61,6 +61,8 @@ local DRAG = 0.008
 local FOCUS_AFTER, FOCUS_SECONDS, FOCUS_ZOOM, FOCUS_AMOUNT = 1.5, 7, 1.3, 0.6
 -- Seconds between the start system's pulses, and how many are on the way out at once.
 local PULSE_EVERY, PULSES = 1.8, 3
+-- How far a pulse's glow reaches past its ring, in pixels at every window size (`ui/ring.glsl`).
+local PULSE_GLOW = 75
 local MARK = Color(UI.Cyan.r, UI.Cyan.g, UI.Cyan.b, 1)
 local MARK_INK = Color(UI.Line2.r, UI.Line2.g, UI.Line2.b, 1)
 local NAME_INK = Color(1, 1, 1, 1)
@@ -280,7 +282,7 @@ local function drawStart(backdrop, t, scale)
         local phase = ((t / PULSE_EVERY) + i / PULSES) % 1
         local r = (5 + 40 * phase) * scale
         MARK.a = (1 - phase) ^ 1.5
-        local side = 2 * r + 40 * scale
+        local side = 2 * (r + PULSE_GLOW)
         Imm.Shape(Shape.RingGlow, x - side / 2, y - side / 2, side, side, MARK, r, 0, 0, 0)
     end
     -- The system itself, a bright point in the pulses' middle.

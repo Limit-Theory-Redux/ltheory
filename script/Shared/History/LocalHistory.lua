@@ -18,6 +18,8 @@ local LocalHistory = {}
 LocalHistory.REACH = 3
 -- The most neighbours and events told, and the fewest events before ones that aren't notable are told too.
 local NEIGHBOURS_MOST, EVENTS_MOST, EVENTS_LEAST = 4, 4, 3
+-- What puts any notable event before any other.
+local NOTABLE = 1e6
 -- The fewest stations a faction has in a system to be named there.
 local PRESENT_STATIONS = 0.5
 -- The fewest ships that make a battlefield worth a visit.
@@ -199,8 +201,8 @@ local BETWEEN = { [Kind.WarDeclared] = true, [Kind.WarEnded] = true, [Kind.Treat
 local OF_CRADLE = { [Kind.Founding] = true, [Kind.Collapse] = true, [Kind.Extinction] = true }
 
 ---What happened in reach, newest first: of the annals' notable events there those that weigh the most, a
----nearer one more; fewer than `EVENTS_LEAST`, with the weightiest others. One of a kind for a system or
----between the same factions, and none that `told` has.
+---nearer one more, and one of a kind that is told already less; fewer than `EVENTS_LEAST`, with the
+---weightiest others. One of a kind for a system or between the same factions, and none that `told` has.
 ---@param model CivModel
 ---@param annals Annals|nil
 ---@param hops table<integer, integer>
@@ -222,24 +224,26 @@ local function eventsOf(model, annals, hops, isLocal, told)
             end
         end
         if distance and not told[e.id] and e.kind ~= Kind.Succession and e.kind ~= Kind.Discovery then
-            found[#found + 1] = { event = e, place = place, notable = annals ~= nil and annals.notable[e.id] == true,
+            local a, b = e.actors[1] or 0, e.actors[2] or 0
+            found[#found + 1] = { event = e, place = place, key = e.kind .. ":" .. (e.place or CivModel.pairKey(a, b)),
+                notable = annals ~= nil and annals.notable[e.id] == true,
                 score = (annals and annals.scores[e.id] or e.magnitude) / (1 + distance) }
         end
     end
-    table.sort(found, function(a, b)
-        if a.notable ~= b.notable then return a.notable end
-        if a.score ~= b.score then return a.score > b.score end
-        return a.event.id > b.event.id
-    end)
-    local list, seen = {}, {}
-    for _, f in ipairs(found) do
-        if #list >= EVENTS_MOST or (not f.notable and #list >= EVENTS_LEAST) then break end
-        local a, b = f.event.actors[1] or 0, f.event.actors[2] or 0
-        local key = f.event.kind .. ":" .. (f.event.place or CivModel.pairKey(a, b))
-        if not seen[key] then
-            seen[key] = true
-            list[#list + 1] = { event = f.event, place = f.place }
+    local list, seen, ofKind = {}, {}, {}
+    while #list < EVENTS_MOST do
+        local best, most = nil, 0
+        for _, f in ipairs(found) do
+            if (f.notable or #list < EVENTS_LEAST) and not seen[f.key] then
+                local weight = f.score / (1 + (ofKind[f.event.kind] or 0)) + (f.notable and NOTABLE or 0)
+                -- The later of two alike.
+                if not best or weight >= most then best, most = f, weight end
+            end
         end
+        if not best then break end
+        seen[best.key] = true
+        ofKind[best.event.kind] = (ofKind[best.event.kind] or 0) + 1
+        list[#list + 1] = { event = best.event, place = best.place }
     end
     table.sort(list, function(a, b) return a.event.id > b.event.id end)
     return list
@@ -361,19 +365,27 @@ function LocalHistory.holderText(model, holder)
     return text
 end
 
----What a neighbour is to the system's holder, or whom else it is at war with; nil when the system has no
----holder and there is no war to tell.
+---Whose neighbours the story's are, for over their lines, which don't name the holder again.
+---@param model CivModel
+---@param story LocalStory
+---@return string
+function LocalHistory.neighboursText(model, story)
+    return story.holder and "Neighbours of " .. model.factions[story.holder.faction].name or "Neighbours"
+end
+
+---What a neighbour is to the system's holder (`neighboursText` names it), or whom else it is at war with;
+---nil when the system has no holder and there is no war to tell.
 ---@param model CivModel
 ---@param story LocalStory
 ---@param n LocalNeighbour
 ---@return string|nil
 function LocalHistory.neighbourText(model, story, n)
     local parts = {}
-    if n.war then parts[1] = string.format("at war with them since %d", floor(n.war))
-    elseif n.tie == "liege" then parts[1] = "their liege"
-    elseif n.tie == "sworn" then parts[1] = "sworn to them" end
+    if n.war then parts[1] = string.format("at war since %d", floor(n.war))
+    elseif n.tie == "liege" then parts[1] = "its liege"
+    elseif n.tie == "sworn" then parts[1] = "sworn to it" end
     if n.enemy then parts[#parts + 1] = "at war with " .. model.factions[n.enemy].name end
-    if #parts == 0 and story.holder then parts[1] = "at peace with them" end
+    if #parts == 0 and story.holder then parts[1] = "at peace" end
     if n.here then parts[#parts + 1] = "has stations here" end
     return #parts > 0 and table.concat(parts, ", ") or nil
 end

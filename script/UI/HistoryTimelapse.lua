@@ -257,6 +257,7 @@ function HistoryTimelapse:drawGalaxy(x, y, w, h, a, b, f, frame, options)
     local atWar = {}
     for _, key in ipairs(frame.wars) do atWar[key] = true end
     local dotScale = math.max(1, h / 720)
+    local rings = options.rings or 1
     local pulse = 0.65 + 0.3 * math.sin(Engine:getTime() * 4)
     -- A box wider than the window puts its middle, where the galaxy is, to the right.
     self.map:draw(x, y, w * (1 + (options.aside or 0)), h, {
@@ -285,17 +286,17 @@ function HistoryTimelapse:drawGalaxy(x, y, w, h, a, b, f, frame, options)
         size = function(s) return dotScale * (0.85 + math.min(frame.stations[s.id] or 0, 30) / 24) end,
         -- A contested system: ringed in its rival's colour.
         -- With the realms on, a sworn holder's system: ringed in the holder's own colour.
-        ring = function(s)
+        ring = rings > 0 and function(s)
             local rival = frame.contested and frame.contested[s.id] and frame.rivals[s.id] or 0
             if rival == 0 then
                 local owner = frame.owners[s.id]
                 if owner == 0 or self:holder(frame, owner) == owner then return nil end
                 local r, g, bb = factionColor(owner)
-                return r, g, bb, 0.6
+                return r, g, bb, 0.6 * rings
             end
             local r, g, bb = factionColor(rival)
-            return r, g, bb, 0.85
-        end,
+            return r, g, bb, 0.85 * rings
+        end or nil,
         linkColor = function(link)
             local oa, ob = self:holder(frame, frame.owners[link.a]), self:holder(frame, frame.owners[link.b])
             if oa ~= 0 and ob ~= 0 and oa ~= ob and model and atWar[model.pairKey(oa, ob)] then
@@ -479,6 +480,7 @@ end
 ---@field zoom number|nil
 ---@field aside number|nil How much wider than the box the galaxy's own is, which moves it to the right
 ---@field fade (fun(systemId: integer): number)|nil How bright each system is
+---@field rings number|nil How much the rings of contested and sworn systems show, 1 by default
 
 ---Draws the timelapse into the box.
 ---@param x number

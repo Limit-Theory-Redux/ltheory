@@ -29,6 +29,7 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local LoadingGame = require('UI.HmGui.Pages.LoadingGame')
 local EnterScreen = require('UI.EnterScreen')
 local LocalHistory = require('Shared.History.LocalHistory')
+local StoryChecks = require('States.App.Tests.Support.StoryChecks')
 local CinematicDirector = require('Modules.Cameras.Systems.CinematicDirector')
 local PhotoModeSystem = require('Modules.Cameras.Systems.PhotoModeSystem')
 
@@ -43,7 +44,8 @@ local EARLY_SKIP = MODE == 'early' or ALONE
 local TIMELAPSE = MODE == '1' or EARLY_SKIP
 local YEARS = tonumber(os.getenv('LTHEORY_NEWGAME_YEARS')) or 1000
 local SIZE, DIMS = os.getenv('LTHEORY_NEWGAME_SIZE'), tonumber(os.getenv('LTHEORY_NEWGAME_DIMS'))
--- Frames the prompt must wait unanswered.
+-- Seconds until the prompt has come up, and the frames after it that it must wait unanswered.
+local PROMPT_SHOWN = 1
 local WAIT_FRAMES = 60
 -- The longest frame while the game comes up out of the black that may show, in milliseconds, and how much
 -- of the black must cover a longer one.
@@ -125,41 +127,13 @@ function NewGameTest:watchTimelapse(job, timelapse)
     end
 end
 
----What the last screen tells is what the history has: the holder, the neighbours, the events and the place.
+---What the last screen tells is what the history has.
 function NewGameTest:checkStory(timelapse, enter)
-    local model, story = timelapse.model, enter.story
-    local system = model.systems[self.galaxySystem]
+    local story = enter.story
     self:check(story.system == self.galaxySystem, "the story is the start system's (%s)", tostring(story.system))
-    self:check((story.holder and story.holder.faction) == system.owner, "it names who holds the start system")
     self:check(#story.neighbours > 0, "it names the neighbours")
     self:check(#story.events > 0, "it tells of a local event")
-    local holder = story.holder
-    if holder then
-        self:check(holder.since >= 0 and holder.since <= model.year and holder.before ~= holder.faction,
-            "the holder came at a year of the history, after another")
-        -- No frame since then has another holder.
-        for _, frame in ipairs(timelapse.frames) do
-            if frame.year > holder.since and frame.owners[system.id] ~= holder.faction then
-                self:check(false, "the holder held it all the time since %d (not in %d)", holder.since, frame.year)
-                break
-            end
-        end
-    end
-    local seen = {}
-    for _, n in ipairs(story.neighbours) do
-        self:check(model.factions[n.faction].alive and not seen[n.faction]
-            and not (holder and n.faction == holder.faction), "a neighbour is alive, not the holder, and named once")
-        seen[n.faction] = true
-        self:check((n.war ~= nil) == (holder ~= nil and model:atWar(holder.faction, n.faction)),
-            "a neighbour is at war with the holder when the history has them so")
-    end
-    for i, e in ipairs(story.events) do
-        self:check(model.events[e.event.id] == e.event and (not e.place or story.hops[e.place] ~= nil),
-            "an event is the history's, in reach")
-        self:check(i == 1 or story.events[i - 1].event.year >= e.event.year, "the events are told newest first")
-        self:check(not (holder and holder.event == e.event.id), "no event tells what the holder's line does")
-    end
-    if story.place then self:check(story.hops[story.place.system] ~= nil, "the place to find is in reach") end
+    StoryChecks(timelapse.model, timelapse.frames, story, function(...) self:check(...) end)
     for _, line in ipairs(enter.lines) do
         self:check(not (line.text or ""):find("nil"), "a line has all its words (%s)", tostring(line.text))
         Log.Info("NewGameTest: the screen tells: %s%s%s", line.year and line.year .. "  " or "",
@@ -185,8 +159,8 @@ function NewGameTest:watchEnter(job, timelapse, enter)
     self:check(self.player == nil or enter:isDone(), "the game waits behind the last screen")
     if enter.prompted and not job.ready then self:check(false, "the prompt waits for the world") end
     if not enter.prompted then return end
+    if ALONE or enter.prompted < PROMPT_SHOWN then return end
     self.promptFrames = (self.promptFrames or 0) + 1
-    if ALONE then return end
     if self.promptFrames == WAIT_FRAMES then
         self:check(not enter.leaving and not enter:isDone(), "the screen waits for the key")
         if SHOTS then self.shot = string.format("%s/enter-complete.png", SHOTS) end

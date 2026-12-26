@@ -567,7 +567,8 @@ A run nobody watches (`LimitTheoryRedux.unattended`: `LTR_AUTOSTART`, `LTHEORY_M
 
 `Core/NewGameTest` checks it with `LTHEORY_NEWGAME_TIMELAPSE=1` (played while the system is generated),
 `early` (skipped while the history is made) and `alone` (a run nobody watches). `LTHEORY_NEWGAME_SEED`, `_SIZE`,
-`_DIMS` and `_YEARS` choose the galaxy, and `LTHEORY_NEWGAME_SHOTS` a folder for screenshots.
+`_DIMS` and `_YEARS` choose the galaxy, and `LTHEORY_NEWGAME_SHOTS` a folder for screenshots
+(`LTHEORY_NEWGAME_WINDOWS`: in other window sizes too).
 
 ### The local history
 
@@ -580,7 +581,10 @@ history doesn't have is left out.
   as "about".
 - **The neighbours:** the factions with a system in reach, or stations in the start system, and the holder's
   enemies wherever they are; those at war with the holder first, then the nearest.
-- **The events:** the annals' notable ones in reach that weigh the most, nearer ones more, newest first. What
+- **The events:** the annals' notable ones in reach that weigh the most, nearer ones more and a second one of
+  a kind less, newest first. What
   the holder's and the neighbours' lines already say is not told again.
 - **The place:** `LocalHistory.places` lists what is worth going to (ruins, a pirate den, a battlefield,
   wreckage, a contested system), and the one that weighs the most is told.
+
+`History/LocalHistoryTest` compares the stories of every system of a few galaxies with their histories.
