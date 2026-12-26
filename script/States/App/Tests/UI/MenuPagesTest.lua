@@ -217,6 +217,26 @@ function MenuPagesTest:keys(frame)
     for _ = 1, 6 do tap(frame, Button.KeyboardUp) end
     self:check(viewOf(UIPageMainMenu) == "Main", "the arrow keys stay on the main menu")
 
+    -- The background view is the entry above Quit: in by Enter or A, back by Escape or B.
+    for _, keys in ipairs({
+        { "Escape", Button.KeyboardUp, Button.KeyboardEnter, Button.KeyboardEscape },
+        { "B", Button.GamepadDPadUp, Button.GamepadSouth, Button.GamepadEast },
+    }) do
+        local name, up, choose, back = unpack(keys)
+        show("Credits")()
+        wait(frame, 5)
+        show("Main")() -- (opened anew, its first entry is picked)
+        wait(frame, 5)
+        tap(frame, up)
+        tap(frame, up)
+        tap(frame, choose)
+        self:check(viewOf(UIPageMainMenu) == "Background", "the entry above Quit opens the background view (%s)",
+            tostring(viewOf(UIPageMainMenu)))
+        tap(frame, back)
+        self:check(viewOf(UIPageMainMenu) == "Main", "%s goes back from the background view (%s)", name,
+            tostring(viewOf(UIPageMainMenu)))
+    end
+
     show("Settings")()
     SettingsView:setCategory(1)
     wait(frame, 5)
