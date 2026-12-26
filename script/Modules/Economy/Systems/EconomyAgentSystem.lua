@@ -879,7 +879,7 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
         -- Its escort follows it in the scene.
         Presence.DormantShips:wake(ward)
         centre, radius, task, points = EntityPosition.Get(ward), self.defenseRadius, Enums.CombatTask.Escort, 4
-        agent.activity = (rescue and "answering the call of " or "escorting ") .. tostring(ward)
+        agent.activity = (rescue and "answering the call of " or "escorting ") .. nameOf(job.wardId)
         Log.Debug("[EconomyAgent] %s took %s %s for %d", tostring(ship), rescue and "a rescue of" or "an escort of",
             tostring(ward), job.payout)
     elseif job.kind == "sweep" then

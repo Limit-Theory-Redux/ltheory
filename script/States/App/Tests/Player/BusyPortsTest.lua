@@ -157,6 +157,13 @@ function BusyPortsTest:checkHauler()
     self:check(agent.job ~= nil and agent.job.legSince == now, "a retry doesn't start the leg's time again")
     EconomyAgentSystem:step(hauler, agent, now + limit + 1, 0)
     self:check(agent.job == nil, "it gives the job up all the same")
+
+    -- An escort's line names the ship it guards (the station stands in for one).
+    agent.job = { kind = "escort", stage = "fight", wardId = self.station.id, follow = true, payout = 0, claims = {} }
+    EconomyAgentSystem:beginFight(hauler, agent, nil, now)
+    local name = self.station:get(require("Modules.Core.Components.NameComponent")):getName()
+    self:check(agent.activity == "escorting " .. name, "an escort names its ward: '%s'", tostring(agent.activity))
+    EconomyAgentSystem:endJob(agent)
 end
 
 ---@param data EventData
