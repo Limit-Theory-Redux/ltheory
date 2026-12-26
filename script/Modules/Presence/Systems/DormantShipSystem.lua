@@ -745,7 +745,10 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
     end
     local speed = dormant.speed
     local leaderVirtual = leader and leader:get(PresenceComponents.Dormant)
-    if leaderVirtual and leaderVirtual.speed then speed = math.max(speed, leaderVirtual.speed * self.chaseFactor) end
+    -- (One in the scene, watched by the camera, has the speed of its body.)
+    local ahead = leader and not leaderVirtual and bodyOf(leader)
+    local pace = leaderVirtual and leaderVirtual.speed or ahead and ahead:getVelocity():length()
+    if pace then speed = math.max(speed, pace * self.chaseFactor) end
     if d - stop <= speed * ARRIVE_S then
         -- The rest of the way is a moment's flight: at a jump's speed that is thousands of kilometres.
         if d > stop then
@@ -788,7 +791,7 @@ function DormantShipSystem:fight(ship, dormant, dt)
     local target = combat and combat.target and Registry:getEntityById(combat.target)
     if not target or not target:get(ConstructComponents.WeaponControl) then return end
     local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    if not FactionManager:engages(FactionManager:factionOf(ship), target) then return end
+    if not FactionManager:engages(FactionManager:factionOf(ship), target, ship) then return end
     local a, b = bodyOf(ship), bodyOf(target)
     if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
     if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end

@@ -12,7 +12,9 @@ leads, flies its own orders, and is never told where to go by the formation. Eac
 Shapes are data (`Shared/Definitions/FormationDefs.lua`): a function from the n-th wingman to its
 slot in spacings (right, up, forward) along the leader's level axes. There are a wedge, a line
 abreast, a column, an echelon and a diamond; a new shape is an entry there. The spacing is
-`spacingRadii` (6) bounding radii of the formation's largest ship.
+`spacingRadii` (6) bounding radii of the formation's ships: of the two largest, the next one's counting
+double. So ships of one size keep six radii apart, and the escorts of a battleship stay close enough to be seen
+as its escort, clear of its hull.
 
 ```lua
 local wing = FormationSystem:create("Wedge", { leader, second, third })

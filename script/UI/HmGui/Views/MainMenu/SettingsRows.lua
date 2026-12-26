@@ -129,6 +129,34 @@ end
 
 local HALF = { 0.05, 1, 0.05 }
 
+-- The mouse sensitivity's slider goes in equal factors, `MOUSE_STEPS` to ten times as much, from a tenth of
+-- the default to twice it: as fine for a mouse with a high DPI, which needs a low setting, as for any other.
+local MOUSE_STEPS, MOUSE_DEFAULT = 20, 0.5
+local MOUSE_LOWEST, MOUSE_HIGHEST = -20, 6
+
+---@return MenuRow
+local function mouseSensitivity()
+    local function settingAt(step)
+        return step >= MOUSE_HIGHEST and 1 or math.max(MOUSE_DEFAULT * 10 ^ (step / MOUSE_STEPS), 0.05)
+    end
+    local function stepOf(value)
+        return MOUSE_STEPS * math.log10(math.max(value, 0.05) / MOUSE_DEFAULT)
+    end
+    return setting("input", "mouseSensitivity", {
+        kind = "slider", label = "Mouse sensitivity",
+        help = "How far a mouse movement steers and aims, in flight and with the free and map cameras. Lower it for "
+            .. "a mouse with a high DPI: 3200 DPI at about 12.5% steers as 800 DPI does at 50%.",
+        min = MOUSE_LOWEST, max = MOUSE_HIGHEST, step = 1,
+        format = function(step)
+            local value = settingAt(step)
+            return value < 0.2 and string.format("%.1f%%", value * 100) or percent(value)
+        end,
+        default = stepOf(UserSettings.defaultOf("input", "mouseSensitivity")),
+        get = function() return stepOf(GameState.input.mouseSensitivity) end,
+        set = function(step) GameState.input.mouseSensitivity = settingAt(step) end,
+    })
+end
+
 SettingsRows.interface = {
     section("Flight"),
     toggle("input", "invertPitch", "Invert vertical look",
@@ -142,9 +170,7 @@ SettingsRows.interface = {
         end,
         options = { "Hold speed", "Hold to thrust" },
     }),
-    slider("input", "mouseSensitivity", "Mouse sensitivity", HALF,
-        "How far a mouse movement aims: the first-person view, steering under the travel drive, and the free "
-            .. "and map cameras."),
+    mouseSensitivity(),
     slider("input", "steeringSensitivity", "Steering sensitivity", HALF,
         "How fast the ship turns, in every flight view: at 50% the cursor at the screen's edge turns a fighter "
             .. "90° a second; 100% doubles every turn."),

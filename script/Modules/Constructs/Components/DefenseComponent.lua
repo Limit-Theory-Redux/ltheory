@@ -1,5 +1,7 @@
 local Component = require("Core.ECS.Component")
 
+--- A ship's or station's shield. What is left of its hull is in `HealthComponent`, which hits lower: the health kept
+--- here stays full.
 ---@class DefenseComponent: Component
 ---@field private _maxHealth number
 ---@field private _currentHealth number

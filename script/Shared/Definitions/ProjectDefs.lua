@@ -43,7 +43,8 @@ local Kinds = {
     -- ordered at a shipyard, or, when none is to be had soon, the shipyard's parts for one supplied.
     BuildShip = {
         id = "BuildShip",
-        target = { "role" },
+        -- `homeGroup`: the group of the owner's home fleet it is for (`HomeFleetSystem`), if it is for one.
+        target = { "role", "homeGroup" },
         done = function() return nil end,
         methods = { "OrderAtShipyard", "SupplyParts" },
     },
@@ -80,7 +81,7 @@ local Kinds = {
     },
     -- A battle group (`group`, a `BattleGroupDefs` id) kept at a station (standing): the owner's own
     -- ships of its kinds, recruited from those not working another project or built, assigned to it;
-    -- they guard the station as one wing, led by the capital ship.
+    -- the owner's admiral leads them as one wing, from that base.
     BattleGroup = {
         id = "BattleGroup",
         target = { "station", "group" },
