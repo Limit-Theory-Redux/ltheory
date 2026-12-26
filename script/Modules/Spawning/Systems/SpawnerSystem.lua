@@ -549,19 +549,8 @@ function SpawnerSystem:spawnStation(spec)
     if spec.owner then
         handle.root:add(Economy.Ownership(spec.owner.id))
         FactionManager:enlist(handle.root)
-        -- A faction's station defends itself with drones (`DroneSystem`; near the camera only) and
-        -- the turrets on its hardpoints.
-        if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
-        -- A base's turrets are a station's of its kind, however large its rock. Their mounts are found
-        -- in a frame of their own.
-        FrameScheduler:checkpoint()
-        local turretRadius = handle.base and ScaleConfig:toGameUnits(self:stationRadiusM(spec.kind, seed), "starSystem")
-        local hull = { scale = radius, generation = HullStyles.stationGenerationOf(style, spec.kind),
-            turretRadius = turretRadius }
-        battery = self:armStation(handle, seed, hull, name, FactionManager:teamOf(spec.owner))
-        FrameScheduler:checkpoint()
-        -- A base's guns fire past its rock as well as its kit.
-        if battery and handle.base then battery.hullMesh = handle.generatedMesh end
+        battery = self:defendStation(handle, { seed = seed, kind = spec.kind, style = style, name = name, owner = spec.owner,
+            radius = radius })
         local entry = self:factionEntryOf(spec.owner)
         if entry then entry.stations[#entry.stations + 1] = handle.root end
     end
@@ -614,6 +603,27 @@ function SpawnerSystem:shieldStation(station, radius)
     local capacity = shield.base + shield.perKm * km
     defense:setMaxShield(capacity)
     defense:setShieldRegen(capacity * shield.regenShare)
+end
+
+---Gives a faction's station what it defends itself with: drones (`DroneSystem`; near the camera only) and
+---the turrets on its hardpoints, for its owner's team. A load gives them to it again. In a task, its mounts
+---are found in a frame of their own.
+---@param handle table The station's construct handle
+---@param spec { seed: integer, kind: string, style: table, name: string, owner: Entity, radius: number }
+---`style`: the hull style it is built in; `radius`: its radius, or its rock's, in game units
+---@return WeaponBattery|nil
+function SpawnerSystem:defendStation(handle, spec)
+    if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
+    FrameScheduler:checkpoint()
+    -- A base's turrets are a station's of its kind, however large its rock.
+    local turretRadius = handle.base and ScaleConfig:toGameUnits(self:stationRadiusM(spec.kind, spec.seed), "starSystem")
+    local hull = { scale = spec.radius, generation = HullStyles.stationGenerationOf(spec.style, spec.kind),
+        turretRadius = turretRadius }
+    local battery = self:armStation(handle, spec.seed, hull, spec.name, FactionManager:teamOf(spec.owner))
+    FrameScheduler:checkpoint()
+    -- A base's guns fire past its rock as well as its kit.
+    if battery and handle.base then battery.hullMesh = handle.generatedMesh end
+    return battery
 end
 
 ---Mounts a station's turrets on its hull's hardpoints (`ArmamentRecipes.Station`) when the scene has
