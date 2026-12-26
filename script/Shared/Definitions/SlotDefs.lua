@@ -6,6 +6,9 @@
 ---@class SlotTypeDefinition
 ---@field name string
 ---@field takes string[] Module types (`ModuleTypeDefs`) and weapon families (`Enums.Weapon.Family`)
+---@field about string|nil A mount's: what the weapons it takes do, as `ModuleTypeDefinition` says of a module
+---@field without string|nil A mount's: what the ship can't do with nothing on it
+---@field planned boolean|nil Whether there are no weapons for it yet
 ---@field standard boolean|nil Whether a ship is always built with a module in it: the default design of
 ---the one module type it takes (`Loadouts.defaultDesign`)
 
@@ -55,9 +58,25 @@ local Slots = {
         production = { name = "Production", takes = {} },
         service = { name = "Service", takes = {} },
 
-        energy = { name = "Energy mount", takes = { "laser", "plasma" } },
-        ballistic = { name = "Ballistic mount", takes = {} },
-        missile = { name = "Missile mount", takes = { "missile" } },
+        energy = {
+            name = "Energy mount",
+            takes = { "laser", "plasma" },
+            about = "Fires bolts, pulses and beams. It needs no ammunition, but every shot draws on the capacitor.",
+            without = "this mount fires nothing.",
+        },
+        ballistic = {
+            name = "Ballistic mount",
+            takes = {},
+            about = "Fires solid slugs. They draw little power, but run on ammunition.",
+            without = "this mount fires nothing.",
+            planned = true,
+        },
+        missile = {
+            name = "Missile mount",
+            takes = { "missile" },
+            about = "Launches missiles that home in on their target. Each launch draws on the capacitor.",
+            without = "this mount launches nothing.",
+        },
     },
 
     -- A weapon mount's slot type, by the mount's role (`Enums.Weapon.MountRole`); `default` for the rest.

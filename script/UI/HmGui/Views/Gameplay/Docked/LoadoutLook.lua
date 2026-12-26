@@ -21,6 +21,14 @@ LoadoutLook.GroupColor = {
     cargo = rgb("a2b1c3"),
 }
 
+-- The groups and what they are called, in the order a ship's power is drawn up in.
+---@type { id: string, name: string }[]
+LoadoutLook.Groups = {
+    { id = "weapon", name = "Weapons" }, { id = "engine", name = "Engines" }, { id = "power", name = "Power" },
+    { id = "defense", name = "Defense" }, { id = "systems", name = "Systems" }, { id = "utility", name = "Utility" },
+    { id = "cargo", name = "Cargo" },
+}
+
 -- Font Awesome (solid) code points.
 local ICON = {
     sun = "\u{f185}", fire = "\u{f06d}", arrows = "\u{f0b2}", shield = "\u{f3ed}", plates = "\u{f009}",

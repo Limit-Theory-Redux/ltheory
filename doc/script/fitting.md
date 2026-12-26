@@ -15,7 +15,10 @@ get no modules yet.
 Five definition tables under `script/Shared/Definitions/`; the first four are checked once:
 
 - `ModuleTypeDefs` (`FittingData`): the module **types**, by id, and the stats each type's modules
-  carry.
+  carry. Each type also says, for the player, what it does (`about`) and what a ship can't do without
+  one (`without`); `planned` marks a type that does nothing for its ship yet, and the Loadout screen
+  says so. Take it off with the change that makes the type work. The weapon mounts' slot types in
+  `SlotDefs` have the same three.
 - `ModuleDesignDefs` (`FittingData`): the **designs** modules are built from, every number a module
   starts with, in catalogue order.
 - `SlotDefs` (`FittingData`): the **slot types** (what each takes), the slot type of each weapon
@@ -172,9 +175,10 @@ is its own, so a load barely changes how long a trip takes.
 
 - Docked, the **Loadout** screen shows the player's ship from above as a hologram, with a pin on
   each weapon mount and engine, and lists every slot by section (hardpoints, engines, systems) with
-  its module's size pips and health; the card under it gives the selected module's numbers
-  ([Docked screens](docked-screens.md)).
-- `Fitting/FittingTest` checks the data, broken data, the rules, the loadouts, and the slots and
+  its module's size pips and health; the tiles under it show the ship's power and mass, and the card
+  the selected module's numbers and what its kind does ([Docked screens](docked-screens.md)). The
+  player's other ships docked at the same station show there too, read only.
+- `Fitting/FittingTest` checks the data and its texts, broken data, the rules, the loadouts, and the slots and
   modules of every style's ship kinds, a drone, a station and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, and what
   damage, a module taken out and cargo do to a ship.

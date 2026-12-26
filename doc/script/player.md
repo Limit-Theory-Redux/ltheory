@@ -623,13 +623,14 @@ damaged data is dropped or reported.
 
 ## The ship and the system
 
-`PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens (its class is the fleet kind for a ship [taken from the
-fleet](#flying-another-of-your-ships)): hull, flight numbers, defense, engines, the afterburner's
+`PlayerShipInfo:summary(ship)` reads a ship of the player's, the one they fly by default, for the
+Ship overview and Loadout screens (its class is the fleet kind for a ship of the fleet, flown
+[or not](#flying-another-of-your-ships)): hull, flight numbers (how fast it speeds up and turns for the
+mass it has now, too), defense, engines, the afterburner's
 fuel against its tank, hold, its mounts (the hull's sockets, with the weapon its battery puts on
 each and the weapon group that fires it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read
 without changing the ship, so a ship never flown shows the default groups), its capacitor and the
-power its fitted modules supply and draw.
+power its fitted modules supply and draw. `kindOf(ship)` says what the ship is in words.
 `PlayerIntel` is what the player knows of the system, which so far is every market: `market()` (each
 item's prices at every market, best bid and ask), `stations()` (by distance from the player's ship,
 with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
