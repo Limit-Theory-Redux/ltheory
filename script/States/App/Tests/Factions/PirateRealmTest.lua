@@ -177,15 +177,15 @@ function PirateRealmTest:prepare()
     if guest then model:settle(wild, model.factions[guest], GUEST_STATIONS) end
     self:check(Order.isFreehold(model.factions[self.realm]), "%s's is a pirate realm now (%d stations)",
         tostring(wild.name), math.floor(model:holding(wild, self.realm).stations))
-    -- The gates are the history's: drawn again now that it has changed.
-    GateManager.gates = nil
+    -- The gates drawn before the realm rose ask its toll all the same.
     local gates = GateManager:gatesOf(self.galaxy, model)
     local toll, owner = gates:tollOf(self.home, self.wild)
     self:check(toll >= PirateRealmConfig.gateToll and owner == self.realm, "its gate asks a toll (%d cr)", toll)
     self:check(gates:tollOf(self.wild, self.home) == toll, "the same both ways")
     local free = true
     for _, gate in ipairs(gates.list) do
-        free = free and (gate.toll == 0 or Order.isFreehold(model.factions[gate.owner]))
+        local asked, to = gates:tollOf(gate.system, gate.toward)
+        free = free and (asked == 0 or Order.isFreehold(model.factions[to]))
     end
     self:check(free, "the gates of other realms are free")
     PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1000000)

@@ -91,7 +91,7 @@ Every galaxy link has two ends, and each end has a gate record in the galaxy dat
 | `link` | The link's id; `system` the system this end is in, `peer` the other end's record |
 | `state` | `none`, `building`, `active`, `damaged`, `closed`, `derelict` |
 | `owner` | The faction that runs it (none for a derelict or unbuilt end) |
-| `access` | Who may cross: `open`, `allies`, `owner`, with `toll` (credits a crossing) |
+| `access` | Who may cross: `open`, `allies`, `owner`; what a crossing costs is asked (`GalaxyGates:tollOf`) |
 | `capacity` | Crossings a minute; the queue beyond it waits |
 | `builtAt`, `history` | When and by whom it was built; the events that changed it since |
 
