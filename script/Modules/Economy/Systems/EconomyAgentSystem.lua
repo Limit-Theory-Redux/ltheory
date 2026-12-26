@@ -1071,7 +1071,7 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
         combat.ward = job.wardId
         -- A battle group flies as its own wing, not with the station's other guards.
         combat.wingKey = job.group and ("group:" .. job.group) or nil
-        combat.armedOnly = combat.armedOnly or job.defends
+        combat.armedOnly = combat.armedOnly or job.defends == true
         ship:add(combat)
     end
     -- A raid's time runs from when it reaches its place (`raidOn`), which takes no longer than any leg.
