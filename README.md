@@ -102,6 +102,7 @@ Map, menus, HUD
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
 | [history-legends](interface/history-legends) | 4 | 2026-12-26 | 2026-12-26 | [`9c601f5df`](https://github.com/Limit-Theory-Redux/ltheory/commit/9c601f5df) | 3 | [#1338](https://github.com/Limit-Theory-Redux/ltheory/issues/1338) |
+| [remembered-systems](interface/remembered-systems) | 1 | 2026-12-26 | 2026-12-26 | [`445e40b79`](https://github.com/Limit-Theory-Redux/ltheory/commit/445e40b79) | 0 | [#1359](https://github.com/Limit-Theory-Redux/ltheory/issues/1359) |
 | [battles-on-maps](interface/battles-on-maps) | 2 | 2026-12-25 | 2026-12-25 | [`711d2e677`](https://github.com/Limit-Theory-Redux/ltheory/commit/711d2e677) | 36 | [#1227](https://github.com/Limit-Theory-Redux/ltheory/issues/1227) |
 | [fly-own-ships](interface/fly-own-ships) | 5 | 2026-12-25 | 2026-12-25 | [`f9a6ee5b5`](https://github.com/Limit-Theory-Redux/ltheory/commit/f9a6ee5b5) | 7 | [#1323](https://github.com/Limit-Theory-Redux/ltheory/issues/1323) |
 | [hot-reload](interface/hot-reload) | 2 | 2026-12-25 | 2026-12-25 | [`8331d82eb`](https://github.com/Limit-Theory-Redux/ltheory/commit/8331d82eb) | 37 | [#1267](https://github.com/Limit-Theory-Redux/ltheory/issues/1267) |
