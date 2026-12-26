@@ -10,9 +10,9 @@ use crossbeam::channel::Sender;
 
 use super::command_category::CommandCategory;
 use crate::render::{
-    BindEntry, BindGroupId, BlockLayout, BufferId, GpuCapture, PassCommands, PipelineDesc,
-    PipelineId, ReadSource, ReadbackSlot, RenderPassDesc, SamplerDesc, SamplerId, ShaderLayout,
-    TexDesc, TexFormat, TexRegion, TexView, VertexFormat,
+    BindEntry, BindGroupId, BlockLayout, BufferId, CubeFace, GpuCapture, PassCommands,
+    PipelineDesc, PipelineId, ReadSource, ReadbackSlot, RenderPassDesc, SamplerDesc, SamplerId,
+    ShaderLayout, TexDesc, TexFormat, TexRegion, TexView, VertexFormat,
 };
 use crate::window::PresentMode;
 
@@ -78,6 +78,14 @@ pub enum RenderCommand {
     /// Fill every mip level below 0 from level 0 with a chain of blit
     /// passes, one per level (and face or slice).
     GenerateMips { id: ResourceId },
+
+    /// Pack every level of `src` (a 2D texture) into `face` of `dst`, a
+    /// `BC6H` cube of the same size.
+    CompressHdr {
+        src: ResourceId,
+        dst: ResourceId,
+        face: CubeFace,
+    },
 
     /// Copy a `size[0]` x `size[1]` rectangle (one layer; `size[2]` is not
     /// used) from the origin of `src` to the origin of `dst`. Both views are
@@ -252,6 +260,7 @@ impl RenderCommand {
             | SetTexel1DByResource { .. }
             | SetTexel2DByResource { .. }
             | GenerateMips { .. }
+            | CompressHdr { .. }
             | CopyTexture { .. } => CommandCategory::TextureData,
 
             // === Blocking Readbacks ===

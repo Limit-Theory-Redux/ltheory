@@ -242,6 +242,7 @@ fn native_layout(format: TexFormat) -> (usize, Scalar) {
         F::R32F | F::RG32F | F::RGBA32F | F::Depth32F => Scalar::Float,
         F::Depth24 => Scalar::Unorm32,
         F::RG11B10F => Scalar::PackedRg11b10,
+        F::BC6H => panic!("BC6H textures are generated, their texels can't be uploaded or read"),
     };
     (comps, scalar)
 }

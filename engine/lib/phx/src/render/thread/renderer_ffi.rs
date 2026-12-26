@@ -34,6 +34,13 @@ impl Renderer {
         self.wait_for_gpu();
     }
 
+    /// Whether cubes can be generated in `TexFormat.BC6H` here: every desktop
+    /// adapter can, some mobile ones can't. Without it `TexGen` makes them
+    /// `RG11B10F`, at four times the memory.
+    pub fn has_compressed_hdr(&self) -> bool {
+        self.data.compressed_hdr
+    }
+
     // === Frame stats (last completed frame; used by LTHEORY_CAPTURE) ===
 
     /// Draw calls of the last frame (mesh + immediate + instanced).

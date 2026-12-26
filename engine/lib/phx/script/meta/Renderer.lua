@@ -12,6 +12,12 @@ function Renderer:sync() end
 -- time a piece of GPU work. `sync` only waits for the render thread.
 function Renderer:gpuFinish() end
 
+-- Whether cubes can be generated in `TexFormat.BC6H` here: every desktop
+-- adapter can, some mobile ones can't. Without it `TexGen` makes them
+-- `RG11B10F`, at four times the memory.
+---@return boolean
+function Renderer:hasCompressedHdr() end
+
 -- Draw calls of the last frame (mesh + immediate + instanced).
 ---@return integer
 function Renderer:statsDrawCalls() end

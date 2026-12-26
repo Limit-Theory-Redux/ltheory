@@ -20,6 +20,7 @@ function Loader.defineType()
             void            Renderer_Free                   (Renderer*);
             bool            Renderer_Sync                   (Renderer*);
             void            Renderer_GpuFinish              (Renderer*);
+            bool            Renderer_HasCompressedHdr       (Renderer const*);
             uint64          Renderer_StatsDrawCalls         (Renderer*);
             uint64          Renderer_StatsFrameTimeUs       (Renderer*);
             uint64          Renderer_StatsRecvWaitUs        (Renderer*);
@@ -85,6 +86,7 @@ function Loader.defineType()
             __index = {
                 sync                   = libphx.Renderer_Sync,
                 gpuFinish              = libphx.Renderer_GpuFinish,
+                hasCompressedHdr       = libphx.Renderer_HasCompressedHdr,
                 statsDrawCalls         = libphx.Renderer_StatsDrawCalls,
                 statsFrameTimeUs       = libphx.Renderer_StatsFrameTimeUs,
                 statsRecvWaitUs        = libphx.Renderer_StatsRecvWaitUs,

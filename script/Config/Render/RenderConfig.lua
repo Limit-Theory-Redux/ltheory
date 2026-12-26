@@ -22,6 +22,7 @@ Config.render.general = {
     effectQuality       = 3,     -- index into UserSettings.effectQualities (3 = High)
     volumeQuality       = 3,     -- index into UserSettings.volumeQualities (3 = High)
     asteroidDetail      = 3,     -- index into UserSettings.asteroidDetails (3 = Medium)
+    sky                 = 2,     -- index into UserSettings.skies (2 = Detailed)
 }
 
 Config.render.window = {

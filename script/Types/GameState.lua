@@ -59,6 +59,7 @@ GameState.render = {
     effectQuality       = Config.render.general.effectQuality,
     volumeQuality       = Config.render.general.volumeQuality,
     asteroidDetail      = Config.render.general.asteroidDetail,
+    sky                 = Config.render.general.sky,
     fov                 = Config.render.camera.fov,
     panini              = Config.render.camera.panini,
     zNear               = Config.render.camera.zNear,

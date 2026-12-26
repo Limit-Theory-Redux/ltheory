@@ -357,6 +357,9 @@ SettingsRows.graphics = {
             .. "nebulae's and storms' detail every frame (sharper while turning), at several times High's cost."),
     choice("render", "asteroidDetail", "Asteroid detail", names(UserSettings.asteroidDetails),
         "Small rocks, gravel and dust round you inside an asteroid field. Lower draws fewer of them, more simply."),
+    choice("render", "sky", "Sky", names(UserSettings.skies),
+        "The nebulae and stars far behind a star system: lit gas and dust, or the older, plainer look. Shows from "
+            .. "the next star system."),
     -- (SpeedFeelSystem reads these every frame)
     section("Speed effects"),
     toggle("render", "speedFov", "Field of view",

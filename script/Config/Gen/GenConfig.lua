@@ -457,6 +457,16 @@ Config.gen = {
     -- Texels per side of each face of the backdrop nebula's cubemap. Its gas is smooth: at 3072
     -- (about a texel a pixel at 2560 pixels across a 90 degree view) it looks the same
     nebulaRes                        = 2048,
+    -- The lit sky (Shared/Generation/SkyNebula, its rules in Config/Gen/Rulesets/Shared/Skies): texels per
+    -- side of each face (4096 is about a texel a pixel at 4K in a 90 degree view), how bright it is, how many
+    -- stars it has and how bright the faintest is. `skyKind` and `skyColours`: every sky of this kind and in
+    -- these colours, instead of its seed's
+    skyRes                           = 4096,
+    skyBrightness                    = 0.4,
+    nSkyStars                        = 40000,
+    skyStarBrightness                = 0.02,
+    skyKind                          = nil, ---@type string|nil
+    skyColours                       = nil, ---@type string|nil
 
     zNearBack                        = 0.1,
     zNearReal                        = 0.1,
