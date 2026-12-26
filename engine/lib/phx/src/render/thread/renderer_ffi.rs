@@ -34,6 +34,13 @@ impl Renderer {
         self.wait_for_gpu();
     }
 
+    /// Whether cubes can be generated in `TexFormat.BC6H` here: every desktop
+    /// adapter can, some mobile ones can't. Without it `TexGen` makes them
+    /// `RG11B10F`, at four times the memory.
+    pub fn has_compressed_hdr(&self) -> bool {
+        self.data.compressed_hdr
+    }
+
     // === Frame stats (last completed frame; used by LTHEORY_CAPTURE) ===
 
     /// Draw calls of the last frame (mesh + immediate + instanced).
@@ -326,6 +333,15 @@ impl Renderer {
     /// begin from now on (and of the open pass): 1 is the shaders' own, 0 none.
     pub fn set_space_haze(&mut self, strength: f32) {
         self.set_space_haze_intern(strength.max(0.0));
+    }
+
+    /// Set what the light of the environment maps (`setEnvironment`) is times,
+    /// linear, wherever the shaders read it: the sky itself, the haze, the
+    /// ambient light and the reflections (`skyBrightness`,
+    /// `res/shader/include/view_block.glsl`). For the passes that begin from now
+    /// on (and the open pass); 1 is the maps as they are.
+    pub fn set_sky_brightness(&mut self, brightness: f32) {
+        self.set_sky_brightness_intern(brightness.max(0.0));
     }
 
     /// Keep the driver's compiled pipelines in `dir` (the user's files), read back at the next start:

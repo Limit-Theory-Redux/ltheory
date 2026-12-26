@@ -179,6 +179,10 @@ impl WgpuCommandExecutor {
         if desc.usage.contains(TexUsages::COPY_DST) {
             usage |= wgpu::TextureUsages::COPY_DST;
         }
+        if desc.format == TexFormat::BC6H {
+            // Filled by copies only (`CompressHdr`)
+            return usage | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING;
+        }
         // The mip blit renders into the levels and samples the previous one.
         let attachment = desc.usage.contains(TexUsages::ATTACHMENT) || desc.mips > 1;
         if attachment && desc.dim != TexDim::D1 && !TexFormat::is_depth(desc.format) {
@@ -463,8 +467,12 @@ impl WgpuCommandExecutor {
             warn!("wgpu: GenerateMips of unknown texture {id:?}");
             return;
         };
-        if desc.dim == TexDim::D1 || TexFormat::is_depth(desc.format) {
-            // WebGPU 1D textures have one level, depth textures get no chain.
+        if desc.dim == TexDim::D1
+            || TexFormat::is_depth(desc.format)
+            || desc.format == TexFormat::BC6H
+        {
+            // WebGPU 1D textures have one level, depth textures get no chain,
+            // compressed ones get theirs with their contents (`CompressHdr`).
             return;
         }
         if texture.mip_level_count() <= 1 {

@@ -359,6 +359,9 @@ SettingsRows.graphics = {
     slider("render", "spaceHaze", "Space haze", { 0, 2, 0.05 },
         "How thick the haze between you and distant things is: how far planets, stations and ships sink into the "
             .. "nebula's colour."),
+    slider("render", "nebulaBrightness", "Nebula brightness", { 0.2, 2, 0.05 },
+        "How bright the nebulae far behind a star system are, and the light they cast on everything. Changes at "
+            .. "once; the stars keep their brightness."),
     setting("render", "localExposure", {
         kind = "toggle", label = "Local exposure",
         help = "Exposes bright and dark parts of the view apart, as the eye adapts: dark ground under a bright "
@@ -383,6 +386,9 @@ SettingsRows.graphics = {
             .. "nebulae's and storms' detail every frame (sharper while turning), at several times High's cost."),
     choice("render", "asteroidDetail", "Asteroid detail", names(UserSettings.asteroidDetails),
         "Small rocks, gravel and dust round you inside an asteroid field. Lower draws fewer of them, more simply."),
+    choice("render", "sky", "Sky", names(UserSettings.skies),
+        "The nebulae and stars far behind a star system: lit gas and dust, or the older, plainer look. Shows from "
+            .. "the next star system."),
     -- (SpeedFeelSystem reads these every frame)
     section("Speed effects"),
     toggle("render", "speedFov", "Field of view",

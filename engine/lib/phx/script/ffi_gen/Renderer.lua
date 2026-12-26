@@ -20,6 +20,7 @@ function Loader.defineType()
             void            Renderer_Free                   (Renderer*);
             bool            Renderer_Sync                   (Renderer*);
             void            Renderer_GpuFinish              (Renderer*);
+            bool            Renderer_HasCompressedHdr       (Renderer const*);
             uint64          Renderer_StatsDrawCalls         (Renderer*);
             uint64          Renderer_StatsFrameTimeUs       (Renderer*);
             uint64          Renderer_StatsRecvWaitUs        (Renderer*);
@@ -63,6 +64,7 @@ function Loader.defineType()
             void            Renderer_SwapBuffers            (Renderer*);
             void            Renderer_SetCamera              (Renderer*, Matrix const* view, Matrix const* proj, Vec3f const* starDir);
             void            Renderer_SetSpaceHaze           (Renderer*, float strength);
+            void            Renderer_SetSkyBrightness       (Renderer*, float brightness);
             void            Renderer_SetPipelineCacheDir    (Renderer*, cstr dir);
             void            Renderer_SetStarLight           (Renderer*, Vec3f const* color);
             void            Renderer_SetShaderTime          (Renderer*, float seconds);
@@ -85,6 +87,7 @@ function Loader.defineType()
             __index = {
                 sync                   = libphx.Renderer_Sync,
                 gpuFinish              = libphx.Renderer_GpuFinish,
+                hasCompressedHdr       = libphx.Renderer_HasCompressedHdr,
                 statsDrawCalls         = libphx.Renderer_StatsDrawCalls,
                 statsFrameTimeUs       = libphx.Renderer_StatsFrameTimeUs,
                 statsRecvWaitUs        = libphx.Renderer_StatsRecvWaitUs,
@@ -140,6 +143,7 @@ function Loader.defineType()
                 swapBuffers            = libphx.Renderer_SwapBuffers,
                 setCamera              = libphx.Renderer_SetCamera,
                 setSpaceHaze           = libphx.Renderer_SetSpaceHaze,
+                setSkyBrightness       = libphx.Renderer_SetSkyBrightness,
                 setPipelineCacheDir    = libphx.Renderer_SetPipelineCacheDir,
                 setStarLight           = libphx.Renderer_SetStarLight,
                 setShaderTime          = libphx.Renderer_SetShaderTime,

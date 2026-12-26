@@ -188,7 +188,7 @@ void main() {
     vec3 near = ro - rd * dot(ro, rd);
     skyW = smoothstep(0.004, 0.05, bend) * (1.0 - smoothstep(0.35, 0.8, length(near) / halo));
     // ... under the haze that lies over the backdrop everywhere
-    vec3 clear = linear(textureLod(envMap, out_, 0.0).rgb);
+    vec3 clear = skyBrightness * linear(textureLod(envMap, out_, 0.0).rgb);
     float haze = spaceSkyHaze;
     sky = mix(clear, spaceBackdropHaze(out_), haze) + starsAt(out_, foot, salt);
   }

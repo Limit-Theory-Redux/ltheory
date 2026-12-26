@@ -33,6 +33,6 @@ void main() {
   vec3 H = normalize(V - R);
 
   vec3 env = textureLod(envMap, R, mix(4.0, 0.0, spec)).xyz;
-  c *= env;
+  c *= pow(skyBrightness, 1.0 / 2.2) * env;
   outColor = vec4(c, 1.0);
 }

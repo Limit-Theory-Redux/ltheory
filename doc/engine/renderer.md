@@ -361,6 +361,8 @@ After the alpha pass come the god rays, still before bloom:
 The god rays are skipped on the CPU unless the star is in front of the camera and within half a screen of the view (`CameraManager:projectDirection`).
 
 The view block carries what every shader needs for this lighting:
+- `skyBrightness` (the `w` of `ubo_eye`, `Renderer:setSkyBrightness`): every shader that reads the light of `envMap`
+  or `irMap` multiplies it by this, linear;
 - `starDir`, with the haze's strength in its `w` (`Renderer:setSpaceHaze`);
 - the star's light colour (`Renderer:setStarLight`).
 

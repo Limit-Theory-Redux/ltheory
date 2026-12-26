@@ -18,6 +18,7 @@
 ---@field Depth24 integer
 ---@field Depth32F integer
 ---@field RG11B10F integer Three unsigned floats packed in 32 bits (11, 11 and 10 bits: a 5-bit exponent each, 6, 6 and 5 bits of mantissa), no alpha: HDR color at half the memory of `RGBA16F`, for textures that need no alpha and no negative values.
+---@field BC6H integer Unsigned 16-bit floats, no alpha, compressed to 16 bytes per block of 4x4 texels: HDR color at a quarter of `RG11B10F`'s memory. Only for cubes that are generated (`TexGen`): it can't be rendered to, uploaded or read back, and an adapter may lack it (`Renderer:hasCompressedHdr`).
 TexFormat = {
     R8 = 0,
     R16 = 1,
@@ -39,6 +40,12 @@ TexFormat = {
     -- half the memory of `RGBA16F`, for textures that need no alpha and no
     -- negative values.
     RG11B10F = 15,
+    -- Unsigned 16-bit floats, no alpha, compressed to 16 bytes per block of
+    -- 4x4 texels: HDR color at a quarter of `RG11B10F`'s memory. Only for
+    -- cubes that are generated (`TexGen`): it can't be rendered to, uploaded
+    -- or read back, and an adapter may lack it
+    -- (`Renderer:hasCompressedHdr`).
+    BC6H = 16,
 }
 
 ---@param this TexFormat

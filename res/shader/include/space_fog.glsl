@@ -23,6 +23,7 @@
 ----------------------------------------------------------------------------- */
 
 #include gamma
+#include sky_lod
 
 // At the haze's default strength (spaceHaze 1):
 const float spaceFogBaseDensity = 0.8e-3; // per world unit: 21 % at 300, 55 % at 1000, capped at spaceFogMax beyond
@@ -47,7 +48,8 @@ const float surfaceLightTint = 0.2;    // ..and on hulls and rocks: their own co
 const float spaceHazeSaturation = 2.2; // the haze is the nebula's colour, deepened
 
 vec3 spaceHazeOf(vec3 V, float lod, float irLod) {
-  vec3 h = 0.5 * linear(textureLod(envMap, V, lod).xyz) + 0.5 * linear(textureLod(irMap, V, irLod).xyz);
+  vec3 h = 0.5 * linear(textureLod(envMap, V, skyLod(lod)).xyz) + 0.5 * linear(textureLod(irMap, V, irLod).xyz);
+  h *= skyBrightness;
   float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
 }
@@ -75,6 +77,7 @@ vec3 spaceFogColor(vec3 V) {
   vec3 zn = linear(textureLod(irMap, vec3(0.0, 0.0, -1.0), lod).xyz);
   vec3 mean = (xp + xn + yp + yn + zp + zn) / 6.0;
   vec3 h = mean + 0.25 * 0.5 * ((xp - xn) * V.x + (yp - yn) * V.y + (zp - zn) * V.z);
+  h *= skyBrightness;
   float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
 }
@@ -111,7 +114,7 @@ const float spaceFogGlowG = 0.6;
 
 // The hue the star's light takes in the haze (the nebula round the star).
 vec3 spaceFogGlowTint(vec3 L) {
-  vec3 neb = linear(textureLod(envMap, L, spaceHazeLod + 1.0).xyz);
+  vec3 neb = linear(textureLod(envMap, L, skyLod(spaceHazeLod + 1.0)).xyz);
   float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
   return lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.95) : vec3(1.0);
 }

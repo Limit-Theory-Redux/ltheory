@@ -308,12 +308,16 @@ impl TexCube {
         // however large this cube is: it is at most IR_MAP_MAX_SIZE.
         let src_size = self.get_size();
         let size = src_size.min(IR_MAP_MAX_SIZE);
-        let pf = self.get_format();
+        // It is rendered to, which a compressed map can't be.
+        let pf = match self.get_format() {
+            TexFormat::BC6H => TexFormat::RG11B10F,
+            format => format,
+        };
 
         // Level 0 is a straight copy of this cube (a blit per face) when the
         // sizes match, else filtered like the other levels below.
         let result = TexCube::new_desc(r, size, pf, 0, 0);
-        let first_level = if size == src_size {
+        let first_level = if size == src_size && pf == self.get_format() {
             for face in CUBE_FACES {
                 r.copy_texture(
                     self.face_view(face),

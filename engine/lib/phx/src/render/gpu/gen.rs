@@ -23,7 +23,7 @@ use super::{
     VertexLayout,
 };
 use crate::render::{
-    ClipRect, K_FACES, LoadOp, Renderer, ResourceId, Shader, Tex3D, TexCube, TexFormat,
+    ClipRect, K_FACES, LoadOp, Renderer, ResourceId, Shader, Tex2D, Tex3D, TexCube, TexFormat,
 };
 use crate::system::TimeStamp;
 
@@ -150,7 +150,7 @@ impl Renderer {
     /// Fill all six faces of `cube` with `desc`'s shader, at once (`TexGenJob` spreads the same
     /// work over frames).
     pub fn generate_cube(&mut self, desc: &GenDesc, cube: &TexCube) {
-        let mut job = TexGenJob::new(desc.clone(), cube.clone());
+        let mut job = TexGenJob::new(self, desc.clone(), cube.clone());
         while !job.step(self, SLICE_SECONDS) {}
     }
 
@@ -197,9 +197,14 @@ const SLICE_SECONDS: f64 = 0.25;
 /// drawn between steps), so their cost is never counted as the slices'. A step draws slices until its time is spent and closes its pass; the next
 /// step opens another on the same face, keeping the rows drawn so far (`LoadOp::Load`), so other
 /// passes (a frame's) can run between steps.
+///
+/// A `BC6H` cube can't be drawn to: each face is drawn into `scratch`, gets its
+/// mip chain there and is packed into the cube, all levels at once. Only one
+/// face is ever held uncompressed.
 pub struct TexGenJob {
     desc: GenDesc,
     cube: TexCube,
+    scratch: Option<Tex2D>,
     pipeline: Option<PipelineId>,
     block: Vec<u8>,
     /// The face drawn next (6: done).
@@ -214,14 +219,17 @@ pub struct TexGenJob {
 }
 
 impl TexGenJob {
-    fn new(desc: GenDesc, cube: TexCube) -> TexGenJob {
+    fn new(r: &mut Renderer, desc: GenDesc, cube: TexCube) -> TexGenJob {
         let size = cube.get_size();
+        let scratch = (cube.get_format() == TexFormat::BC6H)
+            .then(|| Tex2D::new_desc(r, size, size, TexFormat::RGBA16F, 0, 0));
         let block_size = desc.block_size(["genLook", "genUp", "genSize"]) as usize;
         let mut block = vec![0u8; block_size];
         block[..desc.params.len()].copy_from_slice(&desc.params);
         TexGenJob {
             desc,
             cube,
+            scratch,
             pipeline: None,
             block,
             face: 0,
@@ -244,12 +252,12 @@ impl TexGenJob {
         } else {
             LoadOp::Load
         };
-        let pass_desc = RenderPassDesc::with_color(
-            &self.desc.label,
-            self.cube.face_view(face.face),
-            load,
-            [0.0, 0.0, 0.0, 1.0],
-        );
+        let target = match &self.scratch {
+            Some(scratch) => scratch.mip_view(0),
+            None => self.cube.face_view(face.face),
+        };
+        let pass_desc =
+            RenderPassDesc::with_color(&self.desc.label, target, load, [0.0, 0.0, 0.0, 1.0]);
         r.gen_begin(&self.desc, &pass_desc, pipeline);
         write_vec4(&mut self.block, 0, vec4(face.look, 0.0));
         write_vec4(&mut self.block, 1, vec4(face.up, 0.0));
@@ -274,8 +282,16 @@ impl TexGenJob {
     }
 
     /// Goes on to the next face once the running one is full.
-    fn next_face(&mut self) {
+    fn next_face(&mut self, r: &mut Renderer) {
         if self.row > self.size {
+            if let Some(scratch) = &mut self.scratch {
+                scratch.gen_mipmap(r);
+                r.compress_hdr(
+                    scratch.resource_id(),
+                    self.cube.resource_id(),
+                    K_FACES[self.face].face,
+                );
+            }
             self.face += 1;
             self.row = 1;
         }
@@ -310,7 +326,7 @@ impl TexGenJob {
                 spent = started.get_elapsed() >= seconds;
             }
             r.end_pass_intern();
-            self.next_face();
+            self.next_face(r);
             if spent {
                 break;
             }
@@ -326,7 +342,7 @@ impl TexGenJob {
             self.begin_face(r);
             left -= self.draw_slice(r, left);
             r.end_pass_intern();
-            self.next_face();
+            self.next_face(r);
         }
         self.face >= K_FACES.len()
     }
@@ -350,6 +366,15 @@ impl TexGenJob {
     }
 }
 
+/// A cube to generate: in `RG11B10F` where `BC6H` is asked for and the adapter lacks it.
+fn new_cube(r: &mut Renderer, size: i32, format: TexFormat, mips: i32) -> TexCube {
+    let format = match format {
+        TexFormat::BC6H if !r.has_compressed_hdr() => TexFormat::RG11B10F,
+        format => format,
+    };
+    TexCube::new_desc(r, size, format, mips, 0)
+}
+
 /// Namespace for `TexGen.Cube` and `TexGen.Volume`. (Not named `Gen`: that is
 /// the global of the Legacy generator namespace.)
 pub struct TexGen;
@@ -365,7 +390,7 @@ impl TexGen {
         format: TexFormat,
         mips: i32,
     ) -> TexCube {
-        let cube = TexCube::new_desc(r, size, format, mips, 0);
+        let cube = new_cube(r, size, format, mips);
         r.generate_cube(desc, &cube);
         cube
     }
@@ -379,7 +404,8 @@ impl TexGen {
         format: TexFormat,
         mips: i32,
     ) -> TexGenJob {
-        TexGenJob::new(desc.clone(), TexCube::new_desc(r, size, format, mips, 0))
+        let cube = new_cube(r, size, format, mips);
+        TexGenJob::new(r, desc.clone(), cube)
     }
 
     /// Regenerate an existing cube map (ping-pong generation).

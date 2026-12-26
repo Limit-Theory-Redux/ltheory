@@ -16,6 +16,8 @@ pub struct RendererData {
     /// Consumer end, owned solely by this `Renderer` and drained once per
     /// frame in `end_frame_triple_buffered`.
     pub destroy_rx: Receiver<ResourceId>,
+    /// Can the adapter sample `BC6H` textures?
+    pub compressed_hdr: bool,
     /// Textures referenced by live bind groups: their destruction waits.
     pub tex_pins: TexturePins,
     /// The open render pass (one at a time) and the size of the last target.
@@ -88,6 +90,7 @@ impl RendererData {
             next_resource_id: 1,
             destroy_tx,
             destroy_rx,
+            compressed_hdr: false,
             tex_pins: TexturePins::default(),
             pass: PassState::default(),
             encoder: PassEncoder::new(),

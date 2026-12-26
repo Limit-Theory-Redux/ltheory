@@ -70,6 +70,7 @@ use crate::render::{
 use crate::window::PresentMode;
 
 mod bind;
+mod compress;
 mod diag;
 mod formats;
 mod frame;
@@ -196,6 +197,7 @@ pub struct WgpuCommandExecutor {
     pacing_tx: Option<Sender<u64>>,
     pending_reads: Vec<readback::WgpuPendingRead>,
     mip_blit: tex::MipBlit,
+    block_encoder: compress::BlockEncoder,
 
     // === Stats ===
     /// GPU time per pass (`None`: the device cannot, or `LTHEORY_GPU_TIMING=0`).
@@ -295,6 +297,7 @@ impl WgpuCommandExecutor {
             pacing_tx: None,
             pending_reads: Vec::new(),
             mip_blit: tex::MipBlit::default(),
+            block_encoder: compress::BlockEncoder::default(),
             stats: ExecutorStats::default(),
             timer,
             last_stats: RenderStats::default(),
@@ -466,6 +469,7 @@ impl WgpuCommandExecutor {
             TexFormat::Depth32F => (F::Depth32Float, 4),
             TexFormat::RG11B10F if self.rg11b10_renderable() => (F::Rg11b10Ufloat, 4),
             TexFormat::RG11B10F => (F::Rgba16Float, 8),
+            TexFormat::BC6H => (F::Bc6hRgbUfloat, 1),
         };
         (f, bpp)
     }
@@ -683,6 +687,7 @@ impl WgpuCommandExecutor {
                 self.cmd_set_texel(id, x, y, color);
             }
             RenderCommand::GenerateMips { id } => self.cmd_generate_mips(id),
+            RenderCommand::CompressHdr { src, dst, face } => self.cmd_compress_hdr(src, dst, face),
             RenderCommand::CopyTexture { src, dst, size } => {
                 self.cmd_copy_texture(&src, &dst, size)
             }
