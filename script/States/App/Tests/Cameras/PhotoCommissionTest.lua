@@ -758,6 +758,9 @@ function PhotoCommissionTest:handIn()
         local record = PhotoMissions.recordOf(entry.mission)
         due = due + ProjectMethods.photoPay(entry.data, record and record.score or 0)
     end
+    -- The harbour takes its fees out of the same account, whenever its pass falls.
+    local harbour = require('Modules.Economy.Systems.HarbourSystem')
+    harbour.dockingFee, harbour.berthPerHour = 0, 0
     local before = PlayerManager:credits()
     local body = bodyOf(client)
     local p, r = body:getPos(), body:getBoundingRadius()
