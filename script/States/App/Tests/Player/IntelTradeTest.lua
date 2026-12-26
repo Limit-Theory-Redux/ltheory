@@ -324,6 +324,8 @@ function IntelTradeTest:on_fleet()
     FactionManager:setRelation(self.buyer, self.enemy.entity, -1)
     self:spawn(self.buyerLeader, IntelDefs.Sighting.battleMin, 4.6e3)
     ThreatSystem:addDanger(off(self.seenAt, 800, 4.3e3), 2 * IntelDefs.Sighting.danger, self.buyer)
+    -- The player's ship looks at once: the fight costs the smaller side ships within seconds.
+    require('Modules.Intel.Systems.IntelSystem').untilLook = 0
     self:go("battle")
 end
 
