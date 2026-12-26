@@ -8,8 +8,9 @@
 --
 -- It starts the Galaxy scenario with its history and the economy at the Normal density, with a big
 -- freighter and a tanker added (a hull sized by its seed, a hold that takes only some goods), and a
--- station being built and one being extended, runs it a few hundred frames (the economy trades, ships fly,
--- some go virtual), then saves and loads. What is being built then goes on.
+-- station being built and one being extended, a module design of its own, and ships whose modules were
+-- changed, damaged and taken out, runs it a few hundred frames (the economy trades, ships fly, some go
+-- virtual), then saves and loads. What is being built then goes on.
 --
 -- Environment (all optional):
 --   LTHEORY_SAVE_SEED     the universe seed (default 7)
@@ -33,6 +34,7 @@ local Economy        = require('Modules.Economy.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local SavedBody      = require('Shared.Helpers.SavedBody')
 local AccountManager = require('Modules.Economy.Managers.AccountManager')
+local Fitting        = require('Modules.Fitting')
 local Construction   = require('Modules.Construction.Components')
 local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
 local GameSave       = require('States.GameSave')
@@ -151,6 +153,59 @@ function GameSaveTest:spawnBigShips()
     end
 end
 
+---The ships with a loadout: the player's, then the spawner's.
+---@param playerShip Entity
+---@return { name: string, ship: Entity }[]
+local function fittedShips(playerShip)
+    local ships = { { name = "the player's", ship = playerShip } }
+    for _, entry in ipairs(SpawnerSystem:getAgents()) do
+        local slots = Registry:hasEntity(entry.entity) and entry.entity:get(Fitting.Components.Slots)
+        if slots and slots:getBuilt() then ships[#ships + 1] = { name = entry.name, ship = entry.entity } end
+    end
+    return ships
+end
+
+---Changes the ships' modules: every ship has a damaged engine, every other one an empty slot, and each free
+---slot that takes it a sensor of a design the game added.
+function GameSaveTest:changeFits()
+    local design = DeepClone(Fitting.FittingData.get().designs["sensor-sm"])
+    design.id = "test-sensor"
+    design.stats.sensitivity = design.stats.sensitivity * 2
+    self:check(Fitting.ModuleDesigns.put(design) == nil, "the game adds a module design")
+    local ships, fitted, emptied = fittedShips(self.playerShip), 0, 0
+    for i, entry in ipairs(ships) do
+        local ship = entry.ship
+        for _, slot in ipairs(ship:get(Fitting.Components.Slots):getSlots()) do
+            if slot.id == "engine.1" then
+                Fitting.ShipFit.setHealth(ship, slot.id, 20 + i)
+            elseif slot.type == "free" then
+                if Fitting.ShipFit.fit(ship, slot.id, Fitting.ShipModule.create(design)) then fitted = fitted + 1 end
+            elseif slot.type == "sensor" and i % 2 == 0 then
+                if Fitting.ShipFit.unfit(ship, slot.id) then emptied = emptied + 1 end
+            end
+        end
+    end
+    self:check(fitted == #ships and emptied > 0, "%d ships with a new sensor (%d), %d without their own", #ships,
+        fitted, emptied)
+end
+
+---What each ship's modules come to, by its name.
+---@param playerShip Entity
+---@return table<string, string> fits
+---@return integer count
+local function fits(playerShip)
+    local out, ships = {}, fittedShips(playerShip)
+    for _, entry in ipairs(ships) do
+        local ship = entry.ship
+        local stats = ship:get(Fitting.Components.Slots):getStats()
+        local bay = ship:get(Drones.DroneBay)
+        out[entry.name] = string.format("shield %g of %g, thrust %g, sensor %g, %g kg of modules, %s drones",
+            ship:get(Constructs.Defense):getMaxShield(), stats.maxShield, stats.thrust, stats.sensor.sensitivity,
+            stats.mass, bay and bay.capacity or "no")
+    end
+    return out, #ships
+end
+
 ---A new station founded by the first faction that is no marauder, and an extension of the next one's.
 function GameSaveTest:foundBuildings()
     local what = 0
@@ -217,6 +272,7 @@ function GameSaveTest:restoreSave(save)
     end
     self:check(same, "every one of the %d sections saves the same data after the load", count)
     self:check(#self.lastLoad:reportLines() == 0, "the load has nothing to report: %s", table.concat(self.lastLoad:reportLines(), "; "))
+    self.loadedFits = fits(self.playerShip)
     self.loaded = true
     self.framesAfter = 0
 end
@@ -253,6 +309,7 @@ function GameSaveTest:onPostSim(data)
     if self.frames == 2 and not self.loaded then
         self:spawnBigShips()
         self:foundBuildings()
+        self:changeFits()
     end
     if not self.saveAsked and self.frames >= FRAMES then self.saveAsked = true end
     if self.loaded then
@@ -274,6 +331,9 @@ function GameSaveTest:onPostSim(data)
             local differs = firstDifference(self.savedDefences, now, "defences")
             self:check(not differs, "each station and ship keeps its turrets, their team and its drones: %s", tostring(differs))
             self:check(turrets > 0, "the loaded stations have turrets (%d)", turrets)
+            differs = firstDifference(self.savedFits, self.loadedFits, "fits")
+            self:check(self.fittedCount > 1 and not differs, "each of %d ships keeps its modules: %s",
+                self.fittedCount, tostring(differs))
             if JUMP then
                 self:check(self.galaxySystem == self.jumpedTo, "the loaded game is in system %d, where it was saved (%s)",
                     self.jumpedTo, tostring(self.galaxySystem))
@@ -342,6 +402,7 @@ function GameSaveTest:onInput(data)
         self.savedHistoryIds = {}
         for i, f in ipairs(SpawnerSystem:getFactions()) do self.savedHistoryIds[i] = f.history or false end
         self.savedDefences = defences()
+        self.savedFits, self.fittedCount = fits(self.playerShip)
         self:checkRestingBody()
         self.saved = encodeAll()
         self.longest = {}

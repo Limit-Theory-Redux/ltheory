@@ -1,7 +1,8 @@
 ---A ship module: one item with a type, a size and its own numbers, built from a design of the catalogue
 ---(`FittingData`). It copies every number of its design when it is made; from then on they are its
 ---own, so two modules of one design can differ (damage, wear, a later revision of the design). A module
----is plain data: tables of numbers and text, saved as it is.
+---is plain data: tables of numbers and text. A save holds its design's id, its health and the numbers it
+---no longer shares with its design (`record`).
 ---Design: doc/script/fitting.md
 
 ---@class ShipModule
@@ -53,6 +54,67 @@ function ShipModule.create(design, options)
         stats = copy(design.stats),
         traits = copy(design.traits),
     }
+end
+
+-- What a module copies whole from its design, besides its health and its stats. Its type and size are its
+-- design's for good.
+local COPIED = { "maker", "archetype", "revision", "year", "power", "heat", "mass", "volume", "traits" }
+
+local function same(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for key, value in pairs(a) do
+        if not same(value, b[key]) then return false end
+    end
+    for key in pairs(b) do
+        if a[key] == nil then return false end
+    end
+    return true
+end
+
+---@class ModuleRecord A module as a save holds it
+---@field design string Its design's id
+---@field health number
+---@field own table|nil The fields of a design that are the module's own: of its `stats`, only those
+
+---What the module no longer shares with its design as it is now; nil for nothing.
+---@param module ShipModule
+---@param design ModuleDesign
+---@return table|nil
+local function ownOf(module, design)
+    local own, stats = {}, {}
+    for _, field in ipairs(COPIED) do
+        if not same(module[field], design[field]) then own[field] = copy(module[field]) end
+    end
+    if module.health.max ~= design.health then own.health = module.health.max end
+    for stat, value in pairs(module.stats) do
+        if value ~= design.stats[stat] then stats[stat] = value end
+    end
+    if next(stats) ~= nil then own.stats = stats end
+    return next(own) ~= nil and own or nil
+end
+
+---@param module ShipModule
+---@param design ModuleDesign|nil Its design, when there is one of its id
+---@return ModuleRecord
+function ShipModule.record(module, design)
+    return { design = module.blueprint, health = module.health.current, own = design and ownOf(module, design) }
+end
+
+---The design to build a saved module from (`create`): its own design, with what the module had of its own
+---in place of it. A stat the design no longer has is left out.
+---@param record ModuleRecord
+---@param design ModuleDesign
+---@return ModuleDesign
+function ShipModule.designOf(record, design)
+    if not record.own then return design end
+    local built = {}
+    for field, value in pairs(design) do built[field] = value end
+    for field, value in pairs(record.own) do built[field] = value end
+    built.stats = copy(design.stats)
+    for stat, value in pairs(record.own.stats or {}) do
+        if built.stats[stat] ~= nil then built.stats[stat] = value end
+    end
+    return built
 end
 
 ---Its name as a player reads it: maker, archetype and revision ("Halden Yards Ember reactor v1.0").

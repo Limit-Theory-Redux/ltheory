@@ -50,6 +50,11 @@ function DroneBayComponent:resize(spec)
     self.quietS, self.rebuildS = spec.quietS, spec.rebuildS
 end
 
+---Puts every drone it has room for aboard, but those in flight.
+function DroneBayComponent:refill()
+    self.aboard = math.max(0, self.capacity - #self.out)
+end
+
 ---@return integer aboard, integer out
 function DroneBayComponent:count()
     return self.aboard, #self.out
