@@ -68,6 +68,8 @@ end
 ---@param dt number seconds
 ---@param pos Position|nil where it is; nil: in no star's light
 function SensorSignatureComponent:stepFitted(dt, pos)
+    local elapsed = self.sinceLook and self.sinceLook + dt
+    self.sinceLook = elapsed
     if not self.untilLook then
         fittedCount = fittedCount + 1
         self.untilLook = FITTED_EVERY * (fittedCount * PHASE % 1)
@@ -76,17 +78,18 @@ function SensorSignatureComponent:stepFitted(dt, pos)
         if self.untilLook > 0 then return end
         self.untilLook = FITTED_EVERY
     end
-    self.fitted:update(self.object, self.lights or pos and StarLight.at(pos) or {})
+    self.sinceLook = 0
+    self.fitted:update(self.object, self.lights or pos and StarLight.at(pos) or {}, elapsed)
 end
 
---- Moves it on by `dt`: a ship heats up or cools down with what it does, and
---- its spectrum follows what its modules, or its stand-in, do.
+--- Moves it on by `dt`: its spectrum follows what its modules do, or what its
+--- stand-in does; a ship without modules heats up or cools down with that.
 ---@param dt number seconds
 ---@param pos Position|nil where it is
 function SensorSignatureComponent:step(dt, pos)
     local object, was = self.object, self.standIn
-    SensorModel.stepObjectHeat(object, dt)
     if self.fitted then return self:stepFitted(dt, pos) end
+    SensorModel.stepObjectHeat(object, dt)
     if not was then return end
     local power, heat, light = PlaceholderSpectra.strengths(object)
     if power ~= was.power or heat ~= was.heat or light ~= was.light then

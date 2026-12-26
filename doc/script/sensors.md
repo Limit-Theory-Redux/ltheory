@@ -94,6 +94,32 @@ The generator keeps a planet's albedo and a moon's (`CelestialComponents.Albedo`
 and a planet's temperature follows from it (`StarHeat.temperature`). Only planets
 get a magnetic field; a moon with one would hum too.
 
+### How a hull glows
+
+The modules of a ship or a station give off [heat](power.md#heat) as they work, and its hull glows with it
+(`HullGlow.lua`): a narrow hump on the axis below light, in the stretch that a star's glare hides.
+
+- **How hot a hull runs** is a level from 0 to 1: its heat against what a hull of its size sheds, 45 for a
+  radius of 15 m and more by the 0.8th power of the radius. A bigger hull runs cooler with the same heat.
+- **How strong it glows** goes with the level in a straight line, up to 2 for a radius of 15 m, and more by
+  the root of the radius. So of two hulls with the same heat the bigger one glows less.
+- **Where it glows** climbs with the level from 10^12.5 to 10^13.4: a ship at rest glows at the low end, one
+  that boosts at the high end. None of it reaches 10¹⁴, so a glow never identifies a ship (T3).
+- **It follows** what the modules do over some 3 s, so a throttle or a trigger that comes and goes doesn't
+  make it flicker. That is only how it is seen: the ship keeps no heat.
+
+A sensor hears the loudest stretch alone, so a hull is heard by its glow or by its modules' hum, whichever is
+louder there. A small ship at work is heard by its glow, a big one, whose hum is much louder, mostly by that:
+
+| Heard by a frigate's sensor | at rest | flying flat out | boosting |
+|---|---|---|---|
+| Fighter, by its glow | 8 km | 20 km | 29 km |
+| Frigate, by its glow | 14 km | 27 km | 39 km |
+| Frigate, by all of it | 22 km | 34 km | 45 km |
+
+With a star behind it a ship's glow is lost in the glare, and its hum is what is left. A sensor that is deaf
+from 10¹² to 10¹⁴ hears no glow at all.
+
 ### Stand-ins
 
 What has no spectrum of its own, a ship, a station, a wreck or an asteroid
@@ -416,6 +442,7 @@ with the game's HUD while the scenario runs.
   hearing the loudest stretch of a row.
 - `BodySpectra.lua` and `BodySignatures.lua`: the spectra of natural bodies from
   their numbers, and their signatures from the generator's entities.
+- `HullGlow.lua`: how a hull glows with the heat its modules give off.
 - `PlaceholderSpectra.lua`: the stand-in spectra.
 - `SensorKinds.lua`: the kinds of object, what they reflect of a scan, and which
   are natural bodies.
@@ -497,8 +524,8 @@ two. Their ranges and steps are in
 key or setup.
 
 The constants (`SensorModel.constants`) and hull presets are at the top of
-`SensorModel.lua`; those of the spectra are at the top of `BodySpectra.lua` and
-`PlaceholderSpectra.lua`. They are tuned so a frigate against a 20 m ship
+`SensorModel.lua`; those of the spectra are at the top of `BodySpectra.lua`,
+`HullGlow.lua` and `PlaceholderSpectra.lua`. They are tuned so a frigate against a 20 m ship
 drawing 50 MW, in open space, hears it at 50 km (T1), classes it at 10 km (T2),
 sees who it is at 2 km (T3) and reads it with a scan at 2 km (T3) and 200 m
 (T4); a scan's distances grow in step with the target's size. The other values
@@ -518,6 +545,14 @@ cargo run -p ltr -- SensorModelTest
 
 It exits 0 and logs `SensorModelTest: passed`. After changing a constant on
 purpose, update the reference values in the test with it.
+
+`Fitting/ShipHeatTest` checks, in a bare world without a game, that a ship at work glows more and further up
+the axis than one at rest, a bigger hull less than a small one with the same heat, and that a ship flies,
+recharges and draws power the same however hot it runs. It logs how far off each kind is heard by its glow:
+
+```sh
+cargo run -p ltr -- Fitting/ShipHeatTest
+```
 
 `SensorTargetTest` checks, in a bare world without a game, that the player's ship's sensor targets what
 the player targets (a thing it has no signature of too), lets go of a target that is gone, leaves a
