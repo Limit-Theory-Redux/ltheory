@@ -17,6 +17,7 @@ vec3 lift;           // shadows RGB offset
 vec3 gamma;          // midtones RGB power
 vec3 gain;           // highlights RGB multiply
 float preExposure;
+float strength;      // how much of the mode's grade, 0 to 1
 };
 #group 3
 uniform sampler2D src;
@@ -126,6 +127,7 @@ void main() {
             cool * float(mode == 4) +
             vibrant * float(mode == 5) +
             bleach * float(mode == 6);
+    color = mix(neutral, color, strength);
     
     // Apply adjustments (simplified - always apply, use 0.0 defaults)
     color = applyTemperature(color, temperature);

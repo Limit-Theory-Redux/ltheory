@@ -35,13 +35,17 @@ local function defineSensorElement(def)
         local picture
         -- this frame's picture, painter, sizes and clock, as the part reads them
         local ctx = { hud = element, painter = painter, ax = 0, ay = 0 }
+        element.ctx = ctx
 
         function element:update(feeds, dt)
             picture = feeds[feed]
             ctx.names = not feeds.view or feeds.view.names
             ctx.pointed = feeds.view and feeds.view.pointed or NONE
             ctx.free = feeds.aim and feeds.aim.free
-            ctx.framed = feeds.aim and feeds.aim.target and feeds.aim.target.id
+            -- The reticle has the words and the arrow of the target it frames, while the mode shows it.
+            local target = feeds.aim and feeds.aim.target
+            local HudProfile = require("UI.HmGui.Components.Hud.HudProfile") -- it needs these elements itself
+            ctx.framed = target and HudProfile.showing("aim-reticle") ~= "hidden" and target.id or nil
             self.clock = self.clock + (dt or 0)
             if tick then tick(self, dt or 0) end
         end

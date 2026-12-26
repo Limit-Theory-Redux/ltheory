@@ -25,8 +25,9 @@ local Level = DiscoveryDefs.Level
 --- - while the game runs, a distress call where a ship is lost, which ends after a while.
 ---When the player maps a signal (`Discovered` at mapped) it is examined: what it holds is given (its
 ---credits paid, a place it points at told) and `Examined` is reported. A lasting signal is placed
----again on every visit, in the same order: its placement index (`place`) is its key in the atlas,
----which keeps whether it was examined, so it gives what it holds once. A save keeps the signals.
+---again on every visit: its key (`SignalComponent.key`: its remnant, its legend, "cache:1", "beacon")
+---names it in the atlas, which keeps whether it was examined, so it gives what it holds once, whatever
+---the history has added since. A save keeps the signals.
 ---@class SignalSystem
 local SignalSystem = Class("SignalSystem", function(self)
     self:registerVars()
@@ -143,9 +144,9 @@ function SignalSystem:place(seed, here, model)
     end
     local year = model and model.year or 0
     local placed = {}
-    local function put(name, spec)
-        spec.place = #placed + 1
-        spec.examined = Atlas:wasExamined(here, spec.place)
+    local function put(key, name, spec)
+        spec.key, spec.place = key, #placed + 1
+        spec.examined = Atlas:recall(here, key, spec.place)
         placed[#placed + 1] = self:make(name, spec)
         return placed[#placed]
     end
@@ -184,7 +185,7 @@ function SignalSystem:place(seed, here, model)
             }
             local battle = LegendSignals.battleOf(model, rem)
             if battle then title = LegendSignals.tell(model, battle, spec) end
-            put(title, spec)
+            put("remnant:" .. rem.id, title, spec)
         end
     end
     -- A faction that rose here left its mark.
@@ -192,7 +193,7 @@ function SignalSystem:place(seed, here, model)
         if here and f.cradle == here then
             local x, y, z = nearPlanet(rng, planets, reach, origin)
             local who = (f.name:gsub("^the ", ""))
-            put("Cradle of " .. who, {
+            put("cradle:" .. f.id, "Cradle of " .. who, {
                 kind = "cradle", x = x, y = y, z = z, radius = reach * 0.002, strength = 0.8, faction = who,
                 legend = LegendSignals.cradleOf(model, here, f.id),
                 holds = { credits = 400, log = string.format("Where %s first rose.", who) },
@@ -204,7 +205,7 @@ function SignalSystem:place(seed, here, model)
     local caches = {}
     for i = 1, rng:getInt(2, 3) do
         local x, y, z = openPlace(rng, reach, origin, 0.3, 0.95)
-        caches[i] = put("Hidden cache", {
+        caches[i] = put("cache:" .. i, "Hidden cache", {
             kind = "cache", x = x, y = y, z = z, radius = reach * 0.001, strength = 0.25,
             holds = { credits = rng:getInt(800, 2400), log = "A sealed cache of survey data and credits." },
         })
@@ -218,7 +219,7 @@ function SignalSystem:place(seed, here, model)
     end
     if rng:getUniform() < 0.8 then
         local x, y, z = openPlace(rng, reach, origin, 0.1, 0.4)
-        put("Navigation beacon", {
+        put("beacon", "Navigation beacon", {
             kind = "beacon", x = x, y = y, z = z, radius = reach * 0.001, strength = 0.9,
             holds = { pointsAt = placed[rng:getInt(1, #placed)].id, log = "An old beacon, still calling a place out." },
         })
@@ -231,8 +232,9 @@ function SignalSystem:place(seed, here, model)
         if spec.kind == "capital" then spec.x, spec.y, spec.z = nearPlanet(own, planets, reach, origin)
         elseif not spec.x then spec.x, spec.y, spec.z = openPlace(own, reach, origin, 0.2, 0.9) end
         spec.radius = reach * (spec.kind == "cache" and 0.001 or 0.002)
-        put(title, spec)
+        put("legend:" .. legend.id, title, spec)
     end
+    Atlas:forgetPlaces(here)
     LegendTrail.link(model, placed)
     if model and model.legends then NamedPlaces.nameFields(model, placed) end
     Log.Info("[Discovery] %d signals placed in the live system", #placed)
@@ -305,7 +307,7 @@ function SignalSystem:examine(entity)
     local signal = Registry:hasEntity(entity) and entity:get(Discovery.Signal)
     if not signal or signal.examined then return end
     signal.examined = true
-    Atlas:noteExamined(Atlas.here, signal.place)
+    Atlas:noteExamined(Atlas.here, signal.key or signal.place)
     local holds = signal.holds or {}
     if (holds.credits or 0) > 0 then
         local AccountManager = require("Modules.Economy.Managers.AccountManager")

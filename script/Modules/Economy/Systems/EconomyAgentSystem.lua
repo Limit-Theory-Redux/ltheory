@@ -27,7 +27,6 @@ local SubscriberProfile   = require("Shared.Tools.SubscriberProfile")
 local function clock()
     return SubscriberProfile.enabled and Engine:getTime() or 0
 end
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local DockingComponents = require("Modules.Docking.Components")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local JobPlanner = require("Shared.Economy.JobPlanner")
@@ -35,6 +34,7 @@ local JobSnapshot = require("Modules.Economy.Managers.JobSnapshot")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
 local ConvoyMember = require("Modules.Convoys.Components").Member
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- The agent is the decision-making of a ship's commander: it lives on the person and moves with command.
 PeopleManager:registerCommandComponent(Economy.EconomyAgent)
@@ -572,10 +572,7 @@ end
 ---@param entityId integer|nil
 ---@return string
 local function nameOf(entityId)
-    local entity = Registry:alive(entityId)
-    if not entity then return "?" end
-    local name = entity:get(NameComponent)
-    return name and name:getName() or tostring(entity)
+    return EntityName.within(entityId, tostring(entityId))
 end
 
 ---@param agent EconomyAgentComponent
@@ -1052,7 +1049,7 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     if not ship:get(CombatAgent) then
         local combat = CombatAgent(task, circleRound(centre, radius, points), postId)
         combat.ward = job.wardId
-        combat.armedOnly = combat.armedOnly or job.defends
+        combat.armedOnly = combat.armedOnly or job.defends == true
         ship:add(combat)
     end
     -- A raid's time runs from when it reaches its place (`raidOn`), which takes no longer than any leg.

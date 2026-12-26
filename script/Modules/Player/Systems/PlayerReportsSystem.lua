@@ -371,7 +371,7 @@ function PlayerReportsSystem:onHit(victim, attacker, amount)
     if self.lastHits > 256 then self.lastHit, self.lastHits = {}, 1 end
     self.lastHit[key] = now
     self:book(report, { at = now, type = "attacked", amount = amount, party = attacker and attacker.id,
-        faction = factionId(attacker and attacker.id), text = EntityName.of(victim, "A ship") })
+        faction = factionId(attacker and attacker.id), text = EntityName.kept(victim, "A ship") })
 end
 
 ---A ship working for a project was destroyed.
@@ -383,7 +383,7 @@ function PlayerReportsSystem:onShipLost(e)
     local record = e.record or {}
     self:book(report, { at = MarketplaceSystem:now(), type = "lost", amount = 0,
         party = record.killer and record.killer.id, faction = record.killerFaction and record.killerFaction.id,
-        text = record.name or EntityName.of(e.ship, "A ship") })
+        text = record.name or EntityName.kept(e.ship, "A ship") })
 end
 
 local ENDED = { done = "Done", failed = "Failed", cancelled = "Called off" }
@@ -412,7 +412,7 @@ function PlayerReportsSystem:onContract(e, what)
     local report = self:reportOfProject(e.project.id)
     if not report then return end
     self:book(report, { at = MarketplaceSystem:now(), type = "note", amount = 0,
-        text = string.format(CONTRACT[what] or (what .. ": %s"), EntityName.of(e.ship, "your ship")) })
+        text = string.format(CONTRACT[what] or (what .. ": %s"), EntityName.kept(e.ship, "your ship")) })
 end
 
 ------------------------------------------------------------------------------

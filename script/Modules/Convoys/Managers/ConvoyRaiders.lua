@@ -18,10 +18,12 @@ local ConvoyRaiders = {}
 ---@field faction Entity
 ---@field ships Entity[] Its armed ships free for a raid
 
----The marauder bands in the system hostile to a convoy, with their ships that are free for a raid.
+---The marauder bands in the system hostile to a convoy, with their ships that are free for a raid; not a
+---pirate realm the convoy's faction holds a pass of.
 ---@param faction Entity The convoy's
 ---@return RaiderBand[]
 function ConvoyRaiders.bands(faction)
+    local realm = require("Modules.Factions.Systems.PirateRealmSystem")
     local list, of = {}, {}
     for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
         local ship = entry.entity
@@ -29,7 +31,8 @@ function ConvoyRaiders.bands(faction)
         if agent and not agent.command and not ship:get(Convoys.Member)
             and ship:get(ConstructComponents.WeaponControl) then
             local own = FactionManager:factionOf(ship)
-            if own and FactionManager:isMarauders(own) and FactionManager:isHostile(own, faction) then
+            if own and FactionManager:isMarauders(own) and FactionManager:isHostile(own, faction)
+                and not realm:passHeld(own, faction.id) then
                 local band = of[own.id]
                 if not band then
                     band = { faction = own, ships = {} }
