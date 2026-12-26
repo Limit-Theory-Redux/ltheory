@@ -214,7 +214,7 @@ HudElement.define {
         function element:hasNews() return action ~= nil end
         function element:draw(view)
             if not action then return end
-            painter.begin(view.s * view.size, view.alpha)
+            painter.beginFrame(view.s * view.size, view.alpha)
             painter.anchor(view.x, view.y)
             Gui:beginStackContainer()
             Gui:setClipping(false)
