@@ -150,7 +150,9 @@ An element shows **always**, as a **popup** or is **hidden**
 (`HudElement.SHOWS`). `HudElement.presence(element, show, feeds, popupTime, dt)`
 works out how much it shows, from 0 to 1, and keeps that in `element.shown`:
 
-- **Always** is 1 and **hidden** 0.
+- **Always** is 1 and **hidden** 0. While the cursor is free, an element whose
+  declaration has `marks` (it marks what the cursor picks) always shows
+  (`HudProfile.showing`).
 - **A popup** shows while it has news, and for the popup time after. News is
   one of the element's `news` events (see [HUD feeds](hud-feeds.md)), or its own
   `hasNews()` if it has one: the radar has news while it's focused, the

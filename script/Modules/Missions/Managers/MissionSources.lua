@@ -124,6 +124,9 @@ function MissionSources:offer(source, offer)
             return nil
         end
     end
+    for _, role in ipairs(def.roles) do
+        if role.tells then QueryKinds.tell(role.select.kind, ctx.roles[role.name]) end
+    end
     local mission = MissionManager:create({
         kind = def.id, ctx = ctx, causes = offer.causes,
         keyId = rawtype(offer.key) ~= "string" and offer.key.id or nil,

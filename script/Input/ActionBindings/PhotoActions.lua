@@ -75,7 +75,7 @@ local PhotoActions = {
 
     ---@type ActionBinding
     Grade = ActionBinding({
-        label = "Colour grade: next (photo mode)", group = "Photo",
+        label = "Colour look: next (photo mode)", group = "Photo",
         keyboard = { Control.Single(Button.KeyboardC) },
     }),
 

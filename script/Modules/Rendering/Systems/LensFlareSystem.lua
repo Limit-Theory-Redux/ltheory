@@ -15,12 +15,16 @@ local paramsType
 local DEFAULT_COLOR = { 1.0, 0.9, 0.7 }
 
 --- LensFlareSystem — renders screen-space lens flare for a bright light source.
---- Handles projection, graded occlusion, strength and rendering.
+--- Handles projection, graded occlusion (the scene's depth, and the planets' exact cover), strength and
+--- rendering.
 --- General entry point: drawAt(worldPos, opts) works for any bright source
 --- (explosion flash, muzzle flash); drawStar(star, occluders) gives a star the
 --- flare of its own look and light.
 ---@class LensFlareSystem
 local LensFlareSystem = {}
+
+-- Whether what the scene has drawn hides a flare, by its depth; the planets' and moons' cover counts either way.
+LensFlareSystem.depthHides = true
 
 ---@class LensFlareOptions
 ---@field color number[]|nil { r, g, b } tint (default 1.0, 0.9, 0.7)
@@ -29,6 +33,8 @@ local LensFlareSystem = {}
 ---@field maxDist number|nil no flare beyond this distance (default 5000000)
 ---@field occluders table|nil array of { entity = Entity } that can hide the light
 ---@field radius number|nil the light's own radius (world units): an occluder hides the share of its disc it covers
+---@field clear number|nil how far short of the light (world units) the scene's depth doesn't hide it: what the
+---light is or sits in (default its radius)
 ---@field ghosts number|nil 0-1, the ghost chain's strength (default 1)
 ---@field halo number|nil 0-1, the arc's across from the light (default 1)
 ---@field streak number|nil 0-1, the anamorphic streak's length and width (default 1)
@@ -154,7 +160,7 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local resX, resY = Window:width(), Window:height()
     local tint = opts.color or DEFAULT_COLOR
     local streakTint = opts.streakTint or tint
-    local shader = Cache.Shader('fullscreen_ndc', 'filter/lensflare')
+    local shader = Cache.Shader('filter/lensflare', 'filter/lensflare')
     paramsType = paramsType or shader:blockType('Params')
     local pass = Renderer:currentPass()
     pass:setPipeline(Pipelines.get(shader, flareState))
@@ -176,7 +182,17 @@ function LensFlareSystem:drawAt(worldPos, opts)
     p.veil = veil * gain
     local clouds = opts.beyondClouds and PlanetClouds.screen or nil
     p.behind = clouds and 1 or 0
-    pass:setInputs(clouds and clouds:mipView(0) or PlanetMaterials.emptyClouds():mipView(0), Samplers.Point)
+    -- The scene's depth is of the view before any lens projection: the light's place and size there
+    local rx, ry = CameraManager:projectDirection(rel, resX / resY, true)
+    local depth = self.depthHides and RenderCoreSystem:sceneDepth()
+    p.depthTest = depth and 1 or 0
+    p.depthAt.x, p.depthAt.y = (rx + 1) * 0.5, (ry + 1) * 0.5
+    p.depthRadius = p.size
+    local clear = opts.clear or (opts.radius or 0) * 1.1
+    p.depthLimit = math.max(dist - clear - dist * 1e-3, 0)
+    p.visible = visible
+    local empty = PlanetMaterials.emptyClouds():mipView(0)
+    pass:setInputs(depth or empty, Samplers.Point, clouds and clouds:mipView(0) or empty, Samplers.Point)
     pass:drawFullscreen()
 end
 
@@ -206,8 +222,8 @@ local starOptions = { beyondClouds = true, color = { 1, 1, 1 }, streakTint = { 1
 ---tint and its diffraction spikes by its look, the ghosts and the halo with its strength, its bursts (a
 ---magnetar's) as its surface's; veiling glare over the frame as its disc grows, and the exposure adapting
 ---to a disc filling the view (`RenderCoreSystem:adaptToStar`; a brown dwarf's keeps it from brightening,
----`ExposureManager:holdBrightening`). A planet or a moon in front hides the share
----of its disc it covers, and the clouds and the ground of a world the eye is on what they do.
+---`ExposureManager:holdBrightening`). Whatever the scene has drawn in front hides the share of its disc it
+---covers (a planet or a moon exactly), and the clouds and the ground of a world the eye is on what they do.
 ---@param star Entity the star (its `Gen.Star` look, `Luminosity`, `Transform`)
 ---@param occluders table|nil array of { entity = Entity } that can hide it
 ---@param exposureOnly boolean|nil only the exposure adapts to it: no flare and no glare
@@ -267,7 +283,8 @@ function LensFlareSystem:drawStar(star, occluders, exposureOnly, share)
     o.streakTint[2] = c.y + (LENS_BLUE[2] - c.y) * blue
     o.streakTint[3] = c.z + (LENS_BLUE[3] - c.z) * blue
     o.strength = strength
-    o.streak = streak * Math.Clamp(0.5 + 0.5 * strength, 0, 1.2)
+    -- A photo's streaks (`photoFx.streak`) are the star's too
+    o.streak = streak * Math.Clamp(0.5 + 0.5 * strength, 0, 1.2) * math.min(RenderCoreSystem:streakShare(), 2)
     o.spikes = (look.spikes or 0) * Math.Clamp(strength - 0.2, 0, 1)
     o.ghosts = Math.Clamp(strength - 0.3, 0, 1.2)
     o.halo = Math.Clamp(strength - 0.7, 0, 1)

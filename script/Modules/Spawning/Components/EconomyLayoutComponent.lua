@@ -30,6 +30,7 @@ local Component = require("Core.ECS.Component")
 ---@field fighters integer
 ---@field bigShips table<string, integer>|nil Big working ships by kind (`ShipKindDefs`' big kinds)
 ---@field warships { kind: string, count: integer }[]|nil Its war fleet here (a history's at war), the largest first
+---@field groups table[]|nil Its home fleet here: { id, slot, ships } each (`HomeFleets.split`)
 ---@field credits integer|nil Its leader's credits at the start (a history's seeding sets them)
 ---@field name string|nil Its name (a history's faction's); drawn from its seed without one
 ---@field history integer|nil The history's faction it is (`CivFaction.id`)

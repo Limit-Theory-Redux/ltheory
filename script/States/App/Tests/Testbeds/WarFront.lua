@@ -1,7 +1,7 @@
 -- War front testbed: starts a Galaxy game (its history included), jumps system by system to the nearest
 -- one on a war front (a faction holding stations there at war with a neighbour's owner), and checks the
 -- front is fought live (`WarFrontSystem`): the front is found, the defenders go on a war footing and
--- open a battle group, the enemy's first strike wing comes through the gate hostile to them, and it
+-- keep a battle group, the enemy's first strike wing comes through the gate hostile to them, and it
 -- fights there (damage taken or dealt by its ships). Every ship is one of the history's: the war fleets here
 -- are as large as it says, the wing is taken from the enemy's ships behind the gate, ships lost are gone
 -- from their faction's fleet, and what is left is there again after leaving and coming back. Each fleet is led
@@ -25,6 +25,7 @@ local FleetOrders    = require('Modules.Economy.Managers.FleetOrders')
 local PeopleManager  = require('Modules.People.Managers.PeopleManager')
 local People         = require('Modules.People.Components')
 local AdmiralSystem  = require('Modules.Factions.Systems.AdmiralSystem')
+local HomeFleetSystem = require('Modules.Factions.Systems.HomeFleetSystem')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local ProjectManager = require('Modules.Projects.Managers.ProjectManager')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -53,6 +54,8 @@ local SLOT = "warfronttest"
 -- Simulated seconds the first wave has to come, and then to fight.
 local WAVE_LIMIT_S = 200
 local FIGHT_LIMIT_S = 900
+-- And the defender's battle group to be opened, which the spawner sees to every half a minute.
+local GROUP_LIMIT_S = 60
 -- Simulated seconds an admiral has to give the fleet their orders, and a ship to be out through the gate.
 local ORDERS_LIMIT_S = 60
 local LEAVE_LIMIT_S = 120
@@ -132,15 +135,27 @@ function WarFrontTest:holdings()
     return there and there.fleet or 0, here and here.fleet or 0
 end
 
----What a faction's ships here are worth, in solo hulls.
+---What a faction's ships here are worth, in solo hulls: those that stand for the history's by a ratio
+---(`LiveHistory:shipRatio`), and those of its home fleet, which are the history's one for one.
+---@return number worth, number home
 local function worthHere(entry)
-    local worth = 0
+    local worth, home = 0, 0
     for _, ship in ipairs(SpawnerSystem.agents) do
         if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity then
-            worth = worth + HullClasses:weightOf(ship.kind)
+            local hulls = HullClasses:weightOf(ship.kind)
+            if HomeFleetSystem:has(ship.entity) then home = home + hulls else worth = worth + hulls end
         end
     end
-    return worth
+    return worth, home
+end
+
+---What a faction's ships here are in the history's.
+---@param entry SpawnedFaction
+---@param historyId integer
+---@return number
+local function fleetHere(entry, historyId)
+    local worth, home = worthHere(entry)
+    return worth * LiveHistory:shipRatio(historyId) + home
 end
 
 ---The war fleets here against the history's, and enough ships behind the gate for a wing.
@@ -149,7 +164,7 @@ function WarFrontTest:checkFleets()
     for _, t in ipairs(require("Modules.History").Genesis.last.taken.factions) do
         local entry = t.warships and LiveHistory.liveOf[t.faction.id]
         if entry then
-            local worth, ratio = worthHere(entry), LiveHistory:shipRatio(t.faction.id)
+            local worth, ratio = (worthHere(entry)), LiveHistory:shipRatio(t.faction.id)
             self:check(math.abs(worth * ratio - t.heldFleet) < math.max(1, t.heldFleet * 0.02), string.format(
                 "%s's %.0f ships stand for the history's %.1f", t.faction.name, worth, t.heldFleet))
         end
@@ -169,7 +184,8 @@ function WarFrontTest:checkLosses()
     LiveHistory:tick(0)
     local before, victim = enemy.fleet, nil
     for _, ship in ipairs(SpawnerSystem.agents) do
-        if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity then
+        if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity
+            and not HomeFleetSystem:has(ship.entity) then
             victim = ship
             break
         end
@@ -182,8 +198,18 @@ function WarFrontTest:checkLosses()
     self:check(math.abs(before - enemy.fleet - worth * ratio) < 1e-6, string.format(
         "a ship lost here is gone from its faction's fleet (%.2f to %.2f)", before, enemy.fleet))
     local _, here = self:holdings()
-    self:check(math.abs(here - worthHere(entry) * ratio) < 1e-6, string.format(
+    self:check(math.abs(here - fleetHere(entry, self.front.enemy)) < 1e-6, string.format(
         "the history has the ships that are here (%.1f)", here))
+end
+
+---Sees whether the defender keeps a battle group, a home fleet's or one of its war footing.
+function WarFrontTest:lookForGroup()
+    local d = self.front.defenders[1]
+    if self.groupSeen or not (#ProjectManager:openOf(d.leader.id, "BattleGroup") > 0 or HomeFleetSystem:homeOf(d)) then
+        return
+    end
+    self.groupSeen = true
+    self:check(true, "the defender keeps a battle group on its war footing")
 end
 
 ---The enemy's admiral leads their fleet: a person of the faction, captain of one of its ships, whose orders
@@ -219,7 +245,8 @@ function WarFrontTest:orderOut()
     local flagship = command and PeopleManager:postOf(command.person)
     for _, ship in ipairs(SpawnerSystem.agents) do
         local ordered = command and flagship and Registry:hasEntity(ship.entity) and ship.entity.id ~= flagship.id
-            and command.admiral.ships[ship.entity.id] and FleetOrders.captainOf(entry.leader, ship.entity)
+            and not HomeFleetSystem:has(ship.entity) and command.admiral.ships[ship.entity.id]
+            and FleetOrders.captainOf(entry.leader, ship.entity)
         if ordered then
             local FarAssets = require('Modules.Player.Managers.FarAssets')
             local point = FarAssets:gateToward(toward)
@@ -276,7 +303,7 @@ function WarFrontTest:warState()
     for id, entry in pairs(LiveHistory.liveOf) do
         local command = AdmiralSystem:commandOf(entry.leader.id)
         if entry.warFooting or id == self.front.enemy then
-            kept[id] = { worth = worthHere(entry), fleet = model.factions[id].fleet,
+            kept[id] = { worth = (worthHere(entry)), fleet = model.factions[id].fleet,
                 admiral = ledBy(command) }
         end
     end
@@ -308,7 +335,7 @@ function WarFrontTest:checkReload()
         factions = factions + 1
         local entry = LiveHistory.liveOf[id]
         local name = model.factions[id].name
-        local worth = entry and worthHere(entry) or -1
+        local worth = entry and (worthHere(entry)) or -1
         self:check(math.abs(worth - was.worth) < 1e-6, string.format(
             "loaded, %s has the ships it had here (%.0f of %.0f)", name, worth, was.worth))
         self:check(math.abs(model.factions[id].fleet - was.fleet) < 1e-6, string.format(
@@ -345,7 +372,7 @@ function WarFrontTest:watchFrames()
     if WarFrontSystem:arriving(self.front.enemyEntry) then
         self.arriving[#self.arriving + 1] = ms
         local there, here = self:holdings()
-        local ships = worthHere(self.front.enemyEntry) * LiveHistory:shipRatio(self.front.enemy)
+        local ships = fleetHere(self.front.enemyEntry, self.front.enemy)
         self.astray = math.max(self.astray or 0, math.abs(there + here - self.sentFrom), math.abs(here - ships))
     elseif not self.wave then
         self.frames[#self.frames + 1] = ms
@@ -454,12 +481,7 @@ function WarFrontTest:onInput(data)
     end
 
     if not self.fought then
-        local d = self.front.defenders[1]
-        local group = #ProjectManager:openOf(d.leader.id, "BattleGroup") > 0
-        if group and not self.groupSeen then
-            self.groupSeen = true
-            self:check(true, "the defender opened a battle group on its war footing")
-        end
+        self:lookForGroup()
         if self.hurt > 0 then
             self.fought = true
             self:check(true, "the strike wing fights (" .. self.hurt .. " hits)")
@@ -472,15 +494,17 @@ function WarFrontTest:onInput(data)
             self.endAt = self.clock + 4
         elseif self.clock - self.waitStart > FIGHT_LIMIT_S then
             self:check(false, "the strike wing fought within " .. FIGHT_LIMIT_S .. " s")
-            if not self.groupSeen then self:check(false, "the defender opened a battle group") end
+            if not self.groupSeen then self:check(false, "the defender keeps a battle group") end
             return self:finishTest()
         end
         return
     end
 
-    if self.endAt and self.clock >= self.endAt then
+    -- (The fight may be over before the defender's fleet is looked at for the first time.)
+    self:lookForGroup()
+    if self.endAt and self.clock >= self.endAt and (self.groupSeen or self.clock - self.waitStart > GROUP_LIMIT_S) then
         self.endAt = nil
-        if not self.groupSeen then self:check(false, "the defender opened a battle group") end
+        if not self.groupSeen then self:check(false, "the defender keeps a battle group") end
         self:checkLosses()
         self.pendingShot = SHOTS .. "/war-fight.png"
         self:orderOut()
@@ -528,7 +552,7 @@ function WarFrontTest:onInput(data)
     end
     if self.back then
         local entry = LiveHistory.liveOf[self.front.enemy]
-        local worth = entry and worthHere(entry) * LiveHistory:shipRatio(self.front.enemy) or 0
+        local worth = entry and fleetHere(entry, self.front.enemy) or 0
         self:check(math.abs(worth - self.leftHere) < math.max(1, self.leftHere * 0.05), string.format(
             "back here, the enemy's fleet is what was left (%.1f of %.1f)", worth, self.leftHere))
         self:finishTest()
