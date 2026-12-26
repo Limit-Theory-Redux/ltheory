@@ -4,6 +4,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local NavConfig           = require("Config.Navigation.NavConfig")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local EntityPosition      = require("Shared.Helpers.EntityPosition")
 
 ---Connects ships to a `NavWorld`: registers a ship by its flight profile, tells it the velocity
@@ -28,7 +29,7 @@ function NavAgentHelper.addShip(nav, shipEntity, rb)
     return nav:addAgent(
         rb,
         profile.linearDrag, profile.angularDrag,
-        profile.thrustForward, profile.thrustRight, profile.thrustUp,
+        FlightProfileHelper.steeredThrust(profile), profile.thrustRight, profile.thrustUp,
         profile.torquePitch, profile.torqueYaw, profile.torqueRoll
     )
 end
@@ -114,7 +115,8 @@ local function turnLimits(shipEntity)
 end
 
 ---Copy one agent's slice of the buffer that `NavWorld:copyAxes` filled into its ship's control input,
----the turn within `turnLimits`.
+---the turn within `turnLimits`, and the forward axis as the share of the engines' or the thrusters' own
+---thrust that gives the force the agent means (`FlightProfileHelper.steeredThrust`).
 ---@param axes ffi.cdata* The `copyAxes` buffer: `NavWorld.AxisCount()` doubles per agent
 ---@param agent integer The agent's id
 ---@param shipEntity Entity
@@ -125,7 +127,9 @@ function NavAgentHelper.writeAxes(axes, agent, shipEntity, input)
     input:setPitch(Math.Clamp(axes[base + AXIS_PITCH], -maxPitch, maxPitch))
     input:setYaw(Math.Clamp(axes[base + AXIS_YAW], -maxYaw, maxYaw))
     input:setRoll(axes[base + AXIS_ROLL])
-    input:setThrustForward(axes[base + AXIS_FORWARD])
+    local profile, forward = ConstructComponents.FlightProfile.ProfileOf(shipEntity), axes[base + AXIS_FORWARD]
+    local own = forward > 0 and profile.thrustForward or profile.thrustReverse
+    input:setThrustForward(forward * (FlightProfileHelper.steeredThrust(profile) / own))
     input:setThrustRight(axes[base + AXIS_RIGHT])
     input:setThrustUp(axes[base + AXIS_UP])
 end

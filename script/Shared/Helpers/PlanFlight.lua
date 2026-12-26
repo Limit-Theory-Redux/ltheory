@@ -10,6 +10,7 @@ local NavigationComponents = require("Modules.Navigation.Components")
 local NavSpeedCaps         = require("Shared.Helpers.NavSpeedCaps")
 local PhysicsComponents    = require("Modules.Physics.Components")
 local NavAgentHelper       = require("Shared.Helpers.NavAgentHelper")
+local FlightProfileHelper  = require("Shared.Helpers.FlightProfileHelper")
 local PlanClient           = require("Shared.Helpers.PlanClient")
 local PlanFollower         = require("Shared.Helpers.PlanFollower")
 local PlannerSnapshot      = require("Shared.Helpers.PlannerSnapshot")
@@ -298,7 +299,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
         goalFrame = goalFrame,
         goal = { gx, gy, gz },
         speed = profile.maxSpeed,
-        accel = profile.thrustForward / profile.mass,
+        accel = FlightProfileHelper.steeredThrust(profile) / profile.mass,
         drag = profile.linearDrag,
         depth = PlanClient.DEPTH_LIMIT,
         capacity = PlanClient.CAPACITY,
@@ -372,7 +373,7 @@ local function follow(plan, result, spec)
         nav = spec.nav, agent = spec.agent, rb = spec.rb, frames = plan.snapshot.frames, points = points,
         goal = plan.goal, standOff = plan.standOff, start = plan.start,
         passRadius = spec.profile.maxSpeed * PASS_TIME_S,
-        accel = spec.profile.thrustForward / spec.profile.mass, drag = spec.profile.linearDrag,
+        accel = FlightProfileHelper.steeredThrust(spec.profile) / spec.profile.mass, drag = spec.profile.linearDrag,
         driveDrag = Config.game.travelDrive.drag,
     })
     plan.phase = Phase.Plan

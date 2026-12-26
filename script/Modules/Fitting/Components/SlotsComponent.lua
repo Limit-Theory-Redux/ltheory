@@ -10,6 +10,8 @@ local Component = require("Core.ECS.Component")
 ---@field private _slots HullSlot[]
 ---@field private _byId table<string, HullSlot>
 ---@field private _modules table<string, ShipModule> Slot id -> the module in it
+---@field private _built FittedStats|nil
+---@field private _stats FittedStats|nil
 ---@overload fun(self: SlotsComponent, layout: HullSlotLayout): SlotsComponent subclass internal
 ---@overload fun(layout: HullSlotLayout): SlotsComponent subclass external
 local SlotsComponent = Subclass("SlotsComponent", Component, function(self, layout)
@@ -49,5 +51,19 @@ function SlotsComponent:setModule(id, module)
     assert(self._byId[id], "no slot " .. tostring(id))
     self._modules[id] = module
 end
+
+---What the modules it was built with come to (`StatFold`), sound; nil for a hull built without a loadout.
+---@return FittedStats|nil
+function SlotsComponent:getBuilt() return self._built end
+
+---@param stats FittedStats
+function SlotsComponent:setBuilt(stats) self._built = stats end
+
+---What its modules came to when its ship was last given it (`ShipFit.refresh`).
+---@return FittedStats|nil
+function SlotsComponent:getStats() return self._stats end
+
+---@param stats FittedStats
+function SlotsComponent:setStats(stats) self._stats = stats end
 
 return SlotsComponent

@@ -1,0 +1,182 @@
+--[=[
+StatFoldTest: checks what a ship gets from the modules in its slots, on real hulls, without drawing.
+
+- Every ship kind in every style, as built, folds to its flight profile (`FlightProfileDefs`): the thrust,
+  the turning and the boost its machines give are the profile's, whatever number of nozzles its hull has.
+  It flies by the profile itself.
+- A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers.
+- A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
+  part of the thrust and the top speed. Repaired, the ship flies by its class's profile again.
+- A module taken out gives nothing; one that doesn't fit its slot is refused.
+- A hull built without a loadout keeps its profile and takes no module.
+
+Launch: ltr Fitting/StatFoldTest
+Logs "StatFoldTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
+]=]
+
+local Application = require("States.Application")
+local Registry = require("Core.ECS.Registry")
+local Constructs = require("Modules.Constructs.Components")
+local Drones = require("Modules.Drones.Components")
+local Economy = require("Modules.Economy.Components")
+local Fitting = require("Modules.Fitting")
+local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local HullClasses = require("Shared.Economy.HullClasses")
+local HullStyles = require("Shared.Definitions.HullStyleDefs")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+
+---@class StatFoldTest: Application
+local StatFoldTest = Subclass("StatFoldTest", Application)
+
+local SEED = 5791
+-- A profile's field -> the fold's: the forces in newtons, then the torques, in the profile's own units.
+local FORCES = { thrustForward = "thrust", thrustReverse = "reverse", thrustRight = "strafe", thrustUp = "lift" }
+local TORQUES = { torquePitch = "pitch", torqueYaw = "yaw", torqueRoll = "roll" }
+
+function StatFoldTest:check(ok, what, ...)
+    if ok then
+        self.passed = self.passed + 1
+    else
+        self.failures[#self.failures + 1] = string.format(what, ...)
+    end
+end
+
+---@param a number
+---@param b number
+---@return boolean
+local function near(a, b)
+    return math.abs(a - b) <= 1e-6 * math.max(math.abs(b), 1e-9)
+end
+
+---@param kindName string
+---@param style table
+---@param loadout string|nil
+---@return Entity
+local function build(kindName, style, loadout)
+    local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
+    return ShipGenerator:create(SEED, Enums.ShipType.Fighter, {
+        generation = HullStyles.generationOf(style, kind.style or kindName), hull = hull,
+        scale = Config.game.shipHulls.scale[hull], position = Position(0, 0, 0), loadout = loadout,
+        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
+    })
+end
+
+local function destroy(ship)
+    Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren)
+end
+
+---The first slot of the ship with a module of `moduleType` in it.
+---@return string|nil slotId, ShipModule|nil module
+local function moduleOf(ship, moduleType)
+    local slots = ship:get(Fitting.Components.Slots)
+    for _, slot in ipairs(slots:getSlots()) do
+        local module = slots:getModule(slot.id)
+        if module and module.type == moduleType then return slot.id, module end
+    end
+    return nil, nil
+end
+
+---@param kind ShipKindDefinition
+---@return FlightProfile
+local function classOf(kind)
+    return FlightProfileRegistry:get(Enums.FlightProfile[kind.flightProfile or "Solo"])
+end
+
+---A ship of `kindName` as it is built, against its class.
+function StatFoldTest:checkAsBuilt(name, kindName, style)
+    local kind = ShipKinds[kindName]
+    local ship, class = build(kindName, style, kind.name), classOf(kind)
+    local slots = ship:get(Fitting.Components.Slots)
+    local stats, newton = slots:getBuilt(), ScaleConfig:toGameUnits(1, "starSystem")
+    for field, stat in pairs(FORCES) do
+        self:check(near(stats[stat] * newton, class[field]), "%s: %s of %g is its profile's %g", name, stat,
+            stats[stat] * newton, class[field])
+    end
+    for field, stat in pairs(TORQUES) do
+        self:check(near(stats[stat], class[field]), "%s: %s of %g is its profile's %g", name, stat, stats[stat],
+            class[field])
+    end
+    self:check(near(stats.boost, class.boost), "%s: a boost of %g is its profile's %g", name, stats.boost, class.boost)
+    self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "%s: flies by its class's profile", name)
+    local defense, bay = ship:get(Constructs.Defense), ship:get(Drones.DroneBay)
+    self:check(defense:getMaxShield() == stats.maxShield and defense:getCurrentShield() == stats.maxShield,
+        "%s: its shield, full (%g of %g)", name, defense:getCurrentShield(), stats.maxShield)
+    self:check((bay and bay.capacity or 0) == (stats.droneBay and stats.droneBay.capacity or 0),
+        "%s: its drone bay", name)
+    local laser = ship:get(Economy.MiningLaser)
+    self:check((laser and laser:getCount() or 0) == stats.lasers and (stats.lasers > 0) == (kind.miningLaser == true),
+        "%s: its mining lasers (%d)", name, stats.lasers)
+    self:check(not kind.miningLaser or stats.lasers == (kind.lasers or 1), "%s: as many lasers as its kind", name)
+    destroy(ship)
+end
+
+function StatFoldTest:checkDamage(style)
+    local ShipFit, class = Fitting.ShipFit, classOf(ShipKinds.Frigate)
+    local ship = build("Frigate", style, "Frigate")
+    local defense = ship:get(Constructs.Defense)
+    local shield = defense:getMaxShield()
+    local id, generator = moduleOf(ship, "shield-generator")
+    self:check(shield > 0 and generator ~= nil, "a frigate has a shield")
+    ShipFit.setHealth(ship, id, generator.health.max / 2)
+    self:check(near(defense:getMaxShield(), shield / 2) and near(defense:getCurrentShield(), shield / 2),
+        "half a generator holds half a shield (%g of %g)", defense:getMaxShield(), shield)
+    ShipFit.setHealth(ship, id, generator.health.max)
+    self:check(near(defense:getMaxShield(), shield) and near(defense:getCurrentShield(), shield / 2),
+        "repaired, it has room to charge (%g of %g)", defense:getCurrentShield(), defense:getMaxShield())
+
+    local slots = ship:get(Fitting.Components.Slots)
+    local engines = Fitting.SlotLayout.count(slots:getSlots(), "engine")
+    local engineId, engine = moduleOf(ship, "engine")
+    ShipFit.setHealth(ship, engineId, 0)
+    local profile, share = Constructs.FlightProfile.ProfileOf(ship), math.max(0.1, 1 - 1 / engines)
+    self:check(near(profile.thrustForward, class.thrustForward * share)
+        and near(profile.maxSpeed, class.maxSpeed * share) and profile.thrustReverse == class.thrustReverse,
+        "one of its %d engines out takes its part of the thrust", engines)
+    ShipFit.setHealth(ship, engineId, engine.health.max)
+    self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "repaired, it flies by its class's profile again")
+
+    self:check(ShipFit.unfit(ship, engineId) == engine
+        and near(Constructs.FlightProfile.ProfileOf(ship).thrustForward, class.thrustForward * share),
+        "an engine taken out takes its part of the thrust")
+    self:check(not ShipFit.fit(ship, engineId, generator), "a shield generator fits no engine slot")
+    self:check(ShipFit.fit(ship, engineId, engine) and Constructs.FlightProfile.ProfileOf(ship) == class,
+        "the engine goes back in")
+    destroy(ship)
+end
+
+function StatFoldTest:checkBare(style)
+    local ship, class = build("Frigate", style, nil), classOf(ShipKinds.Frigate)
+    local module = Fitting.ShipModule.create(Fitting.FittingData.get().designs["engine-sm"])
+    self:check(Constructs.FlightProfile.ProfileOf(ship) == class, "a hull without a loadout keeps its profile")
+    self:check(not Fitting.ShipFit.fit(ship, "engine.1", module) and Fitting.ShipFit.sensorDials(ship) == nil,
+        "and takes no module")
+    destroy(ship)
+end
+
+function StatFoldTest:onInit()
+    self.passed, self.failures = 0, {}
+    local names, styled = {}, nil
+    for name in pairs(HullStyles.styles) do names[#names + 1] = name end
+    table.sort(names)
+    for _, styleName in ipairs(names) do
+        local style = HullStyles.styles[styleName]
+        for kindName, kind in pairs(ShipKinds) do
+            if HullStyles.generationOf(style, kind.style or kindName) then
+                self:checkAsBuilt(styleName .. " " .. kindName, kindName, style)
+                if kindName == "Frigate" then styled = styled or style end
+            end
+        end
+    end
+    self:checkDamage(styled)
+    self:checkBare(styled)
+
+    Log.Info("StatFoldTest: %d checks passed, %d failed", self.passed, #self.failures)
+    if #self.failures > 0 then
+        error("StatFoldTest: " .. #self.failures .. " failed\n" .. table.concat(self.failures, "\n"))
+    end
+    self:quit()
+end
+
+return StatFoldTest

@@ -2,8 +2,9 @@
 -- the rounded corner there, so the last leg runs straight along the direction.
 -- Design: doc/script/nav/system-planner.md
 
-local NavConfig     = require("Config.Navigation.NavConfig")
-local SystemPlanner = require("Shared.Helpers.SystemPlanner")
+local NavConfig           = require("Config.Navigation.NavConfig")
+local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
+local SystemPlanner       = require("Shared.Helpers.SystemPlanner")
 
 -- The most of the straight leg after the gate that the corner's arc takes, so that the ship still has
 -- a straight run on which its velocity settles onto the line.
@@ -62,8 +63,8 @@ local function corner(from, gate, axis, profile)
     if turn < STRAIGHT_ANGLE or turn > math.pi - REVERSAL_ANGLE then return 0, profile.maxSpeed end
     local tangent = math.min(into, ARC_LEG_SHARE * ApproachGate.length(profile))
     local radius = math.min(NavConfig.approachTurnS * profile.maxSpeed, tangent / math.tan(turn / 2))
-    local speed = SystemPlanner.turnSpeed(profile.thrustForward / profile.mass, profile.linearDrag, radius,
-        profile.maxSpeed)
+    local accel = FlightProfileHelper.steeredThrust(profile) / profile.mass
+    local speed = SystemPlanner.turnSpeed(accel, profile.linearDrag, radius, profile.maxSpeed)
     return radius, math.max(speed, NavConfig.approachMinSpeedShare * profile.maxSpeed)
 end
 

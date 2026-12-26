@@ -188,6 +188,8 @@ While the travel drive is active, a ship's orders fly it nose on course in the s
 
 An order is also suspended when the ship's controls go to someone other than orders (below), whether or not it is the head: a begun order becomes `Suspended` with the same event, and leaves the world with the ship's agent. An order that had not begun stays `Queued`. When orders own the controls again, the head resumes as above.
 
+A ship's flight limits can change while it flies an order, as when an engine is damaged ([Ship modules](../fitting.md#what-a-ship-gets-from-its-modules)). An agent keeps the limits it was made with, so once one of them has moved by more than 2% (`FlightProfileComponent:getRevision`) the ship gets a new agent and its flight starts over from where it is (`NavAgents.outdated`), with a new plan. The order itself goes on: it is not suspended, and keeps its place in the queue.
+
 ## Control ownership
 
 One of three owners writes a ship's control input; the strongest that wants it wins:

@@ -23,6 +23,8 @@ local NavConfig             = require("Config.Navigation.NavConfig")
 ---@field thrustForward number Largest force along each ship axis, N in gameunits
 ---@field thrustRight number
 ---@field thrustUp number
+---@field thrustReverse number|nil Largest force astern (`thrustForward` when nil)
+---@field boost number|nil The forward thrust full boost adds, as a share of `thrustForward` (`DEFAULT_BOOST` when nil)
 ---@field torquePitch number Largest torque about each ship axis
 ---@field torqueYaw number
 ---@field torqueRoll number
@@ -37,9 +39,12 @@ local NavConfig             = require("Config.Navigation.NavConfig")
 ---@overload fun(args: FlightProfileConstructor): FlightProfile
 local FlightProfile = Class("FlightProfile")
 
+-- Full boost triples the forward thrust.
+local DEFAULT_BOOST = 2
+
 local POSITIVE_FIELDS = {
     "mass", "linearDrag", "angularDrag",
-    "thrustForward", "thrustRight", "thrustUp",
+    "thrustForward", "thrustRight", "thrustUp", "thrustReverse",
     "torquePitch", "torqueYaw", "torqueRoll",
     "maxSpeed", "pilotTurnRate", "pilotRollRate",
     "approachGapRadii",
@@ -70,17 +75,18 @@ function FlightProfile.new(args)
         return FlightProfileRegistry:get(args.id)
     end
 
-    for _, field in ipairs(POSITIVE_FIELDS) do
-        local value = args[field]
-        assert(type(value) == "number" and value > 0,
-            string.format("FlightProfile %s: %s must be a positive number", args.name, field))
-    end
-    if args.approachRadii ~= nil then assertApproachRadii(args.name, args.approachRadii) end
-
     local definition = setmetatable({}, FlightProfile)
     for field, value in pairs(args) do
         definition[field] = value
     end
+    definition.thrustReverse = args.thrustReverse or args.thrustForward
+    definition.boost = args.boost or DEFAULT_BOOST
+    for _, field in ipairs(POSITIVE_FIELDS) do
+        local value = definition[field]
+        assert(type(value) == "number" and value > 0,
+            string.format("FlightProfile %s: %s must be a positive number", args.name, field))
+    end
+    if args.approachRadii ~= nil then assertApproachRadii(args.name, args.approachRadii) end
 
     FlightProfileRegistry:new(args.id, definition)
     return definition

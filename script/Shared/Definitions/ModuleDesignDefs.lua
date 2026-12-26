@@ -1,8 +1,10 @@
 ---The module designs: what modules are built from. A design gives every number a module built from it
 ---starts with: a module copies them (`ShipModule.create`), and from then on its numbers are its own.
 ---`FittingData` checks each against its module type (`ModuleTypeDefs`) and keeps them in this order,
----the catalogue's: a slot's default design is the first of its type at its size. Every figure here is a
----starting value, to tune.
+---the catalogue's: a slot's default design is the first of its type at its size. A machine's thrust and
+---torque are what the whole ship gets with one in every slot for it, however many those are; a flight
+---profile (`FlightProfileDefs`) is what they give the ship it is for. Every figure here is a starting
+---value, to tune.
 ---Design: doc/script/fitting.md
 
 ---@class ModuleDesign
@@ -49,22 +51,27 @@ local ModuleDesigns = {
     { id = "engine-sm", type = "engine", size = "sm",
         maker = "Halden Yards", archetype = "Swift drive", revision = 1.0, year = 142,
         health = 150, power = { idle = 0.5, full = 4 }, heat = 10, mass = 400, volume = 2,
-        stats = { thrust = 750000, boost = 2 },
+        stats = { thrust = 1500000, boost = 2 },
+        traits = {} },
+    { id = "engine-sm-haul", type = "engine", size = "sm",
+        maker = "Halden Yards", archetype = "Drover drive", revision = 1.0, year = 142,
+        health = 200, power = { idle = 0.5, full = 5 }, heat = 12, mass = 700, volume = 3,
+        stats = { thrust = 2200000, boost = 2 },
         traits = {} },
     { id = "engine-m", type = "engine", size = "m",
         maker = "Halden Yards", archetype = "Haul drive", revision = 1.0, year = 142,
         health = 450, power = { idle = 1.5, full = 12 }, heat = 30, mass = 1600, volume = 8,
-        stats = { thrust = 3000000, boost = 2 },
+        stats = { thrust = 2562500, boost = 2 },
         traits = {} },
     { id = "engine-l", type = "engine", size = "l",
         maker = "Orrin Dynamics", archetype = "Bastion drive", revision = 1.0, year = 140,
         health = 1800, power = { idle = 6, full = 48 }, heat = 120, mass = 6400, volume = 32,
-        stats = { thrust = 12000000, boost = 2 },
+        stats = { thrust = 3000000, boost = 2 },
         traits = {} },
     { id = "engine-xl", type = "engine", size = "xl",
         maker = "Orrin Dynamics", archetype = "Leviathan drive", revision = 1.0, year = 140,
         health = 7200, power = { idle = 24, full = 192 }, heat = 480, mass = 25600, volume = 128,
-        stats = { thrust = 48000000, boost = 2 },
+        stats = { thrust = 8200000, boost = 2 },
         traits = {} },
 
     -- Maneuvering thrusters
@@ -73,20 +80,25 @@ local ModuleDesigns = {
         health = 120, power = { idle = 0.2, full = 2 }, heat = 4, mass = 300, volume = 1.5,
         stats = { strafe = 375000, lift = 375000, reverse = 1500000, pitch = 50, yaw = 50, roll = 15 },
         traits = {} },
+    { id = "thrusters-sm-haul", type = "maneuvering-thrusters", size = "sm",
+        maker = "Halden Yards", archetype = "Drover thrusters", revision = 1.0, year = 142,
+        health = 160, power = { idle = 0.2, full = 2.5 }, heat = 5, mass = 500, volume = 2.5,
+        stats = { strafe = 330000, lift = 330000, reverse = 2200000, pitch = 140, yaw = 140, roll = 42 },
+        traits = {} },
     { id = "thrusters-m", type = "maneuvering-thrusters", size = "m",
         maker = "Halden Yards", archetype = "Gull thrusters", revision = 1.0, year = 142,
         health = 360, power = { idle = 0.6, full = 6 }, heat = 12, mass = 1200, volume = 6,
-        stats = { strafe = 660000, lift = 660000, reverse = 4400000, pitch = 140, yaw = 140, roll = 42 },
+        stats = { strafe = 384375, lift = 384375, reverse = 2562500, pitch = 250, yaw = 250, roll = 75 },
         traits = {} },
     { id = "thrusters-l", type = "maneuvering-thrusters", size = "l",
         maker = "Orrin Dynamics", archetype = "Heron thrusters", revision = 1.0, year = 140,
         health = 1440, power = { idle = 2.4, full = 24 }, heat = 48, mass = 4800, volume = 24,
-        stats = { strafe = 1230000, lift = 1230000, reverse = 8200000, pitch = 200, yaw = 200, roll = 60 },
+        stats = { strafe = 450000, lift = 450000, reverse = 3000000, pitch = 10000, yaw = 10000, roll = 3000 },
         traits = {} },
     { id = "thrusters-xl", type = "maneuvering-thrusters", size = "xl",
         maker = "Orrin Dynamics", archetype = "Albatross thrusters", revision = 1.0, year = 140,
         health = 5760, power = { idle = 9.6, full = 96 }, heat = 192, mass = 19200, volume = 96,
-        stats = { strafe = 4920000, lift = 4920000, reverse = 32800000, pitch = 800, yaw = 800, roll = 240 },
+        stats = { strafe = 1230000, lift = 1230000, reverse = 8200000, pitch = 80000, yaw = 80000, roll = 24000 },
         traits = {} },
 
     -- Shield generators
@@ -154,12 +166,12 @@ local ModuleDesigns = {
     { id = "sensor-sm", type = "sensor-array", size = "sm",
         maker = "Tamsin Optics", archetype = "Glance array", revision = 1.0, year = 144,
         health = 80, power = { idle = 1, full = 6 }, heat = 3, mass = 200, volume = 1,
-        stats = { sensitivity = 0.5, resolution = 0.5, heatBand = false, power = 200 },
+        stats = { sensitivity = 1, resolution = 0.115, heatBand = true, power = 1000 },
         traits = {} },
     { id = "sensor-m", type = "sensor-array", size = "m",
         maker = "Tamsin Optics", archetype = "Gaze array", revision = 1.0, year = 144,
         health = 240, power = { idle = 3, full = 20 }, heat = 8, mass = 800, volume = 4,
-        stats = { sensitivity = 1, resolution = 0.115, heatBand = true, power = 1000 },
+        stats = { sensitivity = 1.5, resolution = 0.08, heatBand = true, power = 2000 },
         traits = {} },
     { id = "sensor-l", type = "sensor-array", size = "l",
         maker = "Tamsin Optics", archetype = "Vigil array", revision = 1.0, year = 144,
@@ -171,7 +183,7 @@ local ModuleDesigns = {
     { id = "computer-sm", type = "computer", size = "sm",
         maker = "Tamsin Optics", archetype = "Abacus computer", revision = 1.0, year = 144,
         health = 60, power = { idle = 0.5, full = 1 }, heat = 1, mass = 80, volume = 0.4,
-        stats = { scanTime = 5, locks = 1, accuracy = 0.5 },
+        stats = { scanTime = 3, locks = 1, accuracy = 0.5 },
         traits = {} },
     { id = "computer-m", type = "computer", size = "m",
         maker = "Tamsin Optics", archetype = "Ledger computer", revision = 1.0, year = 144,

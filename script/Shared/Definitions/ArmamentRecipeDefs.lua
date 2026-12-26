@@ -8,7 +8,7 @@ local MountSizeClass, MountRole, MountZone = Weapon.MountSizeClass, Weapon.Mount
 local ProceduralKey = Weapon.ProceduralKey
 
 ---The capacitor a ship's weapons fire from: one pool, whatever the weapon. Without one no shot is ever
----paid for.
+---paid for. A ship with capacitor modules has theirs instead (`StatFold`).
 ---@param maxCharge number
 ---@param chargeRate number A second
 ---@param policies table<integer, { id: integer }>|nil Fire mode -> how it spends the pool

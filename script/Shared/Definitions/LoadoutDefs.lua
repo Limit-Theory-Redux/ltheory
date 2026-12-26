@@ -18,21 +18,27 @@ local LoadoutDefs = {
     Player = { internal = { "capacitor-sm", "sensor-sm", "computer-sm", "mining-sm" } },
     Fighter = { internal = { "capacitor-sm", "sensor-sm" } },
     Bomber = { internal = { "shield-sm", "capacitor-sm-light", "sensor-sm" } },
-    Hauler = { internal = { "cargo-sm", "cargo-sm", "sensor-sm" } },
-    Miner = { internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
+    -- Working ships of the small hulls fly on the haul machinery, made for their weight.
+    Hauler = { engine = "engine-sm-haul", maneuvering = "thrusters-sm-haul",
+        internal = { "cargo-sm", "cargo-sm", "sensor-sm" } },
+    Miner = { engine = "engine-sm-haul", maneuvering = "thrusters-sm-haul",
+        internal = { "mining-sm", "cargo-sm", "sensor-sm" } },
     Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
     Battleship = { internal = {
         "shield-l", "capacitor-m", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
-        "heatsink-m", "cargo-m", "comms-m",
+        "heatsink-m", "cargo-sm", "comms-m",
     } },
 
-    -- Big working ships: holds of pods, a sensor to find their way and comms to deal.
+    -- Big working ships: holds of pods, a sensor to find their way and comms to deal. The largest fly on
+    -- the same machinery as the rest: a capital ship's would weigh more than they do.
     Freighter = { internal = { "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    ContainerShip = { internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
-    BulkFreighter = { internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
+    ContainerShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",
+        internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
+    BulkFreighter = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l",
+        internal = { "cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
     Tanker = { internal = { "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m" } },
     MiningBarge = { internal = { "mining-sm", "cargo-l", "cargo-l", "sensor-l", "comms-m" } },
-    IndustryShip = { internal = {
+    IndustryShip = { reactor = "reactor-l", engine = "engine-l", maneuvering = "thrusters-l", internal = {
         "mining-sm", "mining-sm", "mining-sm", "mining-sm", "cargo-l", "cargo-l", "sensor-m", "comms-m",
     } },
 }

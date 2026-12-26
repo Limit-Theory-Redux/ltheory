@@ -231,7 +231,9 @@ end
 function MissionsTest:step()
     local phase = self.phase
     if phase == "settle" then
-        if self.frames >= SETTLE_FRAMES then self:offerLead() end
+        -- Stations post their first bids at random moments, and the lead needs one.
+        local ready = self.frames >= SETTLE_FRAMES and itemSomeoneBuys() ~= nil
+        if ready or MarketplaceSystem:now() > PHASE_S then self:offerLead() end
         return
     elseif phase == "done" or phase == "loading" and self.loadJob then
         return
