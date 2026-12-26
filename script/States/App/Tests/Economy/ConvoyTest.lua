@@ -79,6 +79,7 @@ function ConvoyTest:onInit()
     self:checkPlan()
     self:checkRecord()
     self:checkCrossing()
+    self:checkCount()
     self:checkSave()
     self:checkEscortJob()
     self:checkLeaders()
@@ -215,6 +216,21 @@ function ConvoyTest:checkRecord()
     self:check(math.abs(stockOf(model, GOODS_GOOD) - goods) < 1e-3, "nor goods (%.3f of %.3f)",
         stockOf(model, GOODS_GOOD), goods)
     LiveHistory.model = ofHistory
+end
+
+---Only the convoys of the system the player is in count towards the most under way there.
+function ConvoyTest:checkCount()
+    local game = ConvoySystem.game
+    ConvoySystem.game = { galaxySystem = 3 }
+    ConvoySystem:clear()
+    for _, ends in ipairs({ { 1, 2 }, { 2, 1 }, { 3, 1 }, { 2, 3 } }) do
+        ConvoySystem:add({ faction = 1, home = ends[1], away = ends[2], system = ends[1], purse = 0, danger = 0,
+            stage = "transit", since = 0, at = 100, ships = {} })
+    end
+    self:check(ConvoySystem:count() == 4 and ConvoySystem:countHere() == 2,
+        "two of four convoys are this system's (%d)", ConvoySystem:countHere())
+    ConvoySystem.game = game
+    ConvoySystem:clear()
 end
 
 ---A convoy whose gate goes while its ships cross: those through go on with their cargo and its purse, the

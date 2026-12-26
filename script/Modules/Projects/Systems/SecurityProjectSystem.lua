@@ -231,13 +231,7 @@ function SecurityProjectSystem:check()
             for attackerId, seen in pairs(spot.attackers) do
                 local attacker = Registry:alive(attackerId)
                 if attacker and not bountied[attackerId] and now - seen.at <= self.bountyWindowS then
-                    local budget = math.floor(math.min(self.bountyMax, AccountManager:balanceOf(payer) * self.bountyShare))
-                    if budget >= self.bountyMin then
-                        bountied[attackerId] = true
-                        self:follow(attackerId)
-                        ProjectManager:create({ kind = "Destroy", ownerId = payer.id, budget = budget,
-                            target = { entity = attackerId }, failIf = { "After", time = now + self.bountyS } })
-                    end
+                    if self:postBounty(payer, attackerId) then bountied[attackerId] = true end
                 end
             end
         end
@@ -249,6 +243,26 @@ function SecurityProjectSystem:check()
     for id in pairs(self.shares) do
         if not bountied[id] then self.shares[id] = nil end
     end
+end
+
+---Opens a bounty on a ship: a Destroy project of `payer`, funded with `bountyShare` of its balance, at most
+---`bountyMax`, and given up after `bountyS`. Nil when that comes to less than `bountyMin`.
+---@param payer Entity
+---@param targetId integer
+---@return Entity|nil project
+function SecurityProjectSystem:postBounty(payer, targetId)
+    local budget = math.floor(math.min(self.bountyMax, AccountManager:balanceOf(payer) * self.bountyShare))
+    if budget < self.bountyMin then return nil end
+    self:follow(targetId)
+    return ProjectManager:create({ kind = "Destroy", ownerId = payer.id, budget = budget,
+        target = { entity = targetId }, failIf = { "After", time = MarketplaceSystem:now() + self.bountyS } })
+end
+
+---Whether an open project pays for a ship's destruction.
+---@param targetId integer
+---@return boolean
+function SecurityProjectSystem:hasBounty(targetId)
+    return covered("Destroy", "entity")[targetId] == true
 end
 
 ---What a realm's leader may still set aside for a bounty that holds `held`: never more than stays in the

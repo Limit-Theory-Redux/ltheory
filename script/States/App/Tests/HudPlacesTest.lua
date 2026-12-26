@@ -104,6 +104,17 @@ function HudPlacesTest:feed()
     picture.target = { contact = picture.objects[2] }
     HudPlaces:refresh(Position(0, 0, 0), picture, 0)
     self:check(planet.sensed, "unless it is the target")
+    self:check(planet.targeted and not byName["Refinery 1"].targeted, "which it is marked as")
+
+    -- What the sensor hears keeps its place's mark while the sensor's own marks don't show
+    local function marked(contacts, target)
+        local shown = { contacts = contacts, target = target }
+        return names(PlacesInView.marksOf(VIEW, HudPlaces:refresh(Position(0, 0, 0), picture, 0), shown))
+    end
+    self:check(marked(true, true) == "Brosi I a, Brosi II", "with the sensor's marks: only what they leave")
+    self:check(marked(false, true) == "Brosi I a, Brosi II, Refinery 1",
+        "without its contacts' marks the station it hears too")
+    self:check(marked(false, false) == "Brosi I, Brosi II, Refinery 1", "without its target's mark the target too")
 end
 
 function HudPlacesTest:marks()
@@ -117,6 +128,8 @@ function HudPlacesTest:marks()
     self:check(#words == 3, "and the nearest others have words too: " .. #words)
     words = PlacesInView.wordsOf(marks, { [self.planet.id] = true })
     self:check(#words == 2 and words[1].place.name ~= "Brosi I", "the one the free cursor names has none")
+    words = PlacesInView.wordsOf(marks, nil, self.planet.id)
+    self:check(#words == 2 and words[1].place.name ~= "Brosi I", "nor has the one the reticle frames")
 
     self.moon:get(PhysicsComponents.Transform):setPos(Position(100, 0, 1000))
     marks = PlacesInView.marksOf(VIEW, HudPlaces:refresh(Position(0, 0, 0), nil, 0))

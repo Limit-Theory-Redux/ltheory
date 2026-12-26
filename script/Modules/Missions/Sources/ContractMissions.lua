@@ -21,7 +21,8 @@ local function contractRole(kinds)
     return { name = "contract", keep = true, select = { kind = "contract", where = { { "contractKind", oneOf = kinds } } } }
 end
 
--- The role of the contract's station (a haul's, a recovery's buyer) or ship (a bounty's).
+-- The role of the contract's station (a recovery's buyer), depot (a haul's: a station or a building
+-- site) or ship (a bounty's).
 local function targetRole(name, kind)
     return { name = name, keep = true,
         select = { kind = kind, where = { { "it", is = { role = "contract", prop = "target" } } } } }
@@ -51,7 +52,7 @@ MissionDefs.register({
 MissionDefs.register({
     id = "ContractHaul", source = "contract", title = "{contract}", lost = "closed",
     text = "The fee comes on top of {station}'s bid, a unit.",
-    roles = { contractRole({ "haul" }), targetRole("station", "station") },
+    roles = { contractRole({ "haul" }), targetRole("station", "depot") },
     steps = {
         { kind = "Collect", item = CONTRACT_ITEM, units = unitsForHold },
         { kind = "Dock", role = "station" },
@@ -148,6 +149,30 @@ function ContractMissions.track(project, contractKind)
     local mission = ContractMissions.offer(project, contractKind)
     if mission then require("Modules.Missions.Systems.MissionSystem"):track(mission) end
     return mission
+end
+
+-- Work that needs no fight and holds no slot of the contract's.
+local PEACEFUL = { haul = true, scout = true, recover = true, photo = true }
+
+---Tracks the best paid contract on the job board that asks for no fight (`PEACEFUL`): a bounty's target or
+---a rescue's attacker may be any ship.
+---@return Entity|nil mission
+function ContractMissions.trackBest()
+    local rows = {}
+    for _, row in ipairs(require("Modules.Player.Managers.PlayerContracts"):open()) do
+        if row.playable and PEACEFUL[row.kind] then
+            rows[#rows + 1] = { row = row, worth = row.total or row.pay * (row.units or 1) }
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.worth ~= b.worth then return a.worth > b.worth end
+        return a.row.project.id < b.row.project.id
+    end)
+    for _, entry in ipairs(rows) do
+        local mission = ContractMissions.track(entry.row.project, entry.row.kind)
+        if mission then return mission end
+    end
+    return nil
 end
 
 MissionSources:register(SOURCE, {
