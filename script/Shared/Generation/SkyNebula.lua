@@ -88,13 +88,27 @@ local function bakeLight(shape, noise)
     return volume
 end
 
+---The texels of a face of a small sky. In a task the frames go on until the GPU has them.
+---@param view TexView
+---@return Bytes
+local function readFace(view)
+    if not FrameScheduler:inTask() then
+        return Renderer:readSync(view, 0, 0, MEASURE_RES, MEASURE_RES, TexFormat.RGBA32F)
+    end
+    local ticket = Renderer:readAsync(view, 0, 0, MEASURE_RES, MEASURE_RES, TexFormat.RGBA32F)
+    while not ticket:ready() do FrameScheduler:nextFrame() end
+    local texels = not ticket:failed() and ticket:data() or nil
+    ticket:release()
+    return texels or Renderer:readSync(view, 0, 0, MEASURE_RES, MEASURE_RES, TexFormat.RGBA32F)
+end
+
 ---The mean light of a small sky, linear.
 ---@param sky TexCube RGBA32F, in display gamma
 ---@return number
 local function meanLight(sky)
     local sum = 0
     for face = 0, 5 do
-        local texels = Renderer:readSync(sky:faceMipView(face, 0), 0, 0, MEASURE_RES, MEASURE_RES, TexFormat.RGBA32F)
+        local texels = readFace(sky:faceMipView(face, 0))
         texels:rewind()
         for _ = 1, MEASURE_RES * MEASURE_RES do
             local r, g, b = texels:readF32(), texels:readF32(), texels:readF32()
@@ -109,7 +123,7 @@ end
 ---@param res integer texels per side of a face
 ---@param strength number how bright the sky is, times its shape's own
 ---@param sun Vec3f|nil the way to the system's own star, for a sky that holds it
----@return TexCube sky in display gamma, HDR
+---@return TexCube sky in display gamma, HDR; the shape's `brightness` is set with it
 ---@return TexCube through how much light comes through its gas from behind
 function SkyNebula.Create(shape, res, strength, sun)
     local noise = noiseVolume()
@@ -134,7 +148,8 @@ function SkyNebula.Create(shape, res, strength, sun)
         inputs = inputs,
     }
     local level = (USUAL_LIGHT / math.max(meanLight(small), 1e-6)) ^ LEVELLING
-    p.skyBack.w = shape.strength * strength * Math.Clamp(level, DARKEST, BRIGHTEST)
+    shape.brightness = shape.strength * strength * Math.Clamp(level, DARKEST, BRIGHTEST)
+    p.skyBack.w = shape.brightness
     if sun then set(p.skySun, sun.x, sun.y, sun.z, 1) end
 
     p.onlyThrough = 1
@@ -143,10 +158,11 @@ function SkyNebula.Create(shape, res, strength, sun)
         inputs = inputs,
     }
     p.onlyThrough = 0
-    if not Renderer:hasCompressedHdr() then res = math.min(res, UNCOMPRESSED_RES) end
+    local compressed = Config.gen.skyCompressed and Renderer:hasCompressedHdr()
+    if not compressed then res = math.min(res, UNCOMPRESSED_RES) end
     local sky = GenUtil.GenerateCube {
-        label = "Sky.nebula", shader = shader, size = res, format = TexFormat.BC6H, params = p,
-        inputs = inputs, mips = true,
+        label = "Sky.nebula", shader = shader, size = res, format = compressed and TexFormat.BC6H or TexFormat.RG11B10F,
+        params = p, inputs = inputs, mips = true,
     }
     return sky, through
 end

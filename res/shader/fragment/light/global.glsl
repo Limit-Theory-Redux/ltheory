@@ -120,7 +120,7 @@ void main () {
     if (reflection > 0.0) {
       vec2 brdf = envBRDF(max(dot(N, -V), 1e-4), rough);
       float share = materialLane(ambientF0, mat) * brdf.x + brdf.y;
-      vec3 sky = linear(textureLod(envMap, R, rough * envMapBlurMips).xyz);
+      vec3 sky = linear(textureLod(envMap, R, skyLod(rough * envMapBlurMips)).xyz);
       // The haze glows in it too: what the eye would see of the haze looking along R
       if (haze > 0.0) sky += haze * spaceFogGlowLight(R, hazeLightDir.xyz, hazeLightColor.rgb);
       sky += clouds;

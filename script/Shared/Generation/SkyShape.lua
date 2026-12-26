@@ -37,7 +37,8 @@ local SkyShape = {}
 ---@field wide number how wide it is, 1 as usual
 ---@field lanes number how much dust lies in it
 ---@field scatter number
----@field strength number
+---@field strength number how bright its kind is
+---@field brightness number|nil what every light of the shape is times in the sky's map (linear), once that is made
 
 -- As include/sky_nebula's SKY_BANKS and SKY_STARS.
 local MOST_BANKS, MOST_STARS = 4, 4

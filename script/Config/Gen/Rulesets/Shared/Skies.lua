@@ -47,8 +47,8 @@ return {
             scatter = range(0.3, 0.6), far = range(0.08, 0.2), clear = range(0.9, 1.0),
             wide = range(0.6, 1.3), lanes = range(1.0, 3.0),
             strength = range(0.45, 0.75),
-            colours = weighted({ { "ember", 3 }, { "crimson", 2 }, { "magenta", 2 }, { "violet", 1 }, { "teal", 2 },
-                { "azure", 1 } }),
+            colours = weighted({ { "ember", 3 }, { "gold", 2 }, { "crimson", 2 }, { "magenta", 2 }, { "violet", 1 },
+                { "teal", 1 }, { "azure", 1 } }),
         },
         dust = {
             banks = count(2, 3), size = range(0.9, 1.3), lesser = range(0.6, 0.9), away = range(1.2, 1.5),
@@ -58,7 +58,7 @@ return {
             scatter = range(1.8, 2.8), far = range(0.06, 0.15), clear = range(0.0, 0.3),
             wide = range(0.6, 1.3), lanes = range(1.0, 3.0),
             strength = range(0.42, 0.68),
-            colours = weighted({ { "azure", 5 }, { "steel", 3 }, { "teal", 1 }, { "violet", 1 } }),
+            colours = weighted({ { "azure", 5 }, { "steel", 2 }, { "teal", 1 }, { "violet", 1 }, { "sand", 1 } }),
         },
         dark = {
             banks = count(3, 4), size = range(0.95, 1.3), lesser = range(0.7, 0.95), away = range(1.1, 1.5),
@@ -68,7 +68,9 @@ return {
             scatter = range(0.5, 0.9), far = range(0.7, 1.2), clear = range(0.7, 1.0),
             wide = range(0.7, 1.6), lanes = range(0.0, 2.0),
             strength = range(0.55, 0.85),
-            colours = weighted({ { "ember", 3 }, { "crimson", 2 }, { "steel", 2 }, { "teal", 1 }, { "magenta", 1 } }),
+            colours = weighted({ { "ember", 2 }, { "gold", 3 }, { "sand", 2 }, { "crimson", 2 },
+                { "steel", 1 }, { "teal", 1 },
+                { "magenta", 1 } }),
         },
         remnant = {
             banks = count(1, 2), size = range(0.75, 0.95), lesser = range(0.5, 0.7), away = range(1.3, 1.5),
@@ -78,7 +80,7 @@ return {
             scatter = range(0.1, 0.3), far = range(0.06, 0.15), clear = range(0.95, 1.0),
             wide = range(0.5, 1.2), lanes = range(1.0, 3.0),
             strength = range(0.4, 0.65),
-            colours = weighted({ { "teal", 3 }, { "azure", 2 }, { "crimson", 2 }, { "violet", 1 }, { "ember", 1 } }),
+            colours = weighted({ { "teal", 3 }, { "azure", 2 }, { "crimson", 2 }, { "violet", 1 }, { "gold", 1 } }),
         },
         open = {
             banks = count(1, 2), size = range(0.22, 0.6), lesser = range(0.5, 0.9), away = range(1.3, 1.6),
@@ -88,8 +90,8 @@ return {
             scatter = range(0.6, 1.4), far = range(0.04, 0.8), clear = range(0.4, 1.0),
             wide = range(0.4, 1.9), lanes = range(0.3, 4.0),
             strength = range(0.3, 0.55),
-            colours = weighted({ { "steel", 2 }, { "azure", 2 }, { "ember", 2 }, { "crimson", 1 }, { "violet", 1 },
-                { "teal", 1 }, { "magenta", 1 } }),
+            colours = weighted({ { "sand", 2 }, { "gold", 2 }, { "ember", 1.5 }, { "azure", 2 }, { "steel", 1.5 },
+                { "crimson", 1 }, { "violet", 1 }, { "magenta", 1 }, { "teal", 0.7 } }),
         },
         quiet = {
             banks = count(1, 3), size = range(0.8, 1.2), lesser = range(0.5, 0.9), away = range(1.3, 1.5),
@@ -99,13 +101,22 @@ return {
             scatter = range(0.5, 1.0), far = range(0.3, 0.6), clear = range(0.4, 1.0),
             wide = range(0.5, 1.5), lanes = range(0.5, 3.5),
             strength = range(0.35, 0.6),
-            colours = weighted({ { "steel", 3 }, { "azure", 2 }, { "ember", 2 }, { "violet", 1 }, { "teal", 1 } }),
+            colours = weighted({ { "sand", 2 }, { "gold", 2 }, { "steel", 2 }, { "azure", 2 }, { "ember", 1 }, { "violet", 1 },
+                { "teal", 1 } }),
         },
     },
     palettes = {
         ember = {
             hot = { 1.00, 0.66, 0.30 }, body = { 0.86, 0.26, 0.07 }, edge = { 0.42, 0.06, 0.03 },
             star = { 1.00, 0.86, 0.70 }, back = { 0.68, 0.42, 0.27 },
+        },
+        gold = {
+            hot = { 1.00, 0.80, 0.46 }, body = { 0.72, 0.36, 0.10 }, edge = { 0.30, 0.10, 0.03 },
+            star = { 1.00, 0.92, 0.80 }, back = { 0.64, 0.37, 0.13 },
+        },
+        sand = {
+            hot = { 1.00, 0.88, 0.68 }, body = { 0.62, 0.42, 0.24 }, edge = { 0.24, 0.13, 0.08 },
+            star = { 1.00, 0.95, 0.88 }, back = { 0.62, 0.41, 0.23 },
         },
         crimson = {
             hot = { 1.00, 0.52, 0.44 }, body = { 0.82, 0.11, 0.12 }, edge = { 0.36, 0.03, 0.07 },
@@ -128,8 +139,8 @@ return {
             star = { 0.84, 0.96, 1.00 }, back = { 0.20, 0.47, 0.45 },
         },
         steel = {
-            hot = { 0.86, 0.90, 0.96 }, body = { 0.30, 0.37, 0.47 }, edge = { 0.10, 0.11, 0.17 },
-            star = { 0.94, 0.95, 1.00 }, back = { 0.42, 0.44, 0.50 },
+            hot = { 0.86, 0.90, 0.96 }, body = { 0.30, 0.37, 0.47 }, edge = { 0.07, 0.10, 0.19 },
+            star = { 0.94, 0.95, 1.00 }, back = { 0.32, 0.39, 0.52 },
         },
     },
 }

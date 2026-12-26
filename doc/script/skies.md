@@ -44,6 +44,16 @@ The map has 4096 texels a side of each face, compressed (`TexFormat.BC6H`, see
 [TexGen](../engine/render-api-v2.md)): a quarter of the memory it would take otherwise. An adapter without that format
 gets 2048 a side, uncompressed. It is kept in display gamma, as its readers take it.
 
+A mip level of that map is a different blur at each resolution, so the haze and the reflections ask for theirs with
+`skyLod` (`include/sky_lod`): as soft as that level is at 2048 texels a side.
+
+## For what stands in the same gas
+
+`Skybox.shapeOf(seed)` gives the shape of a seed's sky before anything is made: its colours (`palette`), its banks of
+gas (where, how large, how flat), its dust and its stars, all linear. The maps of a sky that is made hold the same
+(`maps.shape`), with `brightness`: what every light of the shape is times in the map. `Config.gen.skyKind` and
+`skyColours` ask for a kind and for colours whatever the seed.
+
 ## The stars
 
 [SkyStars](../../script/Shared/Generation/SkyStars.lua) draws their directions, light and colours: many faint and

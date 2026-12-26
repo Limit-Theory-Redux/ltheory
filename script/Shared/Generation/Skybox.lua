@@ -27,17 +27,26 @@ local function generateClassic(maps, rng, sun)
     maps.stars  = Starfield(rng, Config.gen.nStars(rng))
 end
 
+---What the "Detailed" sky of a seed is made of: its colours, banks of gas, dust and stars, without making it.
+---@param seed integer
+---@return SkyShape
+---@return RNG rng its stream, for what is drawn after the shape
+function Skybox.shapeOf(seed)
+    local rng = RNG.Create(seed + 0x5C1E5ULL)
+    return SkyShape.Create(rng, Config.gen.skyKind, Config.gen.skyColours), rng
+end
+
 ---The lit gas and dust of the "Detailed" sky and the stars behind it, drawn from its shape (`SkyShape`).
 ---@param maps EmptyComponent
 ---@param seed integer
 ---@param sun Vec3f|nil
 local function generateDetailed(maps, seed, sun)
-    local rng = RNG.Create(seed + 0x5C1E5ULL)
-    local shape = SkyShape.Create(rng, Config.gen.skyKind, Config.gen.skyColours)
+    local shape, rng = Skybox.shapeOf(seed)
     Log.Info("Sky: %s, %s", shape.kind, shape.colours)
     local strength = Config.gen.skyBrightness * GameState.gen.nebulaBrightnessScale / Config.gen.nebulaBrightnessScale
     maps.envMap, maps.through = SkyNebula.Create(shape, Config.gen.skyRes, strength, sun)
     maps.stars = SkyStars.Create(rng, Config.gen.nSkyStars, shape)
+    maps.shape = shape
 end
 
 ---Generates a seed's nebula, stars and light direction. In a task (`FrameScheduler`) the nebula is
@@ -46,7 +55,7 @@ end
 ---glows round it from wherever it is seen.
 ---@param seed integer
 ---@param noBakedStar boolean|nil
----@return EmptyComponent maps with `envMap`, `irMap`, `stars`, `starDir`, and `through` with `SkyStars`
+---@return EmptyComponent maps with `envMap`, `irMap`, `stars`, `starDir`, and with a detailed sky `through` and `shape`
 local function generate(seed, noBakedStar)
     local maps      = CoreComponents.Empty()
     local rng       = RNG.Create(seed + 0xC0104FULL)

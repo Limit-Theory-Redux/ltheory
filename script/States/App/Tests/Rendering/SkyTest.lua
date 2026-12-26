@@ -91,6 +91,8 @@ function SkyTest:onInit()
     Config.gen.skyRes = 512
     GameState.render.sky = 2
     self:checkSkies("detailed")
+    Config.gen.skyCompressed = false
+    self:checkSkies("uncompressed")
     GameState.render.sky = 1
     self:checkSkies("classic")
     Log.Info("SkyTest: %d checks passed, %d failed", self.passed, self.failed)

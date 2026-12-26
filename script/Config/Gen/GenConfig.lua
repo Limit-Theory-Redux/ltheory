@@ -462,6 +462,7 @@ Config.gen = {
     -- stars it has and how bright the faintest is. `skyKind` and `skyColours`: every sky of this kind and in
     -- these colours, instead of its seed's
     skyRes                           = 4096,
+    skyCompressed                    = true, -- false: as on an adapter that can't hold it compressed
     skyBrightness                    = 0.4,
     nSkyStars                        = 40000,
     skyStarBrightness                = 0.16,
