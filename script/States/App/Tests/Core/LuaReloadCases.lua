@@ -442,6 +442,13 @@ cases[#cases + 1] = { "a HUD element's size and default place", function(self)
     equal("a size its constructor gives it", element:draw() .. " " .. other:draw(), "40 40")
     equal("nothing is left out", #report.notes, 0)
     equal("it shows as before", element.shown, 0.5)
+
+    report = self:edit("ReloadScratch/HudLine.lua", (text:gsub("size = 18 }", "size = 40 }; local by = 2")
+        :gsub("return line%.size", "return line.size * by")))
+    HudProfile.keep(a, "reload_a")
+    HudProfile.keep(b, "reload_b")
+    equal("a new variable its drawing uses", element:draw() .. " " .. other:draw(), "80 80")
+    equal("no note of old code, as it was made again", noted(report, "keep"), false)
     equal("the place the player chose", other.state.x(), 300)
 
     self:edit("ReloadScratch/HudLine.lua", (text:gsub("200, 858", "600, 758")))

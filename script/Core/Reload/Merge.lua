@@ -105,7 +105,8 @@ end
 ---@return MergePlan
 function Merge.plan(source, old, new, walk)
     local plan = {
-        path = source.path, changed = {}, functions = {}, notes = {}, makers = {}, old = old, new = new, walk = walk,
+        path = source.path, changed = {}, functions = {}, notes = {}, makers = {}, kept = {}, old = old, new = new,
+        walk = walk,
         live = {}, -- new table -> live table
         liveFn = {}, -- new function of another file's code (a class's `new`) -> the live one, which stays
         newOf = {}, -- live function -> new function
@@ -777,14 +778,15 @@ local function swapClosures(plan, closures)
         return setfenv(made, getfenv(f))
     end
 
-    local swapped, kept, lines, told = 0, 0, {}, {}
+    local swapped, told = 0, {}
     for _, f in ipairs(closures) do
         local p = Prototypes.find(old, f)
         local q = p and newOf[p]
         -- The functions round it ran when it was made: what else they did then is done.
-        local maker = p and p.parent
+        local maker, makers = p and p.parent, {}
         while maker do
             local made = named[maker]
+            if made then makers[made] = true end
             if made and plan.nameOf[made] and not told[made] and newOf[maker].own ~= maker.own then
                 told[made] = true
                 plan.makers[#plan.makers + 1] = { name = plan.nameOf[made], f = made }
@@ -797,20 +799,11 @@ local function swapClosures(plan, closures)
                 replaceHeld(plan.walk, f, made)
                 swapped = swapped + 1
             else
-                kept = kept + 1
-                lines[select(2, whereIs(f))] = true
+                plan.kept[#plan.kept + 1] = { line = select(2, whereIs(f)), makers = makers }
             end
         end
     end
     if swapped > 0 then plan.functions[#plan.functions + 1] = format("%d closures made while running", swapped) end
-    if kept > 0 then
-        local list = {}
-        for line in next, lines do list[#list + 1] = line end
-        table.sort(list)
-        plan.notes[#plan.notes + 1] = format("%d closure%s made while running keep%s the old code until made again"
-            .. " (old line%s %s)", kept, kept == 1 and "" or "s", kept == 1 and "s" or "", #list == 1 and "" or "s",
-            table.concat(list, ", ", 1, math.min(#list, 8)))
-    end
 end
 
 ---Writes a plan's changes into the game.

@@ -20,7 +20,7 @@ HudElement.define {
         local view
         local tape = UIComponent.SpeedTape {
             scale = function() return view.s * view.size end,
-            centre = function() return 0.5 * view.W + view.dx, 0.5 * view.H + view.dy end,
+            centre = function() return view.x, view.y end,
             opacity = function() return view.alpha end,
         }
         local element = {}
