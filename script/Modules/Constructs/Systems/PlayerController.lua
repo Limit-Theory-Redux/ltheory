@@ -135,7 +135,9 @@ function PlayerController:_createCameras(config)
     self.controllers[Enums.CameraMode.Orbit]:setTarget(self.ship)
     self.cameraEntities[Enums.CameraMode.Orbit] = camOrbit
     -- The ship's zoom range, restored when the orbit camera goes back to it
-    self.shipOrbitDistances = self.controllers[Enums.CameraMode.Orbit]:getDistances()
+    self.fixedOrbitDistances = self.controllers[Enums.CameraMode.Orbit]:getDistances()
+    self.shipOrbitDistances = self.fixedOrbitDistances
+    self:fitOrbit()
 
     -- Free camera (detached)
     local camFree = CameraEntity()
@@ -751,10 +753,33 @@ function PlayerController:setShip(shipEntity)
 
     -- The orbit camera follows the ship unless it was given something else
     local orbit = self.controllers[Enums.CameraMode.Orbit]
-    if orbit and not self.orbitTarget then orbit:setTarget(shipEntity) end
+    if orbit then
+        if not self.orbitTarget then orbit:setTarget(shipEntity) end
+        self:fitOrbit()
+    end
 
     -- A new ship, or the same one after a jump, holds no speed.
     self.setSpeed:set(0)
+end
+
+-- The orbit camera's distance, nearest and furthest from the middle of a ship, in its radii, where that is
+-- more than the camera's own.
+local ORBIT_RADII = { distance = 3.0, minDistance = 1.2, maxDistance = 40.0 }
+
+--- Fits the orbit camera's zoom range to the ship's size: a small ship keeps the camera's own, a large one is
+--- wholly in the picture. The zoom stays as it is for a ship of the same size.
+function PlayerController:fitOrbit()
+    local body = self.ship and self.ship:get(PhysicsComponents.RigidBody)
+    local rb = body and body:getRigidBody()
+    local radius = rb and rb:getBoundingRadiusCompound() or 0
+    local distances, same = {}, true
+    for key, value in pairs(self.fixedOrbitDistances) do
+        distances[key] = ORBIT_RADII[key] and math.max(value, radius * ORBIT_RADII[key]) or value
+        same = same and distances[key] == self.shipOrbitDistances[key]
+    end
+    if same then return end
+    self.shipOrbitDistances = distances
+    if not self.orbitTarget then self.controllers[Enums.CameraMode.Orbit]:setDistances(distances) end
 end
 
 --- Point the orbit camera at something other than the ship (a scenario's

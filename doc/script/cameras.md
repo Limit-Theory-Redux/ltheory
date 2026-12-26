@@ -11,6 +11,12 @@ Camera controllers live in `script/Modules/Cameras/Managers/CameraControllers/`.
 - The speed is the ship's world speed, so a ship carried by a gravity well trails by its speed with the well's body included.
 - **Framing.** The camera looks along the ship's heading, so the heading is the screen's middle: where the reticle is, and where the mouse steering rests (the ship flies toward what is under the reticle). The camera sits above the ship by as much as puts the ship `shipBelow` (0.2) of half the screen's height below the middle, as a chase view frames it, and more of what lies ahead shows above it. The height follows the camera's distance and the field of view, so the ship sits there at every zoom, speed and setting. A camera that looked at a point above the ship instead would put the heading above the middle, and the player would have to steer what they chase onto a mark off the reticle.
 
+## Orbit camera
+
+`OrbitCameraController` circles a ship or what a scenario points it at. Its distance, nearest and furthest come from
+`Config.game.orbitCamera`; for a ship too big for them `PlayerController:fitOrbit` takes them from the ship's own radius
+as the player boards it, so a capital ship is wholly in the picture and the camera never starts inside it.
+
 ## Photo mode
 
 `PhotoModeSystem` (`Modules/Cameras/Systems`) is the game's photo mode, on `O` (`PhotoActions`). It pauses the sim, hides the HUD and makes a camera of its own where the view is. Its `FreeCameraController` isn't the camera entity's controller: `PhotoModeSystem:handleInput` drives it with the game's wall-clock frame time, since the sim's is 0 while paused. The same `realDt` drives the cinematic director's `update`. It flies with the free camera's keys and rolls with Q and E. Its speed is a share of the distance to what the view was on, so a camera opened next to a fighter moves slowly and one opened on a planet moves fast. The wheel sets its own field of view through `CameraManager:setFovOverride`. `CameraManager:setSteady` keeps the speed shake off the view.
