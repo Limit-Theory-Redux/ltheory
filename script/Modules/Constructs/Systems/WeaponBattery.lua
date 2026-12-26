@@ -461,10 +461,12 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
     assert(projectile.kind == Enums.Weapon.Effect.Projectile, "beam weapons cannot spawn projectiles")
     local visual = projectile.visual
     local scale = projectile.speed / length
+    -- A hand-aimed shot takes what its aim says of the ship's velocity (the mount's body has none of its own).
+    local carry = solution.carry or sourceVelocity
     local velocity = Vec3f(
-        dx * scale + sourceVelocity.x,
-        dy * scale + sourceVelocity.y,
-        dz * scale + sourceVelocity.z)
+        dx * scale + carry.x,
+        dy * scale + carry.y,
+        dz * scale + carry.z)
 
     local targetEntity, targetBody = self:getMountTarget(mount.mountId)
     -- Aimed by hand, a guided shot homes only on a locked target; else it flies where it was aimed.
