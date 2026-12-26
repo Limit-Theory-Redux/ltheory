@@ -775,6 +775,8 @@ function LimitTheoryRedux:finishStartGame()
     require('Modules.Convoys.Systems.ConvoySystem'):setGame(self)
     self:setupScenario()
     self:collectSceneSystems()
+    -- A new game's first missions; a load brings back its own.
+    if self.isNewGame then require('Modules.Missions').Guide.begin() end
 
     -- Swap the menu for the Gameplay page. Its In_Game view draws on top of
     -- the HUD and labels that the state's onRender draws.
@@ -1160,6 +1162,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.PirateRealmSystem'):clear()
     require('Modules.Factions.Systems.SelfDefenceSystem'):clear()
     require('Modules.Factions.Systems.RaidSystem'):clear()
+    require('Modules.Factions.Systems.RaiderSystem'):clear()
     require('Modules.Factions.Systems.LureSystem'):clear()
     require('Modules.Factions.Systems.SurrenderSystem'):clear()
     require('Modules.Projects.Systems.RescueProjectSystem'):clear()
@@ -1425,10 +1428,12 @@ function LimitTheoryRedux:onRender(data)
         RenderCoreSystem:render(data)
         local lane = self.lane
         self:immediateUI(function()
-            -- The new system's star shines in the lens as the lane's light gives way to its own.
+            -- The new system's star shines in the lens as the lane's light gives way to its own, unless a bend of
+            -- the tunnel hides it.
             if lane.portalAt and lane.share < 1 then
+                local shown = (1 - lane.share) * lane:starSeen()
                 for _, star in ipairs(self.starEntities or {}) do
-                    LensFlareSystem:drawStar(star, self.occluders, false, 1 - lane.share)
+                    LensFlareSystem:drawStar(star, self.occluders, false, shown)
                 end
             end
             UIPageJumpTransit.drawOverlay(Window:width(), Window:height())

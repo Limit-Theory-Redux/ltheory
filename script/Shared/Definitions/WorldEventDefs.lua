@@ -27,6 +27,7 @@
 ---| "Traded"         a market settled a trade
 ---| "ContractTaken"  a ship took a job board contract
 ---| "ContractEnded"  a taken contract ended: "served", "lapsed" or "given up"
+---| "MissionEnded"   a mission of the player's ended; `missionKind` is its `MissionDefs` id, `outcome` how
 ---| "ProjectEnded"   a project ended: "done", "failed" or "cancelled"
 ---| "PhotoTaken"     a photo passed a commission: `mission` is its mission, `score` 0 to 1, `path` the file
 ---| "ZoneEntered"    a ship flying a navigation order came into a zone
@@ -63,6 +64,7 @@ return {
     Traded = { buyer = "entity", seller = "entity", item = "item", units = "number", price = "number" },
     ContractTaken = { ship = "entity", project = "entity", contractKind = "string" },
     ContractEnded = { ship = "entity", project = "entity?", contractKind = "string", why = "string" },
+    MissionEnded = { mission = "entity", missionKind = "string", outcome = "string", tracked = "boolean" },
     ProjectEnded = { project = "entity", status = "string" },
     PhotoTaken = { mission = "entity", score = "number", path = "string" },
     ZoneEntered = { ship = "entity", zone = "entity" },

@@ -41,6 +41,8 @@ end)
 -- A card shows for this long, and longer for each line of its text past the first.
 local CARD_S, LINE_S, FADE_IN, FADE_OUT = 5, 2.5, 0.25, 0.6
 local CARD_W, CARD_TEXT, LINE_H = 440, 12, 18
+-- The most lines of a card's title and text; past them it ends in "…".
+local TITLE_LINES, TEXT_LINES = 2, 6
 -- About how wide "Unknown signal" is.
 local UNKNOWN_W = 90
 local RING_SEGMENTS = 48
@@ -308,14 +310,15 @@ function DiscoveryRenderSystem:drawStrip(w, h, hold)
     MapStyle.text("EXPLORATION", 10, ix, y + 8 * k, iw, 14 * k, C.Ink3, alpha, F.Semibold)
     MapStyle.text(head, 10, ix, y + 8 * k, iw, 14 * k, SIGNAL, alpha, F.Number, 1)
     if charge then bar(ix, y + 24 * k, iw, 2 * k, charge, alpha) end
-    MapStyle.text(counts or "Scan to count the system's bodies and signals", 12, ix, y + 28 * k, iw, 16 * k,
-        C.Ink2, alpha, F.Medium)
+    MapStyle.text(MapStyle.fit(counts or "Scan to count the system's bodies and signals", F.Medium, 12, iw), 12, ix,
+        y + 28 * k, iw, 16 * k, C.Ink2, alpha, F.Medium)
     if thing then
         local name = thing.entity and DiscoveryThings.shownName(thing.entity, DiscoveryThings.fullName(thing.what, thing.entity))
             -- A field's own name is known once it is surveyed.
             or thing.space == "field" and level == Level.Mapped and NamedPlaces.fieldName(thing.key)
             or DiscoveryThings.kindName(thing.what)
-        MapStyle.text(string.format("%s  %s", what, name or "Unknown signal"), 11, ix, y + 48 * k, iw, 14 * k, C.Ink, alpha, F.Semibold)
+        MapStyle.text(MapStyle.fit(string.format("%s  %s", what, name or "Unknown signal"), F.Semibold, 11, iw), 11, ix,
+            y + 48 * k, iw, 14 * k, C.Ink, alpha, F.Semibold)
         bar(ix, y + 64 * k, iw * 0.7, 3 * k, f, alpha)
     else
         MapStyle.text("Point at a signal to resolve it · fly close to survey", 11, ix, y + 50 * k, iw, 14 * k, C.Ink3, alpha,
@@ -344,31 +347,6 @@ end
 
 -- Cards ------------------------------------------------------------------------------------------------
 
----A text's lines within `width` pixels: its own, broken between words where they are too long.
----@param text string
----@param face string
----@param size number In design pixels
----@param width number
----@return string[]
-local function wrap(text, face, size, width)
-    local font = Cache.Font(face, math.floor(size * MapStyle.scale + 0.5))
-    local lines = {}
-    for own in text:gmatch("[^\n]+") do
-        local line = ""
-        for word in own:gmatch("%S+") do
-            local longer = line == "" and word or (line .. " " .. word)
-            if line ~= "" and font:getSize(longer).z > width then
-                lines[#lines + 1] = line
-                line = word
-            else
-                line = longer
-            end
-        end
-        lines[#lines + 1] = line
-    end
-    return lines
-end
-
 ---Draws the card on the screen, taking the next one when it is done.
 ---@param w number
 ---@param h number
@@ -380,7 +358,9 @@ function DiscoveryRenderSystem:drawCards(w, h)
         card = table.remove(self.cards, 1)
         self.cardAt = now
         MapStyle.setWindow(w, h)
-        card.lines = wrap(card.text, F.Regular, CARD_TEXT, (CARD_W - 32) * MapStyle.scale)
+        local room = (CARD_W - 32) * MapStyle.scale
+        card.titleLines = MapStyle.wrap(card.title, F.Semibold, 17, room, TITLE_LINES)
+        card.lines = MapStyle.wrap(card.text, F.Regular, CARD_TEXT, room, TEXT_LINES)
         card.seconds = CARD_S + math.max(0, #card.lines - 1) * LINE_S
     end
     self.card = card
@@ -389,18 +369,18 @@ function DiscoveryRenderSystem:drawCards(w, h)
     local alpha = math.max(0, math.min(1, age / FADE_IN, (card.seconds - age) / FADE_OUT))
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
-    local cw, ch = math.floor(CARD_W * k), math.floor((#card.lines > 0 and 62 + #card.lines * LINE_H or 58) * k)
+    local more = math.max(0, #card.titleLines - 1) * 21
+    local cw = math.floor(CARD_W * k)
+    local ch = math.floor((more + (#card.lines > 0 and 62 + #card.lines * LINE_H or 58)) * k)
     local x, y = math.floor((w - cw) * 0.5), h - ch - math.floor(200 * k)
     local first = card.eyebrow == "FIRST DISCOVERY"
     local accent = first and C.Gold or SIGNAL
     MapStyle.panel(x, y, cw, ch, 0.9 * alpha)
     DrawEx.SimpleRect(x + 1, y + 1, cw - 2, 2 * k, color(accent, alpha))
     MapStyle.text(card.eyebrow, 11, x, y + 10 * k, cw, 14 * k, accent, alpha, F.Semibold, 0.5)
-    MapStyle.text(card.title, 17, x, y + 26 * k, cw, 22 * k, first and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
-    for i, line in ipairs(card.lines) do
-        MapStyle.text(line, CARD_TEXT, x + 16 * k, y + (52 + (i - 1) * LINE_H) * k, cw - 32 * k, LINE_H * k, C.Ink2,
-            alpha, F.Regular, 0.5)
-    end
+    MapStyle.lines(card.titleLines, 17, x, y + 26 * k, cw, 21 * k, first and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
+    MapStyle.lines(card.lines, CARD_TEXT, x + 16 * k, y + (52 + more) * k, cw - 32 * k, LINE_H * k, C.Ink2, alpha,
+        F.Regular, 0.5)
 end
 
 return DiscoveryRenderSystem()

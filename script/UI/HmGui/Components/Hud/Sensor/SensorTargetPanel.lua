@@ -441,4 +441,7 @@ function SensorTargetPanel.render(ctx)
     if ctx.target.read >= 4 then drawContents(ctx, seen) end
 end
 
+--- The panel's centre, which goes to the element's place.
+SensorTargetPanel.MIDDLE = { PANEL.x, PANEL.y }
+
 return SensorTargetPanel

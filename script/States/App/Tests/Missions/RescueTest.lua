@@ -299,11 +299,16 @@ function steps.lost(self)
     self:lure()
 end
 
----A danger spot in the player's hearing, with three marauders near it.
+---A danger spot in the player's hearing, with three marauders that lie in wait near it.
 function RescueTest:lure()
     self.spot = off(self.home, 0, 8e6)
     self:move(self.playerShip, off(self.spot, 0, -150e3))
-    for i = 1, 3 do self:spawn("Fighter", self.marauders, off(self.spot, 10e3 * i, 5e3)) end
+    for i = 1, 3 do
+        local at = off(self.spot, 10e3 * i, 5e3)
+        local combat = Factions.CombatAgent(Enums.CombatTask.Raid, { off(at, 500), off(at, -500) })
+        combat.leaveAt = now() + 2 * STEP_S
+        self:spawn("Fighter", self.marauders, at):add(combat)
+    end
     ThreatSystem:addDanger(self.spot, 50, self.entry.entity)
     LureSystem.graceS, LureSystem.untilLook = 0, 2
     self:go("gather")
