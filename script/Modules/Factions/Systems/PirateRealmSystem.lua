@@ -158,6 +158,35 @@ end
 
 -- Protection -------------------------------------------------------------------------------------------
 
+---The realm's name when an attack on `target` would end a pass of the player's side: the target is the
+---realm's, and the player or their faction holds its pass. Nil otherwise.
+---@param target Entity|nil
+---@return string|nil
+function PirateRealmSystem:passAgainst(target)
+    local person = self.realm and player()
+    local realm = person and target and FactionManager:factionOf(target)
+    if not realm or realm.id ~= self.realm then return nil end
+    local own = FactionManager:factionOf(person)
+    if not self:passHeld(realm, person.id) and not (own and self:passHeld(realm, own.id)) then return nil end
+    return law():realmName(self.key)
+end
+
+---Ends the pass of the player and of their faction here, without a refund, and the truce with it
+---(`keepPeace`): the realm's guns and theirs take each other again.
+function PirateRealmSystem:endPlayerPass()
+    local person, ledger = player(), law():historyLedger()
+    if not person or not ledger then return end
+    local own = FactionManager:factionOf(person)
+    for _, row in pairs(ledger.rows) do
+        if row.realm == self.key then
+            for _, id in ipairs(self:holdersOf(row.owner)) do
+                if id == person.id or own and id == own.id then row.flags.protectedUntil = nil end
+            end
+        end
+    end
+    self:refresh()
+end
+
 ---Buys a pass, or adds one's time to what is left of the last. When it ends, or nil and why not.
 ---@param owner string The holder's `LawLedger` key
 ---@param payer Entity

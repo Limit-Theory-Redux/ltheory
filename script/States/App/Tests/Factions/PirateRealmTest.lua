@@ -13,6 +13,8 @@
 --   after a save and a load;
 -- - while a pass runs, the realm's guns hold their fire on the player's ships, and take them again after;
 -- - a faction here buys a pass when raids would cost it more, and its convoys are left alone;
+-- - an attack order of the player's on the realm ends their pass, so that both sides fire; one on another
+--   side keeps it;
 -- - a murder of one of its ships in its space makes the player wanted there;
 -- - back home, the pass still runs in its books, and spares no one outside its space.
 -- Logs each failed check and ends with a failure exit code.
@@ -40,6 +42,8 @@ local PlayerActions = require('Modules.Player.Managers.PlayerActions')
 local PlayerCalls = require('Modules.Player.Managers.PlayerCalls')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local PlayerFleet = require('Modules.Player.Managers.PlayerFleet')
+local AgentCommands = require('Modules.Economy.Managers.AgentCommands')
 local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local PlayerFaction = require('Modules.Player.Managers.PlayerFaction')
 local GateManager = require('Modules.Travel.Managers.GateManager')
@@ -408,6 +412,50 @@ function PirateRealmTest:factionsPay()
     self:check(not raided, "and the realm sends no raiders after its convoys")
 end
 
+---A ship of the player's for the attack orders, far from the raid; its captain comes a tick later.
+function PirateRealmTest:setOrders()
+    self.ordered = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = PlayerManager:getPlayer(),
+        position = self:beside(2000, 10 * RAID_M) })
+    self:go("orders")
+end
+
+---The player, with a faction of their own for this, orders a ship of theirs to attack another side, then
+---the realm: only the second ends the pass. The pass is put back as it was.
+function PirateRealmTest:attackOrders()
+    local person = PlayerManager:getPlayer()
+    local realm = LawSystem:realmEntry(self.realm)
+    local team = realm.entity:get(Factions.Faction):getTeam()
+    local own = FactionManager:create({ type = Enums.FactionType.Player, name = "PirateRealmTest's own" })
+    person:add(Factions.FactionMembership(own.id))
+    FactionManager:enlistAll(person)
+    PirateRealmSystem:refresh()
+    local band = FactionManager:create({ type = Enums.FactionType.Marauders, name = "PirateRealmTest band" })
+    local chief = FactionManager:createMember(band, "PirateRealmTest chief")
+    local function fighter(owner, m)
+        return SpawnerSystem:spawnAgent({ kind = "Fighter", owner = owner, economy = false,
+            position = self:beside(m, 10 * RAID_M) })
+    end
+    local ship, other, foe = self.ordered, fighter(chief, 2500), fighter(realm.leader, 3000)
+    local till = self:row().flags.protectedUntil
+    self:check(AgentCommands:canTake(ship, "attack", foe) == "at truce" and not self:targets(ship),
+        "the pass holds the player's ship and the realm's apart")
+    local result = PlayerFleet:command({ ship }, "attack", other)
+    self:check(#result.ordered == 1 and self:row().flags.protectedUntil == till and not self:targets(ship),
+        "an attack order on another side is taken and keeps the pass: %s", tostring(result.ack))
+    self:check(PlayerFleet:passNote("attack", foe) ~= nil, "one on the realm says it ends the pass")
+    result = PlayerFleet:command({ ship }, "attack", foe)
+    self:check(#result.ordered == 1 and result.ack:find("ends your pass", 1, true) ~= nil,
+        "it is taken, and says so: %s", tostring(result.ack))
+    self:check(self:row().flags.protectedUntil == nil and PirateRealmSystem:playerPass() == nil, "the pass is gone")
+    self:check(self:targets(ship) and FactionManager:teamsHostile(FactionManager:teamOf(ship), team)
+        and FactionManager:engages(FactionManager:factionOf(ship), foe), "and both sides are hostile")
+    for _, made in ipairs({ ship, other, foe }) do made:get(CoreComponents.Health):setCurrentHealth(0) end
+    person:remove(Factions.FactionMembership)
+    FactionManager:enlistAll(person)
+    self:row().flags.protectedUntil = till
+    PirateRealmSystem:refresh()
+end
+
 ---The player destroys one of its ships beside another, which tells.
 function PirateRealmTest:murder()
     local entry = LawSystem:realmEntry(self.realm)
@@ -534,9 +582,15 @@ function PirateRealmTest:onPreSim(data)
         self:check(not self.chased and self:cargoLeft() == self.cargo,
             "with a pass it leaves the hauler alone for %d s", SPARE_S)
         self:check(not SurrenderSystem:mayDemand(self.raider, self.hauler), "and may demand nothing of it")
-        if self.next == "murder" then self:murder() else self:go("save") end
+        if self.next == "murder" then self:setOrders() else self:go("save") end
     elseif step == "loaded" then
         self:loaded()
+    elseif step == "orders" then
+        local People = require("Modules.People.Managers.PeopleManager")
+        if People:commandOf(self.ordered, Economy.EconomyAgent) then
+            self:attackOrders()
+            self:murder()
+        end
     elseif step == "murder" then
         self:checkMurder()
     elseif step == "home" then
